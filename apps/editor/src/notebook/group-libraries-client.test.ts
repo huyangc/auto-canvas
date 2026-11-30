@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { builtInSymbols } from "@icm/symbols";
 import {
+  batchReviewGroupProjects,
+  batchReviewGroupComponents,
+  batchReviewNotebookProjects,
+  batchReviewNotebookComponents,
   deleteGroupComponent,
   deleteGroupProject,
   groupProjectPreviewUrl,
@@ -184,5 +188,67 @@ describe("group-libraries-client", () => {
     await expect(
       deleteGroupComponent("grp-1", "gc1", mockFetch({ deleted: "gc1" })),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe("batch review requests", () => {
+  it.each([
+    ["groups", "projects", batchReviewGroupProjects],
+    ["groups", "components", batchReviewGroupComponents],
+    ["notebooks", "projects", batchReviewNotebookProjects],
+    ["notebooks", "components", batchReviewNotebookComponents],
+  ] as const)(
+    "aggregates ordered chunks for %s/%s",
+    async (scope, resource, review) => {
+      const ids = Array.from({ length: 202 }, (_, i) => String(i));
+      const requests: string[][] = [];
+      const fetchLike: typeof fetch = async (input, init) => {
+        expect(String(input)).toContain(
+          `/notebook/${scope}/scope%201/${resource}/batch-review`,
+        );
+        expect(init?.method).toBe("POST");
+        const body = JSON.parse(String(init?.body));
+        expect(body).toMatchObject({ decision: "reject", note: "reason" });
+        const chunk: string[] = body.ids;
+        requests.push(chunk);
+        return Response.json({
+          [resource]: chunk.slice(1).map((id) => ({ id })),
+          skippedIds: chunk.slice(0, 1),
+          reviewedCount: chunk.length - 1,
+        });
+      };
+      const result = await review(
+        "scope 1",
+        [...ids, " 0 "],
+        "reject",
+        "reason",
+        fetchLike,
+      );
+      expect(requests).toEqual([ids.slice(0, 200), ids.slice(200)]);
+      expect(result).toEqual({
+        [resource]: ids
+          .filter((id) => id !== "0" && id !== "200")
+          .map((id) => ({ id })),
+        skippedIds: ["0", "200"],
+        reviewedCount: 200,
+      });
+    },
+  );
+  it("stops sending chunks after a failed request", async () => {
+    const fetchLike = vi
+      .fn()
+      .mockResolvedValue(
+        Response.json({ error: "forbidden" }, { status: 403 }),
+      );
+    await expect(
+      batchReviewGroupProjects(
+        "g",
+        Array.from({ length: 401 }, (_, i) => String(i)),
+        "approve",
+        "",
+        fetchLike,
+      ),
+    ).rejects.toThrow("forbidden");
+    expect(fetchLike).toHaveBeenCalledTimes(1);
   });
 });

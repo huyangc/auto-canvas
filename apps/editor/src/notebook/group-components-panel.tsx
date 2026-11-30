@@ -1,10 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type { ComponentLibrarySummary } from "@icm/agent-adapter";
 import type { SharedComponent } from "@icm/component-library";
 import { SymbolArtwork } from "../features/component-insert/symbol-artwork";
 import { loadSharedComponentSummaries } from "../features/user-components/component-library-client";
 import type { ScopedComponentLibraryOrigin } from "../features/user-components/component-placement";
 import {
+  batchReviewGroupComponents,
+  batchReviewNotebookComponents,
   deleteGroupComponent,
   deleteNotebookComponent,
   listGroupComponents,
@@ -45,6 +53,137 @@ const CAPABILITY_LABEL: Record<string, string> = {
   "symbol-only": "仅符号",
   "needs-repair": "待修复",
 };
+
+export function LibraryReviewGrid<Item extends { id: string; name: string }>({
+  items,
+  loading,
+  canReview,
+  itemLabel,
+  busy,
+  reviewing,
+  onApprove,
+  children,
+}: {
+  items: Item[];
+  loading: boolean;
+  canReview: boolean;
+  itemLabel: string;
+  busy: boolean;
+  reviewing: boolean;
+  onApprove: (ids: string[], note: string) => Promise<boolean>;
+  children: (item: Item, checkbox: ReactNode) => ReactNode;
+}) {
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [note, setNote] = useState("");
+  const selected = new Set(selectedIds);
+  const visibleIds = items.map((item) => item.id);
+  const ordered = visibleIds.filter((id) => selected.has(id));
+  const count = ordered.length;
+
+  useEffect(() => {
+    if (loading) return;
+    const visible = new Set(items.map((item) => item.id));
+    setSelectedIds((previous) =>
+      previous.every((id) => visible.has(id))
+        ? previous
+        : previous.filter((id) => visible.has(id)),
+    );
+  }, [items, loading]);
+
+  async function approve() {
+    if (await onApprove(ordered, note.trim())) {
+      setSelectedIds([]);
+      setNote("");
+    }
+  }
+
+  if (loading || items.length === 0) return null;
+  return (
+    <>
+      {canReview && (
+        <div className="group-lib-batch-bar">
+          <label className="group-lib-batch-select">
+            <input
+              type="checkbox"
+              aria-label={`全选待审核${itemLabel}`}
+              disabled={busy}
+              checked={count === items.length}
+              ref={(input) => {
+                if (input)
+                  input.indeterminate = count > 0 && count < items.length;
+              }}
+              onChange={(event) =>
+                setSelectedIds(event.target.checked ? visibleIds : [])
+              }
+            />
+            全选
+          </label>
+          <span>
+            已选 {count} / {items.length}
+          </span>
+          <div className="group-lib-batch-actions">
+            <input
+              className="group-lib-input"
+              aria-label="批量审核备注"
+              placeholder="批量审核备注（可选）"
+              maxLength={500}
+              disabled={busy}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+            />
+            <button
+              type="button"
+              className="group-lib-btn group-lib-btn-primary"
+              disabled={!count || busy}
+              onClick={() => void approve()}
+            >
+              {reviewing
+                ? "批量审核中…"
+                : count
+                  ? `批量通过入库 (${count})`
+                  : "批量通过入库"}
+            </button>
+          </div>
+        </div>
+      )}
+      <div className="group-lib-grid">
+        {items.map((item) => {
+          const checked = canReview && selected.has(item.id);
+          return (
+            <article
+              key={item.id}
+              className={
+                checked
+                  ? "group-lib-card group-lib-card-selected"
+                  : "group-lib-card"
+              }
+            >
+              {children(
+                item,
+                canReview && (
+                  <input
+                    type="checkbox"
+                    className="group-lib-card-select"
+                    aria-label={`选择 ${item.name}`}
+                    checked={checked}
+                    disabled={busy}
+                    onChange={() =>
+                      setSelectedIds((previous) =>
+                        previous.includes(item.id)
+                          ? previous.filter((id) => id !== item.id)
+                          : [...previous, item.id],
+                      )
+                    }
+                  />
+                ),
+              )}
+            </article>
+          );
+        })}
+      </div>
+    </>
+  );
+}
 
 export function GroupComponentsPanel({
   initialGroupId,
@@ -323,6 +462,37 @@ export function GroupComponentsPanel({
     }
   };
 
+  const handleBatchApprove = async (ids: string[], note: string) => {
+    setBusyId("batch-review");
+    setError(null);
+    setNotice(null);
+    try {
+      const { reviewedCount, skippedIds } = notebookId
+        ? await batchReviewNotebookComponents(notebookId, ids, "approve", note)
+        : await batchReviewGroupComponents(
+            selectedGroupId,
+            ids,
+            "approve",
+            note,
+          );
+      setNotice(
+        reviewedCount === 0
+          ? "所选提交均已被处理或已撤回，列表已刷新。"
+          : skippedIds.length
+            ? `已批量审核通过 ${reviewedCount} 个器件并入库，另有 ${skippedIds.length} 个已被处理或已撤回。`
+            : `已批量审核通过 ${reviewedCount} 个器件并入库。`,
+      );
+      setReloadTick((v) => v + 1);
+      await refreshGroups();
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "批量审核失败");
+      return false;
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const handleReview = async (
     item: GroupComponentSummary,
     decision: "approve" | "reject",
@@ -588,105 +758,115 @@ export function GroupComponentsPanel({
               ? "当前没有待审核的器件提交。"
               : "你还没有提交过器件。"}
         </p>
-      ) : (
-        <div className="group-lib-grid">
-          {components.map((item) => (
-            <article className="group-lib-card" key={item.id}>
-              <div className="group-lib-preview">
-                {item.symbol ? (
-                  <SymbolArtwork
-                    symbol={item.symbol}
-                    fitContent
-                    className="user-component-art"
-                  />
-                ) : (
-                  <span className="group-lib-meta">无符号预览</span>
-                )}
-              </div>
-              <div className="group-lib-card-head">
-                <h3 className="group-lib-card-title">{item.name}</h3>
-                <span
-                  className={`group-lib-status group-lib-status-${item.status}`}
-                >
-                  {STATUS_LABEL[item.status]}
-                </span>
-              </div>
-              <p className="group-lib-meta">
-                作者：{item.authorName} ·{" "}
-                {CAPABILITY_LABEL[item.capability] ?? item.capability} ·{" "}
-                {item.pinCount} 引脚
-              </p>
-              {item.description ? (
-                <p className="group-lib-desc">{item.description}</p>
-              ) : null}
-              {item.reviewNote ? (
-                <p className="group-lib-review-note">
-                  审核意见（{item.reviewerName ?? "管理员"}）：{item.reviewNote}
-                </p>
-              ) : null}
-
-              {filter === "pending" && canAdmin ? (
-                <input
-                  type="text"
-                  className="group-lib-input"
-                  placeholder="审核备注（可选）"
-                  aria-label={`审核备注 ${item.name}`}
-                  maxLength={500}
-                  value={reviewNotes[item.id] ?? ""}
-                  onChange={(event) =>
-                    setReviewNotes((current) => ({
-                      ...current,
-                      [item.id]: event.target.value,
-                    }))
-                  }
+      ) : null}
+      <LibraryReviewGrid
+        key={JSON.stringify([filter, selectedGroupId, notebookId])}
+        loading={loading}
+        items={isNotebookScope || selectedGroup ? components : []}
+        canReview={filter === "pending" && canAdmin}
+        busy={busyId !== null}
+        reviewing={busyId === "batch-review"}
+        itemLabel="器件"
+        onApprove={handleBatchApprove}
+      >
+        {(item, checkbox) => (
+          <>
+            <div className="group-lib-preview">
+              {item.symbol ? (
+                <SymbolArtwork
+                  symbol={item.symbol}
+                  fitContent
+                  className="user-component-art"
                 />
-              ) : null}
+              ) : (
+                <span className="group-lib-meta">无符号预览</span>
+              )}
+            </div>
+            <div className="group-lib-card-head">
+              {checkbox}
+              <h3 className="group-lib-card-title">{item.name}</h3>
+              <span
+                className={`group-lib-status group-lib-status-${item.status}`}
+              >
+                {STATUS_LABEL[item.status]}
+              </span>
+            </div>
+            <p className="group-lib-meta">
+              作者：{item.authorName} ·{" "}
+              {CAPABILITY_LABEL[item.capability] ?? item.capability} ·{" "}
+              {item.pinCount} 引脚
+            </p>
+            {item.description ? (
+              <p className="group-lib-desc">{item.description}</p>
+            ) : null}
+            {item.reviewNote ? (
+              <p className="group-lib-review-note">
+                审核意见（{item.reviewerName ?? "管理员"}）：{item.reviewNote}
+              </p>
+            ) : null}
 
-              <div className="group-lib-actions">
-                <button
-                  type="button"
-                  className="group-lib-btn group-lib-btn-primary"
-                  disabled={busyId !== null}
-                  onClick={() => void handlePlace(item)}
-                >
-                  {busyId === item.id ? "加载中…" : "放置到画布"}
-                </button>
-                {filter === "pending" && canAdmin ? (
-                  <>
-                    <button
-                      type="button"
-                      className="group-lib-btn"
-                      disabled={busyId !== null}
-                      onClick={() => void handleReview(item, "approve")}
-                    >
-                      通过入库
-                    </button>
-                    <button
-                      type="button"
-                      className="group-lib-btn group-lib-btn-danger"
-                      disabled={busyId !== null}
-                      onClick={() => void handleReview(item, "reject")}
-                    >
-                      驳回
-                    </button>
-                  </>
-                ) : null}
-                {(canAdmin || item.status !== "approved") &&
-                filter !== "pending" ? (
+            {filter === "pending" && canAdmin ? (
+              <input
+                type="text"
+                className="group-lib-input"
+                disabled={busyId !== null}
+                placeholder="审核备注（可选）"
+                aria-label={`审核备注 ${item.name}`}
+                maxLength={500}
+                value={reviewNotes[item.id] ?? ""}
+                onChange={(event) =>
+                  setReviewNotes((current) => ({
+                    ...current,
+                    [item.id]: event.target.value,
+                  }))
+                }
+              />
+            ) : null}
+
+            <div className="group-lib-actions">
+              <button
+                type="button"
+                className="group-lib-btn group-lib-btn-primary"
+                disabled={busyId !== null}
+                onClick={() => void handlePlace(item)}
+              >
+                {busyId === item.id ? "加载中…" : "放置到画布"}
+              </button>
+              {filter === "pending" && canAdmin ? (
+                <>
+                  <button
+                    type="button"
+                    className="group-lib-btn"
+                    disabled={busyId !== null}
+                    onClick={() => void handleReview(item, "approve")}
+                  >
+                    通过入库
+                  </button>
                   <button
                     type="button"
                     className="group-lib-btn group-lib-btn-danger"
                     disabled={busyId !== null}
-                    onClick={() => void handleDelete(item)}
+                    onClick={() => void handleReview(item, "reject")}
                   >
-                    {item.status === "approved" ? "移除" : "撤回"}
+                    驳回
                   </button>
-                ) : null}
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
+                </>
+              ) : null}
+              {(canAdmin || item.status !== "approved") &&
+              filter !== "pending" ? (
+                <button
+                  type="button"
+                  className="group-lib-btn group-lib-btn-danger"
+                  disabled={busyId !== null}
+                  onClick={() => void handleDelete(item)}
+                >
+                  {item.status === "approved" ? "移除" : "撤回"}
+                </button>
+              ) : null}
+            </div>
+          </>
+        )}
+      </LibraryReviewGrid>
     </div>
   );
 }

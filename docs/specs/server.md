@@ -359,6 +359,16 @@ circuit projects (`group_projects`) and shared user components
   group members (and non-admin signed-in users on public groups) submit as
   `pending`, invisible in the approved library until an admin approves them via
   `POST …/:id/review` (`{decision: "approve" | "reject", note?}`).
+- In the pending tab, admins can select individual entries or all entries and
+  approve them with one optional shared note. For group and notebook libraries,
+  `POST …/{projects|components}/batch-review` accepts
+  `{ids, decision: "approve" | "reject", note?}` with 1–200 IDs per request
+  and a note of up to 500 characters. The server trims and deduplicates IDs and
+  atomically reviews pending rows in the authorized scope. It returns the
+  updated `projects` or `components` in request order, `reviewedCount`, and
+  `skippedIds` for missing, out-of-scope, or already processed submissions.
+  The editor sends larger selections in sequential batches and refreshes the
+  list and counts after approval.
 - `GET /api/notebook/groups/:groupId/projects/:id`,
   `GET /api/notebook/groups/:groupId/projects/:id/preview.svg`, and
   `GET /api/notebook/groups/:groupId/components/:id` return full content for

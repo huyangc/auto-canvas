@@ -44,10 +44,13 @@ const groupMemberships: Record<string, Record<string, "admin" | "member">> = {
 };
 
 function groupSummaryFor(groupId: string, userId: string, sysAdmin: boolean) {
-  const members = groupMemberships[groupId];
+  const isPublic = groupId === "grp-public";
+  const members = isPublic
+    ? groupMemberships["grp-analog"]
+    : groupMemberships[groupId];
   if (!members) return null;
   const role = members[userId] ?? "";
-  if (!role && !sysAdmin) return null;
+  if (!role && !sysAdmin && !isPublic) return null;
   return {
     id: groupId,
     name: "Analog Design Team",
@@ -55,6 +58,7 @@ function groupSummaryFor(groupId: string, userId: string, sysAdmin: boolean) {
     description: "Shared analog circuits",
     owner_id: "grp-admin",
     my_role: role,
+    is_public: isPublic,
     member_count: Object.keys(members).length,
     created_at: "2026-11-26T00:00:00Z",
   };
@@ -577,5 +581,150 @@ describe("notebook group shared libraries", () => {
     const local = createApp({ db, auth: { mode: "local" } });
     const response = await call(local, "/api/notebook/groups");
     expect(response.status).toBe(404);
+  });
+});
+
+describe("batch review", () => {
+  const groupProjects = "/api/notebook/groups/grp-analog/projects";
+  it("rejects malformed batches before updating", async () => {
+    const app = notebookApp();
+    for (const body of [
+      null,
+      [],
+      { ids: [], decision: "approve" },
+      { ids: "a", decision: "approve" },
+      { ids: ["a", "  "], decision: "approve" },
+      { ids: [1], decision: "approve" },
+      { ids: Array(201).fill("a"), decision: "approve" },
+      { ids: ["a"], decision: "bad" },
+      { ids: ["a"], decision: "approve", note: "x".repeat(501) },
+    ]) {
+      const res = await call(app, groupProjects + "/batch-review", {
+        method: "POST",
+        token: "admin-token",
+        body,
+      });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "invalid-fields" });
+    }
+  });
+
+  it("requires an administrator even for a public group", async () => {
+    const app = notebookApp();
+    const path = "/api/notebook/groups/grp-public/projects/batch-review";
+    for (const [token, status] of [
+      ["member-token", 403],
+      ["outsider-token", 403],
+      ["admin-token", 200],
+    ] as const) {
+      expect(
+        (
+          await call(app, path, {
+            method: "POST",
+            token,
+            body: { ids: ["pending"], decision: "approve" },
+          })
+        ).status,
+      ).toBe(status);
+    }
+  });
+
+  it("reviews only pending projects in scope, in request order", async () => {
+    const app = notebookApp();
+    const submit = async (name: string, token = "member-token") => {
+      const res = await call(app, groupProjects, {
+        method: "POST",
+        token,
+        body: { name, projectText: sampleProjectText(name) },
+      });
+      expect(res.status).toBe(201);
+      return (await res.json()).project.id as string;
+    };
+    const first = await submit("first");
+    const second = await submit("second");
+    const approved = await submit("approved", "admin-token");
+    const rejected = await submit("rejected");
+    const foreign = await submit("other group");
+    await db.query("UPDATE group_projects SET group_id='another' WHERE id=$1", [
+      foreign,
+    ]);
+    const post = (ids: string[], decision: string, token = "admin-token") =>
+      call(app, groupProjects + "/batch-review", {
+        method: "POST",
+        token,
+        body: { ids, decision, note: " OK " },
+      });
+    expect((await post([first], "approve", "member-token")).status).toBe(403);
+    expect((await post([first], "approve", "outsider-token")).status).toBe(404);
+    expect((await post([rejected], "reject")).status).toBe(200);
+    const ids = [
+      second,
+      approved,
+      ` ${second} `,
+      foreign,
+      rejected,
+      "missing",
+      first,
+    ];
+    const res = await post(ids, "approve");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      reviewedCount: 2,
+      skippedIds: [approved, foreign, rejected, "missing"],
+      projects: [second, first].map((id) => ({
+        id,
+        status: "approved",
+        reviewerId: "grp-admin",
+        reviewNote: "OK",
+      })),
+    });
+    expect((await (await post(ids, "approve")).json()).reviewedCount).toBe(0);
+    expect(
+      (
+        await db.query("SELECT status FROM group_projects WHERE id=$1", [
+          foreign,
+        ])
+      ).rows,
+    ).toEqual([{ status: "pending" }]);
+  });
+
+  it.each([
+    ["groups/grp-analog", "components"],
+    ["notebooks/nb-shared", "projects"],
+    ["notebooks/nb-shared", "components"],
+  ])("batch rejects in %s/%s", async (scope, resource) => {
+    const app = notebookApp();
+    const path = `/api/notebook/${scope}/${resource}`;
+    const project = resource === "projects";
+    const created = await call(app, path, {
+      method: "POST",
+      token: "member-token",
+      body: project
+        ? { name: "test", projectText: sampleProjectText("test") }
+        : { definition: sampleComponentDefinition("test") },
+    });
+    expect(created.status).toBe(201);
+    const id = (await created.json())[project ? "project" : "component"].id;
+    const body = { ids: [id], decision: "reject" };
+    expect(
+      (
+        await call(app, path + "/batch-review", {
+          method: "POST",
+          token: "member-token",
+          body,
+        })
+      ).status,
+    ).toBe(403);
+    const res = await call(app, path + "/batch-review", {
+      method: "POST",
+      token: "admin-token",
+      body,
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      [resource]: [{ id, status: "rejected" }],
+      reviewedCount: 1,
+      skippedIds: [],
+    });
   });
 });

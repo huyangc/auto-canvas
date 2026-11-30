@@ -289,3 +289,37 @@
   color: var(--icm-text-muted);
   font-size: 13px;
 }
+
+.group-lib-batch-bar,
+.group-lib-batch-select,
+.group-lib-batch-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.group-lib-batch-bar {
+  padding: 8px 12px;
+  border: 1px solid var(--icm-border);
+  border-radius: var(--icm-radius-md, 8px);
+}
+
+.group-lib-batch-actions {
+  flex: 1;
+}
+
+.group-lib-card-head .group-lib-card-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.group-lib-card-select {
+  flex-shrink: 0;
+  margin-top: 2px;
+  accent-color: var(--icm-accent, #2563eb);
+}
+
+.group-lib-card-selected {
+  border-color: var(--icm-accent, #2563eb);
+}
