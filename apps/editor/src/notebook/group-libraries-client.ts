@@ -466,3 +466,67 @@ export async function deleteNotebookComponent(
     fetchLike,
   );
 }
+
+const BATCH_REVIEW_CHUNK_SIZE = 200;
+
+function batchReviewer<Key extends string, Item>(
+  scope: "groups" | "notebooks",
+  key: Key,
+) {
+  return async (
+    scopeId: string,
+    ids: string[],
+    decision: "approve" | "reject",
+    note = "",
+    fetchLike: typeof fetch = fetch,
+  ) => {
+    const path = `notebook/${scope}/${encodeURIComponent(scopeId)}/${key}/batch-review`;
+    const ordered = [...new Set(ids.map((id) => id.trim()))];
+    type Result = Record<Key, Item[]> & {
+      reviewedCount: number;
+      skippedIds: string[];
+    };
+    const requestChunk = (chunk: string[]) =>
+      requestJson<Result>(
+        path,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ids: chunk, decision, note }),
+        },
+        fetchLike,
+      );
+    const result = await requestChunk(
+      ordered.slice(0, BATCH_REVIEW_CHUNK_SIZE),
+    );
+    for (
+      let offset = BATCH_REVIEW_CHUNK_SIZE;
+      offset < ordered.length;
+      offset += BATCH_REVIEW_CHUNK_SIZE
+    ) {
+      const next = await requestChunk(
+        ordered.slice(offset, offset + BATCH_REVIEW_CHUNK_SIZE),
+      );
+      result[key].push(...next[key]);
+      result.reviewedCount += next.reviewedCount;
+      result.skippedIds.push(...next.skippedIds);
+    }
+    return result;
+  };
+}
+export const batchReviewGroupProjects = batchReviewer<
+  "projects",
+  GroupProjectSummary
+>("groups", "projects");
+export const batchReviewGroupComponents = batchReviewer<
+  "components",
+  GroupComponentSummary
+>("groups", "components");
+export const batchReviewNotebookProjects = batchReviewer<
+  "projects",
+  GroupProjectSummary
+>("notebooks", "projects");
+export const batchReviewNotebookComponents = batchReviewer<
+  "components",
+  GroupComponentSummary
+>("notebooks", "components");

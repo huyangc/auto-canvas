@@ -195,6 +195,32 @@ function normalizeText(value: unknown, maxLength: number): string | null {
   return trimmed.length <= maxLength ? trimmed : null;
 }
 
+const MAX_BATCH_REVIEW_IDS = 200;
+
+function parseBatchReviewBody(body: unknown) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+  const { ids, decision, note: rawNote } = body as Record<string, unknown>;
+  const note = normalizeText(rawNote, MAX_REVIEW_NOTE_LENGTH);
+  if (
+    (decision !== "approve" && decision !== "reject") ||
+    note === null ||
+    !Array.isArray(ids) ||
+    ids.length === 0 ||
+    ids.length > MAX_BATCH_REVIEW_IDS
+  )
+    return null;
+  const uniqueIds = new Set<string>();
+  for (const id of ids) {
+    if (typeof id !== "string" || !id.trim()) return null;
+    uniqueIds.add(id.trim());
+  }
+  return {
+    ids: [...uniqueIds],
+    status: decision === "approve" ? "approved" : "rejected",
+    note,
+  };
+}
+
 function registerScopedRoutes(
   app: Hono,
   db: Pool,
@@ -219,6 +245,52 @@ function registerScopedRoutes(
   const componentColumns = `id, ${scopeColumn} AS scope_id, author_id, author_name,
     source_component_id, name, description, status, definition, capability,
     reviewer_id, reviewer_name, review_note, created_at, updated_at, reviewed_at`;
+
+  function registerBatchReview<Row extends { id: string }>(
+    resource: "projects" | "components",
+    table: string,
+    columns: string,
+    summarize: (row: Row) => { id: string },
+  ) {
+    app.post(`${prefix}/${resource}/batch-review`, async (c) => {
+      const access = await resolveAccess(c, c.req.param(paramName)!);
+      if (!access.ok) return access.response;
+      const { user, meta } = access;
+      if (!meta.isAdmin) return c.json({ error: "forbidden" }, 403);
+      const body = parseBatchReviewBody(await c.req.json().catch(() => null));
+      if (!body) return c.json({ error: "invalid-fields" }, 400);
+
+      const { rows } = await db.query<Row>(
+        `UPDATE ${table}
+         SET status = $1, reviewer_id = $2, reviewer_name = $3, review_note = $4,
+             reviewed_at = now(), updated_at = now()
+         WHERE id = ANY($5::text[]) AND ${scopeColumn} = $6 AND status = 'pending'
+         RETURNING ${columns}`,
+        [body.status, user.id, user.displayName, body.note, body.ids, meta.id],
+      );
+      const reviewedById = new Map(rows.map((row) => [row.id, summarize(row)]));
+      const reviewed = body.ids.flatMap((id) => reviewedById.get(id) ?? []);
+      return c.json({
+        [resource]: reviewed,
+        reviewedCount: reviewed.length,
+        skippedIds: body.ids.filter((id) => !reviewedById.has(id)),
+      });
+    });
+  }
+  registerBatchReview(
+    "projects",
+    projectsTable,
+    projectColumns,
+    (row: Omit<ScopedProjectRow, "project_text" | "preview_svg">) =>
+      projectSummary(row, idField),
+  );
+  registerBatchReview(
+    "components",
+    componentsTable,
+    componentColumns,
+    (row: ScopedComponentRow) =>
+      componentSummary(row, idField, componentIdPrefix),
+  );
 
   // --- Projects ---
   app.get(`${prefix}/projects`, async (c) => {
