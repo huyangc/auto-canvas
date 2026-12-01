@@ -118,6 +118,18 @@ class EditorHttp extends AgentHttpClient {
   ) {
     return this.editor.projects(request);
   }
+  override async status() {
+    return {
+      ok: true as const,
+      sessionId: "local",
+      projectId: this.editor.project.id,
+      documentIds: this.editor.project.documents.map((d) => d.id),
+      authorization: "active" as const,
+      editor: "attached" as const,
+      observedAt: Date.now(),
+      expiresAt: Number.MAX_SAFE_INTEGER,
+    };
+  }
   override async activity() {
     return [];
   }
@@ -140,9 +152,14 @@ class EditorConnector extends ConnectorStore {
   override async clear() {}
 }
 class EditorClient extends AgentSessionClient {
-  refreshProjectStructure() {
+  refreshProjectStructure(project: Editor["project"]) {
     this.cache.clear();
     this.knownRevisions.clear();
+    if (this.session) this.session.projectId = project.id;
+    this.updateDocumentRoster(
+      project.documents.map((document) => document.id),
+      project.topDocumentId,
+    );
   }
 }
 interface Active {
@@ -303,6 +320,8 @@ export class CloudMcpSession {
     );
     await this.saveActive(active, name, text);
   }
+  // Cloud saves normalize names after standard edits; raw advanced_transact
+  // rename_project inputs are intentionally not rewritten ahead of the engine.
   private async saveActive(
     active: Active,
     name: string,
@@ -317,8 +336,10 @@ export class CloudMcpSession {
     active.lastText = text;
     const revision = active.editor.project.structureRevision;
     if (revision !== active.structureRevision) {
-      // The retained client must use the new structure fence for undo/redo.
-      active.operationSession.client.refreshProjectStructure();
+      // The retained client must use the new structure fence and cell roster.
+      active.operationSession.client.refreshProjectStructure(
+        active.editor.project,
+      );
       active.structureRevision = revision;
     }
     return summary;

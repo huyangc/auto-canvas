@@ -886,3 +886,25 @@ it("resolves contract resources through the scoped cloud catalog", async () => {
   );
   expect(editKind.result.contents[0].mimeType).toBe("application/schema+json");
 });
+
+it("refreshes the default cell after Project Code replaces the top cell ID", async () => {
+  const c = await client("snm_edit.a");
+  await c.success("cloud_projects", { action: "create", name: "Roster" });
+  expect((await c.success("get_context")).documentId).toBe("main");
+
+  const replaced = createEmptyProject("replaced-roster", "Roster");
+  replaced.documents[0]!.id = "amp_top";
+  replaced.topDocumentId = "amp_top";
+  await c.success("project_code", {
+    action: "replace",
+    projectCode: serializeProject(replaced),
+  });
+
+  expect(await c.success("get_context")).toMatchObject({
+    documentId: "amp_top",
+  });
+  expect(await c.success("verify")).toMatchObject({
+    errors: 0,
+    warnings: 0,
+  });
+});
