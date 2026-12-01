@@ -190,6 +190,17 @@ export function useAutoLayout(binding: AutoLayoutEditorBinding) {
   // longer the controller's is dropped.
   useEffect(() => {
     if (!importRequest) return;
+    if (importRequest.projectSessionId !== binding.projectSessionId) {
+      // Wait for the newly activated tab's render when its controller has not
+      // reached this render yet; drop if the same controller moved on.
+      if (
+        binding.controller === importRequest.owner &&
+        binding.controller.projectSessionId !== importRequest.projectSessionId
+      ) {
+        setImportRequest(null);
+      }
+      return;
+    }
     const { controller } = bindingRef.current;
     if (
       importRequest.owner !== controller ||
@@ -198,7 +209,6 @@ export function useAutoLayout(binding: AutoLayoutEditorBinding) {
       setImportRequest(null);
       return;
     }
-    if (importRequest.projectSessionId !== binding.projectSessionId) return;
     setImportRequest(null);
     setDetailsOpen(false);
     const documents = importRequest.cells.map((cell) =>
@@ -218,7 +228,7 @@ export function useAutoLayout(binding: AutoLayoutEditorBinding) {
       ...(presentation ? { presentation } : {}),
       statusPrefix: importRequest.statusPrefix,
     });
-  }, [binding.projectSessionId, importRequest, session]);
+  }, [binding.projectSessionId, binding.controller, importRequest, session]);
 
   return {
     running: state.running,
@@ -246,8 +256,11 @@ export function useAutoLayout(binding: AutoLayoutEditorBinding) {
      * the import, right after the controller installed the Project: records
      * the controller's new session and every Cell with a part, top first.
      */
-    requestAfterImport: (statusPrefix: string) => {
-      const { controller } = bindingRef.current;
+    requestAfterImport: (
+      statusPrefix: string,
+      ownerController?: EditorDocumentController,
+    ) => {
+      const controller = ownerController ?? bindingRef.current.controller;
       const { project } = controller;
       const top = project.documents.find((d) => d.id === project.topDocumentId);
       const cells = [

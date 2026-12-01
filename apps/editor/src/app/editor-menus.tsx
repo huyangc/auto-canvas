@@ -135,7 +135,6 @@ export function EditorMenuBar({
   projectOpen = true,
   onNewProjectAction,
   onLastTabClosed,
-  onImportNetlistFiles,
   editorMode,
   changeEditorMode,
   bringUpDraw,
@@ -212,7 +211,6 @@ export function EditorMenuBar({
   projectOpen?: boolean;
   onNewProjectAction?: () => void;
   onLastTabClosed?: () => void;
-  onImportNetlistFiles?: (files: FileList | null) => void;
   editorMode: EditorMode;
   /** The switch: an explicit choice, remembered for the next open. */
   changeEditorMode: (mode: EditorMode) => void;
@@ -407,10 +405,7 @@ export function EditorMenuBar({
       }}
       importNetlist={{
         inputRef: importNetlistInputRef,
-        onFiles: (files) => {
-          if (onImportNetlistFiles) onImportNetlistFiles(files);
-          else void importSpiceFiles(files);
-        },
+        onFiles: (files) => void importSpiceFiles(files),
       }}
       agentAction={
         publicAgentUiEnabled && agentSession

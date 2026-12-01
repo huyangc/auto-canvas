@@ -1,8 +1,10 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { IDBFactory } from "fake-indexeddb";
 import {
+  clearClearedProjectWorkspaceJournal,
   createProjectWorkspaceStore,
   holdWorkspaceWindow,
+  journalClearedProjectWorkspace,
   journalProjectWorkspace,
   openWorkspaceWindows,
   workspaceRoute,
@@ -177,6 +179,30 @@ describe("browser project workspace", () => {
       store.write({ ...workspace(), tabs: [{ id: "bad", session: () => {} }] }),
     ).rejects.toThrow();
     expect(await store.read("first", "/editor")).toEqual(workspace());
+    store.close();
+  });
+
+  it("clears the synchronous workspace journal so closing the last Auto tab does not resurrect on immediate refresh", async () => {
+    const memory = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => memory.set(key, value),
+      removeItem: (key: string) => memory.delete(key),
+    });
+    const store = createProjectWorkspaceStore(new IDBFactory());
+    await store.write(workspace("first", 10));
+    journalProjectWorkspace(workspace("first", 12));
+    expect((await store.read("first", "/editor"))?.savedAt).toBe(12);
+
+    // Closing the last Auto tab records a synchronous cleared tombstone even
+    // before IndexedDB removal completes.
+    journalClearedProjectWorkspace("first", "/editor", 15);
+    expect(await store.read("first", "/editor")).toBeNull();
+
+    // Opening and saving a new workspace clears the tombstone and restores again.
+    clearClearedProjectWorkspaceJournal();
+    await store.write(workspace("first", 20));
+    expect((await store.read("first", "/editor"))?.savedAt).toBe(20);
     store.close();
   });
 });

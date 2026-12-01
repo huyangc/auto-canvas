@@ -38,6 +38,8 @@ import type { createProjectSnapshotSerializer } from "../document/project-snapsh
 import { nextUntitledProjectName } from "../document/project-name";
 import {
   browserWorkspaceStore,
+  clearClearedProjectWorkspaceJournal,
+  journalClearedProjectWorkspace,
   journalProjectWorkspace,
   openWorkspaceWindows,
   workspaceRoute,
@@ -770,11 +772,14 @@ export function useProjectTabSessions({
       !workspace.tabs[0]!.session.dirty &&
       !workspace.tabs[0]!.session.unsafe
     ) {
-      if (workspaceLastRecord.current !== null) {
+      const id = workspaceWindowId();
+      const route = window.location.pathname + window.location.search;
+      journalClearedProjectWorkspace(id, route);
+      if (workspaceLastRecord.current !== null || final) {
         workspaceLastSignature.current = "";
         workspaceLastRecord.current = null;
         workspaceSaveQueue.current = workspaceSaveQueue.current
-          .then(() => browserWorkspaceStore().remove(workspaceWindowId()))
+          .then(() => browserWorkspaceStore().remove(id))
           .catch(() => {});
       }
       return true;
@@ -846,6 +851,7 @@ export function useProjectTabSessions({
         };
         workspaceLastSignature.current = text;
         workspaceLastRecord.current = record;
+        clearClearedProjectWorkspaceJournal();
         workspaceSaveQueue.current = workspaceSaveQueue.current
           .then(() => browserWorkspaceStore().write(record))
           .then(
@@ -1130,7 +1136,7 @@ export function useProjectTabSessions({
           .open(
             () => createTabSession(next, view, options),
             options.cloudBinding?.id,
-            { replaceActive: isAutoLanding?.() === true },
+            { replaceActive: () => isAutoLanding?.() === true },
           )
           .then((opened) => {
             if (opened) onProjectOpened?.();
@@ -1740,7 +1746,10 @@ export function useProjectTabSessions({
       }
       await projectTabs.closeMany(ids, () => createTabSession(), {
         onLastTabClosed: () => {
-          if (getEditorMode() === "auto") onReturnedToAutoLanding?.();
+          if (getEditorMode() === "auto") {
+            onReturnedToAutoLanding?.();
+            projectTabs.changed();
+          }
         },
       });
       const gone = new Set(ids);
@@ -1772,6 +1781,7 @@ export function useProjectTabSessions({
   }
   return {
     openImportFile,
+    getActiveController: () => activeControllerRef.current,
     cloudManagementBusy,
     closingSaveBusy,
     saveAndCloseTabs,

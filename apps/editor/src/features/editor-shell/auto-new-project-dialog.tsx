@@ -17,39 +17,84 @@ export function AutoNewProjectDialog({
   onImportNetlist: () => void;
   onDrawManually: () => void;
 }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const firstActionRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const active = document.activeElement;
+    const previous =
+      active instanceof HTMLElement && !dialog.contains(active) ? active : null;
+    if (!dialog.open) {
+      if (typeof dialog.showModal === "function") dialog.showModal();
+      else dialog.setAttribute("open", "");
+    }
     firstActionRef.current?.focus({ preventScroll: true });
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
+    return () => {
+      if (dialog.open) {
+        if (typeof dialog.close === "function") dialog.close();
+        else dialog.removeAttribute("open");
+      }
+      if (previous?.isConnected) {
+        previous.focus({ preventScroll: true });
       }
     };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
+  const trapTab = (event: React.KeyboardEvent<HTMLDialogElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      onCloseRef.current();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const focusables = [
+      ...dialog.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+      ),
+    ];
+    if (focusables.length === 0) return;
+    const first = focusables[0]!;
+    const last = focusables[focusables.length - 1]!;
+    const current = document.activeElement;
+    if (event.shiftKey) {
+      if (current === first || !dialog.contains(current)) {
+        event.preventDefault();
+        last.focus({ preventScroll: true });
+      }
+    } else if (current === last || !dialog.contains(current)) {
+      event.preventDefault();
+      first.focus({ preventScroll: true });
+    }
+  };
+
   return (
-    <div
-      className="auto-new-project-backdrop"
-      data-testid="auto-new-project-backdrop"
+    <dialog
+      ref={dialogRef}
+      className="auto-new-project-dialog"
+      aria-modal="true"
+      aria-labelledby="auto-new-project-title"
+      data-testid="auto-new-project-dialog"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
       onClick={(event) => {
+        // Clicking the native dialog backdrop targets the <dialog> itself.
         if (event.target === event.currentTarget) onClose();
       }}
+      onKeyDown={trapTab}
     >
-      <div
-        className="auto-new-project-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="auto-new-project-title"
-        data-testid="auto-new-project-dialog"
-      >
+      <div className="auto-new-project-card">
         <header className="auto-new-project-header">
           <div>
             <h2 id="auto-new-project-title">New Project</h2>
@@ -113,6 +158,6 @@ export function AutoNewProjectDialog({
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

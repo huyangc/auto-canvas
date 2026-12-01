@@ -90,9 +90,10 @@ export interface EditorFileCommandDependencies {
   onChunkLoadFailure?: (feature: string) => void;
   /**
    * A SPICE import was installed: lay it out. Called inside the replacement,
-   * after its status, with that status as the headline to keep.
+   * after its status, with that status as the headline to keep. `inTab` is
+   * true when the import opened a new tab rather than replacing the active one.
    */
-  onImported?: (statusPrefix: string) => void;
+  onImported?: (statusPrefix: string, inTab?: boolean) => void;
 }
 
 /** File import/export commands and their user-facing gate/status policy. */
@@ -367,7 +368,7 @@ export function createEditorFileCommands({
       (count, candidate) => count + candidate.instances.length,
       0,
     );
-    const finishImport = () => {
+    const finishImport = (openedInTab = false) => {
       setImportReport(report);
       setImportReviewOpen(true);
       if (getEditorMode?.() !== "auto") setSelectionOpen(true);
@@ -375,7 +376,7 @@ export function createEditorFileCommands({
       const headline = `Imported ${documents} ${documents === 1 ? "Document" : "Documents"} and ${instanceCount} structural ${instanceCount === 1 ? "instance" : "instances"}`;
       setStatus(headline);
       recordUsage?.("netlist.import", "ok");
-      if (layout) onImported?.(headline);
+      if (layout) onImported?.(headline, openedInTab);
     };
     if (inTab && openImportedProjectInTab) {
       const opened = await openImportedProjectInTab(
@@ -387,7 +388,7 @@ export function createEditorFileCommands({
         },
       );
       if (!opened) return false;
-      finishImport();
+      finishImport(true);
       return true;
     }
     return guardDirtyReplacement(

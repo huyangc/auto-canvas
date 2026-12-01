@@ -2096,27 +2096,26 @@ button.app-project-name:focus-visible .app-project-name-edit-icon {
   }
 }
 
-.auto-new-project-backdrop {
-  position: fixed;
-  z-index: 60;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 1.25rem;
-  background: rgb(15 23 42 / 32%);
-  backdrop-filter: blur(2px);
-}
-
 .auto-new-project-dialog {
-  display: grid;
-  gap: 1rem;
-  width: min(29rem, 100%);
-  padding: 1.15rem 1.25rem 1.25rem;
+  margin: auto;
+  padding: 0;
+  width: min(29rem, calc(100vw - 2.5rem));
   border: 1px solid var(--icm-border-strong);
   border-radius: var(--icm-radius-lg);
   background: var(--icm-surface);
   color: var(--icm-text);
   box-shadow: var(--icm-shadow-lg);
+}
+
+.auto-new-project-dialog::backdrop {
+  background: rgb(15 23 42 / 32%);
+  backdrop-filter: blur(2px);
+}
+
+.auto-new-project-card {
+  display: grid;
+  gap: 1rem;
+  padding: 1.15rem 1.25rem 1.25rem;
 }
 
 .auto-new-project-header {

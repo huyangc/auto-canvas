@@ -209,7 +209,7 @@ export function useProjectTabs<Session>(options: {
       create: () => Session,
       cloudId?: string | null,
       request?: {
-        replaceActive?: boolean;
+        replaceActive?: boolean | (() => boolean);
         isCurrent?(): boolean;
         persistOpened?(workspace: {
           activeId: string;
@@ -224,15 +224,19 @@ export function useProjectTabs<Session>(options: {
       let saved: Promise<boolean> | undefined;
       const opened = await transition(() => {
         const outgoing = active.current;
+        const replaceActive =
+          typeof request?.replaceActive === "function"
+            ? request.replaceActive()
+            : request?.replaceActive === true;
         const id = createId("tab");
         sessions.current.set(id, create());
-        const next = request?.replaceActive
+        const next = replaceActive
           ? [...liveIds.current.filter((item) => item !== outgoing), id]
           : [...liveIds.current, id];
         liveIds.current = next;
         setIds(next);
         activate(id);
-        if (request?.replaceActive) sessions.current.delete(outgoing);
+        if (replaceActive) sessions.current.delete(outgoing);
         // React may still be rendering the outgoing tab. Persist exactly the
         // sessions committed here, including the newly created controller.
         if (request?.persistOpened)
