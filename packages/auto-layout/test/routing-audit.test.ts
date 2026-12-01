@@ -528,6 +528,8 @@ function twoBuses(each: (id: string) => string[]) {
     nets.map((netId) => ({ id: netId.replace("net-", "bit-"), netId }));
   const lanesA = each("bus-a"),
     lanesB = each("bus-b");
+  // A whole-bus Route's Net is its first lane, and so is its Junctions'.
+  const netOf = (lanes: string[]) => lanes[0]!;
   for (const [id, position, lanes] of [
     ["end-a", { x: 200, y: 0 }, lanesA],
     ["end-b", { x: 200, y: 0 }, lanesB],
@@ -535,7 +537,7 @@ function twoBuses(each: (id: string) => string[]) {
   ] as const)
     document.junctions.push({
       id,
-      netId: "net-3",
+      netId: netOf(lanes),
       position,
       role: "route-anchor",
       members: laneMembers(lanes),
@@ -548,7 +550,7 @@ function twoBuses(each: (id: string) => string[]) {
   ) =>
     createRoutePath({
       id,
-      netId: "net-3",
+      netId: netOf(lanes),
       start,
       end,
       members: lanes.map((netId) => ({
@@ -582,6 +584,15 @@ function twoBuses(each: (id: string) => string[]) {
 it("reports two buses whose first lane matches but whose lanes differ", () => {
   const document = twoBuses((id) =>
     id === "bus-a" ? ["net-3", "net-2"] : ["net-3", "net-1"],
+  );
+  expect(auditRouting(document, resolver).unsafeProblems).toEqual([
+    "Routes bus-a/bus-b of different Nets touch",
+  ]);
+});
+
+it("reports two buses carrying the same lanes in another order", () => {
+  const document = twoBuses((id) =>
+    id === "bus-a" ? ["net-3", "net-2"] : ["net-2", "net-3"],
   );
   expect(auditRouting(document, resolver).unsafeProblems).toEqual([
     "Routes bus-a/bus-b of different Nets touch",

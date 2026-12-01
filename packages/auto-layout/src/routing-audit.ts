@@ -604,11 +604,19 @@ function computeAuditRouting(
   // Length-prefixed keys; ids may hold any character.
   const pinIdentity = (terminal: { instanceId: string; pinName: string }) =>
     `${terminal.instanceId.length}:${terminal.instanceId}${terminal.pinName}`;
-  // A Route's Base Nets interned to one small integer, built once. The key
-  // encodes the set uniformly for buses and scalar wires, so a bus whose lanes
-  // all sit on one Net matches a scalar wire on that Net; length-prefixed,
-  // sorted tokens keep distinct sets from colliding.
+  // A Route's Base Nets interned to one small integer, built once. Set keys
+  // cover scalar wires and bus-versus-scalar contacts; ordered keys cover two
+  // buses, whose member mappings are ordered even when the same Nets appear.
   const interned = new Map<string, number>();
+  const intern = (identity: string) => {
+    let token = interned.get(identity);
+    if (token === undefined) {
+      token = interned.size;
+      interned.set(identity, token);
+    }
+    return token;
+  };
+  const encoded = (net: string) => `${net.length}:${net}`;
   const memoNets = new Map<AuditRoute["route"], number>();
   const netToken = (route: AuditRoute["route"]) => {
     let token = memoNets.get(route);
@@ -617,22 +625,31 @@ function computeAuditRouting(
       ...new Set([route.netId, ...(route.members?.map((m) => m.netId) ?? [])]),
     ]
       .sort()
-      .map((net) => `${net.length}:${net}`);
-    const identity = nets.length + "|" + nets.join("");
-    token = interned.get(identity);
-    if (token === undefined) {
-      token = interned.size;
-      interned.set(identity, token);
-    }
+      .map(encoded);
+    token = intern(`set|${nets.length}|${nets.join("")}`);
     memoNets.set(route, token);
     return token;
   };
-  // Two Routes are compared unless they carry exactly the same Base Nets. A
-  // shared representative Net alone is not enough: two buses whose first lane
-  // is the same still carry different other lanes. Scalar pairs keep the old
-  // single-id comparison, which allocates nothing.
+  const memoOrdered = new Map<AuditRoute["route"], number>();
+  const orderedToken = (route: AuditRoute["route"]) => {
+    let token = memoOrdered.get(route);
+    if (token !== undefined) return token;
+    const nets = [route.netId, ...route.members!.map((m) => m.netId)].map(
+      encoded,
+    );
+    token = intern(`ord|${nets.length}|${nets.join("")}`);
+    memoOrdered.set(route, token);
+    return token;
+  };
+  // Two Routes are compared unless they join the same way there. Scalar pairs
+  // compare by Net id (allocates nothing); a bus against a scalar wire compares
+  // Net sets, so a single-Net bus matches that wire; two buses compare their
+  // ordered lanes, because [A, B] and [B, A] are different joins.
   const sameNets = (a: AuditRoute["route"], b: AuditRoute["route"]) => {
-    if (!a.members?.length && !b.members?.length) return a.netId === b.netId;
+    const busA = !!a.members?.length,
+      busB = !!b.members?.length;
+    if (!busA && !busB) return a.netId === b.netId;
+    if (busA && busB) return orderedToken(a) === orderedToken(b);
     return netToken(a) === netToken(b);
   };
   // A Junction anchored to a pin stands for that pin in the touch exemption —

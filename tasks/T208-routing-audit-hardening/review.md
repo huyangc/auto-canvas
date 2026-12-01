@@ -437,3 +437,30 @@ pnpm deadcode → 0
 ```
 
 Verdict: accepted. Final rule set; later findings get reasons on the PR.
+
+## Round 14 — one fix from the independent gpt-6.2-sol review of `7d0233a2`
+
+Source: `codex exec review -m gpt-6.2-sol` on head `7d0233a2` (exit 0, 899 bytes; posted
+verbatim on PR #188).
+
+| # | Severity | Finding | Action |
+| --- | --- | --- | --- |
+| 1 | P2 | Two buses whose lanes are the same Nets in another order (`[A, B, C]` and `[B, A, C]`) were treated as equivalent by the sorted set key, so their contact at coincident Junctions went unreported although the member mappings are ordered. | Fixed: bus-to-bus contacts compare an ordered lane key; bus-versus-scalar keeps the set key (a single-Net bus matches that wire), and scalar pairs keep the Net-id comparison. The shared-endpoint exemption and crossing counts are unchanged. New test "reports two buses carrying the same lanes in another order"; `twoBuses` now derives each Route's and Junction's Net from its first lane, as the model requires. |
+
+Acceptance rerun by Opus:
+
+```text
+pnpm build → 0
+pnpm vitest run packages/auto-layout → 0; 100 files, 1363 tests passed
+pnpm test:slow → 0; 6 files, 25 tests passed, 170.78 s
+node tmp/t208/plan-hashes.mjs --out tmp/t208/f14-after.json --check tmp/t208/baseline.json → 0
+  "48 plans, 0 changed against tmp/t208/baseline.json; delivered drawings with a foreign vertex touch: 0"
+node tmp/t208/prof-summary.mjs tmp/t208/prof/f14.cpuprofile → auditRouting 3.9 %, visiblePinContacts 0.5 %
+pnpm typecheck → 0
+pnpm lint → 0
+pnpm format:check → 0
+pnpm docs:check → 0
+pnpm deadcode → 0
+```
+
+Verdict: accepted. Final code change; further findings get reasons on the PR.
