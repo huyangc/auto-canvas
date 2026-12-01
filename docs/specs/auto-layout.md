@@ -1702,9 +1702,11 @@ pins }` lists, never Net ids. `planRouteNet` groups the frozen pins by physical
 - **R87 — Crossing-aware paths.** Auto-layout adds a cost of `20 × grid` for
   each proper crossing with another Base Net's wire. A proper crossing is a
   strict interior intersection; endpoint touches and collinear runs remain
-  clearance conflicts. R22 values one crossing at ten bends, and the bounded
-  router charges two grid steps per bend, giving the twenty-grid exchange
-  rate. Collect foreign segments once per clearance, indexed by orientation
+  clearance conflicts. Alongside collinear overlaps, the routing audit reports
+  a segment end touching another Base Net's segment as unsafe. A Route through
+  another Net's visible pin is also unsafe (T208). R22 values one crossing at
+  ten bends, and the bounded router charges two grid steps per bend, giving the
+  twenty-grid exchange rate. Collect foreign segments once per clearance, indexed by orientation
   and coordinate; only non-axis-aligned segments may be scanned. Clearance checks
   skip pins, parts and foreign Routes whose padded bounds miss the path; the result of
   every check is unchanged. The crossing cost is an optional path-length cost,
@@ -2060,6 +2062,7 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   `routingMode: "octilinear"`, the corner as the sole waypoint, and R98-reserved
   ids. Preview without orthogonal keep-clear replanning; retain a wire only if
   the preview succeeds and the routing audit's problem count does not grow.
+  An X wire that would touch another Net is therefore discarded (T208).
   R13 connects the remaining members of every Net. R95 retains Nets seeded with
   X wires, including any pieces reconciliation splits while routing the rest.
 

@@ -30,3 +30,51 @@ their hashes.
 
 Acceptance rerun: see the block above for the commands run this round; the full nine-command
 rerun happens on the final round.
+
+## Round 2 — accepted
+
+Reviewed: `git diff 317a6a5d` on `task/T208-routing-audit-hardening` at 2026-12-01; every
+acceptance command rerun by Opus on the final work.
+
+Round-1 findings:
+
+1. fixed. The pin scan indexes pins by coordinate, takes contact points from the Route
+   endpoints' resolved connections, and checks visibility only on pins that are actually
+   touched. Profile of the final build on ltc3452 editor mode: `auditRouting` 4.3 % inclusive
+   (base 4.3 %), `visiblePinContacts` 0.7 %, no `buildEndpointObjectLookup` under it.
+   `--one ltc3452:editor` three times: 33.85 s, 34.36 s, 34.72 s (bound 38.0 s).
+2. fixed. `rerouteNets` returns its input unchanged when nothing is rerouted; an accepted
+   reroute returns a derived result that carries the drafting translation and its own copy of
+   the refinement accounting. `reroutePortfolio` takes the return value and compares by
+   identity. The intact guard now receives two different objects when the edits changed.
+3. fixed. The case is named "reports two Routes on different Nets whose bends share a
+   position"; assertions unchanged.
+
+Notes accepted without change:
+
+- The pin scan reads each pin's Net from `document.nets`, which is also where
+  `endpointToBaseNet` takes terminal membership, so the relatedness test is identical and
+  cheaper than building the projection; accepted as a deviation from the plan's wording.
+- The Route bounding-box prefilters for the interior-cross check and the Route pair loop are
+  sound (a segment inside a box implies its bounding box intersects the box).
+
+Acceptance rerun by Opus:
+
+```text
+pnpm build → 0
+pnpm vitest run packages/auto-layout → 0; 100 files, 1348 tests passed
+pnpm test:slow → 0; 6 files, 25 tests passed, 140.95 s
+node tmp/t208/plan-hashes.mjs --out tmp/t208/review2-after.json --check tmp/t208/baseline.json → 0
+  "48 plans, 0 changed against tmp/t208/baseline.json; delivered drawings with a foreign vertex touch: 0"
+node tmp/t208/plan-hashes.mjs --one ltc3452:editor → 33852 ms, 34358 ms, 34723 ms
+node tmp/t208/prof-summary.mjs tmp/t208/prof/review2.cpuprofile → auditRouting 4.3 %, visiblePinContacts 0.7 %
+pnpm typecheck → 0
+pnpm lint → 0
+pnpm format:check → 0
+pnpm docs:check → 0
+pnpm deadcode → 0
+git diff --check → 0
+```
+
+Verdict: accepted.
+

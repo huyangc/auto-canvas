@@ -15,7 +15,13 @@ import {
 } from "../src/routing-audit.js";
 import { preview, terminalPartition } from "../src/transaction.js";
 import { planAutoLayout } from "../src/index.js";
-import { refinementMetrics } from "../src/refine.js";
+import { keepIntactReroute } from "../src/auto-layout.js";
+import {
+  draftingTranslation,
+  withDraftingTranslation,
+} from "../src/drafting-search.js";
+import { emptyChoices } from "../src/layout-choices.js";
+import { refinementMetrics, selectRoutingAlternative } from "../src/refine.js";
 
 const resolver = new InMemorySymbolResolver(builtInSymbols);
 function drawing(
@@ -356,7 +362,29 @@ it("a bounded local reroute removes a crossing without moving pins or lengthenin
   expect(
     rerouteCrossings(doc, resolver, { ...baseline }, () => true).edits,
   ).toBe(baseline.edits);
-  const result = rerouteCrossings(doc, resolver, { ...baseline }, () => false);
+  const edits = baseline.edits;
+  const savedEdits = structuredClone(edits);
+  const run = {
+    result: baseline,
+    final: original.document,
+    choices: emptyChoices(),
+  };
+  selectRoutingAlternative(run, run, resolver, "template");
+  withDraftingTranslation(baseline, 40);
+  const beforeMetrics = { ...refinementMetrics(baseline)! };
+  const result = rerouteCrossings(doc, resolver, baseline, () => false);
+  expect(result).not.toBe(baseline);
+  expect(keepIntactReroute(doc, resolver, baseline, result)).toBe(result);
+  expect(baseline.edits).toBe(edits);
+  expect(baseline.edits).toEqual(savedEdits);
+  expect(result.diagnostics).not.toBe(baseline.diagnostics);
+  expect(draftingTranslation(result)).toBe(draftingTranslation(baseline));
+  const metrics = refinementMetrics(result)!;
+  expect(metrics.strategy).toBe(beforeMetrics.strategy);
+  expect(metrics.candidates).toBe(beforeMetrics.candidates);
+  expect(metrics.score).toBeLessThan(beforeMetrics.score);
+  metrics.score = -1;
+  expect(refinementMetrics(baseline)).toEqual(beforeMetrics);
   const replay = preview(doc, resolver, result.edits);
   expect(replay.ok).toBe(true);
   if (!replay.ok) throw Error("invalid reroute transaction");
@@ -380,4 +408,17 @@ it("a bounded local reroute removes a crossing without moving pins or lengthenin
     terminalPartition(doc, resolver),
   );
   expect(missingConnections(replay.document, resolver)).toBe(0);
+});
+
+it("returns the original result when the drawing has no crossings to reroute", () => {
+  const doc = drawing([
+    [0, 0, 0],
+    [100, 0, 0],
+    [0, 200, 0],
+    [100, 200, 0],
+  ]);
+  const { edits, diagnostics, document } = route(doc);
+  expect(auditRouting(document, resolver).crossings).toBe(0);
+  const baseline = { edits, diagnostics, groups: [] };
+  expect(rerouteCrossings(doc, resolver, baseline, () => false)).toBe(baseline);
 });

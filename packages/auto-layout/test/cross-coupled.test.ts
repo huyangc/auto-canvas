@@ -6,7 +6,11 @@ import { placement } from "../src/geometry.js";
 import { planAutoLayout } from "../src/auto-layout.js";
 import * as routing from "../src/route.js";
 import * as scoring from "../src/refine.js";
-import { auditRouting, missingConnections } from "../src/routing-audit.js";
+import {
+  auditRouting,
+  floatingPins,
+  missingConnections,
+} from "../src/routing-audit.js";
 import { preview, terminalPartition } from "../src/transaction.js";
 import { expect, it, vi } from "vitest";
 import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
@@ -157,6 +161,81 @@ it.each(["nmos", "npn"])(
     );
   },
   60_000,
+);
+
+function routeTwoPairs(dx: number, dy: number) {
+  const document = pair();
+  const second = circuit(
+    { c: "nmos", d: "nmos" },
+    {
+      zleft: ["c.D", "d.G"],
+      zright: ["d.D", "c.G"],
+      zsource: ["c.S", "d.S"],
+    },
+  );
+  second.instances[0]!.placement = placement(dx, dy, "horizontal");
+  second.instances[1]!.placement = placement(dx + 100, dy);
+  document.instances.push(...second.instances);
+  document.nets.push(...second.nets);
+  const result = route(document);
+  expect(result.problem).toBeUndefined();
+  const committed = executeTransaction(
+    document,
+    {
+      transactionId: "two-pairs",
+      documentId: document.id,
+      expectedRevision: document.revision,
+      actor: { kind: "agent", id: "test" },
+      edits: result.edits,
+    },
+    { symbolResolver: resolver },
+  );
+  if (!committed.ok) throw Error(JSON.stringify(committed.diagnostics));
+  expect(committed.applied).toBe(true);
+  return { source: document, final: committed.document };
+}
+
+it("R144 routes adjacent pairs without a vertex inside another Net's segment", () => {
+  const { source, final } = routeTwoPairs(40, -80);
+  const segments = final.routes.flatMap((route) =>
+    resolveRouteGeometry(final, resolver, route)!.segments.map((s) => ({
+      ...s,
+      net: route.netId,
+    })),
+  );
+  for (const segment of segments)
+    for (const p of [segment.from, segment.to])
+      for (const { from, to, net } of segments) {
+        if (net === segment.net) continue;
+        const dx = to.x - from.x,
+          dy = to.y - from.y;
+        const px = p.x - from.x,
+          py = p.y - from.y;
+        const collinear = Math.abs(dx * py - dy * px) < 1e-6;
+        const along = px * dx + py * dy;
+        expect(
+          collinear && along > 0 && along < dx * dx + dy * dy,
+          `${segment.net} vertex (${p.x}, ${p.y}) inside ${net}`,
+        ).toBe(false);
+      }
+  expect(auditRouting(final, resolver).unsafeProblems).toEqual([]);
+  expect(missingConnections(final, resolver)).toBe(0);
+  expect(floatingPins(final, resolver)).toEqual([]);
+  expect(terminalPartition(final, resolver)).toBe(
+    terminalPartition(source, resolver),
+  );
+});
+
+it.each([
+  [0, -200],
+  [300, 0],
+])(
+  "R144 retains four diagonals with the second pair offset by (%i, %i)",
+  (dx, dy) => {
+    const { final } = routeTwoPairs(dx, dy);
+    expect(diagonals(final)).toHaveLength(4);
+    expect(auditRouting(final, resolver).unsafeProblems).toEqual([]);
+  },
 );
 
 it("R144 skips a corner that falls short of the output pin", () => {

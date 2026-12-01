@@ -4,11 +4,19 @@ import {
   deriveElectricalTopologyProjection,
   endpointKey,
   isVisibleEndpoint,
+  pointOnSegment,
+  resolveEndpointPoint,
+  type ResolvedRouteGeometry,
   resolveRouteGeometry,
   resolveDocumentLogicalNets,
   visibleInstanceBounds,
 } from "@icm/derived";
-import { routeEndpoints, type Point, type SchematicDocument } from "@icm/model";
+import {
+  routeEndpoints,
+  type Point,
+  type Rect,
+  type SchematicDocument,
+} from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import { boxesIntersect, draftingBounds } from "./geometry.js";
 import { isPowerMarker, railMarkerClaim } from "./rail-marker-identity.js";
@@ -195,6 +203,141 @@ export function floatingPins(
 function cross(a: Point, b: Point, c: Point): number {
   return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
 }
+const contactTolerance = { epsilon: 1e-6 };
+
+type AuditRoute = {
+  route: SchematicDocument["routes"][number];
+  geometry: ResolvedRouteGeometry;
+};
+
+function visiblePinContacts(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  routes: AuditRoute[],
+) {
+  const problems = new Map<string, string[]>();
+  if (!routes.length) return problems;
+  // Route endpoints already have their exact artwork contact points.
+  const points = new Map<string, Point>();
+  for (const { geometry } of routes) {
+    const { from, to } = geometry.endpointConnections;
+    for (const connection of [from, to])
+      if (connection.endpoint.kind === "terminal")
+        points.set(endpointKey(connection.endpoint), connection.contactPoint);
+  }
+  // The projection takes terminal membership directly from the Base Nets.
+  const baseNets = new Map<string, string>();
+  for (const net of document.nets)
+    for (const pin of net.terminals)
+      baseNets.set(endpointKey({ kind: "terminal", ...pin }), net.id);
+  const noConnects = new Set(
+    document.noConnects
+      .filter(({ endpoint }) => !endpoint.memberId)
+      .map(({ endpoint }) => endpointKey(endpoint)),
+  );
+  const pins = [];
+  for (const instance of document.instances) {
+    if (!instance.placement) continue;
+    const symbol = resolver.resolve(
+      instance.symbolId,
+      instance.symbolVariantId,
+    );
+    for (const pin of symbol?.definition.pins ?? []) {
+      const endpoint = {
+        kind: "terminal",
+        instanceId: instance.id,
+        pinName: pin.name,
+      } as const;
+      const key = endpointKey(endpoint);
+      if (noConnects.has(key)) continue;
+      const point =
+        points.get(key) ?? resolveEndpointPoint(document, resolver, endpoint);
+      if (point)
+        pins.push({
+          endpoint,
+          point,
+          netId: baseNets.get(key),
+          order: pins.length,
+        });
+    }
+  }
+  // Equal coordinates are contiguous. Axis-aligned wires visit just their
+  // column or row, including the tolerance at fractional artwork contacts.
+  const byX = pins.sort((a, b) => a.point.x - b.point.x);
+  const byY = [...pins].sort((a, b) => a.point.y - b.point.y);
+  for (const { route, geometry } of routes) {
+    const touched = new Set<(typeof pins)[number]>();
+    for (const { from, to } of geometry.segments) {
+      const dx = Math.abs(to.x - from.x),
+        dy = Math.abs(to.y - from.y);
+      if (!dx && !dy) continue;
+      const axis = dx < dy ? "x" : "y";
+      const across = axis === "x" ? "y" : "x";
+      const sorted = axis === "x" ? byX : byY;
+      // pointOnSegment applies epsilon to the cross and dot products.
+      const pad = (2 * contactTolerance.epsilon) / Math.max(dx, dy);
+      const low = Math.min(from[axis], to[axis]) - pad;
+      const high = Math.max(from[axis], to[axis]) + pad;
+      const start = Math.min(from[across], to[across]) - pad;
+      const end = Math.max(from[across], to[across]) + pad;
+      let left = 0,
+        right = sorted.length;
+      while (left < right) {
+        const mid = (left + right) >>> 1;
+        if (sorted[mid]!.point[axis] < low) left = mid + 1;
+        else right = mid;
+      }
+      for (let i = left; i < sorted.length; i++) {
+        const pin = sorted[i]!;
+        if (pin.point[axis] > high) break;
+        if (pin.point[across] < start || pin.point[across] > end) continue;
+        if (
+          route.members
+            ? route.members.some((m) => m.netId === pin.netId)
+            : route.netId === pin.netId
+        )
+          continue;
+        if (pointOnSegment(pin.point, from, to, contactTolerance))
+          touched.add(pin);
+      }
+    }
+    if (!touched.size) continue;
+    const messages = [...touched]
+      .sort((a, b) => a.order - b.order)
+      .filter(({ endpoint }) => isVisibleEndpoint(document, resolver, endpoint))
+      .map(
+        ({ endpoint }) =>
+          `Route ${route.id} touches pin ${endpoint.instanceId}.${endpoint.pinName} of another Net`,
+      );
+    if (messages.length) problems.set(route.id, messages);
+  }
+  return problems;
+}
+
+/** Enclose every segment and its closed-contact tolerance. */
+function routeBounds(geometry: ResolvedRouteGeometry): Rect {
+  const first = geometry.centerline[0]!;
+  let left = first.x,
+    right = first.x,
+    top = first.y,
+    bottom = first.y;
+  let pad = 0;
+  for (const { from, to } of geometry.segments) {
+    left = Math.min(left, to.x);
+    right = Math.max(right, to.x);
+    top = Math.min(top, to.y);
+    bottom = Math.max(bottom, to.y);
+    const span = Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y));
+    if (span) pad = Math.max(pad, (2 * contactTolerance.epsilon) / span);
+  }
+  return {
+    x: left - pad,
+    y: top - pad,
+    width: right - left + 2 * pad,
+    height: bottom - top + 2 * pad,
+  };
+}
+
 function collinearOverlap(a: Point, b: Point, c: Point, d: Point): boolean {
   if (Math.abs(cross(a, b, c)) > 1e-6 || Math.abs(cross(a, b, d)) > 1e-6)
     return false;
@@ -301,32 +444,35 @@ function computeAuditRouting(
 ) {
   const routes = document.routes.flatMap((r) => {
     const geometry = resolveRouteGeometry(document, resolver, r);
-    return geometry ? [{ route: r, geometry }] : [];
+    return geometry
+      ? [{ route: r, geometry, bounds: routeBounds(geometry) }]
+      : [];
   });
   // Kept apart by origin: messages hold object ids, so text cannot classify.
   const draftingProblems: string[] = [];
   const unsafeProblems: string[] = [];
   const boxes = visibleInstanceBounds(document, resolver);
-  for (const object of draftingBounds(document, resolver)) {
+  const drafting = document.drafting?.objects.length
+    ? draftingBounds(document, resolver)
+    : [];
+  for (const { id, bounds } of drafting) {
     for (const box of boxes)
       if (
-        box.id !== preservedDraftingOwners.get(object.id) &&
-        boxesIntersect(box.bounds, object.bounds)
+        box.id !== preservedDraftingOwners.get(id) &&
+        boxesIntersect(box.bounds, bounds)
       )
-        draftingProblems.push(
-          `Instance ${box.id} intersects drafting ${object.id}`,
-        );
+        draftingProblems.push(`Instance ${box.id} intersects drafting ${id}`);
     for (const { route, geometry } of routes)
-      if (
-        geometry.segments.some((s) => entersBox(s.from, s.to, object.bounds, 0))
-      )
-        draftingProblems.push(
-          `Route ${route.id} intersects drafting ${object.id}`,
-        );
+      if (geometry.segments.some((s) => entersBox(s.from, s.to, bounds, 0)))
+        draftingProblems.push(`Route ${route.id} intersects drafting ${id}`);
   }
-  for (const { route, geometry } of routes) {
+  const pinContacts = visiblePinContacts(document, resolver, routes);
+  for (const { route, geometry, bounds } of routes) {
+    const contacts = pinContacts.get(route.id);
+    if (contacts) unsafeProblems.push(...contacts);
     const ends = routeEndpoints(route);
-    for (const box of boxes)
+    for (const box of boxes) {
+      if (!boxesIntersect(bounds, box.bounds)) continue;
       for (const segment of geometry.segments) {
         if (!entersBox(segment.from, segment.to, box.bounds)) continue;
         // Some symbol envelopes extend beyond their pins (notably coils).
@@ -357,22 +503,39 @@ function computeAuditRouting(
         if (!escape)
           unsafeProblems.push(`Route ${route.id} crosses Instance ${box.id}`);
       }
+    }
   }
 
   const crossings = new Set<string>();
   for (let i = 0; i < routes.length; i++) {
     const a = routes[i]!;
     for (const b of routes.slice(i + 1)) {
-      if (a.route.netId === b.route.netId) continue;
+      if (
+        a.route.netId === b.route.netId ||
+        !boxesIntersect(a.bounds, b.bounds)
+      )
+        continue;
+      let touches = false;
       for (const p of a.geometry.segments)
         for (const q of b.geometry.segments) {
-          if (collinearOverlap(p.from, p.to, q.from, q.to))
+          const overlap = collinearOverlap(p.from, p.to, q.from, q.to);
+          if (overlap)
             unsafeProblems.push(
               `Routes ${a.route.id}/${b.route.id} of different Nets overlap`,
             );
           const point = properCrossing(p.from, p.to, q.from, q.to);
           if (point) crossings.add(point);
+          else if (!touches && !overlap)
+            touches =
+              pointOnSegment(p.from, q.from, q.to, contactTolerance) ||
+              pointOnSegment(p.to, q.from, q.to, contactTolerance) ||
+              pointOnSegment(q.from, p.from, p.to, contactTolerance) ||
+              pointOnSegment(q.to, p.from, p.to, contactTolerance);
         }
+      if (touches)
+        unsafeProblems.push(
+          `Routes ${a.route.id}/${b.route.id} of different Nets touch`,
+        );
     }
   }
   return {

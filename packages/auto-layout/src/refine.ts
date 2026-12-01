@@ -63,7 +63,14 @@ export function refinementMetrics(result: AutoLayoutResult) {
 
 /** Copy mutable finishing input without losing its refinement accounting. */
 export function copyRefinedResult(result: AutoLayoutResult): AutoLayoutResult {
-  const copy = structuredClone(result);
+  return copyRefinementMetrics(result, structuredClone(result));
+}
+
+/** A derived result can update its score independently of its source. */
+export function copyRefinementMetrics(
+  result: AutoLayoutResult,
+  copy: AutoLayoutResult,
+) {
   const metrics = measurements.get(result);
   if (metrics) measurements.set(copy, { ...metrics });
   return copy;
