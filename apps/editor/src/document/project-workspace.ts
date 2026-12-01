@@ -111,6 +111,35 @@ export class UnreadableWorkspaceError extends Error {
   }
 }
 
+interface ClearedWorkspaceJournal {
+  version: 1;
+  cleared: true;
+  windowId: string;
+  url: string;
+  savedAt: number;
+}
+
+function decodeClearedJournal(
+  value: unknown,
+  id: string,
+  url: string,
+  allowRouteChange = false,
+): ClearedWorkspaceJournal | null {
+  if (!value || typeof value !== "object") return null;
+  const candidate = value as Partial<ClearedWorkspaceJournal>;
+  if (
+    candidate.version !== 1 ||
+    candidate.cleared !== true ||
+    candidate.windowId !== id ||
+    !Number.isFinite(candidate.savedAt) ||
+    (!allowRouteChange &&
+      (typeof candidate.url !== "string" ||
+        workspaceRoute(candidate.url) !== workspaceRoute(url)))
+  )
+    return null;
+  return candidate as ClearedWorkspaceJournal;
+}
+
 function decode(
   value: unknown,
   id: string,
@@ -168,17 +197,29 @@ export function createProjectWorkspaceStore(factory: IDBFactory = indexedDB) {
         request.onerror = () => reject(request.error);
       });
       let journal: ProjectWorkspace | null = null;
+      let clearedJournal: ClearedWorkspaceJournal | null = null;
       try {
-        journal = decode(
-          JSON.parse(sessionStorage.getItem(accountKey(JOURNAL_KEY)) || "null"),
+        const parsed: unknown = JSON.parse(
+          sessionStorage.getItem(accountKey(JOURNAL_KEY)) || "null",
+        );
+        clearedJournal = decodeClearedJournal(
+          parsed,
           id,
           url,
           options.allowRouteChange,
         );
+        if (!clearedJournal) {
+          journal = decode(parsed, id, url, options.allowRouteChange);
+        }
       } catch {
         /* IndexedDB remains the primary snapshot. */
       }
       const record = decode(stored, id, url, options.allowRouteChange);
+      if (clearedJournal) {
+        return record && record.savedAt > clearedJournal.savedAt
+          ? record
+          : null;
+      }
       return journal && (!record || journal.savedAt > record.savedAt)
         ? journal
         : record;
@@ -258,4 +299,42 @@ export function browserWorkspaceStore() {
  * Quota failure leaves the preceding durable snapshot intact and is reported. */
 export function journalProjectWorkspace(record: ProjectWorkspace): void {
   sessionStorage.setItem(accountKey(JOURNAL_KEY), JSON.stringify(record));
+}
+
+/**
+ * Synchronous tombstone when closing the last open tab returns Auto mode to
+ * its no-project landing screen, so an immediate refresh before IndexedDB
+ * deletion commits cannot resurrect the closed tab or an earlier journal.
+ */
+export function journalClearedProjectWorkspace(
+  windowId: string,
+  url: string,
+  savedAt = Date.now(),
+): void {
+  try {
+    const record: ClearedWorkspaceJournal = {
+      version: 1,
+      cleared: true,
+      windowId,
+      url: workspaceRoute(url),
+      savedAt,
+    };
+    sessionStorage.setItem(accountKey(JOURNAL_KEY), JSON.stringify(record));
+  } catch {
+    /* Session storage unavailable. */
+  }
+}
+
+/** Clear an earlier cleared-workspace tombstone once a new real workspace is saved. */
+export function clearClearedProjectWorkspaceJournal(): void {
+  try {
+    const raw = sessionStorage.getItem(accountKey(JOURNAL_KEY));
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as { cleared?: unknown } | null;
+    if (parsed?.cleared === true) {
+      sessionStorage.removeItem(accountKey(JOURNAL_KEY));
+    }
+  } catch {
+    /* Session storage unavailable. */
+  }
 }

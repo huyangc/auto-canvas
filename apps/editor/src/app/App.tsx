@@ -239,6 +239,7 @@ import {
 } from "../features/hierarchy/project-structure-commands";
 import {
   EDITOR_PROJECT_TRANSACTION_OPTIONS,
+  type EditorDocumentController,
   useDocumentController,
 } from "../document/document-controller";
 import {
@@ -751,7 +752,11 @@ function WorkspaceEditor({
     [],
   );
   const [autoNewProjectOpen, setAutoNewProjectOpen] = useState(false);
-  const importNetlistInNewTabRef = useRef(false);
+  const newTabNetlistInputRef = useRef<HTMLInputElement>(null);
+  const activeTabControllerRef = useRef<() => EditorDocumentController>(
+    () => editorDocumentController,
+  );
+  const projectOpenRef = useRef(hasOpenedProject);
   // Each mode keeps its own Netlist / Properties docks for the session, not
   // per tab: a tab remembers only the docks of the mode it was captured in
   // (tabDocksFor), and the other mode's memory here is the last one seen.
@@ -4712,7 +4717,11 @@ function WorkspaceEditor({
     getEditorMode: () => editorModeRef.current,
     setStatus,
     onChunkLoadFailure: setChunkLoadFailure,
-    onImported: autoLayout.requestAfterImport,
+    onImported: (statusPrefix, inTab) =>
+      autoLayout.requestAfterImport(
+        statusPrefix,
+        inTab ? activeTabControllerRef.current() : undefined,
+      ),
   });
   // A file dropped from outside does what its menu command does, in both
   // modes: a netlist imports (and lays itself out), a Project file opens.
@@ -4807,7 +4816,10 @@ function WorkspaceEditor({
       recoveryDialogOpen,
       setRecoveryDialogOpen,
       hasUnsafeWork,
-      saveByHand,
+      saveByHand: () => {
+        if (!projectOpenRef.current) return Promise.resolve();
+        return saveByHand();
+      },
       setWireOptionsOpen,
       getCurrentInteractionState,
       handleCellLayoutKeyDown,
@@ -5050,6 +5062,7 @@ function WorkspaceEditor({
     createTabSession,
     createNewTabSession,
     openImportFile,
+    getActiveController,
     restoredTabs,
     workspaceRestoreOutcome,
     projectSwitchBlocker,
@@ -5163,6 +5176,7 @@ function WorkspaceEditor({
     synchronizeExternalCommit,
     noteExternalCommit,
   });
+  activeTabControllerRef.current = getActiveController;
   workspaceRestoreOutcomeRef.current = workspaceRestoreOutcome;
   noteAgentCommitRef.current = noteAgentCommit;
   // What defers a due auto-save: anything that holds the tabs, a switch or
@@ -5270,12 +5284,13 @@ function WorkspaceEditor({
           () => createTabSession(copy),
           null,
           {
-            replaceActive:
+            replaceActive: () =>
               isAutoLanding() ||
-              (projectTabs.tabs.length === 1 &&
-                project.id === preparedInitialProject.id &&
+              (projectTabs.entries().length === 1 &&
+                getActiveController().project.id ===
+                  preparedInitialProject.id &&
                 !isDirtyWork() &&
-                !codeDraftDirty),
+                !codeDraftDirtyRef.current),
           },
         );
         if (opened) {
@@ -5324,12 +5339,13 @@ function WorkspaceEditor({
           () => createTabSession(copy),
           null,
           {
-            replaceActive:
+            replaceActive: () =>
               isAutoLanding() ||
-              (projectTabs.tabs.length === 1 &&
-                project.id === preparedInitialProject.id &&
+              (projectTabs.entries().length === 1 &&
+                getActiveController().project.id ===
+                  preparedInitialProject.id &&
                 !isDirtyWork() &&
-                !codeDraftDirty),
+                !codeDraftDirtyRef.current),
           },
         );
         if (opened) {
@@ -5356,6 +5372,7 @@ function WorkspaceEditor({
     editorMode === "draw" ||
     projectInstanceCount > 0 ||
     hasUnsavedChanges();
+  projectOpenRef.current = projectOpen;
   useEffect(() => {
     if (!hasOpenedProject && projectOpen) {
       markProjectOpened();
@@ -5371,15 +5388,9 @@ function WorkspaceEditor({
     markProjectOpened();
     void projectTabs.open(() => createNewTabSession());
   };
-  const handleImportNetlistFiles = (files: FileList | null) => {
-    const openInNewTab = importNetlistInNewTabRef.current;
-    importNetlistInNewTabRef.current = false;
-    void importSpiceFiles(files, "native", { inTab: openInNewTab });
-  };
   const handleAutoNewImportNetlist = () => {
     setAutoNewProjectOpen(false);
-    importNetlistInNewTabRef.current = projectOpen;
-    importNetlistInputRef.current?.click();
+    newTabNetlistInputRef.current?.click();
   };
   const handleAutoNewDrawManually = () => {
     setAutoNewProjectOpen(false);
@@ -5396,7 +5407,12 @@ function WorkspaceEditor({
       });
   };
   const handleLastTabClosed = () => {
-    if (editorModeRef.current === "auto") returnToAutoLanding();
+    if (editorModeRef.current === "auto") {
+      returnToAutoLanding();
+      // Persist the cleared Auto-landing state immediately so an instant
+      // refresh cannot resurrect the closed project from a prior journal.
+      projectTabs.changed();
+    }
   };
 
   return (
@@ -5499,7 +5515,6 @@ function WorkspaceEditor({
         projectOpen={projectOpen}
         onNewProjectAction={handleNewProjectAction}
         onLastTabClosed={handleLastTabClosed}
-        onImportNetlistFiles={handleImportNetlistFiles}
         editorMode={editorMode}
         changeEditorMode={(next) => changeEditorMode(next, { persist: true })}
         bringUpDraw={bringUpDraw}
@@ -5533,6 +5548,20 @@ function WorkspaceEditor({
         onClose={() => setAutoNewProjectOpen(false)}
         onImportNetlist={handleAutoNewImportNetlist}
         onDrawManually={handleAutoNewDrawManually}
+      />
+      <input
+        ref={newTabNetlistInputRef}
+        hidden
+        type="file"
+        multiple
+        accept=".spi,.cir,.sp,.cdl,.scs,.inc,.lib"
+        data-testid="new-tab-import-netlist-file"
+        onChange={(event) => {
+          void importSpiceFiles(event.currentTarget.files, "native", {
+            inTab: projectOpenRef.current,
+          });
+          event.currentTarget.value = "";
+        }}
       />
       <EditorDialogs
         projectStore={projectStore}
@@ -5595,7 +5624,7 @@ function WorkspaceEditor({
                   const opened = await projectTabs.open(
                     () => createTabSession(copy),
                     null,
-                    { replaceActive: isAutoLanding() },
+                    { replaceActive: () => isAutoLanding() },
                   );
                   if (opened) {
                     markProjectOpened();
