@@ -469,6 +469,17 @@ function entersBox(
   return high > low;
 }
 
+/** An end of one segment on the other within the contact tolerance. A near
+ * touch from rotated-pin rounding must not be classified as a crossing. */
+function tolerantTouch(a: Point, b: Point, c: Point, d: Point): boolean {
+  return (
+    pointOnSegment(a, c, d, contactTolerance) ||
+    pointOnSegment(b, c, d, contactTolerance) ||
+    pointOnSegment(c, a, b, contactTolerance) ||
+    pointOnSegment(d, a, b, contactTolerance)
+  );
+}
+
 /** A proper crossing excludes endpoint touches, using the audit's point precision. */
 function properCrossing(
   a: Point,
@@ -505,6 +516,9 @@ export function crossingsByNet(
       if (a.route.netId === b.route.netId) continue;
       for (const p of a.geometry.segments)
         for (const q of b.geometry.segments) {
+          // The same tolerance that classifies a touch below classifies a
+          // crossing here, or `crossingsByNet` would disagree with the audit.
+          if (tolerantTouch(p.from, p.to, q.from, q.to)) continue;
           const point = properCrossing(p.from, p.to, q.from, q.to);
           if (!point) continue;
           for (const id of [a.route.netId, b.route.netId]) {
@@ -692,9 +706,13 @@ function computeAuditRouting(
             unsafeProblems.push(
               `Routes ${a.route.id}/${b.route.id} of different Nets overlap`,
             );
-          const point = countsCrossing
-            ? properCrossing(p.from, p.to, q.from, q.to)
-            : undefined;
+          // A contact within the tolerance wins over a crossing: rounding near
+          // a 45-degree pin must not hide a different-Net touch.
+          const touching = tolerantTouch(p.from, p.to, q.from, q.to);
+          const point =
+            countsCrossing && !touching
+              ? properCrossing(p.from, p.to, q.from, q.to)
+              : undefined;
           if (point) crossings.add(point);
           else if (comparesContacts && !touches && !overlap)
             touches =
