@@ -169,3 +169,33 @@ git diff --check → 0
 ```
 
 Verdict: accepted.
+
+## Round 5 — one fix, one rebuttal, from the independent gpt-6.2-sol review of `cbbfbcc4`
+
+Source: `codex exec review -m gpt-6.2-sol` on head `cbbfbcc4` (exit 0, 1581 bytes; output
+posted verbatim on PR #188).
+
+| # | Severity | Finding | Action |
+| --- | --- | --- | --- |
+| 1 | P2 | `unsafeTouch` exempted any contact where both Routes merely end at one point, even two different Junctions at the same coordinates. | Reproduced by probe. Fixed: the exemption now requires a shared endpoint identity — the same Junction id, or the same physical pin (`instanceId` + `pinName`, member ignored). Coincident geometry alone is reported. New test "reports two Junctions on different Nets that only share a position". R87's wording updated to say so. |
+| 2 | P2 | "Changing the member tap from `bit-2` to `bit-3` makes the finding disappear … use member-aware Net comparison." | Rebutted with probes: the finding disappears only when the tap's own Net is `net-3`, the bus's representative Net (its first lane), because then the pair is same-Net and the check skips every same-Net pair, as it does for scalar drawings. With the tap on `net-2`, `bit-2` and `bit-3` both report (probed). The suggested member-aware comparison also intersects at `net-3` for the `net-3` tap, so it does not produce the outcome the finding asks for. Treating a lane's contact with its own trunk as foreign is a bus-lane modelling question (a lane-aware touch test), not a correction to this rule; recorded as a follow-up rather than changed here. |
+
+Acceptance rerun by Opus:
+
+```text
+pnpm build → 0
+pnpm vitest run packages/auto-layout → 0; 100 files, 1355 tests passed
+pnpm test:slow → 0; 6 files, 25 tests passed, 180.05 s
+node tmp/t208/plan-hashes.mjs --out tmp/t208/f5-after.json --check tmp/t208/baseline.json → 0
+  "48 plans, 0 changed against tmp/t208/baseline.json; delivered drawings with a foreign vertex touch: 0"
+node tmp/t208/plan-hashes.mjs --one ltc3452:editor → 36439 ms, 36354 ms
+node tmp/t208/prof-summary.mjs tmp/t208/prof/f5.cpuprofile → auditRouting 3.9 %, visiblePinContacts 0.5 %
+pnpm typecheck → 0
+pnpm lint → 0
+pnpm format:check → 0
+pnpm docs:check → 0
+pnpm deadcode → 0
+git diff --check → 0
+```
+
+Verdict: accepted; finding 2 rebutted with the evidence above.
