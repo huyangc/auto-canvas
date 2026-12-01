@@ -135,3 +135,9 @@ Codex (`gpt-6.2-sol`) round 5 on `9c451a67` reported 0 P0/P1 and 2 P2s. Per the 
 
 1. **P2 fixed — Refresh default cell roster after Project Code replacement (`apps/server/src/mcp/cloud-session.ts`)**: Added `EditorHttp.status()` (matching `LocalAgentHttp.status()`) and updated `EditorClient.refreshProjectStructure(project)` to call `updateDocumentRoster` with `project.topDocumentId` so subsequent calls omitting `documentId` (`get_context`, `verify`, etc.) immediately target the new top cell. Covered by a regression test in `apps/server/src/notebook-mcp.test.ts`.
 2. **P2 declined — Raw `advanced_transact` padded `rename_project`**: Standard cloud rename (`cloud_projects.rename`) validates trimmed 1–120 character names and `project_code.replace` folds normalization into its single undo step; rewriting raw low-level `advanced_transact` payloads adds coupling for an extreme corner case. Recorded inline and on the PR.
+
+## Reviewer fix after codex PR review round 6
+
+Codex (`gpt-6.2-sol`) round 6 on `022d3cfb` reported 0 P0/P1 and 1 P2. Fixed directly by the task lead:
+
+1. **P2 — Target the current top Cell when `documentId` is omitted (`apps/server/src/mcp/cloud-session.ts`)**: Added `documentIdsOf(project)` so `project.topDocumentId` is always ordered first in `documentIds` across `EditorHttp.resumeConnector()`, `EditorHttp.status()`, and `EditorClient.refreshProjectStructure()`. Updated `apps/server/src/notebook-mcp.test.ts` to pin both replacing `project_code` with a multi-Cell project (`[main, amp_top]`, `topDocumentId: "amp_top"`) and reopening that project in a fresh MCP session.

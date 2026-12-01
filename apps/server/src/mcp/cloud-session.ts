@@ -70,6 +70,16 @@ export const cloudArgs = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("delete"), projectId: id }),
 ]);
 
+function documentIdsOf(project: Editor["project"]): string[] {
+  const ids = project.documents.map((document) => document.id);
+  return ids.includes(project.topDocumentId)
+    ? [
+        project.topDocumentId,
+        ...ids.filter((documentId) => documentId !== project.topDocumentId),
+      ]
+    : ids;
+}
+
 // The client resumes an in-memory credential. No transport can reach a relay.
 class EditorHttp extends AgentHttpClient {
   constructor(readonly editor: Editor) {
@@ -89,7 +99,7 @@ class EditorHttp extends AgentHttpClient {
       tokenExpiresAt: Number.MAX_SAFE_INTEGER,
       scopes: [...LOCAL_AGENT_SCOPES],
       projectId: this.editor.project.id,
-      documentIds: this.editor.project.documents.map((d) => d.id),
+      documentIds: documentIdsOf(this.editor.project),
     };
   }
   override async circuit(
@@ -123,7 +133,7 @@ class EditorHttp extends AgentHttpClient {
       ok: true as const,
       sessionId: "local",
       projectId: this.editor.project.id,
-      documentIds: this.editor.project.documents.map((d) => d.id),
+      documentIds: documentIdsOf(this.editor.project),
       authorization: "active" as const,
       editor: "attached" as const,
       observedAt: Date.now(),
@@ -155,11 +165,10 @@ class EditorClient extends AgentSessionClient {
   refreshProjectStructure(project: Editor["project"]) {
     this.cache.clear();
     this.knownRevisions.clear();
-    if (this.session) this.session.projectId = project.id;
-    this.updateDocumentRoster(
-      project.documents.map((document) => document.id),
-      project.topDocumentId,
-    );
+    if (this.session) {
+      this.session.projectId = project.id;
+      this.session.documentIds = documentIdsOf(project);
+    }
   }
 }
 interface Active {

@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { setTimeout } from "node:timers/promises";
 import pg from "pg";
 import { beforeAll, afterAll, expect, it } from "vitest";
-import { createEmptyProject } from "@icm/model";
+import { createEmptyDocument, createEmptyProject } from "@icm/model";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { createApp } from "./app.js";
 import { CloudMcpSession } from "./mcp/cloud-session.js";
@@ -887,17 +887,20 @@ it("resolves contract resources through the scoped cloud catalog", async () => {
   expect(editKind.result.contents[0].mimeType).toBe("application/schema+json");
 });
 
-it("refreshes the default cell after Project Code replaces the top cell ID", async () => {
+it("targets the current top cell when documentId is omitted across replace and open", async () => {
   const c = await client("snm_edit.a");
-  await c.success("cloud_projects", { action: "create", name: "Roster" });
+  const created = await c.success("cloud_projects", {
+    action: "create",
+    name: "Roster",
+  });
   expect((await c.success("get_context")).documentId).toBe("main");
 
-  const replaced = createEmptyProject("replaced-roster", "Roster");
-  replaced.documents[0]!.id = "amp_top";
-  replaced.topDocumentId = "amp_top";
+  const multi = createEmptyProject("multi-roster", "Roster");
+  multi.documents.push(createEmptyDocument("amp_top", "amp_top"));
+  multi.topDocumentId = "amp_top";
   await c.success("project_code", {
     action: "replace",
-    projectCode: serializeProject(replaced),
+    projectCode: serializeProject(multi),
   });
 
   expect(await c.success("get_context")).toMatchObject({
@@ -906,5 +909,43 @@ it("refreshes the default cell after Project Code replaces the top cell ID", asy
   expect(await c.success("verify")).toMatchObject({
     errors: 0,
     warnings: 0,
+  });
+  expect(
+    await c.success("circuit_place", {
+      actions: [
+        {
+          kind: "place-component",
+          symbol: "resistor",
+          reference: "R1",
+          position: { x: 100, y: 100 },
+        },
+      ],
+    }),
+  ).toMatchObject({ ok: true });
+  expect(await c.success("verify")).toMatchObject({
+    revision: 1,
+  });
+
+  const saved = await app.request(
+    base + "/api/projects/" + created.project.id,
+    {
+      headers: { Authorization: "Bearer web" },
+    },
+  );
+  const savedProject = parseProject((await saved.json()).project.projectText);
+  expect(
+    savedProject.documents.find((doc) => doc.id === "amp_top")?.instances,
+  ).toHaveLength(1);
+  expect(
+    savedProject.documents.find((doc) => doc.id === "document-main")?.instances,
+  ).toHaveLength(0);
+
+  const reopened = await client("snm_edit.a");
+  await reopened.success("cloud_projects", {
+    action: "open",
+    projectId: created.project.id,
+  });
+  expect(await reopened.success("get_context")).toMatchObject({
+    documentId: "amp_top",
   });
 });
