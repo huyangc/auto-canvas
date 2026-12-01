@@ -295,3 +295,34 @@ git diff --check → 0
 
 Verdict: accepted. From here, further P2/P3 findings are recorded with reasons rather than
 changed, per the workflow's P2/P3 policy; the audit's rule set is now settled.
+
+## Round 9 — three fixes from the independent gpt-6.2-sol review of `d87fd450`
+
+Source: `codex exec review -m gpt-6.2-sol` on head `d87fd450` (exit 0, 2529 bytes; posted
+verbatim on PR #188).
+
+| # | Severity | Finding | Action |
+| --- | --- | --- | --- |
+| 1 | P2 | Two member wires leaving one aggregate pin through separate anchored Junctions were still reported, because the junction-id branch returned before the anchor identities were compared. | Fixed: equal Junction ids join; otherwise both Junctions resolve to the pin they anchor and compare by pin identity. New test "accepts two anchored member Routes leaving one aggregate pin", validated with the model schema. |
+| 2 | P3 | The pin identity still joined ids with U+0001, which both fields can contain. | Fixed: the same length-prefixed key used for pin contacts (`"<length>:<instanceId><pinName>"`) now keys terminal endpoints and `contactAnchor` references. |
+| 3 | P3 | `sameNets` allocated a Set per candidate pair; on 2,000 overlapping same-Net wires the audit was about 2× the base. | Fixed: junction-free Routes compare by `netId` as before, and bus Net sets are memoized per Route, so the pair loop allocates nothing for scalar drawings. |
+
+Acceptance rerun by Opus:
+
+```text
+pnpm build → 0
+pnpm vitest run packages/auto-layout → 0; 100 files, 1359 tests passed
+pnpm test:slow → 0; 6 files, 25 tests passed, 159.41 s
+node tmp/t208/plan-hashes.mjs --out tmp/t208/f9-after.json --check tmp/t208/baseline.json → 0
+  "48 plans, 0 changed against tmp/t208/baseline.json; delivered drawings with a foreign vertex touch: 0"
+node tmp/t208/prof-summary.mjs tmp/t208/prof/f9.cpuprofile → auditRouting 4.0 %, visiblePinContacts 0.5 %
+pnpm typecheck → 0
+pnpm lint → 0
+pnpm format:check → 0
+pnpm docs:check → 0
+pnpm deadcode → 0
+git diff --check → 0
+```
+
+Verdict: accepted. This is the last change round: further P2/P3 findings are answered with
+reasons on the PR rather than changed, per the workflow's P2/P3 policy.
