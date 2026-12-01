@@ -343,3 +343,32 @@ it("reports a second contact between the same member Routes away from the pin", 
     "Routes wire-bit-3/wire-bit-2 of different Nets touch",
   ]);
 });
+
+it("reports two Junctions on different Nets that only share a position", () => {
+  const document = busDocument();
+  document.junctions.push({
+    id: "coincident",
+    netId: "net-2",
+    position: { x: 100, y: 0 },
+    role: "route-anchor",
+  });
+  document.routes.push(
+    createRoutePath({
+      id: "stub",
+      netId: "net-2",
+      start: { kind: "junction", junctionId: "coincident" },
+      end: { kind: "junction", junctionId: "tap-end" },
+      bends: [],
+      modes: ["manual"],
+    }),
+  );
+  document.junctions.push({
+    id: "tap-end",
+    netId: "net-2",
+    position: { x: 100, y: 40 },
+    role: "route-anchor",
+  });
+  expect(auditRouting(document, resolver).unsafeProblems).toEqual([
+    "Routes bus/stub of different Nets touch",
+  ]);
+});

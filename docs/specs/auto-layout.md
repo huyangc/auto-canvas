@@ -1703,8 +1703,9 @@ pins }` lists, never Net ids. `planRouteNet` groups the frozen pins by physical
   each proper crossing with another Base Net's wire. A proper crossing is a
   strict interior intersection; endpoint touches and collinear runs remain
   clearance conflicts. Alongside collinear overlaps, the routing audit reports
-  a segment end touching another Base Net's segment as unsafe, except at an
-  explicit Junction shared by both Routes. A Route through a visible pin is
+  a segment end touching another Base Net's segment as unsafe, except where
+  both Routes end at the same Junction or the same physical pin (coincident
+  Junctions are not a connection). A Route through a visible pin is
   unsafe when they have no Base Net in common, including member Nets (T208).
   R22 values one crossing at ten bends, and the bounded router charges two
   grid steps per bend, giving the twenty-grid exchange rate. Collect foreign

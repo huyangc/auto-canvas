@@ -362,8 +362,9 @@ function collinearOverlap(a: Point, b: Point, c: Point, d: Point): boolean {
   );
 }
 
-/** Both Routes explicitly ending at one point are joined there: a shared
- * Junction, or one physical pin serving several member Nets. */
+/** Both Routes explicitly ending at one endpoint are joined there: the same
+ * Junction, or one physical pin serving several member Nets. Coincident
+ * geometry alone (two Junctions at one point) is not a connection. */
 function unsafeTouch(
   point: Point,
   segment: ResolvedRouteSegment,
@@ -372,11 +373,31 @@ function unsafeTouch(
 ): boolean {
   if (!pointOnSegment(point, segment.from, segment.to, contactTolerance))
     return false;
-  const endsAt = (geometry: ResolvedRouteGeometry) =>
-    [geometry.endpointConnections.from, geometry.endpointConnections.to].some(
-      ({ contactPoint }) => samePoint(point, contactPoint),
+  const shared = (
+    left: ResolvedRouteGeometry["endpointConnections"]["from"]["endpoint"],
+    right: ResolvedRouteGeometry["endpointConnections"]["from"]["endpoint"],
+  ) => {
+    if (left.kind === "junction" && right.kind === "junction")
+      return left.junctionId === right.junctionId;
+    return (
+      left.kind === "terminal" &&
+      right.kind === "terminal" &&
+      left.instanceId === right.instanceId &&
+      left.pinName === right.pinName
     );
-  return !(endsAt(a) && endsAt(b));
+  };
+  for (const ends of [
+    [a.endpointConnections.from, a.endpointConnections.to],
+    [a.endpointConnections.to, a.endpointConnections.from],
+  ] as const)
+    for (const other of [b.endpointConnections.from, b.endpointConnections.to])
+      if (
+        samePoint(point, ends[0].contactPoint) &&
+        samePoint(point, other.contactPoint) &&
+        shared(ends[0].endpoint, other.endpoint)
+      )
+        return false;
+  return true;
 }
 
 /** Open-rectangle intersection: touching a bound at a pin is allowed. */
