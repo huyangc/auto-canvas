@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   AgentSessionScopeSchema,
   createAgentCircuitService,
@@ -42,6 +43,8 @@ export interface LocalEditorOptions {
   >;
   /** The Process a new transistor is placed in; the editor's default if left out. */
   process?: NetlistProfileId;
+  /** Normalize a Project Code replacement as part of its single undo step. */
+  normalizeProjectCodeName?: (name: string) => string;
 }
 
 /**
@@ -73,6 +76,18 @@ export function createLocalEditor(options: LocalEditorOptions) {
     undefined,
     planning,
   );
+  const renameProject = (name: string): void => {
+    const project = controller.project;
+    if (name === project.name) return;
+    const result = host.dispatchProjectTransaction({
+      transactionId: randomUUID(),
+      projectId: project.id,
+      expectedStructureRevision: project.structureRevision,
+      actor: { kind: "agent", id: "local" },
+      edits: [{ kind: "rename_project", name }],
+    });
+    if (!result.ok) throw new Error(result.error.message);
+  };
   const unavailable: typeof fetch = async () => {
     throw new Error("A local workspace has no website to reach");
   };
@@ -94,8 +109,18 @@ export function createLocalEditor(options: LocalEditorOptions) {
     getProjectSessionId: () => controller.projectSessionId,
     getProject: () => controller.project,
     getActiveDocumentId: () => controller.document.id,
-    commitProjectStructure: (project, active) =>
-      host.commitProjectStructure(project, active),
+    commitProjectStructure: (project, active) => {
+      const name = options.normalizeProjectCodeName?.(project.name);
+      if (name === undefined || name === project.name) {
+        host.commitProjectStructure(project, active);
+        return;
+      }
+      host.commitAsOneStep(() => {
+        host.commitProjectStructure(project, active);
+        renameProject(name);
+        return true;
+      });
+    },
     dispatchProjectTransaction: (request) =>
       host.dispatchProjectTransaction(request),
     fetch: unavailable,
@@ -112,6 +137,7 @@ export function createLocalEditor(options: LocalEditorOptions) {
   );
   return {
     controller,
+    renameProject,
     consumeStagedProject: (candidateId: string) =>
       fileHost.consumeApproved(candidateId),
     /** The Project as it stands after the last committed call. */

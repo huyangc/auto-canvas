@@ -5,6 +5,7 @@ declare module "#headless" {
   export function createLocalEditor(options: {
     project: Project;
     process?: string;
+    normalizeProjectCodeName?: (name: string) => string;
     cloudProjects?: {
       fetch: typeof fetch;
       listProjects(): Promise<{
@@ -19,6 +20,7 @@ declare module "#headless" {
     };
   }): {
     readonly project: Project;
+    renameProject(name: string): void;
     consumeStagedProject(id: string): Project | null;
     circuit(
       request: import("@icm/agent-adapter").AgentCircuitRequest,

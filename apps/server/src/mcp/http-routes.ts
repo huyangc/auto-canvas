@@ -1,5 +1,5 @@
 import { CloudMcpSessionRegistry } from "./session-registry.js";
-import type { Hono } from "hono";
+import type { Context, Hono } from "hono";
 import type { Pool } from "pg";
 import {
   handleMcpJsonRpcMessage,
@@ -10,6 +10,14 @@ import { cloudHandler, cloudServerInfo } from "./cloud-handler.js";
 import { CloudMcpSession } from "./cloud-session.js";
 
 const maxBytes = 4 * 1024 * 1024;
+function identityError(c: Context, status: 401 | 503) {
+  if (status === 401) c.header("WWW-Authenticate", "Bearer");
+  return c.json(
+    { error: status === 401 ? "unauthorized" : "identity-unavailable" },
+    status,
+  );
+}
+
 async function readMessage(request: Request) {
   if (Number(request.headers.get("content-length")) > maxBytes)
     return { status: 413 } as const;
@@ -102,16 +110,7 @@ Use cloud_projects to list and open a project (read) or create one (contribute o
       )
         return c.json({ error: "forbidden" }, 403);
       const auth = await identity.resolve(c.req.raw);
-      if (!auth.ok) {
-        if (auth.status === 401) c.header("WWW-Authenticate", "Bearer");
-        return c.json(
-          {
-            error:
-              auth.status === 401 ? "unauthorized" : "identity-unavailable",
-          },
-          auth.status,
-        );
-      }
+      if (!auth.ok) return identityError(c, auth.status);
       const method = c.req.method;
       if (method !== "POST" && method !== "DELETE") {
         c.header("Allow", "POST, DELETE");
@@ -162,19 +161,31 @@ Use cloud_projects to list and open a project (read) or create one (contribute o
         session = sessions.lookup(id, principal);
         if (!session) return c.body(null, 404);
       }
-      const pending = session.tryRun(() =>
-        handleMcpJsonRpcMessage(
-          cloudHandler(session, principal),
+      const bound = session;
+      const pending = bound.tryRun(async () => {
+        const fresh = await identity.resolve(c.req.raw);
+        if (bound.isClosed) return c.body(null, 404);
+        if (!fresh.ok) return identityError(c, fresh.status);
+        if (
+          fresh.profile.id !== bound.userId ||
+          fresh.profile.tokenId !== bound.tokenId
+        )
+          return c.body(null, 404);
+        const result = await handleMcpJsonRpcMessage(
+          cloudHandler(bound, fresh.profile),
           cloudServerInfo,
           message,
-        ),
-      );
-      if (!pending) return c.json({ error: "session-busy" }, 429);
-      const result = await pending;
-      c.header("Mcp-Session-Id", id);
-      if (result.kind === "notification") return c.body(null, 202);
-      if (result.protocolVersion)
-        c.header("MCP-Protocol-Version", result.protocolVersion);
-      return c.json(result.body);
+        );
+        c.header("Mcp-Session-Id", id);
+        if (result.kind === "notification") return c.body(null, 202);
+        if (result.protocolVersion)
+          c.header("MCP-Protocol-Version", result.protocolVersion);
+        return c.json(result.body);
+      });
+      if (!pending)
+        return bound.isClosed
+          ? c.body(null, 404)
+          : c.json({ error: "session-busy" }, 429);
+      return (await pending) ?? c.body(null, 404);
     });
 }
