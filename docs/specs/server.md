@@ -126,9 +126,11 @@ are deliberately unimplemented by this server; administrators delete accounts
 
 ### Browserless MCP
 
-Set `AUTO_CANVAS_PUBLIC_ORIGIN` to the browser-facing HTTP(S) origin when the proxy rewrites Host. Canvas uses it for setup commands and project links, defaulting to the request origin.
+Set `AUTO_CANVAS_PUBLIC_ORIGIN` to the browser-facing HTTP(S) origin when the proxy rewrites Host. Canvas uses it for setup commands, project links and the Streamable HTTP origin check, defaulting to the request origin.
 
 In notebook mode, Streamable HTTP clients POST JSON-RPC to `<basePath>/mcp` (also `/mcp/`). Initialize with a Silicon-Notebook Agent MCP bearer token, then send the returned `Mcp-Session-Id` with each request. Sessions belong to the owner and token that initialized them, expire after 30 idle minutes, and can be closed with DELETE. GET on `<basePath>/api/mcp/onboarding` returns public Markdown setup instructions and rejects credentials and query strings.
+
+Both MCP paths reject cross-site fetches and any supplied `Origin` that differs from the expected origin with HTTP 403. CLI clients may omit `Origin`. After initialization, POST and DELETE accept an omitted `MCP-Protocol-Version` and reject unsupported values with HTTP 400. A session accepts up to eight active and queued requests in total. Additional requests receive HTTP 429 and can be retried after earlier requests finish.
 
 Canvas introspects the token through a direct loopback `GET /api/agent-mcp/me` with only the bearer credential. The JSON response carries `id`, `display_name`, `role`, `token_id`, `profile_id`, `profile_name`, `scopes`, and optional `default_notebook_id` and `notebook_ids`. A rejected token yields 401. Introspection or profile persistence failures yield 503. Canvas revalidates after at most 60 seconds.
 

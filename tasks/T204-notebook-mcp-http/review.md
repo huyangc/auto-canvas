@@ -26,3 +26,49 @@ Diff and security boundaries verified against `plan.md`:
 - `/mcp` and `/mcp/` are registered only in notebook mode, enforce `Cache-Control: private, no-store`, reject `Sec-Fetch-Site: cross-site`, bind `Mcp-Session-Id` strictly to `(userId, tokenId)`, exclude local-disk (`export_file`/`import_file`) and browser-pairing/gallery tools, and apply live Silicon-Notebook permission scopes on both `tools/list` and tool/resource execution.
 - Cloud project edits run through the real headless editor (`apps/editor/src/headless`) and persist back to PostgreSQL via optimistic `revision` locking (clearing stale in-memory state on `CLOUD_REVISION_CONFLICT`).
 - Reviewer 1-line fix: single-quoted `'Authorization: Bearer ${SILICON_NOTEBOOK_AGENT_TOKEN}'` in `apps/server/src/mcp/http-routes.ts` onboarding command so Claude Code interpolates the environment variable at connect time instead of expanding the secret into `~/.claude.json`.
+
+## Round 2 — changes requested (codex PR review round 1 on `3df7b649`)
+
+Codex (`gpt-6.2-sol`) reported 0 P0/P1 and 5 P2 findings on `3df7b649`. All 5 are valid, concise, and should be fixed before merge (`must-fix`):
+
+1. **must-fix (P2) — Keep project names in sync between MCP and the browser (`apps/server/src/mcp/cloud-session.ts`).**
+   - In `cloud_projects` `rename`: mirror the browser rename flow (`apps/editor/src/features/editor-shell/cloud-projects.ts:314-321`) — require a non-empty trimmed name (1–120 chars), update `project.name` inside the Project model itself before serializing and saving to PostgreSQL, and keep the active in-memory editor in sync (re-binding or committing the updated project name and updating `active.lastText` and `active.summary`).
+   - In `cloud_projects` `create`: when `args.name` is supplied alongside `projectText` or `spiceText`, also align `project.name` inside the saved Project model if appropriate so DB summary and `projectText` agree.
+   - In `persist()`: pass the Project model's current name (trimmed, capped to 120 chars, falling back to `active.summary.name` if empty) to `save()` so a `project_code` replace that changes `project.name` keeps the DB summary in sync with `projectText`.
+   - Tests: rename via `cloud_projects`, then fetch via `GET /canvas/api/projects/:id` and assert both `project.name` and `parseProject(project.projectText).name` equal the new name (both when open and when not open); also edit `project.name` via `project_code` replace and assert DB summary `name` updates to match.
+
+2. **must-fix (P2) — Validate `Origin` on Streamable HTTP requests (`apps/server/src/mcp/http-routes.ts`).**
+   - On `/mcp` and `/mcp/`, in addition to rejecting `Sec-Fetch-Site: cross-site`, validate any supplied `Origin` header against the expected origin (`publicOrigin ?? new URL(c.req.url).origin`): if `Origin` is present and does not match, return HTTP 403 `{ error: "forbidden" }` with `Cache-Control: private, no-store`. Requests without an `Origin` header (CLI/non-browser MCP clients) continue to be allowed.
+   - Update `docs/specs/server.md` to record the `Origin` check.
+   - Tests: untrusted `Origin` (without `Sec-Fetch-Site`) → 403; matching `Origin` → allowed; omitted `Origin` → allowed.
+
+3. **must-fix (P2) — Reject unsupported `MCP-Protocol-Version` headers (`apps/server/src/mcp/http-routes.ts`).**
+   - On non-`initialize` requests (and `DELETE`), if the `MCP-Protocol-Version` header is present and is not in `SUPPORTED_PROTOCOL_VERSIONS` (exported from `@icm/mcp-server`), reject with HTTP 400 (`{ error: "unsupported-protocol-version" }`) before dispatching. Preserve compatibility when the header is omitted.
+   - Tests: unsupported `MCP-Protocol-Version` after initialize (including on a mutation tool call) → 400 and no mutation; supported `MCP-Protocol-Version` → 200; omitted `MCP-Protocol-Version` → 200.
+
+4. **must-fix (P2) — Bound each session's pending request queue (`apps/server/src/mcp/cloud-session.ts`, `apps/server/src/mcp/http-routes.ts`).**
+   - Cap pending work per `CloudMcpSession` (e.g. max 8 total active + queued requests, configurable for tests) so a burst of concurrent POSTs behind a slow call cannot retain unbounded parsed 4 MiB request bodies in memory. Reject excess concurrent requests immediately with HTTP 429 (`{ error: "session-busy" }`) before queuing them onto the promise chain, and verify the counter decrements cleanly on both success and failure.
+   - Tests: deterministic concurrency test proving requests past the per-session queue cap immediately receive 429 while in-flight requests complete cleanly and subsequent requests succeed after the queue drains.
+
+5. **must-fix (P2) — Use the cloud tool catalog for `describe_tool` discovery (`apps/server/src/mcp/cloud-handler.ts`).**
+   - Build `describe_tool` discovery from the cloud tool catalog filtered by the caller's live scopes (including `cloud_projects`, excluding `export_file`, `import_file`, `connect`, `disconnect`, `connection_status`, and `gallery_circuits`).
+   - Calling `describe_tool` with no `tool` argument must list only tools in the caller's live cloud catalog (matching `tools/list`).
+   - Calling `describe_tool` targeting an excluded or unlisted tool (e.g. `export_file`, `connect`, or an edit tool with a read-only token) must fail cleanly rather than recommending or exposing unavailable stdio tools. Calling `describe_tool` on `cloud_projects` or any listed cloud circuit tool (including `operations`/`field`/`editKind` queries for allowed tools) continues to work.
+   - Tests: `describe_tool({})` with read-only and contribute tokens agrees with `tools/list`, includes `cloud_projects`, excludes `export_file`/`connect`, and rejects `describe_tool({ tool: "export_file" })` and `describe_tool({ tool: "connect" })`.
+
+Acceptance: rerun every command in `tasks/T204-notebook-mcp-http/plan.md`. Record results in `tasks/T204-notebook-mcp-http/report.md` (round 2).
+
+## Round 2 — accepted
+
+Reviewer: Task lead. Implementer: Codex (`gpt-6.2-sol`, `scripts/codex-task.sh` round 2).
+
+All 5 P2 findings from PR #189 Codex review round 1 were verified in the diff and covered by new regression tests.
+
+Acceptance commands rerun independently by the reviewer:
+
+| Command                                                                                                                                                                                                                                                    | Result                  |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| `pnpm format:check`, `pnpm docs:check`, `pnpm agent-docs:generated:check`, `pnpm components:check`, `pnpm typecheck`, `pnpm lint`, `pnpm deadcode`, `pnpm build`                                                                                           | all exit 0              |
+| `pnpm exec vitest run apps/mcp-server/src/protocol.test.ts apps/server/src/notebook-mcp-identity.test.ts apps/server/src/notebook-mcp.test.ts apps/server/src/notebook-auth.test.ts apps/server/src/notebook-identity.test.ts apps/server/src/app.test.ts` | 6 files, 127/127 passed |
+| `pnpm exec vitest run scripts/package-notebook-canvas.test.mjs`                                                                                                                                                                                            | 24/24 passed            |
+| `node scripts/server-mode-check.mjs`                                                                                                                                                                                                                       | exit 0                  |
