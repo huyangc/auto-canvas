@@ -334,6 +334,14 @@
       "task": "Draw in a local workspace without a browser",
       "load": "on-demand",
       "requires": []
+    },
+    {
+      "id": "repo/notebook-mcp-onboarding",
+      "source": "docs/agent/mcp/notebook-onboarding.md",
+      "consumers": ["maintainer"],
+      "task": "Configure external MCP clients for Notebook mode",
+      "load": "on-demand",
+      "requires": []
     }
   ],
   "templates": {

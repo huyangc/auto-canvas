@@ -35,6 +35,8 @@ describe("renderNotebookMcpOnboarding", () => {
     expect(doc).toContain("`SCOPE_MISSING`");
     expect(doc).toContain("refresh the tool list or reconnect");
     expect(doc).toContain("Mcp-Session-Id");
+    expect(doc).toContain("With `contribute` or `manage` only (no `read`)");
+    expect(doc).toContain("including write-only tokens");
     expect(doc).toContain("`CLOUD_REVISION_CONFLICT`");
     expect(doc).toContain("Never echo or print the bearer token back.");
   });
