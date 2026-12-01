@@ -1,6 +1,7 @@
 import { findPython } from "./test-support/notebook-python.mjs";
 import { spawnSync } from "node:child_process";
 import {
+  readFileSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -20,12 +21,25 @@ import {
   noticesText,
   packageRoots,
   scanBundle,
+  bundleServer,
 } from "./lib/server-bundle.mjs";
 import {
   packageVersion,
   tarEntries,
   tarGz,
 } from "./package-notebook-canvas.mjs";
+
+it("bundles the notebook headless server as one offline module", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "canvas-server-bundle-"));
+  try {
+    const file = join(dir, "cli.js");
+    const { outputs } = await bundleServer(file);
+    expect(outputs).toEqual(["cli.js"]);
+    expect(scanBundle(readFileSync(file, "utf8"))).toEqual([]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 60000);
 
 describe("the bundle guard's scan", () => {
   const clean = [

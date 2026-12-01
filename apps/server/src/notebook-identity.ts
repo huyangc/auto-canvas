@@ -10,8 +10,9 @@ export interface NotebookProfile {
   displayName: string;
   isAdmin: boolean;
 }
-export type NotebookIdentityResult =
-  { ok: true; profile: NotebookProfile } | { ok: false; status: 401 | 503 };
+export type NotebookIdentityResult<
+  P extends NotebookProfile = NotebookProfile,
+> = { ok: true; profile: P } | { ok: false; status: 401 | 503 };
 
 interface NotebookIdentityOptions {
   notebookApi: URL;
@@ -170,13 +171,7 @@ export async function readNotebookCapped(
   );
 }
 
-function profileOf(text: string): NotebookProfile {
-  let body: unknown;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    throw new Rejected(503);
-  }
+export function profileOfBody(body: unknown): NotebookProfile {
   if (!body || typeof body !== "object" || Array.isArray(body))
     throw new Rejected(503);
   const { id, display_name: name, role } = body as Record<string, unknown>;
@@ -202,17 +197,26 @@ function profileOf(text: string): NotebookProfile {
  * Resolves a request's notebook bearer token to a notebook user through
  * notebook's GET /api/me, caching each validated token for a bounded window.
  */
-export function createNotebookIdentity({
-  notebookApi,
-  onProfile,
-  fetch,
-  now,
-  timeoutMs = 5000,
-  capacity = 10_000,
-}: NotebookIdentityOptions): {
-  resolve(request: Request): Promise<NotebookIdentityResult>;
+export function createNotebookIdentity(options: NotebookIdentityOptions) {
+  return createIdentityResolver(options, "/api/me", parseBearer, profileOfBody);
+}
+
+export function createIdentityResolver<P extends NotebookProfile>(
+  {
+    notebookApi,
+    onProfile,
+    fetch,
+    now,
+    timeoutMs = 5000,
+    capacity = 10_000,
+  }: NotebookIdentityOptions,
+  path: string,
+  tokenOf: typeof parseBearer,
+  profileOf: (body: unknown) => P,
+): {
+  resolve(request: Request): Promise<NotebookIdentityResult<P>>;
 } {
-  const endpoint = new URL("/api/me", notebookApi);
+  const endpoint = new URL(path, notebookApi);
   // The window is measured on two clocks and ends when either says so. The
   // monotonic one cannot be stretched by a wall clock set backwards; the wall
   // clock keeps counting while the host is suspended, which the monotonic
@@ -223,11 +227,8 @@ export function createNotebookIdentity({
     clocks.some(
       (clock, index) => clock() - start[index]! >= AUTHORIZATION_WINDOW_MS,
     );
-  const cache = new Map<
-    string,
-    { profile: NotebookProfile; start: readonly number[] }
-  >();
-  const pending = new Map<string, Promise<NotebookIdentityResult>>();
+  const cache = new Map<string, { profile: P; start: readonly number[] }>();
+  const pending = new Map<string, Promise<NotebookIdentityResult<P>>>();
   /** Tokens whose profile write outlived the validation that started it. */
   const lateWrites = new Set<string>();
   const send = fetch ?? directNotebookGet;
@@ -242,15 +243,12 @@ export function createNotebookIdentity({
       timer = setTimeout(() => {
         controller.abort();
         reject(new Rejected(503));
-      }, timeoutMs);
+      }, timeoutMs).unref();
     });
     return { passed, clear: () => clearTimeout(timer) };
   }
 
-  async function lookup(
-    token: string,
-    signal: AbortSignal,
-  ): Promise<NotebookProfile> {
+  async function lookup(token: string, signal: AbortSignal): Promise<P> {
     let response: Response;
     try {
       response = await send(endpoint, {
@@ -272,12 +270,12 @@ export function createNotebookIdentity({
       void response.body?.cancel().catch(() => undefined);
       throw new Rejected(503);
     }
-    return profileOf(text);
+    return profileOf(JSON.parse(text));
   }
 
   // One deadline for headers, body and cleanup: it ends the wait itself,
   // whatever the transport or the stream does with the signal.
-  async function fetchProfile(token: string): Promise<NotebookProfile> {
+  async function fetchProfile(token: string): Promise<P> {
     const controller = new AbortController();
     const limit = deadline(controller);
     try {
@@ -294,9 +292,9 @@ export function createNotebookIdentity({
   async function validate(
     token: string,
     key: string,
-  ): Promise<NotebookIdentityResult> {
+  ): Promise<NotebookIdentityResult<P>> {
     const start = stamp();
-    let profile: NotebookProfile;
+    let profile: P;
     try {
       profile = await fetchProfile(token);
     } catch (error) {
@@ -338,7 +336,7 @@ export function createNotebookIdentity({
 
   return {
     async resolve(request) {
-      const token = parseBearer(request.headers.get("authorization"));
+      const token = tokenOf(request.headers.get("authorization"));
       if (token === null) return unauthorized;
       const key = createHash("sha256").update(token).digest("hex");
       const entry = cache.get(key);

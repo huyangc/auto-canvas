@@ -50,6 +50,7 @@ export interface McpResourceContent {
 }
 
 export interface McpServerHandler {
+  hasTool?(name: string): boolean;
   listTools(): McpToolDefinition[];
   callTool(name: string, args: unknown): Promise<McpToolCallResult>;
   listResources(): McpResourceEntry[];
@@ -134,152 +135,201 @@ export class McpStdioServer {
     this.output.write(`${JSON.stringify(message)}\n`);
   }
 
-  private reply(id: number | string, result: unknown): void {
-    this.writeMessage({ jsonrpc: "2.0", id, result });
-  }
-
-  private replyError(
-    id: number | string | null,
-    code: number,
-    message: string,
-  ): void {
-    this.writeMessage({ jsonrpc: "2.0", id, error: { code, message } });
-  }
-
-  /** Process one line; exposed for protocol tests. */
   async handleLine(line: string): Promise<void> {
-    let message: JsonRpcMessage;
+    let message: unknown;
     try {
-      message = JSON.parse(line) as JsonRpcMessage;
+      message = JSON.parse(line);
     } catch {
-      this.replyError(null, JSON_RPC_PARSE_ERROR, "Parse error");
+      this.writeMessage({
+        jsonrpc: "2.0",
+        id: null,
+        error: { code: JSON_RPC_PARSE_ERROR, message: "Parse error" },
+      });
       return;
     }
-    const { id, method, params } = message;
-    if (typeof method !== "string" || method.length === 0) {
-      if (id !== undefined && id !== null) {
-        this.replyError(id, JSON_RPC_INVALID_REQUEST, "Invalid Request");
-      }
-      return;
-    }
-    // A missing id marks a notification: never reply, never fail the channel.
-    if (id === undefined || id === null) {
-      if (method === "notifications/initialized") {
-        this.handler.onInitialized?.();
-      }
-      return;
-    }
-    try {
-      const result = await this.dispatch(method, params);
-      this.reply(id, result);
-    } catch (error) {
-      if (error instanceof RpcMethodError) {
-        this.replyError(id, error.code, error.message);
-        return;
-      }
-      this.log(`internal error handling ${method}: ${String(error)}`);
-      this.replyError(id, JSON_RPC_INTERNAL_ERROR, "Internal error");
-    }
+    const result = await dispatchMessage(
+      this.handler,
+      this.serverInfo,
+      message as JsonRpcMessage,
+      this.log,
+    );
+    if (result.kind === "response") this.writeMessage(result.body);
   }
+}
 
-  private async dispatch(method: string, params: unknown): Promise<unknown> {
-    switch (method) {
-      case "initialize": {
-        const requested =
-          typeof params === "object" &&
-          params !== null &&
-          typeof (params as { protocolVersion?: unknown }).protocolVersion ===
-            "string"
-            ? (params as { protocolVersion: string }).protocolVersion
-            : null;
-        const protocolVersion = (
-          SUPPORTED_PROTOCOL_VERSIONS as readonly string[]
-        ).includes(requested ?? "")
-          ? requested
-          : LATEST_PROTOCOL_VERSION;
-        return {
-          protocolVersion,
-          capabilities: {
-            tools: { listChanged: false },
-            resources: { subscribe: false, listChanged: false },
-          },
-          serverInfo: {
-            name: this.serverInfo.name,
-            version: this.serverInfo.version,
-          },
-          ...(this.serverInfo.instructions
-            ? { instructions: this.serverInfo.instructions }
-            : {}),
-        };
-      }
-      case "ping":
-        return {};
-      case "tools/list":
-        return { tools: this.handler.listTools() };
-      case "tools/call": {
-        const parsed = this.parseToolCallParams(params);
-        const tool = this.handler
-          .listTools()
-          .find((t) => t.name === parsed.name);
-        if (!tool) {
-          throw new RpcMethodError(
-            JSON_RPC_METHOD_NOT_FOUND,
-            `Unknown tool: ${parsed.name}`,
-          );
-        }
-        const result = await this.handler.callTool(
-          parsed.name,
-          parsed.arguments,
-        );
-        return {
-          content: result.content,
-          ...(result.isError ? { isError: true } : {}),
-        };
-      }
-      case "resources/list":
-        return { resources: this.handler.listResources() };
-      case "resources/templates/list":
-        return {
-          resourceTemplates: this.handler.listResourceTemplates?.() ?? [],
-        };
-      case "resources/read": {
-        const uri =
-          typeof params === "object" && params !== null
-            ? (params as { uri?: unknown }).uri
-            : undefined;
-        if (typeof uri !== "string" || uri.length === 0) {
-          throw new RpcMethodError(
-            JSON_RPC_INVALID_REQUEST,
-            "Missing resource uri",
-          );
-        }
-        return { contents: [this.handler.readResource(uri)] };
-      }
-      default:
+export interface JsonRpcResponse {
+  jsonrpc: "2.0";
+  id: number | string | null;
+  result?: unknown;
+  error?: { code: number; message: string };
+}
+
+type DispatchResult =
+  | { kind: "notification" }
+  | { kind: "response"; body: JsonRpcResponse; protocolVersion?: string };
+
+export async function handleMcpJsonRpcMessage(
+  handler: McpServerHandler,
+  serverInfo: McpServerInfo,
+  value: unknown,
+): Promise<DispatchResult> {
+  const message = (value ?? {}) as JsonRpcMessage;
+  const { id, method, jsonrpc } = message;
+  if (
+    jsonrpc !== "2.0" ||
+    typeof method !== "string" ||
+    !method ||
+    (id != null && typeof id !== "number" && typeof id !== "string")
+  ) {
+    return {
+      kind: "response",
+      body: {
+        jsonrpc: "2.0",
+        id: typeof id === "number" || typeof id === "string" ? id : null,
+        error: { code: JSON_RPC_INVALID_REQUEST, message: "Invalid Request" },
+      },
+    };
+  }
+  return dispatchMessage(handler, serverInfo, message);
+}
+
+async function dispatchMessage(
+  handler: McpServerHandler,
+  serverInfo: McpServerInfo,
+  { id, method, params }: JsonRpcMessage,
+  log?: (message: string) => void,
+): Promise<DispatchResult> {
+  const error = (code: number, message: string) => ({
+    kind: "response" as const,
+    body: { jsonrpc: "2.0" as const, id: id ?? null, error: { code, message } },
+  });
+  if (typeof method !== "string" || !method)
+    return id == null
+      ? { kind: "notification" }
+      : error(JSON_RPC_INVALID_REQUEST, "Invalid Request");
+  if (id == null) {
+    if (method === "notifications/initialized") handler.onInitialized?.();
+    return { kind: "notification" };
+  }
+  try {
+    const result = await dispatch(handler, serverInfo, method, params);
+    return {
+      kind: "response",
+      body: { jsonrpc: "2.0", id, result },
+      ...(method === "initialize"
+        ? {
+            protocolVersion: (result as { protocolVersion: string })
+              .protocolVersion,
+          }
+        : {}),
+    };
+  } catch (cause) {
+    if (cause instanceof RpcMethodError)
+      return error(cause.code, cause.message);
+    log?.(`internal error handling ${method}: ${String(cause)}`);
+    return error(JSON_RPC_INTERNAL_ERROR, "Internal error");
+  }
+}
+
+async function dispatch(
+  handler: McpServerHandler,
+  serverInfo: McpServerInfo,
+  method: string,
+  params: unknown,
+): Promise<unknown> {
+  switch (method) {
+    case "initialize": {
+      const requested =
+        typeof params === "object" &&
+        params !== null &&
+        typeof (params as { protocolVersion?: unknown }).protocolVersion ===
+          "string"
+          ? (params as { protocolVersion: string }).protocolVersion
+          : null;
+      const protocolVersion = (
+        SUPPORTED_PROTOCOL_VERSIONS as readonly string[]
+      ).includes(requested ?? "")
+        ? requested
+        : LATEST_PROTOCOL_VERSION;
+      return {
+        protocolVersion,
+        capabilities: {
+          tools: { listChanged: false },
+          resources: { subscribe: false, listChanged: false },
+        },
+        serverInfo: {
+          name: serverInfo.name,
+          version: serverInfo.version,
+        },
+        ...(serverInfo.instructions
+          ? { instructions: serverInfo.instructions }
+          : {}),
+      };
+    }
+    case "ping":
+      return {};
+    case "tools/list":
+      return { tools: handler.listTools() };
+    case "tools/call": {
+      const parsed = parseToolCallParams(params);
+      const tool =
+        handler.hasTool?.(parsed.name) ??
+        handler.listTools().find((t) => t.name === parsed.name);
+      if (!tool) {
         throw new RpcMethodError(
           JSON_RPC_METHOD_NOT_FOUND,
-          `Unknown method: ${method}`,
+          `Unknown tool: ${parsed.name}`,
         );
+      }
+      const result = await handler.callTool(parsed.name, parsed.arguments);
+      return {
+        content: result.content,
+        ...(result.isError ? { isError: true } : {}),
+      };
     }
-  }
-
-  private parseToolCallParams(params: unknown): {
-    name: string;
-    arguments: unknown;
-  } {
-    if (typeof params !== "object" || params === null) {
+    case "resources/list":
+      return { resources: handler.listResources() };
+    case "resources/templates/list":
+      return {
+        resourceTemplates: handler.listResourceTemplates?.() ?? [],
+      };
+    case "resources/read": {
+      const uri =
+        typeof params === "object" && params !== null
+          ? (params as { uri?: unknown }).uri
+          : undefined;
+      if (typeof uri !== "string" || uri.length === 0) {
+        throw new RpcMethodError(
+          JSON_RPC_INVALID_REQUEST,
+          "Missing resource uri",
+        );
+      }
+      return { contents: [handler.readResource(uri)] };
+    }
+    default:
       throw new RpcMethodError(
-        JSON_RPC_INVALID_REQUEST,
-        "Invalid tools/call params",
+        JSON_RPC_METHOD_NOT_FOUND,
+        `Unknown method: ${method}`,
       );
-    }
-    const name = (params as { name?: unknown }).name;
-    if (typeof name !== "string" || name.length === 0) {
-      throw new RpcMethodError(JSON_RPC_INVALID_REQUEST, "Missing tool name");
-    }
-    const args = (params as { arguments?: unknown }).arguments ?? {};
-    return { name, arguments: args };
   }
+}
+
+function parseToolCallParams(params: unknown): {
+  name: string;
+  arguments: unknown;
+} {
+  if (typeof params !== "object" || params === null) {
+    throw new RpcMethodError(
+      JSON_RPC_INVALID_REQUEST,
+      "Invalid tools/call params",
+    );
+  }
+  const name = (params as { name?: unknown }).name;
+  if (typeof name !== "string" || name.length === 0) {
+    throw new RpcMethodError(JSON_RPC_INVALID_REQUEST, "Missing tool name");
+  }
+  const args = (params as { arguments?: unknown }).arguments ?? {};
+  return { name, arguments: args };
 }
 
 class RpcMethodError extends Error {

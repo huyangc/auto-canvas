@@ -10,7 +10,12 @@ import { registerComponents } from "./components.js";
 import type { SessionUser } from "./identity.js";
 import { registerGroupLibraries } from "./group-libraries.js";
 import { registerNotebookAdmins } from "./notebook-admins.js";
-import { createNotebookIdentity } from "./notebook-identity.js";
+import { registerNotebookMcp } from "./mcp/http-routes.js";
+import { createNotebookMcpIdentity } from "./notebook-mcp-identity.js";
+import {
+  createNotebookIdentity,
+  type NotebookProfile,
+} from "./notebook-identity.js";
 import { registerProjects } from "./projects.js";
 
 interface AppOptions {
@@ -59,6 +64,9 @@ export function createApp({
     log,
     now,
   );
+  if (relay)
+    for (const path of ["/mcp", "/mcp/", "/api/mcp/onboarding"])
+      app.all(path, (c) => c.json({ error: "Not found" }, 404));
   if (relay && auth.mode === "accounts")
     registerAccounts(
       app,
@@ -72,14 +80,21 @@ export function createApp({
   else if (relay)
     registerLocal(app, db, basePath, relay, user, limits.projectLimit);
   else if (auth.mode === "notebook")
-    registerNotebook(app, db, basePath, limits.projectLimit, {
-      notebookApi: auth.notebookApi,
-      ...(notebookFetch ? { fetch: notebookFetch } : {}),
-      ...(now ? { now } : {}),
-      ...(notebookTimeoutMs === undefined
-        ? {}
-        : { timeoutMs: notebookTimeoutMs }),
-    });
+    registerNotebook(
+      app,
+      db,
+      basePath,
+      limits.projectLimit,
+      {
+        notebookApi: auth.notebookApi,
+        ...(notebookFetch ? { fetch: notebookFetch } : {}),
+        ...(now ? { now } : {}),
+        ...(notebookTimeoutMs === undefined
+          ? {}
+          : { timeoutMs: notebookTimeoutMs }),
+      },
+      auth.publicOrigin,
+    );
   registerUsageEndpoint();
   app.notFound((c) => c.json({ error: "Not found" }, 404));
   if (!basePath) return app;
@@ -218,12 +233,11 @@ function registerNotebook(
     Parameters<typeof createNotebookIdentity>[0],
     "onProfile"
   >,
+  publicOrigin?: string,
 ): void {
-  const identity = createNotebookIdentity({
-    ...identityOptions,
-    onProfile: async (profile) => {
-      await db.query(
-        `INSERT INTO users(id, display_name, last_role)
+  const onProfile = async (profile: NotebookProfile) => {
+    await db.query(
+      `INSERT INTO users(id, display_name, last_role)
          VALUES ($1, $2, $3)
          ON CONFLICT (id) DO UPDATE
            SET display_name = EXCLUDED.display_name,
@@ -233,10 +247,10 @@ function registerNotebook(
                  ELSE users.first_seen_at
                END,
                preprovisioned = false`,
-        [profile.id, profile.displayName, profile.isAdmin ? "admin" : "user"],
-      );
-    },
-  });
+      [profile.id, profile.displayName, profile.isAdmin ? "admin" : "user"],
+    );
+  };
+  const identity = createNotebookIdentity({ ...identityOptions, onProfile });
   const local = (path: string) => path.slice(basePath.length);
   const isApi = (path: string) => path === "/api" || path.startsWith("/api/");
   app.use("*", async (c, next) => {
@@ -246,7 +260,9 @@ function registerNotebook(
       isApi(path) &&
       !(
         c.req.method === "GET" &&
-        (path === "/api/health" || path === "/api/integration/ready.json")
+        (path === "/api/health" ||
+          path === "/api/integration/ready.json" ||
+          path === "/api/mcp/onboarding")
       )
     )
       c.header("Cache-Control", "private, no-store");
@@ -275,6 +291,15 @@ function registerNotebook(
     await db.query("SELECT 1");
     return c.json({ ok: true, mode: "notebook" });
   });
+  registerNotebookMcp(
+    app,
+    db,
+    basePath,
+    projectLimit,
+    createNotebookMcpIdentity({ ...identityOptions, onProfile }),
+    identityOptions.now,
+    publicOrigin,
+  );
   app.use("*", async (c, next) => {
     if (!isApi(local(c.req.path))) return next();
     const result = await identity.resolve(c.req.raw);

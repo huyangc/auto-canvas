@@ -1,0 +1,28 @@
+# T204 review
+
+## Round 1 — accepted
+
+Reviewer: Task lead. Implementer: Codex (`gpt-6.2-astra`, `scripts/codex-task.sh` round 1).
+
+Acceptance commands rerun independently by the reviewer on `mcp_token_integration_silicon`:
+
+| Command                                                                                                                                                                                                                                                    | Result                                                                         |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `pnpm format:check`                                                                                                                                                                                                                                        | exit 0                                                                         |
+| `pnpm docs:check`                                                                                                                                                                                                                                          | exit 0                                                                         |
+| `pnpm agent-docs:generated:check`                                                                                                                                                                                                                          | exit 0                                                                         |
+| `pnpm components:check`                                                                                                                                                                                                                                    | exit 0                                                                         |
+| `pnpm typecheck`                                                                                                                                                                                                                                           | exit 0                                                                         |
+| `pnpm lint`                                                                                                                                                                                                                                                | exit 0 (0 errors)                                                              |
+| `pnpm deadcode`                                                                                                                                                                                                                                            | exit 0                                                                         |
+| `pnpm build`                                                                                                                                                                                                                                               | exit 0                                                                         |
+| `pnpm exec vitest run apps/mcp-server/src/protocol.test.ts apps/server/src/notebook-mcp-identity.test.ts apps/server/src/notebook-mcp.test.ts apps/server/src/notebook-auth.test.ts apps/server/src/notebook-identity.test.ts apps/server/src/app.test.ts` | 6 files, 122/122 passed                                                        |
+| `pnpm exec vitest run scripts/package-notebook-canvas.test.mjs`                                                                                                                                                                                            | 24/24 passed (single offline server bundle passed strict `scanBundle`)         |
+| `node scripts/server-mode-check.mjs`                                                                                                                                                                                                                       | exit 0 (all mode, proxy bypass, token-log, and built-server MCP checks passed) |
+
+Diff and security boundaries verified against `plan.md`:
+
+- Silicon-Notebook `snm_` MCP token verification uses direct loopback HTTP (`GET /api/agent-mcp/me`), dual-clock 60s SHA-256 cache, 32 in-flight cap, and never logs tokens or response bodies.
+- `/mcp` and `/mcp/` are registered only in notebook mode, enforce `Cache-Control: private, no-store`, reject `Sec-Fetch-Site: cross-site`, bind `Mcp-Session-Id` strictly to `(userId, tokenId)`, exclude local-disk (`export_file`/`import_file`) and browser-pairing/gallery tools, and apply live Silicon-Notebook permission scopes on both `tools/list` and tool/resource execution.
+- Cloud project edits run through the real headless editor (`apps/editor/src/headless`) and persist back to PostgreSQL via optimistic `revision` locking (clearing stale in-memory state on `CLOUD_REVISION_CONFLICT`).
+- Reviewer 1-line fix: single-quoted `'Authorization: Bearer ${SILICON_NOTEBOOK_AGENT_TOKEN}'` in `apps/server/src/mcp/http-routes.ts` onboarding command so Claude Code interpolates the environment variable at connect time instead of expanding the secret into `~/.claude.json`.

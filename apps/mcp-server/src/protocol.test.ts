@@ -163,3 +163,20 @@ describe("mcp stdio protocol", () => {
     );
   });
 });
+
+it("dispatches parsed requests without streams", async () => {
+  const { handleMcpJsonRpcMessage } = await import("./protocol.js");
+  const info = { name: "test", version: "1" };
+  expect(
+    await handleMcpJsonRpcMessage(handler, info, {
+      jsonrpc: "2.0",
+      method: "notifications/initialized",
+    }),
+  ).toEqual({ kind: "notification" });
+  expect(
+    await handleMcpJsonRpcMessage(handler, info, { method: "ping", id: 3 }),
+  ).toMatchObject({
+    kind: "response",
+    body: { id: 3, error: { code: -32600 } },
+  });
+});
