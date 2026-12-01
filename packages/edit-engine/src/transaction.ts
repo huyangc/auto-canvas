@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { routeEnd, SchematicDocumentSchema } from "@icm/model";
+import {
+  resolveDrawingOrder,
+  routeEnd,
+  SchematicDocumentSchema,
+} from "@icm/model";
 import type { SchematicDocument } from "@icm/model";
 import { applyLabelSignalMigration } from "./label-signal-migration.js";
 import { diffDocumentObjectIds } from "./history.js";
@@ -1298,6 +1302,7 @@ function executeParsedTransaction(
     context.externalSubcircuitDefinitions,
     changedObjectIds,
   );
+  if (draft.drawingOrder) draft.drawingOrder = resolveDrawingOrder(draft);
   const candidate = (
     trustedPreview ? plannerDocumentChecks : SchematicDocumentSchema
   ).safeParse(draft);
