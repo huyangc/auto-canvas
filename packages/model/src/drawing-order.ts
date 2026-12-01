@@ -66,7 +66,6 @@ export function drawingOrderEntries(
 }
 
 /** Back to front. Reconciles existing order against the contents of a draft. */
-/** @internal Used by Wave 2 T214 drawing-order controls. */
 export function resolveDrawingOrder(
   document: DrawingContents,
 ): DrawingOrderEntry[] {
