@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { setTimeout } from "node:timers/promises";
 import pg from "pg";
 import { beforeAll, afterAll, expect, it } from "vitest";
-import { parseProject } from "@icm/project-protocol";
+import { parseProject, serializeProject } from "@icm/project-protocol";
 import { createApp } from "./app.js";
+import { CloudMcpSession } from "./mcp/cloud-session.js";
 import { migrate } from "./migrate.js";
 
 const url =
@@ -56,6 +58,8 @@ const stub = createServer((req, res) => {
     }),
   );
 });
+const notebookApi = () =>
+  new URL("http://127.0.0.1:" + (stub.address() as AddressInfo).port);
 let app: ReturnType<typeof createApp>;
 beforeAll(async () => {
   await admin.query(`CREATE SCHEMA ${schema}`);
@@ -68,9 +72,7 @@ beforeAll(async () => {
     db,
     auth: {
       mode: "notebook",
-      notebookApi: new URL(
-        "http://127.0.0.1:" + (stub.address() as AddressInfo).port,
-      ),
+      notebookApi: notebookApi(),
     },
   });
 });
@@ -85,7 +87,7 @@ afterAll(async () => {
   }
 });
 const base = "http://canvas.test/canvas";
-const post = (
+const post = async (
   method: string,
   token: string,
   id?: string,
@@ -157,6 +159,80 @@ it("authenticates, isolates sessions, and serves only credential-free onboarding
       expect((await other.request(base + path)).status).toBe(404);
   }
 });
+it("validates Origin on both MCP paths, including behind a Host-rewriting proxy", async () => {
+  const token = "snm_read.a";
+  for (const path of ["/mcp", "/mcp/"]) {
+    const rejected = await post("initialize", token, undefined, {}, path, {
+      Origin: "http://other.test",
+    });
+    expect(rejected.status).toBe(403);
+    expect(rejected.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await rejected.json()).toEqual({ error: "forbidden" });
+    for (const headers of [{}, { Origin: new URL(base).origin }])
+      expect(
+        (await post("initialize", token, undefined, {}, path, headers)).status,
+      ).toBe(200);
+  }
+  const proxy = createApp({
+    db,
+    basePath: "/canvas",
+    auth: {
+      mode: "notebook",
+      notebookApi: notebookApi(),
+      publicOrigin: "https://notebook.test",
+    },
+  });
+  const initialize = (origin: string) =>
+    proxy.request(base + "/mcp", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json",
+        Origin: origin,
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" }),
+    });
+  expect((await initialize("https://notebook.test")).status).toBe(200);
+  expect((await initialize(new URL(base).origin)).status).toBe(403);
+});
+
+it("rejects unsupported protocol headers before dispatching mutations or closing sessions", async () => {
+  const token = "snm_edit.a";
+  const c = await client(token);
+  const before = await c.success("cloud_projects", { action: "list" });
+  const version = "1900-01-01";
+  const rejected = await post(
+    "tools/call",
+    token,
+    c.id,
+    { name: "cloud_projects", arguments: { action: "create" } },
+    "/mcp/",
+    { "MCP-Protocol-Version": version },
+  );
+  expect(rejected.status).toBe(400);
+  expect(await rejected.json()).toEqual({
+    error: "unsupported-protocol-version",
+  });
+  expect(await c.success("cloud_projects", { action: "list" })).toEqual(before);
+  const deletion = await app.request(base + "/mcp", {
+    method: "DELETE",
+    headers: {
+      Authorization: "Bearer " + token,
+      "Mcp-Session-Id": c.id,
+      "MCP-Protocol-Version": version,
+    },
+  });
+  expect(deletion.status).toBe(400);
+  expect(await deletion.json()).toEqual({
+    error: "unsupported-protocol-version",
+  });
+  for (const headers of [{}, { "MCP-Protocol-Version": "2025-03-26" }]) {
+    const ping = await post("ping", token, c.id, {}, "/mcp", headers);
+    expect(ping.status).toBe(200);
+    expect(await ping.json()).toMatchObject({ result: {} });
+  }
+});
+
 it("draws and saves with the headless editor, scopes tools, and reloads after a browser save", async () => {
   const edit = await client("snm_edit.a"),
     read = await client("snm_read.a");
@@ -164,6 +240,9 @@ it("draws and saves with the headless editor, scopes tools, and reloads after a 
     const names = (await c.rpc("tools/list")).tools.map(
       (t: { name: string }) => t.name,
     );
+    const directory = await c.success("describe_tool");
+    expect(directory.tools.map((t: { name: string }) => t.name)).toEqual(names);
+    expect(names).toContain("cloud_projects");
     for (const tool of [
       "export_file",
       "import_file",
@@ -173,6 +252,10 @@ it("draws and saves with the headless editor, scopes tools, and reloads after a 
       "gallery_circuits",
     ]) {
       expect(names).not.toContain(tool);
+      expect(await c.tool("describe_tool", { tool })).toMatchObject({
+        isError: true,
+        content: [{ text: expect.stringContaining("UNKNOWN_TOOL_CONTRACT") }],
+      });
       expect(
         (
           await (
@@ -187,7 +270,40 @@ it("draws and saves with the headless editor, scopes tools, and reloads after a 
       ).toBe(-32601);
     }
     expect(names.includes("circuit_place")).toBe(c === edit);
+    expect(
+      await c.success("describe_tool", {
+        tool: "cloud_projects",
+        operations: ["open"],
+        field: "/projectId",
+      }),
+    ).toMatchObject({
+      tool: "cloud_projects",
+      operations: ["open"],
+      field: "/projectId",
+    });
   }
+  expect(
+    await read.tool("describe_tool", { tool: "circuit_place" }),
+  ).toMatchObject({
+    isError: true,
+  });
+  expect(
+    await edit.success("describe_tool", {
+      tool: "circuit_place",
+      operations: ["place-component"],
+      field: "/actions/*/position",
+    }),
+  ).toMatchObject({
+    tool: "circuit_place",
+    operations: ["place-component"],
+    field: "/actions/*/position",
+  });
+  expect(
+    await edit.success("describe_tool", { editKind: "add_instance" }),
+  ).toMatchObject({
+    editKind: "add_instance",
+    inputSchema: expect.any(Object),
+  });
   expect(await read.tool("inspect")).toMatchObject({
     isError: true,
     content: [{ text: expect.stringContaining("NO_ACTIVE_PROJECT") }],
@@ -310,6 +426,138 @@ it("draws and saves with the headless editor, scopes tools, and reloads after a 
   expect((await app.request(web, { headers })).status).toBe(404);
 });
 
+it("keeps browser and active project names aligned across imports, renames and code replacements", async () => {
+  const c = await client("snm_edit.a");
+  const savedProject = async (id: string, name: string) => {
+    const response = await app.request(base + "/api/projects/" + id, {
+      headers: { Authorization: "Bearer web" },
+    });
+    expect(response.status).toBe(200);
+    const { project } = await response.json();
+    expect(project.name).toBe(name);
+    expect(parseProject(project.projectText).name).toBe(name);
+    return project;
+  };
+  const imported = await c.success("cloud_projects", {
+    action: "create",
+    name: "  SPICE title  ",
+    spiceText: ".subckt pair a b\nR1 a b 1k\n.ends pair",
+  });
+  const { projectText } = await savedProject(
+    imported.project.id,
+    "SPICE title",
+  );
+  const { project } = await c.success("cloud_projects", {
+    action: "create",
+    name: "Code title",
+    projectText,
+  });
+  await savedProject(project.id, "Code title");
+
+  const rename = (name: string, projectId?: string) => ({
+    action: "rename",
+    name,
+    projectId,
+  });
+  for (const name of ["   ", "a".repeat(121)])
+    expect(await c.tool("cloud_projects", rename(name))).toMatchObject({
+      isError: true,
+      content: [{ text: expect.stringContaining("INVALID_INPUT") }],
+    });
+  const closed = await c.success(
+    "cloud_projects",
+    rename("Closed rename", imported.project.id),
+  );
+  expect(closed.project.isOpen).toBe(false);
+  await savedProject(imported.project.id, "Closed rename");
+  await c.success("cloud_projects", rename("  Open rename  "));
+  const saved = await savedProject(project.id, "Open rename");
+  expect(await c.success("cloud_projects", { action: "status" })).toMatchObject(
+    {
+      project: {
+        id: project.id,
+        name: "Open rename",
+        revision: saved.revision,
+      },
+    },
+  );
+  const code = await c.success("project_code", { action: "read" });
+  expect(parseProject(code.projectCode).name).toBe("Open rename");
+  const replace = async (name: string) => {
+    const current = await c.success("project_code", { action: "read" });
+    await c.success("project_code", {
+      action: "replace",
+      projectCode: serializeProject({
+        ...parseProject(current.projectCode),
+        name,
+      }),
+    });
+  };
+  await replace("  " + "x".repeat(121));
+  await savedProject(project.id, "x".repeat(120));
+  await replace("Replacement");
+  await replace("   ");
+  await savedProject(project.id, "Replacement");
+});
+
+it("rejects excess queued requests while a database write is waiting and accepts new work after draining", async () => {
+  const token = "snm_edit.a";
+  const c = await client(token);
+  const { project } = await c.success("cloud_projects", { action: "create" });
+  const lock = await db.connect();
+  const deadline = new AbortController();
+  let requests: Promise<Response>[] = [];
+  try {
+    await lock.query("BEGIN");
+    await lock.query("SELECT id FROM cloud_projects WHERE id = $1 FOR UPDATE", [
+      project.id,
+    ]);
+    requests = Array.from({ length: 9 }, () =>
+      post("tools/call", token, c.id, {
+        name: "cloud_projects",
+        arguments: { action: "rename", name: "Queued rename" },
+      }),
+    );
+    const rejected = await Promise.race([
+      ...requests,
+      setTimeout(3000, null, { ref: false, signal: deadline.signal }),
+    ]);
+    if (!rejected) throw new Error("No response while the project was locked");
+    expect(rejected.status).toBe(429);
+    expect(await rejected.json()).toEqual({ error: "session-busy" });
+  } finally {
+    deadline.abort();
+    await lock.query("ROLLBACK");
+    lock.release();
+    await Promise.allSettled(requests);
+  }
+  const responses = await Promise.all(requests);
+  expect(responses.map(({ status }) => status).sort()).toEqual([
+    200, 200, 200, 200, 200, 200, 200, 200, 429,
+  ]);
+  for (const response of responses.filter(({ status }) => status === 200))
+    expect((await response.json()).result.isError).toBeUndefined();
+  expect(await c.success("cloud_projects", { action: "status" })).toMatchObject(
+    {
+      project: {
+        id: project.id,
+        name: "Queued rename",
+        revision: project.revision + 1,
+      },
+    },
+  );
+});
+
+it("releases a session slot when an operation rejects", async () => {
+  const session = new CloudMcpSession(db, "alice", "test", base, 200, 1);
+  const failed = session.tryRun(async () => {
+    throw new Error("operation failed");
+  });
+  expect(session.tryRun(async () => "overflow")).toBeNull();
+  await expect(failed).rejects.toThrow("operation failed");
+  await expect(session.tryRun(async () => "next")).resolves.toBe("next");
+});
+
 it("validates envelopes, refreshes permissions and expires idle sessions", async () => {
   const token = "snm_read.a";
   const c = await client(token);
@@ -348,6 +596,9 @@ it("validates envelopes, refreshes permissions and expires idle sessions", async
         (tool: { name: string }) => tool.name,
       ),
     ).toEqual(["describe_tool"]);
+    expect(await c.success("describe_tool")).toMatchObject({
+      tools: [{ name: "describe_tool" }],
+    });
     expect(await c.tool("cloud_projects", { action: "list" })).toMatchObject({
       isError: true,
       content: [{ text: expect.stringContaining("SCOPE_MISSING") }],

@@ -28,6 +28,12 @@ export {
   type ToolSessionState,
 } from "./tools.js";
 export { executeOperation, operationDefinitions } from "./operations.js";
+export { editContract } from "./edit-contracts.js";
+export {
+  ContractQueryError,
+  DescribeToolArgs,
+  ToolContractRegistry,
+} from "./tool-contracts.js";
 export {
   createOperationSession,
   type OperationSession,

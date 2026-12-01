@@ -1,7 +1,10 @@
 import { CloudMcpSessionRegistry } from "./session-registry.js";
 import type { Hono } from "hono";
 import type { Pool } from "pg";
-import { handleMcpJsonRpcMessage } from "@icm/mcp-server";
+import {
+  handleMcpJsonRpcMessage,
+  SUPPORTED_PROTOCOL_VERSIONS,
+} from "@icm/mcp-server";
 import type { createNotebookMcpIdentity } from "../notebook-mcp-identity.js";
 import { cloudHandler, cloudServerInfo } from "./cloud-handler.js";
 import { CloudMcpSession } from "./cloud-session.js";
@@ -91,7 +94,12 @@ Use cloud_projects to list and open a project (read) or create one (contribute o
   for (const path of ["/mcp", "/mcp/"])
     app.all(path, async (c) => {
       c.header("Cache-Control", "private, no-store");
-      if (c.req.header("Sec-Fetch-Site") === "cross-site")
+      const expectedOrigin = publicOrigin ?? new URL(c.req.url).origin;
+      const origin = c.req.header("Origin");
+      if (
+        c.req.header("Sec-Fetch-Site") === "cross-site" ||
+        (origin !== undefined && origin !== expectedOrigin)
+      )
         return c.json({ error: "forbidden" }, 403);
       const auth = await identity.resolve(c.req.raw);
       if (!auth.ok) {
@@ -110,8 +118,16 @@ Use cloud_projects to list and open a project (read) or create one (contribute o
         return c.body(null, 405);
       }
       const principal = auth.profile;
+      const protocolVersion = c.req.header("MCP-Protocol-Version");
+      const unsupportedVersion =
+        protocolVersion !== undefined &&
+        !(SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(
+          protocolVersion,
+        );
       let id = c.req.header("Mcp-Session-Id");
       if (method === "DELETE") {
+        if (unsupportedVersion)
+          return c.json({ error: "unsupported-protocol-version" }, 400);
         if (!id || !sessions.remove(id, principal)) return c.body(null, 404);
         return c.body(null, 204);
       }
@@ -135,22 +151,26 @@ Use cloud_projects to list and open a project (read) or create one (contribute o
           db,
           principal.id,
           principal.tokenId,
-          (publicOrigin ?? new URL(c.req.url).origin) + basePath,
+          expectedOrigin + basePath,
           limit,
         );
         id = sessions.add(session);
       } else {
+        if (unsupportedVersion)
+          return c.json({ error: "unsupported-protocol-version" }, 400);
         if (!id) return c.json({ error: "session-id-required" }, 400);
         session = sessions.lookup(id, principal);
         if (!session) return c.body(null, 404);
       }
-      const result = await session.run(() =>
+      const pending = session.tryRun(() =>
         handleMcpJsonRpcMessage(
           cloudHandler(session, principal),
           cloudServerInfo,
           message,
         ),
       );
+      if (!pending) return c.json({ error: "session-busy" }, 429);
+      const result = await pending;
       c.header("Mcp-Session-Id", id);
       if (result.kind === "notification") return c.body(null, 202);
       if (result.protocolVersion)

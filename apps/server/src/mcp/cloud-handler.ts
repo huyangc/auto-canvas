@@ -1,17 +1,18 @@
 import { z } from "zod";
-import {
-  AgentSessionError,
-  AgentSessionClient,
-  AgentHttpClient,
-} from "@icm/agent-client";
+import { AgentSessionError } from "@icm/agent-client";
 import {
   callTool,
+  ContractQueryError,
+  DescribeToolArgs,
+  editContract,
   listToolDefinitions,
   listResourceEntries,
   listResourceTemplates,
   readResourceContent,
   RpcMethodError,
   MCP_SERVER_VERSION,
+  operationDefinitions,
+  ToolContractRegistry,
   type McpServerHandler,
 } from "@icm/mcp-server";
 import { cloudArgs, type CloudMcpSession } from "./cloud-session.js";
@@ -63,16 +64,7 @@ const cloudDefinition = {
   inputSchema: { ...z.toJSONSchema(cloudArgs), type: "object" },
 };
 let catalog: ReturnType<typeof listToolDefinitions> | undefined;
-const discovery = {
-  client: new AgentSessionClient({
-    http: new AgentHttpClient({
-      baseUrl: "https://cloud.invalid",
-      fetch: async () => {
-        throw new Error("Offline discovery");
-      },
-    }),
-  }),
-};
+let contracts: ReturnType<typeof operationDefinitions> | undefined;
 function text(value: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(value) }] };
 }
@@ -104,6 +96,41 @@ export function cloudHandler(
       throw new RpcMethodError(-32003, "SCOPE_MISSING: read");
     return fn();
   }
+  function describe(args: unknown) {
+    const query = DescribeToolArgs.parse(args);
+    if (query.editKind) {
+      if (!permissions["contribute or manage"])
+        return failure(
+          "SCOPE_MISSING",
+          "Requires Silicon-Notebook permission: contribute or manage",
+        );
+      return text({
+        contractVersion: MCP_SERVER_VERSION,
+        editKind: query.editKind,
+        inputSchema: editContract(query.editKind),
+      });
+    }
+    // Discovery uses canonical schemas, including fields omitted from the
+    // compact declarations in tools/list.
+    const tools = (contracts ??= [
+      cloudDefinition,
+      ...operationDefinitions().filter(({ name }) => supported(name)),
+    ]).filter(({ name }) => listed(name));
+    const description = new ToolContractRegistry(
+      tools,
+      MCP_SERVER_VERSION,
+    ).describe(query);
+    if ("ok" in description && description.ok === false)
+      return { ...text(description), isError: true };
+    if ("tools" in description && description.tools)
+      return text({
+        ...description,
+        tools: description.tools.map(({ uri, ...tool }) =>
+          tool.name === "cloud_projects" ? tool : { ...tool, uri },
+        ),
+      });
+    return text(description);
+  }
   return {
     hasTool: supported,
     listTools: () =>
@@ -123,18 +150,14 @@ export function cloudHandler(
       const rawAction =
         name === "user_components" ? input?.request?.action : input?.action;
       const action = typeof rawAction === "string" ? rawAction : "";
-      if (name === "describe_tool") {
-        if ((args as { tool?: unknown } | null)?.tool === "cloud_projects")
-          return text(cloudDefinition);
-        return callTool(name, args, discovery);
-      }
       const tier = requiredTier(name, action);
-      if (!permissions[tier])
+      if (name !== "describe_tool" && !permissions[tier])
         return failure(
           "SCOPE_MISSING",
           `Requires Silicon-Notebook permission: ${tier}`,
         );
       try {
+        if (name === "describe_tool") return describe(args);
         if (name === "cloud_projects")
           return text(await session.projects(cloudArgs.parse(args)));
         const { operationSession } = session.current;
@@ -160,7 +183,8 @@ export function cloudHandler(
       } catch (error) {
         if (
           error instanceof AgentSessionError ||
-          error instanceof CloudProjectError
+          error instanceof CloudProjectError ||
+          error instanceof ContractQueryError
         )
           return failure(error.code, error.message);
         if (error instanceof z.ZodError)
