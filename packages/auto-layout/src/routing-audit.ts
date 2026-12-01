@@ -604,17 +604,23 @@ function computeAuditRouting(
   // Length-prefixed keys; ids may hold any character.
   const pinIdentity = (terminal: { instanceId: string; pinName: string }) =>
     `${terminal.instanceId.length}:${terminal.instanceId}${terminal.pinName}`;
-  const memoNets = new Map<AuditRoute["route"], Set<string>>();
-  const netSet = (route: AuditRoute["route"]) => {
-    let nets = memoNets.get(route);
-    if (!nets) {
-      nets = new Set([
-        route.netId,
-        ...(route.members?.map((m) => m.netId) ?? []),
-      ]);
-      memoNets.set(route, nets);
+  // A Route's Base Nets as one canonical identity, built once. Tokens are
+  // length-prefixed and sorted, so two Routes share it exactly when they carry
+  // the same Nets and no pair of ids can make two sets look equal.
+  const memoNets = new Map<AuditRoute["route"], string>();
+  const netIdentity = (route: AuditRoute["route"]) => {
+    if (!route.members?.length) return `1:${route.netId.length}:${route.netId}`;
+    let identity = memoNets.get(route);
+    if (identity === undefined) {
+      const nets = [
+        ...new Set([route.netId, ...route.members.map((m) => m.netId)]),
+      ]
+        .sort()
+        .map((net) => `${net.length}:${net}`);
+      identity = nets.length + "|" + nets.join("");
+      memoNets.set(route, identity);
     }
-    return nets;
+    return identity;
   };
   // Two Routes are compared unless they carry exactly the same Base Nets. A
   // shared representative Net alone is not enough: two buses whose first lane
@@ -622,9 +628,7 @@ function computeAuditRouting(
   // single-id comparison, which allocates nothing.
   const sameNets = (a: AuditRoute["route"], b: AuditRoute["route"]) => {
     if (!a.members?.length && !b.members?.length) return a.netId === b.netId;
-    const left = netSet(a),
-      right = netSet(b);
-    return left.size === right.size && [...left].every((net) => right.has(net));
+    return netIdentity(a) === netIdentity(b);
   };
   // A Junction anchored to a pin stands for that pin in the touch exemption —
   // but only while the resolver draws it at the pin. A stored anchor left at
