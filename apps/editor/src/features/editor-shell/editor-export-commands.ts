@@ -55,8 +55,12 @@ export async function createSvgExportArtifact(
     resolver,
     projectName,
   );
+  const { embedFormalSvgFontsInBrowser } = await importChunk(
+    "SVG export",
+    () => import("@icm/exporters/browser-svg-fonts"),
+  );
   return {
-    bytes: source.svg,
+    bytes: await embedFormalSvgFontsInBrowser(source.svg),
     mediaType: "image/svg+xml",
     extension: "svg",
     report: `Exported revision ${document.revision}`,
@@ -226,10 +230,11 @@ export async function createVisualExportArtifact(
   );
   const pdf = await vectorizeFormalSvgInBrowser(source);
   return {
-    bytes: pdf as BlobPart,
+    bytes: pdf.bytes as BlobPart,
     mediaType: "application/pdf",
     extension: "pdf",
-    report: `Exported PDF revision ${document.revision}`,
+    // A PDF missing characters never reads as a complete export.
+    report: pdf.notice ?? `Exported PDF revision ${document.revision}`,
   };
 }
 

@@ -6,6 +6,10 @@ import metropolisUrl from "../fonts/Metropolis-Regular.schematic.woff2?url";
 import metropolisBoldUrl from "../fonts/Metropolis-Bold.schematic.woff2?url";
 import metropolisItalicUrl from "../fonts/Metropolis-RegularItalic.schematic.woff2?url";
 import metropolisBoldItalicUrl from "../fonts/Metropolis-BoldItalic.schematic.woff2?url";
+import greekUrl from "../fonts/ICMGreek-Regular.schematic.woff2?url";
+import greekBoldUrl from "../fonts/ICMGreek-Bold.schematic.woff2?url";
+import greekItalicUrl from "../fonts/ICMGreek-Italic.schematic.woff2?url";
+import greekBoldItalicUrl from "../fonts/ICMGreek-BoldItalic.schematic.woff2?url";
 import serifUrl from "../fonts/ICMSerif-Regular.schematic.woff2?url";
 import serifBoldUrl from "../fonts/ICMSerif-Bold.schematic.woff2?url";
 import serifItalicUrl from "../fonts/ICMSerif-Italic.schematic.woff2?url";
@@ -15,7 +19,8 @@ import type { SchematicTextFace } from "@icm/derived";
 /**
  * Metropolis approximates the reference textbook's Proxima Nova lettering;
  * ICM Serif (Liberation Serif, renamed) is the Times-style face a Document can
- * choose instead (#1725). DejaVu supplies Greek and math glyphs either lacks.
+ * choose instead (#1725). ICM Greek supplies Metropolis's Greek. DejaVu
+ * supplies math glyphs and the Greek missing from ICM Serif.
  * All are served and measured from the same pinned files, on every operating
  * system.
  */
@@ -35,13 +40,42 @@ export const SCHEMATIC_FONT_UNICODE_RANGE = [
   "U+25A0-25FF",
 ].join(",");
 
-const FACES = [
+/** Greek and Coptic are served from ICM Greek in the Metropolis family. */
+export const SCHEMATIC_GREEK_UNICODE_RANGE = "U+0370-03FF";
+
+export const METROPOLIS_UNICODE_RANGE = SCHEMATIC_FONT_UNICODE_RANGE.split(",")
+  .filter((range) => range !== SCHEMATIC_GREEK_UNICODE_RANGE)
+  .join(",");
+
+interface WebFontFace {
+  url: string;
+  weight: number;
+  style: string;
+  family: string;
+  range?: string;
+}
+
+const FACES: readonly WebFontFace[] = [
   ...[
     { url: metropolisUrl, weight: 400, style: "normal" },
     { url: metropolisBoldUrl, weight: 700, style: "normal" },
     { url: metropolisItalicUrl, weight: 400, style: "italic" },
     { url: metropolisBoldItalicUrl, weight: 700, style: "italic" },
-  ].map((face) => ({ ...face, family: "Metropolis" })),
+  ].map((face) => ({
+    ...face,
+    family: "Metropolis",
+    range: METROPOLIS_UNICODE_RANGE,
+  })),
+  ...[
+    { url: greekUrl, weight: 400, style: "normal" },
+    { url: greekBoldUrl, weight: 700, style: "normal" },
+    { url: greekItalicUrl, weight: 400, style: "italic" },
+    { url: greekBoldItalicUrl, weight: 700, style: "italic" },
+  ].map((face) => ({
+    ...face,
+    family: "Metropolis",
+    range: SCHEMATIC_GREEK_UNICODE_RANGE,
+  })),
   ...[
     { url: serifUrl, weight: 400, style: "normal" },
     { url: serifBoldUrl, weight: 700, style: "normal" },
@@ -74,8 +108,8 @@ const FACES = [
  * lacks are drawn by the stack's next face; label positions do not depend
  * on it, as they come from the tables.
  */
-function fontFaceRule(face: (typeof FACES)[number], source: string): string {
-  return `@font-face{font-family:"${face.family}";src:${source};font-weight:${face.weight};font-style:${face.style};font-display:swap;unicode-range:${SCHEMATIC_FONT_UNICODE_RANGE}}`;
+function fontFaceRule(face: WebFontFace, source: string): string {
+  return `@font-face{font-family:"${face.family}";src:${source};font-weight:${face.weight};font-style:${face.style};font-display:swap;unicode-range:${face.range ?? SCHEMATIC_FONT_UNICODE_RANGE}}`;
 }
 
 /**
@@ -86,12 +120,7 @@ export const schematicWebFontFaceCss = FACES.map((face) =>
   fontFaceRule(face, `url("${face.url}") format("woff2")`),
 ).join("");
 
-/** The face a formal SVG's text is set in, as its root element says. */
-export function formalSvgTextFace(svg: string): SchematicTextFace {
-  return /^\s*<svg\b[^>]*\sdata-text-face="serif"/u.test(svg)
-    ? "serif"
-    : "metropolis";
-}
+export { formalSvgTextFace } from "./text-face.js";
 
 const inlined = new Map<SchematicTextFace, Promise<string>>();
 

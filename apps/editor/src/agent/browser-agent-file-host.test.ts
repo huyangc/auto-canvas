@@ -8,6 +8,7 @@ import {
 } from "@icm/agent-adapter";
 import { createEmptyProject } from "@icm/model";
 import { resolveDocumentLogicalNets } from "@icm/derived";
+import * as exporters from "@icm/exporters";
 import { serializeProject } from "@icm/project-protocol";
 import type { SymbolResolver } from "@icm/symbols";
 
@@ -260,6 +261,53 @@ function setup() {
 }
 
 describe("BrowserAgentFileHost", () => {
+  it("reports PDF omissions through the existing Agent error response", async () => {
+    const { live, host } = setup();
+    const pdf = await import("@icm/exporters/browser-pdf");
+    const vectorize = vi.spyOn(pdf, "vectorizeFormalSvgInBrowser");
+    const measure = vi
+      .spyOn(exporters, "createBrowserFormalExportSource")
+      .mockImplementation(async (...args) =>
+        exporters.createFormalExportSource(...args),
+      );
+    const bytes = new TextEncoder().encode("%PDF-1.7");
+    vectorize
+      .mockResolvedValueOnce({ bytes, omitted: ["한"] })
+      .mockResolvedValueOnce({ bytes, omitted: [] });
+    const request = {
+      apiVersion: AGENT_API_VERSION,
+      requestId: "download-pdf",
+      operation: "download" as const,
+      artifact: "pdf" as const,
+      documentId: live.topDocumentId,
+    };
+    try {
+      const refused = AgentFileResourceResponseSchema.parse(
+        await host.handle(request),
+      );
+      expect(refused).toMatchObject({
+        ok: false,
+        error: {
+          code: "PDF_CHARACTERS_LEFT_OUT",
+          message: expect.stringContaining("한 (U+D55C)"),
+        },
+      });
+      const completed = AgentFileResourceResponseSchema.parse(
+        await host.handle(request),
+      );
+      expect(completed).toMatchObject({
+        ok: true,
+        artifact: {
+          mediaType: "application/pdf",
+          data: base64EncodeBytes(bytes),
+        },
+      });
+    } finally {
+      vectorize.mockRestore();
+      measure.mockRestore();
+    }
+  });
+
   it("returns canonical Project bytes without changing the live Project", async () => {
     const { live, host } = setup();
     const response = await host.handle({
