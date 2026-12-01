@@ -79,9 +79,11 @@ and [browser flow](../../apps/editor/e2e/drawing-style.spec.ts) cover this lifec
 - Bound names compose into `<tspan>` runs by the
   [names and labels](names-and-labels.md) rules; case/slant actions keep
   color, weight and bars; electrical readers use bound names, never text.
-- A RichText overbar is one decoration over its span; scripts under it get no
-  extra bars. The whole line is measured before alignment, so continuation
-  text cannot shift the anchor or escape export bounds.
+- Vector RichText overbars are 0.08 em thick and sit 0.1 em above the tallest
+  glyph they cover. Each bar spans the ink of the covered text and its
+  scripts share that bar. The renderer measures the complete line before
+  alignment so continuation text stays within the export bounds. The PDF
+  converter uses the same geometry when materializing a CSS overline.
 - New instance names keep 4 units between ink and artwork on any side. Name
   reads first with the value under it; above the part the value takes the
   nearest row (a W/L fraction clear of it) and the name a row over; a lone

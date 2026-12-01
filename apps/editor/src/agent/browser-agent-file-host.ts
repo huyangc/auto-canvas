@@ -341,11 +341,16 @@ export class BrowserAgentFileHost {
         }
       })();
       if (request.artifact === "svg") {
+        const { embedFormalSvgFontsInBrowser } = await importChunk(
+          "SVG fonts",
+          () => import("@icm/exporters/browser-svg-fonts"),
+        );
+        const svg = await embedFormalSvgFontsInBrowser(source.svg);
         return this.artifactResponse(
           request,
           "schematic.svg",
           "image/svg+xml",
-          new TextEncoder().encode(source.svg),
+          new TextEncoder().encode(svg),
         );
       }
       if (request.artifact === "png") {
@@ -361,16 +366,23 @@ export class BrowserAgentFileHost {
           png.bytes,
         );
       }
-      const { vectorizeFormalSvgInBrowser } = await importChunk(
-        "PDF export",
-        () => import("@icm/exporters/browser-pdf"),
-      );
+      const { vectorizeFormalSvgInBrowser, omittedGlyphsRefusal } =
+        await importChunk(
+          "PDF export",
+          () => import("@icm/exporters/browser-pdf"),
+        );
       const pdf = await vectorizeFormalSvgInBrowser(source);
+      if (pdf.omitted.length)
+        return this.error(
+          request,
+          "PDF_CHARACTERS_LEFT_OUT",
+          omittedGlyphsRefusal(pdf.omitted),
+        );
       return this.artifactResponse(
         request,
         "schematic.pdf",
         "application/pdf",
-        pdf,
+        pdf.bytes,
       );
     } catch (error) {
       return this.error(

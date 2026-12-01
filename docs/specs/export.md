@@ -25,25 +25,24 @@ and diagnostics never enter a formal artifact.
   or rewrites the downloaded SVG. Conversion failure fails visibly; no silent
   bitmap downgrade (SVG is the vector fallback). Node/headless keeps a
   raster-PDF fallback for release tooling only.
-- Fonts: pinned Metropolis (approximating the references' Proxima Nova) plus
-  DejaVu Sans for Greek/math, subset to WOFF2 in `packages/exporters/fonts/`
-  with advance/ink tables from `scripts/generate-schematic-fonts.mjs`; the
-  round-period face stays first for full stops. Canvas, browser PNG and Node
-  raster use these glyphs (Node via composite faces that keep weight and
-  slant across mixed runs). Browser PNG inlines the faces (an SVG image loads
-  no external font), falling back to system faces if unreadable. Downloaded
-  SVG names the stack and carries only the period face.
-- A Document with `presentation.textFace: "serif"` sets every text in
-  Liberation Serif (Times New Roman's metrics) instead, everywhere above: the
-  browser serves renamed subsets as **ICM Serif** (OFL Reserved Font Name),
-  measured from the same tables; the formal SVG root carries
-  `data-text-face="serif"` and names the serif stack; PNG inlines ICM Serif
-  and DejaVu only; PDF embeds the unmodified Liberation Serif files. No round
-  period. One face per Document; Metropolis stays the default.
-- PDF selects Metropolis, DejaVu or the period face per glyph and embeds each
-  used weight/slant as a subset (PDF has no CSS fallback); faces are loaded
-  for measurement and removed after. A missing required face fails the
-  export. Glyphs in neither family (e.g. CJK) are outside PDF coverage.
+- Fonts use pinned Metropolis, ICM Greek scaled to Metropolis's proportions,
+  and DejaVu Sans for other symbols. The round-period face stays first for
+  full stops. Advance and ink tables come from
+  `scripts/generate-schematic-fonts.mjs`. Browser PNG inlines the font stack
+  and falls back to system faces if it cannot read the bundled faces.
+  Downloaded SVGs embed WOFF2 subsets for the used weights, styles and
+  characters in the bundled faces. Characters outside those faces use the
+  viewer's fallback fonts.
+- A Document with `presentation.textFace: "serif"` uses Liberation Serif
+  (Times New Roman's metrics) with DejaVu Sans fallback and the original
+  period. The browser and downloaded SVG serve the renamed ICM Serif
+  subsets. The PDF embeds the original Liberation Serif faces.
+- PDF loads and embeds only the required faces and styles. It uses the
+  bundled ICM CJK faces for supported Han characters, kana and CJK
+  punctuation in either Document face. CJK text uses the regular style.
+  The browser download names unsupported characters and leaves approximate
+  blank space for them. Agent downloads return `PDF_CHARACTERS_LEFT_OUT`
+  with the omitted characters through the existing error response.
 - Canonical SVG resolves scripts to numeric font sizes and explicit baseline
   displacement, and the next visible run restores the parent baseline; never
   `baseline-shift` or percentage `font-size` (Office-class importers mishandle

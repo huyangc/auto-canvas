@@ -12,8 +12,9 @@
  * published.
  *
  * Needs Python's fontTools (python3 -m fontTools.subset) with brotli, which
- * WOFF2 is compressed with (pip install fonttools brotli; the committed faces
- * were written with fontTools 4.60.2 and brotli 1.2.0). --check rebuilds
+ * WOFF2 is compressed with, and skia-pathops, which thins the Greek (pip
+ * install fonttools brotli skia-pathops; the committed faces were written
+ * with fontTools 4.60.2, brotli 1.2.0 and skia-pathops 0.9.2). --check rebuilds
  * into a temporary directory and fails when a committed face differs. A
  * local check: the faces change only with this script or the font package.
  */
@@ -67,6 +68,14 @@ const NODE_FONT_FACES = ["Regular", "RegularItalic", "Bold", "BoldItalic"].map(
 );
 
 /**
+ * Metropolis's Greek, each style a TrueType face for the PDF and a WOFF2
+ * subset the browser serves as Metropolis for U+0370-03FF.
+ */
+const GREEK_FONT_FACES = ["Regular", "Bold", "Italic", "BoldItalic"].map(
+  (style) => `ICMGreek-${style}`,
+);
+
+/**
  * Latin with its accents and combining marks, Greek, punctuation, scripts,
  * letterlike symbols (Ω, ℃), arrows, mathematical operators and geometric
  * shapes. Keep in step with SCHEMATIC_FONT_UNICODE_RANGE in
@@ -105,7 +114,19 @@ function unkernedMetropolis() {
   return directory;
 }
 
-function subset(face, directory, metropolis, source) {
+function python(script, args, purpose) {
+  const result = spawnSync(
+    "python3",
+    [join(root, "scripts", script), ...args],
+    {
+      encoding: "utf8",
+    },
+  );
+  if (result.status !== 0)
+    throw new Error(`Cannot ${purpose}: ${result.stderr || result.error}`);
+}
+
+function subset(face, directory, metropolis, source, extension = "woff2") {
   const result = spawnSync(
     "python3",
     [
@@ -116,14 +137,14 @@ function subset(face, directory, metropolis, source) {
       `--unicodes=${SCHEMATIC_FONT_UNICODES.join(",")}`,
       // WOFF2 is about a quarter smaller than WOFF, and every browser the
       // editor supports reads it (#1673).
-      "--flavor=woff2",
+      ...(extension === "woff2" ? ["--flavor=woff2"] : []),
       // Hinting is most of each face; browsers that use it draw well
       // without, and the advances label measurement reads are unchanged.
       "--no-hinting",
       // Every name record, the copyright and licence with them, as the
       // licence asks of a copy.
       "--name-IDs=*",
-      `--output-file=${join(directory, `${face}.schematic.woff2`)}`,
+      `--output-file=${join(directory, `${face}.schematic.${extension}`)}`,
     ],
     { encoding: "utf8" },
   );
@@ -147,6 +168,22 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (check) {
       if (!readFileSync(periodPath).equals(period)) stale.push(periodPath);
     }
+    python(
+      "generate-schematic-greek.py",
+      [metropolis, ttf, directory],
+      "draw Metropolis's Greek",
+    );
+    for (const face of GREEK_FONT_FACES) {
+      subset(face, directory, metropolis, join(directory, `${face}.ttf`));
+      if (!check) continue;
+      for (const name of [`${face}.ttf`, `${face}.schematic.woff2`])
+        if (
+          !readFileSync(join(directory, name)).equals(
+            readFileSync(join(output, name)),
+          )
+        )
+          stale.push(name);
+    }
     for (const face of SCHEMATIC_FONT_FACES) {
       subset(face, directory, metropolis);
       if (!check) continue;
@@ -159,46 +196,35 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         stale.push(name);
     }
     for (const [source, face] of SERIF_FONT_FACES) {
-      subset(
-        face,
-        directory,
-        metropolis,
-        join(output, "liberation-serif", `${source}.ttf`),
-      );
-      const name = `${face}.schematic.woff2`;
-      const renamed = spawnSync(
-        "python3",
-        [
-          join(root, "scripts/rename-font-family.py"),
-          join(directory, name),
-          "Liberation Serif",
-          "ICM Serif",
-        ],
-        { encoding: "utf8" },
-      );
-      if (renamed.status !== 0)
-        throw new Error(`Cannot rename ${name}: ${renamed.stderr}`);
-      if (
-        check &&
-        !readFileSync(join(directory, name)).equals(
-          readFileSync(join(output, name)),
+      const original = join(output, "liberation-serif", `${source}.ttf`);
+      for (const extension of ["woff2", "ttf"]) {
+        subset(face, directory, metropolis, original, extension);
+        const name = `${face}.schematic.${extension}`;
+        python(
+          "rename-font-family.py",
+          [join(directory, name), "Liberation Serif", "ICM Serif"],
+          `rename ${name}`,
+        );
+        if (
+          check &&
+          !readFileSync(join(directory, name)).equals(
+            readFileSync(join(output, name)),
+          )
         )
-      )
-        stale.push(name);
+          stale.push(name);
+      }
     }
-    const nodeFaces = spawnSync(
-      "python3",
-      [
-        join(root, "scripts/generate-headless-fonts.py"),
-        metropolis,
-        ttf,
-        join(directory, "ICMRoundPeriod.ttf"),
-        directory,
-      ],
-      { encoding: "utf8" },
+    const headlessPrimary = join(metropolis, "with-greek");
+    python(
+      "generate-schematic-greek.py",
+      ["--stage-headless", metropolis, directory, headlessPrimary],
+      "stage Metropolis and Greek for headless fonts",
     );
-    if (nodeFaces.status !== 0)
-      throw new Error(`Cannot compose headless fonts: ${nodeFaces.stderr}`);
+    python(
+      "generate-headless-fonts.py",
+      [headlessPrimary, ttf, join(directory, "ICMRoundPeriod.ttf"), directory],
+      "compose headless fonts",
+    );
     if (check)
       for (const name of NODE_FONT_FACES)
         if (
@@ -214,12 +240,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         metropolis,
         ttf,
         JSON.stringify(SCHEMATIC_FONT_UNICODES),
+        "null",
+        directory,
       ],
       { encoding: "utf8" },
     );
     if (tables.status !== 0)
       throw new Error(`Cannot read schematic metrics: ${tables.stderr}`);
-    const { metrics, primaryGlyphs } = JSON.parse(tables.stdout);
+    const { metrics, primaryGlyphs, greekGlyphs } = JSON.parse(tables.stdout);
     const serifTables = spawnSync(
       "python3",
       [
@@ -242,6 +270,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       [
         "packages/exporters/src/metropolis-coverage.generated.ts",
         `export const metropolisGlyphs = ${JSON.stringify(primaryGlyphs)};`,
+      ],
+      [
+        "packages/exporters/src/greek-coverage.generated.ts",
+        `export const greekGlyphs = ${JSON.stringify(greekGlyphs)};`,
       ],
       [
         "packages/derived/src/schematic-serif-text-metrics.generated.ts",
@@ -268,7 +300,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       process.exitCode = 1;
     } else
       console.log(
-        `Schematic fonts: ${SCHEMATIC_FONT_FACES.length + SERIF_FONT_FACES.length} faces ${check ? "current" : "written"}`,
+        `Schematic fonts: ${SCHEMATIC_FONT_FACES.length + GREEK_FONT_FACES.length + SERIF_FONT_FACES.length} faces ${check ? "current" : "written"}`,
       );
   } finally {
     if (check) rmSync(directory, { recursive: true, force: true });

@@ -19,6 +19,11 @@
       "types": "./dist/browser-raster.d.ts",
       "default": "./dist/browser-raster.js"
     },
+    "./browser-svg-fonts": {
+      "development": "./src/browser-svg-fonts.ts",
+      "types": "./src/browser-svg-fonts.ts",
+      "default": "./dist/browser-svg-fonts.js"
+    },
     "./browser-pdf": {
       "development": "./src/browser-pdf.ts",
       "types": "./dist/browser-pdf.d.ts",

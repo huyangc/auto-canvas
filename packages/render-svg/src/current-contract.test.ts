@@ -271,7 +271,9 @@ describe("current rendering contract", () => {
 
     expect(svg).toContain('data-pin-name="QBAR"');
     expect(svg).toContain('data-text-run="overbar"');
-    expect(svg).toContain("text-decoration:overline");
+    // The bar is a drawn line (#2619), not the font's hairline overline.
+    expect(svg).not.toContain("text-decoration:overline");
+    expect(svg).toMatch(/<\/text><rect data-text-decoration="overbar"/u);
     expect(svg).toContain(">Q</tspan>");
     expect(svg).not.toContain(">QBAR</text>");
     expect(svg).toContain("font-style:italic;font-weight:700");
@@ -516,6 +518,58 @@ describe("current rendering contract", () => {
       name: "BIAS",
       scope: "global",
     });
+  });
+
+  it.each([
+    { kind: "route-marker", markerKind: "current" },
+    { kind: "route-marker", markerKind: "voltage" },
+    { kind: "power-label", netId: "supply" },
+    { kind: "instance-label" },
+  ] as const)("draws a vector overbar for %j", (annotation) => {
+    const document = createEmptyDocument("doc", "Barred annotations");
+    document.nets.push({ id: "supply", terminals: [] });
+    document.annotations.push({
+      ...annotation,
+      id: "barred",
+      content: {
+        runs: [
+          { kind: "text", value: "phase " },
+          {
+            kind: "span",
+            style: "italic",
+            children: [
+              {
+                kind: "span",
+                style: "overbar",
+                children: [{ kind: "text", value: "Φ" }],
+              },
+              {
+                kind: "span",
+                style: "subscript",
+                children: [{ kind: "text", value: "2" }],
+              },
+            ],
+          },
+        ],
+      },
+      anchor: { kind: "free", position: { x: 100, y: 80 } },
+      alignment: "end",
+      rotation: 90,
+      locked: false,
+      textColor: "#0000FF",
+    });
+
+    const svg = renderDocumentSvg(document, resolver);
+    const bar = /<line data-text-decoration="overbar"[^>]*stroke="#0000FF"/u;
+    expect(svg).not.toContain("text-decoration:overline");
+    expect(svg.match(/data-text-decoration="overbar"/gu)).toHaveLength(1);
+    if (annotation.kind === "route-marker") {
+      expect(svg).toMatch(new RegExp(`</text>${bar.source}`, "u"));
+    } else {
+      const start = '<text [^>]*transform="rotate\\(90 100 80\\)"[^>]*>';
+      const end = '</text><g transform="rotate\\(90 100 80\\)">';
+      expect(svg).toMatch(new RegExp(`${start}[^]*?${end}${bar.source}`, "u"));
+    }
   });
 
   it("does not interpret a BJT base route as a MOS bulk connection", () => {

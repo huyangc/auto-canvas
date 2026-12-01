@@ -17,6 +17,7 @@ export * from "./endpoint-connectivity.js";
 export * from "./electrical-topology-projection.js";
 export {
   schematicTextAdvanceEm,
+  schematicTextInkEm,
   type SchematicTextFace,
 } from "./fraction-text-metrics.js";
 export * from "./hierarchy-navigation.js";
@@ -56,3 +57,4 @@ export * from "./master-names.js";
 
 export { ConnectionGraph } from "./connection-graph.js";
 export { forgetDerivedDocument } from "./document-caches.js";
+export { overbarGlyphTopEm, overbarLine, overbarLineSvg } from "./overbar.js";

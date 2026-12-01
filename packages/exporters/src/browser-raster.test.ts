@@ -49,13 +49,13 @@ describe("a PNG carries the schematic faces (#1413)", () => {
     });
     await rasterizeFormalSvgInBrowser(labelled);
     const svg = await drawn[0]!.text();
-    expect(fetched).toHaveLength(8);
+    expect(fetched).toHaveLength(12);
     // Pin both families on every system; text remains visible while decoding.
     const rules = svg.match(/@font-face\{[^}]*\}/gu) ?? [];
-    expect(rules).toHaveLength(8);
+    expect(rules).toHaveLength(12);
     expect(
       rules.filter((rule) => rule.includes('font-family:"Metropolis"')),
-    ).toHaveLength(4);
+    ).toHaveLength(8);
     expect(
       rules.filter((rule) => rule.includes('font-family:"DejaVu Sans"')),
     ).toHaveLength(4);
