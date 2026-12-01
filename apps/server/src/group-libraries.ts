@@ -1,3 +1,12 @@
+import {
+  libraryMetadataSummary,
+  metadataColumns,
+  parseCircuitLibraryQuery,
+  queryCircuitLibraryPage,
+  previewRevisionOf,
+  validTags,
+  type LibraryMetadataRow,
+} from "./circuit-library-query.js";
 import { randomInt } from "node:crypto";
 import type { Context, Hono } from "hono";
 import type { Pool } from "pg";
@@ -12,6 +21,8 @@ import {
   CURRENT_PROJECT_FILE_VERSION,
   parseProject,
   serializeProject,
+  deriveCircuitLibraryMetadata,
+  sanitizeCircuitTags,
 } from "@icm/project-protocol";
 import type { SessionUser } from "./identity.js";
 import { parseBearer } from "./notebook-identity.js";
@@ -25,7 +36,7 @@ import { renderPreview } from "./preview.js";
 
 type LibraryStatus = "pending" | "approved" | "rejected";
 
-interface ScopedProjectRow {
+interface ScopedProjectRow extends LibraryMetadataRow {
   id: string;
   scope_id: string;
   author_id: string;
@@ -103,6 +114,7 @@ function projectSummary(
     [idField]: row.scope_id,
     authorId: row.author_id,
     authorName: row.author_name,
+    ...libraryMetadataSummary(row),
     sourceProjectId: row.source_project_id,
     name: row.name,
     description: row.description,
@@ -298,7 +310,7 @@ function registerScopedRoutes(
   } = cfg;
 
   const projectColumns = `id, ${scopeColumn} AS scope_id, author_id, author_name,
-    source_project_id, name, description, status, schema_version, reviewer_id,
+    source_project_id, name, description, status, schema_version, ${metadataColumns}, reviewer_id,
     reviewer_name, review_note, created_at, updated_at, reviewed_at`;
   const fullProjectColumns = `${projectColumns}, project_text, preview_svg`;
   const componentColumns = `id, ${scopeColumn} AS scope_id, author_id, author_name,
@@ -455,26 +467,54 @@ function registerScopedRoutes(
       return c.json({ error: "forbidden" }, 403);
     const pagination = parseListPagination(c);
     if (!pagination) return c.json({ error: "invalid-fields" }, 400);
-    const listed = await listScopedRows<
+    const requestUrl = new URL(c.req.url);
+    const query = parseCircuitLibraryQuery(requestUrl, {
+      author: filter !== "mine",
+    });
+    if (!query) return c.json({ error: "invalid-cursor" }, 400);
+    const hasPageParams = ["page", "pageSize", "cursor"].some((key) =>
+      requestUrl.searchParams.has(key),
+    );
+    if (pagination.limit !== null && !requestUrl.searchParams.has("pageSize")) {
+      query.pageSize = pagination.limit;
+    }
+    const useExplicitOffset =
+      c.req.query("offset") !== undefined &&
+      !requestUrl.searchParams.has("page") &&
+      !requestUrl.searchParams.has("cursor");
+    const offsetOnly =
+      c.req.query("offset") !== undefined &&
+      pagination.limit === null &&
+      !hasPageParams;
+    if (useExplicitOffset) {
+      query.page = Math.floor(pagination.offset / query.pageSize) + 1;
+    }
+    const { rows, ...page } = await queryCircuitLibraryPage<
       Omit<ScopedProjectRow, "project_text" | "preview_svg">
-    >({
+    >(db, {
       table: projectsTable,
       columns: projectColumns,
-      filter,
-      scopeId: meta.id,
-      userId: user.id,
-      isAdmin: meta.isAdmin,
-      limit: pagination.limit,
-      offset: pagination.offset,
+      scope: `${scopeColumn}=$1 AND ${filter === "mine" ? "author_id" : "status"}=$2`,
+      bindings: [meta.id, filter === "mine" ? user.id : filter],
+      query,
+      ...(offsetOnly ? { unbounded: true } : {}),
+      ...(useExplicitOffset ? { offset: pagination.offset } : {}),
     });
+    let pendingCount: number | undefined;
+    if (meta.isAdmin) {
+      const countRow = await db.query<{ count: number }>(
+        `SELECT count(*)::int AS count FROM ${projectsTable}
+         WHERE ${scopeColumn} = $1 AND status = 'pending'`,
+        [meta.id],
+      );
+      pendingCount = countRow.rows[0]?.count ?? 0;
+    }
     return c.json({
       [responseKey]: meta,
-      projects: listed.rows.map((row) => projectSummary(row, idField)),
-      totalCount: listed.totalCount,
-      hasMore: listed.hasMore,
-      ...(listed.pendingCount !== undefined
-        ? { pendingCount: listed.pendingCount }
-        : {}),
+      ...page,
+      totalCount: page.total,
+      projects: rows.map((row) => projectSummary(row, idField)),
+      ...(pendingCount !== undefined ? { pendingCount } : {}),
     });
   });
 
@@ -487,6 +527,8 @@ function registerScopedRoutes(
       return c.json({ error: "invalid-fields" }, 400);
     const description = normalizeText(body.description, MAX_DESCRIPTION_LENGTH);
     if (description === null) return c.json({ error: "invalid-fields" }, 400);
+    if (body.tags !== undefined && !validTags(body.tags))
+      return c.json({ error: "invalid-fields" }, 400);
     const sourceProjectId =
       typeof body.sourceProjectId === "string" && body.sourceProjectId.trim()
         ? body.sourceProjectId.trim()
@@ -517,6 +559,7 @@ function registerScopedRoutes(
       return c.json({ error: "invalid-project" }, 400);
     }
     parsed.name = name;
+    const metadata = deriveCircuitLibraryMetadata(parsed);
     const canonical = serializeProject(parsed);
     const preview = await renderPreview(parsed);
     const status: LibraryStatus = meta.isAdmin ? "approved" : "pending";
@@ -525,11 +568,12 @@ function registerScopedRoutes(
       `INSERT INTO ${projectsTable}(
         id, ${scopeColumn}, author_id, author_name, source_project_id, name,
         description, status, schema_version, project_text, preview_svg,
-        reviewer_id, reviewer_name, reviewed_at
+        reviewer_id, reviewer_name, reviewed_at, component_count, component_count_version,
+        netlistable, netlistable_version, preview_revision, tags
       ) VALUES (
         $1, $2, $3, $4, $5, $6,
         $7, $8, $9, $10, $11,
-        $12, $13, CASE WHEN $8 = 'approved' THEN now() ELSE NULL END
+        $12, $13, CASE WHEN $8 = 'approved' THEN now() ELSE NULL END, $14, $15, $16, $17, $18, $19
       ) RETURNING ${fullProjectColumns}`,
       [
         id,
@@ -545,11 +589,38 @@ function registerScopedRoutes(
         preview,
         meta.isAdmin ? user.id : null,
         meta.isAdmin ? user.displayName : null,
+        metadata.componentCount,
+        metadata.componentCountVersion,
+        metadata.netlistable,
+        metadata.netlistableVersion,
+        previewRevisionOf(preview),
+        sanitizeCircuitTags(body.tags),
       ],
     );
     return c.json({ project: projectSummary(inserted.rows[0]!, idField) }, 201);
   });
 
+  app.patch(`${prefix}/projects/:id/tags`, async (c) => {
+    const access = await resolveAccess(c, c.req.param(paramName)!);
+    if (!access.ok) return access.response;
+    const { meta, user } = access;
+    const body = await c.req.json<{ tags?: unknown }>().catch(() => null);
+    if (!validTags(body?.tags)) return c.json({ error: "invalid-fields" }, 400);
+    const id = c.req.param("id");
+    const updated = await db.query<ScopedProjectRow>(
+      `UPDATE ${projectsTable} SET tags=$1 WHERE id=$2 AND ${scopeColumn}=$3 AND ($4 OR author_id=$5) RETURNING ${projectColumns}`,
+      [sanitizeCircuitTags(body.tags), id, meta.id, meta.isAdmin, user.id],
+    );
+    if (updated.rows[0])
+      return c.json({ project: projectSummary(updated.rows[0], idField) });
+    const visible = await db.query(
+      `SELECT id FROM ${projectsTable} WHERE id=$1 AND ${scopeColumn}=$2 AND status='approved'`,
+      [id, meta.id],
+    );
+    return visible.rowCount
+      ? c.json({ error: "forbidden" }, 403)
+      : c.json({ error: "not-found" }, 404);
+  });
   app.get(`${prefix}/projects/:id`, async (c) => {
     const access = await resolveAccess(c, c.req.param(paramName)!);
     if (!access.ok) return access.response;

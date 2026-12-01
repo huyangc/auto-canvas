@@ -14,6 +14,10 @@ import {
   formatBatchReviewError,
   GroupLibraryRequestError,
   groupProjectPreviewUrl,
+  listNotebookProjects,
+  updateNotebookProjectTags,
+  updateGroupProjectTags,
+  notebookProjectPreviewUrl,
   listGroupComponents,
   listGroupProjects,
   listNotebookGroups,
@@ -321,4 +325,79 @@ describe("batch review requests", () => {
       formatBatchReviewError(new GroupLibraryRequestError(403, "forbidden")),
     ).toBe("forbidden");
   });
+});
+
+describe("circuit library query serialization", () => {
+  it.each([
+    [
+      "groups",
+      listGroupProjects,
+      groupProjectPreviewUrl,
+      updateGroupProjectTags,
+    ],
+    [
+      "notebooks",
+      listNotebookProjects,
+      notebookProjectPreviewUrl,
+      updateNotebookProjectTags,
+    ],
+  ] as const)(
+    "serializes a filtered %s page and tag changes",
+    async (scope, list, preview, patch) => {
+      const page = {
+        projects: [],
+        total: 30,
+        totalPages: 2,
+        page: 2,
+        tags: [{ tag: "ota", count: 3, group: "Amplifiers" }],
+      };
+      const transport = vi.fn<typeof fetch>(async () => Response.json(page));
+      expect(
+        await list(
+          "a/b",
+          "approved",
+          {
+            q: "current mirror",
+            parts: ["0-5", "6-10"],
+            tags: ["ota", "buffer"],
+            netlistable: false,
+            author: "u1",
+            order: "fewest",
+            page: 2,
+            pageSize: 24,
+            cursor: "=/",
+          },
+          transport,
+        ),
+      ).toEqual(page);
+      const url = new URL(
+        String(transport.mock.calls[0]![0]),
+        "http://localhost",
+      );
+      expect(url.pathname).toBe(`/api/notebook/${scope}/a%2Fb/projects`);
+      expect(Object.fromEntries(url.searchParams)).toEqual({
+        status: "approved",
+        q: "current mirror",
+        parts: "0-5,6-10",
+        tags: "ota,buffer",
+        netlistable: "0",
+        author: "u1",
+        order: "fewest",
+        page: "2",
+        pageSize: "24",
+        cursor: "=/",
+      });
+      expect(preview("a/b", "p", "v /")).toBe(
+        url.pathname + "/p/preview.svg?v=v%20%2F",
+      );
+      await patch("a/b", "p", ["ota"], transport);
+      expect(transport).toHaveBeenLastCalledWith(
+        url.pathname + "/p/tags",
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({ tags: ["ota"] }),
+        }),
+      );
+    },
+  );
 });

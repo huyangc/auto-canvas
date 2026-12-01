@@ -10,6 +10,8 @@ import {
   saveCloudProject,
   editShelfProject,
   setShelfFavorite,
+  queryCloudProjects,
+  setShelfTags,
 } from "./cloud-projects";
 
 const project = createEmptyProject("portable-project", "Cloud Circuit");
@@ -343,5 +345,71 @@ it("shares concurrent Cloud lists but refreshes after settled reads and mutation
     status: "listed",
     projects: [],
     limit: 200,
+  });
+});
+
+it("requests a filtered cloud page and distinguishes an older shelf response", async () => {
+  const item = {
+    ...summary,
+    componentCount: 7,
+    netlistable: false,
+    tags: ["buffer"],
+    previewRevision: "thumb",
+  };
+  const page = {
+    projects: [item],
+    total: 26,
+    totalAll: 60,
+    page: 2,
+    totalPages: 2,
+    tags: [{ tag: "buffer", count: 26, group: "Buffers" }],
+    filterCounts: {
+      componentRanges: { "6-10": 26 },
+      netlistable: 0,
+      withoutNetlist: 26,
+      favorites: 4,
+    },
+  };
+  const { fetchLike, calls } = respondWith(200, page);
+  expect(
+    await queryCloudProjects(
+      {
+        q: "feedback",
+        parts: ["6-10", "26-"],
+        tags: ["buffer"],
+        favorite: true,
+        netlistable: false,
+        order: "parts",
+        page: 2,
+        pageSize: 24,
+        cursor: "a+b",
+      },
+      fetchLike,
+    ),
+  ).toMatchObject({ ...page, serverFiltered: true });
+  expect(
+    Object.fromEntries(new URL(calls[0]!.url, "http://localhost").searchParams),
+  ).toEqual({
+    q: "feedback",
+    parts: "6-10,26-",
+    tags: "buffer",
+    favorite: "1",
+    netlistable: "0",
+    order: "parts",
+    page: "2",
+    pageSize: "24",
+    cursor: "a+b",
+  });
+  expect(
+    await queryCloudProjects(
+      {},
+      respondWith(200, { projects: [summary] }).fetchLike,
+    ),
+  ).toMatchObject({ serverFiltered: false });
+  const write = respondWith(200, { project: item });
+  expect(await setShelfTags("p/q", item.tags, write.fetchLike)).toEqual(item);
+  expect(write.calls[0]).toMatchObject({
+    url: "/api/projects/p%2Fq",
+    init: { method: "PATCH", body: JSON.stringify({ tags: ["buffer"] }) },
   });
 });

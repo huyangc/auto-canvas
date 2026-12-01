@@ -235,6 +235,27 @@ describe("Cloud Projects", () => {
     expect(await (await request("/api/projects")).json()).toEqual({
       projects: [],
       limit: 2,
+      total: 0,
+      totalAll: 0,
+      page: 1,
+      pageSize: 24,
+      totalPages: 1,
+      nextCursor: null,
+      hasMore: false,
+      filterCounts: {
+        componentRanges: {
+          "0-5": 0,
+          "6-10": 0,
+          "11-15": 0,
+          "16-25": 0,
+          "26-": 0,
+        },
+        favorites: 0,
+        netlistable: 0,
+        withoutNetlist: 0,
+      },
+      tags: [],
+      tagGroups: [],
     });
     const replies = await Promise.all(
       [1, 2, 3].map((n) =>
@@ -993,4 +1014,70 @@ describe("standalone accounts", () => {
     expect(await list(b)).toEqual([]);
     expect(await list(a)).toHaveLength(1);
   });
+});
+
+it("searches saved projects across pages and preserves tags and quota on edits", async () => {
+  const save = async (name: string) =>
+    (
+      await (
+        await request("/api/projects", "POST", {
+          name,
+          projectText: projectText(name),
+          tags: [" BGR "],
+        })
+      ).json()
+    ).project;
+  const a = await save("Core A"),
+    b = await save("Core B");
+  for (let i = 0; i < 24; i++) await save("Other " + i);
+  const list = async (q: string) => (await request("/api/projects" + q)).json();
+  const full = await list("");
+  expect(full.projects).toHaveLength(26);
+  const params = "?q=core&parts=0-5&tags=bgr&order=name&pageSize=1";
+  const first = await list(params);
+  expect(first).toMatchObject({
+    limit: full.limit,
+    total: 2,
+    totalAll: 26,
+    totalPages: 2,
+    projects: [{ id: a.id, componentCount: 0, tags: ["bgr"] }],
+  });
+  expect(
+    (await list(params + "&cursor=" + first.nextCursor)).projects[0].id,
+  ).toBe(b.id);
+  expect((await list(params + "&page=2")).projects[0].id).toBe(b.id);
+  expect((await request("/api/projects?cursor=oops")).status).toBe(400);
+  const url = "/api/projects/" + a.id;
+  expect(
+    (await request(url + "/preview.svg?v=" + a.previewRevision)).headers.get(
+      "cache-control",
+    ),
+  ).toContain("immutable");
+  expect((await request(url, "PATCH", { tags: [1] })).status).toBe(400);
+  expect(
+    (await (await request(url, "PATCH", { tags: ["Bias"] })).json()).project,
+  ).toMatchObject({ revision: 1, tags: ["bias"] });
+  // A schematic PUT carrying stale tags must preserve newer PATCHed tags.
+  const put = await request(
+    url,
+    "PUT",
+    { name: "Core A", projectText: projectText("Core A"), tags: ["bgr"] },
+    { "If-Match": "revision-1" },
+  );
+  expect((await put.json()).project).toMatchObject({
+    revision: 1,
+    tags: ["bias"],
+  });
+  expect(
+    (await (await update(a.id, 1, "changed")).json()).project,
+  ).toMatchObject({ revision: 2, tags: ["bias"] });
+  expect(
+    (await (await request(url, "PATCH", { favorite: true, tags: [] })).json())
+      .project,
+  ).toMatchObject({ favorite: true, tags: [] });
+  expect(
+    (await list("?favorite=1")).projects.map(
+      (project: { id: string }) => project.id,
+    ),
+  ).toEqual([a.id]);
 });

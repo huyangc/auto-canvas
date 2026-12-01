@@ -1,9 +1,16 @@
+import {
+  librarySearchParams,
+  type CircuitLibraryPageMetadata,
+  type CircuitLibraryQueryParams,
+} from "../components/circuit-library-query";
 import { apiUrl } from "../lib/app-url";
 import {
   parseSharedComponentEntry,
   type SharedComponent,
 } from "@icm/component-library";
 import type { SymbolDefinition } from "@icm/symbols";
+
+export type { CircuitLibraryPageMetadata };
 
 export interface NotebookGroupInfo {
   id: string;
@@ -32,6 +39,10 @@ export type GroupItemStatus = "pending" | "approved" | "rejected";
 export type GroupListFilter = "approved" | "pending" | "mine";
 
 export interface GroupProjectSummary {
+  componentCount?: number;
+  netlistable?: boolean;
+  tags?: string[];
+  previewRevision?: string;
   id: string;
   groupId?: string;
   notebookId?: string;
@@ -143,18 +154,20 @@ async function requestJson<T>(
 export function groupProjectPreviewUrl(
   groupId: string,
   projectId: string,
+  previewRevision?: string,
 ): string {
   return apiUrl(
-    `notebook/groups/${encodeURIComponent(groupId)}/projects/${encodeURIComponent(projectId)}/preview.svg`,
+    `notebook/groups/${encodeURIComponent(groupId)}/projects/${encodeURIComponent(projectId)}/preview.svg${previewRevision ? `?v=${encodeURIComponent(previewRevision)}` : ""}`,
   );
 }
 
 export function notebookProjectPreviewUrl(
   notebookId: string,
   projectId: string,
+  previewRevision?: string,
 ): string {
   return apiUrl(
-    `notebook/notebooks/${encodeURIComponent(notebookId)}/projects/${encodeURIComponent(projectId)}/preview.svg`,
+    `notebook/notebooks/${encodeURIComponent(notebookId)}/projects/${encodeURIComponent(projectId)}/preview.svg${previewRevision ? `?v=${encodeURIComponent(previewRevision)}` : ""}`,
   );
 }
 
@@ -171,18 +184,59 @@ export async function listNotebookGroups(
 
 export async function listGroupProjects(
   groupId: string,
-  status: GroupListFilter = "approved",
-  fetchLike: typeof fetch = fetch,
+  status?: GroupListFilter,
+  params?: CircuitLibraryQueryParams,
+  fetchLike?: typeof fetch,
+): Promise<
+  CircuitLibraryPageMetadata & {
+    group: NotebookGroupInfo;
+    projects: GroupProjectSummary[];
+    pendingCount?: number;
+  }
+>;
+export async function listGroupProjects(
+  groupId: string,
+  status: GroupListFilter,
+  fetchLike: typeof fetch,
   pagination?: GroupListPagination,
-): Promise<{
-  group: NotebookGroupInfo;
-  projects: GroupProjectSummary[];
-  pendingCount?: number;
-  totalCount?: number;
-  hasMore?: boolean;
-}> {
+): Promise<
+  CircuitLibraryPageMetadata & {
+    group: NotebookGroupInfo;
+    projects: GroupProjectSummary[];
+    pendingCount?: number;
+  }
+>;
+export async function listGroupProjects(
+  groupId: string,
+  status: GroupListFilter = "approved",
+  paramsOrFetch: CircuitLibraryQueryParams | typeof fetch = {},
+  fetchOrPagination: typeof fetch | GroupListPagination = fetch,
+): Promise<
+  CircuitLibraryPageMetadata & {
+    group: NotebookGroupInfo;
+    projects: GroupProjectSummary[];
+    pendingCount?: number;
+  }
+> {
+  const isLegacyFetch = typeof paramsOrFetch === "function";
+  const fetchLike = isLegacyFetch
+    ? paramsOrFetch
+    : typeof fetchOrPagination === "function"
+      ? fetchOrPagination
+      : fetch;
+  const query = isLegacyFetch
+    ? listQuery(
+        status,
+        typeof fetchOrPagination === "function" ? undefined : fetchOrPagination,
+      )
+    : (() => {
+        const search = new URLSearchParams({ status });
+        for (const [key, value] of librarySearchParams(paramsOrFetch))
+          search.set(key, value);
+        return search.toString();
+      })();
   return requestJson(
-    `notebook/groups/${encodeURIComponent(groupId)}/projects?${listQuery(status, pagination)}`,
+    `notebook/groups/${encodeURIComponent(groupId)}/projects?${query}`,
     {},
     fetchLike,
   );
@@ -206,6 +260,7 @@ export async function submitGroupProject(
   input: {
     name?: string;
     description?: string;
+    tags?: string[];
     projectText?: string;
     sourceProjectId?: string;
   },
@@ -349,18 +404,59 @@ export async function deleteGroupComponent(
 
 export async function listNotebookProjects(
   notebookId: string,
-  status: GroupListFilter = "approved",
-  fetchLike: typeof fetch = fetch,
+  status?: GroupListFilter,
+  params?: CircuitLibraryQueryParams,
+  fetchLike?: typeof fetch,
+): Promise<
+  CircuitLibraryPageMetadata & {
+    notebook: NotebookSpaceInfo;
+    projects: GroupProjectSummary[];
+    pendingCount?: number;
+  }
+>;
+export async function listNotebookProjects(
+  notebookId: string,
+  status: GroupListFilter,
+  fetchLike: typeof fetch,
   pagination?: GroupListPagination,
-): Promise<{
-  notebook: NotebookSpaceInfo;
-  projects: GroupProjectSummary[];
-  pendingCount?: number;
-  totalCount?: number;
-  hasMore?: boolean;
-}> {
+): Promise<
+  CircuitLibraryPageMetadata & {
+    notebook: NotebookSpaceInfo;
+    projects: GroupProjectSummary[];
+    pendingCount?: number;
+  }
+>;
+export async function listNotebookProjects(
+  notebookId: string,
+  status: GroupListFilter = "approved",
+  paramsOrFetch: CircuitLibraryQueryParams | typeof fetch = {},
+  fetchOrPagination: typeof fetch | GroupListPagination = fetch,
+): Promise<
+  CircuitLibraryPageMetadata & {
+    notebook: NotebookSpaceInfo;
+    projects: GroupProjectSummary[];
+    pendingCount?: number;
+  }
+> {
+  const isLegacyFetch = typeof paramsOrFetch === "function";
+  const fetchLike = isLegacyFetch
+    ? paramsOrFetch
+    : typeof fetchOrPagination === "function"
+      ? fetchOrPagination
+      : fetch;
+  const query = isLegacyFetch
+    ? listQuery(
+        status,
+        typeof fetchOrPagination === "function" ? undefined : fetchOrPagination,
+      )
+    : (() => {
+        const search = new URLSearchParams({ status });
+        for (const [key, value] of librarySearchParams(paramsOrFetch))
+          search.set(key, value);
+        return search.toString();
+      })();
   return requestJson(
-    `notebook/notebooks/${encodeURIComponent(notebookId)}/projects?${listQuery(status, pagination)}`,
+    `notebook/notebooks/${encodeURIComponent(notebookId)}/projects?${query}`,
     {},
     fetchLike,
   );
@@ -384,6 +480,7 @@ export async function submitNotebookProject(
   input: {
     name?: string;
     description?: string;
+    tags?: string[];
     projectText?: string;
     sourceProjectId?: string;
   },
@@ -632,3 +729,37 @@ export const batchReviewAllPendingNotebookComponents = allPendingBatchReviewer(
   "notebooks",
   "components",
 );
+
+export async function updateGroupProjectTags(
+  groupId: string,
+  projectId: string,
+  tags: string[],
+  fetchLike: typeof fetch = fetch,
+) {
+  await requestJson(
+    `notebook/groups/${encodeURIComponent(groupId)}/projects/${encodeURIComponent(projectId)}/tags`,
+    {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ tags }),
+    },
+    fetchLike,
+  );
+}
+
+export async function updateNotebookProjectTags(
+  notebookId: string,
+  projectId: string,
+  tags: string[],
+  fetchLike: typeof fetch = fetch,
+) {
+  await requestJson(
+    `notebook/notebooks/${encodeURIComponent(notebookId)}/projects/${encodeURIComponent(projectId)}/tags`,
+    {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ tags }),
+    },
+    fetchLike,
+  );
+}

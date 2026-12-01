@@ -8,3 +8,4 @@ export { CURRENT_PROJECT_FILE_VERSION } from "./owned-project-file.js";
 
 export { canonicalConnectionIndexes } from "./source-connectivity.js";
 export * from "./editor-usage.js";
+export * from "./circuit-library-taxonomy.js";

@@ -1,3 +1,15 @@
+import {
+  CircuitLibraryBadges,
+  CircuitLibraryFilterSidebar,
+  CircuitLibrarySortSelect,
+  useCircuitLibraryQuery,
+} from "./circuit-library-filters";
+import { CircuitLibraryPagination } from "./circuit-library-pagination";
+import { CircuitLibraryTagEditor } from "./circuit-library-tag-editor";
+import type {
+  CircuitLibraryQueryParams,
+  CircuitLibraryPageMetadata,
+} from "./circuit-library-query";
 import { apiUrl, appUrl } from "../lib/app-url";
 import "./shelf-wall.css";
 import {
@@ -19,7 +31,8 @@ import {
   editShelfProject,
   openCloudProject,
   setShelfFavorite,
-  listCloudProjects,
+  queryCloudProjects,
+  setShelfTags,
   saveCloudProject,
   type CloudProjectSummary,
 } from "../features/editor-shell/cloud-projects";
@@ -42,11 +55,13 @@ export type ShelfState =
   | { status: "loading" }
   | { status: "signed-out" }
   | { status: "unreachable"; message: string }
-  | {
+  | (CircuitLibraryPageMetadata & {
+      serverFiltered?: boolean;
+      totalAll?: number;
       status: "ready";
       projects: readonly CloudProjectSummary[];
       limit: number;
-    };
+    });
 
 export interface ShelfWallProps {
   /** Opens a project inside the editor (new tab) instead of navigating. */
@@ -84,10 +99,12 @@ function readInitialViewMode(): ShelfViewMode {
 
 export async function loadShelf(
   fetchLike: typeof fetch = fetch,
+  params: CircuitLibraryQueryParams = {},
 ): Promise<ShelfState> {
-  const outcome = await listCloudProjects(fetchLike);
+  const outcome = await queryCloudProjects(params, fetchLike);
   if (outcome.status === "listed") {
     return {
+      ...(outcome.serverFiltered && outcome),
       status: "ready",
       projects: outcome.projects,
       limit: outcome.limit ?? CLOUD_PROJECT_LIMIT,
@@ -291,9 +308,31 @@ export function ShelfWall({
     null,
   );
   const [error, setError] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+  const {
+    search: searchQuery,
+    setSearch: setSearchQuery,
+    query,
+    setQuery,
+    change,
+    clear,
+  } = useCircuitLibraryQuery();
+  const initialQuery = useRef(query);
+  const serverFiltered = state.status === "ready" && !!state.serverFiltered;
+  const requestParams =
+    state.status === "ready" && !serverFiltered ? initialQuery.current : query;
+  const [loadedRequest, setLoadedRequest] =
+    useState<CircuitLibraryQueryParams | null>(null);
+  const resultsStale = serverFiltered && loadedRequest !== requestParams;
+  const [reload, setReload] = useState(0);
+  const refresh = useCallback(() => setReload((n) => n + 1), []);
+  const [tagDraft, setTagDraft] = useState<{
+    id: string;
+    tags: string[];
+  } | null>(null);
+
   // Which tiles the wall shows; a view choice, so it is not saved.
-  const [filter, setFilter] = useState<"all" | "favorites">("all");
+  const filter = query.favorite ? "favorites" : "all";
   const [viewMode, setViewMode] = useState<ShelfViewMode>(readInitialViewMode);
   const [menu, setMenu] = useState<{
     project: CloudProjectSummary;
@@ -343,7 +382,7 @@ export function ShelfWall({
   function showFilter(next: "all" | "favorites") {
     setMenu(null);
     setConfirmingDeleteId(null);
-    setFilter(next);
+    change({ favorite: next === "favorites" });
   }
 
   function changeViewMode(next: ShelfViewMode) {
@@ -386,7 +425,7 @@ export function ShelfWall({
 
   const showMenu = (project: CloudProjectSummary, rect: DOMRect) => {
     const menuWidth = 210;
-    const menuHeight = 290;
+    const menuHeight = serverFiltered ? 325 : 290;
     const x =
       rect.left + menuWidth <= window.innerWidth - 8
         ? Math.max(8, rect.left)
@@ -413,18 +452,40 @@ export function ShelfWall({
         : current,
     );
 
-  const refresh = useCallback(() => {
+  useEffect(() => {
     let cancelled = false;
     const seq = ++mutationSeq.current;
-    void loadShelf().then((next) => {
-      if (!cancelled && mutationSeq.current === seq) setState(next);
+    setRefreshError(null);
+    void loadShelf(fetch, requestParams).then((next) => {
+      if (cancelled || mutationSeq.current !== seq) return;
+      if (next.status === "unreachable") {
+        // Reserve the full-screen unreachable view for initial load; keep the
+        // loaded shelf interactive with a retryable error banner afterwards.
+        setState((current) => {
+          if (current.status === "ready") {
+            setRefreshError(next.message);
+            return current;
+          }
+          return next;
+        });
+        return;
+      }
+      setRefreshError(null);
+      if (
+        next.status === "ready" &&
+        next.serverFiltered &&
+        (requestParams.page ?? 1) > (next.totalPages ?? Infinity)
+      ) {
+        setQuery((current) => ({ ...current, page: next.totalPages ?? 1 }));
+        return;
+      }
+      setLoadedRequest(requestParams);
+      setState(next);
     });
     return () => {
       cancelled = true;
     };
-  }, []);
-
-  useEffect(() => refresh(), [refresh]);
+  }, [requestParams, reload, setQuery]);
 
   const historySource = useMemo<VersionHistorySource | undefined>(() => {
     if (!history) return undefined;
@@ -479,13 +540,14 @@ export function ShelfWall({
             `Could not create a Shelf branch (${result.status}).`,
           );
         mutationSeq.current += 1;
-        replaceSummary(result.project);
+        if (serverFiltered) refresh();
+        else replaceSummary(result.project);
         void onProjectsChangedRef.current?.();
         setHistory(null);
         return true;
       },
     };
-  }, [history]);
+  }, [history, serverFiltered, refresh]);
 
   function isRenameInputFocused(): boolean {
     return (
@@ -609,8 +671,27 @@ export function ShelfWall({
     setError(null);
     try {
       if (action === "favorite") {
+        const updated = await setShelfFavorite(project.id, !project.favorite);
         mutationSeq.current += 1;
-        replaceSummary(await setShelfFavorite(project.id, !project.favorite));
+        if (serverFiltered) {
+          setState((current) =>
+            current.status === "ready"
+              ? {
+                  ...current,
+                  projects:
+                    filter === "favorites" && !updated.favorite
+                      ? current.projects.filter(
+                          (item) => item.id !== updated.id,
+                        )
+                      : current.projects.map((item) =>
+                          item.id === updated.id ? updated : item,
+                        ),
+                }
+              : current,
+          );
+        } else {
+          replaceSummary(updated);
+        }
         void onProjectsChangedRef.current?.();
       } else if (action === "export") {
         const loaded = await openCloudProject(project.id);
@@ -643,10 +724,11 @@ export function ShelfWall({
         setRenaming(null);
         // Refresh metadata in the background so a stalled list fetch cannot
         // block dialog dismissal after the rename write has already succeeded.
-        void loadShelf().then((refreshed) => {
-          if (refreshed.status === "ready" && mutationSeq.current === seq)
-            setState(refreshed);
-        });
+        if (!serverFiltered)
+          void loadShelf().then((refreshed) => {
+            if (refreshed.status === "ready" && mutationSeq.current === seq)
+              setState(refreshed);
+          });
       } else {
         const result = await editShelfProject(
           project.id,
@@ -656,7 +738,7 @@ export function ShelfWall({
         );
         if (result.status === "saved") {
           mutationSeq.current += 1;
-          replaceSummary(result.project);
+          if (!serverFiltered) replaceSummary(result.project);
           void onProjectsChangedRef.current?.();
           if (action === "rename" && restoreRenameFocus)
             pendingRenameFocus.current = project.id;
@@ -673,6 +755,7 @@ export function ShelfWall({
                   : `Could not ${action} this Project (${result.status}).`,
           );
       }
+      if (serverFiltered && action !== "export") refresh();
       return true;
     } catch (cause) {
       if (action === "rename") {
@@ -703,6 +786,7 @@ export function ShelfWall({
     try {
       if (onDeleteProject) {
         await onDeleteProject(project.id);
+        if (serverFiltered) refresh();
         mutationSeq.current += 1;
         setState((current) =>
           current.status === "ready"
@@ -718,15 +802,17 @@ export function ShelfWall({
       }
       const outcome = await deleteCloudProject(project.id);
       if (outcome.status === "deleted") {
+        if (serverFiltered) refresh();
         mutationSeq.current += 1;
         // An editor tab of it, when this browser tab returns to the editor,
         // becomes an unsaved draft instead of a saved Project that is gone.
         noteCloudProjectDeleted(project.id);
-        setState((current) =>
-          current.status === "ready"
-            ? { ...current, projects: outcome.projects }
-            : current,
-        );
+        if (!serverFiltered)
+          setState((current) =>
+            current.status === "ready"
+              ? { ...current, projects: outcome.projects }
+              : current,
+          );
       } else {
         setError(outcome.message);
         throw new Error(outcome.message);
@@ -768,10 +854,14 @@ export function ShelfWall({
     );
   }
 
-  if (state.projects.length === 0) {
+  if (
+    state.projects.length === 0 &&
+    (!serverFiltered || state.totalAll === 0)
+  ) {
     return (
       <p className="shelf-status" data-testid="shelf-empty">
-        No saved Cloud Projects yet.{" "}
+        <span data-testid="shelf-count">0 of {state.limit} saved</span> · No
+        saved Cloud Projects yet.{" "}
         {onOpenProject ? (
           "Draw a circuit and use File → Save to keep it here."
         ) : (
@@ -785,20 +875,65 @@ export function ShelfWall({
   }
 
   const trimmedQuery = searchQuery.trim().toLowerCase();
-  const shown = [...state.projects]
-    .filter((project) => {
-      if (filter === "favorites" && !project.favorite) return false;
-      if (trimmedQuery && !project.name.toLowerCase().includes(trimmedQuery))
-        return false;
-      return true;
-    })
-    .sort(
-      (a, b) =>
-        Number(!!b.favorite) - Number(!!a.favorite) ||
-        b.updatedAt.localeCompare(a.updatedAt) ||
-        a.id.localeCompare(b.id),
-    );
+  const shown = serverFiltered
+    ? state.projects
+    : [...state.projects]
+        .filter((project) => {
+          if (filter === "favorites" && !project.favorite) return false;
+          if (
+            trimmedQuery &&
+            !project.name.toLowerCase().includes(trimmedQuery)
+          )
+            return false;
+          return true;
+        })
+        .sort(
+          (a, b) =>
+            Number(!!b.favorite) - Number(!!a.favorite) ||
+            b.updatedAt.localeCompare(a.updatedAt) ||
+            a.id.localeCompare(b.id),
+        );
 
+  async function saveTags(id: string, tags: string[]) {
+    setBusyId(id);
+    setError(null);
+    try {
+      await setShelfTags(id, tags);
+      setTagDraft(null);
+      refresh();
+      void onProjectsChangedRef.current?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save tags.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+  const renderMetadata = (project: CloudProjectSummary) => (
+    <>
+      <CircuitLibraryBadges
+        item={project}
+        onTag={(tag) => change({ tags: [tag], tagGroups: [] })}
+      />
+      {tagDraft?.id === project.id && (
+        <div>
+          <CircuitLibraryTagEditor
+            tags={tagDraft.tags}
+            onChange={(tags) => setTagDraft({ id: project.id, tags })}
+          />
+          <button
+            type="button"
+            disabled={controlsBusy}
+            onClick={() => void saveTags(project.id, tagDraft.tags)}
+          >
+            Save tags
+          </button>
+          <button type="button" onClick={() => setTagDraft(null)}>
+            Cancel
+          </button>
+        </div>
+      )}
+    </>
+  );
   const renderHeartButton = (project: CloudProjectSummary) => (
     <button
       type="button"
@@ -941,6 +1076,18 @@ export function ShelfWall({
           {error}
         </p>
       ) : null}
+      {refreshError ? (
+        <p
+          role="alert"
+          className="shelf-action-error"
+          data-testid="shelf-refresh-error"
+        >
+          Could not refresh Cloud Projects: {refreshError}{" "}
+          <button type="button" onClick={refresh}>
+            Retry
+          </button>
+        </p>
+      ) : null}
       <div className="shelf-count-row">
         <div className="shelf-toolbar-controls">
           <div className="shelf-search-wrap">
@@ -950,6 +1097,9 @@ export function ShelfWall({
               type="search"
               className="shelf-search-input"
               aria-label="Search cloud projects"
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) change({});
+              }}
               placeholder="Search projects…"
               value={searchQuery}
               onChange={(event) => {
@@ -966,6 +1116,7 @@ export function ShelfWall({
                 title="Clear search"
                 onClick={() => {
                   setSearchQuery("");
+                  change({ q: "" });
                   searchInputRef.current?.focus();
                 }}
               >
@@ -989,14 +1140,21 @@ export function ShelfWall({
               onClick={() => showFilter("favorites")}
             >
               <span aria-hidden="true">♥</span> Favorites
+              {state.filterCounts?.favorites !== undefined &&
+                ` (${state.filterCounts.favorites})`}
             </button>
           </div>
         </div>
+        {serverFiltered && (
+          <CircuitLibrarySortSelect query={query} onChange={change} />
+        )}
         <div className="shelf-toolbar-meta">
           <p className="shelf-count" data-testid="shelf-count">
-            {trimmedQuery ? `${shown.length} matching · ` : ""}
-            {state.projects.length} of {state.limit} saved · only you can see
-            these
+            {trimmedQuery || serverFiltered
+              ? `${state.total ?? shown.length} matching · `
+              : ""}
+            {state.totalAll ?? state.projects.length} of {state.limit} saved ·
+            only you can see these
           </p>
           <div
             className="shelf-view-switch"
@@ -1025,196 +1183,248 @@ export function ShelfWall({
         </div>
       </div>
 
-      {shown.length === 0 ? (
-        filter === "favorites" && !trimmedQuery ? (
-          <p className="shelf-status" data-testid="shelf-no-favorites">
-            No favorites yet — click ♡ next to a circuit&apos;s name.
-          </p>
-        ) : (
-          <div className="shelf-empty-filter" data-testid="shelf-empty-filter">
-            <p>No projects matching &ldquo;{searchQuery.trim()}&rdquo;.</p>
-            <button
-              type="button"
-              className="shelf-reset-filter"
-              onClick={() => {
-                setSearchQuery("");
-                setFilter("all");
-              }}
+      <div className={serverFiltered ? "library-layout" : undefined}>
+        {serverFiltered && (
+          <CircuitLibraryFilterSidebar
+            query={query}
+            onChange={change}
+            metadata={state}
+          />
+        )}
+        <div>
+          {resultsStale ? (
+            refreshError ? (
+              <p className="shelf-status" data-testid="shelf-stale-error">
+                Could not load matching Cloud Projects. Use Retry above or
+                adjust filters.
+              </p>
+            ) : (
+              <p
+                className="shelf-status"
+                aria-busy="true"
+                data-testid="shelf-refreshing"
+              >
+                Loading Cloud Projects…
+              </p>
+            )
+          ) : shown.length === 0 ? (
+            filter === "favorites" &&
+            !trimmedQuery &&
+            !query.parts?.length &&
+            !query.tags?.length &&
+            !query.tagGroups?.length &&
+            query.netlistable === undefined ? (
+              <p className="shelf-status" data-testid="shelf-no-favorites">
+                No favorites yet — click ♡ next to a circuit&apos;s name.
+              </p>
+            ) : (
+              <div
+                className="shelf-empty-filter"
+                data-testid="shelf-empty-filter"
+              >
+                <p>
+                  {trimmedQuery
+                    ? `No projects matching “${searchQuery.trim()}”.`
+                    : "No projects match these filters."}
+                </p>
+                <button
+                  type="button"
+                  className="shelf-reset-filter"
+                  onClick={() => {
+                    clear();
+                  }}
+                >
+                  Show all projects
+                </button>
+              </div>
+            )
+          ) : viewMode === "list" ? (
+            <div
+              className="shelf-list"
+              role="list"
+              aria-label="Cloud Projects"
+              data-testid="shelf-list"
             >
-              Show all projects
-            </button>
-          </div>
-        )
-      ) : viewMode === "list" ? (
-        <div
-          className="shelf-list"
-          role="list"
-          aria-label="Cloud Projects"
-          data-testid="shelf-list"
-        >
-          {shown.map((project) => (
-            <div className="shelf-list-row" role="listitem" key={project.id}>
-              <div className="shelf-list-main">
-                {onOpenProject ? (
-                  <button
-                    type="button"
-                    className="shelf-list-open"
-                    aria-label={project.name}
-                    data-testid={`shelf-tile-${project.id}`}
-                    disabled={controlsBusy}
-                    onPointerDown={() => {
-                      suppressNextOpenRef.current = isRenameInputFocused();
-                    }}
-                    onKeyDown={() => {
-                      suppressNextOpenRef.current = false;
-                    }}
-                    onClick={(event) =>
-                      handleTileOpenClick(event, project.id, false)
-                    }
-                  >
-                    <span className="shelf-list-thumb">
-                      <TilePreview
-                        key={`${project.id}-${project.revision}`}
-                        src={cloudProjectPreviewUrl(
-                          project.id,
-                          project.revision,
-                        )}
-                        alt={`Preview of ${project.name}`}
-                      />
-                    </span>
-                  </button>
-                ) : (
-                  <a
-                    className="shelf-list-open"
-                    aria-label={project.name}
-                    href={shelfProjectHref(project.id)}
-                    data-testid={`shelf-tile-${project.id}`}
-                    onPointerDown={() => {
-                      suppressNextOpenRef.current = isRenameInputFocused();
-                    }}
-                    onKeyDown={() => {
-                      suppressNextOpenRef.current = false;
-                    }}
-                    onClick={(event) =>
-                      handleTileOpenClick(event, project.id, true)
-                    }
-                  >
-                    <span className="shelf-list-thumb">
-                      <TilePreview
-                        key={`${project.id}-${project.revision}`}
-                        src={cloudProjectPreviewUrl(
-                          project.id,
-                          project.revision,
-                        )}
-                        alt={`Preview of ${project.name}`}
-                      />
-                    </span>
-                  </a>
-                )}
-                <div className="shelf-list-copy">
-                  <div className="shelf-tile-title-row">
-                    {renderProjectTitle(project)}
-                  </div>
-                  <span className="shelf-tile-meta">
-                    <time dateTime={project.updatedAt}>
-                      {formatUpdatedAt(project.updatedAt)}
-                    </time>
-                    {" · "}
-                    <span className="shelf-tile-revision">
-                      revision {project.revision}
-                    </span>
-                  </span>
-                </div>
-              </div>
-              {renderActionBar(project, "list")}
-            </div>
-          ))}
-        </div>
-      ) : (
-        <Masonry
-          aria-label="Circuits on your shelf"
-          // Wider than any container below the breakpoint, so the wall falls to
-          // one column there.
-          minColumnWidth={singleColumn ? 701 : 250}
-          items={shown.map((project) => ({
-            key: project.id,
-            node: (
-              <div className="shelf-tile-wrap">
-                <div className="shelf-tile-body">
-                  {onOpenProject ? (
-                    <button
-                      type="button"
-                      className="shelf-tile"
-                      aria-label={project.name}
-                      data-testid={`shelf-tile-${project.id}`}
-                      disabled={controlsBusy}
-                      onPointerDown={() => {
-                        suppressNextOpenRef.current = isRenameInputFocused();
-                      }}
-                      onKeyDown={() => {
-                        suppressNextOpenRef.current = false;
-                      }}
-                      onClick={(event) =>
-                        handleTileOpenClick(event, project.id, false)
-                      }
-                    >
-                      <TilePreview
-                        key={`${project.id}-${project.revision}`}
-                        src={cloudProjectPreviewUrl(
-                          project.id,
-                          project.revision,
-                        )}
-                        alt={`Preview of ${project.name}`}
-                      />
-                    </button>
-                  ) : (
-                    <a
-                      className="shelf-tile"
-                      aria-label={project.name}
-                      href={shelfProjectHref(project.id)}
-                      data-testid={`shelf-tile-${project.id}`}
-                      onPointerDown={() => {
-                        suppressNextOpenRef.current = isRenameInputFocused();
-                      }}
-                      onKeyDown={() => {
-                        suppressNextOpenRef.current = false;
-                      }}
-                      onClick={(event) =>
-                        handleTileOpenClick(event, project.id, true)
-                      }
-                    >
-                      <TilePreview
-                        key={`${project.id}-${project.revision}`}
-                        src={cloudProjectPreviewUrl(
-                          project.id,
-                          project.revision,
-                        )}
-                        alt={`Preview of ${project.name}`}
-                      />
-                    </a>
-                  )}
-                  <div className="shelf-tile-copy">
-                    <div className="shelf-tile-title-row">
-                      {renderProjectTitle(project)}
-                    </div>
-                    <span className="shelf-tile-meta">
-                      <time dateTime={project.updatedAt}>
-                        {formatUpdatedAt(project.updatedAt)}
-                      </time>
-                      {" · "}
-                      <span className="shelf-tile-revision">
-                        revision {project.revision}
+              {shown.map((project) => (
+                <div
+                  className="shelf-list-row"
+                  role="listitem"
+                  key={project.id}
+                >
+                  <div className="shelf-list-main">
+                    {onOpenProject ? (
+                      <button
+                        type="button"
+                        className="shelf-list-open"
+                        aria-label={project.name}
+                        data-testid={`shelf-tile-${project.id}`}
+                        disabled={controlsBusy}
+                        onPointerDown={() => {
+                          suppressNextOpenRef.current = isRenameInputFocused();
+                        }}
+                        onKeyDown={() => {
+                          suppressNextOpenRef.current = false;
+                        }}
+                        onClick={(event) =>
+                          handleTileOpenClick(event, project.id, false)
+                        }
+                      >
+                        <span className="shelf-list-thumb">
+                          <TilePreview
+                            key={`${project.id}-${project.revision}`}
+                            src={cloudProjectPreviewUrl(
+                              project.id,
+                              project.revision,
+                            )}
+                            alt={`Preview of ${project.name}`}
+                          />
+                        </span>
+                      </button>
+                    ) : (
+                      <a
+                        className="shelf-list-open"
+                        aria-label={project.name}
+                        href={shelfProjectHref(project.id)}
+                        data-testid={`shelf-tile-${project.id}`}
+                        onPointerDown={() => {
+                          suppressNextOpenRef.current = isRenameInputFocused();
+                        }}
+                        onKeyDown={() => {
+                          suppressNextOpenRef.current = false;
+                        }}
+                        onClick={(event) =>
+                          handleTileOpenClick(event, project.id, true)
+                        }
+                      >
+                        <span className="shelf-list-thumb">
+                          <TilePreview
+                            key={`${project.id}-${project.revision}`}
+                            src={cloudProjectPreviewUrl(
+                              project.id,
+                              project.revision,
+                            )}
+                            alt={`Preview of ${project.name}`}
+                          />
+                        </span>
+                      </a>
+                    )}
+                    <div className="shelf-list-copy">
+                      <div className="shelf-tile-title-row">
+                        {renderProjectTitle(project)}
+                      </div>
+                      {renderMetadata(project)}
+                      <span className="shelf-tile-meta">
+                        <time dateTime={project.updatedAt}>
+                          {formatUpdatedAt(project.updatedAt)}
+                        </time>
+                        {" · "}
+                        <span className="shelf-tile-revision">
+                          revision {project.revision}
+                        </span>
                       </span>
-                    </span>
+                    </div>
                   </div>
+                  {renderActionBar(project, "list")}
                 </div>
-                {renderActionBar(project, "card")}
-              </div>
-            ),
-          }))}
-        />
-      )}
+              ))}
+            </div>
+          ) : (
+            <Masonry
+              aria-label="Circuits on your shelf"
+              // Wider than any container below the breakpoint, so the wall falls to
+              // one column there.
+              minColumnWidth={singleColumn ? 701 : 250}
+              items={shown.map((project) => ({
+                key: project.id,
+                node: (
+                  <div className="shelf-tile-wrap">
+                    <div className="shelf-tile-body">
+                      {onOpenProject ? (
+                        <button
+                          type="button"
+                          className="shelf-tile"
+                          aria-label={project.name}
+                          data-testid={`shelf-tile-${project.id}`}
+                          disabled={controlsBusy}
+                          onPointerDown={() => {
+                            suppressNextOpenRef.current =
+                              isRenameInputFocused();
+                          }}
+                          onKeyDown={() => {
+                            suppressNextOpenRef.current = false;
+                          }}
+                          onClick={(event) =>
+                            handleTileOpenClick(event, project.id, false)
+                          }
+                        >
+                          <TilePreview
+                            key={`${project.id}-${project.revision}`}
+                            src={cloudProjectPreviewUrl(
+                              project.id,
+                              project.revision,
+                            )}
+                            alt={`Preview of ${project.name}`}
+                          />
+                        </button>
+                      ) : (
+                        <a
+                          className="shelf-tile"
+                          aria-label={project.name}
+                          href={shelfProjectHref(project.id)}
+                          data-testid={`shelf-tile-${project.id}`}
+                          onPointerDown={() => {
+                            suppressNextOpenRef.current =
+                              isRenameInputFocused();
+                          }}
+                          onKeyDown={() => {
+                            suppressNextOpenRef.current = false;
+                          }}
+                          onClick={(event) =>
+                            handleTileOpenClick(event, project.id, true)
+                          }
+                        >
+                          <TilePreview
+                            key={`${project.id}-${project.revision}`}
+                            src={cloudProjectPreviewUrl(
+                              project.id,
+                              project.revision,
+                            )}
+                            alt={`Preview of ${project.name}`}
+                          />
+                        </a>
+                      )}
+                      <div className="shelf-tile-copy">
+                        <div className="shelf-tile-title-row">
+                          {renderProjectTitle(project)}
+                        </div>
+                        {renderMetadata(project)}
+                        <span className="shelf-tile-meta">
+                          <time dateTime={project.updatedAt}>
+                            {formatUpdatedAt(project.updatedAt)}
+                          </time>
+                          {" · "}
+                          <span className="shelf-tile-revision">
+                            revision {project.revision}
+                          </span>
+                        </span>
+                      </div>
+                    </div>
+                    {renderActionBar(project, "card")}
+                  </div>
+                ),
+              }))}
+            />
+          )}
 
+          {serverFiltered && !resultsStale && (
+            <CircuitLibraryPagination
+              query={query}
+              metadata={state}
+              onChange={change}
+            />
+          )}
+        </div>
+      </div>
       {history && historySource ? (
         <VersionHistoryDialog
           entryId={history.id}
@@ -1303,6 +1513,22 @@ export function ShelfWall({
           >
             Export
           </button>
+          {serverFiltered && (
+            <button
+              role="menuitem"
+              type="button"
+              disabled={controlsBusy}
+              onClick={() => {
+                setTagDraft({
+                  id: menu.project.id,
+                  tags: menu.project.tags ?? [],
+                });
+                setMenu(null);
+              }}
+            >
+              Edit tags
+            </button>
+          )}
           <InlineConfirm
             // Keyed by Project: switching the menu to another tile (a keyboard
             // activation, with no outside pointerdown) must not carry an open

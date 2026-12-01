@@ -853,6 +853,27 @@ describe("batch review", () => {
     expect(page3.totalCount).toBe(5);
     expect(page3.hasMore).toBe(false);
 
+    // Offset-only requests (without limit/page/pageSize/cursor) remain unbounded past 24 rows.
+    for (let i = 6; i <= 26; i++) {
+      const res = await call(app, groupProjects, {
+        method: "POST",
+        token: "member-token",
+        body: {
+          name: `proj-${i}`,
+          projectText: sampleProjectText(`proj-${i}`),
+        },
+      });
+      expect(res.status).toBe(201);
+    }
+    const offsetOnly = await (
+      await call(app, `${groupProjects}?status=pending&offset=1`, {
+        token: "admin-token",
+      })
+    ).json();
+    expect(offsetOnly.projects).toHaveLength(25);
+    expect(offsetOnly.totalCount).toBe(26);
+    expect(offsetOnly.hasMore).toBe(false);
+
     // Components also support pagination and totalCount.
     for (let i = 1; i <= 3; i++) {
       const res = await call(
@@ -915,4 +936,116 @@ describe("batch review", () => {
       skippedIds: [],
     });
   });
+});
+
+describe("circuit library search and filtering", () => {
+  it.each(["groups/grp-analog", "notebooks/nb-shared"])(
+    "filters and pages the visible projects in %s",
+    async (scope) => {
+      const app = notebookApp(),
+        path = "/api/notebook/" + scope + "/projects";
+      const admin = { token: "admin-token" };
+      for (const name of ["A", "B", "Other"]) {
+        const response = await call(app, path, {
+          ...admin,
+          method: "POST",
+          body: {
+            name,
+            description: name === "Other" ? "" : "中文 Bandgap",
+            tags: [" Bias "],
+            projectText: sampleProjectText(name),
+          },
+        });
+        expect(response.status).toBe(201);
+      }
+      const q =
+        "?q=中+bgr&tags=bias&parts=0-5&order=name&pageSize=1&author=grp-admin";
+      const first = await (await call(app, path + q, admin)).json();
+      expect(first).toMatchObject({
+        projects: [{ name: "A", componentCount: 0 }],
+        total: 2,
+        authors: [{ authorId: "grp-admin", count: 2 }],
+      });
+      const next = await (
+        await call(app, path + q + "&cursor=" + first.nextCursor, admin)
+      ).json();
+      expect(next.projects[0].name).toBe("B");
+      expect(
+        (await (await call(app, path + q + "&page=2", admin)).json()).projects,
+      ).toEqual(next.projects);
+      const project = next.projects[0];
+      expect(
+        (
+          await (
+            await call(
+              app,
+              path + q + "&netlistable=" + Number(project.netlistable),
+              admin,
+            )
+          ).json()
+        ).total,
+      ).toBe(2);
+      const pending = await (
+        await call(app, path, {
+          token: "member-token",
+          method: "POST",
+          body: { name: "Pending", projectText: sampleProjectText("Pending") },
+        })
+      ).json();
+      const pendingTags = path + "/" + pending.project.id + "/tags";
+      for (const [token, status] of [
+        ["peer-token", 404],
+        ["member-token", 200],
+        ["admin-token", 200],
+      ] as const) {
+        const updated = await call(app, pendingTags, {
+          method: "PATCH",
+          token,
+          body: { tags: ["PLL"] },
+        });
+        expect(updated.status).toBe(status);
+        if (status === 200)
+          expect((await updated.json()).project.tags).toEqual(["pll"]);
+      }
+      const tagsPath = path + "/" + project.id + "/tags";
+      expect(
+        (
+          await call(app, tagsPath, {
+            method: "PATCH",
+            token: "peer-token",
+            body: { tags: [] },
+          })
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await call(app, tagsPath, {
+            ...admin,
+            method: "PATCH",
+            body: { tags: 1 },
+          })
+        ).status,
+      ).toBe(400);
+      expect(
+        (
+          await (
+            await call(app, tagsPath, {
+              ...admin,
+              method: "PATCH",
+              body: { tags: ["OP"] },
+            })
+          ).json()
+        ).project.tags,
+      ).toEqual(["op"]);
+      expect(
+        (
+          await call(
+            app,
+            path + "/" + project.id + "/preview.svg?v=stale",
+            admin,
+          )
+        ).headers.get("cache-control"),
+      ).toBe("private, no-store");
+    },
+  );
 });

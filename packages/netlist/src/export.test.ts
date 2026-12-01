@@ -8,6 +8,7 @@ import { printDesignNetlist } from "./printers.js";
 import {
   createDesignNetlistExport,
   unfinishedDrawingDiagnostics,
+  designExtractsNetlist,
 } from "./export.js";
 import {
   externalModelFixture,
@@ -20,6 +21,7 @@ describe("complete external model export", () => {
     const source = project.modelSources![0]!;
     delete project.externalSubcircuitDefinitions[0]!.implementation;
     delete project.modelSources;
+    expect(designExtractsNetlist(project)).toBe(false);
     const folder = createSimulationFolder({
       id: "old",
       name: "Legacy experiment",
@@ -1107,6 +1109,7 @@ describe("netlist extractability", () => {
     // The printed card would name this node once and nothing else in the file
     // would ever reach it. It is a wire nobody drew.
     const project = withStub({ dangling: true });
+    expect(designExtractsNetlist(project)).toBe(false);
     const result = createDesignNetlistExport(project, { format: "spice" });
     // The printer still says what the drawing says — the refusal is the
     // caller's, so a preview of work in progress stays possible.
@@ -1130,6 +1133,7 @@ describe("netlist extractability", () => {
     // A named node is a declared signal — a probe point, an imported node —
     // not leftover geometry, so its single pin is nobody's mistake to guess.
     const project = withStub({ named: true });
+    expect(designExtractsNetlist(project)).toBe(true);
     const result = createDesignNetlistExport(project, { format: "spice" });
     expect(unfinishedDrawingDiagnostics(result.diagnostics)).toEqual([]);
   });

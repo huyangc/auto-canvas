@@ -182,7 +182,7 @@ describe.each(apps)("standalone mode with %s", (_name, build) => {
       ensureUser,
       ensureUser,
       [
-        "SELECT id, name, updated_at, revision, schema_version, favorite FROM cloud_projects WHERE user_id = $1 ORDER BY updated_at DESC, id DESC",
+        "SELECT id, name, updated_at, revision, schema_version, favorite, component_count, component_count_version, netlistable, netlistable_version, tags, preview_revision FROM cloud_projects WHERE user_id = $1 ORDER BY updated_at DESC, id DESC",
         ["local"],
       ],
     ]);
@@ -215,6 +215,8 @@ it("keeps the released migrations byte for byte", () => {
       ]),
   );
   expect(digests).toEqual({
+    "010-circuit-library-search-ranking.sql":
+      "4305ec91b6200eebf95eaa4a34ac90c6f7188553824224cda9453e73414266a3",
     "009-canvas-admins.sql":
       "8918a4737cbcc9f79e7cd7ca2fd2ec1588cbfb038cd3279ab95701b83a1ee669",
     "008-user-analytics.sql":

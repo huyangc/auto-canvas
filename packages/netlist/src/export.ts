@@ -263,3 +263,19 @@ export function unfinishedDrawingDiagnostics(
 ): NetlistDiagnostic[] {
   return diagnostics.filter((item) => item.code === NETLIST_DEAD_END_NET);
 }
+
+export const NETLIST_MARK_RULE_VERSION = 15;
+
+export function designExtractsNetlist(
+  project: CircuitProject,
+  options?: DesignNetlistAnalysisOptions,
+): boolean {
+  const result = createDesignNetlistExport(project, {
+    format: "spice",
+    ...options,
+  });
+  return (
+    result.status === "ready" &&
+    unfinishedDrawingDiagnostics(result.diagnostics).length === 0
+  );
+}

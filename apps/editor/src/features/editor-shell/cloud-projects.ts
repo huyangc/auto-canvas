@@ -1,3 +1,8 @@
+import {
+  librarySearchParams,
+  type CircuitLibraryPageMetadata,
+  type CircuitLibraryQueryParams,
+} from "../../components/circuit-library-query";
 import { apiUrl } from "../../lib/app-url";
 import { ACCOUNT_CHANGED_EVENT } from "../../components/account";
 import type { CircuitProject } from "@icm/model";
@@ -16,6 +21,10 @@ import {
 export const CLOUD_PROJECT_LIMIT = 200;
 
 export interface CloudProjectSummary {
+  componentCount?: number;
+  netlistable?: boolean;
+  tags?: string[];
+  previewRevision?: string;
   id: string;
   name: string;
   updatedAt: string;
@@ -85,6 +94,20 @@ function summaryOf(value: unknown): CloudProjectSummary | null {
         updatedAt: record.updatedAt,
         revision: record.revision,
         schemaVersion: record.schemaVersion,
+        ...(typeof record.componentCount === "number" && {
+          componentCount: record.componentCount,
+        }),
+        ...(typeof record.netlistable === "boolean" && {
+          netlistable: record.netlistable,
+        }),
+        ...(typeof record.previewRevision === "string" && {
+          previewRevision: record.previewRevision,
+        }),
+        ...(Array.isArray(record.tags) && {
+          tags: record.tags.filter(
+            (tag): tag is string => typeof tag === "string",
+          ),
+        }),
         favorite: record.favorite === true,
       }
     : null;
@@ -173,20 +196,40 @@ export function listCloudProjects(
 ): Promise<CloudProjectListOutcome> {
   const pending = cloudLists.get(fetchLike);
   if (pending) return pending;
-  const request = requestCloudProjects(fetchLike).finally(() => {
-    if (cloudLists.get(fetchLike) === request) cloudLists.delete(fetchLike);
-  });
+  const request = queryCloudProjects({}, fetchLike)
+    .then((result): CloudProjectListOutcome =>
+      result.status === "listed"
+        ? { status: "listed", projects: result.projects, limit: result.limit }
+        : result,
+    )
+    .finally(() => {
+      if (cloudLists.get(fetchLike) === request) cloudLists.delete(fetchLike);
+    });
   cloudLists.set(fetchLike, request);
   return request;
 }
 
-async function requestCloudProjects(
+export async function queryCloudProjects(
+  params: CircuitLibraryQueryParams,
   fetchLike: typeof fetch = fetch,
-): Promise<CloudProjectListOutcome> {
+): Promise<
+  | (CircuitLibraryPageMetadata & {
+      status: "listed";
+      serverFiltered: boolean;
+      totalAll?: number;
+      projects: CloudProjectSummary[];
+      limit: number;
+    })
+  | Exclude<CloudProjectListOutcome, { status: "listed" }>
+> {
   try {
-    const response = await fetchLike(ENDPOINT, {
-      credentials: "same-origin",
-    });
+    const query = librarySearchParams(params).toString();
+    const response = await fetchLike(
+      query ? `${ENDPOINT}?${query}` : ENDPOINT,
+      {
+        credentials: "same-origin",
+      },
+    );
     if (response.status === 401) return { status: "signed-out" };
     if (!response.ok) {
       return {
@@ -194,11 +237,16 @@ async function requestCloudProjects(
         message: `Cloud Project list is unavailable (${response.status})`,
       };
     }
-    const payload = (await response.json().catch(() => null)) as {
-      projects?: unknown[];
-      limit?: unknown;
-    } | null;
+    const payload = (await response.json().catch(() => null)) as
+      | ({
+          projects?: unknown[];
+          limit?: unknown;
+          totalAll?: number;
+        } & CircuitLibraryPageMetadata)
+      | null;
     return {
+      ...payload,
+      serverFiltered: typeof payload?.total === "number",
       status: "listed",
       limit:
         typeof payload?.limit === "number" &&
@@ -333,15 +381,33 @@ export async function setShelfFavorite(
   favorite: boolean,
   fetchLike: typeof fetch = fetch,
 ): Promise<CloudProjectSummary> {
+  return patchShelfMetadata(id, { favorite }, fetchLike);
+}
+
+export function setShelfTags(
+  id: string,
+  tags: string[],
+  fetchLike: typeof fetch = fetch,
+) {
+  return patchShelfMetadata(id, { tags }, fetchLike);
+}
+
+async function patchShelfMetadata(
+  id: string,
+  patch: { favorite: boolean } | { tags: string[] },
+  fetchLike: typeof fetch,
+) {
   cloudLists.delete(fetchLike);
   const response = await fetchLike(`${ENDPOINT}/${encodeURIComponent(id)}`, {
     method: "PATCH",
     credentials: "same-origin",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ favorite }),
+    body: JSON.stringify(patch),
   });
   if (!response.ok)
-    throw new Error(`Could not update favorite (${response.status})`);
+    throw new Error(
+      `Could not update ${"tags" in patch ? "tags" : "favorite"} (${response.status})`,
+    );
   cloudLists.delete(fetchLike);
   const payload = (await response.json()) as { project?: unknown };
   const project = summaryOf(payload.project);

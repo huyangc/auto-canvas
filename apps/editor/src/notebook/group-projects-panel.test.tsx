@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { createEmptyProject } from "@icm/model";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -338,15 +339,26 @@ describe("pending review controls", () => {
           listUrls.push(url);
           const parsed = new URL(url, "http://canvas.test");
           const statusParam = parsed.searchParams.get("status");
-          const limit = Number(parsed.searchParams.get("limit") ?? 24);
-          const offset = Number(parsed.searchParams.get("offset") ?? 0);
+          const pageSize = Number(
+            parsed.searchParams.get("pageSize") ??
+              parsed.searchParams.get("limit") ??
+              24,
+          );
+          const page = Number(parsed.searchParams.get("page") ?? 1);
+          const offset = parsed.searchParams.has("offset")
+            ? Number(parsed.searchParams.get("offset"))
+            : (page - 1) * pageSize;
           const allNames = statusParam === "pending" ? pending : ["Other"];
-          const slice = allNames.slice(offset, offset + limit);
+          const slice = allNames.slice(offset, offset + pageSize);
           return Response.json({
             group: scope,
             notebook: scope,
             pendingCount: pending.length,
+            total: allNames.length,
             totalCount: allNames.length,
+            totalPages: Math.max(1, Math.ceil(allNames.length / pageSize)),
+            page,
+            pageSize,
             hasMore: offset + slice.length < allNames.length,
             projects: slice.map((id) => ({
               id,
@@ -470,14 +482,16 @@ describe("pending review controls", () => {
 
     // Only one page (24 cards) is mounted in the DOM, never all 50.
     expect(host.querySelectorAll("article.group-lib-card")).toHaveLength(24);
-    expect(host.textContent).toContain("第 1 / 3 页（共 50 项）");
+    expect(host.textContent).toContain("第 1 / 3 页 · 共 50 条");
     expect(host.textContent).toContain("全选本页");
     expect(host.textContent).toContain("待审核共 50 个");
 
-    // Navigate to page 2 -> fetches offset=24.
+    // Navigate to page 2 -> fetches page=2&pageSize=24.
     await click(button("下一页"));
-    expect(listUrls.at(-1)).toContain("status=pending&limit=24&offset=24");
-    expect(host.textContent).toContain("第 2 / 3 页（共 50 项）");
+    expect(listUrls.at(-1)).toContain("status=pending");
+    expect(listUrls.at(-1)).toContain("page=2");
+    expect(listUrls.at(-1)).toContain("pageSize=24");
+    expect(host.textContent).toContain("第 2 / 3 页 · 共 50 条");
     expect(host.querySelectorAll("article.group-lib-card")).toHaveLength(24);
 
     // Clicking "全部通过入库 (50)" requires inline confirmation before sending one allPending request.
@@ -531,5 +545,241 @@ describe("pending review controls", () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toContain(
       "重启画布服务",
     );
+  });
+});
+
+describe("circuit library search and filtering", () => {
+  it.each(["notebook", "private", "public"] as const)(
+    "paginates global matches, resets facets and refreshes edited tags in the %s scope",
+    async (scope) => {
+      const base =
+        scope === "notebook"
+          ? "/api/notebook/notebooks/n/projects"
+          : `/api/notebook/groups/grp-${scope}/projects`;
+      const pages: Record<string, string>[] = [];
+      let savedTags = ["buffer"];
+      const writes: { method: string; tags: string[] }[] = [];
+      vi.stubGlobal(
+        "fetch",
+        vi.fn<typeof fetch>(async (input, init) => {
+          const url = new URL(String(input), "http://localhost");
+          if (url.pathname === "/api/notebook/groups")
+            return Response.json({
+              groups: GROUPS.map((g) => ({ ...g, isAdmin: true })),
+            });
+          const params = Object.fromEntries(url.searchParams);
+          const project = {
+            id: "matching",
+            name: params.page === "2" ? "Second result" : "First result",
+            authorName: "Ada",
+            status: "approved",
+            updatedAt: "2026-11-20",
+            revision: 1,
+            schemaVersion: 1,
+            tags: savedTags,
+            componentCount: 8,
+            netlistable: true,
+          };
+          if (init?.method === "PATCH" || init?.method === "POST") {
+            expect(url.pathname).toBe(
+              init.method === "PATCH" ? base + "/matching/tags" : base,
+            );
+            savedTags = JSON.parse(String(init.body)).tags;
+            writes.push({ method: init.method, tags: savedTags });
+            return Response.json({ project: { ...project, tags: savedTags } });
+          }
+          if (!url.pathname.endsWith("/projects"))
+            return new Response("", { status: 404 });
+          expect(url.pathname).toBe(base);
+          pages.push(params);
+          return Response.json({
+            ...(scope === "notebook"
+              ? { notebook: { id: "n", name: "Library", isAdmin: true } }
+              : {
+                  group: GROUPS.find(
+                    (g) => g.isPublic === (scope === "public"),
+                  ),
+                }),
+            projects: [project],
+            total: 30,
+            totalAll: 79,
+            limit: 100,
+            totalPages: 2,
+            authors: [{ authorName: "Ada", authorId: "a", count: 30 }],
+            filterCounts: {
+              componentRanges: { "6-10": 30 },
+              netlistable: 30,
+              withoutNetlist: 0,
+            },
+            tags: [{ tag: "buffer", count: 30, group: "Buffers" }],
+            tagGroups: [{ group: "Buffers", count: 30 }],
+          });
+        }),
+      );
+      const host = document.createElement("div");
+      document.body.append(host);
+      root = createRoot(host);
+      await act(async () =>
+        root!.render(
+          <GroupProjectsPanel
+            {...(scope === "notebook"
+              ? { notebookId: "n" }
+              : { groupVisibility: scope })}
+            currentProject={createEmptyProject("p", "Upload")}
+            onOpenGroupProject={vi.fn()}
+          />,
+        ),
+      );
+
+      async function type(label: string, value: string) {
+        const input = host.querySelector<HTMLInputElement>(
+          `input[aria-label="${label}"]`,
+        )!;
+        await act(() => {
+          Object.getOwnPropertyDescriptor(
+            HTMLInputElement.prototype,
+            "value",
+          )!.set!.call(input, value);
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await act(() => {
+          input.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+          );
+        });
+      }
+      async function click(text: string) {
+        const button = [...host.querySelectorAll("button")].find(
+          (b) => b.textContent?.trim() === text,
+        );
+        expect(button, text).toBeDefined();
+        await act(async () => button!.click());
+      }
+      async function select(label: string, value: string) {
+        const field = host.querySelector<HTMLSelectElement>(
+          `select[aria-label="${label}"]`,
+        )!;
+        await act(async () => {
+          field.value = value;
+          field.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+      }
+      await click("下一页");
+      await type("搜索电路", "keyword");
+
+      expect(pages.at(-1)).toMatchObject({ q: "keyword", page: "1" });
+      await click("下一页");
+      await click("6–10 (30)");
+      expect(pages.at(-1)).toMatchObject({ parts: "6-10", page: "1" });
+      await click("下一页");
+      await click("可导出网表 (30)");
+      expect(pages.at(-1)).toMatchObject({ netlistable: "1", page: "1" });
+      await click("下一页");
+      await click("buffer (30)");
+      expect(pages.at(-1)).toMatchObject({ tags: "buffer", page: "1" });
+      await click("下一页");
+      await select("作者", "a");
+      expect(pages.at(-1)).toMatchObject({ author: "a", page: "1" });
+
+      await click("下一页");
+      await select("排序", "fewest");
+      expect(pages.at(-1)).toMatchObject({ order: "fewest", page: "1" });
+      await click("下一页");
+      const activePage = pages.at(-1);
+      expect(activePage).toMatchObject({
+        page: "2",
+        pageSize: "24",
+        order: "fewest",
+        tags: "buffer",
+        netlistable: "1",
+        parts: "6-10",
+        q: "keyword",
+      });
+      expect(host.textContent).toContain("Second result");
+      expect(activePage?.author).toBe("a");
+      await click("编辑标签");
+      await type("添加标签", " OTA ");
+      await click("保存标签");
+
+      expect(writes).toEqual([{ method: "PATCH", tags: ["buffer", "ota"] }]);
+      expect(pages.at(-1)).toEqual(activePage);
+      expect(host.querySelector(".library-badges")?.textContent).toContain(
+        "ota",
+      );
+
+      await click(
+        {
+          notebook: "上传当前电路到本笔记本",
+          private: "上传当前电路到本群组",
+          public: "上传当前电路到公共电路库",
+        }[scope],
+      );
+      await type("添加标签", "bias");
+      await click("确认发布");
+      expect(writes.at(-1)).toEqual({ method: "POST", tags: ["bias"] });
+    },
+  );
+
+  it("debounces typing and ignores an older result after clearing the query", async () => {
+    vi.useFakeTimers();
+    let finishSearch: ((response: Response) => void) | undefined;
+    const searches: string[] = [];
+    const response = (name: string) =>
+      jsonResponse({
+        notebook: { id: "n", name: "Library", isAdmin: false },
+        projects: [
+          { id: "p", name, status: "approved", updatedAt: "2026-11-01" },
+        ],
+        total: 1,
+      });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async (input) => {
+        const url = new URL(String(input), "http://localhost");
+        if (!url.pathname.endsWith("/projects"))
+          return new Response(null, { status: 404 });
+        const search = url.searchParams.get("q") ?? "";
+        searches.push(search);
+        if (search)
+          return new Promise<Response>((resolve) => {
+            finishSearch = resolve;
+          });
+        return response("All circuits");
+      }),
+    );
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    try {
+      await act(async () =>
+        root!.render(
+          <GroupProjectsPanel notebookId="n" onOpenGroupProject={vi.fn()} />,
+        ),
+      );
+      const input = host.querySelector<HTMLInputElement>(
+        'input[aria-label="搜索电路"]',
+      )!;
+      await act(() => {
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value",
+        )!.set!.call(input, "mirror");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(() => vi.advanceTimersByTimeAsync(179));
+      expect(searches).toEqual([""]);
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(searches).toEqual(["", "mirror"]);
+      await act(async () =>
+        host
+          .querySelector<HTMLButtonElement>('button[aria-label="清除搜索"]')!
+          .click(),
+      );
+      await act(async () => finishSearch!(response("Outdated result")));
+      expect(host.textContent).toContain("All circuits");
+      expect(host.textContent).not.toContain("Outdated result");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
