@@ -151,9 +151,28 @@ it("authenticates, isolates sessions, and serves only credential-free onboarding
   ).toBe(204);
   expect((await post("ping", "snm_read.a", c.id)).status).toBe(404);
   const onboarding = base + "/api/mcp/onboarding";
-  expect(await (await app.request(onboarding)).text()).toContain(base + "/mcp");
-  expect((await app.request(onboarding + "?token=x")).status).toBe(400);
-  expect((await app.request(onboarding, { headers })).status).toBe(400);
+  const onboardingRes = await app.request(onboarding);
+  expect(onboardingRes.status).toBe(200);
+  expect(onboardingRes.headers.get("Content-Type")).toContain("text/markdown");
+  expect(onboardingRes.headers.get("Cache-Control")).toBe("no-store");
+  expect(onboardingRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  const onboardingBody = await onboardingRes.text();
+  expect(onboardingBody).toContain(base + "/mcp");
+  expect(onboardingBody).toContain(
+    "--header 'Authorization: Bearer ${SILICON_NOTEBOOK_AGENT_TOKEN}'",
+  );
+  expect(onboardingBody).toContain("- `cloud_projects`");
+  expect(onboardingBody).toContain("- `circuit_place`");
+  for (const unsafe of [
+    await app.request(onboarding + "?token=agent-token-secret"),
+    await app.request(onboarding, {
+      headers: { Authorization: "Bearer agent-token-secret" },
+    }),
+  ]) {
+    expect(unsafe.status).toBe(400);
+    expect(unsafe.headers.get("Cache-Control")).toBe("no-store");
+    expect(await unsafe.text()).not.toContain("agent-token-secret");
+  }
   expect((await app.request(onboarding, { method: "HEAD" })).status).toBe(401);
   expect((await app.request(base + "/api/agent/sessions")).status).toBe(404);
   for (const mode of ["accounts", "local"] as const) {
