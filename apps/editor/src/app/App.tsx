@@ -5252,6 +5252,21 @@ function WorkspaceEditor({
       projectTabs,
     });
   useUnsavedWorkGuard(projectTabs.hasUnsafeTabs);
+  const isUntouchedBootPlaceholder = () => {
+    if (isAutoLanding()) return true;
+    const entries = projectTabs.entries();
+    if (entries.length !== 1) return false;
+    const activeController = getActiveController();
+    const activeEntry = entries[0]!;
+    return (
+      activeController.project === preparedInitialProject &&
+      !activeController.canUndo &&
+      !activeController.canRedo &&
+      activeEntry.session.file.cloudBinding === null &&
+      !isDirtyWork() &&
+      !codeDraftDirtyRef.current
+    );
+  };
   useEffect(() => {
     if (!pendingNotebookProject || !notebookUser) return;
     const { notebookId, projectId } = pendingNotebookProject;
@@ -5280,15 +5295,7 @@ function WorkspaceEditor({
         const opened = await projectTabs.open(
           () => createTabSession(copy),
           null,
-          {
-            replaceActive: () =>
-              isAutoLanding() ||
-              (projectTabs.entries().length === 1 &&
-                getActiveController().project.id ===
-                  preparedInitialProject.id &&
-                !isDirtyWork() &&
-                !codeDraftDirtyRef.current),
-          },
+          { replaceActive: isUntouchedBootPlaceholder },
         );
         if (opened) {
           markProjectOpened();
@@ -5335,15 +5342,7 @@ function WorkspaceEditor({
         const opened = await projectTabs.open(
           () => createTabSession(copy),
           null,
-          {
-            replaceActive: () =>
-              isAutoLanding() ||
-              (projectTabs.entries().length === 1 &&
-                getActiveController().project.id ===
-                  preparedInitialProject.id &&
-                !isDirtyWork() &&
-                !codeDraftDirtyRef.current),
-          },
+          { replaceActive: isUntouchedBootPlaceholder },
         );
         if (opened) {
           markProjectOpened();
@@ -5406,9 +5405,6 @@ function WorkspaceEditor({
   const handleLastTabClosed = () => {
     if (editorModeRef.current === "auto") {
       returnToAutoLanding();
-      // Persist the cleared Auto-landing state immediately so an instant
-      // refresh cannot resurrect the closed project from a prior journal.
-      projectTabs.changed();
     }
   };
 

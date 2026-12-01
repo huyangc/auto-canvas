@@ -323,7 +323,7 @@ it("styles Back to Editor consistently and supports sorting and pagination acros
 });
 
 it("queries users via filters, clickable column headers, page size, and opens user detail", async () => {
-  const { host, click, set, calls } = await mount();
+  const { host, click, button, set, calls } = await mount();
   await click("Users");
   const filterSelect = host.querySelector<HTMLSelectElement>(
     ".analytics-filter-bar select",
@@ -347,8 +347,11 @@ it("queries users via filters, clickable column headers, page size, and opens us
   await click("Previous");
   expect(calls.at(-1)!.url.searchParams.get("offset")).toBe("0");
 
-  // Click column headers to sort by new server-backed columns.
+  // Click column headers to sort by new server-backed columns and preserve focus.
+  const componentsBtn = button("Components");
+  componentsBtn.focus();
   await click("Components");
+  expect(document.activeElement).toBe(componentsBtn);
   expect(Object.fromEntries(calls.at(-1)!.url.searchParams)).toMatchObject({
     sort: "components",
     order: "desc",
