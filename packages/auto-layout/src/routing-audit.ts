@@ -9,6 +9,8 @@ import {
   type ResolvedRouteGeometry,
   resolveRouteGeometry,
   resolveDocumentLogicalNets,
+  samePoint,
+  type ResolvedRouteSegment,
   visibleInstanceBounds,
 } from "@icm/derived";
 import {
@@ -225,11 +227,15 @@ function visiblePinContacts(
       if (connection.endpoint.kind === "terminal")
         points.set(endpointKey(connection.endpoint), connection.contactPoint);
   }
-  // The projection takes terminal membership directly from the Base Nets.
-  const baseNets = new Map<string, string>();
+  // One visible aggregate pin serves every member's Base Net.
+  const baseNets = new Map<string, Set<string>>();
   for (const net of document.nets)
-    for (const pin of net.terminals)
-      baseNets.set(endpointKey({ kind: "terminal", ...pin }), net.id);
+    for (const { instanceId, pinName } of net.terminals) {
+      const key = endpointKey({ kind: "terminal", instanceId, pinName });
+      const ids = baseNets.get(key);
+      if (ids) ids.add(net.id);
+      else baseNets.set(key, new Set([net.id]));
+    }
   const noConnects = new Set(
     document.noConnects
       .filter(({ endpoint }) => !endpoint.memberId)
@@ -256,7 +262,7 @@ function visiblePinContacts(
         pins.push({
           endpoint,
           point,
-          netId: baseNets.get(key),
+          netIds: baseNets.get(key),
           order: pins.length,
         });
     }
@@ -293,8 +299,8 @@ function visiblePinContacts(
         if (pin.point[across] < start || pin.point[across] > end) continue;
         if (
           route.members
-            ? route.members.some((m) => m.netId === pin.netId)
-            : route.netId === pin.netId
+            ? route.members.some((m) => pin.netIds?.has(m.netId))
+            : pin.netIds?.has(route.netId)
         )
           continue;
         if (pointOnSegment(pin.point, from, to, contactTolerance))
@@ -347,6 +353,29 @@ function collinearOverlap(a: Point, b: Point, c: Point, d: Point): boolean {
       Math.max(Math.min(a[axis], b[axis]), Math.min(c[axis], d[axis])) >
     1e-6
   );
+}
+
+/** A member tap can meet its bus at their common Junction. */
+function unsafeTouch(
+  point: Point,
+  segment: ResolvedRouteSegment,
+  a: ResolvedRouteGeometry,
+  b: ResolvedRouteGeometry,
+): boolean {
+  if (!pointOnSegment(point, segment.from, segment.to, contactTolerance))
+    return false;
+  const other = b.endpointConnections;
+  for (const { endpoint, contactPoint } of [
+    a.endpointConnections.from,
+    a.endpointConnections.to,
+  ]) {
+    if (endpoint.kind !== "junction" || !samePoint(point, contactPoint))
+      continue;
+    for (const { endpoint: end } of [other.from, other.to])
+      if (end.kind === "junction" && end.junctionId === endpoint.junctionId)
+        return false;
+  }
+  return true;
 }
 
 /** Open-rectangle intersection: touching a bound at a pin is allowed. */
@@ -527,10 +556,10 @@ function computeAuditRouting(
           if (point) crossings.add(point);
           else if (!touches && !overlap)
             touches =
-              pointOnSegment(p.from, q.from, q.to, contactTolerance) ||
-              pointOnSegment(p.to, q.from, q.to, contactTolerance) ||
-              pointOnSegment(q.from, p.from, p.to, contactTolerance) ||
-              pointOnSegment(q.to, p.from, p.to, contactTolerance);
+              unsafeTouch(p.from, q, a.geometry, b.geometry) ||
+              unsafeTouch(p.to, q, a.geometry, b.geometry) ||
+              unsafeTouch(q.from, p, b.geometry, a.geometry) ||
+              unsafeTouch(q.to, p, b.geometry, a.geometry);
         }
       if (touches)
         unsafeProblems.push(

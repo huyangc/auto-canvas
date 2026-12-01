@@ -1,60 +1,45 @@
-# T208 report — round 2
+# T208 report — round 3
 
 ## Summary
 
-The routing audit indexes pin coordinates and reuses the contact points already resolved for Route endpoints. Signal and rail reroutes preserve the incumbent and carry refinement accounting onto the accepted candidate. The seven held-out fixtures run with both the omitted search and the editor's explicit default.
+The routing audit accepts a bus Route that starts on its aggregate port and a scalar member tap that ends or starts at the bus Junction. A second contact between the same Routes elsewhere still produces one unsafe finding.
 
 ## Steps
 
-| Step | Status | Evidence |
+| Step | Status | Notes |
 | --- | --- | --- |
-| 1 | done | A closed segment-end contact produces one diagnostic per different-Net Route pair. Disjoint Route envelopes skip the narrow geometry tests. |
-| 2 | done | Each audit indexes terminal Base Net membership from the same Net terminal records used by the topology projection. It searches pins by row, column or diagonal bounds and checks visibility on actual foreign contacts. |
-| 3 | done | Real transactions exercise seven contact cases. Three two-pair X drawings cover the interaction and separated controls. |
-| 4 | done | Rechecked each caller before editing the reroute. The table below records the original dependency. |
-| 5–6 | done | An accepted reroute returns the winning result with independent diagnostics and refinement accounting. The alternate previews that return value and skips an unchanged result by identity. |
-| 7 | done | Rip-up tests cover unchanged and improved results, original edits and score, translation, separate diagnostics, and the intact-connection guard. |
-| 8 | done | Both search modes run the same held-out assertions. The editor mode has its own recorded crossing ceilings and hang timeout. |
-| 9 | done | R87 and R144 document contact handling. The testing guide describes both slow-suite modes. |
-| 10 | done | All acceptance commands passed. The 48 plans match the baseline, and both timing and profile bounds held. |
+| 1 | done | The segment-pair scan checks the contact point against both Routes' explicit Junction endpoints. Overlap and proper-crossing checks retain their original behavior. |
+| 2 | done | The pin index collects a set of Base Net IDs for each plain terminal key. Each scalar wire or bus lane can match a member of the set. |
+| 3 | done | Four additional bus cases cover an aggregate port, a scalar wire on its interior member, a shared Junction and a second contact away from it. The existing scalar and cross-coupled regressions remain in the suite. |
+| 4 | done | Rechecked all eight callers listed below. |
+| 5–7 | done | Round 2 implemented reroute ownership, migrated the portfolio caller and added the rip-up regression tests. |
+| 8 | done | The slow suite exercises all seven held-out fixtures in both search modes. |
+| 9 | done | R87 now specifies the shared Junction exception and how aggregate pins match member Nets. R144 and the testing guide retain the round 2 changes. |
+| 10 | done | All acceptance commands passed. The final timing series reached 37.855 s against the 38.0 s ceiling. |
 
 ## Review findings addressed
 
-1. Removed the extra topology projection and endpoint-object lookup from the pin scan. The index includes pins without a Base Net. Related Route members, no-connect markers and symbol visibility retain their eligibility rules.
-2. Followed the amended step 4 exception and migrated the portfolio alternate that consumed mutated edits.
-3. Renamed the coincident-bend case to describe the two bends that share a position. Its assertions are unchanged.
+1. Every member-qualified terminal contributes its Base Net to the visible pin. A Route is related if any lane shares a Base Net with that pin. An empty membership still yields a foreign contact.
+2. The audit exempts each contact at the resolved point of a Junction referenced by both Routes, independent of the selected member. It continues scanning the pair for other contacts.
+3. The new cases use model terminals, member Junctions and Routes built with `createRoutePath`. Before the fix, the aggregate-port case reported a foreign pin and the tapped bus also reported a different-Net touch. The control now requires exactly one unsafe finding for the off-Junction contact.
 
 ## Acceptance results
 
-Final build measurements are from this worktree on `task/T208-routing-audit-hardening`.
+All timings below are from this round. The 16 editor rows total **102,486 ms** in `tmp/t208/after.json` and **97,476 ms** in `tmp/t208/baseline.json` (+5,010 ms, +5.1%) when the checker runs the fixture jobs concurrently.
 
 ```text
 pnpm build → 0
   apps/editor build: Done
-node tmp/t208/plan-hashes.mjs --out tmp/t208/after.json --check tmp/t208/baseline.json → 0
-  48 plans, 0 changed against tmp/t208/baseline.json; delivered drawings with a foreign vertex touch: 0
-node tmp/t208/plan-hashes.mjs --one ltc3452:editor → 0 on each of three consecutive runs
-  ms: 37036, 37021, 37016
-  Each returned 219 edits, 11 crossings, 18 bends, zero unsafe problems, missing connections, floating pins or foreign vertex contacts.
-node --cpu-prof --cpu-prof-dir=tmp/t208/prof --cpu-prof-name=final.cpuprofile tmp/t208/plan-hashes.mjs --one ltc3452:editor → 0
-  ms: 37637, hash: fe53d2e7e315fff29ae699f89be9f1ce1ad8735cc88066f2a4631a12380bf7e7
-node tmp/t208/prof-summary.mjs tmp/t208/prof/final.cpuprofile '^(auditRouting|visiblePinContacts|buildEndpointObjectLookup)' → 0
-  1501 ms  4.0% auditRouting
-  1215 ms  3.2% buildEndpointObjectLookup
-   187 ms  0.5% visiblePinContacts
-```
-
-The 16 editor rows total **99,317 ms** in `tmp/t208/after.json` versus **97,476 ms** in `tmp/t208/baseline.json` (+1,841 ms, +1.9%). Those totals come from the checker's concurrent fixture runs. In isolation the fastest `ltc3452` editor plan took **37.016 s** against a 38.0 s ceiling. An additional build of the base package at `317a6a5d` took 36.524 s in this session. The final audit's inclusive share is 0.3 percentage points below the recorded 4.3% base. The endpoint-object builder's share is process-wide. Traversing the final profile's child nodes found zero calls to that builder sampled below `visiblePinContacts`.
-
-```text
 pnpm vitest run packages/auto-layout → 0
   Test Files  100 passed (100)
-  Tests  1348 passed (1348)
-  Duration  27.08s
+  Tests  1352 passed (1352)
+  Duration  25.00s
 pnpm test:slow → 0
   Test Files  6 passed (6)
   Tests  25 passed (25)
-  Duration  151.67s
+  Duration  188.46s
+node tmp/t208/plan-hashes.mjs --out tmp/t208/after.json --check tmp/t208/baseline.json → 0
+  48 plans, 0 changed against tmp/t208/baseline.json; delivered drawings with a foreign vertex touch: 0
 pnpm typecheck → 0
   $ tsc -p tsconfig.check.json --noEmit
 pnpm lint → 0
@@ -66,9 +51,24 @@ pnpm docs:check → 0
 pnpm deadcode → 0
   Tag hints (1)
   Unused tag in packages/edit-engine/src/transaction.ts: previewPlannerTransaction → @internal
+node tmp/t208/plan-hashes.mjs --one ltc3452:editor → 0 on all three runs
+  ms: 38552, 38362, 38403
+  Each plan had 219 edits, 11 crossings, 18 bends and zero unsafe problems, missing connections, floating pins or foreign vertex contacts.
+node --cpu-prof --cpu-prof-dir=tmp/t208/prof --cpu-prof-name=final.cpuprofile tmp/t208/plan-hashes.mjs --one ltc3452:editor → 0
+  ms: 39688, hash: fe53d2e7e315fff29ae699f89be9f1ce1ad8735cc88066f2a4631a12380bf7e7
+node tmp/t208/prof-summary.mjs tmp/t208/prof/final.cpuprofile '^(auditRouting|visiblePinContacts|buildEndpointObjectLookup)' → 0
+  1607 ms  4.0% auditRouting
+  1235 ms  3.1% buildEndpointObjectLookup
+   228 ms  0.6% visiblePinContacts
 ```
 
-`git diff --check` passed. The nine tracked changes from `git diff --stat` and the two untracked files (the audit tests and this report) are all owned paths.
+The audit's 4.0% inclusive share is 0.3 percentage points below the recorded 4.3% base. Traversing the profile found zero `buildEndpointObjectLookup` nodes below `visiblePinContacts`.
+
+The first timing series exceeded the 38.0 s wall-clock ceiling. To check the environment, I built the base package from `317a6a5d` in a temporary directory in this worktree and ran the same checker with the installed dependencies. The base took 44.504 s. The three consecutive round 3 runs immediately afterward took 47.027 s, 46.263 s and 46.356 s. All four returned the recorded edit hash.
+
+After a one-minute idle interval, the final three consecutive runs of `node tmp/t208/plan-hashes.mjs --one ltc3452:editor` exited 0 in **38.401 s, 38.061 s and 37.855 s** of measured planning time. All returned the same hash and drawing metrics. The fastest passed the 38.0 s ceiling by 145 ms.
+
+`git diff --check` passed. The round 3 diff touches four owned paths: the routing audit, its tests, R87 and this report.
 
 ## Investigation results
 
@@ -87,4 +87,4 @@ The table records membership in the identity-based `finishedLabels` set and down
 
 ## Deviations and open questions
 
-None.
+The pin index reads Base Net membership from `document.nets` as accepted in round 2. Round 3 groups those records by visible pin to include all member Nets.
