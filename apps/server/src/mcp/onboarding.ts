@@ -114,10 +114,10 @@ ${tools}
 
 - HTTP \`401\`: the token is missing, malformed, expired, revoked, belongs to a disabled profile/account, or \`\${SILICON_NOTEBOOK_AGENT_TOKEN}\` was not exported in the client's launch environment.
 - HTTP \`403\`: cross-site fetch or mismatched \`Origin\` header. CLI/non-browser MCP clients should omit \`Origin\`.
-- HTTP \`404\`: the \`Mcp-Session-Id\` expired (30 idle minutes), was evicted, or belongs to a different user/token. Re-initialize the MCP session and reopen the project with \`cloud_projects({ "action": "open", "projectId": "<projectId>" })\` (reuse the previous \`projectId\`, or rediscover it with \`cloud_projects({ "action": "list" })\` if the token grants \`read\`).
+- HTTP \`404\`: the \`Mcp-Session-Id\` expired (30 idle minutes), was evicted, or belongs to a different user/token. Re-initialize the MCP session and reopen the project with \`cloud_projects({ "action": "open", "projectId": "<projectId>" })\` (note: reopening itself requires \`read\`; if the token lacks \`read\`, ask the user to add \`read\` under **Agent 接入** before reopening or rediscovering the project with \`list\`).
 - HTTP \`429\`: more than 8 concurrent active/queued requests on the same session. Wait for earlier requests to settle and retry.
 - \`SCOPE_MISSING\`: cannot be bypassed in client configuration. Ask the user to add only the missing permission (\`read\`, \`contribute\`, \`manage\`, or \`delete\`) via **修改权限** on this token under **Agent 接入** in Silicon-Notebook. Changes take effect automatically after the ≤60s cache window without issuing a new token or restarting the client.
-- \`CLOUD_REVISION_CONFLICT\`: the project was updated elsewhere (for example in the browser). Call \`cloud_projects({ "action": "open", "projectId": "..." })\` to reload the latest revision before retrying the edit.
+- \`CLOUD_REVISION_CONFLICT\`: the project was updated elsewhere (for example in the browser). Reopening requires \`read\` — call \`cloud_projects({ "action": "open", "projectId": "<projectId>" })\` to reload the latest revision before retrying the edit (or ask the user to grant \`read\` if the token lacks it).
 - Remote/public deployments should publish the endpoint over HTTPS. Do not send a bearer token over an untrusted plain-HTTP network.
 - When finished, report what was configured and whether live verification succeeded. Never echo or print the bearer token back.
 `;

@@ -24,10 +24,12 @@ The onboarding page is written for an Agent to read and execute directly: it pri
 
 ## 2. Configure Claude Code (primary client)
 
-Claude Code interpolates `${VAR}` in HTTP headers at connect time, so the bearer token does not need to be written into `~/.claude.json`:
+Claude Code interpolates `${VAR}` in HTTP headers at connect time, so the bearer token does not need to be written into `~/.claude.json` or shell history:
 
 ```bash
-export SILICON_NOTEBOOK_AGENT_TOKEN='<token copied from Silicon-Notebook Agent 接入>'
+# Paste the token copied from Silicon-Notebook Agent 接入 (hidden input, stays out of shell history)
+printf 'SILICON_NOTEBOOK_AGENT_TOKEN: ' && IFS= read -rs SILICON_NOTEBOOK_AGENT_TOKEN && echo
+export SILICON_NOTEBOOK_AGENT_TOKEN
 
 claude mcp add --transport http analog-canvas \
   'https://<your-host>/canvas/mcp' \
@@ -50,7 +52,9 @@ Never let an Agent store a literal bearer token in `~/.claude.json` or `.mcp.jso
 ## 3. Configure Codex CLI
 
 ```bash
-export SILICON_NOTEBOOK_AGENT_TOKEN='<token copied from Silicon-Notebook Agent 接入>'
+# Paste the token copied from Silicon-Notebook Agent 接入 (hidden input, stays out of shell history)
+printf 'SILICON_NOTEBOOK_AGENT_TOKEN: ' && IFS= read -rs SILICON_NOTEBOOK_AGENT_TOKEN && echo
+export SILICON_NOTEBOOK_AGENT_TOKEN
 
 codex mcp add analog-canvas \
   --url 'https://<your-host>/canvas/mcp' \
@@ -100,21 +104,21 @@ Verify the published onboarding page without credentials:
 curl -fsS 'https://<your-host>/canvas/api/mcp/onboarding' | head -n 30
 ```
 
-Verify live MCP initialization with a token:
+Verify live MCP initialization with a token (reading the Authorization header from stdin keeps the bearer token out of process arguments):
 
 ```bash
-curl -i -sS -X POST 'https://<your-host>/canvas/mcp' \
-  -H 'Content-Type: application/json' \
-  -H "Authorization: Bearer ${SILICON_NOTEBOOK_AGENT_TOKEN}" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
+printf 'header = "Authorization: Bearer %s"\n' "$SILICON_NOTEBOOK_AGENT_TOKEN" | \
+  curl -i -sS -K - -X POST 'https://<your-host>/canvas/mcp' \
+    -H 'Content-Type: application/json' \
+    -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
 ```
 
 Common responses:
 
 - **401 Unauthorized**: invalid, expired, or revoked token, disabled account/profile, or unexpanded `${SILICON_NOTEBOOK_AGENT_TOKEN}`.
 - **403 Forbidden**: cross-site request or mismatched `Origin` header (CLI clients should omit `Origin`).
-- **404 Not Found**: expired or unknown `Mcp-Session-Id` (30-minute idle timeout, per-owner 8-session cap, or server restart) — re-initialize and reopen the project.
+- **404 Not Found**: expired or unknown `Mcp-Session-Id` (30-minute idle timeout, per-owner 8-session cap, or server restart) — re-initialize and reopen the project (reopening requires `read`; grant `read` first if the token lacks it).
 - **429 Too Many Requests**: more than 8 active/queued requests on one session — retry after earlier requests finish.
 - **503 Service Unavailable**: Canvas cannot reach Silicon-Notebook's loopback `GET /api/agent-mcp/me` or cannot persist the user profile.
-- **`CLOUD_REVISION_CONFLICT`**: the project was saved concurrently (for example in the browser) — reopen with `cloud_projects({ "action": "open", "projectId": "..." })` before retrying.
+- **`CLOUD_REVISION_CONFLICT`**: the project was saved concurrently (for example in the browser) — reopening requires `read`; call `cloud_projects({ "action": "open", "projectId": "<projectId>" })` before retrying (or grant `read` if the token lacks it).
 - **Wrong host/origin printed in onboarding**: set `AUTO_CANVAS_PUBLIC_ORIGIN` to the browser-facing HTTP(S) origin when a reverse proxy rewrites `Host` (see [docs/specs/server.md](../../specs/server.md#browserless-mcp)).
