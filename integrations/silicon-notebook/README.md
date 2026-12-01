@@ -556,3 +556,11 @@ or at `/canvas/`, must not serve the notebook canvas until its users have
 exported their unsaved work and cleared the origin's site data. This rule is
 permanent; see
 [the editor in notebook mode](../../docs/specs/server.md#the-editor-in-notebook-mode).
+
+## Browserless circuit editing
+
+Set `AUTO_CANVAS_PUBLIC_ORIGIN` to the browser-facing HTTP(S) origin when the proxy rewrites Host. Canvas uses it for setup commands and project links, defaulting to the request origin.
+
+External MCP clients can connect to `/canvas/mcp` with an existing Silicon-Notebook Agent MCP token. The public setup page at `/canvas/api/mcp/onboarding` includes Claude Code and Codex CLI commands. Use `cloud_projects` to select a personal project, edit it with the circuit tools, and open the returned `viewUrl` to inspect the saved revision in the browser.
+
+The paired Notebook backend must implement loopback `GET /api/agent-mcp/me`. Validate the `Authorization: Bearer snm_…` credential and return 401 for an invalid or revoked token. On success return the owner's `id`, `display_name` and `role`, plus `token_id`, `profile_id`, `profile_name` and a string array of `scopes`. Optional fields are `default_notebook_id` (string or null) and `notebook_ids` (string array). Canvas uses read, contribute/manage and delete for their respective operations. Web login sessions continue to use `/api/me`.

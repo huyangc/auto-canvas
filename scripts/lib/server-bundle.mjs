@@ -4,6 +4,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import { basename, dirname, join, resolve } from "node:path";
+import { gzipSync } from "node:zlib";
+import { mcpResources } from "../../apps/mcp-server/src/resources.generated.ts";
 import { build } from "vite";
 
 const root = resolve(import.meta.dirname, "../..");
@@ -33,6 +35,17 @@ export async function bundleServer(outFile) {
   await build({
     root,
     configFile: false,
+    define: {
+      "process.env.NODE_ENV": JSON.stringify("production"),
+      __ANALOG_CANVAS_MCP_VERSION__: JSON.stringify(
+        JSON.parse(
+          readFileSync(
+            resolve(root, "config/agent-mcp-distribution.json"),
+            "utf8",
+          ),
+        ).version,
+      ),
+    },
     logLevel: "warn",
     resolve: { conditions: ["development"] },
     ssr: {
@@ -48,6 +61,16 @@ export async function bundleServer(outFile) {
         enforce: "pre",
         load(id) {
           read.add(id);
+          // Ship generated Markdown as data. Its prose and code examples can
+          // contain module-loader syntax, and the offline guard scans JS.
+          if (
+            id === resolve(root, "apps/mcp-server/src/resources.generated.ts")
+          ) {
+            const data = gzipSync(JSON.stringify(mcpResources)).toString(
+              "base64",
+            );
+            return `import {gunzipSync} from "node:zlib"; export const mcpResources = JSON.parse(gunzipSync(Buffer.from("${data}", "base64")).toString("utf8"));`;
+          }
           return null;
         },
         moduleParsed(info) {
@@ -65,11 +88,13 @@ export async function bundleServer(outFile) {
       ssr: resolve(root, "apps/server/src/cli.ts"),
       outDir: dirname(outFile),
       emptyOutDir: false,
+      assetsInlineLimit: Number.MAX_SAFE_INTEGER,
       target: "node24",
       minify: false,
       rollupOptions: {
         external: [...OPTIONAL_REQUIRES],
         output: {
+          comments: false,
           entryFileNames: basename(outFile),
           codeSplitting: false,
         },

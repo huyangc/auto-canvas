@@ -26,6 +26,7 @@ const schemas = [];
 const children = new Set();
 const serverOutput = [];
 const aliceToken = `alice-${randomUUID()}`;
+const mcpToken = `snm_test.${randomUUID()}`;
 const unknownToken = `unknown-${randomUUID()}`;
 let stubLookups = 0;
 // Variables the check sets itself; inherited values must not leak in.
@@ -355,6 +356,23 @@ async function editorFixture() {
 async function notebookStub() {
   const stub = createServer((request, response) => {
     response.shouldKeepAlive = false;
+    if (
+      request.url === "/api/agent-mcp/me" &&
+      request.headers.authorization === `Bearer ${mcpToken}`
+    ) {
+      response.end(
+        JSON.stringify({
+          id: "mcp-user",
+          display_name: "MCP user",
+          role: "user",
+          token_id: "test",
+          profile_id: "p",
+          profile_name: "P",
+          scopes: ["read", "contribute"],
+        }),
+      );
+      return;
+    }
     if (request.url !== "/api/me") {
       response.writeHead(404);
       response.end();
@@ -427,6 +445,57 @@ async function checkNotebookMode(fixture, stub) {
     assert.deepEqual(await (await get("/@notebook/canvas/api/health")).json(), {
       ok: true,
     });
+    const initialized = await fetch(server.origin + "/@notebook/canvas/mcp", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${mcpToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" }),
+    });
+    assert.equal(initialized.status, 200);
+    assert.ok(initialized.headers.get("Mcp-Session-Id"));
+    assert.equal(
+      (await initialized.json()).result.serverInfo.name,
+      "analog-canvas",
+    );
+    const tool = async (name, args) => {
+      const response = await fetch(server.origin + "/@notebook/canvas/mcp", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${mcpToken}`,
+          "Mcp-Session-Id": initialized.headers.get("Mcp-Session-Id"),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/call",
+          params: { name, arguments: args },
+        }),
+      });
+      const { result } = await response.json();
+      assert.ok(result && !result.isError, JSON.stringify(result));
+      return result;
+    };
+    await tool("cloud_projects", {
+      action: "create",
+      name: "Built headless project",
+    });
+    await tool("circuit_place", {
+      actions: [
+        {
+          kind: "place-component",
+          reference: "R1",
+          symbol: "resistor",
+          position: { x: 100, y: 100 },
+        },
+      ],
+    });
+    assert.equal(
+      (await tool("render", {})).content[1].mimeType,
+      "image/svg+xml",
+    );
     const ready = await get("/@notebook/canvas/api/integration/ready.json");
     assert.equal(ready.status, 200);
     assert.deepEqual(await ready.json(), { ok: true, mode: "notebook" });
@@ -617,7 +686,7 @@ try {
   await checkProxyBypass(stub);
   await checkLocalMountRefusal(seeded, projectId, fixture);
   const output = serverOutput.join("");
-  for (const token of [aliceToken, unknownToken])
+  for (const token of [aliceToken, unknownToken, mcpToken])
     assert.ok(!output.includes(token), "server output contains a token");
   console.log("ok server output: no bearer token value logged");
 } catch (error) {

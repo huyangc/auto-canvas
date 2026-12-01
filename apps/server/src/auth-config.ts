@@ -2,7 +2,7 @@
 export type AuthConfig =
   | { mode: "accounts" }
   | { mode: "local" }
-  | { mode: "notebook"; notebookApi: URL };
+  | { mode: "notebook"; notebookApi: URL; publicOrigin?: string };
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
@@ -49,5 +49,17 @@ export function readAuthConfig(
     !/^https?:\/\/[^/?#@\\]+\/?$/iu.test(value)
   )
     throw invalid();
-  return { mode: "notebook", notebookApi: url };
+  const configured = env.AUTO_CANVAS_PUBLIC_ORIGIN;
+  if (configured === undefined) return { mode: "notebook", notebookApi: url };
+  try {
+    const origin = new URL(configured);
+    if (
+      !["http:", "https:"].includes(origin.protocol) ||
+      ![origin.origin, origin.origin + "/"].includes(configured)
+    )
+      throw new Error();
+    return { mode: "notebook", notebookApi: url, publicOrigin: origin.origin };
+  } catch {
+    throw new Error("AUTO_CANVAS_PUBLIC_ORIGIN must be an HTTP(S) origin");
+  }
 }

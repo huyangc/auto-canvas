@@ -207,12 +207,18 @@ importers:
       "@icm/agent-adapter":
         specifier: workspace:*
         version: link:../../packages/agent-adapter
+      "@icm/agent-client":
+        specifier: workspace:*
+        version: link:../../packages/agent-client
       "@icm/component-library":
         specifier: workspace:*
         version: link:../../packages/component-library
       "@icm/derived":
         specifier: workspace:*
         version: link:../../packages/derived
+      "@icm/mcp-server":
+        specifier: workspace:*
+        version: link:../mcp-server
       "@icm/model":
         specifier: workspace:*
         version: link:../../packages/model
@@ -234,6 +240,9 @@ importers:
       ws:
         specifier: 8.21.0
         version: 8.21.0
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
     devDependencies:
       "@types/pg":
         specifier: 8.23.1

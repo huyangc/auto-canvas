@@ -124,6 +124,20 @@ are deliberately unimplemented by this server; administrators delete accounts
 
 ## Notebook identity mode
 
+### Browserless MCP
+
+Set `AUTO_CANVAS_PUBLIC_ORIGIN` to the browser-facing HTTP(S) origin when the proxy rewrites Host. Canvas uses it for setup commands and project links, defaulting to the request origin.
+
+In notebook mode, Streamable HTTP clients POST JSON-RPC to `<basePath>/mcp` (also `/mcp/`). Initialize with a Silicon-Notebook Agent MCP bearer token, then send the returned `Mcp-Session-Id` with each request. Sessions belong to the owner and token that initialized them, expire after 30 idle minutes, and can be closed with DELETE. GET on `<basePath>/api/mcp/onboarding` returns public Markdown setup instructions and rejects credentials and query strings.
+
+Canvas introspects the token through a direct loopback `GET /api/agent-mcp/me` with only the bearer credential. The JSON response carries `id`, `display_name`, `role`, `token_id`, `profile_id`, `profile_name`, `scopes`, and optional `default_notebook_id` and `notebook_ids`. A rejected token yields 401. Introspection or profile persistence failures yield 503. Canvas revalidates after at most 60 seconds.
+
+Use `cloud_projects` to open a personal project or create one from an empty Cell, Project text or inline SPICE. The headless editor saves changed Project text, a preview and a version snapshot through the same revision check as the browser. A revision conflict requires reopening the project. The returned `viewUrl` opens the saved circuit.
+
+`read` grants project discovery, opening, inspection, verification, rendering and resources. `contribute` or `manage` grants creation, renaming and circuit mutations. `delete` grants deletion. `ask` alone grants tool description. Pairing and status tools, local file import and export, and Gallery tools are excluded. Component shelf actions support list, read and insert.
+
+### Web session identity
+
 `AUTO_CANVAS_AUTH` selects who the server's users are. Unset or `accounts` selects standalone accounts. Explicit `local` selects the original single-user mode. Exactly `notebook` makes the server use
 silicon-notebook's users instead; every other value, including the empty
 string, fails startup with an error that names the variable without echoing
@@ -133,7 +147,7 @@ its value. Notebook mode needs `AUTO_CANVAS_NOTEBOOK_API`: an `http:` or
 before any database connection. There is no schema change.
 
 The server has no user of its own in this mode. Every API request other than
-the two public probes must carry `Authorization: Bearer <token>`, a notebook
+the two public probes and MCP onboarding must carry `Authorization: Bearer <token>`, a notebook
 session token of 1–512 characters from `A–Z a–z 0–9 . _ ~ + / = -`; any other
 header (another scheme, extra whitespace, control or non-ASCII characters) is
 401 `unauthorized` without contacting notebook. The server asks notebook's
@@ -187,6 +201,7 @@ Routes in this mode:
   (`{ok:true, mode:"notebook"}` after a database query) need no token. Only
   `GET` is public; `HEAD` on either needs a token. The readiness path is not
   registered in standalone mode.
+- Public MCP onboarding returns Markdown with `Cache-Control: no-store`.
 - Every other API response, including early 401, 403, 404 and 503 answers, has
   `Cache-Control: private, no-store`, replacing the preview caching above.
 - Any API request with `Sec-Fetch-Site: cross-site` is 403 `forbidden`. The

@@ -1,5 +1,7 @@
 export {
   McpStdioServer,
+  handleMcpJsonRpcMessage,
+  type JsonRpcResponse,
   LATEST_PROTOCOL_VERSION,
   SUPPORTED_PROTOCOL_VERSIONS,
   RpcMethodError,
@@ -33,5 +35,6 @@ export {
 export {
   ADVANCED_EDITS_RESOURCE_URI,
   listResourceEntries,
+  listResourceTemplates,
   readResourceContent,
 } from "./resources.js";

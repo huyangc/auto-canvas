@@ -15,7 +15,10 @@ import { agentCircuitServiceOptions } from "../agent/agent-service-options";
 import type { BrowserAgentPlanningContext } from "../agent/browser-agent-command";
 import { BrowserAgentFileHost } from "../agent/browser-agent-file-host";
 import { BrowserAgentHost } from "../agent/browser-agent-host";
-import { BrowserAgentProjectHost } from "../agent/browser-agent-project-host";
+import {
+  BrowserAgentProjectHost,
+  type BrowserAgentProjectHostOptions,
+} from "../agent/browser-agent-project-host";
 import {
   createDefaultNetlistExportPreferences,
   type NetlistExportPreferences,
@@ -33,6 +36,10 @@ export const LOCAL_AGENT_SCOPES: readonly AgentSessionScope[] =
 
 export interface LocalEditorOptions {
   project: CircuitProject;
+  cloudProjects?: Pick<
+    BrowserAgentProjectHostOptions,
+    "listProjects" | "loadProject" | "fetch"
+  >;
   /** The Process a new transistor is placed in; the editor's default if left out. */
   process?: NetlistProfileId;
 }
@@ -92,6 +99,7 @@ export function createLocalEditor(options: LocalEditorOptions) {
     dispatchProjectTransaction: (request) =>
       host.dispatchProjectTransaction(request),
     fetch: unavailable,
+    ...options.cloudProjects,
   });
   const service = createAgentCircuitService(
     agentCircuitServiceOptions({
@@ -104,6 +112,8 @@ export function createLocalEditor(options: LocalEditorOptions) {
   );
   return {
     controller,
+    consumeStagedProject: (candidateId: string) =>
+      fileHost.consumeApproved(candidateId),
     /** The Project as it stands after the last committed call. */
     get project(): CircuitProject {
       return controller.project;

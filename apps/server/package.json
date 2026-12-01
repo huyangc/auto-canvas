@@ -13,23 +13,32 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && mkdir -p dist/migrations && cp src/migrations/*.sql dist/migrations/"
+    "build": "tsc -p tsconfig.json && mkdir -p dist/migrations && cp src/migrations/*.sql dist/migrations/ && node ../../scripts/package-headless.mjs apps/server/dist/headless"
   },
   "dependencies": {
     "@hono/node-server": "2.1.6",
     "@icm/agent-adapter": "workspace:*",
+    "@icm/agent-client": "workspace:*",
     "@icm/component-library": "workspace:*",
     "@icm/derived": "workspace:*",
+    "@icm/mcp-server": "workspace:*",
     "@icm/model": "workspace:*",
     "@icm/project-protocol": "workspace:*",
     "@icm/render-svg": "workspace:*",
     "@icm/symbols": "workspace:*",
     "hono": "4.13.16",
     "pg": "8.23.1",
-    "ws": "8.21.0"
+    "ws": "8.21.0",
+    "zod": "4.4.3"
   },
   "devDependencies": {
     "@types/pg": "8.23.1",
     "@types/ws": "8.18.2"
+  },
+  "imports": {
+    "#headless": {
+      "development": "./src/mcp/headless-source.js",
+      "default": "./dist/headless/analog-canvas-headless.mjs"
+    }
   }
 }
