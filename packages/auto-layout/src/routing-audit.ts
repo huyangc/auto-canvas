@@ -682,11 +682,12 @@ function computeAuditRouting(
       let touches = false;
       for (const p of a.geometry.segments)
         for (const q of b.geometry.segments) {
-          // Overlap follows the same representative-Net rule as crossings, so
-          // buses whose lanes are the same set in another order still count:
-          // their member mappings are ordered even when the sets are not.
+          // Overlap uses the lane-aware comparison: buses that share a
+          // representative Net but carry different lanes still may not lie on
+          // top of each other. Crossing counts above keep the representative
+          // Net ids, as `crossingsByNet` does.
           const overlap =
-            countsCrossing && collinearOverlap(p.from, p.to, q.from, q.to);
+            comparesContacts && collinearOverlap(p.from, p.to, q.from, q.to);
           if (overlap)
             unsafeProblems.push(
               `Routes ${a.route.id}/${b.route.id} of different Nets overlap`,

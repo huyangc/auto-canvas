@@ -464,3 +464,31 @@ pnpm deadcode → 0
 ```
 
 Verdict: accepted. Final code change; further findings get reasons on the PR.
+
+## Round 15 — one fix from the independent gpt-6.2-sol review of `8646c33a`
+
+Source: `codex exec review -m gpt-6.2-sol` on head `8646c33a` (exit 0, 888 bytes; posted
+verbatim on PR #188).
+
+| # | Severity | Finding | Action |
+| --- | --- | --- | --- |
+| 1 | P2 | Two buses sharing their first lane (`[A, B]` and `[A, C]`) could lie on the same span between bus Junctions without an unsafe finding: the overlap check used the representative Net, and the shared Junctions exempted the endpoint touches. | Fixed: collinear overlap now uses the lane-aware comparison (`[A, B]` and `[B, A]` and `[A, B]` versus `[A, C]` are all reported); crossing counts keep the representative Net ids as `crossingsByNet` does. New test "reports two buses sharing their first lane that overlap", validated with the model schema. |
+
+Acceptance rerun by Opus (`pnpm test:slow` ran before the final test-only type annotation;
+the runtime code it exercises is identical):
+
+```text
+pnpm build → 0
+pnpm vitest run packages/auto-layout → 0; 100 files, 1364 tests passed
+pnpm test:slow → 0; 6 files, 25 tests passed, 147.38 s
+node tmp/t208/plan-hashes.mjs --out tmp/t208/f15-after.json --check tmp/t208/baseline.json → 0
+  "48 plans, 0 changed against tmp/t208/baseline.json; delivered drawings with a foreign vertex touch: 0"
+pnpm typecheck → 0
+pnpm lint → 0
+pnpm format:check → 0
+pnpm docs:check → 0
+pnpm deadcode → 0
+```
+
+Verdict: accepted. This is the closing change; any further note is answered on the PR with
+reasons rather than changed, per the P2/P3 policy.
