@@ -598,6 +598,10 @@ describe("batch review", () => {
       { ids: Array(201).fill("a"), decision: "approve" },
       { ids: ["a"], decision: "bad" },
       { ids: ["a"], decision: "approve", note: "x".repeat(501) },
+      { allPending: true, ids: ["a"], decision: "approve" },
+      { allPending: "yes", decision: "approve" },
+      { allPending: false, decision: "approve" },
+      { allPending: true, decision: "bad" },
     ]) {
       const res = await call(app, groupProjects + "/batch-review", {
         method: "POST",
@@ -723,6 +727,190 @@ describe("batch review", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({
       [resource]: [{ id, status: "rejected" }],
+      reviewedCount: 1,
+      skippedIds: [],
+    });
+  });
+
+  it("approves all pending projects in one atomic update without returning rows", async () => {
+    const app = notebookApp();
+    const submit = async (name: string, token = "member-token") => {
+      const res = await call(app, groupProjects, {
+        method: "POST",
+        token,
+        body: { name, projectText: sampleProjectText(name) },
+      });
+      expect(res.status).toBe(201);
+      return (await res.json()).project.id as string;
+    };
+    const p1 = await submit("p1");
+    const p2 = await submit("p2");
+    const p3 = await submit("p3");
+    const alreadyApproved = await submit("approved", "admin-token");
+    const foreign = await submit("other group");
+    await db.query("UPDATE group_projects SET group_id='another' WHERE id=$1", [
+      foreign,
+    ]);
+
+    expect(
+      (
+        await call(app, groupProjects + "/batch-review", {
+          method: "POST",
+          token: "member-token",
+          body: { allPending: true, decision: "approve" },
+        })
+      ).status,
+    ).toBe(403);
+
+    const res = await call(app, groupProjects + "/batch-review", {
+      method: "POST",
+      token: "admin-token",
+      body: { allPending: true, decision: "approve", note: " Bulk OK " },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      projects: [],
+      reviewedCount: 3,
+      skippedIds: [],
+    });
+
+    // Retry is idempotent and reviews 0 remaining items.
+    const retry = await call(app, groupProjects + "/batch-review", {
+      method: "POST",
+      token: "admin-token",
+      body: { allPending: true, decision: "approve" },
+    });
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toEqual({
+      projects: [],
+      reviewedCount: 0,
+      skippedIds: [],
+    });
+
+    // All three in-scope pending items are approved with the note; foreign stays pending.
+    const approvedRows = await db.query<{
+      id: string;
+      status: string;
+      review_note: string;
+    }>(
+      "SELECT id, status, review_note FROM group_projects WHERE id = ANY($1::text[]) ORDER BY id",
+      [[p1, p2, p3, alreadyApproved, foreign]],
+    );
+    const byId = new Map(approvedRows.rows.map((row) => [row.id, row]));
+    for (const id of [p1, p2, p3]) {
+      expect(byId.get(id)).toMatchObject({
+        status: "approved",
+        review_note: "Bulk OK",
+      });
+    }
+    expect(byId.get(alreadyApproved)?.status).toBe("approved");
+    expect(byId.get(foreign)?.status).toBe("pending");
+  });
+
+  it("paginates project and component lists and validates limit/offset", async () => {
+    const app = notebookApp();
+    for (let i = 1; i <= 5; i++) {
+      const res = await call(app, groupProjects, {
+        method: "POST",
+        token: "member-token",
+        body: {
+          name: `proj-${i}`,
+          projectText: sampleProjectText(`proj-${i}`),
+        },
+      });
+      expect(res.status).toBe(201);
+    }
+    for (const bad of [
+      "status=pending&limit=0",
+      "status=pending&limit=201",
+      "status=pending&limit=abc",
+      "status=pending&offset=-1",
+      "status=pending&offset=1.5",
+    ]) {
+      const res = await call(app, `${groupProjects}?${bad}`, {
+        token: "admin-token",
+      });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "invalid-fields" });
+    }
+
+    const page1 = await (
+      await call(app, `${groupProjects}?status=pending&limit=2&offset=0`, {
+        token: "admin-token",
+      })
+    ).json();
+    expect(page1.projects).toHaveLength(2);
+    expect(page1.totalCount).toBe(5);
+    expect(page1.pendingCount).toBe(5);
+    expect(page1.hasMore).toBe(true);
+
+    const page3 = await (
+      await call(app, `${groupProjects}?status=pending&limit=2&offset=4`, {
+        token: "admin-token",
+      })
+    ).json();
+    expect(page3.projects).toHaveLength(1);
+    expect(page3.totalCount).toBe(5);
+    expect(page3.hasMore).toBe(false);
+
+    // Components also support pagination and totalCount.
+    for (let i = 1; i <= 3; i++) {
+      const res = await call(
+        app,
+        "/api/notebook/groups/grp-analog/components",
+        {
+          method: "POST",
+          token: "member-token",
+          body: { definition: sampleComponentDefinition(`Comp-${i}`) },
+        },
+      );
+      expect(res.status).toBe(201);
+    }
+    const compPage = await (
+      await call(
+        app,
+        "/api/notebook/groups/grp-analog/components?status=pending&limit=2&offset=0",
+        { token: "admin-token" },
+      )
+    ).json();
+    expect(compPage.components).toHaveLength(2);
+    expect(compPage.totalCount).toBe(3);
+    expect(compPage.pendingCount).toBe(3);
+    expect(compPage.hasMore).toBe(true);
+  });
+
+  it("serves batch-review under the /canvas basePath", async () => {
+    const mounted = createApp({
+      db,
+      basePath: "/canvas",
+      auth: { mode: "notebook", notebookApi },
+      notebookTimeoutMs: 2000,
+    });
+    const created = await call(
+      mounted,
+      "/canvas/api/notebook/groups/grp-public/projects",
+      {
+        method: "POST",
+        token: "member-token",
+        body: {
+          name: "Public Circuit",
+          projectText: sampleProjectText("Public Circuit"),
+        },
+      },
+    );
+    expect(created.status).toBe(201);
+    const res = await call(
+      mounted,
+      "/canvas/api/notebook/groups/grp-public/projects/batch-review",
+      {
+        method: "POST",
+        token: "admin-token",
+        body: { allPending: true, decision: "approve" },
+      },
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      projects: [],
       reviewedCount: 1,
       skippedIds: [],
     });

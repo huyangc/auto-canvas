@@ -196,14 +196,72 @@ function normalizeText(value: unknown, maxLength: number): string | null {
 }
 
 const MAX_BATCH_REVIEW_IDS = 200;
+const MAX_LIST_PAGE_LIMIT = 200;
+const MAX_LIST_OFFSET = 2_147_483_647;
 
-function parseBatchReviewBody(body: unknown) {
+type ParsedBatchReviewBody =
+  | {
+      mode: "ids";
+      ids: string[];
+      status: "approved" | "rejected";
+      note: string;
+    }
+  | {
+      mode: "allPending";
+      status: "approved" | "rejected";
+      note: string;
+    };
+
+function parseListPagination(
+  c: Context,
+): { limit: number | null; offset: number } | null {
+  const rawLimit = c.req.query("limit");
+  const rawOffset = c.req.query("offset");
+  let limit: number | null = null;
+  if (rawLimit !== undefined) {
+    if (!/^\d+$/u.test(rawLimit)) return null;
+    const parsed = Number(rawLimit);
+    if (
+      !Number.isSafeInteger(parsed) ||
+      parsed < 1 ||
+      parsed > MAX_LIST_PAGE_LIMIT
+    )
+      return null;
+    limit = parsed;
+  }
+  let offset = 0;
+  if (rawOffset !== undefined) {
+    if (!/^\d+$/u.test(rawOffset)) return null;
+    const parsed = Number(rawOffset);
+    if (!Number.isSafeInteger(parsed) || parsed < 0 || parsed > MAX_LIST_OFFSET)
+      return null;
+    offset = parsed;
+  }
+  return { limit, offset };
+}
+
+function parseBatchReviewBody(body: unknown): ParsedBatchReviewBody | null {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
-  const { ids, decision, note: rawNote } = body as Record<string, unknown>;
+  const {
+    ids,
+    allPending,
+    decision,
+    note: rawNote,
+  } = body as Record<string, unknown>;
   const note = normalizeText(rawNote, MAX_REVIEW_NOTE_LENGTH);
   if (
     (decision !== "approve" && decision !== "reject") ||
     note === null ||
+    (allPending !== undefined && typeof allPending !== "boolean")
+  )
+    return null;
+  const status: "approved" | "rejected" =
+    decision === "approve" ? "approved" : "rejected";
+  if (allPending === true) {
+    if (ids !== undefined) return null;
+    return { mode: "allPending", status, note };
+  }
+  if (
     !Array.isArray(ids) ||
     ids.length === 0 ||
     ids.length > MAX_BATCH_REVIEW_IDS
@@ -215,8 +273,9 @@ function parseBatchReviewBody(body: unknown) {
     uniqueIds.add(id.trim());
   }
   return {
+    mode: "ids",
     ids: [...uniqueIds],
-    status: decision === "approve" ? "approved" : "rejected",
+    status,
     note,
   };
 }
@@ -260,6 +319,21 @@ function registerScopedRoutes(
       const body = parseBatchReviewBody(await c.req.json().catch(() => null));
       if (!body) return c.json({ error: "invalid-fields" }, 400);
 
+      if (body.mode === "allPending") {
+        const result = await db.query(
+          `UPDATE ${table}
+           SET status = $1, reviewer_id = $2, reviewer_name = $3, review_note = $4,
+               reviewed_at = now(), updated_at = now()
+           WHERE ${scopeColumn} = $5 AND status = 'pending'`,
+          [body.status, user.id, user.displayName, body.note, meta.id],
+        );
+        return c.json({
+          [resource]: [],
+          reviewedCount: result.rowCount ?? 0,
+          skippedIds: [],
+        });
+      }
+
       const { rows } = await db.query<Row>(
         `UPDATE ${table}
          SET status = $1, reviewer_id = $2, reviewer_name = $3, review_note = $4,
@@ -276,6 +350,83 @@ function registerScopedRoutes(
         skippedIds: body.ids.filter((id) => !reviewedById.has(id)),
       });
     });
+  }
+
+  async function listScopedRows<Row extends object>(params: {
+    table: string;
+    columns: string;
+    filter: "approved" | "pending" | "mine";
+    scopeId: string;
+    userId: string;
+    isAdmin: boolean;
+    limit: number | null;
+    offset: number;
+  }): Promise<{
+    rows: Row[];
+    totalCount: number;
+    hasMore: boolean;
+    pendingCount?: number;
+  }> {
+    const { table, columns, filter, scopeId, userId, isAdmin, limit, offset } =
+      params;
+    const whereClause =
+      filter === "mine"
+        ? `${scopeColumn} = $1 AND author_id = $2`
+        : `${scopeColumn} = $1 AND status = $2`;
+    const baseParams: unknown[] =
+      filter === "mine" ? [scopeId, userId] : [scopeId, filter];
+    const paginated = limit !== null || offset > 0;
+    const rowsSql =
+      limit !== null
+        ? `SELECT ${columns} FROM ${table}
+           WHERE ${whereClause}
+           ORDER BY updated_at DESC, id DESC
+           LIMIT $3 OFFSET $4`
+        : offset > 0
+          ? `SELECT ${columns} FROM ${table}
+             WHERE ${whereClause}
+             ORDER BY updated_at DESC, id DESC
+             OFFSET $3`
+          : `SELECT ${columns} FROM ${table}
+             WHERE ${whereClause}
+             ORDER BY updated_at DESC, id DESC`;
+    const rowsParams =
+      limit !== null
+        ? [...baseParams, limit, offset]
+        : offset > 0
+          ? [...baseParams, offset]
+          : baseParams;
+
+    const [rowsResult, totalResult, pendingResult] = await Promise.all([
+      db.query<Row>(rowsSql, rowsParams),
+      paginated
+        ? db.query<{ count: number }>(
+            `SELECT count(*)::int AS count FROM ${table} WHERE ${whereClause}`,
+            baseParams,
+          )
+        : Promise.resolve(null),
+      isAdmin && filter !== "pending"
+        ? db.query<{ count: number }>(
+            `SELECT count(*)::int AS count FROM ${table}
+             WHERE ${scopeColumn} = $1 AND status = 'pending'`,
+            [scopeId],
+          )
+        : Promise.resolve(null),
+    ]);
+    const totalCount = paginated
+      ? (totalResult?.rows[0]?.count ?? 0)
+      : rowsResult.rows.length;
+    const pendingCount = !isAdmin
+      ? undefined
+      : filter === "pending"
+        ? totalCount
+        : (pendingResult?.rows[0]?.count ?? 0);
+    return {
+      rows: rowsResult.rows,
+      totalCount,
+      hasMore: offset + rowsResult.rows.length < totalCount,
+      ...(pendingCount !== undefined ? { pendingCount } : {}),
+    };
   }
   registerBatchReview(
     "projects",
@@ -298,41 +449,32 @@ function registerScopedRoutes(
     if (!access.ok) return access.response;
     const { user, meta } = access;
     const filter = c.req.query("status") ?? "approved";
-    if (!["approved", "pending", "mine"].includes(filter))
+    if (filter !== "approved" && filter !== "pending" && filter !== "mine")
       return c.json({ error: "invalid-fields" }, 400);
     if (filter === "pending" && !meta.isAdmin)
       return c.json({ error: "forbidden" }, 403);
-    const rows =
-      filter === "mine"
-        ? await db.query<
-            Omit<ScopedProjectRow, "project_text" | "preview_svg">
-          >(
-            `SELECT ${projectColumns} FROM ${projectsTable}
-             WHERE ${scopeColumn} = $1 AND author_id = $2
-             ORDER BY updated_at DESC, id DESC`,
-            [meta.id, user.id],
-          )
-        : await db.query<
-            Omit<ScopedProjectRow, "project_text" | "preview_svg">
-          >(
-            `SELECT ${projectColumns} FROM ${projectsTable}
-             WHERE ${scopeColumn} = $1 AND status = $2
-             ORDER BY updated_at DESC, id DESC`,
-            [meta.id, filter],
-          );
-    let pendingCount: number | undefined;
-    if (meta.isAdmin) {
-      const countRow = await db.query<{ count: number }>(
-        `SELECT count(*)::int AS count FROM ${projectsTable}
-         WHERE ${scopeColumn} = $1 AND status = 'pending'`,
-        [meta.id],
-      );
-      pendingCount = countRow.rows[0]?.count ?? 0;
-    }
+    const pagination = parseListPagination(c);
+    if (!pagination) return c.json({ error: "invalid-fields" }, 400);
+    const listed = await listScopedRows<
+      Omit<ScopedProjectRow, "project_text" | "preview_svg">
+    >({
+      table: projectsTable,
+      columns: projectColumns,
+      filter,
+      scopeId: meta.id,
+      userId: user.id,
+      isAdmin: meta.isAdmin,
+      limit: pagination.limit,
+      offset: pagination.offset,
+    });
     return c.json({
       [responseKey]: meta,
-      projects: rows.rows.map((row) => projectSummary(row, idField)),
-      ...(pendingCount !== undefined ? { pendingCount } : {}),
+      projects: listed.rows.map((row) => projectSummary(row, idField)),
+      totalCount: listed.totalCount,
+      hasMore: listed.hasMore,
+      ...(listed.pendingCount !== undefined
+        ? { pendingCount: listed.pendingCount }
+        : {}),
     });
   });
 
@@ -524,39 +666,32 @@ function registerScopedRoutes(
     if (!access.ok) return access.response;
     const { user, meta } = access;
     const filter = c.req.query("status") ?? "approved";
-    if (!["approved", "pending", "mine"].includes(filter))
+    if (filter !== "approved" && filter !== "pending" && filter !== "mine")
       return c.json({ error: "invalid-fields" }, 400);
     if (filter === "pending" && !meta.isAdmin)
       return c.json({ error: "forbidden" }, 403);
-    const rows =
-      filter === "mine"
-        ? await db.query<ScopedComponentRow>(
-            `SELECT ${componentColumns} FROM ${componentsTable}
-             WHERE ${scopeColumn} = $1 AND author_id = $2
-             ORDER BY updated_at DESC, id DESC`,
-            [meta.id, user.id],
-          )
-        : await db.query<ScopedComponentRow>(
-            `SELECT ${componentColumns} FROM ${componentsTable}
-             WHERE ${scopeColumn} = $1 AND status = $2
-             ORDER BY updated_at DESC, id DESC`,
-            [meta.id, filter],
-          );
-    let pendingCount: number | undefined;
-    if (meta.isAdmin) {
-      const countRow = await db.query<{ count: number }>(
-        `SELECT count(*)::int AS count FROM ${componentsTable}
-         WHERE ${scopeColumn} = $1 AND status = 'pending'`,
-        [meta.id],
-      );
-      pendingCount = countRow.rows[0]?.count ?? 0;
-    }
+    const pagination = parseListPagination(c);
+    if (!pagination) return c.json({ error: "invalid-fields" }, 400);
+    const listed = await listScopedRows<ScopedComponentRow>({
+      table: componentsTable,
+      columns: componentColumns,
+      filter,
+      scopeId: meta.id,
+      userId: user.id,
+      isAdmin: meta.isAdmin,
+      limit: pagination.limit,
+      offset: pagination.offset,
+    });
     return c.json({
       [responseKey]: meta,
-      components: rows.rows.map((row) =>
+      components: listed.rows.map((row) =>
         componentSummary(row, idField, componentIdPrefix),
       ),
-      ...(pendingCount !== undefined ? { pendingCount } : {}),
+      totalCount: listed.totalCount,
+      hasMore: listed.hasMore,
+      ...(listed.pendingCount !== undefined
+        ? { pendingCount: listed.pendingCount }
+        : {}),
     });
   });
 

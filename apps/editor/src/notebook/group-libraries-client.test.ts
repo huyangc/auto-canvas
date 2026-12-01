@@ -1,12 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 import { builtInSymbols } from "@icm/symbols";
 import {
-  batchReviewGroupProjects,
+  batchReviewAllPendingGroupComponents,
+  batchReviewAllPendingGroupProjects,
+  batchReviewAllPendingNotebookComponents,
+  batchReviewAllPendingNotebookProjects,
   batchReviewGroupComponents,
-  batchReviewNotebookProjects,
+  batchReviewGroupProjects,
   batchReviewNotebookComponents,
+  batchReviewNotebookProjects,
   deleteGroupComponent,
   deleteGroupProject,
+  formatBatchReviewError,
+  GroupLibraryRequestError,
   groupProjectPreviewUrl,
   listGroupComponents,
   listGroupProjects,
@@ -250,5 +256,69 @@ describe("batch review requests", () => {
       ),
     ).rejects.toThrow("forbidden");
     expect(fetchLike).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes pagination query params when listing group projects", async () => {
+    let seenUrl = "";
+    const fetchLike: typeof fetch = async (input) => {
+      seenUrl = String(input);
+      return Response.json({
+        group: { id: "grp-1", name: "Group", isAdmin: true },
+        projects: [],
+        pendingCount: 8000,
+        totalCount: 8000,
+        hasMore: true,
+      });
+    };
+    const page = await listGroupProjects("grp-1", "pending", fetchLike, {
+      limit: 24,
+      offset: 48,
+    });
+    expect(seenUrl).toContain(
+      "/notebook/groups/grp-1/projects?status=pending&limit=24&offset=48",
+    );
+    expect(page.totalCount).toBe(8000);
+    expect(page.hasMore).toBe(true);
+  });
+
+  it.each([
+    ["groups", "projects", batchReviewAllPendingGroupProjects],
+    ["groups", "components", batchReviewAllPendingGroupComponents],
+    ["notebooks", "projects", batchReviewAllPendingNotebookProjects],
+    ["notebooks", "components", batchReviewAllPendingNotebookComponents],
+  ] as const)(
+    "sends allPending batch-review payload for %s/%s",
+    async (scope, resource, reviewAll) => {
+      const fetchLike: typeof fetch = async (input, init) => {
+        expect(String(input)).toContain(
+          `/notebook/${scope}/scope%201/${resource}/batch-review`,
+        );
+        expect(init?.method).toBe("POST");
+        expect(JSON.parse(String(init?.body))).toEqual({
+          allPending: true,
+          decision: "approve",
+          note: "LGTM",
+        });
+        return Response.json({
+          [resource]: [],
+          reviewedCount: 8000,
+          skippedIds: [],
+        });
+      };
+      const result = await reviewAll("scope 1", "approve", "LGTM", fetchLike);
+      expect(result).toEqual({ reviewedCount: 8000, skippedIds: [] });
+    },
+  );
+
+  it("formats 404 Not found and not-found batch review errors clearly", () => {
+    expect(
+      formatBatchReviewError(new GroupLibraryRequestError(404, "Not found")),
+    ).toContain("404 Not found");
+    expect(
+      formatBatchReviewError(new GroupLibraryRequestError(404, "not-found")),
+    ).toContain("not-found");
+    expect(
+      formatBatchReviewError(new GroupLibraryRequestError(403, "forbidden")),
+    ).toBe("forbidden");
   });
 });

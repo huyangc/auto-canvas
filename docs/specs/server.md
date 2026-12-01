@@ -354,21 +354,23 @@ circuit projects (`group_projects`) and shared user components
   `my_role: "admin"` or system admins.
 - `GET/POST /api/notebook/groups/:groupId/projects` and
   `GET/POST /api/notebook/groups/:groupId/components` list (`status=approved`,
-  `pending` for group admins, or `mine`) and submit items. Group admins
-  (`my_role: "admin"` or system admins) publish directly as `approved`; regular
-  group members (and non-admin signed-in users on public groups) submit as
-  `pending`, invisible in the approved library until an admin approves them via
-  `POST …/:id/review` (`{decision: "approve" | "reject", note?}`).
-- In the pending tab, admins can select individual entries or all entries and
-  approve them with one optional shared note. For group and notebook libraries,
-  `POST …/{projects|components}/batch-review` accepts
-  `{ids, decision: "approve" | "reject", note?}` with 1–200 IDs per request
-  and a note of up to 500 characters. The server trims and deduplicates IDs and
-  atomically reviews pending rows in the authorized scope. It returns the
-  updated `projects` or `components` in request order, `reviewedCount`, and
-  `skippedIds` for missing, out-of-scope, or already processed submissions.
-  The editor sends larger selections in sequential batches and refreshes the
-  list and counts after approval.
+  `pending` for group admins, or `mine`, with optional `limit` 1–200 and
+  `offset` ≥ 0 returning `totalCount` and `hasMore`) and submit items. Group
+  admins (`my_role: "admin"` or system admins) publish directly as `approved`;
+  regular group members (and non-admin signed-in users on public groups) submit
+  as `pending`, invisible in the approved library until an admin approves them
+  via `POST …/:id/review` (`{decision: "approve" | "reject", note?}`).
+- In the pending tab, admins can select individual entries on the current page
+  or approve all pending entries across pages with one optional shared note.
+  For group and notebook libraries, `POST …/{projects|components}/batch-review`
+  accepts either `{ids, decision: "approve" | "reject", note?}` (1–200 IDs per
+  request, note up to 500 characters) or `{allPending: true, decision, note?}`
+  (mutually exclusive with `ids`). The server atomically reviews pending rows
+  in the authorized scope; ID batches return updated `projects` or `components`
+  in request order, `reviewedCount`, and `skippedIds`, while `allPending: true`
+  runs one server-side update without returning row payloads (`reviewedCount`,
+  empty list, empty `skippedIds`). Both library panels paginate at 24 items per
+  page to bound browser DOM and preview memory for large libraries.
 - `GET /api/notebook/groups/:groupId/projects/:id`,
   `GET /api/notebook/groups/:groupId/projects/:id/preview.svg`, and
   `GET /api/notebook/groups/:groupId/components/:id` return full content for
