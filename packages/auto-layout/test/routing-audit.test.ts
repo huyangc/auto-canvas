@@ -599,6 +599,44 @@ it("reports two buses carrying the same lanes in another order", () => {
   ]);
 });
 
+it("reports two buses sharing their first lane that overlap", () => {
+  const document = busDocument();
+  document.routes = [];
+  const laneMembers = (nets: readonly string[]) =>
+    nets.map((netId) => ({ id: netId.replace("net-", "bit-"), netId }));
+  for (const [endId, lanes] of [
+    ["end-b", ["net-3", "net-2"]],
+    ["end-c", ["net-3", "net-1"]],
+  ] as const) {
+    document.junctions.push({
+      id: endId,
+      netId: "net-3",
+      position: { x: 200, y: 0 },
+      role: "route-anchor",
+      members: laneMembers(lanes),
+    });
+    document.routes.push(
+      createRoutePath({
+        id: endId.replace("end-", "bus-"),
+        netId: "net-3",
+        start: { kind: "terminal", instanceId: "port", pinName: "P" },
+        end: { kind: "junction", junctionId: endId },
+        members: lanes.map((netId) => ({
+          id: `${endId}-${netId}`,
+          netId,
+          startMemberId: netId.replace("net-", "bit-"),
+          endMemberId: netId.replace("net-", "bit-"),
+        })),
+        bends: [],
+        modes: ["manual"],
+      }),
+    );
+  }
+  expect(auditRouting(document, resolver).unsafeProblems).toEqual([
+    "Routes bus-b/bus-c of different Nets overlap",
+  ]);
+});
+
 it("accepts two buses carrying the same lanes", () => {
   const document = twoBuses(() => ["net-3", "net-2"]);
   expect(auditRouting(document, resolver).unsafeProblems).toEqual([]);
