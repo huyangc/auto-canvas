@@ -335,10 +335,14 @@ export class CloudMcpSession {
         return { project: this.active ? this.view(this.active.summary) : null };
       case "open": {
         const { projectText, ...summary } = await this.load(args.projectId);
-        return this.bind(
-          summary,
-          this.editor(parseProject(projectText), args.process),
+        const parsed = parseProject(projectText);
+        const normalized = normalizeProjectName(
+          parsed.name,
+          summary.name || "Untitled",
         );
+        const project =
+          parsed.name === normalized ? parsed : { ...parsed, name: normalized };
+        return this.bind(summary, this.editor(project, args.process));
       }
       case "create": {
         if (args.projectText !== undefined && args.spiceText !== undefined)

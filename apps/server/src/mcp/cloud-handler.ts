@@ -96,6 +96,14 @@ export function cloudHandler(
       throw new RpcMethodError(-32003, "SCOPE_MISSING: read");
     return fn();
   }
+  function cloudContracts() {
+    // Discovery and tool-contract resources share canonical schemas, including
+    // fields omitted from the compact declarations in tools/list.
+    return (contracts ??= [
+      cloudDefinition,
+      ...operationDefinitions().filter(({ name }) => supported(name)),
+    ]).filter(({ name }) => listed(name));
+  }
   function describe(args: unknown) {
     const query = DescribeToolArgs.parse(args);
     if (query.editKind) {
@@ -110,26 +118,77 @@ export function cloudHandler(
         inputSchema: editContract(query.editKind),
       });
     }
-    // Discovery uses canonical schemas, including fields omitted from the
-    // compact declarations in tools/list.
-    const tools = (contracts ??= [
-      cloudDefinition,
-      ...operationDefinitions().filter(({ name }) => supported(name)),
-    ]).filter(({ name }) => listed(name));
     const description = new ToolContractRegistry(
-      tools,
+      cloudContracts(),
       MCP_SERVER_VERSION,
     ).describe(query);
     if ("ok" in description && description.ok === false)
       return { ...text(description), isError: true };
-    if ("tools" in description && description.tools)
-      return text({
-        ...description,
-        tools: description.tools.map(({ uri, ...tool }) =>
-          tool.name === "cloud_projects" ? tool : { ...tool, uri },
-        ),
-      });
     return text(description);
+  }
+  function readCloudResource(uri: string) {
+    const toolPrefix = "analog-canvas://contract/tools/";
+    if (uri.startsWith(toolPrefix)) {
+      let parsed: URL;
+      let toolName: string;
+      try {
+        parsed = new URL(uri);
+        toolName = decodeURIComponent(parsed.pathname.slice("/tools/".length));
+      } catch {
+        throw new RpcMethodError(-32602, "Invalid tool contract selector");
+      }
+      const tools = cloudContracts();
+      const tool = tools.find((entry) => entry.name === toolName);
+      if (!tool) throw new RpcMethodError(-32602, "Unknown tool contract");
+      if (parsed.search) {
+        for (const key of parsed.searchParams.keys())
+          if (
+            !["operations", "field"].includes(key) ||
+            parsed.searchParams.getAll(key).length !== 1
+          )
+            throw new RpcMethodError(
+              -32602,
+              "Unknown or repeated contract selector",
+            );
+        try {
+          const described = new ToolContractRegistry(
+            tools,
+            MCP_SERVER_VERSION,
+          ).describe({
+            tool: toolName,
+            ...(parsed.searchParams.has("operations")
+              ? {
+                  operations: parsed.searchParams.get("operations")!.split(","),
+                }
+              : {}),
+            ...(parsed.searchParams.has("field")
+              ? { field: parsed.searchParams.get("field")! }
+              : {}),
+          });
+          if ("ok" in described && described.ok === false)
+            throw new RpcMethodError(-32602, "Invalid tool contract selector");
+          return {
+            uri,
+            mimeType: "application/json",
+            text: JSON.stringify(described),
+          };
+        } catch (error) {
+          if (error instanceof RpcMethodError) throw error;
+          throw new RpcMethodError(-32602, "Invalid tool contract selector");
+        }
+      }
+      return {
+        uri,
+        mimeType: "application/schema+json",
+        text: JSON.stringify(tool.inputSchema),
+      };
+    }
+    if (
+      uri.startsWith("analog-canvas://contract/edits/") &&
+      !permissions["contribute or manage"]
+    )
+      throw new RpcMethodError(-32003, "SCOPE_MISSING: contribute or manage");
+    return readResourceContent(uri);
   }
   return {
     hasTool: supported,
@@ -140,7 +199,7 @@ export function cloudHandler(
       ]).filter(({ name }) => listed(name)),
     listResources: () => resources(listResourceEntries),
     listResourceTemplates: () => resources(listResourceTemplates),
-    readResource: (uri) => resources(() => readResourceContent(uri)),
+    readResource: (uri) => resources(() => readCloudResource(uri)),
     async callTool(name, args) {
       if (!supported(name)) return failure("UNKNOWN_TOOL", "Unknown tool");
       const input = args as {

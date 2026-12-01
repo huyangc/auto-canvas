@@ -112,3 +112,12 @@ Acceptance commands rerun independently by the reviewer:
 | `pnpm exec vitest run apps/mcp-server/src/protocol.test.ts apps/server/src/notebook-mcp-identity.test.ts apps/server/src/notebook-mcp.test.ts apps/server/src/notebook-auth.test.ts apps/server/src/notebook-identity.test.ts apps/server/src/app.test.ts` | 6 files, 131/131 passed |
 | `pnpm exec vitest run scripts/package-notebook-canvas.test.mjs`                                                                                                                                                                                            | 24/24 passed            |
 | `node scripts/server-mode-check.mjs`                                                                                                                                                                                                                       | exit 0                  |
+
+## Reviewer fix after codex PR review round 3
+
+Codex (`gpt-6.2-sol`) round 3 on `48e26158` reported 0 P0/P1, 1 P2, and 1 P3. Both were concise and fixed directly by the task lead:
+
+1. **P2 — Normalize browser-saved padded names before establishing MCP undo history (`apps/server/src/mcp/cloud-session.ts`)**: `cloud_projects.open` now normalizes `parsed.name` before creating the editor baseline so the first edit never adds a separate rename transaction that blocks `undo`/`redo`. Covered by a browser-to-MCP regression test in `apps/server/src/notebook-mcp.test.ts`.
+2. **P3 — Resolve tool-contract resources through the scoped cloud catalog (`apps/server/src/mcp/cloud-handler.ts`)**: `resources/read` for `analog-canvas://contract/tools/{name}` (with optional `operations`/`field`) and `analog-canvas://contract/edits/{kind}` now enforces the same scope-filtered cloud catalog as `describe_tool` (including `cloud_projects`, excluding stdio-only and unauthorized tools). Covered by a regression test in `apps/server/src/notebook-mcp.test.ts`.
+
+Acceptance rerun: all static/lint/deadcode/build checks exit 0; `vitest` 6 files 133/133 passed; `scripts/package-notebook-canvas.test.mjs` 24/24 passed; `node scripts/server-mode-check.mjs` exit 0.

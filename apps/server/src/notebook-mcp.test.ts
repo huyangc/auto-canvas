@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { setTimeout } from "node:timers/promises";
 import pg from "pg";
 import { beforeAll, afterAll, expect, it } from "vitest";
+import { createEmptyProject } from "@icm/model";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { createApp } from "./app.js";
 import { CloudMcpSession } from "./mcp/cloud-session.js";
@@ -775,4 +776,110 @@ it("validates envelopes, refreshes permissions and expires idle sessions", async
     askOnly = false;
     clock += 60_000;
   }
+});
+
+it("normalizes browser-saved padded names before establishing MCP undo history", async () => {
+  const padded = createEmptyProject("browser-padded", "  Browser Padded  ");
+  padded.documents[0]!.id = "main";
+  padded.topDocumentId = "main";
+  const created = await app.request(base + "/api/projects", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer web",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      name: "Browser Padded",
+      projectText: serializeProject(padded),
+    }),
+  });
+  expect(created.status).toBe(201);
+  const { project } = await created.json();
+  const c = await client("snm_edit.a");
+  await c.success("cloud_projects", { action: "open", projectId: project.id });
+  await c.success("circuit_place", {
+    actions: [
+      {
+        kind: "place-component",
+        symbol: "resistor",
+        reference: "R1",
+        position: { x: 100, y: 100 },
+      },
+    ],
+  });
+  const check = async (instances: number) => {
+    const response = await app.request(base + "/api/projects/" + project.id, {
+      headers: { Authorization: "Bearer web" },
+    });
+    expect(response.status).toBe(200);
+    const { project: row } = await response.json();
+    const model = parseProject(row.projectText);
+    expect(row.name).toBe("Browser Padded");
+    expect(model.name).toBe("Browser Padded");
+    expect(model.documents[0]!.instances).toHaveLength(instances);
+  };
+  await check(1);
+  expect(
+    await c.success("apply_actions", { actions: [{ kind: "undo" }] }),
+  ).toMatchObject({ ok: true });
+  await check(0);
+  expect(
+    await c.success("apply_actions", { actions: [{ kind: "redo" }] }),
+  ).toMatchObject({ ok: true });
+  await check(1);
+});
+
+it("resolves contract resources through the scoped cloud catalog", async () => {
+  const read = await client("snm_read.a");
+  const edit = await client("snm_edit.a");
+  const readRes = (token: string, id: string, uri: string) =>
+    post("resources/read", token, id, { uri }).then((r) => r.json());
+
+  const cloudSchema = await readRes(
+    "snm_read.a",
+    read.id,
+    "analog-canvas://contract/tools/cloud_projects",
+  );
+  expect(cloudSchema.result.contents[0].mimeType).toBe(
+    "application/schema+json",
+  );
+  expect(JSON.parse(cloudSchema.result.contents[0].text)).toMatchObject({
+    type: "object",
+  });
+  const narrowed = await readRes(
+    "snm_read.a",
+    read.id,
+    "analog-canvas://contract/tools/cloud_projects?operations=open&field=/projectId",
+  );
+  expect(JSON.parse(narrowed.result.contents[0].text)).toMatchObject({
+    tool: "cloud_projects",
+    operations: ["open"],
+    field: "/projectId",
+  });
+  for (const uri of [
+    "analog-canvas://contract/tools/export_file",
+    "analog-canvas://contract/tools/connect",
+    "analog-canvas://contract/tools/circuit_place",
+  ]) {
+    const denied = await readRes("snm_read.a", read.id, uri);
+    expect(denied.error.code).toBe(-32602);
+  }
+  const readEditKind = await readRes(
+    "snm_read.a",
+    read.id,
+    "analog-canvas://contract/edits/add_instance",
+  );
+  expect(readEditKind.error.code).toBe(-32003);
+  const editPlace = await readRes(
+    "snm_edit.a",
+    edit.id,
+    "analog-canvas://contract/tools/circuit_place",
+  );
+  expect(editPlace.result.contents[0].mimeType).toBe("application/schema+json");
+  const editKind = await readRes(
+    "snm_edit.a",
+    edit.id,
+    "analog-canvas://contract/edits/add_instance",
+  );
+  expect(editKind.result.contents[0].mimeType).toBe("application/schema+json");
 });
