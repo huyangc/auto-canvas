@@ -77,10 +77,9 @@ export function reroutePortfolio(
   let bestStrategy = refinementMetrics(winner)?.strategy;
   for (const { run, strategy } of alternate) {
     if (stopped()) break;
-    const result = finish(run, strategy);
-    const prior = result.edits;
-    rerouteCrossings(document, resolver, result, stopped);
-    if (prior === result.edits) continue;
+    const finished = finish(run, strategy);
+    const result = rerouteCrossings(document, resolver, finished, stopped);
+    if (result === finished) continue;
     const after = preview(document, resolver, result.edits);
     if (!after.ok) continue;
     const candidate = { ...run, result, final: after.document };

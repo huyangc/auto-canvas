@@ -40,8 +40,9 @@ from the default Vitest projects, `pnpm check` and CI. `pnpm test:slow` opts
 into the `slow` project and runs only those files. For auto-layout changes,
 Opus must rerun `pnpm test:slow` locally and post its results as required PR
 review evidence. Held-out drawings retain quick-mode validity, routing safety
-and Net/terminal preservation checks in the default suite; their unchanged
-full-search checks, including the T013 crossing limits, run in the slow suite.
+and Net/terminal preservation checks in the default suite. The slow suite runs
+each held-out fixture twice. Omitting `search` keeps the T013 crossing limits.
+Passing the editor's explicit default uses the crossing ceilings recorded at T208.
 In the same way, the full-search geometry of the current-source-tail pairs and
 of the source-degenerated differential branches, the 120-device stage chain
 and the 85-device layered chain run only in the slow suite; the default suite
