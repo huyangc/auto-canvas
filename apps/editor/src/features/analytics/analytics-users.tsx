@@ -533,26 +533,46 @@ export function UsersPanel({
     [message, setMessage] = useState(""),
     [error, setError] = useState(""),
     [grantUsername, setGrantUsername] = useState("");
-  const load = useCallback(async () => {
-    const data = await fetchAnalyticsUsers({
-      ...query,
-      days,
-    });
-    if (data.total > 0 && data.users.length === 0 && query.offset > 0) {
-      const clamped = Math.floor((data.total - 1) / query.limit) * query.limit;
-      setQuery((prev) =>
-        prev.offset === query.offset &&
-        prev.limit === query.limit &&
-        prev.q === query.q &&
-        prev.filter === query.filter &&
-        prev.sort === query.sort &&
-        prev.order === query.order
-          ? { ...prev, offset: clamped }
-          : prev,
-      );
-    }
-    return data;
-  }, [query, days]);
+  const [listState, setListState] = useState<{
+    data: { users: AnalyticsUser[]; total: number } | null;
+    loading: boolean;
+    error: string;
+  }>({ data: null, loading: true, error: "" });
+  useEffect(() => {
+    let active = true;
+    setListState((prev) => ({ ...prev, loading: true, error: "" }));
+    void fetchAnalyticsUsers({ ...query, days }).then(
+      (data) => {
+        if (!active) return;
+        if (data.total > 0 && data.users.length === 0 && query.offset > 0) {
+          const clamped =
+            Math.floor((data.total - 1) / query.limit) * query.limit;
+          setQuery((prev) =>
+            prev.offset === query.offset &&
+            prev.limit === query.limit &&
+            prev.q === query.q &&
+            prev.filter === query.filter &&
+            prev.sort === query.sort &&
+            prev.order === query.order
+              ? { ...prev, offset: clamped }
+              : prev,
+          );
+        }
+        setListState({ data, loading: false, error: "" });
+      },
+      (err: unknown) => {
+        if (!active) return;
+        setListState((prev) => ({
+          ...prev,
+          loading: false,
+          error: String(err),
+        }));
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [query, days, revision]);
   const run: Operation = async (job, success) => {
     setBusy(true);
     setError("");
@@ -691,213 +711,222 @@ export function UsersPanel({
           {error}
         </p>
       )}
-      <Resource load={load} revision={revision}>
-        {({ users, total }) => (
-          <>
-            <p className="analytics-table-meta">{total} matching users</p>
-            <div className="analytics-scroll">
-              <table>
-                <thead>
+      {listState.error && (
+        <p
+          className="analytics-feedback analytics-feedback--error"
+          role="alert"
+        >
+          {listState.error}
+        </p>
+      )}
+      {listState.data === null ? (
+        listState.loading ? (
+          <p role="status">Loading…</p>
+        ) : null
+      ) : (
+        <>
+          <p className="analytics-table-meta">
+            {listState.data.total} matching users
+            {listState.loading ? " · Updating…" : ""}
+          </p>
+          <div className="analytics-scroll" aria-busy={listState.loading}>
+            <table>
+              <thead>
+                <tr>
+                  <SortableHeader
+                    label="User"
+                    columnKey="name"
+                    activeSort={query.sort}
+                    order={query.order}
+                    onSort={toggleSort}
+                  />
+                  <SortableHeader
+                    label="Role"
+                    columnKey="role"
+                    activeSort={query.sort}
+                    order={query.order}
+                    onSort={toggleSort}
+                  />
+                  {accounts && (
+                    <SortableHeader
+                      label="Status"
+                      columnKey="status"
+                      activeSort={query.sort}
+                      order={query.order}
+                      onSort={toggleSort}
+                    />
+                  )}
+                  <SortableHeader
+                    label="First seen"
+                    columnKey="firstSeen"
+                    activeSort={query.sort}
+                    order={query.order}
+                    onSort={toggleSort}
+                  />
+                  <SortableHeader
+                    label="Last active"
+                    columnKey="lastActive"
+                    activeSort={query.sort}
+                    order={query.order}
+                    onSort={toggleSort}
+                  />
+                  <SortableHeader
+                    label="Projects"
+                    columnKey="projects"
+                    activeSort={query.sort}
+                    order={query.order}
+                    onSort={toggleSort}
+                    align="right"
+                  />
+                  <SortableHeader
+                    label="Components"
+                    columnKey="components"
+                    activeSort={query.sort}
+                    order={query.order}
+                    onSort={toggleSort}
+                    align="right"
+                  />
+                  <SortableHeader
+                    label="Active days"
+                    columnKey="activeDays"
+                    activeSort={query.sort}
+                    order={query.order}
+                    onSort={toggleSort}
+                    align="right"
+                  />
+                  <SortableHeader
+                    label="Actions"
+                    columnKey="actions"
+                    activeSort={query.sort}
+                    order={query.order}
+                    onSort={toggleSort}
+                    align="right"
+                  />
+                  {(accounts || canManageCanvasAdmins) && (
+                    <th scope="col">Manage</th>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {listState.data.users.length === 0 ? (
                   <tr>
-                    <SortableHeader
-                      label="User"
-                      columnKey="name"
-                      activeSort={query.sort}
-                      order={query.order}
-                      onSort={toggleSort}
-                    />
-                    <SortableHeader
-                      label="Role"
-                      columnKey="role"
-                      activeSort={query.sort}
-                      order={query.order}
-                      onSort={toggleSort}
-                    />
-                    {accounts && (
-                      <SortableHeader
-                        label="Status"
-                        columnKey="status"
-                        activeSort={query.sort}
-                        order={query.order}
-                        onSort={toggleSort}
-                      />
-                    )}
-                    <SortableHeader
-                      label="First seen"
-                      columnKey="firstSeen"
-                      activeSort={query.sort}
-                      order={query.order}
-                      onSort={toggleSort}
-                    />
-                    <SortableHeader
-                      label="Last active"
-                      columnKey="lastActive"
-                      activeSort={query.sort}
-                      order={query.order}
-                      onSort={toggleSort}
-                    />
-                    <SortableHeader
-                      label="Projects"
-                      columnKey="projects"
-                      activeSort={query.sort}
-                      order={query.order}
-                      onSort={toggleSort}
-                      align="right"
-                    />
-                    <SortableHeader
-                      label="Components"
-                      columnKey="components"
-                      activeSort={query.sort}
-                      order={query.order}
-                      onSort={toggleSort}
-                      align="right"
-                    />
-                    <SortableHeader
-                      label="Active days"
-                      columnKey="activeDays"
-                      activeSort={query.sort}
-                      order={query.order}
-                      onSort={toggleSort}
-                      align="right"
-                    />
-                    <SortableHeader
-                      label="Actions"
-                      columnKey="actions"
-                      activeSort={query.sort}
-                      order={query.order}
-                      onSort={toggleSort}
-                      align="right"
-                    />
-                    {(accounts || canManageCanvasAdmins) && (
-                      <th scope="col">Manage</th>
-                    )}
+                    <td
+                      colSpan={
+                        8 +
+                        (accounts ? 1 : 0) +
+                        (accounts || canManageCanvasAdmins ? 1 : 0)
+                      }
+                      className="analytics-empty-cell"
+                    >
+                      No matching users found.
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {users.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={
-                          8 +
-                          (accounts ? 1 : 0) +
-                          (accounts || canManageCanvasAdmins ? 1 : 0)
-                        }
-                        className="analytics-empty-cell"
-                      >
-                        No matching users found.
+                ) : (
+                  listState.data.users.map((u) => (
+                    <tr key={u.id}>
+                      <th scope="row">
+                        <button
+                          type="button"
+                          className="analytics-user-link"
+                          onClick={() => setDetail(u.id)}
+                        >
+                          {u.displayName}
+                        </button>
+                        {u.username && u.username !== u.displayName && (
+                          <small>{u.username}</small>
+                        )}
+                      </th>
+                      <td>
+                        <span
+                          className={`analytics-badge analytics-role-badge--${roleBadgeVariant(u, accounts)}`}
+                        >
+                          {roleLabel(u, accounts)}
+                        </span>
                       </td>
-                    </tr>
-                  ) : (
-                    users.map((u) => (
-                      <tr key={u.id}>
-                        <th scope="row">
-                          <button
-                            type="button"
-                            className="analytics-user-link"
-                            onClick={() => setDetail(u.id)}
-                          >
-                            {u.displayName}
-                          </button>
-                          {u.username && u.username !== u.displayName && (
-                            <small>{u.username}</small>
-                          )}
-                        </th>
+                      {accounts && (
                         <td>
                           <span
-                            className={`analytics-badge analytics-role-badge--${roleBadgeVariant(u, accounts)}`}
+                            className={`analytics-badge analytics-status-badge--${statusBadgeVariant(u)}`}
                           >
-                            {roleLabel(u, accounts)}
+                            {statusLabel(u)}
                           </span>
                         </td>
-                        {accounts && (
-                          <td>
-                            <span
-                              className={`analytics-badge analytics-status-badge--${statusBadgeVariant(u)}`}
-                            >
-                              {statusLabel(u)}
+                      )}
+                      <td>{time(u.firstSeenAt)}</td>
+                      <td>{time(u.lastActiveAt)}</td>
+                      <td className="analytics-col-num">{u.projectCount}</td>
+                      <td className="analytics-col-num">{u.componentCount}</td>
+                      <td className="analytics-col-num">
+                        {u.activeDaysInWindow}
+                      </td>
+                      <td className="analytics-col-num">{u.actionsInWindow}</td>
+                      {accounts && (
+                        <td>
+                          <Management
+                            user={u}
+                            own={currentUserId === u.id}
+                            busy={busy}
+                            run={run}
+                            onPassword={(password) =>
+                              onTemporaryPassword({
+                                name: u.username ?? u.displayName,
+                                password,
+                              })
+                            }
+                            onDelete={() => {
+                              if (detail === u.id) setDetail(null);
+                            }}
+                          />
+                        </td>
+                      )}
+                      {!accounts && canManageCanvasAdmins && (
+                        <td>
+                          {currentUserId === u.id ? (
+                            <span className="analytics-pill analytics-pill-muted">
+                              Current account
                             </span>
-                          </td>
-                        )}
-                        <td>{time(u.firstSeenAt)}</td>
-                        <td>{time(u.lastActiveAt)}</td>
-                        <td className="analytics-col-num">{u.projectCount}</td>
-                        <td className="analytics-col-num">
-                          {u.componentCount}
-                        </td>
-                        <td className="analytics-col-num">
-                          {u.activeDaysInWindow}
-                        </td>
-                        <td className="analytics-col-num">
-                          {u.actionsInWindow}
-                        </td>
-                        {accounts && (
-                          <td>
-                            <Management
+                          ) : u.notebookAdmin ? (
+                            <span className="analytics-pill analytics-pill-locked">
+                              <LockIcon />
+                              <span>Notebook admin (immutable)</span>
+                            </span>
+                          ) : (
+                            <CanvasAdminControl
                               user={u}
-                              own={currentUserId === u.id}
                               busy={busy}
                               run={run}
-                              onPassword={(password) =>
-                                onTemporaryPassword({
-                                  name: u.username ?? u.displayName,
-                                  password,
-                                })
-                              }
-                              onDelete={() => {
-                                if (detail === u.id) setDetail(null);
-                              }}
                             />
-                          </td>
-                        )}
-                        {!accounts && canManageCanvasAdmins && (
-                          <td>
-                            {currentUserId === u.id ? (
-                              <span className="analytics-pill analytics-pill-muted">
-                                Current account
-                              </span>
-                            ) : u.notebookAdmin ? (
-                              <span className="analytics-pill analytics-pill-locked">
-                                <LockIcon />
-                                <span>Notebook admin (immutable)</span>
-                              </span>
-                            ) : (
-                              <CanvasAdminControl
-                                user={u}
-                                busy={busy}
-                                run={run}
-                              />
-                            )}
-                          </td>
-                        )}
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-            <TablePagination
-              total={total}
-              page={currentPage}
-              pageSize={query.limit}
-              pageSizeOptions={USERS_PAGE_SIZE_OPTIONS}
-              onPageChange={(nextPage) =>
-                setQuery((prev) => ({
-                  ...prev,
-                  offset: (nextPage - 1) * prev.limit,
-                }))
-              }
-              onPageSizeChange={(nextLimit) =>
-                setQuery((prev) => ({
-                  ...prev,
-                  limit: nextLimit,
-                  offset: 0,
-                }))
-              }
-              label="users"
-            />
-          </>
-        )}
-      </Resource>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+          <TablePagination
+            total={listState.data.total}
+            page={currentPage}
+            pageSize={query.limit}
+            pageSizeOptions={USERS_PAGE_SIZE_OPTIONS}
+            onPageChange={(nextPage) =>
+              setQuery((prev) => ({
+                ...prev,
+                offset: (nextPage - 1) * prev.limit,
+              }))
+            }
+            onPageSizeChange={(nextLimit) =>
+              setQuery((prev) => ({
+                ...prev,
+                limit: nextLimit,
+                offset: 0,
+              }))
+            }
+            label="users"
+          />
+        </>
+      )}
       {detail && (
         <UserDetail
           id={detail}

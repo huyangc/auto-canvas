@@ -173,15 +173,24 @@ export function useProjectTabs<Session>(options: {
       const before = liveIds.current;
       const remaining = before.filter((id) => !gone.has(id));
       const next = tabAfterLeaving(before, active.current, gone);
+      let closedLast: { id: string; session: Session } | null = null;
       if (next) activate(next);
       else {
         const emptyId = createId("tab");
-        sessions.current.set(emptyId, createEmpty());
+        const emptySession = createEmpty();
+        sessions.current.set(emptyId, emptySession);
         remaining.push(emptyId);
         activate(emptyId);
-        options?.onLastTabClosed?.();
+        closedLast = { id: emptyId, session: emptySession };
       }
       drop(remaining);
+      if (closedLast) {
+        options?.onLastTabClosed?.();
+        current.current.persist?.(
+          { activeId: closedLast.id, tabs: [closedLast] },
+          true,
+        );
+      }
     });
   };
   return {

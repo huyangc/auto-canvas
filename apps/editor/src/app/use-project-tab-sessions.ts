@@ -1748,7 +1748,6 @@ export function useProjectTabSessions({
         onLastTabClosed: () => {
           if (getEditorMode() === "auto") {
             onReturnedToAutoLanding?.();
-            projectTabs.changed();
           }
         },
       });
