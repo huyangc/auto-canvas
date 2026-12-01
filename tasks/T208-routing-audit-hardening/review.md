@@ -574,3 +574,31 @@ git diff --check → 0
 ```
 
 Verdict: accepted. Closing change; later notes get reasons on the PR.
+
+## Round 19 — one fix from the independent gpt-6.2-sol review of `1328a886`
+
+Source: `codex exec review -m gpt-6.2-sol` on head `1328a886` (exit 0, 985 bytes; posted
+verbatim on PR #188).
+
+| # | Severity | Finding | Action |
+| --- | --- | --- | --- |
+| 1 | P2 | With `segmentsNear` in place, the pair loop still ran the overlap and crossing tests and allocated a four-element array for every distant pair; 400 disjoint staircase Routes took 392–1,073 ms against 240–250 ms at base. | Fixed: a segment pair whose padded bounds miss is skipped before any geometry test, so distant pairs cost one bounds comparison. |
+
+Acceptance rerun by Opus:
+
+```text
+pnpm build → 0
+pnpm vitest run packages/auto-layout → 0; 100 files, 1364 tests passed
+pnpm test:slow → 0; 6 files, 25 tests passed, 147.65 s
+node tmp/t208/plan-hashes.mjs --out tmp/t208/f19-after.json --check tmp/t208/baseline.json → 0
+  "48 plans, 0 changed against tmp/t208/baseline.json; delivered drawings with a foreign vertex touch: 0"
+node tmp/t208/prof-summary.mjs tmp/t208/prof/f19.cpuprofile → auditRouting 3.9 % (base 4.3 %), visiblePinContacts 0.5 %
+pnpm typecheck → 0
+pnpm lint → 0
+pnpm format:check → 0
+pnpm docs:check → 0
+pnpm deadcode → 0
+git diff --check → 0
+```
+
+Verdict: accepted. Final change; later notes get reasons on the PR.

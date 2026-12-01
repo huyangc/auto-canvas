@@ -709,6 +709,10 @@ function computeAuditRouting(
       let touches = false;
       for (const p of a.geometry.segments)
         for (const q of b.geometry.segments) {
+          // Padded bounds first: segments that miss cannot overlap, cross or
+          // touch, and long Routes with overlapping envelopes pay nothing more
+          // for their distant pairs.
+          if (!segmentsNear(p, q)) continue;
           // Overlap uses the lane-aware comparison: buses that share a
           // representative Net but carry different lanes still may not lie on
           // top of each other. Crossing counts above keep the representative
@@ -720,17 +724,13 @@ function computeAuditRouting(
               `Routes ${a.route.id}/${b.route.id} of different Nets overlap`,
             );
           // A contact within the tolerance wins over a crossing: rounding near
-          // a 45-degree pin must not hide a different-Net touch. Distant
-          // segments pay only the padded bounds test.
-          const near = segmentsNear(p, q);
-          const on = near
-            ? [
-                pointOnSegment(p.from, q.from, q.to, contactTolerance),
-                pointOnSegment(p.to, q.from, q.to, contactTolerance),
-                pointOnSegment(q.from, p.from, p.to, contactTolerance),
-                pointOnSegment(q.to, p.from, p.to, contactTolerance),
-              ]
-            : [false, false, false, false];
+          // a 45-degree pin must not hide a different-Net touch.
+          const on = [
+            pointOnSegment(p.from, q.from, q.to, contactTolerance),
+            pointOnSegment(p.to, q.from, q.to, contactTolerance),
+            pointOnSegment(q.from, p.from, p.to, contactTolerance),
+            pointOnSegment(q.to, p.from, p.to, contactTolerance),
+          ];
           const touching = on.some(Boolean);
           const point = countsCrossing
             ? properCrossing(p.from, p.to, q.from, q.to)
