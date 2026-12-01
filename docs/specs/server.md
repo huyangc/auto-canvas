@@ -128,7 +128,7 @@ are deliberately unimplemented by this server; administrators delete accounts
 
 Set `AUTO_CANVAS_PUBLIC_ORIGIN` to the browser-facing HTTP(S) origin when the proxy rewrites Host. Canvas uses it for setup commands, project links and the Streamable HTTP origin check, defaulting to the request origin.
 
-In notebook mode, Streamable HTTP clients POST JSON-RPC to `<basePath>/mcp` (also `/mcp/`). Initialize with a Silicon-Notebook Agent MCP bearer token, then send the returned `Mcp-Session-Id` with each request. Sessions belong to the owner and token that initialized them, expire after 30 idle minutes, and can be closed with DELETE. GET on `<basePath>/api/mcp/onboarding` returns public Markdown setup instructions and rejects credentials and query strings.
+In notebook mode, Streamable HTTP clients POST JSON-RPC to `<basePath>/mcp` (also `/mcp/`). Initialize with a Silicon-Notebook Agent MCP bearer token, then send the returned `Mcp-Session-Id` with each request. Sessions belong to the owner and token that initialized them, are bounded per owner (8) and server-wide (128), expire and release their editors after 30 idle minutes, and can be closed with DELETE. GET on `<basePath>/api/mcp/onboarding` returns public Markdown setup instructions and rejects credentials and query strings.
 
 Both MCP paths reject cross-site fetches and any supplied `Origin` that differs from the expected origin with HTTP 403. CLI clients may omit `Origin`. After initialization, POST and DELETE accept an omitted `MCP-Protocol-Version` and reject unsupported values with HTTP 400. A session accepts up to eight active and queued requests in total. Additional requests receive HTTP 429 and can be retried after earlier requests finish.
 
@@ -646,14 +646,14 @@ Accounts and notebook administrators can read the following routes under
 role. Responses use `Cache-Control: private, no-store`. Local mode has no
 analytics API.
 
-| GET route | Result |
-| --- | --- |
-| `/overview` | User and registration counts, DAU/WAU/MAU, stickiness, hourly activity, D1/D7 retention, asset counts and editor/save funnel. Active sessions count distinct accounts and are null in notebook mode. |
-| `/trends` | Daily new users, DAU, action, save, netlist and export counts, including zero-activity days. |
-| `/features` | Counts by action and category, successful and failed attempts, unique users and automatic/manual mode preference. |
-| `/retention?weeks=8` | Monday-aligned UTC registration cohorts (1–26 weeks), unknown registration count and exact-day D1/D3/D7/D14/D30 retention. Each denominator includes only users old enough to have reached that day. |
-| `/users` | Search by id, display name or username with `q` (up to 100 characters). Filter by `all`, `active7d`, `dormant30d`, `admin` or `disabled`. Sort by `firstSeen`, `lastActive`, `projects`, `actions` or `name`, in `asc` or `desc` order. Defaults to most recently active first. Returns the matching total and a page (offset 0–100000, limit 1–200, default 50). |
-| `/users/:id` | Account summary, daily successful and failed event totals and per-action breakdown. Unknown and cross-mode ids return 404. |
+| GET route            | Result                                                                                                                                                                                                                                                                                                                                                            |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/overview`          | User and registration counts, DAU/WAU/MAU, stickiness, hourly activity, D1/D7 retention, asset counts and editor/save funnel. Active sessions count distinct accounts and are null in notebook mode.                                                                                                                                                              |
+| `/trends`            | Daily new users, DAU, action, save, netlist and export counts, including zero-activity days.                                                                                                                                                                                                                                                                      |
+| `/features`          | Counts by action and category, successful and failed attempts, unique users and automatic/manual mode preference.                                                                                                                                                                                                                                                 |
+| `/retention?weeks=8` | Monday-aligned UTC registration cohorts (1–26 weeks), unknown registration count and exact-day D1/D3/D7/D14/D30 retention. Each denominator includes only users old enough to have reached that day.                                                                                                                                                              |
+| `/users`             | Search by id, display name or username with `q` (up to 100 characters). Filter by `all`, `active7d`, `dormant30d`, `admin` or `disabled`. Sort by `firstSeen`, `lastActive`, `projects`, `actions` or `name`, in `asc` or `desc` order. Defaults to most recently active first. Returns the matching total and a page (offset 0–100000, limit 1–200, default 50). |
+| `/users/:id`         | Account summary, daily successful and failed event totals and per-action breakdown. Unknown and cross-mode ids return 404.                                                                                                                                                                                                                                        |
 
 All routes except retention accept `days` (1–365, default 30). Windows include
 the current UTC calendar day. PostgreSQL stores per-user, per-mode daily

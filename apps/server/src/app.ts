@@ -30,6 +30,7 @@ interface AppOptions {
   now?: () => number;
   notebookTimeoutMs?: number;
   log?: (line: string) => void;
+  onDispose?: (dispose: () => void) => void;
 }
 
 /** The HTTP contract, also embedded directly by contract tests. */
@@ -46,6 +47,7 @@ export function createApp({
   now,
   notebookTimeoutMs,
   log = console.info,
+  onDispose,
 }: AppOptions): Hono {
   // Local mode constructs its default relay before anything else, as it always
   // has; notebook mode has no relay and never evaluates that default.
@@ -94,6 +96,7 @@ export function createApp({
           : { timeoutMs: notebookTimeoutMs }),
       },
       auth.publicOrigin,
+      onDispose,
     );
   registerUsageEndpoint();
   app.notFound((c) => c.json({ error: "Not found" }, 404));
@@ -234,6 +237,7 @@ function registerNotebook(
     "onProfile"
   >,
   publicOrigin?: string,
+  onDispose?: (dispose: () => void) => void,
 ): void {
   const onProfile = async (profile: NotebookProfile) => {
     await db.query(
@@ -291,7 +295,7 @@ function registerNotebook(
     await db.query("SELECT 1");
     return c.json({ ok: true, mode: "notebook" });
   });
-  registerNotebookMcp(
+  const disposeMcp = registerNotebookMcp(
     app,
     db,
     basePath,
@@ -300,6 +304,7 @@ function registerNotebook(
     identityOptions.now,
     publicOrigin,
   );
+  onDispose?.(disposeMcp);
   app.use("*", async (c, next) => {
     if (!isApi(local(c.req.path))) return next();
     const result = await identity.resolve(c.req.raw);

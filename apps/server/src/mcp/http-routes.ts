@@ -188,4 +188,5 @@ Use cloud_projects to list and open a project (read) or create one (contribute o
           : c.json({ error: "session-busy" }, 429);
       return (await pending) ?? c.body(null, 404);
     });
+  return () => sessions.dispose();
 }
