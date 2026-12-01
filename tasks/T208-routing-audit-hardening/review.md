@@ -133,3 +133,39 @@ git diff --check → 0
 ```
 
 Verdict: accepted.
+
+## Round 4 — reviewer fix from the independent gpt-6.2-sol review (no codex round)
+
+Source: the manual `codex exec review -m gpt-6.2-sol` on head `599eaa98`
+(exit 0, 1855 bytes; output posted verbatim on PR #188). Two findings; I reproduced the
+first with a probe on `599eaa98`.
+
+| # | Finding | Action |
+| --- | --- | --- |
+| 1 | P2: two Routes that explicitly select different members of one aggregate pin and leave in different directions are reported as a different-Net touch. | Reproduced (`Routes wire-bit-3/wire-bit-2 of different Nets touch`). Fixed: `unsafeTouch` now exempts a contact point that is an explicit endpoint contact of both Routes — a shared Junction or one physical pin serving several member Nets — while contacts elsewhere on the pair stay unsafe. Point equality replaces the Junction-id test and covers both. |
+| 2 | P3: a pin point missing from the Route-endpoint cache makes `resolveEndpointPoint` scan every instance, so a large, sparsely routed drawing makes pin collection quadratic. | Fixed: the scan passes an `instancesById`/`junctionsById` lookup built once, and `buildEndpointObjectLookup` stays out of it (0 ms under `visiblePinContacts` in the new profile). |
+
+Per `run-task`'s small-fix rule these are a few review-found lines, applied by the reviewer
+and covered by two new regression tests:
+"accepts two member Routes leaving one aggregate pin in different directions" and
+"reports a second contact between the same member Routes away from the pin".
+
+Acceptance rerun by Opus:
+
+```text
+pnpm build → 0
+pnpm vitest run packages/auto-layout → 0; 100 files, 1354 tests passed
+pnpm test:slow → 0; 6 files, 25 tests passed, 171.26 s
+node tmp/t208/plan-hashes.mjs --out tmp/t208/f4-after.json --check tmp/t208/baseline.json → 0
+  "48 plans, 0 changed against tmp/t208/baseline.json; delivered drawings with a foreign vertex touch: 0"
+node tmp/t208/plan-hashes.mjs --one ltc3452:editor → 37203 ms, 37630 ms
+node tmp/t208/prof-summary.mjs tmp/t208/prof/f4.cpuprofile → auditRouting 4.1 %, visiblePinContacts 0.5 %
+pnpm typecheck → 0
+pnpm lint → 0
+pnpm format:check → 0
+pnpm docs:check → 0
+pnpm deadcode → 0
+git diff --check → 0
+```
+
+Verdict: accepted.
