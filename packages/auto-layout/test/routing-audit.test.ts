@@ -1,5 +1,9 @@
 import { executeTransaction, type SchematicEdit } from "@icm/edit-engine";
-import { createRoutePath, type SchematicDocument } from "@icm/model";
+import {
+  createRoutePath,
+  type Point,
+  type SchematicDocument,
+} from "@icm/model";
 import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
 import { expect, it } from "vitest";
 import { placement } from "../src/geometry.js";
@@ -180,4 +184,110 @@ it("accepts a Route passing through a visible pin of its own Net", () => {
 
 it("accepts a Route passing over another Net's variant-hidden pin", () => {
   expect(pinContact("B", "signal-pins").unsafeProblems).toEqual([]);
+});
+
+function busDocument() {
+  const document = circuit({ port: "port" }, {});
+  document.instances[0]!.placement = placement(0, 0);
+  const members = [3, 2, 1, 0].map((bit) => ({
+    id: `bit-${bit}`,
+    name: `DATA<${bit}>`,
+    netId: `net-${bit}`,
+  }));
+  const port = { kind: "terminal", instanceId: "port", pinName: "P" } as const;
+  document.netlist!.terminals.push({
+    id: "data",
+    name: "DATA<3:0>",
+    netId: "net-3",
+    direction: "input",
+    interfaceInstanceIds: ["port"],
+    signal: { expression: "DATA<3:0>", members },
+  });
+  document.nets = members.map(({ id, netId }) => ({
+    id: netId,
+    terminals: [{ instanceId: "port", pinName: "P", memberId: id }],
+  }));
+  document.junctions.push({
+    id: "bus-end",
+    position: { x: 100, y: 0 },
+    role: "route-anchor",
+    netId: "net-3",
+    members: members.map(({ id, netId }) => ({ id, netId })),
+  });
+  document.routes.push(
+    createRoutePath({
+      id: "bus",
+      netId: "net-3",
+      start: port,
+      end: { kind: "junction", junctionId: "bus-end" },
+      members: members.map(({ id, netId }) => ({
+        id: `lane-${id}`,
+        netId,
+        startMemberId: id,
+        endMemberId: id,
+      })),
+      bends: [],
+      modes: ["manual"],
+    }),
+  );
+  return document;
+}
+
+function tappedBus(position: Point, bends: Point[] = []) {
+  const document = busDocument();
+  document.junctions.push({
+    id: "tap-end",
+    netId: "net-2",
+    role: "route-anchor",
+    position,
+  });
+  document.routes.push(
+    createRoutePath({
+      id: "tap",
+      netId: "net-2",
+      start: { kind: "junction", junctionId: "bus-end", memberId: "bit-2" },
+      end: { kind: "junction", junctionId: "tap-end" },
+      bends,
+      modes: Array(bends.length + 1).fill("manual"),
+    }),
+  );
+  return auditRouting(document, resolver);
+}
+
+it("accepts a bus Route starting on its aggregate port pin", () => {
+  expect(auditRouting(busDocument(), resolver).unsafeProblems).toEqual([]);
+});
+
+it("accepts a scalar Route connected to an interior member of the aggregate pin", () => {
+  const document = busDocument();
+  document.routes = [
+    createRoutePath({
+      id: "bit-wire",
+      netId: "net-2",
+      start: {
+        kind: "terminal",
+        instanceId: "port",
+        pinName: "P",
+        memberId: "bit-2",
+      },
+      end: { kind: "junction", junctionId: "bus-end", memberId: "bit-2" },
+      bends: [],
+      modes: ["manual"],
+    }),
+  ];
+  expect(auditRouting(document, resolver).unsafeProblems).toEqual([]);
+});
+
+it("accepts a member tap at the bus Route's end Junction", () => {
+  expect(tappedBus({ x: 100, y: 40 }).unsafeProblems).toEqual([]);
+});
+
+it("reports a member tap touching the bus again away from their shared Junction", () => {
+  const audit = tappedBus({ x: 50, y: 0 }, [
+    { x: 100, y: 40 },
+    { x: 50, y: 40 },
+  ]);
+  expect(audit.unsafeProblems).toEqual([
+    "Routes bus/tap of different Nets touch",
+  ]);
 });

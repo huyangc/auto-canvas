@@ -96,3 +96,40 @@ so they are must-fix here.
 
 Acceptance for this round: the nine commands in `plan.md`, plus the 48-plan check; the
 `ltc3452` timing and profile bounds stay as planned.
+
+## Round 3 — accepted
+
+Reviewed: the round-3 diff on `task/T208-routing-audit-hardening` at 2026-12-01; every
+acceptance command rerun by Opus.
+
+1. fixed. `baseNets` keeps a Set of Base Net ids per plain `(instanceId, pinName)` key, and
+   a Route is related when any lane Net is in it. The aggregate-port and interior-member
+   cases pass.
+2. fixed. `unsafeTouch` exempts a contact at a Junction both Routes end on, and keeps
+   scanning the pair; the off-junction control still reports exactly one unsafe finding.
+3. fixed. Four bus cases added from real model objects; the fixture is not imported from
+   `project-protocol`.
+
+Deviation accepted: the timing ceiling is load-sensitive (the same-session base build took
+44.5 s once); the profile bound is the stable check and passes (auditRouting 4.2 % against
+4.3 % at base).
+
+Acceptance rerun by Opus:
+
+```text
+pnpm build → 0
+pnpm vitest run packages/auto-layout → 0; 100 files, 1352 tests passed
+pnpm test:slow → 0; 6 files, 25 tests passed, 180.02 s
+node tmp/t208/plan-hashes.mjs --out tmp/t208/review3-after.json --check tmp/t208/baseline.json → 0
+  "48 plans, 0 changed against tmp/t208/baseline.json; delivered drawings with a foreign vertex touch: 0"
+node tmp/t208/plan-hashes.mjs --one ltc3452:editor → 36220 ms, 35340 ms, 35583 ms
+node tmp/t208/prof-summary.mjs tmp/t208/prof/review3.cpuprofile → auditRouting 4.2 %, visiblePinContacts 0.6 %
+pnpm typecheck → 0
+pnpm lint → 0
+pnpm format:check → 0
+pnpm docs:check → 0
+pnpm deadcode → 0
+git diff --check → 0
+```
+
+Verdict: accepted.
