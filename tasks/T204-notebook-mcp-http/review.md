@@ -128,3 +128,10 @@ Codex (`gpt-6.2-sol`) round 4 on `d3feb812` reported 0 P0/P1, 1 P2, and 2 P3s. F
 
 1. **P2 — Preserve saved Cloud Project summary name on schematic edits (`apps/server/src/mcp/cloud-session.ts`)**: `cloud_projects.open` now prefers a non-empty `summary.name` over an older embedded `parsed.name` when normalizing the editor baseline, so reopening a browser-renamed project and placing a component preserves the saved summary name. Pinned with an assertion in `apps/server/src/notebook-mcp.test.ts`.
 2. **P3s deferred** (sub-action schema pruning in `describe_tool` and custom cloud quickstart resource): non-blocking polish; runtime scope/action guards and `cloudServerInfo.instructions` already enforce and guide the browserless workflow.
+
+## Reviewer fix after codex PR review round 5 (owner's decision)
+
+Codex (`gpt-6.2-sol`) round 5 on `9c451a67` reported 0 P0/P1 and 2 P2s. Per the owner's decision:
+
+1. **P2 fixed — Refresh default cell roster after Project Code replacement (`apps/server/src/mcp/cloud-session.ts`)**: Added `EditorHttp.status()` (matching `LocalAgentHttp.status()`) and updated `EditorClient.refreshProjectStructure(project)` to call `updateDocumentRoster` with `project.topDocumentId` so subsequent calls omitting `documentId` (`get_context`, `verify`, etc.) immediately target the new top cell. Covered by a regression test in `apps/server/src/notebook-mcp.test.ts`.
+2. **P2 declined — Raw `advanced_transact` padded `rename_project`**: Standard cloud rename (`cloud_projects.rename`) validates trimmed 1–120 character names and `project_code.replace` folds normalization into its single undo step; rewriting raw low-level `advanced_transact` payloads adds coupling for an extreme corner case. Recorded inline and on the PR.
