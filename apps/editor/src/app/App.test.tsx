@@ -269,6 +269,16 @@ describe("editor shell", () => {
     expect(markup).not.toContain('data-testid="draw-toolbar"');
   });
 
+  it("opens Auto landing without an active Untitled project when no initial project is passed", () => {
+    const markup = renderToStaticMarkup(
+      <App services={services} initialEditorMode="auto" />,
+    );
+    expect(markup).toMatch(/data-testid="mode-auto" aria-pressed="true"/);
+    expect(markup).toContain('data-testid="auto-empty-state"');
+    expect(markup).not.toContain("app-project-name-text");
+    expect(markup).not.toContain('data-testid="save-cloud-project"');
+  });
+
   it("keeps the drawing toolbar, library and Netlist in Draw mode", () => {
     const markup = renderToStaticMarkup(
       <App

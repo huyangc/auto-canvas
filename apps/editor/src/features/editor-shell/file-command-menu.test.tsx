@@ -302,4 +302,27 @@ describe("FileCommandMenu", () => {
     expect(markup).not.toContain("Previous Project");
     expect(markup).not.toContain("cloud snapshot");
   });
+
+  it("hides project-bound commands while in Auto landing state with no open project", () => {
+    const markup = renderToStaticMarkup(
+      <FileCommandMenu
+        {...baseProps()}
+        projectOpen={false}
+        canRevert
+        hasRecoverySessions
+        projectTabs={tabActions()}
+      />,
+    );
+    expect(markup).toContain(">New Project<");
+    expect(markup).toContain(">Open file in new tab<");
+    expect(markup).toContain(">Open Cloud Project…<");
+    expect(markup).toContain(">Import<");
+    expect(markup).toContain("Recover Unsaved Work…");
+    expect(markup).not.toContain(">Project Info<");
+    expect(markup).not.toContain(">Close tab<");
+    expect(markup).not.toContain('data-testid="save-cloud-project"');
+    expect(markup).not.toContain('data-testid="check-and-save"');
+    expect(markup).not.toContain(">Export<");
+    expect(markup).not.toContain("Revert to Last Saved");
+  });
 });

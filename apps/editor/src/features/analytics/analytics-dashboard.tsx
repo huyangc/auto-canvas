@@ -16,16 +16,47 @@ interface Props {
   editorHref?: string;
   onSignOut?: () => void;
 }
+
+function BackToEditorLink({ href }: { href: string }) {
+  return (
+    <a className="analytics-btn analytics-btn-back" href={href}>
+      <svg
+        className="analytics-btn-icon"
+        viewBox="0 0 16 16"
+        width="14"
+        height="14"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M10 3.5 5.5 8 10 12.5" />
+      </svg>
+      <span>Back to Editor</span>
+    </a>
+  );
+}
+
 export default function AnalyticsDashboard(props: Props) {
+  const editorHref = props.editorHref ?? appUrl("");
   if (!props.isAdmin)
     return (
-      <main className="analytics">
-        <h1>Administrator access required</h1>
-        <a href={props.editorHref ?? appUrl("")}>Back to Editor</a>
+      <main className="analytics analytics-denied-page">
+        <div className="analytics-denied-card">
+          <h1>Administrator access required</h1>
+          <p>
+            You need administrator permissions to view Auto Canvas user
+            analytics.
+          </p>
+          <BackToEditorLink href={editorHref} />
+        </div>
       </main>
     );
   return <Dashboard {...props} />;
 }
+
 function Dashboard({
   mode,
   currentUserId,
@@ -62,17 +93,19 @@ function Dashboard({
   return (
     <main className="analytics">
       <div className="analytics-page">
-        <header>
-          <div>
-            <span className="analytics-badge">
-              {accounts ? "Accounts" : "Notebook"}
-            </span>
+        <header className="analytics-header">
+          <div className="analytics-header-title">
+            <div className="analytics-header-kicker">
+              <span className="analytics-badge analytics-mode-badge">
+                {accounts ? "Accounts" : "Notebook"}
+              </span>
+              <small>UTC daily cutoff · {username}</small>
+            </div>
             <h1>User Analytics</h1>
-            <small>UTC daily cutoff · {username}</small>
           </div>
-          <div className="analytics-tools">
-            <label>
-              Time range
+          <div className="analytics-tools analytics-header-tools">
+            <label className="analytics-inline-field">
+              <span>Time range</span>
               <select
                 value={days}
                 onChange={(e) => setDays(Number(e.target.value))}
@@ -84,34 +117,76 @@ function Dashboard({
                 ))}
               </select>
             </label>
-            <button onClick={refresh}>Refresh</button>
-            <a href={editorHref ?? appUrl("")}>Back to Editor</a>
+            <button type="button" className="analytics-btn" onClick={refresh}>
+              <svg
+                className="analytics-btn-icon"
+                viewBox="0 0 16 16"
+                width="14"
+                height="14"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.7" />
+                <path d="M13.5 2.5v2.8h-2.8" />
+              </svg>
+              <span>Refresh</span>
+            </button>
+            <BackToEditorLink href={editorHref ?? appUrl("")} />
             {accounts && onSignOut && (
-              <button onClick={onSignOut}>Sign out</button>
+              <button
+                type="button"
+                className="analytics-btn analytics-btn-subtle"
+                onClick={onSignOut}
+              >
+                Sign out
+              </button>
             )}
           </div>
         </header>
-        <nav aria-label="Analytics views">
+        <nav className="analytics-tabs" aria-label="Analytics views">
           {["Overview", "Features", "Users"].map((t) => (
-            <button key={t} aria-pressed={t === tab} onClick={() => setTab(t)}>
+            <button
+              key={t}
+              type="button"
+              className="analytics-tab-btn"
+              aria-pressed={t === tab}
+              onClick={() => setTab(t)}
+            >
               {t}
             </button>
           ))}
         </nav>
         {secret && (
-          <div role="status">
-            Temporary password for {secret.name} <code>{secret.password}</code>{" "}
-            <button onClick={() => void copyPassword(secret.password)}>
-              Copy
-            </button>
-            <button
-              onClick={() => {
-                setSecret(null);
-                setCopyStatus(null);
-              }}
-            >
-              Dismiss
-            </button>
+          <div className="analytics-secret-banner" role="status">
+            <div className="analytics-secret-body">
+              <span>
+                Temporary password for <strong>{secret.name}</strong>
+              </span>
+              <code>{secret.password}</code>
+            </div>
+            <div className="analytics-secret-actions">
+              <button
+                type="button"
+                className="analytics-btn analytics-btn-sm analytics-btn-primary"
+                onClick={() => void copyPassword(secret.password)}
+              >
+                Copy
+              </button>
+              <button
+                type="button"
+                className="analytics-btn analytics-btn-sm"
+                onClick={() => {
+                  setSecret(null);
+                  setCopyStatus(null);
+                }}
+              >
+                Dismiss
+              </button>
+            </div>
             {copyStatus && <p role={copyStatus.kind}>{copyStatus.text}</p>}
           </div>
         )}

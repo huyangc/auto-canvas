@@ -316,4 +316,41 @@ describe("EditorAppChrome top bar New button and inline project rename", () => {
       view.host.querySelector('[data-testid="notebook-home-link"]'),
     ).toBeNull();
   });
+
+  it("hides the project name and unsaved dots and disables undo/redo when no project is open in Auto landing", async () => {
+    const view = await mount(
+      chromeProps({
+        editorMode: "auto",
+        projectOpen: false,
+        hasUnsavedWork: true,
+        undo: { enabled: true, execute: vi.fn() },
+        redo: { enabled: true, execute: vi.fn() },
+      }),
+    );
+    expect(view.host.querySelector(".app-project-name")).toBeNull();
+    expect(
+      view.host.querySelector('[data-testid="project-unsaved-indicator"]'),
+    ).toBeNull();
+    expect(
+      view.host.querySelector(".project-unsaved-indicator--compact"),
+    ).toBeNull();
+    expect(
+      view.host.querySelector<HTMLButtonElement>(
+        '[data-testid="draw-tool-undo"]',
+      )!.disabled,
+    ).toBe(true);
+    expect(
+      view.host.querySelector<HTMLButtonElement>(
+        '[data-testid="draw-tool-redo"]',
+      )!.disabled,
+    ).toBe(true);
+    expect(
+      view.host.querySelector<HTMLButtonElement>(
+        '[data-testid="new-project-button"]',
+      )!.disabled,
+    ).toBe(false);
+    expect(
+      view.host.querySelector('[data-testid="import-netlist-button"]'),
+    ).not.toBeNull();
+  });
 });

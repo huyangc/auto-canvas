@@ -6,9 +6,12 @@ import { useEffect } from "react";
  */
 export function usePageTitle(name: string | null | undefined, enabled = true) {
   useEffect(() => {
-    if (!enabled || !name?.trim()) return;
+    if (!enabled) return;
     const previous = window.document.title;
-    window.document.title = `${name.trim()} — Auto Canvas`;
+    const trimmed = name?.trim();
+    window.document.title = trimmed
+      ? `${trimmed} — Auto Canvas`
+      : "Auto Canvas";
     return () => {
       window.document.title = previous;
     };
