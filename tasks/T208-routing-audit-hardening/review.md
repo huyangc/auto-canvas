@@ -233,3 +233,35 @@ git diff --check → 0
 ```
 
 Verdict: accepted.
+
+## Round 7 — three fixes from the independent gpt-6.2-sol review of `96f2c3fe`
+
+Source: `codex exec review -m gpt-6.2-sol` on head `96f2c3fe` (exit 0, 2262 bytes; posted
+verbatim on PR #188).
+
+| # | Severity | Finding | Action |
+| --- | --- | --- | --- |
+| 1 | P2 | The Net-set filter also applied to proper crossings, so `auditRouting` could count a crossing between a bus and a scalar wire on its first lane while `crossingsByNet`, the rerouter's candidate list, skipped it. | Fixed: crossings keep the representative-Net rule `crossingsByNet` uses; the Net-set comparison applies to contacts and overlaps only. |
+| 2 | P3 | The visibility cache was created inside the Route loop, so one pin touched by several Routes was checked repeatedly. | Fixed: one cache and lookup per audit, shared across Routes. |
+| 3 | P3 | The `twoBuses` fixture pushed the same three Junctions once per Route and built scalar Junctions for member Routes, so the tests ran on a document the model would reject. | Fixed: each Junction is added once with the member lanes its Routes reference, and the fixture is validated with `SchematicDocumentSchema.parse` before auditing. |
+
+Acceptance rerun by Opus (machine under load 4–8; wall clock noisy, profile is the stable
+check as the plan allows):
+
+```text
+pnpm build → 0
+pnpm vitest run packages/auto-layout → 0; 100 files, 1357 tests passed
+pnpm test:slow → 0; 6 files, 25 tests passed, 159.01 s
+node tmp/t208/plan-hashes.mjs --out tmp/t208/f7-after.json --check tmp/t208/baseline.json → 0
+  "48 plans, 0 changed against tmp/t208/baseline.json; delivered drawings with a foreign vertex touch: 0"
+node tmp/t208/plan-hashes.mjs --one ltc3452:editor, interleaved: base 40,547 ms; this branch 46,291 ms and 36,003 ms
+node tmp/t208/prof-summary.mjs tmp/t208/prof/f7.cpuprofile → auditRouting 4.0 %, visiblePinContacts 0.5 %
+pnpm typecheck → 0
+pnpm lint → 0
+pnpm format:check → 0
+pnpm docs:check → 0
+pnpm deadcode → 0
+git diff --check → 0
+```
+
+Verdict: accepted.
