@@ -219,19 +219,25 @@ function visiblePinContacts(
 ) {
   const problems = new Map<string, string[]>();
   if (!routes.length) return problems;
+  // Ids may contain colons, so the terminal key uses a separator no id holds.
+  const pinKey = (instanceId: string, pinName: string) =>
+    `${instanceId}\u0000${pinName}`;
   // Route endpoints already have their exact artwork contact points.
   const points = new Map<string, Point>();
   for (const { geometry } of routes) {
     const { from, to } = geometry.endpointConnections;
     for (const connection of [from, to])
       if (connection.endpoint.kind === "terminal")
-        points.set(endpointKey(connection.endpoint), connection.contactPoint);
+        points.set(
+          pinKey(connection.endpoint.instanceId, connection.endpoint.pinName),
+          connection.contactPoint,
+        );
   }
   // One visible aggregate pin serves every member's Base Net.
   const baseNets = new Map<string, Set<string>>();
   for (const net of document.nets)
     for (const { instanceId, pinName } of net.terminals) {
-      const key = endpointKey({ kind: "terminal", instanceId, pinName });
+      const key = pinKey(instanceId, pinName);
       const ids = baseNets.get(key);
       if (ids) ids.add(net.id);
       else baseNets.set(key, new Set([net.id]));
@@ -239,7 +245,7 @@ function visiblePinContacts(
   const noConnects = new Set(
     document.noConnects
       .filter(({ endpoint }) => !endpoint.memberId)
-      .map(({ endpoint }) => endpointKey(endpoint)),
+      .map(({ endpoint }) => pinKey(endpoint.instanceId, endpoint.pinName)),
   );
   // A lazily resolved pin point would scan every instance; large drawings have
   // far more pins than clocked Route endpoints.
@@ -247,7 +253,17 @@ function visiblePinContacts(
     instancesById: new Map(document.instances.map((i) => [i.id, i])),
     junctionsById: new Map(document.junctions.map((j) => [j.id, j])),
   };
-  const pins = [];
+  type AuditPin = {
+    endpoint: {
+      readonly kind: "terminal";
+      readonly instanceId: string;
+      readonly pinName: string;
+    };
+    point: Point;
+    netIds: Set<string> | undefined;
+    order: number;
+  };
+  const pins: AuditPin[] = [];
   for (const instance of document.instances) {
     if (!instance.placement) continue;
     const symbol = resolver.resolve(
@@ -260,7 +276,7 @@ function visiblePinContacts(
         instanceId: instance.id,
         pinName: pin.name,
       } as const;
-      const key = endpointKey(endpoint);
+      const key = pinKey(instance.id, pin.name);
       if (noConnects.has(key)) continue;
       const point =
         points.get(key) ??
@@ -315,9 +331,21 @@ function visiblePinContacts(
       }
     }
     if (!touched.size) continue;
+    // Visibility is a property of the pin, so one check per pin is enough even
+    // when several Routes touch it; the indexed lookup keeps it cheap.
+    const visible = new Map<string, boolean>();
+    const isVisible = (endpoint: (typeof pins)[number]["endpoint"]) => {
+      const key = pinKey(endpoint.instanceId, endpoint.pinName);
+      let value = visible.get(key);
+      if (value === undefined) {
+        value = isVisibleEndpoint(document, resolver, endpoint, lookup);
+        visible.set(key, value);
+      }
+      return value;
+    };
     const messages = [...touched]
       .sort((a, b) => a.order - b.order)
-      .filter(({ endpoint }) => isVisibleEndpoint(document, resolver, endpoint))
+      .filter(({ endpoint }) => isVisible(endpoint))
       .map(
         ({ endpoint }) =>
           `Route ${route.id} touches pin ${endpoint.instanceId}.${endpoint.pinName} of another Net`,
@@ -558,13 +586,20 @@ function computeAuditRouting(
   }
 
   const crossings = new Set<string>();
+  const netSet = (route: AuditRoute["route"]) =>
+    new Set([route.netId, ...(route.members?.map((m) => m.netId) ?? [])]);
+  // Two Routes are compared unless they carry exactly the same Base Nets. A
+  // shared representative Net alone is not enough: two buses whose first lane
+  // is the same still carry different other lanes.
+  const sameNets = (a: AuditRoute["route"], b: AuditRoute["route"]) => {
+    const left = netSet(a),
+      right = netSet(b);
+    return left.size === right.size && [...left].every((net) => right.has(net));
+  };
   for (let i = 0; i < routes.length; i++) {
     const a = routes[i]!;
     for (const b of routes.slice(i + 1)) {
-      if (
-        a.route.netId === b.route.netId ||
-        !boxesIntersect(a.bounds, b.bounds)
-      )
+      if (!boxesIntersect(a.bounds, b.bounds) || sameNets(a.route, b.route))
         continue;
       let touches = false;
       for (const p of a.geometry.segments)
