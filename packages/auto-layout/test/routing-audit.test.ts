@@ -487,3 +487,60 @@ it("accepts a member tap at a Junction anchored to the aggregate pin", () => {
   SchematicDocumentSchema.parse(document);
   expect(auditRouting(document, resolver).unsafeProblems).toEqual([]);
 });
+
+it("accepts two anchored member Routes leaving one aggregate pin", () => {
+  const document = busDocument();
+  document.routes = [];
+  const pin = resolveEndpointPoint(document, resolver, {
+    kind: "terminal",
+    instanceId: "port",
+    pinName: "P",
+  })!;
+  const anchored: [string, Point][] = [
+    ["bit-3", { x: 100, y: 0 }],
+    ["bit-2", { x: 0, y: 100 }],
+  ];
+  // A member Junction joins at least two lanes and names them for each Route;
+  // the model requires its own lane first.
+  const laneOf = (bit: string) => ({ id: bit, netId: `net-${bit.slice(4)}` });
+  const ordered = (bit: string) =>
+    anchored
+      .map(([other]) => laneOf(other))
+      .sort((left, right) => (left.id === bit ? -1 : right.id === bit ? 1 : 0));
+  for (const [bit, end] of anchored) {
+    const netId = `net-${bit.slice(4)}`,
+      members = ordered(bit);
+    document.junctions.push(
+      {
+        id: `anchor-${bit}`,
+        netId,
+        position: pin,
+        role: "route-anchor",
+        members,
+        contactAnchor: { instanceId: "port", pinName: "P", memberId: bit },
+      },
+      {
+        id: `end-${bit}`,
+        netId,
+        position: end,
+        role: "route-anchor",
+        members,
+      },
+    );
+  }
+  for (const [bit] of anchored) {
+    const netId = `net-${bit.slice(4)}`;
+    document.routes.push(
+      createRoutePath({
+        id: `wire-${bit}`,
+        netId,
+        start: { kind: "junction", junctionId: `anchor-${bit}`, memberId: bit },
+        end: { kind: "junction", junctionId: `end-${bit}`, memberId: bit },
+        bends: [],
+        modes: ["manual"],
+      }),
+    );
+  }
+  SchematicDocumentSchema.parse(document);
+  expect(auditRouting(document, resolver).unsafeProblems).toEqual([]);
+});

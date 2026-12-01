@@ -400,23 +400,30 @@ function unsafeTouch(
   segment: ResolvedRouteSegment,
   a: ResolvedRouteGeometry,
   b: ResolvedRouteGeometry,
+  pinIdentity: (terminal: { instanceId: string; pinName: string }) => string,
   pinnedAt: (junctionId: string) => string | undefined,
 ): boolean {
   if (!pointOnSegment(point, segment.from, segment.to, contactTolerance))
     return false;
-  // A Junction anchored to a pin is that pin; an unanchored one is itself.
+  // A Junction anchored to a pin stands for that pin; an unanchored one is
+  // only itself.
   const identity = (
     endpoint: ResolvedRouteGeometry["endpointConnections"]["from"]["endpoint"],
   ) =>
     endpoint.kind === "terminal"
-      ? `${endpoint.instanceId}\u0001${endpoint.pinName}`
+      ? pinIdentity(endpoint)
       : pinnedAt(endpoint.junctionId);
   const shared = (
     left: ResolvedRouteGeometry["endpointConnections"]["from"]["endpoint"],
     right: ResolvedRouteGeometry["endpointConnections"]["from"]["endpoint"],
   ) => {
-    if (left.kind === "junction" && right.kind === "junction")
-      return left.junctionId === right.junctionId;
+    if (
+      left.kind === "junction" &&
+      right.kind === "junction" &&
+      left.junctionId === right.junctionId
+    )
+      return true;
+    // Different Junctions can still both anchor the same physical pin.
     const leftPin = identity(left),
       rightPin = identity(right);
     return leftPin !== undefined && leftPin === rightPin;
@@ -593,12 +600,27 @@ function computeAuditRouting(
   }
 
   const crossings = new Set<string>();
-  const netSet = (route: AuditRoute["route"]) =>
-    new Set([route.netId, ...(route.members?.map((m) => m.netId) ?? [])]);
+  // Length-prefixed keys; ids may hold any character.
+  const pinIdentity = (terminal: { instanceId: string; pinName: string }) =>
+    `${terminal.instanceId.length}:${terminal.instanceId}${terminal.pinName}`;
+  const memoNets = new Map<AuditRoute["route"], Set<string>>();
+  const netSet = (route: AuditRoute["route"]) => {
+    let nets = memoNets.get(route);
+    if (!nets) {
+      nets = new Set([
+        route.netId,
+        ...(route.members?.map((m) => m.netId) ?? []),
+      ]);
+      memoNets.set(route, nets);
+    }
+    return nets;
+  };
   // Two Routes are compared unless they carry exactly the same Base Nets. A
   // shared representative Net alone is not enough: two buses whose first lane
-  // is the same still carry different other lanes.
+  // is the same still carry different other lanes. Scalar pairs keep the old
+  // single-id comparison, which allocates nothing.
   const sameNets = (a: AuditRoute["route"], b: AuditRoute["route"]) => {
+    if (!a.members?.length && !b.members?.length) return a.netId === b.netId;
     const left = netSet(a),
       right = netSet(b);
     return left.size === right.size && [...left].every((net) => right.has(net));
@@ -607,10 +629,7 @@ function computeAuditRouting(
   const pinnedAt = new Map<string, string>();
   for (const junction of document.junctions)
     if (junction.contactAnchor)
-      pinnedAt.set(
-        junction.id,
-        `${junction.contactAnchor.instanceId}\u0001${junction.contactAnchor.pinName}`,
-      );
+      pinnedAt.set(junction.id, pinIdentity(junction.contactAnchor));
   const junctionPin = (junctionId: string) => pinnedAt.get(junctionId);
   for (let i = 0; i < routes.length; i++) {
     const a = routes[i]!;
@@ -637,10 +656,38 @@ function computeAuditRouting(
           if (point) crossings.add(point);
           else if (comparesContacts && !touches && !overlap)
             touches =
-              unsafeTouch(p.from, q, a.geometry, b.geometry, junctionPin) ||
-              unsafeTouch(p.to, q, a.geometry, b.geometry, junctionPin) ||
-              unsafeTouch(q.from, p, b.geometry, a.geometry, junctionPin) ||
-              unsafeTouch(q.to, p, b.geometry, a.geometry, junctionPin);
+              unsafeTouch(
+                p.from,
+                q,
+                a.geometry,
+                b.geometry,
+                pinIdentity,
+                junctionPin,
+              ) ||
+              unsafeTouch(
+                p.to,
+                q,
+                a.geometry,
+                b.geometry,
+                pinIdentity,
+                junctionPin,
+              ) ||
+              unsafeTouch(
+                q.from,
+                p,
+                b.geometry,
+                a.geometry,
+                pinIdentity,
+                junctionPin,
+              ) ||
+              unsafeTouch(
+                q.to,
+                p,
+                b.geometry,
+                a.geometry,
+                pinIdentity,
+                junctionPin,
+              );
         }
       if (touches)
         unsafeProblems.push(
