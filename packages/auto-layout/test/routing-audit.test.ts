@@ -291,3 +291,55 @@ it("reports a member tap touching the bus again away from their shared Junction"
     "Routes bus/tap of different Nets touch",
   ]);
 });
+
+function twoMemberRoutes(endForBit2: Point, bendsForBit2: Point[] = []) {
+  const document = busDocument();
+  document.routes = [];
+  for (const [bit, end, bends] of [
+    ["bit-3", { x: 100, y: 0 }, []],
+    ["bit-2", endForBit2, bendsForBit2],
+  ] as const) {
+    const junctionId = `end-${bit}`;
+    document.junctions.push({
+      id: junctionId,
+      netId: `net-${bit.slice(4)}`,
+      position: end,
+      role: "route-anchor",
+    });
+    document.routes.push(
+      createRoutePath({
+        id: `wire-${bit}`,
+        netId: `net-${bit.slice(4)}`,
+        start: {
+          kind: "terminal",
+          instanceId: "port",
+          pinName: "P",
+          memberId: bit,
+        },
+        end: { kind: "junction", junctionId },
+        bends: [...bends],
+        modes: Array(bends.length + 1).fill("manual"),
+      }),
+    );
+  }
+  return document;
+}
+
+it("accepts two member Routes leaving one aggregate pin in different directions", () => {
+  expect(
+    auditRouting(twoMemberRoutes({ x: 0, y: 100 }), resolver).unsafeProblems,
+  ).toEqual([]);
+});
+
+it("reports a second contact between the same member Routes away from the pin", () => {
+  const audit = auditRouting(
+    twoMemberRoutes({ x: 50, y: 0 }, [
+      { x: 0, y: 40 },
+      { x: 50, y: 40 },
+    ]),
+    resolver,
+  );
+  expect(audit.unsafeProblems).toEqual([
+    "Routes wire-bit-3/wire-bit-2 of different Nets touch",
+  ]);
+});

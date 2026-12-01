@@ -241,6 +241,12 @@ function visiblePinContacts(
       .filter(({ endpoint }) => !endpoint.memberId)
       .map(({ endpoint }) => endpointKey(endpoint)),
   );
+  // A lazily resolved pin point would scan every instance; large drawings have
+  // far more pins than clocked Route endpoints.
+  const lookup = {
+    instancesById: new Map(document.instances.map((i) => [i.id, i])),
+    junctionsById: new Map(document.junctions.map((j) => [j.id, j])),
+  };
   const pins = [];
   for (const instance of document.instances) {
     if (!instance.placement) continue;
@@ -257,7 +263,8 @@ function visiblePinContacts(
       const key = endpointKey(endpoint);
       if (noConnects.has(key)) continue;
       const point =
-        points.get(key) ?? resolveEndpointPoint(document, resolver, endpoint);
+        points.get(key) ??
+        resolveEndpointPoint(document, resolver, endpoint, lookup);
       if (point)
         pins.push({
           endpoint,
@@ -355,7 +362,8 @@ function collinearOverlap(a: Point, b: Point, c: Point, d: Point): boolean {
   );
 }
 
-/** A member tap can meet its bus at their common Junction. */
+/** Both Routes explicitly ending at one point are joined there: a shared
+ * Junction, or one physical pin serving several member Nets. */
 function unsafeTouch(
   point: Point,
   segment: ResolvedRouteSegment,
@@ -364,18 +372,11 @@ function unsafeTouch(
 ): boolean {
   if (!pointOnSegment(point, segment.from, segment.to, contactTolerance))
     return false;
-  const other = b.endpointConnections;
-  for (const { endpoint, contactPoint } of [
-    a.endpointConnections.from,
-    a.endpointConnections.to,
-  ]) {
-    if (endpoint.kind !== "junction" || !samePoint(point, contactPoint))
-      continue;
-    for (const { endpoint: end } of [other.from, other.to])
-      if (end.kind === "junction" && end.junctionId === endpoint.junctionId)
-        return false;
-  }
-  return true;
+  const endsAt = (geometry: ResolvedRouteGeometry) =>
+    [geometry.endpointConnections.from, geometry.endpointConnections.to].some(
+      ({ contactPoint }) => samePoint(point, contactPoint),
+    );
+  return !(endsAt(a) && endsAt(b));
 }
 
 /** Open-rectangle intersection: touching a bound at a pin is allowed. */
