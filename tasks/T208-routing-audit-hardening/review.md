@@ -78,3 +78,21 @@ git diff --check → 0
 
 Verdict: accepted.
 
+
+## Round 3 — changes-requested
+
+Source: the automatic PR review on `0be0f548`
+(https://github.com/huyangc/auto-canvas/pull/188#issuecomment-7299727944, graded P2/P3) plus
+Opus's check against `packages/project-protocol/src/bus-persistence.test.ts:9-89`. Per the
+workflow a P2/P3 may be left, but these are false unsafe findings from this task's new audit
+on a valid committed document, and many planner gates treat any unsafe problem as a refusal,
+so they are must-fix here.
+
+| # | Severity | Where | Finding | Expected fix |
+| --- | --- | --- | --- | --- |
+| 1 | must-fix | `packages/auto-layout/src/routing-audit.ts` `visiblePinContacts` (`netId: baseNets.get(key)`) | On the bus fixture, `port.P` appears in `net-0`…`net-3`, each with a `memberId`, so `baseNets` holds only member-qualified keys. The plain pin key finds no Net, the pin counts as unconnected, and every Route through it is foreign: `auditRouting` reports `Route bus touches pin port.P of another Net` on the one drawing where the pin is the Route's own start. `VISUAL_TERMINAL_ON_FOREIGN_ROUTE` avoids this by keeping a Set of Net ids per `(instanceId, pinName)`. | Keep a Set of Base Net ids per plain `(instanceId, pinName)` key, collected from every `document.nets` terminal regardless of `memberId`, and drop a Route only when the pin's set intersects the Route's Nets (`route.members?.map((m) => m.netId) ?? [route.netId]`). An aggregated pin whose Set is empty stays foreign to every Route, as now. |
+| 2 | must-fix | `packages/auto-layout/src/routing-audit.ts` segment-touch check (the `touches` flag in the Route-pair loop) | On the same fixture, the `bus` Route (`net-3`, with member lanes) and the `tap` Route (`net-2`) share the point (100, 0): the tap starts at junction `bus-end` with `memberId: "bit-2"`, an explicit member connection. The check flags `Routes bus/tap of different Nets touch`. | Exempt a contact point that is an explicit shared junction of both Routes: a `Junction` sits at the point and both Routes have an endpoint on that same `junctionId` (with or without a `memberId`). Contacts anywhere else on the same Route pair stay unsafe. Keep one message per Route pair. |
+| 3 | should-fix | `packages/auto-layout/test/routing-audit.test.ts` | Neither case is covered; the fixture lives in `packages/project-protocol/src/bus-persistence.test.ts`, which auto-layout tests do not import. | Add two cases in `routing-audit.test.ts` built from real model objects (nets whose terminals carry `memberId`, junctions with `members`, Routes created by `createRoutePath` with member lanes): an aggregate pin that is the Route's own start yields no unsafe problem, and a member tap at a shared junction yields no unsafe problem. Also keep a control where the same two Nets touch away from the junction, which stays unsafe. |
+
+Acceptance for this round: the nine commands in `plan.md`, plus the 48-plan check; the
+`ltc3452` timing and profile bounds stay as planned.
