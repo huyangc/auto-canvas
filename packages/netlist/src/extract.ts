@@ -5,7 +5,6 @@ import {
   componentInterfaceIssues,
   freezeSnapshot,
   isFrozenSnapshot,
-  projectScalarCellInterface,
 } from "@icm/model";
 import { lowerTerminalCurrentControls } from "./controlled-current.js";
 import {
@@ -533,20 +532,16 @@ function analyzeDesign(
         const child = cellsById.get(binding.childDocumentId);
         if (!child) continue;
         // A call names each node by the Pin's authored name (B<3>); the
-        // child's port carries the printed token (B_3_). Meet them by the
-        // port's Net, else a bus member that encodes differently sorts last
-        // and the call shifts its neighbours (#2005).
-        const authoredName = new Map(
-          projectScalarCellInterface(
-            documentsById.get(binding.childDocumentId)?.netlist,
-          ).ports.map((port) => [port.netIds[0], port.name]),
-        );
-        const order = new Map(
-          child.ports.map((port, index) => [
-            authoredName.get(port.id) ?? port.name,
-            index,
-          ]),
-        );
+        // child's port carries the printed token (B_3_) plus optional
+        // authoredName when encoding changed it. Index by port identity rather
+        // than Net ID so two distinct formal ports sharing one Base Net keep
+        // their exact positional order (#2005).
+        const order = new Map<string, number>();
+        child.ports.forEach((port, index) => {
+          const authored = port.authoredName ?? port.name;
+          if (!order.has(authored)) order.set(authored, index);
+          if (!order.has(port.name)) order.set(port.name, index);
+        });
         instance.nodes.sort(
           (left, right) =>
             (order.get(left.pinName) ?? Infinity) -

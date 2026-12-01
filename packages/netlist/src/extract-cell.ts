@@ -161,7 +161,16 @@ export function extractCell(
       }
       const representativeNetId = port.netIds[0]!;
       const netName = context.nameByNetId.get(representativeNetId) ?? port.name;
-      return [{ id: representativeNetId, name: encodedPort.token, netName }];
+      return [
+        {
+          id: representativeNetId,
+          name: encodedPort.token,
+          ...(encodedPort.token !== port.name
+            ? { authoredName: port.name }
+            : {}),
+          netName,
+        },
+      ];
     },
   );
   // Ground becomes this Cell's own pin: the node inside is named for it, and
