@@ -83,19 +83,22 @@ enabled = true
 
 Create one Streamable HTTP MCP server entry named \`analog-canvas\`, set its URL to \`${mcpPublicUrl}\`, and send \`Authorization: Bearer <AGENT_TOKEN>\`. Direct HTTP clients without an MCP SDK must first POST JSON-RPC \`initialize\` with \`Content-Type: application/json\`, read the returned \`Mcp-Session-Id\` response header, and send that \`Mcp-Session-Id\` header on every subsequent request (and \`DELETE\` to close). Never commit the token to a repository.
 
-## First connection and browserless workflow
-
-Analog Canvas MCP runs a headless schematic editor on the server and persists every edit directly to your personal Cloud Projects — **no browser tab needs to be open while authoring**.
+## First connection (read-only verification)
 
 1. Connect and discover tools. \`tools/list\` exposes only the tools allowed by this token's live Silicon-Notebook permissions.
-2. Call \`describe_tool({})\` to confirm live authentication for any token (including tokens without \`read\`, such as \`contribute\`-, \`manage\`-, \`delete\`-, or \`ask\`-only tokens). When the token grants \`read\`, also call \`cloud_projects({ "action": "list" })\` to verify read access and list existing projects.
-3. Follow the workflow that matches this token's permissions:
-   - **With \`read\` (and optional \`contribute\`/\`manage\`):** open an existing project with \`cloud_projects({ "action": "open", "projectId": "..." })\` to inspect, search, verify, or render (\`get_context\`, \`inspect\`, \`search\`, \`verify\`, \`render\`, read actions on \`project_code\` / \`netlist_code\` / \`project_cells\` / \`user_components\`). If the token also grants \`contribute\` or \`manage\`, edit with \`circuit_*\` / \`apply_actions\` / \`advanced_transact\` (each change saves immediately with optimistic revision locking).
-   - **With \`contribute\` or \`manage\` only (no \`read\`):** create a project with \`cloud_projects({ "action": "create", "name": "...", "spiceText": "..." })\` (empty Cell, \`projectText\`, or inline \`spiceText\`). Creation immediately makes the new project active — proceed directly to editing (\`circuit_place\`, \`circuit_wire\`, \`circuit_transform\`, \`circuit_properties\`, \`circuit_text\`, \`apply_actions\`, \`advanced_transact\`, code replacement) without calling \`open\`, \`get_context\`, \`inspect\`, \`verify\`, or \`render\`.
-   - **With \`delete\`:** delete a project by ID with \`cloud_projects({ "action": "delete", "projectId": "..." })\`.
-4. Share the returned \`viewUrl\` with the user whenever they want to open and view the saved circuit in their browser.
-5. Before complex edits, inspect exact parameter contracts with \`describe_tool\` (available for every token, including write-only tokens); tokens with \`read\` can also read \`analog-canvas://contract/tools/{name}\` and (with \`contribute\`/\`manage\`) \`analog-canvas://contract/edits/{kind}\` resources.
-6. If you are configuring the client running this conversation, save only what the client can safely persist and report any remaining environment-variable/restart step. Do not claim the connection succeeded until a restarted/new session shows \`analog-canvas\` active and completes \`describe_tool({})\` (plus \`cloud_projects({ "action": "list" })\` when \`read\` is granted).
+2. Call \`describe_tool({})\` to confirm live authentication for any token (including tokens without \`read\`, such as \`contribute\`-, \`manage\`-, \`delete\`-, or \`ask\`-only tokens). When the token grants \`read\`, also call \`cloud_projects({ "action": "list" })\` to verify read access.
+3. **Stop setup verification here.** Do not create, edit, rename, or delete projects during onboarding setup; those scopes grant capability for later user requests, not authorization to mutate data during setup.
+4. If you are configuring the client running this conversation, save only what the client can safely persist and report any remaining environment-variable/restart step. Do not claim the connection succeeded until a restarted/new session shows \`analog-canvas\` active and completes \`describe_tool({})\` (plus \`cloud_projects({ "action": "list" })\` when \`read\` is granted).
+
+## Browserless circuit workflow (when requested by the user)
+
+Analog Canvas MCP runs a headless schematic editor on the server and persists every edit directly to the user's personal Cloud Projects — **no browser tab needs to be open while authoring**. Only perform mutations when the user asks for them:
+
+- **With \`read\` (and optional \`contribute\`/\`manage\`):** open an existing project with \`cloud_projects({ "action": "open", "projectId": "..." })\` to inspect, search, verify, or render (\`get_context\`, \`inspect\`, \`search\`, \`verify\`, \`render\`, read actions on \`project_code\` / \`netlist_code\` / \`project_cells\` / \`user_components\`). If the token also grants \`contribute\` or \`manage\`, edit with \`circuit_*\` / \`apply_actions\` / \`advanced_transact\` (each change saves immediately with optimistic revision locking).
+- **With \`contribute\` or \`manage\` only (no \`read\`):** create a project with \`cloud_projects({ "action": "create", "name": "...", "spiceText": "..." })\` (empty Cell, \`projectText\`, or inline \`spiceText\`). Creation immediately makes the new project active — proceed directly to editing (\`circuit_place\`, \`circuit_wire\`, \`circuit_transform\`, \`circuit_properties\`, \`circuit_text\`, \`apply_actions\`, \`advanced_transact\`, code replacement) without calling \`open\`, \`get_context\`, \`inspect\`, \`verify\`, or \`render\`.
+- **With \`delete\` (only on explicit user request):** delete a project by ID with \`cloud_projects({ "action": "delete", "projectId": "..." })\`. Deleting a project removes its saved version history.
+- **Inspect in the browser:** share the returned \`viewUrl\` with the user whenever they want to open and view the saved circuit in their browser.
+- **Tool contracts:** before complex edits, inspect exact parameter contracts with \`describe_tool\` (available for every token, including write-only tokens); tokens with \`read\` can also read \`analog-canvas://contract/tools/{name}\` and (with \`contribute\`/\`manage\`) \`analog-canvas://contract/edits/{kind}\` resources.
 
 ## Permissions
 
