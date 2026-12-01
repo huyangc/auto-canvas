@@ -488,6 +488,57 @@ it("accepts a member tap at a Junction anchored to the aggregate pin", () => {
   expect(auditRouting(document, resolver).unsafeProblems).toEqual([]);
 });
 
+it("reports coincident Junctions whose pin anchors are stale", () => {
+  const document = busDocument();
+  document.routes = [];
+  const laneOf = (bit: string) => ({ id: bit, netId: `net-${bit.slice(4)}` });
+  const lanes = [laneOf("bit-3"), laneOf("bit-2")].sort((left, right) =>
+    left.id === "bit-3" ? -1 : right.id === "bit-3" ? 1 : 0,
+  );
+  // Both anchor the same pin but sit away from it, so the resolver draws each
+  // Junction at its own stored position.
+  for (const [bit, netId] of [
+    ["bit-3", "net-3"],
+    ["bit-2", "net-2"],
+  ] as const) {
+    document.junctions.push(
+      {
+        id: `stale-${bit}`,
+        netId,
+        position: { x: 60, y: 60 },
+        role: "route-anchor",
+        members: netId === "net-3" ? lanes : [lanes[1]!, lanes[0]!],
+        contactAnchor: { instanceId: "port", pinName: "P", memberId: bit },
+      },
+      {
+        id: `stale-end-${bit}`,
+        netId,
+        position: { x: 200, y: netId === "net-3" ? 0 : 100 },
+        role: "route-anchor",
+        members: netId === "net-3" ? lanes : [lanes[1]!, lanes[0]!],
+      },
+    );
+    document.routes.push(
+      createRoutePath({
+        id: `stale-wire-${bit}`,
+        netId,
+        start: { kind: "junction", junctionId: `stale-${bit}`, memberId: bit },
+        end: {
+          kind: "junction",
+          junctionId: `stale-end-${bit}`,
+          memberId: bit,
+        },
+        bends: [],
+        modes: ["manual"],
+      }),
+    );
+  }
+  SchematicDocumentSchema.parse(document);
+  expect(auditRouting(document, resolver).unsafeProblems).toEqual([
+    "Routes stale-wire-bit-3/stale-wire-bit-2 of different Nets touch",
+  ]);
+});
+
 it("accepts two anchored member Routes leaving one aggregate pin", () => {
   const document = busDocument();
   document.routes = [];

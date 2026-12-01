@@ -326,3 +326,32 @@ git diff --check → 0
 
 Verdict: accepted. This is the last change round: further P2/P3 findings are answered with
 reasons on the PR rather than changed, per the workflow's P2/P3 policy.
+
+## Round 10 — one fix from the independent gpt-6.2-sol review of `b83a3768`
+
+Source: `codex exec review -m gpt-6.2-sol` on head `b83a3768` (exit 0, 1116 bytes; posted
+verbatim on PR #188).
+
+| # | Severity | Finding | Action |
+| --- | --- | --- | --- |
+| 1 | P2 | A Junction whose `contactAnchor` no longer matches its stored position kept its pin identity in the touch exemption, so two coincident Junctions of different Nets could hide a foreign contact. | Fixed: an anchor counts only while the resolver draws the Junction at the pin (`resolveEndpointConnection(...).gridLanding` equals the stored position), which is the same test the resolver applies; a stale anchor is compared by Junction id. New test "reports coincident Junctions whose pin anchors are stale", validated with the model schema. |
+
+Acceptance rerun by Opus:
+
+```text
+pnpm build → 0
+pnpm vitest run packages/auto-layout → 0; 100 files, 1360 tests passed
+pnpm test:slow → 0; 6 files, 25 tests passed, 151.31 s
+node tmp/t208/plan-hashes.mjs --out tmp/t208/f10-after.json --check tmp/t208/baseline.json → 0
+  "48 plans, 0 changed against tmp/t208/baseline.json; delivered drawings with a foreign vertex touch: 0"
+node tmp/t208/prof-summary.mjs tmp/t208/prof/f10.cpuprofile → auditRouting 4.0 %, visiblePinContacts 0.5 %
+pnpm typecheck → 0
+pnpm lint → 0
+pnpm format:check → 0
+pnpm docs:check → 0
+pnpm deadcode → 0
+git diff --check → 0
+```
+
+Verdict: accepted. The audit's rule set is closed; later P2/P3 findings are answered with
+reasons on the PR instead of changed.
