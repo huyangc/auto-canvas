@@ -279,15 +279,23 @@ describe("GroupProjectsPanel", () => {
 });
 
 describe("pending review controls", () => {
-  async function mount(notebook: boolean, isAdmin = true) {
+  async function mount(
+    notebook: boolean,
+    isAdmin = true,
+    initialPending: string[] = ["A", "B", "C"],
+    batchReviewOverride?: (
+      body: Record<string, unknown>,
+    ) => Response | Promise<Response>,
+  ) {
     const host = document.createElement("div");
     root = createRoot(host);
     const scope = { id: "g1", name: "Group", isAdmin };
     const path = notebook
       ? "/notebook/notebooks/n1/projects"
       : "/notebook/groups/g1/projects";
-    let pending = ["A", "B", "C"];
+    let pending = [...initialPending];
     const posts: { url: string; body: unknown }[] = [];
+    const listUrls: string[] = [];
     let groupReads = 0;
     vi.stubGlobal(
       "fetch",
@@ -298,9 +306,23 @@ describe("pending review controls", () => {
           return Response.json({ groups: [scope] });
         }
         if (url.endsWith(path + "/batch-review")) {
-          const body = JSON.parse(String(init?.body));
+          const body = JSON.parse(String(init?.body)) as Record<
+            string,
+            unknown
+          >;
           posts.push({ url, body });
-          pending = pending.filter((id) => !body.ids.includes(id));
+          if (batchReviewOverride) return batchReviewOverride(body);
+          if (body.allPending === true) {
+            const count = pending.length;
+            pending = [];
+            return Response.json({
+              projects: [],
+              reviewedCount: count,
+              skippedIds: [],
+            });
+          }
+          const ids = body.ids as string[];
+          pending = pending.filter((id) => !ids.includes(id));
           return Response.json({
             projects: [{ id: "A" }],
             reviewedCount: 1,
@@ -313,16 +335,24 @@ describe("pending review controls", () => {
           return Response.json({ project: {} });
         }
         if (url.includes(path + "?status=")) {
-          const names = url.endsWith("pending") ? pending : ["Other"];
+          listUrls.push(url);
+          const parsed = new URL(url, "http://canvas.test");
+          const statusParam = parsed.searchParams.get("status");
+          const limit = Number(parsed.searchParams.get("limit") ?? 24);
+          const offset = Number(parsed.searchParams.get("offset") ?? 0);
+          const allNames = statusParam === "pending" ? pending : ["Other"];
+          const slice = allNames.slice(offset, offset + limit);
           return Response.json({
             group: scope,
             notebook: scope,
             pendingCount: pending.length,
-            projects: names.map((id) => ({
+            totalCount: allNames.length,
+            hasMore: offset + slice.length < allNames.length,
+            projects: slice.map((id) => ({
               id,
               name: id,
               updatedAt: "2026-11-01",
-              status: url.endsWith("pending") ? "pending" : "approved",
+              status: statusParam === "pending" ? "pending" : "approved",
             })),
           });
         }
@@ -350,6 +380,7 @@ describe("pending review controls", () => {
       button,
       checkbox,
       posts,
+      listUrls,
       path,
       groupReads: () => groupReads,
     };
@@ -429,5 +460,76 @@ describe("pending review controls", () => {
         body: { decision, note: "" },
       },
     ]);
+  });
+
+  it("paginates large pending queues and supports one-shot approve-all", async () => {
+    const fifty = Array.from({ length: 50 }, (_, i) => `P${i + 1}`);
+    const { host, click, button, checkbox, posts, listUrls, path } =
+      await mount(false, true, fifty);
+    await click(button("待审核"));
+
+    // Only one page (24 cards) is mounted in the DOM, never all 50.
+    expect(host.querySelectorAll("article.group-lib-card")).toHaveLength(24);
+    expect(host.textContent).toContain("第 1 / 3 页（共 50 项）");
+    expect(host.textContent).toContain("全选本页");
+    expect(host.textContent).toContain("待审核共 50 个");
+
+    // Navigate to page 2 -> fetches offset=24.
+    await click(button("下一页"));
+    expect(listUrls.at(-1)).toContain("status=pending&limit=24&offset=24");
+    expect(host.textContent).toContain("第 2 / 3 页（共 50 项）");
+    expect(host.querySelectorAll("article.group-lib-card")).toHaveLength(24);
+
+    // Clicking "全部通过入库 (50)" requires inline confirmation before sending one allPending request.
+    const note = checkbox("批量审核备注");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!.call(note, "  batch ok  ");
+      note.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click(button("全部通过入库"));
+    expect(posts).toHaveLength(0);
+    expect(host.textContent).toContain(
+      "确认将全部 50 个待审核电路工程一次性通过入库？",
+    );
+
+    const listReadsBefore = listUrls.length;
+    await click(button("确认全部通过"));
+    expect(posts).toEqual([
+      {
+        url: expect.stringContaining(path + "/batch-review"),
+        body: {
+          allPending: true,
+          decision: "approve",
+          note: "batch ok",
+        },
+      },
+    ]);
+    expect(host.textContent).toContain(
+      "已一次性审核通过全部 50 个电路工程并入库。",
+    );
+    expect(host.querySelectorAll("article.group-lib-card")).toHaveLength(0);
+    // Refreshing group counts after approval does not cause a duplicate list fetch.
+    expect(listUrls.length - listReadsBefore).toBe(1);
+  });
+
+  it("shows actionable diagnostics when batch-review returns 404 Not found", async () => {
+    const { host, click, button, checkbox } = await mount(
+      false,
+      true,
+      ["A"],
+      () => Response.json({ error: "Not found" }, { status: 404 }),
+    );
+    await click(button("待审核"));
+    await click(checkbox("选择 A"));
+    await click(button("批量通过入库"));
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      "404 Not found",
+    );
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      "重启画布服务",
+    );
   });
 });

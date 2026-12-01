@@ -76,6 +76,50 @@ export interface GroupComponentSummary {
   reviewedAt: string | null;
 }
 
+export interface GroupListPagination {
+  limit?: number;
+  offset?: number;
+}
+
+export class GroupLibraryRequestError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string) {
+    super(code || `Request failed (${status})`);
+    this.name = "GroupLibraryRequestError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export function formatBatchReviewError(
+  err: unknown,
+  fallback = "批量审核失败",
+): string {
+  if (err instanceof GroupLibraryRequestError && err.status === 404) {
+    if (err.code === "Not found") {
+      return "批量审核接口未找到（404 Not found）：后端服务可能尚未重新构建或重启，请重新构建并重启画布服务后重试。";
+    }
+    if (err.code === "not-found") {
+      return "目标电路库不存在或当前账号无访问权限（not-found），请刷新群组列表后重试。";
+    }
+  }
+  return err instanceof Error ? err.message : fallback;
+}
+
+function listQuery(
+  status: GroupListFilter,
+  pagination?: GroupListPagination,
+): string {
+  const params = new URLSearchParams({ status });
+  if (pagination?.limit !== undefined)
+    params.set("limit", String(pagination.limit));
+  if (pagination?.offset !== undefined)
+    params.set("offset", String(pagination.offset));
+  return params.toString();
+}
+
 async function requestJson<T>(
   path: string,
   init: RequestInit = {},
@@ -90,7 +134,7 @@ async function requestJson<T>(
   if (!response.ok) {
     const code =
       payload && typeof payload.error === "string" ? payload.error : "";
-    throw new Error(code || `Request failed (${response.status})`);
+    throw new GroupLibraryRequestError(response.status, code);
   }
   if (!payload) throw new Error("Invalid server response");
   return payload;
@@ -129,13 +173,16 @@ export async function listGroupProjects(
   groupId: string,
   status: GroupListFilter = "approved",
   fetchLike: typeof fetch = fetch,
+  pagination?: GroupListPagination,
 ): Promise<{
   group: NotebookGroupInfo;
   projects: GroupProjectSummary[];
   pendingCount?: number;
+  totalCount?: number;
+  hasMore?: boolean;
 }> {
   return requestJson(
-    `notebook/groups/${encodeURIComponent(groupId)}/projects?status=${encodeURIComponent(status)}`,
+    `notebook/groups/${encodeURIComponent(groupId)}/projects?${listQuery(status, pagination)}`,
     {},
     fetchLike,
   );
@@ -211,13 +258,16 @@ export async function listGroupComponents(
   groupId: string,
   status: GroupListFilter = "approved",
   fetchLike: typeof fetch = fetch,
+  pagination?: GroupListPagination,
 ): Promise<{
   group: NotebookGroupInfo;
   components: GroupComponentSummary[];
   pendingCount?: number;
+  totalCount?: number;
+  hasMore?: boolean;
 }> {
   return requestJson(
-    `notebook/groups/${encodeURIComponent(groupId)}/components?status=${encodeURIComponent(status)}`,
+    `notebook/groups/${encodeURIComponent(groupId)}/components?${listQuery(status, pagination)}`,
     {},
     fetchLike,
   );
@@ -301,13 +351,16 @@ export async function listNotebookProjects(
   notebookId: string,
   status: GroupListFilter = "approved",
   fetchLike: typeof fetch = fetch,
+  pagination?: GroupListPagination,
 ): Promise<{
   notebook: NotebookSpaceInfo;
   projects: GroupProjectSummary[];
   pendingCount?: number;
+  totalCount?: number;
+  hasMore?: boolean;
 }> {
   return requestJson(
-    `notebook/notebooks/${encodeURIComponent(notebookId)}/projects?status=${encodeURIComponent(status)}`,
+    `notebook/notebooks/${encodeURIComponent(notebookId)}/projects?${listQuery(status, pagination)}`,
     {},
     fetchLike,
   );
@@ -383,13 +436,16 @@ export async function listNotebookComponents(
   notebookId: string,
   status: GroupListFilter = "approved",
   fetchLike: typeof fetch = fetch,
+  pagination?: GroupListPagination,
 ): Promise<{
   notebook: NotebookSpaceInfo;
   components: GroupComponentSummary[];
   pendingCount?: number;
+  totalCount?: number;
+  hasMore?: boolean;
 }> {
   return requestJson(
-    `notebook/notebooks/${encodeURIComponent(notebookId)}/components?status=${encodeURIComponent(status)}`,
+    `notebook/notebooks/${encodeURIComponent(notebookId)}/components?${listQuery(status, pagination)}`,
     {},
     fetchLike,
   );
@@ -530,3 +586,49 @@ export const batchReviewNotebookComponents = batchReviewer<
   "components",
   GroupComponentSummary
 >("notebooks", "components");
+
+function allPendingBatchReviewer(
+  scope: "groups" | "notebooks",
+  key: "projects" | "components",
+) {
+  return async (
+    scopeId: string,
+    decision: "approve" | "reject",
+    note = "",
+    fetchLike: typeof fetch = fetch,
+  ): Promise<{ reviewedCount: number; skippedIds: string[] }> => {
+    const path = `notebook/${scope}/${encodeURIComponent(scopeId)}/${key}/batch-review`;
+    const data = await requestJson<{
+      reviewedCount: number;
+      skippedIds?: string[];
+    }>(
+      path,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ allPending: true, decision, note }),
+      },
+      fetchLike,
+    );
+    return {
+      reviewedCount: data.reviewedCount,
+      skippedIds: data.skippedIds ?? [],
+    };
+  };
+}
+export const batchReviewAllPendingGroupProjects = allPendingBatchReviewer(
+  "groups",
+  "projects",
+);
+export const batchReviewAllPendingGroupComponents = allPendingBatchReviewer(
+  "groups",
+  "components",
+);
+export const batchReviewAllPendingNotebookProjects = allPendingBatchReviewer(
+  "notebooks",
+  "projects",
+);
+export const batchReviewAllPendingNotebookComponents = allPendingBatchReviewer(
+  "notebooks",
+  "components",
+);

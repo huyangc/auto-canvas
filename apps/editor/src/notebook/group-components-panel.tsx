@@ -11,10 +11,13 @@ import { SymbolArtwork } from "../features/component-insert/symbol-artwork";
 import { loadSharedComponentSummaries } from "../features/user-components/component-library-client";
 import type { ScopedComponentLibraryOrigin } from "../features/user-components/component-placement";
 import {
+  batchReviewAllPendingGroupComponents,
+  batchReviewAllPendingNotebookComponents,
   batchReviewGroupComponents,
   batchReviewNotebookComponents,
   deleteGroupComponent,
   deleteNotebookComponent,
+  formatBatchReviewError,
   listGroupComponents,
   listNotebookComponents,
   listNotebookGroups,
@@ -54,31 +57,47 @@ const CAPABILITY_LABEL: Record<string, string> = {
   "needs-repair": "待修复",
 };
 
+export const LIBRARY_PAGE_SIZE = 24;
+
 export function LibraryReviewGrid<Item extends { id: string; name: string }>({
   items,
+  totalCount,
+  page,
+  pageSize = LIBRARY_PAGE_SIZE,
+  onPageChange,
   loading,
   canReview,
   itemLabel,
   busy,
   reviewing,
   onApprove,
+  onApproveAll,
   children,
 }: {
   items: Item[];
+  totalCount: number;
+  page: number;
+  pageSize?: number;
+  onPageChange: (nextPage: number) => void;
   loading: boolean;
   canReview: boolean;
   itemLabel: string;
   busy: boolean;
   reviewing: boolean;
   onApprove: (ids: string[], note: string) => Promise<boolean>;
+  onApproveAll?: (note: string) => Promise<boolean>;
   children: (item: Item, checkbox: ReactNode) => ReactNode;
 }) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [note, setNote] = useState("");
+  const [confirmApproveAll, setConfirmApproveAll] = useState(false);
   const selected = new Set(selectedIds);
   const visibleIds = items.map((item) => item.id);
   const ordered = visibleIds.filter((id) => selected.has(id));
   const count = ordered.length;
+  const effectiveTotal = Math.max(totalCount, items.length);
+  const totalPages = Math.max(1, Math.ceil(effectiveTotal / pageSize));
+  const hasMultiplePages = effectiveTotal > items.length;
 
   useEffect(() => {
     if (loading) return;
@@ -88,12 +107,23 @@ export function LibraryReviewGrid<Item extends { id: string; name: string }>({
         ? previous
         : previous.filter((id) => visible.has(id)),
     );
-  }, [items, loading]);
+    setConfirmApproveAll(false);
+  }, [items, loading, totalCount, page]);
 
   async function approve() {
+    setConfirmApproveAll(false);
     if (await onApprove(ordered, note.trim())) {
       setSelectedIds([]);
       setNote("");
+    }
+  }
+
+  async function approveAll() {
+    if (!onApproveAll) return;
+    if (await onApproveAll(note.trim())) {
+      setSelectedIds([]);
+      setNote("");
+      setConfirmApproveAll(false);
     }
   }
 
@@ -116,10 +146,11 @@ export function LibraryReviewGrid<Item extends { id: string; name: string }>({
                 setSelectedIds(event.target.checked ? visibleIds : [])
               }
             />
-            全选
+            {hasMultiplePages ? "全选本页" : "全选"}
           </label>
           <span>
             已选 {count} / {items.length}
+            {hasMultiplePages ? `（待审核共 ${effectiveTotal} 个）` : ""}
           </span>
           <div className="group-lib-batch-actions">
             <input
@@ -143,7 +174,45 @@ export function LibraryReviewGrid<Item extends { id: string; name: string }>({
                   ? `批量通过入库 (${count})`
                   : "批量通过入库"}
             </button>
+            {onApproveAll && hasMultiplePages && !confirmApproveAll ? (
+              <button
+                type="button"
+                className="group-lib-btn"
+                disabled={busy}
+                onClick={() => setConfirmApproveAll(true)}
+              >
+                全部通过入库 ({effectiveTotal})
+              </button>
+            ) : null}
           </div>
+          {onApproveAll && hasMultiplePages && confirmApproveAll ? (
+            <div
+              className="group-lib-batch-confirm"
+              role="region"
+              aria-label="确认全部通过"
+            >
+              <span>
+                确认将全部 {effectiveTotal} 个待审核{itemLabel}
+                一次性通过入库？
+              </span>
+              <button
+                type="button"
+                className="group-lib-btn group-lib-btn-primary"
+                disabled={busy}
+                onClick={() => void approveAll()}
+              >
+                {reviewing ? "批量审核中…" : `确认全部通过 (${effectiveTotal})`}
+              </button>
+              <button
+                type="button"
+                className="group-lib-btn"
+                disabled={busy}
+                onClick={() => setConfirmApproveAll(false)}
+              >
+                取消
+              </button>
+            </div>
+          ) : null}
         </div>
       )}
       <div className="group-lib-grid">
@@ -181,6 +250,45 @@ export function LibraryReviewGrid<Item extends { id: string; name: string }>({
           );
         })}
       </div>
+      {totalPages > 1 ? (
+        <nav className="group-lib-pagination" aria-label="分页导航">
+          <button
+            type="button"
+            className="group-lib-btn"
+            disabled={page <= 1 || loading || busy}
+            onClick={() => onPageChange(1)}
+          >
+            首页
+          </button>
+          <button
+            type="button"
+            className="group-lib-btn"
+            disabled={page <= 1 || loading || busy}
+            onClick={() => onPageChange(page - 1)}
+          >
+            上一页
+          </button>
+          <span className="group-lib-pagination-info">
+            第 {page} / {totalPages} 页（共 {effectiveTotal} 项）
+          </span>
+          <button
+            type="button"
+            className="group-lib-btn"
+            disabled={page >= totalPages || loading || busy}
+            onClick={() => onPageChange(page + 1)}
+          >
+            下一页
+          </button>
+          <button
+            type="button"
+            className="group-lib-btn"
+            disabled={page >= totalPages || loading || busy}
+            onClick={() => onPageChange(totalPages)}
+          >
+            末页
+          </button>
+        </nav>
+      ) : null}
     </>
   );
 }
@@ -202,7 +310,9 @@ export function GroupComponentsPanel({
     initialGroupId ?? "",
   );
   const [filter, setFilter] = useState<GroupListFilter>("approved");
+  const [page, setPage] = useState(1);
   const [components, setComponents] = useState<GroupComponentSummary[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
@@ -223,12 +333,14 @@ export function GroupComponentsPanel({
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
   const listRequestSeq = useRef(0);
   const sourcesRequestSeq = useRef(0);
+  const hasLoadedGroupsRef = useRef(isNotebookScope);
   const selectedGroupIdRef = useRef(selectedGroupId);
   selectedGroupIdRef.current = selectedGroupId;
 
   const selectedGroup = isNotebookScope
     ? null
     : (groups.find((item) => item.id === selectedGroupId) ?? null);
+  const hasSelectedGroup = Boolean(selectedGroup);
   const canAdmin = isNotebookScope
     ? Boolean(notebookSpace?.isAdmin)
     : Boolean(selectedGroup?.isAdmin);
@@ -241,10 +353,14 @@ export function GroupComponentsPanel({
       setGroupsLoading(false);
       return;
     }
-    setGroupsLoading(true);
-    setError(null);
+    const isInitialLoad = !hasLoadedGroupsRef.current;
+    if (isInitialLoad) {
+      setGroupsLoading(true);
+      setError(null);
+    }
     try {
       const list = await listNotebookGroups();
+      hasLoadedGroupsRef.current = true;
       setGroups(list);
       const current = selectedGroupIdRef.current;
       let nextGroupId = "";
@@ -263,19 +379,22 @@ export function GroupComponentsPanel({
       setSelectedGroupId(nextGroupId);
       if (missingDeepLink) {
         setComponents([]);
+        setTotalCount(0);
         setPendingCount(0);
         setError(
           "链接指定的群组不可访问或你已不在该群组中，请先手动选择一个目标群组。",
         );
       }
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "无法加载 Silicon Notebook 群组列表",
-      );
+      if (isInitialLoad) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "无法加载 Silicon Notebook 群组列表",
+        );
+      }
     } finally {
-      setGroupsLoading(false);
+      if (isInitialLoad) setGroupsLoading(false);
     }
   }, [initialGroupId, isNotebookScope]);
 
@@ -283,17 +402,37 @@ export function GroupComponentsPanel({
     void refreshGroups();
   }, [refreshGroups]);
 
+  useEffect(() => {
+    setPage(1);
+  }, [filter, selectedGroupId, notebookId]);
+
   const refreshComponents = useCallback(async () => {
     const seq = ++listRequestSeq.current;
+    const pagination = {
+      limit: LIBRARY_PAGE_SIZE,
+      offset: (page - 1) * LIBRARY_PAGE_SIZE,
+    };
     if (isNotebookScope && notebookId) {
       setLoading(true);
       setComponents([]);
       setError(null);
       try {
-        const data = await listNotebookComponents(notebookId, filter);
+        const data = await listNotebookComponents(
+          notebookId,
+          filter,
+          fetch,
+          pagination,
+        );
         if (listRequestSeq.current !== seq) return;
+        const nextTotal = data.totalCount ?? data.components.length;
+        const lastPage = Math.max(1, Math.ceil(nextTotal / LIBRARY_PAGE_SIZE));
+        if (page > lastPage) {
+          setPage(lastPage);
+          return;
+        }
         setNotebookSpace(data.notebook);
         setComponents(data.components);
+        setTotalCount(nextTotal);
         setPendingCount(data.pendingCount ?? 0);
       } catch (err) {
         if (listRequestSeq.current !== seq) return;
@@ -303,8 +442,9 @@ export function GroupComponentsPanel({
       }
       return;
     }
-    if (!selectedGroupId || !selectedGroup) {
+    if (!selectedGroupId || !hasSelectedGroup) {
       setComponents([]);
+      setTotalCount(0);
       setPendingCount(0);
       setLoading(false);
       return;
@@ -313,9 +453,21 @@ export function GroupComponentsPanel({
     setComponents([]);
     setError(null);
     try {
-      const data = await listGroupComponents(selectedGroupId, filter);
+      const data = await listGroupComponents(
+        selectedGroupId,
+        filter,
+        fetch,
+        pagination,
+      );
       if (listRequestSeq.current !== seq) return;
+      const nextTotal = data.totalCount ?? data.components.length;
+      const lastPage = Math.max(1, Math.ceil(nextTotal / LIBRARY_PAGE_SIZE));
+      if (page > lastPage) {
+        setPage(lastPage);
+        return;
+      }
       setComponents(data.components);
+      setTotalCount(nextTotal);
       setPendingCount(data.pendingCount ?? 0);
     } catch (err) {
       if (listRequestSeq.current !== seq) return;
@@ -323,7 +475,14 @@ export function GroupComponentsPanel({
     } finally {
       if (listRequestSeq.current === seq) setLoading(false);
     }
-  }, [isNotebookScope, notebookId, selectedGroupId, selectedGroup, filter]);
+  }, [
+    isNotebookScope,
+    notebookId,
+    selectedGroupId,
+    hasSelectedGroup,
+    filter,
+    page,
+  ]);
 
   useEffect(() => {
     void refreshComponents();
@@ -463,6 +622,7 @@ export function GroupComponentsPanel({
   };
 
   const handleBatchApprove = async (ids: string[], note: string) => {
+    if (!isNotebookScope && !selectedGroupId) return false;
     setBusyId("batch-review");
     setError(null);
     setNotice(null);
@@ -486,7 +646,41 @@ export function GroupComponentsPanel({
       await refreshGroups();
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "批量审核失败");
+      setError(formatBatchReviewError(err, "批量审核失败"));
+      return false;
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleBatchApproveAll = async (note: string) => {
+    if (!isNotebookScope && !selectedGroupId) return false;
+    setBusyId("batch-review");
+    setError(null);
+    setNotice(null);
+    try {
+      const { reviewedCount } = notebookId
+        ? await batchReviewAllPendingNotebookComponents(
+            notebookId,
+            "approve",
+            note,
+          )
+        : await batchReviewAllPendingGroupComponents(
+            selectedGroupId,
+            "approve",
+            note,
+          );
+      setNotice(
+        reviewedCount === 0
+          ? "当前没有待审核的器件，列表已刷新。"
+          : `已一次性审核通过全部 ${reviewedCount} 个器件并入库。`,
+      );
+      setPage(1);
+      setReloadTick((v) => v + 1);
+      await refreshGroups();
+      return true;
+    } catch (err) {
+      setError(formatBatchReviewError(err, "批量审核失败"));
       return false;
     } finally {
       setBusyId(null);
@@ -583,6 +777,7 @@ export function GroupComponentsPanel({
               onChange={(event) => {
                 const next = event.target.value;
                 setSelectedGroupId(next);
+                setPage(1);
                 onSelectGroup?.(next);
                 setNotice(null);
                 setError(null);
@@ -615,7 +810,10 @@ export function GroupComponentsPanel({
               role="tab"
               className="group-lib-subtab"
               aria-selected={filter === "approved"}
-              onClick={() => setFilter("approved")}
+              onClick={() => {
+                setFilter("approved");
+                setPage(1);
+              }}
             >
               已入库
             </button>
@@ -625,7 +823,10 @@ export function GroupComponentsPanel({
                 role="tab"
                 className="group-lib-subtab"
                 aria-selected={filter === "pending"}
-                onClick={() => setFilter("pending")}
+                onClick={() => {
+                  setFilter("pending");
+                  setPage(1);
+                }}
               >
                 待审核
                 {pendingCount > 0 ? (
@@ -638,7 +839,10 @@ export function GroupComponentsPanel({
               role="tab"
               className="group-lib-subtab"
               aria-selected={filter === "mine"}
-              onClick={() => setFilter("mine")}
+              onClick={() => {
+                setFilter("mine");
+                setPage(1);
+              }}
             >
               我的提交
             </button>
@@ -763,11 +967,15 @@ export function GroupComponentsPanel({
         key={JSON.stringify([filter, selectedGroupId, notebookId])}
         loading={loading}
         items={isNotebookScope || selectedGroup ? components : []}
+        totalCount={totalCount}
+        page={page}
+        onPageChange={setPage}
         canReview={filter === "pending" && canAdmin}
         busy={busyId !== null}
         reviewing={busyId === "batch-review"}
         itemLabel="器件"
         onApprove={handleBatchApprove}
+        onApproveAll={handleBatchApproveAll}
       >
         {(item, checkbox) => (
           <>

@@ -323,3 +323,29 @@
 .group-lib-card-selected {
   border-color: var(--icm-accent, #2563eb);
 }
+
+.group-lib-batch-confirm {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--icm-border);
+  font-size: 12px;
+}
+
+.group-lib-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 0 4px;
+}
+
+.group-lib-pagination-info {
+  font-size: 12px;
+  color: var(--icm-text-muted);
+  padding: 0 4px;
+}

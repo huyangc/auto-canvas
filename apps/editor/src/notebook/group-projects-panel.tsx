@@ -9,10 +9,13 @@ import type { CircuitProject } from "@icm/model";
 import { serializeProject } from "@icm/project-protocol";
 import { ApiImage } from "../components/api-image";
 import {
+  batchReviewAllPendingGroupProjects,
+  batchReviewAllPendingNotebookProjects,
   batchReviewGroupProjects,
   batchReviewNotebookProjects,
   deleteGroupProject,
   deleteNotebookProject,
+  formatBatchReviewError,
   groupProjectPreviewUrl,
   listGroupProjects,
   listNotebookGroups,
@@ -29,7 +32,7 @@ import {
   type NotebookGroupInfo,
   type NotebookSpaceInfo,
 } from "./group-libraries-client";
-import { LibraryReviewGrid } from "./group-components-panel";
+import { LIBRARY_PAGE_SIZE, LibraryReviewGrid } from "./group-components-panel";
 import "./group-libraries.css";
 
 export interface GroupProjectsPanelProps {
@@ -266,7 +269,9 @@ export function GroupProjectsPanel({
     initialGroupId ?? "",
   );
   const [filter, setFilter] = useState<GroupListFilter>("approved");
+  const [page, setPage] = useState(1);
   const [projects, setProjects] = useState<GroupProjectSummary[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
@@ -281,12 +286,14 @@ export function GroupProjectsPanel({
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
   const batchInputRef = useRef<HTMLInputElement | null>(null);
   const listRequestSeq = useRef(0);
+  const hasLoadedGroupsRef = useRef(isNotebookScope);
   const selectedGroupIdRef = useRef(selectedGroupId);
   selectedGroupIdRef.current = selectedGroupId;
 
   const selectedGroup = isNotebookScope
     ? null
     : (groups.find((item) => item.id === selectedGroupId) ?? null);
+  const hasSelectedGroup = Boolean(selectedGroup);
   const canAdmin = isNotebookScope
     ? Boolean(notebookSpace?.isAdmin)
     : Boolean(selectedGroup?.isAdmin);
@@ -313,10 +320,14 @@ export function GroupProjectsPanel({
       setGroupsLoading(false);
       return;
     }
-    setGroupsLoading(true);
-    setError(null);
+    const isInitialLoad = !hasLoadedGroupsRef.current;
+    if (isInitialLoad) {
+      setGroupsLoading(true);
+      setError(null);
+    }
     try {
       const allGroups = await listNotebookGroups();
+      hasLoadedGroupsRef.current = true;
       const list =
         groupVisibility === "public"
           ? allGroups.filter((item) => item.isPublic === true)
@@ -352,19 +363,22 @@ export function GroupProjectsPanel({
       setSelectedGroupId(nextGroupId);
       if (missingDeepLink) {
         setProjects([]);
+        setTotalCount(0);
         setPendingCount(0);
         setError(
           "链接指定的群组不可访问或你已不在该群组中，请先手动选择一个目标群组。",
         );
       }
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "无法加载 Silicon Notebook 群组列表",
-      );
+      if (isInitialLoad) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "无法加载 Silicon Notebook 群组列表",
+        );
+      }
     } finally {
-      setGroupsLoading(false);
+      if (isInitialLoad) setGroupsLoading(false);
     }
   }, [
     groupVisibility,
@@ -378,17 +392,37 @@ export function GroupProjectsPanel({
     void refreshGroups();
   }, [refreshGroups]);
 
+  useEffect(() => {
+    setPage(1);
+  }, [filter, selectedGroupId, notebookId]);
+
   const refreshProjects = useCallback(async () => {
     const seq = ++listRequestSeq.current;
+    const pagination = {
+      limit: LIBRARY_PAGE_SIZE,
+      offset: (page - 1) * LIBRARY_PAGE_SIZE,
+    };
     if (isNotebookScope && notebookId) {
       setLoading(true);
       setProjects([]);
       setError(null);
       try {
-        const data = await listNotebookProjects(notebookId, filter);
+        const data = await listNotebookProjects(
+          notebookId,
+          filter,
+          fetch,
+          pagination,
+        );
         if (listRequestSeq.current !== seq) return;
+        const nextTotal = data.totalCount ?? data.projects.length;
+        const lastPage = Math.max(1, Math.ceil(nextTotal / LIBRARY_PAGE_SIZE));
+        if (page > lastPage) {
+          setPage(lastPage);
+          return;
+        }
         setNotebookSpace(data.notebook);
         setProjects(data.projects);
+        setTotalCount(nextTotal);
         setPendingCount(data.pendingCount ?? 0);
       } catch (err) {
         if (listRequestSeq.current !== seq) return;
@@ -398,8 +432,9 @@ export function GroupProjectsPanel({
       }
       return;
     }
-    if (!selectedGroupId || !selectedGroup) {
+    if (!selectedGroupId || !hasSelectedGroup) {
       setProjects([]);
+      setTotalCount(0);
       setPendingCount(0);
       setLoading(false);
       return;
@@ -408,9 +443,21 @@ export function GroupProjectsPanel({
     setProjects([]);
     setError(null);
     try {
-      const data = await listGroupProjects(selectedGroupId, filter);
+      const data = await listGroupProjects(
+        selectedGroupId,
+        filter,
+        fetch,
+        pagination,
+      );
       if (listRequestSeq.current !== seq) return;
+      const nextTotal = data.totalCount ?? data.projects.length;
+      const lastPage = Math.max(1, Math.ceil(nextTotal / LIBRARY_PAGE_SIZE));
+      if (page > lastPage) {
+        setPage(lastPage);
+        return;
+      }
       setProjects(data.projects);
+      setTotalCount(nextTotal);
       setPendingCount(data.pendingCount ?? 0);
     } catch (err) {
       if (listRequestSeq.current !== seq) return;
@@ -418,7 +465,14 @@ export function GroupProjectsPanel({
     } finally {
       if (listRequestSeq.current === seq) setLoading(false);
     }
-  }, [isNotebookScope, notebookId, selectedGroupId, selectedGroup, filter]);
+  }, [
+    isNotebookScope,
+    notebookId,
+    selectedGroupId,
+    hasSelectedGroup,
+    filter,
+    page,
+  ]);
 
   useEffect(() => {
     void refreshProjects();
@@ -510,6 +564,7 @@ export function GroupProjectsPanel({
   };
 
   const handleBatchApprove = async (ids: string[], note: string) => {
+    if (!isNotebookScope && !selectedGroupId) return false;
     setBusyId("batch-review");
     setError(null);
     setNotice(null);
@@ -528,7 +583,41 @@ export function GroupProjectsPanel({
       await refreshGroups();
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "批量审核失败");
+      setError(formatBatchReviewError(err, "批量审核失败"));
+      return false;
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleBatchApproveAll = async (note: string) => {
+    if (!isNotebookScope && !selectedGroupId) return false;
+    setBusyId("batch-review");
+    setError(null);
+    setNotice(null);
+    try {
+      const { reviewedCount } = notebookId
+        ? await batchReviewAllPendingNotebookProjects(
+            notebookId,
+            "approve",
+            note,
+          )
+        : await batchReviewAllPendingGroupProjects(
+            selectedGroupId,
+            "approve",
+            note,
+          );
+      setNotice(
+        reviewedCount === 0
+          ? "当前没有待审核的电路工程，列表已刷新。"
+          : `已一次性审核通过全部 ${reviewedCount} 个电路工程并入库。`,
+      );
+      setPage(1);
+      setReloadTick((v) => v + 1);
+      await refreshGroups();
+      return true;
+    } catch (err) {
+      setError(formatBatchReviewError(err, "批量审核失败"));
       return false;
     } finally {
       setBusyId(null);
@@ -633,6 +722,7 @@ export function GroupProjectsPanel({
               onChange={(event) => {
                 const next = event.target.value;
                 setSelectedGroupId(next);
+                setPage(1);
                 onSelectGroup?.(next);
                 setNotice(null);
                 setError(null);
@@ -664,7 +754,10 @@ export function GroupProjectsPanel({
               role="tab"
               className="group-lib-subtab"
               aria-selected={filter === "approved"}
-              onClick={() => setFilter("approved")}
+              onClick={() => {
+                setFilter("approved");
+                setPage(1);
+              }}
             >
               已入库
             </button>
@@ -674,7 +767,10 @@ export function GroupProjectsPanel({
                 role="tab"
                 className="group-lib-subtab"
                 aria-selected={filter === "pending"}
-                onClick={() => setFilter("pending")}
+                onClick={() => {
+                  setFilter("pending");
+                  setPage(1);
+                }}
               >
                 待审核
                 {pendingCount > 0 ? (
@@ -687,7 +783,10 @@ export function GroupProjectsPanel({
               role="tab"
               className="group-lib-subtab"
               aria-selected={filter === "mine"}
-              onClick={() => setFilter("mine")}
+              onClick={() => {
+                setFilter("mine");
+                setPage(1);
+              }}
             >
               我的提交
             </button>
@@ -843,11 +942,15 @@ export function GroupProjectsPanel({
         key={JSON.stringify([filter, selectedGroupId, notebookId])}
         loading={loading}
         items={isNotebookScope || selectedGroup ? projects : []}
+        totalCount={totalCount}
+        page={page}
+        onPageChange={setPage}
         canReview={filter === "pending" && canAdmin}
         busy={isBusy}
         reviewing={busyId === "batch-review"}
         itemLabel="电路工程"
         onApprove={handleBatchApprove}
+        onApproveAll={handleBatchApproveAll}
       >
         {(item, checkbox) => (
           <>
