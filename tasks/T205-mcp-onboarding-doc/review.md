@@ -27,3 +27,11 @@ Codex (`gpt-6.2-sol`) round 3 on `2c16a97c` reported 0 P0/P1, 2 P2s, and 1 P3. F
 1. **P2 — Refresh tool discovery after granting new permissions (`apps/server/src/mcp/onboarding.ts`, `docs/agent/mcp/notebook-onboarding.md`)**: Noted that while server-side enforcement updates within ≤60s with no new token, clients should refresh the tool list or reconnect if newly granted tools are not yet visible (`tools.listChanged: false`).
 2. **P2 — Split new-project vs existing-project workflow (`docs/agent/mcp/notebook-onboarding.md`)**: Clarified that `cloud_projects.create` immediately makes the new project active so write-only (`contribute`/`manage`) tokens proceed straight to editing without calling `open`.
 3. **P3 — Document `Mcp-Session-Id` header reuse for direct HTTP clients (`apps/server/src/mcp/onboarding.ts`)**: Added the `initialize` → `Mcp-Session-Id` reuse sequence for clients without an MCP SDK. Pinned in `apps/server/src/mcp/onboarding.test.ts`.
+
+## Reviewer fix after codex PR review round 4
+
+Codex (`gpt-6.2-sol`) round 4 on `c4649f8e` reported 0 P0/P1, 1 P2, and 2 P3s. Fixed all 3 directly:
+
+1. **P2 — Branch agent workflow on token permissions (`apps/server/src/mcp/onboarding.ts`, `apps/server/src/mcp/onboarding.test.ts`)**: Split step 3 by scope (`read` vs `contribute`/`manage`-only vs `delete`) and directed write-only clients to `describe_tool` rather than `analog-canvas://` resources.
+2. **P3 — Close the smoke-check MCP session (`docs/agent/mcp/notebook-onboarding.md`)**: Captured `Mcp-Session-Id` from the `initialize` probe and sent `DELETE` to avoid leaving an idle session slot behind.
+3. **P3 — Register `docs/agent/mcp/notebook-onboarding.md` in `docs/agent/distribution.json`**: Registered `repo/notebook-mcp-onboarding` (`consumers: ["maintainer"]`) and regenerated `docs/agent/distribution.generated.json` via `pnpm agent-docs:generate`.

@@ -104,13 +104,21 @@ Verify the published onboarding page without credentials:
 curl -fsS 'https://<your-host>/canvas/api/mcp/onboarding' | head -n 30
 ```
 
-Verify live MCP initialization with a token (reading the Authorization header from stdin keeps the bearer token out of process arguments):
+Verify live MCP initialization with a token (reading the Authorization header from stdin keeps the bearer token out of process arguments, and closing the probe session via `DELETE` avoids consuming one of the owner's 8 session slots):
 
 ```bash
+headers=$(mktemp)
 printf 'header = "Authorization: Bearer %s"\n' "$SILICON_NOTEBOOK_AGENT_TOKEN" | \
-  curl -i -sS -K - -X POST 'https://<your-host>/canvas/mcp' \
+  curl -sS -D "$headers" -K - -X POST 'https://<your-host>/canvas/mcp' \
     -H 'Content-Type: application/json' \
     -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
+session_id=$(awk 'tolower($1) == "mcp-session-id:" { gsub(/\r/, "", $2); print $2 }' "$headers")
+rm -f "$headers"
+if [ -n "$session_id" ]; then
+  printf 'header = "Authorization: Bearer %s"\n' "$SILICON_NOTEBOOK_AGENT_TOKEN" | \
+    curl -sS -K - -X DELETE 'https://<your-host>/canvas/mcp' \
+      -H "Mcp-Session-Id: ${session_id}"
+fi
 ```
 
 Common responses:

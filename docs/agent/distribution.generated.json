@@ -1,7 +1,7 @@
 {
   "format": "analog-canvas-agent-distribution-v1",
   "version": 1,
-  "registrySha256": "26c88aca8b7b33562d2425bca4abc0e1b0c25e914b631cf701ce1a7ae57c8c14",
+  "registrySha256": "e744a20dd0197fa4115160084420ba3a9e713e3154d7d64bb26c5af629fbaa0d",
   "sources": [
     {
       "source": "docs/agent/mcp-quickstart.md",
@@ -102,6 +102,10 @@
     {
       "source": "docs/agent/local-workspace.md",
       "sha256": "b0a0a5c260acf832ad8b082fae1e1998161c30ccc4f781d463aef4dc085f02ab"
+    },
+    {
+      "source": "docs/agent/mcp/notebook-onboarding.md",
+      "sha256": "bc8022252f58f35a59ca8ff5dbc4a584844b61410ee9937a6cb1a11e0e08c07d"
     },
     {
       "source": "docs/agent/mcp/tool-help.json",
@@ -473,6 +477,16 @@
         "maintainer"
       ],
       "task": "Draw in a local workspace without a browser",
+      "load": "on-demand",
+      "requires": []
+    },
+    {
+      "id": "repo/notebook-mcp-onboarding",
+      "source": "docs/agent/mcp/notebook-onboarding.md",
+      "consumers": [
+        "maintainer"
+      ],
+      "task": "Configure external MCP clients for Notebook mode",
       "load": "on-demand",
       "requires": []
     }
