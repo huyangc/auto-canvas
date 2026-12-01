@@ -65,6 +65,15 @@ const cloudDefinition = {
 };
 let catalog: ReturnType<typeof listToolDefinitions> | undefined;
 let contracts: ReturnType<typeof operationDefinitions> | undefined;
+function cloudCatalog() {
+  return (catalog ??= [
+    cloudDefinition,
+    ...listToolDefinitions().filter((t) => supported(t.name)),
+  ]);
+}
+export function cloudToolNames(): readonly string[] {
+  return cloudCatalog().map((tool) => tool.name);
+}
 function text(value: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(value) }] };
 }
@@ -192,11 +201,7 @@ export function cloudHandler(
   }
   return {
     hasTool: supported,
-    listTools: () =>
-      (catalog ??= [
-        cloudDefinition,
-        ...listToolDefinitions().filter((t) => supported(t.name)),
-      ]).filter(({ name }) => listed(name)),
+    listTools: () => cloudCatalog().filter(({ name }) => listed(name)),
     listResources: () => resources(listResourceEntries),
     listResourceTemplates: () => resources(listResourceTemplates),
     readResource: (uri) => resources(() => readCloudResource(uri)),

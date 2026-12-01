@@ -6,8 +6,13 @@ import {
   SUPPORTED_PROTOCOL_VERSIONS,
 } from "@icm/mcp-server";
 import type { createNotebookMcpIdentity } from "../notebook-mcp-identity.js";
-import { cloudHandler, cloudServerInfo } from "./cloud-handler.js";
+import {
+  cloudHandler,
+  cloudServerInfo,
+  cloudToolNames,
+} from "./cloud-handler.js";
 import { CloudMcpSession } from "./cloud-session.js";
+import { renderNotebookMcpOnboarding } from "./onboarding.js";
 
 const maxBytes = 4 * 1024 * 1024;
 function identityError(c: Context, status: 401 | 503) {
@@ -73,30 +78,18 @@ export function registerNotebookMcp(
     c.header("Cache-Control", "no-store");
     c.header("X-Content-Type-Options", "nosniff");
     if (c.req.url.includes("?") || c.req.header("Authorization") !== undefined)
-      return c.json({ error: "invalid-onboarding-request" }, 400);
-    const endpoint = new URL(
-      basePath + "/mcp",
-      publicOrigin ?? c.req.url,
-    ).href.replaceAll("'", "'\\''");
+      return c.text(
+        "Do not send credentials to the onboarding URL. Open the clean URL and give the Agent token separately.\n",
+        400,
+        { "Content-Type": "text/plain; charset=utf-8" },
+      );
+    const endpoint = new URL(basePath + "/mcp", publicOrigin ?? c.req.url).href;
     return c.body(
-      `# Connect to Analog Canvas
-
-Use your Silicon-Notebook Agent MCP token in the Authorization header:
-
-    Authorization: Bearer <SILICON_NOTEBOOK_AGENT_TOKEN>
-
-Claude Code:
-
-    claude mcp add --transport http analog-canvas '${endpoint}' --header 'Authorization: Bearer \${SILICON_NOTEBOOK_AGENT_TOKEN}'
-
-Codex CLI:
-
-    codex mcp add analog-canvas --url '${endpoint}' --bearer-token-env-var SILICON_NOTEBOOK_AGENT_TOKEN
-
-Use cloud_projects to list and open a project (read) or create one (contribute or manage). Circuit edits save immediately. Open viewUrl in a browser to inspect the result. Deleting a project requires delete.
-`,
+      renderNotebookMcpOnboarding(endpoint, cloudToolNames()),
       200,
-      { "Content-Type": "text/markdown; charset=utf-8" },
+      {
+        "Content-Type": "text/markdown; charset=utf-8",
+      },
     );
   });
   for (const path of ["/mcp", "/mcp/"])
