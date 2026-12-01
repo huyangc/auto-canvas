@@ -66,6 +66,7 @@ export function LibraryReviewGrid<Item extends { id: string; name: string }>({
   pageSize = LIBRARY_PAGE_SIZE,
   onPageChange,
   loading,
+  hidePagination = false,
   canReview,
   itemLabel,
   busy,
@@ -80,6 +81,7 @@ export function LibraryReviewGrid<Item extends { id: string; name: string }>({
   pageSize?: number;
   onPageChange: (nextPage: number) => void;
   loading: boolean;
+  hidePagination?: boolean;
   canReview: boolean;
   itemLabel: string;
   busy: boolean;
@@ -250,7 +252,7 @@ export function LibraryReviewGrid<Item extends { id: string; name: string }>({
           );
         })}
       </div>
-      {totalPages > 1 ? (
+      {!hidePagination && totalPages > 1 ? (
         <nav className="group-lib-pagination" aria-label="分页导航">
           <button
             type="button"

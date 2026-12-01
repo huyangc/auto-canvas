@@ -1,4 +1,12 @@
 import {
+  CircuitLibraryBadges,
+  CircuitLibraryFilterSidebar,
+  CircuitLibrarySortSelect,
+  useCircuitLibraryQuery,
+} from "../components/circuit-library-filters";
+import { CircuitLibraryPagination } from "../components/circuit-library-pagination";
+import { CircuitLibraryTagEditor } from "../components/circuit-library-tag-editor";
+import {
   useCallback,
   useEffect,
   useRef,
@@ -27,6 +35,9 @@ import {
   reviewNotebookProject,
   submitGroupProject,
   submitNotebookProject,
+  updateGroupProjectTags,
+  updateNotebookProjectTags,
+  type CircuitLibraryPageMetadata,
   type GroupListFilter,
   type GroupProjectSummary,
   type NotebookGroupInfo,
@@ -269,9 +280,29 @@ export function GroupProjectsPanel({
     initialGroupId ?? "",
   );
   const [filter, setFilter] = useState<GroupListFilter>("approved");
-  const [page, setPage] = useState(1);
   const [projects, setProjects] = useState<GroupProjectSummary[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
+  const { query, setQuery, search, setSearch, change, clear } =
+    useCircuitLibraryQuery();
+  const [metadata, setMetadata] = useState<CircuitLibraryPageMetadata>({});
+  const [submitTags, setSubmitTags] = useState<string[]>([]);
+  const [editing, setEditing] = useState<{ id: string; tags: string[] } | null>(
+    null,
+  );
+  const filtered = Boolean(
+    search ||
+    query.q ||
+    query.parts?.length ||
+    query.tags?.length ||
+    query.tagGroups?.length ||
+    query.netlistable !== undefined ||
+    query.author ||
+    query.order !== "newest",
+  );
+  function changeStatus(status: GroupListFilter) {
+    setFilter(status);
+    change({ author: "" });
+    setEditing(null);
+  }
   const [pendingCount, setPendingCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
@@ -360,10 +391,14 @@ export function GroupProjectsPanel({
       } else {
         nextGroupId = list[0]?.id ?? "";
       }
+      if (current !== nextGroupId) {
+        setQuery((previous) => ({ ...previous, page: 1, author: "" }));
+        setEditing(null);
+      }
       setSelectedGroupId(nextGroupId);
       if (missingDeepLink) {
         setProjects([]);
-        setTotalCount(0);
+        setMetadata({});
         setPendingCount(0);
         setError(
           "链接指定的群组不可访问或你已不在该群组中，请先手动选择一个目标群组。",
@@ -386,6 +421,7 @@ export function GroupProjectsPanel({
     isNotebookScope,
     onDeepLinkVisibilityMismatch,
     strictInitialGroup,
+    setQuery,
   ]);
 
   useEffect(() => {
@@ -393,48 +429,18 @@ export function GroupProjectsPanel({
   }, [refreshGroups]);
 
   useEffect(() => {
-    setPage(1);
-  }, [filter, selectedGroupId, notebookId]);
+    setQuery((current) =>
+      current.page === 1 && !current.author
+        ? current
+        : { ...current, page: 1, author: "" },
+    );
+  }, [notebookId, setQuery]);
 
   const refreshProjects = useCallback(async () => {
     const seq = ++listRequestSeq.current;
-    const pagination = {
-      limit: LIBRARY_PAGE_SIZE,
-      offset: (page - 1) * LIBRARY_PAGE_SIZE,
-    };
-    if (isNotebookScope && notebookId) {
-      setLoading(true);
+    if (!notebookId && (!selectedGroupId || !hasSelectedGroup)) {
+      setMetadata({});
       setProjects([]);
-      setError(null);
-      try {
-        const data = await listNotebookProjects(
-          notebookId,
-          filter,
-          fetch,
-          pagination,
-        );
-        if (listRequestSeq.current !== seq) return;
-        const nextTotal = data.totalCount ?? data.projects.length;
-        const lastPage = Math.max(1, Math.ceil(nextTotal / LIBRARY_PAGE_SIZE));
-        if (page > lastPage) {
-          setPage(lastPage);
-          return;
-        }
-        setNotebookSpace(data.notebook);
-        setProjects(data.projects);
-        setTotalCount(nextTotal);
-        setPendingCount(data.pendingCount ?? 0);
-      } catch (err) {
-        if (listRequestSeq.current !== seq) return;
-        setError(err instanceof Error ? err.message : "加载笔记本电路库失败");
-      } finally {
-        if (listRequestSeq.current === seq) setLoading(false);
-      }
-      return;
-    }
-    if (!selectedGroupId || !hasSelectedGroup) {
-      setProjects([]);
-      setTotalCount(0);
       setPendingCount(0);
       setLoading(false);
       return;
@@ -443,44 +449,47 @@ export function GroupProjectsPanel({
     setProjects([]);
     setError(null);
     try {
-      const data = await listGroupProjects(
-        selectedGroupId,
-        filter,
-        fetch,
-        pagination,
-      );
+      const data = notebookId
+        ? await listNotebookProjects(notebookId, filter, query)
+        : await listGroupProjects(selectedGroupId, filter, query);
       if (listRequestSeq.current !== seq) return;
-      const nextTotal = data.totalCount ?? data.projects.length;
-      const lastPage = Math.max(1, Math.ceil(nextTotal / LIBRARY_PAGE_SIZE));
-      if (page > lastPage) {
-        setPage(lastPage);
+      if ("notebook" in data) setNotebookSpace(data.notebook);
+      const pageSize = query.pageSize ?? LIBRARY_PAGE_SIZE;
+      const nextTotal = data.total ?? data.totalCount ?? data.projects.length;
+      const lastPage =
+        data.totalPages ?? Math.max(1, Math.ceil(nextTotal / pageSize));
+      setMetadata(data);
+      if ((query.page ?? 1) > lastPage) {
+        setQuery((current) => ({ ...current, page: lastPage }));
         return;
       }
       setProjects(data.projects);
-      setTotalCount(nextTotal);
       setPendingCount(data.pendingCount ?? 0);
     } catch (err) {
       if (listRequestSeq.current !== seq) return;
-      setError(err instanceof Error ? err.message : "加载群组电路工程失败");
+      setMetadata({});
+      setError(
+        err instanceof Error
+          ? err.message
+          : notebookId
+            ? "加载笔记本电路库失败"
+            : "加载电路库失败",
+      );
     } finally {
       if (listRequestSeq.current === seq) setLoading(false);
     }
-  }, [
-    isNotebookScope,
-    notebookId,
-    selectedGroupId,
-    hasSelectedGroup,
-    filter,
-    page,
-  ]);
+  }, [notebookId, selectedGroupId, hasSelectedGroup, filter, query, setQuery]);
 
   useEffect(() => {
     void refreshProjects();
   }, [refreshProjects, reloadTick]);
 
   useEffect(() => {
-    if (!canAdmin && filter === "pending") setFilter("approved");
-  }, [canAdmin, filter]);
+    if (!canAdmin && filter === "pending") {
+      setFilter("approved");
+      setQuery((previous) => ({ ...previous, page: 1 }));
+    }
+  }, [canAdmin, filter, setQuery]);
 
   useEffect(() => {
     if (batchState.completedSeq !== lastSeenBatchSeq.current) {
@@ -522,6 +531,7 @@ export function GroupProjectsPanel({
       const payload = {
         name: trimmedName,
         description: submitDesc.trim(),
+        tags: submitTags,
         projectText: serializeProject(currentProject),
       };
       const created =
@@ -530,6 +540,7 @@ export function GroupProjectsPanel({
           : await submitGroupProject(selectedGroup!.id, payload);
       setSubmitOpen(false);
       setSubmitDesc("");
+      setSubmitTags([]);
       setNotice(
         created.status === "approved"
           ? `「${created.name}」已直接入库到「${targetName}」。`
@@ -543,6 +554,24 @@ export function GroupProjectsPanel({
       setBusyId(null);
     }
   };
+
+  async function saveTags(id: string, tags: string[]) {
+    setBusyId(id);
+    setError(null);
+    try {
+      if (notebookId) await updateNotebookProjectTags(notebookId, id, tags);
+      else await updateGroupProjectTags(selectedGroupId, id, tags);
+      setEditing(null);
+      setReloadTick((v) => v + 1);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "更新标签失败";
+      setError(
+        message === "forbidden" ? "你没有权限编辑此电路的标签。" : message,
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   const handleBatchUpload = (files: FileList | null) => {
     if (!files || files.length === 0 || !batchKey) return;
@@ -612,7 +641,9 @@ export function GroupProjectsPanel({
           ? "当前没有待审核的电路工程，列表已刷新。"
           : `已一次性审核通过全部 ${reviewedCount} 个电路工程并入库。`,
       );
-      setPage(1);
+      setQuery((current) =>
+        current.page === 1 ? current : { ...current, page: 1 },
+      );
       setReloadTick((v) => v + 1);
       await refreshGroups();
       return true;
@@ -722,7 +753,8 @@ export function GroupProjectsPanel({
               onChange={(event) => {
                 const next = event.target.value;
                 setSelectedGroupId(next);
-                setPage(1);
+                change({ author: "" });
+                setEditing(null);
                 onSelectGroup?.(next);
                 setNotice(null);
                 setError(null);
@@ -754,10 +786,7 @@ export function GroupProjectsPanel({
               role="tab"
               className="group-lib-subtab"
               aria-selected={filter === "approved"}
-              onClick={() => {
-                setFilter("approved");
-                setPage(1);
-              }}
+              onClick={() => changeStatus("approved")}
             >
               已入库
             </button>
@@ -767,10 +796,7 @@ export function GroupProjectsPanel({
                 role="tab"
                 className="group-lib-subtab"
                 aria-selected={filter === "pending"}
-                onClick={() => {
-                  setFilter("pending");
-                  setPage(1);
-                }}
+                onClick={() => changeStatus("pending")}
               >
                 待审核
                 {pendingCount > 0 ? (
@@ -783,10 +809,7 @@ export function GroupProjectsPanel({
               role="tab"
               className="group-lib-subtab"
               aria-selected={filter === "mine"}
-              onClick={() => {
-                setFilter("mine");
-                setPage(1);
-              }}
+              onClick={() => changeStatus("mine")}
             >
               我的提交
             </button>
@@ -876,6 +899,7 @@ export function GroupProjectsPanel({
               {busyId === "submit" ? "提交中…" : "确认发布"}
             </button>
           </div>
+          <CircuitLibraryTagEditor tags={submitTags} onChange={setSubmitTags} />
           <p className="group-lib-hint">
             {canAdmin
               ? "你有管理权限，发布的电路工程将直接入库。"
@@ -921,140 +945,239 @@ export function GroupProjectsPanel({
         </div>
       ) : null}
 
-      {loading ? (
-        <p className="group-lib-empty">加载中…</p>
-      ) : !isNotebookScope && !selectedGroup ? (
-        <p className="group-lib-empty">请先在上方选择一个目标群组。</p>
-      ) : projects.length === 0 ? (
-        <p className="group-lib-empty">
-          {filter === "approved"
-            ? isNotebookScope
-              ? "本笔记本还没有已入库的电路工程。"
-              : isPublicScope
-                ? "公共电路库还没有已入库的电路工程。"
-                : "该群组还没有已入库的电路工程。"
-            : filter === "pending"
-              ? "当前没有待审核的电路工程提交。"
-              : "你还没有提交过电路工程。"}
-        </p>
-      ) : null}
-      <LibraryReviewGrid
-        key={JSON.stringify([filter, selectedGroupId, notebookId])}
-        loading={loading}
-        items={isNotebookScope || selectedGroup ? projects : []}
-        totalCount={totalCount}
-        page={page}
-        onPageChange={setPage}
-        canReview={filter === "pending" && canAdmin}
-        busy={isBusy}
-        reviewing={busyId === "batch-review"}
-        itemLabel="电路工程"
-        onApprove={handleBatchApprove}
-        onApproveAll={handleBatchApproveAll}
-      >
-        {(item, checkbox) => (
-          <>
-            <div className="group-lib-preview">
-              <ApiImage
-                src={
-                  isNotebookScope && notebookId
-                    ? notebookProjectPreviewUrl(notebookId, item.id)
-                    : groupProjectPreviewUrl(
-                        item.groupId ?? selectedGroupId,
-                        item.id,
-                      )
-                }
-                alt={item.name}
-                loading="lazy"
-              />
-            </div>
-            <div className="group-lib-card-head">
-              {checkbox}
-              <h3 className="group-lib-card-title">{item.name}</h3>
-              <span
-                className={`group-lib-status group-lib-status-${item.status}`}
-              >
-                {STATUS_LABEL[item.status]}
-              </span>
-            </div>
-            <p className="group-lib-meta">
-              作者：{item.authorName} · {formatTime(item.updatedAt)}
-            </p>
-            {item.description ? (
-              <p className="group-lib-desc">{item.description}</p>
-            ) : null}
-            {item.reviewNote ? (
-              <p className="group-lib-review-note">
-                审核意见（{item.reviewerName ?? "管理员"}）：{item.reviewNote}
-              </p>
-            ) : null}
-
-            {filter === "pending" && canAdmin ? (
-              <input
-                type="text"
-                className="group-lib-input"
-                disabled={isBusy}
-                placeholder="审核备注（可选）"
-                aria-label={`审核备注 ${item.name}`}
-                maxLength={500}
-                value={reviewNotes[item.id] ?? ""}
-                onChange={(event) =>
-                  setReviewNotes((current) => ({
-                    ...current,
-                    [item.id]: event.target.value,
-                  }))
-                }
-              />
-            ) : null}
-
-            <div className="group-lib-actions">
-              <button
-                type="button"
-                className="group-lib-btn group-lib-btn-primary"
-                disabled={isBusy}
-                onClick={() => void handleOpen(item)}
-              >
-                {busyId === item.id
-                  ? "打开中…"
-                  : item.status === "pending"
-                    ? "在画布预览"
-                    : "打开副本"}
-              </button>
-              {filter === "pending" && canAdmin ? (
-                <>
-                  <button
-                    type="button"
-                    className="group-lib-btn"
-                    disabled={isBusy}
-                    onClick={() => void handleReview(item, "approve")}
-                  >
-                    通过入库
-                  </button>
-                  <button
-                    type="button"
-                    className="group-lib-btn group-lib-btn-danger"
-                    disabled={isBusy}
-                    onClick={() => void handleReview(item, "reject")}
-                  >
-                    驳回
-                  </button>
-                </>
-              ) : null}
-              {(canAdmin || item.status !== "approved") &&
-              filter !== "pending" ? (
-                <button
-                  type="button"
-                  className="group-lib-btn group-lib-btn-danger"
-                  disabled={isBusy}
-                  onClick={() => void handleDelete(item)}
-                >
-                  {item.status === "approved" ? "移除" : "撤回"}
-                </button>
-              ) : null}
-            </div>
-          </>
+      <div className="library-search">
+        <input
+          type="search"
+          aria-label="搜索电路"
+          value={search}
+          placeholder="搜索电路"
+          onChange={(e) => setSearch(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) change({});
+          }}
+        />
+        <button type="button" onClick={() => change({})}>
+          搜索
+        </button>
+        {search && (
+          <button
+            type="button"
+            aria-label="清除搜索"
+            onClick={() => {
+              setSearch("");
+              change({ q: "" });
+            }}
+          >
+            ×
+          </button>
         )}
-      </LibraryReviewGrid>
+        <CircuitLibrarySortSelect query={query} onChange={change} />
+        <span>
+          {query.q
+            ? `搜索“${query.q}”找到 ${metadata.total ?? metadata.totalCount ?? projects.length} 条`
+            : `共 ${metadata.total ?? metadata.totalCount ?? projects.length} 条结果`}
+        </span>
+        {filtered && (
+          <button type="button" onClick={clear}>
+            清空筛选
+          </button>
+        )}
+      </div>
+      <div className="library-layout">
+        <CircuitLibraryFilterSidebar
+          query={query}
+          onChange={change}
+          metadata={filter === "mine" ? { ...metadata, authors: [] } : metadata}
+        />
+        <div>
+          {loading ? (
+            <p className="group-lib-empty">加载中…</p>
+          ) : !isNotebookScope && !selectedGroup ? (
+            <p className="group-lib-empty">请先在上方选择一个目标群组。</p>
+          ) : projects.length === 0 ? (
+            <p className="group-lib-empty">
+              {filtered
+                ? "没有匹配的电路。"
+                : filter === "approved"
+                  ? isNotebookScope
+                    ? "本笔记本还没有已入库的电路工程。"
+                    : isPublicScope
+                      ? "公共电路库还没有已入库的电路工程。"
+                      : "该群组还没有已入库的电路工程。"
+                  : filter === "pending"
+                    ? "当前没有待审核的电路工程提交。"
+                    : "你还没有提交过电路工程。"}
+            </p>
+          ) : null}
+          <LibraryReviewGrid
+            key={JSON.stringify([filter, selectedGroupId, notebookId])}
+            hidePagination
+            loading={loading}
+            items={isNotebookScope || selectedGroup ? projects : []}
+            totalCount={
+              filter === "pending"
+                ? pendingCount
+                : (metadata.total ?? metadata.totalCount ?? projects.length)
+            }
+            page={query.page ?? 1}
+            pageSize={query.pageSize ?? LIBRARY_PAGE_SIZE}
+            onPageChange={(nextPage) => change({ page: nextPage })}
+            canReview={filter === "pending" && canAdmin}
+            busy={isBusy}
+            reviewing={busyId === "batch-review"}
+            itemLabel="电路工程"
+            onApprove={handleBatchApprove}
+            onApproveAll={handleBatchApproveAll}
+          >
+            {(item, checkbox) => (
+              <>
+                <div className="group-lib-preview">
+                  <ApiImage
+                    src={
+                      isNotebookScope && notebookId
+                        ? notebookProjectPreviewUrl(
+                            notebookId,
+                            item.id,
+                            item.previewRevision,
+                          )
+                        : groupProjectPreviewUrl(
+                            item.groupId ?? selectedGroupId,
+                            item.id,
+                            item.previewRevision,
+                          )
+                    }
+                    alt={item.name}
+                    loading="lazy"
+                  />
+                </div>
+                <div className="group-lib-card-head">
+                  {checkbox}
+                  <h3 className="group-lib-card-title">{item.name}</h3>
+                  <span
+                    className={`group-lib-status group-lib-status-${item.status}`}
+                  >
+                    {STATUS_LABEL[item.status]}
+                  </span>
+                </div>
+                <p className="group-lib-meta">
+                  作者：{item.authorName} · {formatTime(item.updatedAt)}
+                </p>
+                <CircuitLibraryBadges
+                  item={item}
+                  onTag={(tag) => change({ tags: [tag], tagGroups: [] })}
+                />
+                {(canAdmin || filter === "mine") &&
+                  (editing?.id === item.id ? (
+                    <div>
+                      <CircuitLibraryTagEditor
+                        tags={editing.tags}
+                        onChange={(tags) => setEditing({ id: item.id, tags })}
+                      />
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void saveTags(item.id, editing.tags)}
+                      >
+                        保存标签
+                      </button>
+                      <button type="button" onClick={() => setEditing(null)}>
+                        取消
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() =>
+                        setEditing({ id: item.id, tags: item.tags ?? [] })
+                      }
+                    >
+                      编辑标签
+                    </button>
+                  ))}
+                {item.description ? (
+                  <p className="group-lib-desc">{item.description}</p>
+                ) : null}
+                {item.reviewNote ? (
+                  <p className="group-lib-review-note">
+                    审核意见（{item.reviewerName ?? "管理员"}）：
+                    {item.reviewNote}
+                  </p>
+                ) : null}
+
+                {filter === "pending" && canAdmin ? (
+                  <input
+                    type="text"
+                    className="group-lib-input"
+                    disabled={isBusy}
+                    placeholder="审核备注（可选）"
+                    aria-label={`审核备注 ${item.name}`}
+                    maxLength={500}
+                    value={reviewNotes[item.id] ?? ""}
+                    onChange={(event) =>
+                      setReviewNotes((current) => ({
+                        ...current,
+                        [item.id]: event.target.value,
+                      }))
+                    }
+                  />
+                ) : null}
+
+                <div className="group-lib-actions">
+                  <button
+                    type="button"
+                    className="group-lib-btn group-lib-btn-primary"
+                    disabled={isBusy}
+                    onClick={() => void handleOpen(item)}
+                  >
+                    {busyId === item.id
+                      ? "打开中…"
+                      : item.status === "pending"
+                        ? "在画布预览"
+                        : "打开副本"}
+                  </button>
+                  {filter === "pending" && canAdmin ? (
+                    <>
+                      <button
+                        type="button"
+                        className="group-lib-btn"
+                        disabled={isBusy}
+                        onClick={() => void handleReview(item, "approve")}
+                      >
+                        通过入库
+                      </button>
+                      <button
+                        type="button"
+                        className="group-lib-btn group-lib-btn-danger"
+                        disabled={isBusy}
+                        onClick={() => void handleReview(item, "reject")}
+                      >
+                        驳回
+                      </button>
+                    </>
+                  ) : null}
+                  {(canAdmin || item.status !== "approved") &&
+                  filter !== "pending" ? (
+                    <button
+                      type="button"
+                      className="group-lib-btn group-lib-btn-danger"
+                      disabled={isBusy}
+                      onClick={() => void handleDelete(item)}
+                    >
+                      {item.status === "approved" ? "移除" : "撤回"}
+                    </button>
+                  ) : null}
+                </div>
+              </>
+            )}
+          </LibraryReviewGrid>
+          <CircuitLibraryPagination
+            metadata={metadata}
+            query={query}
+            onChange={change}
+          />
+        </div>
+      </div>
     </div>
   );
 }

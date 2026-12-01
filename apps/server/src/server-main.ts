@@ -1,3 +1,4 @@
+import { backfillCircuitLibraryMetadata } from "./circuit-library-query.js";
 import { readFile, stat } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { isAbsolute } from "node:path";
@@ -58,11 +59,23 @@ export async function startServer({
   let db = createDb(env.DATABASE_URL);
   let agentRelay: AgentRelayHost | null = null;
   const disposers: Array<() => void> = [];
+  let libraryMayNeedBackfill = true;
   let server: ServerType;
   let address: AddressInfo;
   try {
     if (guard) {
       const schema = await migrate(db, guard);
+      if (guard.kind === "canvas") {
+        // An empty guarded database has nothing to backfill. Check on the
+        // migration pool so its schema-pinned serving pool stays lazy.
+        const namespace = '"' + schema.replaceAll('"', '""') + '"';
+        const result = await db.query<{ populated: boolean }>(
+          `SELECT EXISTS (SELECT FROM ${namespace}.cloud_projects) OR
+                  EXISTS (SELECT FROM ${namespace}.group_projects) OR
+                  EXISTS (SELECT FROM ${namespace}.notebook_projects) AS populated`,
+        );
+        libraryMayNeedBackfill = result.rows[0]!.populated;
+      }
       await db.end();
       if (guard.kind === "empty") return null;
       // Every serving connection is pinned to the schema the guard checked,
@@ -168,19 +181,28 @@ export async function startServer({
     if (!db.ended) await db.end().catch(() => undefined);
     throw error;
   }
+  const stop = new AbortController();
+  const backfill =
+    libraryMayNeedBackfill &&
+    backfillCircuitLibraryMetadata(db, {
+      signal: stop.signal,
+    }).catch((error: unknown) =>
+      log(`Circuit library metadata backfill failed: ${String(error)}`),
+    );
   let closing: Promise<void> | undefined;
   return {
     address,
     close() {
       closing ??= (async () => {
         for (const dispose of disposers) dispose();
+        stop.abort();
         const relayClosed = agentRelay?.close().catch((error: unknown) => {
           console.error("Agent relay shutdown failed", error);
         });
         const serverClosed = new Promise<void>((resolve) =>
           server.close(() => resolve()),
         );
-        await Promise.all([relayClosed, serverClosed]);
+        await Promise.all([relayClosed, serverClosed, backfill]);
         await db.end();
       })();
       return closing;

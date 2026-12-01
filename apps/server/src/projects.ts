@@ -1,14 +1,23 @@
 import type { Context, Hono } from "hono";
 import type { Pool } from "pg";
+import { sanitizeCircuitTags } from "@icm/project-protocol";
 import {
-  createCloudProject,
-  updateCloudProject,
-  getCloudProject,
-  listCloudProjects,
-  deleteCloudProject,
+  parseCircuitLibraryQuery,
+  queryCircuitLibraryPage,
+  summarizeUnfilteredCloudRows,
+  validTags,
+} from "./circuit-library-query.js";
+import {
   CloudProjectError,
+  SUMMARY_COLUMNS,
+  createCloudProject,
+  deleteCloudProject,
+  getCloudProject,
   opened,
+  summary,
+  updateCloudProject,
   type ProjectRow,
+  type SummaryRow,
   type VersionRow,
 } from "./cloud-project-store.js";
 const notFound = () => Response.json({ error: "not-found" }, { status: 404 });
@@ -18,7 +27,7 @@ async function save(
   userId: string,
   limit: number,
   id?: string,
-  restored?: { name: string; projectText: string },
+  restored?: { name: string; projectText: string; tags?: unknown },
 ) {
   const body =
     restored ?? (await c.req.json<Record<string, unknown>>().catch(() => null));
@@ -49,7 +58,38 @@ export function registerProjects(
   app.get("/api/projects", async (c) => {
     const userId = userOf(c);
     c.header("cache-control", "no-store");
-    return c.json({ projects: await listCloudProjects(db, userId), limit });
+    const url = new URL(c.req.url);
+    if (url.searchParams.size === 0) {
+      const result = await db.query<SummaryRow>(
+        `SELECT ${SUMMARY_COLUMNS} FROM cloud_projects WHERE user_id = $1 ORDER BY updated_at DESC, id DESC`,
+        [userId],
+      );
+      return c.json({
+        projects: result.rows.map(summary),
+        limit,
+        totalAll: result.rows.length,
+        ...summarizeUnfilteredCloudRows(result.rows),
+      });
+    }
+    const query = parseCircuitLibraryQuery(url, { cloud: true });
+    if (!query) return c.json({ error: "invalid-cursor" }, 400);
+    const { rows, ...page } = await queryCircuitLibraryPage<SummaryRow>(db, {
+      table: "cloud_projects",
+      scope: "user_id=$1",
+      bindings: [userId],
+      columns: SUMMARY_COLUMNS,
+      query,
+      unbounded: !["page", "pageSize", "cursor"].some((key) =>
+        url.searchParams.has(key),
+      ),
+    });
+    const totalAll = (
+      await db.query<{ count: number }>(
+        "SELECT count(*)::int AS count FROM cloud_projects WHERE user_id=$1",
+        [userId],
+      )
+    ).rows[0]!.count;
+    return c.json({ projects: rows.map(summary), limit, totalAll, ...page });
   });
   app.post("/api/projects", (c) => save(c, db, userOf(c), limit));
   app.get("/api/projects/:id", async (c) => {
@@ -63,12 +103,24 @@ export function registerProjects(
   );
   app.patch("/api/projects/:id", async (c) => {
     const userId = userOf(c);
-    const body = await c.req.json<{ favorite?: unknown }>().catch(() => null);
-    if (typeof body?.favorite !== "boolean")
+    const body = await c.req
+      .json<{ favorite?: unknown; tags?: unknown }>()
+      .catch(() => null);
+    if (
+      !body ||
+      (body.favorite === undefined && body.tags === undefined) ||
+      (body.favorite !== undefined && typeof body.favorite !== "boolean") ||
+      (body.tags !== undefined && !validTags(body.tags))
+    )
       return c.json({ error: "invalid-fields" }, 400);
     const result = await db.query<ProjectRow>(
-      "UPDATE cloud_projects SET favorite = $1 WHERE id = $2 AND user_id = $3 RETURNING *",
-      [body.favorite, c.req.param("id"), userId],
+      "UPDATE cloud_projects SET favorite = COALESCE($1,favorite), tags=COALESCE($4,tags) WHERE id = $2 AND user_id = $3 RETURNING *",
+      [
+        body.favorite,
+        c.req.param("id"),
+        userId,
+        body.tags === undefined ? null : sanitizeCircuitTags(body.tags),
+      ],
     );
     return result.rows[0]
       ? c.json({ project: opened(result.rows[0]) })
@@ -90,7 +142,8 @@ export function registerProjects(
       headers: {
         "content-type": "image/svg+xml; charset=utf-8",
         "cache-control":
-          c.req.query("v") === String(row.revision)
+          c.req.query("v") === String(row.revision) ||
+          (row.preview_revision && c.req.query("v") === row.preview_revision)
             ? "private, max-age=31536000, immutable"
             : "private, no-cache",
       },

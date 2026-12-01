@@ -3,12 +3,21 @@ import { createEmptyProject } from "@icm/model";
 import type { Pool, PoolClient } from "pg";
 import {
   CURRENT_PROJECT_FILE_VERSION,
+  deriveCircuitLibraryMetadata,
   parseProject,
+  sanitizeCircuitTags,
   serializeProject,
 } from "@icm/project-protocol";
+import {
+  libraryMetadataSummary,
+  metadataColumns,
+  previewRevisionOf,
+  validTags,
+  type LibraryMetadataRow,
+} from "./circuit-library-query.js";
 import { renderPreview } from "./preview.js";
 
-export interface ProjectRow {
+export interface ProjectRow extends LibraryMetadataRow {
   id: string;
   name: string;
   updated_at: Date;
@@ -28,14 +37,10 @@ export interface VersionRow {
 }
 
 /** Columns a summary reads: listing never loads project text or previews. */
-const SUMMARY_COLUMNS =
-  "id, name, updated_at, revision, schema_version, favorite";
-type SummaryRow = Pick<
-  ProjectRow,
-  "id" | "name" | "updated_at" | "revision" | "schema_version" | "favorite"
->;
+export const SUMMARY_COLUMNS = `id, name, updated_at, revision, schema_version, favorite, ${metadataColumns}`;
+export type SummaryRow = Omit<ProjectRow, "project_text" | "preview_svg">;
 
-function summary(row: SummaryRow) {
+export function summary(row: SummaryRow) {
   return {
     id: row.id,
     name: row.name,
@@ -43,6 +48,7 @@ function summary(row: SummaryRow) {
     revision: row.revision,
     schemaVersion: row.schema_version,
     favorite: row.favorite,
+    ...libraryMetadataSummary(row),
   };
 }
 export function opened(row: ProjectRow) {
@@ -99,7 +105,7 @@ export function createCloudProject(
   db: Pool,
   userId: string,
   limit: number,
-  body: { name?: unknown; projectText?: unknown } = {},
+  body: { name?: unknown; projectText?: unknown; tags?: unknown } = {},
 ) {
   return save(
     db,
@@ -129,7 +135,7 @@ export function updateCloudProject(
 async function save(
   db: Pool,
   userId: string,
-  body: { name?: unknown; projectText: unknown },
+  body: { name?: unknown; projectText: unknown; tags?: unknown },
   limit: number,
   id?: string,
   expectedRevision?: number,
@@ -142,6 +148,7 @@ async function save(
         : null;
   if (
     !body ||
+    (!id && body.tags !== undefined && !validTags(body.tags)) ||
     name === null ||
     name.length > 120 ||
     typeof body.projectText !== "string"
@@ -158,6 +165,11 @@ async function save(
   if (id && expectedRevision === undefined)
     throw new CloudProjectError("expected-revision-required", 428);
   const text = serializeProject(project);
+  // Tags are shelf metadata owned by POST (initial) and PATCH (updates), like
+  // favorite, so a schematic PUT never silently overwrites newer PATCHed tags.
+  const initialTags =
+    !id && body.tags !== undefined ? sanitizeCircuitTags(body.tags) : [];
+  const metadata = deriveCircuitLibraryMetadata(project);
   return transaction(db, async (connection) => {
     if (!id) {
       // The user row serializes creates so simultaneous requests cannot exceed the limit.
@@ -181,9 +193,22 @@ async function save(
       const preview = await renderPreview(project);
       const result = await connection.query<ProjectRow>(
         `INSERT INTO cloud_projects
-        (id, user_id, name, schema_version, project_text, preview_svg)
-        VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-        [shortId(), userId, name, CURRENT_PROJECT_FILE_VERSION, text, preview],
+        (id, user_id, name, schema_version, project_text, preview_svg, component_count, component_count_version, netlistable, netlistable_version, preview_revision, tags)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
+        [
+          shortId(),
+          userId,
+          name,
+          CURRENT_PROJECT_FILE_VERSION,
+          text,
+          preview,
+          metadata.componentCount,
+          metadata.componentCountVersion,
+          metadata.netlistable,
+          metadata.netlistableVersion,
+          previewRevisionOf(preview),
+          initialTags,
+        ],
       );
       return summary(result.rows[0]!);
     }
@@ -213,7 +238,8 @@ async function save(
     );
     const updated = await connection.query<ProjectRow>(
       `UPDATE cloud_projects
-      SET name = $1, updated_at = clock_timestamp(), revision = revision + 1, schema_version = $2, project_text = $3, preview_svg = $4
+      SET name = $1, updated_at = clock_timestamp(), revision = revision + 1, schema_version = $2, project_text = $3, preview_svg = $4,
+          component_count = $8, component_count_version = $9, netlistable = $10, netlistable_version = $11, preview_revision = $12
       WHERE id = $5 AND user_id = $6 AND revision = $7 RETURNING *`,
       [
         name,
@@ -223,6 +249,11 @@ async function save(
         id,
         userId,
         expectedRevision,
+        metadata.componentCount,
+        metadata.componentCountVersion,
+        metadata.netlistable,
+        metadata.netlistableVersion,
+        previewRevisionOf(preview),
       ],
     );
     await connection.query(

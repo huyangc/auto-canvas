@@ -894,3 +894,341 @@ it("filters by search, toggles grid/list views, and delegates open/rename/delete
     container.querySelector('[data-testid="shelf-tile-p-beta"]'),
   ).toBeNull();
 });
+
+it("paginates global metadata matches, resets changed facets and refreshes edited tags", async () => {
+  const pages: Record<string, string>[] = [];
+  let savedTags = ["buffer"];
+  const writes: { method: string; tags: string[] }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input), "http://localhost");
+      const params = Object.fromEntries(url.searchParams);
+      const project = {
+        id: "matching",
+        name: params.page === "2" ? "Second result" : "First result",
+        authorName: "Ada",
+        status: "approved",
+        updatedAt: "2026-11-20",
+        revision: 1,
+        schemaVersion: 1,
+        tags: savedTags,
+        componentCount: 8,
+        netlistable: true,
+      };
+      if (init?.method === "PATCH" || init?.method === "POST") {
+        savedTags = JSON.parse(String(init.body)).tags;
+        writes.push({ method: init.method, tags: savedTags });
+        return Response.json({ project: { ...project, tags: savedTags } });
+      }
+      if (!url.pathname.endsWith("/projects"))
+        return new Response("", { status: 404 });
+      pages.push(params);
+      return Response.json({
+        notebook: { id: "n", name: "Library", isAdmin: true },
+        projects: [project],
+        total: 30,
+        totalAll: 79,
+        limit: 100,
+        totalPages: 2,
+        authors: [{ authorName: "Ada", authorId: "a", count: 30 }],
+        filterCounts: {
+          componentRanges: { "6-10": 30 },
+          netlistable: 30,
+          withoutNetlist: 0,
+        },
+        tags: [{ tag: "buffer", count: 30, group: "Buffers" }],
+        tagGroups: [{ group: "Buffers", count: 30 }],
+      });
+    }),
+  );
+  container = document.createElement("div");
+  const host = container;
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root!.render(<ShelfWall />));
+
+  async function type(label: string, value: string) {
+    const input = host.querySelector<HTMLInputElement>(
+      `input[aria-label="${label}"]`,
+    )!;
+    await act(() => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(() => {
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+    });
+  }
+  async function click(text: string) {
+    const button = [...host.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === text,
+    );
+    expect(button, text).toBeDefined();
+    await act(async () => button!.click());
+  }
+  async function select(label: string, value: string) {
+    const field = host.querySelector<HTMLSelectElement>(
+      `select[aria-label="${label}"]`,
+    )!;
+    await act(async () => {
+      field.value = value;
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  }
+  await click("下一页");
+  await type("Search cloud projects", "keyword");
+
+  expect(pages.at(-1)).toMatchObject({ q: "keyword", page: "1" });
+  await click("下一页");
+  await click("6–10 (30)");
+  expect(pages.at(-1)).toMatchObject({ parts: "6-10", page: "1" });
+  await click("下一页");
+  await click("可导出网表 (30)");
+  expect(pages.at(-1)).toMatchObject({ netlistable: "1", page: "1" });
+  await click("下一页");
+  await click("buffer (30)");
+  expect(pages.at(-1)).toMatchObject({ tags: "buffer", page: "1" });
+
+  await click("下一页");
+  await select("排序", "fewest");
+  expect(pages.at(-1)).toMatchObject({ order: "fewest", page: "1" });
+  await click("下一页");
+  const activePage = pages.at(-1);
+  expect(activePage).toMatchObject({
+    page: "2",
+    pageSize: "24",
+    order: "fewest",
+    tags: "buffer",
+    netlistable: "1",
+    parts: "6-10",
+    q: "keyword",
+  });
+  expect(host.textContent).toContain("Second result");
+
+  expect(host.textContent).toContain("79 of 100 saved");
+  await act(() =>
+    host
+      .querySelector<HTMLButtonElement>(
+        '[data-testid="shelf-actions-matching"]',
+      )!
+      .click(),
+  );
+  await click("Edit tags");
+  await type("添加标签", " OTA ");
+  await click("Save tags");
+
+  expect(writes).toEqual([{ method: "PATCH", tags: ["buffer", "ota"] }]);
+  expect(pages.at(-1)).toEqual(activePage);
+  expect(host.querySelector(".library-badges")?.textContent).toContain("ota");
+});
+
+it("returns to the last available favorites page when a mutation removes its last result", async () => {
+  const pages: Record<string, string>[] = [];
+  let removed = false;
+  const project = {
+    id: "last",
+    name: "Last favorite",
+    updatedAt: "2026-11-30",
+    revision: 1,
+    schemaVersion: 1,
+    favorite: true,
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (input, init) => {
+      if (init?.method === "PATCH") {
+        removed = true;
+        return Response.json({ project: { ...project, favorite: false } });
+      }
+      const params = Object.fromEntries(
+        new URL(String(input), "http://localhost").searchParams,
+      );
+      pages.push(params);
+      return Response.json({
+        limit: 80,
+        totalAll: 50,
+        total: removed ? 24 : 25,
+        totalPages: removed ? 1 : 2,
+        projects: removed
+          ? params.page === "2"
+            ? []
+            : [{ ...project, id: "other", name: "Other favorite" }]
+          : [project],
+      });
+    }),
+  );
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => root!.render(<ShelfWall />));
+  await act(async () =>
+    container
+      .querySelector<HTMLButtonElement>(
+        '[data-testid="shelf-filter-favorites"]',
+      )!
+      .click(),
+  );
+  await act(async () =>
+    [...container.querySelectorAll("button")]
+      .find((b) => b.textContent === "下一页")!
+      .click(),
+  );
+  await act(async () =>
+    container
+      .querySelector<HTMLButtonElement>('[data-testid="shelf-favorite-last"]')!
+      .click(),
+  );
+  expect(pages.slice(-2)).toEqual([
+    expect.objectContaining({ favorite: "1", page: "2" }),
+    expect.objectContaining({ favorite: "1", page: "1" }),
+  ]);
+  expect(container.textContent).toContain("Other favorite");
+  expect(container.textContent).not.toContain("Last favorite");
+});
+
+it("keeps controls usable and allows retry when a post-load refresh fails", async () => {
+  let failNext = false;
+  const project = {
+    id: "p1",
+    name: "Bandgap Core",
+    updatedAt: "2026-11-30",
+    revision: 1,
+    schemaVersion: 1,
+    favorite: false,
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async () => {
+      if (failNext) return Response.json({ error: "boom" }, { status: 503 });
+      return Response.json({
+        limit: 80,
+        totalAll: 1,
+        total: 1,
+        totalPages: 1,
+        projects: [project],
+      });
+    }),
+  );
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => root!.render(<ShelfWall />));
+  expect(container.textContent).toContain("Bandgap Core");
+
+  failNext = true;
+  await act(async () =>
+    container
+      .querySelector<HTMLButtonElement>(
+        '[data-testid="shelf-filter-favorites"]',
+      )!
+      .click(),
+  );
+  expect(
+    container.querySelector('[data-testid="shelf-unreachable"]'),
+  ).toBeNull();
+  const banner = container.querySelector('[data-testid="shelf-refresh-error"]');
+  expect(banner?.textContent).toContain("Could not refresh Cloud Projects");
+  expect(container.querySelector('[data-testid="shelf-tile-p1"]')).toBeNull();
+  expect(
+    container.querySelector('[data-testid="shelf-stale-error"]'),
+  ).not.toBeNull();
+  expect(
+    container.querySelector('input[aria-label="Search cloud projects"]'),
+  ).not.toBeNull();
+
+  failNext = false;
+  await act(async () =>
+    banner!.querySelector<HTMLButtonElement>("button")!.click(),
+  );
+  expect(
+    container.querySelector('[data-testid="shelf-refresh-error"]'),
+  ).toBeNull();
+  expect(
+    container.querySelector('[data-testid="shelf-tile-p1"]'),
+  ).not.toBeNull();
+});
+
+it("preserves keyboard focus on Favorites when unfavoriting a card in server-filtered mode", async () => {
+  const project = {
+    id: "fav-1",
+    name: "Saved Fav",
+    updatedAt: "2026-11-30T00:00:00Z",
+    revision: 1,
+    schemaVersion: 1,
+    favorite: true,
+  };
+  let unfavorited = false;
+  let resolveFollowup: ((res: Response) => void) | undefined;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (input, init) => {
+      if (init?.method === "PATCH") {
+        unfavorited = true;
+        return Response.json({ project: { ...project, favorite: false } });
+      }
+      const url = new URL(String(input), "http://localhost");
+      if (unfavorited && url.searchParams.get("favorite") === "1") {
+        return new Promise<Response>((resolve) => {
+          resolveFollowup = resolve;
+        });
+      }
+      return Response.json({
+        limit: 80,
+        totalAll: 1,
+        total: 1,
+        totalPages: 1,
+        filterCounts: {
+          componentRanges: {},
+          netlistable: 0,
+          withoutNetlist: 0,
+          favorites: unfavorited ? 0 : 1,
+        },
+        projects: [project],
+      });
+    }),
+  );
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => root!.render(<ShelfWall />));
+
+  const favFilter = container.querySelector<HTMLButtonElement>(
+    '[data-testid="shelf-filter-favorites"]',
+  )!;
+  await act(async () => favFilter.click());
+  const heart = container.querySelector<HTMLButtonElement>(
+    '[data-testid="shelf-favorite-fav-1"]',
+  )!;
+  heart.focus();
+  await act(async () => heart.click());
+
+  expect(
+    container.querySelector('[data-testid="shelf-tile-fav-1"]'),
+  ).toBeNull();
+  expect(document.activeElement).toBe(favFilter);
+
+  await act(async () =>
+    resolveFollowup!(
+      Response.json({
+        limit: 80,
+        totalAll: 1,
+        total: 0,
+        totalPages: 1,
+        filterCounts: {
+          componentRanges: {},
+          netlistable: 0,
+          withoutNetlist: 0,
+          favorites: 0,
+        },
+        projects: [],
+      }),
+    ),
+  );
+  expect(document.activeElement).toBe(favFilter);
+});

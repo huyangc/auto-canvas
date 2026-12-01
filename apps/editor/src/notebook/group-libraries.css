@@ -349,3 +349,20 @@
   color: var(--icm-text-muted);
   padding: 0 4px;
 }
+
+.group-lib-panel .library-search input {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.group-lib-panel .library-search input,
+.group-lib-panel .library-search select,
+.group-lib-panel .library-search button {
+  padding: 5px 9px;
+  border: 1px solid var(--icm-border);
+  border-radius: var(--icm-radius-sm);
+  background: var(--icm-surface);
+  color: var(--icm-text);
+}
+.group-lib-panel .library-layout .group-lib-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+}
