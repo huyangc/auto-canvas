@@ -294,6 +294,18 @@ function visiblePinContacts(
   // column or row, including the tolerance at fractional artwork contacts.
   const byX = pins.sort((a, b) => a.point.x - b.point.x);
   const byY = [...pins].sort((a, b) => a.point.y - b.point.y);
+  // Visibility is a property of the pin, so one check per pin is enough even
+  // when several Routes touch it; the indexed lookup keeps it cheap.
+  const visible = new Map<string, boolean>();
+  const isVisible = (endpoint: AuditPin["endpoint"]) => {
+    const key = pinKey(endpoint.instanceId, endpoint.pinName);
+    let value = visible.get(key);
+    if (value === undefined) {
+      value = isVisibleEndpoint(document, resolver, endpoint, lookup);
+      visible.set(key, value);
+    }
+    return value;
+  };
   for (const { route, geometry } of routes) {
     const touched = new Set<(typeof pins)[number]>();
     for (const { from, to } of geometry.segments) {
@@ -331,18 +343,6 @@ function visiblePinContacts(
       }
     }
     if (!touched.size) continue;
-    // Visibility is a property of the pin, so one check per pin is enough even
-    // when several Routes touch it; the indexed lookup keeps it cheap.
-    const visible = new Map<string, boolean>();
-    const isVisible = (endpoint: (typeof pins)[number]["endpoint"]) => {
-      const key = pinKey(endpoint.instanceId, endpoint.pinName);
-      let value = visible.get(key);
-      if (value === undefined) {
-        value = isVisibleEndpoint(document, resolver, endpoint, lookup);
-        visible.set(key, value);
-      }
-      return value;
-    };
     const messages = [...touched]
       .sort((a, b) => a.order - b.order)
       .filter(({ endpoint }) => isVisible(endpoint))
@@ -599,19 +599,27 @@ function computeAuditRouting(
   for (let i = 0; i < routes.length; i++) {
     const a = routes[i]!;
     for (const b of routes.slice(i + 1)) {
-      if (!boxesIntersect(a.bounds, b.bounds) || sameNets(a.route, b.route))
-        continue;
+      if (!boxesIntersect(a.bounds, b.bounds)) continue;
+      // `crossingsByNet`, the rerouter's candidate list, compares
+      // representative Net ids; keep the same rule for crossings or the two
+      // disagree about which Nets have something to reroute.
+      const countsCrossing = a.route.netId !== b.route.netId;
+      const comparesContacts = !sameNets(a.route, b.route);
+      if (!countsCrossing && !comparesContacts) continue;
       let touches = false;
       for (const p of a.geometry.segments)
         for (const q of b.geometry.segments) {
-          const overlap = collinearOverlap(p.from, p.to, q.from, q.to);
+          const overlap =
+            comparesContacts && collinearOverlap(p.from, p.to, q.from, q.to);
           if (overlap)
             unsafeProblems.push(
               `Routes ${a.route.id}/${b.route.id} of different Nets overlap`,
             );
-          const point = properCrossing(p.from, p.to, q.from, q.to);
+          const point = countsCrossing
+            ? properCrossing(p.from, p.to, q.from, q.to)
+            : undefined;
           if (point) crossings.add(point);
-          else if (!touches && !overlap)
+          else if (comparesContacts && !touches && !overlap)
             touches =
               unsafeTouch(p.from, q, a.geometry, b.geometry) ||
               unsafeTouch(p.to, q, a.geometry, b.geometry) ||

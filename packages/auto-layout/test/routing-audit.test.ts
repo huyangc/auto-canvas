@@ -1,7 +1,9 @@
 import { executeTransaction, type SchematicEdit } from "@icm/edit-engine";
 import {
   createRoutePath,
+  SchematicDocumentSchema,
   type Point,
+  type RouteEndpoint,
   type SchematicDocument,
 } from "@icm/model";
 import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
@@ -376,59 +378,58 @@ it("reports two Junctions on different Nets that only share a position", () => {
 function twoBuses(each: (id: string) => string[]) {
   const document = busDocument();
   document.routes = [];
-  for (const [routeId, ends] of [
-    [
+  const laneMembers = (nets: string[]) =>
+    nets.map((netId) => ({ id: netId.replace("net-", "bit-"), netId }));
+  const lanesA = each("bus-a"),
+    lanesB = each("bus-b");
+  for (const [id, position, lanes] of [
+    ["end-a", { x: 200, y: 0 }, lanesA],
+    ["end-b", { x: 200, y: 0 }, lanesB],
+    ["far-b", { x: 200, y: 40 }, lanesB],
+  ] as const)
+    document.junctions.push({
+      id,
+      netId: "net-3",
+      position,
+      role: "route-anchor",
+      members: laneMembers(lanes),
+    });
+  const route = (
+    id: string,
+    start: RouteEndpoint,
+    end: RouteEndpoint,
+    lanes: string[],
+  ) =>
+    createRoutePath({
+      id,
+      netId: "net-3",
+      start,
+      end,
+      members: lanes.map((netId) => ({
+        id: `lane-${id}-${netId}`,
+        netId,
+        startMemberId: netId.replace("net-", "bit-"),
+        endMemberId: netId.replace("net-", "bit-"),
+      })),
+      bends: [],
+      modes: ["manual"],
+    });
+  document.routes.push(
+    route(
       "bus-a",
-      [
-        { kind: "terminal" as const, instanceId: "port", pinName: "P" },
-        { kind: "junction" as const, junctionId: "end-a" },
-      ],
-    ],
-    [
+      { kind: "terminal", instanceId: "port", pinName: "P" },
+      { kind: "junction", junctionId: "end-a" },
+      lanesA,
+    ),
+    route(
       "bus-b",
-      [
-        { kind: "junction" as const, junctionId: "end-b" },
-        { kind: "junction" as const, junctionId: "far-b" },
-      ],
-    ],
-  ] as const) {
-    document.junctions.push(
-      {
-        id: "end-a",
-        netId: "net-3",
-        position: { x: 200, y: 0 },
-        role: "route-anchor",
-      },
-      {
-        id: "end-b",
-        netId: "net-3",
-        position: { x: 200, y: 0 },
-        role: "route-anchor",
-      },
-      {
-        id: "far-b",
-        netId: "net-3",
-        position: { x: 200, y: 40 },
-        role: "route-anchor",
-      },
-    );
-    document.routes.push(
-      createRoutePath({
-        id: routeId,
-        netId: "net-3",
-        start: ends[0],
-        end: ends[1],
-        members: each(routeId).map((netId) => ({
-          id: `lane-${routeId}-${netId}`,
-          netId,
-          startMemberId: netId.replace("net-", "bit-"),
-          endMemberId: netId.replace("net-", "bit-"),
-        })),
-        bends: [],
-        modes: ["manual"],
-      }),
-    );
-  }
+      { kind: "junction", junctionId: "end-b" },
+      { kind: "junction", junctionId: "far-b" },
+      lanesB,
+    ),
+  );
+  // The model rejects duplicated Junction ids, so a fixture error surfaces here.
+  SchematicDocumentSchema.parse(document);
   return document;
 }
 
