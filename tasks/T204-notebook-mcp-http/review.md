@@ -72,3 +72,43 @@ Acceptance commands rerun independently by the reviewer:
 | `pnpm exec vitest run apps/mcp-server/src/protocol.test.ts apps/server/src/notebook-mcp-identity.test.ts apps/server/src/notebook-mcp.test.ts apps/server/src/notebook-auth.test.ts apps/server/src/notebook-identity.test.ts apps/server/src/app.test.ts` | 6 files, 127/127 passed |
 | `pnpm exec vitest run scripts/package-notebook-canvas.test.mjs`                                                                                                                                                                                            | 24/24 passed            |
 | `node scripts/server-mode-check.mjs`                                                                                                                                                                                                                       | exit 0                  |
+
+## Round 3 — changes requested (codex PR review round 2 on `08d30d05`)
+
+Codex (`gpt-6.2-sol`) reported 0 P0/P1 and 4 P2 findings on `08d30d05`. All 4 are valid, concise, and non-redundant (`must-fix`):
+
+1. **must-fix (P2) — Revalidate token permissions when queued work starts (`apps/server/src/mcp/http-routes.ts`).**
+   - Inside the `session.tryRun(...)` callback, immediately before calling `handleMcpJsonRpcMessage`, re-resolve the request's token via `identity.resolve(c.req.raw)` (cheap on a cache hit, and enforces revocation/scope downgrade if the queue waited past the 60s cache window).
+   - Verify `fresh.ok` (if `!fresh.ok`, return the same 401/503 HTTP response with `WWW-Authenticate: Bearer` on 401), verify `fresh.profile.id === session.userId && fresh.profile.tokenId === session.tokenId` (else 404), and dispatch `cloudHandler(session, fresh.profile)` with the fresh principal!
+   - Tests: hold an earlier queued operation while advancing the injected clock past 60s and revoking or downgrading the token on the stub, then release — assert the queued mutation gets 401 (revoked) or `SCOPE_MISSING` (downgraded) without executing the mutation.
+
+2. **must-fix (P2) — Preserve the open editor's undo history when renaming (`apps/server/src/mcp/cloud-session.ts`, `apps/editor/src/headless/local-editor.ts`, `apps/server/src/mcp/headless-types.d.ts`).**
+   - Instead of constructing a new `createLocalEditor` when renaming an open project (or normalizing the name after `project_code` replace), apply the existing `rename_project` project transaction on the bound editor (via `editor.controller` / a clean helper on `createLocalEditor`), persist the resulting serialized project through the revision-checked PostgreSQL `save()`, and keep the same bound `editor` + `operationSession` so undo/redo history is preserved.
+   - Note: if `save()` fails (e.g. `CLOUD_REVISION_CONFLICT`), `this.active` is still cleared to `null` as before so stale state is never retained.
+   - Tests: place a component via `circuit_place`, rename the open project via `cloud_projects({ action: "rename", name })`, then undo through the active editor (`apply_actions` `undo`) and verify undo history still works instead of failing or doing nothing!
+
+3. **must-fix (P2) — Close pending queues when MCP sessions are removed (`apps/server/src/mcp/session-registry.ts`, `apps/server/src/mcp/cloud-session.ts`, `apps/server/src/mcp/http-routes.ts`).**
+   - Add a `close()` method (and `closed` state) on `CloudMcpSession`, called by `CloudMcpSessionRegistry` whenever a session is removed via `remove()` (`DELETE /mcp`) or evicted (idle expiry or 128-session LRU eviction).
+   - Once closed: `tryRun` rejects new work immediately, and any queued callback that has not started yet checks `session.isClosed` when its turn arrives and aborts without executing the tool (returning HTTP 404 in `http-routes.ts`), while letting an already-running operation finish settling cleanly. Also clear `active = null` once drained/closed so evicted sessions release editor memory promptly.
+   - Tests: hold an in-progress call on a session, enqueue a second mutation call, issue `DELETE /mcp` (returns 204), release the first call — assert the queued second mutation does NOT run and returns 404 (and no second write lands in PostgreSQL).
+
+4. **must-fix (P2) — Normalize imported names before creating cloud projects (`apps/server/src/mcp/cloud-session.ts`).**
+   - Extract one shared `normalizeProjectName(raw, fallback)` helper (trimmed, ≤ 120 chars, `.toWellFormed().trimEnd()`, fallback when empty) and apply it consistently in both `persist()` AND `cloud_projects` `create` (when importing `projectText` or `spiceText` without an explicit `args.name` override), updating `project = { ...project, name: normalized }` before constructing/serializing/saving so `cloud_projects.name` and `parseProject(projectText).name` always agree — including for valid imported projects with leading/trailing whitespace or names > 120 characters.
+   - Tests: import `projectText` with surrounding whitespace (`"  Padded Name  "`) and with a >120-char name (no `args.name`) → both succeed and produce identical normalized names in DB summary, `parseProject(projectText).name`, and the active editor.
+
+Acceptance: rerun every command in `tasks/T204-notebook-mcp-http/plan.md`. Record results in `tasks/T204-notebook-mcp-http/report.md` (round 3).
+
+## Round 3 — accepted
+
+Reviewer: Task lead. Implementer: Codex (`gpt-6.2-sol`, `scripts/codex-task.sh` round 3).
+
+All 4 P2 findings from PR #189 Codex review round 2 were verified in the diff and covered by new regression tests.
+
+Acceptance commands rerun independently by the reviewer:
+
+| Command                                                                                                                                                                                                                                                    | Result                  |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| `pnpm format:check`, `pnpm docs:check`, `pnpm agent-docs:generated:check`, `pnpm components:check`, `pnpm typecheck`, `pnpm lint`, `pnpm deadcode`, `pnpm build`                                                                                           | all exit 0              |
+| `pnpm exec vitest run apps/mcp-server/src/protocol.test.ts apps/server/src/notebook-mcp-identity.test.ts apps/server/src/notebook-mcp.test.ts apps/server/src/notebook-auth.test.ts apps/server/src/notebook-identity.test.ts apps/server/src/app.test.ts` | 6 files, 131/131 passed |
+| `pnpm exec vitest run scripts/package-notebook-canvas.test.mjs`                                                                                                                                                                                            | 24/24 passed            |
+| `node scripts/server-mode-check.mjs`                                                                                                                                                                                                                       | exit 0                  |

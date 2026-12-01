@@ -42,6 +42,11 @@ const processId = z
 const id = z.string().min(1);
 const maxNameLength = 120;
 const name = z.string().trim().min(1).max(maxNameLength);
+function normalizeProjectName(raw: string, fallback: string) {
+  return (
+    raw.trim().slice(0, maxNameLength).toWellFormed().trimEnd() || fallback
+  );
+}
 export const cloudArgs = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("list") }),
   z.strictObject({ action: z.literal("status") }),
@@ -134,17 +139,24 @@ class EditorConnector extends ConnectorStore {
   override async save() {}
   override async clear() {}
 }
+class EditorClient extends AgentSessionClient {
+  refreshProjectStructure() {
+    this.cache.clear();
+    this.knownRevisions.clear();
+  }
+}
 interface Active {
   summary: ProjectSummary;
   lastText: string;
+  structureRevision: number;
   editor: Editor;
-  process: string | undefined;
-  operationSession: { client: AgentSessionClient };
+  operationSession: { client: EditorClient };
 }
 export class CloudMcpSession {
   private active: Active | null = null;
   private queue: Promise<void> = Promise.resolve();
   private pending = 0;
+  private closed = false;
   constructor(
     private readonly db: Pool,
     readonly userId: string,
@@ -153,12 +165,22 @@ export class CloudMcpSession {
     private readonly limit: number,
     private readonly maxPending = 8,
   ) {}
+  get isClosed() {
+    return this.closed;
+  }
+  close() {
+    this.closed = true;
+    if (this.pending === 0) this.active = null;
+  }
   tryRun<T>(operation: () => Promise<T>) {
-    if (this.pending >= this.maxPending) return null;
+    if (this.closed || this.pending >= this.maxPending) return null;
     this.pending++;
-    const result = this.queue.then(operation).finally(() => {
-      this.pending--;
-    });
+    const result = this.queue
+      .then(() => (this.closed ? undefined : operation()))
+      .finally(() => {
+        this.pending--;
+        if (this.closed) this.active = null;
+      });
     this.queue = result.then(
       () => undefined,
       () => undefined,
@@ -185,15 +207,15 @@ export class CloudMcpSession {
     if (!row) throw new CloudProjectError("not-found", 404);
     return row;
   }
-  private bind(summary: ProjectSummary, editor: Editor, process?: string) {
+  private bind(summary: ProjectSummary, editor: Editor) {
     const http = new EditorHttp(editor);
     this.active = {
       summary,
       lastText: serializeProject(editor.project),
+      structureRevision: editor.project.structureRevision,
       editor,
-      process,
       operationSession: {
-        client: new AgentSessionClient({
+        client: new EditorClient({
           http,
           connectorStore: new EditorConnector(http),
         }),
@@ -220,6 +242,8 @@ export class CloudMcpSession {
     return createLocalEditor({
       project,
       ...(process ? { process } : {}),
+      normalizeProjectCodeName: (raw) =>
+        normalizeProjectName(raw, this.current.summary.name || "Untitled"),
       cloudProjects: {
         fetch: async (input, init) => {
           if (
@@ -273,28 +297,29 @@ export class CloudMcpSession {
     const text = serializeProject(project);
     if (text === active.lastText) return;
 
-    const name =
-      project.name.trim().slice(0, maxNameLength).toWellFormed().trimEnd() ||
-      active.summary.name ||
-      "Untitled";
+    const name = normalizeProjectName(
+      project.name,
+      active.summary.name || "Untitled",
+    );
     await this.saveActive(active, name, text);
   }
-  private async saveActive(active: Active, name: string, text: string) {
-    const project = active.editor.project;
-    const editor =
-      project.name === name
-        ? active.editor
-        : this.editor({ ...project, name }, active.process);
-    const summary = await this.save(
-      active.summary,
-      name,
-      editor === active.editor ? text : serializeProject(editor.project),
-    );
-    if (editor === active.editor) {
-      active.summary = summary;
-      active.lastText = text;
-    } else {
-      this.bind(summary, editor, active.process);
+  private async saveActive(
+    active: Active,
+    name: string,
+    text = active.lastText,
+  ) {
+    if (active.editor.project.name !== name) {
+      active.editor.renameProject(name);
+      text = serializeProject(active.editor.project);
+    }
+    const summary = await this.save(active.summary, name, text);
+    active.summary = summary;
+    active.lastText = text;
+    const revision = active.editor.project.structureRevision;
+    if (revision !== active.structureRevision) {
+      // The retained client must use the new structure fence for undo/redo.
+      active.operationSession.client.refreshProjectStructure();
+      active.structureRevision = revision;
     }
     return summary;
   }
@@ -313,7 +338,6 @@ export class CloudMcpSession {
         return this.bind(
           summary,
           this.editor(parseProject(projectText), args.process),
-          args.process,
         );
       }
       case "create": {
@@ -357,7 +381,10 @@ export class CloudMcpSession {
             throw rejected("INVALID_SPICE", "Imported project is unavailable.");
           project = imported;
         }
-        if (args.name !== undefined) project = { ...project, name: args.name };
+        project = {
+          ...project,
+          name: normalizeProjectName(args.name ?? project.name, "Untitled"),
+        };
         const editor = this.editor(project, args.process);
         const summary = await createCloudProject(
           this.db,
@@ -368,26 +395,19 @@ export class CloudMcpSession {
             projectText: serializeProject(editor.project),
           },
         );
-        return this.bind(summary, editor, args.process);
+        return this.bind(summary, editor);
       }
       case "rename": {
         const id = args.projectId ?? this.current.summary.id;
+        const name = normalizeProjectName(args.name, "Untitled");
         const active = this.active?.summary.id === id ? this.active : null;
         if (active) {
-          const summary = await this.saveActive(
-            active,
-            args.name,
-            active.lastText,
-          );
+          const summary = await this.saveActive(active, name);
           return { project: this.view(summary) };
         }
         const row = await this.load(id);
-        const project = { ...parseProject(row.projectText), name: args.name };
-        const summary = await this.save(
-          row,
-          args.name,
-          serializeProject(project),
-        );
+        const project = { ...parseProject(row.projectText), name };
+        const summary = await this.save(row, name, serializeProject(project));
         return { project: this.view(summary) };
       }
       case "delete": {

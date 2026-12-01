@@ -20,12 +20,14 @@ const db = new pg.Pool({
 });
 let clock = 0;
 let askOnly = false;
+let revokedToken: string | undefined;
 const stub = createServer((req, res) => {
   const token = req.headers.authorization?.slice(7);
   const agent = req.url === "/api/agent-mcp/me";
   if (
     agent
-      ? !["snm_read.a", "snm_edit.a", "snm_delete.a", "snm_bob.b"].includes(
+      ? token === revokedToken ||
+        !["snm_read.a", "snm_edit.a", "snm_delete.a", "snm_bob.b"].includes(
           token ?? "",
         )
       : req.url !== "/api/me" || token !== "web"
@@ -453,6 +455,22 @@ it("keeps browser and active project names aligned across imports, renames and c
     projectText,
   });
   await savedProject(project.id, "Code title");
+  for (const [raw, expected] of [
+    ["  Padded Name  ", "Padded Name"],
+    ["a".repeat(121), "a".repeat(120)],
+  ] as const) {
+    const created = await c.success("cloud_projects", {
+      action: "create",
+      projectText: serializeProject({
+        ...parseProject(projectText),
+        name: raw,
+      }),
+    });
+    await savedProject(created.project.id, expected);
+    const code = await c.success("project_code", { action: "read" });
+    expect(parseProject(code.projectCode).name).toBe(expected);
+  }
+  await c.success("cloud_projects", { action: "open", projectId: project.id });
 
   const rename = (name: string, projectId?: string) => ({
     action: "rename",
@@ -498,6 +516,63 @@ it("keeps browser and active project names aligned across imports, renames and c
   await replace("Replacement");
   await replace("   ");
   await savedProject(project.id, "Replacement");
+});
+
+it("retains undo and redo across an open rename and Project Code normalization", async () => {
+  const c = await client("snm_edit.a");
+  const { project } = await c.success("cloud_projects", {
+    action: "create",
+    name: "Original",
+  });
+  const saved = async (name: string, instances: number) => {
+    const response = await app.request(base + "/api/projects/" + project.id, {
+      headers: { Authorization: "Bearer web" },
+    });
+    expect(response.status).toBe(200);
+    const { project: row } = await response.json();
+    const model = parseProject(row.projectText);
+    expect(row.name).toBe(name);
+    expect(model.name).toBe(name);
+    expect(model.documents[0]!.instances).toHaveLength(instances);
+  };
+  const history = async (kind: "undo" | "redo") => {
+    expect(
+      await c.success("apply_actions", { actions: [{ kind }] }),
+    ).toMatchObject({ ok: true });
+  };
+  await c.success("circuit_place", {
+    actions: [
+      {
+        kind: "place-component",
+        symbol: "resistor",
+        reference: "R1",
+        position: { x: 100, y: 100 },
+      },
+    ],
+  });
+  await c.success("cloud_projects", { action: "rename", name: "Renamed" });
+  await saved("Renamed", 1);
+  await history("undo");
+  await saved("Original", 1);
+  await history("undo");
+  await saved("Original", 0);
+  await history("redo");
+  await history("redo");
+  await saved("Renamed", 1);
+
+  const current = await c.success("project_code", { action: "read" });
+  await c.success("project_code", {
+    action: "replace",
+    projectCode: serializeProject({
+      ...parseProject(current.projectCode),
+      name: "  Replacement  ",
+    }),
+  });
+  await saved("Replacement", 1);
+  await history("undo");
+  await saved("Renamed", 1);
+  await history("redo");
+  await saved("Replacement", 1);
 });
 
 it("rejects excess queued requests while a database write is waiting and accepts new work after draining", async () => {
@@ -557,6 +632,94 @@ it("releases a session slot when an operation rejects", async () => {
   await expect(failed).rejects.toThrow("operation failed");
   await expect(session.tryRun(async () => "next")).resolves.toBe("next");
 });
+
+it.each(["revoked", "downgraded", "deleted"] as const)(
+  "stops a queued mutation when the token or session is %s",
+  async (change) => {
+    const token = "snm_edit.a";
+    const c = await client(token);
+    const { project } = await c.success("cloud_projects", { action: "create" });
+    const lock = await db.connect();
+    const deadline = new AbortController();
+    const requests: Promise<Response>[] = [];
+    let locked = false;
+    try {
+      await lock.query("BEGIN");
+      locked = true;
+      await lock.query(
+        "SELECT id FROM cloud_projects WHERE id = $1 FOR UPDATE",
+        [project.id],
+      );
+      const rename = (name: string) =>
+        post("tools/call", token, c.id, {
+          name: "cloud_projects",
+          arguments: { action: "rename", name },
+        });
+      const running = rename("Running write");
+      const queued = rename("Queued write");
+      requests.push(running, queued);
+      for (let i = 0; i < 7; i++) requests.push(post("ping", token, c.id));
+      // The ninth response proves the queue filled before we change auth or
+      // delete the session. The row lock keeps both mutations from finishing.
+      const full = await Promise.race([
+        ...requests,
+        setTimeout(3000, null, { ref: false, signal: deadline.signal }),
+      ]);
+      expect(full?.status).toBe(429);
+
+      if (change === "deleted") {
+        const response = await app.request(base + "/mcp", {
+          method: "DELETE",
+          headers: { Authorization: "Bearer " + token, "Mcp-Session-Id": c.id },
+        });
+        expect(response.status).toBe(204);
+        expect((await post("ping", token, c.id)).status).toBe(404);
+      } else {
+        if (change === "revoked") revokedToken = token;
+        else askOnly = true;
+        clock += 60_000;
+      }
+
+      await lock.query("ROLLBACK");
+      locked = false;
+      const first = await running;
+      expect(first.status).toBe(200);
+      expect((await first.json()).result.isError).toBeUndefined();
+      const response = await queued;
+      expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+      if (change === "revoked") {
+        expect(response.status).toBe(401);
+        expect(response.headers.get("WWW-Authenticate")).toBe("Bearer");
+        expect(await response.json()).toEqual({ error: "unauthorized" });
+      } else if (change === "downgraded") {
+        expect(response.status).toBe(200);
+        expect((await response.json()).result).toMatchObject({
+          isError: true,
+          content: [{ text: expect.stringContaining("SCOPE_MISSING") }],
+        });
+      } else {
+        expect(response.status).toBe(404);
+      }
+      const { rows } = await db.query(
+        "SELECT name, revision FROM cloud_projects WHERE id = $1",
+        [project.id],
+      );
+      expect(rows).toEqual([
+        { name: "Running write", revision: project.revision + 1 },
+      ]);
+    } finally {
+      deadline.abort();
+      if (locked) await lock.query("ROLLBACK");
+      lock.release();
+      await Promise.allSettled(requests);
+      if (change !== "deleted") {
+        askOnly = false;
+        revokedToken = undefined;
+        clock += 60_000;
+      }
+    }
+  },
+);
 
 it("validates envelopes, refreshes permissions and expires idle sessions", async () => {
   const token = "snm_read.a";

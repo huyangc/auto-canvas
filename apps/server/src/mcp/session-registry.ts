@@ -9,13 +9,16 @@ export class CloudMcpSessionRegistry {
     { session: CloudMcpSession; lastUsed: number }
   >();
   constructor(private readonly now: () => number) {}
+  private evict(id: string) {
+    this.entries.get(id)?.session.close();
+    return this.entries.delete(id);
+  }
   add(session: CloudMcpSession) {
     const stamp = this.now();
     for (const [key, entry] of this.entries) {
-      if (stamp - entry.lastUsed >= idleMs) this.entries.delete(key);
+      if (stamp - entry.lastUsed >= idleMs) this.evict(key);
     }
-    if (this.entries.size >= 128)
-      this.entries.delete(this.entries.keys().next().value!);
+    if (this.entries.size >= 128) this.evict(this.entries.keys().next().value!);
     const id = randomUUID();
     this.entries.set(id, { session, lastUsed: stamp });
     return id;
@@ -25,7 +28,7 @@ export class CloudMcpSessionRegistry {
     if (!entry) return null;
     const stamp = this.now();
     if (stamp - entry.lastUsed >= idleMs) {
-      this.entries.delete(id);
+      this.evict(id);
       return null;
     }
     if (
@@ -38,6 +41,6 @@ export class CloudMcpSessionRegistry {
     return entry.session;
   }
   remove(id: string, principal: NotebookMcpPrincipal) {
-    return !!this.lookup(id, principal) && this.entries.delete(id);
+    return !!this.lookup(id, principal) && this.evict(id);
   }
 }
