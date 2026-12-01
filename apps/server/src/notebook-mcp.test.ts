@@ -400,6 +400,9 @@ it("draws and saves with the headless editor, scopes tools, and reloads after a 
     projectId: project.id,
   });
   await edit.success("circuit_place", { actions: [place("R3", 500)] });
+  expect(
+    (await (await app.request(web, { headers })).json()).project,
+  ).toMatchObject({ revision: 5, name: "Browser" });
   const imported = await edit.success("cloud_projects", {
     action: "create",
     spiceText: ".subckt pair a b\nR1 a b 1k\n.ends pair",
