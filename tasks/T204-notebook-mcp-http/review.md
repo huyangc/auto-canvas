@@ -121,3 +121,10 @@ Codex (`gpt-6.2-sol`) round 3 on `48e26158` reported 0 P0/P1, 1 P2, and 1 P3. Bo
 2. **P3 — Resolve tool-contract resources through the scoped cloud catalog (`apps/server/src/mcp/cloud-handler.ts`)**: `resources/read` for `analog-canvas://contract/tools/{name}` (with optional `operations`/`field`) and `analog-canvas://contract/edits/{kind}` now enforces the same scope-filtered cloud catalog as `describe_tool` (including `cloud_projects`, excluding stdio-only and unauthorized tools). Covered by a regression test in `apps/server/src/notebook-mcp.test.ts`.
 
 Acceptance rerun: all static/lint/deadcode/build checks exit 0; `vitest` 6 files 133/133 passed; `scripts/package-notebook-canvas.test.mjs` 24/24 passed; `node scripts/server-mode-check.mjs` exit 0.
+
+## Reviewer fix after codex PR review round 4
+
+Codex (`gpt-6.2-sol`) round 4 on `d3feb812` reported 0 P0/P1, 1 P2, and 2 P3s. Fixed the P2 directly:
+
+1. **P2 — Preserve saved Cloud Project summary name on schematic edits (`apps/server/src/mcp/cloud-session.ts`)**: `cloud_projects.open` now prefers a non-empty `summary.name` over an older embedded `parsed.name` when normalizing the editor baseline, so reopening a browser-renamed project and placing a component preserves the saved summary name. Pinned with an assertion in `apps/server/src/notebook-mcp.test.ts`.
+2. **P3s deferred** (sub-action schema pruning in `describe_tool` and custom cloud quickstart resource): non-blocking polish; runtime scope/action guards and `cloudServerInfo.instructions` already enforce and guide the browserless workflow.

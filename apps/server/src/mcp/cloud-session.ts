@@ -337,8 +337,8 @@ export class CloudMcpSession {
         const { projectText, ...summary } = await this.load(args.projectId);
         const parsed = parseProject(projectText);
         const normalized = normalizeProjectName(
-          parsed.name,
-          summary.name || "Untitled",
+          summary.name || parsed.name,
+          "Untitled",
         );
         const project =
           parsed.name === normalized ? parsed : { ...parsed, name: normalized };
