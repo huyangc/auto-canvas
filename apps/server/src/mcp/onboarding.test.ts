@@ -23,7 +23,13 @@ describe("renderNotebookMcpOnboarding", () => {
     expect(doc).not.toContain("export SILICON_NOTEBOOK_AGENT_TOKEN");
     expect(doc).toContain("cannot export `SILICON_NOTEBOOK_AGENT_TOKEN`");
     expect(doc).toContain("restart Claude Code");
+    expect(doc).toContain("describe_tool({})");
     expect(doc).toContain('cloud_projects({ "action": "list" })');
+    expect(doc).toContain("explicitly authorizes literal-header storage");
+    expect(doc).toContain(
+      'cloud_projects({ "action": "open", "projectId": "<projectId>" })',
+    );
+    expect(doc).not.toContain('cloud_projects({ "action": "open" })');
     expect(doc).toContain("`SCOPE_MISSING`");
     expect(doc).toContain("`CLOUD_REVISION_CONFLICT`");
     expect(doc).toContain("Never echo or print the bearer token back.");
