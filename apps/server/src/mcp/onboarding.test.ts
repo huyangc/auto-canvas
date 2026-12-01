@@ -29,6 +29,8 @@ describe("renderNotebookMcpOnboarding", () => {
     expect(doc).toContain(
       'cloud_projects({ "action": "open", "projectId": "<projectId>" })',
     );
+    expect(doc).toContain("reopening itself requires `read`");
+    expect(doc).toContain("Reopening requires `read`");
     expect(doc).not.toContain('cloud_projects({ "action": "open" })');
     expect(doc).toContain("`SCOPE_MISSING`");
     expect(doc).toContain("`CLOUD_REVISION_CONFLICT`");
