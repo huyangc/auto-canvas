@@ -93,7 +93,8 @@ Permission edits made via **修改权限** under **Agent 接入** in Silicon-Not
 
 - **New project (`contribute` or `manage`):** call `cloud_projects({ "action": "create", "name": "...", "spiceText": "..." })` (empty Cell, `projectText`, or inline `spiceText`). Creation immediately makes the new project active in the session — proceed directly to editing without calling `open`.
 - **Existing project (`read`):** call `cloud_projects({ "action": "list" })` to discover existing Cloud Projects, then `cloud_projects({ "action": "open", "projectId": "..." })` to load it into the headless editor session.
-- **Author and verify:** edit, wire, lay out, verify, and render with the schematic tools (`circuit_place`, `circuit_wire`, `circuit_transform`, `circuit_properties`, `circuit_text`, `netlist_code`, `project_code`, `verify`, `render`). Every edit saves immediately to PostgreSQL with optimistic revision locking.
+- **Edit (`contribute` or `manage`):** place, wire, lay out, and update text/properties/code with `circuit_place`, `circuit_wire`, `circuit_transform`, `circuit_properties`, `circuit_text`, `apply_actions`, `advanced_transact`, `netlist_code`, and `project_code`. Every edit saves immediately to PostgreSQL with optimistic revision locking.
+- **Inspect, verify, and render (`read`):** call `get_context`, `inspect`, `search`, `verify`, and `render` to check and render the active schematic.
 - **Inspect in the browser:** open the returned `viewUrl` in a browser whenever you want to visually inspect or fine-tune the schematic.
 
 ## 6. Operator smoke check and troubleshooting
@@ -104,21 +105,20 @@ Verify the published onboarding page without credentials:
 curl -fsS 'https://<your-host>/canvas/api/mcp/onboarding' | head -n 30
 ```
 
-Verify live MCP initialization with a token (reading the Authorization header from stdin keeps the bearer token out of process arguments, and closing the probe session via `DELETE` avoids consuming one of the owner's 8 session slots):
+Verify live MCP initialization with a token (reading the Authorization header from stdin keeps the bearer token out of process arguments; `curl -f` fails non-zero on HTTP 4xx/5xx, and `DELETE` frees the probe slot afterward). Note that if the token owner already holds 8 active sessions (or the server is at its 128-session cap), running `initialize` can evict the oldest live session before `DELETE` runs — prefer a dedicated test account when probing a busy deployment:
 
 ```bash
 headers=$(mktemp)
+trap 'rm -f "$headers"' EXIT
 printf 'header = "Authorization: Bearer %s"\n' "$SILICON_NOTEBOOK_AGENT_TOKEN" | \
-  curl -sS -D "$headers" -K - -X POST 'https://<your-host>/canvas/mcp' \
+  curl -fsS -D "$headers" -K - -X POST 'https://<your-host>/canvas/mcp' \
     -H 'Content-Type: application/json' \
     -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
 session_id=$(awk 'tolower($1) == "mcp-session-id:" { gsub(/\r/, "", $2); print $2 }' "$headers")
-rm -f "$headers"
-if [ -n "$session_id" ]; then
-  printf 'header = "Authorization: Bearer %s"\n' "$SILICON_NOTEBOOK_AGENT_TOKEN" | \
-    curl -sS -K - -X DELETE 'https://<your-host>/canvas/mcp' \
-      -H "Mcp-Session-Id: ${session_id}"
-fi
+test -n "$session_id" || { echo "Missing Mcp-Session-Id" >&2; exit 1; }
+printf 'header = "Authorization: Bearer %s"\n' "$SILICON_NOTEBOOK_AGENT_TOKEN" | \
+  curl -fsS -K - -X DELETE 'https://<your-host>/canvas/mcp' \
+    -H "Mcp-Session-Id: ${session_id}"
 ```
 
 Common responses:

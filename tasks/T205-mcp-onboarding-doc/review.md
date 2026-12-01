@@ -35,3 +35,11 @@ Codex (`gpt-6.2-sol`) round 4 on `c4649f8e` reported 0 P0/P1, 1 P2, and 2 P3s. F
 1. **P2 — Branch agent workflow on token permissions (`apps/server/src/mcp/onboarding.ts`, `apps/server/src/mcp/onboarding.test.ts`)**: Split step 3 by scope (`read` vs `contribute`/`manage`-only vs `delete`) and directed write-only clients to `describe_tool` rather than `analog-canvas://` resources.
 2. **P3 — Close the smoke-check MCP session (`docs/agent/mcp/notebook-onboarding.md`)**: Captured `Mcp-Session-Id` from the `initialize` probe and sent `DELETE` to avoid leaving an idle session slot behind.
 3. **P3 — Register `docs/agent/mcp/notebook-onboarding.md` in `docs/agent/distribution.json`**: Registered `repo/notebook-mcp-onboarding` (`consumers: ["maintainer"]`) and regenerated `docs/agent/distribution.generated.json` via `pnpm agent-docs:generate`.
+
+## Reviewer fix after codex PR review round 5
+
+Codex (`gpt-6.2-sol`) round 5 on `4e2fb007` reported 0 P0/P1, 2 P2s, and 2 P3s. Fixed all 4 directly:
+
+1. **P2 — Keep first-connection verification strictly read-only (`apps/server/src/mcp/onboarding.ts`, `apps/server/src/mcp/onboarding.test.ts`)**: Separated read-only setup verification (`describe_tool({})` + optional `cloud_projects.list`) from user-requested circuit authoring/mutations and explicitly instructed Agents not to create, edit, rename, or delete projects during onboarding setup.
+2. **P2 & P3 — Harden smoke check and warn on eviction (`docs/agent/mcp/notebook-onboarding.md`)**: Used `curl -fsS`, required a non-empty `Mcp-Session-Id`, failed non-zero on init or cleanup errors, and warned operators that probing an account already at its 8-session cap can evict its oldest live session.
+3. **P3 — Split edit vs inspect/verify/render by scope (`docs/agent/mcp/notebook-onboarding.md`)**: Separated `contribute`/`manage` editing tools from `read` inspect/verify/render tools and regenerated `docs/agent/distribution.generated.json`.
