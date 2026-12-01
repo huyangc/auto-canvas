@@ -44,6 +44,13 @@ rendering and recovery.
 `appearance.color`, `display`, `displayName`, `parameters`, `netlistName`,
 `netlistTarget`, optional `symbol` and `signalFlow`.
 
+- For two-terminal switches and choppers, Properties uses `control` as the
+  field for the clock phase. Enter a phase name such as `Φ_1` or
+  `Φ_A_bar` (drawn as Φ̄_A). Use `null` to clock the switch by its own name.
+  This edit updates the name label and respects `display.visualAnnotation`,
+  so a group of switches can share one visible phase label. Switches with a
+  CTRL pin read their phase from the connected circuit. The Agent's
+  `set-switch-control` plans the same edit.
 - `displayName` is visual and may differ from `netlistName`. Valid code plans the
   existing typed edits as one transaction (a target switch composes the
   structural planner); unknown keys or invalid values reject without change.
@@ -131,6 +138,10 @@ One canonical reducer owns the canvas: `Idle`, `SymbolPlacement`,
 - `T` places text through the placement state; nothing changes before the click.
 - Polyline: click vertices; double-click/Enter finishes; clicking the first of
   ≥3 vertices closes it; files keep the free-arrow path representation.
+  Drag a selected horizontal or vertical leg across itself to move both ends
+  and stretch the neighboring legs. The midpoint handle still edits curvature.
+  Drag ↻ above a free polyline to rotate all vertices and curve controls around
+  the center of its bounding box in 15° steps.
 - Drawn objects use the annotation pitch (1, 5 or 10; default 5), except
   rectangles, which round to the electrical grid so wires can meet their edges.
   Rectangle side handles move one side (dragging past flips); corners draw on
@@ -248,8 +259,9 @@ One canonical reducer owns the canvas: `Idle`, `SymbolPlacement`,
 - Glyphs never mirror: text boxes reflect and `start`/`end` swap along the
   reading axis; Route labels keep `t` and take the mirrored side; a part's
   grouped name/value stay a group (name first); arrows keep their head end;
-  attached ends mirror their offset. One undo; Agent `transform` mirror without
-  a centre takes the same path.
+  attached ends mirror their offset. Unlocked text anchored to a selected
+  rectangle follows the mirror even when only the rectangle is selected.
+  One undo; Agent `transform` mirror without a centre takes the same path.
 
 ## No-reroute movement boundary
 

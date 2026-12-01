@@ -229,14 +229,20 @@ replaces all netlist facts.
 
 ### Switch clock phases
 
-An Open or Closed switch (`ideal-switch`, `closed-switch`) is clocked by the
-phase its name label shows (a new `S1` by `S1`). Share a clock with
-`set-display-alias {target, text:"Φ_1"}` on each switch (netlist
-`S1 a b PHI1 VSS ideal_switch`), driven by a Net named `Φ1` or a Cell Pin
-`Φ1`; an undriven phase becomes a Cell input (`.subckt … PHI1`) passed up
-through callers. `text:"EN_bar"` (drawn E̅N̅) is its own signal: draw the
-inverter if the circuit makes it, else the testbench drives both. Free text
-clocks nothing. `externally-controlled-switch` uses its CTRL pin.
+Open and Closed switches (`ideal-switch`, `closed-switch`) and choppers
+read the clock phase from their name labels, including hidden labels.
+A new switch `S1` reads phase `S1` by default. Use
+`set-switch-control {target, control:"Φ_1"}` on each switch to share a phase.
+Properties exposes the same `control` field. The edit preserves label
+visibility, so a group of switches can share one visible phase label.
+Set `control` to `null` to use the switch's own name again.
+
+With phase `Φ_1`, the netlist uses `S1 a b PHI1 VSS ideal_switch`.
+Drive the phase with a Net or Cell Pin named `Φ1`. An undriven phase becomes
+a Cell input (`.subckt … PHI1`) passed up through callers.
+`control:"EN_bar"` (drawn E̅N̅) names a distinct signal. Draw the inverter if
+the circuit produces that signal. Otherwise the testbench drives both.
+Free text clocks nothing. `externally-controlled-switch` uses its CTRL pin.
 
 ### Coupled inductors
 

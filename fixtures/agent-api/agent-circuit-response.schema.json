@@ -169,7 +169,7 @@
                   "properties": {
                     "path": {
                       "type": "string",
-                      "const": "/api/agent/sessions/{sessionId}/files"
+                      "pattern": "^\\/(?:[A-Za-z0-9._~-]+\\/)*api\\/agent\\/sessions\\/\\{sessionId\\}\\/files$"
                     },
                     "operations": {
                       "type": "array",
@@ -212,7 +212,7 @@
                   "properties": {
                     "path": {
                       "type": "string",
-                      "const": "/api/agent/sessions/{sessionId}/projects"
+                      "pattern": "^\\/(?:[A-Za-z0-9._~-]+\\/)*api\\/agent\\/sessions\\/\\{sessionId\\}\\/projects$"
                     },
                     "operations": {
                       "type": "array",

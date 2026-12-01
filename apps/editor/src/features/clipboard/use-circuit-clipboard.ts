@@ -9,8 +9,8 @@ import {
 } from "./system-clipboard";
 
 type Options = {
-  project: CircuitProject;
-  document: SchematicDocument;
+  getProject: () => CircuitProject;
+  getDocument: () => SchematicDocument;
   selection: Parameters<typeof encodeCircuitClipboard>[2];
   enabled: boolean;
   setStatus: (message: string) => void;
@@ -34,9 +34,10 @@ export function useCircuitClipboard(options: Options) {
     const action = ++operation.current;
     if (!owner.enabled) return;
     try {
+      const project = owner.getProject();
       const text = encodeCircuitClipboard(
-        owner.project,
-        owner.document,
+        project,
+        owner.getDocument(),
         selection ?? owner.selection,
       );
       if (!text) {
@@ -75,7 +76,7 @@ export function useCircuitClipboard(options: Options) {
       if (
         placeImmediately ||
         action !== operation.current ||
-        current.current.project !== owner.project
+        current.current.getProject() !== project
       )
         return;
       owner.setStatus(
@@ -92,6 +93,8 @@ export function useCircuitClipboard(options: Options) {
     const action = ++operation.current;
     if (!owner.enabled) return;
     try {
+      const project = owner.getProject();
+      const document = owner.getDocument();
       let text: string;
       // Plain V/menu paste is an in-app operation. Native Ctrl/Cmd+V owns
       // system clipboard imports, so internal Cell transfers need no permission.
@@ -107,8 +110,8 @@ export function useCircuitClipboard(options: Options) {
       if (
         !current.current.enabled ||
         action !== operation.current ||
-        current.current.project !== owner.project ||
-        current.current.document !== owner.document
+        current.current.getProject() !== project ||
+        current.current.getDocument() !== document
       )
         return;
       const clipboard = decodeCircuitClipboard(text);
@@ -146,8 +149,8 @@ export function useCircuitClipboard(options: Options) {
       try {
         operation.current += 1;
         const text = encodeCircuitClipboard(
-          options.project,
-          options.document,
+          options.getProject(),
+          options.getDocument(),
           options.selection,
         );
         if (!text) return;
@@ -218,8 +221,8 @@ export function useCircuitClipboard(options: Options) {
       window.removeEventListener("paste", paste);
     };
   }, [
-    options.project,
-    options.document,
+    options.getProject,
+    options.getDocument,
     options.selection,
     options.enabled,
     options.setStatus,

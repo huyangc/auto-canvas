@@ -131,6 +131,16 @@ const BatchItemSchema = z.discriminatedUnion("kind", [
         .nullable()
         .optional()
         .describe("A controlled source's control; null clears it."),
+      switchControl: z
+        .string()
+        .trim()
+        .min(1)
+        .max(128)
+        .nullable()
+        .optional()
+        .describe(
+          "The clock phase of a two-terminal switch or chopper, e.g. Φ_1 or PHIA_bar (_bar draws an overbar). Null uses its own name. The label keeps its visibility.",
+        ),
       shape: z
         .enum(["circle", "diamond"])
         .optional()

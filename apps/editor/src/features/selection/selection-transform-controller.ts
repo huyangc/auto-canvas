@@ -238,22 +238,41 @@ export function createSelectionTransformController({
         },
       ];
     });
+    const rectangleIds = new Set(
+      draftingObjects
+        .filter((object) => object.kind === "rectangle")
+        .map((object) => object.id),
+    );
+    const selectedDraftingIds = new Set(
+      draftingObjects.map((object) => object.id),
+    );
+    const attachedLabels = (document.drafting?.objects ?? []).filter(
+      (object) =>
+        object.kind === "text" &&
+        !object.locked &&
+        !selectedDraftingIds.has(object.id) &&
+        object.anchor.kind === "object" &&
+        rectangleIds.has(object.anchor.objectId),
+    );
     const mirroredHostIds = new Set([
       ...placedSelection,
       ...closure.internalJunctions,
       ...closure.internalRoutes,
+      ...rectangleIds,
     ]);
-    const draftingEdits = draftingObjects.flatMap((object): SchematicEdit[] => {
-      const next = mirrorDraftingObject(
-        object,
-        pivot,
-        direction,
-        mirroredHostIds,
-        (candidate) =>
-          resolveDraftingObjectGeometry(document, resolver, candidate),
-      );
-      return next ? [{ kind: "upsert_drafting_object", object: next }] : [];
-    });
+    const draftingEdits = [...draftingObjects, ...attachedLabels].flatMap(
+      (object): SchematicEdit[] => {
+        const next = mirrorDraftingObject(
+          object,
+          pivot,
+          direction,
+          mirroredHostIds,
+          (candidate) =>
+            resolveDraftingObjectGeometry(document, resolver, candidate),
+        );
+        return next ? [{ kind: "upsert_drafting_object", object: next }] : [];
+      },
+    );
     const edits = [...plan.edits, ...labelEdits, ...draftingEdits];
     if (edits.length === 0) {
       nothingToMirror();

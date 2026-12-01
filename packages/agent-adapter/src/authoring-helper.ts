@@ -1055,6 +1055,12 @@ export function compileActions(
           { control: action.control },
         );
         break;
+      case "set-switch-control":
+        pushProperties(
+          resolveInstance(document, index, action.kind, action.target),
+          { switchControl: action.control },
+        );
+        break;
       case "add-label":
         pushCommand(compileAddLabel(index, action, document, allocateId));
         break;

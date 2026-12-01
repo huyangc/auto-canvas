@@ -37,6 +37,7 @@ import {
   type LogicGateInputCount,
 } from "../features/properties/logic-gate-input-count";
 import { planPropertyApply } from "../features/properties/property-apply-plan";
+import { switchControlOf } from "../features/properties/switch-control";
 
 type SetProperties = Extract<AgentAuthoringCommand, { kind: "set-properties" }>;
 
@@ -357,6 +358,13 @@ export function planSetProperties(
         }`,
       );
     }
+  }
+  if (command.switchControl !== undefined) {
+    if (switchControlOf(project, document, instance) === undefined)
+      throw new Error(
+        `${name} (${instance.symbolId}) takes no clock phase; a phase is for a switch clocked by its label`,
+      );
+    value.switchControl = command.switchControl;
   }
   let clearControl = false;
   if (command.control !== undefined) {
