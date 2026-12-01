@@ -426,6 +426,72 @@ it("accepts a bus and a scalar wire whose lanes all sit on one Net", () => {
   expect(auditRouting(document, resolver).unsafeProblems).toEqual([]);
 });
 
+it("reports overlapping buses whose lanes are the same set in another order", () => {
+  const document = circuit({ port: "port" }, {});
+  document.instances[0]!.placement = placement(0, 0);
+  document.nets = [
+    {
+      id: "net-3",
+      terminals: [{ instanceId: "port", pinName: "P", memberId: "bit-a" }],
+    },
+    {
+      id: "net-2",
+      terminals: [{ instanceId: "port", pinName: "P", memberId: "bit-b" }],
+    },
+  ];
+  const a = { id: "bit-a", netId: "net-3" },
+    b = { id: "bit-b", netId: "net-2" };
+  document.netlist!.terminals.push({
+    id: "data",
+    name: "DATA<1:0>",
+    netId: "net-3",
+    direction: "input",
+    interfaceInstanceIds: ["port"],
+    signal: {
+      expression: "DATA<1:0>",
+      members: [
+        { id: "bit-a", name: "DATA<1>", netId: "net-3" },
+        { id: "bit-b", name: "DATA<0>", netId: "net-2" },
+      ],
+    },
+  });
+  for (const [endId, netId, members] of [
+    ["end-3", "net-3", [a, b]],
+    ["end-2", "net-2", [b, a]],
+  ] as const)
+    document.junctions.push({
+      id: endId,
+      netId,
+      position: { x: 100, y: 0 },
+      role: "route-anchor",
+      members: [...members],
+    });
+  for (const [routeId, netId, lanes] of [
+    ["bus-3", "net-3", [a, b]],
+    ["bus-2", "net-2", [b, a]],
+  ] as const)
+    document.routes.push(
+      createRoutePath({
+        id: routeId,
+        netId,
+        start: { kind: "terminal", instanceId: "port", pinName: "P" },
+        end: { kind: "junction", junctionId: `end-${netId.slice(4)}` },
+        members: lanes.map(({ id, netId: laneNet }) => ({
+          id: `lane-${routeId}-${id}`,
+          netId: laneNet,
+          startMemberId: id,
+          endMemberId: id,
+        })),
+        bends: [],
+        modes: ["manual"],
+      }),
+    );
+  SchematicDocumentSchema.parse(document);
+  expect(auditRouting(document, resolver).unsafeProblems).toEqual([
+    "Routes bus-3/bus-2 of different Nets overlap",
+  ]);
+});
+
 it("reports two Junctions on different Nets that only share a position", () => {
   const document = busDocument();
   document.junctions.push({

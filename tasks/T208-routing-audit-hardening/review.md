@@ -410,3 +410,30 @@ pnpm deadcode → 0
 ```
 
 Verdict: accepted. Final rule set; later findings get reasons on the PR.
+
+## Round 13 — one fix from the independent gpt-6.2-sol review of `0dcfeb8e`
+
+Source: `codex exec review -m gpt-6.2-sol` on head `0dcfeb8e` (exit 0, 916 bytes; posted
+verbatim on PR #188).
+
+| # | Severity | Finding | Action |
+| --- | --- | --- | --- |
+| 1 | P2 | Two buses carrying the same lanes in another order (`[A, B]` and `[B, A]`) got one key, so the overlap check was skipped although their trunks lie on top of each other and the member mappings are ordered. | Fixed: collinear overlap follows the same representative-Net rule as crossings (`netId` differs), while only the contact check uses Net-set equality. New test "reports overlapping buses whose lanes are the same set in another order", validated with the model schema. |
+
+Acceptance rerun by Opus:
+
+```text
+pnpm build → 0
+pnpm vitest run packages/auto-layout → 0; 100 files, 1362 tests passed
+pnpm test:slow → 0; 6 files, 25 tests passed, 168.86 s
+node tmp/t208/plan-hashes.mjs --out tmp/t208/f13-after.json --check tmp/t208/baseline.json → 0
+  "48 plans, 0 changed against tmp/t208/baseline.json; delivered drawings with a foreign vertex touch: 0"
+node tmp/t208/prof-summary.mjs tmp/t208/prof/f13.cpuprofile → auditRouting 4.1 %, visiblePinContacts 0.6 %
+pnpm typecheck → 0
+pnpm lint → 0
+pnpm format:check → 0
+pnpm docs:check → 0
+pnpm deadcode → 0
+```
+
+Verdict: accepted. Final rule set; later findings get reasons on the PR.
