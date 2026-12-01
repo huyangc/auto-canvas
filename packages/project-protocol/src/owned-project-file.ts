@@ -18,8 +18,47 @@ import {
   materializeSourceConnectivity,
   type SourceConnectivity,
 } from "./source-connectivity.js";
-export const CURRENT_PROJECT_FILE_VERSION = 78;
+import fileFormat from "./file-format.json" with { type: "json" };
+
+export const CURRENT_PROJECT_FILE_VERSION = fileFormat.write;
+export const MAX_READABLE_PROJECT_FILE_VERSION = fileFormat.read;
+
 type Value = Record<string, any>;
+
+/**
+ * A symbol pin's name orientation is written from schema 89 (#2731). Symbols
+ * sit in Library parts, Cell and circuit artwork and a draft's last valid
+ * artwork, so every `pins` or `auxiliaryPins` entry is checked wherever it
+ * is. A draft's `artworkText` is unparsed text any reader keeps verbatim.
+ */
+export function rejectPinNameOrientation(raw: Value): void {
+  const visit = (value: unknown, path: (string | number)[]): void => {
+    if (!value || typeof value !== "object") return;
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => visit(item, [...path, index]));
+      return;
+    }
+    for (const [key, child] of Object.entries(value)) {
+      if ((key === "pins" || key === "auxiliaryPins") && Array.isArray(child))
+        child.forEach((pin: Value | null, index: number) => {
+          if (
+            pin?.presentation &&
+            typeof pin.presentation === "object" &&
+            Object.hasOwn(pin.presentation, "nameOrientation")
+          )
+            throw new ProjectFormatError([
+              {
+                code: "INVALID_PROJECT",
+                path: [...path, key, index, "presentation", "nameOrientation"],
+                message: "A pin name orientation requires Project schema 89",
+              },
+            ]);
+        });
+      visit(child, [...path, key]);
+    }
+  };
+  visit(raw, []);
+}
 
 /** Member-specific No Connect declarations are explicit from schema 77. */
 export function rejectMemberNoConnect(raw: Value): void {

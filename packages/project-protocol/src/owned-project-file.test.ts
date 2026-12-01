@@ -1,6 +1,11 @@
+import { MAX_READABLE_PROJECT_FILE_VERSION } from "./owned-project-file.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { createEmptyProject } from "@icm/model";
+import {
+  createEmptyProject,
+  resolveDrawingOrder,
+  projectCellSymbolArtwork,
+} from "@icm/model";
 import {
   withProjectComponentDefinitions,
   createProjectSymbolResolver,
@@ -14,6 +19,7 @@ import {
   CURRENT_PROJECT_FILE_VERSION,
   canonicalConnectionIndexes,
 } from "./index.js";
+import { legacyProjectFile } from "./legacy-project.test-support.js";
 import { planProjectCodeCommit } from "../../../apps/editor/src/features/project-code/project-code.js";
 
 const fixture = () =>
@@ -34,10 +40,10 @@ describe("instance-owned portable source", () => {
       ...instance.netlist,
       parameters: { ...instance.netlist?.parameters, bodyBounds: "1k" },
     };
-    const source = JSON.parse(
+    const source = legacyProjectFile(
       serializeProject(withProjectComponentDefinitions(before)),
+      73,
     );
-    source.schemaVersion = 73;
     const result = tryParseProjectWithMetadata(JSON.stringify(source));
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -403,5 +409,119 @@ describe("instance-owned portable source", () => {
       ok: false,
       diagnostics: [{ path: ["componentDefinitions"] }],
     });
+  });
+});
+
+it("preserves mapped Cell artwork, closed bodies, pin orientation and drawing order", () => {
+  const project = createEmptyProject("artwork", "Artwork");
+  const document = project.documents[0]!;
+  document.instances.push({
+    id: "R1",
+    reference: "R1",
+    symbolId: "resistor",
+    placement: null,
+    bodyFill: { kind: "color", color: "#123456" },
+  });
+  document.drawingOrder = resolveDrawingOrder(document);
+  const artwork = {
+    symbol: {
+      schemaVersion: 1 as const,
+      id: "frame",
+      name: "Frame",
+      hierarchicalBlock: true as const,
+      viewBox: { x: 0, y: 0, width: 10, height: 10 },
+      pins: [],
+      variants: [],
+      primitives: [
+        { kind: "path" as const, role: "body" as const, data: "M0 0H10V10H0Z" },
+      ],
+    },
+    terminals: [],
+  };
+  document.presentation.cellSymbol = { artwork };
+  expect(
+    projectCellSymbolArtwork(artwork, [], { id: "block", name: "Block" })?.id,
+  ).toBe("block");
+  const captured = withProjectComponentDefinitions(project);
+  captured.componentDefinitions![0]!.symbol.pins[0]!.presentation.nameOrientation =
+    "along-pin";
+  const saved = serializeProject(captured);
+  const loaded = parseProject(saved);
+  expect(loaded.documents[0]).toEqual(document);
+  expect(
+    loaded.componentDefinitions![0]!.symbol.pins[0]!.presentation
+      .nameOrientation,
+  ).toBe("along-pin");
+  expect(serializeProject(loaded)).toBe(saved);
+  for (const [version, feature] of [
+    [79, "artwork"],
+    [80, "drawingOrder"],
+    [81, "role"],
+    [88, "nameOrientation"],
+  ] as const) {
+    const file =
+      version < 83
+        ? legacyProjectFile(saved, version)
+        : { ...JSON.parse(saved), schemaVersion: version };
+    if (version < 88)
+      delete file.componentDefinitions[0].symbol.pins[0].presentation
+        .nameOrientation;
+    if (version < 81)
+      file.documents[0].presentation.cellSymbol.artwork.symbol.primitives = [];
+    if (version < 80) {
+      delete file.documents[0].drawingOrder;
+      delete file.documents[0].instances[0].bodyFill;
+    }
+    expect(tryParseProjectWithMetadata(JSON.stringify(file))).toMatchObject({
+      ok: false,
+      diagnostics: [
+        expect.objectContaining({
+          code: "INVALID_PROJECT",
+          ...(feature === "artwork"
+            ? { message: expect.stringContaining("schema 80") }
+            : { path: expect.arrayContaining([feature]) }),
+        }),
+      ],
+    });
+  }
+  const rectangleFile = JSON.parse(saved);
+  rectangleFile.documents[0].presentation.cellSymbol.artwork.symbol.primitives =
+    [
+      {
+        kind: "rectangle",
+        role: "body",
+        bounds: { x: 2, y: 3, width: 4, height: 5 },
+      },
+    ];
+  const rectangle = parseProject(JSON.stringify(rectangleFile));
+  expect(
+    rectangle.documents[0]!.presentation.cellSymbol?.artwork?.symbol.primitives,
+  ).toEqual([
+    {
+      kind: "polygon",
+      role: "body",
+      fill: "none",
+      points: [
+        { x: 2, y: 3 },
+        { x: 6, y: 3 },
+        { x: 6, y: 8 },
+        { x: 2, y: 8 },
+      ],
+    },
+  ]);
+  const polygonFile = serializeProject(rectangle);
+  expect(serializeProject(parseProject(polygonFile))).toBe(polygonFile);
+  artwork.symbol.primitives[0]!.data = "M0 0L10 0";
+  expect(() => serializeProject(project)).toThrow();
+});
+
+it("publishes the read and write versions of the installed codec", () => {
+  expect(
+    JSON.parse(
+      readFileSync(new URL("./file-format.json", import.meta.url), "utf8"),
+    ),
+  ).toEqual({
+    read: MAX_READABLE_PROJECT_FILE_VERSION,
+    write: CURRENT_PROJECT_FILE_VERSION,
   });
 });

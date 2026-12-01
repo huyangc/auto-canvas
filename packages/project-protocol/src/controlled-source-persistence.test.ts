@@ -1,3 +1,4 @@
+import { legacyProjectFile } from "./legacy-project.test-support.js";
 import { createEmptyProject } from "@icm/model";
 import { createDesignNetlistExport } from "@icm/netlist";
 import { describe, expect, it } from "vitest";
@@ -113,8 +114,7 @@ describe("controlled-source portable persistence", () => {
     expect(controls(parseProject(serializeProject(before)))).toEqual(
       controls(before),
     );
-    const raw = JSON.parse(serializeProject(before));
-    raw.schemaVersion = 64;
+    const raw = legacyProjectFile(serializeProject(before), 64);
     expect(() => parseProject(JSON.stringify(raw))).toThrow(
       /requires Project schema 65/,
     );

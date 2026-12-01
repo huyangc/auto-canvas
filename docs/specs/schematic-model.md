@@ -57,7 +57,10 @@ cross-Document edits use one Project transaction guarded by
   direction, Net ID and a singleton `interfaceInstanceIds` naming its one
   canvas Instance (pin `P`). Each formal terminal has exactly one interface
   owner; there is no free-Port collection. Equal folded names resolve to one
-  Logical Net while declarations, directions and Base Nets stay separate. A
+  Logical Net, however each declaration is drawn (a VDD Power marker, a plain
+  Port), while declarations, directions and Base Nets stay separate. A
+  direction is a drawing hint (the block symbol's pin side), never checked; a
+  Port whose declarations differ reads passive. A
   Port name may differ from a visible internal Net Label without overwriting
   it.
 - `port` is the hollow Cell Pin, `port-filled` the solid Bias Voltage Port
@@ -174,3 +177,15 @@ annotations and unlocked layout references.
 - Saved simulation source folders remain in the Project format, preserved on
   load/edit/save without an editor workspace or executor; output labels never
   name or join Nets.
+
+## Symbol and drawing presentation
+
+A Cell may store custom symbol artwork in `presentation.cellSymbol.artwork`.
+Its mapping associates each native terminal with a graphical pin or a VDD/VSS
+supply. An optional subcircuit port may be omitted from a binding. A symbol
+pin may specify horizontal or along-pin name orientation.
+
+An Instance may specify a background or explicit color for its symbol body.
+Only closed symbol geometry can carry the body role. A Document's optional
+`drawingOrder` lists each drawable identity and both shared electrical layers
+once, from back to front. Omission retains the historical drawing order.

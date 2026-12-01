@@ -5,6 +5,7 @@ import {
   parseProject,
   serializeProject,
 } from "./index.js";
+import { legacyProjectFile } from "./legacy-project.test-support.js";
 
 function serifProject() {
   const project = createEmptyProject("text-face", "Text face");
@@ -27,8 +28,7 @@ describe("Document font persistence (#1725)", () => {
   });
 
   it("refuses a Document font in a file older than schema 72", () => {
-    const raw = JSON.parse(serializeProject(serifProject()));
-    raw.schemaVersion = 71;
+    const raw = legacyProjectFile(serializeProject(serifProject()), 71);
     expect(() => parseProject(JSON.stringify(raw))).toThrow(
       /A Document font requires Project schema 72/u,
     );

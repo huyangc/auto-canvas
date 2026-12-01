@@ -32,6 +32,7 @@ function sortKeys(value: unknown): unknown {
             "name",
             "netlist",
             "presentation",
+            "drawingOrder",
             "instances",
             "routes",
             "connections",
@@ -59,6 +60,7 @@ function sortKeys(value: unknown): unknown {
               "mirror",
               "color",
               "backgroundColor",
+              "bodyFill",
               "parameters",
               "target",
               "control",
@@ -80,15 +82,23 @@ function sortKeys(value: unknown): unknown {
   return value;
 }
 
-export function serializeProject(project: CircuitProject): string {
-  const value = sortKeys(
+function orderedProjectFile(project: CircuitProject): unknown {
+  return sortKeys(
     encodeProjectFile(
       validateProjectReadSnapshot(
         withProjectComponentDefinitions(validateProjectReadSnapshot(project)),
       ),
     ),
   );
-  return `${projectJson(value)}\n`;
+}
+
+export function serializeProject(project: CircuitProject): string {
+  return `${projectJson(orderedProjectFile(project))}\n`;
+}
+
+/** @internal Compact encoding contract for Wave 2 T214 persistence. */
+export function serializeCompactProject(project: CircuitProject): string {
+  return `${JSON.stringify(orderedProjectFile(project))}\n`;
 }
 
 function inlineJson(value: unknown): string {

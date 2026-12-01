@@ -29,10 +29,9 @@ export function CellInterfaceEditor({
   ): ExternalDefinitionResult;
 }) {
   if (!cell.netlist) return null;
-  const projection = projectCellInterface(cell.netlist);
-  const ports = projection.ports;
-  const issueByPortKey = new Map(
-    projection.issues.map((issue) => [issue.portKey, issue]),
+  const { ports } = projectCellInterface(cell.netlist);
+  const directionById = new Map(
+    cell.netlist.terminals.map((terminal) => [terminal.id, terminal.direction]),
   );
 
   return (
@@ -60,7 +59,9 @@ export function CellInterfaceEditor({
               aria-label="Formal port order"
             >
               {ports.map((port, index) => {
-                const issue = issueByPortKey.get(port.key);
+                const mixed = port.terminalIds.some(
+                  (id) => directionById.get(id) !== port.direction,
+                );
                 return (
                   <div key={port.id} className="cell-interface-row" role="row">
                     <span
@@ -76,13 +77,10 @@ export function CellInterfaceEditor({
                           {port.interfaceInstanceIds.length} markers
                         </small>
                       ) : null}
-                      {issue ? (
-                        <small role="status">Direction conflict</small>
-                      ) : null}
                     </span>
                     <select
                       aria-label={`Formal port ${port.name} direction`}
-                      value={issue ? "" : port.direction}
+                      value={mixed ? "" : port.direction}
                       onChange={(event) =>
                         onSetPortDirection(
                           port.id,
@@ -90,7 +88,7 @@ export function CellInterfaceEditor({
                         )
                       }
                     >
-                      {issue ? (
+                      {mixed ? (
                         <option value="" disabled>
                           Mixed
                         </option>
