@@ -492,3 +492,30 @@ pnpm deadcode → 0
 
 Verdict: accepted. This is the closing change; any further note is answered on the PR with
 reasons rather than changed, per the P2/P3 policy.
+
+## Round 16 — one fix from the independent gpt-6.2-sol review of `cfe76e90`
+
+Source: `codex exec review -m gpt-6.2-sol` on head `cfe76e90` (exit 0, 1008 bytes; posted
+verbatim on PR #188).
+
+| # | Severity | Finding | Action |
+| --- | --- | --- | --- |
+| 1 | P2 | Near a 45-degree rotated pin, rounding can put a bend within the `1e-6` contact tolerance of another Net's segment; the exact-sign `properCrossing` check classified it as a crossing first, so the tolerant touch check never saw the contact. | Fixed: one `tolerantTouch` helper decides both classifications — a contact within the tolerance wins over a crossing, in `computeAuditRouting` and in `crossingsByNet`, so the rerouter's candidate list agrees with the audit. No new unit test: reproducing the rounding needs a diagonal-pin document the fixtures do not have; the reviewer's committed reproduction exercises it, and the 48-plan hashes plus the full suites verify no regression. |
+
+Acceptance rerun by Opus:
+
+```text
+pnpm build → 0
+pnpm vitest run packages/auto-layout → 0; 100 files, 1364 tests passed
+pnpm test:slow → 0; 6 files, 25 tests passed, 147.18 s
+node tmp/t208/plan-hashes.mjs --out tmp/t208/f16-after.json --check tmp/t208/baseline.json → 0
+  "48 plans, 0 changed against tmp/t208/baseline.json; delivered drawings with a foreign vertex touch: 0"
+node tmp/t208/prof-summary.mjs tmp/t208/prof/f16.cpuprofile → auditRouting 4.2 %, visiblePinContacts 0.5 %
+pnpm typecheck → 0
+pnpm lint → 0
+pnpm format:check → 0
+pnpm docs:check → 0
+pnpm deadcode → 0
+```
+
+Verdict: accepted. Closing change; any later note is answered on the PR with reasons.
