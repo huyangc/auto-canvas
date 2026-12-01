@@ -604,23 +604,28 @@ function computeAuditRouting(
   // Length-prefixed keys; ids may hold any character.
   const pinIdentity = (terminal: { instanceId: string; pinName: string }) =>
     `${terminal.instanceId.length}:${terminal.instanceId}${terminal.pinName}`;
-  // A Route's Base Nets as one canonical identity, built once. Tokens are
-  // length-prefixed and sorted, so two Routes share it exactly when they carry
-  // the same Nets and no pair of ids can make two sets look equal.
-  const memoNets = new Map<AuditRoute["route"], string>();
-  const netIdentity = (route: AuditRoute["route"]) => {
-    if (!route.members?.length) return `1:${route.netId.length}:${route.netId}`;
-    let identity = memoNets.get(route);
-    if (identity === undefined) {
-      const nets = [
-        ...new Set([route.netId, ...route.members.map((m) => m.netId)]),
-      ]
-        .sort()
-        .map((net) => `${net.length}:${net}`);
-      identity = nets.length + "|" + nets.join("");
-      memoNets.set(route, identity);
+  // A Route's Base Nets interned to one small integer, built once. The key
+  // encodes the set uniformly for buses and scalar wires, so a bus whose lanes
+  // all sit on one Net matches a scalar wire on that Net; length-prefixed,
+  // sorted tokens keep distinct sets from colliding.
+  const interned = new Map<string, number>();
+  const memoNets = new Map<AuditRoute["route"], number>();
+  const netToken = (route: AuditRoute["route"]) => {
+    let token = memoNets.get(route);
+    if (token !== undefined) return token;
+    const nets = [
+      ...new Set([route.netId, ...(route.members?.map((m) => m.netId) ?? [])]),
+    ]
+      .sort()
+      .map((net) => `${net.length}:${net}`);
+    const identity = nets.length + "|" + nets.join("");
+    token = interned.get(identity);
+    if (token === undefined) {
+      token = interned.size;
+      interned.set(identity, token);
     }
-    return identity;
+    memoNets.set(route, token);
+    return token;
   };
   // Two Routes are compared unless they carry exactly the same Base Nets. A
   // shared representative Net alone is not enough: two buses whose first lane
@@ -628,7 +633,7 @@ function computeAuditRouting(
   // single-id comparison, which allocates nothing.
   const sameNets = (a: AuditRoute["route"], b: AuditRoute["route"]) => {
     if (!a.members?.length && !b.members?.length) return a.netId === b.netId;
-    return netIdentity(a) === netIdentity(b);
+    return netToken(a) === netToken(b);
   };
   // A Junction anchored to a pin stands for that pin in the touch exemption —
   // but only while the resolver draws it at the pin. A stored anchor left at

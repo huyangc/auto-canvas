@@ -382,3 +382,31 @@ pnpm deadcode → 0
 ```
 
 Verdict: accepted. Final rule set; later findings get reasons on the PR.
+
+## Round 12 — two fixes from the independent gpt-6.2-sol review of `aad09382`
+
+Source: `codex exec review -m gpt-6.2-sol` on head `aad09382` (exit 0, 1675 bytes; posted
+verbatim on PR #188). Both findings concern round 11's own cache.
+
+| # | Severity | Finding | Action |
+| --- | --- | --- | --- |
+| 1 | P2 | A bus whose lanes all sit on one Net got key `1|…` while a scalar wire on that Net got `1:…`, so the pair was compared and a same-Net T contact was reported unsafe. | Fixed: one encoder for every Route (`count|` plus sorted, length-prefixed Net ids), so a single-Net bus and a scalar wire on that Net share a key. New test "accepts a bus and a scalar wire whose lanes all sit on one Net", validated with the model schema. |
+| 2 | P2 | Pairwise comparison still scanned separately built key strings; 500 parallel 256-lane buses took 44–54 ms against 4–6 ms at base. | Fixed: each distinct key is interned to one integer once per audit and pairs compare integers. |
+
+Acceptance rerun by Opus:
+
+```text
+pnpm build → 0
+pnpm vitest run packages/auto-layout → 0; 100 files, 1361 tests passed
+pnpm test:slow → 0; 6 files, 25 tests passed, 182.96 s
+node tmp/t208/plan-hashes.mjs --out tmp/t208/f12-after.json --check tmp/t208/baseline.json → 0
+  "48 plans, 0 changed against tmp/t208/baseline.json; delivered drawings with a foreign vertex touch: 0"
+node tmp/t208/prof-summary.mjs tmp/t208/prof/f12.cpuprofile → auditRouting 4.0 %, visiblePinContacts 0.6 %
+pnpm typecheck → 0
+pnpm lint → 0
+pnpm format:check → 0
+pnpm docs:check → 0
+pnpm deadcode → 0
+```
+
+Verdict: accepted. Final rule set; later findings get reasons on the PR.
