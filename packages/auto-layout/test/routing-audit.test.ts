@@ -372,3 +372,76 @@ it("reports two Junctions on different Nets that only share a position", () => {
     "Routes bus/stub of different Nets touch",
   ]);
 });
+
+function twoBuses(each: (id: string) => string[]) {
+  const document = busDocument();
+  document.routes = [];
+  for (const [routeId, ends] of [
+    [
+      "bus-a",
+      [
+        { kind: "terminal" as const, instanceId: "port", pinName: "P" },
+        { kind: "junction" as const, junctionId: "end-a" },
+      ],
+    ],
+    [
+      "bus-b",
+      [
+        { kind: "junction" as const, junctionId: "end-b" },
+        { kind: "junction" as const, junctionId: "far-b" },
+      ],
+    ],
+  ] as const) {
+    document.junctions.push(
+      {
+        id: "end-a",
+        netId: "net-3",
+        position: { x: 200, y: 0 },
+        role: "route-anchor",
+      },
+      {
+        id: "end-b",
+        netId: "net-3",
+        position: { x: 200, y: 0 },
+        role: "route-anchor",
+      },
+      {
+        id: "far-b",
+        netId: "net-3",
+        position: { x: 200, y: 40 },
+        role: "route-anchor",
+      },
+    );
+    document.routes.push(
+      createRoutePath({
+        id: routeId,
+        netId: "net-3",
+        start: ends[0],
+        end: ends[1],
+        members: each(routeId).map((netId) => ({
+          id: `lane-${routeId}-${netId}`,
+          netId,
+          startMemberId: netId.replace("net-", "bit-"),
+          endMemberId: netId.replace("net-", "bit-"),
+        })),
+        bends: [],
+        modes: ["manual"],
+      }),
+    );
+  }
+  return document;
+}
+
+it("reports two buses whose first lane matches but whose lanes differ", () => {
+  const document = twoBuses((id) =>
+    id === "bus-a" ? ["net-3", "net-2"] : ["net-3", "net-1"],
+  );
+  expect(auditRouting(document, resolver).unsafeProblems).toEqual([
+    "Routes bus-a/bus-b of different Nets touch",
+  ]);
+});
+
+it("accepts two buses carrying the same lanes", () => {
+  const document = twoBuses(() => ["net-3", "net-2"]);
+  expect(auditRouting(document, resolver).unsafeProblems).toEqual([]);
+});

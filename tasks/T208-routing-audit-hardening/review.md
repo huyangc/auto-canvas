@@ -199,3 +199,37 @@ git diff --check → 0
 ```
 
 Verdict: accepted; finding 2 rebutted with the evidence above.
+
+## Round 6 — three fixes from the independent gpt-6.2-sol review of `1ce950c5`
+
+Source: `codex exec review -m gpt-6.2-sol` on head `1ce950c5` (exit 0, 2247 bytes; output
+posted verbatim on PR #188). All three findings reproduced or verified in code.
+
+| # | Severity | Finding | Action |
+| --- | --- | --- | --- |
+| 1 | P2 | Two buses whose first lane is the same but whose other lanes differ were skipped as one Net, hiding a contact of their trunks at coincident Junctions. This also supersedes round 5's rebuttal: the pair rule is now Net-set equality, not representative-Net equality. | Fixed: two Routes are compared unless they carry exactly the same set of Base Nets (`netId` plus member lanes). Tests: "reports two buses whose first lane matches but whose lanes differ" and "accepts two buses carrying the same lanes". |
+| 2 | P2 | `endpointKey` joins ids with `:`, and ids may contain colons, so a no-connect marker on one terminal could suppress the contact of a different terminal. | Fixed: this audit keys terminals with `instanceId\u0000pinName`, the separator the model itself uses. One key function feeds the contact-point cache, the per-pin Net sets and the no-connect set. |
+| 3 | P3 | The final visibility check did not pass the instance lookup, and repeated it per touching Route. | Fixed: `isVisibleEndpoint` receives the lookup and its result is memoized per pin within the audit. |
+
+Acceptance rerun by Opus (`pnpm test:slow` ran while the machine was at load 38–50; its
+duration and the `ltc3452` wall clock are not comparable to earlier rounds, so the
+interleaved pair below is the latency evidence):
+
+```text
+pnpm build → 0
+pnpm vitest run packages/auto-layout → 0; 100 files, 1357 tests passed
+pnpm test:slow → 0; 6 files, 25 tests passed
+node tmp/t208/plan-hashes.mjs --out tmp/t208/f6-after.json --check tmp/t208/baseline.json → 0
+  "48 plans, 0 changed against tmp/t208/baseline.json; delivered drawings with a foreign vertex touch: 0"
+node tmp/t208/plan-hashes.mjs --one ltc3452:editor, interleaved with the base build under the same load:
+  base 60,468 ms; this branch 55,668 ms
+node tmp/t208/prof-summary.mjs tmp/t208/prof/f6.cpuprofile → auditRouting 4.1 % (base 4.3 %), visiblePinContacts 0.5 %
+pnpm typecheck → 0
+pnpm lint → 0
+pnpm format:check → 0
+pnpm docs:check → 0
+pnpm deadcode → 0
+git diff --check → 0
+```
+
+Verdict: accepted.
