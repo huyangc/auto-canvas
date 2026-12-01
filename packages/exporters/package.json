@@ -41,6 +41,7 @@
     "@resvg/resvg-js": "2.6.2",
     "@xmldom/xmldom": "0.9.12",
     "dejavu-fonts-ttf": "2.37.3",
+    "harfbuzzjs": "1.6.4",
     "jspdf": "4.2.1",
     "pdf-lib": "1.17.1",
     "svg2pdf.js": "2.8.0"
