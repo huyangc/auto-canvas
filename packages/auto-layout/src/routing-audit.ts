@@ -516,11 +516,11 @@ export function crossingsByNet(
       if (a.route.netId === b.route.netId) continue;
       for (const p of a.geometry.segments)
         for (const q of b.geometry.segments) {
-          // The same tolerance that classifies a touch below classifies a
-          // crossing here, or `crossingsByNet` would disagree with the audit.
-          if (tolerantTouch(p.from, p.to, q.from, q.to)) continue;
+          // The exact straddle test is cheap and rejects distant pairs; only a
+          // pair that would otherwise count as a crossing pays for the
+          // tolerance veto, which keeps `crossingsByNet` in step with the audit.
           const point = properCrossing(p.from, p.to, q.from, q.to);
-          if (!point) continue;
+          if (!point || tolerantTouch(p.from, p.to, q.from, q.to)) continue;
           for (const id of [a.route.netId, b.route.netId]) {
             const net = points.get(id) ?? new Set<string>();
             net.add(point);
