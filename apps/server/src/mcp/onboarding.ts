@@ -56,8 +56,8 @@ Important details for Claude Code:
 - **Single-quote the header.** Claude Code resolves \`\${SILICON_NOTEBOOK_AGENT_TOKEN}\` at connect time from the environment of the process that launched it. Double quotes make the shell expand the variable early, either writing the plaintext secret into \`~/.claude.json\` or writing an empty string when unset.
 - **Scope:** without \`-s\`, \`claude mcp add\` registers \`analog-canvas\` for the current directory only (local scope). Add \`-s user\` to make it available across all projects on this machine, or \`-s project\` to share \`.mcp.json\` in a repo (still using \`\${SILICON_NOTEBOOK_AGENT_TOKEN}\`, never a literal secret).
 - **Parent-process environment and restart:** if you are the Agent running inside the Claude Code session being configured, you may run \`claude mcp add\` to save the URL/configuration, but you cannot export \`SILICON_NOTEBOOK_AGENT_TOKEN\` into your already-running parent Claude Code process or hot-load new MCP tools into the current session. A transient \`export\` inside a tool subprocess disappears when that subprocess exits. Do not write the token into a repository or shell startup file without explicit user authorization. If \`SILICON_NOTEBOOK_AGENT_TOKEN\` is not already present in the environment launching Claude Code, report this exact remaining user action: set \`SILICON_NOTEBOOK_AGENT_TOKEN\` in the environment that launches Claude Code, then restart Claude Code or start a new session.
-- **Silent undefined-variable pitfall:** an undefined \`\${SILICON_NOTEBOOK_AGENT_TOKEN}\` is sent verbatim and fails with HTTP \`401\` at connect time with no error during \`claude mcp add\`. Run \`claude mcp list\` after setting the environment variable (it probes live connectivity and reports \`Connected\`), and do not claim the connection succeeded until a restarted/new session completes \`cloud_projects({ "action": "list" })\` (or \`describe_tool({})\` for \`ask\`-only tokens).
-- **Fallback only when env-var interpolation is not usable** (or the user explicitly asks to store the literal header): pass \`--header 'Authorization: Bearer <AGENT_TOKEN>'\` and treat \`~/.claude.json\` as a credential store (short expiry, least privilege).
+- **Silent undefined-variable pitfall:** an undefined \`\${SILICON_NOTEBOOK_AGENT_TOKEN}\` is sent verbatim and fails with HTTP \`401\` at connect time with no error during \`claude mcp add\`. Run \`claude mcp list\` after setting the environment variable (it probes live connectivity and reports \`Connected\`), and do not claim the connection succeeded until a restarted/new session completes \`describe_tool({})\` (works for every valid token, including tokens without \`read\`) plus \`cloud_projects({ "action": "list" })\` when the token grants \`read\`.
+- **Literal header only with explicit user consent:** never store a plaintext bearer token in \`~/.claude.json\`, \`.mcp.json\`, or command arguments unless the user explicitly authorizes literal-header storage (for example when a client cannot interpolate environment variables). Without explicit consent, report the blocker instead of persisting the secret; when explicitly authorized, treat the resulting configuration file as a credential store (short expiry, least privilege).
 
 ### Codex CLI
 
@@ -68,7 +68,7 @@ codex mcp add analog-canvas \\
 codex mcp list
 \`\`\`
 
-\`bearer_token_env_var\` stores only the environment-variable name, not the token value. Ensure \`SILICON_NOTEBOOK_AGENT_TOKEN\` is present in the environment used to launch every future Codex process, then restart Codex or start a new session. \`codex mcp list\` proves only that the entry was saved; verify in a new session with \`cloud_projects({ "action": "list" })\`.
+\`bearer_token_env_var\` stores only the environment-variable name, not the token value. Ensure \`SILICON_NOTEBOOK_AGENT_TOKEN\` is present in the environment used to launch every future Codex process, then restart Codex or start a new session. \`codex mcp list\` proves only that the entry was saved; verify in a new session with \`describe_tool({})\` (and \`cloud_projects({ "action": "list" })\` when the token grants \`read\`).
 
 For a Codex project configuration (\`.codex/config.toml\`), store only the variable name:
 
@@ -88,12 +88,12 @@ Create one Streamable HTTP MCP server entry named \`analog-canvas\`, set its URL
 Analog Canvas MCP runs a headless schematic editor on the server and persists every edit directly to your personal Cloud Projects — **no browser tab needs to be open while authoring**.
 
 1. Connect and discover tools. \`tools/list\` exposes only the tools allowed by this token's live Silicon-Notebook permissions.
-2. Call \`cloud_projects({ "action": "list" })\` (requires \`read\`) to confirm authentication and see existing projects. If the token has only \`ask\` permission, call \`describe_tool({})\` to confirm the connection.
+2. Call \`describe_tool({})\` to confirm live authentication for any token (including tokens without \`read\`, such as \`contribute\`-, \`manage\`-, \`delete\`-, or \`ask\`-only tokens). When the token grants \`read\`, also call \`cloud_projects({ "action": "list" })\` to verify read access and list existing projects.
 3. Open a project with \`cloud_projects({ "action": "open", "projectId": "..." })\`, or create one with \`cloud_projects({ "action": "create", "name": "...", "spiceText": "..." })\` (empty Cell, \`projectText\`, or inline \`spiceText\`).
 4. Inspect, place, wire, lay out, verify, and render with the schematic tools (\`get_context\`, \`inspect\`, \`search\`, \`circuit_place\`, \`circuit_wire\`, \`circuit_transform\`, \`circuit_properties\`, \`circuit_text\`, \`netlist_code\`, \`project_code\`, \`project_cells\`, \`user_components\`, \`verify\`, \`render\`). Every circuit edit saves immediately to Cloud Projects with optimistic revision locking.
 5. Share the returned \`viewUrl\` with the user whenever they want to open and view the saved circuit in their browser.
 6. Before complex edits, inspect exact parameter contracts with \`describe_tool\` or by reading \`analog-canvas://contract/tools/{name}\` and \`analog-canvas://contract/edits/{kind}\` resources.
-7. If you are configuring the client running this conversation, save only what the client can safely persist and report any remaining environment-variable/restart step. Do not claim the connection succeeded until a restarted/new session shows \`analog-canvas\` active and completes \`cloud_projects({ "action": "list" })\` (or \`describe_tool({})\`).
+7. If you are configuring the client running this conversation, save only what the client can safely persist and report any remaining environment-variable/restart step. Do not claim the connection succeeded until a restarted/new session shows \`analog-canvas\` active and completes \`describe_tool({})\` (plus \`cloud_projects({ "action": "list" })\` when \`read\` is granted).
 
 ## Permissions
 
@@ -114,7 +114,7 @@ ${tools}
 
 - HTTP \`401\`: the token is missing, malformed, expired, revoked, belongs to a disabled profile/account, or \`\${SILICON_NOTEBOOK_AGENT_TOKEN}\` was not exported in the client's launch environment.
 - HTTP \`403\`: cross-site fetch or mismatched \`Origin\` header. CLI/non-browser MCP clients should omit \`Origin\`.
-- HTTP \`404\`: the \`Mcp-Session-Id\` expired (30 idle minutes), was evicted, or belongs to a different user/token. Re-initialize the MCP session and reopen the project with \`cloud_projects({ "action": "open" })\`.
+- HTTP \`404\`: the \`Mcp-Session-Id\` expired (30 idle minutes), was evicted, or belongs to a different user/token. Re-initialize the MCP session and reopen the project with \`cloud_projects({ "action": "open", "projectId": "<projectId>" })\` (reuse the previous \`projectId\`, or rediscover it with \`cloud_projects({ "action": "list" })\` if the token grants \`read\`).
 - HTTP \`429\`: more than 8 concurrent active/queued requests on the same session. Wait for earlier requests to settle and retry.
 - \`SCOPE_MISSING\`: cannot be bypassed in client configuration. Ask the user to add only the missing permission (\`read\`, \`contribute\`, \`manage\`, or \`delete\`) via **修改权限** on this token under **Agent 接入** in Silicon-Notebook. Changes take effect automatically after the ≤60s cache window without issuing a new token or restarting the client.
 - \`CLOUD_REVISION_CONFLICT\`: the project was updated elsewhere (for example in the browser). Call \`cloud_projects({ "action": "open", "projectId": "..." })\` to reload the latest revision before retrying the edit.

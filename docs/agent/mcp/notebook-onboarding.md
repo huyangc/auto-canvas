@@ -41,11 +41,11 @@ Four details that determine whether this actually works:
 1. **Single-quote the `--header` flag.** Double quotes let your shell expand `${SILICON_NOTEBOOK_AGENT_TOKEN}` before `claude` sees it, either writing the plaintext secret into `~/.claude.json` or saving an empty string when unset.
 2. **Scope (`-s`).** Without `-s`, `claude mcp add` registers `analog-canvas` for the current directory only (local scope). Add `-s user` to make it available across all projects on this machine, or `-s project` to write `.mcp.json` (still using `${SILICON_NOTEBOOK_AGENT_TOKEN}`, never a literal secret).
 3. **Launch environment and restart.** The variable must exist in the environment that launches `claude`. An Agent running _inside_ Claude Code can save the MCP server entry, but it cannot export variables into its already-running parent process or hot-load new MCP tools into the current session — after setting `SILICON_NOTEBOOK_AGENT_TOKEN`, restart Claude Code or open a new session.
-4. **Undefined variables fail silently at config time.** If `SILICON_NOTEBOOK_AGENT_TOKEN` is unset or misspelled, Claude Code sends the literal `${...}` string and fails with HTTP `401` on connect. Confirm with `claude mcp list` (`Connected`) and a live `cloud_projects({ "action": "list" })` call (or `describe_tool({})` for `ask`-only tokens) in the restarted session.
+4. **Undefined variables fail silently at config time.** If `SILICON_NOTEBOOK_AGENT_TOKEN` is unset or misspelled, Claude Code sends the literal `${...}` string and fails with HTTP `401` on connect. Confirm with `claude mcp list` (`Connected`) and a live `describe_tool({})` call (works for any valid token, including tokens without `read`) plus `cloud_projects({ "action": "list" })` when the token grants `read` in the restarted session.
 
 If you already configured `silicon-notebook` MCP using `SILICON_NOTEBOOK_AGENT_TOKEN`, you do **not** need a new variable or token — run only the `claude mcp add` command above and restart Claude Code.
 
-Only when a client cannot interpolate environment variables (or you explicitly choose to persist a literal header) should you pass the literal token and treat `~/.claude.json` as a credential store with short expiry and least privilege.
+Never let an Agent store a literal bearer token in `~/.claude.json` or `.mcp.json` without your explicit authorization. Only if you explicitly choose to persist a literal header (for example in a client that cannot interpolate environment variables) should you pass the literal token and treat that file as a credential store with short expiry and least privilege.
 
 ## 3. Configure Codex CLI
 
@@ -68,7 +68,7 @@ bearer_token_env_var = "SILICON_NOTEBOOK_AGENT_TOKEN"
 enabled = true
 ```
 
-Start a new Codex session after setting `SILICON_NOTEBOOK_AGENT_TOKEN` and verify with `cloud_projects({ "action": "list" })`.
+Start a new Codex session after setting `SILICON_NOTEBOOK_AGENT_TOKEN` and verify with `describe_tool({})` (plus `cloud_projects({ "action": "list" })` when the token grants `read`).
 
 ## 4. Permission mapping
 
