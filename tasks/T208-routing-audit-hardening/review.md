@@ -355,3 +355,30 @@ git diff --check → 0
 
 Verdict: accepted. The audit's rule set is closed; later P2/P3 findings are answered with
 reasons on the PR instead of changed.
+
+## Round 11 — one fix from the independent gpt-6.2-sol review of `3353d3dd`
+
+Source: `codex exec review -m gpt-6.2-sol` on head `3353d3dd` (exit 0, 928 bytes; posted
+verbatim on PR #188).
+
+| # | Severity | Finding | Action |
+| --- | --- | --- | --- |
+| 1 | P2 | On drawings with many wide bus Routes whose bounds overlap, `sameNets` copied and scanned the member set for every equal-set pair; 500 parallel 256-lane Routes took about 120 ms against 5 ms at base, with identical results. | Fixed: each Route's Net set becomes one canonical identity string (sorted, length-prefixed Net ids) built once and cached, so a pair costs a string comparison; scalar pairs keep the allocation-free `netId` comparison. No behavior change: unit suite, hashes and all rule tests unchanged. |
+
+Acceptance rerun by Opus:
+
+```text
+pnpm build → 0
+pnpm vitest run packages/auto-layout → 0; 100 files, 1360 tests passed
+pnpm test:slow → 0; 6 files, 25 tests passed, 164.59 s
+node tmp/t208/plan-hashes.mjs --out tmp/t208/f11-after.json --check tmp/t208/baseline.json → 0
+  "48 plans, 0 changed against tmp/t208/baseline.json; delivered drawings with a foreign vertex touch: 0"
+node tmp/t208/prof-summary.mjs tmp/t208/prof/f11.cpuprofile → auditRouting 4.1 %, visiblePinContacts 0.5 %
+pnpm typecheck → 0
+pnpm lint → 0
+pnpm format:check → 0
+pnpm docs:check → 0
+pnpm deadcode → 0
+```
+
+Verdict: accepted. Final rule set; later findings get reasons on the PR.
