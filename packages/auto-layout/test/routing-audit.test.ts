@@ -347,6 +347,85 @@ it("reports a second contact between the same member Routes away from the pin", 
   ]);
 });
 
+it("accepts a bus and a scalar wire whose lanes all sit on one Net", () => {
+  const document = circuit({ port: "port" }, {});
+  document.instances[0]!.placement = placement(0, 0);
+  document.nets = [
+    {
+      id: "net-3",
+      terminals: [
+        { instanceId: "port", pinName: "P", memberId: "bit-a" },
+        { instanceId: "port", pinName: "P", memberId: "bit-b" },
+      ],
+    },
+  ];
+  const lanes = [
+    { id: "bit-a", netId: "net-3" },
+    { id: "bit-b", netId: "net-3" },
+  ];
+  document.netlist!.terminals.push({
+    id: "data",
+    name: "DATA<1:0>",
+    netId: "net-3",
+    direction: "input",
+    interfaceInstanceIds: ["port"],
+    signal: {
+      expression: "DATA<1:0>",
+      members: [
+        { id: "bit-a", name: "DATA<1>", netId: "net-3" },
+        { id: "bit-b", name: "DATA<0>", netId: "net-3" },
+      ],
+    },
+  });
+  document.junctions.push(
+    {
+      id: "bus-end",
+      netId: "net-3",
+      position: { x: 100, y: 0 },
+      role: "route-anchor",
+      members: lanes,
+    },
+    {
+      id: "tap",
+      netId: "net-3",
+      position: { x: 50, y: 0 },
+      role: "route-anchor",
+    },
+    {
+      id: "tap-end",
+      netId: "net-3",
+      position: { x: 50, y: 40 },
+      role: "route-anchor",
+    },
+  );
+  document.routes.push(
+    createRoutePath({
+      id: "bus",
+      netId: "net-3",
+      start: { kind: "terminal", instanceId: "port", pinName: "P" },
+      end: { kind: "junction", junctionId: "bus-end" },
+      members: lanes.map(({ id, netId }) => ({
+        id: `lane-${id}`,
+        netId,
+        startMemberId: id,
+        endMemberId: id,
+      })),
+      bends: [],
+      modes: ["manual"],
+    }),
+    createRoutePath({
+      id: "scalar",
+      netId: "net-3",
+      start: { kind: "junction", junctionId: "tap" },
+      end: { kind: "junction", junctionId: "tap-end" },
+      bends: [],
+      modes: ["manual"],
+    }),
+  );
+  SchematicDocumentSchema.parse(document);
+  expect(auditRouting(document, resolver).unsafeProblems).toEqual([]);
+});
+
 it("reports two Junctions on different Nets that only share a position", () => {
   const document = busDocument();
   document.junctions.push({
