@@ -147,8 +147,8 @@ importers:
         specifier: 1.0.3
         version: 1.0.3
       "@rich-netlist/runtime":
-        specifier: 0.5.2
-        version: 0.5.2
+        specifier: 0.6.0
+        version: 0.6.0
       mathlive:
         specifier: 0.110.0
         version: 0.110.0
@@ -1729,10 +1729,10 @@ packages:
       }
     engines: { node: ">= 10" }
 
-  "@rich-netlist/runtime@0.5.2":
+  "@rich-netlist/runtime@0.6.0":
     resolution:
       {
-        integrity: sha512-79VNqrKtD0i/Aq/7ZkqaiDHiJZrJP19yrBT1YDGPEJab1qTAW/70PbhiiHnHsHf4sTtAMTtlEwKLXHK7YRaodg==,
+        integrity: sha512-bpJqcxPWBdFAeCvAicQGwOYlYw5xL48cxPW4OEvu0UA6WPRY46ocvrZ+SUt77R2dxsZEpsb7CGzfhCdyUGXDyA==,
       }
 
   "@rolldown/binding-android-arm64@1.2.3":
@@ -4011,7 +4011,7 @@ snapshots:
       "@resvg/resvg-js-win32-ia32-msvc": 2.6.2
       "@resvg/resvg-js-win32-x64-msvc": 2.6.2
 
-  "@rich-netlist/runtime@0.5.2": {}
+  "@rich-netlist/runtime@0.6.0": {}
 
   "@rolldown/binding-android-arm64@1.2.3":
     optional: true
