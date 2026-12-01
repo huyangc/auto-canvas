@@ -195,6 +195,9 @@ import {
   endpointTestId,
   instanceLabelAnnotationFor,
   maxRoutingCounter,
+  nextDocumentObjectId,
+  nextDocumentUniqueSuffix,
+  nextProjectUniqueSuffix,
 } from "./editor-document-helpers";
 import {
   compactLayoutMatches,
@@ -347,6 +350,7 @@ import {
   planGroupPropertyCodeEdits,
 } from "../features/properties/group-property-code-edits";
 import { planPropertyApply } from "../features/properties/property-apply-plan";
+import { switchControlOf } from "../features/properties/switch-control";
 import {
   groupBatchName,
   groupRenames,
@@ -836,6 +840,22 @@ function WorkspaceEditor({
     [document],
   );
   const uniqueSuffixCounter = useRef(0);
+  const nextDocumentId = (prefix: string): string =>
+    nextDocumentObjectId(
+      editorDocumentController.document,
+      prefix,
+      uniqueSuffixCounter,
+    );
+  const nextDocumentSuffix = (): number =>
+    nextDocumentUniqueSuffix(
+      editorDocumentController.document,
+      uniqueSuffixCounter,
+    );
+  const nextProjectSuffix = (): number =>
+    nextProjectUniqueSuffix(
+      editorDocumentController.project,
+      uniqueSuffixCounter,
+    );
   const [viewBox, setRawViewBox] = useState<GridRect>(DEFAULT_VIEWBOX);
   const cameraRuntimeRef = useRef<CameraRuntime | null>(null);
   if (!cameraRuntimeRef.current) {
@@ -1545,10 +1565,7 @@ function WorkspaceEditor({
     commitStructure,
     setStatus,
     onCellCreated: () => setDocumentStack([]),
-    nextSequence: () => {
-      uniqueSuffixCounter.current += 1;
-      return uniqueSuffixCounter.current;
-    },
+    nextSequence: nextProjectSuffix,
   });
   const [draftingInspectorSegment, setDraftingInspectorSegment] = useState<{
     objectId: string;
@@ -2387,10 +2404,7 @@ function WorkspaceEditor({
     replaceAnnotationSelection: (ids) =>
       replaceSelectionKind("annotation", ids),
     setStatus,
-    nextId: (prefix) => {
-      uniqueSuffixCounter.current += 1;
-      return `${prefix}-${uniqueSuffixCounter.current}`;
-    },
+    nextId: nextDocumentId,
   });
   const {
     setTextDisplayAlias,
@@ -2509,10 +2523,7 @@ function WorkspaceEditor({
         return false;
       }
     },
-    nextId: (prefix) => {
-      uniqueSuffixCounter.current += 1;
-      return `${prefix}-${uniqueSuffixCounter.current}`;
-    },
+    nextId: nextDocumentId,
   });
   function selectedVisualIds(kind: VisualSelectionKind): readonly string[] {
     switch (kind) {
@@ -2893,10 +2904,7 @@ function WorkspaceEditor({
       seedComponentPreviewFromPointer(request.kind);
     },
     beginDraftingTextEditing,
-    nextId: (prefix) => {
-      uniqueSuffixCounter.current += 1;
-      return `${prefix}-${uniqueSuffixCounter.current}`;
-    },
+    nextId: nextDocumentId,
     rotateComponentPlacement,
     mirrorComponentPlacement,
     componentPlacementRotation,
@@ -3068,8 +3076,9 @@ function WorkspaceEditor({
     markEndpointNoConnect,
     updateCommandMovePreview: updateCommandMovePreviewFromSelection,
   } = useSelectionInteraction({
-    project,
     document,
+    getProject: () => editorDocumentController.project,
+    getDocument: () => editorDocumentController.document,
     resolver,
     visualSelection,
     selectedIds,
@@ -3109,10 +3118,7 @@ function WorkspaceEditor({
     },
     setCopyPreviewPoint,
     advanceCopyPlacement,
-    nextUniqueSuffix: () => {
-      uniqueSuffixCounter.current += 1;
-      return uniqueSuffixCounter.current;
-    },
+    nextUniqueSuffix: nextDocumentSuffix,
     endpointTestId,
     tool,
     canvasDragSessionRef,
@@ -3290,16 +3296,13 @@ function WorkspaceEditor({
     setTool,
     transact,
     setStatus,
-    nextId: (prefix) => {
-      uniqueSuffixCounter.current += 1;
-      return `${prefix}-${uniqueSuffixCounter.current}`;
-    },
+    nextId: nextDocumentId,
   });
   const {
     beginDrag: beginDraftingDrag,
     beginHandleDrag: beginDraftingHandleDrag,
   } = createDraftingDragController({
-    document,
+    getDocument: () => editorDocumentController.document,
     annotationGrid,
     resolver,
     visibleEndpoints,
@@ -3335,7 +3338,7 @@ function WorkspaceEditor({
     setStatus,
   });
   const { beginDrag: beginAnnotationDrag } = createAnnotationDragController({
-    document,
+    getDocument: () => editorDocumentController.document,
     annotationGrid,
     resolver,
     routeGeometryRecords,
@@ -3849,8 +3852,8 @@ function WorkspaceEditor({
   }
 
   const circuitClipboard = useCircuitClipboard({
-    project,
-    document,
+    getProject: () => editorDocumentController.project,
+    getDocument: () => editorDocumentController.document,
     selection: visualSelection,
     enabled: !componentEditor && !userComponentsOpen && !interfaceConfirmation,
     setStatus,
@@ -3869,7 +3872,11 @@ function WorkspaceEditor({
       setStatus("Finish or cancel the active tool before pasting");
       return;
     }
-    prepareProjectCopy(project, document, clipboard);
+    prepareProjectCopy(
+      editorDocumentController.project,
+      editorDocumentController.document,
+      clipboard,
+    );
     const anchor = clipboardPlacementAnchor(clipboard);
     if (!anchor) throw new Error("Copied objects have no placeable origin");
     cancelAllTransientInteraction();
@@ -4065,6 +4072,11 @@ function WorkspaceEditor({
         terminal.interfaceInstanceIds.includes(selectedInstance.id),
       )
     : undefined;
+  // A switch's label names its clock phase: Properties edits it as `control`,
+  // never as a free display name.
+  const selectedSwitchControl = selectedInstance
+    ? switchControlOf(project, document, selectedInstance)
+    : undefined;
   // A design routinely carries VDDH and VDDL, or VDD1 and VDD2, at once, so
   // VDD artwork keeps its authored supply name in either Cell Pin or Global mode.
   const selectedSupplyMarker =
@@ -4179,7 +4191,10 @@ function WorkspaceEditor({
 
   function nextRoutingSuffix(): number {
     routeCounter.current =
-      Math.max(routeCounter.current, maxRoutingCounter(document)) + 1;
+      Math.max(
+        routeCounter.current,
+        maxRoutingCounter(editorDocumentController.document),
+      ) + 1;
     return routeCounter.current;
   }
 
@@ -4937,10 +4952,7 @@ function WorkspaceEditor({
       handleCanvasClick: handleDraftingCanvasClick,
       beginAnnotationTextEditing,
       beginTextEditing: beginDraftingTextEditing,
-      nextRectangleLabelId: () => {
-        uniqueSuffixCounter.current += 1;
-        return `note-${uniqueSuffixCounter.current}`;
-      },
+      nextRectangleLabelId: () => nextDocumentId("note"),
       upsertObject: (object) =>
         transact([{ kind: "upsert_drafting_object", object }]).ok,
       finishCreate: finishDraftingCreate,
@@ -6225,10 +6237,18 @@ function WorkspaceEditor({
                         // A Cell Pin's authored interface name is independent
                         // of its optional canvas annotation and opaque ID.
                         displayName:
-                          selectedFormalTerminal?.name ?? selectedDisplayName,
+                          selectedSwitchControl !== undefined
+                            ? null
+                            : (selectedFormalTerminal?.name ??
+                              selectedDisplayName),
+                        ...(selectedSwitchControl !== undefined
+                          ? { switchControl: selectedSwitchControl }
+                          : {}),
                         itemName:
                           selectedFormalTerminal?.name ??
-                          selectedDisplayName ??
+                          (selectedSwitchControl !== undefined
+                            ? null
+                            : selectedDisplayName) ??
                           selectedInstance.reference ??
                           selectedInstance.id,
                         defaultForeground: styleProfile.foreground,

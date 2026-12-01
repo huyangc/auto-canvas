@@ -957,10 +957,10 @@
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema233"
               },
               "structureEdits": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema393"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema395"
               },
               "actions": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema437"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema439"
               }
             },
             "required": [
@@ -6462,91 +6462,91 @@
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema286"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema306"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema308"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema311"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema313"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema312"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema314"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema317"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema319"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema321"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema323"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema325"
-              },
-              {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema329"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema327"
               },
               {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema331"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema338"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema333"
               },
               {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema340"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema341"
-              },
-              {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema342"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema347"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema343"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema348"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema344"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema353"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema349"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema354"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema350"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema358"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema355"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema359"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema356"
               },
               {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema360"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema364"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema361"
+              },
+              {
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema362"
               },
               {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema366"
               },
               {
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema368"
+              },
+              {
                 "type": "object",
                 "properties": {
                   "kind": {
-                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema369"
-                  },
-                  "instanceIds": {
-                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema370"
-                  },
-                  "compact": {
                     "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema371"
                   },
-                  "avoidCollisions": {
+                  "instanceIds": {
                     "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema372"
                   },
-                  "referenceStyle": {
+                  "compact": {
                     "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema373"
                   },
-                  "includeManual": {
+                  "avoidCollisions": {
                     "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema374"
                   },
-                  "side": {
+                  "referenceStyle": {
+                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema375"
+                  },
+                  "includeManual": {
                     "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema376"
+                  },
+                  "side": {
+                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema378"
                   }
                 },
                 "required": [
@@ -6560,13 +6560,13 @@
                 "type": "object",
                 "properties": {
                   "kind": {
-                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema378"
+                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema380"
                   },
                   "preset": {
-                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema379"
+                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema381"
                   },
                   "instanceIds": {
-                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema380"
+                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema382"
                   }
                 },
                 "required": [
@@ -6588,7 +6588,7 @@
                     "maxItems": 64,
                     "type": "array",
                     "items": {
-                      "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema381"
+                      "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema383"
                     },
                     "description": "Ordered atomic route-net, power rail, label, model, display, annotation move, direction, VDD mode, bulk default or terminal removal commands; one undo, no partial commit. Total expanded edit limit still applies."
                   }
@@ -6611,13 +6611,13 @@
                     "maxItems": 64,
                     "type": "array",
                     "items": {
-                      "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema382"
+                      "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema384"
                     },
                     "description": "A part without a reference takes the next free name, as a GUI insert does."
                   },
                   "pinAnchors": {
                     "description": "By new Instance ID. Solves placement.position from this pin; preserves rotation/mirror. No implicit connection.",
-                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema383"
+                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema385"
                   },
                   "terminalDirections": {
                     "type": "object",
@@ -6636,7 +6636,7 @@
                   },
                   "displays": {
                     "description": "By new device Instance ID: its labels from the start. Left out, the name shows alone; showValue:true shows the value given, else the catalog default (#1435).",
-                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema384"
+                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema386"
                   }
                 },
                 "required": [
@@ -6660,7 +6660,7 @@
                     "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema25"
                   },
                   "pinAnchor": {
-                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema330"
+                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema332"
                   }
                 },
                 "required": [
@@ -6677,7 +6677,7 @@
                     "const": "transform"
                   },
                   "selection": {
-                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema385"
+                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema387"
                   },
                   "transform": {
                     "oneOf": [
@@ -6789,7 +6789,7 @@
                     "const": "copy"
                   },
                   "selection": {
-                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema385"
+                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema387"
                   },
                   "offset": {
                     "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema26"
@@ -6810,7 +6810,7 @@
                     "const": "align"
                   },
                   "selection": {
-                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema385"
+                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema387"
                   },
                   "mode": {
                     "type": "string",
@@ -6839,7 +6839,7 @@
                     "const": "detach-move"
                   },
                   "instanceIds": {
-                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema370"
+                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema372"
                   },
                   "delta": {
                     "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema26"
@@ -6860,7 +6860,7 @@
                     "const": "unplace"
                   },
                   "instanceIds": {
-                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema370"
+                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema372"
                   }
                 },
                 "required": [
@@ -7090,10 +7090,10 @@
                 "type": "object",
                 "properties": {
                   "kind": {
-                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema386"
+                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema388"
                   },
                   "pins": {
-                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema387"
+                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema389"
                   }
                 },
                 "required": [
@@ -7107,13 +7107,13 @@
                 "type": "object",
                 "properties": {
                   "kind": {
-                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema390"
+                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema392"
                   },
                   "width": {
-                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema391"
+                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema393"
                   },
                   "height": {
-                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema392"
+                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema394"
                   }
                 },
                 "required": [
@@ -8809,11 +8809,14 @@
               "control": {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema298"
               },
-              "shape": {
+              "switchControl": {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema300"
               },
-              "placement": {
+              "shape": {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema302"
+              },
+              "placement": {
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema304"
               }
             },
             "required": [
@@ -8985,24 +8988,40 @@
             ]
           },
           "__schema300": {
-            "description": "A controlled source's outline (vccs, cccs, vcvs, ccvs): circle, the default, or diamond. Its netlist, pins and wires stay.",
+            "description": "The clock phase of a two-terminal switch or chopper, e.g. Φ_1 or PHIA_bar (_bar draws an overbar). Null uses its own name. The label keeps its visibility.",
             "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema301"
           },
           "__schema301": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "__schema302": {
+            "description": "A controlled source's outline (vccs, cccs, vcvs, ccvs): circle, the default, or diamond. Its netlist, pins and wires stay.",
+            "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema303"
+          },
+          "__schema303": {
             "type": "string",
             "enum": [
               "circle",
               "diamond"
             ]
           },
-          "__schema302": {
+          "__schema304": {
             "type": "object",
             "properties": {
               "position": {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema26"
               },
               "pinAnchor": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema303"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema305"
               },
               "rotation": {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema27"
@@ -9012,16 +9031,16 @@
               },
               "reflect": {
                 "description": "Reflect in place: y flips left-right, x top-bottom.",
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema305"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema307"
               }
             },
             "additionalProperties": false
           },
-          "__schema303": {
+          "__schema305": {
             "type": "object",
             "properties": {
               "pinName": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema304"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema306"
               },
               "position": {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema26"
@@ -9034,28 +9053,28 @@
             "additionalProperties": false,
             "description": "Exact routing grid landing, not artwork contact. Unreachable positions are rejected with the nearest reachable landing."
           },
-          "__schema304": {
+          "__schema306": {
             "type": "string",
             "minLength": 1
           },
-          "__schema305": {
+          "__schema307": {
             "type": "string",
             "enum": [
               "x",
               "y"
             ]
           },
-          "__schema306": {
+          "__schema308": {
             "type": "object",
             "properties": {
               "kind": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema307"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema309"
               },
               "target": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema308"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema310"
               },
               "text": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema309"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema311"
               }
             },
             "required": [
@@ -9066,11 +9085,11 @@
             "additionalProperties": false,
             "description": "Commit a text as the canvas editor does; on a part's or Cell Pin's name label, RichText that spells the name only restyles it. A Net label takes set-net-label."
           },
-          "__schema307": {
+          "__schema309": {
             "type": "string",
             "const": "set-text"
           },
-          "__schema308": {
+          "__schema310": {
             "oneOf": [
               {
                 "type": "object",
@@ -9108,22 +9127,22 @@
               }
             ]
           },
-          "__schema309": {
+          "__schema311": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema310"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema312"
               },
               {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema45"
               }
             ]
           },
-          "__schema310": {
+          "__schema312": {
             "type": "string",
             "minLength": 1,
             "maxLength": 256
           },
-          "__schema311": {
+          "__schema313": {
             "type": "object",
             "properties": {
               "kind": {
@@ -9137,7 +9156,7 @@
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema26"
               },
               "text": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema309"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema311"
               },
               "alignment": {
                 "type": "string",
@@ -9176,20 +9195,20 @@
             ],
             "additionalProperties": false
           },
-          "__schema312": {
+          "__schema314": {
             "type": "object",
             "properties": {
               "kind": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema313"
-              },
-              "instanceIds": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema314"
-              },
-              "axis": {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema315"
               },
-              "coordinate": {
+              "instanceIds": {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema316"
+              },
+              "axis": {
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema317"
+              },
+              "coordinate": {
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema318"
               }
             },
             "required": [
@@ -9200,11 +9219,11 @@
             "additionalProperties": false,
             "description": "Line up part origins on one coordinate (the first part's when left out)."
           },
-          "__schema313": {
+          "__schema315": {
             "type": "string",
             "const": "arrange-instances"
           },
-          "__schema314": {
+          "__schema316": {
             "minItems": 2,
             "maxItems": 256,
             "type": "array",
@@ -9212,32 +9231,32 @@
               "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema1"
             }
           },
-          "__schema315": {
+          "__schema317": {
             "type": "string",
             "enum": [
               "x",
               "y"
             ]
           },
-          "__schema316": {
+          "__schema318": {
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
-          "__schema317": {
+          "__schema319": {
             "type": "object",
             "properties": {
               "kind": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema318"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema320"
               },
               "instanceId": {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema1"
               },
               "pinName": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema319"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema321"
               },
               "memberId": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema320"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema322"
               }
             },
             "required": [
@@ -9248,29 +9267,29 @@
             "additionalProperties": false,
             "description": "Free one pin from its Net, as its menu does. For a bus, memberId is required and detaches only that lane while preserving other connections."
           },
-          "__schema318": {
+          "__schema320": {
             "type": "string",
             "const": "disconnect-pin"
           },
-          "__schema319": {
+          "__schema321": {
             "type": "string",
             "minLength": 1,
             "maxLength": 128
           },
-          "__schema320": {
+          "__schema322": {
             "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema1"
           },
-          "__schema321": {
+          "__schema323": {
             "type": "object",
             "properties": {
               "kind": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema322"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema324"
               },
               "endpoints": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema323"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema325"
               },
               "marked": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema324"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema326"
               }
             },
             "required": [
@@ -9281,11 +9300,11 @@
             "additionalProperties": false,
             "description": "Mark or clear an explicit set of unused scalar pins or bus members atomically. Connected members require explicit disconnection first."
           },
-          "__schema322": {
+          "__schema324": {
             "type": "string",
             "const": "set-no-connect"
           },
-          "__schema323": {
+          "__schema325": {
             "minItems": 1,
             "maxItems": 256,
             "type": "array",
@@ -9293,17 +9312,17 @@
               "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema152"
             }
           },
-          "__schema324": {
+          "__schema326": {
             "type": "boolean"
           },
-          "__schema325": {
+          "__schema327": {
             "type": "object",
             "properties": {
               "kind": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema326"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema328"
               },
               "selection": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema327"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema329"
               }
             },
             "required": [
@@ -9313,30 +9332,30 @@
             "additionalProperties": false,
             "description": "Explicit selection. Includes owned displays and formal interface declarations, and, as in the GUI, a wire that only tapped a deleted part into other wiring. Select all object IDs for complete Cell deletion."
           },
-          "__schema326": {
+          "__schema328": {
             "type": "string",
             "const": "delete-selection"
           },
-          "__schema327": {
+          "__schema329": {
             "type": "object",
             "properties": {
               "instanceIds": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema328"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema330"
               },
               "routeIds": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema328"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema330"
               },
               "junctionIds": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema328"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema330"
               },
               "annotationIds": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema328"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema330"
               },
               "draftingIds": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema328"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema330"
               },
               "noConnectIds": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema328"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema330"
               }
             },
             "required": [
@@ -9349,7 +9368,7 @@
             ],
             "additionalProperties": false
           },
-          "__schema328": {
+          "__schema330": {
             "default": [],
             "maxItems": 256,
             "type": "array",
@@ -9357,7 +9376,7 @@
               "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema1"
             }
           },
-          "__schema329": {
+          "__schema331": {
             "type": "object",
             "properties": {
               "kind": {
@@ -9378,7 +9397,7 @@
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema25"
               },
               "pinAnchor": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema330"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema332"
               }
             },
             "required": [
@@ -9389,11 +9408,11 @@
             ],
             "additionalProperties": false
           },
-          "__schema330": {
+          "__schema332": {
             "description": "When supplied, solves the origin instead of using placement.position; keeps orientation.",
-            "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema303"
+            "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema305"
           },
-          "__schema331": {
+          "__schema333": {
             "type": "object",
             "properties": {
               "kind": {
@@ -9403,23 +9422,23 @@
               "target": {
                 "oneOf": [
                   {
-                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema332"
-                  },
-                  {
-                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema333"
-                  },
-                  {
                     "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema334"
                   },
                   {
+                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema335"
+                  },
+                  {
                     "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema336"
+                  },
+                  {
+                    "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema338"
                   }
                 ],
                 "description": "Current Net ID/name, member pin, explicit pins to join, or an original import-reference Net. Routes only missing visible connections."
               },
               "trunk": {
                 "description": "Straight horizontal/vertical trunk; otherwise use MST guidance. Atomic, not an obstacle autorouter.",
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema337"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema339"
               }
             },
             "required": [
@@ -9428,7 +9447,7 @@
             ],
             "additionalProperties": false
           },
-          "__schema332": {
+          "__schema334": {
             "type": "object",
             "properties": {
               "kind": {
@@ -9446,7 +9465,7 @@
             ],
             "additionalProperties": false
           },
-          "__schema333": {
+          "__schema335": {
             "type": "object",
             "properties": {
               "kind": {
@@ -9468,7 +9487,7 @@
             ],
             "additionalProperties": false
           },
-          "__schema334": {
+          "__schema336": {
             "type": "object",
             "properties": {
               "kind": {
@@ -9480,7 +9499,7 @@
                 "maxItems": 64,
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema335"
+                  "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema337"
                 }
               }
             },
@@ -9490,7 +9509,7 @@
             ],
             "additionalProperties": false
           },
-          "__schema335": {
+          "__schema337": {
             "type": "object",
             "properties": {
               "instanceId": {
@@ -9507,7 +9526,7 @@
             ],
             "additionalProperties": false
           },
-          "__schema336": {
+          "__schema338": {
             "type": "object",
             "properties": {
               "kind": {
@@ -9524,7 +9543,7 @@
             ],
             "additionalProperties": false
           },
-          "__schema337": {
+          "__schema339": {
             "type": "object",
             "properties": {
               "start": {
@@ -9540,11 +9559,11 @@
             ],
             "additionalProperties": false
           },
-          "__schema338": {
+          "__schema340": {
             "type": "object",
             "properties": {
               "kind": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema339"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema341"
               },
               "junctionId": {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema1"
@@ -9561,11 +9580,11 @@
             "additionalProperties": false,
             "description": "Move an existing Junction and reshape every incident Route atomically; preserve connectivity and respect protected geometry."
           },
-          "__schema339": {
+          "__schema341": {
             "type": "string",
             "const": "move-junction"
           },
-          "__schema340": {
+          "__schema342": {
             "type": "object",
             "properties": {
               "kind": {
@@ -9645,7 +9664,7 @@
             ],
             "additionalProperties": false
           },
-          "__schema341": {
+          "__schema343": {
             "type": "object",
             "properties": {
               "kind": {
@@ -9670,17 +9689,17 @@
             ],
             "additionalProperties": false
           },
-          "__schema342": {
+          "__schema344": {
             "type": "object",
             "properties": {
               "kind": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema343"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema345"
               },
               "mos": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema344"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema346"
               },
               "net": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema345"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema347"
               }
             },
             "required": [
@@ -9691,21 +9710,21 @@
             "additionalProperties": false,
             "description": "The Cell's NMOS or PMOS body default, as its settings in Properties set it: bodies on the old default move to the Net; wired bodies stay."
           },
-          "__schema343": {
+          "__schema345": {
             "type": "string",
             "const": "set-mos-bulk-default"
           },
-          "__schema344": {
+          "__schema346": {
             "type": "string",
             "enum": [
               "nmos",
               "pmos"
             ]
           },
-          "__schema345": {
+          "__schema347": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema346"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema348"
               },
               {
                 "type": "null"
@@ -9713,11 +9732,11 @@
             ],
             "description": "Net ID or name; null clears the default."
           },
-          "__schema346": {
+          "__schema348": {
             "type": "string",
             "minLength": 1
           },
-          "__schema347": {
+          "__schema349": {
             "type": "object",
             "properties": {
               "kind": {
@@ -9734,20 +9753,20 @@
             ],
             "additionalProperties": false
           },
-          "__schema348": {
+          "__schema350": {
             "type": "object",
             "properties": {
               "kind": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema349"
-              },
-              "instanceId": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema350"
-              },
-              "annotationId": {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema351"
               },
-              "text": {
+              "instanceId": {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema352"
+              },
+              "annotationId": {
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema353"
+              },
+              "text": {
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema354"
               }
             },
             "required": [
@@ -9757,19 +9776,19 @@
             "additionalProperties": false,
             "description": "Show text on a part's or Port's name label, or on a Net label, while the part keeps its own Reference, the Pin its name and the Net its name in the netlist, connectivity and same-name joining, e.g. an op-amp X1 drawn A1 or Net VEA_OUT drawn VEA,OUT; give exactly one of instanceId or annotationId; null shows the name again. Survives Project Code and Copy as the label's text."
           },
-          "__schema349": {
+          "__schema351": {
             "type": "string",
             "const": "set-display-alias"
           },
-          "__schema350": {
+          "__schema352": {
             "description": "A part or Port, whose name label shows the text.",
             "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema1"
           },
-          "__schema351": {
+          "__schema353": {
             "description": "A Net label instead of a part.",
             "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema1"
           },
-          "__schema352": {
+          "__schema354": {
             "anyOf": [
               {
                 "type": "string",
@@ -9781,7 +9800,7 @@
               }
             ]
           },
-          "__schema353": {
+          "__schema355": {
             "type": "object",
             "properties": {
               "kind": {
@@ -9821,17 +9840,17 @@
             ],
             "additionalProperties": false
           },
-          "__schema354": {
+          "__schema356": {
             "type": "object",
             "properties": {
               "kind": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema355"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema357"
               },
               "expression": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema356"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema358"
               },
               "routeIds": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema357"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema359"
               }
             },
             "required": [
@@ -9842,16 +9861,16 @@
             "additionalProperties": false,
             "description": "Expand a signal expression onto distinct existing scalar branches in explicit routeIds order, with one atomic Label edit."
           },
-          "__schema355": {
+          "__schema357": {
             "type": "string",
             "const": "expand-net-labels"
           },
-          "__schema356": {
+          "__schema358": {
             "type": "string",
             "minLength": 1,
             "maxLength": 256
           },
-          "__schema357": {
+          "__schema359": {
             "minItems": 1,
             "maxItems": 256,
             "type": "array",
@@ -9859,7 +9878,7 @@
               "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema1"
             }
           },
-          "__schema358": {
+          "__schema360": {
             "type": "object",
             "properties": {
               "kind": {
@@ -9895,7 +9914,7 @@
               },
               "text": {
                 "description": "Plain text takes the label's standard look (VB1 reads V over a B1 subscript); RichText sets its own, and only restyles an existing label whose name it spells.",
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema309"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema311"
               },
               "position": {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema26"
@@ -9909,7 +9928,7 @@
             ],
             "additionalProperties": false
           },
-          "__schema359": {
+          "__schema361": {
             "type": "object",
             "properties": {
               "kind": {
@@ -9931,11 +9950,11 @@
             ],
             "additionalProperties": false
           },
-          "__schema360": {
+          "__schema362": {
             "type": "object",
             "properties": {
               "kind": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema361"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema363"
               },
               "annotationId": {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema1"
@@ -9944,7 +9963,7 @@
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema26"
               },
               "alignment": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema362"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema364"
               }
             },
             "required": [
@@ -9955,15 +9974,15 @@
             "additionalProperties": false,
             "description": "Absolute drawing position; preserve electrical binding and object ownership."
           },
-          "__schema361": {
+          "__schema363": {
             "type": "string",
             "const": "move-annotation"
           },
-          "__schema362": {
+          "__schema364": {
             "description": "Which end of the text stands at position: start (text to its right), middle or end; omitted keeps the label's.",
-            "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema363"
+            "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema365"
           },
-          "__schema363": {
+          "__schema365": {
             "type": "string",
             "enum": [
               "start",
@@ -9971,7 +9990,7 @@
               "end"
             ]
           },
-          "__schema364": {
+          "__schema366": {
             "type": "object",
             "properties": {
               "kind": {
@@ -9992,7 +10011,7 @@
               },
               "scope": {
                 "description": "Defaults to the existing Net scope, otherwise local; global must be intentional.",
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema365"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema367"
               }
             },
             "required": [
@@ -10002,21 +10021,21 @@
             ],
             "additionalProperties": false
           },
-          "__schema365": {
+          "__schema367": {
             "type": "string",
             "enum": [
               "local",
               "global"
             ]
           },
-          "__schema366": {
+          "__schema368": {
             "type": "object",
             "properties": {
               "kind": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema367"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema369"
               },
               "routeId": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema368"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema370"
               },
               "start": {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema26"
@@ -10034,19 +10053,19 @@
             "additionalProperties": false,
             "description": "Set a straight Power Rail's two ends on its own line. Taps and the one label stay; no pin is joined."
           },
-          "__schema367": {
+          "__schema369": {
             "type": "string",
             "const": "extend-power-rail"
           },
-          "__schema368": {
+          "__schema370": {
             "description": "Any segment of the rail.",
             "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema1"
           },
-          "__schema369": {
+          "__schema371": {
             "type": "string",
             "const": "arrange-labels"
           },
-          "__schema370": {
+          "__schema372": {
             "minItems": 1,
             "maxItems": 256,
             "type": "array",
@@ -10054,31 +10073,31 @@
               "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema1"
             }
           },
-          "__schema371": {
-            "type": "boolean"
-          },
-          "__schema372": {
-            "type": "boolean"
-          },
           "__schema373": {
+            "type": "boolean"
+          },
+          "__schema374": {
+            "type": "boolean"
+          },
+          "__schema375": {
             "type": "string",
             "enum": [
               "preserve",
               "first-letter-subscript"
             ]
           },
-          "__schema374": {
-            "description": "Also re-place labels moved by hand.",
-            "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema375"
-          },
-          "__schema375": {
-            "type": "boolean"
-          },
           "__schema376": {
-            "description": "Side tried first; outside = away from the drawing's centre line, mirrored halves.",
+            "description": "Also re-place labels moved by hand.",
             "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema377"
           },
           "__schema377": {
+            "type": "boolean"
+          },
+          "__schema378": {
+            "description": "Side tried first; outside = away from the drawing's centre line, mirrored halves.",
+            "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema379"
+          },
+          "__schema379": {
             "type": "string",
             "enum": [
               "left",
@@ -10088,104 +10107,104 @@
               "outside"
             ]
           },
-          "__schema378": {
+          "__schema380": {
             "type": "string",
             "const": "apply-label-preset"
           },
-          "__schema379": {
+          "__schema381": {
             "type": "string",
             "enum": [
               "textbook"
             ],
             "description": "textbook: MOS W/L hidden, other values left as they are, names in their role look (R_L, I_SS, M_1) and labels arranged as arrange-labels arranges them."
           },
-          "__schema380": {
+          "__schema382": {
             "description": "Left out: every placed part of the Cell.",
-            "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema370"
+            "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema372"
           },
-          "__schema381": {
+          "__schema383": {
             "oneOf": [
               {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema286"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema306"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema308"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema311"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema313"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema312"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema314"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema317"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema319"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema321"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema323"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema325"
-              },
-              {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema329"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema327"
               },
               {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema331"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema338"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema333"
               },
               {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema340"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema341"
-              },
-              {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema342"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema347"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema343"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema348"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema344"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema353"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema349"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema354"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema350"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema358"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema355"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema359"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema356"
               },
               {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema360"
               },
               {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema364"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema361"
+              },
+              {
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema362"
               },
               {
                 "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema366"
+              },
+              {
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema368"
               }
             ]
           },
-          "__schema382": {
+          "__schema384": {
             "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema69"
           },
-          "__schema383": {
+          "__schema385": {
             "type": "object",
             "propertyNames": {
               "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema1"
             },
             "additionalProperties": {
-              "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema303"
+              "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema305"
             }
           },
-          "__schema384": {
+          "__schema386": {
             "type": "object",
             "propertyNames": {
               "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema1"
@@ -10203,23 +10222,23 @@
               "additionalProperties": false
             }
           },
-          "__schema385": {
+          "__schema387": {
             "type": "object",
             "properties": {
               "instanceIds": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema328"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema330"
               },
               "routeIds": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema328"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema330"
               },
               "junctionIds": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema328"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema330"
               },
               "annotationIds": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema328"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema330"
               },
               "draftingIds": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema328"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema330"
               }
             },
             "required": [
@@ -10231,19 +10250,19 @@
             ],
             "additionalProperties": false
           },
-          "__schema386": {
+          "__schema388": {
             "type": "string",
             "const": "set-cell-symbol-pins"
           },
-          "__schema387": {
+          "__schema389": {
             "minItems": 1,
             "maxItems": 256,
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema388"
+              "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema390"
             }
           },
-          "__schema388": {
+          "__schema390": {
             "type": "object",
             "properties": {
               "name": {
@@ -10254,7 +10273,7 @@
               },
               "offset": {
                 "description": "Along the side from the Symbol origin, a multiple of 10. Left out: a Pin keeping its side stays put, one changing side takes the first free slot inside the body (0, -20, 20, …).",
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema389"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema391"
               }
             },
             "required": [
@@ -10263,34 +10282,34 @@
             ],
             "additionalProperties": false
           },
-          "__schema389": {
+          "__schema391": {
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
-          "__schema390": {
+          "__schema392": {
             "type": "string",
             "const": "set-cell-symbol-size"
           },
-          "__schema391": {
-            "type": "integer",
-            "exclusiveMinimum": 0,
-            "maximum": 100000
-          },
-          "__schema392": {
-            "type": "integer",
-            "exclusiveMinimum": 0,
-            "maximum": 100000
-          },
           "__schema393": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 100000
+          },
+          "__schema394": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 100000
+          },
+          "__schema395": {
             "minItems": 1,
             "maxItems": 256,
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema394"
+              "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema396"
             }
           },
-          "__schema394": {
+          "__schema396": {
             "oneOf": [
               {
                 "type": "object",
@@ -10417,7 +10436,7 @@
                     "maxItems": 256,
                     "type": "array",
                     "items": {
-                      "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema395"
+                      "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema397"
                     }
                   }
                 },
@@ -10637,7 +10656,7 @@
                     "minItems": 1,
                     "type": "array",
                     "items": {
-                      "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema396"
+                      "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema398"
                     }
                   }
                 },
@@ -10687,10 +10706,10 @@
                         "minLength": 1
                       },
                       "content": {
-                        "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema397"
+                        "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema399"
                       },
                       "originalContent": {
-                        "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema397"
+                        "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema399"
                       }
                     },
                     "required": [
@@ -10721,61 +10740,61 @@
                         "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema1"
                       },
                       "name": {
-                        "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema398"
-                      },
-                      "revision": {
-                        "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema399"
-                      },
-                      "sourceBinding": {
                         "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema400"
                       },
-                      "importReference": {
+                      "revision": {
                         "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema401"
                       },
+                      "sourceBinding": {
+                        "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema402"
+                      },
+                      "importReference": {
+                        "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema403"
+                      },
                       "sourceStatus": {
-                        "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema404"
+                        "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema406"
                       },
                       "netlist": {
-                        "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema405"
-                      },
-                      "instances": {
                         "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema407"
                       },
-                      "nets": {
-                        "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema408"
-                      },
-                      "connectivityEvidence": {
+                      "instances": {
                         "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema409"
                       },
-                      "routes": {
+                      "nets": {
                         "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema410"
                       },
-                      "junctions": {
+                      "connectivityEvidence": {
                         "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema411"
                       },
-                      "annotations": {
+                      "routes": {
                         "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema412"
                       },
-                      "presentation": {
+                      "junctions": {
                         "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema413"
                       },
-                      "mosBulkDefaults": {
+                      "annotations": {
                         "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema414"
                       },
-                      "layoutGroups": {
+                      "presentation": {
                         "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema415"
                       },
-                      "constraints": {
+                      "mosBulkDefaults": {
                         "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema416"
                       },
-                      "noConnects": {
+                      "layoutGroups": {
                         "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema417"
                       },
-                      "inductorCouplings": {
+                      "constraints": {
                         "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema418"
                       },
-                      "drafting": {
+                      "noConnects": {
                         "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema419"
+                      },
+                      "inductorCouplings": {
+                        "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema420"
+                      },
+                      "drafting": {
+                        "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema421"
                       }
                     },
                     "required": [
@@ -10878,28 +10897,28 @@
                         "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema1"
                       },
                       "name": {
-                        "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema420"
-                      },
-                      "libraryOrigin": {
-                        "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema421"
-                      },
-                      "terminals": {
                         "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema422"
                       },
-                      "formalParameters": {
+                      "libraryOrigin": {
+                        "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema423"
+                      },
+                      "terminals": {
                         "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema424"
                       },
-                      "interfaceStatus": {
+                      "formalParameters": {
                         "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema426"
                       },
-                      "presentation": {
-                        "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema427"
-                      },
-                      "symbolId": {
+                      "interfaceStatus": {
                         "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema428"
                       },
-                      "implementation": {
+                      "presentation": {
                         "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema429"
+                      },
+                      "symbolId": {
+                        "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema430"
+                      },
+                      "implementation": {
+                        "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema431"
                       }
                     },
                     "required": [
@@ -10954,7 +10973,7 @@
                         "type": "object",
                         "properties": {
                           "kind": {
-                            "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema430"
+                            "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema432"
                           },
                           "entry": {
                             "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema271"
@@ -10963,16 +10982,16 @@
                             "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema271"
                           },
                           "files": {
-                            "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema431"
+                            "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema433"
                           },
                           "circuitBindings": {
-                            "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema432"
-                          },
-                          "dependencies": {
                             "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema434"
                           },
+                          "dependencies": {
+                            "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema436"
+                          },
                           "drafts": {
-                            "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema435"
+                            "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema437"
                           }
                         },
                         "required": [
@@ -11062,15 +11081,15 @@
               }
             ]
           },
-          "__schema395": {
-            "type": "string",
-            "minLength": 1
-          },
-          "__schema396": {
-            "type": "string",
-            "minLength": 1
-          },
           "__schema397": {
+            "type": "string",
+            "minLength": 1
+          },
+          "__schema398": {
+            "type": "string",
+            "minLength": 1
+          },
+          "__schema399": {
             "type": "object",
             "properties": {
               "text": {
@@ -11093,16 +11112,16 @@
             ],
             "additionalProperties": false
           },
-          "__schema398": {
+          "__schema400": {
             "type": "string",
             "minLength": 1
           },
-          "__schema399": {
+          "__schema401": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
           },
-          "__schema400": {
+          "__schema402": {
             "type": "object",
             "properties": {
               "cellName": {
@@ -11119,14 +11138,14 @@
             ],
             "additionalProperties": false
           },
-          "__schema401": {
+          "__schema403": {
             "type": "object",
             "properties": {
               "files": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema402"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema404"
               },
               "nets": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema403"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema405"
               }
             },
             "required": [
@@ -11135,7 +11154,7 @@
             ],
             "additionalProperties": false
           },
-          "__schema402": {
+          "__schema404": {
             "default": [],
             "type": "array",
             "items": {
@@ -11151,7 +11170,7 @@
               "additionalProperties": false
             }
           },
-          "__schema403": {
+          "__schema405": {
             "type": "array",
             "items": {
               "type": "object",
@@ -11221,7 +11240,7 @@
               "additionalProperties": false
             }
           },
-          "__schema404": {
+          "__schema406": {
             "type": "string",
             "enum": [
               "in-sync",
@@ -11229,7 +11248,7 @@
               "connectivity-modified"
             ]
           },
-          "__schema405": {
+          "__schema407": {
             "type": "object",
             "properties": {
               "name": {
@@ -11246,7 +11265,7 @@
                 "maxItems": 128,
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema406"
+                  "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema408"
                 }
               }
             },
@@ -11257,7 +11276,7 @@
             ],
             "additionalProperties": false
           },
-          "__schema406": {
+          "__schema408": {
             "type": "object",
             "properties": {
               "name": {
@@ -11272,13 +11291,13 @@
             ],
             "additionalProperties": false
           },
-          "__schema407": {
+          "__schema409": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema16"
             }
           },
-          "__schema408": {
+          "__schema410": {
             "type": "array",
             "items": {
               "type": "object",
@@ -11300,19 +11319,19 @@
               "additionalProperties": false
             }
           },
-          "__schema409": {
+          "__schema411": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema143"
             }
           },
-          "__schema410": {
+          "__schema412": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema108"
             }
           },
-          "__schema411": {
+          "__schema413": {
             "type": "array",
             "items": {
               "type": "object",
@@ -11350,13 +11369,13 @@
               "additionalProperties": false
             }
           },
-          "__schema412": {
+          "__schema414": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema169"
             }
           },
-          "__schema413": {
+          "__schema415": {
             "type": "object",
             "properties": {
               "styleProfileId": {
@@ -11443,7 +11462,7 @@
             ],
             "additionalProperties": false
           },
-          "__schema414": {
+          "__schema416": {
             "type": "object",
             "properties": {
               "nmosNetId": {
@@ -11455,32 +11474,32 @@
             },
             "additionalProperties": false
           },
-          "__schema415": {
+          "__schema417": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema206"
             }
           },
-          "__schema416": {
+          "__schema418": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema209"
             }
           },
-          "__schema417": {
+          "__schema419": {
             "default": [],
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema151"
             }
           },
-          "__schema418": {
+          "__schema420": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema155"
             }
           },
-          "__schema419": {
+          "__schema421": {
             "type": "object",
             "properties": {
               "objects": {
@@ -11495,22 +11514,22 @@
             ],
             "additionalProperties": false
           },
-          "__schema420": {
+          "__schema422": {
             "type": "string",
             "minLength": 1,
             "maxLength": 128
           },
-          "__schema421": {
+          "__schema423": {
             "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema267"
           },
-          "__schema422": {
+          "__schema424": {
             "maxItems": 128,
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema423"
+              "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema425"
             }
           },
-          "__schema423": {
+          "__schema425": {
             "type": "object",
             "properties": {
               "id": {
@@ -11538,14 +11557,14 @@
             ],
             "additionalProperties": false
           },
-          "__schema424": {
+          "__schema426": {
             "maxItems": 128,
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema425"
+              "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema427"
             }
           },
-          "__schema425": {
+          "__schema427": {
             "type": "object",
             "properties": {
               "name": {
@@ -11564,20 +11583,20 @@
             ],
             "additionalProperties": false
           },
-          "__schema426": {
+          "__schema428": {
             "type": "string",
             "enum": [
               "declared",
               "inferred-positional"
             ]
           },
-          "__schema427": {
+          "__schema429": {
             "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema161"
           },
-          "__schema428": {
+          "__schema430": {
             "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema1"
           },
-          "__schema429": {
+          "__schema431": {
             "oneOf": [
               {
                 "type": "object",
@@ -11620,25 +11639,25 @@
               }
             ]
           },
-          "__schema430": {
+          "__schema432": {
             "type": "string",
             "const": "source"
           },
-          "__schema431": {
+          "__schema433": {
             "maxItems": 4096,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema273"
             }
           },
-          "__schema432": {
+          "__schema434": {
             "maxItems": 1024,
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema433"
+              "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema435"
             }
           },
-          "__schema433": {
+          "__schema435": {
             "type": "object",
             "properties": {
               "id": {
@@ -11666,21 +11685,21 @@
             ],
             "additionalProperties": false
           },
-          "__schema434": {
+          "__schema436": {
             "maxItems": 1024,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema275"
             }
           },
-          "__schema435": {
+          "__schema437": {
             "maxItems": 4096,
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema436"
+              "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema438"
             }
           },
-          "__schema436": {
+          "__schema438": {
             "type": "object",
             "properties": {
               "path": {
@@ -11693,7 +11712,7 @@
                 "type": "string"
               },
               "binding": {
-                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema433"
+                "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema435"
               }
             },
             "required": [
@@ -11703,15 +11722,15 @@
             ],
             "additionalProperties": false
           },
-          "__schema437": {
+          "__schema439": {
             "minItems": 1,
             "maxItems": 256,
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema438"
+              "$ref": "#/components/schemas/agentCircuitRequest/$defs/__schema440"
             }
           },
-          "__schema438": {}
+          "__schema440": {}
         }
       },
       "agentCircuitResponse": {
@@ -11884,7 +11903,7 @@
                         "properties": {
                           "path": {
                             "type": "string",
-                            "const": "/api/agent/sessions/{sessionId}/files"
+                            "pattern": "^\\/(?:[A-Za-z0-9._~-]+\\/)*api\\/agent\\/sessions\\/\\{sessionId\\}\\/files$"
                           },
                           "operations": {
                             "type": "array",
@@ -11927,7 +11946,7 @@
                         "properties": {
                           "path": {
                             "type": "string",
-                            "const": "/api/agent/sessions/{sessionId}/projects"
+                            "pattern": "^\\/(?:[A-Za-z0-9._~-]+\\/)*api\\/agent\\/sessions\\/\\{sessionId\\}\\/projects$"
                           },
                           "operations": {
                             "type": "array",
