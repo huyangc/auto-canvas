@@ -11,7 +11,6 @@ import {
   resolveRouteGeometry,
   resolveDocumentLogicalNets,
   samePoint,
-  type ResolvedRouteSegment,
   visibleInstanceBounds,
 } from "@icm/derived";
 import {
@@ -397,15 +396,14 @@ function collinearOverlap(a: Point, b: Point, c: Point, d: Point): boolean {
  * anchored to that pin. Coincident geometry alone (two Junctions at one
  * point) is not a connection. */
 function unsafeTouch(
+  onSegment: boolean,
   point: Point,
-  segment: ResolvedRouteSegment,
   a: ResolvedRouteGeometry,
   b: ResolvedRouteGeometry,
   pinIdentity: (terminal: { instanceId: string; pinName: string }) => string,
   pinnedAt: (junctionId: string) => string | undefined,
 ): boolean {
-  if (!pointOnSegment(point, segment.from, segment.to, contactTolerance))
-    return false;
+  if (!onSegment) return false;
   // A Junction anchored to a pin stands for that pin; an unanchored one is
   // only itself.
   const identity = (
@@ -477,6 +475,21 @@ function tolerantTouch(a: Point, b: Point, c: Point, d: Point): boolean {
     pointOnSegment(b, c, d, contactTolerance) ||
     pointOnSegment(c, a, b, contactTolerance) ||
     pointOnSegment(d, a, b, contactTolerance)
+  );
+}
+
+/** Tolerance-padded bounding boxes: distant segments cannot touch, so they pay
+ * nothing beyond this test in the audit's hot pair loop. */
+function segmentsNear(
+  p: { from: Point; to: Point },
+  q: { from: Point; to: Point },
+): boolean {
+  const pad = 2 * contactTolerance.epsilon;
+  return (
+    Math.min(p.from.x, p.to.x) - pad <= Math.max(q.from.x, q.to.x) &&
+    Math.max(p.from.x, p.to.x) + pad >= Math.min(q.from.x, q.to.x) &&
+    Math.min(p.from.y, p.to.y) - pad <= Math.max(q.from.y, q.to.y) &&
+    Math.max(p.from.y, p.to.y) + pad >= Math.min(q.from.y, q.to.y)
   );
 }
 
@@ -707,42 +720,51 @@ function computeAuditRouting(
               `Routes ${a.route.id}/${b.route.id} of different Nets overlap`,
             );
           // A contact within the tolerance wins over a crossing: rounding near
-          // a 45-degree pin must not hide a different-Net touch.
-          const touching = tolerantTouch(p.from, p.to, q.from, q.to);
-          const point =
-            countsCrossing && !touching
-              ? properCrossing(p.from, p.to, q.from, q.to)
-              : undefined;
-          if (point) crossings.add(point);
-          else if (comparesContacts && !touches && !overlap)
+          // a 45-degree pin must not hide a different-Net touch. Distant
+          // segments pay only the padded bounds test.
+          const near = segmentsNear(p, q);
+          const on = near
+            ? [
+                pointOnSegment(p.from, q.from, q.to, contactTolerance),
+                pointOnSegment(p.to, q.from, q.to, contactTolerance),
+                pointOnSegment(q.from, p.from, p.to, contactTolerance),
+                pointOnSegment(q.to, p.from, p.to, contactTolerance),
+              ]
+            : [false, false, false, false];
+          const touching = on.some(Boolean);
+          const point = countsCrossing
+            ? properCrossing(p.from, p.to, q.from, q.to)
+            : undefined;
+          if (point && !(comparesContacts && touching)) crossings.add(point);
+          else if (comparesContacts && touching && !touches && !overlap)
             touches =
               unsafeTouch(
+                on[0]!,
                 p.from,
-                q,
                 a.geometry,
                 b.geometry,
                 pinIdentity,
                 junctionPin,
               ) ||
               unsafeTouch(
+                on[1]!,
                 p.to,
-                q,
                 a.geometry,
                 b.geometry,
                 pinIdentity,
                 junctionPin,
               ) ||
               unsafeTouch(
+                on[2]!,
                 q.from,
-                p,
                 b.geometry,
                 a.geometry,
                 pinIdentity,
                 junctionPin,
               ) ||
               unsafeTouch(
+                on[3]!,
                 q.to,
-                p,
                 b.geometry,
                 a.geometry,
                 pinIdentity,

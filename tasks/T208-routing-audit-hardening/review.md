@@ -546,3 +546,31 @@ pnpm deadcode → 0
 ```
 
 Verdict: accepted. Closing change; later notes are answered on the PR with reasons.
+
+## Round 18 — one fix from the independent gpt-6.2-sol review of `84eb50e6`
+
+Source: `codex exec review -m gpt-6.2-sol` on head `84eb50e6` (exit 0, 1074 bytes; posted
+verbatim on PR #188).
+
+| # | Severity | Finding | Action |
+| --- | --- | --- | --- |
+| 1 | P2 | Long Routes whose overall bounds overlap but whose segments are disjoint still paid `tolerantTouch` per segment pair and repeated the checks inside `unsafeTouch`; 400 disjoint staircase Routes took 1.25–1.37 s against 0.25 s at base. | Fixed: each segment pair pays a tolerance-padded bounding-box test first; the four on-segment results are computed once and passed to `unsafeTouch`, which no longer recomputes them. |
+
+Acceptance rerun by Opus:
+
+```text
+pnpm build → 0
+pnpm vitest run packages/auto-layout → 0; 100 files, 1364 tests passed
+pnpm test:slow → 0; 6 files, 25 tests passed, 148.25 s
+node tmp/t208/plan-hashes.mjs --out tmp/t208/f18-after.json --check tmp/t208/baseline.json → 0
+  "48 plans, 0 changed against tmp/t208/baseline.json; delivered drawings with a foreign vertex touch: 0"
+node tmp/t208/prof-summary.mjs tmp/t208/prof/f18.cpuprofile → auditRouting 4.0 % (base 4.3 %), segmentsNear 0.0 %
+pnpm typecheck → 0
+pnpm lint → 0
+pnpm format:check → 0
+pnpm docs:check → 0
+pnpm deadcode → 0
+git diff --check → 0
+```
+
+Verdict: accepted. Closing change; later notes get reasons on the PR.
