@@ -141,3 +141,10 @@ Codex (`gpt-6.2-sol`) round 5 on `9c451a67` reported 0 P0/P1 and 2 P2s. Per the 
 Codex (`gpt-6.2-sol`) round 6 on `022d3cfb` reported 0 P0/P1 and 1 P2. Fixed directly by the task lead:
 
 1. **P2 — Target the current top Cell when `documentId` is omitted (`apps/server/src/mcp/cloud-session.ts`)**: Added `documentIdsOf(project)` so `project.topDocumentId` is always ordered first in `documentIds` across `EditorHttp.resumeConnector()`, `EditorHttp.status()`, and `EditorClient.refreshProjectStructure()`. Updated `apps/server/src/notebook-mcp.test.ts` to pin both replacing `project_code` with a multi-Cell project (`[main, amp_top]`, `topDocumentId: "amp_top"`) and reopening that project in a fresh MCP session.
+
+## Reviewer fix after codex PR review round 7
+
+Codex (`gpt-6.2-sol`) round 7 on `82103cba` reported 0 P0/P1 and 2 P2s in `apps/server/src/mcp/session-registry.ts`. Fixed both directly:
+
+1. **P2 — Per-owner session quota (`apps/server/src/mcp/session-registry.ts`)**: Bounded each owner to 8 active MCP sessions (evicting that owner's oldest session first) while retaining the 128-session global LRU cap so a single reconnecting client cannot displace unrelated users' sessions.
+2. **P2 — Periodic idle-expiry sweep & shutdown cleanup (`apps/server/src/mcp/session-registry.ts`, `apps/server/src/mcp/http-routes.ts`, `apps/server/src/app.ts`, `apps/server/src/server-main.ts`)**: Added an `.unref()`'d periodic sweep that closes expired sessions and clears itself automatically when the registry empties, plus `dispose()` wired into `startServer().close()`. Covered by unit tests in `apps/server/src/mcp/session-registry.test.ts`.

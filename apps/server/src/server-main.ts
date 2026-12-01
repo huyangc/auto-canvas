@@ -57,6 +57,7 @@ export async function startServer({
   const guard = await guardedStart(env, argv);
   let db = createDb(env.DATABASE_URL);
   let agentRelay: AgentRelayHost | null = null;
+  const disposers: Array<() => void> = [];
   let server: ServerType;
   let address: AddressInfo;
   try {
@@ -88,6 +89,7 @@ export async function startServer({
       basePath,
       log,
       auth,
+      onDispose: (dispose) => disposers.push(dispose),
       ...(agentRelay ? { agentRelay } : {}),
     });
     if (env.EDITOR_ROOT) await serveEditor(app, env.EDITOR_ROOT, basePath);
@@ -161,6 +163,7 @@ export async function startServer({
     // A caller that catches a failed start gets no close() handle, so
     // whatever was acquired so far (the relay's alarms, the database pool) is
     // released here.
+    for (const dispose of disposers) dispose();
     await agentRelay?.close().catch(() => undefined);
     if (!db.ended) await db.end().catch(() => undefined);
     throw error;
@@ -170,6 +173,7 @@ export async function startServer({
     address,
     close() {
       closing ??= (async () => {
+        for (const dispose of disposers) dispose();
         const relayClosed = agentRelay?.close().catch((error: unknown) => {
           console.error("Agent relay shutdown failed", error);
         });
