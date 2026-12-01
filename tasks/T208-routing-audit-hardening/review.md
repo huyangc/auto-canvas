@@ -265,3 +265,33 @@ git diff --check → 0
 ```
 
 Verdict: accepted.
+
+## Round 8 — two fixes from the independent gpt-6.2-sol review of `350220ce`
+
+Source: `codex exec review -m gpt-6.2-sol` on head `350220ce` (exit 0, 1606 bytes; posted
+verbatim on PR #188).
+
+| # | Severity | Finding | Action |
+| --- | --- | --- | --- |
+| 1 | P2 | A member wire ending at a Junction whose `contactAnchor` names the aggregate pin was still reported as a foreign touch, although the anchor is an explicit pin reference. | Fixed: the shared-endpoint test resolves an anchored Junction to the pin it names (`instanceId` + `pinName`, member ignored) before comparing; an unanchored Junction still compares by Junction id, so coincident Junctions remain unsafe. New test "accepts a member tap at a Junction anchored to the aggregate pin", validated with `SchematicDocumentSchema.parse`. |
+| 2 | P3 | Both ids may contain NUL, so the NUL-joined key could still alias two pins. | Fixed: pin keys length-prefix the instance id (`"<length>:<instanceId><pinName>"`), which no pair of ids can alias. |
+
+Acceptance rerun by Opus:
+
+```text
+pnpm build → 0
+pnpm vitest run packages/auto-layout → 0; 100 files, 1358 tests passed
+pnpm test:slow → 0; 6 files, 25 tests passed, 167.11 s
+node tmp/t208/plan-hashes.mjs --out tmp/t208/f8-after.json --check tmp/t208/baseline.json → 0
+  "48 plans, 0 changed against tmp/t208/baseline.json; delivered drawings with a foreign vertex touch: 0"
+node tmp/t208/prof-summary.mjs tmp/t208/prof/f8.cpuprofile → auditRouting 4.1 %, visiblePinContacts 0.4 %
+pnpm typecheck → 0
+pnpm lint → 0
+pnpm format:check → 0
+pnpm docs:check → 0
+pnpm deadcode → 0
+git diff --check → 0
+```
+
+Verdict: accepted. From here, further P2/P3 findings are recorded with reasons rather than
+changed, per the workflow's P2/P3 policy; the audit's rule set is now settled.

@@ -219,9 +219,10 @@ function visiblePinContacts(
 ) {
   const problems = new Map<string, string[]>();
   if (!routes.length) return problems;
-  // Ids may contain colons, so the terminal key uses a separator no id holds.
+  // Ids may hold any character, so the key length-prefixes the instance id;
+  // no pair of (instance, pin) can then share a key.
   const pinKey = (instanceId: string, pinName: string) =>
-    `${instanceId}\u0000${pinName}`;
+    `${instanceId.length}:${instanceId}${pinName}`;
   // Route endpoints already have their exact artwork contact points.
   const points = new Map<string, Point>();
   for (const { geometry } of routes) {
@@ -391,28 +392,34 @@ function collinearOverlap(a: Point, b: Point, c: Point, d: Point): boolean {
 }
 
 /** Both Routes explicitly ending at one endpoint are joined there: the same
- * Junction, or one physical pin serving several member Nets. Coincident
- * geometry alone (two Junctions at one point) is not a connection. */
+ * Junction, one physical pin serving several member Nets, or a Junction
+ * anchored to that pin. Coincident geometry alone (two Junctions at one
+ * point) is not a connection. */
 function unsafeTouch(
   point: Point,
   segment: ResolvedRouteSegment,
   a: ResolvedRouteGeometry,
   b: ResolvedRouteGeometry,
+  pinnedAt: (junctionId: string) => string | undefined,
 ): boolean {
   if (!pointOnSegment(point, segment.from, segment.to, contactTolerance))
     return false;
+  // A Junction anchored to a pin is that pin; an unanchored one is itself.
+  const identity = (
+    endpoint: ResolvedRouteGeometry["endpointConnections"]["from"]["endpoint"],
+  ) =>
+    endpoint.kind === "terminal"
+      ? `${endpoint.instanceId}\u0001${endpoint.pinName}`
+      : pinnedAt(endpoint.junctionId);
   const shared = (
     left: ResolvedRouteGeometry["endpointConnections"]["from"]["endpoint"],
     right: ResolvedRouteGeometry["endpointConnections"]["from"]["endpoint"],
   ) => {
     if (left.kind === "junction" && right.kind === "junction")
       return left.junctionId === right.junctionId;
-    return (
-      left.kind === "terminal" &&
-      right.kind === "terminal" &&
-      left.instanceId === right.instanceId &&
-      left.pinName === right.pinName
-    );
+    const leftPin = identity(left),
+      rightPin = identity(right);
+    return leftPin !== undefined && leftPin === rightPin;
   };
   for (const ends of [
     [a.endpointConnections.from, a.endpointConnections.to],
@@ -596,6 +603,15 @@ function computeAuditRouting(
       right = netSet(b);
     return left.size === right.size && [...left].every((net) => right.has(net));
   };
+  // A Junction anchored to a pin stands for that pin in the touch exemption.
+  const pinnedAt = new Map<string, string>();
+  for (const junction of document.junctions)
+    if (junction.contactAnchor)
+      pinnedAt.set(
+        junction.id,
+        `${junction.contactAnchor.instanceId}\u0001${junction.contactAnchor.pinName}`,
+      );
+  const junctionPin = (junctionId: string) => pinnedAt.get(junctionId);
   for (let i = 0; i < routes.length; i++) {
     const a = routes[i]!;
     for (const b of routes.slice(i + 1)) {
@@ -621,10 +637,10 @@ function computeAuditRouting(
           if (point) crossings.add(point);
           else if (comparesContacts && !touches && !overlap)
             touches =
-              unsafeTouch(p.from, q, a.geometry, b.geometry) ||
-              unsafeTouch(p.to, q, a.geometry, b.geometry) ||
-              unsafeTouch(q.from, p, b.geometry, a.geometry) ||
-              unsafeTouch(q.to, p, b.geometry, a.geometry);
+              unsafeTouch(p.from, q, a.geometry, b.geometry, junctionPin) ||
+              unsafeTouch(p.to, q, a.geometry, b.geometry, junctionPin) ||
+              unsafeTouch(q.from, p, b.geometry, a.geometry, junctionPin) ||
+              unsafeTouch(q.to, p, b.geometry, a.geometry, junctionPin);
         }
       if (touches)
         unsafeProblems.push(
