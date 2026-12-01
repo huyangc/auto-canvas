@@ -1,4 +1,5 @@
 import { executeTransaction, type SchematicEdit } from "@icm/edit-engine";
+import { resolveEndpointPoint } from "@icm/derived";
 import {
   createRoutePath,
   SchematicDocumentSchema,
@@ -444,5 +445,45 @@ it("reports two buses whose first lane matches but whose lanes differ", () => {
 
 it("accepts two buses carrying the same lanes", () => {
   const document = twoBuses(() => ["net-3", "net-2"]);
+  expect(auditRouting(document, resolver).unsafeProblems).toEqual([]);
+});
+
+it("accepts a member tap at a Junction anchored to the aggregate pin", () => {
+  const document = busDocument();
+  const pin = resolveEndpointPoint(document, resolver, {
+    kind: "terminal",
+    instanceId: "port",
+    pinName: "P",
+  })!;
+  document.junctions.push(
+    {
+      id: "anchored",
+      netId: "net-2",
+      position: pin,
+      role: "route-anchor",
+      contactAnchor: {
+        instanceId: "port",
+        pinName: "P",
+        memberId: "bit-2",
+      },
+    },
+    {
+      id: "anchored-end",
+      netId: "net-2",
+      position: { x: 0, y: 100 },
+      role: "route-anchor",
+    },
+  );
+  document.routes.push(
+    createRoutePath({
+      id: "member-tap",
+      netId: "net-2",
+      start: { kind: "junction", junctionId: "anchored" },
+      end: { kind: "junction", junctionId: "anchored-end" },
+      bends: [],
+      modes: ["manual"],
+    }),
+  );
+  SchematicDocumentSchema.parse(document);
   expect(auditRouting(document, resolver).unsafeProblems).toEqual([]);
 });
