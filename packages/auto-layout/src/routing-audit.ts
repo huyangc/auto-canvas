@@ -5,6 +5,7 @@ import {
   endpointKey,
   isVisibleEndpoint,
   pointOnSegment,
+  resolveEndpointConnection,
   resolveEndpointPoint,
   type ResolvedRouteGeometry,
   resolveRouteGeometry,
@@ -625,11 +626,22 @@ function computeAuditRouting(
       right = netSet(b);
     return left.size === right.size && [...left].every((net) => right.has(net));
   };
-  // A Junction anchored to a pin stands for that pin in the touch exemption.
+  // A Junction anchored to a pin stands for that pin in the touch exemption —
+  // but only while the resolver draws it at the pin. A stored anchor left at
+  // another position is just that Junction's own endpoint.
   const pinnedAt = new Map<string, string>();
-  for (const junction of document.junctions)
-    if (junction.contactAnchor)
-      pinnedAt.set(junction.id, pinIdentity(junction.contactAnchor));
+  for (const junction of document.junctions) {
+    const anchor = junction.contactAnchor;
+    if (!anchor) continue;
+    const resolved = resolveEndpointConnection(document, resolver, {
+      kind: "terminal",
+      instanceId: anchor.instanceId,
+      pinName: anchor.pinName,
+      ...(anchor.memberId ? { memberId: anchor.memberId } : {}),
+    });
+    if (resolved && samePoint(junction.position, resolved.gridLanding))
+      pinnedAt.set(junction.id, pinIdentity(anchor));
+  }
   const junctionPin = (junctionId: string) => pinnedAt.get(junctionId);
   for (let i = 0; i < routes.length; i++) {
     const a = routes[i]!;
