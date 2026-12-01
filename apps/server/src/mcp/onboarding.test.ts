@@ -33,6 +33,8 @@ describe("renderNotebookMcpOnboarding", () => {
     expect(doc).toContain("Reopening requires `read`");
     expect(doc).not.toContain('cloud_projects({ "action": "open" })');
     expect(doc).toContain("`SCOPE_MISSING`");
+    expect(doc).toContain("refresh the tool list or reconnect");
+    expect(doc).toContain("Mcp-Session-Id");
     expect(doc).toContain("`CLOUD_REVISION_CONFLICT`");
     expect(doc).toContain("Never echo or print the bearer token back.");
   });

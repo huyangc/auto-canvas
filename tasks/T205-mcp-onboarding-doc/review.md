@@ -19,3 +19,11 @@ Codex (`gpt-6.2-sol`) round 2 on `57df73ba` reported 0 P0/P1 and 3 P2s. Fixed al
 1. **P2 — Keep pasted tokens out of shell history (`docs/agent/mcp/notebook-onboarding.md`)**: Replaced inline `export SILICON_NOTEBOOK_AGENT_TOKEN='...'` with a non-echoing `IFS= read -rs` prompt in both Claude Code and Codex CLI examples.
 2. **P2 — Keep smoke-check bearer token out of `curl` argv (`docs/agent/mcp/notebook-onboarding.md`)**: Passed the `Authorization` header to `curl` via stdin (`-K -`).
 3. **P2 — Clarify `read` scope requirement for reopening projects (`apps/server/src/mcp/onboarding.ts`, `docs/agent/mcp/notebook-onboarding.md`, `apps/server/src/mcp/onboarding.test.ts`)**: Documented that `cloud_projects({ "action": "open", "projectId": "<projectId>" })` after HTTP 404 or `CLOUD_REVISION_CONFLICT` requires `read` scope.
+
+## Reviewer fix after codex PR review round 3
+
+Codex (`gpt-6.2-sol`) round 3 on `2c16a97c` reported 0 P0/P1, 2 P2s, and 1 P3. Fixed all 3 directly:
+
+1. **P2 — Refresh tool discovery after granting new permissions (`apps/server/src/mcp/onboarding.ts`, `docs/agent/mcp/notebook-onboarding.md`)**: Noted that while server-side enforcement updates within ≤60s with no new token, clients should refresh the tool list or reconnect if newly granted tools are not yet visible (`tools.listChanged: false`).
+2. **P2 — Split new-project vs existing-project workflow (`docs/agent/mcp/notebook-onboarding.md`)**: Clarified that `cloud_projects.create` immediately makes the new project active so write-only (`contribute`/`manage`) tokens proceed straight to editing without calling `open`.
+3. **P3 — Document `Mcp-Session-Id` header reuse for direct HTTP clients (`apps/server/src/mcp/onboarding.ts`)**: Added the `initialize` → `Mcp-Session-Id` reuse sequence for clients without an MCP SDK. Pinned in `apps/server/src/mcp/onboarding.test.ts`.

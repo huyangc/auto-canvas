@@ -81,7 +81,7 @@ enabled = true
 
 ### Other MCP clients
 
-Create one Streamable HTTP MCP server entry named \`analog-canvas\`, set its URL to \`${mcpPublicUrl}\`, and send \`Authorization: Bearer <AGENT_TOKEN>\`. Never commit the token to a repository.
+Create one Streamable HTTP MCP server entry named \`analog-canvas\`, set its URL to \`${mcpPublicUrl}\`, and send \`Authorization: Bearer <AGENT_TOKEN>\`. Direct HTTP clients without an MCP SDK must first POST JSON-RPC \`initialize\` with \`Content-Type: application/json\`, read the returned \`Mcp-Session-Id\` response header, and send that \`Mcp-Session-Id\` header on every subsequent request (and \`DELETE\` to close). Never commit the token to a repository.
 
 ## First connection and browserless workflow
 
@@ -116,7 +116,7 @@ ${tools}
 - HTTP \`403\`: cross-site fetch or mismatched \`Origin\` header. CLI/non-browser MCP clients should omit \`Origin\`.
 - HTTP \`404\`: the \`Mcp-Session-Id\` expired (30 idle minutes), was evicted, or belongs to a different user/token. Re-initialize the MCP session and reopen the project with \`cloud_projects({ "action": "open", "projectId": "<projectId>" })\` (note: reopening itself requires \`read\`; if the token lacks \`read\`, ask the user to add \`read\` under **Agent 接入** before reopening or rediscovering the project with \`list\`).
 - HTTP \`429\`: more than 8 concurrent active/queued requests on the same session. Wait for earlier requests to settle and retry.
-- \`SCOPE_MISSING\`: cannot be bypassed in client configuration. Ask the user to add only the missing permission (\`read\`, \`contribute\`, \`manage\`, or \`delete\`) via **修改权限** on this token under **Agent 接入** in Silicon-Notebook. Changes take effect automatically after the ≤60s cache window without issuing a new token or restarting the client.
+- \`SCOPE_MISSING\`: cannot be bypassed in client configuration. Ask the user to add only the missing permission (\`read\`, \`contribute\`, \`manage\`, or \`delete\`) via **修改权限** on this token under **Agent 接入** in Silicon-Notebook. The server picks up scope changes automatically after the ≤60s cache window with no new token; if newly authorized tools do not appear in an already-connected client, refresh the tool list or reconnect the MCP server.
 - \`CLOUD_REVISION_CONFLICT\`: the project was updated elsewhere (for example in the browser). Reopening requires \`read\` — call \`cloud_projects({ "action": "open", "projectId": "<projectId>" })\` to reload the latest revision before retrying the edit (or ask the user to grant \`read\` if the token lacks it).
 - Remote/public deployments should publish the endpoint over HTTPS. Do not send a bearer token over an untrusted plain-HTTP network.
 - When finished, report what was configured and whether live verification succeeded. Never echo or print the bearer token back.
