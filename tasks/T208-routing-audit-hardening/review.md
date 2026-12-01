@@ -519,3 +519,30 @@ pnpm deadcode → 0
 ```
 
 Verdict: accepted. Closing change; any later note is answered on the PR with reasons.
+
+## Round 17 — one fix from the independent gpt-6.2-sol review of `92815cfd`
+
+Source: `codex exec review -m gpt-6.2-sol` on head `92815cfd` (exit 0, 949 bytes; posted
+verbatim on PR #188).
+
+| # | Severity | Finding | Action |
+| --- | --- | --- | --- |
+| 1 | P2 | Round 16's tolerance veto ran four point-on-segment checks on every different-Net segment pair in `crossingsByNet`; 400 disjoint 20-segment Routes took about 660 ms against 92 ms at base. | Fixed: the exact straddle test runs first and rejects distant pairs cheaply; only a pair that would otherwise count as a crossing pays for the tolerance veto, so the two classifications stay consistent at the base cost. |
+
+Acceptance rerun by Opus:
+
+```text
+pnpm build → 0
+pnpm vitest run packages/auto-layout → 0; 100 files, 1364 tests passed
+pnpm test:slow → 0; 6 files, 25 tests passed, 148.81 s
+node tmp/t208/plan-hashes.mjs --out tmp/t208/f17-after.json --check tmp/t208/baseline.json → 0
+  "48 plans, 0 changed against tmp/t208/baseline.json; delivered drawings with a foreign vertex touch: 0"
+node tmp/t208/prof-summary.mjs tmp/t208/prof/f17.cpuprofile → auditRouting 4.1 %, visiblePinContacts 0.5 %
+pnpm typecheck → 0
+pnpm lint → 0
+pnpm format:check → 0
+pnpm docs:check → 0
+pnpm deadcode → 0
+```
+
+Verdict: accepted. Closing change; later notes are answered on the PR with reasons.
