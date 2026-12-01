@@ -87,14 +87,14 @@ Analog Canvas checks your Silicon-Notebook token's live permission tiers through
 
 Local-disk tools (`import_file`, `export_file`), browser-pairing tools (`connect`, `disconnect`, `connection_status`), and `gallery_circuits` are intentionally excluded in Notebook mode.
 
-Permission edits made via **修改权限** under **Agent 接入** in Silicon-Notebook apply automatically after the ≤60s cache window with no new token or client restart.
+Permission edits made via **修改权限** under **Agent 接入** in Silicon-Notebook take effect on the server after the ≤60s cache window with no new token. Because the server advertises `tools.listChanged: false`, refresh the tool list or reconnect the MCP server if newly granted tools are not yet visible in an already-connected client.
 
 ## 5. Browserless authoring workflow
 
-1. Call `cloud_projects({ "action": "list" })` to discover existing Cloud Projects, or `cloud_projects({ "action": "create", "name": "...", "spiceText": "..." })` to create one from an empty Cell, Project text, or inline SPICE.
-2. Call `cloud_projects({ "action": "open", "projectId": "..." })` to load an existing project into the headless editor session.
-3. Author, wire, lay out, verify, and render with the schematic tools (`circuit_place`, `circuit_wire`, `circuit_transform`, `circuit_properties`, `circuit_text`, `netlist_code`, `project_code`, `verify`, `render`). Every edit saves immediately to PostgreSQL with optimistic revision locking.
-4. Open the returned `viewUrl` in a browser whenever you want to visually inspect or fine-tune the schematic.
+- **New project (`contribute` or `manage`):** call `cloud_projects({ "action": "create", "name": "...", "spiceText": "..." })` (empty Cell, `projectText`, or inline `spiceText`). Creation immediately makes the new project active in the session — proceed directly to editing without calling `open`.
+- **Existing project (`read`):** call `cloud_projects({ "action": "list" })` to discover existing Cloud Projects, then `cloud_projects({ "action": "open", "projectId": "..." })` to load it into the headless editor session.
+- **Author and verify:** edit, wire, lay out, verify, and render with the schematic tools (`circuit_place`, `circuit_wire`, `circuit_transform`, `circuit_properties`, `circuit_text`, `netlist_code`, `project_code`, `verify`, `render`). Every edit saves immediately to PostgreSQL with optimistic revision locking.
+- **Inspect in the browser:** open the returned `viewUrl` in a browser whenever you want to visually inspect or fine-tune the schematic.
 
 ## 6. Operator smoke check and troubleshooting
 
