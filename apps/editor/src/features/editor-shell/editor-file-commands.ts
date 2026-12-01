@@ -63,6 +63,12 @@ export interface EditorFileCommandDependencies {
     viewBox: GridRect,
     options: { source: "spice-import" },
   ) => void;
+  /** Optional: open an imported netlist into a new project tab instead of replacing the active tab. */
+  openImportedProjectInTab?: (
+    project: CircuitProject,
+    viewBox: GridRect,
+    options: { source: "spice-import"; persistenceState: "dirty" },
+  ) => Promise<boolean>;
   showNetlist: (mode: NetlistMode, namingProfile: NetlistNamingProfile) => void;
   setImportReport: (report: SpiceImportReport | null) => void;
   setImportReviewOpen: (open: boolean) => void;
@@ -103,6 +109,7 @@ export function createEditorFileCommands({
   guardDirtyReplacement,
   beginReplacementCommand,
   replaceActiveProject,
+  openImportedProjectInTab,
   showNetlist,
   setImportReport,
   setImportReviewOpen,
@@ -347,6 +354,7 @@ export function createEditorFileCommands({
     // the Project from being replaced holds now. Only a drop passes one; the
     // choosers keep their existing flow.
     replacementBlocker?: () => string | null,
+    inTab?: boolean,
   ): Promise<boolean> => {
     if (!command.isCurrent()) return false;
     const blocker = replacementBlocker?.();
@@ -359,20 +367,36 @@ export function createEditorFileCommands({
       (count, candidate) => count + candidate.instances.length,
       0,
     );
+    const finishImport = () => {
+      setImportReport(report);
+      setImportReviewOpen(true);
+      if (getEditorMode?.() !== "auto") setSelectionOpen(true);
+      const documents = importedProject.documents.length;
+      const headline = `Imported ${documents} ${documents === 1 ? "Document" : "Documents"} and ${instanceCount} structural ${instanceCount === 1 ? "instance" : "instances"}`;
+      setStatus(headline);
+      recordUsage?.("netlist.import", "ok");
+      if (layout) onImported?.(headline);
+    };
+    if (inTab && openImportedProjectInTab) {
+      const opened = await openImportedProjectInTab(
+        importedProject,
+        defaultViewBox,
+        {
+          source: "spice-import",
+          persistenceState: "dirty",
+        },
+      );
+      if (!opened) return false;
+      finishImport();
+      return true;
+    }
     return guardDirtyReplacement(
       label,
       () => {
         replaceActiveProject(importedProject, defaultViewBox, {
           source: "spice-import",
         });
-        setImportReport(report);
-        setImportReviewOpen(true);
-        if (getEditorMode?.() !== "auto") setSelectionOpen(true);
-        const documents = importedProject.documents.length;
-        const headline = `Imported ${documents} ${documents === 1 ? "Document" : "Documents"} and ${instanceCount} structural ${instanceCount === 1 ? "instance" : "instances"}`;
-        setStatus(headline);
-        recordUsage?.("netlist.import", "ok");
-        if (layout) onImported?.(headline);
+        finishImport();
       },
       command,
     );
@@ -467,6 +491,7 @@ export function createEditorFileCommands({
     options: {
       replacementBlocker?: () => string | null;
       command?: ReplacementCommand;
+      inTab?: boolean;
     } = {},
   ): Promise<void> => {
     const command =
@@ -524,6 +549,7 @@ export function createEditorFileCommands({
           true,
           command,
           options.replacementBlocker,
+          options.inTab,
         );
       } catch (error) {
         // A conversion that finishes after the session changed raises no

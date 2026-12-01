@@ -399,11 +399,21 @@ One canonical reducer owns the canvas: `Idle`, `SymbolPlacement`,
 ## Project sessions
 
 - The tab strip shows at the top with two or more project tabs. With one, the
-  row is hidden in both modes and the canvas takes its height. The top bar's
-  **+ New** button (beside the mode switch) and **File → New Project** always
+  row is hidden in both modes and the canvas takes its height. In **Auto**
+  mode, starting fresh with no restored workspace or explicit project link lands
+  on a no-project empty screen (no `Untitled` project is opened in the top bar
+  and project-bound File actions stay hidden) until the user switches to
+  **Draw**, imports a netlist, opens an existing project/example, or starts one
+  from **+ New** / **File → New Project** (which in Auto opens a chooser
+  between importing a netlist for Auto layout or starting a blank schematic in
+  **Draw**). Opening the first project from that landing screen replaces the
+  hidden placeholder cleanly without leaving a blank `Untitled` tab, and
+  closing the last open project in Auto returns to the landing screen. In
+  **Draw** mode, **+ New** (beside the mode switch) and **File → New Project**
   open a new blank project in a new tab while keeping existing tabs open.
   File's **Open file in new tab**, (with Cloud and no account) **Open Cloud
-  Project… ›** and **Close tab** are there with any number of tabs; an
+  Project… ›** and **Close tab** (when a project is open) are there with any
+  number of tabs; an
   accounts-mode editor lists the Cloud Projects in the account menu as **My
   Cloud Projects ›** instead of File; Close tab is the
   active tab's ×, with the same save-and-close behavior and the same
@@ -577,13 +587,17 @@ it does.
 - The first time a browser opens the editor in Auto, a one-time note under the
   switch says where drawing lives; **Got it** or any switch dismisses it for
   good.
-- **Top bar.** In both modes it reads: the brand, the project's name, Undo and
+- **Top bar.** In both modes it reads: the brand, the project's name (when a
+  project is open), Undo and
   Redo, the switch, **+ New**, **Import netlist…** (Auto only), **Auto Layout**, **File**
   and **Agent**; an accounts-mode editor ends the row with the signed-in
-  account (below). The name is cut with an ellipsis, with File's unsaved-work
-  dot; hovering shows an edit cue and clicking renames the project in place
+  account (below). The name is cut with an ellipsis, with a blue unsaved-work
+  dot beside the project name (never on **File**, and mirrored in blue on
+  dirty project tabs); hovering shows an edit cue and clicking renames the
+  project in place
   (**File → Project Info** remains available for renaming both the project and
-  active Cell). Below 720 px the name is hidden and the header stays one row;
+  active Cell). Below 720 px the name is hidden (a compact blue unsaved dot
+  stays visible when dirty) and the header stays one row;
   **+ New** collapses to its `+` icon on narrow windows and yields below 480 px
   where **File → New Project** remains. Only **File** (and, when signed in, the account
   menu) opens a header popover; only one is open at a time, and Escape returns

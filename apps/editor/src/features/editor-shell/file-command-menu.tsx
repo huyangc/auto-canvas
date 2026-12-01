@@ -27,6 +27,8 @@ export interface FileProjectTabActions {
 }
 
 export interface FileCommandMenuProps {
+  /** False in Auto landing state before a project is opened. */
+  projectOpen?: boolean;
   cloudEnabled?: boolean;
   canRevert: boolean;
   hasRecoverySessions: boolean;
@@ -67,6 +69,7 @@ export interface FileCommandMenuProps {
 }
 
 export function FileCommandMenu({
+  projectOpen = true,
   cloudEnabled = true,
   canRevert,
   hasRecoverySessions,
@@ -129,12 +132,12 @@ export function FileCommandMenu({
     key: "project",
     content: (
       <>
-        {onOpenInfo ? (
+        {projectOpen && onOpenInfo ? (
           <button type="button" aria-haspopup="dialog" onClick={onOpenInfo}>
             Project Info
           </button>
         ) : null}
-        {onManageCells ? (
+        {projectOpen && onManageCells ? (
           <button
             type="button"
             data-testid="hierarchy-entry"
@@ -177,43 +180,50 @@ export function FileCommandMenu({
               Open Cloud Project…
             </button>
           ) : null}
-          <button
-            type="button"
-            disabled={projectTabs.busy}
-            onClick={(event) =>
-              projectTabs.onClose(
-                event.currentTarget
-                  .closest("details")
-                  ?.querySelector("summary") ?? null,
-              )
-            }
-          >
-            Close tab
-          </button>
+          {projectOpen ? (
+            <button
+              type="button"
+              disabled={projectTabs.busy}
+              onClick={(event) =>
+                projectTabs.onClose(
+                  event.currentTarget
+                    .closest("details")
+                    ?.querySelector("summary") ?? null,
+                )
+              }
+            >
+              Close tab
+            </button>
+          ) : null}
         </>
       ),
     });
-  groups.push({
-    key: "save",
-    content: (
-      <>
-        <button type="button" data-testid="save-cloud-project" onClick={onSave}>
-          {cloudEnabled ? "Save" : "Export Project File…"}
-        </button>
-        {cloudEnabled ? (
+  if (projectOpen)
+    groups.push({
+      key: "save",
+      content: (
+        <>
           <button
             type="button"
-            data-testid="check-and-save"
-            disabled={!checkAndSave.enabled}
-            onClick={checkAndSave.execute}
-            title="Check ERC and visual issues, and save this Cloud Project"
+            data-testid="save-cloud-project"
+            onClick={onSave}
           >
-            Check and Save
+            {cloudEnabled ? "Save" : "Export Project File…"}
           </button>
-        ) : null}
-      </>
-    ),
-  });
+          {cloudEnabled ? (
+            <button
+              type="button"
+              data-testid="check-and-save"
+              disabled={!checkAndSave.enabled}
+              onClick={checkAndSave.execute}
+              title="Check ERC and visual issues, and save this Cloud Project"
+            >
+              Check and Save
+            </button>
+          ) : null}
+        </>
+      ),
+    });
   groups.push({
     key: "import",
     content: (
@@ -295,67 +305,68 @@ export function FileCommandMenu({
       </div>
     ),
   });
-  groups.push({
-    key: "export",
-    content: (
-      <div>
-        <CommandSubmenu
-          id="file-export-options"
-          title="Export"
-          open={openSubmenu === "export"}
-          onToggle={() => {
-            setOpenSubmenu((current) =>
-              current === "export" ? null : "export",
-            );
-          }}
-          onClose={() => setOpenSubmenu(null)}
-        >
-          <button
-            type="button"
-            aria-label="Export Project File…"
-            onClick={onExportProject}
+  if (projectOpen)
+    groups.push({
+      key: "export",
+      content: (
+        <div>
+          <CommandSubmenu
+            id="file-export-options"
+            title="Export"
+            open={openSubmenu === "export"}
+            onToggle={() => {
+              setOpenSubmenu((current) =>
+                current === "export" ? null : "export",
+              );
+            }}
+            onClose={() => setOpenSubmenu(null)}
           >
-            Project File…
-          </button>
-          {onCopyImportLink && (
-            <button type="button" onClick={onCopyImportLink}>
-              Copy project import link
+            <button
+              type="button"
+              aria-label="Export Project File…"
+              onClick={onExportProject}
+            >
+              Project File…
             </button>
-          )}
-          <button type="button" aria-label="Export SVG" onClick={onExportSvg}>
-            Drawing as SVG
-          </button>
-          <button
-            type="button"
-            aria-label="Export PNG"
-            onClick={() => onExportRaster("png")}
-          >
-            Drawing as PNG
-          </button>
-          <button
-            type="button"
-            aria-label="Export PDF"
-            onClick={() => onExportRaster("pdf")}
-          >
-            Drawing as PDF
-          </button>
-          <button
-            type="button"
-            aria-label="Export Netlist"
-            onClick={onExportNetlist}
-          >
-            Netlist…
-          </button>
-        </CommandSubmenu>
-      </div>
-    ),
-  });
-  if (canRevert || hasRecoverySessions)
+            {onCopyImportLink && (
+              <button type="button" onClick={onCopyImportLink}>
+                Copy project import link
+              </button>
+            )}
+            <button type="button" aria-label="Export SVG" onClick={onExportSvg}>
+              Drawing as SVG
+            </button>
+            <button
+              type="button"
+              aria-label="Export PNG"
+              onClick={() => onExportRaster("png")}
+            >
+              Drawing as PNG
+            </button>
+            <button
+              type="button"
+              aria-label="Export PDF"
+              onClick={() => onExportRaster("pdf")}
+            >
+              Drawing as PDF
+            </button>
+            <button
+              type="button"
+              aria-label="Export Netlist"
+              onClick={onExportNetlist}
+            >
+              Netlist…
+            </button>
+          </CommandSubmenu>
+        </div>
+      ),
+    });
+  if ((projectOpen && canRevert) || hasRecoverySessions)
     groups.push({
       key: "recovery",
       content: (
         <>
-          {canRevert ? (
+          {projectOpen && canRevert ? (
             <button type="button" onClick={onRevert}>
               Revert to Last Saved
             </button>

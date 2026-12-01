@@ -132,6 +132,10 @@ export function EditorMenuBar({
   createTabSession,
   createNewTabSession,
   projectTabs,
+  projectOpen = true,
+  onNewProjectAction,
+  onLastTabClosed,
+  onImportNetlistFiles,
   editorMode,
   changeEditorMode,
   bringUpDraw,
@@ -205,6 +209,10 @@ export function EditorMenuBar({
   createTabSession: ProjectTabSessions["createTabSession"];
   createNewTabSession: ProjectTabSessions["createNewTabSession"];
   projectTabs: ProjectTabSessions["projectTabs"];
+  projectOpen?: boolean;
+  onNewProjectAction?: () => void;
+  onLastTabClosed?: () => void;
+  onImportNetlistFiles?: (files: FileList | null) => void;
   editorMode: EditorMode;
   /** The switch: an explicit choice, remembered for the next open. */
   changeEditorMode: (mode: EditorMode) => void;
@@ -248,14 +256,18 @@ export function EditorMenuBar({
   // the user menu's in accounts mode.
   const tabActions = {
     busy: projectTabs.busy || cloudManagementBusy || closingSaveBusy,
-    onNew: () => void projectTabs.open(() => createNewTabSession()),
+    onNew:
+      onNewProjectAction ??
+      (() => void projectTabs.open(() => createNewTabSession())),
     onOpenFile: () => tabProjectInputRef.current?.click(),
     onOpenCloudProjects: (scope?: HeaderCloudProjectsScope) =>
       openCloudProjects(scope),
     onClose: (trigger: HTMLElement | null) => closeActiveTab.current?.(trigger),
   };
+  const closeTabOptions = onLastTabClosed ? { onLastTabClosed } : undefined;
   return (
     <EditorAppChrome
+      projectOpen={projectOpen}
       projectTabs={
         <>
           <ProjectTabs
@@ -271,11 +283,19 @@ export function EditorMenuBar({
               projectNameEditing.current = editing;
             }}
             onClose={(id) => {
-              void projectTabs.close(id, () => createTabSession());
+              void projectTabs.close(
+                id,
+                () => createTabSession(),
+                closeTabOptions,
+              );
             }}
             closeActiveTab={closeActiveTab}
             onCloseMany={(ids) => {
-              void projectTabs.closeMany(ids, () => createTabSession());
+              void projectTabs.closeMany(
+                ids,
+                () => createTabSession(),
+                closeTabOptions,
+              );
             }}
             onSaveAndClose={saveAndCloseTabs}
             onNew={tabActions.onNew}
@@ -357,8 +377,10 @@ export function EditorMenuBar({
         const state = editorCommands.state({ id: "layout.auto" });
         return {
           start: {
-            enabled: state.enabled,
-            reason: state.reason,
+            enabled: projectOpen && state.enabled,
+            reason: projectOpen
+              ? state.reason
+              : "Import a netlist or open a project first",
             execute: () => editorCommands.execute({ id: "layout.auto" }),
           },
           cancel: editorCommands.state({ id: "layout.auto-cancel" }).enabled
@@ -385,7 +407,10 @@ export function EditorMenuBar({
       }}
       importNetlist={{
         inputRef: importNetlistInputRef,
-        onFiles: (files) => void importSpiceFiles(files),
+        onFiles: (files) => {
+          if (onImportNetlistFiles) onImportNetlistFiles(files);
+          else void importSpiceFiles(files);
+        },
       }}
       agentAction={
         publicAgentUiEnabled && agentSession

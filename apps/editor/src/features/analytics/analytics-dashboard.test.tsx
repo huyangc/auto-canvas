@@ -57,6 +57,27 @@ const action = {
   totalCount: 3,
   uniqueUsers: 2,
 };
+const extraActions = Array.from({ length: 11 }, (_, i) => ({
+  action: `feature.op${String(i + 1).padStart(2, "0")}`,
+  category: i % 2 === 0 ? "export" : "netlist",
+  okCount: 10 + i,
+  failedCount: i % 3,
+  totalCount: 10 + i + (i % 3),
+  uniqueUsers: i + 1,
+}));
+const sampleCohorts = Array.from({ length: 12 }, (_, i) => {
+  const day = String(1 + i).padStart(2, "0");
+  return {
+    weekStart: `2026-01-${day}`,
+    size: 5 + i,
+    d1: { eligible: 5, retained: i % 5, rate: (i % 5) / 5 },
+    d3: { eligible: 5, retained: 2, rate: 0.4 },
+    d7: { eligible: 0, retained: 0, rate: null },
+    d14: { eligible: 0, retained: 0, rate: null },
+    d30: { eligible: 0, retained: 0, rate: null },
+  };
+});
+
 async function mount(
   mode: "accounts" | "notebook" = "accounts",
   isAdmin = true,
@@ -127,11 +148,11 @@ async function mount(
         };
         break;
       case "analytics/retention":
-        data = { cohorts: [], excludedUnknownFirstSeen: 1 };
+        data = { cohorts: sampleCohorts, excludedUnknownFirstSeen: 1 };
         break;
       case "analytics/features":
         data = {
-          features: [action],
+          features: [action, ...extraActions],
           modePreference: {
             autoUsers: 2,
             autoCount: 3,
@@ -210,7 +231,9 @@ async function mount(
     ),
   );
   const button = (name: string, scope: ParentNode = host) =>
-    [...scope.querySelectorAll("button")].find((b) => b.textContent === name)!;
+    [...scope.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === name,
+    )!;
   const click = async (name: string, scope?: ParentNode) =>
     act(async () => button(name, scope).click());
   const set = async (
@@ -231,6 +254,7 @@ async function mount(
   };
   return { host, calls, button, click, set, member, fetchLike };
 }
+
 it("matches only the deployment analytics route", () => {
   expect(
     [
@@ -241,8 +265,15 @@ it("matches only the deployment analytics route", () => {
     ].map((p) => isAnalyticsPath(p, "/canvas/")),
   ).toEqual([true, true, false, false]);
 });
-it("shows windowed KPIs, growth, operations, retention and feature adoption", async () => {
+
+it("styles Back to Editor consistently and supports sorting and pagination across Overview and Features tables", async () => {
   const { host, click, set, calls } = await mount();
+  const backLink = host.querySelector<HTMLAnchorElement>(
+    "a.analytics-btn.analytics-btn-back",
+  );
+  expect(backLink).not.toBeNull();
+  expect(backLink!.textContent).toContain("Back to Editor");
+
   for (const label of [
     "Total users",
     "10 active · 1 disabled",
@@ -255,25 +286,54 @@ it("shows windowed KPIs, growth, operations, retention and feature adoption", as
     "Daily operations",
     "Conversion funnel",
     "Weekly retention cohorts",
+    "Showing 1–10 of 12 cohorts",
   ])
     expect(host.textContent).toContain(label);
+
+  // Overview cohorts table supports column sorting and pagination.
+  const cohortRows = () =>
+    [...host.querySelectorAll("tbody tr th")].map((th) => th.textContent);
+  expect(cohortRows()).toHaveLength(10);
+  expect(cohortRows()[0]).toBe("2026-01-12");
+  await click("Week (UTC)");
+  expect(cohortRows()[0]).toBe("2026-01-01");
+  await click("Next");
+  expect(host.textContent).toContain("Showing 11–12 of 12 cohorts");
+  expect(cohortRows()).toEqual(["2026-01-11", "2026-01-12"]);
+
   await set(host.querySelector("select")!, "7");
   expect(
     calls.some(
       (c) => c.url.search === "?days=7" && c.url.pathname.endsWith("trends"),
     ),
   ).toBe(true);
+
+  // Features table supports column sorting and pagination.
   await click("Features");
   expect(host.textContent).toContain("Auto · 2 users · 3 actions");
-  expect(host.textContent).toContain("mode.auto");
+  expect(host.textContent).toContain("Showing 1–10 of 12 actions");
+  const actionRows = () =>
+    [...host.querySelectorAll("tbody tr th")].map((th) => th.textContent);
+  expect(actionRows()[0]).toBe("feature.op11");
+  await click("Action");
+  expect(actionRows()[0]).toBe("feature.op01");
+  await click("Next");
+  expect(host.textContent).toContain("Showing 11–12 of 12 actions");
+  expect(actionRows()).toContain("mode.auto");
 });
-it("queries users, changes page, and opens user detail", async () => {
+
+it("queries users via filters, clickable column headers, page size, and opens user detail", async () => {
   const { host, click, set, calls } = await mount();
   await click("Users");
-  const selects = host.querySelectorAll("select");
-  await set(host.querySelector("input")!, "mem");
-  await set(selects[1]!, "admin");
-  await set(selects[2]!, "name");
+  const filterSelect = host.querySelector<HTMLSelectElement>(
+    ".analytics-filter-bar select",
+  )!;
+  const sortSelect = host.querySelectorAll<HTMLSelectElement>(
+    ".analytics-filter-bar select",
+  )[1]!;
+  await set(host.querySelector('input[type="search"]')!, "mem");
+  await set(filterSelect, "admin");
+  await set(sortSelect, "name");
   await click("Descending");
   await click("Next");
   expect(Object.fromEntries(calls.at(-1)!.url.searchParams)).toMatchObject({
@@ -282,9 +342,44 @@ it("queries users, changes page, and opens user detail", async () => {
     sort: "name",
     order: "asc",
     offset: "50",
+    limit: "50",
   });
   await click("Previous");
   expect(calls.at(-1)!.url.searchParams.get("offset")).toBe("0");
+
+  // Click column headers to sort by new server-backed columns.
+  await click("Components");
+  expect(Object.fromEntries(calls.at(-1)!.url.searchParams)).toMatchObject({
+    sort: "components",
+    order: "desc",
+    offset: "0",
+  });
+  await click("Components");
+  expect(Object.fromEntries(calls.at(-1)!.url.searchParams)).toMatchObject({
+    sort: "components",
+    order: "asc",
+  });
+  await click("Role");
+  expect(Object.fromEntries(calls.at(-1)!.url.searchParams)).toMatchObject({
+    sort: "role",
+    order: "desc",
+  });
+
+  // Change rows per page and jump directly to page 2.
+  const pageSizeSelect = host.querySelector<HTMLSelectElement>(
+    'select[aria-label="Rows per page for users"]',
+  )!;
+  await set(pageSizeSelect, "20");
+  expect(Object.fromEntries(calls.at(-1)!.url.searchParams)).toMatchObject({
+    limit: "20",
+    offset: "0",
+  });
+  await click("2");
+  expect(Object.fromEntries(calls.at(-1)!.url.searchParams)).toMatchObject({
+    limit: "20",
+    offset: "20",
+  });
+
   await click("Member");
   expect(host.querySelector("aside")?.textContent).toContain(
     "Daily user activity",
@@ -293,21 +388,34 @@ it("queries users, changes page, and opens user detail", async () => {
   await click("Close");
   expect(host.querySelector("aside")).toBeNull();
 });
-it("protects the current account and confirms account mutations against the selected user", async () => {
+
+it("protects the current account and confirms privileged/destructive mutations inline", async () => {
   const { host, calls, click, button, set, member } = await mount();
   await click("Users");
   const own = button("My account").closest("tr")!;
   expect(own.textContent).toContain("Current account");
   expect(button("Disable", own).matches(":disabled")).toBe(true);
   const row = () => button("Member").closest("tr")!;
-  for (const label of ["Grant admin", "Revoke admin", "Disable", "Enable"])
-    await click(label, row());
+
+  // Granting admin runs immediately; revoking admin asks inline confirmation.
+  await click("Grant admin", row());
+  await click("Revoke admin", row());
+  expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1);
+  await click("Confirm revoke", row());
+
+  // Disabling asks inline confirmation; enabling runs immediately.
+  await click("Disable", row());
+  expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(2);
+  await click("Confirm disable", row());
+  await click("Enable", row());
+
   expect(calls.filter((c) => c.method === "PATCH").map((c) => c.body)).toEqual([
     { role: "admin" },
     { role: "user" },
     { disabled: true },
     { disabled: false },
   ]);
+
   await click("Reset password", row());
   expect(calls.some((c) => c.method === "POST")).toBe(false);
   await click("Confirm reset", row());
@@ -321,6 +429,7 @@ it("protects the current account and confirms account mutations against the sele
   expect(writeText).toHaveBeenCalledWith("abcdefghijklmnop");
   await click("Dismiss");
   expect(host.textContent).not.toContain("abcdefghijklmnop");
+
   await click("Delete account", row());
   const input = row().querySelector("input")!;
   await set(input, member.username.toUpperCase());
@@ -335,6 +444,7 @@ it("protects the current account and confirms account mutations against the sele
     calls.filter((c) => c.url.pathname.endsWith("/overview")),
   ).toHaveLength(7);
 });
+
 it("uses notebook activity and inherited roles without account controls", async () => {
   const { host, click } = await mount("notebook");
   expect(host.textContent).toContain("Notebook");
@@ -346,7 +456,8 @@ it("uses notebook activity and inherited roles without account controls", async 
   expect(host.querySelector("fieldset")).toBeNull();
   expect(host.querySelector('option[value="disabled"]')).toBeNull();
 });
-it("lets Notebook admins manage Canvas-only admins while keeping Notebook admins immutable", async () => {
+
+it("lets Notebook admins grant and confirm-revoke Canvas-only admins while keeping Notebook admins immutable", async () => {
   const { host, calls, click, button, set } = await mount(
     "notebook",
     true,
@@ -362,6 +473,9 @@ it("lets Notebook admins manage Canvas-only admins while keeping Notebook admins
   await click("Grant Canvas admin", memberRow());
   expect(memberRow().textContent).toContain("Canvas Admin");
   await click("Revoke Canvas admin", memberRow());
+  // Revoking waits for inline confirmation.
+  expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1);
+  await click("Confirm revoke", memberRow());
   expect(calls.filter((c) => c.method === "PATCH").map((c) => c.body)).toEqual([
     { canvasAdmin: true },
     { canvasAdmin: false },
@@ -381,9 +495,13 @@ it("lets Notebook admins manage Canvas-only admins while keeping Notebook admins
     "Granted Canvas admin to alice",
   );
 });
-it("denies non-admin access without requesting analytics", async () => {
+
+it("denies non-admin access with styled Back to Editor button and zero analytics requests", async () => {
   const { host, calls } = await mount("notebook", false);
   expect(host.textContent).toContain("Administrator access required");
+  expect(
+    host.querySelector("a.analytics-btn.analytics-btn-back"),
+  ).not.toBeNull();
   expect(calls).toEqual([]);
 });
 
@@ -394,6 +512,7 @@ it("shows a refused mutation inline and keeps the account available", async () =
     Response.json({ error: "forbidden" }, { status: 403 }),
   );
   await click("Disable", button("Member").closest("tr")!);
+  await click("Confirm disable", button("Member").closest("tr")!);
   expect(host.querySelector('[role="alert"]')?.textContent).toContain(
     "forbidden",
   );

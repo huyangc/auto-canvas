@@ -65,6 +65,12 @@ describe("ProjectTabs", () => {
     await view.render({ ...one, tabs: [tab("a"), tab("b")] });
     expect(view.strip().hidden).toBe(false);
     expect(view.host.querySelectorAll('[role="tab"]')).toHaveLength(2);
+    await view.render({ ...one, tabs: [tab("a", "Alpha", true), tab("b")] });
+    const tabDot = view.host.querySelector(
+      '[role="tab"] .project-unsaved-indicator.project-tab-unsaved-dot',
+    );
+    expect(tabDot).not.toBeNull();
+    expect(tabDot?.getAttribute("aria-label")).toBe("Unsaved");
     await view.render(one);
     expect(view.strip().hidden).toBe(true);
   });

@@ -61,8 +61,12 @@ const sortColumns = {
   firstSeen: '"firstSeenAt"',
   lastActive: '"lastActiveAt"',
   projects: '"projectCount"',
+  components: '"componentCount"',
+  activeDays: '"activeDaysInWindow"',
   actions: '"actionsInWindow"',
   name: '"displayName"',
+  role: `CASE WHEN "notebookAdmin" THEN 2 WHEN "canvasAdmin" OR role='admin' THEN 1 ELSE 0 END`,
+  status: `CASE WHEN disabled THEN 2 WHEN "mustChangePassword" THEN 1 ELSE 0 END`,
 };
 const recent = (days: number) =>
   `EXISTS (SELECT 1 FROM events e WHERE e.user_id=u.id AND day BETWEEN $2::date-${days - 1} AND $2::date)`;

@@ -379,7 +379,15 @@ export function ProjectTabs({
                   }
                 }}
               >
-                {tab.dirty ? <span aria-label="Unsaved">● </span> : null}
+                {tab.dirty ? (
+                  <span
+                    className="project-unsaved-indicator project-tab-unsaved-dot"
+                    aria-label="Unsaved"
+                    title="Unsaved changes"
+                  >
+                    ●{" "}
+                  </span>
+                ) : null}
                 {tab.name}
               </button>
               {editing?.id === tab.id ? (

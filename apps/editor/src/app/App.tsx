@@ -227,6 +227,7 @@ import {
   useEditorMode,
   type EditorMode,
 } from "../features/editor-shell/editor-mode";
+import { AutoNewProjectDialog } from "../features/editor-shell/auto-new-project-dialog";
 import { EmptyStateCard } from "../features/editor-shell/empty-state-card";
 import { useFileDrop } from "../features/editor-shell/use-file-drop";
 import { libraryProjectExamples } from "../examples/library-examples";
@@ -710,6 +711,46 @@ function WorkspaceEditor({
   // mode the user is in by then.
   const editorModeRef = useRef(editorMode);
   editorModeRef.current = editorMode;
+  const [hasExplicitUrlBootTarget] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      (() => {
+        const search = new URLSearchParams(window.location.search);
+        return (
+          search.get("import") === "1" ||
+          search.has("project") ||
+          search.has("example") ||
+          search.get("new") === "1" ||
+          search.has("groupProject") ||
+          search.has("notebookProject")
+        );
+      })(),
+  );
+  // In Auto mode's default landing state, no project is opened until the user
+  // switches to Draw, imports a netlist, or opens/creates a project.
+  const [hasOpenedProject, setHasOpenedProject] = useState(
+    () =>
+      initialProject !== undefined ||
+      restoredWorkspace !== null ||
+      hasExplicitUrlBootTarget ||
+      editorMode === "draw",
+  );
+  const hasOpenedProjectRef = useRef(hasOpenedProject);
+  hasOpenedProjectRef.current = hasOpenedProject;
+  const markProjectOpened = useCallback(() => {
+    hasOpenedProjectRef.current = true;
+    setHasOpenedProject(true);
+  }, []);
+  const returnToAutoLanding = useCallback(() => {
+    hasOpenedProjectRef.current = false;
+    setHasOpenedProject(false);
+  }, []);
+  const isAutoLanding = useCallback(
+    () => editorModeRef.current === "auto" && !hasOpenedProjectRef.current,
+    [],
+  );
+  const [autoNewProjectOpen, setAutoNewProjectOpen] = useState(false);
+  const importNetlistInNewTabRef = useRef(false);
   // Each mode keeps its own Netlist / Properties docks for the session, not
   // per tab: a tab remembers only the docks of the mode it was captured in
   // (tabDocksFor), and the other mode's memory here is the last one seen.
@@ -762,6 +803,11 @@ function WorkspaceEditor({
     restoredWorkspace,
     recoveryWorkingCopyId,
   });
+  useEffect(() => {
+    if (agentStartupRecovery !== null && !hasOpenedProjectRef.current) {
+      markProjectOpened();
+    }
+  }, [agentStartupRecovery, markProjectOpened]);
   const {
     project,
     document,
@@ -788,8 +834,6 @@ function WorkspaceEditor({
     canvasDragSessionRef.current?.cancel();
     stageRecovery(project, { cloudBinding });
   });
-  // The browser tab names the open Project.
-  usePageTitle(project.name, true);
   const definitionProjectRef = useRef({ project, projectSessionId });
   definitionProjectRef.current = { project, projectSessionId };
   /**
@@ -1291,6 +1335,7 @@ function WorkspaceEditor({
       // Project Info belongs to the outgoing Project.
       setProjectInfoOpen(false);
       setCloudProjectsOpen(false);
+      markProjectOpened();
       const nextDocument = replaceProject(nextProject);
       if (options.agentEdited) editorDocumentController.noteAgentEdit();
       documentViewBoxes.current = new Map();
@@ -1312,20 +1357,16 @@ function WorkspaceEditor({
       return nextDocument;
     },
   });
-  const startupCloudRestoreAttemptedRef = useRef(false);
+  // Auto mode starts on a clean landing screen instead of auto-opening the
+  // last Cloud Project on startup.
+  const startupCloudRestoreAttemptedRef = useRef(
+    editorMode === "auto" && !hasOpenedProject,
+  );
   const [hasExplicitBootTarget] = useState(
     () =>
       restoredWorkspace !== null ||
       bootRequestsNewProject ||
-      (typeof window !== "undefined" &&
-        (() => {
-          const search = new URLSearchParams(window.location.search);
-          return (
-            search.get("import") === "1" ||
-            search.has("project") ||
-            search.has("example")
-          );
-        })()),
+      hasExplicitUrlBootTarget,
   );
   useEffect(() => {
     if (
@@ -3985,6 +4026,7 @@ function WorkspaceEditor({
       }
     }
     setEditorMode(next, { persist: options.persist });
+    if (next === "draw") markProjectOpened();
     setStatus(options.status ?? (next === "auto" ? "Auto mode" : "Draw mode"));
   }
 
@@ -4647,6 +4689,8 @@ function WorkspaceEditor({
     guardDirtyReplacement,
     beginReplacementCommand,
     replaceActiveProject,
+    openImportedProjectInTab: (importedProject, nextViewBox, options) =>
+      openProjectInTabRef.current(importedProject, nextViewBox, options),
     showNetlist: (mode, namingProfile) => {
       netlistPreferences.selectMode(mode);
       setNetlistNamingProfile(namingProfile);
@@ -5102,6 +5146,9 @@ function WorkspaceEditor({
     resetInteractionState,
     cancelAllTransientInteraction,
     getEditorMode: () => editorModeRef.current,
+    isAutoLanding,
+    onProjectOpened: markProjectOpened,
+    onReturnedToAutoLanding: returnToAutoLanding,
     getCarriedOverDocks: () => {
       if (!docksCarriedRef.current) return null;
       const own = modePanelsRef.current[editorModeRef.current];
@@ -5216,8 +5263,20 @@ function WorkspaceEditor({
           createId("project"),
           name,
         );
-        const opened = await projectTabs.open(() => createTabSession(copy));
+        const opened = await projectTabs.open(
+          () => createTabSession(copy),
+          null,
+          {
+            replaceActive:
+              isAutoLanding() ||
+              (projectTabs.tabs.length === 1 &&
+                project.id === preparedInitialProject.id &&
+                !isDirtyWork() &&
+                !codeDraftDirty),
+          },
+        );
         if (opened) {
+          markProjectOpened();
           setStatus(`Opened notebook circuit "${name}" as a working copy`);
         }
       })
@@ -5258,8 +5317,20 @@ function WorkspaceEditor({
           createId("project"),
           name,
         );
-        const opened = await projectTabs.open(() => createTabSession(copy));
+        const opened = await projectTabs.open(
+          () => createTabSession(copy),
+          null,
+          {
+            replaceActive:
+              isAutoLanding() ||
+              (projectTabs.tabs.length === 1 &&
+                project.id === preparedInitialProject.id &&
+                !isDirtyWork() &&
+                !codeDraftDirty),
+          },
+        );
         if (opened) {
+          markProjectOpened();
           setStatus(`Opened group circuit "${name}" as a working copy`);
         }
       })
@@ -5276,6 +5347,54 @@ function WorkspaceEditor({
     projectTabs,
     createTabSession,
   ]);
+
+  const projectOpen =
+    hasOpenedProject ||
+    editorMode === "draw" ||
+    projectInstanceCount > 0 ||
+    hasUnsavedChanges();
+  useEffect(() => {
+    if (!hasOpenedProject && projectOpen) {
+      markProjectOpened();
+    }
+  }, [hasOpenedProject, projectOpen, markProjectOpened]);
+  // The browser tab names the open Project, or simply "Auto Canvas" on Auto's landing view.
+  usePageTitle(projectOpen ? project.name : null, true);
+  const handleNewProjectAction = () => {
+    if (editorMode === "auto") {
+      setAutoNewProjectOpen(true);
+      return;
+    }
+    markProjectOpened();
+    void projectTabs.open(() => createNewTabSession());
+  };
+  const handleImportNetlistFiles = (files: FileList | null) => {
+    const openInNewTab = importNetlistInNewTabRef.current;
+    importNetlistInNewTabRef.current = false;
+    void importSpiceFiles(files, "native", { inTab: openInNewTab });
+  };
+  const handleAutoNewImportNetlist = () => {
+    setAutoNewProjectOpen(false);
+    importNetlistInNewTabRef.current = projectOpen;
+    importNetlistInputRef.current?.click();
+  };
+  const handleAutoNewDrawManually = () => {
+    setAutoNewProjectOpen(false);
+    if (!projectOpen) {
+      markProjectOpened();
+      changeEditorMode("draw", { persist: true });
+      return;
+    }
+    markProjectOpened();
+    void projectTabs
+      .open(() => createNewTabSession())
+      .then((opened) => {
+        if (opened) changeEditorMode("draw", { persist: true });
+      });
+  };
+  const handleLastTabClosed = () => {
+    if (editorModeRef.current === "auto") returnToAutoLanding();
+  };
 
   return (
     <main className="app-shell">
@@ -5374,6 +5493,10 @@ function WorkspaceEditor({
         createTabSession={createTabSession}
         createNewTabSession={createNewTabSession}
         projectTabs={projectTabs}
+        projectOpen={projectOpen}
+        onNewProjectAction={handleNewProjectAction}
+        onLastTabClosed={handleLastTabClosed}
+        onImportNetlistFiles={handleImportNetlistFiles}
         editorMode={editorMode}
         changeEditorMode={(next) => changeEditorMode(next, { persist: true })}
         bringUpDraw={bringUpDraw}
@@ -5401,6 +5524,12 @@ function WorkspaceEditor({
               },
             }
           : {})}
+      />
+      <AutoNewProjectDialog
+        open={autoNewProjectOpen}
+        onClose={() => setAutoNewProjectOpen(false)}
+        onImportNetlist={handleAutoNewImportNetlist}
+        onDrawManually={handleAutoNewDrawManually}
       />
       <EditorDialogs
         projectStore={projectStore}
@@ -5460,10 +5589,13 @@ function WorkspaceEditor({
                     createId("project"),
                     name,
                   );
-                  const opened = await projectTabs.open(() =>
-                    createTabSession(copy),
+                  const opened = await projectTabs.open(
+                    () => createTabSession(copy),
+                    null,
+                    { replaceActive: isAutoLanding() },
                   );
                   if (opened) {
+                    markProjectOpened();
                     setStatus(
                       `Opened group circuit "${name}" as a working copy`,
                     );

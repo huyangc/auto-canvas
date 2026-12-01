@@ -514,6 +514,33 @@ it.each(["accounts", "notebook"] as const)(
     expect(await get("users?offset=2")).toMatchObject({ total: 2, users: [] });
     const list = await get("users?sort=actions&order=asc&days=2");
     expect(list.users.map((u: { id: string }) => u.id)).toEqual([beta, alpha]);
+    for (const sort of ["components", "activeDays", "role"]) {
+      expect(
+        (await get(`users?sort=${sort}&order=desc&days=2`)).users.map(
+          (u: { id: string }) => u.id,
+        ),
+      ).toEqual([alpha, beta]);
+      expect(
+        (await get(`users?sort=${sort}&order=asc&days=2`)).users.map(
+          (u: { id: string }) => u.id,
+        ),
+      ).toEqual([beta, alpha]);
+    }
+    if (mode === "accounts") {
+      // beta is disabled (rank 2) while alpha is active (rank 0).
+      expect(
+        (await get("users?sort=status&order=desc&days=2")).users.map(
+          (u: { id: string }) => u.id,
+        ),
+      ).toEqual([beta, alpha]);
+      expect(
+        (await get("users?sort=status&order=asc&days=2")).users.map(
+          (u: { id: string }) => u.id,
+        ),
+      ).toEqual([alpha, beta]);
+    } else {
+      expect((await get("users?sort=status&order=asc&days=2")).total).toBe(2);
+    }
     const detail = await get("users/" + encodeURIComponent(alpha) + "?days=2");
     expect(detail.user).toEqual(list.users[1]);
     expect(detail.user).toMatchObject({

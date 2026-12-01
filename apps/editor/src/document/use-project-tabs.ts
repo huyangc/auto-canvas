@@ -156,6 +156,7 @@ export function useProjectTabs<Session>(options: {
   const closeMany = async (
     closing: readonly string[],
     createEmpty: () => Session,
+    options?: { onLastTabClosed?: () => void },
   ) => {
     if (transitioning.current) return;
     const gone = new Set(closing);
@@ -178,6 +179,7 @@ export function useProjectTabs<Session>(options: {
         sessions.current.set(emptyId, createEmpty());
         remaining.push(emptyId);
         activate(emptyId);
+        options?.onLastTabClosed?.();
       }
       drop(remaining);
     });
@@ -207,8 +209,9 @@ export function useProjectTabs<Session>(options: {
       create: () => Session,
       cloudId?: string | null,
       request?: {
-        isCurrent(): boolean;
-        persistOpened(workspace: {
+        replaceActive?: boolean;
+        isCurrent?(): boolean;
+        persistOpened?(workspace: {
           activeId: string;
           tabs: { id: string; session: Session }[];
         }): Promise<boolean>;
@@ -220,20 +223,24 @@ export function useProjectTabs<Session>(options: {
       if (existing) return select(existing);
       let saved: Promise<boolean> | undefined;
       const opened = await transition(() => {
+        const outgoing = active.current;
         const id = createId("tab");
         sessions.current.set(id, create());
-        const next = [...liveIds.current, id];
+        const next = request?.replaceActive
+          ? [...liveIds.current.filter((item) => item !== outgoing), id]
+          : [...liveIds.current, id];
         liveIds.current = next;
         setIds(next);
         activate(id);
+        if (request?.replaceActive) sessions.current.delete(outgoing);
         // React may still be rendering the outgoing tab. Persist exactly the
         // sessions committed here, including the newly created controller.
-        if (request)
+        if (request?.persistOpened)
           saved = request.persistOpened({
             activeId: id,
-            tabs: next.map((id) => ({
-              id,
-              session: sessions.current.get(id)!,
+            tabs: next.map((tabId) => ({
+              id: tabId,
+              session: sessions.current.get(tabId)!,
             })),
           });
       }, request?.isCurrent);
@@ -281,8 +288,11 @@ export function useProjectTabs<Session>(options: {
         if (replaceActive) sessions.current.delete(outgoing);
       }),
     /** Close one tab; the tab strip owns the user's decision first. */
-    close: (id: string, createEmpty: () => Session) =>
-      closeMany([id], createEmpty),
+    close: (
+      id: string,
+      createEmpty: () => Session,
+      options?: { onLastTabClosed?: () => void },
+    ) => closeMany([id], createEmpty, options),
     closeMany,
     /**
      * Drop a tab whose edits the person chose not to keep (#1288). Unlike
