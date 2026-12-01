@@ -326,8 +326,9 @@ IR and no partial netlist for Copy or export.
   names, multiply assigned terminals, missing definition/pin/Reference/target/
   parameter (no netlist record reads as empty), wrong prefix, unresolved child,
   cycles, unsupported dialect/device and resource limits.
-- Warnings include Formal Port direction conflicts and `MILLI_SCALE_VALUE`
-  (upper-case `M` before a unit, exported as written). Nothing downgrades a
+- Warnings include `MILLI_SCALE_VALUE` (upper-case `M` before a unit,
+  exported as written). A Port's direction is never checked: no netlist
+  writes one, and declarations of one name may state different directions. Nothing downgrades a
   missing electrical fact.
 
 ### One electrical extraction authority
@@ -421,6 +422,8 @@ Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
   body lands on a supply other than its source's
   ([connectivity](connectivity-and-routing.md#mos-bulk)); wired bodies are never
   reported.
+- A hierarchical call expands each bus in its formal position. The scalar
+  and member nodes of the call follow the child Cell’s printed port order.
 - Ground: a `.subckt` meeting ground carries `VSS` after the author's
   `vdd`-domain ports (else first), with internal `0` read as `VSS`; an author's
   ground pin is kept instead. If `VSS` names another Pin or Net, the pin is `GND`

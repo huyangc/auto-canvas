@@ -28,16 +28,21 @@ interface ComponentInterface {
 /** The variant that draws a symbol's optional supply pins (#1833). */
 export const SUPPLY_PINS_VARIANT_ID = "supply-pins";
 
-/** The roles of supply pins a drawing shows on request (#1833). */
+/**
+ * The roles of pins a drawing shows on request: supplies (#1833) and a fully
+ * differential op-amp's VOCM (#2443).
+ */
 const OPTIONAL_SUPPLY_PIN_ROLES: ReadonlySet<string> = new Set([
   "positive-supply",
   "negative-supply",
+  "common-mode-input",
 ]);
 
 /**
- * A supply pin a symbol draws only on request: a supply role its default
- * variant hides. It draws the supply port of its name; left unwired, shown or
- * hidden, that supply takes its Net in Properties or Auto.
+ * A pin a symbol draws only on request: a supply or VOCM role its default
+ * variant hides. A supply draws the supply port of its name; left unwired,
+ * shown or hidden, that supply takes its Net in Properties or Auto. An
+ * unwired VOCM leaves the call, and the op-amp's `vocm` sets the level.
  */
 export function isOptionalSupplyPin(
   symbol: {

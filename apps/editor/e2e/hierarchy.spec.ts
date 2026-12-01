@@ -1570,7 +1570,9 @@ test("same-name Cell Pins stay independent while the final interface groups them
     manager.getByRole("table", { name: "Formal port order" }).getByRole("row"),
   ).toHaveCount(1);
   await expect(manager).toContainText("2 markers");
-  await expect(manager).toContainText("Direction conflict");
+  // Two directions under one name read Mixed; a direction is no electrical fact.
+  await expect(manager.getByLabel("Formal port VIN direction")).toHaveValue("");
+  await expect(manager).not.toContainText("Direction conflict");
   await manager.getByRole("button", { name: "Close Cell Manager" }).click();
   const saved: CircuitProject = await exportedProject(page);
   const terminals = saved.documents[0]!.netlist!.terminals;

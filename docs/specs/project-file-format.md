@@ -2,7 +2,7 @@
 
 Status: `accepted`
 
-Portable file schema: `78`; normalized editor model schema: `58`.
+Portable file schema: `89`; normalized editor model schema: `58`.
 
 Primary owner: `packages/project-protocol` (portable source and codec);
 `packages/model` validates the decoded editor model.
@@ -18,12 +18,12 @@ them, although the editor does not display or execute them.
 ## Read and write
 
 ```text
-import text -> parse JSON -> require Project file schema 24 through 78
--> migrate old files or decode 59–78 -> strict runtime model validation -> install unbound
-export -> validate -> encode file schema 78 -> readable canonical JSON -> download
+import text -> parse JSON -> require Project file schema 24 through 89
+-> migrate old files or decode 59–89 -> strict runtime model validation -> install unbound
+export -> validate -> encode file schema 89 -> readable canonical JSON -> download
 ```
 
-- `parseProject` reads schemas 24–78; writers always emit 78. Envelope
+- `parseProject` reads schemas 24–89; writers always emit 89. Envelope
   metadata uses `CURRENT_PROJECT_FILE_VERSION`, never the model version.
   Optional additions keep model 58; older envelopes cannot carry them.
   Member No Connect endpoints require file schema 77.
@@ -46,7 +46,7 @@ export -> validate -> encode file schema 78 -> readable canonical JSON -> downlo
   existing endpoint contact); parsing, Cloud open and recovery stay exact.
 - Canonical serialization ends with one newline and is byte-stable across
   serialize/parse/serialize. `fixtures/projects/compatibility-corpus.json`:
-  `current` entries are already canonical 78; `migrated` witnesses keep source
+  `current` entries are already canonical 89; `migrated` witnesses keep source
   bytes and version and load/save byte-stable; the rejected corpus names
   expected failures.
 - A migrated imported file is dirty; the browser-selected source is never
@@ -145,6 +145,15 @@ Cloud or recovery data.
   crossings as hops ([visual language](visual-language.md#formal-scene));
   absent means plain crossings, so other files keep their bytes. Earlier
   envelopes cannot carry it.
+
+- 80 adds authored Cell symbol artwork and explicit terminal mappings.
+- 81 adds instance body fill and Document drawing order.
+- 82 adds closed path bodies and rectangle geometry. Reading a rectangle
+  preserves its corners, paint and body role as a polygon on the next save.
+- 83 encodes source positions and captured symbol coordinates as numeric tuples
+  and omits empty layout groups, constraints and No Connect lists.
+- 89 adds horizontal and along-pin name orientation. The normalized model
+  still supports the serif text face and the existing drafting object kinds.
 
 ## One connection source
 

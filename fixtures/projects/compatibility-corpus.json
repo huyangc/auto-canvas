@@ -2,8 +2,7 @@
   "schemaVersion": 2,
   "description": "Project compatibility corpus: canonical current files, explicitly retained migration witnesses, and rejected inputs.",
   "current": [
-    "fixtures/projects/minimal/project.icproj.json",
-    "fixtures/projects/legacy-scalar-signals/project.icproj.json"
+    "fixtures/projects/minimal/project.icproj.json"
   ],
   "migrated": [
     {
@@ -41,6 +40,10 @@
     {
       "path": "fixtures/projects/hierarchical-gain-stage/project.icproj.json",
       "sourceSchemaVersion": 58
+    },
+    {
+      "path": "fixtures/projects/legacy-scalar-signals/project.icproj.json",
+      "sourceSchemaVersion": 78
     }
   ],
   "rejected": [
