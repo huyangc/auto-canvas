@@ -2451,9 +2451,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   final drawing. Count changes of direction along the physical route from
   one inner pin to the other, including joins between route objects. Splitting
   a collinear segment adds no turn. A confirmed facing direct contact has
-  zero bends. A dead-end spur or loop attached at a single point does not
-  change the pin-to-pin trace. An absent trace or multiple distinct paths
-  between the pins have an unknown bend count. Measure
+  zero bends, including when a loop leaves and returns to that contact
+  through different endpoint IDs. For two distinct pin positions, a dead-end
+  spur or loop attached at a single point does not change the trace. An
+  absent trace or multiple paths between those positions have an unknown
+  bend count. Measure
   spacing between placed device origins as Manhattan distance in grid steps,
   including when a unique wire cannot be measured. Counts of opportunities
   and observable traces accompany the totals.
