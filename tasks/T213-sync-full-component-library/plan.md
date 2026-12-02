@@ -63,7 +63,8 @@ Owned paths (may be created, edited or deleted):
 - `packages/project-protocol/src/owned-project-file.test.ts`
 - `packages/derived/src/visual.ts` (shown-supply & adaptive bounds)
 - `packages/derived/src/endpoint.ts` (wide-chopper relocated pins per `392339b21`)
-- `packages/derived/src/supply-marker*` (Named Ground per `5a61b0cee`)
+- `packages/derived/src/supply-marker*` (Named Ground + explicit supply polarity per `5a61b0cee` & `ed430a5bf`)
+- `packages/derived/src/mos-bulk*` (exclude negative supplies and Named Ground from positive VDD selection per `ed430a5bf`)
 - `packages/derived/src/power-rail*` (Named Ground supply-marker support)
 - `packages/derived/src/logical-net*` (Named Ground support)
 - `packages/derived/src/instance-label-placement*` (Named Ground label placement per `5a61b0cee`)
@@ -71,6 +72,7 @@ Owned paths (may be created, edited or deleted):
 - `packages/render-svg/src/symbol-render.ts` (shown-supply / adaptive bounds & Named Ground rendering)
 - `packages/render-svg/src/symbol-body-text.test.ts`
 - `packages/edit-engine/src/**` (SKY130 retargeting, Named Ground cell-pin & rename planners per `5a61b0cee`)
+- `apps/editor/src/app/App.tsx` (use `isSupplyPortSymbol` for Named Ground Properties selection per `5a61b0cee`)
 - `apps/editor/src/features/component-insert/symbol-artwork.test.tsx`
 - `apps/editor/src/canvas/instance-geometry.*`
 - `apps/editor/src/canvas/editor-canvas-hit-layer.*`

@@ -386,6 +386,7 @@ describe("netlist-crawler structural conversion", () => {
     ["R1 (Out 0) resistor r=1k\nR2 (out 0) resistor r=2k", "spectre"],
     [".subckt cell Out in\nR1 out in 1k\n.ends cell", "spice"],
     ["global VDD\nR1 (vdd 0) resistor r=1k", "spectre"],
+    ["J1 d g SOURCE JM\nR1 source 0 1k", "spice"],
   ] as const)(
     "refuses node case aliases before changing dialect",
     (text, source) => {

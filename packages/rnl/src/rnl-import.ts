@@ -271,6 +271,29 @@ const isOrient = (value: string | null): value is RnlOrient =>
  * inputs-swapped one), the part's own symbol first, and only a symbol whose
  * pins keep the part's pin names, so its connections stand.
  */
+// Canvas 0.1–0.5 defined these parts in `analog-canvas-extensions` before RNL
+// 0.4 standardized them with identical pin geometry and orientation.
+const LEGACY_CANVAS_EXTENSION_SYMBOLS: Readonly<
+  Record<string, { package: string; symbol: string }>
+> = {
+  $CANVAS_CHOPPER: {
+    package: "rnl-std-functional",
+    symbol: "$CHOPPER_SYMBOL",
+  },
+  $CANVAS_CRYSTAL: {
+    package: "rnl-std-basic",
+    symbol: "$CRYSTAL",
+  },
+  $CANVAS_PULSE_VOLTAGE_SOURCE: {
+    package: "rnl-std-basic",
+    symbol: "$PULSE_VOLTAGE_SOURCE",
+  },
+  $CANVAS_OPAMP_DIFFERENTIAL_CROSSED: {
+    package: "rnl-std-functional",
+    symbol: "$DIFFERENTIAL_OPAMP_TWISTED",
+  },
+};
+
 function acSymbolFor(
   symbol: RnlSymbolRef,
   orient: RnlOrient,
@@ -291,7 +314,7 @@ function acSymbolFor(
     own !== undefined && !own.pins.some((item) => item.name === pin);
   // Canvas 0.1 used a distinct diamond name for each electrical source.
   const legacyDiamond =
-    symbol.package === "analog-canvas-extensions" &&
+    family(symbol.package) === "analog-canvas-extensions" &&
     /^\$CANVAS_(VCVS|VCCS|CCVS|CCCS)_DIAMOND$/u
       .exec(symbol.name)?.[1]
       ?.toLowerCase();
@@ -299,17 +322,23 @@ function acSymbolFor(
     legacyDiamond === instance.symbolId
       ? rnlSymbolFor(instance.symbolId, "diamond")
       : undefined;
+  const legacyStandard =
+    family(symbol.package) === "analog-canvas-extensions"
+      ? LEGACY_CANVAS_EXTENSION_SYMBOLS[symbol.name]
+      : undefined;
+  const targetSymbol = legacyStandard?.symbol ?? symbol.name;
+  const targetPackage = legacyStandard?.package ?? symbol.package;
   const rows: { row: RnlSymbol; pins?: ReadonlyMap<string, string> }[] =
     RNL_SYMBOLS.flatMap((row) => {
       if (
         row.ac === null ||
         (row !== legacyRow &&
-          (row.symbol !== symbol.name ||
+          (row.symbol !== targetSymbol ||
             !(row.inline
-              ? symbol.package === null &&
+              ? targetPackage === null &&
                 symbol.level !== null &&
                 matchesInlineRnlSymbol(row, symbol.definition)
-              : family(row.package) === family(symbol.package))))
+              : family(row.package) === family(targetPackage))))
       )
         return [];
       if (
