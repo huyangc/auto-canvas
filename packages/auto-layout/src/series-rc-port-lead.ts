@@ -4,6 +4,7 @@ import {
   endpointKey,
   intersectSegments,
   pointOnSegment,
+  resolveEndpointPoint,
   visibleInstanceBounds,
 } from "@icm/derived";
 import { rebuildRoutePath } from "@icm/edit-engine";
@@ -80,12 +81,18 @@ export function repairSeriesRcPortLead(
   if (
     typeof ux !== "number" ||
     typeof uy !== "number" ||
+    (ux !== 0 && uy !== 0) ||
     Math.abs(ux) + Math.abs(uy) !== 1
   )
     return;
+  // The edited elbow-to-next segment must extend the old return leg through
+  // its original corner. Only then is elbow-to-corner the whole new corridor.
+  const returnsInward = (next: Point) =>
+    (next.x - corner.x) * uy === (next.y - corner.y) * ux &&
+    (next.x - corner.x) * ux + (next.y - corner.y) * uy < 0;
   if (
     (corner.x - at.x) * ux + (corner.y - at.y) * uy !== 0 ||
-    (beyond.x - corner.x) * ux + (beyond.y - corner.y) * uy >= 0
+    !returnsInward(beyond)
   )
     return;
   const grid = final.presentation.grid;
@@ -159,6 +166,10 @@ export function repairSeriesRcPortLead(
   const starts = samePort(raw.start);
   const index = starts ? 0 : bends.length - 1;
   if (!bends[index] || !samePoint(bends[index], corner)) return;
+  const rawBeyond =
+    bends[index + (starts ? 1 : -1)] ??
+    resolveEndpointPoint(final, resolver, starts ? routeEnd(raw) : raw.start);
+  if (!rawBeyond || !returnsInward(rawBeyond)) return;
   bends.splice(index, 1, ...(starts ? [lead, elbow] : [elbow, lead]));
   const adjoining = starts ? modes[0] : modes.at(-1);
   if (!adjoining) return;

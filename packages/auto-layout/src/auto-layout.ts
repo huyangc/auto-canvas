@@ -701,7 +701,11 @@ function finishLocalBranches(
       !foldingStopped(options)
     ) {
       const start = best.final;
-      for (const placements of seriesRcPlacements(start, resolver)) {
+      for (const placements of seriesRcPlacements(
+        start,
+        resolver,
+        limit - trials,
+      )) {
         if (trials >= limit || foldingStopped(options)) break;
         trials++;
         consider(placements, "seriesRC");

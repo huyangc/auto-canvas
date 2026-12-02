@@ -1,5 +1,5 @@
 import { diagnoseVisualQuality, resolveEndpointConnection } from "@icm/derived";
-import { createRoutePath } from "@icm/model";
+import { createRoutePath, routeEnd } from "@icm/model";
 import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
 import { expect, it } from "vitest";
 import { placement } from "../src/geometry.js";
@@ -112,6 +112,61 @@ it.each(["foreign", "signal"])(
     expect(repairSeriesRcPortLead(doc, resolver, result)).toBeUndefined();
   },
 );
+it("declines a diagonal return whose shifted diagonal would intersect another branch", () => {
+  const { doc, result, point } = sideways();
+  doc.junctions[0]!.position = point(-6, 11);
+  const ends = [-2.2, -1.9].map((along, index) => ({
+    id: "stub" + index,
+    netId: "signal",
+    position: point(along, 7),
+  }));
+  doc.junctions.push(...ends);
+  doc.routes.push(
+    createRoutePath({
+      id: "stub",
+      netId: "signal",
+      start: { kind: "junction", junctionId: ends[0]!.id },
+      end: { kind: "junction", junctionId: ends[1]!.id },
+      bends: [],
+      modes: ["manual"],
+    }),
+  );
+  expect(
+    diagnoseVisualQuality(doc, resolver).filter(
+      (d) => d.code === "VISUAL_TERMINAL_DEPARTURE",
+    ),
+  ).toHaveLength(1);
+  expect(repairSeriesRcPortLead(doc, resolver, result)).toBeUndefined();
+});
+
+it.each([false, true])(
+  "checks the pending return leg even if normalization split the route (%s)",
+  (reverse) => {
+    const { doc, result, route, point } = sideways(reverse);
+    const far = { kind: "junction", junctionId: "raw-end" } as const;
+    doc.junctions.push({
+      id: far.junctionId,
+      netId: "signal",
+      position: point(-12, 4),
+    });
+    const raw = (offset: number) =>
+      createRoutePath({
+        id: route.id,
+        netId: route.netId,
+        start: reverse ? far : route.start,
+        end: reverse ? routeEnd(route) : far,
+        bends: reverse
+          ? [point(-8, 4 + offset), point(0, 4)]
+          : [point(0, 4), point(-8, 4 + offset)],
+        modes: ["manual", "manual", "manual"],
+      });
+    result.edits = [{ kind: "set_route_path", route: raw(1) }];
+    expect(repairSeriesRcPortLead(doc, resolver, result)).toBeUndefined();
+    result.edits = [{ kind: "set_route_path", route: raw(0) }];
+    expect(repairSeriesRcPortLead(doc, resolver, result)).toBeDefined();
+  },
+);
+
 it("checks the unchanged tail of the very route being repaired", () => {
   const { doc, result, point, route } = sideways();
   const bends = [point(0, 4), point(-2, 4), point(-2, 2), point(2, 2)];

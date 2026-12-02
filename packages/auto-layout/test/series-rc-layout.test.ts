@@ -361,6 +361,45 @@ it.each(["parallel", "differential"] as const)(
       aligned: 1,
     });
     expect(hasMatchedRcReference(before, resolver)).toBe(true);
+    const swapInner = (symbol: string, swap: boolean, model = false) => {
+      const copy = structuredClone(before);
+      const isResistor = symbol === "resistor";
+      const pair = isResistor ? ["rl", "rr"] : ["cl", "cr"];
+      for (const i of copy.instances.filter((i) => pair.includes(i.id))) {
+        i.symbolId = symbol;
+        if (model)
+          i.netlist = {
+            parameters: {},
+            binding: {
+              kind: "model",
+              deviceClass: isResistor ? "resistor" : "capacitor",
+              name: "custom",
+            },
+          };
+      }
+      if (swap)
+        for (const net of copy.nets) {
+          for (const t of net.terminals)
+            if (t.instanceId === pair[1]) {
+              t.pinName = t.pinName === "1" ? "2" : "1";
+            }
+        }
+      // Keep only the successful trace. The pending side still has the
+      // same external nets or reflected hosts, regardless of pin numbering.
+      copy.routes = [innerWire("left", "rl", "cl")];
+      expect(seriesRcAlignment(copy, resolver)).toEqual({
+        opportunities: 2,
+        aligned: 1,
+      });
+      return hasMatchedRcReference(copy, resolver);
+    };
+    expect(swapInner("polarized-capacitor", false)).toBe(true);
+    expect(swapInner("polarized-capacitor", true)).toBe(false);
+    for (const symbol of ["resistor", "capacitor"]) {
+      expect(swapInner(symbol, true)).toBe(true);
+      expect(swapInner(symbol, false, true)).toBe(true);
+      expect(swapInner(symbol, true, true)).toBe(false);
+    }
     if (kind === "differential") {
       const stages = resolvedSymmetry(
         before,
@@ -577,4 +616,10 @@ it("offers an ordinary repair alongside a matched repair within the mixed trial 
         !moved(s, "cr"),
     ),
   ).toBe(true);
+  // An earlier accepted trial may leave just one reroute before the shared
+  // limit. The regenerated list must spend that slot on the ordinary branch.
+  const last = seriesRcPlacements(before, resolver, 1);
+  expect(last).toHaveLength(1);
+  expect(moved(last[0]!, "rx") || moved(last[0]!, "cx")).toBe(true);
+  expect(moved(last[0]!, "rr") || moved(last[0]!, "cr")).toBe(false);
 });
