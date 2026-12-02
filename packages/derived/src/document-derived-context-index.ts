@@ -43,6 +43,29 @@ export function buildProjectConnectivityIndex(
   return index;
 }
 
+/**
+ * Committed-ownership Project index for immutable editor snapshots.
+ * Returns the cached committed per-Cell connectivity records so scene builders
+ * and Wire proofs can verify identity against `cachedDocumentConnectivityIndex`.
+ */
+export function buildCommittedProjectConnectivityIndex(
+  project: CircuitProject,
+  resolver: SymbolResolver,
+) {
+  const index = buildProjectConnectivityIndex(project, resolver);
+  if (!InMemorySymbolResolver.hasStableDefinitions(resolver)) return index;
+  const documents = new Map(index.documents);
+  for (const cell of project.documents) {
+    const committed = cachedDocumentConnectivityIndex(
+      cell,
+      resolver,
+      "committed",
+    );
+    if (committed) documents.set(cell.id, committed);
+  }
+  return { ...index, documents };
+}
+
 /** The committed Wire proof uses its own membership maps. Callers of the public
  * Project index may retain or edit their projections without changing the proof. */
 export function cachedDocumentConnectivityIndex(
