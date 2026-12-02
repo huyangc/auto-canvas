@@ -207,7 +207,7 @@ function parseStrictOrigin(raw: string): string | undefined {
 
 function parseExternalOrigin(raw: string): string | undefined {
   const trimmed = raw.trim();
-  if (trimmed === "") return undefined;
+  if (!/^https?:\/\/[^/?#@\\]+(?:[/?#]|$)/iu.test(trimmed)) return undefined;
   try {
     const url = new URL(trimmed);
     if (

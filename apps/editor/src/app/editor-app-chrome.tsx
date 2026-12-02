@@ -469,7 +469,7 @@ export function EditorAppChrome({
           {notebookMcpAction ? (
             <button
               type="button"
-              className="app-action app-action-agent app-action-notebook-mcp"
+              className="app-action app-action-notebook-mcp"
               data-testid="open-notebook-mcp"
               title={notebookMcpAction.label}
               aria-label={notebookMcpAction.label}
