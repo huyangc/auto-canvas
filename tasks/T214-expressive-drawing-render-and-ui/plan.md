@@ -46,6 +46,7 @@ Owned paths (may be created, edited or deleted):
 - `packages/model/src/schema/drafting.ts`
 - `packages/model/src/schema/index.ts`
 - `packages/model/src/drafting-geometry-schema.ts`
+- `packages/model/src/drawing-order.ts`
 - `packages/model/src/orientation-reflect.ts`
 - `packages/model/src/circuit-component.ts`
 - `packages/model/src/index.ts`

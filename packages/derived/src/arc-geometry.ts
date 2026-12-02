@@ -23,26 +23,21 @@ export function arcThroughPoints(
   through: DerivedPoint,
   end: DerivedPoint,
 ): ArcGeometry | undefined {
-  const d =
-    2 *
-    (start.x * (through.y - end.y) +
-      through.x * (end.y - start.y) +
-      end.x * (start.y - through.y));
+  const ax = through.x - start.x;
+  const ay = through.y - start.y;
+  const bx = end.x - start.x;
+  const by = end.y - start.y;
+  const d = 2 * (ax * by - ay * bx);
   if (d === 0) return undefined;
-  const square = (point: DerivedPoint) => point.x ** 2 + point.y ** 2;
+  const a2 = ax * ax + ay * ay;
+  const b2 = bx * bx + by * by;
+  const offsetX = (by * a2 - ay * b2) / d;
+  const offsetY = (ax * b2 - bx * a2) / d;
   const center = {
-    x:
-      (square(start) * (through.y - end.y) +
-        square(through) * (end.y - start.y) +
-        square(end) * (start.y - through.y)) /
-      d,
-    y:
-      (square(start) * (end.x - through.x) +
-        square(through) * (start.x - end.x) +
-        square(end) * (through.x - start.x)) /
-      d,
+    x: start.x + offsetX,
+    y: start.y + offsetY,
   };
-  const radius = Math.hypot(start.x - center.x, start.y - center.y);
+  const radius = Math.hypot(offsetX, offsetY);
   const angle = (point: DerivedPoint) =>
     degrees(Math.atan2(point.y - center.y, point.x - center.x));
   const startAngle = turn(angle(start));
