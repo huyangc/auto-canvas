@@ -325,7 +325,20 @@ export function seriesRcPlacements(
   const refs = readable.length
     ? matchedReferences(doc, res)
     : new Map<Branch, Branch>();
-  const anchored = refs.size ? anchoredSeats(doc, res, base, bounds, refs) : [];
+  const choices = [...refs].map(([pair, reference]) =>
+    anchoredSeats(doc, res, base, bounds, pair, reference),
+  );
+  // Try one seat for each poor branch before spending a second trial on
+  // any of them. Only the fully unchanged reroute is shared between lists.
+  const budget = Math.min(4, remainingTrials);
+  const anchored: Map<string, Placement>[] = [];
+  for (let rank = 0; rank < 4 && anchored.length < budget; rank++) {
+    for (const seats of choices) {
+      const seat = seats[rank];
+      if (seat && !anchored.includes(seat)) anchored.push(seat);
+      if (anchored.length === budget) break;
+    }
+  }
   const matchedNets = new Set([...refs.keys()].map((pair) => pair.junction));
   const ordinary = pairs.filter((pair) => !matchedNets.has(pair.junction));
   if (!ordinary.length) return anchored.slice(0, remainingTrials);
@@ -398,7 +411,6 @@ export function seriesRcPlacements(
   if (!proposals.length) return anchored.slice(0, remainingTrials);
   // Within the four mixed trials, leave room for an unrelated branch if
   // the matched repairs cannot pass their finished-routing checks.
-  const budget = Math.min(4, remainingTrials);
   return [...anchored.slice(0, budget - 1), ...proposals].slice(0, budget);
 }
 
@@ -519,74 +531,65 @@ function anchoredSeats(
   res: SymbolResolver,
   base: Map<string, Placement>,
   bounds: ReturnType<typeof visibleInstanceBounds>,
-  refs: Map<Branch, Branch>,
+  pair: Branch,
+  ref: Branch,
 ) {
-  const pending = [...refs.keys()];
   const proposals: Map<string, Placement>[] = [];
+  const occupied = new Map(bounds.map((b) => [b.id, b.bounds]));
+  const { r, c } = pair;
+  const a = transformPoint(ref.r.pin.at, ref.r.pose.position, ref.r.pose);
+  const b = transformPoint(ref.c.pin.at, ref.c.pose.position, ref.c.pose);
+  const halfGap = distance(a, b) / 2;
+  const exit = pinExit(ref.r.pin, ref.r.pose);
+  if (exit.x && exit.y) return proposals;
   for (const sameAxis of [true, false])
     for (const anchorFirst of [true, false]) {
-      const poses = new Map(base);
-      const occupied = new Map(bounds.map((b) => [b.id, b.bounds]));
-      let changed = false;
-      for (const [pair, ref] of refs) {
-        const { r, c } = pair;
-        const a = transformPoint(ref.r.pin.at, ref.r.pose.position, ref.r.pose);
-        const b = transformPoint(ref.c.pin.at, ref.c.pose.position, ref.c.pose);
-        const halfGap = distance(a, b) / 2;
-        const exit = pinExit(ref.r.pin, ref.r.pose);
-        if (exit.x && exit.y) continue;
-        const axis = (exit.x !== 0) === sameAxis ? "x" : "y";
-        // First try keeping the member whose row already matches its peer.
-        const resistorNearer =
-          Math.abs(r.pose.position.y - ref.r.pose.position.y) <=
-          Math.abs(c.pose.position.y - ref.c.pose.position.y);
-        const anchor = resistorNearer === anchorFirst ? "r" : "c";
-        let best: ReturnType<typeof seatAt>;
-        for (const direction of [1, -1]) {
-          const local = axialSeat(doc, res, pair, direction, axis, halfGap);
-          if (!local) continue;
-          const origin = pair[anchor].pose.position;
-          const candidate = seatAt(
-            pair,
-            local,
-            origin.x - local[anchor].position.x,
-            origin.y - local[anchor].position.y,
-            occupied,
-            doc.presentation.grid,
-            1,
-          );
-          if (
-            candidate &&
-            (!best || candidate.cost < best.cost) &&
-            keepsPeerOrder(
-              r.pose.position,
-              ref.r.pose.position,
-              candidate.r.position,
-            ) &&
-            keepsPeerOrder(
-              c.pose.position,
-              ref.c.pose.position,
-              candidate.c.position,
-            )
+      const axis = (exit.x !== 0) === sameAxis ? "x" : "y";
+      // First try keeping the member whose row already matches its peer.
+      const resistorNearer =
+        Math.abs(r.pose.position.y - ref.r.pose.position.y) <=
+        Math.abs(c.pose.position.y - ref.c.pose.position.y);
+      const anchor = resistorNearer === anchorFirst ? "r" : "c";
+      let best: ReturnType<typeof seatAt>;
+      for (const direction of [1, -1]) {
+        const local = axialSeat(doc, res, pair, direction, axis, halfGap);
+        if (!local) continue;
+        const origin = pair[anchor].pose.position;
+        const candidate = seatAt(
+          pair,
+          local,
+          origin.x - local[anchor].position.x,
+          origin.y - local[anchor].position.y,
+          occupied,
+          doc.presentation.grid,
+          1,
+        );
+        if (
+          candidate &&
+          (!best || candidate.cost < best.cost) &&
+          keepsPeerOrder(
+            r.pose.position,
+            ref.r.pose.position,
+            candidate.r.position,
+          ) &&
+          keepsPeerOrder(
+            c.pose.position,
+            ref.c.pose.position,
+            candidate.c.position,
           )
-            best = candidate;
-        }
-        if (!best) continue;
-        changed = true;
-        poses.set(r.instance.id, best.r);
-        poses.set(c.instance.id, best.c);
-        occupied.set(r.instance.id, best.box);
-        occupied.set(c.instance.id, best.box);
+        )
+          best = candidate;
       }
-      if (changed) proposals.push(poses);
+      if (!best) continue;
+      const poses = new Map(base);
+      poses.set(r.instance.id, best.r);
+      poses.set(c.instance.id, best.c);
+      proposals.push(poses);
     }
   // When both original anchors are obstructed, try one compact column at the
   // level of a matched component. Use the closest free grid column and keep
   // both peers on their original sides. Route at most one trial per anchor.
-  const single = refs.size === 1 ? refs.entries().next().value : undefined;
-  if (!proposals.length && single) {
-    const [pair, ref] = single;
-    const occupied = new Map(bounds.map((part) => [part.id, part.bounds]));
+  if (!proposals.length) {
     const grid = doc.presentation.grid;
     for (const anchor of ["r", "c"] as const) {
       const original = pair[anchor].pose.position;
@@ -633,21 +636,14 @@ function anchoredSeats(
   }
   // A detouring wire can be repairable at its own short gap, even when
   // copying the reference gap would move a component. Try that routing first.
-  if (pending.some((pair) => isAligned(pair, doc.presentation.grid, false)))
-    proposals.unshift(base);
+  if (isAligned(pair, doc.presentation.grid, false)) proposals.unshift(base);
+  const sameMembers = (a: Map<string, Placement>, b: Map<string, Placement>) =>
+    equalJsonValue(a.get(r.instance.id), b.get(r.instance.id)) &&
+    equalJsonValue(a.get(c.instance.id), b.get(c.instance.id));
   const unique: Map<string, Placement>[] = [];
   for (const proposal of proposals) {
-    const duplicate = unique.some((other) =>
-      pending.every(({ r, c }) =>
-        [r, c].every((part) =>
-          equalJsonValue(
-            proposal.get(part.instance.id),
-            other.get(part.instance.id),
-          ),
-        ),
-      ),
-    );
-    if (!duplicate) unique.push(proposal);
+    if (!unique.some((other) => sameMembers(proposal, other)))
+      unique.push(sameMembers(proposal, base) ? base : proposal);
     if (unique.length === 4) break;
   }
   return unique;
@@ -703,26 +699,35 @@ export function preservesReadableRcBranches(
     );
   });
   if (!same || !translation) return false;
-  if (verifiedTranslation)
-    return (
-      translation.x === verifiedTranslation.x &&
-      translation.y === verifiedTranslation.y
-    );
+  if (
+    verifiedTranslation &&
+    (translation.x !== verifiedTranslation.x ||
+      translation.y !== verifiedTranslation.y)
+  )
+    return false;
   if (!translation.x && !translation.y) return true;
   // A nonzero page shift must also carry unrelated devices and interfaces.
   // Only unreadable RC members may independently change seats during repair.
   const movable = new Set(
     unreadable.flatMap(({ r, c }) => [r.instance.id, c.instance.id]),
   );
-  const positions = new Map(
-    after.instances.map((i) => [i.id, i.placement?.position]),
-  );
+  const neighbors = new Map(after.instances.map((i) => [i.id, i]));
   const { x, y } = translation;
   return before.instances.every((i) => {
     if (movable.has(i.id)) return true;
-    const start = i.placement?.position,
-      end = positions.get(i.id);
-    return start && end && end.x - start.x === x && end.y - start.y === y;
+    const next = neighbors.get(i.id);
+    const start = i.placement,
+      end = next?.placement;
+    return (
+      start &&
+      end &&
+      next.symbolId === i.symbolId &&
+      next.symbolVariantId === i.symbolVariantId &&
+      end.rotation === start.rotation &&
+      end.mirror === start.mirror &&
+      end.position.x - start.position.x === x &&
+      end.position.y - start.position.y === y
+    );
   });
 }
 
