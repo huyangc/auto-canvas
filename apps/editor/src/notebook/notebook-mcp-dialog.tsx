@@ -26,6 +26,11 @@ export interface NotebookMcpDialogProps {
 const FOCUSABLE_SELECTOR =
   'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
+function parsePublishedMcpEndpoint(markdown: string): string | null {
+  const match = /^- MCP endpoint: `([^`\r\n]+)`/mu.exec(markdown);
+  return match ? match[1]! : null;
+}
+
 function shellSingleQuote(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
@@ -144,14 +149,20 @@ export function NotebookMcpDialog({
       signal: controller.signal,
     })
       .then(async (response) => {
-        if (!response.ok) {
+        const contentType = response.headers.get("content-type")?.toLowerCase();
+        if (!response.ok || !contentType?.startsWith("text/markdown")) {
           if (!controller.signal.aborted) setOnboardingState("unavailable");
           return;
         }
         const markdown = await response.text();
         if (controller.signal.aborted) return;
+        const publishedEndpoint = parsePublishedMcpEndpoint(markdown);
+        if (publishedEndpoint === null) {
+          setOnboardingState("unavailable");
+          return;
+        }
         setOnboardingState(
-          markdown.includes(mcpEndpoint) ? "verified" : "mismatch",
+          publishedEndpoint === mcpEndpoint ? "verified" : "mismatch",
         );
       })
       .catch(() => {
