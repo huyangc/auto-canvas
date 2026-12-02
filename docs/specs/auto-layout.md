@@ -2480,7 +2480,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   may extend an orthogonal return by one grid step in a corridor clear of
   other wires, including branches of the same Net, and
   replay the same net's pending route edit through all finished-drawing checks.
-  When unrelated unreadable RCs also have feasible seats, reserve one of the
+  Each matched placement trial moves at most one poor branch. Try a first seat
+  for each eligible branch before its alternatives. When unrelated unreadable
+  RCs also have feasible seats, reserve one of the
   four mixed trials for an ordinary repair outside the matched pair, even
   when an earlier successful repair causes the remaining seats to be regenerated.
   A drawing with no aligned RC may try three ordinary placements. Once a
@@ -2500,7 +2502,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   that cannot be applied or leaves missing or floating connections also
   falls back to the intact authored input. If the protected
   RC moves on the page, every original instance outside the unreadable RCs
-  must share its translation. An exhausted search
+  must share its translation and retain its symbol, variant, rotation and mirror.
+  An exhausted search
   budget also retains the authored drawing when no verified result is available.
 
 - **R153 — Signal-series rows and evaluation.** Every layered row build for
