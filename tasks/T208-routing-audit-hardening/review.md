@@ -661,3 +661,4 @@ distinct Junctions at that point. Before the fix it produced no finding.
 The route bounds now retain and compare all four padded extrema directly.
 The committed drawing reports one different-Net touch. All 49 tests across
 the three focused suites pass.
+
