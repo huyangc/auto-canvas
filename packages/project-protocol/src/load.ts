@@ -1,6 +1,7 @@
 import {
   CircuitProjectSchema,
   CURRENT_MODEL_SCHEMA_VERSION,
+  isFrozenSnapshot,
   validateProjectSnapshot,
 } from "@icm/model";
 import type { CircuitProject } from "@icm/model";
@@ -112,14 +113,30 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+const checkedReadSnapshots = new WeakSet<CircuitProject>();
+
 export function tryValidateProject(input: unknown): ProjectLoadResult {
   return checkedProject(CircuitProjectSchema.safeParse(input));
 }
 
 /** Canonical read path; the model alone owns immutable validation provenance. */
 export function validateProjectReadSnapshot(input: unknown): CircuitProject {
-  const result = checkedProject(validateProjectSnapshot(input));
+  if (
+    typeof input === "object" &&
+    input !== null &&
+    checkedReadSnapshots.has(input as CircuitProject)
+  ) {
+    return input as CircuitProject;
+  }
+  const snapshot = validateProjectSnapshot(input);
+  if (snapshot.success && checkedReadSnapshots.has(snapshot.data)) {
+    return snapshot.data;
+  }
+  const result = checkedProject(snapshot);
   if (!result.ok) throw new ProjectFormatError(result.diagnostics);
+  if (!result.migrated && isFrozenSnapshot(result.project)) {
+    checkedReadSnapshots.add(result.project);
+  }
   return result.project;
 }
 
@@ -291,23 +308,14 @@ export function tryParseProjectWithMetadata(
       ]),
     );
     for (const document of project.documents) {
-      const uses = [
-        ...document.instances.map((instance) => ({
-          id: instance.symbolId,
-          variant: instance.symbolVariantId,
-        })),
-        ...(document.drafting?.objects ?? []).flatMap((object) =>
-          object.kind === "floating-symbol"
-            ? [{ id: object.symbolId, variant: undefined }]
-            : [],
-        ),
-      ];
-      for (const use of uses) {
-        const definition = definitions.get(use.id);
+      for (const instance of document.instances) {
+        const definition = definitions.get(instance.symbolId);
         if (
           !definition ||
-          (use.variant &&
-            !definition.variants.some((variant) => variant.id === use.variant))
+          (instance.symbolVariantId &&
+            !definition.variants.some(
+              (variant) => variant.id === instance.symbolVariantId,
+            ))
         )
           return {
             ok: false,
@@ -315,7 +323,21 @@ export function tryParseProjectWithMetadata(
               {
                 code: "INVALID_PROJECT",
                 path: ["componentDefinitions"],
-                message: `Missing included component definition or variant: ${use.id}${use.variant ? `/${use.variant}` : ""}`,
+                message: `Missing included component definition or variant: ${instance.symbolId}${instance.symbolVariantId ? `/${instance.symbolVariantId}` : ""}`,
+              },
+            ],
+          };
+      }
+      for (const object of document.drafting?.objects ?? []) {
+        if (object.kind !== "floating-symbol") continue;
+        if (!definitions.has(object.symbolId))
+          return {
+            ok: false,
+            diagnostics: [
+              {
+                code: "INVALID_PROJECT",
+                path: ["componentDefinitions"],
+                message: `Missing included component definition or variant: ${object.symbolId}`,
               },
             ],
           };

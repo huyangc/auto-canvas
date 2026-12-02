@@ -7,9 +7,10 @@ export * from "./circuit-component.js";
 export * from "./factories.js";
 export * from "./geometry.js";
 export * from "./ids.js";
+export * from "./json-equal.js";
 export * from "./immutable-snapshot.js";
 export * from "./project-snapshot.js";
-export * from "./snapshot-structural-sharing.js";
+export { shareEqualDocumentStructure } from "./snapshot-structural-sharing.js";
 export * from "./net-name.js";
 export * from "./orientation-reflect.js";
 export * from "./route-path.js";
@@ -29,3 +30,5 @@ export * from "./signal-expression.js";
 export * from "./sha256.js";
 export { resolveClosedSymbolPath } from "./closed-symbol-path.js";
 export type BodyFill = NonNullable<import("./schema.js").Instance["bodyFill"]>;
+
+export { isValidatedCell } from "./validated-cells.js";

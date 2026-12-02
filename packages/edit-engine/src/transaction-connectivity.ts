@@ -1,3 +1,4 @@
+import { writableDraftRow } from "./local-transaction-draft.js";
 import { deriveStableId, foldNetName } from "@icm/model";
 import type { Point, RouteEndpoint, SchematicDocument } from "@icm/model";
 import {
@@ -18,7 +19,7 @@ function retargetConnectivityEvidence(
   targetNetId: string,
   changedObjectIds: Set<string>,
 ): void {
-  for (const evidence of draft.connectivityEvidence) {
+  for (const [index, evidence] of draft.connectivityEvidence.entries()) {
     if (evidence.kind === "name-claim")
       for (const member of evidence.signal?.members ?? []) {
         if (member.netId === sourceNetId) {
@@ -27,7 +28,12 @@ function retargetConnectivityEvidence(
         }
       }
     if (evidence.netId === sourceNetId) {
-      evidence.netId = targetNetId;
+      writableDraftRow(
+        draft,
+        draft.connectivityEvidence,
+        evidence,
+        index,
+      ).netId = targetNetId;
       changedObjectIds.add(evidence.id);
     }
   }
@@ -135,14 +141,16 @@ export function mergeBaseNets(
           candidate.memberId === terminal.memberId,
       )
     ) {
-      target.terminals.push(structuredClone(terminal));
+      writableDraftRow(draft, draft.nets, target).terminals.push(
+        structuredClone(terminal),
+      );
     }
   }
   for (const route of draft.routes) {
     for (const member of route.members ?? [])
       if (member.netId === source.id) member.netId = target.id;
     if (route.netId === source.id) {
-      route.netId = target.id;
+      writableDraftRow(draft, draft.routes, route).netId = target.id;
       changedObjectIds.add(route.id);
     }
   }
@@ -150,7 +158,7 @@ export function mergeBaseNets(
     for (const member of junction.members ?? [])
       if (member.netId === source.id) member.netId = target.id;
     if (junction.netId === source.id) {
-      junction.netId = target.id;
+      writableDraftRow(draft, draft.junctions, junction).netId = target.id;
       changedObjectIds.add(junction.id);
     }
   }
@@ -864,7 +872,8 @@ export function reconcileMosBulkAfterConnectivity(
   deferNetPrune: (netId: string) => void,
 ): boolean {
   let changed = false;
-  for (const instance of draft.instances) {
+  for (let index = 0; index < draft.instances.length; index += 1) {
+    const instance = draft.instances[index]!;
     if (instance.mosBulkBinding?.origin !== "cell-default") {
       // Imported B membership is explicit source data, so do not turn it into
       // policy ownership. A route split can nevertheless leave that B alone
@@ -885,7 +894,8 @@ export function reconcileMosBulkAfterConnectivity(
         ),
       );
       if (!detached || detached.id === target.id) continue;
-      detached.terminals = detached.terminals.filter(
+      const writableDetached = writableDraftRow(draft, draft.nets, detached);
+      writableDetached.terminals = writableDetached.terminals.filter(
         (terminal) =>
           terminal.instanceId !== instance.id || terminal.pinName !== "B",
       );
@@ -895,7 +905,10 @@ export function reconcileMosBulkAfterConnectivity(
             terminal.instanceId === instance.id && terminal.pinName === "B",
         )
       ) {
-        target.terminals.push({ instanceId: instance.id, pinName: "B" });
+        writableDraftRow(draft, draft.nets, target).terminals.push({
+          instanceId: instance.id,
+          pinName: "B",
+        });
       }
       changedObjectIds.add(detached.id);
       changedObjectIds.add(target.id);
@@ -904,7 +917,8 @@ export function reconcileMosBulkAfterConnectivity(
       continue;
     }
     if (hasExplicitMosBulkRoute(draft, instance.id)) {
-      delete instance.mosBulkBinding;
+      delete writableDraftRow(draft, draft.instances, instance, index)
+        .mosBulkBinding;
       changedObjectIds.add(instance.id);
       changed = true;
       continue;
@@ -928,14 +942,16 @@ export function reconcileMosBulkAfterConnectivity(
 
     if (!target) {
       for (const net of currentNets) {
-        net.terminals = net.terminals.filter(
+        const writableNet = writableDraftRow(draft, draft.nets, net);
+        writableNet.terminals = writableNet.terminals.filter(
           (terminal) =>
             terminal.instanceId !== instance.id || terminal.pinName !== "B",
         );
         changedObjectIds.add(net.id);
         deferNetPrune(net.id);
       }
-      delete instance.mosBulkBinding;
+      delete writableDraftRow(draft, draft.instances, instance, index)
+        .mosBulkBinding;
       changedObjectIds.add(instance.id);
       changed = true;
       continue;
@@ -943,7 +959,8 @@ export function reconcileMosBulkAfterConnectivity(
 
     for (const net of currentNets) {
       if (net.id === target.id) continue;
-      net.terminals = net.terminals.filter(
+      const writableNet = writableDraftRow(draft, draft.nets, net);
+      writableNet.terminals = writableNet.terminals.filter(
         (terminal) =>
           terminal.instanceId !== instance.id || terminal.pinName !== "B",
       );
@@ -957,12 +974,20 @@ export function reconcileMosBulkAfterConnectivity(
           terminal.instanceId === instance.id && terminal.pinName === "B",
       )
     ) {
-      target.terminals.push({ instanceId: instance.id, pinName: "B" });
+      writableDraftRow(draft, draft.nets, target).terminals.push({
+        instanceId: instance.id,
+        pinName: "B",
+      });
       changedObjectIds.add(target.id);
       changed = true;
     }
     if (instance.mosBulkBinding.netId !== target.id) {
-      instance.mosBulkBinding.netId = target.id;
+      writableDraftRow(
+        draft,
+        draft.instances,
+        instance,
+        index,
+      ).mosBulkBinding!.netId = target.id;
       changedObjectIds.add(instance.id);
       changed = true;
     }

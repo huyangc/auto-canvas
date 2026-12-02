@@ -1,4 +1,9 @@
 import {
+  currentDraftRow,
+  writableDraftRow,
+} from "./local-transaction-draft.js";
+import type { ConductorRows, ConductorFilter } from "./wire-subgraph.js";
+import {
   routeEndpoints,
   routeElectricalConnections,
   isFrozenSnapshot,
@@ -10,6 +15,8 @@ import {
   ConnectionGraph,
   buildDocumentDerivedContext,
   deriveDocumentContactEvidence,
+  deriveContactEndpointGroups,
+  indexJunctionsByNet,
   endpointKey,
   resolveDocumentLogicalNets,
 } from "@icm/derived";
@@ -35,6 +42,7 @@ function partitionNet(
   net: Net,
   groups: string[][],
   changed: Set<string>,
+  includes?: ConductorFilter,
 ): void {
   if (groups.length < 2) return;
   const logical = resolveDocumentLogicalNets(draft).byBaseNetId.get(net.id);
@@ -60,11 +68,13 @@ function partitionNet(
     const members = terminals.filter((t) =>
       group.includes(endpointKey({ kind: "terminal", ...t })),
     );
-    if (index === 0) net.terminals = members;
+    if (index === 0)
+      writableDraftRow(draft, draft.nets, net).terminals = members;
     else draft.nets.push({ id, terminals: members });
     changed.add(id);
   });
   for (const junction of draft.junctions) {
+    if (includes && !includes(junction)) continue;
     if (junction.members) {
       for (const member of junction.members) {
         const id = byEndpoint.get(
@@ -87,11 +97,12 @@ function partitionNet(
       endpointKey({ kind: "junction", junctionId: junction.id }),
     );
     if (id && id !== junction.netId) {
-      junction.netId = id;
+      writableDraftRow(draft, draft.junctions, junction).netId = id;
       changed.add(junction.id);
     }
   }
   for (const route of draft.routes) {
+    if (includes && !includes(route)) continue;
     if (route.members) {
       for (const edge of routeElectricalConnections(route)) {
         if (edge.netId !== net.id) continue;
@@ -112,7 +123,7 @@ function partitionNet(
       .map((e) => byEndpoint.get(endpointKey(e)))
       .find(Boolean);
     if (id && id !== route.netId) {
-      route.netId = id;
+      writableDraftRow(draft, draft.routes, route).netId = id;
       changed.add(route.id);
     }
   }
@@ -189,10 +200,31 @@ export function rebuildEditedConnectivity(
   transaction: EditTransaction,
   resolver: SymbolResolver | undefined,
   changed: Set<string>,
+  includes?: ConductorFilter,
 ): ReturnType<typeof mergeBaseNets> {
   const graph = new ConnectionGraph();
-  let read = prepareConnectivityPhaseRead(draft);
-  const sourceRead = prepareConnectivityPhaseRead(before);
+  const rows = (document: SchematicDocument): ConductorRows =>
+    includes
+      ? {
+          nets: document.nets.filter(includes),
+          junctions: document.junctions.filter(includes),
+          routes: document.routes.filter(includes),
+        }
+      : document;
+  const draftRows = rows(draft);
+  const sourceRows = rows(before);
+  // The rebuild may allocate/retire Nets and replace rows, but creates no
+  // Routes or Junctions. Re-read just these conductors after membership writes.
+  const currentRows = (): ConductorRows =>
+    includes
+      ? {
+          nets: draft.nets.filter(includes),
+          routes: draftRows.routes.map((r) => currentDraftRow(draft, r)),
+          junctions: draftRows.junctions.map((j) => currentDraftRow(draft, j)),
+        }
+      : draft;
+  let read = prepareConnectivityPhaseRead(draftRows);
+  const sourceRead = prepareConnectivityPhaseRead(sourceRows);
   const endpoints = new Map<string, RouteEndpoint>();
   const remember = (e: RouteEndpoint) => {
     const key = endpointKey(e);
@@ -200,18 +232,22 @@ export function rebuildEditedConnectivity(
     graph.add(key);
     return key;
   };
-  for (const net of draft.nets)
+  for (const net of draftRows.nets)
     for (const e of read.netEndpoints(net)) remember(e);
-  for (const route of draft.routes)
+  for (const route of draftRows.routes)
     for (const edge of routeElectricalConnections(route))
       graph.join(edge.endpoints.map(remember));
   // Coincidence of confirmed endpoint contacts is an edge; an interior X is
   // never an edge. Newly made cross-Net contacts are settled by the ordinary
   // endpoint-contact normalizer immediately after this rebuild.
-  for (const contact of resolver
-    ? deriveDocumentContactEvidence(draft, resolver).contacts
-    : []) {
-    graph.join(contact.endpoints.map(remember));
+  if (resolver) {
+    const groups = deriveContactEndpointGroups(
+      draft,
+      resolver,
+      indexJunctionsByNet(draftRows.junctions),
+      draftRows.nets,
+    );
+    for (const endpoints of groups) graph.join(endpoints.map(remember));
   }
   const cutNetIds = new Set(
     transaction.edits.flatMap((edit) =>
@@ -232,7 +268,7 @@ export function rebuildEditedConnectivity(
   // Legacy/imported Nets can contain intentional, not-yet-routed components.
   // Preserve a bridge between their surviving representatives, not between
   // every member: doing the latter would resurrect a deleted physical wire.
-  for (const net of before.nets) {
+  for (const net of sourceRows.nets) {
     if (cutNetIds.has(net.id)) continue;
     const groups = sourceGroups(net.id);
     const representatives = groups.flatMap((group) => {
@@ -315,7 +351,7 @@ export function rebuildEditedConnectivity(
     ),
   );
   if (boundProperties.size > 0) {
-    for (const net of draft.nets) {
+    for (const net of draftRows.nets) {
       const keys = read
         .netEndpoints(net)
         .map(endpointKey)
@@ -326,7 +362,7 @@ export function rebuildEditedConnectivity(
       graph.join(anchor ? [anchor, ...bound] : bound);
     }
   }
-  for (const net of [...draft.nets]) {
+  for (const net of [...draftRows.nets]) {
     const keys = read.netEndpoints(net).map(endpointKey);
     const groups = graph.groups(keys);
     // Retain the original identity on the authored cut's start side.
@@ -352,8 +388,8 @@ export function rebuildEditedConnectivity(
       .find((index) => index >= 0);
     if (primary !== undefined && primary > 0)
       groups.unshift(...groups.splice(primary, 1));
-    partitionNet(draft, net, groups, changed);
-    if (groups.length > 1) read = prepareConnectivityPhaseRead(draft);
+    partitionNet(draft, net, groups, changed, includes);
+    if (groups.length > 1) read = prepareConnectivityPhaseRead(currentRows());
   }
   // Existing Net IDs choose stable identities only after the graph is known.
   // Two unconnected paths carrying the same stale hint remain separate.
@@ -365,7 +401,7 @@ export function rebuildEditedConnectivity(
       edge: ReturnType<typeof routeElectricalConnections>[number];
     }>
   >();
-  for (const route of draft.routes) {
+  for (const route of draftRows.routes) {
     for (const edge of routeElectricalConnections(route)) {
       const root = graph.root(endpointKey(edge.endpoints[0]));
       const routes = routesByRoot.get(root) ?? [];
@@ -393,7 +429,7 @@ export function rebuildEditedConnectivity(
       );
       const result = mergeBaseNets(draft, target, source, changed);
       if (!result.ok) return result;
-      read = prepareConnectivityPhaseRead(draft);
+      read = prepareConnectivityPhaseRead(currentRows());
       netId = target;
     }
     if (!netId) {
@@ -408,7 +444,7 @@ export function rebuildEditedConnectivity(
     for (const e of groupEndpoints) {
       if (read.ownerOf(e) !== netId) {
         addEndpointToNet(draft, netId, e);
-        read = prepareConnectivityPhaseRead(draft);
+        read = prepareConnectivityPhaseRead(currentRows());
         changed.add(netId);
       }
       removeNoConnectForEndpoint(draft, e, changed);
@@ -417,13 +453,13 @@ export function rebuildEditedConnectivity(
       const member = route.members?.find((item) => item.id === edge.memberId);
       if (member) member.netId = netId;
       if (route.netId !== netId && (!member || member === route.members?.[0])) {
-        route.netId = netId;
+        writableDraftRow(draft, draft.routes, route).netId = netId;
         changed.add(route.id);
       }
     }
   }
   // Route-owned names and formal interfaces follow their final conductor.
-  for (const net of draft.nets)
+  for (const net of currentRows().nets)
     retargetOwnerEvidenceAfterSplit(draft, net.id, changed);
   return { ok: true };
 }

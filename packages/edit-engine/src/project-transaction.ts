@@ -1,6 +1,8 @@
+import { validatePlacementProjectSnapshot } from "@icm/model";
 import {
   ComponentDefinitionSchema,
   ComponentLibraryOriginSchema,
+  equalJsonValue,
   isFrozenSnapshot,
   ComponentAuthoringDraftSchema,
   ExternalSubcircuitDefinitionSchema,
@@ -51,7 +53,8 @@ import {
   type EditActor,
   type SchematicEdit,
 } from "./edit-schema.js";
-import { executeTransaction } from "./transaction.js";
+import { applyTransaction, executeTransaction } from "./transaction.js";
+import { createPlacementProjectDraft } from "./placement-project-draft.js";
 import { diffDocumentObjectIds } from "./history.js";
 import {
   CellSignalMigrationEditSchema,
@@ -315,6 +318,37 @@ interface ExternalCallerFailure {
   instanceId: string;
 }
 
+function indexExternalPinReferences(
+  document: SchematicDocument,
+  callers: readonly SchematicDocument["instances"][number][],
+) {
+  type Reference = {
+    pinName: string;
+    objectIds: string[];
+    canvas: boolean;
+  };
+  const references = new Map(callers.map(({ id }) => [id, [] as Reference[]]));
+  const add = (
+    { instanceId, pinName }: { instanceId: string; pinName: string },
+    objectId: string,
+    canvas = false,
+  ) => {
+    references.get(instanceId)?.push({
+      pinName,
+      objectIds: [instanceId, objectId],
+      canvas,
+    });
+  };
+  // Keep the order of each caller's evidence for the first refusal.
+  for (const net of document.nets)
+    for (const terminal of net.terminals) add(terminal, net.id);
+  for (const route of document.routes)
+    for (const endpoint of [route.start, routeEnd(route)])
+      if (endpoint.kind === "terminal") add(endpoint, route.id, true);
+  for (const mark of document.noConnects) add(mark.endpoint, mark.id, true);
+  return references;
+}
+
 /**
  * Every place an external-subcircuit caller uses a pin its definition does not
  * have, or draws a property-only terminal of its reviewed device. Each message
@@ -332,11 +366,18 @@ function externalCallerValidationFailures(
     ]),
   );
   for (const document of project.documents) {
-    for (const instance of document.instances) {
+    const callers = document.instances.flatMap((instance) => {
       const binding = instance.netlist?.binding;
-      if (binding?.kind !== "external-subcircuit") continue;
+      if (binding?.kind !== "external-subcircuit") return [];
       const definition = definitions.get(binding.definitionId);
-      if (!definition) continue;
+      return definition ? [{ instance, definition }] : [];
+    });
+    if (callers.length === 0) continue;
+    const references = indexExternalPinReferences(
+      document,
+      callers.map(({ instance }) => instance),
+    );
+    for (const { instance, definition } of callers) {
       const reviewed =
         definition.presentation || definition.implementation
           ? undefined
@@ -377,42 +418,7 @@ function externalCallerValidationFailures(
         documentId: document.id,
         instanceId: instance.id,
       });
-      const references = [
-        ...document.nets.flatMap((net) =>
-          net.terminals
-            .filter((terminal) => terminal.instanceId === instance.id)
-            .map((terminal) => ({
-              pinName: terminal.pinName,
-              objectIds: [instance.id, net.id],
-              canvas: false,
-            })),
-        ),
-        ...document.routes.flatMap((route) =>
-          [route.start, routeEnd(route)].flatMap((endpoint) =>
-            endpoint.kind === "terminal" && endpoint.instanceId === instance.id
-              ? [
-                  {
-                    pinName: endpoint.pinName,
-                    objectIds: [instance.id, route.id],
-                    canvas: true,
-                  },
-                ]
-              : [],
-          ),
-        ),
-        ...document.noConnects.flatMap((noConnect) =>
-          noConnect.endpoint.instanceId === instance.id
-            ? [
-                {
-                  pinName: noConnect.endpoint.pinName,
-                  objectIds: [instance.id, noConnect.id],
-                  canvas: true,
-                },
-              ]
-            : [],
-        ),
-      ];
-      for (const reference of references) {
+      for (const reference of references.get(instance.id) ?? []) {
         const pin = `${part}.${reference.pinName}`;
         if (!allowed.has(reference.pinName.toLowerCase())) {
           failures.push(
@@ -577,6 +583,7 @@ function withRedrawnCallers(
 }
 
 export interface ProjectTransactionOptions {
+  readonly resultOwnership?: "canvas-placement" | "detached";
   /** In-process, engine-owned document calculations from a compound planner. */
   readonly preparedTransactions?: readonly PreparedTransaction[];
   /**
@@ -656,7 +663,11 @@ function applyProjectTransaction(
     );
   }
 
-  const candidate = structuredClone(project);
+  const placementDraft =
+    options.resultOwnership === "canvas-placement" && isFrozenSnapshot(project)
+      ? createPlacementProjectDraft(project, transaction)
+      : undefined;
+  const candidate = placementDraft ?? structuredClone(project);
   const changedDocumentIds = new Set<string>();
   const documentResults: EditTransactionResult[] = [];
   const explicitlyTouchedDocumentIds = new Set<string>();
@@ -704,7 +715,7 @@ function applyProjectTransaction(
       if (
         !source ||
         source.revision !== edit.expectedRevision ||
-        JSON.stringify(source.draft) !== JSON.stringify(edit.expectedDraft)
+        !equalJsonValue(source.draft, edit.expectedDraft)
       )
         return rejectProjectTransaction(
           project,
@@ -997,17 +1008,14 @@ function applyProjectTransaction(
       const definition = owner ?? captured;
       if (
         !definition ||
-        JSON.stringify(definition.libraryOrigin ?? null) !==
-          JSON.stringify(edit.expectedOrigin)
+        !equalJsonValue(definition.libraryOrigin ?? null, edit.expectedOrigin)
       )
         return rejectProjectTransaction(
           project,
           "EDIT_PRECONDITION",
           "Component publication association changed; reread before associating.",
         );
-      if (
-        JSON.stringify(definition.libraryOrigin) !== JSON.stringify(edit.origin)
-      ) {
+      if (!equalJsonValue(definition.libraryOrigin, edit.origin)) {
         definition.libraryOrigin = structuredClone(edit.origin);
         structuralChange = true;
       }
@@ -1018,8 +1026,7 @@ function applyProjectTransaction(
         (definition) => definition.symbol.id === edit.definition.symbol.id,
       );
       if (previous) {
-        if (JSON.stringify(previous) === JSON.stringify(edit.definition))
-          continue;
+        if (equalJsonValue(previous, edit.definition)) continue;
         return rejectProjectTransaction(
           project,
           "EDIT_PRECONDITION",
@@ -1038,11 +1045,7 @@ function applyProjectTransaction(
       candidate.modelSources ??= [];
       const index = candidate.modelSources.findIndex((s) => s.id === source.id);
       if (index >= 0 && !plannedModelWrites.has(edit)) {
-        if (
-          JSON.stringify(candidate.modelSources[index]) ===
-          JSON.stringify(source)
-        )
-          continue;
+        if (equalJsonValue(candidate.modelSources[index], source)) continue;
         return rejectProjectTransaction(
           project,
           "EDIT_PRECONDITION",
@@ -1200,8 +1203,7 @@ function applyProjectTransaction(
       );
       if (
         index >= 0 &&
-        JSON.stringify(candidate.simulationFolders[index]) ===
-          JSON.stringify(edit.folder)
+        equalJsonValue(candidate.simulationFolders[index], edit.folder)
       )
         continue;
       if (index >= 0)
@@ -1312,23 +1314,29 @@ function applyProjectTransaction(
     const resolver = plannedModelWrites.size
       ? modelSourceMigrationResolver(candidate, project)
       : createProjectSymbolResolver(candidate, builtInSymbols);
-    const result = executeTransaction(
-      document,
-      {
-        transactionId: `${transaction.transactionId}-document-${editIndex}`,
-        documentId: edit.documentId,
-        expectedRevision: edit.expectedRevision,
-        actor: transaction.actor as EditActor,
-        edits: edit.edits,
-      },
-      {
-        symbolResolver: resolver,
-        externalSubcircuitDefinitions: candidate.externalSubcircuitDefinitions,
-        ...(options.preparedTransactions
-          ? { preparedTransactions: options.preparedTransactions }
-          : {}),
-      },
-    );
+    const documentRequest = {
+      transactionId: `${transaction.transactionId}-document-${editIndex}`,
+      documentId: edit.documentId,
+      expectedRevision: edit.expectedRevision,
+      actor: transaction.actor as EditActor,
+      edits: edit.edits,
+    };
+    const documentContext = {
+      symbolResolver: resolver,
+      externalSubcircuitDefinitions: candidate.externalSubcircuitDefinitions,
+      ...(options.preparedTransactions
+        ? { preparedTransactions: options.preparedTransactions }
+        : {}),
+    };
+    const result = placementDraft
+      ? applyTransaction(
+          document,
+          documentRequest,
+          documentContext,
+          undefined,
+          true,
+        )
+      : executeTransaction(document, documentRequest, documentContext);
     documentResults.push(result);
     if (!result.ok) {
       return rejectProjectTransaction(
@@ -1415,12 +1423,10 @@ function applyProjectTransaction(
         );
         return (
           before &&
-          JSON.stringify(
+          !equalJsonValue(
             originalResolver.resolve(before.symbolId, before.symbolVariantId),
-          ) !==
-            JSON.stringify(
-              resolver.resolve(instance.symbolId, instance.symbolVariantId),
-            )
+            resolver.resolve(instance.symbolId, instance.symbolVariantId),
+          )
         );
       });
       // A grown body can strike labels without moving a contact. Reflow that
@@ -1587,7 +1593,9 @@ function applyProjectTransaction(
       },
     ]);
   }
-  const validated = validateProjectResult(candidate);
+  const validated = placementDraft
+    ? validatePlacementProjectSnapshot(candidate, project)
+    : validateProjectResult(candidate);
   if (!validated.success) {
     return rejectProjectTransaction(
       project,

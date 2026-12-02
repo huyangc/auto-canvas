@@ -23,6 +23,10 @@ import type {
 import {
   isFrozenSnapshot,
   ComponentDefinitionSchema,
+  equalJsonKeyOrder,
+  equalJsonValue,
+  documentContentSource,
+  restoreProjectSnapshot,
   freezeSnapshot,
 } from "@icm/model";
 import type { CircuitProject, SchematicDocument } from "@icm/model";
@@ -61,43 +65,63 @@ function sameDocumentJson(
 ): boolean {
   if (left === right) return true;
   if (!left || !right) return false;
-  const keys = (document: SchematicDocument) =>
-    Object.keys(document).filter(
-      (key) => Reflect.get(document, key) !== undefined,
-    );
-  const leftKeys = keys(left),
-    rightKeys = keys(right);
   if (
-    leftKeys.length !== rightKeys.length ||
-    leftKeys.some((key, index) => key !== rightKeys[index])
+    ignoreRevision &&
+    documentContentSource(left) === documentContentSource(right)
   )
-    return false;
-  return leftKeys.every((key) => {
-    if (ignoreRevision && key === "revision") return true;
-    const before = Reflect.get(left, key),
-      after = Reflect.get(right, key);
-    return before === after || JSON.stringify(before) === JSON.stringify(after);
-  });
+    return true;
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  let li = 0;
+  let ri = 0;
+  while (true) {
+    while (
+      li < leftKeys.length &&
+      Reflect.get(left, leftKeys[li]!) === undefined
+    )
+      li += 1;
+    while (
+      ri < rightKeys.length &&
+      Reflect.get(right, rightKeys[ri]!) === undefined
+    )
+      ri += 1;
+    if (li === leftKeys.length || ri === rightKeys.length) {
+      return li === leftKeys.length && ri === rightKeys.length;
+    }
+    const key = leftKeys[li]!;
+    if (key !== rightKeys[ri]!) return false;
+    if (
+      (!ignoreRevision || key !== "revision") &&
+      !equalJsonKeyOrder(Reflect.get(left, key), Reflect.get(right, key))
+    )
+      return false;
+    li += 1;
+    ri += 1;
+  }
 }
 
 function documentResolverContextChanged(
   before: SchematicDocument,
   after: SchematicDocument,
 ): boolean {
+  if (before === after) return false;
   return (
     before.name !== after.name ||
-    JSON.stringify(before.sourceBinding) !==
-      JSON.stringify(after.sourceBinding) ||
-    JSON.stringify(before.netlist?.name) !==
-      JSON.stringify(after.netlist?.name) ||
-    JSON.stringify(before.netlist?.formalParameters) !==
-      JSON.stringify(after.netlist?.formalParameters) ||
-    JSON.stringify(before.netlist?.terminals) !==
-      JSON.stringify(after.netlist?.terminals) ||
-    JSON.stringify(before.presentation.cellSymbol) !==
-      JSON.stringify(after.presentation.cellSymbol) ||
-    JSON.stringify(projectCellSymbolTerminals(before)) !==
-      JSON.stringify(projectCellSymbolTerminals(after))
+    !equalJsonValue(before.sourceBinding, after.sourceBinding) ||
+    before.netlist?.name !== after.netlist?.name ||
+    !equalJsonValue(
+      before.netlist?.formalParameters,
+      after.netlist?.formalParameters,
+    ) ||
+    !equalJsonValue(before.netlist?.terminals, after.netlist?.terminals) ||
+    !equalJsonValue(
+      before.presentation.cellSymbol,
+      after.presentation.cellSymbol,
+    ) ||
+    !equalJsonValue(
+      projectCellSymbolTerminals(before),
+      projectCellSymbolTerminals(after),
+    )
   );
 }
 
@@ -176,7 +200,7 @@ export class EditorDocumentController {
       this.projectValue.componentDefinitions?.find(
         (item) => item.symbol.id === definition.symbol.id,
       ) ?? this.availableComponents.get(definition.symbol.id);
-    if (existing && JSON.stringify(existing) !== JSON.stringify(definition))
+    if (existing && !equalJsonValue(existing, definition))
       throw new Error("A placed component version cannot be overwritten");
     this.availableComponents.set(definition.symbol.id, definition);
     this.availableCatalog = new InMemorySymbolResolver(
@@ -381,12 +405,12 @@ export class EditorDocumentController {
     request: ProjectTransaction,
     activeDocumentId = this.activeDocumentIdValue,
     historyDocumentId = activeDocumentId,
+    resultOwnership: ProjectTransactionOptions["resultOwnership"] = "detached",
   ): ProjectTransactionResult {
-    const result = executeProjectTransaction(
-      this.projectValue,
-      request,
-      EDITOR_PROJECT_TRANSACTION_OPTIONS,
-    );
+    const result = executeProjectTransaction(this.projectValue, request, {
+      ...EDITOR_PROJECT_TRANSACTION_OPTIONS,
+      resultOwnership,
+    });
     if (result.ok && result.applied)
       this.commitProjectStructure(
         result.project,
@@ -487,6 +511,7 @@ export class EditorDocumentController {
           : {}),
         externalSubcircuitDefinitions:
           this.projectValue.externalSubcircuitDefinitions,
+        ...(request.dryRun ? {} : { resultOwnership: "owned" as const }),
       });
     } catch (error) {
       return rejectTransaction(
@@ -519,27 +544,13 @@ export class EditorDocumentController {
       };
     const before = this.projectValue;
     try {
-      const definitions = new Map(
-        (before.componentDefinitions ?? []).map((item) => [
-          item.symbol.id,
-          item,
-        ]),
-      );
-      for (const [id, definition] of this.availableComponents)
-        if (!definitions.has(id)) definitions.set(id, definition);
-      const next = this.shareDocuments(
+      const next = this.replaceEditedCell(
         before,
-        withProjectComponentDefinitions(
-          replaceProjectDocument(
-            freezeSnapshot({
-              ...before,
-              componentDefinitions: [...definitions.values()],
-            }),
-            freezeSnapshot(
+        isFrozenSnapshot(result.document)
+          ? result.document
+          : freezeSnapshot(
               shareEqualDocumentStructure(document, result.document),
             ),
-          ),
-        ),
       );
       const resolver = this.needsResolver(before, next)
         ? this.projectResolver(next)
@@ -562,6 +573,30 @@ export class EditorDocumentController {
     }
   }
 
+  private replaceEditedCell(
+    before: CircuitProject,
+    cell: SchematicDocument,
+  ): CircuitProject {
+    const definitions = new Map(
+      (before.componentDefinitions ?? []).map((item) => [item.symbol.id, item]),
+    );
+    for (const [id, definition] of this.availableComponents)
+      if (!definitions.has(id)) definitions.set(id, definition);
+    return this.shareDocuments(
+      before,
+      withProjectComponentDefinitions(
+        replaceProjectDocument(
+          freezeSnapshot({
+            ...before,
+            componentDefinitions: [...definitions.values()],
+          }),
+          cell,
+          before,
+        ),
+      ),
+    );
+  }
+
   private needsResolver(
     before: CircuitProject,
     after: CircuitProject,
@@ -579,10 +614,11 @@ export class EditorDocumentController {
     if (
       [...ids].some(
         (id) =>
-          JSON.stringify(
+          !equalJsonValue(
             definitions.get(id) ??
               builtInSymbols.find((item) => item.id === id),
-          ) !== JSON.stringify(this.resolverValue.resolve(id)?.definition),
+            this.resolverValue.resolve(id)?.definition,
+          ),
       ) ||
       before.documents.length !== after.documents.length
     )
@@ -637,28 +673,19 @@ export class EditorDocumentController {
       );
     try {
       const current = new Map(before.documents.map((item) => [item.id, item]));
-      // shareDocuments owns full Project validation before the history cursor
-      // changes; a generic parse here would clone and validate it twice.
-      const restored = this.shareDocuments(entry.project, {
-        ...entry.project,
-        structureRevision:
-          before.structureRevision + (entry.structural ? 1 : 0),
-        documents: entry.project.documents.map((saved) => {
+      const restored = restoreProjectSnapshot(
+        entry.project,
+        before.structureRevision + (entry.structural ? 1 : 0),
+        (saved) => {
           const live = current.get(saved.id);
-          // Revisions identify live versions, never the historical snapshot.
-          const unchanged = live && sameDocumentJson(live, saved, true);
-          return unchanged
-            ? live
-            : {
-                ...saved,
-                revision:
-                  Math.max(
-                    saved.revision,
-                    this.documentRevisions.get(saved.id) ?? 0,
-                  ) + 1,
-              };
-        }),
-      });
+          return live && sameDocumentJson(live, saved, true)
+            ? live.revision
+            : Math.max(
+                saved.revision,
+                this.documentRevisions.get(saved.id) ?? 0,
+              ) + 1;
+        },
+      );
       const restoredDocument =
         restored.documents.find((item) => item.id === request.documentId) ??
         restored.documents.find((item) => item.id === restored.topDocumentId)!;
