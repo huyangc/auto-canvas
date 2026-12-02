@@ -9,6 +9,7 @@ export * from "./cell-summary.js";
 export * from "./contact-target.js";
 export * from "./connectivity-index.js";
 export {
+  buildCommittedProjectConnectivityIndex,
   buildProjectConnectivityIndex,
   cachedDocumentConnectivityIndex,
 } from "./document-derived-context-index.js";

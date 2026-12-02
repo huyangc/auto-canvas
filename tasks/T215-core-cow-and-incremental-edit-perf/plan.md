@@ -47,6 +47,11 @@ Owned paths (may be created, edited or deleted):
 - `apps/editor/src/document/**`
 - `apps/editor/src/presentation/razavi-presentation*`
 - `apps/editor/src/features/wiring/use-wire-interaction.ts`
+- `packages/render-svg/src/render.ts` (post-T216 `#2675` `buildCommittedCanvasScene` integration)
+- `packages/render-svg/src/committed-canvas-scene.test.ts` (post-T216 `#2675` contract tests)
+- `apps/editor/src/app/App.tsx` (post-T216 `#2675` committed scene wiring)
+- `apps/editor/src/app/editor-snapshot-derived-cache.ts` (post-T216 `#2675` committed connectivity cache)
+- `apps/editor/src/app/scene-reuse.test.tsx` (post-T216 `#2675` scene reuse test)
 - `docs/specs/connectivity-and-routing.md`
 
 ## Steps
