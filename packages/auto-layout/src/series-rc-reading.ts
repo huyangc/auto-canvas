@@ -1,6 +1,7 @@
 import {
   buildDocumentDerivedContext,
   endpointKey,
+  unitDirection,
   type DocumentDerivedContext,
 } from "@icm/derived";
 import {
@@ -70,15 +71,17 @@ function wireBends(branch: Branch, context: DocumentDerivedContext) {
     for (let i = 1; i < edge.points.length; i++) {
       const a = edge.points[i - 1]!,
         b = edge.points[i]!;
-      const delta = { x: b.x - a.x, y: b.y - a.y };
-      if (!delta.x && !delta.y) continue;
+      const direction = unitDirection(a, b);
+      if (!direction) continue;
+      // The cross product of unit headings is a sine, independent of wire
+      // length. A decimal subdivision can introduce floating-point noise.
       if (
         previous &&
-        (previous.x * delta.y !== previous.y * delta.x ||
-          previous.x * delta.x + previous.y * delta.y < 0)
+        (Math.abs(previous.x * direction.y - previous.y * direction.x) > 1e-9 ||
+          previous.x * direction.x + previous.y * direction.y < 0)
       )
         bends++;
-      previous = delta;
+      previous = direction;
     }
     here = edge.to;
     used.add(edge.id);

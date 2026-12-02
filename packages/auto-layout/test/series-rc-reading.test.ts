@@ -97,6 +97,29 @@ it("traverses reversed route pieces, counting a turn at the shared junction only
   });
 });
 
+it.each([
+  { x: 133.3, y: 143.31, bends: 0 }, // fractional subdivision of the same heading
+  { x: 233.3, y: 213.31, bends: 1 }, // extends past the endpoint, then doubles back
+  { x: 133.3, y: 143.32, bends: 1 }, // real, small change of heading
+])(
+  "counts $bends bends across a fractional route junction at ($x,$y)",
+  ({ x, y, bends }) => {
+    const doc = scene();
+    for (const [index, pin] of tips(doc).entries()) {
+      const id = index === 0 ? "r" : "c";
+      const target = index === 0 ? { x: 100, y: 120 } : { x: 200, y: 190 };
+      const pose = doc.instances.find((i) => i.id === id)!.placement!;
+      pose.position = {
+        x: pose.position.x + target.x - pin.x,
+        y: pose.position.y + target.y - pin.y,
+      };
+    }
+    doc.junctions = [{ id: "j", netId: "inner", position: { x, y } }];
+    doc.routes = [wire("first", j, r), wire("second", j, c)];
+    expect(read(doc).totalBends).toBe(bends);
+  },
+);
+
 it("measures spacing even when the trace is absent, and recognizes a facing direct contact", () => {
   const doc = scene();
   expect(read(doc)).toMatchObject({

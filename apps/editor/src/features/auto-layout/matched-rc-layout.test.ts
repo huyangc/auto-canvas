@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { diagnoseVisualQuality } from "@icm/derived";
 import { expect, it } from "vitest";
 import { defaultLayoutSearch, planAutoLayout } from "@icm/auto-layout";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
@@ -78,3 +79,52 @@ it.each([
   },
   30_000,
 );
+
+it("keeps the matched RC and the output port while repairing the other RC", async () => {
+  const spice = readFileSync(
+    new URL("./fixtures/cross-output-rc.cir", import.meta.url),
+    "utf8",
+  );
+  const project = await importNetlistProject(spice, "cross-output-rc.cir");
+  const source = project.documents.find((d) => d.netlist?.name === "dut")!;
+  const resolver = createProjectSymbolResolver(project, builtInSymbols);
+  const result = planAutoLayout(source, resolver, {
+    search: defaultLayoutSearch(source),
+  });
+  expect(result.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  const replay = preview(source, resolver, result.edits);
+  expect(replay.ok).toBe(true);
+  if (!replay.ok) return;
+  const final = replay.document;
+  const pose = (id: string) =>
+    final.instances.find((i) => i.id === id)?.placement;
+  const output = final.netlist!.terminals.find((t) => t.name === "outN")!;
+  // Port orientation and each offset come from the actual #204 drawing.
+  const port = pose(output.interfaceInstanceIds[0]!)!;
+  expect(port.rotation).toBe(90);
+  expect(pose("R2")).toMatchObject({
+    position: { x: port.position.x - 100, y: port.position.y - 100 },
+    rotation: 270,
+    mirror: "none",
+  });
+  expect(pose("C2")).toMatchObject({
+    position: { x: port.position.x - 30, y: port.position.y - 100 },
+    rotation: 90,
+    mirror: "horizontal",
+  });
+  expect(seriesRcReading(final, resolver).branches).toMatchObject([
+    { resistor: "R1", bends: 0, spacingGrid: 4 },
+    { resistor: "R2", bends: 0, spacingGrid: 7 },
+  ]);
+  expect(equivalentTerminals(source, final, resolver)).toBe(true);
+  expect(
+    diagnoseVisualQuality(final, resolver).filter(
+      (d) => d.code === "VISUAL_TERMINAL_DEPARTURE",
+    ),
+  ).toEqual([]);
+  expect(auditRouting(final, resolver)).toMatchObject({
+    crossings: 1,
+    bends: 5,
+    unsafeProblems: [],
+  });
+}, 30_000);

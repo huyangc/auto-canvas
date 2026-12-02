@@ -51,6 +51,7 @@ import {
 } from "./grouped-branch-columns.js";
 import { compareReadingProfiles, readingProfile } from "./reading-profile.js";
 import { sourceRcGroupsUntouched } from "./series-rc-source.js";
+import { repairSeriesRcPortLead } from "./series-rc-port-lead.js";
 import { retainsRcBends, seriesRcReading } from "./series-rc-reading.js";
 import {
   hasMatchedRcReference,
@@ -491,6 +492,7 @@ function planDocument(
           diagnostics: [],
         };
         if (authored) {
+          if (foldingStopped(options)) return unchanged;
           const repaired = finishLocalBranches(
             document,
             resolver,
@@ -500,6 +502,7 @@ function planDocument(
             true,
           );
           if (repaired.edits.length) return repaired;
+          if (foldingStopped(options)) return unchanged;
         }
         const selected = finish(selectFinalLayout(document, resolver, options));
         const refined =
@@ -539,20 +542,21 @@ function planDocument(
         const result =
           searchMode &&
           canTryLocalBranches(document, options) &&
+          !foldingStopped(options) &&
           !document.layoutGroups.length
             ? finishLocalBranches(document, resolver, options, routed, finish)
             : routed;
-        if (authored && !foldingStopped(options)) {
+        if (authored) {
           // No anchored local repair won. A valid global plan may still help,
           // provided its final wires retain the already readable branch.
           const after = finishedDocument(document, resolver, result);
           if (
-            after &&
-            (!preservesReadableRcBranches(document, after, resolver) ||
-              !retainsRcBends(
-                seriesRcReading(document, resolver),
-                seriesRcReading(after, resolver),
-              ))
+            !after ||
+            !preservesReadableRcBranches(document, after, resolver) ||
+            !retainsRcBends(
+              seriesRcReading(document, resolver),
+              seriesRcReading(after, resolver),
+            )
           )
             return unchanged;
         }
@@ -572,7 +576,7 @@ function canTryLocalBranches(source: SchematicDocument, options: LevelOptions) {
     !source.constraints.length &&
     !source.inductorCouplings?.length &&
     !source.drafting?.objects.length &&
-    !foldingStopped(options)
+    !options.fixedInstanceIds?.size
   );
 }
 
@@ -616,23 +620,41 @@ function finishLocalBranches(
       contactPolicy(source, freezePinGroups(source, resolver), true),
     );
     if (!trial.final || foldingStopped(options)) return;
+    const previous = best.final;
+    // A mixed matched repair may move only its poor RC. The complete seat
+    // already specifies every port pose, including its orientation.
+    const keepPortFacing =
+      kind === "seriesRC" && hasMatchedRcReference(previous, resolver);
     const labeled = separateLabels(
       source,
       resolver,
-      finalizeFacing(source, resolver, options, trial.result),
+      keepPortFacing
+        ? trial.result
+        : finalizeFacing(source, resolver, options, trial.result),
       options,
     );
-    const candidate = routeSelectedFinalist(
+    let candidate = routeSelectedFinalist(
       source,
       resolver,
       options,
       finish(labeled),
       finish,
       true,
+      keepPortFacing,
     );
-    const after = finishedDocument(source, resolver, candidate);
+    let after = finishedDocument(source, resolver, candidate);
     if (!after || foldingStopped(options)) return;
-    const previous = best.final;
+    if (
+      keepPortFacing &&
+      !routedGuards(previous, resolver).VISUAL_TERMINAL_DEPARTURE &&
+      routedGuards(after, resolver).VISUAL_TERMINAL_DEPARTURE === 1
+    ) {
+      const repaired = repairSeriesRcPortLead(after, resolver, candidate);
+      if (!repaired) return;
+      candidate = repaired;
+      after = finishedDocument(source, resolver, candidate);
+      if (!after || foldingStopped(options)) return;
+    }
     const proposed = { ...trial, result: candidate, final: after };
     const keepContext = {
       grouped: preservesColumnAxes,
@@ -1028,6 +1050,7 @@ function routeSelectedFinalist(
   incumbent: AutoLayoutResult,
   finish: (result: AutoLayoutResult) => AutoLayoutResult,
   searchMode: boolean,
+  keepPortFacing = false,
 ): AutoLayoutResult {
   const fellBackFromPartition = incumbent.diagnostics.some(
     (d) => d.code === "AUTO_LAYOUT_PARTITION_FALLBACK",
@@ -1172,6 +1195,7 @@ function routeSelectedFinalist(
     final,
     (result) => finish(finishLabels(result)),
     stopped,
+    keepPortFacing,
   );
   incumbent = negotiated.result;
   final = negotiated.final;
@@ -1249,6 +1273,7 @@ function negotiateFinalist(
   final: SchematicDocument,
   finishLabels: (result: AutoLayoutResult) => AutoLayoutResult,
   stopped: () => boolean,
+  keepPortFacing: boolean,
 ) {
   const before = { result, final, choices: emptyChoices() };
   // Rebuilding from source cannot reproduce a finalist's added rail markers
@@ -1280,7 +1305,9 @@ function negotiateFinalist(
   );
   if (!trial.final || stopped()) return before;
   const candidate = finishLabels(
-    finalizeFacing(source, resolver, options, trial.result),
+    keepPortFacing
+      ? trial.result
+      : finalizeFacing(source, resolver, options, trial.result),
   );
   const after = finishedDocument(source, resolver, candidate);
   if (
