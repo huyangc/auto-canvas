@@ -491,6 +491,8 @@ export interface AppProps {
   initialEditorMode?: EditorMode;
   /** Signed-in silicon-notebook user when mounted by the notebook entry. */
   notebookUser?: Omit<HeaderNotebookUser, "backHref" | "backLabel">;
+  /** Unauthenticated native fetch captured before notebook scoped-fetch installs. */
+  notebookPublicFetch?: typeof globalThis.fetch;
 }
 
 export function App(props: AppProps) {
@@ -586,6 +588,7 @@ function WorkspaceEditor({
   initialEditorMode,
   publicAgentUiEnabled: requestedAgentUi = PUBLIC_AGENT_UI_ENABLED,
   notebookUser,
+  notebookPublicFetch,
   restoredWorkspace,
   workspaceError,
   workspaceNotice,
@@ -5579,6 +5582,7 @@ function WorkspaceEditor({
         setAgentPanelOpen={setAgentPanelOpen}
         notebookMcpOpen={notebookMcpOpen}
         setNotebookMcpOpen={setNotebookMcpOpen}
+        {...(notebookPublicFetch ? { notebookPublicFetch } : {})}
         closeSearch={closeSearch}
 
         recoveryFailureDismissed={recoveryFailureDismissed}

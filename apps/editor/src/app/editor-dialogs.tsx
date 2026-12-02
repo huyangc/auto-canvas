@@ -67,6 +67,7 @@ export function EditorDialogs({
   setAgentPanelOpen,
   notebookMcpOpen = false,
   setNotebookMcpOpen,
+  notebookPublicFetch,
   closeSearch,
   recoveryFailureDismissed,
   setRecoveryFailureDismissed,
@@ -198,6 +199,7 @@ export function EditorDialogs({
   setProjectInfoOpen: Dispatch<SetStateAction<boolean>>;
   notebookMcpOpen?: boolean;
   setNotebookMcpOpen?: Dispatch<SetStateAction<boolean>>;
+  notebookPublicFetch?: typeof globalThis.fetch;
   cloudProjectsOpen: boolean;
   cloudProjectsInitialScope?: CloudProjectsScope;
   setCloudProjectsOpen: Dispatch<SetStateAction<boolean>>;
@@ -665,6 +667,9 @@ export function EditorDialogs({
           ? {
               open: notebookMcpOpen,
               onClose: () => setNotebookMcpOpen(false),
+              ...(notebookPublicFetch
+                ? { publicFetch: notebookPublicFetch }
+                : {}),
             }
           : null
       }
