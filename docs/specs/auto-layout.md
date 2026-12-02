@@ -2464,7 +2464,10 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   routing: a newly lost trace or extra bend on one side cannot be paid for by an
   improvement elsewhere. R178 connectivity, symmetry and routing checks still
   apply. When an accepted repair leaves another pair to fix, subsequent trials
-  use that accepted drawing as their reference.
+  use that accepted drawing as their reference. On a mixed matched trial, keep
+  port poses fixed. If a single cell port would leave sideways, the planner
+  may move its first elbow one grid step outward in a clear corridor and
+  replay the same net's pending route edit through all finished-drawing checks.
 
   A complete, physically intact drawing with a recognized matched reference
   may use its authored positions before trying a fresh global layout. The
@@ -2473,7 +2476,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   RC participant belongs to them. All other R178 eligibility limits apply.
   If the local trial succeeds, return its verified edits. If it fails, a
   subsequent valid global redraw must keep the authored straight connection
-  and measured bends or the original drawing is retained.
+  and measured bends or the original drawing is retained. An exhausted search
+  budget also retains the authored drawing when no verified result is available.
 
 - **R153 — Signal-series rows and evaluation.** Every layered row build for
   at most 40 instances (including markers) gives a resistor, capacitor or
