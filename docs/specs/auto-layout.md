@@ -2484,7 +2484,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   four mixed trials for an ordinary repair outside the matched pair, even
   when an earlier successful repair causes the remaining seats to be regenerated.
   A drawing with no aligned RC may try three ordinary placements. Once a
-  branch becomes aligned, it gets at most four mixed trials in total.
+  branch becomes aligned, it gets at most four mixed trials in total. The
+  authored and global phases of one layout request share both allowances.
 
   A complete, physically intact drawing with a recognized matched reference
   may use its authored positions before trying a fresh global layout. When a
@@ -2495,7 +2496,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   RC participant belongs to them. All other R178 eligibility limits apply.
   If the local trial succeeds, return its verified edits. If it fails, a
   subsequent valid global redraw must keep the authored straight connection
-  and measured bends or the original drawing is retained. If the protected
+  and measured bends or the original drawing is retained. A global redraw
+  that cannot be applied or leaves missing or floating connections also
+  falls back to the intact authored input. If the protected
   RC moves on the page, every original instance outside the unreadable RCs
   must share its translation. An exhausted search
   budget also retains the authored drawing when no verified result is available.

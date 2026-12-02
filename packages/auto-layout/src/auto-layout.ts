@@ -140,6 +140,7 @@ import {
   transferPowerClaims,
 } from "./route.js";
 import {
+  equivalentTerminals,
   lostNameClaim,
   preview,
   reusePreviews,
@@ -473,6 +474,7 @@ function planDocument(
               options,
             ),
           );
+        const rcTrials = { ordinary: 3, mixed: 4 };
         const searchMode =
           (options.search?.evaluations ??
             (options.quality === "optimized" ? 1 : 0)) > 0;
@@ -500,6 +502,7 @@ function planDocument(
             options,
             unchanged,
             finish,
+            rcTrials,
             true,
           );
           if (repaired.edits.length) return repaired;
@@ -545,14 +548,41 @@ function planDocument(
           canTryLocalBranches(document, options) &&
           !foldingStopped(options) &&
           !document.layoutGroups.length
-            ? finishLocalBranches(document, resolver, options, routed, finish)
+            ? finishLocalBranches(
+                document,
+                resolver,
+                options,
+                routed,
+                finish,
+                rcTrials,
+              )
             : routed;
         if (authored) {
           // No anchored local repair won. A valid global plan may still help,
           // provided its final wires retain the already readable branch.
-          const after = finishedDocument(document, resolver, result);
-          if (!after) return result;
+          const errors = result.diagnostics.filter(
+            (d) => d.severity === "error",
+          );
+          // Locked geometry and conflicting group ownership remain refusals.
+          if (errors.some((d) => d.rule === "R2" || d.rule === "R5"))
+            return result;
+          if (errors.length) return unchanged;
+          if (!result.edits.length) return result;
+          // Use the caller's full transaction checks, even if a trusted
+          // planning preview succeeded. The source has already passed R10.
+          const replay = replayEdits(document, resolver, result.edits);
+          if (!replay.ok) return unchanged;
+          const after = replay.document;
           if (
+            !connectionsIntact(after, resolver) ||
+            !equivalentTerminals(document, after, resolver) ||
+            lostNameClaim(document, after) ||
+            lostDrawnBodyLead(
+              drawnBodyLeads(document, resolver),
+              after,
+              resolver,
+            ) ||
+            auditRouting(after, resolver).unsafeProblems.length ||
             !preservesReadableRcBranches(document, after, resolver) ||
             !retainsRcBends(
               seriesRcReading(document, resolver),
@@ -589,6 +619,7 @@ function finishLocalBranches(
   options: LevelOptions,
   incumbent: AutoLayoutResult,
   finish: (r: AutoLayoutResult) => AutoLayoutResult,
+  rcTrials: { ordinary: number; mixed: number },
   sourceRepair = false,
 ) {
   const before = sourceRepair
@@ -690,27 +721,24 @@ function finishLocalBranches(
   }
   if (!foldingStopped(options)) {
     let rc = seriesRcAlignment(best.final, resolver);
-    // An accepted partial repair changes which branch needs protecting.
-    // Generate the next seats from that routed result. Stop when no seat
-    // wins, or after the ordinary and anchored trial budgets are spent.
-    let remaining = rc.aligned ? 4 : 3;
-    while (
-      rc.aligned < rc.opportunities &&
-      remaining > 0 &&
-      !foldingStopped(options)
-    ) {
+    // Charge the source and the global finalist to the same per-phase
+    // budgets. A global redraw may lose an alignment and revisit either phase.
+    while (rc.aligned < rc.opportunities && !foldingStopped(options)) {
+      const phase = rc.aligned > 0 ? "mixed" : "ordinary";
+      if (!rcTrials[phase]) break;
       const start = best.final;
-      for (const placements of seriesRcPlacements(start, resolver, remaining)) {
-        if (remaining === 0 || foldingStopped(options)) break;
-        remaining--;
+      for (const placements of seriesRcPlacements(
+        start,
+        resolver,
+        rcTrials[phase],
+      )) {
+        if (!rcTrials[phase] || foldingStopped(options)) break;
+        rcTrials[phase]--;
         consider(placements, "seriesRC");
         if (best.final !== start) break;
       }
       if (best.final === start) break;
-      const hadAlignedBranch = rc.aligned > 0;
       rc = seriesRcAlignment(best.final, resolver);
-      // Enter the mixed phase once. Unused ordinary trials expire here.
-      if (!hadAlignedBranch && rc.aligned > 0) remaining = 4;
     }
   }
   if (!sourceRepair && hasTransistor(source) && !foldingStopped(options)) {
