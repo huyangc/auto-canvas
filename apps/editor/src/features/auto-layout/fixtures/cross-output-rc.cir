@@ -1,0 +1,12 @@
+.subckt dut VDD VSS inP inN outP outN
+.model NMOS nmos level=1
+I0 tail VSS DC 20u
+M1 outP inP tail VSS NMOS
+M2 outN inN tail VSS NMOS
+I1 VDD outP DC 10u
+I2 VDD outN DC 10u
+R1 outP nA 1k
+C1 nA outN 1p
+R2 outP nB 1k
+C2 nB outN 1p
+.ends dut

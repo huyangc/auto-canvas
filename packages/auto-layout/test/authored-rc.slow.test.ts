@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { it, expect } from "vitest";
+import { it, expect, vi } from "vitest";
 import { parseProject } from "@icm/project-protocol";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { defaultLayoutSearch, planAutoLayout } from "../src/index.js";
@@ -86,3 +86,24 @@ it("requires matching unlocked group IDs, kinds and membership for source repair
       ),
     ).toBe(false);
 });
+
+it.each([0, 2])(
+  "keeps the authored drawing if the search deadline expires after %i checks",
+  (checks) => {
+    const { doc, resolver } = authored();
+    const search = { ...defaultLayoutSearch(doc), deadline: 5 };
+    let reads = 0;
+    const clock = vi
+      .spyOn(Date, "now")
+      .mockImplementation(() => (++reads > checks ? 10 : 0));
+    try {
+      const plan = planAutoLayout(doc, resolver, { search });
+      expect(plan.edits).toEqual([]);
+      expect(plan.diagnostics.filter((d) => d.severity === "error")).toEqual(
+        [],
+      );
+    } finally {
+      clock.mockRestore();
+    }
+  },
+);

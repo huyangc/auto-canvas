@@ -558,6 +558,57 @@ function anchoredSeats(
         seen.add(key);
       }
     }
+  // When both original anchors are obstructed, try one compact column at the
+  // level of a matched component. Use the closest free grid column and keep
+  // both peers on their original sides. Route at most one trial per anchor.
+  const single = refs.size === 1 ? refs.entries().next().value : undefined;
+  if (!proposals.length && single) {
+    const [pair, ref] = single;
+    const occupied = new Map(bounds.map((part) => [part.id, part.bounds]));
+    const grid = doc.presentation.grid;
+    for (const anchor of ["r", "c"] as const) {
+      const original = pair[anchor].pose.position;
+      const row = ref[anchor].pose.position.y;
+      if (Math.abs(row - original.y) > 3 * grid) continue;
+      let best: ReturnType<typeof seatAt>;
+      for (const dx of [0, -1, 1, -2, 2]) {
+        for (const direction of [1, -1] as const) {
+          const local = axialSeat(doc, res, pair, direction, "y", 0);
+          if (!local) continue;
+          const seat = seatAt(
+            pair,
+            local,
+            original.x + dx * grid - local[anchor].position.x,
+            row - local[anchor].position.y,
+            occupied,
+            grid,
+            1,
+          );
+          if (
+            seat &&
+            (!best || seat.cost < best.cost) &&
+            keepsPeerOrder(
+              pair.r.pose.position,
+              ref.r.pose.position,
+              seat.r.position,
+            ) &&
+            keepsPeerOrder(
+              pair.c.pose.position,
+              ref.c.pose.position,
+              seat.c.position,
+            )
+          )
+            best = seat;
+        }
+        if (best) break;
+      }
+      if (!best) continue;
+      const poses = new Map(base);
+      poses.set(pair.r.instance.id, best.r);
+      poses.set(pair.c.instance.id, best.c);
+      proposals.push(poses);
+    }
+  }
   return proposals;
 }
 
