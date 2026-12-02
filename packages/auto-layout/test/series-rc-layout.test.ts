@@ -672,6 +672,28 @@ it.each(["parallel", "differential"] as const)(
       true,
     );
     if (kind === "differential") {
+      const rotatedPort = withPlacements(
+        translated,
+        new Map([["sheet-port", placement(50, -120, "none", 90)]]),
+      );
+      expect(preservesReadableRcBranches(before, rotatedPort, resolver)).toBe(
+        false,
+      );
+      const mirroredTail = structuredClone(translated);
+      mirroredTail.instances.find((i) => i.id === "t")!.placement!.mirror =
+        "horizontal";
+      expect(preservesReadableRcBranches(before, mirroredTail, resolver)).toBe(
+        false,
+      );
+      // If the protected branch stayed exactly in place, this guard needs
+      // no page translation to explain it.
+      const stationary = withPlacements(
+        after,
+        new Map([["sheet-port", placement(30, -120, "none", 90)]]),
+      );
+      expect(preservesReadableRcBranches(before, stationary, resolver)).toBe(
+        true,
+      );
       // Both outer nets of the readable branch end on transistor a. Keep
       // those terminals and every port translated but leave the tail source
       // at its original position: this moved a cluster, not the entire page.
@@ -766,4 +788,101 @@ it("offers an ordinary repair alongside a matched repair within the mixed trial 
   expect(last).toHaveLength(1);
   expect(moved(last[0]!, "rx") || moved(last[0]!, "cx")).toBe(true);
   expect(moved(last[0]!, "rr") || moved(last[0]!, "cr")).toBe(false);
+});
+
+it("offers each matched group's poor branch its own trial when one corridor is obstructed", () => {
+  const doc = circuit(
+    {
+      aR: "resistor",
+      aC: "capacitor",
+      aPoorR: "resistor",
+      aPoorC: "capacitor",
+      bR: "resistor",
+      bC: "capacitor",
+      bPoorR: "resistor",
+      bPoorC: "capacitor",
+      obstacle: "resistor",
+    },
+    {
+      aIn: ["aR.1", "aPoorR.1"],
+      aOut: ["aC.2", "aPoorC.2"],
+      a: ["aR.2", "aC.1"],
+      aPoor: ["aPoorR.2", "aPoorC.1"],
+      bIn: ["bR.1", "bPoorR.1"],
+      bOut: ["bC.2", "bPoorC.2"],
+      b: ["bR.2", "bC.1"],
+      bPoor: ["bPoorR.2", "bPoorC.1"],
+    },
+  );
+  const original = new Map([["obstacle", placement(300, 130, "none", 90)]]);
+  for (const [group, x] of [
+    ["a", 100],
+    ["b", 700],
+  ] as const) {
+    original.set(group + "R", placement(x, 100));
+    original.set(group + "C", placement(x, 170));
+    original.set(group + "PoorR", placement(x + 200, 80));
+    original.set(group + "PoorC", placement(x + 200, 170));
+    doc.routes.push(innerWire(group, group + "R", group + "C"));
+    doc.routes.push(
+      innerWire(group + "Poor", group + "PoorR", group + "PoorC", [
+        { x: x + 240, y: 100 },
+        { x: x + 240, y: 150 },
+      ]),
+    );
+  }
+  const before = withPlacements(doc, original);
+  expect(seriesRcAlignment(before, resolver)).toEqual({
+    opportunities: 4,
+    aligned: 2,
+  });
+  const targets = (seat: Map<string, ReturnType<typeof placement>>) =>
+    ["a", "b"].filter((group) =>
+      ["PoorR", "PoorC"].some(
+        (s) => !equalJsonValue(seat.get(group + s), original.get(group + s)),
+      ),
+    );
+  const candidates = seriesRcPlacements(before, resolver);
+  expect(candidates.length).toBeLessThanOrEqual(4);
+  for (const candidate of candidates) {
+    expect(targets(candidate)).toHaveLength(1);
+    for (const id of ["aR", "aC", "bR", "bC", "obstacle"])
+      expect(candidate.get(id)).toEqual(original.get(id));
+  }
+  // Both families get their own first turn when the corridor is clear.
+  // Placing the resistor across A's corridor must not consume B's turn.
+  const clear = withPlacements(
+    before,
+    new Map([["obstacle", placement(300, 400, "none", 90)]]),
+  );
+  const firstRound = seriesRcPlacements(clear, resolver, 2);
+  expect(firstRound.map(targets)).toEqual([["a"], ["b"]]);
+  expect(candidates.map(targets)).toEqual([["b"]]);
+  const onlyB = candidates.find((seat) => equalJsonValue(targets(seat), ["b"]));
+  if (!onlyB) throw Error("Missing an independent repair of b");
+  const repaired = withPlacements(before, onlyB);
+  repaired.routes = before.routes.map((route) =>
+    route.netId === "bPoor" ? innerWire("bPoor", "bPoorR", "bPoorC") : route,
+  );
+  expect(seriesRcAlignment(repaired, resolver)).toEqual({
+    opportunities: 4,
+    aligned: 3,
+  });
+  expect(preservesSeriesRcContext(before, repaired, resolver, onlyB)).toBe(
+    true,
+  );
+  expect(seriesRcPlacements(repaired, resolver, 2)).toEqual([]);
+  const nextRound = seriesRcPlacements(
+    withPlacements(
+      repaired,
+      new Map([["obstacle", placement(300, 400, "none", 90)]]),
+    ),
+    resolver,
+    2,
+  );
+  expect(nextRound.length).toBeGreaterThan(0);
+  for (const next of nextRound) {
+    for (const id of ["aR", "aC", "bR", "bC", "bPoorR", "bPoorC"])
+      expect(next.get(id)).toEqual(onlyB.get(id));
+  }
 });
