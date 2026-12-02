@@ -300,14 +300,24 @@ function powerTargets(
       const inst = instances.get(pin.instanceId);
       return !!inst && isMos(inst.symbolId) && pin.pinName === "G";
     };
-    const unnamedMultiGateStubs =
-      stubHosts.length > 1 &&
-      stubHosts.every((host) => isMosGate(host)) &&
-      !railMarkerClaim(document, group.netId);
-    if (remaining.length || unnamedMultiGateStubs) {
-      // Include one stub's host so the trunk shares the marker's drawing, or
-      // every gate-hosted stub on an unnamed rail where markers cannot merge by name.
-      const hosts = unnamedMultiGateStubs ? stubHosts : stubHosts.slice(0, 1);
+    // A named-ground Cell pin can display a different name from its Net.
+    // Connect its stub to the rest of the tree even when a Net label exists.
+    const joinsNamedReturns = markers.some(
+      (marker) => instances.get(marker.instanceId)?.symbolId === "named-ground",
+    );
+    const hostsToJoin = joinsNamedReturns
+      ? stubHosts.filter(
+          (pin, index) =>
+            stubHosts.findIndex((host) => samePin(host, pin)) === index,
+        )
+      : stubHosts;
+    const joinStubs =
+      hostsToJoin.length > 1 &&
+      (joinsNamedReturns ||
+        (stubHosts.every((host) => isMosGate(host)) &&
+          !railMarkerClaim(document, group.netId)));
+    if (remaining.length || joinStubs) {
+      const hosts = joinStubs ? hostsToJoin : stubHosts.slice(0, 1);
       const pins = [...remaining, ...hosts];
       const gateOnly =
         hosts.length > 0 &&
