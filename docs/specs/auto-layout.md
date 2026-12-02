@@ -2420,6 +2420,30 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   score, and the R149 compaction guard. The reading-task profile must strictly
   improve. The incumbent wins every tie or trade-off.
 
+- **R178 — Local series RC and folded branches.** In the same unconstrained,
+  positive-budget mode as R177, the planner may compare additional local
+  placements on drawings of at most 40 instances, including markers. The
+  series RC trial also applies to drawings composed of passive devices.
+  Given a private two-terminal scalar Net between a resistor and a capacitor
+  with distinct outer logical Nets, try up to three nearby horizontal seats.
+  Count a short aligned connection only if its facing pins have a legal
+  contact or the final wires cover the straight interval between their tips.
+  Exclude ambiguous ladders, aliased intermediate Nets and external terminals.
+  Nonparticipating devices keep their poses relative to one another. Matched
+  passive peers retain their order and relative height; they may acquire a
+  new common axis as the RC branches are brought together.
+
+  A folded-branch trial may translate whole matched conducting columns and
+  their associated differential input stage when the lanes meet. Compare the
+  final routed geometry. Preserve electrical equivalence, meaningful names,
+  drawn body leads and protected connections. Reject increased routing
+  defects, total or signal crossings, netlist symmetry violations, or worse
+  measured pair grouping or branch tracing. Require a strictly improved
+  calibrated score and the R149 guard. RC selection requires more physically
+  straight RC connections. Folded selection requires fewer branch tracing
+  violations. Cancellation, fixed instances and the other R177 exclusions
+  apply throughout. The existing global weights remain in use.
+
 - **R153 — Signal-series rows and evaluation.** Every layered row build for
   at most 40 instances (including markers) gives a resistor, capacitor or
   inductor with exactly two pins on distinct non-rail Nets and no R151 inferred
