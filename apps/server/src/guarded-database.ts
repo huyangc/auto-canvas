@@ -240,8 +240,11 @@ export function notebookPublicOrigin(envFileText: string): string | undefined {
     const assignment = ASSIGNMENT.exec(text);
     if (!assignment) continue;
     const key = assignment[1]!;
-    if (key === "AUTO_CANVAS_PUBLIC_ORIGIN" || key === "PUBLIC_WEB_BASE_URL") {
-      values.set(key, unquote(assignment[2]!));
+    if (key === "AUTO_CANVAS_PUBLIC_ORIGIN") {
+      values.set("AUTO_CANVAS_PUBLIC_ORIGIN", unquote(assignment[2]!));
+    } else if (key.toUpperCase() === "PUBLIC_WEB_BASE_URL") {
+      // silicon-notebook reads .env with Pydantic case_sensitive=False.
+      values.set("PUBLIC_WEB_BASE_URL", unquote(assignment[2]!));
     }
   }
   const explicit = values.get("AUTO_CANVAS_PUBLIC_ORIGIN");

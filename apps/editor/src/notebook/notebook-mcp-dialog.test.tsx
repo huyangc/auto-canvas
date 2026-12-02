@@ -16,11 +16,13 @@ const originalExecCommand = Object.getOwnPropertyDescriptor(
   document,
   "execCommand",
 );
+const originalFetch = globalThis.fetch;
 
 afterEach(async () => {
   await act(async () => root?.unmount());
   root = undefined;
   document.body.innerHTML = "";
+  globalThis.fetch = originalFetch;
   if (originalClipboard) {
     Object.defineProperty(navigator, "clipboard", originalClipboard);
   } else {
@@ -199,16 +201,26 @@ describe("NotebookMcpDialog", () => {
     // Clicking inside the dialog card must not dismiss.
     const dialogCard = host.querySelector<HTMLElement>(".notebook-mcp-dialog")!;
     await act(async () => {
+      dialogCard.dispatchEvent(new Event("pointerdown", { bubbles: true }));
       dialogCard.click();
     });
     expect(onClose).not.toHaveBeenCalled();
 
-    // Clicking the backdrop (<dialog> element itself) dismisses.
+    // Dragging a selection from inside the dialog and releasing on the backdrop
+    // targets click at <dialog>; it must stay open to avoid discarding selection.
     const backdrop = host.querySelector<HTMLDialogElement>(
       '[data-testid="notebook-mcp-dialog"]',
     )!;
     expect(backdrop.tagName).toBe("DIALOG");
     await act(async () => {
+      dialogCard.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      backdrop.click();
+    });
+    expect(onClose).not.toHaveBeenCalled();
+
+    // A genuine click starting and ending on the backdrop dismisses.
+    await act(async () => {
+      backdrop.dispatchEvent(new Event("pointerdown", { bubbles: true }));
       backdrop.click();
     });
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -295,5 +307,67 @@ describe("NotebookMcpDialog", () => {
       );
     });
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it("warns and stops recommending onboarding when server onboarding publishes a loopback endpoint", async () => {
+    const fetchSpy = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        new Response(
+          "# Analog Canvas MCP\nEndpoint: `http://127.0.0.1:4310/canvas/mcp`\n",
+          { status: 200, headers: { "content-type": "text/markdown" } },
+        ),
+      );
+    globalThis.fetch = fetchSpy;
+
+    const { host } = await mount({
+      open: true,
+      onClose: vi.fn(),
+      origin: "http://10.10.1.5:3000",
+      baseUrl: "/canvas/",
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "/canvas/api/mcp/onboarding",
+      expect.objectContaining({ credentials: "omit" }),
+    );
+    expect(
+      host.querySelector('[data-testid="notebook-mcp-origin-warning"]'),
+    ).not.toBeNull();
+    expect(host.querySelector("h3")?.textContent).not.toContain("推荐");
+    expect(
+      host
+        .querySelector('[data-testid="notebook-mcp-copy-command"]')
+        ?.classList.contains("notebook-mcp-action-primary"),
+    ).toBe(true);
+  });
+
+  it("keeps onboarding recommended without warning when server onboarding matches browser origin", async () => {
+    globalThis.fetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        new Response(
+          "# Analog Canvas MCP\nEndpoint: `http://10.10.1.5:3000/canvas/mcp`\n",
+          { status: 200, headers: { "content-type": "text/markdown" } },
+        ),
+      );
+
+    const { host } = await mount({
+      open: true,
+      onClose: vi.fn(),
+      origin: "http://10.10.1.5:3000",
+      baseUrl: "/canvas/",
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(
+      host.querySelector('[data-testid="notebook-mcp-origin-warning"]'),
+    ).toBeNull();
+    expect(host.querySelector("h3")?.textContent).toContain("推荐");
   });
 });
