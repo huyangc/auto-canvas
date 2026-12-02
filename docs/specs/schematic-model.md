@@ -94,10 +94,12 @@ cross-Document edits use one Project transaction guarded by
 
 `nmos`/`pmos` have D/G/S/B; `textbook-3terminal` is presentation only. B
 resolves from explicit membership, then a configured cell-default Net, then
-the one wired supply marker of its domain in the Cell (`ground` for NMOS,
-`vdd-port` for PMOS) as read-only `supply-default`, never written. None or
-several markers leave B unresolved; export then places it as
-[netlist export](netlist-export.md#implicit-supplies-and-mos-bodies) states.
+the one drawn supply of its domain in the Cell (`ground` or a formal `VSS`
+Cell Pin for NMOS; a formal `VDD` Cell Pin or a positive `vdd`-role supply —
+`vdd-port` or power rail not named as a negative supply — for PMOS, excluding
+`named-ground` and negative-named supplies) as read-only `supply-default`,
+never written. None or several markers leave B unresolved; export then places it
+as [netlist export](netlist-export.md#implicit-supplies-and-mos-bodies) states.
 Persisted `supply-default` bindings stay readable. Cross-Document copy turns
 an effective `cell-default` into `instance-override`. Imported MOS without a
 fourth node stay unresolved; when all imported MOS of one polarity in a Cell

@@ -846,7 +846,11 @@ function checkNodeCase(
       nodes = f.slice(1, end - 1);
     } else {
       const count =
-        kind === "m" || kind === "e" || kind === "g" ? 4 : kind === "q" ? 3 : 2;
+        kind === "m" || kind === "e" || kind === "g"
+          ? 4
+          : kind === "q" || kind === "j"
+            ? 3
+            : 2;
       nodes = f.slice(1, count + 1);
     }
   }

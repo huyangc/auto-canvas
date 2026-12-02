@@ -6265,3 +6265,54 @@ it.each(["spice", "spectre"] as const)(
     );
   },
 );
+
+it("restores legacy $CANVAS_OPAMP_DIFFERENTIAL_CROSSED variant and orientation from Canvas 0.5 files", async () => {
+  const project = createEmptyProject(
+    "legacy-diff-opamp",
+    "Legacy diff opamp",
+    "main",
+  );
+  const doc = project.documents[0]!;
+  doc.instances.push({
+    id: "X1",
+    symbolId: "opamp-differential-crossed",
+    reference: "X1",
+    placement: { position: { x: 200, y: 200 }, rotation: 0, mirror: "none" },
+  });
+  doc.nets.push(
+    { id: "n-inp", terminals: [{ instanceId: "X1", pinName: "IN+" }] },
+    { id: "n-inn", terminals: [{ instanceId: "X1", pinName: "IN-" }] },
+    { id: "n-outp", terminals: [{ instanceId: "X1", pinName: "OUT+" }] },
+    { id: "n-outn", terminals: [{ instanceId: "X1", pinName: "OUT-" }] },
+  );
+  const exported = createRnlExport(project, { format: "spice" });
+  expect(exported.status, JSON.stringify(exported)).toBe("ready");
+  if (exported.status !== "ready") return;
+  const written = await runtime.write({
+    write: exported.request,
+    svg: false,
+  });
+  const legacyText = written.text
+    .replace(
+      /@USE-PACKAGE\(name="analog-canvas-extensions",\s*version="0\.7"\);?\s*/gu,
+      "",
+    )
+    .replace(
+      '@VERSION("0.4");',
+      '@VERSION("0.4"); @USE-PACKAGE(name="analog-canvas-extensions", version="0.5");',
+    )
+    .replaceAll(
+      "$DIFFERENTIAL_OPAMP_TWISTED",
+      "$CANVAS_OPAMP_DIFFERENTIAL_CROSSED",
+    );
+  expect(legacyText).toContain("$CANVAS_OPAMP_DIFFERENTIAL_CROSSED");
+  const plan = await importRnl(legacyText, "spice");
+  expect(failures(plan)).toEqual([]);
+  const imported = plan.project.documents[0]!.instances.find(
+    (item) => item.reference === "X1",
+  );
+  expect(imported).toMatchObject({
+    symbolId: "opamp-differential-crossed",
+    placement: { rotation: 0, mirror: "none" },
+  });
+});
