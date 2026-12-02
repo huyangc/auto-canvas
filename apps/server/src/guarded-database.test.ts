@@ -282,6 +282,21 @@ describe("notebookPublicOrigin", () => {
         lines(VALID, 'PUBLIC_WEB_BASE_URL="http://[fd00::1]:3000"'),
       ),
     ).toBe("http://[fd00::1]:3000");
+    // silicon-notebook loads .env case-insensitively.
+    expect(
+      notebookPublicOrigin(
+        lines(VALID, "public_web_base_url=http://notebook.internal:3000"),
+      ),
+    ).toBe("http://notebook.internal:3000");
+    expect(
+      notebookPublicOrigin(
+        lines(
+          VALID,
+          "public_web_base_url=http://notebook.internal:3000",
+          "AUTO_CANVAS_PUBLIC_ORIGIN=http://canvas.internal:8080",
+        ),
+      ),
+    ).toBe("http://canvas.internal:8080");
   });
 
   it("prefers AUTO_CANVAS_PUBLIC_ORIGIN over PUBLIC_WEB_BASE_URL and never infers from MCP_PUBLIC_URL", () => {
