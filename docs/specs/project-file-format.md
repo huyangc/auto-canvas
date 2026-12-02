@@ -188,8 +188,10 @@ Cloud or recovery data.
 - Serialization collects references across all Documents and removes only
   unused classes, never content. Undo keeps deleted classes; a fresh insert
   after the last use takes the current built-in. Old Projects without
-  definitions capture the library on entry/save (unsaved past artwork is not
-  recoverable). A supplied collection missing a referenced class or variant is
+  definitions capture the library on entry/save. With the original Razavi v1
+  lock, files through schema 51 capture the historical NPN and PNP artwork
+  when all referenced symbols and variants are available. This keeps their
+  original pin positions and wire paths across save and reopen. A supplied collection missing a referenced class or variant is
   an error. Definitions are data, not scripts.
 - Generated hierarchical artwork carries `generatedFrom`; stable interfaces
   keep captured artwork, intentional interface or presentation edits

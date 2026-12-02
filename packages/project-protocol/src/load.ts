@@ -46,6 +46,7 @@ import { repairUnmodelledReviewedSizes } from "./transforms/reviewed-size.js";
 import { repairAmplifierPolaritySnapshots } from "./transforms/amplifier-polarity.js";
 import { repairSupplyPinSnapshots } from "./transforms/supply-pins.js";
 import { repairAdcBodySnapshots } from "./transforms/adc-body.js";
+import { captureLegacyBjtGeometry } from "./transforms/legacy-bjt-geometry.js";
 import { repairSymbolBodySnapshots } from "./transforms/symbol-body.js";
 import { repairVocmPinSnapshots } from "./transforms/vocm-pin.js";
 import { enforceLegacySchemaFeatureGates } from "./schema-version-gates.js";
@@ -346,7 +347,8 @@ export function tryParseProjectWithMetadata(
   }
   return {
     ok: true,
-    project,
+    project:
+      sourceSchemaVersion <= 51 ? captureLegacyBjtGeometry(project) : project,
     sourceSchemaVersion,
     migrated: migrated || validated.migrated,
   };
