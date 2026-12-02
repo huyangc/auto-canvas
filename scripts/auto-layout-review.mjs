@@ -84,37 +84,30 @@ for (const fixture of [...cases, ...heldOut]) {
   const start = performance.now();
   let evaluations = 0;
   const bestScoreCurve = [];
-  const plan = planAutoLayout(
-    document,
-    resolver,
-    seconds
-      ? {
-          search: {
-            seed,
-            evaluations: 1_000_000_000,
-            deadline: Date.now() + seconds * 1000,
-            onProgress: (p) => {
-              evaluations = p.evaluations;
-              if (!bestScoreCurve.length || p.best < bestScoreCurve.at(-1).best)
-                bestScoreCurve.push({
-                  ...p,
-                  milliseconds: performance.now() - start,
-                });
-            },
+  const budget = seconds
+    ? 1_000_000_000
+    : mode === "editor"
+      ? defaultLayoutSearch(document).evaluations
+      : mode === "quick"
+        ? 0
+        : null;
+  const search =
+    budget === null
+      ? undefined
+      : {
+          seed,
+          evaluations: budget,
+          ...(seconds ? { deadline: Date.now() + seconds * 1000 } : {}),
+          onProgress(p) {
+            evaluations = p.evaluations;
+            if (!bestScoreCurve.length || p.best < bestScoreCurve.at(-1).best)
+              bestScoreCurve.push({
+                ...p,
+                milliseconds: performance.now() - start,
+              });
           },
-        }
-      : mode
-        ? {
-            search: {
-              seed,
-              evaluations:
-                mode === "editor"
-                  ? defaultLayoutSearch(document).evaluations
-                  : 0,
-            },
-          }
-        : {},
-  );
+        };
+  const plan = planAutoLayout(document, resolver, search ? { search } : {});
   const milliseconds = performance.now() - start;
   const strategy = refinementMetrics(plan)?.strategy;
   const result = plan.diagnostics.some((d) => d.severity === "error")
@@ -136,6 +129,7 @@ for (const fixture of [...cases, ...heldOut]) {
   const expectedRefusal =
     fixture.id === "skew" &&
     !plan.edits.length &&
+    !plan.groups.length &&
     diagnostics.length === 1 &&
     diagnostics[0].severity === "error" &&
     diagnostics[0].code === "AUTO_LAYOUT_DRAFTING_INTERFACE_UNSUPPORTED";
@@ -219,6 +213,8 @@ for (const fixture of [...cases, ...heldOut]) {
     evaluations,
     bestScoreCurve,
     committed,
+    seed: search?.seed ?? null,
+    evaluationBudget: budget,
     searchMode: seconds ? "deadline" : (mode ?? "planner-default"),
     reading: {
       original: originalReading,
