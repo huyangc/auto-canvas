@@ -2464,7 +2464,10 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   orientations and endpoints in place up to a common page translation. A
   matched peer stays stationary. Match literal parameters by SPICE numeric
   value (for example, `1k` and `1000`). Other parameter text must match
-  exactly. Outside a shared R145 stage, unique peers identified by identical
+  exactly. Match the corresponding inner pins on polarized, model-bound and
+  variant-specific parts. The two terminals of a plain primitive resistor or
+  nonpolar capacitor can be exchanged. Outside a shared R145 stage, unique
+  peers identified by identical
   parallel branches or a verified netlist reflection
   may bring corresponding devices closer in height, including onto the same
   row. Each preserves its original left/right order and may neither cross its
@@ -2474,11 +2477,12 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   R178 connectivity, symmetry and routing checks still apply. When an accepted repair leaves another pair to fix, subsequent trials
   use that accepted drawing as their reference. On a mixed matched trial, keep
   port poses fixed. If a single cell port would leave sideways, the planner
-  may move its first elbow one grid step outward in a corridor clear of
+  may extend an orthogonal return by one grid step in a corridor clear of
   other wires, including branches of the same Net, and
   replay the same net's pending route edit through all finished-drawing checks.
   When unrelated unreadable RCs also have feasible seats, reserve one of the
-  four mixed trials for an ordinary repair outside the matched pair.
+  four mixed trials for an ordinary repair outside the matched pair, even
+  when an earlier successful repair causes the remaining seats to be regenerated.
 
   A complete, physically intact drawing with a recognized matched reference
   may use its authored positions before trying a fresh global layout. The

@@ -307,10 +307,11 @@ function seatAt(
 export function seriesRcPlacements(
   doc: SchematicDocument,
   res: SymbolResolver,
+  remainingTrials = 4,
 ): Map<string, Placement>[] {
   const grid = doc.presentation.grid;
   const { unreadable: pairs, readable } = observedBranches(doc, res);
-  if (!pairs.length) return [];
+  if (!pairs.length || remainingTrials <= 0) return [];
   // The exact-seat router requires the incumbent port positions as well.
   // Rerunning generic placement here could reverse an unrelated resistor.
   const base = new Map(
@@ -326,7 +327,7 @@ export function seriesRcPlacements(
   const anchored = refs.size ? anchoredSeats(doc, res, base, bounds, refs) : [];
   const matchedNets = new Set([...refs.keys()].map((pair) => pair.junction));
   const ordinary = pairs.filter((pair) => !matchedNets.has(pair.junction));
-  if (!ordinary.length) return anchored;
+  if (!ordinary.length) return anchored.slice(0, remainingTrials);
   const row = placementPitch({ instanceCount: doc.instances.length }).row;
   const snap = (x: number) => Math.round(x / grid) * grid;
   const proposals: Map<string, Placement>[] = [];
@@ -392,10 +393,12 @@ export function seriesRcPlacements(
       seen.add(key);
     }
   }
-  if (!anchored.length || !proposals.length) return [...anchored, ...proposals];
+  if (!anchored.length) return proposals.slice(0, remainingTrials);
+  if (!proposals.length) return anchored.slice(0, remainingTrials);
   // Within the four mixed trials, leave room for an unrelated branch if
   // the matched repairs cannot pass their finished-routing checks.
-  return [...anchored.slice(0, 3), ...proposals].slice(0, 4);
+  const budget = Math.min(4, remainingTrials);
+  return [...anchored.slice(0, budget - 1), ...proposals].slice(0, budget);
 }
 
 function symmetryStages(doc: SchematicDocument, res: SymbolResolver) {
@@ -440,10 +443,19 @@ function matchedReferences(doc: SchematicDocument, res: SymbolResolver) {
         right = b.instance;
       const ap = left.netlist?.parameters ?? {},
         bp = right.netlist?.parameters ?? {};
+      const binding = target(left);
+      // The primitive R and plain C have interchangeable ends. A polarized
+      // C shares its device class, and a bound model may assign pin roles.
+      const interchangeable =
+        !left.symbolVariantId &&
+        binding.kind === "primitive" &&
+        binding.deviceClass === left.symbolId &&
+        (left.symbolId === "resistor" || left.symbolId === "capacitor");
       return (
         left.symbolId === right.symbolId &&
         left.symbolVariantId === right.symbolVariantId &&
-        equalJsonValue(target(left), target(right)) &&
+        (a.pin.name === b.pin.name || interchangeable) &&
+        equalJsonValue(binding, target(right)) &&
         equalJsonValue(left.netlist?.control, right.netlist?.control) &&
         Object.keys(ap).length === Object.keys(bp).length &&
         Object.entries(ap).every(([name, value]) => {
