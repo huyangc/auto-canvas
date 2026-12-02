@@ -118,6 +118,52 @@ describe("circuit reading tasks", () => {
     expect(compareReadingTasks(bent, straight)).toBe("better");
   });
 
+  it("counts all conductors and loads on a named Logical Net and requires a physical trace", () => {
+    const doc = circuit(
+      { up: "nmos", lo: "nmos", tap: "nmos", cap: "capacitor" },
+      { wire: ["up.S", "lo.D"], label: ["tap.G"] },
+    );
+    for (const [i, part] of doc.instances.entries()) {
+      part.placement = {
+        position: { x: 0, y: i * 100 },
+        rotation: 0,
+        mirror: "none",
+      };
+    }
+    for (const netId of ["wire", "label"]) {
+      doc.connectivityEvidence.push({
+        id: netId,
+        kind: "name-claim",
+        netId,
+        name: "out",
+        scope: "local",
+        owner: { kind: "net-label", annotationId: "name-" + netId },
+      });
+    }
+    doc.routes.push(
+      createRoutePath({
+        id: "trace",
+        netId: "wire",
+        start: { kind: "terminal", instanceId: "up", pinName: "S" },
+        end: { kind: "terminal", instanceId: "lo", pinName: "D" },
+        bends: [],
+        modes: ["manual"],
+      }),
+    );
+    const branch = () => readingTaskMetrics(doc, resolver).branchTracing;
+    expect(branch()).toEqual({ opportunities: 1, violations: 0 });
+    const remote = doc.nets[1]!.terminals;
+    remote.push({ instanceId: "tap", pinName: "D" });
+    expect(branch().opportunities).toBe(0);
+    remote.pop();
+    remote.push({ instanceId: "cap", pinName: "1" });
+    expect(branch().opportunities).toBe(0);
+    remote.pop();
+    remote.push(doc.nets[0]!.terminals.pop()!);
+    doc.routes = [];
+    expect(branch()).toEqual({ opportunities: 1, violations: 1 });
+  });
+
   it("declines to infer a two-device branch through an additional shunt load", () => {
     const doc = circuit(
       { up: "nmos", lo: "nmos", load: "capacitor" },

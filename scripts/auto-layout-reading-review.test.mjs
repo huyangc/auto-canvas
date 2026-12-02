@@ -34,6 +34,8 @@ it.each([false, true])(
       ]);
       let output;
       let now = 0;
+      let focused = true;
+      let hidden = false;
       let failNextPair = false;
       let exposures = 0;
       dom = new JSDOM(readFileSync(join(path, "sheet.html"), "utf8"), {
@@ -41,6 +43,8 @@ it.each([false, true])(
         pretendToBeVisual: true,
         beforeParse(w) {
           w.performance.now = () => now;
+          w.document.hasFocus = () => focused;
+          Object.defineProperty(w.document, "hidden", { get: () => hidden });
           w.HTMLImageElement.prototype.decode = async function () {
             if (this.id === "single") exposures++;
             if (this.id === "imgB" && failNextPair) {
@@ -65,7 +69,20 @@ it.each([false, true])(
         expect(get("name").textContent).toBe("</script> case");
         expect(get("compare").hidden).toBe(true);
         get("answer").value = i === 0 ? "ｍ１" : "不确定";
-        now += (i + 1) * 1000;
+        now += 500;
+        focused = false;
+        dom.window.dispatchEvent(new dom.window.Event("blur"));
+        now += 2000;
+        // Returning to a visible tab before the window gains focus must not restart the clock.
+        const visibility = new dom.window.Event("visibilitychange");
+        hidden = true;
+        dom.window.document.dispatchEvent(visibility);
+        hidden = false;
+        dom.window.document.dispatchEvent(visibility);
+        now += 3000;
+        focused = true;
+        dom.window.dispatchEvent(new dom.window.Event("focus"));
+        now += 500 + i * 1000;
         failNextPair = failPair;
         await get("reading").onsubmit(submit);
         if (failPair) {

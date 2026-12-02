@@ -2393,6 +2393,30 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   connection counts on the same completed human/result pairs; an empty
   denominator is `null`.
 
+- **R177 — Grouped branch re-placement.** After selecting and routing the
+  finished incumbent, plain planning with a positive search budget may route
+  one new placement for a transistor document of at most 40 instances. R94
+  given-state finishing still freezes the internal poses of each protected
+  block. R152 still declines such blocks in its ungrouped DC draft. This
+  independent trial uses R145 stage pairs to align facing conducting pin
+  contacts. It may align the two drains of a recognized differential input
+  pair with the sources of its series partners, opening a row on their source
+  side if needed. This can change row spacing and the pair's width.
+  Alternatively, it may translate local pairs and existing unobstructed
+  conducting columns together. Fixed instances, authored groups, constraints,
+  couplings, drafting objects, partition or optimized mode, and a stopped
+  search exclude the trial.
+
+  In each R145 stage, every protected member retains its orientation. Each
+  pair retains its left/right order and vertical offset. Pair midpoints and
+  axis members share one horizontal displacement, preserving their relative
+  axes. Compare the completed drawings after facing, label placement and
+  routing. Require intact physical connections, equivalent terminal groups
+  and retained names and body leads, safe wires, no increase in routed guards,
+  total crossings or netlist-symmetry violations, a strictly better calibrated
+  score, and the R149 compaction guard. The reading-task profile must strictly
+  improve. The incumbent wins every tie or trade-off.
+
 - **R153 — Signal-series rows and evaluation.** Every layered row build for
   at most 40 instances (including markers) gives a resistor, capacitor or
   inductor with exactly two pins on distinct non-rail Nets and no R151 inferred

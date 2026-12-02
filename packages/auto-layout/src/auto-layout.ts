@@ -45,7 +45,10 @@ import { pitchBlocked } from "./pitch-fallback.js";
 import { netLevels } from "./layered.js";
 import { inferSeriesChannels } from "./series-levels.js";
 import { selectSeriesLayout } from "./series-fallback.js";
-import { groupedBranchColumns } from "./grouped-branch-columns.js";
+import {
+  groupedBranchColumns,
+  preservesColumnAxes,
+} from "./grouped-branch-columns.js";
 import { compareReadingProfiles, readingProfile } from "./reading-profile.js";
 import { branchColumns } from "./branch-columns.js";
 import {
@@ -578,6 +581,7 @@ function finishGroupedColumns(
     auditRouting(after, resolver).unsafeProblems.length ||
     auditRouting(after, resolver).crossings >
       auditRouting(before, resolver).crossings ||
+    !preservesColumnAxes(before, after, resolver) ||
     netlistSymmetry(after, resolver).violations >
       netlistSymmetry(before, resolver).violations ||
     !skeletonRoutingSafe(before, after, resolver) ||

@@ -6,6 +6,7 @@ import {
 import type { SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import { boxesIntersect } from "./geometry.js";
+import { planningMemo } from "./planning-reuse.js";
 import { isMarker } from "./placement-connectivity.js";
 import { compareIds } from "./recognize.js";
 import { classifyNets } from "./net-roles.js";
@@ -22,6 +23,54 @@ interface ColumnPin {
   direction: number;
 }
 
+function columnTopology(document: SchematicDocument, resolver: SymbolResolver) {
+  return planningMemo(document, resolver, "grouped-column-topology", () => {
+    const roles = classifyNets(document, resolver);
+    return {
+      roles,
+      stages: resolvedSymmetry(document, resolver, roles).components,
+    };
+  });
+}
+
+/** A separate placement may change row spacing or a pair’s width. Keep each
+ * stage's member orientations, pair handedness and all relative mirror axes.
+ * With fixed orientations, pin-centre and placement-origin displacements agree. */
+export function preservesColumnAxes(
+  before: SchematicDocument,
+  after: SchematicDocument,
+  resolver: SymbolResolver,
+) {
+  const first = new Map(before.instances.map((i) => [i.id, i.placement]));
+  const second = new Map(after.instances.map((i) => [i.id, i.placement]));
+  const { stages } = columnTopology(before, resolver);
+  for (const { pairs, axis } of stages) {
+    const shifts = new Set<number>();
+    for (const id of [...pairs.flat(), ...axis]) {
+      const a = first.get(id),
+        b = second.get(id);
+      if (!a || !b || a.rotation !== b.rotation || a.mirror !== b.mirror)
+        return false;
+    }
+    for (const [a, b] of pairs) {
+      const pa = first.get(a)!.position,
+        pb = first.get(b)!.position;
+      const qa = second.get(a)!.position,
+        qb = second.get(b)!.position;
+      if (
+        pa.y - pb.y !== qa.y - qb.y ||
+        Math.sign(pa.x - pb.x) !== Math.sign(qa.x - qb.x)
+      )
+        return false;
+      shifts.add((qa.x - pa.x + qb.x - pb.x) / 2);
+    }
+    for (const id of axis)
+      shifts.add(second.get(id)!.position.x - first.get(id)!.position.x);
+    if (shifts.size > 1) return false;
+  }
+  return true;
+}
+
 /** Offer one alignment on the finished drawing. Prefer a matched input stage.
  * Otherwise slide a local group, keeping recognized pairs and existing
  * unobstructed conducting columns together. */
@@ -29,8 +78,7 @@ export function groupedBranchColumns(
   document: SchematicDocument,
   resolver: SymbolResolver,
 ): Map<string, Placement> | undefined {
-  const roles = classifyNets(document, resolver);
-  const stages = resolvedSymmetry(document, resolver, roles).components;
+  const { roles, stages } = columnTopology(document, resolver);
   if (!stages.length) return;
   const devices = document.instances
     .filter((i) => !isMarker(i))
