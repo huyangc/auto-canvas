@@ -11,6 +11,8 @@ import { DialogCloseButton } from "../components/dialog-close-button";
 import { apiUrl, appUrl } from "../lib/app-url";
 
 type CopyKey = "onboarding" | "endpoint" | "command";
+type OnboardingCheckState =
+  "checking" | "verified" | "mismatch" | "unavailable";
 
 export interface NotebookMcpDialogProps {
   open: boolean;
@@ -72,8 +74,8 @@ export function NotebookMcpDialog({
   const titleId = useId();
   const [copiedKey, setCopiedKey] = useState<CopyKey | null>(null);
   const [copyFallback, setCopyFallback] = useState(false);
-  const [onboardingOriginMismatch, setOnboardingOriginMismatch] =
-    useState(false);
+  const [onboardingState, setOnboardingState] =
+    useState<OnboardingCheckState>("checking");
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const onboardingRef = useRef<HTMLInputElement>(null);
@@ -99,7 +101,7 @@ export function NotebookMcpDialog({
     if (!open) return;
     setCopiedKey(null);
     setCopyFallback(false);
-    setOnboardingOriginMismatch(false);
+    setOnboardingState("checking");
     backdropPointerDownRef.current = false;
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -130,21 +132,30 @@ export function NotebookMcpDialog({
   }, [open]);
 
   useEffect(() => {
-    if (!open || typeof fetch !== "function") return;
+    if (!open) return;
+    if (typeof fetch !== "function") {
+      setOnboardingState("unavailable");
+      return;
+    }
     const controller = new AbortController();
+    setOnboardingState("checking");
     void fetch(onboardingPath, {
       credentials: "omit",
       signal: controller.signal,
     })
       .then(async (response) => {
-        if (!response.ok) return;
-        const markdown = await response.text();
-        if (!controller.signal.aborted && !markdown.includes(mcpEndpoint)) {
-          setOnboardingOriginMismatch(true);
+        if (!response.ok) {
+          if (!controller.signal.aborted) setOnboardingState("unavailable");
+          return;
         }
+        const markdown = await response.text();
+        if (controller.signal.aborted) return;
+        setOnboardingState(
+          markdown.includes(mcpEndpoint) ? "verified" : "mismatch",
+        );
       })
       .catch(() => {
-        // Offline or non-HTTP test environments leave the default guidance intact.
+        if (!controller.signal.aborted) setOnboardingState("unavailable");
       });
     return () => {
       controller.abort();
@@ -258,30 +269,55 @@ export function NotebookMcpDialog({
           <div className="notebook-mcp-section">
             <div className="notebook-mcp-section-head">
               <h3>
-                {onboardingOriginMismatch
-                  ? "1. Agent 接入文档链接"
-                  : "1. Agent 接入文档链接（推荐）"}
+                {onboardingState === "verified"
+                  ? "1. Agent 接入文档链接（推荐）"
+                  : onboardingState === "mismatch"
+                    ? "1. Agent 接入文档链接（未就绪）"
+                    : "1. Agent 接入文档链接"}
               </h3>
-              <p className="agent-connection-hint">
-                把该链接与你的 Silicon-Notebook Agent 令牌（
-                <code>snm_…</code>）一并发给 Claude Code 或其他支持 MCP 的
-                Agent，即可按文档自动完成配置。
-              </p>
+              {onboardingState === "verified" ? (
+                <p
+                  className="agent-connection-hint"
+                  data-testid="notebook-mcp-onboarding-guidance"
+                >
+                  把该链接与你的 Silicon-Notebook Agent 令牌（
+                  <code>snm_…</code>）一并发给 Claude Code 或其他支持 MCP 的
+                  Agent，即可按文档自动完成配置。
+                </p>
+              ) : onboardingState === "checking" ? (
+                <p
+                  className="agent-connection-hint"
+                  data-testid="notebook-mcp-onboarding-checking"
+                >
+                  正在校验服务端接入文档中的 MCP
+                  地址是否与当前浏览器地址一致，校验通过前请勿将该链接连同令牌交给
+                  Agent；也可直接使用下方手动配置。
+                </p>
+              ) : onboardingState === "unavailable" ? (
+                <p
+                  className="notebook-mcp-origin-warning"
+                  role="alert"
+                  data-testid="notebook-mcp-origin-unavailable"
+                >
+                  暂无法自动校验服务端接入文档中的 MCP
+                  地址，请先打开文档确认端点与当前浏览器地址一致后再交付令牌，或直接使用下方已按当前浏览器地址生成的手动配置。
+                </p>
+              ) : (
+                <p
+                  className="notebook-mcp-origin-warning"
+                  role="alert"
+                  data-testid="notebook-mcp-origin-warning"
+                >
+                  当前服务端接入文档中的 MCP
+                  地址与浏览器地址不一致（通常因尚未配置{" "}
+                  <code>AUTO_CANVAS_PUBLIC_ORIGIN</code> 或{" "}
+                  <code>PUBLIC_WEB_BASE_URL</code>
+                  ，导致文档指向代理回环地址）。请勿将该链接连同令牌交给
+                  Agent；请先在服务端配置对外地址，或直接使用下方已按当前浏览器地址生成的
+                  MCP 端点与命令行配置。
+                </p>
+              )}
             </div>
-            {onboardingOriginMismatch ? (
-              <p
-                className="notebook-mcp-origin-warning"
-                role="alert"
-                data-testid="notebook-mcp-origin-warning"
-              >
-                当前服务端接入文档中的 MCP
-                地址与浏览器地址不一致（通常因尚未配置{" "}
-                <code>AUTO_CANVAS_PUBLIC_ORIGIN</code> 或{" "}
-                <code>PUBLIC_WEB_BASE_URL</code>
-                ，导致文档指向代理回环地址）。请先在服务端配置对外地址，或直接使用下方已按当前浏览器地址生成的
-                MCP 端点与命令行配置。
-              </p>
-            ) : null}
             <div className="notebook-mcp-field-row">
               <input
                 ref={onboardingRef}
@@ -296,9 +332,9 @@ export function NotebookMcpDialog({
               <button
                 type="button"
                 className={
-                  onboardingOriginMismatch
-                    ? "notebook-mcp-action"
-                    : "notebook-mcp-action notebook-mcp-action-primary"
+                  onboardingState === "verified"
+                    ? "notebook-mcp-action notebook-mcp-action-primary"
+                    : "notebook-mcp-action"
                 }
                 data-testid="notebook-mcp-copy-onboarding"
                 onClick={() =>
@@ -371,9 +407,9 @@ export function NotebookMcpDialog({
           <div className="notebook-mcp-section">
             <div className="notebook-mcp-section-head">
               <h3>
-                {onboardingOriginMismatch
-                  ? "3. Claude Code 命令行配置（当前浏览器地址）"
-                  : "3. Claude Code 命令行配置"}
+                {onboardingState === "verified"
+                  ? "3. Claude Code 命令行配置"
+                  : "3. Claude Code 命令行配置（当前浏览器地址）"}
               </h3>
               <p className="agent-connection-hint">
                 先用隐藏输入写入环境变量（避免令牌进入 shell 历史）：{" "}
@@ -408,9 +444,9 @@ export function NotebookMcpDialog({
               <button
                 type="button"
                 className={
-                  onboardingOriginMismatch
-                    ? "notebook-mcp-action notebook-mcp-action-primary"
-                    : "notebook-mcp-action"
+                  onboardingState === "verified"
+                    ? "notebook-mcp-action"
+                    : "notebook-mcp-action notebook-mcp-action-primary"
                 }
                 data-testid="notebook-mcp-copy-command"
                 onClick={() =>
