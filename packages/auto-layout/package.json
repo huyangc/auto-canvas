@@ -18,6 +18,7 @@
     "@icm/devices": "workspace:*",
     "@icm/edit-engine": "workspace:*",
     "@icm/model": "workspace:*",
+    "@icm/spice": "workspace:*",
     "@icm/symbols": "workspace:*"
   },
   "devDependencies": {

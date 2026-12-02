@@ -86,29 +86,53 @@ it.each([false, true])(
     ).not.toContain("VISUAL_TERMINAL_DEPARTURE");
   },
 );
-it("declines a foreign crossing in the approach corridor", () => {
-  const { doc, result, point } = sideways();
-  doc.nets.push({ id: "foreign", terminals: [] });
-  doc.junctions.push(
-    ...[0, 2].map((along) => ({
-      id: "j" + along,
-      netId: "foreign",
-      role: "branch" as const,
-      position: point(along, 2),
-    })),
-  );
-  doc.routes.push(
-    createRoutePath({
-      id: "other",
-      netId: "foreign",
-      start: { kind: "junction", junctionId: "j0" },
-      end: { kind: "junction", junctionId: "j2" },
-      bends: [],
-      modes: ["manual"],
-    }),
-  );
+it.each(["foreign", "signal"])(
+  "declines a %s crossing in the shifted approach corridor",
+  (netId) => {
+    const { doc, result, point } = sideways();
+    if (netId === "foreign") doc.nets.push({ id: netId, terminals: [] });
+    doc.junctions.push(
+      ...[0.5, 2].map((along) => ({
+        id: "j" + along,
+        netId,
+        role: "branch" as const,
+        position: point(along, 2),
+      })),
+    );
+    doc.routes.push(
+      createRoutePath({
+        id: "other",
+        netId,
+        start: { kind: "junction", junctionId: "j0.5" },
+        end: { kind: "junction", junctionId: "j2" },
+        bends: [],
+        modes: ["manual"],
+      }),
+    );
+    expect(repairSeriesRcPortLead(doc, resolver, result)).toBeUndefined();
+  },
+);
+it("checks the unchanged tail of the very route being repaired", () => {
+  const { doc, result, point, route } = sideways();
+  const bends = [point(0, 4), point(-2, 4), point(-2, 2), point(2, 2)];
+  const path = createRoutePath({
+    id: route.id,
+    netId: route.netId,
+    start: route.start,
+    end: { kind: "junction", junctionId: "far" },
+    bends,
+    modes: bends.map(() => "manual" as const).concat("manual"),
+  });
+  doc.routes = [{ ...path, id: "normalized" }];
+  result.edits = [{ kind: "set_route_path", route: path }];
+  expect(
+    diagnoseVisualQuality(doc, resolver).filter(
+      (d) => d.code === "VISUAL_TERMINAL_DEPARTURE",
+    ),
+  ).toHaveLength(1);
   expect(repairSeriesRcPortLead(doc, resolver, result)).toBeUndefined();
 });
+
 it("declines an occupied approach and a route with multiple pending owners", () => {
   const { doc, result, point } = sideways();
   expect(

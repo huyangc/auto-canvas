@@ -1,6 +1,9 @@
 import {
+  buildDocumentDerivedContext,
   diagnoseVisualQuality,
-  resolveRouteGeometry,
+  endpointKey,
+  intersectSegments,
+  pointOnSegment,
   visibleInstanceBounds,
 } from "@icm/derived";
 import { rebuildRoutePath } from "@icm/edit-engine";
@@ -26,6 +29,17 @@ const box = (a: Point, b: Point) => ({
   height: Math.abs(a.y - b.y),
 });
 
+function onlySharedTip(a: Point, b: Point, c: Point, d: Point, join: Point) {
+  const otherA = samePoint(a, join) ? b : samePoint(b, join) ? a : undefined;
+  const otherB = samePoint(c, join) ? d : samePoint(d, join) ? c : undefined;
+  return (
+    otherA &&
+    otherB &&
+    (samePoint(c, d) ||
+      (!pointOnSegment(otherA, c, d) && !pointOnSegment(otherB, a, b)))
+  );
+}
+
 /** Repair a single sideways cell-port departure on an exact mixed RC trial.
  * Move its first elbow one grid step outward and retain every other bend.
  * Rewrite the pending route edit: after normalization a port branch can have
@@ -43,7 +57,8 @@ export function repairSeriesRcPortLead(
   const route = final.routes.find((r) => r.id === issue.objectIds[0]);
   const at = issue.point;
   if (!route || !at || route.members) return;
-  const points = resolveRouteGeometry(final, resolver, route)?.centerline;
+  const context = buildDocumentDerivedContext(final, resolver);
+  const points = context.routingGeometry.routes.get(route.id)?.centerline;
   if (!points?.[0]) return;
   const forward = samePoint(points[0], at);
   const [, corner, beyond] = forward ? points : [...points].reverse();
@@ -77,27 +92,51 @@ export function repairSeriesRcPortLead(
   const shift = (p: Point) => ({ x: p.x + grid * ux, y: p.y + grid * uy });
   const lead = shift(at),
     elbow = shift(corner);
-  const corridor = [box(at, lead), box(lead, elbow), box(elbow, corner)];
+  const corridor: [Point, Point][] = [
+    [at, lead],
+    [lead, elbow],
+    [elbow, corner],
+  ];
   if (
     visibleInstanceBounds(final, resolver).some(
       (part) =>
         part.id !== port.instanceId &&
-        corridor.some((segment) => boxesIntersect(segment, part.bounds)),
+        corridor.some(([a, b]) => boxesIntersect(box(a, b), part.bounds)),
     )
   )
     return;
-  if (
-    final.routes.some(
-      (r) =>
-        r.netId !== route.netId &&
-        resolveRouteGeometry(final, resolver, r)?.segments.some((s) =>
-          corridor.some((segment) =>
-            boxesIntersect(segment, box(s.from, s.to)),
-          ),
-        ),
-    )
-  )
-    return;
+  const contact = context.contactEvidence.byEndpointKey.get(endpointKey(port));
+  const joinsPort = (endpoint: RouteEndpoint) =>
+    samePort(endpoint) ||
+    (!!contact &&
+      context.contactEvidence.byEndpointKey.get(endpointKey(endpoint)) ===
+        contact);
+  for (const other of final.routes) {
+    const geometry = context.routingGeometry.routes.get(other.id);
+    if (!geometry) return;
+    const last = geometry.segments.length - 1;
+    for (const [i, segment] of geometry.segments.entries()) {
+      if (other === route && i === (forward ? 0 : last)) continue;
+      const { from, to } = segment;
+      for (const [a, b] of corridor) {
+        if (other.netId !== route.netId) {
+          if (boxesIntersect(box(a, b), box(from, to))) return;
+          continue;
+        }
+        if (!intersectSegments(a, b, from, to)) continue;
+        const join =
+          other === route && i === (forward ? 1 : last - 1)
+            ? corner
+            : (i === 0 && joinsPort(other.start)) ||
+                (i === last && joinsPort(routeEnd(other)))
+              ? at
+              : undefined;
+        // Only an endpoint touch at an existing electrical join is safe.
+        // Positive-length collinear overlap also has a shared endpoint.
+        if (!join || !onlySharedTip(a, b, from, to, join)) return;
+      }
+    }
+  }
   const edits = candidate.edits.filter(
     (e) =>
       e.kind === "set_route_path" &&

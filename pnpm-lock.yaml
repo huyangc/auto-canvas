@@ -325,6 +325,9 @@ importers:
       "@icm/model":
         specifier: workspace:*
         version: link:../model
+      "@icm/spice":
+        specifier: workspace:*
+        version: link:../spice
       "@icm/symbols":
         specifier: workspace:*
         version: link:../symbols
