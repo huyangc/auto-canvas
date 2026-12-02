@@ -1,3 +1,4 @@
+import { buildDocumentDerivedContext, endpointKey } from "@icm/derived";
 import { createRoutePath, type Point, type RouteEndpoint } from "@icm/model";
 import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
 import { expect, it } from "vitest";
@@ -116,6 +117,40 @@ it("ignores spurs and side cycles but recognizes a cycle that reconnects downstr
   expect(read(doc).totalBends).toBeNull();
 });
 
+it("treats a loop returning to a coincident junction on the trace as one attachment", () => {
+  const doc = scene(),
+    [a, b] = tips(doc);
+  const other = { kind: "junction", junctionId: "other" } as const;
+  const midpoint = { x: (a.x + b.x) / 2, y: a.y };
+  doc.junctions = [
+    { id: "j", netId: "inner", position: midpoint },
+    { id: "other", netId: "inner", position: { ...midpoint } },
+  ];
+  doc.routes = [
+    wire("left", r, j),
+    wire("right", other, c),
+    wire("local-loop", j, other, [
+      { x: midpoint.x, y: a.y + 40 },
+      { x: midpoint.x + 30, y: a.y + 40 },
+      { x: midpoint.x + 30, y: a.y },
+    ]),
+  ];
+  const contacts = buildDocumentDerivedContext(doc, resolver).contactEvidence
+    .byEndpointKey;
+  expect(contacts.get(endpointKey(j))).toBeDefined();
+  expect(contacts.get(endpointKey(j))).toBe(contacts.get(endpointKey(other)));
+  expect(read(doc).totalBends).toBe(0);
+  doc.routes.push(wire("zero-bridge", j, other));
+  expect(read(doc).totalBends).toBe(0);
+  doc.routes.push(
+    wire("reconnect", j, c, [
+      { x: midpoint.x, y: a.y + 20 },
+      { x: b.x, y: b.y + 20 },
+    ]),
+  );
+  expect(read(doc).totalBends).toBeNull();
+});
+
 it.each([
   { x: 133.3, y: 143.31, bends: 0 }, // fractional subdivision of the same heading
   { x: 233.3, y: 213.31, bends: 1 }, // extends past the endpoint, then doubles back
@@ -157,6 +192,14 @@ it("measures spacing even when the trace is absent, and recognizes a facing dire
   doc.junctions = [
     { id: "j", netId: "inner", position: { x: a.x, y: a.y + 70 } },
   ];
+  const tap = { kind: "junction", junctionId: "tap" } as const;
+  doc.junctions.push({ id: "tap", netId: "inner", position: { ...a } });
+  doc.routes = [
+    wire("identical", r, c),
+    wire("out", r, tap, [{ x: a.x + 30, y: a.y + 40 }]),
+    wire("back", tap, c, [{ x: a.x - 30, y: a.y + 40 }]),
+  ];
+  expect(read(doc).totalBends).toBe(0);
   doc.routes = [wire("spur", r, j)];
   expect(read(doc).totalBends).toBe(0);
   doc.routes.push(
