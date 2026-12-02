@@ -304,7 +304,7 @@ function renderDraftArc(
   const strokeWidth =
     profile.strokes.annotation * (object.styleOverride?.strokeScale ?? 1);
   const stroke = object.styleOverride?.color ?? profile.foreground;
-  return `<path data-object-id="${object.id}" data-kind="draft-arc" d="${arcPathData(geometry.start, geometry.end, geometry)}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}" stroke-linecap="${profile.lineCap}" stroke-linejoin="${profile.lineJoin}"${dash}/>`;
+  return `<path data-object-id="${escapeXml(object.id)}" data-kind="draft-arc" d="${arcPathData(geometry.start, geometry.end, geometry)}" fill="none" stroke="${escapeXml(stroke)}" stroke-width="${strokeWidth}" stroke-linecap="${profile.lineCap}" stroke-linejoin="${profile.lineJoin}"${dash}/>`;
 }
 
 function renderDraftCircle(

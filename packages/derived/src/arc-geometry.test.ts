@@ -72,6 +72,16 @@ describe("arcThroughPoints", () => {
     ).toBeUndefined();
   });
 
+  it("preserves precision for valid arcs far from the origin", () => {
+    const start = { x: 8000000000000000, y: 0 };
+    const through = { x: 8000000000000010, y: 80 };
+    const end = { x: 8000000000000020, y: 150 };
+    const arc = arcThroughPoints(start, through, end);
+    expect(arc).toBeDefined();
+    expect(Number.isFinite(arc!.radius)).toBe(true);
+    expect(arc!.radius).toBeGreaterThan(0);
+  });
+
   it("walks the sweep", () => {
     const arc = arcThroughPoints(
       { x: -10, y: 0 },

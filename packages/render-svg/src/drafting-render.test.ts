@@ -1,5 +1,5 @@
 import { prepareDocumentFormulaArtifacts } from "@icm/derived";
-import { createEmptyDocument } from "@icm/model";
+import { createEmptyDocument, createRoutePath } from "@icm/model";
 import type { RichTextRun } from "@icm/model";
 import {
   resolveDraftingObjectGeometry,
@@ -597,7 +597,7 @@ describe("drafting layer rendering", () => {
     document.drafting = {
       objects: [
         {
-          id: "arc-1",
+          id: 'arc-"1"<&>',
           kind: "arc",
           locked: false,
           zIndex: 0,
@@ -610,9 +610,49 @@ describe("drafting layer rendering", () => {
       ],
     };
     const svg = renderDocumentSvg(document, resolver);
+    expect(svg).toContain('data-object-id="arc-&quot;1&quot;&lt;&amp;&gt;"');
     expect(svg).toContain('data-kind="draft-arc"');
     expect(svg).toContain('d="M 0 0 A 20 20 0 0 1 40 0"');
     expect(svg).toContain('stroke-dasharray="2 3"');
+  });
+
+  it("places a background arc behind electrical routes in default drawing order", () => {
+    const document = createEmptyDocument("doc", "BackgroundArc");
+    document.nets.push({ id: "net-1", terminals: [] });
+    document.junctions.push(
+      { id: "j1", netId: "net-1", position: { x: 0, y: 0 } },
+      { id: "j2", netId: "net-1", position: { x: 40, y: 0 } },
+    );
+    document.routes.push(
+      createRoutePath({
+        id: "r1",
+        netId: "net-1",
+        start: { kind: "junction", junctionId: "j1" },
+        end: { kind: "junction", junctionId: "j2" },
+        bends: [],
+        modes: ["manual"],
+      }),
+    );
+    document.drafting = {
+      objects: [
+        {
+          id: "bg-arc",
+          kind: "arc",
+          locked: false,
+          zIndex: 0,
+          layer: "background",
+          anchor: { kind: "free", position: { x: 0, y: 0 } },
+          start: { x: 0, y: 0 },
+          through: { x: 20, y: -20 },
+          end: { x: 40, y: 0 },
+          lineStyle: "solid",
+        },
+      ],
+    };
+    const svg = renderDocumentSvg(document, resolver);
+    expect(svg.indexOf('data-object-id="bg-arc"')).toBeLessThan(
+      svg.indexOf('data-object-id="r1"'),
+    );
   });
 
   it("renders an orientation-free outline circle with the shared drafting style", () => {

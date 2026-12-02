@@ -11,7 +11,9 @@ type DrawingContents = Pick<
 
 function draftingIsBackground(object: DraftingObject): boolean {
   return (
-    (object.kind === "rectangle" || object.kind === "circle") &&
+    (object.kind === "rectangle" ||
+      object.kind === "circle" ||
+      object.kind === "arc") &&
     object.layer === "background"
   );
 }
