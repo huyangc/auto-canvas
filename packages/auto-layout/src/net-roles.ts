@@ -165,6 +165,7 @@ export function classifyNets(
       positive &&
       negative &&
       byNet.get(negative) === "ground" &&
+      byNet.get(positive) !== "ground" &&
       byNet.get(positive) !== "input"
     )
       byNet.set(positive, "supply");
