@@ -13,12 +13,7 @@ import {
   samePoint,
   visibleInstanceBounds,
 } from "@icm/derived";
-import {
-  routeEndpoints,
-  type Point,
-  type Rect,
-  type SchematicDocument,
-} from "@icm/model";
+import { routeEndpoints, type Point, type SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import { boxesIntersect, draftingBounds } from "./geometry.js";
 import { isPowerMarker, railMarkerClaim } from "./rail-marker-identity.js";
@@ -357,7 +352,7 @@ function visiblePinContacts(
 }
 
 /** Enclose every segment and its closed-contact tolerance. */
-function routeBounds(geometry: ResolvedRouteGeometry): Rect {
+function routeBounds(geometry: ResolvedRouteGeometry) {
   const first = geometry.centerline[0]!;
   let left = first.x,
     right = first.x,
@@ -372,11 +367,13 @@ function routeBounds(geometry: ResolvedRouteGeometry): Rect {
     const span = Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y));
     if (span) pad = Math.max(pad, (2 * contactTolerance.epsilon) / span);
   }
+  // Preserve each extreme directly: reconstructing the far edge from a
+  // fractional origin and a long width can round it inside the last endpoint.
   return {
-    x: left - pad,
-    y: top - pad,
-    width: right - left + 2 * pad,
-    height: bottom - top + 2 * pad,
+    left: left - pad,
+    top: top - pad,
+    right: right + pad,
+    bottom: bottom + pad,
   };
 }
 
@@ -600,7 +597,13 @@ function computeAuditRouting(
     if (contacts) unsafeProblems.push(...contacts);
     const ends = routeEndpoints(route);
     for (const box of boxes) {
-      if (!boxesIntersect(bounds, box.bounds)) continue;
+      if (
+        bounds.right < box.bounds.x ||
+        bounds.bottom < box.bounds.y ||
+        bounds.left > box.bounds.x + box.bounds.width ||
+        bounds.top > box.bounds.y + box.bounds.height
+      )
+        continue;
       for (const segment of geometry.segments) {
         if (!entersBox(segment.from, segment.to, box.bounds)) continue;
         // Some symbol envelopes extend beyond their pins (notably coils).
@@ -732,7 +735,13 @@ function computeAuditRouting(
   for (let i = 0; i < routes.length; i++) {
     const a = routes[i]!;
     for (const b of routes.slice(i + 1)) {
-      if (!boxesIntersect(a.bounds, b.bounds)) continue;
+      if (
+        a.bounds.right < b.bounds.left ||
+        b.bounds.right < a.bounds.left ||
+        a.bounds.bottom < b.bounds.top ||
+        b.bounds.bottom < a.bounds.top
+      )
+        continue;
       // `crossingsByNet`, the rerouter's candidate list, compares
       // representative Net ids; keep the same rule for crossings or the two
       // disagree about which Nets have something to reroute.

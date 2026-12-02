@@ -59,6 +59,10 @@ function draw(document: SchematicDocument, ...wires: Wire[]) {
       }),
     });
   }
+  return commitAndAudit(document, edits);
+}
+
+function commitAndAudit(document: SchematicDocument, edits: SchematicEdit[]) {
   const committed = executeTransaction(
     document,
     {
@@ -146,6 +150,40 @@ it.each([false, true])(
     expect(audit.unsafeProblems).toEqual(problems);
   },
 );
+
+it("retains the far endpoint of a long Route starting at a fractional pin", () => {
+  const document = circuit({ R: "resistor" }, { A: ["R.1"], B: [] });
+  document.instances[0]!.placement = placement(-1_000_000, 0, "none", 45);
+  const junction = (id: string, netId: string, x: number) => {
+    document.junctions.push({ id, netId, position: { x, y: -2_000_000 } });
+    return { kind: "junction", junctionId: id } as const;
+  };
+  const routes = [
+    createRoutePath({
+      id: "diagonal",
+      netId: "A",
+      start: { kind: "terminal", instanceId: "R", pinName: "1" },
+      end: junction("diagonal-end", "A", 1_000_000),
+      bends: [],
+      modes: ["manual"],
+    }),
+    createRoutePath({
+      id: "horizontal",
+      netId: "B",
+      start: junction("horizontal-start", "B", 1_000_000),
+      end: junction("horizontal-end", "B", 2_000_000),
+      bends: [],
+      modes: ["manual"],
+    }),
+  ];
+  const audit = commitAndAudit(
+    document,
+    routes.map((route) => ({ kind: "set_route_path", route })),
+  );
+  expect(audit.unsafeProblems).toEqual([
+    "Routes diagonal/horizontal of different Nets touch",
+  ]);
+});
 
 it("counts a proper orthogonal crossing", () => {
   const audit = draw(circuit({}, {}), horizontal, {
