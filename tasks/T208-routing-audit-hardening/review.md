@@ -649,3 +649,15 @@ typecheck, lint, format, Markdown links, and dead-code checks. All 48 fixture
 plans kept their edit hashes and diagnostics, with zero delivered foreign
 vertex contacts. On the ltc3452 editor profile the audit accounted for 3.9%
 of CPU samples (baseline 4.3%) and visible pin contacts for 0.5%.
+
+## Round 22 — preserve the extremes of long fractional routes
+
+The independent review of `2e75861d` found a P3 in the route-pair prefilter.
+At million-unit coordinates, adding a long width to a fractional origin can
+round the reconstructed edge inward. The audit then skips a foreign Route
+starting at the exact endpoint. The regression uses a rotated resistor and two
+distinct Junctions at that point. Before the fix it produced no finding.
+
+The route bounds now retain and compare all four padded extrema directly.
+The committed drawing reports one different-Net touch. All 49 tests across
+the three focused suites pass.
