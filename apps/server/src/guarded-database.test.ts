@@ -279,6 +279,11 @@ describe("notebookPublicOrigin", () => {
     ).toBe("https://notebook.internal");
     expect(
       notebookPublicOrigin(
+        lines(VALID, "PUBLIC_WEB_BASE_URL=http://silicon_notebook:3000"),
+      ),
+    ).toBe("http://silicon_notebook:3000");
+    expect(
+      notebookPublicOrigin(
         lines(VALID, 'PUBLIC_WEB_BASE_URL="http://[fd00::1]:3000"'),
       ),
     ).toBe("http://[fd00::1]:3000");
