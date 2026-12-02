@@ -13,6 +13,78 @@ Coordinates have screen orientation: increasing y is downward. Symbol bounds
 come from `visibleInstanceBounds`; pins and route endpoints use resolved
 geometry. As with the existing derived APIs, documents are immutable snapshots.
 
+## Reading tasks on two layouts of the same circuit
+
+Use the same netlist, project symbols, planner settings and rendering style for
+both drawings. Check electrical equivalence, physical connectivity and routing
+safety first. An invalid comparison is ineligible for a reading verdict.
+
+For a batch run, build once and use the evaluator's bounded search, which uses
+the editor's default evaluation budget. Record the seed, budget, planner
+revisions and presentation mode. The separate `--quick` run requests zero search evaluations. A
+positive `--search` time uses a deadline and depends on machine load.
+
+```sh
+pnpm build
+node scripts/auto-layout-eval.mjs tmp/inputs --seed 1 --out tmp/reading-bounded
+node scripts/auto-layout-eval.mjs tmp/inputs --quick --seed 1 --out tmp/reading-quick
+```
+
+Each measured drawing has a `readingProfile` alongside its historical composite.
+Use `node scripts/auto-layout-review.mjs --mode editor` for the bounded corpus review
+or `--mode quick` for zero search evaluations. The review records original and result profiles and a verdict in
+`tmp/auto-layout-review/metrics.json`. Inspect these three observations together:
+
+| Observation       | What the reader can do                                                                                                                                                                                                                                                                                                                             |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pairGrouping`    | Identify a topology-recognized differential pair with one transistor per input arm. Both centres lie along the transformed gate axes with no intervening device centre on that line. Rotation and reflection preserve the test.                                                                                                                    |
+| `branchTracing`   | Follow a scalar non-rail connection between the only two transistor conduction pins on its net. Gate taps may split the path at junctions. Complete straight routes must meet at their endpoints and progress toward the other pin. Coincident pins also pass. Shunt loads, opaque cell pins and multiway conduction nodes fall outside this test. |
+| `signalCrossings` | Count distinct through-crossings between different non-rail logical nets on resolved orthogonal scalar wires. Splitting a straight wire preserves its count. Unsupported signal geometry yields `null`.                                                                                                                                            |
+
+The first two fields report violations and opportunities. A tie at zero
+opportunities supplies no evidence about that task. For eligible drawings,
+lower counts with no worsening dimension give `better` for the candidate.
+Opposing changes give `trade-off`; unchanged counts give `equal`. Missing
+signal coverage, mismatched opportunities, or absence of both group and branch
+tasks gives `insufficient`. The profile has no preference weights fitted to
+reader judgments. It covers a subset of circuit reading, particularly on
+passive-only designs or drawings dominated by multi-pin cells. Preserve the
+frozen score for historical comparisons and report each task's coverage.
+
+### Blind reading review
+
+For each case, choose a verifiable connectivity question and check its accepted
+answers against the netlist. Export both layouts as SVG with legible references
+and equivalent framing. Place this manifest beside the images:
+
+```json
+{
+  "versions": {
+    "baseline": "main revision",
+    "candidate": "candidate revision"
+  },
+  "cases": [
+    {
+      "id": "ota",
+      "title": "OTA",
+      "baseline": "before.svg",
+      "candidate": "after.svg",
+      "question": "Which other NMOS drain shares the net of M8.D? Enter its reference.",
+      "answers": ["M10"]
+    }
+  ]
+}
+```
+
+Generate the offline sheet with
+`node scripts/auto-layout-reading-review.mjs review/manifest.json review/sheet.html`.
+Each reader gets a randomized case order with independently balanced first
+exposures and left/right assignments. They answer from one drawing, then
+compare both on the same task and choose A, B, tie or unsure. After completion
+they can export the JSON and reveal the key. Compare correctness and foreground
+time across independent first exposures. Keep skips, ties and uncertain votes
+visible, and treat identical images as controls.
+
 ## Definitions
 
 | Metric                  | Violation / penalty                                                                                                                                                                                                                                                                                                                       | Opportunities                                                                      |

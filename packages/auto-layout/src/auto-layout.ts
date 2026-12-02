@@ -45,6 +45,8 @@ import { pitchBlocked } from "./pitch-fallback.js";
 import { netLevels } from "./layered.js";
 import { inferSeriesChannels } from "./series-levels.js";
 import { selectSeriesLayout } from "./series-fallback.js";
+import { groupedBranchColumns } from "./grouped-branch-columns.js";
+import { compareReadingProfiles, readingProfile } from "./reading-profile.js";
 import { branchColumns } from "./branch-columns.js";
 import {
   calibratedScore,
@@ -484,7 +486,7 @@ function planDocument(
         const compacted = searchMode
           ? compactFinalist2D(document, resolver, options, folded, finish)
           : folded;
-        return routeSelectedFinalist(
+        const routed = routeSelectedFinalist(
           document,
           resolver,
           options,
@@ -492,9 +494,101 @@ function planDocument(
           finish,
           searchMode,
         );
+        return searchMode
+          ? finishGroupedColumns(document, resolver, options, routed, finish)
+          : routed;
       }),
     ),
   );
+}
+
+/** Offer one group-preserving placement against the actual routed drawing.
+ * Intermediate portfolio winners may have different groupings and wire paths. */
+function finishGroupedColumns(
+  source: SchematicDocument,
+  resolver: SymbolResolver,
+  options: LevelOptions,
+  incumbent: AutoLayoutResult,
+  finish: (r: AutoLayoutResult) => AutoLayoutResult,
+) {
+  if (
+    source.instances.length > 40 ||
+    !hasTransistor(source) ||
+    options.partition ||
+    options.quality === "optimized" ||
+    source.constraints.length ||
+    source.layoutGroups.length ||
+    source.inductorCouplings?.length ||
+    source.drafting?.objects.length ||
+    foldingStopped(options)
+  )
+    return incumbent;
+  const before = finishedDocument(source, resolver, incumbent);
+  if (
+    !before ||
+    before.instances.length !== source.instances.length ||
+    !connectionsIntact(before, resolver)
+  )
+    return incumbent;
+  const columns = groupedBranchColumns(before, resolver);
+  if (!columns || foldingStopped(options)) return incumbent;
+  const trial = planLayoutOnce(
+    source,
+    resolver,
+    options,
+    emptyOverrides(),
+    refinementMetrics(incumbent)?.strategy,
+    true,
+    columns,
+    undefined,
+    undefined,
+    true,
+    false,
+    contactPolicy(source, freezePinGroups(source, resolver), true),
+  );
+  if (!trial.final || foldingStopped(options)) return incumbent;
+  const labeled = separateLabels(
+    source,
+    resolver,
+    finalizeFacing(source, resolver, options, trial.result),
+    options,
+  );
+  const candidate = routeSelectedFinalist(
+    source,
+    resolver,
+    options,
+    finish(labeled),
+    finish,
+    true,
+  );
+  const after = finishedDocument(source, resolver, candidate);
+  if (
+    !after ||
+    foldingStopped(options) ||
+    !connectionsIntact(after, resolver) ||
+    terminalPartition(before, resolver) !==
+      terminalPartition(after, resolver) ||
+    lostNameClaim(before, after) ||
+    lostDrawnBodyLead(drawnBodyLeads(before, resolver), after, resolver) ||
+    auditRouting(after, resolver).unsafeProblems.length ||
+    auditRouting(after, resolver).crossings >
+      auditRouting(before, resolver).crossings ||
+    netlistSymmetry(after, resolver).violations >
+      netlistSymmetry(before, resolver).violations ||
+    !skeletonRoutingSafe(before, after, resolver) ||
+    aprGuardsRegressed(before, after, resolver) ||
+    compareReadingProfiles(
+      readingProfile(before, resolver),
+      readingProfile(after, resolver),
+    ) !== "better"
+  )
+    return incumbent;
+  retainRefinementMetrics(
+    { ...trial, result: candidate, final: after },
+    incumbent,
+    resolver,
+  );
+  return candidate;
 }
 
 function carryPartitionDiagnostics(

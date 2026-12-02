@@ -1,8 +1,13 @@
+import {
+  compareReadingProfiles,
+  readingProfile,
+} from "../packages/auto-layout/dist/reading-profile.js";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import {
   auditRouting,
   floatingPins,
+  missingConnections,
 } from "../packages/auto-layout/dist/routing-audit.js";
 import { refinementMetrics } from "../packages/auto-layout/dist/refine.js";
 import { equivalentTerminals } from "../packages/auto-layout/dist/transaction.js";
@@ -10,7 +15,10 @@ import {
   compareElectricalGraphs,
   projectElectricalGraph,
 } from "../packages/netlist/dist/index.js";
-import { planAutoLayout } from "../packages/auto-layout/dist/index.js";
+import {
+  defaultLayoutSearch,
+  planAutoLayout,
+} from "../packages/auto-layout/dist/index.js";
 import { executeTransaction } from "../packages/edit-engine/dist/index.js";
 import { parseProject } from "../packages/project-protocol/dist/index.js";
 import {
@@ -25,12 +33,20 @@ import {
 const args = process.argv.slice(2);
 const flags = new Map();
 for (let i = 0; i < args.length; i += 2) {
-  if (!["--search", "--seed"].includes(args[i]) || args[i + 1] === undefined)
+  if (
+    !["--search", "--seed", "--mode"].includes(args[i]) ||
+    args[i + 1] === undefined
+  )
     throw new Error(
-      "Usage: auto-layout-review.mjs [--search <seconds>] [--seed <n>]",
+      "Usage: auto-layout-review.mjs [--search <seconds> | --mode <editor|quick>] [--seed <n>]",
     );
   flags.set(args[i], args[i + 1]);
 }
+const mode = flags.get("--mode");
+if (mode && (!["editor", "quick"].includes(mode) || flags.has("--search")))
+  throw new Error(
+    "--mode must be editor or quick and cannot be combined with --search",
+  );
 const seconds = Number(flags.get("--search") ?? 0);
 const seed = Number(flags.get("--seed") ?? 1);
 if (!Number.isFinite(seconds) || seconds < 0 || !Number.isFinite(seed))
@@ -87,7 +103,17 @@ for (const fixture of [...cases, ...heldOut]) {
             },
           },
         }
-      : {},
+      : mode
+        ? {
+            search: {
+              seed,
+              evaluations:
+                mode === "editor"
+                  ? defaultLayoutSearch(document).evaluations
+                  : 0,
+            },
+          }
+        : {},
   );
   const milliseconds = performance.now() - start;
   const strategy = refinementMetrics(plan)?.strategy;
@@ -133,6 +159,9 @@ for (const fixture of [...cases, ...heldOut]) {
     )
   )
     failures++;
+  const originalReading = readingProfile(document, resolver);
+  const resultReading = committed ? readingProfile(after, resolver) : null;
+  let readingVerdict = "ineligible";
   const beforeGraph = projectElectricalGraph(project);
   if (committed) {
     const afterGraph = projectElectricalGraph({
@@ -147,6 +176,17 @@ for (const fixture of [...cases, ...heldOut]) {
         (afterGraph.status === "ready" &&
           compareElectricalGraphs(beforeGraph.graph, afterGraph.graph) ===
             "equal"));
+    if (
+      equivalent &&
+      beforeGraph.status === "ready" &&
+      !audit.unsafeProblems.length &&
+      !missingConnections(after, resolver) &&
+      !auditRouting(document, resolver).unsafeProblems.length &&
+      !missingConnections(document, resolver) &&
+      !floating.length &&
+      !floatingPins(document, resolver).length
+    )
+      readingVerdict = compareReadingProfiles(originalReading, resultReading);
     const problems = [
       ...audit.unsafeProblems,
       ...(!equivalent ? ["Electrical equivalence failed"] : []),
@@ -172,6 +212,12 @@ for (const fixture of [...cases, ...heldOut]) {
     evaluations,
     bestScoreCurve,
     committed,
+    searchMode: seconds ? "deadline" : (mode ?? "planner-default"),
+    reading: {
+      original: originalReading,
+      result: resultReading,
+      verdict: readingVerdict,
+    },
     routes: committed ? after.routes.length : null,
     crossings: audit?.crossings ?? null,
     bends: audit?.bends ?? null,
@@ -208,13 +254,13 @@ for (const fixture of [...cases, ...heldOut]) {
     `${fixture.id}: ${milliseconds.toFixed(3)} ms; ${refinement?.candidates ?? 0} candidates; score ${refinement?.score ?? "—"}; ${status}; ${after.routes.length} Routes; ${audit?.crossings ?? "—"} crossings; ${audit?.bends ?? "—"} bends; ${audit?.wireLength.toFixed(1) ?? "—"} wire units; ${diagnostics.map((d) => d.message).join("; ")}`,
   );
   sections.push(
-    `<section><h2>${escape(fixture.id)}</h2><p>${escape(status)} · ${milliseconds.toFixed(3)} ms</p><pre>${escape(JSON.stringify({ groups: plan.groups, diagnostics, metrics: audit, refinement }, null, 2))}</pre><div class="pair"><figure><figcaption>Original</figcaption>${originalSvg}</figure><figure><figcaption>${escape(status)}</figcaption>${resultSvg}</figure></div></section>`,
+    `<section><h2>${escape(fixture.id)}</h2><p>${escape(status)} · ${milliseconds.toFixed(3)} ms</p><p>Reading tasks vs original: ${escape(readingVerdict)}</p><details><summary>Task counts and planner diagnostics</summary><pre>${escape(JSON.stringify({ reading: { original: originalReading, result: resultReading }, groups: plan.groups, diagnostics, metrics: audit, refinement }, null, 2))}</pre></details><div class="pair"><figure><figcaption>Original</figcaption>${originalSvg}</figure><figure><figcaption>${escape(status)}</figcaption>${resultSvg}</figure></div></section>`,
   );
 }
 writeFileSync(`${output}/metrics.json`, JSON.stringify(measurements, null, 2));
 writeFileSync(
   `${output}/index.html`,
-  `<!doctype html><html lang="en"><meta charset="utf-8"><title>Auto-layout review</title><style>body{font:15px system-ui;margin:24px;color:#18212b;background:#f1f4f7}section{background:white;padding:20px;margin:20px 0;border:1px solid #cbd5df}pre{white-space:pre-wrap;font-size:12px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:20px}figure{margin:0;min-width:0}figcaption{font-weight:bold;margin:8px 0}svg{width:100%;height:auto;max-height:720px;border:1px solid #ddd}</style><h1>Auto-layout corpus review</h1><p>Blocked cases retain their original drawing. Diagnostics explain why no result was committed.</p>${sections.join("\n")}</html>`,
+  `<!doctype html><html lang="en"><meta charset="utf-8"><title>Auto-layout review</title><style>body{font:15px system-ui;margin:24px;color:#18212b;background:#f1f4f7}section{background:white;padding:20px;margin:20px 0;border:1px solid #cbd5df}pre{white-space:pre-wrap;font-size:12px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:20px}figure{margin:0;min-width:0}figcaption{font-weight:bold;margin:8px 0}svg{width:100%;height:auto;max-height:720px;border:1px solid #ddd}</style><h1>Auto-layout corpus review</h1><p>Search mode: ${seconds ? "deadline" : (mode ?? "planner-default")}</p><p>Blocked cases retain their original drawing. Diagnostics explain why no result was committed.</p>${sections.join("\n")}</html>`,
 );
 console.log(`Before (${baseline.commit}) and after; — means safely refused:`);
 console.table(
@@ -226,6 +272,7 @@ console.table(
         : `${m.baseline.crossings}/${m.baseline.bends}/${m.baseline.wireLength}`,
     "after crossings/bends/length":
       m.crossings == null ? "—" : `${m.crossings}/${m.bends}/${m.wireLength}`,
+    "reading vs original": m.reading.verdict,
     score: m.score ?? "—",
     strategy: m.strategy,
     candidates: m.candidates,
