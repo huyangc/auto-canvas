@@ -758,6 +758,7 @@ export function useProjectTabSessions({
       tabs: { id: string; session: TabSession }[];
     },
     final: boolean,
+    options?: { forcePersist?: boolean },
   ) {
     if (
       workspaceError ||
@@ -767,6 +768,7 @@ export function useProjectTabSessions({
     )
       return false;
     if (
+      !options?.forcePersist &&
       isAutoLanding?.() &&
       workspace.tabs.length === 1 &&
       !workspace.tabs[0]!.session.dirty &&
@@ -1268,10 +1270,11 @@ export function useProjectTabSessions({
       activeId: projectTabs.currentId(),
       tabs: projectTabs.entries(),
     },
+    options?: { forcePersist?: boolean },
   ) {
     const restorationError = workspaceError || restoredTabs.error;
     if (restorationError) throw new Error(restorationError);
-    if (!persistTabs(workspace, false))
+    if (!persistTabs(workspace, false, options))
       throw new Error(
         workspaceWriteError.current ?? "Project tabs could not be captured",
       );
@@ -1284,7 +1287,7 @@ export function useProjectTabSessions({
       workspace?: Parameters<typeof flushWorkspace>[0],
     ) {
       try {
-        await flushWorkspace(workspace);
+        await flushWorkspace(workspace, { forcePersist: true });
         return isCurrent();
       } catch {
         if (isCurrent())
@@ -1309,6 +1312,7 @@ export function useProjectTabSessions({
             session.recovery.workingCopyId === pending.workingCopyId,
         )
     ) {
+      onProjectOpened?.();
       return keepImport();
     }
     return openProjectFile(file, {
@@ -1316,9 +1320,13 @@ export function useProjectTabSessions({
       openIndependentCopy: (project, view, options) =>
         projectTabs
           .open(() => createTabSession(project, view, options), null, {
-            replaceActive: isAutoLanding?.() === true,
+            replaceActive: () => isAutoLanding?.() === true,
             isCurrent,
             persistOpened(workspace) {
+              // Mark the incoming session as an opened project before
+              // persisting so the workspace record stores it durably before
+              // the import link is cleared from the URL.
+              onProjectOpened?.();
               window.history.replaceState(
                 {
                   ...window.history.state,

@@ -840,6 +840,9 @@ function WorkspaceEditor({
     canvasDragSessionRef.current?.cancel();
     stageRecovery(project, { cloudBinding });
   });
+  const bootControllerProjectRef = useRef<CircuitProject>(
+    editorDocumentController.project,
+  );
   const definitionProjectRef = useRef({ project, projectSessionId });
   definitionProjectRef.current = { project, projectSessionId };
   /**
@@ -4812,6 +4815,7 @@ function WorkspaceEditor({
       setDocumentSettingsOpen,
       projectInfoOpen,
       autoLayoutReportOpen: autoLayout.detailsOpen,
+      autoNewProjectOpen,
       setProjectInfoOpen,
       recoveryDialogOpen,
       setRecoveryDialogOpen,
@@ -5262,7 +5266,7 @@ function WorkspaceEditor({
     const activeController = getActiveController();
     const activeEntry = entries[0]!;
     return (
-      activeController.project === preparedInitialProject &&
+      activeController.project === bootControllerProjectRef.current &&
       !activeController.canUndo &&
       !activeController.canRedo &&
       activeEntry.session.file.cloudBinding === null &&

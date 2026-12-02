@@ -197,22 +197,24 @@ type Operation = (
 function CanvasAdminControl({
   user: u,
   busy,
+  stale = false,
   run,
 }: {
   user: AnalyticsUser;
   busy: boolean;
+  stale?: boolean;
   run: Operation;
 }) {
   const [confirmRevoke, setConfirmRevoke] = useState(false);
 
   useEffect(() => {
-    if (!u.canvasAdmin) setConfirmRevoke(false);
-  }, [u.canvasAdmin]);
+    if (!u.canvasAdmin || stale) setConfirmRevoke(false);
+  }, [u.canvasAdmin, stale]);
 
   return (
     <fieldset
       className="analytics-manage-fieldset"
-      disabled={busy}
+      disabled={busy || stale}
       aria-label={"Manage " + u.displayName}
     >
       <div className="analytics-manage-actions">
@@ -272,6 +274,7 @@ function Management({
   user: u,
   own,
   busy,
+  stale = false,
   run,
   onPassword,
   onDelete,
@@ -279,6 +282,7 @@ function Management({
   user: AnalyticsUser;
   own: boolean;
   busy: boolean;
+  stale?: boolean;
   run: Operation;
   onPassword: (password: string) => void;
   onDelete: () => void;
@@ -289,10 +293,17 @@ function Management({
   const [name, setName] = useState("");
   const admin = u.role === "admin";
 
+  useEffect(() => {
+    if (stale) {
+      setConfirm(null);
+      setName("");
+    }
+  }, [stale]);
+
   return (
     <fieldset
       className="analytics-manage-fieldset"
-      disabled={own || busy}
+      disabled={own || busy || stale}
       aria-label={"Manage " + u.displayName}
     >
       {own && (
@@ -535,9 +546,17 @@ export function UsersPanel({
     [grantUsername, setGrantUsername] = useState("");
   const [listState, setListState] = useState<{
     data: { users: AnalyticsUser[]; total: number } | null;
+    loadedQuery: typeof query | null;
+    loadedRevision: number | null;
     loading: boolean;
     error: string;
-  }>({ data: null, loading: true, error: "" });
+  }>({
+    data: null,
+    loadedQuery: null,
+    loadedRevision: null,
+    loading: true,
+    error: "",
+  });
   useEffect(() => {
     let active = true;
     setListState((prev) => ({ ...prev, loading: true, error: "" }));
@@ -558,7 +577,13 @@ export function UsersPanel({
               : prev,
           );
         }
-        setListState({ data, loading: false, error: "" });
+        setListState({
+          data,
+          loadedQuery: query,
+          loadedRevision: revision,
+          loading: false,
+          error: "",
+        });
       },
       (err: unknown) => {
         if (!active) return;
@@ -573,6 +598,18 @@ export function UsersPanel({
       active = false;
     };
   }, [query, days, revision]);
+  const matchesCurrentQuery =
+    listState.loadedQuery !== null &&
+    listState.loadedRevision === revision &&
+    listState.loadedQuery.q === query.q &&
+    listState.loadedQuery.filter === query.filter &&
+    listState.loadedQuery.sort === query.sort &&
+    listState.loadedQuery.order === query.order &&
+    listState.loadedQuery.offset === query.offset &&
+    listState.loadedQuery.limit === query.limit;
+  const rowsStale =
+    listState.loading || Boolean(listState.error) || !matchesCurrentQuery;
+  const showFailedEmpty = Boolean(listState.error) && !listState.loading;
   const run: Operation = async (job, success) => {
     setBusy(true);
     setError("");
@@ -726,8 +763,9 @@ export function UsersPanel({
       ) : (
         <>
           <p className="analytics-table-meta">
-            {listState.data.total} matching users
-            {listState.loading ? " · Updating…" : ""}
+            {showFailedEmpty
+              ? "Unable to load matching users"
+              : `${listState.data.total} matching users${listState.loading ? " · Updating…" : ""}`}
           </p>
           <div className="analytics-scroll" aria-busy={listState.loading}>
             <table>
@@ -808,7 +846,20 @@ export function UsersPanel({
                 </tr>
               </thead>
               <tbody>
-                {listState.data.users.length === 0 ? (
+                {showFailedEmpty ? (
+                  <tr>
+                    <td
+                      colSpan={
+                        8 +
+                        (accounts ? 1 : 0) +
+                        (accounts || canManageCanvasAdmins ? 1 : 0)
+                      }
+                      className="analytics-empty-cell"
+                    >
+                      Unable to load users for this query.
+                    </td>
+                  </tr>
+                ) : listState.data.users.length === 0 ? (
                   <tr>
                     <td
                       colSpan={
@@ -866,6 +917,7 @@ export function UsersPanel({
                             user={u}
                             own={currentUserId === u.id}
                             busy={busy}
+                            stale={rowsStale}
                             run={run}
                             onPassword={(password) =>
                               onTemporaryPassword({
@@ -894,6 +946,7 @@ export function UsersPanel({
                             <CanvasAdminControl
                               user={u}
                               busy={busy}
+                              stale={rowsStale}
                               run={run}
                             />
                           )}
@@ -910,6 +963,7 @@ export function UsersPanel({
             page={currentPage}
             pageSize={query.limit}
             pageSizeOptions={USERS_PAGE_SIZE_OPTIONS}
+            summaryText={showFailedEmpty ? "Unable to load users" : undefined}
             onPageChange={(nextPage) =>
               setQuery((prev) => ({
                 ...prev,
