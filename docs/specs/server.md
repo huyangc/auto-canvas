@@ -126,7 +126,7 @@ are deliberately unimplemented by this server; administrators delete accounts
 
 ### Browserless MCP
 
-Set `AUTO_CANVAS_PUBLIC_ORIGIN` to the browser-facing HTTP(S) origin when the proxy rewrites Host. Canvas uses it for setup commands, project links and the Streamable HTTP origin check, defaulting to the request origin.
+Set `AUTO_CANVAS_PUBLIC_ORIGIN` to the browser-facing HTTP(S) origin when the proxy rewrites Host (both trusted intranet HTTP and HTTPS origins are accepted). When unset in the process environment during a guarded start (`--require-canvas-database`), Canvas automatically derives a default from `AUTO_CANVAS_PUBLIC_ORIGIN`, `PUBLIC_WEB_BASE_URL`, or `MCP_PUBLIC_URL` in `AUTO_CANVAS_NOTEBOOK_ENV_FILE` (ignoring loopback and wildcard hosts on the latter two), falling back to the request origin. Canvas uses it for setup commands, project links and the Streamable HTTP origin check.
 
 In notebook mode, Streamable HTTP clients POST JSON-RPC to `<basePath>/mcp` (also `/mcp/`). Initialize with a Silicon-Notebook Agent MCP bearer token, then send the returned `Mcp-Session-Id` with each request. Sessions belong to the owner and token that initialized them, are bounded per owner (8) and server-wide (128), expire and release their editors after 30 idle minutes, and can be closed with DELETE. GET on `<basePath>/api/mcp/onboarding` returns public, machine-readable Markdown setup instructions (including the published MCP endpoint, Claude Code and Codex CLI setup, live cloud tool list, permission mapping, and verification steps) and rejects credentials and query strings; see [docs/agent/mcp/notebook-onboarding.md](../agent/mcp/notebook-onboarding.md).
 

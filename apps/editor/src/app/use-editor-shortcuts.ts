@@ -95,6 +95,8 @@ interface EditorShortcutDependencies {
   /** The Auto New Project chooser modal is open and owns the keyboard. */
   autoNewProjectOpen?: boolean;
   setProjectInfoOpen: Dispatch<SetStateAction<boolean>>;
+  notebookMcpOpen?: boolean;
+  setNotebookMcpOpen?: Dispatch<SetStateAction<boolean>>;
   recoveryDialogOpen: ProjectFileLifecycle["recoveryDialogOpen"];
   setRecoveryDialogOpen: ProjectFileLifecycle["setRecoveryDialogOpen"];
   hasUnsafeWork: ProjectFileLifecycle["hasUnsafeWork"];
@@ -256,6 +258,8 @@ function createEditorShortcutHandler({
   autoLayoutReportOpen,
   autoNewProjectOpen = false,
   setProjectInfoOpen,
+  notebookMcpOpen = false,
+  setNotebookMcpOpen,
   recoveryDialogOpen,
   setRecoveryDialogOpen,
   hasUnsafeWork,
@@ -319,6 +323,13 @@ function createEditorShortcutHandler({
       if (event.key === "Escape") {
         event.preventDefault();
         setProjectInfoOpen(false);
+      }
+      return;
+    }
+    if (notebookMcpOpen) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setNotebookMcpOpen?.(false);
       }
       return;
     }

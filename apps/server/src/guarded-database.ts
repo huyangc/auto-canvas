@@ -170,3 +170,88 @@ function unquote(value: string): string {
     ? value.slice(1, -1)
     : value;
 }
+
+function isLoopbackOrWildcardHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  return (
+    lower === "localhost" ||
+    lower.endsWith(".localhost") ||
+    lower === "0.0.0.0" ||
+    /^127(?:\.\d{1,3}){3}$/u.test(lower) ||
+    lower === "[::1]" ||
+    lower === "[::]" ||
+    lower === "[::ffff:0:0]" ||
+    lower.startsWith("[::ffff:7f")
+  );
+}
+
+function parseStrictOrigin(raw: string): string | undefined {
+  const trimmed = raw.trim();
+  if (trimmed === "") return undefined;
+  try {
+    const url = new URL(trimmed);
+    if (
+      (url.protocol !== "http:" && url.protocol !== "https:") ||
+      (url.origin !== trimmed && `${url.origin}/` !== trimmed)
+    )
+      return undefined;
+    return url.origin;
+  } catch {
+    return undefined;
+  }
+}
+
+function parseExternalOrigin(raw: string): string | undefined {
+  const trimmed = raw.trim();
+  if (trimmed === "") return undefined;
+  try {
+    const url = new URL(trimmed);
+    if (
+      (url.protocol !== "http:" && url.protocol !== "https:") ||
+      url.username !== "" ||
+      url.password !== "" ||
+      isLoopbackOrWildcardHost(url.hostname)
+    )
+      return undefined;
+    return url.origin;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Derives a default browser-facing HTTP(S) origin from silicon-notebook's
+ * `.env` when `AUTO_CANVAS_PUBLIC_ORIGIN` is unset in the process environment.
+ * Checks `AUTO_CANVAS_PUBLIC_ORIGIN` first (strict origin), then
+ * `PUBLIC_WEB_BASE_URL` and `MCP_PUBLIC_URL` (ignoring loopback and wildcard
+ * hosts). Returns undefined when no usable URL is present; never throws.
+ */
+export function notebookPublicOrigin(envFileText: string): string | undefined {
+  if (CONTROL.test(envFileText)) return undefined;
+  const values = new Map<string, string>();
+  for (const text of envFileText.split("\n")) {
+    if (BLANK.test(text) || COMMENT.test(text)) continue;
+    const assignment = ASSIGNMENT.exec(text);
+    if (!assignment) continue;
+    const key = assignment[1]!;
+    if (
+      key === "AUTO_CANVAS_PUBLIC_ORIGIN" ||
+      key === "PUBLIC_WEB_BASE_URL" ||
+      key === "MCP_PUBLIC_URL"
+    ) {
+      values.set(key, unquote(assignment[2]!));
+    }
+  }
+  const explicit = values.get("AUTO_CANVAS_PUBLIC_ORIGIN");
+  if (explicit !== undefined) {
+    const parsed = parseStrictOrigin(explicit);
+    if (parsed !== undefined) return parsed;
+  }
+  for (const key of ["PUBLIC_WEB_BASE_URL", "MCP_PUBLIC_URL"] as const) {
+    const raw = values.get(key);
+    if (raw === undefined) continue;
+    const parsed = parseExternalOrigin(raw);
+    if (parsed !== undefined) return parsed;
+  }
+  return undefined;
+}

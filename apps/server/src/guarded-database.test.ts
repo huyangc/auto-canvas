@@ -3,6 +3,7 @@ import {
   GuardedConfigurationError,
   guardedPostgresUrl,
   notebookDatabase,
+  notebookPublicOrigin,
 } from "./guarded-database.js";
 
 const name63 = "n".repeat(63);
@@ -256,5 +257,91 @@ describe("notebookDatabase", () => {
       "EMBED_DIM=1024",
     );
     expect(notebookDatabase(example)).toBe("silicon_notebook");
+  });
+});
+
+describe("notebookPublicOrigin", () => {
+  it("derives intranet plain-HTTP and HTTPS origins from PUBLIC_WEB_BASE_URL and MCP_PUBLIC_URL", () => {
+    expect(
+      notebookPublicOrigin(
+        lines(VALID, "PUBLIC_WEB_BASE_URL=http://10.10.1.5:3000/"),
+      ),
+    ).toBe("http://10.10.1.5:3000");
+    expect(
+      notebookPublicOrigin(
+        lines(VALID, 'MCP_PUBLIC_URL="http://192.168.1.20:3000/mcp"'),
+      ),
+    ).toBe("http://192.168.1.20:3000");
+    expect(
+      notebookPublicOrigin(
+        lines(VALID, "export PUBLIC_WEB_BASE_URL='https://notebook.internal/'"),
+      ),
+    ).toBe("https://notebook.internal");
+    expect(
+      notebookPublicOrigin(
+        lines(VALID, 'PUBLIC_WEB_BASE_URL="http://[fd00::1]:3000"'),
+      ),
+    ).toBe("http://[fd00::1]:3000");
+  });
+
+  it("prefers AUTO_CANVAS_PUBLIC_ORIGIN > PUBLIC_WEB_BASE_URL > MCP_PUBLIC_URL", () => {
+    expect(
+      notebookPublicOrigin(
+        lines(
+          VALID,
+          "MCP_PUBLIC_URL=http://10.10.1.5:8000/mcp",
+          "PUBLIC_WEB_BASE_URL=http://10.10.1.5:3000",
+        ),
+      ),
+    ).toBe("http://10.10.1.5:3000");
+    expect(
+      notebookPublicOrigin(
+        lines(
+          VALID,
+          "PUBLIC_WEB_BASE_URL=http://10.10.1.5:3000",
+          "AUTO_CANVAS_PUBLIC_ORIGIN=http://canvas.internal:8080/",
+        ),
+      ),
+    ).toBe("http://canvas.internal:8080");
+  });
+
+  it("skips loopback, wildcard, credentialed, or malformed URLs in PUBLIC_WEB_BASE_URL / MCP_PUBLIC_URL", () => {
+    for (const ignored of [
+      "http://127.0.0.1:3000",
+      "http://127.0.1.1:3000",
+      "http://localhost:3000",
+      "http://app.localhost:3000",
+      "http://[::1]:3000",
+      "http://0.0.0.0:3000",
+      "http://[::]:3000",
+      "http://[::ffff:127.0.0.1]:3000",
+      "http://user:pass@10.10.1.5:3000",
+      "ftp://10.10.1.5:3000",
+      "not-a-url",
+      "",
+    ]) {
+      expect(
+        notebookPublicOrigin(lines(VALID, `PUBLIC_WEB_BASE_URL="${ignored}"`)),
+        ignored,
+      ).toBeUndefined();
+    }
+
+    // Falls through from loopback PUBLIC_WEB_BASE_URL to non-loopback MCP_PUBLIC_URL.
+    expect(
+      notebookPublicOrigin(
+        lines(
+          VALID,
+          "PUBLIC_WEB_BASE_URL=http://127.0.0.1:3000",
+          "MCP_PUBLIC_URL=http://10.10.1.5:3000/mcp",
+        ),
+      ),
+    ).toBe("http://10.10.1.5:3000");
+  });
+
+  it("returns undefined on empty or control-character input without throwing", () => {
+    expect(notebookPublicOrigin(lines(VALID))).toBeUndefined();
+    expect(
+      notebookPublicOrigin("PUBLIC_WEB_BASE_URL=http://10.10.1.5:3000\r\n"),
+    ).toBeUndefined();
   });
 });

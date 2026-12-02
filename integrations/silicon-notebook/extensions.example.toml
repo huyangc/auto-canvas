@@ -14,6 +14,12 @@ healthcheck_url = "http://127.0.0.1:4310/@notebook/canvas/api/integration/ready.
 AUTO_CANVAS_NOTEBOOK_API = "http://127.0.0.1:8000"
 AUTO_CANVAS_NOTEBOOK_ENV_FILE = "/opt/silicon-notebook/.env"
 AUTO_CANVAS_PORT = "4310"
+# Optional: browser-facing HTTP(S) origin for MCP onboarding, tool links, and
+# origin checks (for example "http://10.10.1.5:3000" or "https://notebook.example.com").
+# When unset, the canvas automatically derives a default from
+# AUTO_CANVAS_PUBLIC_ORIGIN, PUBLIC_WEB_BASE_URL, or MCP_PUBLIC_URL in
+# AUTO_CANVAS_NOTEBOOK_ENV_FILE.
+# AUTO_CANVAS_PUBLIC_ORIGIN = "http://notebook.internal:3000"
 
 [extensions."auto_canvas.integration".services.canvas.env_from]
 AUTO_CANVAS_DATABASE_URL = "AUTO_CANVAS_DATABASE_URL"

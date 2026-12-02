@@ -73,6 +73,14 @@ export const LazyConnectAgentPanel = lazyChunk("dialog", () =>
   })),
 );
 
+export const LazyNotebookMcpDialog = import.meta.env.ICM_NOTEBOOK
+  ? lazyChunk("dialog", () =>
+      import("../notebook/notebook-mcp-dialog").then((module) => ({
+        default: module.NotebookMcpDialog,
+      })),
+    )
+  : null;
+
 // Properties sections load with the first selection that shows them. A tab
 // that outlived a deploy found the chunk gone, and the whole editor fell to
 // its crash screen when a paste selected the new part.

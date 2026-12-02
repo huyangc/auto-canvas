@@ -1,6 +1,7 @@
 import { Suspense, type ComponentProps } from "react";
 
 import type { AgentFileCandidateSummary } from "@icm/agent-adapter";
+import type { NotebookMcpDialogProps } from "../notebook/notebook-mcp-dialog";
 
 import { ChunkLoadBanner } from "../components/chunk-load-fallback";
 import { NewDeployBanner } from "../components/new-deploy-banner";
@@ -15,6 +16,7 @@ import {
   LazyConnectAgentPanel,
   LazyInsertComponentDialog,
   LazyNetlistPreflightDialog,
+  LazyNotebookMcpDialog,
   LazyProjectInfoDialog,
   LazyProjectSearchDialog,
   LazyRecentRecoveryDialog,
@@ -35,6 +37,7 @@ export interface EditorDialogLayerProps {
   cellManager: ComponentProps<typeof LazyCellManagerDialog> | null;
   netlistPreflight: ComponentProps<typeof LazyNetlistPreflightDialog> | null;
   agentConnection: ComponentProps<typeof LazyConnectAgentPanel> | null;
+  notebookMcp?: NotebookMcpDialogProps | null;
   agentFileApproval: {
     candidate: AgentFileCandidateSummary;
     onReject: () => void;
@@ -57,6 +60,7 @@ export function EditorDialogLayer({
   cellManager,
   netlistPreflight,
   agentConnection,
+  notebookMcp = null,
   agentFileApproval,
 }: EditorDialogLayerProps) {
   return (
@@ -88,6 +92,9 @@ export function EditorDialogLayer({
         ) : null}
         {agentConnection ? (
           <LazyConnectAgentPanel {...agentConnection} />
+        ) : null}
+        {notebookMcp && LazyNotebookMcpDialog ? (
+          <LazyNotebookMcpDialog {...notebookMcp} />
         ) : null}
       </Suspense>
       {agentFileApproval ? (

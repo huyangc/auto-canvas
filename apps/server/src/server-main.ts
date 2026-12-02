@@ -13,6 +13,7 @@ import {
   GuardedConfigurationError,
   guardedPostgresUrl,
   notebookDatabase,
+  notebookPublicOrigin,
 } from "./guarded-database.js";
 import { stripIntegrationMount } from "./integration-mount.js";
 import { migrate } from "./migrate.js";
@@ -56,6 +57,12 @@ export async function startServer({
   const basePath = normalizeBasePath(env.AUTO_CANVAS_BASE_PATH);
   const grantee = grantAdminTarget(auth.mode, argv);
   const guard = await guardedStart(env, argv);
+  const resolvedAuth: AuthConfig =
+    auth.mode === "notebook" &&
+    auth.publicOrigin === undefined &&
+    guard?.publicOrigin !== undefined
+      ? { ...auth, publicOrigin: guard.publicOrigin }
+      : auth;
   let db = createDb(env.DATABASE_URL);
   let agentRelay: AgentRelayHost | null = null;
   const disposers: Array<() => void> = [];
@@ -64,7 +71,10 @@ export async function startServer({
   let address: AddressInfo;
   try {
     if (guard) {
-      const schema = await migrate(db, guard);
+      const schema = await migrate(db, {
+        kind: guard.kind,
+        notDatabase: guard.notDatabase,
+      });
       if (guard.kind === "canvas") {
         // An empty guarded database has nothing to backfill. Check on the
         // migration pool so its schema-pinned serving pool stays lazy.
@@ -101,7 +111,7 @@ export async function startServer({
       db,
       basePath,
       log,
-      auth,
+      auth: resolvedAuth,
       onDispose: (dispose) => disposers.push(dispose),
       ...(agentRelay ? { agentRelay } : {}),
     });
@@ -304,7 +314,12 @@ async function guardedStart(
   } catch (error) {
     throw prefixed("AUTO_CANVAS_NOTEBOOK_ENV_FILE", error);
   }
-  return { kind: canvas ? "canvas" : "empty", notDatabase } as const;
+  const publicOrigin = notebookPublicOrigin(text);
+  return {
+    kind: canvas ? "canvas" : "empty",
+    notDatabase,
+    publicOrigin,
+  } as const;
 }
 
 function prefixed(variable: string, error: unknown): unknown {

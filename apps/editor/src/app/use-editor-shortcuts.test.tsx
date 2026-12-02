@@ -262,3 +262,15 @@ it("blocks window-level editor shortcuts while the Auto New Project chooser is o
   press({ key: "Delete" });
   expect(editorCommands.execute).not.toHaveBeenCalled();
 });
+
+it("blocks window-level editor shortcuts and handles Escape while the Notebook MCP modal is open", async () => {
+  const { editorCommands, dependencies, render } = mountModeRouter("auto");
+  const setNotebookMcpOpen = vi.fn();
+  Object.assign(dependencies, { notebookMcpOpen: true, setNotebookMcpOpen });
+  await act(async () => render());
+  press({ key: "z", ctrlKey: true });
+  press({ key: "Delete" });
+  expect(editorCommands.execute).not.toHaveBeenCalled();
+  press({ key: "Escape" });
+  expect(setNotebookMcpOpen).toHaveBeenCalledWith(false);
+});
