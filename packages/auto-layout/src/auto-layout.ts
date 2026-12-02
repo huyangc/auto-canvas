@@ -693,26 +693,24 @@ function finishLocalBranches(
     // An accepted partial repair changes which branch needs protecting.
     // Generate the next seats from that routed result. Stop when no seat
     // wins, or after the ordinary and anchored trial budgets are spent.
-    const limit = rc.aligned ? 4 : 7;
-    let trials = 0;
+    let remaining = rc.aligned ? 4 : 3;
     while (
       rc.aligned < rc.opportunities &&
-      trials < limit &&
+      remaining > 0 &&
       !foldingStopped(options)
     ) {
       const start = best.final;
-      for (const placements of seriesRcPlacements(
-        start,
-        resolver,
-        limit - trials,
-      )) {
-        if (trials >= limit || foldingStopped(options)) break;
-        trials++;
+      for (const placements of seriesRcPlacements(start, resolver, remaining)) {
+        if (remaining === 0 || foldingStopped(options)) break;
+        remaining--;
         consider(placements, "seriesRC");
         if (best.final !== start) break;
       }
       if (best.final === start) break;
+      const hadAlignedBranch = rc.aligned > 0;
       rc = seriesRcAlignment(best.final, resolver);
+      // Enter the mixed phase once. Unused ordinary trials expire here.
+      if (!hadAlignedBranch && rc.aligned > 0) remaining = 4;
     }
   }
   if (!sourceRepair && hasTransistor(source) && !foldingStopped(options)) {

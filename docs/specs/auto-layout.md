@@ -2483,9 +2483,13 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   When unrelated unreadable RCs also have feasible seats, reserve one of the
   four mixed trials for an ordinary repair outside the matched pair, even
   when an earlier successful repair causes the remaining seats to be regenerated.
+  A drawing with no aligned RC may try three ordinary placements. Once a
+  branch becomes aligned, it gets at most four mixed trials in total.
 
   A complete, physically intact drawing with a recognized matched reference
-  may use its authored positions before trying a fresh global layout. The
+  may use its authored positions before trying a fresh global layout. When a
+  poor branch already has suitable device poses, straightening its routed
+  connection alone can satisfy the same measured improvement and safety checks. The
   local repair may operate outside existing unlocked groups only when their
   IDs, kinds and complete memberships match freshly recognized groups and no
   RC participant belongs to them. All other R178 eligibility limits apply.
