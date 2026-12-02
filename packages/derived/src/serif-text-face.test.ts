@@ -1,3 +1,4 @@
+import { SERIF_FONT_FAMILY } from "./document-text-faces.js";
 import { describe, expect, it } from "vitest";
 
 import type { RichTextDocument } from "@icm/model";
@@ -8,7 +9,6 @@ import {
   objectStyleProfile,
   razaviTextbookProfile,
   resolveDocumentStyleProfile,
-  SERIF_FONT_FAMILY,
 } from "./style-profile.js";
 
 const presentation = { styleProfileId: "razavi-textbook-v1" };

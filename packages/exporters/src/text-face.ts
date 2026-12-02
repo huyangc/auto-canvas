@@ -1,8 +1,6 @@
+import { DOCUMENT_TEXT_FACES } from "@icm/model";
 import type { SchematicTextFace } from "@icm/derived";
-
-/** The face a formal SVG's text is set in, as its root element says. */
 export function formalSvgTextFace(svg: string): SchematicTextFace {
-  return /^\s*<svg\b[^>]*\sdata-text-face="serif"/u.test(svg)
-    ? "serif"
-    : "metropolis";
+  const value = /^\s*<svg\b[^>]*\sdata-text-face="([^"]+)"/u.exec(svg)?.[1];
+  return DOCUMENT_TEXT_FACES.find((face) => face === value) ?? "metropolis";
 }

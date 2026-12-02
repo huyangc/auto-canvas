@@ -1,3 +1,10 @@
+import { SVGPathData, SVGPathDataTransformer } from "svg-pathdata";
+import {
+  bodyArc,
+  bodyCubic,
+  bodyLine,
+  type BodyCurve,
+} from "./closed-symbol-curves.js";
 import type {
   CellSymbolArtwork,
   ComponentDefinition,
@@ -363,7 +370,6 @@ export function cellSymbolArtworkIssues(
 }
 
 /** A Cell's custom block as its callers draw it, or null while its map is invalid. */
-/** @internal Used by Wave 2 T213 when resolving custom Cell symbols. */
 export function projectCellSymbolArtwork(
   artwork: CellSymbolArtwork,
   ports: readonly MappedSymbolTerminal[],
@@ -382,4 +388,54 @@ export function projectCellSymbolArtwork(
     // A block that draws no pin is still a Cell's (empty) interface.
     ...(symbol.pins.length === 0 ? { hierarchicalBlock: true as const } : {}),
   };
+}
+
+/** Curves of a validated closed artwork path in the requested coordinate frame. */
+export function symbolArtworkCurves(
+  data: string,
+  cosine = 1,
+  sine = 0,
+): BodyCurve[] {
+  const path = new SVGPathData(data)
+    .toAbs()
+    .normalizeST()
+    .qtToC()
+    .transform(SVGPathDataTransformer.NORMALIZE_HVZ(false, true, true, false));
+  if (cosine !== 1 || sine !== 0)
+    path.matrix(cosine, -sine, sine, cosine, 0, 0);
+  const curves: BodyCurve[] = [];
+  let start = { x: 0, y: 0 },
+    current = start;
+  for (const command of path.commands) {
+    if (command.type === SVGPathData.CLOSE_PATH) {
+      if (start.x !== current.x || start.y !== current.y)
+        curves.push(bodyLine(current, start));
+      current = start;
+      continue;
+    }
+    if (!("x" in command && "y" in command)) continue;
+    const next = { x: command.x, y: command.y };
+    switch (command.type) {
+      case SVGPathData.MOVE_TO:
+        start = next;
+        break;
+      case SVGPathData.LINE_TO:
+        curves.push(bodyLine(current, next));
+        break;
+      case SVGPathData.CURVE_TO:
+        curves.push(bodyCubic(current, next, command));
+        break;
+      case SVGPathData.QUAD_TO:
+      case SVGPathData.SMOOTH_QUAD_TO:
+      case SVGPathData.SMOOTH_CURVE_TO:
+        throw new Error("Unresolved artwork path command");
+      case SVGPathData.ARC: {
+        const arc = bodyArc(current, next, command);
+        if (arc) curves.push(arc);
+        break;
+      }
+    }
+    current = next;
+  }
+  return curves;
 }

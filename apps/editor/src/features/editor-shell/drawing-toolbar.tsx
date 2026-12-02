@@ -4,6 +4,7 @@ import type { EditorTool } from "../../interaction/interaction-state";
 import { ToolIcon } from "./tool-icon";
 import type { InsertLaunch } from "../component-insert/insert-launch";
 import { AnnotationMenu } from "./annotation-menu";
+import type { LeftPanelMode } from "./use-editor-panels";
 
 interface ToolbarCommand {
   enabled: boolean;
@@ -11,6 +12,8 @@ interface ToolbarCommand {
 }
 
 export interface DrawingToolbarProps {
+  leftPanelMode?: LeftPanelMode;
+  onToggleObjects?: () => void;
   libraryPanelOpen: boolean;
   projectPanel: "netlist" | "project-code" | null;
   leftPanelsDisabled?: boolean;
@@ -124,6 +127,8 @@ function ImmediatePanelButton({
 }
 
 export function DrawingToolbar({
+  leftPanelMode = "library",
+  onToggleObjects,
   libraryPanelOpen,
   projectPanel,
   leftPanelsDisabled = false,
@@ -139,7 +144,8 @@ export function DrawingToolbar({
   onOpenDocumentSettings,
   resetLabels,
 }: DrawingToolbarProps) {
-  const libraryOpen = libraryPanelOpen;
+  const libraryOpen = leftPanelMode === "library" && libraryPanelOpen;
+  const objectsOpen = leftPanelMode === "objects" && libraryPanelOpen;
 
   return (
     <div
@@ -164,6 +170,17 @@ export function DrawingToolbar({
         >
           <ToolIcon name="library" />
           <span>Library</span>
+        </ImmediatePanelButton>
+        <ImmediatePanelButton
+          testId="objects-panel-toggle"
+          label="Objects & Layers"
+          tooltip="Objects & Layers"
+          pressed={objectsOpen}
+          onClick={onToggleObjects ?? (() => {})}
+          disabled={leftPanelsDisabled || !onToggleObjects}
+        >
+          <ToolIcon name="layers" />
+          <span>Objects</span>
         </ImmediatePanelButton>
         <ImmediatePanelButton
           testId="netlist-panel-toggle"
@@ -224,6 +241,17 @@ export function DrawingToolbar({
       >
         <ToolIcon name="text" />
         <span>Text</span>
+      </button>
+      <button
+        type="button"
+        className="draw-tool"
+        data-testid="draw-tool-arc"
+        title="Circular arc"
+        aria-pressed={tool === "arc"}
+        onClick={() => onActivateTool("arc")}
+      >
+        <ToolIcon name="arc" />
+        <span>Arc</span>
       </button>
       <AnnotationMenu
         styleProfileId={styleProfileId}

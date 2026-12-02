@@ -27,3 +27,5 @@ export * from "./identifier-text.js";
 export * from "./label-typography.js";
 export * from "./signal-expression.js";
 export * from "./sha256.js";
+export { resolveClosedSymbolPath } from "./closed-symbol-path.js";
+export type BodyFill = NonNullable<import("./schema.js").Instance["bodyFill"]>;

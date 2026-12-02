@@ -1,3 +1,4 @@
+import { legacyDrawingFile } from "../test-support/legacy-drawing.js";
 import { expect, it } from "vitest";
 import {
   createEmptyDocument,
@@ -106,7 +107,7 @@ it("marks only requested open bus members, rejects connected or unknown members 
   expect(marked.documents[1]!.nets).toEqual([]);
   const saved = serializeProject(marked);
   expect(() =>
-    parseProject(JSON.stringify({ ...JSON.parse(saved), schemaVersion: 76 })),
+    parseProject(JSON.stringify(legacyDrawingFile(saved, 76))),
   ).toThrow("schema 77");
   const reopened = parseProject(saved);
   expect(serializeProject(reopened)).toBe(saved);

@@ -11,6 +11,7 @@ export function CellInterfaceEditor({
   cell,
   project,
   callerCount,
+  onCustomizeSymbol,
   onSetPortDirection,
   onMovePort,
   onEditParameter,
@@ -18,6 +19,7 @@ export function CellInterfaceEditor({
   cell: SchematicDocument;
   project: CircuitProject;
   callerCount: number;
+  onCustomizeSymbol?: (id: string) => void;
   onSetPortDirection(
     portId: string,
     direction: "input" | "output" | "inout" | "passive",
@@ -36,6 +38,11 @@ export function CellInterfaceEditor({
 
   return (
     <div className="cell-interface-editor" aria-label="Cell interface">
+      {onCustomizeSymbol && (
+        <button type="button" onClick={() => onCustomizeSymbol(cell.id)}>
+          Customize symbol…
+        </button>
+      )}
       <div className="cell-interface-grid">
         <section className="cell-interface-section" aria-label="Formal Ports">
           <header>

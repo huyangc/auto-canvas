@@ -1,22 +1,30 @@
-import type { PointerEvent as ReactPointerEvent } from "react";
+import { useRef, type PointerEvent as ReactPointerEvent } from "react";
 
 import type { WireSource } from "@icm/edit-engine";
-import { endpointKey } from "@icm/derived";
-import type { Annotation, DraftingObject, SchematicDocument } from "@icm/model";
+import { endpointKey, type ResolvedDrawingScene } from "@icm/derived";
+import type {
+  Annotation,
+  DraftingObject,
+  Point,
+  SchematicDocument,
+} from "@icm/model";
 
 import type { EditorTool } from "../interaction/interaction-state";
 import { planSelectionMove } from "../features/selection/selection-move-plan";
 import { type SelectionPolicy } from "../features/selection/selection-filter";
 import type { VisualSelection } from "../features/selection/visual-selection";
+import { rankCanvasHits, type CanvasHitKind } from "./canvas-hit-resolver";
 import {
-  resolveCanvasHitAtPoint,
-  type CanvasHitKind,
-} from "./canvas-hit-resolver";
-import { resolvePointerDownAction } from "./pointer-down-router";
+  isPrimaryOrCtrlCanvasButton,
+  resolvePointerDownAction,
+  type CompositeToggleHit,
+} from "./pointer-down-router";
 
 export interface CanvasHitControllerDependencies {
   model: {
     document: SchematicDocument;
+    drawingScene: ResolvedDrawingScene;
+    pointFromClient: (x: number, y: number, svg: SVGSVGElement) => Point;
     visibleEndpoints: readonly WireSource[];
     selection: VisualSelection;
     selectedInternalRouteIds: ReadonlySet<string>;
@@ -38,11 +46,13 @@ export interface CanvasHitControllerDependencies {
       event: ReactPointerEvent<SVGElement>,
       instanceId: string,
       hitTarget: SVGElement,
+      toggleHit?: CompositeToggleHit,
     ) => void;
     beginVisualSelectionMove: (
       event: ReactPointerEvent<SVGElement>,
       selection: VisualSelection,
       hitTarget: SVGElement,
+      toggleHit?: CompositeToggleHit,
     ) => void;
     beginAnnotationDrag: (
       event: ReactPointerEvent<SVGElement>,
@@ -83,9 +93,11 @@ export interface CanvasHitControllerDependencies {
 }
 
 /** Rank the visible hit stack and hand one press to its owning domain. */
-export function createCanvasHitController({
+export function useCanvasHitController({
   model: {
     document,
+    drawingScene,
+    pointFromClient,
     visibleEndpoints,
     selection,
     selectedInternalRouteIds,
@@ -117,6 +129,12 @@ export function createCanvasHitController({
     pickControlledSource,
   },
 }: CanvasHitControllerDependencies) {
+  const lastAlternateHit = useRef<{
+    documentId: string;
+    x: number;
+    y: number;
+    id: string;
+  } | null>(null);
   const compositeSelectionOwnsHit = (
     kind:
       | "instance"
@@ -164,12 +182,21 @@ export function createCanvasHitController({
   };
 
   const handlePointerDown = (event: ReactPointerEvent<SVGSVGElement>): void => {
+    const point = pointFromClient(
+      event.clientX,
+      event.clientY,
+      event.currentTarget,
+    );
     const dotKey = (event.target as Element)
       .closest('.endpoint-hit[data-junction-dot="true"]')
       ?.getAttribute("data-endpoint-key");
     const junctionDotEndpoint = visibleEndpoints.find(
       (candidate) =>
         endpointKey(candidate.endpoint) === dotKey &&
+        drawingScene.isEndpointVisibleAt(
+          candidate.endpoint,
+          candidate.connection.contactPoint,
+        ) &&
         selectionPolicy.allowsEndpoint(candidate.endpoint.kind, "select"),
     )?.endpoint;
     // A terminal has a more precise electrical identity than the enclosing
@@ -186,11 +213,16 @@ export function createCanvasHitController({
     // The buried-wire warning span joins them: it exists precisely because
     // the symbol's hit box sits over the wire, so the span must win the
     // point or the wire underneath could never be picked.
-    const handleAtPoint = event.currentTarget.ownerDocument
-      .elementsFromPoint(event.clientX, event.clientY)
-      .some((element) =>
-        element.closest(".draft-handle, .route-handle, .wire-under-symbol-hit"),
-      );
+    const elements = event.currentTarget.ownerDocument.elementsFromPoint(
+      event.clientX,
+      event.clientY,
+    );
+    const handleAtPoint = elements.some(
+      (element) =>
+        element.closest(".draft-handle, .route-handle") ||
+        (element.closest(".wire-under-symbol-hit") &&
+          drawingScene.isVisibleAt({ kind: "electrical" }, point)),
+    );
     // The facts must describe the press as it arrived. Offering the hit to an
     // armed verb runs the verb, and a verb such as Move puts an interaction
     // in flight — so the interaction kind is read BEFORE the offer. Reading
@@ -204,7 +236,7 @@ export function createCanvasHitController({
       !placementOwnsCanvas &&
       interactionKind !== "moving-selection" &&
       tool === "pointer" &&
-      event.button === 0 &&
+      isPrimaryOrCtrlCanvasButton(event) &&
       !handleAtPoint;
     // While a part is being placed, the hit is only looked up, to tell a
     // press on a label (which ends placement) from a press that places.
@@ -214,17 +246,37 @@ export function createCanvasHitController({
       tool === "pointer" &&
       event.button === 0 &&
       !handleAtPoint;
-    const hit =
+    const alternate = dispatching && event.altKey && controlPickMode === null;
+    const hits =
       dispatching || placingPart
-        ? resolveCanvasHitAtPoint(
-            event.currentTarget.ownerDocument,
-            { x: event.clientX, y: event.clientY },
-            event.altKey ? 1 : 0,
+        ? rankCanvasHits(
+            elements,
             controlPickMode === null
               ? (candidate) =>
                   selectionPolicy.allowsCanvasHit(candidate, "select")
               : undefined,
+            { scene: drawingScene, point, includeOccluded: alternate },
           )
+        : [];
+    const previous = lastAlternateHit.current;
+    const previousIndex =
+      alternate &&
+      previous?.documentId === document.id &&
+      Math.hypot(previous.x - event.clientX, previous.y - event.clientY) <= 4
+        ? hits.findIndex((candidate) => candidate.id === previous.id)
+        : 0;
+    const hit =
+      (alternate && hits.length
+        ? hits[(previousIndex + 1) % hits.length]
+        : hits[0]) ?? null;
+    lastAlternateHit.current =
+      alternate && hit
+        ? {
+            documentId: document.id,
+            x: event.clientX,
+            y: event.clientY,
+            id: hit.id,
+          }
         : null;
     // The offer runs the verb, so it is withheld while a control is
     // being picked: a pick must not rotate, copy, or delete what it names.
@@ -296,10 +348,15 @@ export function createCanvasHitController({
         suppressNextClick?.();
         return;
       case "begin-instance-move":
-        beginInstanceMove(event, action.instanceId, hitTarget);
+        beginInstanceMove(
+          event,
+          action.instanceId,
+          hitTarget,
+          action.toggleHit,
+        );
         return;
       case "begin-visual-selection-move":
-        beginVisualSelectionMove(event, selection, hitTarget);
+        beginVisualSelectionMove(event, selection, hitTarget, action.toggleHit);
         return;
       case "begin-annotation-drag": {
         const annotation = document.annotations.find(

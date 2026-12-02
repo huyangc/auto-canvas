@@ -1,5 +1,5 @@
 import { registerDocumentCache } from "./document-caches.js";
-import { routeEnd, transformPoint } from "@icm/model";
+import { flattenRichText, routeEnd, transformPoint } from "@icm/model";
 import type { Point, Rect, RouteEndpoint, SchematicDocument } from "@icm/model";
 import {
   adaptiveSignalFlowBounds,
@@ -11,6 +11,7 @@ import {
   variantHidesPin,
   variantPinAt,
 } from "@icm/symbols";
+import { closedSymbolPathBounds } from "./drawing-scene.js";
 import type {
   ResolvedSymbol,
   SignalFlowLayoutParameters,
@@ -28,7 +29,12 @@ import {
   resolveDocumentRoutingGeometry,
   type ResolvedDocumentRoutingGeometry,
 } from "./resolved-route-geometry.js";
-import { resolveDocumentStyleProfile } from "./style-profile.js";
+import {
+  objectStyleProfile,
+  resolveDocumentStyleProfile,
+  type SchematicStyleProfile,
+} from "./style-profile.js";
+import { resolvePinNamePresentations } from "./pin-name-presentation.js";
 import {
   deriveDocumentContactEvidence,
   type DocumentContactEvidence,
@@ -37,6 +43,9 @@ import {
   isSchematicAnnotationVisible,
   resolveAnnotationPresentation,
 } from "./annotation-presentation.js";
+import { resolveAnnotationText } from "./annotation-text.js";
+import { resolveDrawingScene } from "./drawing-scene.js";
+import { drawingOcclusionFindings } from "./drawing-occlusion.js";
 import {
   drawnFreeTexts,
   resolveDraftingTextInkBounds,
@@ -107,6 +116,21 @@ function enclosingBounds(input: readonly Rect[]): Rect | undefined {
   const right = Math.max(...input.map((item) => item.x + item.width));
   const bottom = Math.max(...input.map((item) => item.y + item.height));
   return { x, y, width: right - x, height: bottom - y };
+}
+
+function orderedOverlap<T extends { id: string }>(
+  items: readonly T[],
+  rank: (id: string) => number,
+): T[] {
+  return [...items].sort((left, right) => rank(left.id) - rank(right.id));
+}
+
+function frontBackDescription(names: readonly string[]): string {
+  const rear = names[0];
+  const front = names.at(-1);
+  return names.length === 2
+    ? `${front} is in front of ${rear}`
+    : `${front} is foremost and ${rear} is rearmost`;
 }
 
 function overlappingClusters<T extends { id: string; bounds: Rect }>(
@@ -263,16 +287,15 @@ function primitivePoints(primitive: SymbolPrimitive): Point[] | null {
           y: primitive.center.y + primitive.radius,
         },
       ];
-    case "path":
-      return primitive.bounds
+    case "path": {
+      const bounds = primitive.bounds ?? closedSymbolPathBounds(primitive);
+      return bounds
         ? [
-            { x: primitive.bounds.x, y: primitive.bounds.y },
-            {
-              x: primitive.bounds.x + primitive.bounds.width,
-              y: primitive.bounds.y + primitive.bounds.height,
-            },
+            { x: bounds.x, y: bounds.y },
+            { x: bounds.x + bounds.width, y: bounds.y + bounds.height },
           ]
         : null;
+    }
   }
 }
 
@@ -748,6 +771,31 @@ function pushRoutingQualityMetrics(
   }
 }
 
+/** Each visible symbol pin name's ink, named `X1.VDD`, owned by its part. */
+function visiblePinNameBounds(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  profile: SchematicStyleProfile,
+): { id: string; name: string; pinName: string; bounds: Rect }[] {
+  return document.instances.flatMap((instance) => {
+    if (!instance.placement) return [];
+    const resolved = resolveInstanceSymbol(resolver, instance);
+    if (!resolved) return [];
+    return resolvePinNamePresentations(
+      resolved.definition,
+      resolved.variant?.hiddenPinNames ?? [],
+      instance,
+      objectStyleProfile(profile, instance),
+      document.presentation,
+    ).map(({ pin, inkBounds }) => ({
+      id: instance.id,
+      name: `${partName(document, instance.id)}.${pin.name}`,
+      pinName: pin.name,
+      bounds: inkBounds,
+    }));
+  });
+}
+
 /** The name an author knows a part by: its Reference, the name of the Cell
  * Pin it marks, or, for an unnamed marker such as a ground, its symbol. */
 export function partName(
@@ -874,6 +922,12 @@ export function diagnoseVisualQuality(
     return cached.diagnostics;
   }
   const diagnostics: VisualDiagnostic[] = [];
+  const drawingScene = resolveDrawingScene(document, resolver);
+  const paintRanks = {
+    instance: (id: string) => drawingScene.rank({ kind: "instance", id }),
+    annotation: (id: string) => drawingScene.rank({ kind: "annotation", id }),
+    drafting: (id: string) => drawingScene.rank({ kind: "drafting", id }),
+  };
   const minimumSegmentLength =
     options.minimumSegmentLength ?? document.presentation.grid;
   const bounds = visibleInstanceBounds(document, resolver);
@@ -940,16 +994,16 @@ export function diagnoseVisualQuality(
       rectanglesOverlap(left.bounds, right.bounds) &&
       !isExactPowerPinContact(document, resolver, left.id, right.id),
   )) {
-    const objectIds = cluster
-      .map((item) => item.id)
-      .sort((left, right) => left.localeCompare(right, "en"));
+    const inOrder = orderedOverlap(cluster, paintRanks.instance);
+    const objectIds = inOrder.map((item) => item.id);
+    const names = objectIds.map((id) => partName(document, id));
     diagnostics.push({
       code: "VISUAL_SYMBOL_OVERLAP",
       severity: "warning",
       category: "observation",
       confidence: "low",
       gateEligible: false,
-      message: `${objectIds.length} visible symbol bounds overlap`,
+      message: `${frontBackDescription(names)} where their symbol bounds overlap`,
       objectIds,
       bounds: enclosingBounds(cluster.map((item) => item.bounds))!,
       parameters: { clusteredObjectCount: objectIds.length },
@@ -970,6 +1024,14 @@ export function diagnoseVisualQuality(
     .map((annotation) => {
       return {
         id: annotation.id,
+        name: flattenRichText(
+          resolveAnnotationText(
+            document,
+            annotation,
+            options.logicalNetResolution,
+            resolver,
+          ),
+        ).trim(),
         // What is drawn, capitals to subscripts: the line box's extra ascent
         // and descent made two stacked rows, or a label and its part, read
         // as overlapping when nothing touched (#1105).
@@ -983,20 +1045,36 @@ export function diagnoseVisualQuality(
         ).inkBounds,
       };
     });
-  for (const cluster of overlappingClusters(annotationBounds)) {
-    const objectIds = cluster
-      .map((item) => item.id)
-      .sort((left, right) => left.localeCompare(right, "en"));
+  // A symbol's own pin names are text too: names on pins 20 apart along a
+  // block's top edge run together as two labels do (#2731).
+  const pinNames = visiblePinNameBounds(document, resolver, styleProfile);
+  const pinNameOwners = new Set(pinNames.map(({ id }) => id));
+  const textRank = (id: string) =>
+    pinNameOwners.has(id) ? paintRanks.instance(id) : paintRanks.annotation(id);
+  for (const cluster of overlappingClusters([
+    ...annotationBounds,
+    ...pinNames,
+  ])) {
+    const inOrder = orderedOverlap(cluster, textRank);
+    const objectIds = [...new Set(inOrder.map((item) => item.id))];
+    const clusterPinNames = inOrder.flatMap((item) =>
+      "pinName" in item ? [item.name] : [],
+    );
     diagnostics.push({
       code: "VISUAL_LABEL_OVERLAP",
       severity: "warning",
       category: "observation",
       confidence: "low",
       gateEligible: false,
-      message: `${objectIds.length} measured annotation bounds overlap`,
+      message: `${frontBackDescription(inOrder.map(({ name }) => name))} where the text bounds overlap`,
       objectIds,
       bounds: enclosingBounds(cluster.map((item) => item.bounds))!,
-      parameters: { clusteredObjectCount: objectIds.length },
+      parameters: {
+        clusteredObjectCount: objectIds.length,
+        ...(clusterPinNames.length
+          ? { pinNames: clusterPinNames.join(", ") }
+          : {}),
+      },
     });
   }
   // Free drawing text over a label reads as one smudge with it, as two
@@ -1012,24 +1090,44 @@ export function diagnoseVisualQuality(
       rectanglesOverlap(ink, label.bounds),
     );
     if (!covered.length) continue;
-    const objectIds = [
-      object.id,
-      ...covered
-        .map((label) => label.id)
-        .sort((left, right) => left.localeCompare(right, "en")),
-    ];
+    const inOrder = orderedOverlap(
+      [
+        {
+          id: object.id,
+          name: flattenRichText(object.content).trim() || "Drawing text",
+        },
+        ...covered,
+      ],
+      (id) =>
+        id === object.id ? paintRanks.drafting(id) : paintRanks.annotation(id),
+    );
+    const objectIds = inOrder.map(({ id }) => id);
     diagnostics.push({
       code: "VISUAL_LABEL_OVERLAP",
       severity: "warning",
       category: "observation",
       confidence: "low",
       gateEligible: false,
-      message: `Free text is drawn over ${covered.length === 1 ? "a label" : `${covered.length} labels`}`,
+      message: `${frontBackDescription(inOrder.map(({ name }) => name))} where the text bounds overlap`,
       objectIds,
       bounds: enclosingBounds([ink, ...covered.map((label) => label.bounds)])!,
-      parameters: { clusteredObjectCount: objectIds.length },
+      parameters: {
+        clusteredObjectCount: objectIds.length,
+        ...(objectIds[0] === object.id ? { drawingTargetId: object.id } : {}),
+      },
     });
   }
+
+  for (const finding of drawingOcclusionFindings(
+    document,
+    resolver,
+    drawingScene,
+    styleProfile,
+    routingGeometry,
+    annotationBounds,
+    (id) => partName(document, id),
+  ))
+    diagnostics.push(finding);
 
   for (const route of document.routes) {
     const centerline = routingGeometry.routes.get(route.id)?.centerline;

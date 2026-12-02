@@ -2,6 +2,7 @@ import type {
   DerivedPoint,
   DerivedRect,
   DraftingObject,
+  DraftingArcObject,
   Mirror,
   Rotation,
   RichTextDocument,
@@ -31,6 +32,7 @@ import {
   type SchematicStyleProfile,
 } from "./style-profile.js";
 import { arrowArtwork, arrowArtworkBounds } from "./arrow-artwork.js";
+import { arcThroughPoints } from "./arc-geometry.js";
 import {
   labelInkDescentEm,
   uprightTextInkBounds,
@@ -134,6 +136,18 @@ export type ResolvedDraftingGeometry =
       diagnostics: [];
     }
   | {
+      kind: "arc";
+      start: DerivedPoint;
+      through: DerivedPoint;
+      end: DerivedPoint;
+      center: DerivedPoint;
+      radius: number;
+      startAngle: number;
+      sweepAngle: number;
+      bounds: DerivedRect;
+      diagnostics: [];
+    }
+  | {
       kind: "floating-symbol";
       position: DerivedPoint;
       rotation: Rotation;
@@ -180,6 +194,11 @@ export function resolveDraftingObjectGeometry(
   object: DraftingObject,
   resolvedRoutingGeometry?: ResolvedDocumentRoutingGeometry,
 ): ResolvedDraftingGeometry {
+  if (object.kind === "rectangle") return resolveRectangle(object);
+  if (object.kind === "circle") return resolveCircle(object);
+  if (object.kind === "arc") return resolveArc(object);
+  if (object.kind === "construction-line")
+    return resolveConstructionLine(object);
   // Resolving this per object rebuilt the whole Document's route geometry once
   // for every drafting object: a Project with 200 of them paid to resolve 1070
   // Routes 200 times, and the Scene build does it in both the bounds pass and
@@ -196,12 +215,6 @@ export function resolveDraftingObjectGeometry(
       return resolveLeader(document, resolver, object, routingGeometry);
     case "callout":
       return resolveCallout(document, resolver, object, routingGeometry);
-    case "construction-line":
-      return resolveConstructionLine(object);
-    case "rectangle":
-      return resolveRectangle(object);
-    case "circle":
-      return resolveCircle(object);
     case "floating-symbol":
       return resolveFloatingSymbol(document, resolver, object, routingGeometry);
   }
@@ -743,6 +756,23 @@ function resolveCircle(object: Extract<DraftingObject, { kind: "circle" }>) {
       },
       STROKE_PADDING,
     ),
+    diagnostics: [] as [],
+  };
+}
+
+function resolveArc(object: DraftingArcObject) {
+  // The schema refuses three points on one line, so the circle exists.
+  const arc = arcThroughPoints(object.start, object.through, object.end)!;
+  return {
+    kind: "arc" as const,
+    start: { ...object.start },
+    through: { ...object.through },
+    end: { ...object.end },
+    center: arc.center,
+    radius: arc.radius,
+    startAngle: arc.startAngle,
+    sweepAngle: arc.sweepAngle,
+    bounds: paddedBounds(arc.bounds, STROKE_PADDING),
     diagnostics: [] as [],
   };
 }

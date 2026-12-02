@@ -51,13 +51,9 @@ function emptySelectionProps(document = createEmptyDocument("cell", "Cell")) {
     wouldMoveIds: new Set<string>(),
     selectionPolicy: createSelectionPolicy(document, DEFAULT_SELECTION_FILTER),
     onInstanceClick: vi.fn(),
-    onInstanceOpen: vi.fn(),
     onInstancePointerDown: vi.fn(),
-    onInstanceContextMenu: vi.fn(),
     onRoutePointerDown: vi.fn(),
     onAnnotationPointerDown: vi.fn(),
-    onAnnotationContextMenu: vi.fn(),
-    onAnnotationEdit: vi.fn(),
   };
 }
 
@@ -84,7 +80,7 @@ describe("editor canvas hit layer", () => {
       '<g data-testid="hit-U1" data-canvas-hit-kind="instance" data-canvas-hit-id="U1" data-drag-object-id="U1" class="analog-block-hit-target" transform="translate(100 200) rotate(0)">',
     );
     expect(markup).toContain(
-      'class="analog-block-hit-area filled" d="M -30 -30 L -30 30 L 21.961524 0 Z"',
+      'class="analog-block-hit-area filled body-path" d="M -30 -30 L -30 30 L 21.961524 0 Z" fill-rule="evenodd"',
     );
     expect(markup).toContain('class="analog-block-hit-area" x1="-40"');
     expect(markup).not.toContain(

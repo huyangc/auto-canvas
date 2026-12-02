@@ -146,14 +146,15 @@ Cloud or recovery data.
   absent means plain crossings, so other files keep their bytes. Earlier
   envelopes cannot carry it.
 
+- 79 allows `sans` and `latin-modern` as Document text faces.
 - 80 adds authored Cell symbol artwork and explicit terminal mappings.
 - 81 adds instance body fill and Document drawing order.
 - 82 adds closed path bodies and rectangle geometry. Reading a rectangle
   preserves its corners, paint and body role as a polygon on the next save.
 - 83 encodes source positions and captured symbol coordinates as numeric tuples
   and omits empty layout groups, constraints and No Connect lists.
-- 89 adds horizontal and along-pin name orientation. The normalized model
-  still supports the serif text face and the existing drafting object kinds.
+- 87 adds circular drafting arcs stored by their start, through and end points.
+- 89 adds horizontal and along-pin name orientation.
 
 ## One connection source
 

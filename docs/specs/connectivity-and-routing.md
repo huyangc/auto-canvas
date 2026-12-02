@@ -13,7 +13,9 @@ Primary owners: `packages/model`, `packages/edit-engine`, `packages/derived`
 - A scalar Route belongs to one Net and joins terminal or Junction endpoints: one
   `start` plus ordered legs ending at stable dot-free bends, each leg with its
   own mode and stable `legId`.
-- Crossings never connect. Collinear same-Net overlap is never persisted: the
+- A crossing between scalar routes on the same base Net draws a solid dot.
+  The dot preserves the existing routes and their endpoint connectivity.
+  Collinear same-Net overlap is never persisted: the
   Edit Engine unions coverage, materializes branch vertices and removes every
   unowned degree-two ordinary-Wire Junction (arms coalesce; an angle becomes a
   bend), whatever its historical role. Rail, MOS bulk and locked geometry stay

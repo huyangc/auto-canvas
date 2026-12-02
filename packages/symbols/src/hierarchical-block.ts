@@ -1,6 +1,7 @@
 import {
   deriveStableId,
   projectCellInterface,
+  projectCellSymbolArtwork,
   semanticTextDocument,
 } from "@icm/model";
 import type {
@@ -136,10 +137,15 @@ export function createHierarchicalBlockSymbol(
   const cellName = document.netlist?.name;
   const terminals = projectCellSymbolTerminals(document);
   if (!cellName) return null;
+  const identity = { id: hierarchicalSymbolId(cellName), name: document.name };
+  const artwork = document.presentation?.cellSymbol?.artwork;
+  if (artwork) {
+    const custom = projectCellSymbolArtwork(artwork, terminals, identity);
+    if (custom) return SymbolDefinitionSchema.parse(custom);
+  }
   return createBlockSymbol(
     {
-      id: hierarchicalSymbolId(cellName),
-      name: document.name,
+      ...identity,
       terminals,
       presentation: document.presentation?.cellSymbol,
     },

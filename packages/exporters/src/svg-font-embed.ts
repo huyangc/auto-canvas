@@ -309,7 +309,7 @@ export async function embedSvgFontSubsets(
   const open = /<svg\b[^>]*>/u.exec(svg);
   if (!open || open[0].endsWith("/>")) return svg;
   const hb = await subsetter(sources);
-  const serif = formalSvgTextFace(svg) === "serif";
+  const textFace = formalSvgTextFace(svg);
   const rules = await Promise.all(
     [...characters].map(async ([key, codepoints]) => {
       const face = ICM_SCHEMATIC_FACES[key];
@@ -325,13 +325,22 @@ export async function embedSvgFontSubsets(
         );
         return `@font-face{font-family:"${family}";src:url(data:font/woff2;base64,${base64(bytes)}) format("woff2");font-weight:${face.weight};font-style:${face.style};font-display:block}`;
       };
-      if (!serif) {
+      if (textFace === "metropolis") {
         const font = await sources.readFont(face.file);
         return rule(FAMILY, font, codepoints, true);
       }
-      const primary = await sources.readFont(
-        `ICMSerif-${SERIF_SUFFIXES[key]}.schematic.ttf`,
-      );
+      const suffix = SERIF_SUFFIXES[key];
+      const primaryFile = {
+        serif: `ICMSerif-${suffix}.schematic.ttf`,
+        sans: `liberation-sans/LiberationSans-${suffix}.ttf`,
+        "latin-modern": `ICMModern-${suffix}.ttf`,
+      }[textFace];
+      const family = {
+        serif: "ICM Serif",
+        sans: "ICM Sans",
+        "latin-modern": "ICM Modern",
+      }[textFace];
+      const primary = await sources.readFont(primaryFile);
       const coverage = writableCodePoints(primary);
       const primaryPoints = [...codepoints].filter((point) =>
         coverage.has(point),
@@ -340,25 +349,26 @@ export async function embedSvgFontSubsets(
         (point) => !coverage.has(point),
       );
       const primaryRule = primaryPoints.length
-        ? rule("ICM Serif", primary, primaryPoints)
+        ? rule(family, primary, primaryPoints)
         : "";
       if (!fallbackPoints.length) return primaryRule;
       const fallback = await sources.readFont(SYMBOL_FILES[key]);
       return primaryRule + rule("DejaVu Sans", fallback, fallbackPoints);
     }),
   );
-  const body = serif
-    ? svg
-    : svg
-        .replace(ROUND_PERIOD_FACE, "")
-        .replace(
-          /font-family:('ICM Round Period')/gu,
-          `font-family:'${FAMILY}',$1`,
-        )
-        .replace(
-          /font-family="('ICM Round Period')/gu,
-          `font-family="'${FAMILY}',$1`,
-        );
+  const body =
+    textFace !== "metropolis"
+      ? svg
+      : svg
+          .replace(ROUND_PERIOD_FACE, "")
+          .replace(
+            /font-family:('ICM Round Period')/gu,
+            `font-family:'${FAMILY}',$1`,
+          )
+          .replace(
+            /font-family="('ICM Round Period')/gu,
+            `font-family="'${FAMILY}',$1`,
+          );
   const at = open.index + open[0].length;
   return `${body.slice(0, at)}<style data-embedded-font="icm-schematic">${rules.join("")}</style>${body.slice(at)}`;
 }

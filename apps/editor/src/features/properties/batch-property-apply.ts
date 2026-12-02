@@ -9,6 +9,8 @@
 import type { SchematicEdit } from "@icm/edit-engine";
 import type { Annotation, DraftingObject, SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
+import { selectedDrawingObjectIds } from "../selection/drawing-order-actions";
+import type { VisualSelection } from "../selection/visual-selection";
 
 import {
   annotationPropertyValue,
@@ -17,13 +19,13 @@ import {
   parseDraftingPropertyCode,
   serializeAnnotationPropertyCode,
   type AnnotationPropertyValue,
+  type DraftingPropertyEdit,
 } from "./annotation-property-code";
 
 /** Settings a batch may share; placement and content stay per object. */
 const SHARED_PREFIXES = [
   "appearance.",
   "display.",
-  "stacking.",
   "placement.rotation",
   "placement.mirror",
   "geometry.width",
@@ -135,9 +137,39 @@ export function batchDraftingEdits(
       context,
     );
     return parsed.ok
-      ? [{ kind: "upsert_drafting_object", object: parsed.value }]
+      ? [{ kind: "upsert_drafting_object", object: parsed.value.object }]
       : [];
   });
+}
+
+export function drawingPropertyEdits(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  grid: number,
+  before: DraftingObject,
+  { object, layer }: DraftingPropertyEdit,
+  selection: VisualSelection,
+): SchematicEdit[] {
+  const edits: SchematicEdit[] = [
+    { kind: "upsert_drafting_object", object },
+    ...batchDraftingEdits(
+      document,
+      resolver,
+      grid,
+      before,
+      object,
+      selection.draftingIds,
+    ),
+  ];
+  if (!layer) return edits;
+  const objectIds = selectedDrawingObjectIds(document, {
+    ...selection,
+    draftingIds: [...selection.draftingIds, before.id],
+  });
+  return [
+    ...edits,
+    { kind: "reorder_drawing_objects", objectIds, position: { kind: layer } },
+  ];
 }
 
 /** The edits that carry a label's Properties edit to the other labels. */

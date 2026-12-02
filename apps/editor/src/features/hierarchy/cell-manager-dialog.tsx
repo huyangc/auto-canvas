@@ -81,6 +81,7 @@ export function CellManagerDialog({
   onSetExternalDefinition,
   onRemoveExternalDefinition,
   onPlaceExternal,
+  onCustomizeSymbol,
   onPlaceCell,
   onApplyModelSource,
   onSaveModelDraft,
@@ -122,6 +123,7 @@ export function CellManagerDialog({
     definition: ExternalSubcircuitDefinition,
   ): ExternalDefinitionResult;
   onPlaceExternal(definitionId: string): void;
+  onCustomizeSymbol?: (id: string) => void;
   onPlaceCell(documentId: string): void;
   onApplyModelSource(edit: ApplyModelSourceEdit): ExternalDefinitionResult;
   onSaveModelDraft(
@@ -715,6 +717,7 @@ export function CellManagerDialog({
                 ) : null}
 
                 <CellInterfaceEditor
+                  {...(onCustomizeSymbol ? { onCustomizeSymbol } : {})}
                   cell={selectedDocument}
                   project={project}
                   callerCount={selectedEntry.callers.length}

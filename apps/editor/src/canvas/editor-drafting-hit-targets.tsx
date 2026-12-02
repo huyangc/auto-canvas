@@ -5,11 +5,14 @@ import type {
 } from "react";
 
 import {
+  arcPathData,
   arrowArtwork,
   resolveDocumentRoutingGeometry,
   objectStyleProfile,
   resolveDocumentStyleProfile,
   resolveDraftingObjectGeometry,
+  resolveDrawingScene,
+  type ResolvedDrawingScene,
 } from "@icm/derived";
 import type { DraftingObject, SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
@@ -36,6 +39,7 @@ const ROTATE_HANDLE_GAP = 22;
 export function EditorDraftingHitTargets({
   document,
   resolver,
+  drawingScene,
   tool,
   selectedDraftingId,
   supplementalDraftingIds,
@@ -47,6 +51,7 @@ export function EditorDraftingHitTargets({
 }: {
   document: SchematicDocument;
   resolver: SymbolResolver;
+  drawingScene?: ResolvedDrawingScene;
   tool: EditorTool;
   selectedDraftingId: string | null;
   supplementalDraftingIds: readonly string[];
@@ -66,16 +71,19 @@ export function EditorDraftingHitTargets({
     clientY: number,
   ) => void;
 }) {
-  const draftingObjects = [...(document.drafting?.objects ?? [])].sort(
-    (left, right) => {
-      const plane = (object: DraftingObject) =>
-        (object.kind === "rectangle" || object.kind === "circle") &&
-        object.layer === "background"
-          ? 0
-          : 1;
-      return plane(left) - plane(right) || left.zIndex - right.zIndex;
-    },
+  const scene = useMemo(
+    () => drawingScene ?? resolveDrawingScene(document, resolver),
+    [document, resolver, drawingScene],
   );
+  const objects = new Map(
+    (document.drafting?.objects ?? []).map((object) => [object.id, object]),
+  );
+  const draftingObjects = scene.order.flatMap((entry) =>
+    entry.kind === "drafting" && objects.has(entry.id)
+      ? [objects.get(entry.id)!]
+      : [],
+  );
+  const electricalRank = scene.rank({ kind: "electrical" });
   // `resolveDraftingObjectGeometry` re-derived the whole Document's route
   // geometry on every call, so a Project with hundreds of drafting objects
   // paid to resolve all of its Routes hundreds of times per render. Derive it
@@ -85,13 +93,16 @@ export function EditorDraftingHitTargets({
     [document, resolver],
   );
   return draftingObjects.map((object) => {
+    const background =
+      scene.rank({ kind: "drafting", id: object.id }) < electricalRank;
     const drawingThroughScene =
       tool === "wire" ||
       tool === "arrow" ||
       tool === "polyline" ||
       tool === "construction-line" ||
       tool === "rectangle" ||
-      tool === "circle";
+      tool === "circle" ||
+      tool === "arc";
     const geometry = resolveDraftingObjectGeometry(
       document,
       resolver,
@@ -238,7 +249,7 @@ export function EditorDraftingHitTargets({
     }
     if (object.kind === "rectangle" && geometry.kind === "rectangle") {
       const fillClass = object.styleOverride?.fillColor
-        ? object.layer === "background"
+        ? background
           ? " drafting-shape-background-hit"
           : " drafting-shape-filled-hit"
         : "";
@@ -254,7 +265,7 @@ export function EditorDraftingHitTargets({
     }
     if (object.kind === "circle" && geometry.kind === "circle") {
       const fillClass = object.styleOverride?.fillColor
-        ? object.layer === "background"
+        ? background
           ? " drafting-shape-background-hit"
           : " drafting-shape-filled-hit"
         : "";
@@ -267,6 +278,17 @@ export function EditorDraftingHitTargets({
           cy={geometry.center.y}
           r={geometry.radius}
           fill="none"
+        />
+      );
+    }
+    if (object.kind === "arc" && geometry.kind === "arc") {
+      return (
+        <path
+          key={object.id}
+          {...common}
+          className={`${selectedClass} drafting-path-hit`}
+          fill="none"
+          d={arcPathData(geometry.start, geometry.end, geometry)}
         />
       );
     }
@@ -610,6 +632,27 @@ export function EditorDraftingHandles({
             })
           }
         />
+      </g>
+    );
+  }
+  if (object.kind === "arc" && geometry.kind === "arc") {
+    const points = [geometry.start, geometry.through, geometry.end];
+    const names = ["start", "through", "end"] as const;
+    return (
+      <g data-testid={`drafting-handles-${object.id}`}>
+        {points.map((point, index) => (
+          <circle
+            key={names[index]}
+            className="draft-handle"
+            data-testid={`draft-handle-arc-${names[index]}-${object.id}`}
+            cx={point.x}
+            cy={point.y}
+            r="5"
+            onPointerDown={(event) =>
+              onHandlePointerDown(event, object, { kind: "arc-point", index })
+            }
+          />
+        ))}
       </g>
     );
   }
