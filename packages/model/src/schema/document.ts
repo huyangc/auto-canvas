@@ -31,6 +31,7 @@ import {
   PresentationIntentSchema,
 } from "./presentation.js";
 import type { GridPoint } from "./types.js";
+import { isValidatedCell } from "../validated-cells.js";
 import { reportDuplicateIds } from "./validation.js";
 import { electricalConnectionGrid } from "../coordinate-domain.js";
 import { routeElectricalConnections } from "../route-path.js";
@@ -145,8 +146,16 @@ function reportGridPoint(
   }
 }
 
-export const SchematicDocumentSchema = SchematicDocumentBaseSchema.superRefine(
-  (document, context) => {
+type DocumentData = z.output<typeof SchematicDocumentBaseSchema>;
+
+type ScalarNetReader = (
+  endpoint: { instanceId: string; pinName: string } | { junctionId: string },
+) => string | undefined;
+
+function documentChecks(
+  readMembership?: (read: ScalarNetReader) => void,
+): (document: DocumentData, context: z.RefinementCtx) => void {
+  return (document, context) => {
     if (document.drawingOrder) {
       const remaining = new Set(
         drawingOrderEntries(document).map(drawingOrderKey),
@@ -1063,5 +1072,164 @@ export const SchematicDocumentSchema = SchematicDocumentBaseSchema.superRefine(
         }
       }
     }
-  },
-);
+    readMembership?.((endpoint) => {
+      if ("instanceId" in endpoint) {
+        return terminalNetByKey.get(
+          `${endpoint.instanceId}\u0000${endpoint.pinName}\u0000`,
+        );
+      }
+      const junction = junctionById.get(endpoint.junctionId);
+      return junction?.members ? undefined : junction?.netId;
+    });
+  };
+}
+
+export const SchematicDocumentSchema =
+  SchematicDocumentBaseSchema.superRefine(documentChecks());
+
+/** Check a routing candidate and read requested scalar memberships from the same validation pass. */
+export function parseRoutingDocument(
+  input: unknown,
+  readMembership: (read: ScalarNetReader) => void,
+) {
+  return checkRoutingDocument(input, readMembership);
+}
+
+/** Internal owned candidate. Only validated, immutable rows of this Cell can be shared. */
+export function parseOwnedDocument(draft: DocumentData, source: DocumentData) {
+  return checkRoutingDocument(
+    draft,
+    undefined,
+    draft.id === source.id && isValidatedCell(source) ? source : undefined,
+  );
+}
+
+/** Internal Wire candidate. Only validated, immutable rows of this Cell can be shared. */
+export function parseOwnedRoutingDocument(
+  draft: DocumentData,
+  source: DocumentData,
+  readMembership: (read: ScalarNetReader) => void,
+) {
+  return checkRoutingDocument(
+    draft,
+    readMembership,
+    draft.id === source.id && isValidatedCell(source) ? source : undefined,
+  );
+}
+
+function retainValidatedRows<S extends z.ZodType>(
+  schema: S,
+  source: readonly z.output<S>[],
+) {
+  const retained = new Set<unknown>(source);
+  const item = z.union([
+    z.custom<z.output<S>>((row) => retained.has(row)),
+    schema,
+  ]);
+  return z.union([
+    z.custom<z.output<S>[]>(
+      (value) =>
+        Array.isArray(value) && value.every((row) => retained.has(row)),
+    ),
+    z.array(item),
+  ]);
+}
+
+function retainValidatedValue<S extends z.ZodType>(
+  schema: S,
+  source: z.output<S>,
+) {
+  return z.union([z.custom<z.output<S>>((value) => value === source), schema]);
+}
+
+function retainOptionalValidatedValue<S extends z.ZodType>(
+  schema: S,
+  source: z.output<S> | undefined,
+) {
+  return source === undefined
+    ? schema.optional()
+    : z
+        .union([z.custom<z.output<S>>((value) => value === source), schema])
+        .optional();
+}
+
+function checkRoutingDocument(
+  input: unknown,
+  readMembership: ((read: ScalarNetReader) => void) | undefined,
+  source?: DocumentData,
+) {
+  let validatedReader: ScalarNetReader | undefined;
+  const checks = documentChecks(
+    readMembership
+      ? (read) => {
+          validatedReader = read;
+        }
+      : undefined,
+  );
+  const canonical = () =>
+    SchematicDocumentBaseSchema.superRefine(checks).safeParse(input);
+  let result = source
+    ? SchematicDocumentBaseSchema.extend({
+        instances: retainValidatedRows(InstanceSchema, source.instances),
+        nets: retainValidatedRows(NetSchema, source.nets),
+        routes: retainValidatedRows(RouteBranchSchema, source.routes),
+        junctions: retainValidatedRows(JunctionSchema, source.junctions),
+        annotations: retainValidatedRows(AnnotationSchema, source.annotations),
+        noConnects: retainValidatedRows(
+          NoConnectSchema,
+          source.noConnects,
+        ).default([]),
+        connectivityEvidence: retainValidatedRows(
+          ConnectivityEvidenceSchema,
+          source.connectivityEvidence,
+        ),
+        presentation: retainValidatedValue(
+          PresentationIntentSchema,
+          source.presentation,
+        ),
+        layoutGroups: retainValidatedValue(
+          SchematicDocumentBaseSchema.shape.layoutGroups,
+          source.layoutGroups,
+        ),
+        constraints: retainValidatedValue(
+          SchematicDocumentBaseSchema.shape.constraints,
+          source.constraints,
+        ),
+        netlist: retainOptionalValidatedValue(
+          CellNetlistInterfaceSchema,
+          source.netlist,
+        ),
+        sourceBinding: retainOptionalValidatedValue(
+          SourceBindingSchema,
+          source.sourceBinding,
+        ),
+        importReference: retainOptionalValidatedValue(
+          ImportReferenceSchema,
+          source.importReference,
+        ),
+        mosBulkDefaults: retainOptionalValidatedValue(
+          MosBulkDefaultsSchema,
+          source.mosBulkDefaults,
+        ),
+        inductorCouplings: retainOptionalValidatedValue(
+          SchematicDocumentBaseSchema.shape.inductorCouplings.unwrap(),
+          source.inductorCouplings,
+        ),
+        drafting: retainOptionalValidatedValue(
+          DraftingLayerSchema,
+          source.drafting,
+        ),
+        drawingOrder: retainOptionalValidatedValue(
+          SchematicDocumentBaseSchema.shape.drawingOrder.unwrap(),
+          source.drawingOrder,
+        ),
+      })
+        .superRefine(checks)
+        .safeParse(input)
+    : canonical();
+  // Union errors include the identity branch. Preserve the canonical ordered diagnostics.
+  if (!result.success && source) result = canonical();
+  if (result.success && readMembership && validatedReader)
+    readMembership(validatedReader);
+  return result;
+}

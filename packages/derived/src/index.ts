@@ -8,6 +8,10 @@ export * from "./contact.js";
 export * from "./cell-summary.js";
 export * from "./contact-target.js";
 export * from "./connectivity-index.js";
+export {
+  buildProjectConnectivityIndex,
+  cachedDocumentConnectivityIndex,
+} from "./document-derived-context-index.js";
 export * from "./diagnostics/diagnostic.js";
 export * from "./diagnostics/erc.js";
 export * from "./document-derived-context.js";

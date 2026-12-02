@@ -1,6 +1,7 @@
 import {
   CircuitProjectSchema,
   deriveStableId,
+  equalJsonValue,
   type CircuitProject,
   type SchematicDocument,
 } from "@icm/model";
@@ -219,10 +220,7 @@ export function planProjectCellImport(
       message: `Source Cell does not exist: ${sourceDocumentId}`,
     };
   }
-  if (
-    JSON.stringify(destination.symbolLibrary) !==
-    JSON.stringify(source.symbolLibrary)
-  ) {
+  if (!equalJsonValue(destination.symbolLibrary, source.symbolLibrary)) {
     return {
       ok: false,
       code: "SYMBOL_LIBRARY_MISMATCH",
@@ -408,7 +406,7 @@ export function planProjectCellImport(
   if (options.sharedSnapshot)
     for (const document of importedDocuments) {
       const existing = destination.documents.find((d) => d.id === document.id);
-      if (existing && JSON.stringify(existing) !== JSON.stringify(document)) {
+      if (existing && !equalJsonValue(existing, document)) {
         return {
           ok: false,
           code: "PARTIAL_IMPORT_CONFLICT",

@@ -25,7 +25,7 @@ import {
   type WireMemberChoice,
   type WireDraftStep,
   createRoutingOperationPlan,
-  gateRoutingOperationPlan,
+  gateCanvasWireCommit,
   proposeLooseRouteTranslation,
   proposePowerRailEndpointResize,
   proposePowerRailTranslation,
@@ -325,7 +325,7 @@ export function useWireInteraction(capabilities: UseWireInteractionOptions) {
     proposal: RoutingOperationPlan,
     transactionOptions?: { completesWireSession?: boolean },
   ): TransactionResult => {
-    const gate = gateRoutingOperationPlan(options.document, proposal, {
+    const gate = gateCanvasWireCommit(options.document, proposal, {
       symbolResolver: options.resolver,
       externalSubcircuitDefinitions: options.externalSubcircuitDefinitions,
     });
