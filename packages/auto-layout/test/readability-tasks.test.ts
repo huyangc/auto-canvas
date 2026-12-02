@@ -47,6 +47,37 @@ describe("circuit reading tasks", () => {
     },
   );
 
+  it.each(["split source", "aliased gates", "aliased rail"])(
+    "uses resolved logical connections for a differential pair with %s",
+    (scenario) => {
+      const doc = circuit(
+        { a: "nmos", b: "nmos", supply: "vdd-port" },
+        {
+          tail: scenario === "split source" ? ["a.S"] : ["a.S", "b.S"],
+          other: scenario === "split source" ? ["b.S"] : ["supply.P"],
+          inA: ["a.G"],
+          inB: ["b.G"],
+          outA: ["a.D"],
+          outB: ["b.D"],
+        },
+      );
+      const alias =
+        scenario === "aliased gates" ? ["inA", "inB"] : ["tail", "other"];
+      for (const netId of alias)
+        doc.connectivityEvidence.push({
+          id: netId,
+          kind: "name-claim",
+          netId,
+          name: "node",
+          scope: "local",
+          owner: { kind: "net-label", annotationId: "name-" + netId },
+        });
+      expect(readingTaskMetrics(doc, resolver).pairGrouping.opportunities).toBe(
+        scenario === "split source" ? 1 : 0,
+      );
+    },
+  );
+
   it("follows collinear wire through a tap, and fails when the second leg detours", () => {
     const doc = circuit(
       { up: "nmos", lo: "nmos", tap: "nmos" },

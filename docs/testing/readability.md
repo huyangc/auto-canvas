@@ -54,7 +54,17 @@ frozen score for historical comparisons and report each task's coverage.
 
 ### Blind reading review
 
-For each case, choose a verifiable connectivity question and check its accepted
+The [T219 reading cases](../../tasks/T219-reading-layout/reading-cases.zip) include the six
+paired drawings and checked questions used in this review. The focused sheet
+contains two cases. Rebuild either offline sheet from a fresh checkout:
+
+```sh
+unzip -o tasks/T219-reading-layout/reading-cases.zip -d tmp/t219-reading
+node scripts/auto-layout-reading-review.mjs tmp/t219-reading/manifest.json tmp/t219-reading/all.html
+node scripts/auto-layout-reading-review.mjs tmp/t219-reading/focused-manifest.json tmp/t219-reading/focused.html
+```
+
+For each new case, choose a verifiable connectivity question and check its accepted
 answers against the netlist. Export both layouts as SVG with legible references
 and equivalent framing. Place this manifest beside the images:
 

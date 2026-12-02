@@ -43,8 +43,26 @@ function measure(
   const devices = document.instances.filter((i) => !isMarker(i));
   if (!devices.some((i) => channelPins(i.symbolId))) return result;
   const roles = classifyNets(document, resolver);
-  const { structures } = recognizeSubstructures(document, roles);
   const lookup = buildEndpointObjectLookup(document);
+  const logical = lookup.logicalNetResolution;
+  const logicalId = (base: string) => logical.byBaseNetId.get(base)?.id ?? base;
+  const rails = new Map<string, "supply" | "ground">();
+  for (const [base, role] of roles.byNet) {
+    const rail = roles.rails.get(base) ?? role;
+    if (rail === "ground" || rail === "supply")
+      rails.set(logicalId(base), rail);
+  }
+  // Recognition compares gates, drains and sources by electrical identity;
+  // an alias of a supply or ground must also remain a rail in that view.
+  const { structures } = recognizeSubstructures(document, {
+    ...roles,
+    rails,
+    byNet: new Map([...roles.byNet, ...rails]),
+    pinNet: (id, pin) => {
+      const base = roles.pinNet(id, pin);
+      return base === undefined ? undefined : logicalId(base);
+    },
+  });
   const terminal = (instanceId: string, pinName: string) =>
     resolveEndpointConnection(
       document,
@@ -98,12 +116,10 @@ function measure(
   // Named pieces of one Logical Net may contain extra conduction pins, shunt
   // loads, or a power declaration. Classify the whole electrical node.
   const baseNets = new Map(document.nets.map((n) => [n.id, n]));
-  const stacks = lookup.logicalNetResolution.groups.flatMap((logical) => {
+  const stacks = logical.groups.flatMap((group) => {
+    if (rails.has(group.id)) return [];
     const ends: { instanceId: string; pinName: string; base: string }[] = [];
-    for (const base of logical.baseNetIds) {
-      const role = roles.byNet.get(base);
-      if (roles.rails.has(base) || role === "supply" || role === "ground")
-        return [];
+    for (const base of group.baseNetIds) {
       for (const { instanceId, pinName, memberId } of baseNets.get(base)
         ?.terminals ?? []) {
         const part = lookup.instancesById.get(instanceId);
