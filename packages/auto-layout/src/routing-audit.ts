@@ -396,14 +396,12 @@ function collinearOverlap(a: Point, b: Point, c: Point, d: Point): boolean {
  * anchored to that pin. Coincident geometry alone (two Junctions at one
  * point) is not a connection. */
 function unsafeTouch(
-  onSegment: boolean,
   point: Point,
   a: ResolvedRouteGeometry,
   b: ResolvedRouteGeometry,
   pinIdentity: (terminal: { instanceId: string; pinName: string }) => string,
   pinnedAt: (junctionId: string) => string | undefined,
 ): boolean {
-  if (!onSegment) return false;
   // A Junction anchored to a pin stands for that pin; an unanchored one is
   // only itself.
   const identity = (
@@ -741,7 +739,9 @@ function computeAuditRouting(
       const countsCrossing = a.route.netId !== b.route.netId;
       const comparesContacts = !sameNets(a.route, b.route);
       if (!countsCrossing && !comparesContacts) continue;
-      let touches = false;
+      type Segment = ResolvedRouteGeometry["segments"][number];
+      let overlaps: [Segment, Segment][] | undefined;
+      let touchPoints: Set<Point> | undefined;
       for (const p of a.geometry.segments)
         for (const q of b.geometry.segments) {
           // Padded bounds first: segments that miss cannot overlap, cross or
@@ -754,10 +754,12 @@ function computeAuditRouting(
           // Net ids, as `crossingsByNet` does.
           const overlap =
             comparesContacts && collinearOverlap(p.from, p.to, q.from, q.to);
-          if (overlap)
+          if (overlap) {
+            (overlaps ??= []).push([p, q]);
             unsafeProblems.push(
               `Routes ${a.route.id}/${b.route.id} of different Nets overlap`,
             );
+          }
           // A contact within the tolerance wins over a crossing: rounding near
           // a 45-degree pin must not hide a different-Net touch.
           const on = [
@@ -771,42 +773,37 @@ function computeAuditRouting(
             ? properCrossing(p.from, p.to, q.from, q.to)
             : undefined;
           if (point && !(comparesContacts && touching)) crossings.add(point);
-          else if (comparesContacts && touching && !touches && !overlap)
-            touches =
-              unsafeTouch(
-                on[0]!,
-                p.from,
-                a.geometry,
-                b.geometry,
-                pinIdentity,
-                junctionPin,
-              ) ||
-              unsafeTouch(
-                on[1]!,
-                p.to,
-                a.geometry,
-                b.geometry,
-                pinIdentity,
-                junctionPin,
-              ) ||
-              unsafeTouch(
-                on[2]!,
-                q.from,
-                b.geometry,
-                a.geometry,
-                pinIdentity,
-                junctionPin,
-              ) ||
-              unsafeTouch(
-                on[3]!,
-                q.to,
-                b.geometry,
-                a.geometry,
-                pinIdentity,
-                junctionPin,
-              );
+          else if (comparesContacts && touching && !overlap) {
+            const endpoints = [p.from, p.to, q.from, q.to];
+            for (let k = 0; k < endpoints.length; k++) {
+              const endpoint = endpoints[k]!;
+              if (
+                on[k] &&
+                unsafeTouch(
+                  endpoint,
+                  a.geometry,
+                  b.geometry,
+                  pinIdentity,
+                  junctionPin,
+                )
+              )
+                (touchPoints ??= new Set()).add(endpoint);
+            }
+          }
         }
-      if (touches)
+      // An adjoining leg also meets the shared span at its boundary. Wait
+      // until every overlap is known so segment order cannot double-count it.
+      if (
+        touchPoints &&
+        [...touchPoints].some(
+          (point) =>
+            !overlaps?.some(
+              ([p, q]) =>
+                pointOnSegment(point, p.from, p.to, contactTolerance) &&
+                pointOnSegment(point, q.from, q.to, contactTolerance),
+            ),
+        )
+      )
         unsafeProblems.push(
           `Routes ${a.route.id}/${b.route.id} of different Nets touch`,
         );
