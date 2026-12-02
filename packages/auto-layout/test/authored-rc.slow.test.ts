@@ -27,46 +27,57 @@ function authored() {
   };
 }
 
-it("keeps persisted groups and the authored left RC while straightening the right one", () => {
-  const { doc, resolver } = authored();
-  const read = (d: typeof doc) =>
-    seriesRcReading(d, resolver).branches.map((b) => [
-      b.resistor,
-      b.bends,
-      b.spacingGrid,
+it.each(["1k", "1000"])(
+  "keeps persisted groups and the left RC when the right resistance reads %s",
+  (value) => {
+    const { doc, resolver } = authored();
+    doc.instances.find((i) => i.id === "R1")!.netlist!.parameters.value = "1k";
+    doc.instances.find((i) => i.id === "R2")!.netlist!.parameters.value = value;
+    const read = (d: typeof doc) =>
+      seriesRcReading(d, resolver).branches.map((b) => [
+        b.resistor,
+        b.bends,
+        b.spacingGrid,
+      ]);
+    expect(read(doc)).toEqual([
+      ["R1", 0, 6],
+      ["R2", 1, 6],
     ]);
-  expect(read(doc)).toEqual([
-    ["R1", 0, 6],
-    ["R2", 1, 6],
-  ]);
-  const plan = planAutoLayout(doc, resolver, {
-    search: defaultLayoutSearch(doc),
-  });
-  expect(plan.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-  const replay = preview(doc, resolver, plan.edits);
-  expect(replay.ok).toBe(true);
-  if (!replay.ok) return;
-  const after = replay.document;
-  expect(read(after)).toEqual([
-    ["R1", 0, 6],
-    ["R2", 0, 6],
-  ]);
-  const relativePose = (d: typeof doc, id: string) => {
-    const p = d.instances.find((i) => i.id === id)!.placement!;
-    const host = d.instances.find((i) => i.id === "M3")!.placement!.position;
-    return [p.position.x - host.x, p.position.y - host.y, p.rotation, p.mirror];
-  };
-  for (const id of ["R1", "C1"])
-    expect(relativePose(after, id)).toEqual(relativePose(doc, id));
-  expect(after.layoutGroups).toEqual(doc.layoutGroups);
-  expect(auditRouting(after, resolver).crossings).toBeLessThanOrEqual(
-    auditRouting(doc, resolver).crossings,
-  );
-  expect(auditRouting(after, resolver).unsafeProblems).toEqual([]);
-  expect(floatingPins(after, resolver)).toEqual([]);
-  expect(missingConnections(after, resolver)).toBe(0);
-  expect(equivalentTerminals(doc, after, resolver)).toBe(true);
-}, 300_000);
+    const plan = planAutoLayout(doc, resolver, {
+      search: defaultLayoutSearch(doc),
+    });
+    expect(plan.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const replay = preview(doc, resolver, plan.edits);
+    expect(replay.ok).toBe(true);
+    if (!replay.ok) return;
+    const after = replay.document;
+    expect(read(after)).toEqual([
+      ["R1", 0, 6],
+      ["R2", 0, 6],
+    ]);
+    const relativePose = (d: typeof doc, id: string) => {
+      const p = d.instances.find((i) => i.id === id)!.placement!;
+      const host = d.instances.find((i) => i.id === "M3")!.placement!.position;
+      return [
+        p.position.x - host.x,
+        p.position.y - host.y,
+        p.rotation,
+        p.mirror,
+      ];
+    };
+    for (const id of ["R1", "C1"])
+      expect(relativePose(after, id)).toEqual(relativePose(doc, id));
+    expect(after.layoutGroups).toEqual(doc.layoutGroups);
+    expect(auditRouting(after, resolver).crossings).toBeLessThanOrEqual(
+      auditRouting(doc, resolver).crossings,
+    );
+    expect(auditRouting(after, resolver).unsafeProblems).toEqual([]);
+    expect(floatingPins(after, resolver)).toEqual([]);
+    expect(missingConnections(after, resolver)).toBe(0);
+    expect(equivalentTerminals(doc, after, resolver)).toBe(true);
+  },
+  300_000,
+);
 
 it("requires matching unlocked group IDs, kinds and membership for source repair", () => {
   const { doc, resolver } = authored();

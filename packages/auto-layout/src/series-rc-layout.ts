@@ -1,12 +1,14 @@
 import { buildEndpointObjectLookup, visibleInstanceBounds } from "@icm/derived";
 import { deviceDescriptor } from "@icm/devices";
 import {
+  equalJsonValue,
   routeEnd,
   type Instance,
   type DerivedRect,
   type Point,
   type SchematicDocument,
 } from "@icm/model";
+import { canonicalSpiceNumber } from "@icm/spice";
 import type { SymbolPin, SymbolResolver } from "@icm/symbols";
 import {
   boxesIntersect,
@@ -18,7 +20,7 @@ import {
 } from "./geometry.js";
 import { netlistMirrorPairs } from "./readability-netlist-symmetry.js";
 import { readabilityNetlist } from "./readability-netlist.js";
-import { classifyNets, modelIdentity } from "./net-roles.js";
+import { classifyNets } from "./net-roles.js";
 import { resolvedSymmetry } from "./symmetry.js";
 import { straightTrace } from "./readability-tasks.js";
 import { contactGeometryProblem, contactPolicy } from "./contact-placement.js";
@@ -318,14 +320,17 @@ export function seriesRcPlacements(
   );
   if (base.size !== doc.instances.length) return [];
   const bounds = visibleInstanceBounds(doc, res);
-  if (readable.length) {
-    const refs = matchedReferences(doc, res);
-    if (refs.size) return anchoredSeats(doc, res, base, bounds, refs);
-  }
+  const refs = readable.length
+    ? matchedReferences(doc, res)
+    : new Map<Branch, Branch>();
+  const anchored = refs.size ? anchoredSeats(doc, res, base, bounds, refs) : [];
+  const matchedNets = new Set([...refs.keys()].map((pair) => pair.junction));
+  const ordinary = pairs.filter((pair) => !matchedNets.has(pair.junction));
+  if (!ordinary.length) return anchored;
   const row = placementPitch({ instanceCount: doc.instances.length }).row;
   const snap = (x: number) => Math.round(x / grid) * grid;
   const proposals: Map<string, Placement>[] = [];
-  const seeds = pairs.map((pair) => ({
+  const seeds = ordinary.map((pair) => ({
     ...pair,
     templates: [1, -1].flatMap(
       (direction) => axialSeat(doc, res, pair, direction, "x") ?? [],
@@ -387,7 +392,10 @@ export function seriesRcPlacements(
       seen.add(key);
     }
   }
-  return proposals;
+  if (!anchored.length || !proposals.length) return [...anchored, ...proposals];
+  // Within the four mixed trials, leave room for an unrelated branch if
+  // the matched repairs cannot pass their finished-routing checks.
+  return [...anchored.slice(0, 3), ...proposals].slice(0, 4);
 }
 
 function symmetryStages(doc: SchematicDocument, res: SymbolResolver) {
@@ -422,15 +430,29 @@ function matchedReferences(doc: SchematicDocument, res: SymbolResolver) {
       b: string,
       pairs: readonly (readonly [string, string])[],
     ) => pairs.some(([x, y]) => (a === x && b === y) || (a === y && b === x));
+    const target = (i: Instance) =>
+      i.netlist?.binding ?? {
+        kind: "primitive",
+        deviceClass: deviceDescriptor(i.symbolId)?.deviceClass,
+      };
     const equalPart = (a: Part, b: Part) => {
-      const ap = a.instance.netlist?.parameters ?? {},
-        bp = b.instance.netlist?.parameters ?? {};
+      const left = a.instance,
+        right = b.instance;
+      const ap = left.netlist?.parameters ?? {},
+        bp = right.netlist?.parameters ?? {};
       return (
-        a.instance.symbolId === b.instance.symbolId &&
-        a.instance.symbolVariantId === b.instance.symbolVariantId &&
-        modelIdentity(a.instance) === modelIdentity(b.instance) &&
+        left.symbolId === right.symbolId &&
+        left.symbolVariantId === right.symbolVariantId &&
+        equalJsonValue(target(left), target(right)) &&
+        equalJsonValue(left.netlist?.control, right.netlist?.control) &&
         Object.keys(ap).length === Object.keys(bp).length &&
-        Object.entries(ap).every(([key, val]) => val === bp[key])
+        Object.entries(ap).every(([name, value]) => {
+          const other = bp[name];
+          if (typeof other !== "string") return false;
+          if (value === other) return true;
+          const literal = canonicalSpiceNumber(value);
+          return literal !== null && literal === canonicalSpiceNumber(other);
+        })
       );
     };
     const match = (a: Branch, b: Branch) =>
