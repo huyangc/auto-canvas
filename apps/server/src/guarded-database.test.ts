@@ -261,7 +261,7 @@ describe("notebookDatabase", () => {
 });
 
 describe("notebookPublicOrigin", () => {
-  it("derives intranet plain-HTTP and HTTPS origins from PUBLIC_WEB_BASE_URL and MCP_PUBLIC_URL", () => {
+  it("derives intranet plain-HTTP and HTTPS origins from PUBLIC_WEB_BASE_URL", () => {
     expect(
       notebookPublicOrigin(
         lines(VALID, "PUBLIC_WEB_BASE_URL=http://10.10.1.5:3000/"),
@@ -269,7 +269,7 @@ describe("notebookPublicOrigin", () => {
     ).toBe("http://10.10.1.5:3000");
     expect(
       notebookPublicOrigin(
-        lines(VALID, 'MCP_PUBLIC_URL="http://192.168.1.20:3000/mcp"'),
+        lines(VALID, 'PUBLIC_WEB_BASE_URL="http://192.168.1.20:3000"'),
       ),
     ).toBe("http://192.168.1.20:3000");
     expect(
@@ -284,16 +284,7 @@ describe("notebookPublicOrigin", () => {
     ).toBe("http://[fd00::1]:3000");
   });
 
-  it("prefers AUTO_CANVAS_PUBLIC_ORIGIN > PUBLIC_WEB_BASE_URL > MCP_PUBLIC_URL", () => {
-    expect(
-      notebookPublicOrigin(
-        lines(
-          VALID,
-          "MCP_PUBLIC_URL=http://10.10.1.5:8000/mcp",
-          "PUBLIC_WEB_BASE_URL=http://10.10.1.5:3000",
-        ),
-      ),
-    ).toBe("http://10.10.1.5:3000");
+  it("prefers AUTO_CANVAS_PUBLIC_ORIGIN over PUBLIC_WEB_BASE_URL and never infers from MCP_PUBLIC_URL", () => {
     expect(
       notebookPublicOrigin(
         lines(
@@ -303,9 +294,16 @@ describe("notebookPublicOrigin", () => {
         ),
       ),
     ).toBe("http://canvas.internal:8080");
+    // Split-origin deployments may point MCP_PUBLIC_URL at a backend port
+    // without the /canvas rewrite; do not advertise that host for Canvas MCP.
+    expect(
+      notebookPublicOrigin(
+        lines(VALID, "MCP_PUBLIC_URL=http://10.10.1.5:8000/mcp"),
+      ),
+    ).toBeUndefined();
   });
 
-  it("skips loopback, wildcard, credentialed, or malformed URLs in PUBLIC_WEB_BASE_URL / MCP_PUBLIC_URL", () => {
+  it("skips loopback, wildcard, credentialed, or malformed URLs in PUBLIC_WEB_BASE_URL", () => {
     for (const ignored of [
       "http://127.0.0.1:3000",
       "http://127.0.1.1:3000",
@@ -330,29 +328,13 @@ describe("notebookPublicOrigin", () => {
       ).toBeUndefined();
     }
 
-    // Falls through from loopback, absolute localhost, or wildcard PUBLIC_WEB_BASE_URL to MCP_PUBLIC_URL.
-    for (const skipped of [
-      "http://127.0.0.1:3000",
-      "http://localhost.:3000",
-      "http://*:3000",
-    ]) {
-      expect(
-        notebookPublicOrigin(
-          lines(
-            VALID,
-            `PUBLIC_WEB_BASE_URL='${skipped}'`,
-            "MCP_PUBLIC_URL=http://10.10.1.5:3000/mcp",
-          ),
-        ),
-        skipped,
-      ).toBe("http://10.10.1.5:3000");
-    }
+    // Wildcard AUTO_CANVAS_PUBLIC_ORIGIN falls through to valid PUBLIC_WEB_BASE_URL.
     expect(
       notebookPublicOrigin(
         lines(
           VALID,
           "AUTO_CANVAS_PUBLIC_ORIGIN='http://*:3000'",
-          "MCP_PUBLIC_URL=http://10.10.1.5:3000/mcp",
+          "PUBLIC_WEB_BASE_URL=http://10.10.1.5:3000",
         ),
       ),
     ).toBe("http://10.10.1.5:3000");
