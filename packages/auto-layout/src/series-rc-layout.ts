@@ -46,6 +46,7 @@ function branches(doc: SchematicDocument, res: SymbolResolver): Branch[] {
     if (!classes.has("resistor") || !classes.has("capacitor")) return [];
     const lookup = buildEndpointObjectLookup(doc);
     const logical = lookup.logicalNetResolution;
+    const baseNets = new Map(doc.nets.map((net) => [net.id, net]));
     const claims = new Set(
       doc.connectivityEvidence.flatMap((e) =>
         e.kind === "name-claim"
@@ -84,21 +85,21 @@ function branches(doc: SchematicDocument, res: SymbolResolver): Branch[] {
           (t) => t.instanceId === device.id && t.pinName === opposite.name,
         ),
       );
-      if (
-        !net ||
-        net.terminals.some((t) => t.memberId) ||
-        logical.byBaseNetId.get(net.id)?.id ===
-          logical.byBaseNetId.get(innerNet)?.id
-      )
-        return;
-      const outer = net.terminals.flatMap((t) => {
+      const group = net && logical.byBaseNetId.get(net.id);
+      if (!group || group.id === logical.byBaseNetId.get(innerNet)?.id) return;
+      // The external host may be on a separate wire joined by a label.
+      const terminals = group.baseNetIds.flatMap(
+        (id) => baseNets.get(id)?.terminals ?? [],
+      );
+      if (terminals.some((t) => t.memberId)) return;
+      const outer = terminals.flatMap((t) => {
         const i = lookup.instancesById.get(t.instanceId);
         return i?.placement && i.id !== device.id ? [i.placement.position] : [];
       });
       if (!outer.length) return;
       return {
         instance: device,
-        outerNet: logical.byBaseNetId.get(net.id)?.id ?? net.id,
+        outerNet: group.id,
         pose: device.placement,
         pin,
         outer,
