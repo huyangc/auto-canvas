@@ -509,7 +509,7 @@ export function useSelectionInteraction(
   const startPointerSelectionMove = (
     event: ReactPointerEvent<SVGElement>,
     hitTarget: SVGElement,
-    preview: SelectionMovePreview,
+    preparePreview: () => SelectionMovePreview,
     source: SchematicDocument,
     prefixEdits: SchematicEdit[],
     baseDocument: SchematicDocument,
@@ -518,16 +518,11 @@ export function useSelectionInteraction(
   ): void => {
     options.canvasDragSessionRef.current?.cancel();
     const svg = (hitTarget.ownerSVGElement ?? hitTarget) as SVGSVGElement;
-    const session = createMoveSession(
-      preview,
-      source,
-      prefixEdits,
-      baseDocument,
-    );
+    let session: MoveGestureSession | undefined;
     const restore = () => {
-      session.visual?.restore();
-      session.routeVisual?.restore();
-      session.controller.dispose();
+      session?.visual?.restore();
+      session?.routeVisual?.restore();
+      options.moveController.dispose();
       options.setProjectedMovePreview(null);
       options.snapGuides([]);
     };
@@ -537,6 +532,13 @@ export function useSelectionInteraction(
       startClient: { x: event.clientX, y: event.clientY },
       thresholdPx,
       onPreview: (client) => {
+        // A stationary click owns the pointer but never needs a move plan.
+        session ??= createMoveSession(
+          preparePreview(),
+          source,
+          prefixEdits,
+          baseDocument,
+        );
         paintMoveFrame(
           session,
           options.pointFromClient(client.x, client.y, svg, false),
@@ -549,7 +551,7 @@ export function useSelectionInteraction(
         pointerMoveSessionRef.current = null;
         options.canvasDragSessionRef.current = null;
         try {
-          if (dragged) {
+          if (dragged && session) {
             if (options.getDocument() !== baseDocument) return;
             const point = options.pointFromClient(
               client.x,
@@ -573,7 +575,7 @@ export function useSelectionInteraction(
             session.visual?.restore();
             session.routeVisual?.restore();
             session.controller.completeSelectionMove(
-              preview,
+              session.selectionPreview,
               point,
               options.logicalRadiusForPixels(svg, 7),
               suppressSnap,
@@ -1036,13 +1038,10 @@ export function useSelectionInteraction(
         return;
       }
     }
-    const movePlan = planSelectionMove(previewBaseDocument, movingSelection);
-    const movingIds = movePlan.instanceIds;
     // A detach drag defers selection: a threshold-crossing drag keeps a
     // composite selection (or selects an unselected single part on finish),
     // while a mere modifier-click keeps its toggle-selection meaning.
     if (!detachDrag && !partOfSelection) selectInstance(instanceId, false);
-    if (movingIds.length === 0) return;
     options.canvasDragSessionRef.current?.cancel();
     const svg = (hitTarget.ownerSVGElement ?? hitTarget) as SVGSVGElement;
     const pointerStart = options.pointFromClient(
@@ -1051,26 +1050,32 @@ export function useSelectionInteraction(
       svg,
       false,
     );
-    const preview: SelectionMovePreview = {
-      instanceIds: movingIds,
-      primaryInstanceId: instanceId,
-      ...(detachedRegion ? { detachedRegion } : {}),
-      originalPositions: Object.fromEntries(
-        movingIds.map((id) => {
-          const candidate = currentDocument.instances.find(
-            (item) => item.id === id,
-          )!;
-          return [id, { ...candidate.placement!.position }];
-        }),
-      ),
-      pointerStart,
-      movePlan,
-    };
     options.setProjectedMovePreview(null);
     startPointerSelectionMove(
       event,
       hitTarget,
-      preview,
+      () => {
+        const movePlan = planSelectionMove(
+          previewBaseDocument,
+          movingSelection,
+        );
+        const movingIds = movePlan.instanceIds;
+        return {
+          instanceIds: movingIds,
+          primaryInstanceId: instanceId,
+          ...(detachedRegion ? { detachedRegion } : {}),
+          originalPositions: Object.fromEntries(
+            movingIds.map((id) => {
+              const candidate = currentDocument.instances.find(
+                (item) => item.id === id,
+              )!;
+              return [id, { ...candidate.placement!.position }];
+            }),
+          ),
+          pointerStart,
+          movePlan,
+        };
+      },
       previewBaseDocument,
       detachEdits,
       currentDocument,
@@ -1161,7 +1166,7 @@ export function useSelectionInteraction(
     startPointerSelectionMove(
       event,
       hitTarget,
-      preview,
+      () => preview,
       previewBaseDocument,
       detachEdits,
       currentDocument,
@@ -1553,9 +1558,19 @@ export function useSelectionInteraction(
     markEndpointNoConnect,
     disconnectSelectedEndpoint,
     updateCommandMovePreview,
-    canBeginKeyboardSelectionMove: () =>
-      planSelectionMove(options.document, options.visualSelection)
-        .previewObjectIds.length > 0,
+    canBeginKeyboardSelectionMove: () => {
+      // Every placed member appears in the move plan. Routing closure only
+      // decides enablement when the selection has no placed Instance.
+      const ids = options.visualSelection.instanceIds;
+      return (
+        (ids.length > 0 &&
+          options.document.instances.some(
+            (instance) => instance.placement && ids.includes(instance.id),
+          )) ||
+        planSelectionMove(options.document, options.visualSelection)
+          .previewObjectIds.length > 0
+      );
+    },
     canTransformCommandMove: () => commandMoveTransformReason() === null,
     rotateCommandMove: (deltaDegrees: 45 | -45 | 90 | -90) =>
       transformCommandMove({ kind: "rotate", deltaDegrees }),

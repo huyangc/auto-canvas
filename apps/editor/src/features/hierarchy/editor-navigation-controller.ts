@@ -43,6 +43,8 @@ type SetViewBox = (
 export interface EditorNavigationControllerDependencies {
   project: CircuitProject;
   document: SchematicDocument;
+  /** The shown Cell's committed bounds; null when its scene degraded. */
+  currentCellBounds?: CameraRectInput | null;
   resolver: SymbolResolver;
   connectivityIndex: ProjectConnectivityIndex;
   documentStack: readonly HierarchyFrame[];
@@ -56,6 +58,7 @@ export interface EditorNavigationControllerDependencies {
    * Absent when the canvas is not mounted, which leaves fit to the element.
    */
   measureCanvasView?: () => CanvasView | null;
+  requestFitAfterLayout?: (documentId: string) => void;
   locateInstanceOutline?: (documentId: string, instanceId: string) => void;
   openDocument: (documentId: string) => SchematicDocument | null | undefined;
   resetInteractionState: () => void;
@@ -84,6 +87,7 @@ export interface EditorNavigationControllerDependencies {
 export function createEditorNavigationController({
   project,
   document,
+  currentCellBounds,
   resolver,
   connectivityIndex,
   documentStack,
@@ -93,6 +97,7 @@ export function createEditorNavigationController({
   defaultViewBox,
   setViewBox,
   measureCanvasView,
+  requestFitAfterLayout,
   locateInstanceOutline,
   openDocument,
   resetInteractionState,
@@ -343,13 +348,20 @@ export function createEditorNavigationController({
         statusMessage,
       );
     }
+    if (target !== document && requestFitAfterLayout) {
+      requestFitAfterLayout(target.id);
+      return;
+    }
     // A Cell whose scene cannot be built fits the default view, as F does
     // on a degraded scene; the navigation that asked for the fit completes.
-    let bounds: CameraRectInput = defaultViewBox;
-    try {
-      bounds = buildSvgScene(target, resolver).viewBox;
-    } catch {
-      // Keep the default view.
+    const committed = target === document ? currentCellBounds : undefined;
+    let bounds: CameraRectInput = committed ?? defaultViewBox;
+    if (committed === undefined) {
+      try {
+        bounds = buildSvgScene(target, resolver).viewBox;
+      } catch {
+        // Keep the default view.
+      }
     }
     const grid = target.presentation.grid;
     setViewBox(

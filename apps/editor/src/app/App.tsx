@@ -40,6 +40,8 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -140,6 +142,7 @@ import {
   createCameraRuntime,
   type CameraRuntime,
 } from "../canvas/camera-runtime";
+import { usesCanvasViewport } from "../canvas/canvas-visible-objects";
 import type { CanvasDragSession } from "../canvas/canvas-drag-session";
 import { instanceVisibleHitBox } from "../canvas/instance-geometry";
 import type { SimulationSourceLocation } from "@icm/netlist";
@@ -1787,6 +1790,7 @@ function WorkspaceEditor({
       releaseFormulaArtifacts();
     };
   }, [renderedDocument]);
+  const canvasGeometryPrefix = useId();
   const committedSceneState = useMemo(() => {
     const outcome = buildSceneSafely(() => {
       if (sceneCrashRequested()) {
@@ -1800,6 +1804,7 @@ function WorkspaceEditor({
         document.id,
       );
       return buildSvgScene(document, resolver, {
+        canvasPaintRuns: usesCanvasViewport(document) && canvasGeometryPrefix,
         ...(documentConnectivity
           ? {
               routingGeometry: documentConnectivity.routingGeometry,
@@ -1810,7 +1815,13 @@ function WorkspaceEditor({
     }, lastGoodSceneRef.current);
     if (!outcome.degraded) lastGoodSceneRef.current = outcome.scene;
     return outcome;
-  }, [document, formulaArtifactRevision, projectConnectivityIndex, resolver]);
+  }, [
+    canvasGeometryPrefix,
+    document,
+    formulaArtifactRevision,
+    projectConnectivityIndex,
+    resolver,
+  ]);
   const sceneState = useMemo(() => {
     if (renderedDocument === document) return committedSceneState;
     const outcome = buildSceneSafely(() => {
@@ -3823,6 +3834,7 @@ function WorkspaceEditor({
     };
   }
 
+  const pendingFitDocument = useRef<string | null>(null);
   const {
     switchDocument,
     selectDocumentFromHierarchy,
@@ -3843,6 +3855,7 @@ function WorkspaceEditor({
   } = createEditorNavigationController({
     project,
     document,
+    currentCellBounds: contentSceneBounds,
     resolver,
     connectivityIndex: projectConnectivityIndex,
     documentStack,
@@ -3852,6 +3865,9 @@ function WorkspaceEditor({
     defaultViewBox: DEFAULT_VIEWBOX,
     setViewBox,
     measureCanvasView,
+    requestFitAfterLayout: (id) => {
+      pendingFitDocument.current = id;
+    },
     locateInstanceOutline: (documentId, id) =>
       setLocatedInstance({ scope: drawingLocationScopeFor(documentId), id }),
     openDocument,
@@ -3869,6 +3885,11 @@ function WorkspaceEditor({
     selectedInstance,
     setStatus,
   });
+  useLayoutEffect(() => {
+    const target = pendingFitDocument.current;
+    pendingFitDocument.current = null;
+    if (target === document.id) fitDocument(target);
+  }, [document.id, documentStack]);
   const { endpointSignalInspection, routeSignalInspection } =
     useSignalMemberInspection({
       model: {
@@ -7452,6 +7473,9 @@ function WorkspaceEditor({
           }
           grid={{ visible: gridDotsVisible, viewBox }}
           sceneInnerHtml={sceneInnerHtml}
+          canvasPaintRuns={
+            sceneState.degraded ? undefined : scene.canvasPaintRuns
+          }
           selectionHalo={{
             document: renderedDocument,
             resolver,
@@ -7663,6 +7687,7 @@ function WorkspaceEditor({
               resolver,
               routeGeometryRecords,
               styleProfile,
+              formulaArtifactRevision,
               tool,
               selectedInstanceIds: selectedIds,
               selectedRouteId,
