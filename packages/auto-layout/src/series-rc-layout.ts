@@ -156,7 +156,7 @@ export function seriesRcBranches(
 
 const distance = (a: Point, b: Point) =>
   Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-function isAligned({ r, c }: Branch, grid: number) {
+function isAligned({ r, c }: Branch, grid: number, includeContact = true) {
   const a = transformPoint(r.pin.at, r.pose.position, r.pose),
     b = transformPoint(c.pin.at, c.pose.position, c.pose);
   const u = pinExit(r.pin, r.pose),
@@ -166,6 +166,7 @@ function isAligned({ r, c }: Branch, grid: number) {
     u.y === -v.y &&
     (b.x - a.x) * u.y === (b.y - a.y) * u.x &&
     (b.x - a.x) * u.x + (b.y - a.y) * u.y >= 0 &&
+    (includeContact || a.x !== b.x || a.y !== b.y) &&
     distance(a, b) <= 4 * grid
   );
 }
@@ -425,7 +426,7 @@ function matchedReferences(doc: SchematicDocument, res: SymbolResolver) {
     if (!readable.length || !unreadable.length) return result;
     const all = [...readable, ...unreadable];
     const maps = [
-      { pairs: symmetryStages(doc, res).flatMap((stage) => stage.pairs) },
+      ...symmetryStages(doc, res),
       ...netlistMirrorPairs(readabilityNetlist(doc, res)),
     ];
     const counterpart = (
@@ -522,7 +523,6 @@ function anchoredSeats(
 ) {
   const pending = [...refs.keys()];
   const proposals: Map<string, Placement>[] = [];
-  const seen = new Set<string>();
   for (const sameAxis of [true, false])
     for (const anchorFirst of [true, false]) {
       const poses = new Map(base);
@@ -578,16 +578,7 @@ function anchoredSeats(
         occupied.set(r.instance.id, best.box);
         occupied.set(c.instance.id, best.box);
       }
-      if (changed) {
-        const key = JSON.stringify(
-          pending.map(({ r, c }) => [
-            poses.get(r.instance.id),
-            poses.get(c.instance.id),
-          ]),
-        );
-        if (!seen.has(key)) proposals.push(poses);
-        seen.add(key);
-      }
+      if (changed) proposals.push(poses);
     }
   // When both original anchors are obstructed, try one compact column at the
   // level of a matched component. Use the closest free grid column and keep
@@ -640,7 +631,26 @@ function anchoredSeats(
       proposals.push(poses);
     }
   }
-  return proposals;
+  // A detouring wire can be repairable at its own short gap, even when
+  // copying the reference gap would move a component. Try that routing first.
+  if (pending.some((pair) => isAligned(pair, doc.presentation.grid, false)))
+    proposals.unshift(base);
+  const unique: Map<string, Placement>[] = [];
+  for (const proposal of proposals) {
+    const duplicate = unique.some((other) =>
+      pending.every(({ r, c }) =>
+        [r, c].every((part) =>
+          equalJsonValue(
+            proposal.get(part.instance.id),
+            other.get(part.instance.id),
+          ),
+        ),
+      ),
+    );
+    if (!duplicate) unique.push(proposal);
+    if (unique.length === 4) break;
+  }
+  return unique;
 }
 
 function samePose(a: Placement, b: Placement) {
