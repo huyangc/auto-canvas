@@ -145,6 +145,7 @@ it.each([
   30_000,
 );
 
+// Full default-worker replay and save/reopen took 48 s on the Linux CI runner.
 it("keeps the matched RC and the output port when the editor repairs the other RC", async () => {
   const { final, symbols } = await editorDrawing("cross-output-rc.cir");
   const pose = (id: string) =>
@@ -183,7 +184,7 @@ it("keeps the matched RC and the output port when the editor repairs the other R
     bends: 5,
     unsafeProblems: [],
   });
-}, 30_000);
+}, 90_000);
 
 it("retains the eight-grid reference when the plain planner receives the parallel RC drawing", async () => {
   const { project, source } = await importFixture("parallel-rc.cir");
