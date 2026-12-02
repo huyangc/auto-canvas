@@ -318,12 +318,13 @@ function innerWire(
     modes: [...bends.map(() => "manual" as const), "manual"],
   });
 }
-it("straightens a matched detour at the original seats and rejects unchanged wiring", () => {
+function checkWireOnlyRepair(spacing: number) {
+  const capacitorY = 100 + 10 * spacing;
   const seats = new Map([
     ["rl", placement(100, 100)],
     ["cl", placement(100, 170)],
     ["rr", placement(300, 100)],
-    ["cr", placement(300, 170)],
+    ["cr", placement(300, capacitorY)],
   ]);
   const before = withPlacements(
     circuit(
@@ -342,7 +343,7 @@ it("straightens a matched detour at the original seats and rejects unchanged wir
     good,
     innerWire("right", "rr", "cr", [
       { x: 320, y: 120 },
-      { x: 320, y: 150 },
+      { x: 320, y: capacitorY - 20 },
     ]),
     ...(
       [
@@ -355,8 +356,9 @@ it("straightens a matched detour at the original seats and rejects unchanged wir
         netId: id,
         start: end(a, pin),
         end: end(b, pin),
-        bends: [],
-        modes: ["manual"],
+        bends: id === "bottom" && spacing !== 7 ? [{ x: 300, y: 190 }] : [],
+        modes:
+          id === "bottom" && spacing !== 7 ? ["manual", "manual"] : ["manual"],
       }),
     ),
   ];
@@ -364,11 +366,17 @@ it("straightens a matched detour at the original seats and rejects unchanged wir
     opportunities: 2,
     aligned: 1,
   });
+  const candidates = seriesRcPlacements(before, resolver);
   expect(
-    seriesRcPlacements(before, resolver).some((proposal) =>
-      [...seats].every(([id, pose]) => equalJsonValue(proposal.get(id), pose)),
+    [...seats].every(([id, pose]) =>
+      equalJsonValue(candidates[0]?.get(id), pose),
     ),
   ).toBe(true);
+  const unique = new Set(
+    candidates.map((candidate) => JSON.stringify([...candidate])),
+  );
+  expect(unique.size).toBe(candidates.length);
+  expect(candidates.length).toBeLessThanOrEqual(4);
   const repaired = {
     ...before,
     routes: before.routes.map((route) =>
@@ -433,14 +441,18 @@ it("straightens a matched detour at the original seats and rejects unchanged wir
     ]);
   expect(traces(before)).toEqual([
     ["rl", 0, 7],
-    ["rr", 2, 7],
+    ["rr", 2, spacing],
   ]);
   expect(traces(final)).toEqual([
     ["rl", 0, 7],
-    ["rr", 0, 7],
+    ["rr", 0, spacing],
   ]);
   expect(equivalentTerminals(before, final, resolver)).toBe(true);
-});
+}
+it.each([7, 6])(
+  "repairs an RC wire at its original %i-grid spacing",
+  checkWireOnlyRepair,
+);
 it.each(["parallel", "differential"] as const)(
   "seats just the poor branch of %s RC twins and checks the original finished trace",
   (kind) => {
@@ -538,7 +550,7 @@ it.each(["parallel", "differential"] as const)(
         resolver,
         classifyNets(before, resolver),
       ).components;
-      expect(stages.flatMap((s) => s.pairs)).toEqual(
+      expect(stages.map((s) => s.pairs)).toContainEqual(
         expect.arrayContaining([
           ["rl", "rr"],
           ["cl", "cr"],
