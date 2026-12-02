@@ -3,7 +3,10 @@ import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
 import { defaultLayoutSearch, planAutoLayout } from "../src/index.js";
 import { auditRouting, missingConnections } from "../src/routing-audit.js";
 import { equivalentTerminals, preview } from "../src/transaction.js";
-import { groupedBranchColumns } from "../src/grouped-branch-columns.js";
+import {
+  groupedBranchColumns,
+  preservesColumnAxes,
+} from "../src/grouped-branch-columns.js";
 import { pinPoints, placement, withPlacements } from "../src/geometry.js";
 import { circuit } from "./document-fixture.js";
 
@@ -145,3 +148,34 @@ it("keeps a fixed member of a potential branch move at its exact pose", () => {
       applied.document.instances.find((i) => i.id === fixed.id)!.placement,
     ).toEqual(fixed.placement);
 }, 30_000);
+
+it("preserves each stage axis while allowing a centered pair to change width or row", () => {
+  const before = separatedBranches();
+  const accepted = (
+    first: ReturnType<typeof placement>,
+    second: ReturnType<typeof placement>,
+  ) =>
+    preservesColumnAxes(
+      before,
+      withPlacements(
+        before,
+        new Map([
+          ["inA", first],
+          ["inB", second],
+        ]),
+      ),
+      resolver,
+    );
+  // Incumbent inputs are at x=200,300 on the same row.
+  expect(accepted(placement(220, 200), placement(280, 200))).toBe(true);
+  expect(accepted(placement(250, 200), placement(250, 200))).toBe(false);
+  expect(accepted(placement(280, 200), placement(220, 200))).toBe(false);
+  expect(accepted(placement(220, 200), placement(280, 200, "horizontal"))).toBe(
+    false,
+  );
+  expect(accepted(placement(220, 200), placement(280, 200, "none", 90))).toBe(
+    false,
+  );
+  expect(accepted(placement(220, 200), placement(280, 210))).toBe(false);
+  expect(accepted(placement(230, 200), placement(290, 200))).toBe(false);
+});

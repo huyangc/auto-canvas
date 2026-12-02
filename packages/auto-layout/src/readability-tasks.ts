@@ -5,11 +5,10 @@ import {
 } from "@icm/derived";
 import { routeEnd, type Point, type SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
-import { channelPins, classifyNets } from "./net-roles.js";
+import { channelPins, classifyNets, isMosBulk } from "./net-roles.js";
 import { isMarker } from "./placement-connectivity.js";
 import { planningMemo } from "./planning-reuse.js";
 import { recognizeSubstructures } from "./recognize.js";
-import { stackPairs } from "./stack-snap.js";
 
 interface TaskCount {
   violations: number;
@@ -96,27 +95,32 @@ function measure(
     )
       result.pairGrouping.violations++;
   }
-  // Ignore multiway conducting hubs. Gate taps on a uniquely identified
-  // continuation may split the straight wire into several authored routes.
-  // A stack candidate can ignore a shunt load or an opaque multi-pin cell
-  // for placement. Its net no longer has an unambiguous two-device path.
-  const loadedNets = new Set(
-    document.nets
-      .filter((net) =>
-        net.terminals.some(({ instanceId, memberId }) => {
-          const part = lookup.instancesById.get(instanceId);
-          return (
-            memberId ||
-            !part ||
-            (!channelPins(part.symbolId) && !isMarker(part))
-          );
-        }),
-      )
-      .map((net) => net.id),
-  );
-  const stacks = stackPairs(devices, resolver, roles).filter(
-    (s) => s.transistors === 2 && !loadedNets.has(s.net),
-  );
+  // Named pieces of one Logical Net may contain extra conduction pins, shunt
+  // loads, or a power declaration. Classify the whole electrical node.
+  const baseNets = new Map(document.nets.map((n) => [n.id, n]));
+  const stacks = lookup.logicalNetResolution.groups.flatMap((logical) => {
+    const ends: { instanceId: string; pinName: string; base: string }[] = [];
+    for (const base of logical.baseNetIds) {
+      const role = roles.byNet.get(base);
+      if (roles.rails.has(base) || role === "supply" || role === "ground")
+        return [];
+      for (const { instanceId, pinName, memberId } of baseNets.get(base)
+        ?.terminals ?? []) {
+        const part = lookup.instancesById.get(instanceId);
+        if (!part || memberId) return [];
+        if (isMarker(part)) continue;
+        const channel = channelPins(part.symbolId);
+        if (!channel) return [];
+        if (pinName === channel.gate || isMosBulk(part.symbolId, pinName))
+          continue;
+        if (pinName !== channel.source && pinName !== channel.drain) return [];
+        ends.push({ instanceId, pinName, base });
+        if (ends.length > 2) return [];
+      }
+    }
+    const [a, b] = ends;
+    return a && b && a.instanceId !== b.instanceId ? [{ a, b }] : [];
+  });
   result.branchTracing.opportunities = stacks.length;
   const routesByNet = new Map<string, typeof document.routes>();
   for (const route of document.routes) {
@@ -128,16 +132,17 @@ function measure(
     group.push(route);
     routesByNet.set(route.netId, group);
   }
-  for (const { a, b, net } of stacks) {
-    const start = terminal(a.id, a.pin.name)?.contactPoint,
-      end = terminal(b.id, b.pin.name)?.contactPoint;
+  for (const { a, b } of stacks) {
+    const start = terminal(a.instanceId, a.pinName)?.contactPoint,
+      end = terminal(b.instanceId, b.pinName)?.contactPoint;
     if (
+      a.base !== b.base ||
       !start ||
       !end ||
       !straightTrace(
         start,
         end,
-        routesByNet.get(net) ?? [],
+        routesByNet.get(a.base) ?? [],
         document,
         resolver,
         lookup,

@@ -34,12 +34,19 @@ function review({ cases, versions }, sheetId) {
     activeAt = null;
   }
   function resume() {
-    if (stage === "read" && !document.hidden && activeAt === null)
+    if (
+      stage === "read" &&
+      !document.hidden &&
+      document.hasFocus() &&
+      activeAt === null
+    )
       activeAt = performance.now();
   }
   document.addEventListener("visibilitychange", () =>
     document.hidden ? pause() : resume(),
   );
+  window.addEventListener("blur", pause);
+  window.addEventListener("focus", resume);
   function panel(name) {
     stage = name;
     for (const div of document.querySelectorAll("section"))

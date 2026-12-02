@@ -136,16 +136,24 @@ for (const fixture of [...cases, ...heldOut]) {
   if (!committed && !expectedRefusal) failures++;
   const after = committed ? result.document : document;
   const audit = committed ? auditRouting(after, resolver) : undefined;
-  const crossingLimits = {
-    "fd-two-stage": 12,
-    "common-source-ac": 2,
-    skew: 4,
-    deadtime: 17,
-    "ota-sky130": 3,
-    widlar: 5,
-    ltc3452: 22,
-  };
-  if (held && audit && audit.crossings > crossingLimits[fixture.id]) failures++;
+  const crossingLimit =
+    mode === "editor" ? fixture.editorCrossingLimit : fixture.crossingLimit;
+  if (
+    held &&
+    audit &&
+    (crossingLimit == null || audit.crossings > crossingLimit)
+  ) {
+    failures++;
+    diagnostics.push({
+      severity: "error",
+      code: "AUTO_LAYOUT_REVIEW_CROSSING_LIMIT",
+      rule: "corpus",
+      message:
+        crossingLimit == null
+          ? "This search mode expects a safe refusal."
+          : `Observed ${audit.crossings} crossings; limit ${crossingLimit}.`,
+    });
+  }
   const floating = committed ? floatingPins(after, resolver) : [];
   if (!held && floating.length) failures++;
   if (
@@ -216,6 +224,7 @@ for (const fixture of [...cases, ...heldOut]) {
     seed: search?.seed ?? null,
     evaluationBudget: budget,
     searchMode: seconds ? "deadline" : (mode ?? "planner-default"),
+    crossingLimit: crossingLimit ?? null,
     reading: {
       original: originalReading,
       result: resultReading,

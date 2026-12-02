@@ -12,27 +12,8 @@ import { freezePinGroups } from "../src/route.js";
 import { equivalentTerminals, lostNameClaim } from "../src/transaction.js";
 import cases from "./held-out-cases.json";
 
-const crossingLimits: Record<string, number> = {
-  "fd-two-stage": 9,
-  "common-source-ac": 2,
-  skew: 4,
-  deadtime: 17,
-  "ota-sky130": 3,
-  widlar: 5,
-  ltc3452: 22,
-};
-const editorCrossingLimits: Record<string, number> = {
-  "fd-two-stage": 9,
-  "common-source-ac": 0,
-  deadtime: 5,
-  "ota-sky130": 0,
-  widlar: 0,
-  ltc3452: 11,
-};
-
 describe.each(["omitted", "editor default"] as const)("%s search", (mode) => {
   const editor = mode === "editor default";
-  const limits = editor ? editorCrossingLimits : crossingLimits;
   it.each(cases)(
     "$id: commits without exceeding the crossing ceiling and preserves Nets",
     (fixture) => {
@@ -113,7 +94,11 @@ describe.each(["omitted", "editor default"] as const)("%s search", (mode) => {
               d.message.includes(`${pin.instanceId}.${pin.pinName}`),
           ),
         ).toBe(true);
-      expect(audit.crossings).toBeLessThanOrEqual(limits[fixture.id]!);
+      const limit = editor
+        ? fixture.editorCrossingLimit
+        : fixture.crossingLimit;
+      expect(limit).toBeTypeOf("number");
+      expect(audit.crossings).toBeLessThanOrEqual(limit!);
     },
     // The timeout only guards against a hang. The editor takes about 37 s for ltc3452 alone.
     editor ? 300_000 : 60_000,
