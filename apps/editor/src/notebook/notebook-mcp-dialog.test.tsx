@@ -93,6 +93,22 @@ describe("NotebookMcpDialog", () => {
     expect(host.textContent).not.toContain(
       'export SILICON_NOTEBOOK_AGENT_TOKEN="snm_',
     );
+    // Plain-HTTP endpoints show the trusted-intranet transport notice.
+    expect(
+      host.querySelector('[data-testid="notebook-mcp-http-note"]'),
+    ).not.toBeNull();
+  });
+
+  it("omits the plain-HTTP transport notice for HTTPS endpoints", async () => {
+    const { host } = await mount({
+      open: true,
+      onClose: vi.fn(),
+      origin: "https://notebook.example.com",
+      baseUrl: "/canvas/",
+    });
+    expect(
+      host.querySelector('[data-testid="notebook-mcp-http-note"]'),
+    ).toBeNull();
   });
 
   it("copies onboarding URL, endpoint, and Claude command via clipboard API", async () => {
