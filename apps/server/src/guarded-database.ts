@@ -227,8 +227,10 @@ function parseExternalOrigin(raw: string): string | undefined {
  * Derives a default browser-facing HTTP(S) origin from silicon-notebook's
  * `.env` when `AUTO_CANVAS_PUBLIC_ORIGIN` is unset in the process environment.
  * Checks `AUTO_CANVAS_PUBLIC_ORIGIN` first (strict origin), then
- * `PUBLIC_WEB_BASE_URL` and `MCP_PUBLIC_URL` (ignoring loopback and wildcard
- * hosts). Returns undefined when no usable URL is present; never throws.
+ * `PUBLIC_WEB_BASE_URL` (the browser-facing Web origin that hosts `/canvas`,
+ * ignoring loopback and wildcard hosts). Never infers from `MCP_PUBLIC_URL`,
+ * which may point to a separate Notebook API host without `/canvas`. Returns
+ * undefined when no usable URL is present; never throws.
  */
 export function notebookPublicOrigin(envFileText: string): string | undefined {
   if (CONTROL.test(envFileText)) return undefined;
@@ -238,11 +240,7 @@ export function notebookPublicOrigin(envFileText: string): string | undefined {
     const assignment = ASSIGNMENT.exec(text);
     if (!assignment) continue;
     const key = assignment[1]!;
-    if (
-      key === "AUTO_CANVAS_PUBLIC_ORIGIN" ||
-      key === "PUBLIC_WEB_BASE_URL" ||
-      key === "MCP_PUBLIC_URL"
-    ) {
+    if (key === "AUTO_CANVAS_PUBLIC_ORIGIN" || key === "PUBLIC_WEB_BASE_URL") {
       values.set(key, unquote(assignment[2]!));
     }
   }
@@ -251,10 +249,9 @@ export function notebookPublicOrigin(envFileText: string): string | undefined {
     const parsed = parseStrictOrigin(explicit);
     if (parsed !== undefined) return parsed;
   }
-  for (const key of ["PUBLIC_WEB_BASE_URL", "MCP_PUBLIC_URL"] as const) {
-    const raw = values.get(key);
-    if (raw === undefined) continue;
-    const parsed = parseExternalOrigin(raw);
+  const webBase = values.get("PUBLIC_WEB_BASE_URL");
+  if (webBase !== undefined) {
+    const parsed = parseExternalOrigin(webBase);
     if (parsed !== undefined) return parsed;
   }
   return undefined;

@@ -6,8 +6,8 @@ enabled = true
 # integrations/silicon-notebook/serve.sh, with the same three required
 # variables (AUTO_CANVAS_DATABASE_URL, AUTO_CANVAS_NOTEBOOK_API,
 # AUTO_CANVAS_NOTEBOOK_ENV_FILE), and optional AUTO_CANVAS_PUBLIC_ORIGIN
-# (automatically derived from AUTO_CANVAS_PUBLIC_ORIGIN, PUBLIC_WEB_BASE_URL,
-# or MCP_PUBLIC_URL in AUTO_CANVAS_NOTEBOOK_ENV_FILE when unset).
+# (automatically derived from AUTO_CANVAS_PUBLIC_ORIGIN or PUBLIC_WEB_BASE_URL
+# in AUTO_CANVAS_NOTEBOOK_ENV_FILE when unset).
 # silicon-notebook only checks its health.
 [extensions."auto_canvas.integration".services.canvas]
 mode = "external"

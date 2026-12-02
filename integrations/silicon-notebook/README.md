@@ -136,11 +136,10 @@ the entry link in a browser by [stage L](../../docs/testing/README.md#stage-l-th
    readiness probe on the canvas port:
    `http://127.0.0.1:4310/@notebook/canvas/api/integration/ready.json`.
    If the browser-facing address (trusted intranet HTTP or HTTPS) is not
-   already set via `PUBLIC_WEB_BASE_URL` or `MCP_PUBLIC_URL` in
-   silicon-notebook's `.env`, set `AUTO_CANVAS_PUBLIC_ORIGIN` in either the
-   canvas service `env` or silicon-notebook's `.env` so
-   `/canvas/api/mcp/onboarding` and MCP tool links publish that origin instead
-   of the loopback proxy address.
+   already set via `PUBLIC_WEB_BASE_URL` in silicon-notebook's `.env`, set
+   `AUTO_CANVAS_PUBLIC_ORIGIN` in either the canvas service `env` or
+   silicon-notebook's `.env` so `/canvas/api/mcp/onboarding` and MCP tool
+   links publish that origin instead of the loopback proxy address.
 
 8. **Build silicon-notebook with `CANVAS_PROXY_TARGET`**, a bare loopback
    origin on the port `AUTO_CANVAS_PORT` names, for example

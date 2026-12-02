@@ -322,8 +322,8 @@ export function NotebookMcpDialog({
                   IFS= read -rs SILICON_NOTEBOOK_AGENT_TOKEN &amp;&amp; export
                   SILICON_NOTEBOOK_AGENT_TOKEN
                 </code>
-                ，再运行下方命令并重启 Claude Code；内网 HTTP 与 HTTPS
-                均直接支持。
+                ，运行下方命令后在包含该环境变量的同一终端（或启动环境）中重启
+                Claude Code；内网 HTTP 与 HTTPS 均直接支持。
               </p>
             </div>
             <div className="notebook-mcp-command-row">

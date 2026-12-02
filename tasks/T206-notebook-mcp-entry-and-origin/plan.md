@@ -7,7 +7,7 @@
 
 ## Goal
 
-Give Silicon-Notebook users a discoverable Agent MCP entry right in the Canvas top bar (between `Auto Layout` and `File`) that opens a system-styled modal showing the onboarding link, MCP endpoint, token guidance, and Claude Code setup command using the actual browser origin (including trusted intranet plain HTTP); and automatically derive `AUTO_CANVAS_PUBLIC_ORIGIN` from `silicon-notebook/.env` (`AUTO_CANVAS_PUBLIC_ORIGIN`, `PUBLIC_WEB_BASE_URL`, or `MCP_PUBLIC_URL`) when `AUTO_CANVAS_PUBLIC_ORIGIN` is unset in the process environment, so `GET /canvas/api/mcp/onboarding` no longer falls back to `http://127.0.0.1:4310` behind Silicon-Notebook's Next.js `/canvas` rewrite.
+Give Silicon-Notebook users a discoverable Agent MCP entry right in the Canvas top bar (between `Auto Layout` and `File`) that opens a system-styled modal showing the onboarding link, MCP endpoint, token guidance, and Claude Code setup command using the actual browser origin (including trusted intranet plain HTTP); and automatically derive `AUTO_CANVAS_PUBLIC_ORIGIN` from `silicon-notebook/.env` (`AUTO_CANVAS_PUBLIC_ORIGIN` or `PUBLIC_WEB_BASE_URL`) when `AUTO_CANVAS_PUBLIC_ORIGIN` is unset in the process environment, so `GET /canvas/api/mcp/onboarding` no longer falls back to `http://127.0.0.1:4310` behind Silicon-Notebook's Next.js `/canvas` rewrite.
 
 ## Context
 
@@ -57,7 +57,7 @@ Out of scope (do not change):
 
 1. Add `NotebookMcpDialog` (`apps/editor/src/notebook/notebook-mcp-dialog.tsx`) styled via `apps/editor/src/styles/editor-agent.css` (using `.agent-panel`, `.agent-dialog`, `.dialog-header-with-close`, `<DialogCloseButton />`, and `--icm-*` tokens). Display the onboarding URL (`{origin}/canvas/api/mcp/onboarding`) with Copy & Open actions, MCP endpoint (`{origin}/canvas/mcp`) with Copy action, Silicon-Notebook `/agents` token link, and single-quoted Claude Code `${SILICON_NOTEBOOK_AGENT_TOKEN}` command with Copy action and plain-HTTP clipboard fallback.
 2. Wire `LazyNotebookMcpDialog` through `lazy-editor-dialogs.ts`, `editor-dialog-layer.tsx`, `editor-dialogs.tsx`, `App.tsx`, `editor-menus.tsx`, and `editor-app-chrome.tsx`, placing the compact Agent icon button (`data-testid="open-notebook-mcp"`) to the right of `Auto Layout` and to the left of `File` in Notebook mode only.
-3. Add `notebookPublicOrigin(envFileText)` in `apps/server/src/guarded-database.ts` checking `AUTO_CANVAS_PUBLIC_ORIGIN` (strict HTTP(S) origin), then `PUBLIC_WEB_BASE_URL` and `MCP_PUBLIC_URL` (valid non-loopback/non-wildcard HTTP(S) URLs, normalized to `.origin`). Apply it in `apps/server/src/server-main.ts` when `auth.mode === "notebook"` and `auth.publicOrigin === undefined`.
+3. Add `notebookPublicOrigin(envFileText)` in `apps/server/src/guarded-database.ts` checking `AUTO_CANVAS_PUBLIC_ORIGIN` (strict HTTP(S) origin) and `PUBLIC_WEB_BASE_URL` (valid non-loopback/non-wildcard HTTP(S) URL, normalized to `.origin`). Apply it in `apps/server/src/server-main.ts` when `auth.mode === "notebook"` and `auth.publicOrigin === undefined`.
 4. Document `AUTO_CANVAS_PUBLIC_ORIGIN` and `.env` fallback in `integrations/silicon-notebook/extensions.example.toml`, `extensions.external.example.toml`, `integrations/silicon-notebook/README.md`, and `docs/specs/server.md`.
 5. Add unit/component/integration tests in `notebook-mcp-dialog.test.tsx`, `editor-app-chrome.test.tsx`, `guarded-database.test.ts`, and `server-main.test.ts`, then run all verification checks.
 
@@ -83,7 +83,7 @@ Behavioral checks:
 
 - In Notebook mode, a small Agent icon button appears between `Auto Layout` and `File`; clicking it opens the MCP onboarding modal with the browser's current HTTP/HTTPS origin, copy buttons (with plain-HTTP fallback), link to `/agents`, and Escape/backdrop/× close.
 - In standalone/local/desktop modes, `data-testid="open-notebook-mcp"` does not render and standalone bundle budget remains green.
-- When `AUTO_CANVAS_PUBLIC_ORIGIN` is unset in process env, guarded Notebook startup derives `publicOrigin` from `silicon-notebook/.env` (`AUTO_CANVAS_PUBLIC_ORIGIN` > `PUBLIC_WEB_BASE_URL` > `MCP_PUBLIC_URL`, skipping loopback/wildcard hosts on the latter two), while explicit process env `AUTO_CANVAS_PUBLIC_ORIGIN` always wins.
+- When `AUTO_CANVAS_PUBLIC_ORIGIN` is unset in process env, guarded Notebook startup derives `publicOrigin` from `silicon-notebook/.env` (`AUTO_CANVAS_PUBLIC_ORIGIN` > `PUBLIC_WEB_BASE_URL`, skipping loopback/wildcard hosts on `PUBLIC_WEB_BASE_URL`), while explicit process env `AUTO_CANVAS_PUBLIC_ORIGIN` always wins.
 
 ## Notes for the implementer
 

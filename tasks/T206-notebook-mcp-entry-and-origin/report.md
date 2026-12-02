@@ -9,7 +9,7 @@
    - Guarded `LazyNotebookMcpDialog` behind `import.meta.env.ICM_NOTEBOOK` in `apps/editor/src/app/lazy-editor-dialogs.ts` so the standard standalone/local editor build excludes all `src/notebook/*` modules.
    - Guarded window-level editor shortcuts in `apps/editor/src/app/use-editor-shortcuts.ts` while `notebookMcpOpen` is true so `Delete`/`Ctrl+Z`/etc. cannot edit behind the modal and `Escape` dismisses cleanly.
 2. **Automatic `AUTO_CANVAS_PUBLIC_ORIGIN` derivation from Silicon-Notebook `.env`**:
-   - Added `notebookPublicOrigin(envFileText)` in `apps/server/src/guarded-database.ts` checking `AUTO_CANVAS_PUBLIC_ORIGIN` (strict HTTP(S) origin), then `PUBLIC_WEB_BASE_URL` and `MCP_PUBLIC_URL` (valid non-loopback/non-wildcard HTTP(S) URLs normalized to `.origin`).
+   - Added `notebookPublicOrigin(envFileText)` in `apps/server/src/guarded-database.ts` checking `AUTO_CANVAS_PUBLIC_ORIGIN` (strict HTTP(S) origin) and `PUBLIC_WEB_BASE_URL` (valid non-loopback/non-wildcard HTTP(S) URL normalized to `.origin`). Never infers from `MCP_PUBLIC_URL` so split-origin deployments keep `/canvas` aligned with the Web origin.
    - Wired it into `apps/server/src/server-main.ts` so guarded Notebook starts (`--require-canvas-database`) automatically populate `auth.publicOrigin` when `AUTO_CANVAS_PUBLIC_ORIGIN` is unset in the process environment, while explicit process-env `AUTO_CANVAS_PUBLIC_ORIGIN` always wins.
    - Documented `AUTO_CANVAS_PUBLIC_ORIGIN` and `.env` fallback in `integrations/silicon-notebook/extensions.example.toml`, `extensions.external.example.toml`, `integrations/silicon-notebook/README.md`, and `docs/specs/server.md`.
 
