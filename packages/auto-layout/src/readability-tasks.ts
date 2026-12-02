@@ -189,7 +189,7 @@ function liesBetween(point: Point, a: Point, b: Point, direction: Point) {
   );
 }
 
-function straightTrace(
+export function straightTrace(
   start: Point,
   end: Point,
   routes: SchematicDocument["routes"],

@@ -459,3 +459,23 @@ Tests in `packages/auto-layout/test/readability-metrics.test.ts` cover clean and
 violating synthetic cases for every metric, shared human/result semantics,
 repeatability, dev-only fitting, ties, missing training data, frozen scoring,
 corpus-independent scores and target boundaries.
+
+
+## Reviewing local branch placement
+
+Unpack the [T220 visual comparison bundle](../../tasks/T220-local-branches/branch-review.zip)
+and generate its standalone review page from the repository root.
+
+```sh
+node scripts/auto-layout-branch-review.mjs /path/to/manifest.json /path/to/review.html
+```
+
+For each circuit, compare the baseline drawing, the final device positions
+with wiring hidden, and the saved and reopened routed result. Each row uses
+one viewBox across all three panels. The second row magnifies the same area
+in each panel. The middle column explains which shapes moved. Use the right
+column to judge actual connections and crossings.
+
+The page lets a reviewer change a preference or note, clear a case, and export
+the current choices as JSON. Each set of drawings has its own browser storage
+key. Electrical and geometric checks are recorded separately in the bundle.
