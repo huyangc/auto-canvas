@@ -292,3 +292,173 @@
   line-height: 1.4;
   color: var(--icm-text-muted);
 }
+
+/* Notebook-mode MCP onboarding modal: shares .agent-panel/.agent-connect-dialog
+   shell and editor --icm-* design tokens. */
+.agent-panel .notebook-mcp-dialog {
+  width: min(40rem, 100%);
+  gap: var(--icm-space-4);
+  padding: var(--icm-space-5);
+}
+
+.notebook-mcp-dialog .agent-panel-heading h2 {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: var(--icm-line-tight);
+}
+
+.notebook-mcp-sections {
+  display: grid;
+  gap: var(--icm-space-3);
+}
+
+.notebook-mcp-section {
+  display: grid;
+  gap: var(--icm-space-2);
+  padding: var(--icm-space-3);
+  border: 1px solid var(--icm-border);
+  border-radius: var(--icm-radius-md);
+  background: var(--icm-surface-muted);
+}
+
+.notebook-mcp-section-head {
+  display: grid;
+  gap: var(--icm-space-1);
+}
+
+.notebook-mcp-section h3 {
+  margin: 0;
+  color: var(--icm-text);
+  font-size: var(--icm-font-md);
+  font-weight: 600;
+  line-height: var(--icm-line-tight);
+}
+
+.notebook-mcp-section .agent-connection-hint {
+  font-size: var(--icm-font-sm);
+}
+
+.notebook-mcp-section code {
+  padding: 1px 4px;
+  border: 1px solid var(--icm-border);
+  border-radius: 4px;
+  background: var(--icm-surface);
+  color: var(--icm-text);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--icm-font-xs);
+}
+
+.notebook-mcp-inline-link {
+  color: var(--icm-accent);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.notebook-mcp-inline-link:hover {
+  text-decoration: underline;
+}
+
+.notebook-mcp-field-row,
+.notebook-mcp-command-row {
+  display: flex;
+  align-items: stretch;
+  gap: var(--icm-space-2);
+  min-width: 0;
+}
+
+.notebook-mcp-command-row {
+  align-items: flex-start;
+}
+
+.notebook-mcp-field,
+.notebook-mcp-command {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--icm-border-strong);
+  border-radius: var(--icm-radius-sm);
+  background: var(--icm-surface);
+  color: var(--icm-text);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--icm-font-sm);
+  line-height: 1.45;
+}
+
+.notebook-mcp-field {
+  height: var(--icm-control-h-lg);
+}
+
+.notebook-mcp-command {
+  min-height: 3.5rem;
+  resize: vertical;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.notebook-mcp-field:focus,
+.notebook-mcp-command:focus {
+  outline: 2px solid var(--icm-accent-soft);
+  border-color: var(--icm-accent);
+}
+
+.notebook-mcp-action {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  height: var(--icm-control-h-lg);
+  padding: 0 var(--icm-space-3);
+  border: 1px solid var(--icm-border-strong);
+  border-radius: var(--icm-radius-sm);
+  background: var(--icm-surface);
+  color: var(--icm-text);
+  font: inherit;
+  font-size: var(--icm-font-sm);
+  font-weight: 500;
+  line-height: var(--icm-line-tight);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.notebook-mcp-action:hover {
+  border-color: var(--icm-border-hover);
+  background: var(--icm-surface-hover);
+}
+
+.notebook-mcp-action-primary {
+  border-color: transparent;
+  background: var(--icm-accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.notebook-mcp-action-primary:hover {
+  border-color: transparent;
+  background: var(--icm-accent);
+  filter: brightness(1.06);
+}
+
+.notebook-mcp-copy-fallback {
+  margin: 0;
+  padding: var(--icm-space-2) var(--icm-space-3);
+  border: 1px solid rgb(235 87 87 / 30%);
+  border-radius: var(--icm-radius-sm);
+  background: rgb(235 87 87 / 8%);
+  color: var(--icm-error);
+  font-size: var(--icm-font-sm);
+}
+
+@media (max-width: 560px) {
+  .notebook-mcp-field-row,
+  .notebook-mcp-command-row {
+    flex-wrap: wrap;
+  }
+
+  .notebook-mcp-field,
+  .notebook-mcp-command {
+    flex-basis: 100%;
+  }
+}

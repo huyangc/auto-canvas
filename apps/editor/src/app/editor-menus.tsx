@@ -144,6 +144,7 @@ export function EditorMenuBar({
   autoLayoutRun,
   importNetlistInputRef,
   notebookUser,
+  onOpenNotebookMcp,
 }: {
   projectStore: EditorServices["projectStore"];
   publicAgentUiEnabled: boolean;
@@ -222,6 +223,7 @@ export function EditorMenuBar({
   autoLayoutRun: AutoLayoutRunView;
   importNetlistInputRef: RefObject<HTMLInputElement | null>;
   notebookUser?: HeaderNotebookUser;
+  onOpenNotebookMcp?: () => void;
 }) {
   const { exportDelivery } = useEditorServices();
   async function copyImportLink() {
@@ -415,6 +417,14 @@ export function EditorMenuBar({
                   ? "Connect Agent"
                   : "Manage Agent",
               execute: openAgentConnection,
+            }
+          : null
+      }
+      notebookMcpAction={
+        notebookUser && onOpenNotebookMcp
+          ? {
+              label: "Agent MCP 接入",
+              execute: onOpenNotebookMcp,
             }
           : null
       }

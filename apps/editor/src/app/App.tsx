@@ -1033,6 +1033,7 @@ function WorkspaceEditor({
       : undefined;
   const [documentSettingsOpen, setDocumentSettingsOpen] = useState(false);
   const [projectInfoOpen, setProjectInfoOpen] = useState(false);
+  const [notebookMcpOpen, setNotebookMcpOpen] = useState(false);
   const [cloudProjectsOpen, setCloudProjectsOpen] = useState(false);
   const [cloudProjectsInitialScope, setCloudProjectsInitialScope] = useState<
     HeaderCloudProjectsScope | undefined
@@ -4817,6 +4818,8 @@ function WorkspaceEditor({
       autoLayoutReportOpen: autoLayout.detailsOpen,
       autoNewProjectOpen,
       setProjectInfoOpen,
+      notebookMcpOpen,
+      setNotebookMcpOpen,
       recoveryDialogOpen,
       setRecoveryDialogOpen,
       hasUnsafeWork,
@@ -5525,6 +5528,7 @@ function WorkspaceEditor({
         importNetlistInputRef={importNetlistInputRef}
         {...(notebookUser
           ? {
+              onOpenNotebookMcp: () => setNotebookMcpOpen(true),
               notebookUser: {
                 ...notebookUser,
                 backHref: activeNotebookId
@@ -5573,6 +5577,8 @@ function WorkspaceEditor({
         setSearchQuery={setSearchQuery}
         agentPanelOpen={agentPanelOpen}
         setAgentPanelOpen={setAgentPanelOpen}
+        notebookMcpOpen={notebookMcpOpen}
+        setNotebookMcpOpen={setNotebookMcpOpen}
         closeSearch={closeSearch}
 
         recoveryFailureDismissed={recoveryFailureDismissed}

@@ -1362,6 +1362,14 @@
   width: 14px;
   height: 14px;
 }
+
+/* Compact square Agent MCP trigger placed between Auto Layout and File in
+   notebook mode; matches Undo/Redo (.app-history-action) proportions. */
+.app-action-notebook-mcp {
+  justify-content: center;
+  width: var(--icm-control-h);
+  padding: 0;
+}
 .app-action-primary {
   border-color: transparent;
   color: var(--icm-accent);

@@ -65,6 +65,8 @@ export function EditorDialogs({
   setSearchQuery,
   agentPanelOpen,
   setAgentPanelOpen,
+  notebookMcpOpen = false,
+  setNotebookMcpOpen,
   closeSearch,
   recoveryFailureDismissed,
   setRecoveryFailureDismissed,
@@ -194,6 +196,8 @@ export function EditorDialogs({
   netlistRootDocumentId: string | undefined;
   projectInfoOpen: boolean;
   setProjectInfoOpen: Dispatch<SetStateAction<boolean>>;
+  notebookMcpOpen?: boolean;
+  setNotebookMcpOpen?: Dispatch<SetStateAction<boolean>>;
   cloudProjectsOpen: boolean;
   cloudProjectsInitialScope?: CloudProjectsScope;
   setCloudProjectsOpen: Dispatch<SetStateAction<boolean>>;
@@ -653,6 +657,14 @@ export function EditorDialogs({
               onNewConnection: () => void agentSession.newConnection(),
               onRevoke: () => void agentSession.revoke(),
               onClose: () => setAgentPanelOpen(false),
+            }
+          : null
+      }
+      notebookMcp={
+        notebookMcpOpen && setNotebookMcpOpen
+          ? {
+              open: notebookMcpOpen,
+              onClose: () => setNotebookMcpOpen(false),
             }
           : null
       }

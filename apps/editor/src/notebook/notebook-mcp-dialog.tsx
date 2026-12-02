@@ -1,0 +1,300 @@
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+
+import { DialogCloseButton } from "../components/dialog-close-button";
+import { apiUrl, appUrl } from "../lib/app-url";
+
+type CopyKey = "onboarding" | "endpoint" | "command";
+
+export interface NotebookMcpDialogProps {
+  open: boolean;
+  onClose: () => void;
+  /** Optional origin override (primarily for tests); defaults to window.location.origin. */
+  origin?: string;
+  /** Optional base URL override (primarily for tests); defaults to import.meta.env.BASE_URL. */
+  baseUrl?: string;
+}
+
+function shellSingleQuote(value: string): string {
+  return `'${value.replaceAll("'", "'\\''")}'`;
+}
+
+async function copyFieldText(
+  text: string,
+  field: HTMLInputElement | HTMLTextAreaElement | null,
+): Promise<boolean> {
+  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall through to selection + execCommand for plain-HTTP intranet origins.
+    }
+  }
+  if (field) {
+    field.focus();
+    field.select();
+    try {
+      if (
+        typeof document !== "undefined" &&
+        typeof document.execCommand === "function" &&
+        document.execCommand("copy")
+      ) {
+        return true;
+      }
+    } catch {
+      // Leave the field selected so the user can press Ctrl+C / ⌘C.
+    }
+  }
+  return false;
+}
+
+/**
+ * Notebook-mode modal explaining how to connect Claude Code or any Streamable
+ * HTTP MCP client directly to this Canvas instance using a Silicon-Notebook
+ * Agent MCP token (`snm_...`).
+ */
+export function NotebookMcpDialog({
+  open,
+  onClose,
+  origin,
+  baseUrl,
+}: NotebookMcpDialogProps): ReactNode {
+  const titleId = useId();
+  const [copiedKey, setCopiedKey] = useState<CopyKey | null>(null);
+  const [copyFallback, setCopyFallback] = useState(false);
+  const onboardingRef = useRef<HTMLInputElement>(null);
+  const endpointRef = useRef<HTMLInputElement>(null);
+  const commandRef = useRef<HTMLTextAreaElement>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setCopiedKey(null);
+    setCopyFallback(false);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, onClose]);
+
+  useEffect(
+    () => () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    },
+    [],
+  );
+
+  if (!open) return null;
+
+  const resolvedOrigin =
+    origin ??
+    (typeof window === "undefined"
+      ? "http://localhost"
+      : window.location.origin);
+  const onboardingUrl = new URL(
+    apiUrl("mcp/onboarding", baseUrl),
+    resolvedOrigin,
+  ).href;
+  const mcpEndpoint = new URL(appUrl("mcp", baseUrl), resolvedOrigin).href;
+  const claudeCommand = `claude mcp add --transport http analog-canvas ${shellSingleQuote(mcpEndpoint)} --header 'Authorization: Bearer \${SILICON_NOTEBOOK_AGENT_TOKEN}'`;
+
+  async function handleCopy(
+    key: CopyKey,
+    text: string,
+    field: HTMLInputElement | HTMLTextAreaElement | null,
+  ): Promise<void> {
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+    const ok = await copyFieldText(text, field);
+    if (ok) {
+      setCopiedKey(key);
+      setCopyFallback(false);
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedKey((current) => (current === key ? null : current));
+        copyTimerRef.current = null;
+      }, 2_000);
+    } else {
+      setCopiedKey(null);
+      setCopyFallback(true);
+    }
+  }
+
+  return (
+    <div
+      className="agent-panel"
+      data-testid="notebook-mcp-dialog"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section
+        className="agent-dialog agent-connect-dialog notebook-mcp-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+      >
+        <div className="agent-panel-header dialog-header-with-close">
+          <div className="agent-panel-heading">
+            <h2 id={titleId}>Agent MCP 接入</h2>
+            <p className="agent-panel-status">
+              无需打开浏览器即可让 Agent 直接读取与编辑云端电路项目
+            </p>
+          </div>
+          <DialogCloseButton
+            onClick={onClose}
+            aria-label="关闭 Agent MCP 接入弹窗"
+            data-testid="notebook-mcp-close"
+          />
+        </div>
+
+        <div className="notebook-mcp-sections">
+          <div className="notebook-mcp-section">
+            <div className="notebook-mcp-section-head">
+              <h3>1. Agent 接入文档链接（推荐）</h3>
+              <p className="agent-connection-hint">
+                把该链接与你的 Silicon-Notebook Agent 令牌（
+                <code>snm_…</code>）一并发给 Claude Code 或其他支持 MCP 的
+                Agent，即可按文档自动完成配置。
+              </p>
+            </div>
+            <div className="notebook-mcp-field-row">
+              <input
+                ref={onboardingRef}
+                type="text"
+                className="notebook-mcp-field"
+                data-testid="notebook-mcp-onboarding-url"
+                aria-label="Agent 接入文档链接"
+                readOnly
+                value={onboardingUrl}
+                onFocus={(event) => event.currentTarget.select()}
+              />
+              <button
+                type="button"
+                className="notebook-mcp-action notebook-mcp-action-primary"
+                data-testid="notebook-mcp-copy-onboarding"
+                onClick={() =>
+                  void handleCopy(
+                    "onboarding",
+                    onboardingUrl,
+                    onboardingRef.current,
+                  )
+                }
+              >
+                <span aria-live="polite">
+                  {copiedKey === "onboarding" ? "已复制" : "复制链接"}
+                </span>
+              </button>
+              <a
+                className="notebook-mcp-action"
+                href={onboardingUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="notebook-mcp-open-onboarding"
+              >
+                查看文档 ↗
+              </a>
+            </div>
+          </div>
+
+          <div className="notebook-mcp-section">
+            <div className="notebook-mcp-section-head">
+              <h3>2. MCP 端点与令牌</h3>
+              <p className="agent-connection-hint">
+                直接复用 Silicon-Notebook 的 Agent MCP 令牌（
+                <code>snm_…</code>），无需在画布中单独签发。{" "}
+                <a
+                  className="notebook-mcp-inline-link"
+                  href="/agents"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="notebook-mcp-agents-link"
+                >
+                  前往 Agent 接入页获取令牌 ↗
+                </a>
+              </p>
+            </div>
+            <div className="notebook-mcp-field-row">
+              <input
+                ref={endpointRef}
+                type="text"
+                className="notebook-mcp-field"
+                data-testid="notebook-mcp-endpoint-url"
+                aria-label="MCP 端点地址"
+                readOnly
+                value={mcpEndpoint}
+                onFocus={(event) => event.currentTarget.select()}
+              />
+              <button
+                type="button"
+                className="notebook-mcp-action"
+                data-testid="notebook-mcp-copy-endpoint"
+                onClick={() =>
+                  void handleCopy("endpoint", mcpEndpoint, endpointRef.current)
+                }
+              >
+                <span aria-live="polite">
+                  {copiedKey === "endpoint" ? "已复制" : "复制端点"}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div className="notebook-mcp-section">
+            <div className="notebook-mcp-section-head">
+              <h3>3. Claude Code 命令行配置</h3>
+              <p className="agent-connection-hint">
+                先在终端设置{" "}
+                <code>export SILICON_NOTEBOOK_AGENT_TOKEN="snm_…"</code>
+                ，运行后重启 Claude Code 即可使用；内网 HTTP 与 HTTPS
+                均直接支持。
+              </p>
+            </div>
+            <div className="notebook-mcp-command-row">
+              <textarea
+                ref={commandRef}
+                className="notebook-mcp-command"
+                data-testid="notebook-mcp-claude-command"
+                aria-label="Claude Code 配置命令"
+                readOnly
+                rows={2}
+                value={claudeCommand}
+                onFocus={(event) => event.currentTarget.select()}
+              />
+              <button
+                type="button"
+                className="notebook-mcp-action"
+                data-testid="notebook-mcp-copy-command"
+                onClick={() =>
+                  void handleCopy("command", claudeCommand, commandRef.current)
+                }
+              >
+                <span aria-live="polite">
+                  {copiedKey === "command" ? "已复制" : "复制命令"}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {copyFallback ? (
+          <p
+            className="agent-panel-error notebook-mcp-copy-fallback"
+            role="alert"
+            data-testid="notebook-mcp-copy-fallback"
+          >
+            浏览器限制了自动复制，已为你选中内容，请按 Ctrl+C 或 ⌘C 复制。
+          </p>
+        ) : null}
+      </section>
+    </div>
+  );
+}

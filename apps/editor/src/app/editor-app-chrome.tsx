@@ -248,6 +248,7 @@ export interface EditorAppChromeProps {
     onFiles: (files: FileList | null) => void;
   };
   agentAction: { label: string; execute: () => void } | null;
+  notebookMcpAction?: { label: string; execute: () => void } | null;
   drawingToolbar: ComponentProps<typeof DrawingToolbar>;
   hierarchyToolbar: ComponentProps<typeof HierarchyToolbar>;
   telemetry: ComponentProps<typeof EditorTestTelemetry>;
@@ -275,6 +276,7 @@ export function EditorAppChrome({
   redo,
   importNetlist,
   agentAction,
+  notebookMcpAction = null,
   drawingToolbar,
   hierarchyToolbar,
   telemetry,
@@ -464,6 +466,33 @@ export function EditorAppChrome({
             }}
           />
           <AutoLayoutButton {...autoLayout} run={autoLayoutRun} />
+          {notebookMcpAction ? (
+            <button
+              type="button"
+              className="app-action app-action-agent app-action-notebook-mcp"
+              data-testid="open-notebook-mcp"
+              title={notebookMcpAction.label}
+              aria-label={notebookMcpAction.label}
+              onClick={() => {
+                dismissOpenCommandMenus();
+                notebookMcpAction.execute();
+              }}
+            >
+              <svg
+                className="app-action-icon"
+                viewBox="0 0 16 16"
+                aria-hidden="true"
+              >
+                <path
+                  d="M8 1.5 9.4 6.6 14.5 8 9.4 9.4 8 14.5 6.6 9.4 1.5 8 6.6 6.6Z"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+          ) : null}
           {/* File holds Project Info and the file commands; project tabs
               select projects. */}
           <ProjectMenu label="File" name={projectOpen ? projectName : "File"}>
