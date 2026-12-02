@@ -1,0 +1,165 @@
+import {
+  buildEndpointObjectLookup,
+  resolveEndpointConnection,
+  visibleInstanceBounds,
+} from "@icm/derived";
+import type { SchematicDocument } from "@icm/model";
+import type { SymbolResolver } from "@icm/symbols";
+import { boxesIntersect } from "./geometry.js";
+import { isMarker } from "./placement-connectivity.js";
+import { compareIds } from "./recognize.js";
+import { classifyNets } from "./net-roles.js";
+import { resolvedSymmetry } from "./symmetry.js";
+import { conductingPins } from "./dc-connectivity.js";
+import { stackedInputPair } from "./stacked-input-pair.js";
+import { stackPairs } from "./stack-snap.js";
+import type { Placement } from "./types.js";
+
+interface ColumnPin {
+  id: string;
+  x: number;
+  y: number;
+  direction: number;
+}
+
+/** Offer one alignment on the finished drawing. Prefer a matched input stage.
+ * Otherwise slide a local group, keeping recognized pairs and existing
+ * unobstructed conducting columns together. */
+export function groupedBranchColumns(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+): Map<string, Placement> | undefined {
+  const roles = classifyNets(document, resolver);
+  const stages = resolvedSymmetry(document, resolver, roles).components;
+  if (!stages.length) return;
+  const devices = document.instances
+    .filter((i) => !isMarker(i))
+    .sort((a, b) => compareIds(a.id, b.id));
+  const poses = new Map(
+    devices.flatMap((i) => (i.placement ? [[i.id, i.placement] as const] : [])),
+  );
+  if (poses.size !== devices.length) return;
+  const local = { ...document, instances: devices };
+  const matched = stackedInputPair(local, resolver, roles, stages, poses);
+  if (matched) return matched;
+
+  const unique = new Map(
+    stackPairs(devices, resolver, roles)
+      .filter((s) => s.transistors === 2)
+      .map((s) => [s.net, new Set([s.a.id, s.b.id])]),
+  );
+  if (!unique.size) return;
+  const groups = new Map(devices.map((i) => [i.id, new Set([i.id])]));
+  function join(a: string, b: string) {
+    const first = groups.get(a)!,
+      second = groups.get(b)!;
+    if (first === second) return;
+    for (const id of second) {
+      first.add(id);
+      groups.set(id, first);
+    }
+  }
+  for (const stage of stages) for (const [a, b] of stage.pairs) join(a, b);
+  const bounds = visibleInstanceBounds(local, resolver);
+  const lookup = buildEndpointObjectLookup(local);
+  const byNet = new Map<string, ColumnPin[]>();
+  const links: { a: string; b: string; dx: number }[] = [];
+  for (const device of devices)
+    for (const { name } of conductingPins(device, resolver)) {
+      const net = roles.pinNet(device.id, name);
+      if (!net || roles.rails.has(net)) continue;
+      const contact = resolveEndpointConnection(
+        local,
+        resolver,
+        { kind: "terminal", instanceId: device.id, pinName: name },
+        lookup,
+      );
+      if (!contact?.outward || contact.outward.x || !contact.outward.y)
+        continue;
+      const pin = {
+        id: device.id,
+        ...contact.contactPoint,
+        direction: contact.outward.y,
+      };
+      const peers = byNet.get(net) ?? [];
+      for (const peer of peers) {
+        if (
+          peer.id === pin.id ||
+          peer.direction !== -pin.direction ||
+          (peer.y - pin.y) * pin.direction <= 0
+        )
+          continue;
+        const dx = peer.x - pin.x;
+        if (dx) {
+          const ends = unique.get(net);
+          if (
+            ends?.has(pin.id) &&
+            ends.has(peer.id) &&
+            !(dx % document.presentation.grid)
+          )
+            links.push({ a: pin.id, b: peer.id, dx });
+          continue;
+        }
+        // A contact behind another device on the same column cannot be read
+        // as a direct connection, even if it belongs to the same tapped net.
+        const blocked = bounds.some(
+          ({ id, bounds: box }) =>
+            id !== pin.id &&
+            id !== peer.id &&
+            box.x <= pin.x &&
+            pin.x <= box.x + box.width &&
+            box.y < Math.max(pin.y, peer.y) &&
+            box.y + box.height > Math.min(pin.y, peer.y),
+        );
+        if (!blocked) join(pin.id, peer.id);
+      }
+      peers.push(pin);
+      byNet.set(net, peers);
+    }
+
+  let best:
+    | { group: Set<string>; shift: number; gain: number; cost: number }
+    | undefined;
+  for (const { a, b, dx } of links) {
+    for (const [id, shift] of [
+      [a, dx],
+      [b, -dx],
+    ] as const) {
+      const group = groups.get(id)!;
+      if (group.has(a) && group.has(b)) continue;
+      const gain = links.filter((link) => {
+        if (group.has(link.a)) return !group.has(link.b) && link.dx === shift;
+        return group.has(link.b) && link.dx === -shift;
+      }).length;
+      const cost = group.size * Math.abs(shift);
+      if (
+        best &&
+        (gain < best.gain || (gain === best.gain && cost >= best.cost))
+      )
+        continue;
+      const collision = bounds.some(
+        (moved) =>
+          group.has(moved.id) &&
+          bounds.some(
+            (other) =>
+              !group.has(other.id) &&
+              boxesIntersect(
+                { ...moved.bounds, x: moved.bounds.x + shift },
+                other.bounds,
+              ),
+          ),
+      );
+      if (!collision) best = { group, shift, gain, cost };
+    }
+  }
+  if (!best) return;
+  const result = new Map(poses);
+  for (const id of best.group) {
+    const old = poses.get(id)!;
+    result.set(id, {
+      ...old,
+      position: { x: old.position.x + best.shift, y: old.position.y },
+    });
+  }
+  return result;
+}

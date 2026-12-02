@@ -1,3 +1,4 @@
+import { readingProfile } from "../packages/auto-layout/dist/reading-profile.js";
 import {
   readabilityMetrics,
   readabilityScore,
@@ -346,6 +347,7 @@ const metrics = (document, resolver, components, stages, project) => {
   const instances = enclosingBox(document, resolver);
   const readability = readabilityMetrics(document, resolver);
   return {
+    readingProfile: readingProfile(document, resolver),
     readabilityMetrics: readability,
     readabilityScore: readabilityScore(readability, readabilityWeights),
     ...readabilityCounts(document, resolver),
