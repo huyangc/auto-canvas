@@ -1,3 +1,4 @@
+import { seriesRcReading } from "../packages/auto-layout/dist/series-rc-reading.js";
 import {
   compareReadingProfiles,
   readingProfile,
@@ -172,8 +173,16 @@ for (const fixture of [...cases, ...heldOut]) {
     )
   )
     failures++;
-  const originalReading = readingProfile(document, resolver);
-  const resultReading = committed ? readingProfile(after, resolver) : null;
+  const originalReading = {
+    ...readingProfile(document, resolver),
+    seriesRC: seriesRcReading(document, resolver),
+  };
+  const resultReading = committed
+    ? {
+        ...readingProfile(after, resolver),
+        seriesRC: seriesRcReading(after, resolver),
+      }
+    : null;
   let readingVerdict = "ineligible";
   const beforeGraph = projectElectricalGraph(project);
   if (committed) {

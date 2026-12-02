@@ -1,0 +1,9 @@
+.subckt dut inP inN outP outN
+R3 inP outP 1k
+R4 inN outN 1k
+R5 outP outN 2k
+R1 outP nA 1k
+C1 nA VSS 1p
+R2 outP nB 1k
+C2 nB VSS 1p
+.ends dut

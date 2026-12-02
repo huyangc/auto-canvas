@@ -479,3 +479,21 @@ column to judge actual connections and crossings.
 The page lets a reviewer change a preference or note, clear a case, and export
 the current choices as JSON. Each set of drawings has its own browser storage
 key. Electrical and geometric checks are recorded separately in the bundle.
+
+### Reading a series RC branch
+
+Both the corpus evaluator and the original/result review report a `seriesRC`
+observation for each drawing. For each eligible private scalar RC net, the
+report identifies the resistor, capacitor and connecting net. `bends` counts
+changes of direction along the physical wire between the inner pin tips. A
+long straight wire has zero bends. A split into collinear routes adds no
+turn, and a confirmed facing pin contact needs no wire. A missing, branched or
+ambiguous trace gives `null`. `spacingGrid` independently measures the
+Manhattan distance between the component placement origins in drawing grid
+intervals, even when the wire is missing.
+
+`totalBends` sums the `measuredTraces` known counts. `totalSpacingGrid` sums
+distances over all `opportunities`. An empty denominator has a null total.
+Compare the same named pairs across drawings, particularly when the number
+of observable traces differs. Both observations are reported independently
+of the calibrated global score and the original reading verdict.

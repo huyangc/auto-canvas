@@ -2444,6 +2444,37 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   violations. Cancellation, fixed instances and the other R177 exclusions
   apply throughout. The existing global weights remain in use.
 
+- **R179 — RC trace bends, spacing and matched branch repair.** For each
+  private scalar series RC eligible under R178, report the resistor and
+  capacitor IDs, their private Net, and two independent observations on the
+  final drawing. Count changes of direction along the physical route from
+  one inner pin to the other, including joins between route objects. Splitting
+  a collinear segment adds no turn. A confirmed facing direct contact has
+  zero bends. An absent or ambiguous trace has an unknown bend count. Measure
+  spacing between placed device origins as Manhattan distance in grid steps,
+  including when a unique wire cannot be measured. Counts of opportunities
+  and observable traces accompany the totals.
+
+  A mixed incumbent has at least one R178 short straight RC and at least one
+  eligible RC still to repair. A local trial can seat the poor side while
+  keeping every previously successful RC's two pin identities, device
+  orientations and endpoints in place up to a common page translation. A
+  matched peer can remain stationary if its relative row offset and left/right
+  order survive. Check each previously observable RC's bend count after final
+  routing: a newly lost trace or extra bend on one side cannot be paid for by an
+  improvement elsewhere. R178 connectivity, symmetry and routing checks still
+  apply. When an accepted repair leaves another pair to fix, subsequent trials
+  use that accepted drawing as their reference.
+
+  A complete, physically intact drawing with a recognized matched reference
+  may use its authored positions before trying a fresh global layout. The
+  local repair may operate outside existing unlocked groups only when their
+  IDs, kinds and complete memberships match freshly recognized groups and no
+  RC participant belongs to them. All other R178 eligibility limits apply.
+  If the local trial succeeds, return its verified edits. If it fails, a
+  subsequent valid global redraw must keep the authored straight connection
+  and measured bends or the original drawing is retained.
+
 - **R153 — Signal-series rows and evaluation.** Every layered row build for
   at most 40 instances (including markers) gives a resistor, capacitor or
   inductor with exactly two pins on distinct non-rail Nets and no R151 inferred

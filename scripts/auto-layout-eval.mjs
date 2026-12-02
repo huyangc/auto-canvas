@@ -1,3 +1,4 @@
+import { seriesRcReading } from "../packages/auto-layout/dist/series-rc-reading.js";
 import { readingProfile } from "../packages/auto-layout/dist/reading-profile.js";
 import {
   readabilityMetrics,
@@ -348,6 +349,7 @@ const metrics = (document, resolver, components, stages, project) => {
   const readability = readabilityMetrics(document, resolver);
   return {
     readingProfile: readingProfile(document, resolver),
+    seriesRC: seriesRcReading(document, resolver),
     readabilityMetrics: readability,
     readabilityScore: readabilityScore(readability, readabilityWeights),
     ...readabilityCounts(document, resolver),
