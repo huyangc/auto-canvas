@@ -479,12 +479,21 @@ function tolerantTouch(a: Point, b: Point, c: Point, d: Point): boolean {
 }
 
 /** Tolerance-padded bounding boxes: distant segments cannot touch, so they pay
- * nothing beyond this test in the audit's hot pair loop. */
+ * nothing beyond this test in the audit's hot pair loop. `pointOnSegment`
+ * compares a cross and a dot product against `epsilon`, so the reachable
+ * distance grows as a segment shortens; the padding follows the same rule
+ * `routeBounds` uses, or a short segment could lose a contact the exact test
+ * would accept. */
 function segmentsNear(
   p: { from: Point; to: Point },
   q: { from: Point; to: Point },
 ): boolean {
-  const pad = 2 * contactTolerance.epsilon;
+  const span = (s: { from: Point; to: Point }) =>
+    Math.max(Math.abs(s.to.x - s.from.x), Math.abs(s.to.y - s.from.y));
+  const shortest = Math.min(span(p), span(q));
+  const pad = shortest
+    ? (2 * contactTolerance.epsilon) / shortest
+    : 2 * contactTolerance.epsilon;
   return (
     Math.min(p.from.x, p.to.x) - pad <= Math.max(q.from.x, q.to.x) &&
     Math.max(p.from.x, p.to.x) + pad >= Math.min(q.from.x, q.to.x) &&
@@ -681,21 +690,47 @@ function computeAuditRouting(
   };
   // A Junction anchored to a pin stands for that pin in the touch exemption —
   // but only while the resolver draws it at the pin. A stored anchor left at
-  // another position is just that Junction's own endpoint.
-  const pinnedAt = new Map<string, string>();
-  for (const junction of document.junctions) {
-    const anchor = junction.contactAnchor;
-    if (!anchor) continue;
-    const resolved = resolveEndpointConnection(document, resolver, {
-      kind: "terminal",
-      instanceId: anchor.instanceId,
-      pinName: anchor.pinName,
-      ...(anchor.memberId ? { memberId: anchor.memberId } : {}),
-    });
-    if (resolved && samePoint(junction.position, resolved.gridLanding))
-      pinnedAt.set(junction.id, pinIdentity(anchor));
-  }
-  const junctionPin = (junctionId: string) => pinnedAt.get(junctionId);
+  // another position is just that Junction's own endpoint. Resolution is
+  // deferred to the first touch that names the Junction, and then memoized, so
+  // an audit whose Routes never meet an anchored end pays nothing.
+  const junctionsById = new Map(document.junctions.map((j) => [j.id, j]));
+  const pinnedAt = new Map<string, string | undefined>();
+  let instanceLookup:
+    | {
+        instancesById: Map<string, SchematicDocument["instances"][number]>;
+        junctionsById: Map<string, SchematicDocument["junctions"][number]>;
+      }
+    | undefined;
+  const junctionPin = (junctionId: string) => {
+    if (!pinnedAt.has(junctionId)) {
+      const anchor = junctionsById.get(junctionId)?.contactAnchor;
+      let identity: string | undefined;
+      if (anchor) {
+        // An instance index keeps each resolution cheap; the resolver would
+        // otherwise scan every instance, once per anchor.
+        instanceLookup ??= {
+          instancesById: new Map(document.instances.map((i) => [i.id, i])),
+          junctionsById,
+        };
+        const resolved = resolveEndpointConnection(
+          document,
+          resolver,
+          {
+            kind: "terminal",
+            instanceId: anchor.instanceId,
+            pinName: anchor.pinName,
+            ...(anchor.memberId ? { memberId: anchor.memberId } : {}),
+          },
+          instanceLookup,
+        );
+        const junction = junctionsById.get(junctionId)!;
+        if (resolved && samePoint(junction.position, resolved.gridLanding))
+          identity = pinIdentity(anchor);
+      }
+      pinnedAt.set(junctionId, identity);
+    }
+    return pinnedAt.get(junctionId);
+  };
   for (let i = 0; i < routes.length; i++) {
     const a = routes[i]!;
     for (const b of routes.slice(i + 1)) {
