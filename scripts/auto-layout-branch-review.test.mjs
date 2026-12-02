@@ -10,6 +10,7 @@ it("aligns both viewports, keeps only final symbols in the middle, and lets a re
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${left} 0 100 90"><g data-layer="formal"><g data-layer="routes"><path/></g><g data-layer="junctions"><circle/></g><g data-layer="symbols"><g id="${marker}"/></g><g data-layer="annotations"><text data-kind="instance-label">R1</text><text>signal</text></g></g></svg>`;
   let dom;
   try {
+    writeFileSync(join(dir, "source.svg"), svg(-30, "original"));
     writeFileSync(join(dir, "a.svg"), svg(10, "old"));
     writeFileSync(join(dir, "b.svg"), svg(30, "moved"));
     writeFileSync(
@@ -19,6 +20,22 @@ it("aligns both viewports, keeps only final symbols in the middle, and lets a re
           {
             id: "case",
             title: "R1 < C1",
+            baseline: "a.svg",
+            candidate: "b.svg",
+            detail: [20, 4, 25, 30],
+            rcReadings: [
+              {
+                label: "R1 / C1",
+                before: { bends: null, spacingGrid: 9 },
+                after: { bends: 0, spacingGrid: 6 },
+                sameGeometry: null,
+              },
+            ],
+          },
+          {
+            id: "authored",
+            title: "三张已布线图",
+            source: "source.svg",
             baseline: "a.svg",
             candidate: "b.svg",
             detail: [20, 4, 25, 30],
@@ -47,12 +64,32 @@ it("aligns both viewports, keeps only final symbols in the middle, and lets a re
       },
     });
     const { document, Event, localStorage } = dom.window;
-    const scenes = [...document.querySelectorAll("img")].map((img) =>
-      new dom.window.DOMParser().parseFromString(
-        Buffer.from(img.src.split(",")[1], "base64").toString(),
-        "image/svg+xml",
+    expect(document.querySelector("details").open).toBe(false);
+    expect(
+      [...document.querySelectorAll("tbody td")].map(
+        (cell) => cell.textContent,
       ),
-    );
+    ).toEqual(["无法测量 → 0", "9 → 6", "内线无法核对"]);
+    const decode = (section) =>
+      [...document.querySelectorAll("#case-" + section + " img")].map((img) =>
+        new dom.window.DOMParser().parseFromString(
+          Buffer.from(img.src.split(",")[1], "base64").toString(),
+          "image/svg+xml",
+        ),
+      );
+    const authored = decode("authored");
+    expect(
+      authored
+        .slice(0, 3)
+        .map((s) => s.documentElement.getAttribute("viewBox")),
+    ).toEqual(Array(3).fill("-30 0 160 90"));
+    expect(
+      authored.map((s) => s.querySelector('[data-layer="symbols"] g').id),
+    ).toEqual(["original", "old", "moved", "original", "old", "moved"]);
+    expect(
+      authored.every((s) => s.querySelector('[data-layer="routes"] path')),
+    ).toBe(true);
+    const scenes = decode("case");
     expect(
       scenes.map((s) => s.documentElement.getAttribute("viewBox")),
     ).toEqual([

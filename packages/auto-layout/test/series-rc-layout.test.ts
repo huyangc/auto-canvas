@@ -3,11 +3,15 @@ import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
 import { describe, expect, it } from "vitest";
 import { placement, withPlacements } from "../src/geometry.js";
 import {
+  hasMatchedRcReference,
+  preservesReadableRcBranches,
   preservesSeriesRcContext,
   seriesRcAlignment,
   seriesRcPlacements,
 } from "../src/series-rc-layout.js";
 import { circuit } from "./document-fixture.js";
+import { classifyNets } from "../src/net-roles.js";
+import { resolvedSymmetry } from "../src/symmetry.js";
 
 const resolver = new InMemorySymbolResolver(builtInSymbols);
 function amplifierBranch() {
@@ -240,7 +244,7 @@ it("permits a translated drawing but preserves the neighboring transistor seats"
   expect(preservesSeriesRcContext(source, after, resolver, target)).toBe(false);
 });
 
-it("moves both members of a protected passive pair together, preserving row and order", () => {
+function differentialCompensation() {
   const source = circuit(
     {
       a: "nmos",
@@ -265,6 +269,11 @@ it("moves both members of a protected passive pair together, preserving row and 
   );
   for (const [i, device] of source.instances.entries())
     device.placement = placement(i * 100, 100);
+  return source;
+}
+
+it("moves both members of a protected passive pair together, preserving row and order", () => {
+  const source = differentialCompensation();
   const targets = new Map(source.instances.map((i) => [i.id, i.placement!]));
   const retained = () =>
     preservesSeriesRcContext(
@@ -284,3 +293,188 @@ it("moves both members of a protected passive pair together, preserving row and 
   targets.set("rr", placement(-100, 200));
   expect(retained()).toBe(false);
 });
+
+function innerWire(
+  netId: string,
+  resistor: string,
+  capacitor: string,
+  bends: { x: number; y: number }[] = [],
+) {
+  return createRoutePath({
+    id: netId + "-wire",
+    netId,
+    start: end(resistor, "2"),
+    end: end(capacitor, "1"),
+    bends,
+    modes: [...bends.map(() => "manual" as const), "manual"],
+  });
+}
+it.each(["parallel", "differential"] as const)(
+  "seats just the poor branch of %s RC twins and checks the original finished trace",
+  (kind) => {
+    const source =
+      kind === "parallel"
+        ? circuit(
+            {
+              rl: "resistor",
+              rr: "resistor",
+              cl: "capacitor",
+              cr: "capacitor",
+            },
+            {
+              input: ["rl.1", "rr.1"],
+              output: ["cl.2", "cr.2"],
+              left: ["rl.2", "cl.1"],
+              right: ["rr.2", "cr.1"],
+            },
+          )
+        : differentialCompensation();
+    source.instances.push({
+      id: "sheet-port",
+      symbolId: "port",
+      placement: placement(30, -120),
+    });
+    const capacitorRow = kind === "parallel" ? 170 : 180; // Include an odd three-grid inner gap.
+    const initial = new Map([
+      ["rl", placement(100, 100)],
+      ["cl", placement(100, capacitorRow)],
+      ["rr", placement(300, kind === "parallel" ? 80 : 100)],
+      ["cr", placement(kind === "parallel" ? 300 : 340, capacitorRow)],
+    ]);
+    const before = withPlacements(source, initial);
+    before.routes.push(
+      innerWire("left", "rl", "cl"),
+      innerWire(
+        "right",
+        "rr",
+        "cr",
+        kind === "parallel"
+          ? []
+          : [
+              { x: 300, y: 150 },
+              { x: 340, y: 150 },
+            ],
+      ),
+    );
+    expect(seriesRcAlignment(before, resolver)).toEqual({
+      opportunities: 2,
+      aligned: 1,
+    });
+    expect(hasMatchedRcReference(before, resolver)).toBe(true);
+    if (kind === "differential") {
+      const stages = resolvedSymmetry(
+        before,
+        resolver,
+        classifyNets(before, resolver),
+      ).components;
+      expect(stages.flatMap((s) => s.pairs)).toEqual(
+        expect.arrayContaining([
+          ["rl", "rr"],
+          ["cl", "cr"],
+        ]),
+      );
+    } else {
+      // The peer relationship is electrical and does not depend on names.
+      const unmatched = structuredClone(before);
+      unmatched.instances.find((i) => i.id === "rr")!.netlist = {
+        parameters: { value: "10k" },
+      };
+      expect(hasMatchedRcReference(unmatched, resolver)).toBe(false);
+      unmatched.instances.find((i) => i.id === "rr")!.netlist = {
+        binding: { kind: "model", deviceClass: "resistor", name: "trimmed" },
+        parameters: {},
+      };
+      expect(hasMatchedRcReference(unmatched, resolver)).toBe(false);
+      const ambiguous = structuredClone(before);
+      ambiguous.instances.push(
+        { id: "thirdR", symbolId: "resistor", placement: placement(500, 110) },
+        { id: "thirdC", symbolId: "capacitor", placement: placement(500, 240) },
+      );
+      ambiguous.nets
+        .find((n) => n.id === "input")!
+        .terminals.push({ instanceId: "thirdR", pinName: "1" });
+      ambiguous.nets
+        .find((n) => n.id === "output")!
+        .terminals.push({ instanceId: "thirdC", pinName: "2" });
+      ambiguous.nets.push({
+        id: "thirdJunction",
+        terminals: [
+          { instanceId: "thirdR", pinName: "2" },
+          { instanceId: "thirdC", pinName: "1" },
+        ],
+      });
+      expect(hasMatchedRcReference(ambiguous, resolver)).toBe(false);
+    }
+    // Keeping the good capacitor-to-resistor separation lets the poor side
+    // match its sister without disturbing its outside host.
+    const proposed = seriesRcPlacements(before, resolver).find((poses) => {
+      const r = poses.get("rr")!.position,
+        c = poses.get("cr")!.position;
+      return r.x === c.x && r.y === 100 && c.y === capacitorRow;
+    });
+    expect(proposed).toBeDefined();
+    const target = proposed!;
+    expect(target.get("rl")).toEqual(initial.get("rl"));
+    expect(target.get("cl")).toEqual(initial.get("cl"));
+    const after = withPlacements(before, target);
+    after.routes = [
+      innerWire("left", "rl", "cl"),
+      innerWire("right", "rr", "cr"),
+    ];
+    expect(seriesRcAlignment(after, resolver)).toEqual({
+      opportunities: 2,
+      aligned: 2,
+    });
+    expect(preservesSeriesRcContext(before, after, resolver, target)).toBe(
+      true,
+    );
+    const displaced = withPlacements(
+      after,
+      new Map(
+        ["rl", "cl"].map((id) => {
+          const p = target.get(id)!;
+          return [
+            id,
+            { ...p, position: { x: p.position.x + 20, y: p.position.y } },
+          ];
+        }),
+      ),
+    );
+    expect(preservesReadableRcBranches(before, displaced, resolver)).toBe(
+      false,
+    );
+    if (kind === "differential") {
+      const shiftPort = withPlacements(
+        displaced,
+        new Map([["sheet-port", placement(50, -120)]]),
+      );
+      expect(preservesReadableRcBranches(before, shiftPort, resolver)).toBe(
+        false,
+      );
+    }
+    const translated = withPlacements(
+      after,
+      new Map(
+        [...target].map(([id, p]) => [
+          id,
+          { ...p, position: { x: p.position.x + 20, y: p.position.y } },
+        ]),
+      ),
+    );
+    expect(preservesReadableRcBranches(before, translated, resolver)).toBe(
+      true,
+    );
+    after.routes[0] = innerWire("left", "rl", "cl", [
+      { x: 110, y: 120 },
+      { x: 110, y: 160 },
+    ]);
+    expect(seriesRcAlignment(after, resolver)).toEqual({
+      opportunities: 2,
+      aligned: 1,
+    });
+    expect(preservesReadableRcBranches(before, after, resolver)).toBe(false);
+    expect(preservesSeriesRcContext(before, after, resolver, target)).toBe(
+      false,
+    );
+  },
+);

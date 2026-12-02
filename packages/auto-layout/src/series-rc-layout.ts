@@ -16,11 +16,14 @@ import {
   placementPitch,
   transformPoint,
 } from "./geometry.js";
-import { classifyNets } from "./net-roles.js";
+import { netlistMirrorPairs } from "./readability-netlist-symmetry.js";
+import { readabilityNetlist } from "./readability-netlist.js";
+import { classifyNets, modelIdentity } from "./net-roles.js";
 import { resolvedSymmetry } from "./symmetry.js";
 import { straightTrace } from "./readability-tasks.js";
 import { contactGeometryProblem, contactPolicy } from "./contact-placement.js";
 import { freezePinGroups } from "./route.js";
+import { isMarker } from "./placement-connectivity.js";
 import { planningMemo } from "./planning-reuse.js";
 import { compareIds } from "./recognize.js";
 import type { Placement } from "./types.js";
@@ -30,7 +33,7 @@ interface Part {
   outerNet: string;
   pose: Placement;
   pin: SymbolPin;
-  outer: Point[];
+  outer: (Point & { instanceId: string })[];
 }
 interface Branch {
   junction: string;
@@ -38,7 +41,10 @@ interface Branch {
   c: Part;
 }
 
-function branches(doc: SchematicDocument, res: SymbolResolver): Branch[] {
+export function seriesRcBranches(
+  doc: SchematicDocument,
+  res: SymbolResolver,
+): Branch[] {
   return planningMemo(doc, res, "series-rc-branches", () => {
     const classes = new Set(
       doc.instances.map((i) => deviceDescriptor(i.symbolId)?.deviceClass),
@@ -94,7 +100,9 @@ function branches(doc: SchematicDocument, res: SymbolResolver): Branch[] {
       if (terminals.some((t) => t.memberId)) return;
       const outer = terminals.flatMap((t) => {
         const i = lookup.instancesById.get(t.instanceId);
-        return i?.placement && i.id !== device.id ? [i.placement.position] : [];
+        return i?.placement && i.id !== device.id
+          ? [{ ...i.placement.position, instanceId: i.id }]
+          : [];
       });
       if (!outer.length) return;
       return {
@@ -165,7 +173,7 @@ function isAligned({ r, c }: Branch, grid: number) {
 
 function observedBranches(doc: SchematicDocument, res: SymbolResolver) {
   return planningMemo(doc, res, "series-rc-traces", () => {
-    const pairs = branches(doc, res);
+    const pairs = seriesRcBranches(doc, res);
     let lookup: ReturnType<typeof buildEndpointObjectLookup> | undefined;
     const unreadable = pairs.filter((pair) => {
       if (!isAligned(pair, doc.presentation.grid)) return true;
@@ -193,7 +201,12 @@ function observedBranches(doc: SchematicDocument, res: SymbolResolver) {
         (lookup ??= buildEndpointObjectLookup(doc)),
       );
     });
-    return { opportunities: pairs.length, unreadable };
+    const pending = new Set(unreadable);
+    return {
+      opportunities: pairs.length,
+      unreadable,
+      readable: pairs.filter((b) => !pending.has(b)),
+    };
   });
 }
 export function seriesRcAlignment(doc: SchematicDocument, res: SymbolResolver) {
@@ -202,18 +215,19 @@ export function seriesRcAlignment(doc: SchematicDocument, res: SymbolResolver) {
 }
 
 /** Arrange one pair about the origin. The two real pin tips face each other
- * across a two-grid wire. The enclosing box reserves both symbols and the
+ * across the requested gap. The enclosing box reserves both symbols and the
  * wire corridor when another branch is seated. */
-function horizontalSeat(
+function axialSeat(
   doc: SchematicDocument,
   res: SymbolResolver,
   branch: Branch,
   direction: number,
+  axis: "x" | "y",
+  halfGap = doc.presentation.grid,
 ) {
-  const grid = doc.presentation.grid;
   const seat = (part: Part, sign: number) => {
     const rotation = ([0, 90, 180, 270] as const).find(
-      (rot) => pinExit(part.pin, placement(0, 0, "none", rot)).x === sign,
+      (rot) => pinExit(part.pin, placement(0, 0, "none", rot))[axis] === sign,
     );
     if (rotation === undefined) return;
     const orientation = placement(0, 0, "none", rotation);
@@ -223,12 +237,11 @@ function horizontalSeat(
       orientation,
     );
     const point = placement(
-      -sign * grid - offset.x,
-      -offset.y,
+      (axis === "x" ? -sign * halfGap : 0) - offset.x,
+      (axis === "y" ? -sign * halfGap : 0) - offset.y,
       "none",
       rotation,
     );
-    if (point.position.x % grid || point.position.y % grid) return;
     return point;
   };
   const r = seat(branch.r, direction),
@@ -249,16 +262,55 @@ function horizontalSeat(
     ),
   };
 }
+function onGrid(p: Placement, grid: number) {
+  return p.position.x % grid === 0 && p.position.y % grid === 0;
+}
 function translated(p: Placement, x: number, y: number) {
   return { ...p, position: { x: p.position.x + x, y: p.position.y + y } };
 }
 
+interface Seat {
+  r: Placement;
+  c: Placement;
+  box: DerivedRect;
+}
+function seatAt(
+  pair: Branch,
+  template: Seat,
+  x: number,
+  y: number,
+  obstacles: ReadonlyMap<string, DerivedRect>,
+  grid: number,
+  movementWeight: number,
+) {
+  const r = translated(template.r, x, y),
+    c = translated(template.c, x, y);
+  if (!onGrid(r, grid) || !onGrid(c, grid)) return;
+  const box = { ...template.box, x: template.box.x + x, y: template.box.y + y };
+  for (const [id, bounds] of obstacles) {
+    if (
+      id !== pair.r.instance.id &&
+      id !== pair.c.instance.id &&
+      boxesIntersect(box, bounds)
+    )
+      return;
+  }
+  const near = (at: Point, points: Point[]) =>
+    Math.min(...points.map((p) => distance(at, p)));
+  const cost =
+    near(r.position, pair.r.outer) +
+    near(c.position, pair.c.outer) +
+    movementWeight *
+      (distance(r.position, pair.r.pose.position) +
+        distance(c.position, pair.c.pose.position));
+  return { r, c, box, cost };
+}
 export function seriesRcPlacements(
   doc: SchematicDocument,
   res: SymbolResolver,
 ): Map<string, Placement>[] {
   const grid = doc.presentation.grid;
-  const pairs = observedBranches(doc, res).unreadable;
+  const { unreadable: pairs, readable } = observedBranches(doc, res);
   if (!pairs.length) return [];
   // The exact-seat router requires the incumbent port positions as well.
   // Rerunning generic placement here could reverse an unrelated resistor.
@@ -269,13 +321,17 @@ export function seriesRcPlacements(
   );
   if (base.size !== doc.instances.length) return [];
   const bounds = visibleInstanceBounds(doc, res);
+  if (readable.length) {
+    const refs = matchedReferences(doc, res);
+    if (refs.size) return anchoredSeats(doc, res, base, bounds, refs);
+  }
   const row = placementPitch({ instanceCount: doc.instances.length }).row;
   const snap = (x: number) => Math.round(x / grid) * grid;
   const proposals: Map<string, Placement>[] = [];
   const seeds = pairs.map((pair) => ({
     ...pair,
     templates: [1, -1].flatMap(
-      (direction) => horizontalSeat(doc, res, pair, direction) ?? [],
+      (direction) => axialSeat(doc, res, pair, direction, "x") ?? [],
     ),
   }));
   const seen = new Set<string>();
@@ -285,17 +341,9 @@ export function seriesRcPlacements(
     const poses = new Map(base);
     const obstacles = new Map(bounds.map((b) => [b.id, b.bounds]));
     let changed = false;
-    for (const { r, c, templates } of seeds) {
-      let best:
-        | {
-            r: Placement;
-            c: Placement;
-            box: DerivedRect;
-            cost: number;
-          }
-        | undefined;
-      const near = (at: Point, targets: Point[]) =>
-        Math.min(...targets.map((p) => distance(at, p)));
+    for (const pair of seeds) {
+      const { r, c, templates } = pair;
+      let best: ReturnType<typeof seatAt>;
       const center = {
         x: (r.pose.position.x + c.pose.position.x) / 2,
         y: (r.pose.position.y + c.pose.position.y) / 2,
@@ -311,29 +359,17 @@ export function seriesRcPlacements(
       for (const x of new Set(xs.map(snap)))
         for (const y of new Set(ys.map(snap))) {
           for (const template of templates) {
-            const rp = translated(template.r, x, y),
-              cp = translated(template.c, x, y);
-            const box = {
-              ...template.box,
-              x: template.box.x + x,
-              y: template.box.y + y,
-            };
-            if (
-              [...obstacles].some(
-                ([id, b]) =>
-                  id !== r.instance.id &&
-                  id !== c.instance.id &&
-                  boxesIntersect(box, b),
-              )
-            )
-              continue;
-            const cost =
-              near(rp.position, r.outer) +
-              near(cp.position, c.outer) +
-              0.25 *
-                (distance(rp.position, r.pose.position) +
-                  distance(cp.position, c.pose.position));
-            if (!best || cost < best.cost) best = { r: rp, c: cp, box, cost };
+            const candidate = seatAt(
+              pair,
+              template,
+              x,
+              y,
+              obstacles,
+              grid,
+              0.25,
+            );
+            if (candidate && (!best || candidate.cost < best.cost))
+              best = candidate;
           }
         }
       if (!best) continue;
@@ -357,6 +393,174 @@ export function seriesRcPlacements(
   return proposals;
 }
 
+function symmetryStages(doc: SchematicDocument, res: SymbolResolver) {
+  return planningMemo(
+    doc,
+    res,
+    "series-rc-symmetry",
+    () => resolvedSymmetry(doc, res, classifyNets(doc, res)).components,
+  );
+}
+function pairOrder(a: Point, b: Point, c: Point, d: Point) {
+  return (
+    a.y - b.y === c.y - d.y && Math.sign(a.x - b.x) === Math.sign(c.x - d.x)
+  );
+}
+
+// A resolved stage or a verified netlist reflection may recognize the two
+// RCs. Two parallel RCs can also be exchanged without changing any net;
+// that needs matching component families and parameters on both sides.
+function matchedReferences(doc: SchematicDocument, res: SymbolResolver) {
+  return planningMemo(doc, res, "series-rc-references", () => {
+    const { readable, unreadable } = observedBranches(doc, res);
+    const result = new Map<Branch, Branch>();
+    if (!readable.length || !unreadable.length) return result;
+    const all = [...readable, ...unreadable];
+    const maps = [
+      { pairs: symmetryStages(doc, res).flatMap((stage) => stage.pairs) },
+      ...netlistMirrorPairs(readabilityNetlist(doc, res)),
+    ];
+    const counterpart = (
+      a: string,
+      b: string,
+      pairs: readonly (readonly [string, string])[],
+    ) => pairs.some(([x, y]) => (a === x && b === y) || (a === y && b === x));
+    const equalPart = (a: Part, b: Part) => {
+      const ap = a.instance.netlist?.parameters ?? {},
+        bp = b.instance.netlist?.parameters ?? {};
+      return (
+        a.instance.symbolId === b.instance.symbolId &&
+        a.instance.symbolVariantId === b.instance.symbolVariantId &&
+        modelIdentity(a.instance) === modelIdentity(b.instance) &&
+        Object.keys(ap).length === Object.keys(bp).length &&
+        Object.entries(ap).every(([key, val]) => val === bp[key])
+      );
+    };
+    const match = (a: Branch, b: Branch) =>
+      a !== b &&
+      equalPart(a.r, b.r) &&
+      equalPart(a.c, b.c) &&
+      ((a.r.outerNet === b.r.outerNet && a.c.outerNet === b.c.outerNet) ||
+        maps.some(
+          (stage) =>
+            counterpart(a.r.instance.id, b.r.instance.id, stage.pairs) &&
+            counterpart(a.c.instance.id, b.c.instance.id, stage.pairs),
+        ));
+    const others = new Map(all.map((a) => [a, all.filter((b) => match(a, b))]));
+    for (const branch of unreadable) {
+      const peers = others.get(branch);
+      const peer = peers?.[0];
+      if (
+        peers?.length === 1 &&
+        peer &&
+        readable.includes(peer) &&
+        others.get(peer)?.length === 1
+      )
+        result.set(branch, peer);
+    }
+    return result;
+  });
+}
+
+export function hasMatchedRcReference(
+  doc: SchematicDocument,
+  res: SymbolResolver,
+) {
+  return matchedReferences(doc, res).size > 0;
+}
+
+function keepsPeerOrder(old: Point, peer: Point, next: Point) {
+  const dy = old.y - peer.y,
+    nextDy = next.y - peer.y;
+  return (
+    Math.sign(old.x - peer.x) === Math.sign(next.x - peer.x) &&
+    (nextDy === 0 ||
+      (Math.sign(dy) === Math.sign(nextDy) && Math.abs(nextDy) <= Math.abs(dy)))
+  );
+}
+
+/** On a mixed drawing anchor each unreadable branch on its own resistor or
+ * capacitor seat. Keeping a part at its existing location is often enough
+ * to keep it in the same row as its already-readable matched peer. */
+function anchoredSeats(
+  doc: SchematicDocument,
+  res: SymbolResolver,
+  base: Map<string, Placement>,
+  bounds: ReturnType<typeof visibleInstanceBounds>,
+  refs: Map<Branch, Branch>,
+) {
+  const pending = [...refs.keys()];
+  const proposals: Map<string, Placement>[] = [];
+  const seen = new Set<string>();
+  for (const sameAxis of [true, false])
+    for (const anchorFirst of [true, false]) {
+      const poses = new Map(base);
+      const occupied = new Map(bounds.map((b) => [b.id, b.bounds]));
+      let changed = false;
+      for (const [pair, ref] of refs) {
+        const { r, c } = pair;
+        const a = transformPoint(ref.r.pin.at, ref.r.pose.position, ref.r.pose);
+        const b = transformPoint(ref.c.pin.at, ref.c.pose.position, ref.c.pose);
+        const halfGap = distance(a, b) / 2;
+        const exit = pinExit(ref.r.pin, ref.r.pose);
+        if (exit.x && exit.y) continue;
+        const axis = (exit.x !== 0) === sameAxis ? "x" : "y";
+        // First try keeping the member whose row already matches its peer.
+        const resistorNearer =
+          Math.abs(r.pose.position.y - ref.r.pose.position.y) <=
+          Math.abs(c.pose.position.y - ref.c.pose.position.y);
+        const anchor = resistorNearer === anchorFirst ? "r" : "c";
+        let best: ReturnType<typeof seatAt>;
+        for (const direction of [1, -1]) {
+          const local = axialSeat(doc, res, pair, direction, axis, halfGap);
+          if (!local) continue;
+          const origin = pair[anchor].pose.position;
+          const candidate = seatAt(
+            pair,
+            local,
+            origin.x - local[anchor].position.x,
+            origin.y - local[anchor].position.y,
+            occupied,
+            doc.presentation.grid,
+            1,
+          );
+          if (
+            candidate &&
+            (!best || candidate.cost < best.cost) &&
+            keepsPeerOrder(
+              r.pose.position,
+              ref.r.pose.position,
+              candidate.r.position,
+            ) &&
+            keepsPeerOrder(
+              c.pose.position,
+              ref.c.pose.position,
+              candidate.c.position,
+            )
+          )
+            best = candidate;
+        }
+        if (!best) continue;
+        changed = true;
+        poses.set(r.instance.id, best.r);
+        poses.set(c.instance.id, best.c);
+        occupied.set(r.instance.id, best.box);
+        occupied.set(c.instance.id, best.box);
+      }
+      if (changed) {
+        const key = JSON.stringify(
+          pending.map(({ r, c }) => [
+            poses.get(r.instance.id),
+            poses.get(c.instance.id),
+          ]),
+        );
+        if (!seen.has(key)) proposals.push(poses);
+        seen.add(key);
+      }
+    }
+  return proposals;
+}
+
 function samePose(a: Placement, b: Placement) {
   return (
     a.rotation === b.rotation &&
@@ -364,6 +568,84 @@ function samePose(a: Placement, b: Placement) {
     a.position.x === b.position.x &&
     a.position.y === b.position.y
   );
+}
+
+/** The same device contacts must still define the same straight physical
+ * segment. A common page translation preserves both endpoints. Exact-seat
+ * callers already know that translation from every proposed device pose. */
+export function preservesReadableRcBranches(
+  before: SchematicDocument,
+  after: SchematicDocument,
+  res: SymbolResolver,
+  verifiedTranslation?: Point,
+) {
+  const { readable, unreadable } = observedBranches(before, res);
+  if (!readable.length) return true;
+  const kept = new Map(
+    observedBranches(after, res).readable.map((b) => [b.junction, b]),
+  );
+  let translation: Point | undefined;
+  const same = readable.every((old) => {
+    const next = kept.get(old.junction);
+    return (
+      next &&
+      (["r", "c"] as const).every((key) => {
+        const a = old[key],
+          b = next[key];
+        if (
+          a.instance.id !== b.instance.id ||
+          a.instance.symbolId !== b.instance.symbolId ||
+          a.instance.symbolVariantId !== b.instance.symbolVariantId ||
+          a.pin.name !== b.pin.name ||
+          a.pose.rotation !== b.pose.rotation ||
+          a.pose.mirror !== b.pose.mirror
+        )
+          return false;
+        const first = transformPoint(a.pin.at, a.pose.position, a.pose),
+          last = transformPoint(b.pin.at, b.pose.position, b.pose);
+        const dx = last.x - first.x,
+          dy = last.y - first.y;
+        translation ??= { x: dx, y: dy };
+        return dx === translation.x && dy === translation.y;
+      })
+    );
+  });
+  if (!same || !translation) return false;
+  if (verifiedTranslation)
+    return (
+      translation.x === verifiedTranslation.x &&
+      translation.y === verifiedTranslation.y
+    );
+  if (!translation.x && !translation.y) return true;
+  // A rigidly displaced branch alone cannot establish a page translation.
+  // Check its external hosts on both nets, or independent parts of the sheet.
+  const members = new Set(
+    [...readable, ...unreadable].flatMap(({ r, c }) => [
+      r.instance.id,
+      c.instance.id,
+    ]),
+  );
+  const others = before.instances.filter((i) => !members.has(i.id));
+  const hostIds = new Set(
+    readable.flatMap(({ r, c }) =>
+      [...r.outer, ...c.outer].map((host) => host.instanceId),
+    ),
+  );
+  const hosts = others.filter((i) => !isMarker(i) && hostIds.has(i.id));
+  const witnesses = hosts.length
+    ? hosts
+    : others.length
+      ? others
+      : before.instances;
+  const positions = new Map(
+    after.instances.map((i) => [i.id, i.placement?.position]),
+  );
+  const { x, y } = translation;
+  return witnesses.every((i) => {
+    const start = i.placement?.position,
+      end = positions.get(i.id);
+    return start && end && end.x - start.x === x && end.y - start.y === y;
+  });
 }
 
 /** Every instance must match its intended placement up to the router's
@@ -376,8 +658,12 @@ export function preservesSeriesRcContext(
   res: SymbolResolver,
   placements: ReadonlyMap<string, Placement>,
 ) {
+  const { unreadable, readable } = observedBranches(before, res);
   const participants = new Set(
-    branches(before, res).flatMap(({ r, c }) => [r.instance.id, c.instance.id]),
+    unreadable.flatMap(({ r, c }) => [r.instance.id, c.instance.id]),
+  );
+  const anchors = new Set(
+    readable.flatMap(({ r, c }) => [r.instance.id, c.instance.id]),
   );
   const moved = new Set<string>();
   const final = new Map(after.instances.map((i) => [i.id, i.placement]));
@@ -402,27 +688,38 @@ export function preservesSeriesRcContext(
     translation = { x: dx, y: dy };
   }
   if (!moved.size) return false;
-  const stages = planningMemo(
-    before,
-    res,
-    "series-rc-symmetry",
-    () => resolvedSymmetry(before, res, classifyNets(before, res)).components,
-  );
+  if (!preservesReadableRcBranches(before, after, res, translation))
+    return false;
+  for (const [poor, reference] of matchedReferences(before, res)) {
+    for (const key of ["r", "c"] as const) {
+      const next = placements.get(poor[key].instance.id);
+      if (
+        !next ||
+        !keepsPeerOrder(
+          poor[key].pose.position,
+          reference[key].pose.position,
+          next.position,
+        )
+      )
+        return false;
+    }
+  }
+  const stages = symmetryStages(before, res);
   const original = new Map(before.instances.map((i) => [i.id, i.placement]));
   for (const stage of stages) {
     if (stage.axis.some((id) => moved.has(id))) return false;
     for (const [left, right] of stage.pairs) {
       if (!moved.has(left) && !moved.has(right)) continue;
-      if (!moved.has(left) || !moved.has(right)) return false;
+      if (
+        (!moved.has(left) && !anchors.has(left)) ||
+        (!moved.has(right) && !anchors.has(right))
+      )
+        return false;
       const a = original.get(left)!.position,
         b = original.get(right)!.position;
       const c = placements.get(left)!.position,
         d = placements.get(right)!.position;
-      if (
-        a.y - b.y !== c.y - d.y ||
-        Math.sign(a.x - b.x) !== Math.sign(c.x - d.x)
-      )
-        return false;
+      if (!pairOrder(a, b, c, d)) return false;
     }
   }
   return true;
