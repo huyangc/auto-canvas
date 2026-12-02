@@ -50,6 +50,15 @@ import {
   preservesColumnAxes,
 } from "./grouped-branch-columns.js";
 import { compareReadingProfiles, readingProfile } from "./reading-profile.js";
+import {
+  preservesSeriesRcContext,
+  seriesRcAlignment,
+  seriesRcPlacements,
+} from "./series-rc-layout.js";
+import {
+  foldedBranchLayouts,
+  preservesFoldedBranchContext,
+} from "./folded-branch-layout.js";
 import { branchColumns } from "./branch-columns.js";
 import {
   calibratedScore,
@@ -498,16 +507,18 @@ function planDocument(
           searchMode,
         );
         return searchMode
-          ? finishGroupedColumns(document, resolver, options, routed, finish)
+          ? finishLocalBranches(document, resolver, options, routed, finish)
           : routed;
       }),
     ),
   );
 }
 
-/** Offer one group-preserving placement against the actual routed drawing.
- * Intermediate portfolio winners may have different groupings and wire paths. */
-function finishGroupedColumns(
+type LocalBranchKind = "grouped" | "seriesRC" | "folded";
+
+/** Compare local drafts after the same facing, label and routing passes as
+ * the drawing the editor would otherwise deliver. */
+function finishLocalBranches(
   source: SchematicDocument,
   resolver: SymbolResolver,
   options: LevelOptions,
@@ -516,7 +527,6 @@ function finishGroupedColumns(
 ) {
   if (
     source.instances.length > 40 ||
-    !hasTransistor(source) ||
     options.partition ||
     options.quality === "optimized" ||
     source.constraints.length ||
@@ -533,70 +543,129 @@ function finishGroupedColumns(
     !connectionsIntact(before, resolver)
   )
     return incumbent;
-  const columns = groupedBranchColumns(before, resolver);
-  if (!columns || foldingStopped(options)) return incumbent;
-  const trial = planLayoutOnce(
-    source,
-    resolver,
-    options,
-    emptyOverrides(),
-    refinementMetrics(incumbent)?.strategy,
-    true,
-    columns,
-    undefined,
-    undefined,
-    true,
-    false,
-    contactPolicy(source, freezePinGroups(source, resolver), true),
-  );
-  if (!trial.final || foldingStopped(options)) return incumbent;
-  const labeled = separateLabels(
-    source,
-    resolver,
-    finalizeFacing(source, resolver, options, trial.result),
-    options,
-  );
-  const candidate = routeSelectedFinalist(
-    source,
-    resolver,
-    options,
-    finish(labeled),
-    finish,
-    true,
-  );
-  const after = finishedDocument(source, resolver, candidate);
-  if (!after || foldingStopped(options)) return incumbent;
-  const baseline = {
-    result: incumbent,
-    final: before,
-    choices: emptyChoices(),
+  let best = { result: incumbent, final: before, choices: emptyChoices() };
+  const consider = (
+    placements: ReadonlyMap<string, Placement>,
+    kind: LocalBranchKind,
+  ) => {
+    if (foldingStopped(options)) return;
+    const trial = planLayoutOnce(
+      source,
+      resolver,
+      options,
+      emptyOverrides(),
+      refinementMetrics(incumbent)?.strategy,
+      true,
+      kind === "grouped" ? placements : undefined,
+      undefined,
+      kind === "grouped" ? undefined : placements,
+      true,
+      false,
+      contactPolicy(source, freezePinGroups(source, resolver), true),
+    );
+    if (!trial.final || foldingStopped(options)) return;
+    const labeled = separateLabels(
+      source,
+      resolver,
+      finalizeFacing(source, resolver, options, trial.result),
+      options,
+    );
+    const candidate = routeSelectedFinalist(
+      source,
+      resolver,
+      options,
+      finish(labeled),
+      finish,
+      true,
+    );
+    const after = finishedDocument(source, resolver, candidate);
+    if (!after || foldingStopped(options)) return;
+    const previous = best.final;
+    const proposed = { ...trial, result: candidate, final: after };
+    const keepContext = {
+      grouped: preservesColumnAxes,
+      seriesRC: preservesSeriesRcContext,
+      folded: preservesFoldedBranchContext,
+    }[kind];
+    if (
+      !connectionsIntact(after, resolver) ||
+      terminalPartition(previous, resolver) !==
+        terminalPartition(after, resolver) ||
+      lostNameClaim(previous, after) ||
+      lostDrawnBodyLead(drawnBodyLeads(previous, resolver), after, resolver) ||
+      auditRouting(after, resolver).unsafeProblems.length ||
+      auditRouting(after, resolver).crossings >
+        auditRouting(previous, resolver).crossings ||
+      !keepContext(previous, after, resolver, placements) ||
+      netlistSymmetry(after, resolver).violations >
+        netlistSymmetry(previous, resolver).violations ||
+      !skeletonRoutingSafe(previous, after, resolver) ||
+      aprGuardsRegressed(previous, after, resolver) ||
+      compareRuns(proposed, best, resolver, calibratedScore) >= 0 ||
+      compactionRegresses(best, proposed, resolver, true)
+    )
+      return;
+    if (!improvesBranchReading(kind, previous, after, resolver)) return;
+    if (foldingStopped(options)) return;
+    best = proposed;
   };
-  const proposed = { ...trial, result: candidate, final: after };
-  if (
-    !connectionsIntact(after, resolver) ||
-    terminalPartition(before, resolver) !==
-      terminalPartition(after, resolver) ||
-    lostNameClaim(before, after) ||
-    lostDrawnBodyLead(drawnBodyLeads(before, resolver), after, resolver) ||
-    auditRouting(after, resolver).unsafeProblems.length ||
-    auditRouting(after, resolver).crossings >
-      auditRouting(before, resolver).crossings ||
-    !preservesColumnAxes(before, after, resolver) ||
-    netlistSymmetry(after, resolver).violations >
-      netlistSymmetry(before, resolver).violations ||
-    !skeletonRoutingSafe(before, after, resolver) ||
-    aprGuardsRegressed(before, after, resolver) ||
-    compareRuns(proposed, baseline, resolver, calibratedScore) >= 0 ||
-    compactionRegresses(baseline, proposed, resolver, true) ||
-    compareReadingProfiles(
-      readingProfile(before, resolver),
-      readingProfile(after, resolver),
-    ) !== "better" ||
-    foldingStopped(options)
-  )
-    return incumbent;
-  retainRefinementMetrics(proposed, incumbent, resolver);
-  return candidate;
+  if (hasTransistor(source)) {
+    const grouped = groupedBranchColumns(before, resolver);
+    if (grouped) consider(grouped, "grouped");
+  }
+  if (!foldingStopped(options)) {
+    for (const placements of seriesRcPlacements(best.final, resolver)) {
+      if (foldingStopped(options)) break;
+      consider(placements, "seriesRC");
+      const rc = seriesRcAlignment(best.final, resolver);
+      if (rc.aligned === rc.opportunities) break;
+    }
+  }
+  if (hasTransistor(source) && !foldingStopped(options)) {
+    for (const placements of foldedBranchLayouts(best.final, resolver)) {
+      if (foldingStopped(options)) break;
+      consider(placements, "folded");
+      if (readingProfile(best.final, resolver).branchTracing.violations === 0)
+        break;
+    }
+  }
+  if (best.result !== incumbent)
+    retainRefinementMetrics(best, incumbent, resolver);
+  return best.result;
+}
+
+function improvesBranchReading(
+  kind: LocalBranchKind,
+  before: SchematicDocument,
+  after: SchematicDocument,
+  resolver: SymbolResolver,
+) {
+  const baseline = readingProfile(before, resolver);
+  const next = readingProfile(after, resolver);
+  if (kind !== "seriesRC") {
+    if (compareReadingProfiles(baseline, next) !== "better") return false;
+    if (kind === "grouped") return true;
+    return (
+      next.branchTracing.violations < baseline.branchTracing.violations &&
+      seriesRcAlignment(after, resolver).aligned >=
+        seriesRcAlignment(before, resolver).aligned
+    );
+  }
+  // RC-only drawings may have no matched-transistor reading opportunities.
+  // Preserve every measured dimension and compare the physical RC traces.
+  const oldPairs = seriesRcAlignment(before, resolver);
+  const newPairs = seriesRcAlignment(after, resolver);
+  return (
+    newPairs.opportunities === oldPairs.opportunities &&
+    newPairs.aligned > oldPairs.aligned &&
+    baseline.signalCrossings !== null &&
+    next.signalCrossings !== null &&
+    next.signalCrossings <= baseline.signalCrossings &&
+    next.pairGrouping.opportunities === baseline.pairGrouping.opportunities &&
+    next.pairGrouping.violations <= baseline.pairGrouping.violations &&
+    next.branchTracing.opportunities === baseline.branchTracing.opportunities &&
+    next.branchTracing.violations <= baseline.branchTracing.violations
+  );
 }
 
 function carryPartitionDiagnostics(
