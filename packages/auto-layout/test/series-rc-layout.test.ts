@@ -464,6 +464,18 @@ it.each(["parallel", "differential"] as const)(
     expect(preservesReadableRcBranches(before, translated, resolver)).toBe(
       true,
     );
+    if (kind === "differential") {
+      // Both outer nets of the readable branch end on transistor a. Keep
+      // those terminals and every port translated but leave the tail source
+      // at its original position: this moved a cluster, not the entire page.
+      const fixedTail = withPlacements(
+        translated,
+        new Map([["t", target.get("t")!]]),
+      );
+      expect(preservesReadableRcBranches(before, fixedTail, resolver)).toBe(
+        false,
+      );
+    }
     after.routes[0] = innerWire("left", "rl", "cl", [
       { x: 110, y: 120 },
       { x: 110, y: 160 },

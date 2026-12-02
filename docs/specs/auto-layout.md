@@ -2430,8 +2430,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   contact or the final wires cover the straight interval between their tips.
   Exclude ambiguous ladders, aliased intermediate Nets and external terminals.
   Nonparticipating devices keep their poses relative to one another. Matched
-  passive peers retain their order and relative height; they may acquire a
-  new common axis as the RC branches are brought together.
+  passive peers within a resolved R145 stage retain their left/right order and
+  their exact vertical offset. They may acquire a new common axis as the RC
+  branches are brought together.
 
   A folded-branch trial may translate whole matched conducting columns and
   their associated differential input stage when the lanes meet. Compare the
@@ -2459,10 +2460,13 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   eligible RC still to repair. A local trial can seat the poor side while
   keeping every previously successful RC's two pin identities, device
   orientations and endpoints in place up to a common page translation. A
-  matched peer can remain stationary if its relative row offset and left/right
-  order survive. Check each previously observable RC's bend count after final
-  routing: a newly lost trace or extra bend on one side cannot be paid for by an
-  improvement elsewhere. R178 connectivity, symmetry and routing checks still
+  matched peer stays stationary. Outside a shared R145 stage, unique matched RCs
+  identified by identical parallel branches or a verified netlist reflection
+  may bring corresponding devices closer in height, including onto the same
+  row. Each preserves its original left/right order and may neither cross its
+  peer's row nor move farther from it. Inside a shared R145 stage the original
+  vertical offset must survive exactly. After final routing, every previously
+  observable RC must still be traceable with at most its old bend count. R178 connectivity, symmetry and routing checks still
   apply. When an accepted repair leaves another pair to fix, subsequent trials
   use that accepted drawing as their reference. On a mixed matched trial, keep
   port poses fixed. If a single cell port would leave sideways, the planner
@@ -2476,7 +2480,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   RC participant belongs to them. All other R178 eligibility limits apply.
   If the local trial succeeds, return its verified edits. If it fails, a
   subsequent valid global redraw must keep the authored straight connection
-  and measured bends or the original drawing is retained. An exhausted search
+  and measured bends or the original drawing is retained. If the protected
+  RC moves on the page, every original instance outside the unreadable RCs
+  must share its translation. An exhausted search
   budget also retains the authored drawing when no verified result is available.
 
 - **R153 — Signal-series rows and evaluation.** Every layered row build for
