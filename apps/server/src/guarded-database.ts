@@ -172,7 +172,7 @@ function unquote(value: string): string {
 }
 
 const VALID_PUBLIC_HOSTNAME =
-  /^(?:[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.?|\[[0-9A-Fa-f:.]+\])$/u;
+  /^(?:[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.?|\[[0-9A-Fa-f:.]+\])$/u;
 
 function isLoopbackOrWildcardHost(hostname: string): boolean {
   const lower = hostname.toLowerCase();
