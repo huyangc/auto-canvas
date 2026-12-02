@@ -86,6 +86,11 @@ describe("NotebookMcpDialog", () => {
     expect(openLink?.getAttribute("target")).toBe("_blank");
     expect(agentsLink?.getAttribute("href")).toBe("/agents");
     expect(agentsLink?.getAttribute("target")).toBe("_blank");
+    // Guides users to hidden-input env setup rather than echoing tokens in shell history.
+    expect(host.textContent).toContain("read -rs SILICON_NOTEBOOK_AGENT_TOKEN");
+    expect(host.textContent).not.toContain(
+      'export SILICON_NOTEBOOK_AGENT_TOKEN="snm_',
+    );
   });
 
   it("copies onboarding URL, endpoint, and Claude command via clipboard API", async () => {
@@ -192,16 +197,17 @@ describe("NotebookMcpDialog", () => {
     });
 
     // Clicking inside the dialog card must not dismiss.
-    const dialogCard = host.querySelector<HTMLElement>('[role="dialog"]')!;
+    const dialogCard = host.querySelector<HTMLElement>(".notebook-mcp-dialog")!;
     await act(async () => {
       dialogCard.click();
     });
     expect(onClose).not.toHaveBeenCalled();
 
-    // Clicking the backdrop dismisses.
-    const backdrop = host.querySelector<HTMLElement>(
+    // Clicking the backdrop (<dialog> element itself) dismisses.
+    const backdrop = host.querySelector<HTMLDialogElement>(
       '[data-testid="notebook-mcp-dialog"]',
     )!;
+    expect(backdrop.tagName).toBe("DIALOG");
     await act(async () => {
       backdrop.click();
     });
@@ -221,5 +227,73 @@ describe("NotebookMcpDialog", () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     });
     expect(onClose).toHaveBeenCalledTimes(3);
+  });
+
+  it("moves focus inside on open, traps Tab/Shift+Tab, and restores trigger focus on close", async () => {
+    const trigger = document.createElement("button");
+    trigger.textContent = "Trigger";
+    document.body.append(trigger);
+    trigger.focus();
+    expect(document.activeElement).toBe(trigger);
+
+    const onClose = vi.fn();
+    const { host } = await mount({
+      open: true,
+      onClose,
+      origin: "http://10.10.1.5:3000",
+      baseUrl: "/canvas/",
+    });
+
+    const dialog = host.querySelector<HTMLDialogElement>(
+      '[data-testid="notebook-mcp-dialog"]',
+    )!;
+    const closeButton = host.querySelector<HTMLButtonElement>(
+      '[data-testid="notebook-mcp-close"]',
+    )!;
+    const copyCommand = host.querySelector<HTMLButtonElement>(
+      '[data-testid="notebook-mcp-copy-command"]',
+    )!;
+
+    // Focus moved inside the dialog on open.
+    expect(document.activeElement).toBe(closeButton);
+
+    // Shift+Tab on the first focusable element wraps to the last focusable element.
+    await act(async () => {
+      closeButton.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Tab",
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    expect(document.activeElement).toBe(copyCommand);
+
+    // Tab on the last focusable element wraps back to the first focusable element.
+    await act(async () => {
+      copyCommand.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Tab",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    expect(document.activeElement).toBe(closeButton);
+
+    // Closing restores focus to the trigger outside the dialog.
+    expect(dialog.open).toBe(true);
+    await act(async () => {
+      root!.render(
+        <NotebookMcpDialog
+          open={false}
+          onClose={onClose}
+          origin="http://10.10.1.5:3000"
+          baseUrl="/canvas/"
+        />,
+      );
+    });
+    expect(document.activeElement).toBe(trigger);
   });
 });

@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from "react";
 
 import { DialogCloseButton } from "../components/dialog-close-button";
 import { apiUrl, appUrl } from "../lib/app-url";
@@ -13,6 +20,9 @@ export interface NotebookMcpDialogProps {
   /** Optional base URL override (primarily for tests); defaults to import.meta.env.BASE_URL. */
   baseUrl?: string;
 }
+
+const FOCUSABLE_SELECTOR =
+  'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
 function shellSingleQuote(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
@@ -62,25 +72,46 @@ export function NotebookMcpDialog({
   const titleId = useId();
   const [copiedKey, setCopiedKey] = useState<CopyKey | null>(null);
   const [copyFallback, setCopyFallback] = useState(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const onboardingRef = useRef<HTMLInputElement>(null);
   const endpointRef = useRef<HTMLInputElement>(null);
   const commandRef = useRef<HTMLTextAreaElement>(null);
   const copyTimerRef = useRef<number | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
     setCopiedKey(null);
     setCopyFallback(false);
-    const onKeyDown = (event: KeyboardEvent) => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const active = document.activeElement;
+    const previous =
+      active instanceof HTMLElement && !dialog.contains(active) ? active : null;
+    if (!dialog.open) {
+      if (typeof dialog.showModal === "function") dialog.showModal();
+      else dialog.setAttribute("open", "");
+    }
+    closeButtonRef.current?.focus({ preventScroll: true });
+    const onWindowKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
-      onClose();
+      onCloseRef.current();
     };
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onWindowKeyDown);
     return () => {
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onWindowKeyDown);
+      if (dialog.open) {
+        if (typeof dialog.close === "function") dialog.close();
+        else dialog.removeAttribute("open");
+      }
+      if (previous?.isConnected) {
+        previous.focus({ preventScroll: true });
+      }
     };
-  }, [open, onClose]);
+  }, [open]);
 
   useEffect(
     () => () => {
@@ -128,20 +159,53 @@ export function NotebookMcpDialog({
     }
   }
 
+  function handleDialogKeyDown(
+    event: ReactKeyboardEvent<HTMLDialogElement>,
+  ): void {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      onCloseRef.current();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const focusables = [
+      ...dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+    ];
+    if (focusables.length === 0) return;
+    const first = focusables[0]!;
+    const last = focusables[focusables.length - 1]!;
+    const current = document.activeElement;
+    if (event.shiftKey) {
+      if (current === first || !dialog.contains(current)) {
+        event.preventDefault();
+        last.focus({ preventScroll: true });
+      }
+    } else if (current === last || !dialog.contains(current)) {
+      event.preventDefault();
+      first.focus({ preventScroll: true });
+    }
+  }
+
   return (
-    <div
-      className="agent-panel"
+    <dialog
+      ref={dialogRef}
+      className="agent-panel notebook-mcp-modal"
       data-testid="notebook-mcp-dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
+      onKeyDown={handleDialogKeyDown}
     >
-      <section
-        className="agent-dialog agent-connect-dialog notebook-mcp-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-      >
+      <section className="agent-dialog agent-connect-dialog notebook-mcp-dialog">
         <div className="agent-panel-header dialog-header-with-close">
           <div className="agent-panel-heading">
             <h2 id={titleId}>Agent MCP 接入</h2>
@@ -150,6 +214,7 @@ export function NotebookMcpDialog({
             </p>
           </div>
           <DialogCloseButton
+            ref={closeButtonRef}
             onClick={onClose}
             aria-label="关闭 Agent MCP 接入弹窗"
             data-testid="notebook-mcp-close"
@@ -252,9 +317,12 @@ export function NotebookMcpDialog({
             <div className="notebook-mcp-section-head">
               <h3>3. Claude Code 命令行配置</h3>
               <p className="agent-connection-hint">
-                先在终端设置{" "}
-                <code>export SILICON_NOTEBOOK_AGENT_TOKEN="snm_…"</code>
-                ，运行后重启 Claude Code 即可使用；内网 HTTP 与 HTTPS
+                先用隐藏输入写入环境变量（避免令牌进入 shell 历史）：{" "}
+                <code>
+                  IFS= read -rs SILICON_NOTEBOOK_AGENT_TOKEN &amp;&amp; export
+                  SILICON_NOTEBOOK_AGENT_TOKEN
+                </code>
+                ，再运行下方命令并重启 Claude Code；内网 HTTP 与 HTTPS
                 均直接支持。
               </p>
             </div>
@@ -295,6 +363,6 @@ export function NotebookMcpDialog({
           </p>
         ) : null}
       </section>
-    </div>
+    </dialog>
   );
 }

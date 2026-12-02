@@ -310,7 +310,11 @@ describe("notebookPublicOrigin", () => {
       "http://127.0.0.1:3000",
       "http://127.0.1.1:3000",
       "http://localhost:3000",
+      "http://localhost.:3000",
       "http://app.localhost:3000",
+      "http://app.localhost.:3000",
+      "http://*:3000",
+      "http://*.internal:3000",
       "http://[::1]:3000",
       "http://0.0.0.0:3000",
       "http://[::]:3000",
@@ -326,12 +330,28 @@ describe("notebookPublicOrigin", () => {
       ).toBeUndefined();
     }
 
-    // Falls through from loopback PUBLIC_WEB_BASE_URL to non-loopback MCP_PUBLIC_URL.
+    // Falls through from loopback, absolute localhost, or wildcard PUBLIC_WEB_BASE_URL to MCP_PUBLIC_URL.
+    for (const skipped of [
+      "http://127.0.0.1:3000",
+      "http://localhost.:3000",
+      "http://*:3000",
+    ]) {
+      expect(
+        notebookPublicOrigin(
+          lines(
+            VALID,
+            `PUBLIC_WEB_BASE_URL='${skipped}'`,
+            "MCP_PUBLIC_URL=http://10.10.1.5:3000/mcp",
+          ),
+        ),
+        skipped,
+      ).toBe("http://10.10.1.5:3000");
+    }
     expect(
       notebookPublicOrigin(
         lines(
           VALID,
-          "PUBLIC_WEB_BASE_URL=http://127.0.0.1:3000",
+          "AUTO_CANVAS_PUBLIC_ORIGIN='http://*:3000'",
           "MCP_PUBLIC_URL=http://10.10.1.5:3000/mcp",
         ),
       ),

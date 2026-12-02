@@ -294,7 +294,28 @@
 }
 
 /* Notebook-mode MCP onboarding modal: shares .agent-panel/.agent-connect-dialog
-   shell and editor --icm-* design tokens. */
+   shell and editor --icm-* design tokens on a native modal <dialog>. */
+dialog.agent-panel.notebook-mcp-modal {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  backdrop-filter: none;
+}
+
+dialog.agent-panel.notebook-mcp-modal:not([open]) {
+  display: none;
+}
+
+dialog.agent-panel.notebook-mcp-modal::backdrop {
+  background: rgb(15 23 42 / 42%);
+  backdrop-filter: blur(3px);
+}
+
 .agent-panel .notebook-mcp-dialog {
   width: min(40rem, 100%);
   gap: var(--icm-space-4);
