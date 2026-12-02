@@ -484,6 +484,7 @@ function planDocument(
           document.instances.every((i) => i.placement) &&
           hasMatchedRcReference(document, resolver) &&
           sourceRcGroupsUntouched(document, resolver) &&
+          !routeLockProblem(document, freedAnnotations(document)) &&
           connectionsIntact(document, resolver) &&
           auditRouting(document, resolver).unsafeProblems.length === 0;
         const unchanged: AutoLayoutResult = {
@@ -550,8 +551,8 @@ function planDocument(
           // No anchored local repair won. A valid global plan may still help,
           // provided its final wires retain the already readable branch.
           const after = finishedDocument(document, resolver, result);
+          if (!after) return result;
           if (
-            !after ||
             !preservesReadableRcBranches(document, after, resolver) ||
             !retainsRcBends(
               seriesRcReading(document, resolver),
@@ -4267,6 +4268,20 @@ function couplingDotWarnings(document: SchematicDocument) {
     });
 }
 
+function routeLockProblem(
+  document: SchematicDocument,
+  freed: ReturnType<typeof freedAnnotations>,
+) {
+  const lockedLabel = freed.find((a) => a.locked);
+  const lockedRoute = document.routes.find((r) =>
+    r.legs.some((leg) => leg.mode === "locked"),
+  );
+  if (lockedLabel)
+    return `R2: annotation ${lockedLabel.id} is locked to a Route`;
+  if (lockedRoute) return `R2: Route ${lockedRoute.id} has a locked leg`;
+  return undefined;
+}
+
 function buildPlan(
   document: SchematicDocument,
   resolver: SymbolResolver,
@@ -4322,17 +4337,9 @@ function buildPlan(
   const idConflict = groups.find((g) =>
     document.layoutGroups.some((existing) => existing.id === g.id),
   );
-  const lockedLabel = freed.find((a) => a.locked);
-  const lockedRoute = document.routes.find((r) =>
-    r.legs.some((leg) => leg.mode === "locked"),
-  );
   const conflict = idConflict
     ? `R5: layout group id ${idConflict.id} already exists`
-    : lockedLabel
-      ? `R2: annotation ${lockedLabel.id} is locked to a Route`
-      : lockedRoute
-        ? `R2: Route ${lockedRoute.id} has a locked leg`
-        : undefined;
+    : routeLockProblem(document, freed);
   const result = conflict
     ? { placements: new Map<string, Placement>(), problem: conflict }
     : exact
