@@ -18,6 +18,7 @@ export function stackedInputPair(
   roles: NetRoles,
   stages: SymmetryComponent[],
   poses: ReadonlyMap<string, Placement>,
+  preservesAxes: (next: ReadonlyMap<string, Placement>) => boolean,
 ): Map<string, Placement> | undefined {
   const lookup = buildEndpointObjectLookup(document);
   const polarity = (id: string) =>
@@ -87,7 +88,10 @@ export function stackedInputPair(
           position: { x: old.position.x + dx, y: old.position.y + dy },
         });
       }
-      if (!geometryProblem(withPlacements(document, next), resolver))
+      if (
+        preservesAxes(next) &&
+        !geometryProblem(withPlacements(document, next), resolver)
+      )
         return next;
     }
   }

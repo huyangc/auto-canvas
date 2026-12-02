@@ -12,8 +12,8 @@ import { circuit } from "./document-fixture.js";
 
 const resolver = new InMemorySymbolResolver(builtInSymbols);
 
-it("keeps the StrongARM input pair together under its two matched latch branches", () => {
-  const source = circuit(
+function strongArm() {
+  return circuit(
     {
       M1: "pmos",
       M2: "pmos",
@@ -53,6 +53,10 @@ it("keeps the StrongARM input pair together under its two matched latch branches
       "0": ["M7.B", "M8.B", "M9.B", "M10.B", "M11.B", "M11.S"],
     },
   );
+}
+
+it("keeps the StrongARM input pair together under its two matched latch branches", () => {
+  const source = strongArm();
   const plan = planAutoLayout(source, resolver, {
     search: defaultLayoutSearch(source),
   });
@@ -79,7 +83,43 @@ it("keeps the StrongARM input pair together under its two matched latch branches
   expect(audit.unsafeProblems).toEqual([]);
 }, 30_000);
 
-function separatedBranches() {
+it("continues to an independent branch when reseating inputs would shift their axis", () => {
+  const latch = strongArm();
+  const other = circuit(
+    { upper: "pmos", lower: "nmos" },
+    { series: ["upper.D", "lower.D"] },
+  );
+  const placed = {
+    ...latch,
+    instances: [...latch.instances, ...other.instances],
+    nets: [...latch.nets, ...other.nets],
+  };
+  const seats = new Map(
+    placed.instances.map((i, index) => [i.id, placement(100 * index, 0)]),
+  );
+  // The input pair is centered at 260. The series partners are centered at
+  // 270, so that otherwise collision-free matched proposal cannot win.
+  seats.set("M7", placement(220, 200));
+  seats.set("M8", placement(320, 200));
+  seats.set("M10", placement(120, 300));
+  seats.set("M9", placement(400, 300));
+  seats.set("M11", placement(260, 400));
+  seats.set("upper", placement(700, 200));
+  seats.set("lower", placement(850, 300));
+  const before = withPlacements(placed, seats);
+  const columns = groupedBranchColumns(before, resolver);
+  expect(columns).toBeDefined();
+  const after = withPlacements(before, columns!);
+  expect(preservesColumnAxes(before, after, resolver)).toBe(true);
+  expect(columns!.get("M9")).toEqual(seats.get("M9"));
+  const drains = pinPoints(after, resolver).filter(
+    (p) => ["lower", "upper"].includes(p.instanceId) && p.pinName === "D",
+  );
+  expect(drains).toHaveLength(2);
+  expect(drains[0]!.point.x).toBe(drains[1]!.point.x);
+});
+
+function separatedBranches(matchedLoads = true) {
   const source = circuit(
     { inA: "nmos", inB: "nmos", loadA: "pmos", loadB: "pmos", tail: "nmos" },
     {
@@ -93,6 +133,7 @@ function separatedBranches() {
       loadBias: ["loadA.G", "loadB.G"],
       ground: ["tail.S"],
     },
+    matchedLoads ? {} : { loadA: "pfast", loadB: "pslow" },
   );
   return withPlacements(
     source,
@@ -106,11 +147,17 @@ function separatedBranches() {
   );
 }
 
-it("translates a matched branch pair as one unit to align two true drain contacts", () => {
-  const placed = separatedBranches();
+it("skips a shift that would split the recognized input and load stage", () => {
+  expect(groupedBranchColumns(separatedBranches(), resolver)).toBeUndefined();
+});
+
+it("translates a complete input stage to align both drains with independent loads", () => {
+  const placed = separatedBranches(false);
   const columns = groupedBranchColumns(placed, resolver);
   expect(columns).toBeDefined();
-  const points = pinPoints(withPlacements(placed, columns!), resolver);
+  const final = withPlacements(placed, columns!);
+  expect(preservesColumnAxes(placed, final, resolver)).toBe(true);
+  const points = pinPoints(final, resolver);
   const drain = (id: string) =>
     points.find((p) => p.instanceId === id && p.pinName === "D")!.point;
   expect(drain("inA").x).toBe(drain("loadA").x);
