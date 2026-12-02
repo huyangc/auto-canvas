@@ -30,8 +30,7 @@ draws plain unless the Cell's `crossingStyle` is `"hop"`
 (`set_presentation_style`), which arcs every crossing on its own; set it only
 when asked. Drafting never fakes or hides circuit geometry: no hops, masks or
 lines over wires or parts. A white (sheet-colored) drafting stroke or
-fill is refused (`EDIT_PRECONDITION`), and the Gallery refuses a Project
-holding one (`drafting-cover`).
+fill is refused (`EDIT_PRECONDITION`).
 
 `place-component` takes an optional `id` of your choosing (refused if taken).
 Give one to a ground, each VDD marker and any part you will wire: later actions
@@ -67,7 +66,7 @@ their IDs, never resolved to the first.
   style; never imitate them with free text. `showSupplyPins` draws an op-amp's
   `VDD`/`VSS` as pins to wire (a wired one must be disconnected before
   `false`, one set by `set-terminal-net` returned to `net: null` before
-  `true`); hidden, each takes `set-terminal-net`. Parameter keys come from the actual
+  `true`); hidden, each takes `set-terminal-net`. The built-in authoring catalog lists each part’s accepted parameters and defaults. Parameter keys come from the actual
   model contract (magnetics keep `k/lp/ls/l1/l2/cb`, MOS/BJT keep `m`; bound
   geometry offers its `w/l/mult/mf/vm`, and custom definitions their declared
   parameters). Omitted keys stay; an unsupported key rejects the whole action.

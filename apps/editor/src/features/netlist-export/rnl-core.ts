@@ -1,3 +1,4 @@
+import { legacyPackageForRuntime } from "./rnl-legacy-package";
 import type { CoreWorker } from "@rich-netlist/runtime";
 
 export interface RnlWorkspace {
@@ -92,13 +93,20 @@ export function withCanvasPackage(
   core: CoreWorker,
   packages: readonly CanvasPackageText[],
 ): CoreWorker {
+  const compatible = packages.map((pkg) =>
+    ["0.1", "0.2", "0.3", "0.4", "0.5"].includes(pkg.version)
+      ? { ...pkg, text: legacyPackageForRuntime(pkg.text) }
+      : pkg,
+  );
   return {
-    build: (request) => core.build(workspace(request, packages)),
-    snapshot: (request) => core.snapshot(workspace(request, packages)),
-    write: (request) => core.write(workspace(request, packages)),
-    catalog: (request) => core.catalog(workspace(request, packages)),
+    build: (request) => core.build(workspace(request, compatible)),
+    snapshot: (request) => core.snapshot(workspace(request, compatible)),
+    write: (request) => core.write(workspace(request, compatible)),
+    replaceRecords: (request) =>
+      core.replaceRecords(workspace(request, compatible)),
+    catalog: (request) => core.catalog(workspace(request, compatible)),
     drawings: (request) => core.drawings(request),
-    library: (request) => core.library(workspace(request, packages)),
+    library: (request) => core.library(workspace(request, compatible)),
     formats: (request) => core.formats(request),
     terminate: () => core.terminate(),
   };

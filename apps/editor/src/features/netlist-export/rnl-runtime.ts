@@ -53,6 +53,7 @@ const packageUrls: Readonly<
   "0.3": () => import("./analog-canvas-extensions-0.3.rnl?url"),
   "0.4": () => import("./analog-canvas-extensions-0.4.rnl?url"),
   "0.5": () => import("./analog-canvas-extensions-0.5.rnl?url"),
+  "0.7": () => import("./analog-canvas-extensions-0.7.rnl?url"),
 };
 
 /** A locked Canvas package version, from the editor's own asset. */
@@ -106,7 +107,10 @@ export function loadRnlRuntime(): Promise<RnlRuntime | null> {
       // The Worker takes the request as JSON, where this editor's readonly
       // points and the runtime's point arrays are the same thing.
       write: (request) =>
-        core.write(request as unknown as Parameters<typeof core.write>[0]),
+        core.write({
+          ...request,
+          write: { ...request.write, language_version: "0.4" },
+        } as unknown as Parameters<typeof core.write>[0]),
       // The import reads the part of the snapshot it declares.
       snapshot: (request) =>
         core.snapshot(request) as unknown as Promise<RnlSnapshot>,

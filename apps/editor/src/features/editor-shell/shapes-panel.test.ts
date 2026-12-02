@@ -20,7 +20,7 @@ describe("shapes quick-place", () => {
       }),
     );
 
-    expect(symbols).toHaveLength(79);
+    expect(symbols).toHaveLength(129);
     expect(markup).toContain("All devices");
     expect(markup).toContain('aria-label="Place NoConn"');
     expect(markup).toContain(">NoConn</span>");
@@ -37,14 +37,14 @@ describe("shapes quick-place", () => {
     ).toEqual([
       ["Transistors", 4],
       ["Passives", 4],
-      ["Power and Ports", 7],
-      ["Sources", 6],
+      ["Power and Ports", 8],
+      ["Sources", 7],
       ["Switches", 7],
-      ["Analog Blocks", 11],
+      ["Analog Blocks", 21],
       ["Logic Gates", 12],
       ["Signal Flow", 6],
       ["Annotations", 9],
-      ["Extended Devices", 13],
+      ["Extended Devices", 51],
     ]);
     const categoryTestIds = [
       "transistors",
@@ -69,8 +69,12 @@ describe("shapes quick-place", () => {
         );
       }
     }
-    expect(markup.match(/class="shapes-category" open=""/g)).toHaveLength(10);
-    expect(markup.match(/class="shapes-category-header"/g)).toHaveLength(10);
+    expect(markup.match(/class="shapes-category" open=""/g)).toHaveLength(
+      categoryTestIds.length,
+    );
+    expect(markup.match(/class="shapes-category-header"/g)).toHaveLength(
+      categoryTestIds.length,
+    );
     expect(markup).toContain('aria-label="Place Independent Voltage Source"');
     for (const id of ["vcvs", "vccs", "cccs", "ccvs"])
       expect(markup).toContain(`data-testid="shapes-chip-${id}"`);
@@ -80,6 +84,7 @@ describe("shapes quick-place", () => {
         ?.symbols.map((symbol) => symbol.id),
     ).toEqual([
       "voltage-source",
+      "sine-voltage-source",
       "current-source",
       "vcvs",
       "vccs",
@@ -106,6 +111,13 @@ describe("shapes quick-place", () => {
     expect(markup).toContain(
       'aria-label="Place Differential Transconductance (gₘ)"',
     );
+    expect(
+      groups
+        .find((group) => group.category === "Transistors")
+        ?.symbols.map((symbol) => symbol.id),
+    ).toEqual(["nmos", "pmos", "npn", "pnp"]);
+    expect(markup).toContain(">NJFET</span>");
+    expect(markup).toContain(">PJFET</span>");
     expect(markup).toContain('aria-label="Place N-channel DMOS"');
     expect(markup).toContain('aria-label="Place P-channel DMOS"');
     expect(markup).toContain('aria-label="Place Bias Voltage Port"');

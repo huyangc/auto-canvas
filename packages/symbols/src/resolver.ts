@@ -1,8 +1,9 @@
 import { SymbolDefinitionSchema } from "./schema.js";
-import type { SymbolDefinition, SymbolVariant } from "./schema.js";
+import type { SymbolDefinition, SymbolPin, SymbolVariant } from "./schema.js";
 import {
   freezeSnapshot,
   isFrozenSnapshot,
+  isOptionalSupplyPin,
   projectCircuitSymbol,
   type CircuitProject,
 } from "@icm/model";
@@ -42,6 +43,95 @@ export function drawnPinNames(resolved: ResolvedSymbol): string[] {
         pin.presentation.visibility !== "implicit" && !hidden.has(pin.name),
     )
     .map((pin) => pin.name);
+}
+
+/**
+ * `box` grown to hold the supply pins a part draws on request and their
+ * leads (#1941), which may stand past its viewBox: a box a body path without
+ * declared bounds falls back to. The default variant draws none, so a part
+ * as placed keeps the box it had.
+ */
+export function withShownSupplies<
+  Box extends { x: number; y: number; width: number; height: number },
+>(box: Box, resolved: ResolvedSymbol): Box {
+  const hiddenPins = new Set(resolved.variant?.hiddenPinNames);
+  const hiddenParts = new Set(resolved.variant?.hiddenPrimitiveParts);
+  const supplies = resolved.definition.pins.filter(
+    (pin) =>
+      isOptionalSupplyPin(resolved.definition, pin) &&
+      !hiddenPins.has(pin.name),
+  );
+  const leads = new Set(
+    supplies.map((pin) => `${pin.name.toLowerCase()}-lead`),
+  );
+  const points = [
+    ...supplies.map((pin) => pin.at),
+    ...resolved.definition.primitives.flatMap((primitive) =>
+      primitive.kind === "line" &&
+      primitive.part &&
+      leads.has(primitive.part) &&
+      !hiddenParts.has(primitive.part)
+        ? [primitive.from, primitive.to]
+        : [],
+    ),
+  ];
+  if (!points.length) return box;
+  const x = Math.min(box.x, ...points.map((point) => point.x));
+  const y = Math.min(box.y, ...points.map((point) => point.y));
+  const right = Math.max(box.x + box.width, ...points.map((point) => point.x));
+  const bottom = Math.max(
+    box.y + box.height,
+    ...points.map((point) => point.y),
+  );
+  return { ...box, x, y, width: right - x, height: bottom - y };
+}
+
+type AuxiliaryPin = NonNullable<SymbolVariant["auxiliaryPins"]>[number];
+
+/**
+ * A pin its variant moves rather than hides: hidden where the base symbol
+ * has it and offered back at another spot, as the wide chopper's corners
+ * (#2170). It is drawn there whatever it connects to. A 3-terminal MOS body
+ * offered back is shown only while its bulk asks to be (mosBulkShouldBeVisible),
+ * so a "B" is never a move.
+ */
+export function relocatedPin(
+  variant: SymbolVariant | undefined,
+  pinName: string,
+): AuxiliaryPin | undefined {
+  if (pinName === "B" || !variant?.hiddenPinNames.includes(pinName))
+    return undefined;
+  return variant.auxiliaryPins?.find((pin) => pin.name === pinName);
+}
+
+/** Whether a variant leaves a pin undrawn: hidden, and not moved elsewhere. */
+export function variantHidesPin(
+  variant: SymbolVariant | undefined,
+  pinName: string,
+): boolean {
+  return (
+    Boolean(variant?.hiddenPinNames.includes(pinName)) &&
+    !relocatedPin(variant, pinName)
+  );
+}
+
+/** The pins a variant leaves undrawn: those it hides and does not move. */
+export function variantHiddenPinNames(
+  variant: SymbolVariant | undefined,
+): Set<string> {
+  return new Set(
+    (variant?.hiddenPinNames ?? []).filter(
+      (name) => !relocatedPin(variant, name),
+    ),
+  );
+}
+
+/** Where a variant draws a pin, in the symbol's own frame. */
+export function variantPinAt(
+  variant: SymbolVariant | undefined,
+  pin: SymbolPin,
+): SymbolPin["at"] {
+  return relocatedPin(variant, pin.name)?.at ?? pin.at;
 }
 
 const validatedSymbols = new WeakMap<SymbolDefinition, SymbolDefinition>();

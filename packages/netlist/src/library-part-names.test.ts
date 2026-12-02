@@ -44,7 +44,9 @@ function unboundPart(
       parameters,
     },
   });
-  for (const port of descriptor.ports.filter((item) => !item.supply)) {
+  for (const port of descriptor.ports.filter(
+    (item) => !item.supply && !item.optional,
+  )) {
     const id = `pin-${port.name}`;
     const node = `n_${port.name}`;
     document.instances.push({ id, symbolId: "port", placement: null });
@@ -104,7 +106,11 @@ function addOwnCell(
     netlist: { parameters: { value: "1k" } },
   });
   cell.nets[0]!.terminals.push({ instanceId: "R1", pinName: "1" });
-  cell.nets[1]!.terminals.push({ instanceId: "R1", pinName: "2" });
+  // A one-pin part's (an antenna's) resistor meets its one Pin twice.
+  (cell.nets[1] ?? cell.nets[0]!).terminals.push({
+    instanceId: "R1",
+    pinName: "2",
+  });
   project.documents.push(cell);
   if (!called) return;
   const top = project.documents[0]!;
@@ -193,8 +199,9 @@ const BASELINES = (["spice", "spectre"] as const).flatMap((format) =>
 
 /**
  * The calls that have no other name: a body already reserved (the ideal
- * comparators' VDD bodies, the default), and in Spectre the call-only calls,
- * whose names are the reader's interface.
+ * comparators' VDD bodies, the default), and the call-only calls, in Spectre
+ * and the generic blocks' in every format, whose names are the reader's
+ * interface.
  */
 const NO_OTHER_NAME = [
   ["spice", "icm_ideal_comparator_vdd"],
@@ -207,6 +214,12 @@ const NO_OTHER_NAME = [
   ["spectre", "multiplier"],
   ["spectre", "adc"],
   ["spectre", "dac"],
+  ["spectre", "adc_differential"],
+  ["spectre", "dac_differential"],
+  ["spice", "impedance"],
+  ["spice", "two_port"],
+  ["spectre", "impedance"],
+  ["spectre", "two_port"],
 ] as const;
 const hasNoOtherName = ({ format, target }: (typeof BASELINES)[number]) =>
   NO_OTHER_NAME.some((entry) => entry[0] === format && entry[1] === target);
@@ -329,7 +342,16 @@ describe("a Library part never calls an author's definition because of its name 
     expect(partCall(project, "spice").target).toBe("icm_inverter");
   });
 
-  it.each(["inverter", "opamp", "adder", "crystal"])(
+  it.each([
+    "inverter",
+    "opamp",
+    "adder",
+    "crystal",
+    "potentiometer",
+    "ujt",
+    "put",
+    "shockley-diode",
+  ])(
     "writes %s's yielding body under its reserved name in VACASK and in the authoring analysis",
     (symbolId) => {
       const project = unboundPart(symbolId);

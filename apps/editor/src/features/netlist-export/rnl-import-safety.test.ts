@@ -26,7 +26,9 @@ it("keeps the circuit and leaves out a drawing whose wire joins nets the netlist
     inputs: [
       {
         path,
-        bytes: readFileSync("netlists/rnl-invalid-drawing/reset-chain.scs"),
+        bytes: readFileSync(
+          resolve(import.meta.dirname, "fixtures/reset-chain-0.4.scs"),
+        ),
       },
     ],
     entryPath: path,

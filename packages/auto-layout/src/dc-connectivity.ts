@@ -9,6 +9,7 @@ export function conductingPairs(i: Instance): readonly (readonly string[])[] {
   if (!descriptor) return [];
   switch (descriptor.deviceClass) {
     case "mos":
+    case "jfet":
       return [["D", "S"]];
     case "bjt":
       return [["C", "E"]];

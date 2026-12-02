@@ -20,16 +20,22 @@ const INPUT_SWAP_SOURCES = [
   "comparator-differential",
   "comparator-differential-unmarked",
   "differential-transconductance",
+  "fully-differential-transconductance",
   "opamp-differential",
   "opamp-differential-lettered",
   "opamp-differential-crossed",
   "opamp-differential-crossed-lettered",
+  "opamp-compensated",
+  "opamp-enable",
+  "opamp-bias",
+  "differential-video-amplifier",
   "opamp-wide",
   "opamp-wide-lettered",
   "opamp-differential-wide",
   "opamp-differential-wide-lettered",
   "opamp-differential-wide-crossed",
   "opamp-differential-wide-crossed-lettered",
+  "adc-differential",
 ] as const;
 
 export function differentialInputSibling(symbolId: string): string | undefined {

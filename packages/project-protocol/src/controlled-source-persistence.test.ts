@@ -115,6 +115,14 @@ describe("controlled-source portable persistence", () => {
       controls(before),
     );
     const raw = legacyProjectFile(serializeProject(before), 64);
+    // Component captures before schema 81 had no body-fill declarations.
+    for (const component of raw.componentDefinitions) {
+      for (const primitive of component.symbol.primitives)
+        delete primitive.fillableBody;
+      for (const variant of component.symbol.variants)
+        for (const primitive of variant.additionalPrimitives ?? [])
+          delete primitive.fillableBody;
+    }
     expect(() => parseProject(JSON.stringify(raw))).toThrow(
       /requires Project schema 65/,
     );

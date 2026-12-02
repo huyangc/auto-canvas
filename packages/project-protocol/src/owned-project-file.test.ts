@@ -303,6 +303,10 @@ describe("instance-owned portable source", () => {
         .signalFlowParameters,
     ).toEqual({ formula: "ADC1", formulaFormat });
 
+    // Component captures before schema 81 had no body-fill declarations.
+    for (const component of source.componentDefinitions)
+      for (const primitive of component.symbol.primitives)
+        delete primitive.fillableBody;
     source.schemaVersion = 61;
     expect(() => parseProject(JSON.stringify(source))).toThrow(
       /requires Project schema 62/,

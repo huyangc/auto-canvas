@@ -44,19 +44,57 @@ export interface ComponentCatalogGroup {
 
 export function symbolCategory(symbolId: string): string {
   if (isAnnotationPaletteSymbol(symbolId)) return ANNOTATION_CATEGORY;
-  // Keep diode and adjustable-passive tiles in Extended Devices,
+  // Keep diode, JFET and adjustable-passive tiles in Extended Devices,
   // leaving the everyday transistor and passive groups compact.
   if (
     [
       "variable-resistor",
+      "photoresistor",
       "variable-capacitor",
+      "polarized-capacitor",
+      "mos-varactor",
       "variable-inductor",
       "diode",
       "zener-diode",
+      "led",
+      "schottky-diode",
+      "shockley-diode",
+      "put",
+      "njfet",
+      "pjfet",
+      "ujt",
       "tcoil",
       "center-tap-inductor",
       "xfmr",
+      "center-tap-xfmr",
+      "relay",
       "crystal",
+      "transmission-line",
+      "impedance",
+      "speaker",
+      "microphone",
+      "ammeter",
+      "potentiometer",
+      "photodiode",
+      "varactor-diode",
+      "current-regulative-diode",
+      "thyristor",
+      "phototransistor",
+      "schottky-npn",
+      "igbt",
+      "mesfet",
+      "fuse",
+      "shunt-regulator",
+      "voltage-regulator",
+      "voltage-reference",
+      "voltmeter",
+      "dc-motor",
+      "buzzer",
+      "antenna",
+      "solar-cell",
+      "thermocouple",
+      "noise-voltage-source",
+      "controlled-current-source",
     ].includes(symbolId)
   ) {
     return EXTENDED_DEVICE_CATEGORY;
@@ -75,23 +113,33 @@ export function symbolCategory(symbolId: string): string {
     [
       "adc",
       "dac",
+      "adc-differential",
+      "dac-differential",
       "opamp",
       "opamp-wide",
       "opamp-lettered",
       "voltage-amplifier-lettered",
       "transconductance",
       "differential-transconductance",
+      "fully-differential-transconductance",
       "opamp-differential",
       "opamp-differential-wide",
       "opamp-differential-lettered",
       "opamp-differential-crossed",
       "opamp-differential-wide-crossed",
       "opamp-differential-crossed-lettered",
+      "opamp-compensated",
+      "opamp-enable",
+      "opamp-bias",
+      "single-to-diff-amplifier",
+      "differential-video-amplifier",
+      "differential-line-driver",
       "voltage-amplifier",
       "comparator",
       "comparator-unmarked",
       "comparator-differential",
       "comparator-differential-unmarked",
+      "two-port",
     ].includes(symbolId)
   ) {
     return "Analog Blocks";
@@ -129,6 +177,7 @@ export function symbolCategory(symbolId: string): string {
   if (
     [
       "voltage-source",
+      "sine-voltage-source",
       "pulse-voltage-source",
       "current-source",
       "vcvs",
@@ -178,7 +227,50 @@ const LIBRARY_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   ccvs: "CCVS",
   port: "Cell Pin",
   "zener-diode": "Zener",
+  led: "LED",
+  "schottky-diode": "Schottky",
+  "polarized-capacitor": "Pol Cap",
+  photoresistor: "LDR",
+  "sine-voltage-source": "Sine Src",
+  potentiometer: "Pot",
+  ujt: "UJT",
+  put: "PUT",
+  "shockley-diode": "Shockley",
+  microphone: "Mic",
   "center-tap-inductor": "CT Coil",
+  "center-tap-xfmr": "CT XFMR",
+  relay: "Relay",
+  "opamp-compensated": "Comp Amp",
+  "opamp-enable": "En Amp",
+  "opamp-bias": "Bias Amp",
+  "single-to-diff-amplifier": "S2D Amp",
+  "fully-differential-transconductance": "FD gm",
+  "differential-video-amplifier": "Video Amp",
+  "differential-line-driver": "Line Drv",
+  "mos-varactor": "MOS Var",
+  "transmission-line": "T-Line",
+  impedance: "Z",
+  "two-port": "2-Port",
+  photodiode: "Photo D",
+  "varactor-diode": "Varactor",
+  "current-regulative-diode": "CRD",
+  thyristor: "SCR",
+  phototransistor: "Photo Q",
+  "schottky-npn": "Sch NPN",
+  igbt: "IGBT",
+  mesfet: "MESFET",
+  fuse: "Fuse",
+  "shunt-regulator": "TL431",
+  "voltage-regulator": "78xx",
+  "voltage-reference": "V Ref",
+  voltmeter: "Voltmeter",
+  "dc-motor": "Motor",
+  buzzer: "Buzzer",
+  antenna: "Antenna",
+  "solar-cell": "Solar",
+  thermocouple: "Thermo",
+  "noise-voltage-source": "Noise Src",
+  "controlled-current-source": "Ctrl I",
 };
 
 /** One line saying what an entry does, where the name alone leaves a doubt. */
@@ -187,10 +279,38 @@ const LIBRARY_DESCRIPTIONS: Readonly<Record<string, string>> = {
     "No Connect: mark intentionally unused pins; activates a tool, not a device",
   "comparator-differential":
     "Fully differential comparator — complementary OUT+ / OUT−; input/output pin spacing: 20",
+  "adc-differential":
+    "ADC with a differential input — IN+ / IN−; pin spacing: 20",
+  "dac-differential":
+    "DAC with a differential output — OUT+ / OUT−; pin spacing: 20",
   tcoil:
     "Bridged T-coil: two coupled windings with a bridge capacitor across the ends",
   "center-tap-inductor":
     "Center-tapped inductor: two series halves meeting at the tap, no bridge capacitor",
+  "center-tap-xfmr":
+    "Center-tapped transformer: secondary tap SC by default; dual-tap variant also exposes primary tap PC",
+  relay:
+    "Electromagnetic SPDT relay: coil rcoil; COM switches from NC to NO when |V(COIL+, COIL−)| exceeds von",
+  "opamp-compensated":
+    "Op-amp with frequency-compensation pins COMP1/COMP2 (LM108/LM101A style); single-comp variant hides COMP2",
+  "opamp-enable":
+    "Op-amp with enable/mute pin EN (and optional GND pin via gnd-pin variant for power op-amps such as LM3876)",
+  "opamp-bias":
+    "Op-amp with bias voltage output pin VBIAS (and optional EN pin via en-pin variant)",
+  "single-to-diff-amplifier":
+    "Single-ended input, differential output amplifier — OUT+ / OUT− centered on vocm",
+  "fully-differential-transconductance":
+    "Fully differential transconductor (gₘ) — IN+/IN− to complementary OUT+/OUT− currents",
+  "differential-video-amplifier":
+    "Differential video amplifier (NE592 style) — IN+/IN−, OUT+/OUT−, and gain-select pins G1/G2",
+  "differential-line-driver":
+    "Tri-state differential line driver — single IN, complementary OUT+/OUT− (inverting bubble), and enable EN",
+  "transmission-line":
+    "Lossless transmission line: impedance z0, delay td; port 1 is P1/N1, port 2 is P2/N2",
+  impedance:
+    "Generic impedance or two-terminal block: a call of the subcircuit its model names",
+  "two-port":
+    "Generic two-port block: port 1 is P1/N1, port 2 is P2/N2; a call of the subcircuit its model names",
   opamp: "Compact Op Amp — input pin spacing: 20",
   "opamp-wide": "Op Amp — input pin spacing: 40",
   "opamp-differential-crossed":
@@ -210,6 +330,61 @@ const LIBRARY_DESCRIPTIONS: Readonly<Record<string, string>> = {
   port: "A terminal on this Cell interface — the parent circuit connects to it",
   "port-filled":
     "A solid bias-voltage port, typically used for VB-style bias nodes",
+  led: "Light-emitting or laser diode — electrically the Diode",
+  "sine-voltage-source":
+    "Sine voltage source — the Independent Voltage Source with SIN as its waveform",
+  photoresistor:
+    "Photoresistor (light-dependent resistor) — electrically the Resistor",
+  "polarized-capacitor":
+    "Polarized (electrolytic) capacitor — electrically the Capacitor, + on pin 1",
+  "mos-varactor":
+    "Two-gate MOS varactor drawn as IHP's: gates G2 left and G1 right, n-well control W on top; takes a PDK model (IHP sg13_hv_svaricap)",
+  "schottky-diode":
+    "Schottky barrier diode — electrically a diode, on the generic DSCH model",
+  speaker: "Loudspeaker — electrically a Resistor, 8 Ω by default",
+  microphone:
+    "Microphone — electrically an independent voltage source (DC, AC, SIN…)",
+  ammeter: "Ammeter — a 0 V source in series; probe the current through it",
+  potentiometer:
+    "Potentiometer — total resistance r, wiper W at fraction pos from end 1",
+  ujt: "Unijunction transistor — base bar rbb split at eta, emitter diode onto it",
+  put: "Programmable unijunction transistor — fires when A rises a diode drop above G",
+  "shockley-diode":
+    "Shockley (four-layer) diode — blocks until vbo, then latches on",
+  photodiode: "Photodiode — electrically the Diode, on the generic DIODE model",
+  "varactor-diode":
+    "Varactor diode — electrically the Diode; bind a model with CJO for its capacitance",
+  "current-regulative-diode":
+    "Current-regulative diode — a JFET with its gate on its source, about idss from A to K",
+  thyristor:
+    "Thyristor (SCR) — latches on from A to K when G draws current, holds until the current falls",
+  phototransistor:
+    "NPN phototransistor — electrically the NPN; mark B No Connect where the figure draws none",
+  "schottky-npn":
+    "Schottky-clamped NPN — an NPN with a Schottky diode from base to collector",
+  igbt: "IGBT — an NMOS gate driving a PNP, on from C to E above about 4 V on G",
+  mesfet:
+    "N-channel MESFET or HEMT — electrically the N-Channel JFET, on the generic NJF model",
+  fuse: "Fuse — electrically a Resistor, 10 mΩ by default; it never opens",
+  "shunt-regulator":
+    "Adjustable shunt regulator (TL431) — sinks K to A to hold REF at 2.495 V above A",
+  "voltage-regulator":
+    "Three-terminal regulator (78xx) — OUT held at vout above GND while IN is higher",
+  "voltage-reference":
+    "Three-terminal voltage reference — OUT held at vout (2.5 V) above GND",
+  voltmeter:
+    "Voltmeter — a 10 MΩ resistance across; probe the voltage across it",
+  "dc-motor":
+    "DC motor — electrically a Resistor, its winding, 10 Ω by default",
+  buzzer:
+    "Piezo buzzer or earphone — electrically a Capacitor, 20 nF by default",
+  antenna: "Antenna — one pin; electrically 1 GΩ to ground, no reception",
+  "solar-cell": "Solar cell — a photocurrent isc in parallel with a diode",
+  thermocouple: "Thermocouple — electrically a voltage source, 1 mV by default",
+  "noise-voltage-source":
+    "Noise voltage source — electrically a voltage source, AC 1 for noise-like AC analysis",
+  "controlled-current-source":
+    "Current source with a control input — gm times V(CTRL) from + to −",
 };
 
 export function libraryDisplayName(symbolId: string, fallback: string): string {
@@ -259,6 +434,7 @@ const SYMBOL_ORDER: readonly string[] = [
   "inductor",
   // Independent sources lead; controlled sources follow in electrical order.
   "voltage-source",
+  "sine-voltage-source",
   "current-source",
   "vcvs",
   "vccs",
@@ -284,14 +460,52 @@ const SYMBOL_ORDER: readonly string[] = [
   "d-flip-flop-q",
   "delay-cell",
   "variable-resistor",
+  "potentiometer",
+  "photoresistor",
+  "fuse",
   "variable-capacitor",
+  "polarized-capacitor",
+  "mos-varactor",
   "variable-inductor",
   "diode",
   "zener-diode",
+  "shunt-regulator",
+  "led",
+  "photodiode",
+  "varactor-diode",
+  "current-regulative-diode",
+  "schottky-diode",
+  "shockley-diode",
+  "thyristor",
+  "put",
+  "njfet",
+  "pjfet",
+  "ujt",
+  "phototransistor",
+  "schottky-npn",
+  "igbt",
+  "mesfet",
   "tcoil",
   "center-tap-inductor",
   "xfmr",
+  "center-tap-xfmr",
+  "relay",
   "crystal",
+  "transmission-line",
+  "impedance",
+  "speaker",
+  "dc-motor",
+  "buzzer",
+  "antenna",
+  "solar-cell",
+  "thermocouple",
+  "noise-voltage-source",
+  "controlled-current-source",
+  "microphone",
+  "voltage-regulator",
+  "voltage-reference",
+  "ammeter",
+  "voltmeter",
   "depletion-nmos",
   "depletion-pmos",
   "ndmos",
@@ -299,6 +513,7 @@ const SYMBOL_ORDER: readonly string[] = [
   "vdd-port",
   "vdd",
   "ground",
+  "named-ground",
   "no-connect",
   // Signal-flow blocks in signal-chain order, not alphabetical.
   "adder",
@@ -318,13 +533,23 @@ const SYMBOL_ORDER: readonly string[] = [
   "opamp",
   "opamp-differential-wide-crossed",
   "opamp-differential-crossed",
+  "opamp-compensated",
+  "opamp-enable",
+  "opamp-bias",
+  "single-to-diff-amplifier",
+  "differential-video-amplifier",
+  "differential-line-driver",
   "voltage-amplifier",
   "transconductance",
   "differential-transconductance",
+  "fully-differential-transconductance",
   "comparator",
   "comparator-differential",
   "adc",
   "dac",
+  "adc-differential",
+  "dac-differential",
+  "two-port",
   "annotation-arrow",
   "annotation-line",
   "annotation-polyline",

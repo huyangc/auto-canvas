@@ -1,3 +1,4 @@
+import { drawnReferencePrefix, isDrawnReferenceName } from "@icm/symbols";
 import { useRef, useState } from "react";
 import { planComponentPlacement } from "../user-components/component-placement";
 
@@ -15,17 +16,21 @@ import {
   planPlaceCellInstance,
 } from "@icm/edit-engine";
 import type { SchematicStyleProfile } from "@icm/derived";
-import { resolveDocumentLogicalNets } from "@icm/derived";
+import {
+  resolveDocumentLogicalNets,
+  supplyMarkerForSymbol,
+} from "@icm/derived";
 import {
   createReferenceIndex,
   hierarchyReferencePolicy,
   nextReference,
 } from "@icm/devices";
-import type {
-  CircuitProject,
-  DraftingObject,
-  Point,
-  SchematicDocument,
+import {
+  isSupplyPortSymbol,
+  type CircuitProject,
+  type DraftingObject,
+  type Point,
+  type SchematicDocument,
 } from "@icm/model";
 import { createDraftText, defaultDraftTextDocument } from "@icm/model";
 import { hierarchicalSymbolId, type SymbolResolver } from "@icm/symbols";
@@ -174,6 +179,15 @@ export function useComponentPlacement(options: UseComponentPlacementOptions) {
   ): void => {
     if (placementRequest.kind !== "symbol") return;
     const customDefinition = placementRequest.componentDefinition;
+    // A UJT named Q1 is drawn Q1 and takes the next free X Reference.
+    const drawnName =
+      placementRequest.referenceText &&
+      isDrawnReferenceName(
+        placementRequest.referenceText,
+        drawnReferencePrefix(symbolId),
+      )
+        ? placementRequest.referenceText.trim()
+        : undefined;
     const instance = createNewInstance(
       options.document,
       {
@@ -195,7 +209,9 @@ export function useComponentPlacement(options: UseComponentPlacementOptions) {
             ),
       },
       {
-        reference: placementRequest.referenceText ?? undefined,
+        reference: drawnName
+          ? undefined
+          : (placementRequest.referenceText ?? undefined),
         project: customDefinition
           ? { componentDefinitions: [customDefinition] }
           : options.project,
@@ -210,6 +226,7 @@ export function useComponentPlacement(options: UseComponentPlacementOptions) {
       {
         showDesignator: placementRequest.showReference,
         showValue: placementRequest.showValue,
+        ...(drawnName ? { drawnName } : {}),
       },
     );
     let connectionPlan: ReturnType<typeof planInsertedInstanceConnections>;
@@ -551,12 +568,12 @@ export function useComponentPlacement(options: UseComponentPlacementOptions) {
   };
 
   const placeNewCellPin = (
-    symbolId: "port" | "port-filled" | "vdd-port",
+    symbolId: "port" | "port-filled" | "vdd-port" | "named-ground",
     position: Point,
     placementRequest: PendingComponentPlacement,
   ): void => {
     const id = nextInstanceId(options.document, symbolId);
-    const supply = symbolId === "vdd-port";
+    const supply = isSupplyPortSymbol(symbolId);
     if (
       !supply &&
       (placementRequest.kind !== "cell-pin" || !placementRequest.direction)
@@ -601,7 +618,7 @@ export function useComponentPlacement(options: UseComponentPlacementOptions) {
       requestedName ||
       connectedName ||
       (supply
-        ? "VDD"
+        ? (supplyMarkerForSymbol(symbolId)?.name ?? "VDD")
         : nextCellPinName(
             options.document,
             new Set(),
@@ -672,7 +689,9 @@ export function useComponentPlacement(options: UseComponentPlacementOptions) {
     options.selectOnly("instance", [id]);
     options.setComponentPreviewPoint(position);
     const placedKind = supply
-      ? "VDD Power Cell Pin"
+      ? symbolId === "named-ground"
+        ? "Named Ground Cell Pin"
+        : "VDD Power Cell Pin"
       : symbolId === "port-filled"
         ? "Bias Voltage Port"
         : "Cell Pin";
@@ -1001,10 +1020,11 @@ export function useComponentPlacement(options: UseComponentPlacementOptions) {
       if (instanceId) placeRetainedInstance(instanceId, point);
     } else if (
       options.pendingComponentPlacement.kind === "cell-pin" ||
-      options.pendingSymbolId === "vdd-port"
+      isSupplyPortSymbol(options.pendingSymbolId)
     ) {
       placeNewCellPin(
-        options.pendingSymbolId as "port" | "port-filled" | "vdd-port",
+        options.pendingSymbolId as
+          "port" | "port-filled" | "vdd-port" | "named-ground",
         point,
         options.pendingComponentPlacement,
       );

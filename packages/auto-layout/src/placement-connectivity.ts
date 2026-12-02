@@ -1,9 +1,15 @@
-import type { Instance, SchematicDocument } from "@icm/model";
+import { isVisibleEndpoint, type EndpointObjectLookup } from "@icm/derived";
+import {
+  isPowerMarkerSymbol,
+  type Instance,
+  type SchematicDocument,
+} from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import type { NetRoles } from "./net-roles.js";
 
 export const isMarker = (i: Instance) =>
-  ["ground", "vdd-port", "port", "port-filled"].includes(i.symbolId);
+  isPowerMarkerSymbol(i.symbolId) ||
+  ["port", "port-filled"].includes(i.symbolId);
 export const isSource = (i: Instance) =>
   ["voltage-source", "current-source"].includes(i.symbolId);
 
@@ -11,6 +17,22 @@ export function devicePins(instance: Instance, resolver: SymbolResolver) {
   return (
     resolver.resolve(instance.symbolId, instance.symbolVariantId)?.definition
       .pins ?? []
+  );
+}
+
+export function visibleDevicePins(
+  document: SchematicDocument,
+  instance: Instance,
+  resolver: SymbolResolver,
+  lookup?: EndpointObjectLookup,
+) {
+  return devicePins(instance, resolver).filter((pin) =>
+    isVisibleEndpoint(
+      document,
+      resolver,
+      { kind: "terminal", instanceId: instance.id, pinName: pin.name },
+      lookup,
+    ),
   );
 }
 

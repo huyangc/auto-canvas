@@ -1,5 +1,4 @@
 import type { CircuitProject } from "@icm/model";
-import { builtInSymbols } from "@icm/symbols";
 import { symbolSignature } from "./symbol-signature.js";
 
 /** A supply pin's x and y, and where its lead meets the body. */
@@ -214,17 +213,6 @@ const LEGACY_SYMBOLS = new Map<
   ),
 );
 
-// Only upgrade to a supply interface available in the installed component library.
-const supportedForms = new Set(
-  builtInSymbols
-    .filter(
-      (symbol) =>
-        symbol.pins.some((pin) => pin.name === "VDD") &&
-        symbol.pins.some((pin) => pin.name === "VSS"),
-    )
-    .map((symbol) => symbol.id),
-);
-
 const supply = (name: "VDD" | "VSS", [x, y, contactY]: Supply) => ({
   pin: {
     name,
@@ -259,7 +247,6 @@ export function repairSupplyPinSnapshots(
     const ports = definition.subcircuit?.ports ?? [];
     if (
       !legacy ||
-      !supportedForms.has(definition.symbol.id) ||
       definition.generatedFrom ||
       // Every legacy snapshot predates supply pins; current definitions already carry them.
       definition.symbol.pins.some(

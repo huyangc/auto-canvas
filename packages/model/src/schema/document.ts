@@ -34,6 +34,15 @@ import type { GridPoint } from "./types.js";
 import { reportDuplicateIds } from "./validation.js";
 import { electricalConnectionGrid } from "../coordinate-domain.js";
 import { routeElectricalConnections } from "../route-path.js";
+/** Supply ports claim their own net name and may serve as Cell Pins. */
+export function isSupplyPortSymbol(symbolId: string): boolean {
+  return symbolId === "vdd-port" || symbolId === "named-ground";
+}
+
+export function isPowerMarkerSymbol(symbolId: string): boolean {
+  return symbolId === "ground" || isSupplyPortSymbol(symbolId);
+}
+
 const SourceBindingSchema = z.strictObject({
   cellName: z.string().min(1),
   sourceRef: SourceSpanSchema,
@@ -309,13 +318,14 @@ export const SchematicDocumentSchema = SchematicDocumentBaseSchema.superRefine(
           );
           if (
             !interfaceInstance ||
-            !["port", "port-filled", "vdd-port"].includes(
-              interfaceInstance.symbolId,
+            !(
+              ["port", "port-filled"].includes(interfaceInstance.symbolId) ||
+              isSupplyPortSymbol(interfaceInstance.symbolId)
             )
           ) {
             context.addIssue({
               code: "custom",
-              message: `Cell terminal requires a Port or VDD Power interface Instance: ${interfaceInstanceId}`,
+              message: `Cell terminal requires a Port or supply port interface Instance: ${interfaceInstanceId}`,
               path: [
                 "netlist",
                 "terminals",
@@ -453,7 +463,7 @@ export const SchematicDocumentSchema = SchematicDocumentBaseSchema.superRefine(
         });
       }
       if (
-        (instance.symbolId === "ground" || instance.symbolId === "vdd-port") &&
+        isPowerMarkerSymbol(instance.symbolId) &&
         instance.reference !== undefined
       ) {
         context.addIssue({

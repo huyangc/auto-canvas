@@ -1,3 +1,4 @@
+import { readableLevel } from "./rnl-snapshot.js";
 import {
   arrowArtwork,
   resolveAnnotationText,
@@ -55,7 +56,13 @@ import {
   type RnlOrient,
 } from "./orientation.js";
 import { acPosition, AC_UNITS_PER_RNL_UNIT } from "./place.js";
-import { RNL_SYMBOLS, rnlBodyPortOrder, type RnlSymbol } from "./symbol-map.js";
+import {
+  RNL_SYMBOLS,
+  rnlSymbolFor,
+  symbolModelType,
+  rnlBodyPortOrder,
+  type RnlSymbol,
+} from "./symbol-map.js";
 import { matchesInlineRnlSymbol } from "./inline-symbols.js";
 import { acRichText, type RnlRun } from "./text.js";
 
@@ -87,6 +94,7 @@ export interface RnlLevelSnapshot {
       id: string;
       subckt: boolean;
       master: string | null;
+      type?: string | null;
       terminals: readonly { n: number; name: string | null; net: string }[];
     }[];
     nets: readonly { id: string; global: boolean; port: boolean }[];
@@ -169,11 +177,13 @@ export interface RnlObjectView {
     terminals: readonly string[];
     at: Point;
     dir: number | null;
+    index?: number;
     nets: readonly string[];
   }[];
 }
 
 export type RnlSnapshotVertex =
+  | { owner: string; pin: number; reference: string }
   | { terminal: string }
   | { point: string }
   | { usage: string; role: string }
@@ -195,6 +205,7 @@ export interface RnlTextView {
   markup: Slot<string>;
   /** False for a label its symbol alone gives. */
   written: boolean;
+  visible?: boolean;
   lines: readonly (readonly RnlRun[])[];
   anchor: Point;
   halign: string;
@@ -215,9 +226,9 @@ export interface RnlImportDiagnostic {
 
 /** The standard series and Analog Canvas package versions the mapping table is for. */
 const MAPPED_VERSIONS: Readonly<Record<string, readonly string[]>> = {
-  "analog-canvas-extensions": ["0.1", "0.2", "0.3", "0.4", "0.5"],
+  "analog-canvas-extensions": ["0.7"],
 };
-const STD_VERSION = "0.3";
+const STD_VERSION = "0.4";
 
 /**
  * The name an RNL id names, without its prefix (`#M1` → `M1`), quotes
@@ -278,16 +289,27 @@ function acSymbolFor(
   const own = builtInSymbols.find((item) => item.id === instance.symbolId);
   const property = (pin: string) =>
     own !== undefined && !own.pins.some((item) => item.name === pin);
+  // Canvas 0.1 used a distinct diamond name for each electrical source.
+  const legacyDiamond =
+    symbol.package === "analog-canvas-extensions" &&
+    /^\$CANVAS_(VCVS|VCCS|CCVS|CCCS)_DIAMOND$/u
+      .exec(symbol.name)?.[1]
+      ?.toLowerCase();
+  const legacyRow =
+    legacyDiamond === instance.symbolId
+      ? rnlSymbolFor(instance.symbolId, "diamond")
+      : undefined;
   const rows: { row: RnlSymbol; pins?: ReadonlyMap<string, string> }[] =
     RNL_SYMBOLS.flatMap((row) => {
       if (
         row.ac === null ||
-        row.symbol !== symbol.name ||
-        !(row.inline
-          ? symbol.package === null &&
-            symbol.level !== null &&
-            matchesInlineRnlSymbol(row, symbol.definition)
-          : family(row.package) === family(symbol.package))
+        (row !== legacyRow &&
+          (row.symbol !== symbol.name ||
+            !(row.inline
+              ? symbol.package === null &&
+                symbol.level !== null &&
+                matchesInlineRnlSymbol(row, symbol.definition)
+              : family(row.package) === family(symbol.package))))
       )
         return [];
       if (
@@ -535,7 +557,8 @@ export function applyRnlSnapshot(
   const next = structuredClone(project);
   const undrawnPins = new Set<string>();
   const tiedToGround = groundTiedPins(project);
-  for (const level of snapshot.levels) {
+  for (const raw of snapshot.levels) {
+    const level = readableLevel(raw);
     if (!level.model) continue;
     const document = documentOf(next, level);
     if (!document) {
@@ -689,7 +712,8 @@ function renameCell(
  */
 export function drawnModelTypes(snapshot: RnlSnapshot): Map<string, string> {
   const seen = new Map<string, Set<string>>();
-  for (const level of snapshot.levels) {
+  for (const raw of snapshot.levels) {
+    const level = readableLevel(raw);
     if (!level.model || !level.host) continue;
     const symbols = new Map(
       level.model.symbols.map((symbol) => [symbol.id, symbol]),
@@ -712,7 +736,7 @@ export function drawnModelTypes(snapshot: RnlSnapshot): Map<string, string> {
             row.symbol === symbol.name &&
             family(row.package) === family(symbol.package),
         ).flatMap((row) => {
-          const type = modelTypeOf(row.ac!);
+          const type = symbolModelType(row.ac!);
           return type ? [type] : [];
         }),
       );
@@ -740,7 +764,8 @@ export function drawnCalledBlocks(
   format: "spice" | "spectre",
 ): NonNullable<ReturnType<typeof callOnlyBlock>>[] {
   const found = new Map<string, ReturnType<typeof callOnlyBlock>>();
-  for (const level of snapshot.levels) {
+  for (const raw of snapshot.levels) {
+    const level = readableLevel(raw);
     if (!level.model || !level.host) continue;
     const symbols = new Map(
       level.model.symbols.map((symbol) => [symbol.id, symbol]),
@@ -814,17 +839,6 @@ export function undrawnBodies(
   return snapshot.levels
     .filter((level) => level.kind === "subckt" && !written(level))
     .map(({ name }) => name);
-}
-
-/** The model type of an Analog Canvas device symbol, if it calls a model. */
-function modelTypeOf(symbolId: string): string | null {
-  const descriptor = deviceDescriptor(symbolId);
-  if (!descriptor) return null;
-  if (descriptor.mosBulkClass) return descriptor.mosBulkClass;
-  if (descriptor.deviceClass === "diode") return "d";
-  if (descriptor.deviceClass === "bjt")
-    return symbolId === "npn" || symbolId === "pnp" ? symbolId : null;
-  return null;
 }
 
 /**
@@ -1293,13 +1307,20 @@ function applyLevel(
   // shows as ground, never as a port, and its calls tie to ground. On such a
   // pin the Cell's ground is ground again, as drawn; its callers' ground
   // reaches it as before. A pin a call ties elsewhere stays a port.
-  const usagesOn = (definition: string) =>
+  const usagesOn = (
+    definition: string,
+    drawn: (symbol: string | undefined) => boolean = () => true,
+  ) =>
     new Set(
       model.objects.flatMap((object) => {
         const attached = object.attach?.["p"];
+        const symbol = object.symbol.value
+          ? symbols.get(object.symbol.value)?.name
+          : undefined;
         const netId =
           object.kind === "usage" &&
           object.definition === definition &&
+          drawn(symbol) &&
           typeof attached === "string"
             ? netOf(attached)
             : undefined;
@@ -1307,7 +1328,10 @@ function applyLevel(
       }),
     );
   const groundNets = usagesOn("$GROUND");
-  const portNets = usagesOn("$IO_PORT");
+  const portNets = new Set([
+    ...usagesOn("$IO_PORT"),
+    ...usagesOn("$GROUND", (symbol) => symbol === "$NAMED_GROUND_SYMBOL"),
+  ]);
   const groundPins = new Set<string>();
   for (const terminal of [...(document.netlist?.terminals ?? [])])
     if (
@@ -1654,9 +1678,31 @@ function applyLevel(
             ...acOrientation(mapped.orient),
           }
         : null;
-    // A port the Cell has, drawn as a port or as a supply: the importer's
-    // own Cell Pin, moved where RNL draws it, in the glyph RNL draws.
-    if (object.definition === "$IO_PORT" || object.definition === "$SUPPLY") {
+    const ground = object.definition === "$GROUND";
+    const named = document.importReference?.nets.find(
+      (item) => item.id === netId,
+    );
+    const isGround =
+      (netId !== undefined && groundPins.has(netId)) ||
+      (named?.name === "0" && named.scope === "global");
+    // A ground glyph is Ground on ground, else a Named Ground of its net,
+    // whichever of the two symbols draws it; nothing else draws a ground.
+    const glyphSymbol = ground
+      ? mapped &&
+        (mapped.row.ac === "ground" || mapped.row.ac === "named-ground")
+        ? isGround
+          ? "ground"
+          : "named-ground"
+        : undefined
+      : mapped?.row.ac;
+    // A port the Cell has, drawn as a port, a supply or a named ground: the
+    // importer's own Cell Pin, moved where RNL draws it, in the glyph RNL
+    // draws.
+    if (
+      object.definition === "$IO_PORT" ||
+      object.definition === "$SUPPLY" ||
+      (ground && !isGround)
+    ) {
       const terminal = document.netlist?.terminals.find(
         (item) =>
           item.netId === netId &&
@@ -1666,10 +1712,10 @@ function applyLevel(
         (id) => !movedPins.has(id),
       );
       const pin = pinId === undefined ? undefined : instanceOf(pinId);
-      if (pin) {
+      if (pin && (!ground || glyphSymbol)) {
         movedPins.add(pin.id);
         glyphOf.set(object.id, { instanceId: pin.id, pinName: "P" });
-        if (mapped) pin.symbolId = mapped.row.ac!;
+        if (mapped) pin.symbolId = glyphSymbol ?? mapped.row.ac!;
         pin.placement = placementOf() ?? pin.placement;
         Object.assign(pin, paintOf(object));
         continue;
@@ -1713,19 +1759,14 @@ function applyLevel(
       }
     }
     if (object.definition === "$GROUND" || object.definition === "$SUPPLY") {
-      // A ground glyph names its net 0, so it goes only on ground; a supply
+      // A ground glyph on ground names its net 0; a Named Ground or supply
       // glyph claims its net by the net's own name. Anything else is drawn
       // as a picture, which the netlist does not read.
       const net = document.nets.find((item) => item.id === netId);
-      const named = document.importReference?.nets.find(
-        (item) => item.id === netId,
-      );
-      const ground = object.definition === "$GROUND";
-      const isGround =
-        (netId !== undefined && groundPins.has(netId)) ||
-        (named?.name === "0" && named.scope === "global");
-      const pinName = mapped?.row.pins[0]?.acPin;
-      if (!net || !mapped || !pinName || (ground && !isGround)) {
+      const pinName = ground
+        ? glyphSymbol && supplyMarkerForSymbol(glyphSymbol)?.pinName
+        : mapped?.row.pins[0]?.acPin;
+      if (!net || !mapped || !glyphSymbol || !pinName) {
         if (net) openGlyphs.set(object.id, { netId: net.id });
         if (mapped && at) {
           document.drafting ??= { objects: [] };
@@ -1741,19 +1782,19 @@ function applyLevel(
         }
         warn(
           "RNL_IMPORT_GLYPH_AS_PICTURE",
-          `${object.id} draws ${object.definition} on ${String(attached)}, which is not ${ground ? "ground" : "a net of this Cell"}; it is drawn as a picture`,
+          `${object.id} draws ${object.definition} on ${String(attached)}, which is not a net of this Cell; it is drawn as a picture`,
         );
         continue;
       }
       const id = deriveStableId("glyph", document.id, level.id, object.id);
       document.instances.push({
         id,
-        symbolId: mapped.row.ac!,
+        symbolId: glyphSymbol,
         placement: placementOf(),
         ...paintOf(object),
       });
       net.terminals.push({ instanceId: id, pinName });
-      const supply = supplyMarkerForSymbol(mapped.row.ac!);
+      const supply = supplyMarkerForSymbol(glyphSymbol);
       if (supply)
         document.connectivityEvidence.push({
           id: deriveStableId("connectivity-evidence", document.id, id),
@@ -1761,10 +1802,13 @@ function applyLevel(
           netId: net.id,
           owner: { kind: "power-marker", objectId: id },
           powerDomain: supply.domain,
-          ...(ground
+          ...(glyphSymbol === "ground"
             ? { name: supply.name, scope: supply.scope }
             : {
-                name: named?.name ?? rnlIdName(String(attached), "&") ?? "VDD",
+                name:
+                  named?.name ??
+                  rnlIdName(String(attached), "&") ??
+                  supply.name,
                 scope: named?.scope ?? "local",
               }),
         });
@@ -2695,7 +2739,7 @@ function importTexts(
     });
   };
 
-  model.texts.forEach((text, index) => {
+  const readText = (text: RnlTextView, index: number) => {
     if (!text.written || consumed.has(text.id)) return;
     const content = acRichText(text.lines);
     if (!content) return;
@@ -3110,6 +3154,15 @@ function importTexts(
       ...(token ? { typographyToken: token } : {}),
       ...(Object.keys(styleOverride).length ? { styleOverride } : {}),
     });
+  };
+  model.texts.forEach((text, index) => {
+    const labels = document.annotations.length;
+    const drawings = document.drafting?.objects.length ?? 0;
+    readText(text, index);
+    if (text.visible !== false) return;
+    for (const annotation of document.annotations.slice(labels))
+      annotation.visible = false;
+    document.drafting?.objects.splice(drawings);
   });
   for (const [glyph, port] of ports)
     if (!labelled.has(glyph)) portLabel(glyph, port);

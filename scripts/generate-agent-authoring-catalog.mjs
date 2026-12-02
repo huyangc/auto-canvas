@@ -2,12 +2,44 @@ import {
   loadComponentLibrary,
   readComponentProjection,
 } from "./lib/component-library.mjs";
+import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
+import { registerHooks } from "node:module";
 import { dirname, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { format } from "prettier";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+// place-component validates parameters against @icm/devices; the catalog
+// lists them from the same function. Its source loads as written, without a
+// build: a workspace package resolves to its "development" export, its
+// source, and a relative ".js" import from TypeScript is the ".ts" beside it.
+registerHooks({
+  resolve(specifier, context, next) {
+    if (
+      specifier.startsWith(".") &&
+      specifier.endsWith(".js") &&
+      context.parentURL?.endsWith(".ts")
+    ) {
+      const url = new URL(
+        specifier.replace(/\.js$/u, ".ts"),
+        context.parentURL,
+      );
+      if (existsSync(fileURLToPath(url)))
+        return { url: url.href, shortCircuit: true };
+    }
+    return next(specifier, {
+      ...context,
+      conditions: ["development", ...context.conditions],
+    });
+  },
+});
+const { instanceParameterContract } = await import(
+  pathToFileURL(resolve(root, "packages/devices/src/index.ts")).href
+);
+const { withShownSupplies } =
+  await import("../packages/symbols/src/resolver.ts");
 const assetRoot = resolve(root, "packages/components/definitions");
 const sourceCatalogPath = resolve(assetRoot, "../catalog.json");
 const outputPath = resolve(
@@ -49,7 +81,8 @@ function primitivePoints(primitive) {
         { x: center.x + radius, y: center.y + radius },
       ];
     }
-    case "path": {
+    case "path":
+    case "rectangle": {
       const box = primitive.bounds;
       return box
         ? [box, { x: box.x + box.width, y: box.y + box.height }]
@@ -63,7 +96,8 @@ function primitivePoints(primitive) {
 /**
  * The ink a part draws at rotation 0, as visibleSymbolInkBounds in
  * @icm/derived measures it and wire clearance treats it as the part's body:
- * the visible drawing and pins, or the viewBox where a path gives no bounds.
+ * the visible drawing and pins, or the viewBox where a path gives no bounds
+ * with any supply stubs it shows.
  * Rounded outward to hundredths; agent-kit.test.ts holds the two equal.
  * Null for a frame that grows with its formula: its extent is the typeset
  * text's, which only the editor measures.
@@ -78,14 +112,14 @@ function inkBounds(definition, variant) {
   ]
     .filter((primitive) => !primitive.part || !hiddenParts.has(primitive.part))
     .map(primitivePoints);
-  const points = sets.some((set) => set === null)
-    ? []
-    : [
-        ...sets.flat(),
-        ...definition.pins
-          .filter((pin) => !hiddenPins.has(pin.name))
-          .map((pin) => pin.at),
-      ];
+  if (sets.some((set) => set === null))
+    return withShownSupplies(definition.viewBox, { definition, variant });
+  const points = [
+    ...sets.flat(),
+    ...definition.pins
+      .filter((pin) => !hiddenPins.has(pin.name))
+      .map((pin) => pin.at),
+  ];
   if (points.length === 0) return definition.viewBox;
   const xs = points.map((point) => point.x);
   const ys = points.map((point) => point.y);
@@ -109,6 +143,31 @@ function pinPlace(pin) {
   };
 }
 
+/**
+ * The parameters place-component takes for a symbol, from the contract it
+ * validates them with: each name, the value a part placed without it stores
+ * (none when absent), a choice list's values, and whether it is kept only for
+ * compatibility. Open when its model takes other names too; nothing when no
+ * contract describes the symbol and its parameters go unchecked.
+ */
+function authoringParameters(symbolId) {
+  const contract = instanceParameterContract({}, { symbolId });
+  if (!contract) return {};
+  return {
+    parameters: contract.definitions.map((parameter) => ({
+      name: parameter.name,
+      ...(parameter.defaultValue ? { default: parameter.defaultValue } : {}),
+      ...(parameter.options
+        ? { choices: parameter.options.map((option) => option.value) }
+        : {}),
+      ...(parameter.authoringVisibility === "compatibility"
+        ? { compatibility: true }
+        : {}),
+    })),
+    ...(contract.open ? { parametersOpen: true } : {}),
+  };
+}
+
 /** One symbol as the Agent's place-component reads it. */
 function authoringSymbol(definition, category) {
   return {
@@ -121,6 +180,7 @@ function authoringSymbol(definition, category) {
     // set-signal-flow apply to it, as the Properties formula does in the GUI.
     formula: Boolean(definition.formulaPresentation),
     coefficient: Boolean(definition.formulaPresentation?.supportsCoefficient),
+    ...authoringParameters(definition.id),
     // As placed without a variant: in its default variant, if it has one.
     bounds: inkBounds(
       definition,
@@ -208,6 +268,22 @@ for (const entry of sourceCatalog.entries) {
     fail(
       `multi-input gate is no palette gate's Inputs choice: ${entry.symbolId}`,
     );
+  symbols.push(authoringSymbol(await reviewedDefinition(entry), base.category));
+}
+
+// The op-amps with + on top are the palette Op Amp S and Op Amp after Swap
+// inputs in Properties: a person reaches them there, so an Agent places them
+// too. Their supplies are where the palette op-amps have them.
+for (const [symbolId, sourceSymbolId] of [
+  ["opamp-inputs-swapped", "opamp"],
+  ["opamp-wide-inputs-swapped", "opamp-wide"],
+]) {
+  const entry = sourceCatalog.entries.find(
+    (candidate) => candidate.symbolId === symbolId,
+  );
+  const base = symbols.find((symbol) => symbol.symbolId === sourceSymbolId);
+  if (entry?.reviewStatus !== "reviewed" || !base)
+    fail(`input-swapped op-amp is no palette op-amp's Swap: ${symbolId}`);
   symbols.push(authoringSymbol(await reviewedDefinition(entry), base.category));
 }
 

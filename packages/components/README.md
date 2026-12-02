@@ -28,7 +28,7 @@ IDs follow the same rule.
 | `symbol`        | Complete Symbol DSL: primitives, arrows, pins, anchors and variants                                                             |
 | `electrical`    | Complete DeviceDescriptor: parameters/defaults, pin semantics, model/netlist policy; explicit `null` when no descriptor exists  |
 | `subcircuit`    | Optional black-box subcircuit master for netlist export: target plus VDD/VSS and pin-mapped ports; only with `electrical: null` |
-| `catalog`       | Library, review/visual authority, category, palette eligibility and generation provenance                                       |
+| `catalog`       | Library, review/visual authority, category, palette eligibility, generation provenance and an optional drawn reference prefix   |
 
 `electrical: null` does not claim simulation support. Conversely, a non-null
 descriptor with `targetPolicy: "none"` may provide naming/authoring semantics
@@ -36,7 +36,8 @@ without a netlist implementation (for example, compound magnetic symbols).
 
 Primitive pin order must cover each Symbol pin exactly once. Subcircuit formal
 port names are unique ignoring case; each port maps one pin or one supply,
-and pin mappings cover each Symbol pin exactly once. These structural rules
+and pin mappings cover each Symbol pin exactly once. A pin port marked
+`optional: true` is in the call only while its pin has a Net. These structural rules
 are shared by authoring validation, portable Project validation and netlist
 preflight. A portable descriptor calling a built-in model must also retain
 that model's positional pin/supply mapping. A deliberately different interface
@@ -91,6 +92,9 @@ authority. House entries follow the [visual contract](../../docs/specs/razavi-vi
 The product set is exactly the reviewed reference entries and explicit house derivatives:
 
 - `nmos`, `pmos`, and `ground`;
+- `named-ground`, a house net marker: Ground's reviewed bars unchanged, its
+  pin `P` where Ground's `0` is, naming a supply Net other than node 0
+  (`VSS`, `AGND`) as `vdd-port` does, its name a power label below the bars;
 - `voltage-source`, `pulse-voltage-source`, `current-source`; the two-terminal
   Digital Clock composes the calibrated independent voltage-source body with
   the Figure 16.8 clock-pulse mark and owns its timing semantics separately;
@@ -130,6 +134,12 @@ The product set is exactly the reviewed reference entries and explicit house der
   SPICE import still places them only by hand. Placement still authors complete starting
   parameters: T-coil uses `L1=1n`, `L2=1n`, `K=1`, and `CB=1p`; XFMR uses
   `Lp=1n`, `Ls=1n`, and `K=1`;
+- `njfet` and `pjfet`, house junction FETs: a vertical channel bar, drain and
+  source leaving its ends to the right on the NMOS/PMOS D and S pins (p-channel
+  source on top), and the gate lead from G with its arrow into (n) or out of
+  (p) the channel. Primitive SPICE `J` (`d g s`), model required; every Process
+  binds the generic `NJF`/`PJF` (see the
+  [netlist export spec](../../docs/specs/netlist-export.md#generic-models));
 - `diode` and `zener-diode`. The Zener body is direct PDF-vector evidence from
   _Fundamentals of Microelectronics_, Figure 3.44(a). Both retain the SPICE D
   electrical contract, but Zener presentation is manual or PDK-mapped because
