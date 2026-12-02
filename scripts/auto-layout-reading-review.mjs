@@ -59,10 +59,6 @@ function review({ cases, versions }, sheetId) {
       () => false,
     );
   }
-  function imageError() {
-    panel("start");
-    get("error").textContent = "图纸加载失败。可以重试或跳过本题。";
-  }
   get("begin").onclick = async () => {
     get("begin").disabled = true;
     get("skip").disabled = true;
@@ -70,7 +66,10 @@ function review({ cases, versions }, sheetId) {
     const loaded = await setImage("single", first[index]);
     get("begin").disabled = false;
     get("skip").disabled = false;
-    if (!loaded) return imageError();
+    if (!loaded) {
+      get("error").textContent = "图纸加载失败。可以重试或跳过本题。";
+      return;
+    }
     activeMs = 0;
     panel("read");
     resume();
@@ -80,31 +79,40 @@ function review({ cases, versions }, sheetId) {
     e.preventDefault();
     if (stage !== "read" || !get("answer").value.trim()) return;
     pause();
-    stage = "loading";
+    const c = order[index];
+    const answer = get("answer").value.trim();
+    const norm = (s) => s.normalize("NFKC").trim().toLowerCase();
     response = {
-      answer: get("answer").value.trim(),
+      id: c.id,
+      first: variants[first[index]],
+      left: variants[left[index]],
+      question: c.question,
+      answer,
+      correct: c.answers.some((s) => norm(s) === norm(answer)),
       activeSeconds: Math.round(activeMs / 100) / 10,
     };
+    await loadPair();
+  };
+  async function loadPair() {
+    panel("loading");
     const loaded = await Promise.all([
       setImage("imgA", left[index]),
       setImage("imgB", 1 - left[index]),
     ]);
     if (loaded.every(Boolean)) panel("compare");
-    else imageError();
+    else panel("pairError");
+  }
+  get("retryPair").onclick = loadPair;
+  get("skipPair").onclick = () => {
+    results.push({ ...response, comparisonSkipped: "image-error" });
+    next();
   };
   get("vote").onsubmit = (e) => {
     e.preventDefault();
     const choice = new FormData(e.target).get("choice");
     if (stage !== "compare" || !choice) return;
-    const c = order[index],
-      norm = (s) => s.normalize("NFKC").trim().toLowerCase();
     results.push({
-      id: c.id,
-      first: variants[first[index]],
-      left: variants[left[index]],
-      question: c.question,
       ...response,
-      correct: c.answers.some((s) => norm(s) === norm(response.answer)),
       choice,
       preference:
         choice === "A"
@@ -119,6 +127,7 @@ function review({ cases, versions }, sheetId) {
   function next() {
     pause();
     index++;
+    response = undefined;
     get("error").textContent = "";
     get("vote").reset();
     get("reading").reset();
@@ -135,7 +144,8 @@ function review({ cases, versions }, sheetId) {
           "　B " +
           versions[variants[1 - left[i]]] +
           (c.baseline === c.candidate ? "　两图文件相同" : "") +
-          (results[i].skipped ? "　已跳过" : "");
+          (results[i].skipped ? "　已跳过" : "") +
+          (results[i].comparisonSkipped ? "　已跳过两图比较" : "");
         get("key").append(line);
       }
     }
@@ -239,6 +249,8 @@ writeFileSync(
 <header><h1 id="name"></h1><span id="progress"></span></header><p id="task"></p>
 <section id="start"><p>先看一张图，回答一个连线问题。随后比较两张图完成同一任务的难易。每组都会重新分配图片，点图可放大。完成全部题目后导出记录；刷新页面会重新开始。</p><button id="begin" class="submit">开始本题</button> <button id="skip">跳过本题</button><p role="alert" id="error"></p></section>
 <section id="read" hidden>${image("single", "电路图")}<form id="reading"><p><label>答案 <input id="answer" required autocomplete="off" placeholder="不确定可填写“不确定”"></label><button class="submit">提交并看两张图</button></p></form></section>
+<section id="loading" hidden>正在加载对照图…</section>
+<section id="pairError" hidden><p role="alert">对照图加载失败。首次答案和用时已保留。</p><button id="retryPair" class="submit">重试加载对照图</button> <button id="skipPair">跳过两图比较</button></section>
 <section id="compare" hidden><div class="pair"><div><b>A</b>${image("imgA", "图 A")}</div><div><b>B</b>${image("imgB", "图 B")}</div></div><form id="vote"><p>如果再做一次这道题，你更愿意使用哪张图？</p>${[
     ["A", "图 A"],
     ["B", "图 B"],

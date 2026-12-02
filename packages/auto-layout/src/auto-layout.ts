@@ -562,9 +562,10 @@ function finishGroupedColumns(
     true,
   );
   const after = finishedDocument(source, resolver, candidate);
+  if (!after || foldingStopped(options)) return incumbent;
+  const baseline = { result: incumbent, final: before, choices: emptyChoices() };
+  const proposed = { ...trial, result: candidate, final: after };
   if (
-    !after ||
-    foldingStopped(options) ||
     !connectionsIntact(after, resolver) ||
     terminalPartition(before, resolver) !==
       terminalPartition(after, resolver) ||
@@ -577,17 +578,15 @@ function finishGroupedColumns(
       netlistSymmetry(before, resolver).violations ||
     !skeletonRoutingSafe(before, after, resolver) ||
     aprGuardsRegressed(before, after, resolver) ||
+    compareRuns(proposed, baseline, resolver, calibratedScore) >= 0 ||
+    compactionRegresses(baseline, proposed, resolver, true) ||
     compareReadingProfiles(
       readingProfile(before, resolver),
       readingProfile(after, resolver),
     ) !== "better"
   )
     return incumbent;
-  retainRefinementMetrics(
-    { ...trial, result: candidate, final: after },
-    incumbent,
-    resolver,
-  );
+  retainRefinementMetrics(proposed, incumbent, resolver);
   return candidate;
 }
 
