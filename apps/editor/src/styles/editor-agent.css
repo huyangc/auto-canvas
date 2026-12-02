@@ -472,7 +472,8 @@ dialog.agent-panel.notebook-mcp-modal::backdrop {
   font-size: var(--icm-font-sm);
 }
 
-.notebook-mcp-origin-warning {
+.notebook-mcp-origin-warning,
+.notebook-mcp-http-note {
   margin: 0;
   padding: var(--icm-space-2) var(--icm-space-3);
   border: 1px solid rgb(var(--icm-warning-rgb) / 35%);

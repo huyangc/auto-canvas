@@ -274,3 +274,31 @@ it("blocks window-level editor shortcuts and handles Escape while the Notebook M
   press({ key: "Escape" });
   expect(setNotebookMcpOpen).toHaveBeenCalledWith(false);
 });
+
+it("lets Enter activate the Notebook MCP toolbar trigger without finishing a canvas wire", async () => {
+  const { dependencies, render } = mountModeRouter("draw");
+  const finishWireAtPoint = vi.fn();
+  Object.assign(dependencies, {
+    tool: "wire",
+    wireSource: { x: 0, y: 0 },
+    wirePreviewPoint: { x: 40, y: 0 },
+    wireDraftSteps: [],
+    finishWireAtPoint,
+  });
+  await act(async () => render());
+  const trigger = document.createElement("button");
+  trigger.className = "app-action app-action-notebook-mcp";
+  document.body.append(trigger);
+  const event = new KeyboardEvent("keydown", {
+    key: "Enter",
+    bubbles: true,
+    cancelable: true,
+  });
+  trigger.dispatchEvent(event);
+  expect(event.defaultPrevented).toBe(false);
+  expect(finishWireAtPoint).not.toHaveBeenCalled();
+  // On the canvas, Enter still finishes the active wire preview.
+  press({ key: "Enter" });
+  expect(finishWireAtPoint).toHaveBeenCalledOnce();
+  trigger.remove();
+});

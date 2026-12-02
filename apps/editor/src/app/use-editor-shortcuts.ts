@@ -362,7 +362,10 @@ function createEditorShortcutHandler({
           ].includes(event.key)) ||
         (event.target.closest(".project-tabs") &&
           ["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) ||
-        (event.target.closest(".notebook-home-link") && event.key === "Enter"))
+        (event.target.closest(
+          ".notebook-home-link, .app-action-notebook-mcp",
+        ) &&
+          event.key === "Enter"))
     )
       return;
     if (componentEditor) return;

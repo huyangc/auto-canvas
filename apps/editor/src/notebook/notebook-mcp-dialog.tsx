@@ -92,6 +92,7 @@ export function NotebookMcpDialog({
   const onboardingPath = apiUrl("mcp/onboarding", baseUrl);
   const onboardingUrl = new URL(onboardingPath, resolvedOrigin).href;
   const mcpEndpoint = new URL(appUrl("mcp", baseUrl), resolvedOrigin).href;
+  const isPlainHttp = mcpEndpoint.startsWith("http://");
   const claudeCommand = `claude mcp add --transport http analog-canvas ${shellSingleQuote(mcpEndpoint)} --header 'Authorization: Bearer \${SILICON_NOTEBOOK_AGENT_TOKEN}'`;
 
   useEffect(() => {
@@ -381,9 +382,18 @@ export function NotebookMcpDialog({
                   SILICON_NOTEBOOK_AGENT_TOKEN
                 </code>
                 ，运行下方命令后在包含该环境变量的同一终端（或启动环境）中重启
-                Claude Code；内网 HTTP 与 HTTPS 均直接支持。
+                Claude Code；受信任内网 HTTP 与 HTTPS 均直接支持。
               </p>
             </div>
+            {isPlainHttp ? (
+              <p
+                className="notebook-mcp-http-note"
+                data-testid="notebook-mcp-http-note"
+              >
+                提示：当前端点使用明文 HTTP，仅建议在受信任的内网环境中使用
+                Bearer 令牌；公网或不可信网络请改用 HTTPS。
+              </p>
+            ) : null}
             <div className="notebook-mcp-command-row">
               <textarea
                 ref={commandRef}
