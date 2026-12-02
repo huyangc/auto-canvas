@@ -130,9 +130,16 @@ for (const fixture of [...cases, ...heldOut]) {
         },
         { symbolResolver: resolver },
       );
-  const committed = result?.ok && result.applied;
+  const committed = Boolean(result?.ok && result.applied);
   const diagnostics = [...plan.diagnostics, ...(result?.diagnostics ?? [])];
-  if (!committed) failures++;
+  // R161 permits this held-out frame to be refused with its drawing intact.
+  const expectedRefusal =
+    fixture.id === "skew" &&
+    !plan.edits.length &&
+    diagnostics.length === 1 &&
+    diagnostics[0].severity === "error" &&
+    diagnostics[0].code === "AUTO_LAYOUT_DRAFTING_INTERFACE_UNSUPPORTED";
+  if (!committed && !expectedRefusal) failures++;
   const after = committed ? result.document : document;
   const audit = committed ? auditRouting(after, resolver) : undefined;
   const crossingLimits = {
