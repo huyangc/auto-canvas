@@ -325,7 +325,50 @@ describe("NotebookMcpDialog", () => {
     expect(document.activeElement).toBe(trigger);
   });
 
-  it("warns and stops recommending onboarding when server onboarding publishes a loopback endpoint", async () => {
+  it("withholds token handoff guidance while checking and when the onboarding probe fails", async () => {
+    let resolveProbe!: (value: Response) => void;
+    globalThis.fetch = vi.fn<typeof fetch>(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveProbe = resolve;
+        }),
+    );
+
+    const { host } = await mount({
+      open: true,
+      onClose: vi.fn(),
+      origin: "http://10.10.1.5:3000",
+      baseUrl: "/canvas/",
+    });
+
+    // While checking, do not recommend handing over a bearer token yet.
+    expect(
+      host.querySelector('[data-testid="notebook-mcp-onboarding-checking"]'),
+    ).not.toBeNull();
+    expect(
+      host.querySelector('[data-testid="notebook-mcp-onboarding-guidance"]'),
+    ).toBeNull();
+    expect(host.querySelector("h3")?.textContent).not.toContain("推荐");
+
+    // Non-2xx response transitions to unavailable and directs to manual setup.
+    await act(async () => {
+      resolveProbe(new Response("error", { status: 503 }));
+      await Promise.resolve();
+    });
+    expect(
+      host.querySelector('[data-testid="notebook-mcp-origin-unavailable"]'),
+    ).not.toBeNull();
+    expect(
+      host.querySelector('[data-testid="notebook-mcp-onboarding-guidance"]'),
+    ).toBeNull();
+    expect(
+      host
+        .querySelector('[data-testid="notebook-mcp-copy-command"]')
+        ?.classList.contains("notebook-mcp-action-primary"),
+    ).toBe(true);
+  });
+
+  it("warns and withholds token handoff guidance when server onboarding publishes a loopback endpoint", async () => {
     const fetchSpy = vi
       .fn<typeof fetch>()
       .mockResolvedValue(
@@ -353,6 +396,9 @@ describe("NotebookMcpDialog", () => {
     expect(
       host.querySelector('[data-testid="notebook-mcp-origin-warning"]'),
     ).not.toBeNull();
+    expect(
+      host.querySelector('[data-testid="notebook-mcp-onboarding-guidance"]'),
+    ).toBeNull();
     expect(host.querySelector("h3")?.textContent).not.toContain("推荐");
     expect(
       host
@@ -361,7 +407,7 @@ describe("NotebookMcpDialog", () => {
     ).toBe(true);
   });
 
-  it("keeps onboarding recommended without warning when server onboarding matches browser origin", async () => {
+  it("shows token handoff guidance and recommended badge only after confirming onboarding matches browser origin", async () => {
     globalThis.fetch = vi
       .fn<typeof fetch>()
       .mockResolvedValue(
@@ -384,6 +430,14 @@ describe("NotebookMcpDialog", () => {
     expect(
       host.querySelector('[data-testid="notebook-mcp-origin-warning"]'),
     ).toBeNull();
+    expect(
+      host.querySelector('[data-testid="notebook-mcp-onboarding-guidance"]'),
+    ).not.toBeNull();
     expect(host.querySelector("h3")?.textContent).toContain("推荐");
+    expect(
+      host
+        .querySelector('[data-testid="notebook-mcp-copy-onboarding"]')
+        ?.classList.contains("notebook-mcp-action-primary"),
+    ).toBe(true);
   });
 });
