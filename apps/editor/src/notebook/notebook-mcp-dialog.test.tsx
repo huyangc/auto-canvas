@@ -368,16 +368,65 @@ describe("NotebookMcpDialog", () => {
     ).toBe(true);
   });
 
-  it("warns and withholds token handoff guidance when server onboarding publishes a loopback endpoint", async () => {
-    const fetchSpy = vi
+  it("warns and withholds token handoff guidance when server onboarding publishes a loopback or different endpoint", async () => {
+    for (const published of [
+      "http://127.0.0.1:4310/canvas/mcp",
+      "http://10.10.1.5:3000/canvas/mcp-preview/mcp",
+    ]) {
+      const fetchSpy = vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(
+          `# Analog Canvas MCP\n- MCP endpoint: \`${published}\`\n`,
+          {
+            status: 200,
+            headers: { "content-type": "text/markdown; charset=utf-8" },
+          },
+        ),
+      );
+      globalThis.fetch = fetchSpy;
+
+      const { host } = await mount({
+        open: true,
+        onClose: vi.fn(),
+        origin: "http://10.10.1.5:3000",
+        baseUrl: "/canvas/",
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "/canvas/api/mcp/onboarding",
+        expect.objectContaining({ credentials: "omit" }),
+      );
+      expect(
+        host.querySelector('[data-testid="notebook-mcp-origin-warning"]'),
+        published,
+      ).not.toBeNull();
+      expect(
+        host.querySelector('[data-testid="notebook-mcp-onboarding-guidance"]'),
+      ).toBeNull();
+      expect(host.querySelector("h3")?.textContent).not.toContain("推荐");
+      expect(
+        host
+          .querySelector('[data-testid="notebook-mcp-copy-command"]')
+          ?.classList.contains("notebook-mcp-action-primary"),
+      ).toBe(true);
+
+      await act(async () => root?.unmount());
+      root = undefined;
+      document.body.innerHTML = "";
+    }
+  });
+
+  it("treats non-markdown responses as unavailable instead of verified", async () => {
+    globalThis.fetch = vi
       .fn<typeof fetch>()
       .mockResolvedValue(
         new Response(
-          "# Analog Canvas MCP\nEndpoint: `http://127.0.0.1:4310/canvas/mcp`\n",
-          { status: 200, headers: { "content-type": "text/markdown" } },
+          "<html>- MCP endpoint: `http://10.10.1.5:3000/canvas/mcp`</html>",
+          { status: 200, headers: { "content-type": "text/html" } },
         ),
       );
-    globalThis.fetch = fetchSpy;
 
     const { host } = await mount({
       open: true,
@@ -389,33 +438,24 @@ describe("NotebookMcpDialog", () => {
       await Promise.resolve();
     });
 
-    expect(fetchSpy).toHaveBeenCalledWith(
-      "/canvas/api/mcp/onboarding",
-      expect.objectContaining({ credentials: "omit" }),
-    );
     expect(
-      host.querySelector('[data-testid="notebook-mcp-origin-warning"]'),
+      host.querySelector('[data-testid="notebook-mcp-origin-unavailable"]'),
     ).not.toBeNull();
     expect(
       host.querySelector('[data-testid="notebook-mcp-onboarding-guidance"]'),
     ).toBeNull();
-    expect(host.querySelector("h3")?.textContent).not.toContain("推荐");
-    expect(
-      host
-        .querySelector('[data-testid="notebook-mcp-copy-command"]')
-        ?.classList.contains("notebook-mcp-action-primary"),
-    ).toBe(true);
   });
 
   it("shows token handoff guidance and recommended badge only after confirming onboarding matches browser origin", async () => {
-    globalThis.fetch = vi
-      .fn<typeof fetch>()
-      .mockResolvedValue(
-        new Response(
-          "# Analog Canvas MCP\nEndpoint: `http://10.10.1.5:3000/canvas/mcp`\n",
-          { status: 200, headers: { "content-type": "text/markdown" } },
-        ),
-      );
+    globalThis.fetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        "# Analog Canvas MCP\n- MCP endpoint: `http://10.10.1.5:3000/canvas/mcp` — configure this exact URL\n",
+        {
+          status: 200,
+          headers: { "content-type": "text/markdown; charset=utf-8" },
+        },
+      ),
+    );
 
     const { host } = await mount({
       open: true,
