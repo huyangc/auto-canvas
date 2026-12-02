@@ -334,6 +334,8 @@ describe("notebookPublicOrigin", () => {
       "http://[::ffff:127.0.0.1]:3000",
       "http://user:pass@10.10.1.5:3000",
       "ftp://10.10.1.5:3000",
+      "https:443",
+      "https:/notebook.internal:3000",
       "not-a-url",
       "",
     ]) {
