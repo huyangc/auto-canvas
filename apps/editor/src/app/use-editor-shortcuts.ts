@@ -329,6 +329,7 @@ function createEditorShortcutHandler({
     if (notebookMcpOpen) {
       if (event.key === "Escape") {
         event.preventDefault();
+        event.stopImmediatePropagation();
         setNotebookMcpOpen?.(false);
       }
       return;

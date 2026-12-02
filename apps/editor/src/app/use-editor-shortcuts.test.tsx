@@ -271,8 +271,15 @@ it("blocks window-level editor shortcuts and handles Escape while the Notebook M
   press({ key: "z", ctrlKey: true });
   press({ key: "Delete" });
   expect(editorCommands.execute).not.toHaveBeenCalled();
-  press({ key: "Escape" });
+  const laterCaptureListener = vi.fn();
+  window.addEventListener("keydown", laterCaptureListener, true);
+  try {
+    press({ key: "Escape" });
+  } finally {
+    window.removeEventListener("keydown", laterCaptureListener, true);
+  }
   expect(setNotebookMcpOpen).toHaveBeenCalledWith(false);
+  expect(laterCaptureListener).not.toHaveBeenCalled();
 });
 
 it("lets Enter activate the Notebook MCP toolbar trigger without finishing a canvas wire", async () => {
