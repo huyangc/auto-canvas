@@ -1,0 +1,9 @@
+.subckt dut a b c d
+R3 a c 1k
+R4 b d 1k
+R5 c d 2k
+R1 a nA 1k
+C1 nA c 1p
+R2 a nB 1k
+C2 nB c 1p
+.ends dut

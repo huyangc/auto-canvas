@@ -52,7 +52,17 @@ function content(svg, bounds) {
   );
 }
 const cases = manifest.cases.map(
-  ({ id, title, baseline, candidate, detail, focus = "" }) => {
+  ({
+    id,
+    title,
+    source,
+    baseline,
+    candidate,
+    detail,
+    focus = "",
+    rcReadings,
+    geometryNote,
+  }) => {
     if (
       typeof id !== "string" ||
       !id ||
@@ -64,15 +74,16 @@ const cases = manifest.cases.map(
     seen.add(id);
     const a = scene(baseline),
       b = scene(candidate);
-    const [ax, ay, aw, ah] = a.bounds,
-      [bx, by, bw, bh] = b.bounds;
-    const x = Math.min(ax, bx),
-      y = Math.min(ay, by);
+    const original = source ? scene(source) : undefined;
+    const boxes = [a.bounds, b.bounds];
+    if (original) boxes.push(original.bounds);
+    const x = Math.min(...boxes.map((box) => box[0]));
+    const y = Math.min(...boxes.map((box) => box[1]));
     const full = [
       x,
       y,
-      Math.max(ax + aw, bx + bw) - x,
-      Math.max(ay + ah, by + bh) - y,
+      Math.max(...boxes.map((box) => box[0] + box[2])) - x,
+      Math.max(...boxes.map((box) => box[1] + box[3])) - y,
     ];
     // The middle panel isolates the poses used in the delivered drawing,
     // including an incumbent retained after a trial was declined.
@@ -85,11 +96,16 @@ const cases = manifest.cases.map(
           if (child.getAttribute("data-kind") !== "instance-label")
             child.remove();
     }
-    const panels = [a.svg, seats, b.svg];
+    const panels = original
+      ? [original.svg, a.svg, b.svg]
+      : [a.svg, seats, b.svg];
     return {
       id,
       title,
       focus,
+      rcReadings,
+      geometryNote,
+      withSource: original ? true : undefined,
       identical: a.svg.outerHTML === b.svg.outerHTML,
       full: panels.map((svg) => content(svg, full)),
       detail: panels.map((svg) => content(svg, box(detail))),
@@ -143,11 +159,10 @@ function review(cases, version) {
         ),
         field,
       );
-      for (const [i, label] of [
-        "基线",
-        "本轮器件摆放",
-        "本轮最终布线",
-      ].entries()) {
+      const labels = c.withSource
+        ? ["输入工程", "基线最终布线", "本轮最终布线"]
+        : ["基线", "本轮器件摆放", "本轮最终布线"];
+      for (const [i, label] of labels.entries()) {
         const fig = el("figure"),
           img = el("img");
         img.src = c[view][i];
@@ -155,6 +170,59 @@ function review(cases, version) {
         fig.append(el("figcaption", label), img);
         field.append(fig);
       }
+    }
+    if (c.rcReadings?.length) {
+      const details = el("details");
+      details.append(el("summary", "查看逐支路测量"));
+      details.append(
+        el(
+          "p",
+          (c.withSource
+            ? "数值按输入工程 → 基线 → 最终图排列，几何比较使用输入和最终图。"
+            : "数值按基线 → 最终图排列。") +
+            "中心间距按横向和纵向相距的网格数相加。",
+        ),
+      );
+      const table = el("table");
+      const headings = table.createTHead().insertRow();
+      for (const heading of [
+        "支路",
+        "内线折点",
+        "中心间距（格）",
+        "摆放和内线",
+      ]) {
+        const th = el("th", heading);
+        th.scope = "col";
+        headings.append(th);
+      }
+      const body = table.createTBody();
+      for (const {
+        label,
+        source,
+        before,
+        after,
+        sameGeometry,
+      } of c.rcReadings) {
+        const row = body.insertRow();
+        const name = el("th", label);
+        name.scope = "row";
+        row.append(name);
+        const pair = (key) =>
+          (source ? [source, before, after] : [before, after])
+            .map((r) => r[key] ?? "无法测量")
+            .join(" → ");
+        row.insertCell().textContent = pair("bends");
+        row.insertCell().textContent = pair("spacingGrid");
+        row.insertCell().textContent =
+          sameGeometry == null
+            ? "内线无法核对"
+            : sameGeometry
+              ? "位置、朝向和内线相同"
+              : "有变化";
+      }
+      details.append(table);
+      if (c.geometryNote) details.append(el("p", c.geometryNote));
+      section.append(details);
     }
     const controls = el("fieldset"),
       choice = el("select"),
@@ -217,13 +285,16 @@ function review(cases, version) {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   };
 }
+const sourceNote = cases.some((c) => c.withSource)
+  ? "标有输入工程的案例并排显示三张已布线图。"
+  : "";
 const data = JSON.stringify(cases).replaceAll("<", "\\u003c");
 writeFileSync(
   outputFile,
   `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>局部支路摆放对照</title><style>
-*{box-sizing:border-box}body{font:16px/1.45 system-ui,sans-serif;color:#18222c;margin:0 auto;padding:18px;max-width:2100px}nav{display:flex;gap:14px;flex-wrap:wrap}a{color:#125782}section{border-top:1px solid #bbc4cc;margin-top:28px}h3,figcaption{font-size:1rem}figure{margin:0;min-width:0}figure img{width:100%;display:block;border:1px solid #cbd3d9}figcaption{font-weight:600}.panel-set{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}fieldset{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:14px 0}textarea{vertical-align:middle;width:24em;max-width:100%}button,select,textarea{font:inherit}@media(max-width:700px){.panel-set{grid-template-columns:1fr}}</style>
-<h1>局部支路摆放对照</h1><p>每例三列使用同一坐标和比例。中列取自本轮最终图，只显示器件和位号。局部图在三列中放大相同区域。</p>
+*{box-sizing:border-box}body{font:16px/1.45 system-ui,sans-serif;color:#18222c;margin:0 auto;padding:18px;max-width:2100px}nav{display:flex;gap:14px;flex-wrap:wrap}a{color:#125782}section{border-top:1px solid #bbc4cc;margin-top:28px}h3,figcaption{font-size:1rem}figure{margin:0;min-width:0}figure img{width:100%;display:block;border:1px solid #cbd3d9}figcaption{font-weight:600}.panel-set{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}fieldset{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:14px 0}textarea{vertical-align:middle;width:24em;max-width:100%}button,select,textarea{font:inherit}summary{cursor:pointer}table{border-collapse:collapse}th,td{padding:.25em .65em;text-align:left;border-bottom:1px solid #cbd3d9}@media(max-width:700px){.panel-set{grid-template-columns:1fr}}</style>
+<h1>局部支路摆放对照</h1><p>每例三列使用同一坐标和比例。器件摆放列取自本轮最终图，只显示器件和位号。${sourceNote}局部图在三列中放大相同区域。</p>
 <nav></nav><p id="storage">偏好和备注可随时修改。请导出记录以便分享。</p><button id="export">导出当前记录</button><main></main>
 <script>(${review.toString()})(${data},${JSON.stringify(version)})</script></html>`,
 );

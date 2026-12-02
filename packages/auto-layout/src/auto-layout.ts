@@ -50,7 +50,11 @@ import {
   preservesColumnAxes,
 } from "./grouped-branch-columns.js";
 import { compareReadingProfiles, readingProfile } from "./reading-profile.js";
+import { sourceRcGroupsUntouched } from "./series-rc-source.js";
+import { retainsRcBends, seriesRcReading } from "./series-rc-reading.js";
 import {
+  hasMatchedRcReference,
+  preservesReadableRcBranches,
   preservesSeriesRcContext,
   seriesRcAlignment,
   seriesRcPlacements,
@@ -468,6 +472,35 @@ function planDocument(
               options,
             ),
           );
+        const searchMode =
+          (options.search?.evaluations ??
+            (options.quality === "optimized" ? 1 : 0)) > 0;
+        const authored =
+          input === "drawing" &&
+          searchMode &&
+          canTryLocalBranches(document, options) &&
+          document.routes.length > 0 &&
+          document.instances.every((i) => i.placement) &&
+          hasMatchedRcReference(document, resolver) &&
+          sourceRcGroupsUntouched(document, resolver) &&
+          connectionsIntact(document, resolver) &&
+          auditRouting(document, resolver).unsafeProblems.length === 0;
+        const unchanged: AutoLayoutResult = {
+          edits: [],
+          groups: [],
+          diagnostics: [],
+        };
+        if (authored) {
+          const repaired = finishLocalBranches(
+            document,
+            resolver,
+            options,
+            unchanged,
+            finish,
+            true,
+          );
+          if (repaired.edits.length) return repaired;
+        }
         const selected = finish(selectFinalLayout(document, resolver, options));
         const refined =
           input === "drawing"
@@ -492,9 +525,6 @@ function planDocument(
           refined,
           finish,
         );
-        const searchMode =
-          (options.search?.evaluations ??
-            (options.quality === "optimized" ? 1 : 0)) > 0;
         const compacted = searchMode
           ? compactFinalist2D(document, resolver, options, folded, finish)
           : folded;
@@ -506,15 +536,45 @@ function planDocument(
           finish,
           searchMode,
         );
-        return searchMode
-          ? finishLocalBranches(document, resolver, options, routed, finish)
-          : routed;
+        const result =
+          searchMode &&
+          canTryLocalBranches(document, options) &&
+          !document.layoutGroups.length
+            ? finishLocalBranches(document, resolver, options, routed, finish)
+            : routed;
+        if (authored && !foldingStopped(options)) {
+          // No anchored local repair won. A valid global plan may still help,
+          // provided its final wires retain the already readable branch.
+          const after = finishedDocument(document, resolver, result);
+          if (
+            after &&
+            (!preservesReadableRcBranches(document, after, resolver) ||
+              !retainsRcBends(
+                seriesRcReading(document, resolver),
+                seriesRcReading(after, resolver),
+              ))
+          )
+            return unchanged;
+        }
+        return result;
       }),
     ),
   );
 }
 
 type LocalBranchKind = "grouped" | "seriesRC" | "folded";
+
+function canTryLocalBranches(source: SchematicDocument, options: LevelOptions) {
+  return (
+    source.instances.length <= 40 &&
+    !options.partition &&
+    options.quality !== "optimized" &&
+    !source.constraints.length &&
+    !source.inductorCouplings?.length &&
+    !source.drafting?.objects.length &&
+    !foldingStopped(options)
+  );
+}
 
 /** Compare local drafts after the same facing, label and routing passes as
  * the drawing the editor would otherwise deliver. */
@@ -524,19 +584,11 @@ function finishLocalBranches(
   options: LevelOptions,
   incumbent: AutoLayoutResult,
   finish: (r: AutoLayoutResult) => AutoLayoutResult,
+  sourceRepair = false,
 ) {
-  if (
-    source.instances.length > 40 ||
-    options.partition ||
-    options.quality === "optimized" ||
-    source.constraints.length ||
-    source.layoutGroups.length ||
-    source.inductorCouplings?.length ||
-    source.drafting?.objects.length ||
-    foldingStopped(options)
-  )
-    return incumbent;
-  const before = finishedDocument(source, resolver, incumbent);
+  const before = sourceRepair
+    ? source
+    : finishedDocument(source, resolver, incumbent);
   if (
     !before ||
     before.instances.length !== source.instances.length ||
@@ -609,19 +661,34 @@ function finishLocalBranches(
     if (foldingStopped(options)) return;
     best = proposed;
   };
-  if (hasTransistor(source)) {
+  if (!sourceRepair && hasTransistor(source)) {
     const grouped = groupedBranchColumns(before, resolver);
     if (grouped) consider(grouped, "grouped");
   }
   if (!foldingStopped(options)) {
-    for (const placements of seriesRcPlacements(best.final, resolver)) {
-      if (foldingStopped(options)) break;
-      consider(placements, "seriesRC");
-      const rc = seriesRcAlignment(best.final, resolver);
-      if (rc.aligned === rc.opportunities) break;
+    let rc = seriesRcAlignment(best.final, resolver);
+    // An accepted partial repair changes which branch needs protecting.
+    // Generate the next seats from that routed result. Stop when no seat
+    // wins, or after the ordinary and anchored trial budgets are spent.
+    const limit = rc.aligned ? 4 : 7;
+    let trials = 0;
+    while (
+      rc.aligned < rc.opportunities &&
+      trials < limit &&
+      !foldingStopped(options)
+    ) {
+      const start = best.final;
+      for (const placements of seriesRcPlacements(start, resolver)) {
+        if (trials >= limit || foldingStopped(options)) break;
+        trials++;
+        consider(placements, "seriesRC");
+        if (best.final !== start) break;
+      }
+      if (best.final === start) break;
+      rc = seriesRcAlignment(best.final, resolver);
     }
   }
-  if (hasTransistor(source) && !foldingStopped(options)) {
+  if (!sourceRepair && hasTransistor(source) && !foldingStopped(options)) {
     for (const placements of foldedBranchLayouts(best.final, resolver)) {
       if (foldingStopped(options)) break;
       consider(placements, "folded");
@@ -647,8 +714,11 @@ function improvesBranchReading(
     if (kind === "grouped") return true;
     return (
       next.branchTracing.violations < baseline.branchTracing.violations &&
-      seriesRcAlignment(after, resolver).aligned >=
-        seriesRcAlignment(before, resolver).aligned
+      preservesReadableRcBranches(before, after, resolver) &&
+      retainsRcBends(
+        seriesRcReading(before, resolver),
+        seriesRcReading(after, resolver),
+      )
     );
   }
   // RC-only drawings may have no matched-transistor reading opportunities.
@@ -658,6 +728,10 @@ function improvesBranchReading(
   return (
     newPairs.opportunities === oldPairs.opportunities &&
     newPairs.aligned > oldPairs.aligned &&
+    retainsRcBends(
+      seriesRcReading(before, resolver),
+      seriesRcReading(after, resolver),
+    ) &&
     baseline.signalCrossings !== null &&
     next.signalCrossings !== null &&
     next.signalCrossings <= baseline.signalCrossings &&

@@ -1,0 +1,158 @@
+import { createRoutePath, type Point, type RouteEndpoint } from "@icm/model";
+import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
+import { expect, it } from "vitest";
+import { pinPoints, placement, withPlacements } from "../src/geometry.js";
+import { seriesRcPlacements } from "../src/series-rc-layout.js";
+import { retainsRcBends, seriesRcReading } from "../src/series-rc-reading.js";
+import { circuit } from "./document-fixture.js";
+
+const resolver = new InMemorySymbolResolver(builtInSymbols);
+const r = { kind: "terminal", instanceId: "r", pinName: "2" } as const;
+const c = { kind: "terminal", instanceId: "c", pinName: "1" } as const;
+const j = { kind: "junction", junctionId: "j" } as const;
+function wire(
+  id: string,
+  start: RouteEndpoint,
+  end: RouteEndpoint,
+  bends: Point[] = [],
+) {
+  return createRoutePath({
+    id,
+    netId: "inner",
+    start,
+    end,
+    bends,
+    modes: [...bends.map(() => "manual" as const), "manual"],
+  });
+}
+function scene() {
+  const doc = circuit(
+    { a: "nmos", r: "resistor", c: "capacitor", b: "nmos" },
+    { left: ["a.D", "r.1"], inner: ["r.2", "c.1"], right: ["c.2", "b.D"] },
+  );
+  for (const [index, i] of doc.instances.entries())
+    i.placement = placement(120 * index, 100);
+  return withPlacements(doc, seriesRcPlacements(doc, resolver)[0]!);
+}
+const read = (doc: ReturnType<typeof scene>) => seriesRcReading(doc, resolver);
+function tips(doc: ReturnType<typeof scene>) {
+  const pins = pinPoints(doc, resolver);
+  return [r, c].map(
+    (e) =>
+      pins.find(
+        (p) => p.instanceId === e.instanceId && p.pinName === e.pinName,
+      )!.point,
+  ) as [Point, Point];
+}
+
+it("separates trace direction changes from component spacing, including a long straight connection", () => {
+  const doc = scene();
+  doc.routes = [wire("w", r, c)];
+  const previous = read(doc);
+  expect(previous.totalBends).toBe(0);
+  const [p, q] = tips(doc);
+  const cap = doc.instances.find((i) => i.id === "c")!.placement!;
+  cap.position = {
+    ...cap.position,
+    x: cap.position.x + Math.sign(q.x - p.x) * 120,
+  };
+  const long = read(doc);
+  expect(long.totalBends).toBe(0);
+  expect(long.totalSpacingGrid).toBe(
+    previous.totalSpacingGrid! + 120 / doc.presentation.grid,
+  );
+  const [a, b] = tips(doc);
+  doc.routes = [
+    wire("d", r, c, [
+      { x: a.x, y: a.y + 30 },
+      { x: b.x, y: b.y + 30 },
+    ]),
+  ];
+  expect(read(doc)).toMatchObject({
+    opportunities: 1,
+    measuredTraces: 1,
+    totalBends: 2,
+    totalSpacingGrid: long.totalSpacingGrid,
+  });
+});
+
+it("traverses reversed route pieces, counting a turn at the shared junction only when direction changes", () => {
+  const doc = scene();
+  const [a, b] = tips(doc);
+  const midpoint = { x: (a.x + b.x) / 2, y: a.y };
+  doc.junctions = [{ id: "j", netId: "inner", position: midpoint }];
+  doc.routes = [wire("left", j, r), wire("right", c, j)];
+  expect(read(doc).totalBends).toBe(0);
+  doc.junctions[0]!.position = { x: a.x, y: a.y + 20 };
+  doc.routes = [
+    wire("left", j, r),
+    wire("right", c, j, [{ x: b.x, y: b.y + 20 }]),
+  ];
+  expect(read(doc).totalBends).toBe(2);
+  doc.routes.push(wire("duplicate", j, r));
+  expect(read(doc)).toMatchObject({
+    measuredTraces: 0,
+    totalBends: null,
+    branches: [{ bends: null }],
+  });
+});
+
+it("measures spacing even when the trace is absent, and recognizes a facing direct contact", () => {
+  const doc = scene();
+  expect(read(doc)).toMatchObject({
+    opportunities: 1,
+    measuredTraces: 0,
+    totalBends: null,
+  });
+  const [a, b] = tips(doc);
+  const cap = doc.instances.find((i) => i.id === "c")!.placement!;
+  cap.position = { ...cap.position, x: cap.position.x + a.x - b.x };
+  expect(read(doc)).toMatchObject({
+    opportunities: 1,
+    measuredTraces: 1,
+    totalBends: 0,
+  });
+});
+
+it("does not bridge overlapping line interiors or infer zero bends without a path", () => {
+  const doc = scene();
+  const [a, b] = tips(doc);
+  const t = { kind: "junction", junctionId: "t" } as const;
+  doc.junctions = [
+    { id: "j", netId: "inner", position: { x: (a.x + 3 * b.x) / 4, y: a.y } },
+    { id: "t", netId: "inner", position: { x: (3 * a.x + b.x) / 4, y: a.y } },
+  ];
+  doc.routes = [wire("left", r, j), wire("right", t, c)];
+  expect(read(doc)).toMatchObject({
+    opportunities: 1,
+    measuredTraces: 0,
+    totalBends: null,
+  });
+  doc.nets
+    .find((n) => n.id === "inner")!
+    .terminals.push({ instanceId: "a", pinName: "G" });
+  expect(read(doc)).toEqual({
+    opportunities: 0,
+    measuredTraces: 0,
+    totalBends: null,
+    totalSpacingGrid: null,
+    branches: [],
+  });
+});
+
+it("rejects losing or bending a known branch even when the aggregate improves", () => {
+  const doc = scene();
+  doc.routes = [wire("w", r, c)];
+  const observed = read(doc);
+  const pair = observed.branches[0]!;
+  const readings = (first: number, second: number | null) => ({
+    ...observed,
+    branches: [
+      { ...pair, bends: first },
+      { ...pair, junction: "second", bends: second },
+    ],
+  });
+  expect(retainsRcBends(readings(4, 0), readings(0, 1))).toBe(false);
+  expect(retainsRcBends(readings(4, 0), readings(0, null))).toBe(false);
+  expect(retainsRcBends(readings(4, null), readings(2, 3))).toBe(true);
+});
