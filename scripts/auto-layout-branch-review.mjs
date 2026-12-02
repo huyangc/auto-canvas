@@ -74,6 +74,8 @@ const cases = manifest.cases.map(
       Math.max(ax + aw, bx + bw) - x,
       Math.max(ay + ah, by + bh) - y,
     ];
+    // The middle panel isolates the poses used in the delivered drawing,
+    // including an incumbent retained after a trial was declined.
     const seats = b.svg.cloneNode(true);
     for (const group of seats.querySelectorAll("g[data-layer]")) {
       const layer = group.getAttribute("data-layer");

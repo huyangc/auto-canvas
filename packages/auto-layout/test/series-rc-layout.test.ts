@@ -73,6 +73,42 @@ describe("series RC placement", () => {
     }
   });
 
+  it.each(["distinct nets", "shared outer net", "bus member"] as const)(
+    "finds external hosts on named fragments with %s",
+    (scenario) => {
+      const source = amplifierBranch();
+      const unsplit = seriesRcPlacements(source, resolver);
+      for (const side of ["left", "right"]) {
+        const net = source.nets.find((n) => n.id === side)!;
+        const hostId = side === "left" ? "a" : "b";
+        const host = net.terminals.find((t) => t.instanceId === hostId)!;
+        net.terminals = net.terminals.filter((t) => t !== host);
+        if (scenario === "bus member" && side === "left") host.memberId = "bit";
+        const remote = side + "-host";
+        source.nets.push({ id: remote, terminals: [host] });
+        for (const netId of [side, remote])
+          source.connectivityEvidence.push({
+            id: "claim-" + netId,
+            kind: "name-claim",
+            netId,
+            name: scenario === "shared outer net" ? "shared" : side,
+            scope: "local",
+            owner: { kind: "net-label", annotationId: "label-" + netId },
+          });
+      }
+      if (scenario === "distinct nets") {
+        expect(unsplit.length).toBeGreaterThan(0);
+        expect(seriesRcAlignment(source, resolver)).toEqual({
+          opportunities: 1,
+          aligned: 0,
+        });
+        expect(seriesRcPlacements(source, resolver)).toEqual(unsplit);
+      } else {
+        expect(seriesRcAlignment(source, resolver).opportunities).toBe(0);
+        expect(seriesRcPlacements(source, resolver)).toEqual([]);
+      }
+    },
+  );
   it.each([
     "load",
     "port",
