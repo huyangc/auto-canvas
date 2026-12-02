@@ -92,6 +92,8 @@ interface EditorShortcutDependencies {
   projectInfoOpen: boolean;
   /** The Auto Layout Details dialog is open and owns the keyboard. */
   autoLayoutReportOpen: boolean;
+  /** The Auto New Project chooser modal is open and owns the keyboard. */
+  autoNewProjectOpen?: boolean;
   setProjectInfoOpen: Dispatch<SetStateAction<boolean>>;
   recoveryDialogOpen: ProjectFileLifecycle["recoveryDialogOpen"];
   setRecoveryDialogOpen: ProjectFileLifecycle["setRecoveryDialogOpen"];
@@ -252,6 +254,7 @@ function createEditorShortcutHandler({
   setDocumentSettingsOpen,
   projectInfoOpen,
   autoLayoutReportOpen,
+  autoNewProjectOpen = false,
   setProjectInfoOpen,
   recoveryDialogOpen,
   setRecoveryDialogOpen,
@@ -306,10 +309,10 @@ function createEditorShortcutHandler({
   editorCommands,
 }: EditorShortcutDependencies) {
   function onKeyDown(event: KeyboardEvent): void {
-    // The Auto Layout report is a modal dialog, but this router captures at
-    // window level before it: Undo or Delete here would edit the drawing
-    // behind it. Escape reaches the dialog's own cancel, which closes it.
-    if (autoLayoutReportOpen) return;
+    // Modal dialogs own the keyboard, but this router captures at window level
+    // before them: Undo or Delete here would edit the drawing behind them.
+    // Escape reaches the dialog's own cancel, which closes it.
+    if (autoLayoutReportOpen || autoNewProjectOpen) return;
     // Project Info is modal: the canvas never handles its keys.
     // This router sees Escape first, so it closes the dialog here.
     if (projectInfoOpen) {

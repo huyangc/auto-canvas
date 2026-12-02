@@ -104,6 +104,7 @@ export function TablePagination({
   onPageChange,
   onPageSizeChange,
   label,
+  summaryText,
 }: {
   total: number;
   page: number;
@@ -112,6 +113,7 @@ export function TablePagination({
   onPageChange: (page: number) => void;
   onPageSizeChange: (pageSize: number) => void;
   label: string;
+  summaryText?: string | undefined;
 }) {
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const safePage = Math.min(Math.max(1, page), totalPages);
@@ -122,9 +124,10 @@ export function TablePagination({
   return (
     <footer className="analytics-pagination" aria-label={`${label} pagination`}>
       <span className="analytics-pagination-summary">
-        {total === 0
-          ? `0 ${label}`
-          : `Showing ${start}–${end} of ${total} ${label}`}
+        {summaryText ??
+          (total === 0
+            ? `0 ${label}`
+            : `Showing ${start}–${end} of ${total} ${label}`)}
       </span>
       <div className="analytics-pagination-controls">
         <label className="analytics-inline-field analytics-page-size">

@@ -253,3 +253,12 @@ it("keeps a Cell symbol layout's W from a dialog in Auto mode", async () => {
   expect(handleCellLayoutKeyDown).toHaveBeenCalledOnce();
   dialog.remove();
 });
+
+it("blocks window-level editor shortcuts while the Auto New Project chooser is open", async () => {
+  const { editorCommands, dependencies, render } = mountModeRouter("auto");
+  Object.assign(dependencies, { autoNewProjectOpen: true });
+  await act(async () => render());
+  press({ key: "z", ctrlKey: true });
+  press({ key: "Delete" });
+  expect(editorCommands.execute).not.toHaveBeenCalled();
+});

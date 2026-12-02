@@ -523,3 +523,21 @@ it("shows a refused mutation inline and keeps the account available", async () =
     button("Disable", button("Member").closest("tr")!).matches(":disabled"),
   ).toBe(false);
 });
+
+it("hides stale rows and management buttons when a follow-up Users query fails", async () => {
+  const { host, click, button, fetchLike } = await mount();
+  await click("Users");
+  expect(button("Member")).toBeDefined();
+  fetchLike.mockResolvedValueOnce(
+    Response.json({ error: "db-timeout" }, { status: 500 }),
+  );
+  await click("Next");
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+    "db-timeout",
+  );
+  expect(button("Member")).toBeUndefined();
+  expect(host.querySelector("fieldset")).toBeNull();
+  expect(host.textContent).toContain("Unable to load users for this query.");
+  expect(host.querySelector('button[data-sort-column="name"]')).not.toBeNull();
+  expect(button("Previous")).toBeDefined();
+});
