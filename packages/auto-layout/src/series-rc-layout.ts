@@ -23,7 +23,6 @@ import { resolvedSymmetry } from "./symmetry.js";
 import { straightTrace } from "./readability-tasks.js";
 import { contactGeometryProblem, contactPolicy } from "./contact-placement.js";
 import { freezePinGroups } from "./route.js";
-import { isMarker } from "./placement-connectivity.js";
 import { planningMemo } from "./planning-reuse.js";
 import { compareIds } from "./recognize.js";
 import type { Placement } from "./types.js";
@@ -33,7 +32,7 @@ interface Part {
   outerNet: string;
   pose: Placement;
   pin: SymbolPin;
-  outer: (Point & { instanceId: string })[];
+  outer: Point[];
 }
 interface Branch {
   junction: string;
@@ -100,9 +99,7 @@ export function seriesRcBranches(
       if (terminals.some((t) => t.memberId)) return;
       const outer = terminals.flatMap((t) => {
         const i = lookup.instancesById.get(t.instanceId);
-        return i?.placement && i.id !== device.id
-          ? [{ ...i.placement.position, instanceId: i.id }]
-          : [];
+        return i?.placement && i.id !== device.id ? [i.placement.position] : [];
       });
       if (!outer.length) return;
       return {
@@ -668,31 +665,17 @@ export function preservesReadableRcBranches(
       translation.y === verifiedTranslation.y
     );
   if (!translation.x && !translation.y) return true;
-  // A rigidly displaced branch alone cannot establish a page translation.
-  // Check its external hosts on both nets, or independent parts of the sheet.
-  const members = new Set(
-    [...readable, ...unreadable].flatMap(({ r, c }) => [
-      r.instance.id,
-      c.instance.id,
-    ]),
+  // A nonzero page shift must also carry unrelated devices and interfaces.
+  // Only unreadable RC members may independently change seats during repair.
+  const movable = new Set(
+    unreadable.flatMap(({ r, c }) => [r.instance.id, c.instance.id]),
   );
-  const others = before.instances.filter((i) => !members.has(i.id));
-  const hostIds = new Set(
-    readable.flatMap(({ r, c }) =>
-      [...r.outer, ...c.outer].map((host) => host.instanceId),
-    ),
-  );
-  const hosts = others.filter((i) => !isMarker(i) && hostIds.has(i.id));
-  const witnesses = hosts.length
-    ? hosts
-    : others.length
-      ? others
-      : before.instances;
   const positions = new Map(
     after.instances.map((i) => [i.id, i.placement?.position]),
   );
   const { x, y } = translation;
-  return witnesses.every((i) => {
+  return before.instances.every((i) => {
+    if (movable.has(i.id)) return true;
     const start = i.placement?.position,
       end = positions.get(i.id);
     return start && end && end.x - start.x === x && end.y - start.y === y;
