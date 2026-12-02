@@ -631,3 +631,21 @@ git diff --check → 0
 ```
 
 Verdict: accepted.
+
+## Round 21 — a bend at the boundary of an overlap
+
+The independent review of `ab617fec` reproduced a duplicate finding. A Route
+can follow another Net's Route for one leg and then turn away. The common span
+was reported as an overlap and the end of the same span as a touch. Candidate
+acceptance uses the number of problems, so the duplicate could affect ranking.
+
+The audit now records the overlap segment pairs and candidate contact points
+for each Route pair. It reports a touch if at least one point lies outside all
+of those overlaps. Two tests use committed Edit Engine transactions to cover
+the boundary alone and a second contact away from the overlap.
+
+Local verification passed the build, 1,366 auto-layout tests, 25 slow tests,
+typecheck, lint, format, Markdown links, and dead-code checks. All 48 fixture
+plans kept their edit hashes and diagnostics, with zero delivered foreign
+vertex contacts. On the ltc3452 editor profile the audit accounted for 3.9%
+of CPU samples (baseline 4.3%) and visible pin contacts for 0.5%.

@@ -125,6 +125,28 @@ it("reports two Routes on different Nets whose bends share a position", () => {
   ]);
 });
 
+it.each([false, true])(
+  "counts overlap boundaries only as overlap (separate touch: %s)",
+  (separateTouch) => {
+    const detour: Wire = {
+      id: "detour",
+      netId: "B",
+      points: [
+        [-20, 20],
+        [-20, 0],
+        [0, 0],
+        [0, 20],
+      ],
+    };
+    if (separateTouch) detour.points.push([20, 20], [20, 0], [30, 10]);
+    const audit = draw(circuit({}, {}), horizontal, detour);
+    const problems = ["Routes horizontal/detour of different Nets overlap"];
+    if (separateTouch)
+      problems.push("Routes horizontal/detour of different Nets touch");
+    expect(audit.unsafeProblems).toEqual(problems);
+  },
+);
+
 it("counts a proper orthogonal crossing", () => {
   const audit = draw(circuit({}, {}), horizontal, {
     id: "vertical",
