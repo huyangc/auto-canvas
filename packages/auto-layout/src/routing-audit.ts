@@ -13,10 +13,15 @@ import {
   samePoint,
   visibleInstanceBounds,
 } from "@icm/derived";
-import { routeEndpoints, type Point, type SchematicDocument } from "@icm/model";
+import {
+  isPowerMarkerSymbol,
+  routeEndpoints,
+  type Point,
+  type SchematicDocument,
+} from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import { boxesIntersect, draftingBounds } from "./geometry.js";
-import { isPowerMarker, railMarkerClaim } from "./rail-marker-identity.js";
+import { railMarkerClaim } from "./rail-marker-identity.js";
 import { isMosBulk } from "./net-roles.js";
 
 /** Enumerate the same non-bulk symbol pins for both connectivity measures. */
@@ -77,7 +82,7 @@ function netComponents(
   const candidates = new Map<string, typeof pins>();
   const markers = new Set(
     document.instances
-      .filter((i) => isPowerMarker(i.symbolId))
+      .filter((i) => isPowerMarkerSymbol(i.symbolId))
       .map((i) => i.id),
   );
   for (const pin of pins) {

@@ -14,7 +14,7 @@ import {
 import type { SymbolResolver } from "@icm/symbols";
 import {
   claimedMarkerSymbol,
-  isPowerMarker,
+  isCloneablePowerMarker,
   railMarkerClaim,
 } from "./rail-marker-identity.js";
 import type { PinGroup } from "./route.js";
@@ -146,7 +146,7 @@ export function equivalentTerminals(
   };
   if (partition(a) !== partition(b)) return false;
   for (const added of after.instances.filter((i) => !originals.has(i.id))) {
-    if (!isPowerMarker(added.symbolId)) return false;
+    if (!isCloneablePowerMarker(added.symbolId)) return false;
     const pins = resolver.resolve(added.symbolId, added.symbolVariantId)
       ?.definition.pins;
     if (pins?.length !== 1) return false;

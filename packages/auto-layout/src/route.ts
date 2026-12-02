@@ -42,7 +42,7 @@ import {
   powerHosts,
 } from "./place-markers.js";
 import { isMarker } from "./placement-connectivity.js";
-import { railMarkerClaim } from "./rail-marker-identity.js";
+import { railMarkerClaim, railMarkerRole } from "./rail-marker-identity.js";
 import { compareIds, recognizeSubstructures } from "./recognize.js";
 import {
   auditRouting,
@@ -245,9 +245,8 @@ function powerTargets(
   rail: boolean,
 ): RoutingTarget[] {
   const instances = new Map(document.instances.map((i) => [i.id, i]));
-  const symbol = role === "ground" ? "ground" : "vdd-port";
   const markers = group.pins.filter(
-    (p) => instances.get(p.instanceId)?.symbolId === symbol,
+    (p) => railMarkerRole(instances.get(p.instanceId)?.symbolId ?? "") === role,
   );
   const points = pinPoints(document, resolver).filter((p) =>
     group.pins.some(

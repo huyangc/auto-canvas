@@ -3,9 +3,15 @@ import {
   resolveDocumentLogicalNets,
   resolveEndpointPoint,
 } from "@icm/derived";
-import type { Annotation, Point, Rect, SchematicDocument } from "@icm/model";
+import {
+  isPowerMarkerSymbol,
+  type Annotation,
+  type Point,
+  type Rect,
+  type SchematicDocument,
+} from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
-import { isPowerMarker } from "./rail-marker-identity.js";
+
 import { compareIds } from "./recognize.js";
 
 const epsilon = 1e-6;
@@ -127,7 +133,7 @@ export function createLabelOwnership(
   const grid = document.presentation.grid;
   const markers = new Set(
     document.instances
-      .filter((i) => isPowerMarker(i.symbolId))
+      .filter((i) => isPowerMarkerSymbol(i.symbolId))
       .map((i) => i.id),
   );
   /**

@@ -1,5 +1,5 @@
 import { visibleInstanceBounds } from "@icm/derived";
-import type { SchematicDocument } from "@icm/model";
+import { isPowerMarkerSymbol, type SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import { placement, pinExit, pinPoints } from "./geometry.js";
 import { channelPins, isMosBulk } from "./net-roles.js";
@@ -68,7 +68,7 @@ export function* pinSearch(
     const variants: Shape[] = [];
     shapes.push(variants);
     const verticalChannel = !!channelPins(i.symbolId);
-    const rail = i.symbolId === "ground" || i.symbolId === "vdd-port";
+    const rail = isPowerMarkerSymbol(i.symbolId);
     const rotations: Placement["rotation"][] =
       rail || verticalChannel
         ? [0]
