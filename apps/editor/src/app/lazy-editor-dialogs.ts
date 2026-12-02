@@ -1,5 +1,10 @@
 import { lazyChunk } from "../components/chunk-load-fallback";
 
+export const LazyCellSymbolAuthoringDialog = lazyChunk("dialog", () =>
+  import("../features/hierarchy/cell-symbol-authoring-dialog").then(
+    (module) => ({ default: module.CellSymbolAuthoringDialog }),
+  ),
+);
 export const LazyCellManagerDialog = lazyChunk("dialog", () =>
   import("../features/hierarchy/cell-manager-dialog").then((module) => ({
     default: module.CellManagerDialog,

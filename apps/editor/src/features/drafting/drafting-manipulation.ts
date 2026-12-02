@@ -1,9 +1,16 @@
 import { draftTextTurn, type ResolvedDraftingGeometry } from "@icm/derived";
-import { reflectOrientation, snapGridPoint } from "@icm/model";
+import {
+  reflectOrientation,
+  rotateOrientation,
+  snapGridPoint,
+} from "@icm/model";
 import {
   reflectedTextAlignment,
   reflectedTextAnchor,
   reflectPoint,
+  rotatePointAboutPivot,
+  rotatedTextAnchor,
+  rotatedUprightTextAlignment,
   translateDraftingObject,
 } from "@icm/edit-engine";
 
@@ -13,6 +20,7 @@ import type {
   DraftingObject,
   GridPoint,
   Rotation,
+  RotationDelta,
   ScreenFlip,
   VisualAnchor,
 } from "@icm/model";
@@ -42,6 +50,8 @@ export type DraftingHandle =
         | "rectangle-corner"
         | "rectangle-edge"
         | "circle-radius"
+        /** 0 start, 1 the point it passes through, 2 end. */
+        | "arc-point"
         | "path-corner"
         | "leg";
       index: number;
@@ -69,61 +79,6 @@ export type DraftingGeometryPatch = Partial<{
 }>;
 
 export type DraftingStackingTarget = "front" | "back";
-
-function isBackgroundShape(object: DraftingObject): boolean {
-  return (
-    (object.kind === "rectangle" || object.kind === "circle") &&
-    object.layer === "background"
-  );
-}
-
-/**
- * Plan one atomic stacking edit. Sending a shape behind the circuit also
- * normalizes its background peers so repeated commands cannot accumulate
- * unbounded z-index values and the selected shape is unambiguously last.
- */
-export function planDraftingStacking(
-  objects: readonly DraftingObject[],
-  objectId: string,
-  target: DraftingStackingTarget,
-): DraftingObject[] | null {
-  const object = objects.find((candidate) => candidate.id === objectId);
-  if (
-    !object ||
-    object.locked ||
-    (object.kind !== "rectangle" && object.kind !== "circle")
-  ) {
-    return null;
-  }
-  if (target === "front") {
-    const frontZIndex =
-      Math.max(
-        0,
-        ...objects
-          .filter((candidate) => !isBackgroundShape(candidate))
-          .map((candidate) => candidate.zIndex),
-      ) + 1;
-    return [{ ...object, layer: "foreground", zIndex: frontZIndex }];
-  }
-  const stableOrder = new Map(
-    objects.map((candidate, index) => [candidate.id, index]),
-  );
-  const peers = objects
-    .filter(
-      (candidate) => candidate.id !== object.id && isBackgroundShape(candidate),
-    )
-    .sort(
-      (left, right) =>
-        left.zIndex - right.zIndex ||
-        stableOrder.get(left.id)! - stableOrder.get(right.id)!,
-    );
-  return [
-    { ...object, layer: "background", zIndex: 0 },
-    ...peers
-      .map((peer, index) => ({ ...peer, zIndex: index + 1 }))
-      .filter((peer, index) => peer.zIndex !== peers[index]!.zIndex),
-  ];
-}
 
 /**
  * Precise geometry from the Properties dock: a circle takes a radius, a
@@ -160,6 +115,7 @@ export function draftingDragOrigin(object: DraftingObject): GridPoint | null {
   if (object.kind === "construction-line") return object.points[0] ?? null;
   if (object.kind === "rectangle") return object.center;
   if (object.kind === "circle") return object.center;
+  if (object.kind === "arc") return object.start;
   if (object.kind === "arrow") {
     return object.from.kind === "free" && object.to.kind === "free"
       ? object.from.position
@@ -283,7 +239,8 @@ export function applyDraftingHandle(
       handle.kind === "vertex" ||
       handle.kind === "rectangle-corner" ||
       handle.kind === "rectangle-edge" ||
-      handle.kind === "circle-radius"
+      handle.kind === "circle-radius" ||
+      handle.kind === "arc-point"
     ) {
       return object;
     }
@@ -392,7 +349,29 @@ export function applyDraftingHandle(
     );
     return { ...object, radius };
   }
+  if (object.kind === "arc" && handle.kind === "arc-point") {
+    const key = ARC_POINT_KEYS[handle.index];
+    if (!key) return object;
+    const next = { ...object, [key]: point };
+    // Three points on one line make no arc; the drag keeps the last one.
+    return arcPointsTurn(next) ? next : object;
+  }
   return object;
+}
+
+const ARC_POINT_KEYS = ["start", "through", "end"] as const;
+
+/** Nonzero while an arc's three points are not on one line. */
+function arcPointsTurn(
+  arc: Pick<
+    Extract<DraftingObject, { kind: "arc" }>,
+    "start" | "through" | "end"
+  >,
+): number {
+  return (
+    (arc.through.x - arc.start.x) * (arc.end.y - arc.start.y) -
+    (arc.through.y - arc.start.y) * (arc.end.x - arc.start.x)
+  );
 }
 
 /**
@@ -546,7 +525,8 @@ export function applyDraftingStylePatch(
       object.kind !== "arrow" &&
       object.kind !== "construction-line" &&
       object.kind !== "rectangle" &&
-      object.kind !== "circle")
+      object.kind !== "circle" &&
+      object.kind !== "arc")
   ) {
     return null;
   }
@@ -663,6 +643,20 @@ export function rotateDraftingObject(
       rotation: (((object.rotation + deltaDegrees) % 360) + 360) % 360,
     };
   }
+  if (object.kind === "arc") {
+    const pivot = centerOfBounds(geometry.bounds);
+    const turn = (point: GridPoint) =>
+      snapGridPoint(rotatePointByDegrees(point, pivot, deltaDegrees), grid);
+    const start = turn(object.start);
+    const next = {
+      ...object,
+      start,
+      through: turn(object.through),
+      end: turn(object.end),
+      anchor: { kind: "free" as const, position: start },
+    };
+    return arcPointsTurn(next) ? next : null;
+  }
   // A free text turns between reading across and reading up the page, about
   // its anchor; a half turn would stand it on its head.
   if (object.kind === "text" && !object.polarity) {
@@ -679,6 +673,167 @@ export function rotateDraftingObject(
     };
   }
   return null;
+}
+
+function rotateAnchorAboutPivot<T extends VisualAnchor>(
+  anchor: T,
+  pivot: DerivedPoint,
+  deltaDegrees: RotationDelta,
+  rotatedHostIds: ReadonlySet<string>,
+): T {
+  const turn = (point: GridPoint): GridPoint =>
+    snapGridPoint(rotatePointAboutPivot(point, pivot, deltaDegrees), 1);
+  if (anchor.kind === "free") {
+    return { ...anchor, position: turn(anchor.position) };
+  }
+  if (anchor.kind === "object") {
+    if (!rotatedHostIds.has(anchor.objectId)) return anchor;
+    return {
+      ...anchor,
+      localOffset: snapGridPoint(
+        rotatePointAboutPivot(anchor.localOffset, { x: 0, y: 0 }, deltaDegrees),
+        1,
+      ),
+      fallbackPosition: turn(anchor.fallbackPosition),
+    };
+  }
+  if (!rotatedHostIds.has(anchor.routeId)) return anchor;
+  return {
+    ...anchor,
+    fallbackPosition: turn(anchor.fallbackPosition),
+  };
+}
+
+/**
+ * Rotate a drafting object about a shared group pivot, as one member of a
+ * rotated selection. Lines, arrows and shapes orbit the pivot; upright text
+ * orbits by its box centre and keeps readable glyphs.
+ */
+export function rotateDraftingObjectAboutPivot(
+  object: DraftingObject,
+  pivot: DerivedPoint,
+  deltaDegrees: RotationDelta,
+  rotatedHostIds: ReadonlySet<string>,
+  geometryOf: (object: DraftingObject) => ResolvedDraftingGeometry,
+): DraftingObject | null {
+  if (object.locked) return null;
+  const turn = (point: GridPoint): GridPoint =>
+    snapGridPoint(rotatePointAboutPivot(point, pivot, deltaDegrees), 1);
+  const anchor = (value: VisualAnchor): VisualAnchor =>
+    rotateAnchorAboutPivot(value, pivot, deltaDegrees, rotatedHostIds);
+  switch (object.kind) {
+    case "text": {
+      const rotation =
+        object.polarity === "both"
+          ? (((((object.rotation + deltaDegrees) % 360) + 360) %
+              360) as Rotation)
+          : object.rotation;
+      if (object.anchor.kind !== "free") {
+        const next = anchor(object.anchor);
+        return next === object.anchor && rotation === object.rotation
+          ? null
+          : { ...object, anchor: next, rotation };
+      }
+      const geometry = geometryOf(object);
+      if (geometry.kind !== "text") return null;
+      const oldCenter = {
+        x: geometry.bounds.x + geometry.bounds.width / 2,
+        y: geometry.bounds.y + geometry.bounds.height / 2,
+      };
+      const newCenter = rotatePointAboutPivot(oldCenter, pivot, deltaDegrees);
+      const alignment =
+        object.rotation === 0
+          ? rotatedUprightTextAlignment(
+              object.alignment,
+              { x: oldCenter.x - pivot.x, y: oldCenter.y - pivot.y },
+              { x: newCenter.x - pivot.x, y: newCenter.y - pivot.y },
+              deltaDegrees,
+            )
+          : object.alignment;
+      const realigned =
+        alignment === object.alignment && rotation === object.rotation
+          ? geometry
+          : geometryOf({ ...object, alignment, rotation });
+      if (realigned.kind !== "text") return null;
+      return {
+        ...object,
+        alignment,
+        rotation,
+        anchor: {
+          kind: "free",
+          position: rotatedTextAnchor(
+            geometry.position,
+            geometry.bounds,
+            realigned.bounds,
+            pivot,
+            deltaDegrees,
+          ),
+        },
+      };
+    }
+    case "callout":
+      return {
+        ...object,
+        anchor: anchor(object.anchor),
+        target: anchor(object.target),
+      };
+    case "leader":
+      return {
+        ...object,
+        anchor: anchor(object.anchor),
+        target: anchor(object.target),
+      };
+    case "arrow":
+      return {
+        ...object,
+        anchor: anchor(object.anchor),
+        from: anchor(object.from),
+        to: anchor(object.to),
+        waypoints: object.waypoints?.map(turn),
+        curveControls: object.curveControls?.map((point) =>
+          point ? turn(point) : null,
+        ),
+      };
+    case "construction-line":
+      return {
+        ...object,
+        anchor: anchor(object.anchor),
+        points: object.points.map(turn),
+        curveControls: object.curveControls?.map((point) =>
+          point ? turn(point) : null,
+        ),
+      };
+    case "rectangle": {
+      const center = turn(object.center);
+      return {
+        ...object,
+        center,
+        anchor: { kind: "free", position: center },
+        rotation: (((object.rotation + deltaDegrees) % 360) + 360) % 360,
+      };
+    }
+    case "circle": {
+      const center = turn(object.center);
+      return { ...object, center, anchor: { kind: "free", position: center } };
+    }
+    case "arc": {
+      const start = turn(object.start);
+      const next = {
+        ...object,
+        start,
+        through: turn(object.through),
+        end: turn(object.end),
+        anchor: { kind: "free" as const, position: start },
+      };
+      return arcPointsTurn(next) ? next : null;
+    }
+    case "floating-symbol":
+      return {
+        ...object,
+        anchor: anchor(object.anchor),
+        transform: rotateOrientation(object.transform, deltaDegrees),
+      };
+  }
 }
 
 /**
@@ -833,6 +988,16 @@ export function mirrorDraftingObject(
     case "circle": {
       const center = reflect(object.center);
       return { ...object, center, anchor: { kind: "free", position: center } };
+    }
+    case "arc": {
+      const start = reflect(object.start);
+      return {
+        ...object,
+        start,
+        through: reflect(object.through),
+        end: reflect(object.end),
+        anchor: { kind: "free", position: start },
+      };
     }
     case "floating-symbol":
       return {

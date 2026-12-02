@@ -58,9 +58,19 @@ rendering and recovery.
 - Initial values: R/C/L `1k`, `1p`, `1n`; T-coil `L1=1n L2=1n K=1 CB=1p`; XFMR
   `Lp=1n Ls=1n K=1`. Their `display.parameters` switches each control one live
   label; clearing a value hides it.
+- **Objects & Layers** lists the Cell’s drawing order. Drag rows to reorder
+  eligible objects, or use the selection’s ordering commands. A rectangle’s
+  anchored label follows it when moved between layers.
+- In Draw mode, choose **Arc**, click its two ends, then click a third point
+  on the desired curve. Drag its handles to move any of the three points.
+- **Customize symbol…** opens the selected Cell’s artwork and Pin mappings
+  from Cell Manager or instance Properties.
 - Colors show as `[R, G, B]` but persist as hex; `"auto"` inherits foreground.
-  Components have no background/fill (historical overrides stay readable and
-  retire on the next Appearance edit); shapes use `appearance.fillColor`.
+  The **Body fill** control offers Transparent, Document background, and
+  Custom color for Symbols with a declared closed body. Differing modes or
+  colors display **Mixed**. One change applies to all selected eligible
+  Instances and replaces their legacy backgrounds. Shapes use
+  `appearance.fillColor`.
 - `symbol` offers only pin-compatible variants; `signalFlow` owns formula
   overrides. `placement: null` is refused for drawn devices.
 - Units, selectors and switch/rotate/mirror/color buttons are decorations, never
@@ -225,10 +235,14 @@ One canonical reducer owns the canvas: `Idle`, `SymbolPlacement`,
 - Snap targets exclude the moving closure; capture is bounded by half a grid
   step; exact contact may add connections at a retained landing but never move it.
 - `M` translates with internal conductors and stretches boundary Routes.
-  `Shift+M` (and Ctrl/Cmd-drag) leaves wires: each routed terminal becomes an
-  open Junction stub, then `disconnect_endpoint`, and a pin set directly on
-  something staying (a ground marker on a source) lets go of it; geometry stays
-  byte-identical.
+  `Shift+M` and Ctrl/Cmd-drag on a single part leave all wires: each routed
+  terminal becomes an open Junction stub, then `disconnect_endpoint`, and a pin
+  set directly on something staying (a ground marker on a source) lets go of it;
+  geometry stays byte-identical. Ctrl/Cmd-drag on a selected region carries
+  internal Routes, Junctions and their labels intact while detaching only
+  boundary connections onto stationary stubs and partitioning shared Nets; a
+  stationary Ctrl/Cmd-click still toggles the clicked member, and macOS
+  Control-drag never opens the canvas context menu.
 - Classification: selected Instances translate; a Route/Junction component with
   all terminal ends selected translates; a Route with one selected end stretches;
   a selected loose Route moves only with both loose Junctions; other connected

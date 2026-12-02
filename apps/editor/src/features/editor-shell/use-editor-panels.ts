@@ -13,6 +13,8 @@ function clampLibraryWidth(width: number): number {
   );
 }
 
+export type LeftPanelMode = "library" | "objects";
+
 export interface UseEditorPanelsOptions {
   initialCompact: boolean;
   compactMediaQuery: string;
@@ -23,6 +25,7 @@ export interface UseEditorPanelsOptions {
 
 /** Flat owner of responsive shell-panel state and Library persistence. */
 export function useEditorPanels(options: UseEditorPanelsOptions) {
+  const [leftPanelMode, setLeftPanelMode] = useState<LeftPanelMode>("library");
   const [libraryPanelOpen, setLibraryPanelOpen] = useState(() => {
     if (options.forceInitialLibraryOpen) return true;
     if (typeof window === "undefined") return true;
@@ -90,7 +93,7 @@ export function useEditorPanels(options: UseEditorPanelsOptions) {
     }
   };
 
-  const toggleLibraryPanel = (): void => {
+  const togglePanel = (): void => {
     if (compactLayout) {
       setCompactLibraryPanelOpen((current) => {
         const next = !current;
@@ -107,7 +110,7 @@ export function useEditorPanels(options: UseEditorPanelsOptions) {
   };
 
   /** Show the Library, never hide it (a drawing key pressed in Auto mode). */
-  const openLibraryPanel = (): void => {
+  const showPanel = (): void => {
     if (compactLayout) {
       setCompactLibraryPanelOpen(true);
       setSelectionOpen(false);
@@ -116,6 +119,19 @@ export function useEditorPanels(options: UseEditorPanelsOptions) {
     setLibraryPanelOpen(true);
     persistLibraryOpen(true);
   };
+  const openLibraryPanel = () => {
+    setLeftPanelMode("library");
+    showPanel();
+  };
+  const toggleLeftPanel = (mode: LeftPanelMode) => {
+    if (leftPanelMode === mode) togglePanel();
+    else {
+      setLeftPanelMode(mode);
+      showPanel();
+    }
+  };
+  const toggleLibraryPanel = () => toggleLeftPanel("library");
+  const toggleObjectsPanel = () => toggleLeftPanel("objects");
 
   const closeSearch = (): void => {
     setSearchOpen(false);
@@ -131,6 +147,7 @@ export function useEditorPanels(options: UseEditorPanelsOptions) {
     compactLibraryPanelOpen,
     libraryPanelOpen,
     libraryWidth,
+    leftPanelMode,
     openLibraryPanel,
     searchOpen,
     searchQuery,
@@ -146,5 +163,6 @@ export function useEditorPanels(options: UseEditorPanelsOptions) {
     setSearchQuery,
     setSelectionOpen,
     toggleLibraryPanel,
+    toggleObjectsPanel,
   };
 }

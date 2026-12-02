@@ -3,20 +3,29 @@
  * Junctions, annotation room and ink, and drafting objects.
  */
 import {
+  closedSymbolPathBounds,
   objectStyleProfile,
   resolveDraftingObjectGeometry,
 } from "@icm/derived";
 import type {
+  FilledRegion,
+  ResolvedDrawingScene,
   ResolvedDocumentRoutingGeometry,
   SchematicStyleProfile,
 } from "@icm/derived";
 import { flattenRichText, transformPoint } from "@icm/model";
-import type { DerivedRect, Point, SchematicDocument } from "@icm/model";
+import type {
+  DerivedPoint,
+  DerivedRect,
+  Instance,
+  Point,
+  SchematicDocument,
+} from "@icm/model";
 import {
   resolveAdaptiveSignalFlowBlockLayout,
   resolveInstanceSymbol,
 } from "@icm/symbols";
-import type { SymbolDefinition, SymbolResolver } from "@icm/symbols";
+import type { SymbolResolver } from "@icm/symbols";
 
 import {
   drawnRouteMarkerPlacement,
@@ -31,10 +40,58 @@ import {
   noConnectMarkerLayouts,
 } from "./route-render.js";
 
+function transformedPointBounds(
+  points: readonly DerivedPoint[],
+  placement: NonNullable<Instance["placement"]>,
+): DerivedRect {
+  let left = Infinity;
+  let right = -Infinity;
+  let top = Infinity;
+  let bottom = -Infinity;
+  for (const point of points) {
+    const world = transformPoint(point, placement.position, placement);
+    left = Math.min(left, world.x);
+    top = Math.min(top, world.y);
+    right = Math.max(right, world.x);
+    bottom = Math.max(bottom, world.y);
+  }
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+function rectCorners({ x, y, width, height }: DerivedRect): DerivedPoint[] {
+  return [
+    { x, y },
+    { x: x + width, y },
+    { x, y: y + height },
+    { x: x + width, y: y + height },
+  ];
+}
+
+function filledRegionBounds(
+  region: FilledRegion,
+  placement: NonNullable<Instance["placement"]>,
+): DerivedRect {
+  if (region.kind === "circle") {
+    const center = transformPoint(region.center, placement.position, placement);
+    const { radius } = region;
+    return {
+      x: center.x - radius,
+      y: center.y - radius,
+      width: 2 * radius,
+      height: 2 * radius,
+    };
+  }
+  return transformedPointBounds(
+    region.kind === "polygon" ? region.points : rectCorners(region.bounds),
+    placement,
+  );
+}
+
 function symbolBounds(
-  definition: SymbolDefinition,
+  resolved: NonNullable<ReturnType<typeof resolveInstanceSymbol>>,
   instance: SchematicDocument["instances"][number],
 ): DerivedRect {
+  const definition = resolved.definition;
   const placement = instance.placement;
   if (!placement) {
     throw new Error(
@@ -63,6 +120,22 @@ function symbolBounds(
     { x: left, y: bottom },
     { x: right, y: bottom },
   ].map((point) => transformPoint(point, placement.position, placement));
+  const hidden = new Set(resolved.variant?.hiddenPrimitiveParts);
+  for (const primitive of [
+    ...definition.primitives,
+    ...(resolved.variant?.additionalPrimitives ?? []),
+  ]) {
+    if (primitive.part && hidden.has(primitive.part)) continue;
+    const bounds =
+      primitive.kind === "path" ? closedSymbolPathBounds(primitive) : undefined;
+    const points = bounds
+      ? rectCorners(bounds)
+      : primitive.kind === "polygon" && primitive.fillableBody
+        ? primitive.points
+        : [];
+    for (const point of points)
+      corners.push(transformPoint(point, placement.position, placement));
+  }
   const xs = corners.map((point) => point.x);
   const ys = corners.map((point) => point.y);
   const transformedBounds = {
@@ -109,6 +182,7 @@ function symbolBounds(
 export function deriveBounds(
   document: SchematicDocument,
   resolver: SymbolResolver,
+  drawingScene: ResolvedDrawingScene,
   routingGeometry: ResolvedDocumentRoutingGeometry,
   dottedJunctionIds: ReadonlySet<string>,
   margin: number,
@@ -138,18 +212,20 @@ export function deriveBounds(
       height: Math.ceil(17 * sizeScale),
     };
   };
-  for (const instance of document.instances.filter(
-    (candidate) =>
-      candidate.placement !== null &&
-      (!objectIds || objectIds.has(candidate.id)),
-  )) {
+  for (const instance of document.instances) {
+    const placement = instance.placement;
+    if (!placement || (objectIds && !objectIds.has(instance.id))) continue;
     // An adder's sign marks reach past its circle; its box includes them.
     const resolved = resolveInstanceSymbol(resolver, instance);
     if (!resolved) {
       throw new Error(`Unresolved symbol: ${instance.symbolId}`);
     }
-    const instanceBox = symbolBounds(resolved.definition, instance);
+    const instanceBox = symbolBounds(resolved, instance);
     bounds.push(instanceBox);
+    // The declared body can extend past the Symbol's original viewBox.
+    for (const region of drawingScene.instanceFills.get(instance.id)?.regions ??
+      [])
+      bounds.push(filledRegionBounds(region, placement));
   }
   for (const route of document.routes) {
     if (objectIds && !objectIds.has(route.id)) continue;

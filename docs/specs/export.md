@@ -37,9 +37,12 @@ and diagnostics never enter a formal artifact.
   (Times New Roman's metrics) with DejaVu Sans fallback and the original
   period. The browser and downloaded SVG serve the renamed ICM Serif
   subsets. The PDF embeds the original Liberation Serif faces.
+- Arial uses Liberation Sans (served as ICM Sans). Latin Modern (LaTeX) uses
+  Latin Modern Roman (served as ICM Modern). Both use their own period and
+  share the DejaVu symbol fallback.
 - PDF loads and embeds only the required faces and styles. It uses the
   bundled ICM CJK faces for supported Han characters, kana and CJK
-  punctuation in either Document face. CJK text uses the regular style.
+  punctuation in each Document face. CJK text uses the regular style.
   The browser download names unsupported characters and leaves approximate
   blank space for them. Agent downloads return `PDF_CHARACTERS_LEFT_OUT`
   with the omitted characters through the existing error response.

@@ -255,6 +255,8 @@ export function agentEditCategory(
     case "patch_instance_netlist_parameters":
     case "set_instance_reference":
     case "set_instance_style_override":
+    case "set_body_fill":
+    case "reorder_drawing_objects":
     case "set_route_style_override":
     case "set_junction_style_override":
     case "set_object_document_style":

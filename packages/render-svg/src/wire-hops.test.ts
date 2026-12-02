@@ -127,6 +127,17 @@ describe("wire hops in the rendered drawing", () => {
     );
   });
 
+  it("draws one solid dot instead of a hop at a same-net crossing", () => {
+    const doc = crossing("hop");
+    doc.routes[1]!.netId = doc.routes[0]!.netId;
+    for (const junction of doc.junctions) junction.netId = doc.routes[0]!.netId;
+    const body = buildSvgScene(doc, new InMemorySymbolResolver([])).formalBody;
+    expect(ink(body)).not.toContain(" A ");
+    expect(
+      body.match(/data-node-kind="same-net-crossing" cx="50" cy="0"/gu),
+    ).toHaveLength(1);
+  });
+
   it("hops only over wires the rendered selection includes", () => {
     const resolver = new InMemorySymbolResolver([]);
     const alone = buildSvgScene(crossing("hop"), resolver, {

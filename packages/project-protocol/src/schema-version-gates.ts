@@ -1,6 +1,7 @@
 import { ProjectFormatError } from "./diagnostics.js";
 import { rejectClosedBodyGeometry } from "./closed-body-envelope.js";
 import {
+  rejectDraftingArcs,
   rejectKeptDocumentStyle,
   rejectMemberNoConnect,
   rejectOrderedSignals,
@@ -60,6 +61,30 @@ interface SchemaFeatureGate {
  * latest gated schema version to bypass all legacy checks in a single branch.
  */
 const LEGACY_SCHEMA_FEATURE_GATES: readonly SchemaFeatureGate[] = [
+  {
+    minVersion: 79,
+    check: (parsed) => {
+      if (
+        Array.isArray(parsed.documents) &&
+        parsed.documents.some(
+          (document: unknown) =>
+            isRecord(document) &&
+            isRecord(document.presentation) &&
+            Object.hasOwn(document.presentation, "textFace") &&
+            document.presentation.textFace !== "serif",
+        )
+      )
+        throw new ProjectFormatError([
+          {
+            code: "INVALID_PROJECT",
+            message:
+              "A Document font other than the serif requires Project schema 79",
+            path: ["documents"],
+          },
+        ]);
+    },
+  },
+  { minVersion: 87, check: rejectDraftingArcs },
   {
     minVersion: 82,
     check: rejectClosedBodyGeometry,

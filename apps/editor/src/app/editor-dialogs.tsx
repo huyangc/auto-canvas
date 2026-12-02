@@ -77,6 +77,7 @@ export function EditorDialogs({
   dispatchProjectTransaction,
   projectConnectivityIndex,
   setDocumentStack,
+  onCustomizeSymbol,
   cellManagerOpen,
   setCellManagerOpen,
   modelEditorDefinitionId,
@@ -180,6 +181,7 @@ export function EditorDialogs({
   dispatchProjectTransaction: DocumentControllerState["dispatchProjectTransaction"];
   projectConnectivityIndex: ProjectConnectivityIndex;
   setDocumentStack: Dispatch<SetStateAction<HierarchyFrame[]>>;
+  onCustomizeSymbol: (id: string) => void;
   cellManagerOpen: boolean;
   setCellManagerOpen: Dispatch<SetStateAction<boolean>>;
   modelEditorDefinitionId: string | null;
@@ -429,6 +431,7 @@ export function EditorDialogs({
         cellManagerOpen
           ? {
               open: cellManagerOpen,
+              onCustomizeSymbol,
               initialExternalId: modelEditorDefinitionId,
               initialModelLocation: modelEditorLocation,
               cells: cellManagerEntries,

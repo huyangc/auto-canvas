@@ -1,3 +1,4 @@
+import { legacyDrawingFile } from "../test-support/legacy-drawing.js";
 import { describe, expect, it } from "vitest";
 import {
   createEmptyDocument,
@@ -361,8 +362,7 @@ describe("nested hierarchy shares one semantic interface after Project round tri
     expect(result.ok, JSON.stringify(result.diagnostics)).toBe(true);
     if (!result.ok) return;
     const restored = parseProject(serializeProject(result.project));
-    const oldEnvelope = JSON.parse(serializeProject(result.project));
-    oldEnvelope.schemaVersion = 73;
+    const oldEnvelope = legacyDrawingFile(serializeProject(result.project), 73);
     expect(() => parseProject(JSON.stringify(oldEnvelope))).toThrow(
       /requires Project schema 74/iu,
     );

@@ -529,3 +529,27 @@ it("publishes the read and write versions of the installed codec", () => {
     write: CURRENT_PROJECT_FILE_VERSION,
   });
 });
+
+it("persists three-point arcs from schema 87", () => {
+  const project = createEmptyProject("arc", "Arc");
+  const arc = {
+    id: "arc-1",
+    kind: "arc" as const,
+    start: { x: 0, y: 0 },
+    through: { x: 10, y: 10 },
+    end: { x: 20, y: 0 },
+    anchor: { kind: "free" as const, position: { x: 0, y: 0 } },
+    lineStyle: "solid" as const,
+    zIndex: 0,
+    locked: false,
+  };
+  project.documents[0]!.drafting = { objects: [arc] };
+  const file = JSON.parse(serializeProject(project));
+  expect(
+    parseProject(JSON.stringify({ ...file, schemaVersion: 87 })).documents[0]!
+      .drafting?.objects,
+  ).toEqual([arc]);
+  expect(() =>
+    parseProject(JSON.stringify({ ...file, schemaVersion: 86 })),
+  ).toThrow(/schema 87/u);
+});
