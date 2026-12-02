@@ -602,3 +602,32 @@ git diff --check → 0
 ```
 
 Verdict: accepted. Final change; later notes get reasons on the PR.
+
+## Round 20 — two fixes from the independent gpt-6.2-sol review of `875a0bec`
+
+Source: `codex exec review -m gpt-6.2-sol` on head `875a0bec` (exit 0, 1744 bytes; posted
+verbatim on PR #188).
+
+| # | Severity | Finding | Action |
+| --- | --- | --- | --- |
+| 1 | P2 | The segment prefilter padded by a fixed `2e-6`, but `pointOnSegment` compares cross and dot products against `1e-6`; on short fractional segments the reachable distance grows as the segment shortens, so the prefilter could drop a contact the exact test accepts. | Fixed: the padding follows `routeBounds`' rule, `2·epsilon / shortest span`, so a short segment keeps every pair the exact test can accept while long ones still skip cheaply. |
+| 2 | P3 | The Junction-anchor pass resolved every anchored Junction eagerly, scanning `document.instances` per anchor; 2,000 placed resistors with 2,000 anchored Junctions took about 11 ms per audit. | Fixed: resolution is deferred to the first touch that names the Junction and memoized, with an instance index built on first use. |
+
+Acceptance rerun by Opus:
+
+```text
+pnpm build → 0
+pnpm vitest run packages/auto-layout → 0; 100 files, 1364 tests passed
+pnpm test:slow → 0; 6 files, 25 tests passed, 174.39 s
+node tmp/t208/plan-hashes.mjs --out tmp/t208/f20-after.json --check tmp/t208/baseline.json → 0
+  "48 plans, 0 changed against tmp/t208/baseline.json; delivered drawings with a foreign vertex touch: 0"
+node tmp/t208/prof-summary.mjs tmp/t208/prof/f20.cpuprofile → auditRouting 4.0 % (base 4.3 %), visiblePinContacts 0.5 %
+pnpm typecheck → 0
+pnpm lint → 0
+pnpm format:check → 0
+pnpm docs:check → 0
+pnpm deadcode → 0
+git diff --check → 0
+```
+
+Verdict: accepted.
