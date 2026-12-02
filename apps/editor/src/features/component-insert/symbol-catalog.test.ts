@@ -78,6 +78,19 @@ describe("component insertion catalog", () => {
     expect(symbolCategory("capacitor")).toBe("Passives");
     expect(symbolCategory("tcoil")).toBe("Extended Devices");
     expect(symbolCategory("xfmr")).toBe("Extended Devices");
+    expect(symbolCategory("center-tap-xfmr")).toBe("Extended Devices");
+    expect(symbolCategory("relay")).toBe("Extended Devices");
+    expect(symbolCategory("opamp-compensated")).toBe("Analog Blocks");
+    expect(symbolCategory("opamp-enable")).toBe("Analog Blocks");
+    expect(symbolCategory("opamp-bias")).toBe("Analog Blocks");
+    expect(symbolCategory("single-to-diff-amplifier")).toBe("Analog Blocks");
+    expect(symbolCategory("fully-differential-transconductance")).toBe(
+      "Analog Blocks",
+    );
+    expect(symbolCategory("differential-video-amplifier")).toBe(
+      "Analog Blocks",
+    );
+    expect(symbolCategory("differential-line-driver")).toBe("Analog Blocks");
     expect(symbolCategory("variable-resistor")).toBe("Extended Devices");
     expect(symbolCategory("variable-capacitor")).toBe("Extended Devices");
     expect(symbolCategory("variable-inductor")).toBe("Extended Devices");
@@ -94,6 +107,18 @@ describe("component insertion catalog", () => {
     expect(symbolCategory("npn")).toBe("Transistors");
     expect(symbolCategory("diode")).toBe("Extended Devices");
     expect(symbolCategory("zener-diode")).toBe("Extended Devices");
+    expect(symbolCategory("led")).toBe("Extended Devices");
+    expect(symbolCategory("schottky-diode")).toBe("Extended Devices");
+    expect(symbolCategory("polarized-capacitor")).toBe("Extended Devices");
+    expect(symbolCategory("photoresistor")).toBe("Extended Devices");
+    expect(symbolCategory("sine-voltage-source")).toBe("Sources");
+    expect(symbolCategory("speaker")).toBe("Extended Devices");
+    expect(symbolCategory("microphone")).toBe("Extended Devices");
+    expect(symbolCategory("ammeter")).toBe("Extended Devices");
+    expect(symbolCategory("potentiometer")).toBe("Extended Devices");
+    expect(symbolCategory("ujt")).toBe("Extended Devices");
+    expect(symbolCategory("put")).toBe("Extended Devices");
+    expect(symbolCategory("shockley-diode")).toBe("Extended Devices");
     expect(symbolCategory("ideal-switch")).toBe("Switches");
     expect(symbolCategory("closed-switch")).toBe("Switches");
     expect(symbolCategory("externally-controlled-switch")).toBe("Switches");
@@ -149,6 +174,9 @@ describe("component insertion catalog", () => {
       ["IN-", { x: -40, y: -10 }],
       ["OUT+", { x: 30, y: 10 }],
       ["OUT-", { x: 30, y: -10 }],
+      // Drawn only where a part shows its supplies (#1941).
+      ["VDD", { x: -10, y: -30 }],
+      ["VSS", { x: -10, y: 30 }],
     ]);
     expect(differential.primitives).toContainEqual(
       expect.objectContaining({ part: "hysteresis-step" }),
@@ -164,6 +192,21 @@ describe("component insertion catalog", () => {
     expect(symbols[0]?.pins.map((pin) => pin.name)).toEqual(["P1", "P2"]);
   });
 
+  it("finds the LED as an LED and as a laser diode", () => {
+    for (const query of ["led", "laser"]) {
+      const symbols = flattenComponentCatalog(
+        componentCatalog("razavi-textbook-v1", query),
+      );
+      expect(symbols.map((symbol) => symbol.id)).toContain("led");
+      expect(symbols.find((symbol) => symbol.id === "led")?.pins).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: "A" }),
+          expect.objectContaining({ name: "K" }),
+        ]),
+      );
+    }
+  });
+
   it("offers both transconductance blocks in Analog Blocks without a unary plus", () => {
     for (const query of ["transconductance", "g_m", "gₘ"]) {
       expect(
@@ -174,6 +217,8 @@ describe("component insertion catalog", () => {
           pins: [
             expect.objectContaining({ name: "A" }),
             expect.objectContaining({ name: "Y" }),
+            expect.objectContaining({ name: "VDD" }),
+            expect.objectContaining({ name: "VSS" }),
           ],
           formulaPresentation: expect.objectContaining({
             defaultFormula: "g_m",
@@ -192,6 +237,8 @@ describe("component insertion catalog", () => {
           expect.objectContaining({ name: "IN+" }),
           expect.objectContaining({ name: "IN-" }),
           expect.objectContaining({ name: "OUT" }),
+          expect.objectContaining({ name: "VDD" }),
+          expect.objectContaining({ name: "VSS" }),
         ],
         formulaPresentation: expect.objectContaining({
           defaultFormula: "g_m",
@@ -239,14 +286,52 @@ describe("component insertion catalog", () => {
 
     expect(extended?.symbols.map((symbol) => symbol.id)).toEqual([
       "variable-resistor",
+      "potentiometer",
+      "photoresistor",
+      "fuse",
       "variable-capacitor",
+      "polarized-capacitor",
+      "mos-varactor",
       "variable-inductor",
       "diode",
       "zener-diode",
+      "shunt-regulator",
+      "led",
+      "photodiode",
+      "varactor-diode",
+      "current-regulative-diode",
+      "schottky-diode",
+      "shockley-diode",
+      "thyristor",
+      "put",
+      "njfet",
+      "pjfet",
+      "ujt",
+      "phototransistor",
+      "schottky-npn",
+      "igbt",
+      "mesfet",
       "tcoil",
       "center-tap-inductor",
       "xfmr",
+      "center-tap-xfmr",
+      "relay",
       "crystal",
+      "transmission-line",
+      "impedance",
+      "speaker",
+      "dc-motor",
+      "buzzer",
+      "antenna",
+      "solar-cell",
+      "thermocouple",
+      "noise-voltage-source",
+      "controlled-current-source",
+      "microphone",
+      "voltage-regulator",
+      "voltage-reference",
+      "ammeter",
+      "voltmeter",
       "depletion-nmos",
       "depletion-pmos",
       "ndmos",
@@ -263,6 +348,19 @@ describe("component insertion catalog", () => {
       "D-PMOS",
     );
     expect(libraryDisplayName("zener-diode", "Zener Diode")).toBe("Zener");
+    expect(libraryDisplayName("led", "LED or Laser Diode")).toBe("LED");
+    expect(libraryDisplayName("schottky-diode", "Schottky Diode")).toBe(
+      "Schottky",
+    );
+    expect(
+      libraryDisplayName("polarized-capacitor", "Polarized Capacitor"),
+    ).toBe("Pol Cap");
+    expect(libraryDisplayName("photoresistor", "Photoresistor")).toBe("LDR");
+    expect(
+      libraryDisplayName("sine-voltage-source", "Sine Voltage Source"),
+    ).toBe("Sine Src");
+    expect(libraryDisplayName("potentiometer", "Potentiometer")).toBe("Pot");
+    expect(libraryDisplayName("microphone", "Microphone")).toBe("Mic");
     expect(libraryDisplayName("port-filled", "Bias Voltage Port")).toBe(
       "Bias Voltage Port",
     );
@@ -316,14 +414,52 @@ describe("reach order inside a category", () => {
     expect(ids("Transistors")).toEqual(["nmos", "pmos", "npn", "pnp"]);
     expect(ids("Extended Devices")).toEqual([
       "variable-resistor",
+      "potentiometer",
+      "photoresistor",
+      "fuse",
       "variable-capacitor",
+      "polarized-capacitor",
+      "mos-varactor",
       "variable-inductor",
       "diode",
       "zener-diode",
+      "shunt-regulator",
+      "led",
+      "photodiode",
+      "varactor-diode",
+      "current-regulative-diode",
+      "schottky-diode",
+      "shockley-diode",
+      "thyristor",
+      "put",
+      "njfet",
+      "pjfet",
+      "ujt",
+      "phototransistor",
+      "schottky-npn",
+      "igbt",
+      "mesfet",
       "tcoil",
       "center-tap-inductor",
       "xfmr",
+      "center-tap-xfmr",
+      "relay",
       "crystal",
+      "transmission-line",
+      "impedance",
+      "speaker",
+      "dc-motor",
+      "buzzer",
+      "antenna",
+      "solar-cell",
+      "thermocouple",
+      "noise-voltage-source",
+      "controlled-current-source",
+      "microphone",
+      "voltage-regulator",
+      "voltage-reference",
+      "ammeter",
+      "voltmeter",
       "depletion-nmos",
       "depletion-pmos",
       "ndmos",
@@ -331,6 +467,8 @@ describe("reach order inside a category", () => {
     ]);
     const power = ids("Power and Ports");
     expect(power.indexOf("vdd-port")).toBeLessThan(power.indexOf("vdd"));
+    // A Named Ground (VSS) sits beside Ground.
+    expect(power.indexOf("named-ground")).toBe(power.indexOf("ground") + 1);
   });
 
   it("orders passives the way they are taught, not alphabetically", () => {
@@ -364,13 +502,23 @@ describe("reach order inside a category", () => {
       "opamp",
       "opamp-differential-wide-crossed",
       "opamp-differential-crossed",
+      "opamp-compensated",
+      "opamp-enable",
+      "opamp-bias",
+      "single-to-diff-amplifier",
+      "differential-video-amplifier",
+      "differential-line-driver",
       "voltage-amplifier",
       "transconductance",
       "differential-transconductance",
+      "fully-differential-transconductance",
       "comparator",
       "comparator-differential",
       "adc",
       "dac",
+      "adc-differential",
+      "dac-differential",
+      "two-port",
     ]);
     expect(blocks.slice(0, 4).map((id) => libraryDisplayName(id, id))).toEqual([
       "Op Amp",

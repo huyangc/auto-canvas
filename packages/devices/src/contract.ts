@@ -63,6 +63,12 @@ export interface DeviceParameterDefinition {
   readonly defaultValue?: string;
   readonly displayRole:
     "value" | "width" | "length" | "multiplier" | "finger-count" | "none";
+  /**
+   * The textbook name a value prints before itself, its first letter with
+   * the rest subscripted (`VBO` reads V_BO = 10), where the bare value would
+   * not say what it is. Absent, the value prints bare, as a resistor's does.
+   */
+  readonly valueName?: string;
 }
 
 /**
@@ -117,8 +123,17 @@ export type BuiltInSubcircuitPort = {
   readonly name: string;
   readonly direction: BuiltInSubcircuitPortDirection;
 } & (
-  | { readonly pinName: string; readonly supply?: never }
-  | { readonly supply: "VDD" | "VSS"; readonly pinName?: never }
+  | {
+      readonly pinName: string;
+      readonly supply?: never;
+      /** In the call only while its pin has a Net (a VOCM left undrawn). */
+      readonly optional?: boolean | undefined;
+    }
+  | {
+      readonly supply: "VDD" | "VSS";
+      readonly pinName?: never;
+      readonly optional?: never;
+    }
 );
 
 /** Structural netlist contract for a built-in Analog Block. */

@@ -15,6 +15,7 @@ import {
   setNetlistDefaultTarget,
   type NetlistProfileId,
   NETLIST_PROFILE_IDS,
+  processOwnDevice,
 } from "./netlist-process-presets";
 import {
   planNetlistProcess,
@@ -434,11 +435,129 @@ describe("a part placed into a Process (#1251)", () => {
     // A plain diode takes the generic model. A Zener's BV builds its own
     // model in the netlist, which the generic one would refuse.
     expect(fill("diode", {})).toBeDefined();
+    // An LED is the diode, drawn emitting light: the same model fill.
+    expect(
+      processPlacementTarget(project, preferences("sky130"), "led"),
+    ).toEqual(processPlacementTarget(project, preferences("sky130"), "diode"));
+    expect(
+      processPlacementTarget(project, preferences("sky130"), "led"),
+    ).toBeDefined();
     expect(fill("zener-diode", { bv: "5.6" })).toBeUndefined();
     expect(
       processPlacementTarget(project, preferences("sky130"), "zener-diode"),
     ).toBeUndefined();
   });
+
+  it.each(NETLIST_PROFILE_IDS)(
+    "binds a placed JFET to the generic NJF or PJF under %s",
+    (process) => {
+      // No Process ships a JFET: every one names the netlist's own stand-in.
+      const project = createEmptyProject("jfet", "JFET");
+      for (const [symbolId, model] of [
+        ["njfet", "NJF"],
+        ["pjfet", "PJF"],
+      ] as const) {
+        expect(
+          processPlacementTarget(project, preferences(process), symbolId),
+        ).toBe(model);
+        const edit = place(symbolId);
+        const placed = commit(
+          project,
+          placementProcessFill(
+            project,
+            preferences(process),
+            project.topDocumentId,
+            [{ ...edit, instance: { ...edit.instance, reference: "J1" } }],
+          )!,
+        );
+        const [part] = placed.documents[0]!.instances;
+        expect(instanceModelTarget(placed, part!)).toBe(model);
+        expect(part!.netlist?.binding).toMatchObject({ deviceClass: "jfet" });
+        expect(part!.netlist?.parameters).toMatchObject({ m: "1" });
+      }
+    },
+  );
+
+  it.each(NETLIST_PROFILE_IDS)(
+    "binds a placed depletion MOS to the generic NMOS_DEP or PMOS_DEP under %s",
+    (process) => {
+      // No Process ships a depletion MOS: none of its enhancement devices,
+      // off at VGS = 0, may stand in for one.
+      const project = createEmptyProject("depletion", "Depletion");
+      for (const [symbolId, model, body] of [
+        ["depletion-nmos", "NMOS_DEP", "VSS"],
+        ["depletion-pmos", "PMOS_DEP", "VDD"],
+      ] as const) {
+        expect(
+          processPlacementTarget(project, preferences(process), symbolId),
+        ).toBe(model);
+        expect(
+          createNetlistExportProfile(process).devices[symbolId].substrate,
+        ).toBe(body);
+        const edit = place(symbolId);
+        const placed = commit(
+          project,
+          placementProcessFill(
+            project,
+            preferences(process),
+            project.topDocumentId,
+            [{ ...edit, instance: { ...edit.instance, reference: "M1" } }],
+          )!,
+        );
+        const [part] = placed.documents[0]!.instances;
+        expect(instanceModelTarget(placed, part!)).toBe(model);
+        expect(part!.netlist?.binding).toMatchObject({ deviceClass: "mos" });
+      }
+    },
+  );
+
+  it.each([
+    ["ammeter", "A1"],
+    ["thermocouple", "TC1"],
+    ["noise-voltage-source", "VN1"],
+  ])(
+    "leaves a %s at its own levels: Apply process gives it no source defaults",
+    (symbolId, reference) => {
+      let project = createEmptyProject(symbolId, symbolId);
+      const edit = place(symbolId);
+      project = commit(project, [
+        {
+          kind: "transact_document",
+          documentId: project.topDocumentId,
+          expectedRevision: project.documents[0]!.revision,
+          edits: [{ ...edit, instance: { ...edit.instance, reference } }],
+        },
+      ]);
+      for (const process of NETLIST_PROFILE_IDS)
+        expect(
+          planNetlistProcess(project, createNetlistExportProfile(process)),
+        ).toEqual([]);
+    },
+  );
+
+  it.each(NETLIST_PROFILE_IDS)(
+    "binds a placed Schottky diode to the generic DSCH under %s",
+    (process) => {
+      // No Process ships a Schottky diode: every one names the netlist's own.
+      const project = createEmptyProject("schottky", "Schottky");
+      expect(
+        processPlacementTarget(project, preferences(process), "schottky-diode"),
+      ).toBe("DSCH");
+      const edit = place("schottky-diode");
+      const placed = commit(
+        project,
+        placementProcessFill(
+          project,
+          preferences(process),
+          project.topDocumentId,
+          [{ ...edit, instance: { ...edit.instance, reference: "D1" } }],
+        )!,
+      );
+      const [part] = placed.documents[0]!.instances;
+      expect(instanceModelTarget(placed, part!)).toBe("DSCH");
+      expect(part!.netlist?.binding).toMatchObject({ deviceClass: "diode" });
+    },
+  );
 
   it("places IHP SG13G2 transistors and HBTs as the PDK's own X calls", () => {
     const sg13g2 = preferences("sg13g2");
@@ -505,6 +624,79 @@ describe("a part placed into a Process (#1251)", () => {
       /^XM1 \S+ \S+ \S+ \S+ sg13_lv_nmos w=1u l=130n ng=1 m=1$/mu,
     );
     expect(text).toMatch(/^XQ2 \S+ \S+ \S+ \S+ npn13G2 le=900n we=70n Nx=2$/mu);
+  });
+
+  it("binds a MOS Varactor to IHP's varactor under SG13G2, on placement and when the Process fills (#2321)", () => {
+    const sg13g2 = preferences("sg13g2");
+    const add = (instanceId: string, x: number) =>
+      ({
+        kind: "add_instance",
+        instance: {
+          id: instanceId,
+          symbolId: "mos-varactor",
+          reference: instanceId,
+          placement: { position: { x, y: 0 }, rotation: 0, mirror: "none" },
+          netlist: { parameters: {} },
+        },
+      }) as const;
+    // SKY130 and Abstract have no varactor of their own: nothing to bind.
+    expect(processOwnDevice("sg13g2", "mos-varactor")).toBe("sg13_hv_svaricap");
+    expect(processOwnDevice("sky130", "mos-varactor")).toBeUndefined();
+    expect(processOwnDevice("abstract", "mos-varactor")).toBeUndefined();
+    // Nor does a choice of three: SKY130's centre-tapped inductors.
+    expect(processOwnDevice("sky130", "center-tap-inductor")).toBeUndefined();
+
+    let project = createEmptyProject("ihp-varactor", "IHP varactor");
+    const id = project.topDocumentId;
+    project = commit(
+      project,
+      placementProcessFill(project, sg13g2, id, [add("C1", 0)])!,
+    );
+    const instance = (reference: string) =>
+      project.documents[0]!.instances.find(
+        (item) => item.reference === reference,
+      )!;
+    expect(instanceModelTarget(project, instance("C1"))).toBe(
+      "sg13_hv_svaricap",
+    );
+    // Its own defaults, not the capacitor family's cap_cmim sizes.
+    expect(instance("C1").netlist?.parameters).toEqual({
+      w: "3.74u",
+      l: "300n",
+      Nx: "1",
+      m: "1",
+    });
+
+    // One drawn without a model is filled by the Process.
+    const document = project.documents[0]!;
+    project = commit(project, [
+      {
+        kind: "transact_document",
+        documentId: id,
+        expectedRevision: document.revision,
+        edits: [add("C2", 200)],
+      },
+    ]);
+    expect(instanceModelTarget(project, instance("C2"))).toBe("");
+    project = commit(
+      project,
+      planNetlistProcess(project, sg13g2.profiles.sg13g2, {
+        onlyMissing: true,
+      }),
+    );
+    expect(instanceModelTarget(project, instance("C2"))).toBe(
+      "sg13_hv_svaricap",
+    );
+    // The substrate follows ground, as every PDK substrate does.
+    expect(
+      project.documents[0]!.nets.some((net) =>
+        net.terminals.some(
+          (terminal) =>
+            terminal.instanceId === instance("C2").id &&
+            terminal.pinName === "B",
+        ),
+      ),
+    ).toBe(true);
   });
 
   it("places SG13 R/C as physical devices by default and honors an explicit Ideal choice", () => {

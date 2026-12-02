@@ -1,3 +1,4 @@
+import { NETLIST_PROFILE_IDS } from "./netlist-process-presets";
 import { describe, expect, it } from "vitest";
 import {
   createDefaultNetlistExportPreferences,
@@ -100,6 +101,37 @@ describe("netlist authoring preferences", () => {
     expect(restored.profiles.sg13g2.devices.nmos.parameters).not.toHaveProperty(
       "nf",
     );
+  });
+
+  it("gives preferences saved before the JFETs, Schottky diode and depletion MOS their stand-ins, keeping every other choice", () => {
+    const saved = createDefaultNetlistExportPreferences();
+    saved.selected = "custom";
+    saved.profiles.custom.devices.npn.target = "my_npn";
+    saved.profiles.sky130.devices.nmos.parameters.w = "5u";
+    const older = structuredClone(saved);
+    for (const id of NETLIST_PROFILE_IDS) {
+      const devices: Record<string, unknown> = older.profiles[id].devices;
+      delete devices.njfet;
+      delete devices.pjfet;
+      delete devices["schottky-diode"];
+      delete devices["depletion-nmos"];
+      delete devices["depletion-pmos"];
+    }
+    const restored = readNetlistExportPreferences(JSON.stringify(older));
+    expect(restored).toEqual(saved);
+    for (const id of NETLIST_PROFILE_IDS) {
+      expect(restored.profiles[id].devices.njfet.target).toBe("NJF");
+      expect(restored.profiles[id].devices.pjfet.target).toBe("PJF");
+      expect(restored.profiles[id].devices["schottky-diode"].target).toBe(
+        "DSCH",
+      );
+      expect(restored.profiles[id].devices["depletion-nmos"].target).toBe(
+        "NMOS_DEP",
+      );
+      expect(restored.profiles[id].devices["depletion-pmos"].target).toBe(
+        "PMOS_DEP",
+      );
+    }
   });
 
   it("does not accept a case override in new configuration code", () => {

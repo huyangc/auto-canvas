@@ -1,10 +1,11 @@
 // A primitive device as its card: model target, parameters, the controls
 // of a controlled source, and the built-in Zener model's name.
-import type {
-  CircuitProject,
-  Instance,
-  SchematicDocument,
-  StableId,
+import {
+  isSupplyPortSymbol,
+  type CircuitProject,
+  type Instance,
+  type SchematicDocument,
+  type StableId,
 } from "@icm/model";
 import {
   deviceDescriptor,
@@ -13,6 +14,7 @@ import {
   milliScaleReading,
   requiredParameterNames,
   reviewedExternalBindingForMaster,
+  reviewedExternalModelSuggestions,
 } from "@icm/devices";
 import { parseSpiceNumber } from "@icm/spice";
 import type { DesignNetlistInstance, NetlistDiagnostic } from "./ir.js";
@@ -83,14 +85,16 @@ export function extractDeviceInstance(
         [instance.id, markerNet.id],
       );
     } else if (
-      instance.symbolId === "vdd-port" &&
+      isSupplyPortSymbol(instance.symbolId) &&
       markerNet.powerDomain !== "vdd"
     ) {
       diagnostic(
         diagnostics,
         document.id,
         "INVALID_NET_MARKER",
-        `VDD Port ${instance.id} must connect to an explicitly classified VDD Net`,
+        instance.symbolId === "vdd-port"
+          ? `VDD Port ${instance.id} must connect to an explicitly classified VDD Net`
+          : `Named Ground ${instance.id} must connect to an explicitly classified supply Net`,
         [instance.id, markerNet.id],
       );
     }
@@ -118,11 +122,23 @@ export function extractDeviceInstance(
       diagnostics,
     );
   // A device the registry designates but gives no netlist target is drawing
-  // only, such as a single-pole double-throw selector, which SPICE has no
-  // primitive for. Say so and emit nothing. Falling through would reach the
+  // only. Say so and emit nothing. Falling through would reach the
   // printer with a null target where the model name belongs, and it throws
   // there.
   if (definition.targetPolicy === "none") {
+    // A PDK device's symbol, such as the MOS Varactor, netlists once its
+    // reviewed model is set.
+    const models = reviewedExternalModelSuggestions(instance.symbolId);
+    if (models.length > 0) {
+      diagnostic(
+        diagnostics,
+        document.id,
+        "MISSING_MODEL_TARGET",
+        `Instance ${instance.reference!} requires a model: ${models.join(", ")}`,
+        [instance.id],
+      );
+      return null;
+    }
     diagnostic(
       diagnostics,
       document.id,
@@ -413,11 +429,19 @@ export function extractDeviceInstance(
       }
     }
   }
+  // A source that declares no parameters is a fixed 0 V one, the ammeter: it
+  // prints `V<ref> a b DC 0` whatever its record holds, so the current
+  // through it can be read and nothing else changes.
+  const fixedZeroSource =
+    definition.deviceClass === "voltage-source" &&
+    definition.parameters.length === 0;
   const projectedParameters =
     definition.deviceClass === "voltage-source" ||
     definition.deviceClass === "current-source"
       ? normalizeIndependentSource(
-          authoredParameters,
+          fixedZeroSource
+            ? [{ name: "dc", rawValue: "0" }]
+            : authoredParameters,
           definition.sourceWaveformDefault ?? "dc",
         )
       : null;

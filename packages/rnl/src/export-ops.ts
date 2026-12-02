@@ -1,5 +1,6 @@
 import {
   contactRequiresJunctionDot,
+  draftTextTurn,
   deriveDocumentContactEvidence,
   isSchematicAnnotationVisible,
   objectStyleProfile,
@@ -33,6 +34,9 @@ import {
   printedParameterConversion,
   restorePrintedParameter,
   spectreNumber,
+  printDesignNetlist,
+  spectreSourceFieldName,
+  spectreSourceFromText,
   plainBodyName,
   withNetlistPowerMarkerClaims,
   type DesignNetlistCell,
@@ -45,18 +49,21 @@ import {
   bindsProjectCell,
   builtInModelContract,
   matchGateCellPins,
+  reviewedExternalBindingForMaster,
   subcircuitDescriptor,
 } from "@icm/devices";
 
-import {
-  blockSymbols,
-  blockTerminals,
-  type RnlSymbolDefinition,
-} from "./block-symbols.js";
+import type { RnlSymbolDefinition } from "./block-symbols.js";
+import type { RnlShape } from "./shapes.js";
+import type { RnlRun } from "./text.js";
+
+import { blockSymbols, blockTerminals } from "./block-symbols.js";
+import { rnlLength } from "./shapes.js";
 import { draftingLayer, draftingShapes, drawingGroup } from "./drawing-ops.js";
 import {
   composeOrient,
   inverseOrient,
+  orientPoint,
   rnlOrient,
   type RnlOrient,
 } from "./orientation.js";
@@ -67,26 +74,35 @@ import {
   type RnlPoint,
 } from "./place.js";
 import { rnlName } from "./rnl-name.js";
-import type { RnlShape } from "./shapes.js";
+export const CANVAS_PACKAGE = "analog-canvas-extensions";
+export const CANVAS_PACKAGE_VERSION = "0.7";
+export const RNL_STD_VERSION = "0.4";
 import {
   RNL_SYMBOLS,
   rnlSymbolFor,
   rnlSymbolForPart,
+  symbolModelType,
   terminalOfPin,
   type RnlSymbol,
 } from "./symbol-map.js";
 import { symbolForCall } from "./call-symbols.js";
-import { inlineRnlDefinition } from "./inline-symbols.js";
-import { plainLines, rnlTextLines, type RnlRun } from "./text.js";
+import {
+  inlineInterface,
+  inlineRnlDefinition,
+  inlineRnlDeviceMaster,
+} from "./inline-symbols.js";
+import { plainLines, rnlTextLines } from "./text.js";
 
 /**
- * A vertex of a wire as an RNL edit transaction names it: a terminal, a named
- * point, a role of a usage, or a coordinate (rnl-dev
- * `notes/rnl-editor-interface/spec-draft.md`, 3.5).
+ * One operation of an RNL edit transaction, as the rnl runtime's writer takes
+ * it (https://github.com/rich-netlist/rnl/blob/main/crates/rnl-edit/README.md).
+ * The export names every op's level: `subckt:<name>`, or `file` for the file
+ * level.
  */
 export type RnlVertex =
   | { terminal: string }
   | { point: string }
+  | { owner: string; pin: number; reference: string }
   | { usage: string; role: string }
   | { at: RnlPoint };
 
@@ -99,10 +115,11 @@ export type RnlOp = { level: string } & (
   | {
       op: "set";
       object: string;
+      terminals?: [number | string, string][];
       /** Absent leaves the part to RNL's own symbol rules or stand-in box. */
       symbol?: string;
       /** Its colour, written as a `@SET-STYLE` of these properties. */
-      style?: Record<string, string>;
+      style?: Record<string, string | boolean | number>;
       at?: RnlPoint;
       orient?: RnlOrient;
     }
@@ -111,11 +128,11 @@ export type RnlOp = { level: string } & (
       /** Absent for a usage nothing refers to, such as one of meaning only. */
       name?: string;
       definition: string;
-      attach: Record<string, string | RnlPoint>;
+      attach: Record<string, string | RnlPoint | string[]>;
       /** Written `@ATTACH(k=v, …)`, in the order given. */
       params?: Record<string, string | number | boolean>;
       symbol?: string;
-      style?: Record<string, string>;
+      style?: Record<string, string | boolean | number>;
       at?: RnlPoint;
       orient?: RnlOrient;
     }
@@ -127,9 +144,22 @@ export type RnlOp = { level: string } & (
       nets: string[];
       via: RnlVertex[];
       mode: "straight";
-      style?: Record<string, string>;
+      style?: Record<string, string | boolean | number>;
+    }
+  | {
+      op: "add-annotation";
+      name: string;
+      source: string;
+      at: RnlPoint;
+      rotate: number;
+    }
+  | {
+      op: "add-rule";
+      select: { kind: "usage"; definition: string };
+      action: { op: "add-text"; key: string; markup: string };
     }
   | { op: "remove-from"; items: string[]; set: string }
+  | { op: "declare-device"; model: string; type: string; terminals?: string[] }
   | { op: "use-package"; name: string; version: string }
   | {
       op: "add-text";
@@ -139,17 +169,19 @@ export type RnlOp = { level: string } & (
       attach?: string;
       /** Its key on that object (`#M1::name`); never for a net or a point. */
       key?: string;
-      lines: RnlRun[][];
+      markup?: string;
+      lines?: RnlRun[][];
       /** An absolute anchor, in scene coordinates. */
       at?: RnlPoint;
       /** The anchor from the attached object's own point (13.3). */
       offset?: RnlPoint;
-      halign: "start" | "middle" | "end";
+      halign?: "start" | "middle" | "end";
       valign?: "baseline" | "middle";
-      rotate?: 90 | 180 | 270;
+      rotate?: number;
+      upright?: boolean;
       /** Text height, the em, in scene units. */
-      size: number;
-      style?: Record<string, string | boolean>;
+      size?: number;
+      style?: Record<string, string | boolean | number>;
     }
   | ({
       op: "add-shape";
@@ -174,40 +206,61 @@ export interface RnlExportDiagnostic {
 /**
  * The virtual elements a glyph stands for (standard package `rnl-std-basic`),
  * with the prefix of their usages' names. The mapping table says which
- * definition a glyph's symbol draws.
+ * definition a glyph's symbol draws. A Cell Pin on a net that is no port of
+ * its level, as at the file level, is a `$NET_LABEL` drawn with its port
+ * symbol, since an `$IO_PORT` asserts its net is a port.
  */
 const USAGE_PREFIX: Readonly<Record<string, string>> = {
   $GROUND: "gnd",
   $SUPPLY: "vdd",
   $IO_PORT: "port",
+  $NET_LABEL: "port",
 };
 
 /**
- * Packages the standard package `rnl-std` brings in by itself (16.3): they
- * hold the symbols for every element SPICE and Spectre read natively, all but
- * subcircuit calls. A file names every other package it uses. The rules that
- * pick those symbols by default come with the netlist dialect's own standard
- * package; the export needs none, since it sets every symbol itself. The
- * split is rnl-dev's draft, not yet in the standard.
+ * The glyph symbols that show the name of their net (`netname`, 13.3). The
+ * export writes a glyph's labels itself, so it hides that text where it
+ * writes none in its place: `rnl-std-no-labels` leaves it shown.
  */
-const IMPLICIT_PACKAGES = new Set(["rnl-std-basic", "rnl-std-semiconductors"]);
-
-/** The standard series the export writes for; the header pins it (16.3). */
-const STD_VERSION = "0.3";
+const NETNAME_SYMBOLS = new Set([
+  "$NAMED_GROUND_SYMBOL",
+  "$SUPPLY_SYMBOL",
+  "$IO_PORT_SYMBOL",
+  "$CANVAS_PORT_FILLED",
+  "$NET_LABEL_SYMBOL",
+]);
 
 /**
- * The standard package that clears the labels symbols bring with them (name,
- * value, model; a usage's name), so a file shows only the labels it writes.
- * Formulas stay: Analog Canvas shows them.
+ * The standard net label's turn whose one-unit lead leaves its pin toward
+ * `away` (Analog Canvas axes, y down); unturned, the lead runs to −x.
+ */
+const LEAD_ORIENTS: Readonly<Record<string, RnlOrient>> = {
+  "-1,0": "R0",
+  "1,0": "MY",
+  "0,1": "R90",
+  "0,-1": "R270",
+};
+
+/**
+ * The packages every file uses, a series 0.4 file bringing in none by itself
+ * (16.3): the styles, and the symbols for every element SPICE and Spectre
+ * read natively. A file names every other package it uses; the standard
+ * fill (`rnl-std-fill`, in `rnl-std-all`) stays out, since the export draws
+ * every glyph and label itself.
+ */
+const BASE_PACKAGES = [
+  "rnl-std-style",
+  "rnl-std-basic",
+  "rnl-std-semiconductors",
+] as const;
+
+/**
+ * The standard package that hides the labels symbols bring with them (name,
+ * value, model), so a file shows only the labels it writes; the export
+ * writes each of its own visible (`textvisible`). Formulas stay: Analog
+ * Canvas shows them.
  */
 const NO_LABELS_PACKAGE = "rnl-std-no-labels";
-
-/**
- * The package of Analog Canvas's appearance variants and chopper, and what
- * only Analog Canvas keeps of a drawing; not standard.
- */
-const AC_PACKAGE = "analog-canvas-extensions";
-const AC_PACKAGE_VERSION = "0.5";
 
 /**
  * The edit transaction's operations that draw a netlisted Project as Analog
@@ -226,6 +279,10 @@ export function rnlExportOps(
   project: CircuitProject,
   ir: DesignNetlistIR,
   format: NetlistFormat = "spice",
+  /** The top is printed as the file's own cards, and drawn at the file level. */
+  rootAsTopLevel = false,
+  /** The netlist as printed: the models and subcircuits it ships. */
+  netlist = printDesignNetlist(format, ir).text,
 ): { ops: RnlOp[]; diagnostics: RnlExportDiagnostic[] } {
   const ops: RnlOp[] = [];
   const diagnostics: RnlExportDiagnostic[] = [];
@@ -250,12 +307,17 @@ export function rnlExportOps(
       blocks,
       callSymbols,
       calledParts,
+      level:
+        rootAsTopLevel && cell.id === ir.topCellId
+          ? "file"
+          : `subckt:${cell.name}`,
     });
   }
   // The editor's top, where a Cell printed beside it calls it and so is the
-  // netlist's top in its place (Canvas 0.4).
+  // netlist's top in its place.
   const calledTop =
     top &&
+    !rootAsTopLevel &&
     ir.cells.some((cell) =>
       project.documents
         .find((document) => document.id === cell.id)
@@ -266,7 +328,7 @@ export function rnlExportOps(
         ),
     );
   if (top && calledTop) {
-    packages.add(AC_PACKAGE);
+    packages.add(CANVAS_PACKAGE);
     ops.push({
       level: `subckt:${top.name}`,
       op: "add-usage",
@@ -275,15 +337,27 @@ export function rnlExportOps(
     });
   }
   const header: RnlOp[] = [
-    "rnl-std",
+    ...BASE_PACKAGES,
     NO_LABELS_PACKAGE,
-    ...[...packages].filter((name) => !IMPLICIT_PACKAGES.has(name)).sort(),
+    ...[...packages]
+      .filter(
+        (name) =>
+          !(BASE_PACKAGES as readonly string[]).includes(name) &&
+          name !== NO_LABELS_PACKAGE,
+      )
+      .sort(),
   ].map((name) => ({
     level: top ? `subckt:${top.name}` : "",
     op: "use-package",
     name,
-    version: name === AC_PACKAGE ? AC_PACKAGE_VERSION : STD_VERSION,
+    version: name === CANVAS_PACKAGE ? CANVAS_PACKAGE_VERSION : RNL_STD_VERSION,
   }));
+  header.push(
+    ...deviceDeclarations(project, ir, netlist).map((device) => ({
+      level: top ? `subckt:${top.name}` : "",
+      ...device,
+    })),
+  );
   const fileSymbols: RnlOp[] = [...blocks.externals.values()].map((symbol) => ({
     level: "file",
     op: "define-symbol",
@@ -318,6 +392,82 @@ export function rnlExportOps(
   return { ops: [...header, ...fileSymbols, ...ops], diagnostics };
 }
 
+/**
+ * The kind of each device the netlist calls a model or subcircuit of that
+ * the file does not ship (a PDK's MOSFET, bipolar transistor or diode), as
+ * Analog Canvas knows it from the part's symbol: one `@DEVICE` of the header
+ * per such master (6.12), with its type and, for a call whose terminals its
+ * card does not name (`X`), their names, where every part calling it says
+ * the same. Meaning only: readers type the instances by it.
+ */
+function deviceDeclarations(
+  project: CircuitProject,
+  ir: DesignNetlistIR,
+  netlist: string,
+): Omit<Extract<RnlOp, { op: "declare-device" }>, "level">[] {
+  const shipped = new Set(
+    netlist.split(/\r?\n/u).flatMap((line) => {
+      const found =
+        /^\s*\.?(?:model|subckt|inline\s+subckt)\s+([^\s(]+)/iu.exec(line);
+      return found ? [found[1]!.toLowerCase()] : [];
+    }),
+  );
+  const found = new Map<
+    string,
+    { model: string; type: string | null; terminals: string[] | null }
+  >();
+  for (const cell of ir.cells) {
+    if (cell.origin === "generated-model") continue;
+    const document = project.documents.find((item) => item.id === cell.id);
+    for (const call of cell.instances) {
+      const model = call.target;
+      if (!model || shipped.has(model.toLowerCase())) continue;
+      const instance = document?.instances.find((item) => item.id === call.id);
+      const type = instance
+        ? symbolModelType(instance.symbolId, project)
+        : undefined;
+      if (!instance || !type) continue;
+      // An X card names its terminals as its subcircuit's ports, which the
+      // file does not hold: by the symbol's terminal at each position, where
+      // the call prints each pin at its own.
+      const row = rnlSymbolForPart(instance, project);
+      const terminals =
+        call.invocationKind === "subcircuit" &&
+        row &&
+        call.nodes.length <= row.terminals.length &&
+        row.pins.every(
+          (pin) =>
+            pin.terminal > call.nodes.length ||
+            (call.nodes[pin.terminal - 1]?.canvasPinName ??
+              call.nodes[pin.terminal - 1]?.pinName) === pin.acPin,
+        )
+          ? call.nodes.map((_, index) => row.terminals[index]!.name)
+          : null;
+      const key = model.toLowerCase();
+      const before = found.get(key);
+      if (!before) {
+        found.set(key, { model, type, terminals });
+        continue;
+      }
+      if (before.type !== type) before.type = null;
+      if (before.terminals?.join(" ") !== terminals?.join(" "))
+        before.terminals = null;
+    }
+  }
+  return [...found.values()].flatMap(({ model, type, terminals }) =>
+    type
+      ? [
+          {
+            op: "declare-device" as const,
+            model,
+            ...(terminals ? { terminals } : {}),
+            type,
+          },
+        ]
+      : [],
+  );
+}
+
 interface ExportContext {
   project: CircuitProject;
   ir: DesignNetlistIR;
@@ -328,6 +478,8 @@ interface ExportContext {
   resolver: ReturnType<typeof createProjectSymbolResolver>;
   /** The symbols written for blocks: a Cell's by its Document, an external one's by definition. */
   blocks: ReturnType<typeof blockSymbols>;
+  /** The level the Cell's drawing goes to: its subcircuit, or the file level. */
+  level?: string;
   /** Library artwork defined for calls that print its pins in another order, by name. */
   callSymbols: Map<string, RnlSymbol>;
   /** The parts drawn with one of those (`partKey`). */
@@ -356,7 +508,11 @@ function canvasTypesetting(
         usual.subscriptAfterFirst,
       ],
       first_letter_italic: [own.firstLetterItalic, usual.firstLetterItalic],
-      face: [presentation.textFace, undefined],
+      // Canvas 0.7 names only the serif; the other faces await a version.
+      face: [
+        presentation.textFace === "serif" ? "serif" : undefined,
+        undefined,
+      ],
       crossings: [presentation.crossingStyle, undefined],
     }).flatMap(([key, [value, otherwise]]) =>
       value !== undefined && value !== otherwise ? [[key, value]] : [],
@@ -390,27 +546,6 @@ function canvasLabel(
       return { bind: "net" };
   }
 }
-
-/** A source's fields as Spectre names them, where it names them otherwise. */
-const SPECTRE_SOURCE_NAMES: Readonly<Record<string, string>> = {
-  low: "val0",
-  high: "val1",
-  offset: "dc",
-  amplitude: "ampl",
-  frequency: "freq",
-  damping: "damp",
-  phase: "sinephase",
-  acmagnitude: "mag",
-  acphase: "phase",
-};
-
-/** The fields a source's Spectre card writes, by its waveform. */
-const SPECTRE_SOURCE_FIELDS: Readonly<Record<string, readonly string[]>> = {
-  dc: ["dc"],
-  pulse: ["low", "high", "delay", "rise", "fall", "width", "period", "dc"],
-  sin: ["offset", "amplitude", "frequency", "delay", "damping", "phase"],
-  pwl: ["dc"],
-};
 
 /**
  * The parameters of a part the editor keeps and its card does not print: a
@@ -478,24 +613,9 @@ function authoredTexts(
   const source =
     printed.deviceClass === "voltage-source" ||
     printed.deviceClass === "current-source";
-  if (
-    source &&
-    printed.parameters.some(
-      (p) =>
-        p.name.toLowerCase() === "dc" &&
-        /(?:AC|PULSE|SIN|PWL)/iu.test(p.rawValue),
-    )
-  )
-    return scaled;
+  if (source && spectreSourceFromText(printed.parameters)) return scaled;
   const waveform = source
     ? normalizeIndependentSource(printed.parameters).transient.kind
-    : null;
-  const fields = waveform
-    ? new Set([
-        ...(SPECTRE_SOURCE_FIELDS[waveform] ?? []),
-        "acmagnitude",
-        "acphase",
-      ])
     : null;
   const letter = { resistor: "r", capacitor: "c", inductor: "l" }[
     printed.deviceClass as string
@@ -506,16 +626,11 @@ function authoredTexts(
       spectreNumber(rawValue) === rawValue ||
       printedParameterConversion(printed, name) !== "identity" ||
       folded === "waveform" ||
-      (fields &&
-        !fields.has(folded) &&
-        (Object.hasOwn(SPECTRE_SOURCE_NAMES, folded) ||
-          Object.values(SPECTRE_SOURCE_FIELDS).some((list) =>
-            list.includes(folded),
-          )))
+      (waveform && spectreSourceFieldName(name, waveform) === null)
     )
       return [];
-    const written = source
-      ? (SPECTRE_SOURCE_NAMES[folded] ?? name)
+    const written = waveform
+      ? (spectreSourceFieldName(name, waveform) ?? name)
       : letter && name === "value"
         ? letter
         : name;
@@ -534,10 +649,11 @@ function exportCell(
   context: ExportContext,
 ): void {
   const { ops, diagnostics, packages, blocks } = context;
-  const level = `subckt:${cell.name}`;
+  const level = context.level ?? `subckt:${cell.name}`;
 
-  // The Cell's own block symbol: how every call of it is drawn (9.2.6).
-  const own = blocks.cells.get(document.id);
+  // The Cell's own block symbol: how every call of it is drawn (9.2.6). The
+  // file level is no subcircuit, and nothing calls it.
+  const own = level === "file" ? undefined : blocks.cells.get(document.id);
   if (own)
     ops.push(
       { level, op: "define-symbol", ...own },
@@ -546,7 +662,7 @@ function exportCell(
   // How the Cell sets names in its labels, each setting other than Analog
   // Canvas's default, none included, so the import knows the Cell keeps
   // the default: in its own record, which reaches no other Cell.
-  packages.add(AC_PACKAGE);
+  packages.add(CANVAS_PACKAGE);
   ops.push({
     level,
     op: "add-usage",
@@ -555,7 +671,7 @@ function exportCell(
     params: canvasTypesetting(document.presentation),
   });
   // The Cell's own name, where the netlist must write it otherwise: a
-  // subcircuit name has no spaces (Canvas 0.4).
+  // subcircuit name has no spaces.
   if (document.netlist?.name && document.netlist.name !== cell.name)
     ops.push({
       level,
@@ -634,11 +750,36 @@ function exportCell(
     counters.set(prefix, count);
     return `%${prefix}${count}`;
   };
-  const drawnPorts = new Set<string>();
+  /** The glyphs drawn, by usage name: the symbol each is drawn with. */
+  const glyphSymbols = new Map<string, string>();
   /** Where each drawn part or glyph is registered, and the name RNL knows it by. */
   const placeOf = new Map<StableId, { object: string; at: RnlPoint }>();
   for (const instance of document.instances) {
     let symbol = rnlSymbolForPart(instance, context.project);
+    // An optional pin with a Net, as a fully differential op-amp's VOCM
+    // (#2443), is a terminal no RNL symbol of the part has.
+    const optional = symbol
+      ? subcircuitDescriptor(instance.symbolId)?.ports.find(
+          (port) =>
+            port.optional &&
+            document.nets.some((net) =>
+              net.terminals.some(
+                (terminal) =>
+                  terminal.instanceId === instance.id &&
+                  terminal.pinName === port.pinName,
+              ),
+            ),
+        )
+      : undefined;
+    if (optional) {
+      report(
+        "error",
+        "RNL_NO_SYMBOL",
+        `${describe(instance)} has its ${optional.pinName} on a Net, which RNL's ${symbol!.symbol} has no terminal for`,
+        [instance.id],
+      );
+      continue;
+    }
     const block = symbol
       ? undefined
       : blockTerminals(instance, context.project, context.ir);
@@ -682,6 +823,7 @@ function exportCell(
         symbol = whole;
       }
     }
+    const placement = instance.placement;
     const call = cell.instances.find(
       (candidate) => candidate.id === instance.id,
     );
@@ -704,7 +846,7 @@ function exportCell(
     if (
       symbol &&
       call?.invocationKind === "subcircuit" &&
-      (!symbol.inline || gate?.ok)
+      (!inlineInterface(symbol) || gate?.ok)
     ) {
       // A Library block's call names its ports, as its contract does (a
       // DAC's VIN is its pin IN).
@@ -725,14 +867,17 @@ function exportCell(
             : undefined,
       );
       if (ordered !== symbol) {
-        context.callSymbols.set(ordered.symbol, ordered);
-        context.calledParts.add(partKey(document, instance));
+        if (ordered.inline) {
+          context.callSymbols.set(ordered.symbol, ordered);
+          context.calledParts.add(partKey(document, instance));
+        }
         symbol = ordered;
       }
     }
     // Elsewhere it binds the call's terminals in its own order.
     if (
-      symbol?.inline &&
+      symbol &&
+      inlineInterface(symbol) &&
       call &&
       !gate?.ok &&
       !context.calledParts.has(partKey(document, instance))
@@ -741,11 +886,22 @@ function exportCell(
         instance.symbolId,
         context.project,
       );
+      // A device symbol's terminals are its reviewed device's (#2321).
+      const device = inlineRnlDeviceMaster(symbol);
+      const reviewed = device
+        ? reviewedExternalBindingForMaster(device, instance.symbolId)
+        : undefined;
+      const portName = (acPin: string) =>
+        device
+          ? call.reviewedExternalBindingId === reviewed?.id
+            ? reviewed?.terminals.find((terminal) => terminal.pinName === acPin)
+                ?.targetName
+            : undefined
+          : descriptor?.ports.find((port) => port.pinName === acPin)?.name;
       if (
         symbol.pins.some(
           (pin) =>
-            call.nodes[pin.terminal - 1]?.pinName !==
-            descriptor?.ports.find((port) => port.pinName === pin.acPin)?.name,
+            call.nodes[pin.terminal - 1]?.pinName !== portName(pin.acPin),
         )
       ) {
         report(
@@ -765,35 +921,50 @@ function exportCell(
         [instance.id],
       );
     }
-    const placement = instance.placement;
     let orient: RnlOrient | undefined;
     if (placement) {
-      const result = rnlOrient(placement);
+      const result = rnlOrient({
+        ...placement,
+        rotation: ((placement.rotation - (symbol?.baseRotation ?? 0) + 360) %
+          360) as typeof placement.rotation,
+      });
       if (!result.ok) {
         report(
           "error",
           "RNL_ROTATION_NOT_QUARTER",
-          `${describe(instance)} is turned ${placement.rotation}°; RNL only turns parts in quarter turns`,
+          `${describe(instance)} is turned ${placement.rotation}° and has no matching diagonal RNL symbol; use quarter turns for this part`,
           [instance.id],
         );
         continue;
       }
       orient = result.orient;
     }
-    if (symbol?.package === AC_PACKAGE)
+    if (symbol?.package === CANVAS_PACKAGE)
       report(
         "warning",
         "RNL_NOT_STANDARD_SYMBOL",
-        `${describe(instance)} is drawn with ${symbol.symbol} from the ${AC_PACKAGE} package, not the standard package`,
+        `${describe(instance)} is drawn with ${symbol.symbol} from the ${CANVAS_PACKAGE} package, not the standard package`,
         [instance.id],
       );
     if (symbol && !symbol.inline) packages.add(symbol.package);
     // Its colour: its lines and the labels it brings, which RNL gives the
     // style of their part (11.3), as the editor gives a label its Instance's.
     const foreground = instance.styleOverride?.foreground;
-    const paint = foreground
-      ? { style: { linecolor: foreground, textcolor: foreground } }
-      : {};
+    // Its line width, where the Document draws symbols thinner or thicker
+    // than Analog Canvas's own (RNL's linewidth, 9.3).
+    const symbolScale =
+      document.presentation.styleOverrides?.symbolStrokeScale ?? 1;
+    const paintStyle: Record<string, string | number> = {
+      ...(foreground ? { linecolor: foreground, textcolor: foreground } : {}),
+      ...(symbolScale !== 1
+        ? {
+            linewidth: rnlLength(
+              resolveDocumentStyleProfile(document.presentation).strokes.symbol,
+            ),
+          }
+        : {}),
+    };
+    const paint = Object.keys(paintStyle).length ? { style: paintStyle } : {};
     if (instance.styleOverride?.background)
       report(
         "warning",
@@ -803,7 +974,7 @@ function exportCell(
       );
     const mapped = symbol;
     // A pin the part shows that its RNL symbol draws none for, as an op-amp's
-    // shown supply on $OPAMP_5TERM (#1833): RNL fails a wire to a terminal
+    // shown supply on $OPAMP (#1833): RNL fails a wire to a terminal
     // with no pin (9.2.4), so none is written; the netlist still joins it.
     const unwritten = (mapped?.undrawnPins ?? []).filter((pin) =>
       reached.has(`${instance.id}\u0000${pin.acPin}`),
@@ -815,13 +986,20 @@ function exportCell(
         `${describe(instance)} has a wire on ${unwritten.map((pin) => pin.acPin).join(" and ")}, which RNL's ${mapped!.symbol} draws no pin for; the wire is left out, and the netlist still joins it`,
         [instance.id],
       );
+    // A card that prints its two pins the other way round (a coupled
+    // inductor starts at its dotted end): RNL binds the symbol's pins in the
+    // card's order, so the symbol is turned over onto itself, each terminal
+    // where the card prints its pin.
+    const swap = mapped && call ? cardSwap(mapped, call.nodes) : undefined;
     terminalsOf.set(
       instance.id,
       mapped
         ? (pin) =>
             unwritten.some((item) => item.acPin === pin)
               ? undefined
-              : terminalOfPin(mapped, pin)
+              : swap
+                ? swap.terminalOf(pin)
+                : terminalOfPin(mapped, pin)
         : block!,
     );
     const where =
@@ -829,11 +1007,14 @@ function exportCell(
         ? {
             at: rnlPlace(placement.position, orient, symbol?.offset ?? [0, 0]),
             // a drawing that is the symbol flipped turns with the part
-            orient: composeOrient(orient, symbol?.orient ?? "R0"),
+            orient: composeOrient(
+              orient,
+              composeOrient(symbol?.orient ?? "R0", swap?.flip ?? "R0"),
+            ),
           }
         : {};
-    const definition = symbol?.definition;
-    if (symbol && definition && USAGE_PREFIX[definition]) {
+    const glyph = symbol?.definition;
+    if (symbol && glyph && USAGE_PREFIX[glyph]) {
       const pin = symbol.pins[0]?.acPin;
       const net = pin ? netOfPin(instance.id, pin) : undefined;
       if (!net) {
@@ -845,10 +1026,19 @@ function exportCell(
         );
         continue;
       }
-      const name = nextName(USAGE_PREFIX[definition]!);
+      const name = nextName(USAGE_PREFIX[glyph]!);
       usageOf.set(instance.id, name);
+      glyphSymbols.set(name, symbol.symbol);
       if (where.at) placeOf.set(instance.id, { object: name, at: where.at });
-      if (definition === "$IO_PORT") drawnPorts.add(net);
+      // A port tag asserts its net is a port of its level (12.4): a Cell
+      // Pin on any other net, as at the file level, is a net label drawn
+      // with the port's symbol.
+      const definition =
+        glyph === "$IO_PORT" &&
+        (level === "file" ||
+          !cell.ports.some((port) => plain(port.name) === net))
+          ? "$NET_LABEL"
+          : glyph;
       ops.push({
         level,
         op: "add-usage",
@@ -873,48 +1063,72 @@ function exportCell(
     }
     const object = rnlName("#", reference);
     if (where.at) placeOf.set(instance.id, { object, at: where.at });
-    ops.push({
-      level,
-      op: "set",
-      object,
+    // A package symbol's pins bind the terminals of their names (9.2.4). A
+    // SPICE card's letter names its terminals as the symbol does (M1's d g s
+    // b), but a call names them as its subcircuit's ports, and a Spectre
+    // instance of a master (a model or a subcircuit) as the master does,
+    // which the file need not hold: there each pin is bound to the position
+    // the card prints it at (`@SET-SYMBOL(terminals=)`, 11.3). A symbol the
+    // file defines binds by position itself.
+    const named =
+      call?.invocationKind === "subcircuit" ||
+      (context.format === "spectre" && call?.target != null);
+    const bound =
+      symbol && !symbol.inline && named
+        ? symbol.pins.flatMap(({ terminal }): [number, string][] =>
+            terminal <= call.nodes.length
+              ? [[terminal, symbol.terminals[terminal - 1]!.name]]
+              : [],
+          )
+        : [];
+    const settings = {
       ...(symbol
         ? { symbol: symbol.symbol }
         : blockSymbol && binding?.kind === "external-subcircuit"
           ? { symbol: blockSymbol.name }
           : {}),
+      ...(bound.length ? { terminals: bound } : {}),
       ...paint,
       ...where,
-    });
-    // The symbol the part is drawn as, where RNL draws it as another one
-    // the import would take instead: an op-amp flipped top to bottom is the
-    // op-amp with its inputs swapped, unflipped (Canvas 0.4).
+    };
+    // A Cell's call in the tray, drawn with its Cell's own symbol, has
+    // nothing to set, which RNL refuses.
+    if (Object.keys(settings).length)
+      ops.push({ level, op: "set", object, ...settings });
+    // Record the Canvas symbol where two parts share diagonal artwork or a
+    // mirrored part could reopen as a different symbol without a mirror.
+    const drawnOrient = where.orient;
+    const variantSymbolId = symbol?.baseRotation
+      ? (symbol.ac ?? instance.symbolId)
+      : instance.symbolId;
     if (
       symbol &&
-      orient?.startsWith("M") &&
-      where.orient &&
+      (symbol.baseRotation || orient?.startsWith("M")) &&
+      drawnOrient &&
       RNL_SYMBOLS.some(
         (other) =>
           other.symbol === symbol.symbol &&
           other.ac !== null &&
-          other.ac !== instance.symbolId &&
-          !composeOrient(where.orient!, inverseOrient(other.orient)).startsWith(
-            "M",
-          ),
+          other.ac !== variantSymbolId &&
+          (symbol.baseRotation ||
+            !composeOrient(drawnOrient, inverseOrient(other.orient)).startsWith(
+              "M",
+            )),
       )
     ) {
-      packages.add(AC_PACKAGE);
+      packages.add(CANVAS_PACKAGE);
       ops.push({
         level,
         op: "add-usage",
         definition: "$CANVAS_VARIANT",
         attach: { part: object },
-        params: { symbol: instance.symbolId },
+        params: { symbol: variantSymbolId },
       });
     }
     // The part's own name, where the netlist spells it otherwise: SPICE
     // starts a subcircuit call's card with X, so M1 prints as XM1.
     if (instance.reference && instance.reference !== reference) {
-      packages.add(AC_PACKAGE);
+      packages.add(CANVAS_PACKAGE);
       ops.push({
         level,
         op: "add-usage",
@@ -924,9 +1138,9 @@ function exportCell(
       });
     }
     // A part the author never named, which the netlist must name to print
-    // its card (Canvas 0.4).
+    // its card.
     if (!instance.reference) {
-      packages.add(AC_PACKAGE);
+      packages.add(CANVAS_PACKAGE);
       ops.push({
         level,
         op: "add-usage",
@@ -942,7 +1156,7 @@ function exportCell(
       instance,
       context.format,
     )) {
-      packages.add(AC_PACKAGE);
+      packages.add(CANVAS_PACKAGE);
       ops.push({
         level,
         op: "add-usage",
@@ -952,9 +1166,9 @@ function exportCell(
       });
     }
     // Each parameter the editor keeps that the card does not print, by the
-    // editor's name for it (Canvas 0.4).
+    // editor's name for it.
     for (const { name, text } of unprintedParameters(cell, instance)) {
-      packages.add(AC_PACKAGE);
+      packages.add(CANVAS_PACKAGE);
       ops.push({
         level,
         op: "add-usage",
@@ -965,20 +1179,31 @@ function exportCell(
     }
   }
 
-  // A Cell Pin drawn as ground or supply, or not drawn at all, gets no port
-  // tag: each leaves the fill's set on its own, since RNL removes several
-  // nets only as one set of them (5.2.2).
-  for (const port of cell.ports)
-    if (!drawnPorts.has(plain(port.name)))
-      ops.push({
-        level,
-        op: "remove-from",
-        items: [rnlName("&", plain(port.name))],
-        set: "$PORT_FILL_SET",
-      });
+  const pointOfEndpoint = (endpoint: RouteEndpoint) =>
+    resolveEndpointPoint(document, context.resolver, endpoint);
 
   // A pin left open on purpose: the standard no-connect mark on its
-  // terminal (12.6). RNL names no glyph's pin and no bus member.
+  // terminal (12.6), a part's own or the one a Cell's call prints a bus
+  // member on; its reason is a comment on the same (`$COMMENT`,
+  // rnl-std-basic). A glyph's pin is open only on a glyph on no net, which
+  // RNL does not draw (`RNL_GLYPH_UNCONNECTED`), so its mark has nothing to
+  // stand on.
+  const memberTerminal = (instanceId: StableId, memberId: string) => {
+    const binding = document.instances.find((item) => item.id === instanceId)
+      ?.netlist?.binding;
+    if (binding?.kind !== "subcircuit") return undefined;
+    // The child prints each member as a port of its own, keyed by the
+    // member's Net.
+    const member = context.project.documents
+      .find((item) => item.id === binding.childDocumentId)
+      ?.netlist?.terminals.flatMap((terminal) => terminal.signal?.members ?? [])
+      .find((item) => item.id === memberId);
+    const index =
+      context.ir.cells
+        .find((item) => item.id === binding.childDocumentId)
+        ?.ports.findIndex((port) => port.id === member?.netId) ?? -1;
+    return member && index >= 0 ? index + 1 : undefined;
+  };
   for (const mark of document.noConnects) {
     const { instanceId, pinName, memberId } = mark.endpoint;
     const reference = usageOf.has(instanceId)
@@ -987,55 +1212,131 @@ function exportCell(
     const terminal =
       memberId === undefined
         ? terminalsOf.get(instanceId)?.(pinName)
-        : undefined;
-    const pin = `${references.get(instanceId) ?? instanceId}:${pinName}`;
+        : memberTerminal(instanceId, memberId);
     if (!reference || terminal === undefined) {
+      const pin = `${references.get(instanceId) ?? instanceId}:${pinName}`;
       report(
         "warning",
         "RNL_NO_CONNECT_UNNAMED",
-        `The no-connect mark on ${pin} is on a pin RNL cannot name; it is left out`,
+        `The no-connect mark on ${pin} is on a pin RNL cannot name (a glyph's, whose glyph is on no net); it is left out`,
         [mark.id],
       );
       continue;
     }
-    if (mark.reason)
+    const marked = `${rnlName("#", reference)}:${terminal}`;
+    // A usage has a point of its own (12.1), placed on its terminal's pin,
+    // which the definition's alignment alone leaves to a solver.
+    const at = pointOfEndpoint(mark.endpoint);
+    ops.push({
+      level,
+      op: "add-usage",
+      definition: "$NO_CONNECT",
+      attach: { t: marked },
+      ...(at ? { at: toRnlPoint(at) } : {}),
+    });
+    if (!mark.reason) continue;
+    // A record holds no line break: such a reason is written on one line.
+    const reason = mark.reason.replace(/\s*[\r\n]+\s*/gu, " ");
+    if (reason !== mark.reason)
       report(
         "warning",
         "RNL_NO_CONNECT_REASON",
-        `The no-connect mark on ${pin} has a reason, which RNL's mark does not keep`,
+        `The no-connect mark on ${marked}'s reason is written on one line, as an RNL record holds no line break`,
         [mark.id],
       );
     ops.push({
       level,
       op: "add-usage",
-      definition: "$NO_CONNECT",
-      attach: { t: `${rnlName("#", reference)}:${terminal}` },
+      definition: "$COMMENT",
+      attach: { target: [marked] },
+      params: { text: reason },
+    });
+  }
+
+  // A net label hung on the junction at a wire's open end (one wire ends
+  // there, or none) is the standard tag there, as the import reads a
+  // `$NET_LABEL`: its one-unit lead toward the name, the wire ending on its
+  // pin. One on a branch stays a label.
+  /** How many wire arms meet each junction: two where a route runs through. */
+  const armsAt = new Map<StableId, number>();
+  const arm = (endpoint: RouteEndpoint, arms: number) => {
+    if (endpoint.kind === "junction")
+      armsAt.set(
+        endpoint.junctionId,
+        (armsAt.get(endpoint.junctionId) ?? 0) + arms,
+      );
+  };
+  for (const route of document.routes) {
+    arm(route.start, 1);
+    route.legs.forEach((leg, index) => {
+      if (leg.to.kind === "endpoint")
+        arm(leg.to.endpoint, index === route.legs.length - 1 ? 1 : 2);
+    });
+  }
+  const tagAt = new Map<
+    StableId,
+    { object: string; at: RnlPoint; away: { x: number; y: number } }
+  >();
+  const tagOf = new Map<StableId, { object: string; at: RnlPoint }>();
+  for (const annotation of document.annotations) {
+    const anchor = annotation.anchor;
+    if (annotation.kind !== "net-label" || anchor.kind !== "object") continue;
+    const junction = document.junctions.find(
+      (item) => item.id === anchor.objectId,
+    );
+    const net = annotation.netId ? netOf(annotation.netId) : undefined;
+    if (
+      !junction ||
+      !net ||
+      tagAt.has(junction.id) ||
+      (armsAt.get(junction.id) ?? 0) > 1
+    )
+      continue;
+    const { x, y } = anchor.localOffset;
+    const away =
+      Math.abs(x) >= Math.abs(y) && x
+        ? { x: Math.sign(x), y: 0 }
+        : y
+          ? { x: 0, y: Math.sign(y) }
+          : { x: -1, y: 0 };
+    const name = nextName(USAGE_PREFIX["$NET_LABEL"]!);
+    const at = toRnlPoint(junction.position);
+    tagAt.set(junction.id, { object: name, at, away });
+    tagOf.set(annotation.id, { object: name, at });
+    glyphSymbols.set(name, "$NET_LABEL_SYMBOL");
+    ops.push({
+      level,
+      op: "add-usage",
+      name,
+      definition: "$NET_LABEL",
+      attach: { p: rnlName("&", net) },
+      symbol: "$NET_LABEL_SYMBOL",
+      at,
+      orient: LEAD_ORIENTS[`${away.x},${away.y}`]!,
     });
   }
 
   // Junctions are named points; the dots come below.
   const pointOf = new Map<StableId, string>();
-  const points = new Map<string, RnlOp & { op: "add-point" }>();
+  const pointAt = new Map<string, RnlPoint>();
   for (const junction of document.junctions) {
+    if (tagAt.has(junction.id)) continue;
     const name = nextName("j");
     pointOf.set(junction.id, name);
-    const op = {
-      level,
-      op: "add-point" as const,
-      name,
-      at: toRnlPoint(junction.position),
-    };
-    points.set(name, op);
-    ops.push(op);
+    pointAt.set(name, toRnlPoint(junction.position));
+    ops.push({ level, op: "add-point", name, at: pointAt.get(name)! });
   }
 
   const vertex = (endpoint: RouteEndpoint): RnlVertex | undefined => {
     if (endpoint.kind === "junction") {
+      const tag = tagAt.get(endpoint.junctionId)?.object;
+      if (tag) return { owner: tag, pin: 0, reference: `${tag}::pin` };
       const point = pointOf.get(endpoint.junctionId);
       return point ? { point } : undefined;
     }
+    // A glyph's wire reaches its symbol's pin, `%pin` (9.2.4).
     const usage = usageOf.get(endpoint.instanceId);
-    if (usage) return { usage, role: "p" };
+    if (usage) return { owner: usage, pin: 0, reference: `${usage}::pin` };
     const reference = references.get(endpoint.instanceId);
     const terminal = terminalsOf.get(endpoint.instanceId)?.(endpoint.pinName);
     return reference && terminal
@@ -1046,6 +1347,27 @@ function exportCell(
   // A wire that runs through a contact without ending there (a T joint) is
   // joined there in Analog Canvas; RNL joins only at the vertices a wire
   // lists, so the contact's point or pin goes into its list where it passes.
+  // A junction other routes end at is joined only to them: Analog Canvas
+  // joins only what a route reaches, so a route drawn over it passes it, as
+  // the import reads a wire listing it as two routes ending there. A body
+  // tie, dashed, ends on the wire it ties to without splitting it.
+  const dashed = (route: (typeof document.routes)[number]) =>
+    (route.styleOverride?.lineStyle ??
+      (route.presentation === "bulk-dashed" ? "dashed" : undefined)) ===
+    "dashed";
+  const reachedJunctions = new Set(
+    document.routes
+      .filter((route) => !dashed(route))
+      .flatMap((route) => [
+        route.start,
+        ...route.legs.flatMap((leg) =>
+          leg.to.kind === "endpoint" ? [leg.to.endpoint] : [],
+        ),
+      ])
+      .flatMap((endpoint) =>
+        endpoint.kind === "junction" ? [endpoint.junctionId] : [],
+      ),
+  );
   const through = new Map<
     StableId,
     { point: { x: number; y: number }; vertex: RnlVertex }[]
@@ -1053,6 +1375,15 @@ function exportCell(
   for (const contact of evidence.contacts) {
     const own = contact.endpoints.map(vertex).find((item) => item);
     if (!own) continue;
+    if (
+      contact.endpoints.every((endpoint) => endpoint.kind === "junction") &&
+      contact.endpoints.some(
+        (endpoint) =>
+          endpoint.kind === "junction" &&
+          reachedJunctions.has(endpoint.junctionId),
+      )
+    )
+      continue;
     const touches = (endpoint: RouteEndpoint) =>
       contact.endpoints.some((item) => sameEndpoint(item, endpoint));
     const routeIds = new Set(
@@ -1074,8 +1405,6 @@ function exportCell(
       through.set(routeId, list);
     }
   }
-  const pointOfEndpoint = (endpoint: RouteEndpoint) =>
-    resolveEndpointPoint(document, context.resolver, endpoint);
   const routing = resolveDocumentRoutingGeometry(document, context.resolver);
   const profile = resolveDocumentStyleProfile(document.presentation);
 
@@ -1133,9 +1462,15 @@ function exportCell(
       );
       continue;
     }
-    const style: Record<string, string> = {};
+    const style: Record<string, string | number> = {};
     if (route.presentation === "bulk-dashed") style.linestyle = "dashed";
     if (route.presentation === "power-rail") style.linestyle = "bold";
+    // A wire as wide as the Document draws wires, where that is not Analog
+    // Canvas's own width (RNL's linewidth, 9.3).
+    else if ((document.presentation.styleOverrides?.wireStrokeScale ?? 1) !== 1)
+      style.linewidth = rnlLength(
+        resolveDocumentStyleProfile(document.presentation).strokes.wire,
+      );
     if (route.styleOverride?.lineStyle)
       style.linestyle = route.styleOverride.lineStyle;
     if (route.styleOverride?.color) style.linecolor = route.styleOverride.color;
@@ -1162,19 +1497,14 @@ function exportCell(
       report(
         "warning",
         "RNL_WIRE_ARROW",
-        `Wire ${route.id} shows a direction arrow on a slanted run, which RNL cannot turn to`,
+        `Wire ${route.id} shows a direction arrow on a run of no length, which RNL cannot turn to`,
         [route.id],
       );
       continue;
     }
-    ops.push({
-      level,
-      op: "add-usage",
-      name: nextName("arrow"),
-      definition: "$ARROW",
-      attach: { p: arrow.at },
-      orient: arrow.orient,
-    });
+    ops.push(
+      arrowHead(level, nextName("arrow"), arrow.at, arrow.rotate, "$ARROW"),
+    );
   }
 
   // Contacts: things that touch are joined by a wire of no length, since RNL
@@ -1192,49 +1522,75 @@ function exportCell(
           mode: "straight",
         });
     }
-    if (!contactRequiresJunctionDot(contact)) continue;
+    // A tag's lead is one more branch where it stands, as RNL draws it.
+    const lead = contact.endpoints.flatMap((endpoint) =>
+      endpoint.kind === "junction" && tagAt.has(endpoint.junctionId)
+        ? [tagAt.get(endpoint.junctionId)!.away]
+        : [],
+    )[0];
+    const branches = new Set(
+      [...contact.branchDirections, ...(lead ? [lead] : [])].map(
+        (direction) => `${Math.sign(direction.x)},${Math.sign(direction.y)}`,
+      ),
+    );
+    if (!contactRequiresJunctionDot(contact) && branches.size < 3) continue;
+    // A dot is a usage placed on its point (12.1): on the junction's named
+    // point, else on the contact's.
     const junction = contact.endpoints.find(
-      (endpoint) => endpoint.kind === "junction",
+      (endpoint) =>
+        endpoint.kind === "junction" && pointOf.has(endpoint.junctionId),
     );
     const point =
       junction?.kind === "junction" ? pointOf.get(junction.junctionId) : null;
-    if (point) {
-      points.get(point)!.junction = true;
-      continue;
-    }
+    const at =
+      (point ? pointAt.get(point) : undefined) ?? toRnlPoint(contact.point);
     ops.push({
       level,
       op: "add-usage",
       name: nextName("dot"),
       definition: "$JUNCTION",
-      attach: { p: toRnlPoint(contact.point) },
+      attach: { p: point ?? at },
+      at,
     });
   }
 
-  exportTexts(document, level, {
+  const named = exportTexts(document, level, {
     context,
     logical,
     routing,
     placeOf,
+    tagOf,
     wireOf,
     netOf,
     nextName,
     report,
     references,
   });
+  // A glyph's own net name, where the export writes no label in its place:
+  // hidden, as Analog Canvas draws the labels it shows itself (9.3).
+  for (const [glyph, symbol] of glyphSymbols)
+    if (NETNAME_SYMBOLS.has(symbol) && !named.has(glyph))
+      ops.push({
+        level,
+        op: "add-text",
+        attach: glyph,
+        key: "netname",
+        markup: "${p}",
+        style: { textvisible: false },
+      });
 }
 
 /**
- * Where the arrow usage of a wire's direction arrow goes, and how it turns:
+ * Where the arrow head of a wire's direction arrow goes, and how it turns:
  * Analog Canvas puts the head's tip at the middle or the end of the wire's
  * run, on the segment it reaches there, and the arrow symbol is centred on
- * its point, its tip half a head ahead. Null on a slanted segment.
+ * its point, its tip half a head ahead. Null on a run of no length.
  */
 function wireArrow(
   centerline: readonly { x: number; y: number }[],
   placement: "middle" | "end",
   headLength: number,
-): { at: RnlPoint; orient: RnlOrient } | null {
+): { at: RnlPoint; rotate: number } | null {
   const segments = centerline.slice(1).flatMap((to, index) => {
     const from = centerline[index]!;
     const length = Math.hypot(to.x - from.x, to.y - from.y);
@@ -1256,24 +1612,56 @@ function wireArrow(
   const along = Math.min(segment.length, Math.max(0, target - before));
   const ux = (segment.to.x - segment.from.x) / segment.length;
   const uy = (segment.to.y - segment.from.y) / segment.length;
-  const orient: RnlOrient | null =
-    ux === 1
-      ? "R0"
-      : ux === -1
-        ? "R180"
-        : uy === -1
-          ? "R90"
-          : uy === 1
-            ? "R270"
-            : null;
-  if (!orient) return null;
   const back = along - headLength / 2;
   return {
     at: toRnlPoint({
       x: segment.from.x + ux * back,
       y: segment.from.y + uy * back,
     }),
-    orient,
+    // Counter-clockwise, y up (RNL's axes).
+    rotate: turnOf(Math.atan2(-uy, ux)),
+  };
+}
+
+/** An angle in radians as RNL's turn in degrees, from 0 below 360. */
+function turnOf(radians: number): number {
+  const degrees = ((((radians * 180) / Math.PI) % 360) + 360) % 360;
+  const rounded = Math.round(degrees * 1e6) / 1e6 + 0;
+  return rounded === 360 ? 0 : rounded;
+}
+
+/**
+ * An arrow head on a point: at a quarter turn a mark of `definition` turned
+ * by its orientation (`$ARROW`, `$CURRENT_ARROW` drawn with the full-size
+ * `$ARROW_SYMBOL`), at any other angle the arrow symbol's graphics as an
+ * annotation turned to it (13.5), named as the mark would be, which draws
+ * nothing else and means nothing.
+ */
+function arrowHead(
+  level: string,
+  name: string,
+  at: RnlPoint,
+  rotate: number,
+  definition: "$ARROW" | "$CURRENT_ARROW",
+): RnlOp {
+  if (rotate % 90 !== 0)
+    return {
+      level,
+      op: "add-annotation",
+      name,
+      source: "$ARROW_SYMBOL",
+      at,
+      rotate,
+    };
+  return {
+    level,
+    op: "add-usage",
+    name,
+    definition,
+    attach: definition === "$ARROW" ? { at } : { p: at },
+    ...(definition === "$CURRENT_ARROW" ? { symbol: "$ARROW_SYMBOL" } : {}),
+    at,
+    orient: `R${rotate}` as RnlOrient,
   };
 }
 
@@ -1281,10 +1669,10 @@ function wireArrow(
 const rnlSize = (fontSize: number) =>
   Math.round((fontSize / AC_UNITS_PER_RNL_UNIT) * 1e4) / 1e4;
 
-/** A counter-clockwise quarter turn for an Analog Canvas clockwise rotation, or null. */
-function quarterTurn(rotation: number): 0 | 90 | 180 | 270 | null {
-  const turn = (360 - rotation) % 360;
-  return turn % 90 === 0 ? (turn as 0 | 90 | 180 | 270) : null;
+/** RNL's counter-clockwise turn (13.3) for an Analog Canvas clockwise rotation. */
+function textTurn(rotation: number): number {
+  const turn = (((360 - rotation) % 360) + 360) % 360;
+  return Math.round(turn * 1e6) / 1e6 + 0;
 }
 
 function annotationFontSize(
@@ -1310,6 +1698,9 @@ function annotationFontSize(
  * subscript), since RNL cannot style part of a referenced name (13.6); it no
  * longer follows a rename. A part's labels hang on the part by key and
  * offset, a Net's on the Net at an absolute place, anything else on its point.
+ * Every text says its weight, which the standard style makes bold (9.3), and
+ * a keyed one that it is shown, which `rnl-std-no-labels` hides. Returns the
+ * glyphs a label of their net's name (`netname`) is written on.
  */
 function exportTexts(
   document: SchematicDocument,
@@ -1319,6 +1710,7 @@ function exportTexts(
     logical,
     routing,
     placeOf,
+    tagOf,
     wireOf,
     netOf,
     nextName,
@@ -1329,6 +1721,8 @@ function exportTexts(
     logical: ReturnType<typeof resolveDocumentLogicalNets>;
     routing: ResolvedDocumentRoutingGeometry;
     placeOf: ReadonlyMap<StableId, { object: string; at: RnlPoint }>;
+    /** The net label tag each net label hung on a junction names. */
+    tagOf: ReadonlyMap<StableId, { object: string; at: RnlPoint }>;
     /** The wire each route a label hangs on is written as. */
     wireOf: ReadonlyMap<StableId, string>;
     netOf: (baseNetId: string) => string | undefined;
@@ -1342,8 +1736,9 @@ function exportTexts(
     /** The name the netlist prints each part with. */
     references: ReadonlyMap<StableId, string | undefined>;
   },
-): void {
+): Set<string> {
   const { ops, resolver } = context;
+  const netnames = new Set<string>();
   const profile = resolveDocumentStyleProfile(document.presentation);
   const fixed: StableId[] = [];
   const hidden: StableId[] = [];
@@ -1359,7 +1754,7 @@ function exportTexts(
     const params = canvasLabel(binding);
     if (!params || said.has(label)) return;
     said.add(label);
-    context.packages.add(AC_PACKAGE);
+    context.packages.add(CANVAS_PACKAGE);
     ops.push({
       level,
       op: "add-usage",
@@ -1369,10 +1764,10 @@ function exportTexts(
     });
   };
   // A drawing text's typography role, which RNL has no form for, on the
-  // text, named for it (Canvas 0.4); its size is written as well.
+  // text, named for it; its size is written as well.
   const typeset = (text: string, token: string | undefined) => {
     if (!token) return;
-    context.packages.add(AC_PACKAGE);
+    context.packages.add(CANVAS_PACKAGE);
     ops.push({
       level,
       op: "add-usage",
@@ -1381,6 +1776,14 @@ function exportTexts(
       params: { token },
     });
   };
+  /**
+   * A text, at the turn Analog Canvas gives it, any angle (0.4). Analog
+   * Canvas turns a text's glyphs with it and never turns them back to read
+   * from below (`upright=false`), but for a drawing text it sets level at a
+   * turn it keeps as the bearing of its layout (`level`), whose glyphs RNL
+   * then turns: those keep RNL's own reading (`upright`) and are reported.
+   * A hidden label is written hidden (`textvisible=false`).
+   */
   const write = (
     id: StableId,
     text: Parameters<typeof rnlTextLines>[0],
@@ -1389,28 +1792,39 @@ function exportTexts(
       Extract<RnlOp, { op: "add-text" }>,
       "level" | "op" | "lines" | "rotate"
     >,
+    { level: setLevel = false, hidden = false } = {},
   ) => {
     const { lines, formulas: count } = rnlTextLines(text);
     if (count) formulas.push(id);
-    const turn = quarterTurn(rotation);
-    if (turn === null) tilted.push(id);
+    const turn = textTurn(rotation);
+    if (turn && setLevel) tilted.push(id);
     ops.push({
       level,
       op: "add-text",
       lines,
       ...fields,
-      ...(turn ? { rotate: turn } : {}),
+      ...(turn
+        ? { rotate: turn, ...(setLevel ? {} : { upright: false }) }
+        : {}),
+      style: {
+        ...shownStyle(fields),
+        ...(hidden ? { textvisible: false } : {}),
+      },
     });
   };
 
   for (const annotation of document.annotations) {
-    if (annotation.visible === false) {
+    // A hidden label is written hidden, where it stands, with what it says
+    // (`textvisible=false`, 9.3); a hidden marker, whose arrow or signs RNL
+    // cannot hide, is left out.
+    const concealed = annotation.visible === false;
+    if (concealed && annotation.kind === "route-marker") {
       hidden.push(annotation.id);
       continue;
     }
     // A part the author never named shows its name label empty; it is
     // written with the name the netlist gives the part, which the import,
-    // told the part is unnamed (Canvas 0.4), binds to its name again.
+    // told the part is unnamed, binds to its name again.
     const named =
       annotation.binding?.kind === "instance-reference"
         ? annotation.binding.instanceId
@@ -1426,7 +1840,7 @@ function exportTexts(
     if (
       !isSchematicAnnotationVisible(
         document,
-        annotation,
+        concealed ? { ...annotation, visible: true } : annotation,
         logical,
         text,
         resolver,
@@ -1458,26 +1872,26 @@ function exportTexts(
       const marker = routeMarkerPlacement(annotation, shown, routing);
       const markerProfile = objectStyleProfile(profile, annotation);
       if (annotation.markerKind === "current") {
-        // The arrow's head alone, on the wire that is its shaft (15.2); the
-        // label stands centred beside it, level.
-        const turn = quarterTurn(marker.rotation);
-        let name: string | undefined;
-        if (turn === null) tilted.push(annotation.id);
-        else {
-          name = nextName("current");
-          ops.push({
-            level,
-            op: "add-usage",
-            name,
-            definition: "$CURRENT_ARROW",
-            attach: { p: toRnlPoint(marker.position) },
-            orient: `R${turn}` as RnlOrient,
-          });
-        }
+        // The arrow's head alone, on the wire that is its shaft (15.2), the
+        // full-size head Analog Canvas draws (the standard rule draws it at
+        // half size); the label stands centred beside it, level, as Analog
+        // Canvas draws it. At any other than a quarter turn the head is an
+        // annotation, which a text cannot hang on: the label is named for it.
+        const name = nextName("current");
+        const rotate = textTurn(marker.rotation);
+        const head = arrowHead(
+          level,
+          name,
+          toRnlPoint(marker.position),
+          rotate,
+          "$CURRENT_ARROW",
+        );
+        ops.push(head);
+        const onAnnotation = head.op === "add-annotation";
         write(annotation.id, text, 0, {
           ...common,
           halign: "middle",
-          ...(name ? { attach: name } : {}),
+          ...(onAnnotation ? { name: `${name}_label` } : { attach: name }),
           at: toRnlPoint(marker.labelPosition),
         });
         continue;
@@ -1509,7 +1923,7 @@ function exportTexts(
             }),
             halign: "middle",
             size: rnlSize(markerProfile.typography.polarityFontSize),
-            ...(common.style ? { style: common.style } : {}),
+            style: shownStyle(common),
           });
         }
         continue;
@@ -1525,25 +1939,60 @@ function exportTexts(
       (annotation.kind === "instance-label" ||
         annotation.kind === "instance-value")
     ) {
+      // A glyph's name label is the name of its net its symbol shows
+      // (`netname`, 13.3), which the label takes the place of.
       const key =
         binding?.kind === "instance-value" && binding.parameter
           ? binding.parameter
           : annotation.kind === "instance-label"
-            ? "name"
+            ? owner.object.startsWith("%")
+              ? "netname"
+              : "name"
             : "value";
-      write(annotation.id, text, shown.rotation, {
-        ...common,
-        // A key's text takes what the scene leaves unsaid from the symbol's
-        // own label (13.3); Analog Canvas's labels stand on their baseline.
-        valign: "baseline",
-        attach: owner.object,
-        key,
-        offset: [
-          Math.round((anchor[0] - owner.at[0]) * 1e6) / 1e6 + 0,
-          Math.round((anchor[1] - owner.at[1]) * 1e6) / 1e6 + 0,
-        ],
-      });
+      if (key === "netname") netnames.add(owner.object);
+      write(
+        annotation.id,
+        text,
+        shown.rotation,
+        {
+          ...common,
+          // A key's text takes what the scene leaves unsaid from the symbol's
+          // own label (13.3); Analog Canvas's labels stand on their baseline.
+          valign: "baseline",
+          attach: owner.object,
+          key,
+          offset: [
+            Math.round((anchor[0] - owner.at[0]) * 1e6) / 1e6 + 0,
+            Math.round((anchor[1] - owner.at[1]) * 1e6) / 1e6 + 0,
+          ],
+        },
+        { hidden: concealed },
+      );
       bindLabel(`${owner.object}::${key}`, binding);
+      continue;
+    }
+    // A net label hung on a junction is the name of its tag (`netname`),
+    // offset from it, as a glyph's name label is.
+    const tag = tagOf.get(annotation.id);
+    if (tag) {
+      netnames.add(tag.object);
+      write(
+        annotation.id,
+        text,
+        shown.rotation,
+        {
+          ...common,
+          valign: "baseline",
+          attach: tag.object,
+          key: "netname",
+          offset: [
+            Math.round((anchor[0] - tag.at[0]) * 1e6) / 1e6 + 0,
+            Math.round((anchor[1] - tag.at[1]) * 1e6) / 1e6 + 0,
+          ],
+        },
+        { hidden: concealed },
+      );
+      bindLabel(`${tag.object}::netname`, binding);
       continue;
     }
     const netId =
@@ -1575,25 +2024,32 @@ function exportTexts(
       net && annotation.anchor.kind === "object"
         ? placeOf.get(annotation.anchor.objectId)
         : undefined;
-    write(annotation.id, text, shown.rotation, {
-      ...common,
-      ...(wire
-        ? { attach: wire, at: anchor }
-        : object
-          ? {
-              attach: object.object,
-              offset: [
-                Math.round((anchor[0] - object.at[0]) * 1e6) / 1e6 + 0,
-                Math.round((anchor[1] - object.at[1]) * 1e6) / 1e6 + 0,
-              ],
-            }
-          : { ...(net ? { attach: rnlName("&", net) } : {}), at: anchor }),
-      ...(name ? { name } : {}),
-    });
+    write(
+      annotation.id,
+      text,
+      shown.rotation,
+      {
+        ...common,
+        ...(wire
+          ? { attach: wire, at: anchor }
+          : object
+            ? {
+                attach: object.object,
+                offset: [
+                  Math.round((anchor[0] - object.at[0]) * 1e6) / 1e6 + 0,
+                  Math.round((anchor[1] - object.at[1]) * 1e6) / 1e6 + 0,
+                ],
+              }
+            : { ...(net ? { attach: rnlName("&", net) } : {}), at: anchor }),
+        ...(name ? { name } : {}),
+      },
+      { hidden: concealed },
+    );
     if (name) bindLabel(name, binding);
   }
 
   // Drawing objects, in the order Analog Canvas stacks them.
+  let figures = false;
   const objects = [...(document.drafting?.objects ?? [])].sort(
     (a, b) => a.zIndex - b.zIndex,
   );
@@ -1622,8 +2078,8 @@ function exportTexts(
       });
     if (object.anchor.kind === "route") alongWires.push(object.id);
     if (object.kind === "floating-symbol") {
-      // A symbol drawn as a picture: a usage of the point definition
-      // $FIGURE, which takes any symbol (rnl-dev ops draft, 3.4).
+      // A symbol drawn as a picture: a usage of the standard point
+      // definition $FIGURE, which takes any symbol.
       const symbol = rnlSymbolFor(object.symbolId, null);
       const turn = rnlOrient(object.transform);
       if (geometry.kind !== "floating-symbol" || !symbol || !turn.ok) {
@@ -1632,13 +2088,16 @@ function exportTexts(
       }
       if (!symbol.inline) context.packages.add(symbol.package);
       const orient = composeOrient(turn.orient, symbol.orient);
+      const at = rnlPlace(geometry.position, turn.orient, symbol.offset);
+      figures = true;
       ops.push({
         level,
         op: "add-usage",
         name: nextName("figure"),
         definition: "$FIGURE",
-        attach: { p: rnlPlace(geometry.position, turn.orient, symbol.offset) },
+        attach: { at },
         symbol: symbol.symbol,
+        at,
         orient,
       });
       continue;
@@ -1703,35 +2162,58 @@ function exportTexts(
     const name =
       named(null).name ??
       (object.typographyToken ? nextName("text") : undefined);
-    write(object.id, object.content, anchor.rotation + object.rotation, {
-      ...(name ? { name } : {}),
-      ...(host
-        ? {
-            attach: host.object,
-            offset: [
-              Math.round((at[0] - host.at[0]) * 1e6) / 1e6 + 0,
-              Math.round((at[1] - host.at[1]) * 1e6) / 1e6 + 0,
-            ],
-          }
-        : { at }),
-      halign: object.alignment,
-      // On an object, or between polarity marks, a drawing text is centred
-      // on its anchor; free, it stands on it.
-      valign:
-        object.anchor.kind === "object" || object.polarity
-          ? "middle"
-          : "baseline",
-      size: rnlSize(
-        richTextMetrics(
-          profile,
-          object.typographyToken,
-          object.styleOverride?.sizeScale,
-        ).fontSize,
-      ),
-      ...(Object.keys(style).length ? { style } : {}),
-    });
+    const rotation = anchor.rotation + object.rotation;
+    write(
+      object.id,
+      object.content,
+      rotation,
+      {
+        ...(name ? { name } : {}),
+        ...(host
+          ? {
+              attach: host.object,
+              offset: [
+                Math.round((at[0] - host.at[0]) * 1e6) / 1e6 + 0,
+                Math.round((at[1] - host.at[1]) * 1e6) / 1e6 + 0,
+              ],
+            }
+          : { at }),
+        halign: object.alignment,
+        // On an object, or between polarity marks, a drawing text is centred
+        // on its anchor; free, it stands on it.
+        valign:
+          object.anchor.kind === "object" || object.polarity
+            ? "middle"
+            : "baseline",
+        size: rnlSize(
+          richTextMetrics(
+            profile,
+            object.typographyToken,
+            object.styleOverride?.sizeScale,
+          ).fontSize,
+        ),
+        ...(Object.keys(style).length ? { style } : {}),
+      },
+      {
+        // Analog Canvas turns a drawing text's glyphs at a quarter turn on
+        // its own (`draftTextTurn`), and sets them level at any other.
+        level: textTurn(rotation) !== textTurn(draftTextTurn(object)),
+      },
+    );
     if (name) typeset(name, object.typographyToken);
   }
+
+  // A figure drawn with a device's symbol has no name, value or model for
+  // the symbol's labels to read (13.6): they are empty, as the editor draws
+  // none.
+  if (figures)
+    for (const key of ["name", "value", "model"])
+      ops.push({
+        level,
+        op: "add-rule",
+        select: { kind: "usage", definition: "$FIGURE" },
+        action: { op: "add-text", key, markup: "" },
+      });
 
   const say = (code: string, ids: StableId[], message: string) => {
     if (ids.length) report("warning", code, `${ids.length} ${message}`, ids);
@@ -1741,7 +2223,11 @@ function exportTexts(
     fixed,
     "labels are written as the text they show, styled as shown; RNL will not follow a rename",
   );
-  say("RNL_TEXT_HIDDEN", hidden, "hidden labels are left out");
+  say(
+    "RNL_TEXT_HIDDEN",
+    hidden,
+    "hidden current or voltage markers are left out: RNL cannot hide their arrows and signs",
+  );
   say(
     "RNL_TEXT_ALONG_WIRE",
     alongWires,
@@ -1755,13 +2241,30 @@ function exportTexts(
   say(
     "RNL_TEXT_TILTED",
     tilted,
-    "texts are turned by 45°; RNL turns text in quarter turns only, so they are written level",
+    "drawing texts are written at the turn Analog Canvas keeps for their layout, whose glyphs it draws level",
   );
   say(
     "RNL_DRAWING_NOT_EXPORTED",
     drawings,
     "drawing objects keep only part of their look: a floating symbol with no RNL symbol is left out",
   );
+  return netnames;
+}
+
+/**
+ * A text's style with its weight, which the standard style makes bold (9.3),
+ * as Analog Canvas draws it, and a keyed label shown, which
+ * `rnl-std-no-labels` hides.
+ */
+function shownStyle(fields: {
+  key?: string;
+  style?: Record<string, string | number | boolean>;
+}): Record<string, string | number | boolean> {
+  return {
+    bold: false,
+    ...fields.style,
+    ...(fields.key ? { textvisible: true } : {}),
+  };
 }
 
 /**
@@ -1841,4 +2344,47 @@ function describe(instance: Instance): string {
   return instance.reference
     ? `${instance.reference} (${instance.symbolId})`
     : instance.symbolId;
+}
+
+/**
+ * For a two-pin symbol whose card prints its pins in the other order than
+ * the symbol's terminals: the turn of the symbol's own frame that lays each
+ * pin on the other's place (a mirror along the pins first), and the
+ * terminal each pin then takes, its place in the card. Undefined where the
+ * card prints them in the symbol's order or no turn swaps them.
+ */
+function cardSwap(
+  symbol: RnlSymbol,
+  nodes: readonly { pinName: string }[],
+):
+  | { flip: RnlOrient; terminalOf: (pin: string) => number | undefined }
+  | undefined {
+  const [first, second] = [...symbol.pins].sort(
+    (a, b) => a.terminal - b.terminal,
+  );
+  if (
+    symbol.pins.length !== 2 ||
+    symbol.undrawnPins.length ||
+    nodes.length !== 2 ||
+    nodes[0]!.pinName !== second!.acPin ||
+    nodes[1]!.pinName !== first!.acPin
+  )
+    return undefined;
+  const lands = (flip: RnlOrient, from: RnlPoint, to: RnlPoint) => {
+    const [x, y] = orientPoint(flip, from);
+    return x === to[0] && y === to[1];
+  };
+  const flip = (["MX", "MY", "R180"] as const).find(
+    (code) =>
+      lands(code, first!.at, second!.at) && lands(code, second!.at, first!.at),
+  );
+  return flip
+    ? {
+        flip,
+        terminalOf: (pin) => {
+          const index = nodes.findIndex((node) => node.pinName === pin);
+          return index < 0 ? undefined : index + 1;
+        },
+      }
+    : undefined;
 }

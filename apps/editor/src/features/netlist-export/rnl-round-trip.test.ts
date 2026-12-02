@@ -15,7 +15,11 @@ import {
   reviewedExternalBindingById,
   subcircuitDescriptor,
 } from "@icm/devices";
-import { executeProjectTransaction } from "@icm/edit-engine";
+import {
+  executeProjectTransaction,
+  planSetVddConnectionMode,
+  type ProjectStructureEdit,
+} from "@icm/edit-engine";
 import {
   createEmptyDocument,
   createEmptyProject,
@@ -61,6 +65,7 @@ import { withImportedInstanceDisplays } from "../instance-display/imported-insta
 import { materializeRazaviProjectBulkConnections } from "../../presentation/razavi-presentation";
 import { createDefaultNetlistExportPreferences } from "./netlist-export-preferences";
 import { planNetlistProcess, prepareNetlistExample } from "./netlist-process";
+import { planInsertedInstanceConnections } from "../component-insert/placement-connectivity";
 import { planRnlImport } from "./rnl-import";
 import type { RnlRuntime } from "./rnl-runtime";
 import { delayCellFixture } from "../../../../../packages/netlist/src/delay-cell-fixture.test-support.js";
@@ -139,6 +144,20 @@ it.each(["spice", "spectre"] as const)(
  * each pin wired straight across to a Cell Pin level with it: blocks a
  * Spectre export calls without their bodies.
  */
+const setsSymbol = (text: string, symbol: string) =>
+  new RegExp(
+    `@SET-SYMBOL(?:\\([^)]*\\))?(?:\\s|\\*|/)+${symbol.replaceAll("$", "\\$")}(?![A-Z0-9_])`,
+    "u",
+  ).test(text);
+
+function drawnPins(symbol: (typeof builtInSymbols)[number]) {
+  const hidden = new Set(
+    symbol.variants.find((variant) => variant.id === symbol.defaultVariantId)
+      ?.hiddenPinNames,
+  );
+  return symbol.pins.filter((pin) => !hidden.has(pin.name));
+}
+
 function calledBlocks(symbolIds = ["d-flip-flop", "dac"]): CircuitProject {
   const project = createEmptyProject("blocks", "Blocks", "dut");
   const document = project.documents[0]!;
@@ -163,7 +182,7 @@ function calledBlocks(symbolIds = ["d-flip-flop", "dac"]): CircuitProject {
         parameters: {},
       },
     });
-    for (const pin of symbols.get(symbolId)!.pins) {
+    for (const pin of drawnPins(symbols.get(symbolId)!)) {
       const node = `n_${reference}_${pin.name}`.toLowerCase();
       const port = `pin-${node}`;
       const x = position.x + pin.at.x + (pin.at.x < 0 ? -60 : 60);
@@ -273,7 +292,9 @@ it.each(["spice", "spectre"] as const)(
       write: exported.request,
       svg: false,
     });
-    expect(written.text).toContain("@SET-SYMBOL $CANVAS_CRYSTAL");
+    expect(written.text).toContain(
+      '@SET-SYMBOL(terminals=[[1, "n1"], [2, "n2"]]) $CRYSTAL',
+    );
     const plan = await importRnl(written.text, format);
     expect(failures(plan)).toEqual([]);
     const crystal = plan.project.documents
@@ -997,12 +1018,13 @@ it.each(["spice", "spectre"] as const)(
   },
 );
 
-it("ends a wire to a port on no port, or to ground on no ground, at a junction there", async () => {
+it("ends a wire to a port on no port at a junction there, and draws a ground on VSS as a Named Ground", async () => {
   // A flat file has no ports, and its VSS is no ground: the port is its
-  // net's label, the ground a picture, and both keep their wires.
+  // net's label, where its wire ends at a junction; the ground is a Named
+  // Ground of VSS, its wire on its pin.
   const text = [
     "* flat",
-    '* @RNL(type="header") { @VERSION("0.3"); @USE-PACKAGE(name="rnl-std-full", version="0.3") }',
+    '* @RNL(type="header") { @VERSION("0.4"); @USE-PACKAGE(name="rnl-std-all", version="0.4") }',
     "R1 in VSS 1k",
     "V1 in 0 1",
     "V2 VSS 0 0",
@@ -1011,7 +1033,7 @@ it("ends a wire to a port on no port, or to ground on no ground, at a junction t
     '*   %p = $IO_PORT @ATTACH &in => @PLACE(-6, 1) => @ORIENT("R0");',
     '*   %g = $GROUND @ATTACH &VSS => @PLACE(0, -4) => @ORIENT("R0");',
     "*   &in @WIRE {%p:p (0, 1) #R1:1};",
-    "*   &VSS @WIRE {#R1:2 %g:p};",
+    "*   &VSS @WIRE {#R1:2 %g::pin};",
     "* }",
     ".end",
     "",
@@ -1033,7 +1055,7 @@ it("ends a wire to a port on no port, or to ground on no ground, at a junction t
   const junctions = ends.flatMap((end) =>
     end.kind === "junction" ? [end.junctionId] : [],
   );
-  expect(junctions).toHaveLength(2);
+  expect(junctions).toHaveLength(1);
   const name = (netId: string) =>
     top.importReference?.nets.find((net) => net.id === netId)?.name;
   const label = top.annotations.find((item) => item.kind === "net-label");
@@ -1042,19 +1064,34 @@ it("ends a wire to a port on no port, or to ground on no ground, at a junction t
   expect(label?.anchor.kind === "object" && label.anchor.objectId).toBe(
     top.junctions.find((junction) => name(junction.netId) === "in")?.id,
   );
-  expect(junctions).toContain(
-    top.junctions.find((junction) => name(junction.netId) === "VSS")?.id,
-  );
+  const vss = top.instances.find((item) => item.symbolId === "named-ground")!;
+  expect(vss.placement).toBeTruthy();
+  expect(ends).toContainEqual({
+    kind: "terminal",
+    instanceId: vss.id,
+    pinName: "P",
+  });
   expect(
-    top.drafting?.objects.filter((item) => item.kind === "floating-symbol"),
-  ).toHaveLength(1);
+    top.connectivityEvidence.find(
+      (item) =>
+        item.kind === "name-claim" &&
+        item.owner.kind === "power-marker" &&
+        item.owner.objectId === vss.id,
+    ),
+  ).toMatchObject({ name: "VSS", powerDomain: "vdd" });
+  expect(top.drafting?.objects ?? []).toEqual([]);
+  // VSS stays its own net, beside ground, in the netlist.
+  const netlist = createDesignNetlistExport(plan.project, { format: "spice" });
+  expect(netlist.status === "ready" && netlist.file.text).toMatch(
+    /^R1 in VSS 1k$/mu,
+  );
 });
 
 it("joins a wire that ends on a point another wire runs straight through", async () => {
   // The gate wire runs straight through %j; the port's wire ends there.
   const text = [
     "* through",
-    '* @RNL(type="header") { @VERSION("0.3"); @USE-PACKAGE(name="rnl-std-full", version="0.3") }',
+    '* @RNL(type="header") { @VERSION("0.4"); @USE-PACKAGE(name="rnl-std-all", version="0.4") }',
     ".model NMOS nmos level=54",
     ".model PMOS pmos level=54",
     ".subckt inv a y vdd vss",
@@ -1100,21 +1137,22 @@ it("joins a wire that ends on a point another wire runs straight through", async
   ).toEqual([]);
 });
 
-it("ends a wire to a port on no port, or to ground on no ground, at a junction there", async () => {
+it("ends a wire to a port on no port at a junction there, and keeps an explicitly named ground glyph on VSS", async () => {
   // A flat file has no ports, and its VSS is no ground: the port is its
-  // net's label, the ground a picture, and both keep their wires.
+  // net's label, where its wire ends at a junction; the ground is a Named
+  // Ground of VSS, its wire on its pin.
   const text = [
     "* flat",
-    '* @RNL(type="header") { @VERSION("0.3"); @USE-PACKAGE(name="rnl-std-full", version="0.3") }',
+    '* @RNL(type="header") { @VERSION("0.4"); @USE-PACKAGE(name="rnl-std-all", version="0.4") }',
     "R1 in VSS 1k",
     "V1 in 0 1",
     "V2 VSS 0 0",
     "* @RNL {",
     '*   #R1 @PLACE(0, 0) => @ORIENT("R0");',
     '*   %p = $IO_PORT @ATTACH &in => @PLACE(-6, 1) => @ORIENT("R0");',
-    '*   %g = $GROUND @ATTACH &VSS => @PLACE(0, -4) => @ORIENT("R0");',
+    '*   %g = $GROUND @ATTACH &VSS => @SET-SYMBOL $NAMED_GROUND_SYMBOL => @PLACE(0, -4) => @ORIENT("R0");',
     "*   &in @WIRE {%p:p (0, 1) #R1:1};",
-    "*   &VSS @WIRE {#R1:2 %g:p};",
+    "*   &VSS @WIRE {#R1:2 %g::pin};",
     "* }",
     ".end",
     "",
@@ -1136,7 +1174,7 @@ it("ends a wire to a port on no port, or to ground on no ground, at a junction t
   const junctions = ends.flatMap((end) =>
     end.kind === "junction" ? [end.junctionId] : [],
   );
-  expect(junctions).toHaveLength(2);
+  expect(junctions).toHaveLength(1);
   const name = (netId: string) =>
     top.importReference?.nets.find((net) => net.id === netId)?.name;
   const label = top.annotations.find((item) => item.kind === "net-label");
@@ -1145,12 +1183,27 @@ it("ends a wire to a port on no port, or to ground on no ground, at a junction t
   expect(label?.anchor.kind === "object" && label.anchor.objectId).toBe(
     top.junctions.find((junction) => name(junction.netId) === "in")?.id,
   );
-  expect(junctions).toContain(
-    top.junctions.find((junction) => name(junction.netId) === "VSS")?.id,
-  );
+  const vss = top.instances.find((item) => item.symbolId === "named-ground")!;
+  expect(vss.placement).toBeTruthy();
+  expect(ends).toContainEqual({
+    kind: "terminal",
+    instanceId: vss.id,
+    pinName: "P",
+  });
   expect(
-    top.drafting?.objects.filter((item) => item.kind === "floating-symbol"),
-  ).toHaveLength(1);
+    top.connectivityEvidence.find(
+      (item) =>
+        item.kind === "name-claim" &&
+        item.owner.kind === "power-marker" &&
+        item.owner.objectId === vss.id,
+    ),
+  ).toMatchObject({ name: "VSS", powerDomain: "vdd" });
+  expect(top.drafting?.objects ?? []).toEqual([]);
+  // VSS stays its own net, beside ground, in the netlist.
+  const netlist = createDesignNetlistExport(plan.project, { format: "spice" });
+  expect(netlist.status === "ready" && netlist.file.text).toMatch(
+    /^R1 in VSS 1k$/mu,
+  );
 });
 
 it("reads a Cell's call drawn with the standard gate in its terminal order as the Library gate", async () => {
@@ -1158,7 +1211,7 @@ it("reads a Cell's call drawn with the standard gate in its terminal order as th
   // supplies); X2 prints its supplies first, so its wires would move.
   const text = [
     "* std gate",
-    '* @RNL(type="header") { @VERSION("0.3"); @USE-PACKAGE(name="rnl-std-full", version="0.3") }',
+    '* @RNL(type="header") { @VERSION("0.4"); @USE-PACKAGE(name="rnl-std-all", version="0.4") }',
     ".model NMOS nmos level=54",
     ".model PMOS pmos level=54",
     ".subckt inv a y vdd vss",
@@ -1219,7 +1272,7 @@ it("reads a Cell's call drawn with the standard gate in its terminal order as th
 it("refuses a $CANVAS_NAME that is no netlist name and a typesetting it does not know, and keeps the drawing", async () => {
   const text = [
     "* refused names",
-    '* @RNL(type="header") { @VERSION("0.3"); @USE-PACKAGE(name="analog-canvas-extensions", version="0.3") }',
+    '* @RNL(type="header") { @VERSION("0.4"); @USE-PACKAGE(name="analog-canvas-extensions", version="0.7") }',
     ".subckt nch d g s b",
     "R1 d s 1k",
     ".ends nch",
@@ -1263,7 +1316,7 @@ it("refuses a $CANVAS_NAME that is no netlist name and a typesetting it does not
 it("reads a rectangle given by its two corners as the one between them", async () => {
   const text = [
     "* frames",
-    '* @RNL(type="header") { @VERSION("0.3"); @USE-PACKAGE(name="rnl-std-full", version="0.3") }',
+    '* @RNL(type="header") { @VERSION("0.4"); @USE-PACKAGE(name="rnl-std-all", version="0.4") }',
     "R1 a 0 1k",
     "* @RNL {",
     '*   #R1 @SET-SYMBOL $RESISTOR => @PLACE(0, 0) => @ORIENT("R0");',
@@ -1295,6 +1348,132 @@ it("reads a rectangle given by its two corners as the one between them", async (
   ]);
 });
 
+/**
+ * R1 between a ground and a Named Ground, each placed as the editor's Insert
+ * places it; Properties then makes the Named Ground a Cell Pin, if asked.
+ */
+function namedGroundDrawing(connection: "global" | "cell-pin") {
+  let project = createEmptyProject("named-ground", "Named ground", "dut");
+  project.documents[0]!.netlist!.name = "dut";
+  const resolver = createProjectSymbolResolver(project, builtInSymbols);
+  const commit = (edits: ProjectStructureEdit[]) => {
+    const result = executeProjectTransaction(project, {
+      transactionId: `edit-${project.structureRevision}`,
+      projectId: project.id,
+      expectedStructureRevision: project.structureRevision,
+      actor: { kind: "human", id: "test" },
+      edits,
+    });
+    if (!result.ok) throw new Error(JSON.stringify(result));
+    project = result.project;
+  };
+  const place = (instance: Instance) => {
+    const document = project.documents[0]!;
+    const planned = planInsertedInstanceConnections(
+      { ...document, instances: [...document.instances, instance] },
+      resolver,
+      instance,
+    );
+    commit([
+      {
+        kind: "transact_document",
+        documentId: document.id,
+        expectedRevision: document.revision,
+        edits: [{ kind: "add_instance", instance }, ...planned.edits],
+      },
+    ]);
+  };
+  const at = (x: number, y: number, rotation: 0 | 180 = 0) =>
+    ({ position: { x, y }, rotation, mirror: "none" }) as const;
+  place({
+    id: "R1",
+    reference: "R1",
+    symbolId: "resistor",
+    placement: at(100, 100),
+    netlist: { parameters: { value: "1k" } },
+  });
+  // Each marker's pin on one of R1's: ground turned over on top, VSS below.
+  place({ id: "GND1", symbolId: "ground", placement: at(100, 70, 180) });
+  place({ id: "VSS1", symbolId: "named-ground", placement: at(100, 130) });
+  if (connection === "cell-pin")
+    commit(
+      planSetVddConnectionMode(
+        project,
+        project.documents[0]!.id,
+        "VSS1",
+        "cell-pin",
+      ),
+    );
+  return project;
+}
+
+describe.each(["spice", "spectre"] as const)(
+  "a Named Ground through %s+RNL",
+  (format) => {
+    it.each(["global", "cell-pin"] as const)(
+      "comes back as the %s supply it was, its name under its bars",
+      async (connection) => {
+        const project = namedGroundDrawing(connection);
+        const drawn = project.documents[0]!;
+        expect(
+          drawn.nets.find((net) =>
+            net.terminals.some((terminal) => terminal.instanceId === "VSS1"),
+          )?.terminals,
+        ).toContainEqual({ instanceId: "R1", pinName: "2" });
+        const exported = createRnlExport(project, { format });
+        if (exported.status !== "ready") throw new Error("export blocked");
+        const written = await runtime.write({
+          write: exported.request,
+          svg: false,
+        });
+        expect(written.text).toMatch(/\$GROUND @ATTACH &VSS\b/u);
+        expect(written.text).toContain("$NAMED_GROUND_SYMBOL");
+        const plan = await importRnl(written.text, format);
+        expect(failures(plan)).toEqual([]);
+        expect(
+          plan.diagnostics.filter(
+            (item) => item.code === "RNL_IMPORT_GLYPH_AS_PICTURE",
+          ),
+        ).toEqual([]);
+        const dut = plan.project.documents.find(
+          (document) => document.netlist?.name === "dut",
+        )!;
+        const glyph = dut.instances.find(
+          (item) => item.symbolId === "named-ground",
+        )!;
+        expect(glyph.placement?.position).toEqual({ x: 100, y: 130 });
+        const r1 = dut.instances.find((item) => item.reference === "R1")!;
+        expect(
+          dut.nets.find((net) =>
+            net.terminals.some((terminal) => terminal.instanceId === glyph.id),
+          )?.terminals,
+        ).toContainEqual({ instanceId: r1.id, pinName: "2" });
+        const pin = dut.netlist!.terminals.find((item) => item.name === "VSS");
+        if (connection === "cell-pin")
+          expect(pin?.interfaceInstanceIds).toEqual([glyph.id]);
+        else {
+          expect(pin).toBeUndefined();
+          expect(
+            dut.connectivityEvidence.find(
+              (item) =>
+                item.kind === "name-claim" &&
+                item.owner.kind === "power-marker" &&
+                item.owner.objectId === glyph.id,
+            ),
+          ).toMatchObject({ name: "VSS", scope: "global", powerDomain: "vdd" });
+        }
+        const label = dut.annotations.find(
+          (item) => item.kind === "power-label",
+        );
+        expect(label?.anchor.kind === "object" && label.anchor.objectId).toBe(
+          glyph.id,
+        );
+        expect(printed(plan.project, format)).toBe(printed(project, format));
+      },
+    );
+  },
+);
+
 it.each([
   ["a net of its caller's", "VSS", true],
   ["ground", "0", false],
@@ -1304,14 +1483,14 @@ it.each([
     const text = [
       "* ground on a Cell's VSS",
       // The fill packages draw no port of their own on a Cell's VSS.
-      '* @RNL(type="header") { @VERSION("0.3"); @USE-PACKAGE(name="rnl-std-full", version="0.3"); @USE-PACKAGE(name="rnl-std-fill") {}; @USE-PACKAGE(name="rnl-std-spice") {} }',
+      '* @RNL(type="header") { @VERSION("0.4"); @USE-PACKAGE(name="rnl-std-all", version="0.4"); @USE-PACKAGE(name="rnl-std-fill", version="0.4") {}; @USE-PACKAGE(name="rnl-std-spice", version="0.4") {} }',
       ".subckt cell a vss",
       "R1 a vss 1k",
       "* @RNL {",
       '*   #R1 @SET-SYMBOL $RESISTOR => @PLACE(0, 0) => @ORIENT("R0");',
       "*   %p_a = $IO_PORT @ATTACH &a => @PLACE(0, 4);",
-      "*   %g = $GROUND @ATTACH &vss => @PLACE(0, -4);",
-      "*   &vss @WIRE {#R1:2 %g:p}",
+      "*   %g = $GROUND @ATTACH &vss => @SET-SYMBOL $GROUND_SYMBOL => @PLACE(0, -4);",
+      "*   &vss @WIRE {#R1:2 %g::pin}",
       "* }",
       ".ends cell",
       `X1 in ${tie} cell`,
@@ -1328,15 +1507,22 @@ it.each([
     expect(
       cell.instances.find((item) => item.id === "R1")?.placement,
     ).toBeDefined();
+    const vss = cell.netlist?.terminals.find(
+      (item) => item.name.toLowerCase() === "vss",
+    );
+    expect(vss !== undefined).toBe(port);
+    // Ground on ground; on the Cell's own VSS Pin the glyph is that Pin,
+    // drawn as a Named Ground.
     expect(
-      cell.netlist?.terminals.some((item) => item.name.toLowerCase() === "vss"),
-    ).toBe(port);
-    // Ground only on ground: elsewhere the glyph is a picture.
-    expect(
-      plan.diagnostics.some(
+      plan.diagnostics.filter(
         (item) => item.code === "RNL_IMPORT_GLYPH_AS_PICTURE",
       ),
-    ).toBe(port);
+    ).toEqual([]);
+    const glyph = cell.instances.find(
+      (item) => item.symbolId === (port ? "named-ground" : "ground"),
+    );
+    expect(glyph?.placement).toBeTruthy();
+    if (vss) expect(vss.interfaceInstanceIds).toEqual([glyph!.id]);
   },
 );
 
@@ -1345,7 +1531,7 @@ it("names a part again as Analog Canvas named it, from $CANVAS_NAME", async () =
   // names otherwise prints as X and its name.
   const text = [
     "* named parts",
-    '* @RNL(type="header") { @VERSION("0.3"); @USE-PACKAGE(name="analog-canvas-extensions", version="0.2") }',
+    '* @RNL(type="header") { @VERSION("0.4"); @USE-PACKAGE(name="analog-canvas-extensions", version="0.7") }',
     ".subckt nch d g s b",
     "R1 d s 1k",
     ".ends nch",
@@ -1896,7 +2082,7 @@ it.each(
       svg: false,
     });
     const symbol = rnlSymbolFor(binding.symbolId)!.symbol;
-    expect(written.text).toContain(`@SET-SYMBOL ${symbol}`);
+    expect(setsSymbol(written.text, symbol)).toBe(true);
     const plan = await importRnl(written.text, format);
     expect(failures(plan)).toEqual([]);
     expect(
@@ -1919,6 +2105,7 @@ it("keeps a wire RNL draws on a Cell's GND, which it reads as ground (#1784)", a
       netlist: "\n.subckt dut a GND\nR1 a GND 1k\n.ends dut\n",
       author: "test",
       ops: [
+        { op: "use-package", name: "rnl-std-basic", version: "0.4" },
         {
           op: "set",
           level: "subckt:dut",
@@ -2663,7 +2850,8 @@ async function expectViewerLabels(
       (item) => item.title === level.name,
     );
     for (const text of level.model?.texts ?? []) {
-      if (!text.written || !text.attach || !text.key) continue;
+      if (!text.written || !text.attach || !text.key || text.visible === false)
+        continue;
       const owner = `${text.attach}::${text.key}`;
       const primitive = drawing?.primitives?.find(
         (item) => item.kind === "text" && item.owner === owner,
@@ -3175,7 +3363,7 @@ describe("RNL round trip", () => {
       });
       // RNL's own viewers show the name the netlist gives the part.
       expect(written.text).toMatch(
-        /#X\d+ @TEXT\("[^"]*X\d+[^"]*", key="name"/u,
+        /#X\d+[\s*/]+@TEXT\("[^"]*X\d+[^"]*", key="name"/u,
       );
       const plan = await importRnl(written.text, format);
       expect(failures(plan)).toEqual([]);
@@ -5405,11 +5593,11 @@ describe("RNL round trip of 4-input gates", () => {
         svg: false,
       });
       for (const gate of GATES_4)
-        expect(written.text).toContain(
-          `@SET-SYMBOL $CANVAS_${gate.toUpperCase()}_4INPUT`,
-        );
+        expect(
+          setsSymbol(written.text, `$CANVAS_${gate.toUpperCase()}_4INPUT`),
+        ).toBe(true);
       expect(written.text).toContain(
-        '@USE-PACKAGE(name="analog-canvas-extensions", version="0.5")',
+        '@USE-PACKAGE(name="analog-canvas-extensions", version="0.7")',
       );
       // RNL's standard gates have their inputs elsewhere; Analog Canvas's
       // own keep each wire level, in RNL as in the editor.
@@ -5468,13 +5656,13 @@ describe("RNL round trip of 4-input gates", () => {
         JSON.stringify(withoutCanvasMeaning(exported.request))
           .replaceAll("$CANVAS_", "$")
           .replace(
-            '"name":"analog-canvas-extensions","version":"0.5"',
-            '"name":"rnl-std-logic","version":"0.3"',
+            '"name":"analog-canvas-extensions","version":"0.7"',
+            '"name":"rnl-std-logic","version":"0.4"',
           ),
       ) as typeof exported.request;
       const written = await runtime.write({ write: request, svg: false });
       expect(written.text).not.toContain("$CANVAS_");
-      expect(written.text).toContain("@SET-SYMBOL $AND_4INPUT");
+      expect(setsSymbol(written.text, "$AND_4INPUT")).toBe(true);
       const plan = await importRnl(written.text, format);
       expect(failures(plan)).toEqual([]);
       const parts = plan.project.documents.flatMap(
@@ -5730,9 +5918,11 @@ describe.each(["circle", "diamond"] as const)(
         for (const kind of kinds) {
           const symbol =
             shape === "diamond"
-              ? `$${kind.toUpperCase()}`
+              ? kind.endsWith("vs")
+                ? "$CONTROLLED_VOLTAGE_SOURCE"
+                : "$CONTROLLED_CURRENT_SOURCE"
               : `$CANVAS_${kind.toUpperCase()}_CIRCLE`;
-          expect(written.text).toContain(`@SET-SYMBOL ${symbol}`);
+          expect(setsSymbol(written.text, symbol)).toBe(true);
         }
         expect(written.text.includes("@SET-SYMBOL $CANVAS_")).toBe(
           shape === "circle",
@@ -5784,16 +5974,23 @@ describe("legacy controlled-source diamond symbols", () => {
       const project = withImportedInstanceDisplays(controlledSources(kinds));
       const exported = createRnlExport(project, { format });
       if (exported.status !== "ready") throw new Error("export blocked");
-      const standard = new Set(kinds.map((kind) => `$${kind.toUpperCase()}`));
-      // A file Analog Canvas wrote with Canvas 0.1.
+      const aliases = new Map(
+        project.documents[0]!.instances.filter((instance) =>
+          kinds.some((kind) => kind === instance.symbolId),
+        ).map((instance) => [
+          `#${instance.reference}`,
+          `$CANVAS_${instance.symbolId.toUpperCase()}_DIAMOND`,
+        ]),
+      );
+      // A language 0.4 drawing retaining the source aliases from Canvas 0.1.
       const old = withoutCanvasMeaning(exported.request);
       const written = await runtime.write({
         write: {
           ...old,
           ops: [
             ...old.ops.flatMap((op) =>
-              op.op === "set" && op.symbol && standard.has(op.symbol)
-                ? [{ ...op, symbol: `$CANVAS_${op.symbol.slice(1)}_DIAMOND` }]
+              op.op === "set" && op.symbol && aliases.has(op.object)
+                ? [{ ...op, symbol: aliases.get(op.object)! }]
                 : op.op === "use-package" &&
                     op.name === "analog-canvas-extensions"
                   ? []
@@ -5835,7 +6032,11 @@ describe("legacy controlled-source diamond symbols", () => {
       });
       expect(rewritten.text).not.toContain("@SET-SYMBOL $CANVAS_");
       for (const kind of kinds)
-        expect(rewritten.text).toContain(`@SET-SYMBOL $${kind.toUpperCase()}`);
+        expect(rewritten.text).toContain(
+          kind.endsWith("vs")
+            ? "@SET-SYMBOL $CONTROLLED_VOLTAGE_SOURCE"
+            : "@SET-SYMBOL $CONTROLLED_CURRENT_SOURCE",
+        );
       expect(
         labelDifferences(labelCensus(project), labelCensus(plan.project)),
       ).toEqual([]);

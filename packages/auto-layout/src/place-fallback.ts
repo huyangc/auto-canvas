@@ -1,3 +1,4 @@
+import { buildEndpointObjectLookup } from "@icm/derived";
 import { transformPoint, placementPitch } from "./geometry.js";
 import { type Instance, type SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
@@ -10,6 +11,7 @@ import {
   isSignalBlock,
   isSource,
   signalDistances,
+  visibleDevicePins,
 } from "./placement-connectivity.js";
 import { compareIds } from "./recognize.js";
 import type { LayoutChoices, LayoutOverrides } from "./layout-choices.js";
@@ -256,6 +258,7 @@ export function orientByWireCost(
   const devices = [...document.instances].sort((a, b) =>
     compareIds(a.id, b.id),
   );
+  const endpointLookup = buildEndpointObjectLookup(document);
   for (const i of devices) {
     if (
       fixed.has(i.id) ||
@@ -265,7 +268,7 @@ export function orientByWireCost(
       )
     )
       continue;
-    const pins = devicePins(i, resolver);
+    const pins = visibleDevicePins(document, i, resolver, endpointLookup);
     const current = targets.get(i.id);
     if (!current || pins.length < 2) continue;
     if (

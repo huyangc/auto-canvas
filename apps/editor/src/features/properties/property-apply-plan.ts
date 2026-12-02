@@ -18,7 +18,12 @@ import {
   canonicalParameterValues,
   instanceParameterContract,
 } from "@icm/devices";
-import type { CircuitProject, Instance, SchematicDocument } from "@icm/model";
+import {
+  isSupplyPortSymbol,
+  type CircuitProject,
+  type Instance,
+  type SchematicDocument,
+} from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 
 import { snapCoordinate } from "../../snap/engine";
@@ -224,7 +229,9 @@ export function planPropertyApply(
       }),
     );
   }
-  const supplyMarker = instance.symbolId === "vdd-port" ? instance : undefined;
+  const supplyMarker = isSupplyPortSymbol(instance.symbolId)
+    ? instance
+    : undefined;
   if (value.netName !== undefined) {
     const portNet = supplyMarker
       ? document.nets.find((net) =>

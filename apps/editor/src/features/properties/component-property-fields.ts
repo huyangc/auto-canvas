@@ -84,7 +84,7 @@ export const CANVAS_PROPERTY_FIELDS: readonly CanvasPropertyField[] = [
       { value: "global", label: "Global" },
     ],
     description: "",
-    help: "Choose whether VDD Power exposes a Cell Pin or declares a Global Net.",
+    help: "Choose whether the supply (VDD Power, Named Ground) exposes a Cell Pin or declares a Global Net.",
   },
   {
     path: "placement.coordinate",
@@ -186,6 +186,27 @@ export const CANVAS_PROPERTY_FIELDS: readonly CanvasPropertyField[] = [
     kind: "boolean",
     description: "",
     help: "Draw the op-amp's VDD and VSS as pins to wire. Hidden, each takes the Net chosen in its row, or the Cell's supply on Auto; the netlist is the same either way.",
+  },
+  {
+    path: "appearance.vocmPin",
+    label: "VOCM pin",
+    kind: "boolean",
+    description: "",
+    help: "Draw the fully differential op-amp's output common-mode input VOCM as a pin to wire. Wired, the outputs sit about it; hidden or unwired, about the vocm parameter.",
+  },
+  {
+    path: "appearance.windingsMirrored",
+    label: "Mirrored windings",
+    kind: "boolean",
+    description: "",
+    help: "Draw the secondary winding looping away from the primary, as a mirror image, instead of the same way. Only the drawing changes: pins, dots and the netlist stay the same.",
+  },
+  {
+    path: "appearance.wide",
+    label: "Wide",
+    kind: "boolean",
+    description: "",
+    help: "Draw the chopper 80 tall with a pin at each corner, to sit between a differential pair's branches, instead of on an op-amp's input rows. Wires follow their pins; the netlist stays the same.",
   },
 ];
 

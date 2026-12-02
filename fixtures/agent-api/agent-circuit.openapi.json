@@ -1609,6 +1609,7 @@
               "mos",
               "diode",
               "bjt",
+              "jfet",
               "voltage-source",
               "current-source",
               "vcvs",
@@ -9956,6 +9957,9 @@
                 }
               },
               "showSupplyPins": {
+                "type": "boolean"
+              },
+              "showVocmPin": {
                 "type": "boolean"
               }
             },
@@ -18949,6 +18953,7 @@
                   "mos",
                   "diode",
                   "bjt",
+                  "jfet",
                   "voltage-source",
                   "current-source",
                   "vcvs",
@@ -27650,6 +27655,7 @@
                   "mos",
                   "diode",
                   "bjt",
+                  "jfet",
                   "voltage-source",
                   "current-source",
                   "vcvs",

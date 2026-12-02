@@ -197,6 +197,13 @@ archive). Insertion captures source, owner and artwork via dependency-copy
 planning (no cloud lookup), reuses equivalent resources and refuses
 incompatible ones first; later public changes never alter captures.
 
+## Built-in block display variants
+
+Blocks with optional supply leads hide VDD and VSS in their default drawing.
+Fully differential op-amp drawings have separate choices for showing supplies
+and VOCM. Each variant retains the same terminal names so existing connections
+survive a change in appearance.
+
 ## Explicit legacy repair
 
 - A noncanonical interface-only component is not an implementation; its

@@ -2,7 +2,8 @@ import type { NetlistDeviceClass, StableId } from "@icm/model";
 import type { ReviewedExternalBindingId } from "@icm/devices";
 import type { ObjectLocator } from "@icm/derived";
 
-export type DesignNetlistDeviceClass = NetlistDeviceClass | "hierarchical";
+export type DesignNetlistDeviceClass =
+  NetlistDeviceClass | "jfet" | "hierarchical";
 
 export interface DesignNetlistNode {
   pinName: string;
@@ -42,6 +43,7 @@ export interface DesignNetlistInstance {
     direction: "into" | "out";
   };
   /** Compiler-owned probe; never a canvas Instance. */
+  initiallyOff?: true;
   terminalCurrentSense?: { instanceId: StableId; pinName: string };
 }
 

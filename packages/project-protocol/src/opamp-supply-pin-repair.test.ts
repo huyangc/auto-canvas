@@ -8,21 +8,44 @@ import {
 import { createDesignNetlistExport } from "@icm/netlist";
 import { renderDocumentSvg } from "@icm/render-svg";
 import { parseProject, serializeProject } from "./index.js";
+import { withoutVocmPin } from "./transforms/vocm-pin.js";
 
-const FORMS = [
-  "opamp",
-  "opamp-lettered",
-  "opamp-wide",
-  "opamp-wide-lettered",
-  "opamp-inputs-swapped",
-  "opamp-lettered-inputs-swapped",
-  "opamp-wide-inputs-swapped",
-  "opamp-wide-lettered-inputs-swapped",
-];
+/**
+ * Symbols added after #1941 that shipped with supply pins from day one, so no
+ * pre-supply-pin snapshot of them ever existed in saved Projects (#2443).
+ */
+const BORN_WITH_SUPPLY_PINS = new Set([
+  "single-to-diff-amplifier",
+  "fully-differential-transconductance",
+  "fully-differential-transconductance-inputs-swapped",
+  "opamp-compensated",
+  "opamp-compensated-inputs-swapped",
+  "opamp-enable",
+  "opamp-enable-inputs-swapped",
+  "opamp-bias",
+  "opamp-bias-inputs-swapped",
+  "differential-video-amplifier",
+  "differential-video-amplifier-inputs-swapped",
+  "differential-line-driver",
+]);
 
-/** A form as converter v6 drew it: no supply pins, leads or variants. */
+/** Every legacy form that predated supply pins (#1833, #1941). */
+const FORMS = builtInSymbols
+  .filter(
+    (symbol) =>
+      symbol.variants.some((variant) => variant.id === "supply-pins") &&
+      !BORN_WITH_SUPPLY_PINS.has(symbol.id),
+  )
+  .map((symbol) => symbol.id);
+
+/** A form as drawn before it had supply pins: no such pins, leads or variants. */
 function beforeSupplyPins(symbol: SymbolDefinition): SymbolDefinition {
-  const { defaultVariantId: _default, ...rest } = structuredClone(symbol);
+  const { defaultVariantId: _default, ...rest } = structuredClone(
+    withoutVocmPin(symbol),
+  );
+  for (const primitive of rest.primitives) {
+    if ("fillableBody" in primitive) delete primitive.fillableBody;
+  }
   return {
     ...rest,
     pins: rest.pins.filter((pin) => !["VDD", "VSS"].includes(pin.name)),
@@ -33,7 +56,7 @@ function beforeSupplyPins(symbol: SymbolDefinition): SymbolDefinition {
   };
 }
 
-/** A drawing saved with a v6 op-amp: its signal pins wired, its class captured. */
+/** A drawing saved with such a form: its signal pins wired, its class captured. */
 function savedProject(symbol: SymbolDefinition) {
   const project = createEmptyProject("supply-repair", "Supply repair", "dut");
   const document = project.documents[0]!;
@@ -58,9 +81,16 @@ function savedProject(symbol: SymbolDefinition) {
     });
   }
   const captured = withProjectComponentDefinitions(project);
-  captured.componentDefinitions!.find(
-    (definition) => definition.symbol.id === symbol.id,
-  )!.symbol = structuredClone(symbol);
+  const definition = captured.componentDefinitions!.find(
+    (candidate) => candidate.symbol.id === symbol.id,
+  )!;
+  definition.symbol = structuredClone(symbol);
+  // Saved before VOCM (#2443), its interface had no VOCM port either.
+  if (definition.subcircuit && !symbol.pins.some((pin) => pin.name === "VOCM"))
+    definition.subcircuit = {
+      ...definition.subcircuit,
+      ports: definition.subcircuit.ports.filter((port) => port.name !== "VOCM"),
+    };
   return captured;
 }
 
@@ -71,7 +101,22 @@ const capturedSymbol = (project: ReturnType<typeof parseProject>, id: string) =>
     (definition) => definition.symbol.id === id,
   )!.symbol;
 
-describe("recognized op-amp supply pin snapshot repair (#1833)", () => {
+describe("recognized supply pin snapshot repair (#1833, #1941)", () => {
+  it("covers every block that takes both supplies", () => {
+    expect(FORMS).toEqual(
+      expect.arrayContaining([
+        "inverter",
+        "xnor-gate-4",
+        "opamp-differential-wide-crossed-lettered-inputs-swapped",
+        "comparator-differential-unmarked-inputs-swapped",
+        "transconductance",
+        "d-flip-flop-reset",
+        "adc",
+        "dac",
+      ]),
+    );
+  });
+
   it.each(FORMS)(
     "gives a saved %s its supply pins, hidden, and keeps the drawing as it was",
     (id) => {
@@ -96,11 +141,12 @@ describe("recognized op-amp supply pin snapshot repair (#1833)", () => {
           createProjectSymbolResolver(original, []),
         ),
       );
-      // Its supply pins can now be shown.
+      // Its supply pins can now be shown; a fully differential op-amp's
+      // VOCM stays hidden with them (#2443).
       expect(
         createProjectSymbolResolver(loaded, []).resolve(id, "supply-pins")
           ?.variant?.hiddenPinNames,
-      ).toEqual([]);
+      ).toEqual(id.startsWith("opamp-differential") ? ["VOCM"] : []);
       expect(JSON.stringify(original)).toBe(raw);
       const saved = serializeProject(loaded);
       expect(serializeProject(parseProject(saved))).toBe(saved);
@@ -109,9 +155,9 @@ describe("recognized op-amp supply pin snapshot repair (#1833)", () => {
 
   it("leaves a current op-amp, a customized one and one without both supplies", () => {
     const current = savedProject(builtIn("opamp"));
-    expect(parseProject(JSON.stringify(current)).componentDefinitions).toEqual(
-      current.componentDefinitions,
-    );
+    expect(
+      parseProject(serializeProject(current)).componentDefinitions,
+    ).toEqual(current.componentDefinitions);
 
     const custom = savedProject(beforeSupplyPins(builtIn("opamp")));
     custom.componentDefinitions![0]!.symbol.name = "My own amplifier drawing";

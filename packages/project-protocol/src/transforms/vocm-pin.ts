@@ -3,7 +3,6 @@ import type {
   SymbolDefinition,
   SymbolPrimitive,
 } from "@icm/model";
-import { builtInSymbols } from "@icm/symbols";
 import { symbolSignature } from "./symbol-signature.js";
 
 /**
@@ -173,13 +172,6 @@ function withVocmPin(symbol: SymbolDefinition): SymbolDefinition {
   };
 }
 
-// Keep legacy Projects exportable until the installed library provides the VOCM interface.
-const supportedForms = new Set(
-  builtInSymbols
-    .filter((symbol) => symbol.pins.some((pin) => pin.name === VOCM))
-    .map((symbol) => symbol.id),
-);
-
 export function repairVocmPinSnapshots(
   project: CircuitProject,
 ): CircuitProject {
@@ -191,7 +183,6 @@ export function repairVocmPinSnapshots(
     const subcircuit = definition.subcircuit;
     if (
       signatures.length === 0 ||
-      !supportedForms.has(definition.symbol.id) ||
       definition.generatedFrom ||
       !subcircuit ||
       subcircuit.ports.some((port) => port.name === VOCM) ||
