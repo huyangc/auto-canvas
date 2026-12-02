@@ -487,8 +487,8 @@ observation for each drawing. For each eligible private scalar RC net, the
 report identifies the resistor, capacitor and connecting net. `bends` counts
 changes of direction along the physical wire between the inner pin tips. A
 long straight wire has zero bends. A split into collinear routes adds no
-turn, and a confirmed facing pin contact needs no wire. A missing, branched or
-ambiguous trace gives `null`. `spacingGrid` independently measures the
+turn, and a confirmed facing pin contact needs no wire. A missing or ambiguous pin-to-pin
+trace gives `null`. Dead-end spurs contribute no bends to a unique trace. `spacingGrid` independently measures the
 Manhattan distance between the component placement origins in drawing grid
 intervals, even when the wire is missing.
 
