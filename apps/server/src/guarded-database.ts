@@ -173,11 +173,14 @@ function unquote(value: string): string {
 
 function isLoopbackOrWildcardHost(hostname: string): boolean {
   const lower = hostname.toLowerCase();
+  const normalized = lower.replace(/\.+$/u, "");
   return (
-    lower === "localhost" ||
-    lower.endsWith(".localhost") ||
-    lower === "0.0.0.0" ||
-    /^127(?:\.\d{1,3}){3}$/u.test(lower) ||
+    normalized === "" ||
+    normalized.includes("*") ||
+    normalized === "localhost" ||
+    normalized.endsWith(".localhost") ||
+    normalized === "0.0.0.0" ||
+    /^127(?:\.\d{1,3}){3}$/u.test(normalized) ||
     lower === "[::1]" ||
     lower === "[::]" ||
     lower === "[::ffff:0:0]" ||
@@ -192,6 +195,7 @@ function parseStrictOrigin(raw: string): string | undefined {
     const url = new URL(trimmed);
     if (
       (url.protocol !== "http:" && url.protocol !== "https:") ||
+      url.hostname.includes("*") ||
       (url.origin !== trimmed && `${url.origin}/` !== trimmed)
     )
       return undefined;
