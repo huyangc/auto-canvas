@@ -137,7 +137,11 @@ for (const fixture of [...cases, ...heldOut]) {
   const after = committed ? result.document : document;
   const audit = committed ? auditRouting(after, resolver) : undefined;
   const crossingLimit =
-    mode === "editor" ? fixture.editorCrossingLimit : fixture.crossingLimit;
+    mode === "editor"
+      ? fixture.editorCrossingLimit
+      : mode === "quick" || seconds
+        ? fixture.quickCrossingLimit
+        : fixture.crossingLimit;
   if (
     held &&
     audit &&

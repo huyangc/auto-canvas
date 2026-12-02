@@ -32,7 +32,8 @@ node scripts/auto-layout-eval.mjs tmp/inputs --quick --seed 1 --out tmp/reading-
 
 Each measured drawing has a `readingProfile` alongside its historical composite.
 Use `node scripts/auto-layout-review.mjs --mode editor` for the bounded corpus review
-or `--mode quick` for zero search evaluations. The review records original and result profiles and a verdict in
+or `--mode quick` for zero search evaluations. Each mode reads its own held-out
+crossing ceilings. Timed searches retain the historical corpus review ceilings. The review records original and result profiles and a verdict in
 `tmp/auto-layout-review/metrics.json`. Inspect these three observations together:
 
 | Observation       | What the reader can do                                                                                                                                                                                                                                                                                                                                                                                                       |
