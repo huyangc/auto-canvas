@@ -91,16 +91,23 @@ function wireBends(branch: Branch, context: DocumentDerivedContext) {
   }
 
   const contacts = context.contactEvidence.byEndpointKey;
-  if (contacts.has(start) && contacts.get(start) === contacts.get(end)) {
+  const directContact =
+    contacts.get(start) === contacts.get(end) ? contacts.get(start) : undefined;
+  if (directContact) {
     const u = pinExit(branch.r.pin, branch.r.pose),
       v = pinExit(branch.c.pin, branch.c.pose);
     if (u.x !== -v.x || u.y !== -v.y) return null;
+    // Test the physical contact alongside actual wires between these pin
+    // identities. A dangling lead from either pin supplies no alternate.
+    add(start, end, []);
   }
-  // Join confirmed contacts through a common zero-length hub. Keeping the
-  // endpoints distinct still exposes a drawn alternative to direct contact.
-  for (const contact of context.contactsByNetId.get(branch.junction) ?? [])
-    for (const endpoint of contact.endpoints)
-      add(endpointKey(endpoint), "contact:" + contact.id, []);
+  // A confirmed contact is one physical attachment, even when its routes
+  // reference different junction IDs. Contraction makes an excursion from
+  // that point back to itself a side loop, without joining mere crossings.
+  const attachment = (key: string) => {
+    const contact = contacts.get(key);
+    return contact && contact !== directContact ? "contact:" + contact.id : key;
+  };
   for (const route of context.routesByNetId.get(branch.junction) ?? []) {
     if (route.members || route.start.memberId || routeEnd(route).memberId)
       return null;
@@ -113,9 +120,21 @@ function wireBends(branch: Branch, context: DocumentDerivedContext) {
       points?.every((p) => p.x === points[0]!.x && p.y === points[0]!.y)
     )
       continue;
-    add(a, b, points);
+    const from = attachment(a),
+      to = attachment(b);
+    // A drawn alternative between already touching tips must leave one tip
+    // and reach the other without revisiting their common contact on the way.
+    if (
+      directContact &&
+      [a, b].some(
+        (key) =>
+          key !== start && key !== end && contacts.get(key) === directContact,
+      )
+    )
+      continue;
+    if (from !== to) add(from, to, points);
   }
-  const path = uniqueTrace(edges, start, end);
+  const path = uniqueTrace(edges, attachment(start), attachment(end));
   if (!path) return null;
   let previous: Point | undefined;
   let bends = 0;
