@@ -315,6 +315,18 @@ describe("editor navigation controller", () => {
     expect(input.resetInteractionState).toHaveBeenCalled();
     expect(vi.mocked(input.setViewBox).mock.calls.length).toBeGreaterThan(1);
   });
+
+  it("fits the default view when the displayed Cell's committed scene is degraded", () => {
+    const input = dependencies();
+    input.defaultViewBox = { x: 300, y: 160, width: 120, height: 100 };
+    input.currentCellBounds = null;
+    const controller = createEditorNavigationController(input);
+    controller.fitDocument(input.document.id);
+    expect(input.setViewBox).toHaveBeenLastCalledWith(
+      input.defaultViewBox,
+      input.document.presentation.grid,
+    );
+  });
 });
 
 describe("entering or leaving a Cell fits the view (#1686)", () => {
@@ -427,6 +439,29 @@ describe("entering or leaving a Cell fits the view (#1686)", () => {
     createEditorNavigationController(input).openCellOccurrence(child.id, path);
     expect(input.setDocumentStack).toHaveBeenLastCalledWith(path);
     expect(input.setStatus).toHaveBeenLastCalledWith("Opened Cell occurrence");
+    expect(input.setViewBox).toHaveBeenLastCalledWith(
+      fitted(child),
+      child.presentation.grid,
+    );
+  });
+
+  it("frames the new Cell once after its committed scene is mounted", () => {
+    const { input, child, fitted, path } = hierarchy();
+    const requestFitAfterLayout = vi.fn();
+    createEditorNavigationController({
+      ...input,
+      requestFitAfterLayout,
+    }).openCellOccurrence(child.id, path);
+    expect(requestFitAfterLayout).toHaveBeenCalledOnce();
+    expect(requestFitAfterLayout).toHaveBeenCalledWith(child.id);
+    expect(input.setViewBox).toHaveBeenCalledTimes(1);
+
+    createEditorNavigationController({
+      ...input,
+      document: child,
+      documentStack: path,
+      currentCellBounds: buildSvgScene(child, input.resolver).viewBox,
+    }).fitDocument(child.id);
     expect(input.setViewBox).toHaveBeenLastCalledWith(
       fitted(child),
       child.presentation.grid,
