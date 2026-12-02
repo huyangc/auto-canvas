@@ -591,7 +591,8 @@ function finishGroupedColumns(
     compareReadingProfiles(
       readingProfile(before, resolver),
       readingProfile(after, resolver),
-    ) !== "better"
+    ) !== "better" ||
+    foldingStopped(options)
   )
     return incumbent;
   retainRefinementMetrics(proposed, incumbent, resolver);

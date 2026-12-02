@@ -2224,8 +2224,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   is worth 60, less than one added bend. Add R74's frozen readability term.
   A strict improvement in physical completeness takes priority over soft
   crossing/bend vetoes. At equal completeness, a strict decrease in the frozen
-  composite also overrides these vetoes, including gap moves; all hard routed
-  guards still apply.
+  composite can override these vetoes, including gap moves. For bounded layouts
+  with recognized reading tasks, this exception also requires identical
+  opportunity counts and no increase in either pair-grouping or branch-tracing
+  violations. With zero opportunities on both drawings the original composite
+  exception applies. All hard routed guards still apply.
   Otherwise, independently of the weighted score,
   all three searches reject any increase in finished crossings or bends when
   the span term drives acceptance (the trial would not strictly improve T058's

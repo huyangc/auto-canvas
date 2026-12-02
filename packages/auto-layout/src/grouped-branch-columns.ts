@@ -14,7 +14,7 @@ import { resolvedSymmetry } from "./symmetry.js";
 import { conductingPins } from "./dc-connectivity.js";
 import { stackedInputPair } from "./stacked-input-pair.js";
 import { stackPairs } from "./stack-snap.js";
-import type { Placement } from "./types.js";
+import type { Placement, SymmetryComponent } from "./types.js";
 
 interface ColumnPin {
   id: string;
@@ -44,6 +44,14 @@ export function preservesColumnAxes(
   const first = new Map(before.instances.map((i) => [i.id, i.placement]));
   const second = new Map(after.instances.map((i) => [i.id, i.placement]));
   const { stages } = columnTopology(before, resolver);
+  return axesPreserved(first, second, stages);
+}
+
+function axesPreserved(
+  first: ReadonlyMap<string, Placement | null>,
+  second: ReadonlyMap<string, Placement | null>,
+  stages: SymmetryComponent[],
+) {
   for (const { pairs, axis } of stages) {
     const shifts = new Set<number>();
     for (const id of [...pairs.flat(), ...axis]) {
@@ -88,7 +96,14 @@ export function groupedBranchColumns(
   );
   if (poses.size !== devices.length) return;
   const local = { ...document, instances: devices };
-  const matched = stackedInputPair(local, resolver, roles, stages, poses);
+  const matched = stackedInputPair(
+    local,
+    resolver,
+    roles,
+    stages,
+    poses,
+    (next) => axesPreserved(poses, next, stages),
+  );
   if (matched) return matched;
 
   const unique = new Map(
@@ -107,7 +122,13 @@ export function groupedBranchColumns(
       groups.set(id, first);
     }
   }
-  for (const stage of stages) for (const [a, b] of stage.pairs) join(a, b);
+  // A horizontal slide moves both members of each pair equally. The common
+  // midpoint displacement therefore requires the entire stage to slide,
+  // including its axis devices. Generate only these feasible group moves.
+  for (const stage of stages) {
+    const members = [...stage.pairs.flat(), ...stage.axis];
+    for (const id of members.slice(1)) join(members[0]!, id);
+  }
   const bounds = visibleInstanceBounds(local, resolver);
   const lookup = buildEndpointObjectLookup(local);
   const byNet = new Map<string, ColumnPin[]>();
