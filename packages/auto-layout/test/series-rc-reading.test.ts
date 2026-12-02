@@ -97,6 +97,25 @@ it("traverses reversed route pieces, counting a turn at the shared junction only
   });
 });
 
+it("ignores spurs and side cycles but recognizes a cycle that reconnects downstream", () => {
+  const doc = scene(),
+    [a, b] = tips(doc);
+  const k = { kind: "junction", junctionId: "k" } as const;
+  const t = { kind: "junction", junctionId: "t" } as const;
+  const x = (a.x + b.x) / 2;
+  doc.junctions = [
+    { id: "j", netId: "inner", position: { x, y: a.y } },
+    { id: "k", netId: "inner", position: { x, y: a.y + 50 } },
+    { id: "t", netId: "inner", position: { x: x + 50, y: a.y + 50 } },
+  ];
+  doc.routes = [wire("lead", r, j), wire("spur", j, k), wire("finish", j, c)];
+  expect(read(doc).totalBends).toBe(0);
+  doc.routes.push(wire("top", k, t), wire("back", t, j));
+  expect(read(doc).totalBends).toBe(0);
+  doc.routes.push(wire("alternate", t, c));
+  expect(read(doc).totalBends).toBeNull();
+});
+
 it.each([
   { x: 133.3, y: 143.31, bends: 0 }, // fractional subdivision of the same heading
   { x: 233.3, y: 213.31, bends: 1 }, // extends past the endpoint, then doubles back
@@ -135,6 +154,18 @@ it("measures spacing even when the trace is absent, and recognizes a facing dire
     measuredTraces: 1,
     totalBends: 0,
   });
+  doc.junctions = [
+    { id: "j", netId: "inner", position: { x: a.x, y: a.y + 70 } },
+  ];
+  doc.routes = [wire("spur", r, j)];
+  expect(read(doc).totalBends).toBe(0);
+  doc.routes.push(
+    wire("return", j, c, [
+      { x: a.x + 30, y: a.y + 70 },
+      { x: a.x + 30, y: a.y },
+    ]),
+  );
+  expect(read(doc).totalBends).toBeNull();
 });
 
 it("does not bridge overlapping line interiors or infer zero bends without a path", () => {

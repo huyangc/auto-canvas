@@ -4,12 +4,7 @@ import {
   unitDirection,
   type DocumentDerivedContext,
 } from "@icm/derived";
-import {
-  routeEnd,
-  type Point,
-  type RouteEndpoint,
-  type SchematicDocument,
-} from "@icm/model";
+import { routeEnd, type Point, type SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import { pinExit } from "./geometry.js";
 import { planningMemo } from "./planning-reuse.js";
@@ -17,57 +12,115 @@ import { seriesRcBranches } from "./series-rc-layout.js";
 
 type Branch = ReturnType<typeof seriesRcBranches>[number];
 
+interface TraceEdge {
+  index: number;
+  from: string;
+  to: string;
+  points: readonly Point[] | undefined;
+}
+
+function uniqueTrace(
+  edges: ReadonlyMap<string, TraceEdge[]>,
+  start: string,
+  end: string,
+) {
+  const parents = new Map<string, TraceEdge>();
+  const queue = [start];
+  for (let i = 0; i < queue.length && !parents.has(end); i++) {
+    for (const edge of edges.get(queue[i]!) ?? []) {
+      if (edge.to === start || parents.has(edge.to)) continue;
+      parents.set(edge.to, edge);
+      queue.push(edge.to);
+    }
+  }
+  if (!parents.has(end)) return;
+  const path: TraceEdge[] = [];
+  for (let here = end; here !== start;) {
+    const edge = parents.get(here)!;
+    path.push(edge);
+    here = edge.from;
+  }
+  path.reverse();
+
+  // Remove the chosen path's edges. Any remaining component joining two
+  // different vertices on the path supplies an alternate route, including
+  // parallel edges. Stubs and cycles attached at only one vertex do not.
+  const pathEdges = new Set(path.map((edge) => edge.index));
+  const frontier = [start, ...path.map((edge) => edge.to)];
+  const origin = new Map(frontier.map((node) => [node, node]));
+  for (let i = 0; i < frontier.length; i++) {
+    const root = origin.get(frontier[i]!)!;
+    for (const edge of edges.get(frontier[i]!) ?? []) {
+      if (pathEdges.has(edge.index)) continue;
+      if (origin.has(edge.to)) {
+        if (origin.get(edge.to) !== root) return;
+      } else {
+        origin.set(edge.to, root);
+        frontier.push(edge.to);
+      }
+    }
+  }
+  return path;
+}
+
 function wireBends(branch: Branch, context: DocumentDerivedContext) {
-  const node = (endpoint: RouteEndpoint) => {
-    const key = endpointKey(endpoint);
-    const contact = context.contactEvidence.byEndpointKey.get(key);
-    return contact ? "contact:" + contact.id : key;
-  };
   const terminal = (p: Branch["r"]) =>
-    node({
+    endpointKey({
       kind: "terminal",
       instanceId: p.instance.id,
       pinName: p.pin.name,
     });
-  const start = terminal(branch.r);
-  const end = terminal(branch.c);
-  const edges = new Map<
-    string,
-    { id: string; to: string; points: readonly Point[] }[]
-  >();
+  const start = terminal(branch.r),
+    end = terminal(branch.c);
+  const edges = new Map<string, TraceEdge[]>();
+  let index = 0;
+  function add(from: string, to: string, points: readonly Point[] | undefined) {
+    const append = (edge: TraceEdge) => {
+      const existing = edges.get(edge.from);
+      if (existing) existing.push(edge);
+      else edges.set(edge.from, [edge]);
+    };
+    append({ index, from, to, points });
+    append({
+      index,
+      from: to,
+      to: from,
+      points: points && [...points].reverse(),
+    });
+    index++;
+  }
+
+  const contacts = context.contactEvidence.byEndpointKey;
+  if (contacts.has(start) && contacts.get(start) === contacts.get(end)) {
+    const u = pinExit(branch.r.pin, branch.r.pose),
+      v = pinExit(branch.c.pin, branch.c.pose);
+    if (u.x !== -v.x || u.y !== -v.y) return null;
+  }
+  // Join confirmed contacts through a common zero-length hub. Keeping the
+  // endpoints distinct still exposes a drawn alternative to direct contact.
+  for (const contact of context.contactsByNetId.get(branch.junction) ?? [])
+    for (const endpoint of contact.endpoints)
+      add(endpointKey(endpoint), "contact:" + contact.id, []);
   for (const route of context.routesByNetId.get(branch.junction) ?? []) {
     if (route.members || route.start.memberId || routeEnd(route).memberId)
       return null;
     const points = context.routingGeometry.routes.get(route.id)?.centerline;
-    if (!points) return null;
-    const a = node(route.start),
-      b = node(routeEnd(route));
+    const a = endpointKey(route.start),
+      b = endpointKey(routeEnd(route));
     if (
-      a === b &&
-      points.every((p) => p.x === points[0]!.x && p.y === points[0]!.y)
+      contacts.has(a) &&
+      contacts.get(a) === contacts.get(b) &&
+      points?.every((p) => p.x === points[0]!.x && p.y === points[0]!.y)
     )
       continue;
-    edges.set(a, [...(edges.get(a) ?? []), { id: route.id, to: b, points }]);
-    edges.set(b, [
-      ...(edges.get(b) ?? []),
-      { id: route.id, to: a, points: [...points].reverse() },
-    ]);
+    add(a, b, points);
   }
-  if (start === end) {
-    const u = pinExit(branch.r.pin, branch.r.pose),
-      v = pinExit(branch.c.pin, branch.c.pose);
-    return !edges.has(start) && u.x === -v.x && u.y === -v.y ? 0 : null;
-  }
-  // Traverse only explicit electrical endpoints or confirmed contacts. A line
-  // passing over another line cannot supply a missing connection.
-  const used = new Set<string>();
-  let here = start;
+  const path = uniqueTrace(edges, start, end);
+  if (!path) return null;
   let previous: Point | undefined;
   let bends = 0;
-  while (here !== end) {
-    const onward = (edges.get(here) ?? []).filter((edge) => !used.has(edge.id));
-    if (onward.length !== 1) return null;
-    const edge = onward[0]!;
+  for (const edge of path) {
+    if (!edge.points) return null;
     for (let i = 1; i < edge.points.length; i++) {
       const a = edge.points[i - 1]!,
         b = edge.points[i]!;
@@ -83,10 +136,8 @@ function wireBends(branch: Branch, context: DocumentDerivedContext) {
         bends++;
       previous = direction;
     }
-    here = edge.to;
-    used.add(edge.id);
   }
-  return edges.get(end)?.every((edge) => used.has(edge.id)) ? bends : null;
+  return bends;
 }
 
 /** Two independent observations for each recognized private scalar RC pair.
