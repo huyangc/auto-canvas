@@ -755,10 +755,32 @@ export function preservesSeriesRcContext(
       return false;
     translation = { x: dx, y: dy };
   }
-  if (!moved.size) return false;
+  const references = matchedReferences(before, res);
+  if (!moved.size) {
+    // With unchanged seats the only eligible repair is a formerly poor
+    // matched branch whose same two inner pins now share a readable trace.
+    const finished = new Map(
+      observedBranches(after, res).readable.map((branch) => [
+        branch.junction,
+        branch,
+      ]),
+    );
+    const straightened = [...references.keys()].some((old) => {
+      const next = finished.get(old.junction);
+      return (
+        next &&
+        (["r", "c"] as const).every(
+          (key) =>
+            next[key].instance.id === old[key].instance.id &&
+            next[key].pin.name === old[key].pin.name,
+        )
+      );
+    });
+    if (!straightened) return false;
+  }
   if (!preservesReadableRcBranches(before, after, res, translation))
     return false;
-  for (const [poor, reference] of matchedReferences(before, res)) {
+  for (const [poor, reference] of references) {
     for (const key of ["r", "c"] as const) {
       const next = placements.get(poor[key].instance.id);
       if (

@@ -1,4 +1,10 @@
-import { createRoutePath, equalJsonValue } from "@icm/model";
+import { executeTransaction } from "@icm/edit-engine";
+import { parseProject, serializeProject } from "@icm/project-protocol";
+import {
+  createEmptyProject,
+  createRoutePath,
+  equalJsonValue,
+} from "@icm/model";
 import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
 import { describe, expect, it } from "vitest";
 import { placement, withPlacements } from "../src/geometry.js";
@@ -9,6 +15,9 @@ import {
   seriesRcAlignment,
   seriesRcPlacements,
 } from "../src/series-rc-layout.js";
+import { defaultLayoutSearch, planAutoLayout } from "../src/index.js";
+import { seriesRcReading } from "../src/series-rc-reading.js";
+import { equivalentTerminals } from "../src/transaction.js";
 import { circuit } from "./document-fixture.js";
 import { classifyNets } from "../src/net-roles.js";
 import { resolvedSymmetry } from "../src/symmetry.js";
@@ -309,6 +318,129 @@ function innerWire(
     modes: [...bends.map(() => "manual" as const), "manual"],
   });
 }
+it("straightens a matched detour at the original seats and rejects unchanged wiring", () => {
+  const seats = new Map([
+    ["rl", placement(100, 100)],
+    ["cl", placement(100, 170)],
+    ["rr", placement(300, 100)],
+    ["cr", placement(300, 170)],
+  ]);
+  const before = withPlacements(
+    circuit(
+      { rl: "resistor", cl: "capacitor", rr: "resistor", cr: "capacitor" },
+      {
+        top: ["rl.1", "rr.1"],
+        bottom: ["cl.2", "cr.2"],
+        left: ["rl.2", "cl.1"],
+        right: ["rr.2", "cr.1"],
+      },
+    ),
+    seats,
+  );
+  const good = innerWire("left", "rl", "cl");
+  before.routes = [
+    good,
+    innerWire("right", "rr", "cr", [
+      { x: 320, y: 120 },
+      { x: 320, y: 150 },
+    ]),
+    ...(
+      [
+        ["top", "rl", "rr", "1"],
+        ["bottom", "cl", "cr", "2"],
+      ] as const
+    ).map(([id, a, b, pin]) =>
+      createRoutePath({
+        id: id + "-wire",
+        netId: id,
+        start: end(a, pin),
+        end: end(b, pin),
+        bends: [],
+        modes: ["manual"],
+      }),
+    ),
+  ];
+  expect(seriesRcAlignment(before, resolver)).toEqual({
+    opportunities: 2,
+    aligned: 1,
+  });
+  expect(
+    seriesRcPlacements(before, resolver).some((proposal) =>
+      [...seats].every(([id, pose]) => equalJsonValue(proposal.get(id), pose)),
+    ),
+  ).toBe(true);
+  const repaired = {
+    ...before,
+    routes: before.routes.map((route) =>
+      route.netId === "right" ? innerWire("right", "rr", "cr") : route,
+    ),
+  };
+  expect(preservesSeriesRcContext(before, before, resolver, seats)).toBe(false);
+  expect(preservesSeriesRcContext(before, repaired, resolver, seats)).toBe(
+    true,
+  );
+  const unmatched = structuredClone(before);
+  unmatched.instances.find((i) => i.id === "rr")!.netlist = {
+    parameters: { value: "5k" },
+  };
+  expect(
+    preservesSeriesRcContext(
+      unmatched,
+      { ...unmatched, routes: repaired.routes },
+      resolver,
+      seats,
+    ),
+  ).toBe(false);
+  const plan = planAutoLayout(before, resolver, {
+    search: defaultLayoutSearch(before),
+  });
+  expect(plan.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  const project = createEmptyProject(
+    "wire-only",
+    "Wire-only repair",
+    before.id,
+  );
+  const reopen = (doc: typeof before) =>
+    parseProject(serializeProject({ ...project, documents: [doc] }))
+      .documents[0]!;
+  const original = reopen(before);
+  const applied = executeTransaction(
+    original,
+    {
+      documentId: original.id,
+      expectedRevision: original.revision,
+      transactionId: "wire-only",
+      actor: { kind: "agent", id: "auto-layout" },
+      edits: plan.edits,
+    },
+    { symbolResolver: resolver },
+  );
+  if (!applied.ok || !applied.applied)
+    throw Error(JSON.stringify(applied.diagnostics));
+  const final = reopen(applied.document);
+  expect(seriesRcAlignment(final, resolver)).toEqual({
+    opportunities: 2,
+    aligned: 2,
+  });
+  expect(final.instances.map((i) => i.placement)).toEqual(
+    before.instances.map((i) => i.placement),
+  );
+  const traces = (doc: typeof before) =>
+    seriesRcReading(doc, resolver).branches.map((b) => [
+      b.resistor,
+      b.bends,
+      b.spacingGrid,
+    ]);
+  expect(traces(before)).toEqual([
+    ["rl", 0, 7],
+    ["rr", 2, 7],
+  ]);
+  expect(traces(final)).toEqual([
+    ["rl", 0, 7],
+    ["rr", 0, 7],
+  ]);
+  expect(equivalentTerminals(before, final, resolver)).toBe(true);
+});
 it.each(["parallel", "differential"] as const)(
   "seats just the poor branch of %s RC twins and checks the original finished trace",
   (kind) => {
