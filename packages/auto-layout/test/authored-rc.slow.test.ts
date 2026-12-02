@@ -107,3 +107,45 @@ it.each([0, 2])(
     }
   },
 );
+
+it.each(["leg", "annotation"] as const)(
+  "reports an authored route %s lock under default and exhausted searches",
+  (lock) => {
+    const { doc, resolver } = authored();
+    const route = doc.routes[0]!;
+    const leg = route.legs[0]!;
+    if (lock === "leg") leg.mode = "locked";
+    else
+      doc.annotations.push({
+        id: "locked-route-name",
+        kind: "net-label",
+        netId: route.netId,
+        binding: { kind: "net-name", netId: route.netId },
+        anchor: {
+          kind: "route",
+          routeId: route.id,
+          legId: leg.id,
+          direction: "forward",
+          orientation: "horizontal",
+          t: 0.5,
+          normalOffset: 0,
+          fallbackPosition: { x: 0, y: 0 },
+        },
+        rotation: 0,
+        alignment: "middle",
+        locked: true,
+      });
+    for (const extra of [{}, { deadline: 0 }]) {
+      const plan = planAutoLayout(doc, resolver, {
+        search: { ...defaultLayoutSearch(doc), ...extra },
+      });
+      expect(plan).toMatchObject({
+        edits: [],
+        diagnostics: [
+          expect.objectContaining({ rule: "R2", severity: "error" }),
+        ],
+      });
+    }
+  },
+  30_000,
+);
