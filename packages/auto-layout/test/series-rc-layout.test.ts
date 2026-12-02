@@ -1,4 +1,4 @@
-import { createRoutePath } from "@icm/model";
+import { createRoutePath, equalJsonValue } from "@icm/model";
 import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
 import { describe, expect, it } from "vitest";
 import { placement, withPlacements } from "../src/geometry.js";
@@ -385,6 +385,30 @@ it.each(["parallel", "differential"] as const)(
         parameters: {},
       };
       expect(hasMatchedRcReference(unmatched, resolver)).toBe(false);
+      // Every parameter participates. Expressions retain their exact text;
+      // numeric literals retain arbitrary precision across suffix spellings.
+      const parametersMatch = (left: string, right: string, extra = "2") => {
+        const pair = structuredClone(before);
+        const resistor = (id: string) =>
+          pair.instances.find((i) => i.id === id)!;
+        resistor("rl").netlist = { parameters: { value: left, m: "2" } };
+        resistor("rr").netlist = { parameters: { value: right, m: extra } };
+        return hasMatchedRcReference(pair, resolver);
+      };
+      expect(parametersMatch("1k", "1000")).toBe(true);
+      expect(parametersMatch("1k", "1000", "3")).toBe(false);
+      expect(parametersMatch("10000000000000000", "10000000000000001")).toBe(
+        false,
+      );
+      expect(parametersMatch("{rnom}", "{rnom}")).toBe(true);
+      expect(parametersMatch("{rnom}", "{RNOM}")).toBe(false);
+      expect(parametersMatch("{1000}", "1k")).toBe(false);
+      const unresolved = structuredClone(before);
+      unresolved.instances.find((i) => i.id === "rr")!.netlist = {
+        parameters: {},
+        binding: { kind: "unresolved-subcircuit", name: "UNKNOWN" },
+      };
+      expect(hasMatchedRcReference(unresolved, resolver)).toBe(false);
       const ambiguous = structuredClone(before);
       ambiguous.instances.push(
         { id: "thirdR", symbolId: "resistor", placement: placement(500, 110) },
@@ -490,3 +514,67 @@ it.each(["parallel", "differential"] as const)(
     );
   },
 );
+
+it("offers an ordinary repair alongside a matched repair within the mixed trial budget", () => {
+  const doc = circuit(
+    {
+      rl: "resistor",
+      cl: "capacitor",
+      rr: "resistor",
+      cr: "capacitor",
+      rx: "resistor",
+      cx: "capacitor",
+      a: "nmos",
+      b: "nmos",
+    },
+    {
+      input: ["rl.1", "rr.1"],
+      output: ["cl.2", "cr.2"],
+      left: ["rl.2", "cl.1"],
+      right: ["rr.2", "cr.1"],
+      separate: ["rx.2", "cx.1"],
+      inX: ["a.D", "rx.1"],
+      outX: ["b.D", "cx.2"],
+    },
+  );
+  const original = new Map([
+    ["rl", placement(100, 100)],
+    ["cl", placement(100, 170)],
+    ["rr", placement(300, 80)],
+    ["cr", placement(300, 170)],
+    ["rx", placement(700, 80)],
+    ["cx", placement(800, 200)],
+    ["a", placement(600, 100)],
+    ["b", placement(900, 200)],
+  ]);
+  const before = withPlacements(doc, original);
+  before.routes.push(
+    innerWire("left", "rl", "cl"),
+    innerWire("right", "rr", "cr"),
+  );
+  expect(hasMatchedRcReference(before, resolver)).toBe(true);
+  const seats = seriesRcPlacements(before, resolver);
+  expect(seats.length).toBeLessThanOrEqual(4);
+  for (const seat of seats) {
+    expect(seat.get("rl")).toEqual(original.get("rl"));
+    expect(seat.get("cl")).toEqual(original.get("cl"));
+  }
+  const moved = (seat: (typeof seats)[number], id: string) =>
+    !equalJsonValue(seat.get(id), original.get(id));
+  expect(
+    seats.some(
+      (s) =>
+        (moved(s, "rr") || moved(s, "cr")) &&
+        !moved(s, "rx") &&
+        !moved(s, "cx"),
+    ),
+  ).toBe(true);
+  expect(
+    seats.some(
+      (s) =>
+        (moved(s, "rx") || moved(s, "cx")) &&
+        !moved(s, "rr") &&
+        !moved(s, "cr"),
+    ),
+  ).toBe(true);
+});
