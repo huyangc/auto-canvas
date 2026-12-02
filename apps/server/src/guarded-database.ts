@@ -171,6 +171,9 @@ function unquote(value: string): string {
     : value;
 }
 
+const VALID_PUBLIC_HOSTNAME =
+  /^(?:[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.?|\[[0-9A-Fa-f:.]+\])$/u;
+
 function isLoopbackOrWildcardHost(hostname: string): boolean {
   const lower = hostname.toLowerCase();
   const normalized = lower.replace(/\.+$/u, "");
@@ -184,7 +187,7 @@ function isLoopbackOrWildcardHost(hostname: string): boolean {
     lower === "[::1]" ||
     lower === "[::]" ||
     lower === "[::ffff:0:0]" ||
-    lower.startsWith("[::ffff:7f")
+    /^\[::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}\]$/u.test(lower)
   );
 }
 
@@ -195,7 +198,7 @@ function parseStrictOrigin(raw: string): string | undefined {
     const url = new URL(trimmed);
     if (
       (url.protocol !== "http:" && url.protocol !== "https:") ||
-      url.hostname.includes("*") ||
+      !VALID_PUBLIC_HOSTNAME.test(url.hostname) ||
       (url.origin !== trimmed && `${url.origin}/` !== trimmed)
     )
       return undefined;
@@ -214,6 +217,7 @@ function parseExternalOrigin(raw: string): string | undefined {
       (url.protocol !== "http:" && url.protocol !== "https:") ||
       url.username !== "" ||
       url.password !== "" ||
+      !VALID_PUBLIC_HOSTNAME.test(url.hostname) ||
       isLoopbackOrWildcardHost(url.hostname)
     )
       return undefined;

@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { NotebookMcpDialog } from "./notebook-mcp-dialog";
+import { createScopedFetch } from "./scoped-fetch";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -479,5 +480,53 @@ describe("NotebookMcpDialog", () => {
         .querySelector('[data-testid="notebook-mcp-copy-onboarding"]')
         ?.classList.contains("notebook-mcp-action-primary"),
     ).toBe(true);
+  });
+
+  it("bypasses notebook scoped-fetch Authorization injection when publicFetch is provided", async () => {
+    const receivedAuthHeaders: Array<string | null> = [];
+    const nativeFetch = vi.fn<typeof fetch>(async (input, init) => {
+      const headers = new Headers(
+        input instanceof Request ? input.headers : init?.headers,
+      );
+      const auth = headers.get("Authorization");
+      receivedAuthHeaders.push(auth);
+      if (auth !== null) {
+        return new Response("Do not send credentials", { status: 400 });
+      }
+      return new Response(
+        "# Analog Canvas MCP\n- MCP endpoint: `http://10.10.1.5:3000/canvas/mcp` — configure this exact URL\n",
+        {
+          status: 200,
+          headers: { "content-type": "text/markdown; charset=utf-8" },
+        },
+      );
+    });
+    const scoped = createScopedFetch({
+      native: nativeFetch,
+      token: "notebook-session-token",
+      origin: "http://10.10.1.5:3000",
+      apiPrefix: "/canvas/api/",
+      onUnauthorized: vi.fn(),
+    });
+    globalThis.fetch = scoped.fetch;
+
+    const { host } = await mount({
+      open: true,
+      onClose: vi.fn(),
+      publicFetch: nativeFetch,
+      origin: "http://10.10.1.5:3000",
+      baseUrl: "/canvas/",
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(receivedAuthHeaders).toEqual([null]);
+    expect(
+      host.querySelector('[data-testid="notebook-mcp-onboarding-guidance"]'),
+    ).not.toBeNull();
+    expect(
+      host.querySelector('[data-testid="notebook-mcp-origin-unavailable"]'),
+    ).toBeNull();
   });
 });

@@ -17,6 +17,8 @@ type OnboardingCheckState =
 export interface NotebookMcpDialogProps {
   open: boolean;
   onClose: () => void;
+  /** Unauthenticated fetch for the public /api/mcp/onboarding probe (bypasses notebook scoped-fetch). */
+  publicFetch?: typeof globalThis.fetch;
   /** Optional origin override (primarily for tests); defaults to window.location.origin. */
   origin?: string;
   /** Optional base URL override (primarily for tests); defaults to import.meta.env.BASE_URL. */
@@ -73,6 +75,7 @@ async function copyFieldText(
 export function NotebookMcpDialog({
   open,
   onClose,
+  publicFetch,
   origin,
   baseUrl,
 }: NotebookMcpDialogProps): ReactNode {
@@ -138,14 +141,18 @@ export function NotebookMcpDialog({
 
   useEffect(() => {
     if (!open) return;
-    if (typeof fetch !== "function") {
+    const runFetch =
+      publicFetch ?? (typeof fetch === "function" ? fetch : null);
+    if (!runFetch) {
       setOnboardingState("unavailable");
       return;
     }
     const controller = new AbortController();
     setOnboardingState("checking");
-    void fetch(onboardingPath, {
+    void runFetch(onboardingPath, {
       credentials: "omit",
+      cache: "no-store",
+      redirect: "error",
       signal: controller.signal,
     })
       .then(async (response) => {
@@ -171,7 +178,7 @@ export function NotebookMcpDialog({
     return () => {
       controller.abort();
     };
-  }, [open, onboardingPath, mcpEndpoint]);
+  }, [open, onboardingPath, mcpEndpoint, publicFetch]);
 
   useEffect(
     () => () => {

@@ -282,6 +282,12 @@ describe("notebookPublicOrigin", () => {
         lines(VALID, 'PUBLIC_WEB_BASE_URL="http://[fd00::1]:3000"'),
       ),
     ).toBe("http://[fd00::1]:3000");
+    // Non-loopback IPv4-mapped IPv6 whose first hextet starts with "7f" (7.240.1.2 -> 7f0:102) is valid.
+    expect(
+      notebookPublicOrigin(
+        lines(VALID, 'PUBLIC_WEB_BASE_URL="http://[::ffff:7.240.1.2]:3000"'),
+      ),
+    ).toBe("http://[::ffff:7f0:102]:3000");
     // silicon-notebook loads .env case-insensitively.
     expect(
       notebookPublicOrigin(
@@ -332,6 +338,8 @@ describe("notebookPublicOrigin", () => {
       "http://0.0.0.0:3000",
       "http://[::]:3000",
       "http://[::ffff:127.0.0.1]:3000",
+      "http://[::ffff:127.255.255.254]:3000",
+      "https://${PUBLIC_HOST}",
       "http://user:pass@10.10.1.5:3000",
       "ftp://10.10.1.5:3000",
       "https:443",
@@ -344,6 +352,13 @@ describe("notebookPublicOrigin", () => {
         ignored,
       ).toBeUndefined();
     }
+
+    // Unresolved variable placeholders in single-quoted assignments are rejected even for AUTO_CANVAS_PUBLIC_ORIGIN.
+    expect(
+      notebookPublicOrigin(
+        lines(VALID, "AUTO_CANVAS_PUBLIC_ORIGIN='https://${PUBLIC_HOST}'"),
+      ),
+    ).toBeUndefined();
 
     // Wildcard AUTO_CANVAS_PUBLIC_ORIGIN falls through to valid PUBLIC_WEB_BASE_URL.
     expect(

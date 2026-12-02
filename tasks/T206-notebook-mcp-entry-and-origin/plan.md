@@ -24,6 +24,7 @@ Give Silicon-Notebook users a discoverable Agent MCP entry right in the Canvas t
 Owned paths (may be created, edited or deleted):
 
 - `tasks/T206-notebook-mcp-entry-and-origin/plan.md`
+- `apps/editor/src/entries/notebook.tsx`
 - `apps/editor/src/notebook/notebook-mcp-dialog.tsx`
 - `apps/editor/src/notebook/notebook-mcp-dialog.test.tsx`
 - `apps/editor/src/app/lazy-editor-dialogs.ts`
