@@ -563,7 +563,11 @@ function finishGroupedColumns(
   );
   const after = finishedDocument(source, resolver, candidate);
   if (!after || foldingStopped(options)) return incumbent;
-  const baseline = { result: incumbent, final: before, choices: emptyChoices() };
+  const baseline = {
+    result: incumbent,
+    final: before,
+    choices: emptyChoices(),
+  };
   const proposed = { ...trial, result: candidate, final: after };
   if (
     !connectionsIntact(after, resolver) ||
