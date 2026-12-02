@@ -4,7 +4,7 @@ The [replay bundle](rc-review.zip) contains the exact inputs, persisted projects
 
 ## Editor results
 
-The editor sends a fresh netlist to its layout worker with `presentation: "netlist"`. It sends an already routed drawing without that option. In both cases the worker chooses its default search budget. The comparisons below measure the finished, saved geometry. The metric counts direction changes along the unique physical path between the two inner RC pins. Spacing is the Manhattan distance between device origins in grid steps. A facing pin contact has zero bends. A dead-end spur or a loop returning to the same confirmed physical junction does not change the observed path, including when imported junction IDs differ. Missing or ambiguous paths have an unknown bend count.
+The editor sends a fresh netlist to its layout worker with `presentation: "netlist"`. It sends an already routed drawing without that option. In both cases the worker chooses its default search budget. The comparisons below measure the finished, saved geometry. The metric counts direction changes along the unique physical path between the two inner RC pins. Spacing is the Manhattan distance between device origins in grid steps. Facing pins sharing a confirmed contact measure zero bends even if a wire leaves that point and returns through a different coincident endpoint ID. A dead-end spur or a loop returning to the same confirmed physical junction does not change the observed path, including when imported junction IDs differ. Missing or ambiguous paths have an unknown bend count.
 
 | Input | Protected branch | Repaired branch (bends, spacing in grids) | Whole drawing (crossings, bends) |
 | --- | --- | --- | --- |

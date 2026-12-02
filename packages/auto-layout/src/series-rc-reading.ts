@@ -72,6 +72,23 @@ function wireBends(branch: Branch, context: DocumentDerivedContext) {
     });
   const start = terminal(branch.r),
     end = terminal(branch.c);
+  const routes = context.routesByNetId.get(branch.junction) ?? [];
+  if (routes.some((r) => r.members || r.start.memberId || routeEnd(r).memberId))
+    return null;
+  const contacts = context.contactEvidence.byEndpointKey;
+  const startContact = contacts.get(start);
+  if (startContact && startContact === contacts.get(end)) {
+    const u = pinExit(branch.r.pin, branch.r.pose),
+      v = pinExit(branch.c.pin, branch.c.pose);
+    return u.x === -v.x && u.y === -v.y ? 0 : null;
+  }
+  // Every endpoint in a confirmed contact denotes one physical attachment.
+  // A loop from that point back to itself cannot provide a second path
+  // between two distinct pin positions.
+  const attachment = (key: string) => {
+    const contact = contacts.get(key);
+    return contact ? "contact:" + contact.id : key;
+  };
   const edges = new Map<string, TraceEdge[]>();
   let index = 0;
   function add(from: string, to: string, points: readonly Point[] | undefined) {
@@ -90,49 +107,11 @@ function wireBends(branch: Branch, context: DocumentDerivedContext) {
     index++;
   }
 
-  const contacts = context.contactEvidence.byEndpointKey;
-  const directContact =
-    contacts.get(start) === contacts.get(end) ? contacts.get(start) : undefined;
-  if (directContact) {
-    const u = pinExit(branch.r.pin, branch.r.pose),
-      v = pinExit(branch.c.pin, branch.c.pose);
-    if (u.x !== -v.x || u.y !== -v.y) return null;
-    // Test the physical contact alongside actual wires between these pin
-    // identities. A dangling lead from either pin supplies no alternate.
-    add(start, end, []);
-  }
-  // A confirmed contact is one physical attachment, even when its routes
-  // reference different junction IDs. Contraction makes an excursion from
-  // that point back to itself a side loop, without joining mere crossings.
-  const attachment = (key: string) => {
-    const contact = contacts.get(key);
-    return contact && contact !== directContact ? "contact:" + contact.id : key;
-  };
-  for (const route of context.routesByNetId.get(branch.junction) ?? []) {
-    if (route.members || route.start.memberId || routeEnd(route).memberId)
-      return null;
-    const points = context.routingGeometry.routes.get(route.id)?.centerline;
-    const a = endpointKey(route.start),
-      b = endpointKey(routeEnd(route));
-    if (
-      contacts.has(a) &&
-      contacts.get(a) === contacts.get(b) &&
-      points?.every((p) => p.x === points[0]!.x && p.y === points[0]!.y)
-    )
-      continue;
-    const from = attachment(a),
-      to = attachment(b);
-    // A drawn alternative between already touching tips must leave one tip
-    // and reach the other without revisiting their common contact on the way.
-    if (
-      directContact &&
-      [a, b].some(
-        (key) =>
-          key !== start && key !== end && contacts.get(key) === directContact,
-      )
-    )
-      continue;
-    if (from !== to) add(from, to, points);
+  for (const route of routes) {
+    const from = attachment(endpointKey(route.start));
+    const to = attachment(endpointKey(routeEnd(route)));
+    if (from !== to)
+      add(from, to, context.routingGeometry.routes.get(route.id)?.centerline);
   }
   const path = uniqueTrace(edges, attachment(start), attachment(end));
   if (!path) return null;

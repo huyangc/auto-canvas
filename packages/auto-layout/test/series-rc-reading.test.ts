@@ -202,12 +202,25 @@ it("measures spacing even when the trace is absent, and recognizes a facing dire
   expect(read(doc).totalBends).toBe(0);
   doc.routes = [wire("spur", r, j)];
   expect(read(doc).totalBends).toBe(0);
-  doc.routes.push(
-    wire("return", j, c, [
-      { x: a.x + 30, y: a.y + 70 },
-      { x: a.x + 30, y: a.y },
-    ]),
-  );
+  const contacts = buildDocumentDerivedContext(doc, resolver).contactEvidence
+    .byEndpointKey;
+  const shared = contacts.get(endpointKey(r));
+  expect(shared).toBeDefined();
+  expect(contacts.get(endpointKey(c))).toBe(shared);
+  expect(contacts.get(endpointKey(tap))).toBe(shared);
+  // Only the reference stored on the last route changes. Each alternative
+  // draws exactly the same loop out from and back to the touching pins.
+  for (const end of [c, r, tap]) {
+    doc.routes = [
+      wire("spur", r, j),
+      wire("return", j, end, [
+        { x: a.x + 30, y: a.y + 70 },
+        { x: a.x + 30, y: a.y },
+      ]),
+    ];
+    expect(read(doc).totalBends).toBe(0);
+  }
+  doc.routes = [wire("member", r, { ...j, memberId: "bit" })];
   expect(read(doc).totalBends).toBeNull();
 });
 
