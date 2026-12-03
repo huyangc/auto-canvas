@@ -162,19 +162,19 @@ export function* multiHostPortSeats(
       pose.rotation = rotation;
       const offset = transformPoint(pin.at, { x: 0, y: 0 }, pose);
       const across = axis.x ? "y" : "x";
-      // Try two grid steps of lead space and a third step when a body
-      // occupies the closer column. Use the existing host levels in both.
-      for (const gap of [2, 3]) {
-        const landing = {
-          x: host.tip.x + axis.x * gap * grid,
-          y: host.tip.y + axis.y * gap * grid,
-        };
-        const levels = new Set([
-          host.tip[across],
-          ...hosts.map((h) => h.tip[across]).sort((a, b) => a - b),
-        ]);
-        for (const level of levels) {
+      // Try both clearances at the boundary pin before spending the site
+      // budget on other host rows.
+      const levels = new Set([
+        host.tip[across],
+        ...hosts.map((h) => h.tip[across]).sort((a, b) => a - b),
+      ]);
+      for (const level of levels) {
+        for (const gap of [2, 3]) {
           if (stopped() || sitesLeft-- <= 0) return;
+          const landing = {
+            x: host.tip.x + axis.x * gap * grid,
+            y: host.tip.y + axis.y * gap * grid,
+          };
           landing[across] = level;
           const position = { x: landing.x - offset.x, y: landing.y - offset.y };
           const key = [rotation, position.x, position.y].join(",");

@@ -260,6 +260,12 @@ export function* flankingStagePlacements(
     });
   };
   if (sidesHaveLocalOutput(doc).some(Boolean)) return;
+  const ports = new Set([
+    ...sides.map((s) => s.inputPort.id),
+    stage.outPort.id,
+    stage.supplyPort.id,
+    stage.returnPort.id,
+  ]);
   const inputAxis = (x(left.input) + x(right.input)) / 2;
   const outputAxis = (x(left.driver) + x(right.driver)) / 2;
   const extent = sides.flatMap((s) => [x(s.input), x(s.driver), x(s.load)]);
@@ -389,6 +395,7 @@ export function* flankingStagePlacements(
     set(stage.outPort, 2 * axis - rightColumn - 3 * grid, y(3), outputPose);
     yield {
       seats,
+      ports,
       accepts: (drawing: SchematicDocument) => {
         // The exact planner may translate the whole sheet. Its base poses,
         // including every unrelated component and both local lead axes, must survive.

@@ -45,7 +45,7 @@ We also replayed three variations of the 25-device input. Reordering the SPICE i
 
 ## Independent review follow-up
 
-Host pins on the other boundary may now supply a port station, with deterministic tie-breaking on host and pin identities. The routed port keeps its caption constraint through final label cleanup. A sheet with the same total bends may win if its wire gets shorter and its port lead becomes straight without lengthening. A four-bend test sheet shortens the port lead from 18 grids to 2 and total wire from 71 to 55 grids. An equal-wire candidate retains the incumbent, as does a shorter overall drawing that lengthens the local lead. Degree-two junctions continue the measured lead to the first actual host or branch.
+Host pins on the other boundary may now supply a port station, with deterministic tie-breaking on host and pin identities. The routed port keeps its caption constraint through final label cleanup. A sheet with the same total bends may win if its wire gets shorter and its port lead becomes straight without lengthening. A four-bend test sheet shortens the port lead from 18 grids to 2 and total wire from 71 to 55 grids. An equal-wire candidate retains the incumbent, as does a shorter overall drawing that lengthens the local lead. Degree-two junctions continue the measured lead to the first actual host or branch. The same caption-owner check protects ports moved by the flanking placement. Both routing modes on the 25-device amplifier passed the browser check on all eight port captions.
 
 ## Verification
 

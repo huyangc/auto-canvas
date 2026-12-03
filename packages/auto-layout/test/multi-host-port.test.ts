@@ -75,6 +75,7 @@ it.each([false, true])(
   "uses the declared hosts for both the direct lead and the shared row on an unrouted net (rotated and renamed %s)",
   (turn) => {
     const { positions, at } = candidatePorts(turn);
+    expect(positions.slice(0, 2)).toEqual([at(60, 210), at(60, 220)]);
     expect(positions).toContainEqual(at(140, 100));
     expect(positions).toContainEqual(at(140, 190));
   },

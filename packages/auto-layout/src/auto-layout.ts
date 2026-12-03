@@ -896,6 +896,7 @@ function finishLocalBranches(
       if (
         !final ||
         !plan.accepts(final) ||
+        !preservesCellPortCaptions(previous, final, resolver, plan.ports) ||
         !connectionsIntact(final, resolver) ||
         terminalPartition(previous, resolver) !==
           terminalPartition(final, resolver) ||
