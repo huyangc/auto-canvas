@@ -6,6 +6,7 @@ import {
   readabilityScore,
 } from "../packages/auto-layout/dist/readability-metrics.js";
 import { summarizeReadability } from "./readability-fit.mjs";
+import { runConfigurationKey } from "./auto-layout-ablation.mjs";
 import { blockDirection } from "./lib/block-direction.mjs";
 import { pinJogCounts, plannerOnlyPinJogs } from "./lib/pin-jogs.mjs";
 import {
@@ -960,6 +961,9 @@ async function evaluateFile(file) {
 if (!isMainThread) {
   parentPort.postMessage(await evaluateFile(workerData.file));
 } else {
+  const configurationKey = flags.has("--baseline-planner")
+    ? undefined
+    : await runConfigurationKey();
   const wallStart = performance.now();
   const files = readdirSync(folder)
     .filter((f) => f.endsWith(".json") && !f.endsWith(".meta.json"))
@@ -1409,6 +1413,7 @@ if (!isMainThread) {
       {
         scoreboard,
         wallMilliseconds: performance.now() - wallStart,
+        configurationKey,
         ...(ablate ? { ablate: [...ablate] } : {}),
         // A supplied historical planner has its own selection policy.
         selectionReadabilityModel: flags.has("--baseline-planner")

@@ -116,3 +116,32 @@ code. Round 5 continues on the uncommitted diff (`gpt-6.2-sol`).
 | 3 | must-fix | `scripts/auto-layout-ablation.mjs` configuration key (~36) | The fingerprint omits the evaluator's measurement helpers (e.g. `scripts/visible-integrity.mjs`, `scripts/lib/**` imported by the evaluator) | Include every local module the evaluator imports (transitively under `scripts/`) in the key |
 | 4 | must-fix | results | Report tables still show the round-3 verdicts | Do the round-4 item 4 rerun now: regenerate the default reports with the stamped key, rerun all singleton trials, regenerate `tmp/t224/summary.*`, `index.html` and the report tables; re-verify default byte-identity on all 367 inputs |
 | 5 | must-fix | acceptance | — | Rerun the full acceptance list |
+
+## Round 5 — accepted
+
+Codex round 5 (`gpt-6.2-sol`, exit 0) fixed all round-4/5 findings. It reran
+the default reports and all 4,192 singleton trials (0 exceptions) under the new
+configuration key, and regenerated the summary and report.
+
+- Small fix by Claude: `pnpm deadcode` failed on `planAutoLayoutWithLlm`
+  (unused in production). It passed on the base and on round 3; the round-4
+  `auto-layout-ablation.mjs` rewrite introduced it (found by reverting files one
+  at a time). Tagged the declaration in `llm-layout.ts` `@internal` with the
+  reason its index re-export already gives. This one comment changes the built
+  dist, so the stored audit checkpoints carry the previous configuration key
+  and a resumed run will recompute them. The measurements are unaffected
+  (comment only).
+- Default path: R44 gating now passes `undefined` alternatives only when R44 is
+  ablated; `runRule` returns true otherwise.
+
+Acceptance rerun by Claude:
+
+```text
+pnpm build → 0; pnpm typecheck → 0
+pnpm lint && pnpm format:check && pnpm deadcode && pnpm docs:check → 0
+pnpm exec vitest run packages/auto-layout scripts/auto-layout-ablation.test.mjs → 0 (1475 tests)
+git diff --check → 0
+pnpm test:slow → 1: 44/45; only held-out ltc3452 crossing ceiling (base failure)
+default eval drawing → 200/200 planHash+status equal to base, 0 threw (exit 1 as base)
+default eval netlist → 167/167 equal, 0 threw (exit 0)
+```

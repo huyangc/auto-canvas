@@ -131,6 +131,7 @@ function selectInferredLayout(
   return other;
 }
 
+/** @internal llm-layout.test.ts pins the LLM-partitioned planning contract. */
 export async function planAutoLayoutWithLlm(
   document: SchematicDocument,
   resolver: SymbolResolver,

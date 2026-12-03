@@ -1,10 +1,12 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { deriveElectricalTopologyProjection, endpointKey } from "@icm/derived";
 import { executeTransaction } from "@icm/edit-engine";
 import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
 import { planAutoLayout, planWithSeriesLevels } from "../src/auto-layout.js";
 import { placement } from "../src/geometry.js";
 import { emptyChoices } from "../src/layout-choices.js";
+import * as blockerRepair from "../src/blocker-repair.js";
+import * as refinement from "../src/refine.js";
 import { routedScore } from "../src/refine.js";
 import {
   auditRouting,
@@ -117,6 +119,33 @@ it("R86 draws the reachable part and reports only the boxed-in pin", () => {
     },
   ]);
 }, 60_000);
+
+it("R44 ablation repairs the boxed-in incumbent without finishing an alternative", () => {
+  const document = boxed();
+  const repair = vi.spyOn(blockerRepair, "repairBlockers");
+  const compare = vi.spyOn(refinement, "selectRoutingAlternative");
+  try {
+    const result = planAutoLayout(document, resolver, {
+      ablate: new Set(["R44"]),
+      fixedInstanceIds: new Set(document.instances.map((i) => i.id)),
+      search: { seed: 1, evaluations: 0 },
+    });
+    const repaired = repair.mock.calls.map(([run]) => run);
+    expect(
+      repaired.some((run) =>
+        run.result.diagnostics.some((d) => d.rule === "R14"),
+      ),
+    ).toBe(true);
+    expect(new Set(repaired).size).toBe(repaired.length);
+    expect(compare).not.toHaveBeenCalled();
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({ code: "AUTO_LAYOUT_CONNECTION_REFUSED" }),
+    );
+  } finally {
+    repair.mockRestore();
+    compare.mockRestore();
+  }
+});
 
 it("R86 excludes MOS bulk pins from missing connections", () => {
   const d = circuit({ a: "nmos", b: "nmos" }, { n: ["a.B", "b.B", "a.S"] });
