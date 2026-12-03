@@ -11,7 +11,7 @@ import { classifyNets, isMosBulk } from "./net-roles.js";
 import { isMarker } from "./placement-connectivity.js";
 import {
   claimedMarkerSymbol,
-  isPowerMarker,
+  isCloneablePowerMarker,
   railMarkerClaim,
   railPowerClaim,
 } from "./rail-marker-identity.js";
@@ -108,10 +108,20 @@ export function localRailMarkers(
       continue;
     }
     const currentRoles = classifyNets(document, resolver);
+    // Named grounds may be formal Cell pins. Keep their authored marker and
+    // label instead of synthesizing a node-0 symbol from their ground claim.
+    if (
+      document.instances.some(
+        (i) =>
+          i.symbolId === "named-ground" &&
+          currentRoles.pinNet(i.id, "P") === net,
+      )
+    )
+      continue;
     const markers = document.instances
       .filter(
         (i) =>
-          isPowerMarker(i.symbolId) &&
+          isCloneablePowerMarker(i.symbolId) &&
           currentRoles.pinNet(i.id, i.symbolId === "ground" ? "0" : "P") ===
             net,
       )

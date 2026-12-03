@@ -1,6 +1,12 @@
 import { diagnoseLabelClearance, resolveRouteGeometry } from "@icm/derived";
-import { routeEndpoints, type Point, type SchematicDocument } from "@icm/model";
+import {
+  isPowerMarkerSymbol,
+  routeEndpoints,
+  type Point,
+  type SchematicDocument,
+} from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
+import { railMarkerRole } from "./rail-marker-identity.js";
 import { forwardRailLeads } from "./netlist-rail-lead.js";
 import type { DifferentialBranches } from "./differential-branches.js";
 import { conductingPairs } from "./dc-connectivity.js";
@@ -30,7 +36,7 @@ function powerDirection(doc: SchematicDocument, r: SymbolResolver) {
   const pins = pinPoints(doc, r),
     markers = new Map<string, number>();
   for (const i of doc.instances) {
-    if (i.symbolId === "vdd-port" || i.symbolId === "ground") {
+    if (isPowerMarkerSymbol(i.symbolId)) {
       markers.set(i.id, i.symbolId === "vdd-port" ? 1 : -1);
       continue;
     }
@@ -65,16 +71,16 @@ function railOrder(doc: SchematicDocument, r: SymbolResolver) {
   const sums = { x: 0, y: 0 },
     roles = classifyNets(doc, r),
     pins = pinPoints(doc, r);
-  const mark = (symbol: string) =>
+  const mark = (role: "supply" | "ground") =>
     doc.instances
-      .filter((i) => i.symbolId === symbol)
+      .filter((i) => railMarkerRole(i.symbolId) === role)
       .flatMap((i) => {
         const p = pins.find((v) => v.instanceId === i.id);
         return p
           ? [{ point: p.point, net: roles.pinNet(i.id, p.pinName) }]
           : [];
       });
-  const supply = mark("vdd-port"),
+  const supply = mark("supply"),
     ground = mark("ground");
   if (
     new Set(supply.map((p) => p.net)).size !== 1 ||
@@ -126,8 +132,7 @@ export function preferPowerFlow(
   const budget = auditRouting(initial.final, r);
   for (const stretch of [false, true]) {
     for (const marker of source.instances) {
-      if (marker.symbolId !== "ground" && marker.symbolId !== "vdd-port")
-        continue;
+      if (!isPowerMarkerSymbol(marker.symbolId)) continue;
       for (const trial of forwardRailLeads(
         source,
         r,

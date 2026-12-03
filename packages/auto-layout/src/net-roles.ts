@@ -2,6 +2,7 @@ import { deviceDescriptor } from "@icm/devices";
 import { deriveElectricalTopologyProjection, endpointKey } from "@icm/derived";
 import type { Instance, SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
+import { railMarkerPin, railMarkerRole } from "./rail-marker-identity.js";
 import { rightFacingBlocks } from "./directed-blocks.js";
 import type { PlacementPitch } from "./geometry.js";
 import type { NetRole } from "./types.js";
@@ -147,13 +148,10 @@ export function classifyNets(
   for (const terminal of document.netlist?.terminals ?? [])
     nameRole(terminal.netId, terminal.name);
   for (const instance of document.instances) {
-    if (instance.symbolId === "ground" || instance.symbolId === "vdd-port") {
-      const net = pinNet(
-        instance.id,
-        instance.symbolId === "ground" ? "0" : "P",
-      );
-      if (net)
-        byNet.set(net, instance.symbolId === "ground" ? "ground" : "supply");
+    const role = railMarkerRole(instance.symbolId);
+    if (role) {
+      const net = pinNet(instance.id, railMarkerPin(instance.symbolId));
+      if (net) byNet.set(net, role);
     }
   }
   const rails = new Map<string, "supply" | "ground">();
@@ -167,6 +165,7 @@ export function classifyNets(
       positive &&
       negative &&
       byNet.get(negative) === "ground" &&
+      byNet.get(positive) !== "ground" &&
       byNet.get(positive) !== "input"
     )
       byNet.set(positive, "supply");

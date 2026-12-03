@@ -1,10 +1,19 @@
 import { defaultLayoutSearch, planAutoLayout } from "@icm/auto-layout";
-import { executeTransaction } from "@icm/edit-engine";
-import { parseProjectSnapshot } from "@icm/model";
+import {
+  deriveElectricalTopologyProjection,
+  endpointKey,
+  resolveDocumentLogicalNets,
+} from "@icm/derived";
+import {
+  executeProjectTransaction,
+  executeTransaction,
+} from "@icm/edit-engine";
+import { createEmptyProject, parseProjectSnapshot } from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { describe, expect, it } from "vitest";
 
 import { createLibraryExampleProject } from "../../examples/library-examples";
+import { planPlacedCellPin } from "../component-insert/cell-pin-placement";
 import { runAutoLayout } from "./auto-layout-core";
 import {
   NETLIST_A,
@@ -33,6 +42,119 @@ function run(request: AutoLayoutWorkerRequest): AutoLayoutWorkerMessage[] {
 }
 
 describe("runAutoLayout", () => {
+  it.each([
+    { name: "VSS" },
+    { name: "AGND", presentation: "netlist" as const },
+  ])(
+    "places the named return $name below its host and preserves its Cell pin",
+    ({ name, presentation }) => {
+      const empty = createEmptyProject("named-return", "Named return");
+      const source = empty.documents[0]!;
+      source.instances = [
+        { id: "R", symbolId: "resistor", placement: null },
+        { id: "S", symbolId: "resistor", placement: null },
+      ];
+      source.nets = [
+        {
+          id: "signal",
+          terminals: [
+            { instanceId: "R", pinName: "1" },
+            { instanceId: "S", pinName: "1" },
+          ],
+        },
+      ];
+      const created = executeProjectTransaction(empty, {
+        transactionId: "insert-return",
+        projectId: empty.id,
+        expectedStructureRevision: empty.structureRevision,
+        actor: { kind: "human", id: "test" },
+        edits: planPlacedCellPin(
+          empty,
+          source.id,
+          createProjectSymbolResolver(empty, builtInSymbols),
+          {
+            instance: {
+              id: "G",
+              symbolId: "named-ground",
+              placement: {
+                position: { x: 100, y: 100 },
+                rotation: 0,
+                mirror: "none",
+              },
+            },
+            name,
+            netId: "return",
+            terminalId: "ret",
+            direction: "inout",
+            connectionEdits: [
+              {
+                kind: "connect_endpoints",
+                from: { kind: "terminal", instanceId: "R", pinName: "2" },
+                to: { kind: "terminal", instanceId: "G", pinName: "P" },
+                newNetId: "return",
+              },
+            ],
+          },
+        ),
+      });
+      if (!created.ok) throw new Error(created.error.message);
+      // Keep the editor-authored electrical interface and caption, then ask
+      // Auto Layout to find the marker's initial seat from the tray.
+      const project = structuredClone(created.project);
+      const doc = project.documents[0]!;
+      doc.instances.find((i) => i.id === "G")!.placement = null;
+      expect(
+        doc.connectivityEvidence.filter((e) => e.kind === "name-claim"),
+      ).toEqual([]);
+      const message = run({
+        type: "plan",
+        runId: 1,
+        project,
+        documentIds: [doc.id],
+        ...(presentation ? { presentation } : {}),
+      }).at(-1);
+      if (message?.type !== "result") throw new Error(JSON.stringify(message));
+      const resolver = createProjectSymbolResolver(project, builtInSymbols);
+      const applied = executeTransaction(
+        doc,
+        {
+          transactionId: "named-return-layout",
+          expectedRevision: doc.revision,
+          documentId: doc.id,
+          actor: { kind: "agent", id: "test" },
+          edits: message.results[0]!.result.edits,
+        },
+        { symbolResolver: resolver },
+      );
+      if (!applied.ok) throw new Error(applied.error.message);
+      const final = applied.document;
+      const marker = final.instances.find((i) => i.id === "G")!;
+      expect(marker.symbolId).toBe("named-ground");
+      expect(marker.placement!.position.y).toBeGreaterThan(
+        final.instances.find((i) => i.id === "R")!.placement!.position.y,
+      );
+      expect(final.netlist?.terminals).toEqual(doc.netlist?.terminals);
+      expect(
+        final.annotations.find((a) => a.kind === "power-label"),
+      ).toMatchObject({
+        netId: "return",
+        binding: { kind: "cell-terminal-name", terminalId: "ret" },
+        anchor: { kind: "object", objectId: "G" },
+      });
+      expect(
+        resolveDocumentLogicalNets(final).byBaseNetId.get("return")?.name,
+      ).toBe(name);
+      const physical = deriveElectricalTopologyProjection(
+        final,
+        resolver,
+      ).endpointToPhysicalComponent;
+      const component = (instanceId: string, pinName: string) =>
+        physical.get(endpointKey({ kind: "terminal", instanceId, pinName }));
+      expect(component("G", "P")).toBeDefined();
+      expect(component("G", "P")).toBe(component("R", "2"));
+    },
+  );
+
   it("posts the same plan a direct planner call makes", () => {
     const project = example("two-stage-op-amp");
     const messages = run({

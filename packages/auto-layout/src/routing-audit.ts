@@ -13,10 +13,15 @@ import {
   samePoint,
   visibleInstanceBounds,
 } from "@icm/derived";
-import { routeEndpoints, type Point, type SchematicDocument } from "@icm/model";
+import {
+  isPowerMarkerSymbol,
+  routeEndpoints,
+  type Point,
+  type SchematicDocument,
+} from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import { boxesIntersect, draftingBounds } from "./geometry.js";
-import { isPowerMarker, railMarkerClaim } from "./rail-marker-identity.js";
+import { railMarkerClaim } from "./rail-marker-identity.js";
 import { isMosBulk } from "./net-roles.js";
 
 /** Enumerate the same non-bulk symbol pins for both connectivity measures. */
@@ -75,9 +80,13 @@ function netComponents(
   // Complete physical trees cannot benefit from marker-name resolution.
   // Likewise, one marked component cannot bridge to an unmarked component.
   const candidates = new Map<string, typeof pins>();
+  // A named-ground Cell pin displays its own terminal name, which may
+  // differ from the Net label. Require a drawn join for those components.
   const markers = new Set(
     document.instances
-      .filter((i) => isPowerMarker(i.symbolId))
+      .filter(
+        (i) => isPowerMarkerSymbol(i.symbolId) && i.symbolId !== "named-ground",
+      )
       .map((i) => i.id),
   );
   for (const pin of pins) {
