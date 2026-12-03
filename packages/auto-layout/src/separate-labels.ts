@@ -1,3 +1,4 @@
+import { cellPortLabelSeats } from "./cell-port-plan.js";
 import { createLabelClearanceContext } from "@icm/derived";
 import {
   MAX_SCHEMATIC_EDITS_PER_TRANSACTION,
@@ -17,7 +18,7 @@ export function separateLabels(
   document: SchematicDocument,
   resolver: SymbolResolver,
   result: AutoLayoutResult,
-  options: AutoLayoutOptions,
+  options: AutoLayoutOptions & { plannedCellPorts?: ReadonlySet<string> },
   separateRunOns = false,
   clearWires = false,
 ) {
@@ -31,6 +32,7 @@ export function separateLabels(
   if (!replay.ok) return result;
   const d = replay.document;
   const ctx = createLabelClearanceContext(d, resolver);
+  const seatAllowed = cellPortLabelSeats(d, resolver, options.plannedCellPorts);
   const fixed = new Set(options.fixedInstanceIds);
   for (const owner of [...d.constraints, ...d.layoutGroups])
     if (owner.locked) for (const id of owner.objectIds) fixed.add(id);
@@ -61,6 +63,7 @@ export function separateLabels(
     const old = ctx.measure(a),
       hits = ctx.overlapsAt(old.inkBounds, a.id);
     if (
+      (!seatAllowed || seatAllowed(a, old.inkBounds)) &&
       !hits.length &&
       !(
         clearWires &&
@@ -94,6 +97,7 @@ export function separateLabels(
           };
           const box = ctx.measure(candidate).inkBounds;
           if (
+            (seatAllowed && !seatAllowed(candidate, box)) ||
             ctx.overlapsAt(box, a.id).length ||
             (separateRunOns && ctx.runsOnAt(candidate, box).length)
           )

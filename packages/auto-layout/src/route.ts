@@ -2,6 +2,10 @@ import {
   decoupledSignalPortClusters,
   isPortSymbol,
 } from "./multi-port-nets.js";
+import {
+  plannedWireChannels,
+  planChannelBypass,
+} from "./planned-wire-channels.js";
 import { planningMemo } from "./planning-reuse.js";
 import {
   deriveElectricalTopologyProjection,
@@ -724,6 +728,7 @@ function routeGroup(
   chooseRailTrack = false,
   canRescue: () => boolean,
   stopped?: () => boolean,
+  channel?: ReturnType<typeof planChannelBypass>,
 ): GroupRouting {
   let working = document;
   let failed = false;
@@ -931,7 +936,7 @@ function routeGroup(
             // public planning call, keyed by every varying routing input.
             const request = {
               target: { kind: "pins" as const, pins: target.pins },
-              ...(trunk ? { trunk } : {}),
+              ...(trunk ? { trunk } : !clusters && channel ? { channel } : {}),
             };
             const routed = planningMemo(
               working,
@@ -1253,6 +1258,7 @@ export function routeDocument(
     crossX?: boolean;
     hananRescue?: boolean;
     sharedLandings?: boolean;
+    planWireChannels?: boolean;
   } = {},
   reservedIds: ReadonlySet<string> = new Set(),
   search?: AutoLayoutOptions["search"],
@@ -1294,6 +1300,21 @@ export function routeDocument(
   const points = planningMemo(document, resolver, "routing-pins", () =>
     pinPoints(document, resolver),
   );
+  const protectedIds = protectedObjects(document);
+  const protectedNets = protectedRoutingNets(document, protectedIds);
+  const channels = options.planWireChannels
+    ? plannedWireChannels(
+        document,
+        resolver,
+        groups.filter(
+          (g) =>
+            !power(g) &&
+            !roles.rails.has(g.netId) &&
+            !protectedIds.has(g.netId) &&
+            !protectedNets.has(g.netId),
+        ),
+      )
+    : undefined;
   const reservedKey = JSON.stringify([...reservedIds]);
   const routedGroups = new Map<PinGroup, GroupRouting>();
   const route = (
@@ -1301,8 +1322,9 @@ export function routeDocument(
     group: PinGroup,
     chooseRailTrack = false,
     stop?: () => boolean,
-  ) =>
-    routeGroup(
+  ) => {
+    const row = channels?.get(group.netId);
+    return routeGroup(
       base,
       resolver,
       frozen,
@@ -1316,7 +1338,9 @@ export function routeDocument(
       chooseRailTrack,
       () => options.hananRescue === true && !stopped(),
       stop,
+      row && !stopped() ? planChannelBypass(base, resolver, row) : undefined,
     );
+  };
   for (const group of ordered) {
     if (options.negotiated && stopped())
       return { document: working, edits, diagnostics, problem: "aborted" };
@@ -1417,8 +1441,6 @@ export function routeDocument(
   let score = routingScore(working, resolver, roles);
   const crossingsRemain = () => score[1] > 0;
   let routes = routedGroups;
-  const protectedIds = protectedObjects(document);
-  const protectedNets = protectedRoutingNets(document, protectedIds);
   const eligible = (g: PinGroup) =>
     !g.contacts.length &&
     !cross.nets.has(g.netId) &&

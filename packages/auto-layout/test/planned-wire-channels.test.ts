@@ -1,0 +1,154 @@
+import { createRoutePath, routeEndpoints } from "@icm/model";
+import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
+import { expect, it } from "vitest";
+import { placement, withPlacements } from "../src/geometry.js";
+import { classifyNets } from "../src/net-roles.js";
+import {
+  planChannelBypass,
+  plannedWireChannels,
+} from "../src/planned-wire-channels.js";
+import { freezePinGroups, routeDocument } from "../src/route.js";
+import { auditRouting } from "../src/routing-audit.js";
+import { parallelWireClearance } from "../src/parallel-wire-clearance.js";
+import { circuit } from "./document-fixture.js";
+
+const resolver = new InMemorySymbolResolver(builtInSymbols);
+function dividerRow(vertical = false) {
+  const names = ["west", "tapA", "tapB", "east", "readout"];
+  const doc = circuit(Object.fromEntries(names.map((id) => [id, "resistor"])), {
+    linkA: ["west.1", "tapA.2"],
+    linkB: ["tapB.1", "east.1"],
+    sense: ["west.2", "east.2", "readout.1"],
+  });
+  const pose = (x: number, y: number, reversed = false) =>
+    vertical
+      ? placement(400 - y, x, "none", reversed ? 0 : 180)
+      : placement(x, y, "none", reversed ? 270 : 90);
+  return withPlacements(
+    doc,
+    new Map([
+      ["west", pose(100, 100)],
+      ["tapA", pose(160, 100)],
+      ["tapB", pose(240, 100)],
+      ["east", pose(300, 100, true)],
+      ["readout", pose(-20, 210)],
+    ]),
+  );
+}
+
+it.each([false, true])(
+  "reserves a clear bypass for a resistor divider before routing (vertical=%s)",
+  (vertical) => {
+    const doc = dividerRow(vertical);
+    const groups = freezePinGroups(doc, resolver);
+    const row = plannedWireChannels(doc, resolver, groups).get("sense");
+    expect(row?.axis).toBe(vertical ? "y" : "x");
+    const {
+      document: drawn,
+      diagnostics,
+      problem,
+    } = routeDocument(
+      doc,
+      resolver,
+      groups,
+      classifyNets(doc, resolver),
+      [],
+      false,
+      { planWireChannels: true },
+    );
+    expect(problem).toBeUndefined();
+    expect(diagnostics).toEqual([]);
+    const bypass = drawn.routes.find((r) =>
+      routeEndpoints(r).every(
+        (e) =>
+          e.kind === "terminal" &&
+          (e.instanceId === "west" || e.instanceId === "east"),
+      ),
+    );
+    expect(bypass?.legs).toHaveLength(3);
+    const ordinary = routeDocument(
+      doc,
+      resolver,
+      groups,
+      classifyNets(doc, resolver),
+      [],
+      false,
+    ).document;
+    expect(parallelWireClearance(ordinary, resolver).closeOverlapGrid).toBe(4);
+    expect(drawn.routes.map((r) => r.id)).toEqual(
+      ordinary.routes.map((r) => r.id),
+    );
+    expect(drawn.routes.filter((r) => r.id !== bypass?.id)).toEqual(
+      ordinary.routes.filter((r) => r.id !== bypass?.id),
+    );
+    expect(auditRouting(drawn, resolver).unsafeProblems).toEqual([]);
+    expect(parallelWireClearance(drawn, resolver).closeOverlapGrid).toBe(0);
+  },
+);
+it("falls back when both sides of the row are occupied, and requires two independent local connections", () => {
+  const doc = dividerRow();
+  const groups = freezePinGroups(doc, resolver);
+  expect(
+    plannedWireChannels(
+      doc,
+      resolver,
+      groups.filter((g) => g.netId !== "linkB"),
+    ).size,
+  ).toBe(0);
+  const row = plannedWireChannels(doc, resolver, groups).get("sense")!;
+  doc.nets.push({ id: "blocker", terminals: [] });
+  for (const y of [80, 120, 70, 130]) {
+    for (const x of [170, 190])
+      doc.junctions.push({
+        id: `j${x}-${y}`,
+        netId: "blocker",
+        position: { x, y },
+      });
+    doc.routes.push(
+      createRoutePath({
+        id: `w${y}`,
+        netId: "blocker",
+        start: { kind: "junction", junctionId: `j170-${y}` },
+        end: { kind: "junction", junctionId: `j190-${y}` },
+        bends: [],
+        modes: ["locked"],
+      }),
+    );
+  }
+  expect(planChannelBypass(doc, resolver, row)).toBeUndefined();
+  const route = (planWireChannels: boolean) =>
+    routeDocument(
+      doc,
+      resolver,
+      groups,
+      classifyNets(doc, resolver),
+      [],
+      false,
+      { planWireChannels },
+    );
+  expect(route(true)).toEqual(route(false));
+});
+
+it.each([false, true])(
+  "retains the ordinary routes where the empty aisle is wider than the two branches (vertical=%s)",
+  (vertical) => {
+    const doc = dividerRow(vertical);
+    for (const name of ["tapB", "east"])
+      doc.instances.find((i) => i.id === name)!.placement!.position[
+        vertical ? "y" : "x"
+      ] += 140;
+    const groups = freezePinGroups(doc, resolver);
+    expect(plannedWireChannels(doc, resolver, groups).size).toBe(0);
+    const route = (planWireChannels: boolean) =>
+      routeDocument(
+        doc,
+        resolver,
+        groups,
+        classifyNets(doc, resolver),
+        [],
+        false,
+        { planWireChannels },
+      );
+    expect(route(true)).toEqual(route(false));
+  },
+);

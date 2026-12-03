@@ -30,6 +30,8 @@ import { straightTrace } from "./readability-tasks.js";
 import { contactGeometryProblem, contactPolicy } from "./contact-placement.js";
 import { freezePinGroups } from "./route.js";
 import { planningMemo } from "./planning-reuse.js";
+import { isPortSymbol } from "./multi-port-nets.js";
+import { planFacingCellPorts } from "./cell-port-plan.js";
 import { compareIds } from "./recognize.js";
 import type { Placement } from "./types.js";
 
@@ -877,8 +879,26 @@ export function preservesReadableRcBranches(
   });
 }
 
+/** Only ports on the newly coordinated RC hosts may join their exact seats. */
+export function planSeriesRcPorts(
+  doc: SchematicDocument,
+  res: SymbolResolver,
+  placements: ReadonlyMap<string, Placement>,
+) {
+  const hosts = new Set(
+    observedBranches(doc, res).unreadable.flatMap(({ r, c }) =>
+      [r, c].flatMap((p) => {
+        const target = placements.get(p.instance.id);
+        return target && !samePose(target, p.pose) ? [p.instance.id] : [];
+      }),
+    ),
+  );
+  return planFacingCellPorts(doc, res, placements, hosts);
+}
+
 /** Every instance must match its intended placement up to the router's
- * common page translation. Only the recognized RC members may change seats.
+ * common page translation. Only the recognized RC members and their certified
+ * single-host cell ports may change seats.
  * If matched passives belong to different transistor stages, their new RC
  * row may have its own axis, but both sides must keep their prior order. */
 export function preservesSeriesRcContext(
@@ -886,6 +906,7 @@ export function preservesSeriesRcContext(
   after: SchematicDocument,
   res: SymbolResolver,
   placements: ReadonlyMap<string, Placement>,
+  plannedPorts?: ReadonlyMap<string, Placement>,
 ) {
   const { unreadable, readable } = observedBranches(before, res);
   const participants = new Set(
@@ -903,8 +924,12 @@ export function preservesSeriesRcContext(
       target = placements.get(i.id);
     if (!old || !placed || !target) return false;
     if (!samePose(old, target)) {
-      if (!participants.has(i.id)) return false;
-      moved.add(i.id);
+      if (participants.has(i.id)) moved.add(i.id);
+      else {
+        const planned = plannedPorts?.get(i.id);
+        if (!planned || !isPortSymbol(i.symbolId) || !samePose(planned, target))
+          return false;
+      }
     }
     const dx = placed.position.x - target.position.x,
       dy = placed.position.y - target.position.y;
