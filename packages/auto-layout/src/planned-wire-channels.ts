@@ -1,11 +1,12 @@
 import {
+  buildBoundsSpatialIndex,
   buildDocumentSpatialIndex,
   buildEndpointObjectLookup,
   createLabelClearanceContext,
   intersectSegments,
   resolveEndpointConnection,
 } from "@icm/derived";
-import type { Point, SchematicDocument } from "@icm/model";
+import type { DerivedRect, Point, SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import { boxesIntersect } from "./geometry.js";
 import type { TerminalRef } from "./pin-contacts.js";
@@ -22,7 +23,7 @@ interface PinRow {
   last: Site;
   axis: Axis;
 }
-function onRow(a: Site, b: Site, inward: boolean): PinRow | undefined {
+function facingRow(a: Site, b: Site): PinRow | undefined {
   const axis =
     a.point.y === b.point.y ? "x" : a.point.x === b.point.x ? "y" : undefined;
   if (
@@ -32,9 +33,65 @@ function onRow(a: Site, b: Site, inward: boolean): PinRow | undefined {
   )
     return;
   const [first, last] = a.point[axis] < b.point[axis] ? [a, b] : [b, a];
-  const facing = inward ? 1 : -1;
-  if (first.outward[axis] !== facing || last.outward[axis] !== -facing) return;
+  if (first.outward[axis] !== 1 || last.outward[axis] !== -1) return;
   return { first, last, axis };
+}
+
+interface ChannelSide {
+  tap: Site;
+  axis: Axis;
+  far: number;
+  reach: DerivedRect;
+}
+
+// The occupied interval includes the device between the outer tap and the
+// near end of its local wire. Project its full width past the wire's far end.
+function channelSide(tap: Site, local: PinRow): ChannelSide | undefined {
+  const { axis } = local;
+  const cross = axis === "x" ? "y" : "x";
+  if (tap.point[cross] !== local.first.point[cross]) return;
+  const direction = tap.outward[axis];
+  if (Math.abs(direction) !== 1) return;
+  const [near, far] =
+    direction < 0
+      ? [local.first.point[axis], local.last.point[axis]]
+      : [local.last.point[axis], local.first.point[axis]];
+  if (direction * (near - tap.point[axis]) >= 0) return;
+  const width = Math.abs(far - tap.point[axis]);
+  const start = direction < 0 ? far : far - width;
+  const reach =
+    axis === "x"
+      ? { x: start, y: tap.point.y, width, height: 0 }
+      : { x: tap.point.x, y: start, width: 0, height: width };
+  return { tap, axis, far, reach };
+}
+
+function uniqueChannel(sides: ChannelSide[], grid: number): PinRow | undefined {
+  let match: PinRow | undefined;
+  for (const axis of ["x", "y"] as const) {
+    const aligned = sides.filter((s) => s.axis === axis);
+    const index = buildBoundsSpatialIndex(
+      aligned
+        .filter((s) => s.tap.outward[axis] > 0)
+        .map((s) => ({ bounds: s.reach, value: s })),
+      8 * grid,
+    );
+    for (const left of aligned) {
+      if (left.tap.outward[axis] > 0) continue;
+      for (const right of index.queryBounds(left.reach)) {
+        // On one row, intersecting projections cover the positive open aisle.
+        if (
+          right.far <= left.far ||
+          left.tap.pin.instanceId === right.tap.pin.instanceId
+        )
+          continue;
+        if (match && (match.first !== left.tap || match.last !== right.tap))
+          return;
+        match = { axis, first: left.tap, last: right.tap };
+      }
+    }
+  }
+  return match;
 }
 
 /** Reserve a bypass around two short facing connections before either has wires. */
@@ -61,7 +118,7 @@ export function plannedWireChannels(
     if (g.pins.length !== 2) continue;
     const a = site(g.pins[0]!),
       b = site(g.pins[1]!);
-    const row = a && b && onRow(a, b, true);
+    const row = a && b && facingRow(a, b);
     if (
       !row ||
       row.last.point[row.axis] - row.first.point[row.axis] >
@@ -73,33 +130,20 @@ export function plannedWireChannels(
   }
   for (const g of signals) {
     if (g.pins.length < 3) continue;
-    const taps = g.pins.filter((p) => local.has(p.instanceId));
-    if (taps.length !== 2) continue;
-    const a = site(taps[0]!),
-      b = site(taps[1]!);
-    const pair = a && b && onRow(a, b, false);
-    if (!pair) continue;
-    const { axis, first, last } = pair;
-    const cross = axis === "x" ? "y" : "x";
-    const inside = (r: PinRow) =>
-      r.axis === axis &&
-      r.first.point[cross] === first.point[cross] &&
-      r.first.point[axis] > first.point[axis] &&
-      r.last.point[axis] < last.point[axis];
-    const left = local.get(first.pin.instanceId)!.filter(inside);
-    const right = local.get(last.pin.instanceId)!.filter(inside);
-    // A row-wide bypass is justified when the two local branches occupy at
-    // least half of it. A wider empty aisle leaves room for the ordinary tree.
-    const width = last.point[axis] - first.point[axis];
-    if (
-      left.some((l) =>
-        right.some((r) => {
-          const aisle = r.first.point[axis] - l.last.point[axis];
-          return aisle > 0 && 2 * aisle <= width;
-        }),
-      )
-    )
-      channels.set(g.netId, pair);
+    const sides: ChannelSide[] = [];
+    for (const pin of g.pins) {
+      const connections = local.get(pin.instanceId);
+      if (!connections) continue;
+      const tap = site(pin);
+      if (!tap) continue;
+      for (const row of connections) {
+        const side = channelSide(tap, row);
+        if (side) sides.push(side);
+      }
+    }
+    const pair =
+      sides.length >= 2 && uniqueChannel(sides, doc.presentation.grid);
+    if (pair) channels.set(g.netId, pair);
   }
   return channels;
 }
