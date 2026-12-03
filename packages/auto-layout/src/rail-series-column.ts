@@ -15,6 +15,7 @@ import type { SymbolResolver } from "@icm/symbols";
 import { pinExit, transformPoint } from "./geometry.js";
 import { classifyNets } from "./net-roles.js";
 import { devicePins, isMarker } from "./placement-connectivity.js";
+import { privateSeriesJunctions } from "./series-rc-layout.js";
 import { compareIds } from "./recognize.js";
 import type { Placement } from "./types.js";
 
@@ -88,13 +89,9 @@ export function* railSeriesColumns(
   const protectedIds = new Set(
     [...doc.constraints, ...doc.layoutGroups].flatMap((g) => g.objectIds),
   );
-  for (const mid of [...doc.nets].sort((a, b) => compareIds(a.id, b.id))) {
-    if (
-      mid.terminals.length !== 2 ||
-      roles.rails.has(mid.id) ||
-      doc.netlist?.terminals.some((t) => t.netId === mid.id)
-    )
-      continue;
+  const junctions = privateSeriesJunctions(doc, ctx.logicalNetResolution);
+  for (const mid of junctions.sort((a, b) => compareIds(a.id, b.id))) {
+    if (roles.rails.has(mid.id)) continue;
     const [a, b] = mid.terminals.map(part);
     if (!a || !b || a.instance === b.instance) continue;
     const [load, foot] = roles.rails.has(a.outerNet) ? [b, a] : [a, b];

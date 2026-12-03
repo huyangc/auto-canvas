@@ -133,3 +133,25 @@ it.each(["start", "center", "finish"])(
     expect([...railSeriesColumns(missing, resolver)]).toEqual([]);
   },
 );
+
+it("keeps a globally declared midpoint in place even with only two local pins", () => {
+  const doc = fixture(false);
+  doc.connectivityEvidence.push({
+    id: "source-name",
+    kind: "net-name-hint",
+    netId: "center",
+    sourceName: "sense",
+    origin: "spice-import",
+  });
+  expect([...railSeriesColumns(doc, resolver)]).toHaveLength(2);
+  const exposed = structuredClone(doc);
+  exposed.connectivityEvidence.push({
+    id: "published",
+    kind: "name-claim",
+    netId: "center",
+    name: "sense",
+    scope: "global",
+    owner: { kind: "global-declaration", sourceNetId: "sense" },
+  });
+  expect([...railSeriesColumns(exposed, resolver)]).toEqual([]);
+});

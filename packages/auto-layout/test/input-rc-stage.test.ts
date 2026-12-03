@@ -1,8 +1,12 @@
+import { createRoutePath, type Point } from "@icm/model";
 import { InMemorySymbolResolver, builtInSymbols } from "@icm/symbols";
 import { expect, it } from "vitest";
 import { inputRcStagePlacements } from "../src/input-rc-stage.js";
-import { seriesRcBranches } from "../src/series-rc-layout.js";
-import { placement } from "../src/geometry.js";
+import {
+  seriesRcBranches,
+  seriesRcAlignment,
+} from "../src/series-rc-layout.js";
+import { pinPoints, placement, withPlacements } from "../src/geometry.js";
 import { circuit } from "./document-fixture.js";
 
 const resolver = new InMemorySymbolResolver(builtInSymbols);
@@ -230,5 +234,87 @@ it.each(["direct", "unrelated", "shared"])(
       ...poses.marker,
       rotation: ownership === "direct" ? 270 : poses.marker.rotation,
     });
+  },
+);
+
+it.each(["left", "right"])(
+  "accepts a five-grid straight wire but rejects a detour on the %s private RC",
+  (badNet) => {
+    const before = pair();
+    for (const [id, x] of [
+      ["ca", 230],
+      ["cb", 840],
+    ] as const) {
+      before.instances.find((i) => i.id === id)!.placement = placement(x, 180);
+    }
+    const [plan] = inputRcStagePlacements(before, resolver);
+    const drawing = withPlacements(before, plan!.seats);
+    const pins = pinPoints(drawing, resolver);
+    function wire(netId: string, first: number, last: number, detour = false) {
+      const ends = drawing.nets.find((n) => n.id === netId)!.terminals;
+      const a = ends[first]!,
+        b = ends[last]!;
+      const point = (pin: typeof a) =>
+        pins.find(
+          (p) => p.instanceId === pin.instanceId && p.pinName === pin.pinName,
+        )!.point;
+      const start = point(a),
+        end = point(b);
+      let bends: Point[] = [];
+      if (detour)
+        bends = [
+          { x: start.x + 20, y: start.y },
+          { x: start.x + 20, y: end.y },
+        ];
+      return createRoutePath({
+        id: netId + first,
+        netId,
+        start: { kind: "terminal", ...a },
+        end: { kind: "terminal", ...b },
+        bends,
+        modes: [...bends.map(() => "manual" as const), "manual"],
+      });
+    }
+    drawing.routes = ["left", "right", "pos", "neg", "ana", "anb"].map((n) =>
+      wire(n, 0, 1),
+    );
+    const common = drawing.nets.find((n) => n.id === "common")!;
+    const source = pins.find(
+      (p) => p.instanceId === "qa" && p.pinName === "S",
+    )!.point;
+    const tail = pins.find(
+      (p) => p.instanceId === "tail" && p.pinName === "+",
+    )!.point;
+    drawing.junctions = [
+      { id: "tee", netId: common.id, position: { x: tail.x, y: source.y } },
+    ];
+    for (const pin of common.terminals) {
+      drawing.routes.push(
+        createRoutePath({
+          id: "tail-" + pin.instanceId,
+          netId: common.id,
+          start: { kind: "terminal", ...pin },
+          end: { kind: "junction", junctionId: "tee" },
+          bends: [],
+          modes: ["manual"],
+        }),
+      );
+    }
+    // Both straight wires exceed the short-gap alignment metric.
+    expect(seriesRcAlignment(drawing, resolver)).toEqual({
+      opportunities: 2,
+      aligned: 0,
+    });
+    expect(plan!.accepts(drawing)).toBe(true);
+    const diverted = {
+      ...drawing,
+      routes: drawing.routes.map((r) =>
+        r.netId === badNet ? wire(badNet, 0, 1, true) : r,
+      ),
+    };
+    expect(
+      seriesRcAlignment(diverted, resolver).aligned,
+    ).toBeGreaterThanOrEqual(seriesRcAlignment(before, resolver).aligned);
+    expect(plan!.accepts(diverted)).toBe(false);
   },
 );

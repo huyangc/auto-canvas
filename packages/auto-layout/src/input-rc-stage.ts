@@ -18,7 +18,11 @@ import { classifyNets, mosPolarity } from "./net-roles.js";
 import { devicePins } from "./placement-connectivity.js";
 import { straightTrace } from "./readability-tasks.js";
 import { portLeadReading } from "./port-lead-reading.js";
-import { equalRcPart, seriesRcBranches } from "./series-rc-layout.js";
+import {
+  equalRcPart,
+  hasStraightRcTrace,
+  seriesRcBranches,
+} from "./series-rc-layout.js";
 import type { Placement } from "./types.js";
 
 const only = <T>(a: T[]) => (a.length === 1 ? a[0] : undefined);
@@ -325,6 +329,14 @@ export function* inputRcStagePlacements(
     accepts: (drawing: SchematicDocument) => {
       if (!retainsExactPlacements(drawing, seats)) return false;
       const lookup = buildEndpointObjectLookup(drawing);
+      const pairs = seriesRcBranches(drawing, res);
+      if (
+        !sides.every((s) => {
+          const pair = pairs.find((p) => p.junction === s.b.junction);
+          return pair && hasStraightRcTrace(drawing, res, pair, lookup);
+        })
+      )
+        return false;
       const tip = (instanceId: string, pinName: string) =>
         resolveEndpointConnection(
           drawing,

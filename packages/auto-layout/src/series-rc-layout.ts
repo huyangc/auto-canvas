@@ -1,4 +1,8 @@
-import { buildEndpointObjectLookup, visibleInstanceBounds } from "@icm/derived";
+import {
+  buildEndpointObjectLookup,
+  visibleInstanceBounds,
+  type ResolvedDocumentLogicalNets,
+} from "@icm/derived";
 import { deviceDescriptor } from "@icm/devices";
 import {
   equalJsonValue,
@@ -48,6 +52,26 @@ interface Branch {
   c: Part;
 }
 
+/** A private series junction has exactly two scalar pins on a single physical
+ * net. The logical projection includes scoped labels and individual interface
+ * members, while SPICE source-name hints alone do not publish a connection. */
+export function privateSeriesJunctions(
+  doc: SchematicDocument,
+  logical: ResolvedDocumentLogicalNets,
+) {
+  return doc.nets.filter((net) => {
+    const group = logical.byBaseNetId.get(net.id);
+    return (
+      net.terminals.length === 2 &&
+      !net.terminals.some((t) => t.memberId) &&
+      group?.baseNetIds.length === 1 &&
+      !group.name &&
+      !group.conflicts.length &&
+      !group.formalTerminalIds.length
+    );
+  });
+}
+
 export function seriesRcBranches(
   doc: SchematicDocument,
   res: SymbolResolver,
@@ -60,18 +84,6 @@ export function seriesRcBranches(
     const lookup = buildEndpointObjectLookup(doc);
     const logical = lookup.logicalNetResolution;
     const baseNets = new Map(doc.nets.map((net) => [net.id, net]));
-    const claims = new Set(
-      doc.connectivityEvidence.flatMap((e) =>
-        e.kind === "name-claim"
-          ? [e.netId, ...(e.signal?.members.map((m) => m.netId) ?? [])]
-          : [],
-      ),
-    );
-    for (const terminal of doc.netlist?.terminals ?? []) {
-      claims.add(terminal.netId);
-      for (const member of terminal.signal?.members ?? [])
-        claims.add(member.netId);
-    }
     const part = (
       device: Instance,
       pinName: string,
@@ -119,14 +131,7 @@ export function seriesRcBranches(
       };
     };
     const found: Branch[] = [];
-    for (const n of doc.nets) {
-      if (
-        n.terminals.length !== 2 ||
-        claims.has(n.id) ||
-        logical.byBaseNetId.get(n.id)?.baseNetIds.length !== 1 ||
-        n.terminals.some((t) => t.memberId)
-      )
-        continue;
+    for (const n of privateSeriesJunctions(doc, logical)) {
       const ends = n.terminals.map((t) => ({
         t,
         i: lookup.instancesById.get(t.instanceId),
@@ -162,51 +167,69 @@ export function seriesRcBranches(
 
 const distance = (a: Point, b: Point) =>
   Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-function isAligned({ r, c }: Branch, grid: number, includeContact = true) {
+/** Length of the direct corridor between opposing inner pin tips. */
+function facingRcGap({ r, c }: Branch) {
   const a = transformPoint(r.pin.at, r.pose.position, r.pose),
     b = transformPoint(c.pin.at, c.pose.position, c.pose);
   const u = pinExit(r.pin, r.pose),
     v = pinExit(c.pin, c.pose);
-  return (
-    u.x === -v.x &&
-    u.y === -v.y &&
-    (b.x - a.x) * u.y === (b.y - a.y) * u.x &&
-    (b.x - a.x) * u.x + (b.y - a.y) * u.y >= 0 &&
-    (includeContact || a.x !== b.x || a.y !== b.y) &&
-    distance(a, b) <= 4 * grid
+  if (
+    u.x !== -v.x ||
+    u.y !== -v.y ||
+    (b.x - a.x) * u.y !== (b.y - a.y) * u.x ||
+    (b.x - a.x) * u.x + (b.y - a.y) * u.y < 0
+  )
+    return;
+  return distance(a, b);
+}
+
+/** Require the actual straight wire or legal contact, independently of the
+ * spacing limit imposed by callers that want to compact the RC pair. */
+export function hasStraightRcTrace(
+  doc: SchematicDocument,
+  res: SymbolResolver,
+  pair: Branch,
+  lookup: ReturnType<typeof buildEndpointObjectLookup>,
+  maxGap = Infinity,
+) {
+  const gap = facingRcGap(pair);
+  if (gap === undefined || gap > maxGap) return false;
+  if (gap === 0)
+    return planningMemo(doc, res, "series-rc-coincident-contacts", () => {
+      const policy = contactPolicy(doc, freezePinGroups(doc, res), true);
+      return !contactGeometryProblem(doc, res, policy);
+    });
+  const { r, c, junction } = pair;
+  return straightTrace(
+    transformPoint(r.pin.at, r.pose.position, r.pose),
+    transformPoint(c.pin.at, c.pose.position, c.pose),
+    doc.routes.filter(
+      (route) =>
+        route.netId === junction &&
+        !route.members &&
+        !route.start.memberId &&
+        !routeEnd(route).memberId,
+    ),
+    doc,
+    res,
+    lookup,
   );
 }
 
-function observedBranches(doc: SchematicDocument, res: SymbolResolver) {
+function observedSeriesRcBranches(doc: SchematicDocument, res: SymbolResolver) {
   return planningMemo(doc, res, "series-rc-traces", () => {
     const pairs = seriesRcBranches(doc, res);
     let lookup: ReturnType<typeof buildEndpointObjectLookup> | undefined;
-    const unreadable = pairs.filter((pair) => {
-      if (!isAligned(pair, doc.presentation.grid)) return true;
-      const { r, c, junction } = pair;
-      const a = transformPoint(r.pin.at, r.pose.position, r.pose);
-      const b = transformPoint(c.pin.at, c.pose.position, c.pose);
-      if (a.x === b.x && a.y === b.y) {
-        return !planningMemo(doc, res, "series-rc-coincident-contacts", () => {
-          const policy = contactPolicy(doc, freezePinGroups(doc, res), true);
-          return !contactGeometryProblem(doc, res, policy);
-        });
-      }
-      return !straightTrace(
-        a,
-        b,
-        doc.routes.filter(
-          (route) =>
-            route.netId === junction &&
-            !route.members &&
-            !route.start.memberId &&
-            !routeEnd(route).memberId,
+    const unreadable = pairs.filter(
+      (pair) =>
+        !hasStraightRcTrace(
+          doc,
+          res,
+          pair,
+          (lookup ??= buildEndpointObjectLookup(doc)),
+          4 * doc.presentation.grid,
         ),
-        doc,
-        res,
-        (lookup ??= buildEndpointObjectLookup(doc)),
-      );
-    });
+    );
     const pending = new Set(unreadable);
     return {
       opportunities: pairs.length,
@@ -216,7 +239,7 @@ function observedBranches(doc: SchematicDocument, res: SymbolResolver) {
   });
 }
 export function seriesRcAlignment(doc: SchematicDocument, res: SymbolResolver) {
-  const { opportunities, unreadable } = observedBranches(doc, res);
+  const { opportunities, unreadable } = observedSeriesRcBranches(doc, res);
   return { opportunities, aligned: opportunities - unreadable.length };
 }
 
@@ -317,7 +340,7 @@ export function seriesRcPlacements(
   remainingTrials = 4,
 ): Map<string, Placement>[] {
   const grid = doc.presentation.grid;
-  const { unreadable: pairs, readable } = observedBranches(doc, res);
+  const { unreadable: pairs, readable } = observedSeriesRcBranches(doc, res);
   if (!pairs.length || remainingTrials <= 0) return [];
   // The exact-seat router requires the incumbent port positions as well.
   // Rerunning generic placement here could reverse an unrelated resistor.
@@ -509,7 +532,7 @@ export function equalRcPart(a: Part, b: Part) {
 // that needs matching component families and parameters on both sides.
 function uniqueRcPeers(doc: SchematicDocument, res: SymbolResolver) {
   return planningMemo(doc, res, "series-rc-peers", () => {
-    const { readable, unreadable } = observedBranches(doc, res);
+    const { readable, unreadable } = observedSeriesRcBranches(doc, res);
     const result = new Map<Branch, Branch>();
     if (!unreadable.length || readable.length + unreadable.length < 2)
       return result;
@@ -535,7 +558,7 @@ function uniqueRcPeers(doc: SchematicDocument, res: SymbolResolver) {
 function matchedReferences(doc: SchematicDocument, res: SymbolResolver) {
   return planningMemo(doc, res, "series-rc-references", () => {
     const anchors = new Set(
-      observedBranches(doc, res).readable.map((b) => b.junction),
+      observedSeriesRcBranches(doc, res).readable.map((b) => b.junction),
     );
     if (!anchors.size) return new Map<Branch, Branch>();
     return new Map(
@@ -785,7 +808,9 @@ function anchoredSeats(
   }
   // A detouring wire can be repairable at its own short gap, even when
   // copying the reference gap would move a component. Try that routing first.
-  if (isAligned(pair, doc.presentation.grid, false)) proposals.unshift(base);
+  const gap = facingRcGap(pair);
+  if (gap !== undefined && gap > 0 && gap <= 4 * doc.presentation.grid)
+    proposals.unshift(base);
   const sameMembers = (a: Map<string, Placement>, b: Map<string, Placement>) =>
     equalJsonValue(a.get(r.instance.id), b.get(r.instance.id)) &&
     equalJsonValue(a.get(c.instance.id), b.get(c.instance.id));
@@ -816,10 +841,10 @@ export function preservesReadableRcBranches(
   res: SymbolResolver,
   verifiedTranslation?: Point,
 ) {
-  const { readable, unreadable } = observedBranches(before, res);
+  const { readable, unreadable } = observedSeriesRcBranches(before, res);
   if (!readable.length) return true;
   const kept = new Map(
-    observedBranches(after, res).readable.map((b) => [b.junction, b]),
+    observedSeriesRcBranches(after, res).readable.map((b) => [b.junction, b]),
   );
   let translation: Point | undefined;
   const same = readable.every((old) => {
@@ -887,7 +912,7 @@ export function planSeriesRcPorts(
   placements: ReadonlyMap<string, Placement>,
 ) {
   const hosts = new Set(
-    observedBranches(doc, res).unreadable.flatMap(({ r, c }) =>
+    observedSeriesRcBranches(doc, res).unreadable.flatMap(({ r, c }) =>
       [r, c].flatMap((p) => {
         const target = placements.get(p.instance.id);
         return target && !samePose(target, p.pose) ? [p.instance.id] : [];
@@ -909,7 +934,7 @@ export function preservesSeriesRcContext(
   placements: ReadonlyMap<string, Placement>,
   plannedPorts?: ReadonlyMap<string, Placement>,
 ) {
-  const { unreadable, readable } = observedBranches(before, res);
+  const { unreadable, readable } = observedSeriesRcBranches(before, res);
   const participants = new Set(
     unreadable.flatMap(({ r, c }) => [r.instance.id, c.instance.id]),
   );
@@ -947,7 +972,7 @@ export function preservesSeriesRcContext(
     // With unchanged seats the only eligible repair is a formerly poor
     // matched branch whose same two inner pins now share a readable trace.
     const finished = new Map(
-      observedBranches(after, res).readable.map((branch) => [
+      observedSeriesRcBranches(after, res).readable.map((branch) => [
         branch.junction,
         branch,
       ]),
