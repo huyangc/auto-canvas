@@ -10,6 +10,7 @@ import { repairStubLabels } from "../src/stub-seat.js";
 import {
   compactionRegresses,
   routedGuards,
+  retainsLabelClearance,
 } from "../src/routed-search-score.js";
 import { circuit } from "./document-fixture.js";
 
@@ -341,4 +342,42 @@ it("retries pitch only when a foreign pin or symbol obstructs a failed connectio
       resolver,
     ),
   ).toBe(false);
+});
+
+it("rejects a new obstacle under a label even if its previous obstacle clears", () => {
+  const before = circuit(
+    { owner: "resistor", first: "resistor", second: "resistor" },
+    {},
+  );
+  for (const [index, instance] of before.instances.entries())
+    instance.placement = placement(80 * index, 0);
+  before.annotations = [
+    {
+      id: "caption",
+      kind: "instance-label",
+      anchor: {
+        kind: "object",
+        objectId: "owner",
+        localOffset: { x: 50, y: 0 },
+        fallbackPosition: { x: 50, y: 0 },
+      },
+      content: { runs: [{ kind: "text", value: "crowded" }] },
+      alignment: "start",
+      rotation: 0,
+      locked: false,
+    },
+  ];
+  const after = structuredClone(before);
+  [after.instances[1]!.placement, after.instances[2]!.placement] = [
+    after.instances[2]!.placement,
+    after.instances[1]!.placement,
+  ];
+  const hits = (doc: typeof before) =>
+    diagnoseLabelClearance(doc, resolver)
+      .filter((d) => d.code === "VISUAL_LABEL_CLEARANCE")
+      .map((d) => d.objectIds);
+  expect(hits(before)).toEqual([["caption", "first"]]);
+  expect(hits(after)).toEqual([["caption", "second"]]);
+  expect(retainsLabelClearance(before, before, resolver)).toBe(true);
+  expect(retainsLabelClearance(before, after, resolver)).toBe(false);
 });

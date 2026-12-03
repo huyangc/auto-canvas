@@ -2592,6 +2592,28 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   lead without lengthening it. Preserve ownership of visible port captions,
   including those of neighboring ports.
 
+- **R182 — Place a resistor branch from its signal host toward its rail.**
+  When a signal reaches a rail through a private junction between two
+  resistors, the completed placement may offer a shared column for the pair.
+  Determine the signal end, rail end and pin orientation from the resolved
+  terminal groups. Evaluate the entire path to a physical rail marker as
+  well as the private connection between the resistors. A short stub to
+  the nearest junction can be followed by a long run on the rail.
+  Compare against the ordinary completed drawing. Keep unrelated devices
+  and unrelated nets in place and fall back if the candidate cannot be
+  committed safely.
+
+  On a matched differential input stage, an input port can reach each MOS
+  gate through a series RC. Check that each gate has its own resistive
+  feedback connection to its side of the folded stage and that the input
+  pair shares a tail current source. If both gates face outward on the same
+  row around that source, use the gate positions and pin exits to place the
+  two RC columns. Verify the actual resistor-to-gate paths, both input
+  leads, both source-to-tail distances and the private RC connections.
+  Preserve the placement outside the group except for a backward-facing
+  port which can turn at its existing station. Keep the completed layout
+  if connectivity, caption ownership or conductor clearance worsens.
+
 - **R153 — Signal-series rows and evaluation.** Every layered row build for
   at most 40 instances (including markers) gives a resistor, capacitor or
   inductor with exactly two pins on distinct non-rail Nets and no R151 inferred

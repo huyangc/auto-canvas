@@ -8,6 +8,7 @@ import {
 import type { SymbolResolver } from "@icm/symbols";
 import {
   pinExit,
+  retainsExactPlacements,
   placement,
   placementPitch,
   transformPoint,
@@ -396,30 +397,9 @@ export function* flankingStagePlacements(
     yield {
       seats,
       ports,
-      accepts: (drawing: SchematicDocument) => {
-        // The exact planner may translate the whole sheet. Its base poses,
-        // including every unrelated component and both local lead axes, must survive.
-        const anchor = drawing.instances[0];
-        if (!anchor?.placement) return false;
-        const first = seats.get(anchor.id);
-        if (!first || drawing.instances.length !== seats.size) return false;
-        const dx = anchor.placement.position.x - first.position.x,
-          dy = anchor.placement.position.y - first.position.y;
-        return (
-          drawing.instances.every((i) => {
-            const a = i.placement,
-              b = seats.get(i.id);
-            return (
-              a &&
-              b &&
-              a.rotation === b.rotation &&
-              a.mirror === b.mirror &&
-              a.position.x === b.position.x + dx &&
-              a.position.y === b.position.y + dy
-            );
-          }) && sidesHaveLocalOutput(drawing).every(Boolean)
-        );
-      },
+      accepts: (drawing: SchematicDocument) =>
+        retainsExactPlacements(drawing, seats) &&
+        sidesHaveLocalOutput(drawing).every(Boolean),
     };
   }
 }

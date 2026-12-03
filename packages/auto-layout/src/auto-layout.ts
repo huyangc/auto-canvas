@@ -1,4 +1,5 @@
 import { preservesCellPortCaptions } from "./cell-port-plan.js";
+import { inputRcStagePlacements } from "./input-rc-stage.js";
 import { flankingStagePlacements } from "./flanking-stage.js";
 import { parallelWireClearance } from "./parallel-wire-clearance.js";
 import { railCrossingMetrics } from "./readability-rail-crossings.js";
@@ -55,6 +56,7 @@ import {
 import { compareReadingProfiles, readingProfile } from "./reading-profile.js";
 import { sourceRcGroupsUntouched } from "./series-rc-source.js";
 import { repairSeriesRcPortLead } from "./series-rc-port-lead.js";
+import { railSeriesColumns } from "./rail-series-column.js";
 import { placeMultiHostPort } from "./multi-host-port.js";
 import { retainsRcBends, seriesRcReading } from "./series-rc-reading.js";
 import {
@@ -72,6 +74,7 @@ import {
 import { branchColumns } from "./branch-columns.js";
 import {
   calibratedScore,
+  retainsLabelClearance,
   compactionRegresses,
   routedGuards,
 } from "./routed-search-score.js";
@@ -82,6 +85,7 @@ import {
   rerouteCrossings,
   rerouteRailCrossings,
   rerouteMovedPorts,
+  rerouteMovedInstances,
 } from "./local-reroute.js";
 import { drawnBodyLeads, lostDrawnBodyLead } from "./global-route-order.js";
 import { reroutePortfolio } from "./reroute-portfolio.js";
@@ -562,7 +566,7 @@ function planDocument(
           finish,
           searchMode,
         );
-        const result =
+        let result =
           searchMode &&
           canTryLocalBranches(document, options) &&
           !foldingStopped(options) &&
@@ -609,6 +613,22 @@ function planDocument(
             )
           )
             return unchanged;
+        }
+        if (
+          (options.search ?? defaultLayoutSearch(document, options))
+            .evaluations > 0 &&
+          canTryLocalBranches(document, options, true) &&
+          !document.layoutGroups.length &&
+          !authored &&
+          !foldingStopped(options) &&
+          document.instances.filter((i) => i.symbolId === "resistor").length >=
+            2 &&
+          !document.routes.some((route) =>
+            route.legs.some((l) => l.mode === "locked"),
+          ) &&
+          !document.annotations.some((a) => a.locked)
+        ) {
+          result = planRailSeriesColumn(document, resolver, options, result);
         }
         if (
           options.planNetlistLeads &&
@@ -672,16 +692,109 @@ function planDocument(
   );
 }
 
+function planRailSeriesColumn(
+  source: SchematicDocument,
+  resolver: SymbolResolver,
+  options: LevelOptions,
+  incumbent: AutoLayoutResult,
+) {
+  const before = finishedDocument(source, resolver, incumbent);
+  if (!before || !incumbent.edits.length) return incumbent;
+  const base = { candidate: incumbent, final: before };
+  let best = base;
+  let count = 0;
+  const contact = () =>
+    contactPolicy(before, freezePinGroups(before, resolver), true);
+  let contacts: ReturnType<typeof contact>;
+  for (const plan of railSeriesColumns(before, resolver)) {
+    if (++count > 8 || foldingStopped(options)) break;
+    const trial = rerouteMovedInstances(
+      source,
+      resolver,
+      base,
+      plan.moves,
+      plan.nets,
+      (placed) =>
+        contactGeometryProblem(placed, resolver, (contacts ??= contact())),
+      { replacePlannedRoutes: true },
+    );
+    if (!trial || !plan.accepts(trial.final) || foldingStopped(options))
+      continue;
+    const prev = auditRouting(best.final, resolver),
+      next = auditRouting(trial.final, resolver);
+    if (
+      next.crossings > prev.crossings ||
+      next.draftingProblems.some(
+        (problem) => !prev.draftingProblems.includes(problem),
+      ) ||
+      next.bends > prev.bends ||
+      next.wireLength > prev.wireLength ||
+      !skeletonRoutingSafe(before, trial.final, resolver) ||
+      lostDrawnBodyLead(
+        drawnBodyLeads(before, resolver),
+        trial.final,
+        resolver,
+      ) ||
+      !preservesCellPortCaptions(before, trial.final, resolver, new Set()) ||
+      !retainsRcBends(
+        seriesRcReading(before, resolver),
+        seriesRcReading(trial.final, resolver),
+      )
+    )
+      continue;
+    const a = parallelWireClearance(before, resolver),
+      b = parallelWireClearance(trial.final, resolver);
+    if (
+      b.closeOverlapGrid > a.closeOverlapGrid ||
+      b.shortfallGrid2 > a.shortfallGrid2 ||
+      (b.minimumGapGrid ?? Infinity) < (a.minimumGapGrid ?? Infinity)
+    )
+      continue;
+    if (!retainsLabelClearance(before, trial.final, resolver)) continue;
+    if (
+      !replayEdits(source, resolver, trial.candidate.edits).ok ||
+      foldingStopped(options)
+    )
+      continue;
+    best = trial;
+  }
+  if (best !== base)
+    retainRefinementMetrics(
+      { result: best.candidate, final: best.final, choices: emptyChoices() },
+      incumbent,
+      resolver,
+    );
+  return best.candidate;
+}
+
+function* differentialRcStages(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+) {
+  yield* inputRcStagePlacements(document, resolver);
+  yield* flankingStagePlacements(document, resolver);
+}
+
 type LocalBranchKind = "grouped" | "seriesRC" | "folded";
 
-function canTryLocalBranches(source: SchematicDocument, options: LevelOptions) {
+function canTryLocalBranches(
+  source: SchematicDocument,
+  options: LevelOptions,
+  allowFreeNotes = false,
+) {
   return (
     source.instances.length <= 40 &&
     !options.partition &&
     options.quality !== "optimized" &&
     !source.constraints.length &&
     !source.inductorCouplings?.length &&
-    !source.drafting?.objects.length &&
+    !source.drafting?.objects.some(
+      (o) =>
+        !allowFreeNotes ||
+        o.kind !== "text" ||
+        o.anchor.kind !== "free" ||
+        o.locked,
+    ) &&
     !options.fixedInstanceIds?.size
   );
 }
@@ -872,7 +985,7 @@ function finishLocalBranches(
     !foldingStopped(options)
   ) {
     const previous = best.final;
-    for (const plan of flankingStagePlacements(previous, resolver)) {
+    for (const plan of differentialRcStages(previous, resolver)) {
       if (foldingStopped(options)) break;
       const trial = planLayoutOnce(
         source,
@@ -896,6 +1009,7 @@ function finishLocalBranches(
       if (
         !final ||
         !plan.accepts(final) ||
+        !retainsLabelClearance(previous, final, resolver) ||
         !preservesCellPortCaptions(previous, final, resolver, plan.ports) ||
         !connectionsIntact(final, resolver) ||
         terminalPartition(previous, resolver) !==

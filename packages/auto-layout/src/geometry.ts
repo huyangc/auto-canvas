@@ -22,6 +22,31 @@ export const integerPoint = (p: Point): Point => ({
 export const transformPoint: typeof modelTransformPoint = (...args) =>
   integerPoint(modelTransformPoint(...args));
 
+/** Exact placement trials may translate the whole sheet together. */
+export function retainsExactPlacements(
+  doc: SchematicDocument,
+  seats: ReadonlyMap<string, Placement>,
+) {
+  const anchor = doc.instances[0];
+  const first = anchor && seats.get(anchor.id);
+  if (!anchor?.placement || !first || doc.instances.length !== seats.size)
+    return false;
+  const dx = anchor.placement.position.x - first.position.x,
+    dy = anchor.placement.position.y - first.position.y;
+  return doc.instances.every((i) => {
+    const pose = i.placement,
+      seat = seats.get(i.id);
+    return (
+      !!pose &&
+      !!seat &&
+      pose.rotation === seat.rotation &&
+      pose.mirror === seat.mirror &&
+      pose.position.x === seat.position.x + dx &&
+      pose.position.y === seat.position.y + dy
+    );
+  });
+}
+
 export interface PlacementPitch {
   row: number;
   member: number;

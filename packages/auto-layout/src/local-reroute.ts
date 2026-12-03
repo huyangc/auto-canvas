@@ -19,7 +19,12 @@ import {
   planRouteNet,
   type SchematicEdit,
 } from "@icm/edit-engine";
-import { routeEndpoints, type Point, type SchematicDocument } from "@icm/model";
+import {
+  equalJsonValue,
+  routeEndpoints,
+  type Point,
+  type SchematicDocument,
+} from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import { readabilityCounts, readabilityRegressed } from "./readability.js";
 import { geometryProblem, pinPoints, withPlacements } from "./geometry.js";
@@ -447,36 +452,63 @@ export function rerouteMovedPorts(
     geometryProblem(placed, resolver),
 ) {
   const doc = base.final;
-  if (!moves.size) return;
   const roles = classifyNets(doc, resolver);
   const nets = new Set<string>();
-  const transforms: SchematicEdit[] = [];
-  for (const [id, pose] of moves) {
+  for (const id of moves.keys()) {
     const port = doc.instances.find((i) => i.id === id);
     const net = roles.pinNet(id, "P");
     if (
-      !port?.placement ||
+      !port ||
       !["port", "port-filled"].includes(port.symbolId) ||
       !net ||
       roles.rails.has(net)
     )
       return;
     nets.add(net);
-    if (pose.mirror !== port.placement.mirror)
+  }
+  return rerouteMovedInstances(
+    source,
+    resolver,
+    base,
+    moves,
+    nets,
+    placementProblem,
+    onAttempt ? { onAttempt } : {},
+  );
+}
+
+/** Rebuild only the declared incident nets after placing the given symbols.
+ * The complete transaction must preserve the incumbent terminal partition. */
+export function rerouteMovedInstances(
+  source: SchematicDocument,
+  resolver: SymbolResolver,
+  base: { final: SchematicDocument; candidate: AutoLayoutResult },
+  moves: ReadonlyMap<string, Placement>,
+  nets: ReadonlySet<string>,
+  placementProblem: (placed: SchematicDocument) => string | undefined,
+  options: { onAttempt?: () => void; replacePlannedRoutes?: boolean } = {},
+) {
+  if (!moves.size) return;
+  const doc = base.final;
+  const transforms: SchematicEdit[] = [];
+  for (const [id, pose] of moves) {
+    const instance = doc.instances.find((i) => i.id === id);
+    if (!instance?.placement) return;
+    if (pose.mirror !== instance.placement.mirror)
       transforms.push({
         kind: "mirror_instance",
         instanceId: id,
         mirror: pose.mirror,
       });
-    if (pose.rotation !== port.placement.rotation)
+    if (pose.rotation !== instance.placement.rotation)
       transforms.push({
         kind: "rotate_instance",
         instanceId: id,
         rotation: pose.rotation,
       });
     if (
-      pose.position.x !== port.placement.position.x ||
-      pose.position.y !== port.placement.position.y
+      pose.position.x !== instance.placement.position.x ||
+      pose.position.y !== instance.placement.position.y
     )
       transforms.push({
         kind: "move_instance",
@@ -532,13 +564,13 @@ export function rerouteMovedPorts(
   const cleared = preview(moved.document, resolver, restore);
   if (!cleared.ok) return;
   const limit = MAX_SCHEMATIC_EDITS_PER_TRANSACTION;
-  const all = [...base.candidate.edits, ...edits, ...restore];
+  let all = [...base.candidate.edits, ...edits, ...restore];
   const reservedIds = new Set([
     ...documentObjectIds(source),
     ...documentObjectIds(doc),
   ]);
   let working = cleared.document;
-  onAttempt?.();
+  options.onAttempt?.();
   for (const group of groups) {
     try {
       const routed = planRouteNet(
@@ -563,9 +595,64 @@ export function rerouteMovedPorts(
       return;
     }
   }
-  all.push(...seatLabels(working, resolver, new Set(moves.keys())));
+  const labels = seatLabels(working, resolver, new Set(moves.keys()));
+  all.push(...labels);
   if (all.length > limit) return;
-  const replay = preview(source, resolver, all);
+  let replay = preview(source, resolver, all);
+  if (!replay.ok && options.replacePlannedRoutes) {
+    // Normalization can join two provisional wires and give the result a new
+    // id. That id exists in the finished drawing, but cannot be removed inside
+    // the original transaction. Replace the planner's writes on these nets at
+    // their source, using the locally validated geometry.
+    const target = preview(
+      doc,
+      resolver,
+      all.slice(base.candidate.edits.length),
+    );
+    if (!target.ok) return;
+    const intended = target.document;
+    all = [
+      ...base.candidate.edits.filter(
+        (e) =>
+          !(e.kind === "set_route_path" && nets.has(e.route.netId)) &&
+          !(e.kind === "add_junction" && nets.has(e.netId)),
+      ),
+      ...transforms,
+      ...intended.junctions
+        .filter((j) => nets.has(j.netId))
+        .map((j) => ({
+          kind: "add_junction" as const,
+          junctionId: j.id,
+          position: j.position,
+          netId: j.netId,
+        })),
+      ...intended.routes
+        .filter((r) => nets.has(r.netId))
+        .map((route) => ({
+          kind: "set_route_path" as const,
+          route,
+        })),
+      ...labels,
+    ];
+    if (all.length > limit) return;
+    replay = preview(source, resolver, all);
+    if (!replay.ok) return;
+    const sameObjects = (a: { id: string }[], b: { id: string }[]) => {
+      const objects = new Map(b.map((o) => [o.id, o]));
+      return (
+        a.length === b.length &&
+        a.every((o) => equalJsonValue(o, objects.get(o.id)))
+      );
+    };
+    if (
+      !sameObjects(intended.routes, replay.document.routes) ||
+      !sameObjects(intended.junctions, replay.document.junctions) ||
+      !sameObjects(intended.instances, replay.document.instances) ||
+      !sameObjects(intended.annotations, replay.document.annotations) ||
+      !equalJsonValue(intended.drafting, replay.document.drafting)
+    )
+      return;
+  }
   if (
     !replay.ok ||
     terminalPartition(replay.document, resolver) !==

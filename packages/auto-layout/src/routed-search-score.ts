@@ -98,6 +98,22 @@ export function compactionRegresses(
   const after = auditRouting(candidate.final, resolver);
   return after.crossings > before.crossings || after.bends > before.bends;
 }
+/** Treat each obstacle struck by a particular label as a separate finding.
+ * Removing an old conflict cannot offset a new one on the same label. */
+export function retainsLabelClearance(
+  before: SchematicDocument,
+  after: SchematicDocument,
+  resolver: SymbolResolver,
+) {
+  const conflicts = (doc: SchematicDocument) =>
+    diagnoseLabelClearance(doc, resolver).flatMap(({ code, objectIds }) => {
+      const [label, ...obstacles] = objectIds;
+      return obstacles.map((id) => JSON.stringify([code, label, id]));
+    });
+  const existing = new Set(conflicts(before));
+  return conflicts(after).every((key) => existing.has(key));
+}
+
 export function routedGuards(
   document: SchematicDocument,
   resolver: SymbolResolver,

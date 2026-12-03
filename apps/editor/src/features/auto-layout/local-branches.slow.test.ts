@@ -95,8 +95,8 @@ it.each([
   {
     input: "extended_18.cir",
     fixture: "extended_18.cir",
-    crossings: 12,
-    bends: 17,
+    crossings: 7,
+    bends: 9,
     symmetry: 0,
   },
 ])(
@@ -120,6 +120,49 @@ it.each([
     const terminal = (name: string) =>
       final.netlist!.terminals.find((t) => t.name === name)!;
     if (input === "extended_18.cir") {
+      expect(
+        parallelWireClearance(final, symbols).closeOverlapGrid,
+      ).toBeLessThanOrEqual(49);
+      const at = (id: string) => ctx.instancesById.get(id)!.placement!.position;
+      const left = at("M1"),
+        right = at("M2"),
+        tail = at("I1");
+      const grid = final.presentation.grid;
+      expect(left.y).toBe(right.y);
+      expect((left.x + right.x) / 2).toBe(tail.x);
+      expect(Math.abs(right.x - left.x)).toBeLessThan(26 * grid);
+      expect(Math.abs(tail.y - left.y)).toBeLessThanOrEqual(10 * grid);
+      const lookup = buildEndpointObjectLookup(final);
+      for (const [resistor, transistor] of [
+        ["R1", "M1"],
+        ["R2", "M2"],
+      ] as const) {
+        const tip = (instanceId: string, pinName: string) =>
+          resolveEndpointConnection(
+            final,
+            symbols,
+            { kind: "terminal", instanceId, pinName },
+            lookup,
+          )!.contactPoint;
+        const a = tip(resistor, "1"),
+          b = tip(transistor, "G");
+        const net = final.nets.find((n) =>
+          n.terminals.some(
+            (t) => t.instanceId === transistor && t.pinName === "G",
+          ),
+        )!;
+        expect(
+          straightTrace(
+            a,
+            b,
+            final.routes.filter((r) => r.netId === net.id),
+            final,
+            symbols,
+            lookup,
+          ),
+        ).toBe(true);
+        expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThanOrEqual(3 * grid);
+      }
       const labels = createLabelClearanceContext(final, symbols);
       const symbolsOnSheet = visibleInstanceBounds(final, symbols);
       const portBody = (name: string) =>
