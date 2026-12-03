@@ -198,6 +198,14 @@ it("retains a positive minimum gap even when both plans have zero close overlap"
     closeOverlapGrid: 0,
     minimumGapGrid: 2,
   });
+  const noParallel = atGap(5);
+  noParallel.routes = noParallel.routes.filter((r) => r.netId === "drive");
+  expect(parallelWireClearance(noParallel, resolver).minimumGapGrid).toBeNull();
+  expect(retainsParallelWireClearance(noParallel, wide, resolver)).toBe(true);
+  expect(retainsParallelWireClearance(noParallel, atGap(1), resolver)).toBe(
+    false,
+  );
+  expect(retainsParallelWireClearance(wide, noParallel, resolver)).toBe(true);
   expect(retainsParallelWireClearance(wide, narrow, resolver)).toBe(false);
   expect(retainsParallelWireClearance(narrow, wide, resolver)).toBe(true);
 });

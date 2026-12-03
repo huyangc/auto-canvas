@@ -42,12 +42,43 @@ export function* inputRcStagePlacements(
   const branches = seriesRcBranches(doc, res);
   if (branches.length < 2 || doc.instances.some((i) => !i.placement)) return;
   const byId = new Map(doc.instances.map((i) => [i.id, i]));
-  const byNet = new Map(doc.nets.map((n) => [n.id, n.terminals]));
+  // A base net is sufficient evidence for local ownership only when its
+  // logical node is completely represented on that single scalar fragment.
+  const logical = buildEndpointObjectLookup(doc).logicalNetResolution;
+  const busNets = new Set<string>();
+  for (const published of [
+    ...(doc.netlist?.terminals ?? []),
+    ...doc.connectivityEvidence,
+  ]) {
+    if (!("signal" in published) || !published.signal) continue;
+    busNets.add(published.netId);
+    for (const member of published.signal.members) busNets.add(member.netId);
+  }
+  const byNet = new Map(
+    doc.nets.flatMap((n) => {
+      const group = logical.byBaseNetId.get(n.id);
+      return group?.baseNetIds.length === 1 &&
+        !group.conflicts.length &&
+        !busNets.has(n.id) &&
+        !n.terminals.some((t) => t.memberId)
+        ? [[n.id, n.terminals] as const]
+        : [];
+    }),
+  );
   const roles = classifyNets(doc, res);
+  const isRail = (net: string | undefined) =>
+    !!net && byNet.has(net) && roles.rails.has(net);
+  const samePinNet = (a: Instance, b: Instance, pin: string) => {
+    const net = roles.pinNet(a.id, pin);
+    return (
+      net === roles.pinNet(b.id, pin) && (net ? byNet.has(net) : pin === "B")
+    );
+  };
   const side = (b: Branch) => {
     const lead = byNet.get(b.c.outerNet),
       gate = byNet.get(b.r.outerNet);
     if (
+      !byNet.has(b.junction) ||
       lead?.length !== 2 ||
       gate?.length !== 3 ||
       roles.rails.has(b.r.outerNet) ||
@@ -58,8 +89,8 @@ export function* inputRcStagePlacements(
       lead.filter((t) => t.instanceId !== b.c.instance.id),
     )?.instanceId;
     const port = portId && byId.get(portId);
-    const terminal = doc.netlist?.terminals.find(
-      (t) => t.netId === b.c.outerNet,
+    const terminal = only(
+      (doc.netlist?.terminals ?? []).filter((t) => t.netId === b.c.outerNet),
     );
     if (
       !port ||
@@ -92,7 +123,14 @@ export function* inputRcStagePlacements(
     );
     const feedbackNet = other && roles.pinNet(feedback.id, other.name);
     const inputDrain = roles.pinNet(host.id, "D");
-    if (!feedbackNet || !inputDrain || roles.rails.has(feedbackNet)) return;
+    if (
+      !feedbackNet ||
+      !byNet.has(feedbackNet) ||
+      !inputDrain ||
+      !byNet.has(inputDrain) ||
+      roles.rails.has(feedbackNet)
+    )
+      return;
     const folded = only(
       doc.instances.filter(
         (i) =>
@@ -133,7 +171,7 @@ export function* inputRcStagePlacements(
       if (
         !a ||
         !b ||
-        roles.pinNet(a.host.id, "B") !== roles.pinNet(b.host.id, "B") ||
+        !samePinNet(a.host, b.host, "B") ||
         a.port === b.port ||
         a.host === b.host ||
         a.feedback === b.feedback ||
@@ -141,7 +179,7 @@ export function* inputRcStagePlacements(
         a.inputDrain === b.inputDrain ||
         a.feedbackNet === b.feedbackNet ||
         !matches(a.folded, b.folded) ||
-        roles.pinNet(a.folded.id, "G") !== roles.pinNet(b.folded.id, "G") ||
+        !samePinNet(a.folded, b.folded, "G") ||
         !matches(a.host, b.host) ||
         !matches(a.feedback, b.feedback) ||
         !equalRcPart(a.b.r, b.b.r) ||
@@ -159,7 +197,7 @@ export function* inputRcStagePlacements(
       if (!tail || tail.symbolId !== "current-source") return [];
       if (
         !devicePins(tail, res).some((p) =>
-          roles.rails.has(roles.pinNet(tail.id, p.name) ?? ""),
+          isRail(roles.pinNet(tail.id, p.name)),
         )
       )
         return [];
@@ -254,7 +292,7 @@ export function* inputRcStagePlacements(
         (i) =>
           mosPolarity(i.symbolId) === mosPolarity(s.folded.symbolId) &&
           roles.pinNet(i.id, "D") === s.inputDrain &&
-          roles.rails.has(roles.pinNet(i.id, "S") ?? ""),
+          isRail(roles.pinNet(i.id, "S")),
       ),
     );
   const gatePairs = [[a.folded.id, b.folded.id]];
@@ -264,8 +302,8 @@ export function* inputRcStagePlacements(
     loadA &&
     loadB &&
     matches(loadA, loadB) &&
-    roles.pinNet(loadA.id, "S") === roles.pinNet(loadB.id, "S") &&
-    roles.pinNet(loadA.id, "B") === roles.pinNet(loadB.id, "B")
+    samePinNet(loadA, loadB, "S") &&
+    samePinNet(loadA, loadB, "B")
   )
     gatePairs.push([loadA.id, loadB.id]);
   // A bias marker directly behind a gate's host body cannot reach that
@@ -278,6 +316,7 @@ export function* inputRcStagePlacements(
       !p ||
       !["port", "port-filled"].includes(p.symbolId) ||
       terminal.signal ||
+      logical.byBaseNetId.get(terminal.netId)?.formalTerminalIds.length !== 1 ||
       ports.has(p.id)
     )
       continue;

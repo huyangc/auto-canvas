@@ -50,7 +50,7 @@ The rail proposal currently covers a two-resistor chain with a private midpoint,
 
 ## Verification
 
-The PostgreSQL-backed regular suite passed 10,493 tests with seven skips. The full slow search suite passed all 45 tests, including the existing LTC3452 editor crossing limit. Typecheck, production build, lint, dead-code analysis, formatting, documentation links, generated agent documents and the component library checks passed. The catalog check validated 166 components. The two new matchers have focused positive, polarity/terminal-order and ambiguous-topology cases. A label clearance test checks whether the same caption has acquired a new obstruction after its old obstruction disappears.
+The PostgreSQL-backed regular suite passed 10,502 tests with seven skips. The full slow search suite passed all 45 tests, including the existing LTC3452 editor crossing limit. Typecheck, production build, lint, dead-code analysis, formatting, documentation links, generated agent documents and the component library checks passed. The catalog check validated 166 components. The two new matchers have focused positive, polarity/terminal-order and ambiguous-topology cases. A label clearance test checks whether the same caption has acquired a new obstruction after its old obstruction disappears.
 
 ## Independent review follow-up
 
@@ -61,3 +61,7 @@ The differential matcher now groups eligible branches by their actual common sou
 The differential input also requires distinct drain and feedback nets on the two sides. A bias marker may turn only if it exclusively drives the matched folded pair or its matched rail-fed loads at the input drains. In the historical drawing Vb4 owns the two load gates. A gate port on an independent circuit keeps its pose. Each of the three baseline paths on a resistor column must also have measurable physical wire geometry. Missing paths and dashed representations disqualify that proposal.
 
 Each differential side now has to show an actual axial straight wire or a legal direct pin contact on its own private RC midpoint after routing. The mirrored control has a five-grid unbent private wire on each side. A separate four-grid preference used to evaluate device proximity would have rejected these correct traces. The candidate verifies the physical path and compares device spacing independently. Publishing a two-resistor midpoint through a net name or cell interface disqualifies it from the private-column proposal, even if the view contains only those two pins.
+
+An absent minimum wire gap means that the drawing contains no overlap between parallel projections on different nets. It can acquire a well-separated pair, while a newly crowded run is still rejected. Minimum gaps are compared when both are measurable. The label clearance guard conservatively identifies an obstacle by its object identity. Replacing a wire under a previously obstructed caption can therefore retain the incumbent even when the wire stayed on the same track. Identifying unchanged conductor ink across route replacements remains a follow-up.
+
+Differential ownership is evaluated on the logical electrical node. A stage that spans multiple name-joined base-net fragments cannot use one fragment's local terminal count as proof of separate feedback paths or exclusive port ownership. The final trace checks still follow physical wires on the sheet.

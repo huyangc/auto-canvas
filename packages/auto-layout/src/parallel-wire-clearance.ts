@@ -195,6 +195,8 @@ export function retainsParallelWireClearance(
   return (
     after.closeOverlapGrid <= before.closeOverlapGrid &&
     after.shortfallGrid2 <= before.shortfallGrid2 &&
-    (after.minimumGapGrid ?? Infinity) >= (before.minimumGapGrid ?? Infinity)
+    (before.minimumGapGrid === null ||
+      after.minimumGapGrid === null ||
+      after.minimumGapGrid >= before.minimumGapGrid)
   );
 }

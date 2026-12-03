@@ -180,7 +180,63 @@ it.each([
   },
 );
 
-it.each(["direct", "unrelated", "shared"])(
+function claim(doc: ReturnType<typeof pair>, netId: string, name: string) {
+  const id = "label-" + netId + "-" + name;
+  doc.connectivityEvidence.push({
+    id,
+    kind: "name-claim",
+    scope: "local",
+    netId,
+    name,
+    owner: { kind: "net-label", annotationId: id },
+  });
+}
+
+it.each([
+  ["da", "db"],
+  ["positive", "negative"],
+  ["ana", "anb"],
+  ["common", "remote"],
+  ["bias", "remote"],
+  ["pos", "remote"],
+])("declines fragmented stage networks %s and %s", (first, second) => {
+  const doc = pair();
+  if (second === "remote") doc.nets.push({ id: second, terminals: [] });
+  const name = first === "pos" ? "p" : "shared";
+  claim(doc, first, name);
+  claim(doc, second, name);
+  expect([...inputRcStagePlacements(doc, resolver)]).toEqual([]);
+});
+
+it("allows distinct named drain and feedback nodes but declines conflicting names on one fragment", () => {
+  const doc = pair();
+  for (const net of ["da", "db", "positive", "negative"]) claim(doc, net, net);
+  expect([...inputRcStagePlacements(doc, resolver)]).toHaveLength(1);
+  const conflicting = structuredClone(doc);
+  claim(conflicting, "da", "other");
+  expect([...inputRcStagePlacements(conflicting, resolver)]).toEqual([]);
+});
+
+it("declines a feedback node that is also a published bus member", () => {
+  const doc = pair();
+  doc.netlist!.terminals.push({
+    id: "outs",
+    name: "outs[1:0]",
+    direction: "inout",
+    netId: "positive",
+    interfaceInstanceIds: [],
+    signal: {
+      expression: "outs[1:0]",
+      members: [
+        { id: "one", name: "outs[1]", netId: "positive" },
+        { id: "zero", name: "outs[0]", netId: "negative" },
+      ],
+    },
+  });
+  expect([...inputRcStagePlacements(doc, resolver)]).toEqual([]);
+});
+
+it.each(["direct", "unrelated", "shared", "aliased"])(
   "rotates a blocked gate port only for its two matched direct loads (%s)",
   (ownership) => {
     const doc = pair();
@@ -219,6 +275,10 @@ it.each(["direct", "unrelated", "shared"])(
       doc.nets
         .find((n) => n.id === "loadBias")!
         .terminals.push({ instanceId: "other", pinName: "G" });
+    }
+    if (ownership === "aliased") {
+      doc.nets.push({ id: "remote-bias", terminals: [] });
+      claim(doc, "remote-bias", "BIAS");
     }
     doc.netlist!.terminals.push({
       id: "marker",
