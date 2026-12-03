@@ -2536,10 +2536,14 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
 
   A multi-terminal signal can use an outside channel when two outward-facing
   pins bracket short, inward-facing connections on different signals along
-  the same row or column. Use frozen net membership and placed pins to
-  reserve the channel when the two local branches occupy at least as much
-  of the row as the open space between them. Account for wire, symbol and
-  caption clearance. The normal tree planner chooses the terminal pair.
+  the same row or column. Identify a unique bracketing pair on its row
+  or column using frozen net membership and placed pins. Off-row taps
+  can participate in other local connections. Measure the full row from
+  one outer signal pin to the other. Each occupied span extends from its
+  outer pin to the far end of its short local connection, including the
+  intervening device width. Reserve the channel when the sum of the two
+  occupied spans equals or exceeds the open interval between them. Account
+  for wire, symbol and caption clearance. The normal tree planner chooses the terminal pair.
   When its two-bend edge runs too close, assign the reserved track before
   attaching subsequent branches. Keep its ordinary path if the track is
   obstructed or the row has a wider open middle. Complete the ordinary
