@@ -88,3 +88,15 @@ pnpm test:slow → 1: 44/45 passed; only failure is held-out ltc3452 crossing ce
 default eval, drawing → exit 1 (same refused/dangling-wire cases as base); 200/200 planHash+status equal to base, 0 threw
 default eval, netlist → exit 0; 167/167 planHash+status equal to base, 0 threw
 ```
+
+## Round 4 — changes requested (codex PR review round 1 on #210, head b76e7a9c)
+
+Claude verified all three findings against the code. Round 4 model: `gpt-6.2-sol`.
+
+| # | Severity | Where | Finding | Expected fix |
+| --- | --- | --- | --- | --- |
+| 1 | must-fix | `scripts/auto-layout-ablation.mjs:19` `compact` and the verdict | Visible wiring defects introduced by layout (`integrity.introduced`: `danglingWires`, `unconnectedPins`, `touchingNotConnected`) are dropped, so on `sk29mm2ky6` disabling R176 removes two dangling wires but loses on bends | Keep the introduced-defect counts in the compact measurement and add them to the first (defect) priority, together with missing connections and floating pins, in both the verdict and the Pareto comparison. Add a synthetic test where fewer introduced dangling wires beat fewer bends. Update plan-consistent wording in the spec/report. |
+| 2 | must-fix | `packages/auto-layout/src/auto-layout.ts:~3309` `finishFinalist` / `finish` | With R44 disabled, `alternative = selected.run` still reaches `finish()`, whose R14 path can `repair(alternative, …, false, …)` and select the no-trunk replan | Represent "no alternative" explicitly on that path and finish only the incumbent (no `repair` / compact / cross-coupled of an alternative). Default path stays byte-identical. Add a unit test that R44 ablation does not call the alternative path (or yields the incumbent-only result) on a fixture with an R14 diagnostic, if one exists; otherwise document why not. |
+| 3 | must-fix | `scripts/auto-layout-ablation.mjs:79` `readCheckpoint` | Checkpoints are not keyed to the planner/evaluator build, so a fix on an ablated path silently reuses old trials | Store a run-configuration key in each checkpoint: sha256 of the built `packages/auto-layout/dist/**` and `scripts/auto-layout-eval.mjs` plus the ablation script's measurement version. A mismatching checkpoint is not reused (rerun it); grouped evidence from earlier builds is reported as historical in its own section, not mixed into current results. |
+| 4 | must-fix | audit results | Results must reflect the fixed code | After 1–3, rerun the leave-one-out audit (all singles; no new grouped runs) and regenerate `tmp/t224/summary.*`, `index.html` and the report tables. Expected about 4,200 single runs, ~1.6 h at `--jobs 8`. Re-verify default byte-identity on all 367 inputs. |
+| 5 | must-fix | acceptance | — | Rerun the full acceptance list. |
