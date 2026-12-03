@@ -119,13 +119,28 @@ Out of scope:
      mode evaluates `tmp/t224/inputs/drawing`. Netlist mode evaluates
      `tmp/t224/inputs/netlist` with
      `--presentation netlist --reference tmp/t224/inputs/drawing`.
-   - Run the default once per mode, then one leave-one-out run per unit per
-     mode. Use `--jobs` and resume per run directory, so a killed run restarts
-     where it stopped.
-   - Before the full run, project the total wall time from the default
-     runs' times and print it. If it is over 10 h at the chosen `--jobs`,
-     select a seeded, evenly reduced subset of cases for the ablation runs and
-     record the reduction.
+   - Trace-pruned ablation (revised in task round 2 at the owner's request
+     to cut run time; it replaces running every unit on every case). Use the
+     default run's per-case `ruleTrace` (the `tmp/t224/check-default/` reports):
+     a. **Never eligible on a case:** the unit is not run on that case.
+        Its gate is not reached, so ablation cannot change the output.
+        Record it as unchanged without planning.
+     b. **Per-case grouped check:** for each case, ablate together every
+        unit that ran there with `adopted === 0`. The result must have the
+        default's `planHash`. If it differs, bisect that set on that case until
+        each unit that changes the output is isolated. Treat those units as
+        adopted on that case (an attribution miss; count them per unit in the
+        report).
+     c. **Leave-one-out:** for each unit, ablate it alone on every case where
+        it was adopted (`adopted > 0`, including those added in b) or where
+        `adopted === null` and it ran. These are the only per-unit runs.
+     The evaluator may gain `--cases <file>` and a per-case ablation mapping
+     (or the orchestrator may call the built planner directly with the same
+     measurement code); either way each run's measurement must match
+     `auto-layout-eval.mjs`. Use `--jobs` and resume per run directory, so a
+     killed run restarts where it stopped. Print the planned case-run count and
+     projected wall time before starting. The owner's estimate is about 3,000
+     case-runs, under 1.5 h at `--jobs 8`.
    - Summary per unit × mode × split: eligible, ran and adopted counts from the
      default trace; changed cases (`planHash` differs); verdict counts among
      changed cases (below); median deltas for crossings, bends, wire length,
