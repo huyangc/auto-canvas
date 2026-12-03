@@ -138,7 +138,7 @@ export function* railSeriesColumns(
     const railContact = ctx.endpointConnections.get(
       endpointKey(endpoint(railPin)),
     );
-    if (!railContact || oldInner < grid) continue;
+    if (!railContact || !Number.isFinite(oldInner) || oldInner < grid) continue;
     const hosts =
       ctx.netsById
         .get(signal)
@@ -168,6 +168,7 @@ export function* railSeriesColumns(
       const h = ctx.endpointConnections.get(endpointKey(endpoint(host)));
       if (h?.outward?.y !== sign || h.outward.x !== 0) continue;
       const oldLead = traceLength(ctx, signal, host, signalPin);
+      if (!Number.isFinite(oldLead)) continue;
       for (const span of [2, 1]) {
         if (span * grid > oldLead) continue;
         const at = {

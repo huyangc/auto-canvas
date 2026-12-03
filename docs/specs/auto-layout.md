@@ -2597,8 +2597,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   resistors, the completed placement may offer a shared column for the pair.
   Determine the signal end, rail end and pin orientation from the resolved
   terminal groups. Evaluate the entire path to a physical rail marker as
-  well as the private connection between the resistors. A short stub to
-  the nearest junction can be followed by a long run on the rail.
+  well as the private connection between the resistors. Require a measurable
+  physical baseline on the signal, midpoint and rail before moving the pair.
+  A short stub to the nearest junction can be followed by a long run on the rail.
   Compare against the ordinary completed drawing. Keep unrelated devices
   and unrelated nets in place and fall back if the candidate cannot be
   committed safely.
@@ -2610,8 +2611,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   row around that source, use the gate positions and pin exits to place the
   two RC columns. Verify the actual resistor-to-gate paths, both input
   leads, both source-to-tail distances and the private RC connections.
-  Preserve the placement outside the group except for a backward-facing
-  port which can turn at its existing station. Keep the completed layout
+  Preserve the placement outside the group. A backward-facing bias port
+  belonging to that stage can turn at its existing station. Keep the completed layout
   if connectivity, caption ownership or conductor clearance worsens.
 
 - **R153 — Signal-series rows and evaluation.** Every layered row build for

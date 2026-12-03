@@ -50,10 +50,12 @@ The rail proposal currently covers a two-resistor chain with a private midpoint,
 
 ## Verification
 
-The PostgreSQL-backed regular suite passed 10,482 tests with seven skips. The full slow search suite passed all 45 tests, including the existing LTC3452 editor crossing limit. Typecheck, production build, lint, dead-code analysis, formatting, documentation links, generated agent documents and the component library checks passed. The catalog check validated 166 components. The two new matchers have focused positive, polarity/terminal-order and ambiguous-topology cases. A label clearance test checks whether the same caption has acquired a new obstruction after its old obstruction disappears.
+The PostgreSQL-backed regular suite passed 10,490 tests with seven skips. The full slow search suite passed all 45 tests, including the existing LTC3452 editor crossing limit. Typecheck, production build, lint, dead-code analysis, formatting, documentation links, generated agent documents and the component library checks passed. The catalog check validated 166 components. The two new matchers have focused positive, polarity/terminal-order and ambiguous-topology cases. A label clearance test checks whether the same caption has acquired a new obstruction after its old obstruction disappears.
 
 ## Independent review follow-up
 
 A compact vertical resistor pair may still have long outer leads. The planner now evaluates a translation of that pair, skips its existing pose and accepts a relocation only when all three actual paths are preserved or shortened and at least one gets shorter. An added regression starts with a straight one-grid midpoint twenty grids away from the rail and signal column.
 
 The differential matcher now groups eligible branches by their actual common source and looks for a unique complete input stage. In tests an unrelated private RC retains its pose, and a third competing branch on the same tail disqualifies the match. Both the rail and differential stages preserve the minimum positive conductor gap and the weighted spacing shortfall alongside the total close parallel length. A five-grid gap narrowing to two grids now fails the acceptance check even when both drawings have zero overlap below two grids.
+
+The differential input also requires distinct drain and feedback nets on the two sides. A bias marker may turn only if it exclusively drives the matched folded pair or its matched rail-fed loads at the input drains. In the historical drawing Vb4 owns the two load gates. A gate port on an independent circuit keeps its pose. Each of the three baseline paths on a resistor column must also have measurable physical wire geometry. Missing paths and dashed representations disqualify that proposal.

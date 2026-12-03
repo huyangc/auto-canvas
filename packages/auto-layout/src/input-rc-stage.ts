@@ -98,7 +98,16 @@ export function* inputRcStagePlacements(
       ),
     );
     if (!folded) return;
-    return { b, port, host, feedback, feedbackPin, folded };
+    return {
+      b,
+      port,
+      host,
+      feedback,
+      feedbackPin,
+      feedbackNet,
+      inputDrain,
+      folded,
+    };
   };
   type Side = NonNullable<ReturnType<typeof side>>;
   const bySource = new Map<string, Side[]>();
@@ -125,6 +134,8 @@ export function* inputRcStagePlacements(
         a.host === b.host ||
         a.feedback === b.feedback ||
         a.folded === b.folded ||
+        a.inputDrain === b.inputDrain ||
+        a.feedbackNet === b.feedbackNet ||
         !matches(a.folded, b.folded) ||
         roles.pinNet(a.folded.id, "G") !== roles.pinNet(b.folded.id, "G") ||
         !matches(a.host, b.host) ||
@@ -231,6 +242,28 @@ export function* inputRcStagePlacements(
     ports.add(s.port.id);
   }
   set(tail, axis, row + vertical * (half + grid));
+  // A gate bias belongs to this stage when it exclusively drives the folded
+  // pair or its matched rail-fed loads at the two input drains.
+  const directLoad = (s: Side) =>
+    only(
+      doc.instances.filter(
+        (i) =>
+          mosPolarity(i.symbolId) === mosPolarity(s.folded.symbolId) &&
+          roles.pinNet(i.id, "D") === s.inputDrain &&
+          roles.rails.has(roles.pinNet(i.id, "S") ?? ""),
+      ),
+    );
+  const gatePairs = [[a.folded.id, b.folded.id]];
+  const loadA = directLoad(a),
+    loadB = directLoad(b);
+  if (
+    loadA &&
+    loadB &&
+    matches(loadA, loadB) &&
+    roles.pinNet(loadA.id, "S") === roles.pinNet(loadB.id, "S") &&
+    roles.pinNet(loadA.id, "B") === roles.pinNet(loadB.id, "B")
+  )
+    gatePairs.push([loadA.id, loadB.id]);
   // A bias marker directly behind a gate's host body cannot reach that
   // same-facing pin along its forward ray. Keep the marker in its original
   // station and try an exit on the outside of this input group.
@@ -247,7 +280,15 @@ export function* inputRcStagePlacements(
     const group = byNet
       .get(terminal.netId)
       ?.filter((t) => t.instanceId !== p.id);
-    if (!group?.length || !group.every((t) => t.pinName === "G")) continue;
+    if (
+      group?.length !== 2 ||
+      !gatePairs.some((pair) =>
+        pair.every((id) =>
+          group.some((t) => t.instanceId === id && t.pinName === "G"),
+        ),
+      )
+    )
+      continue;
     const pin = only(devicePins(p, res));
     if (!pin) continue;
     const dir = pinExit(pin, p.placement!);

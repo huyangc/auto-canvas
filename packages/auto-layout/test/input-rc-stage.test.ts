@@ -160,3 +160,75 @@ it.each([false, true])(
       for (const i of extra) expect(plan.seats.get(i.id)).toEqual(i.placement);
   },
 );
+
+it.each([
+  ["positive", "negative"],
+  ["da", "db"],
+])(
+  "declines a pair whose %s and %s are one electrical node",
+  (first, second) => {
+    const doc = pair();
+    const left = doc.nets.find((n) => n.id === first)!;
+    const right = doc.nets.find((n) => n.id === second)!;
+    left.terminals.push(...right.terminals);
+    doc.nets = doc.nets.filter((n) => n !== right);
+    expect([...inputRcStagePlacements(doc, resolver)]).toEqual([]);
+  },
+);
+
+it.each(["direct", "unrelated", "shared"])(
+  "rotates a blocked gate port only for its two matched direct loads (%s)",
+  (ownership) => {
+    const doc = pair();
+    const loads = circuit(
+      { la: "pmos", lb: "pmos", marker: "port", vdd: "vdd-port" },
+      {
+        loadBias: ["marker.P", "la.G", "lb.G"],
+        high: ["vdd.P", "la.S", "lb.S", "la.B", "lb.B"],
+      },
+    );
+    const poses = {
+      la: placement(300, 100, "horizontal"),
+      lb: placement(680, 100),
+      marker: placement(280, 100),
+      vdd: placement(460, 20),
+    };
+    for (const i of loads.instances)
+      i.placement = poses[i.id as keyof typeof poses];
+    doc.instances.push(...loads.instances);
+    doc.nets.push(...loads.nets);
+    for (const [instanceId, drain] of [
+      ["la", "da"],
+      ["lb", "db"],
+    ] as const) {
+      const t = { instanceId, pinName: "D" };
+      if (ownership === "unrelated")
+        doc.nets.push({ id: instanceId + "out", terminals: [t] });
+      else doc.nets.find((n) => n.id === drain)!.terminals.push(t);
+    }
+    if (ownership === "shared") {
+      doc.instances.push({
+        id: "other",
+        symbolId: "pmos",
+        placement: placement(900, 100),
+      });
+      doc.nets
+        .find((n) => n.id === "loadBias")!
+        .terminals.push({ instanceId: "other", pinName: "G" });
+    }
+    doc.netlist!.terminals.push({
+      id: "marker",
+      name: "BIAS",
+      netId: "loadBias",
+      interfaceInstanceIds: ["marker"],
+      direction: "inout",
+    });
+    const [plan] = inputRcStagePlacements(doc, resolver);
+    expect(plan).toBeDefined();
+    expect(plan!.ports.has("marker")).toBe(ownership === "direct");
+    expect(plan!.seats.get("marker")).toEqual({
+      ...poses.marker,
+      rotation: ownership === "direct" ? 270 : poses.marker.rotation,
+    });
+  },
+);

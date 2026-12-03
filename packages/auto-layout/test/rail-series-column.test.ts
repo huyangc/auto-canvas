@@ -119,3 +119,17 @@ it("leaves protected members and non-private midpoint nets alone", () => {
     .terminals.push({ instanceId: "host", pinName: "1" });
   expect([...railSeriesColumns(doc, resolver)]).toEqual([]);
 });
+
+it.each(["start", "center", "finish"])(
+  "requires a measurable physical wire on the %s net before planning",
+  (netId) => {
+    const baseline = fixture(false);
+    expect([...railSeriesColumns(baseline, resolver)]).toHaveLength(2);
+    const dashed = structuredClone(baseline);
+    dashed.routes.find((r) => r.netId === netId)!.presentation = "bulk-dashed";
+    expect([...railSeriesColumns(dashed, resolver)]).toEqual([]);
+    const missing = structuredClone(baseline);
+    missing.routes = missing.routes.filter((r) => r.netId !== netId);
+    expect([...railSeriesColumns(missing, resolver)]).toEqual([]);
+  },
+);
