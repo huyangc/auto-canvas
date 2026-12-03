@@ -2542,7 +2542,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   caption clearance. The normal tree planner chooses the terminal pair.
   When its two-bend edge runs too close, assign the reserved track before
   attaching subsequent branches. Keep its ordinary path if the track is
-  obstructed or the row has a wider open middle.
+  obstructed or the row has a wider open middle. When a reserved track is
+  used and close parallel runs remain after other nets are routed, compare
+  the complete drawings at the same placement during the search. Prefer
+  the ordinary route if it reduces crowding without losing connections
+  or introducing unsafe geometry.
 
   Evaluate physical trace turns, component center spacing, and the clearance
   between different nets separately. For parallel clearance measure positive

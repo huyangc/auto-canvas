@@ -36,6 +36,20 @@ We also tested hanging the input RCs vertically as in the book while holding the
 
 On extended_23, the net router can derive both short inner connections and the outer output pins from the placements and net membership before drawing a wire. The planner compares the two occupied local spans with the open interval between them. If the two spans cover at least half the row, it reserves a channel clear of the RC terminals and their captions. The ordinary net-tree algorithm still elects each edge. A selected two-bend edge between the outer pins can use the reserved channel before the next branch is attached. The same geometry applies to a transposed row and does not use component or net names. Frozen pin identities remain authoritative. The capacitors and their label ink rule out the nearer upper track.
 
+## Controlled column-order experiment on the 25-device amplifier
+
+The same imported circuit, native symbols, single OUTP and ordinary router can produce a drawing with seven crossings. A reference-seeded experiment uses the positions and orientations of all 25 devices and eight ports from the Gallery drawing (one OUTP location selected). It scales horizontal and vertical coordinates by 1.5 and 1.7, snaps to the grid, routes from scratch, seats captions, saves and reopens. No reference wires are used. A second control keeps the relative positions and orientations of the ten devices in the automatically placed bias block, together with its IREF and VCOM ports, and moves that block as a unit. The remaining 15 devices and six ports use reference positions.
+
+| Placement | Crossings | Bends | Wire length (grids) | Close parallel length (grids) |
+| --- | ---: | ---: | ---: | ---: |
+| Automatic editor placement in this PR | 12 | 23 | 995 | 123 |
+| Complete reference placement, left OUTP | 7 | 9 | 641 | 0 |
+| Automatic bias block translated by (+100,+70), left OUTP | 7 | 13 | 734 | 0 |
+
+The RC centers remain six grids apart in each branch, with zero bends. The reopened circuits preserve the editor-presented terminal partition and have no floating pins, missing connections, unsafe routes or visual diagnostics. Relative to the automatic sheet, the complete reference layout is about 20% narrower and 9% taller using the same SVG margin. These two seeded controls measure what placement permits. An automatic generator would have to infer the branch grouping and column order from the netlist. The experiment does not isolate the effect of moving any single pair of columns.
+
+[Same-scale comparison](column-order.png) · [Native projects, rendered drawings and measurements](column-order.zip)
+
 ## Comparison with local repairs
 
 The earlier prototype changed completed geometry. On extended_18 it straightened the two inputs, but an initial version passed all connectivity checks while putting Vin1's text nearest Vin2's port and vice versa. The first misplaced version measured 12.99 canvas units from Vin1's text box to its own open circle and 1.44 to the other. That prompted a native SVG label check for the reader's interpretation. The corrected repair prototype produced two- and three-grid leads versus one grid apiece with joint placement.
@@ -48,8 +62,14 @@ The comparison covers 17 editor input names (15 distinct contents) and an indepe
 
 LTC3452 still has 12 crossings against a slow-test limit of 11. The same editor-default assertion fails on the clean #206 base.
 
+## Later-net regression from independent review
+
+Two synthetic dense dividers exposed a timing dependency in candidate evaluation. A different net routed later can run parallel to the reserved channel. The first implementation increased their close parallel lengths from 4 to 24 and from 5 to 26 grids. The planner now compares completed routing candidates with the same placement only when a reservation was actually used and close runs remain. Both regression cases keep the ordinary drawing and its 4 or 5 grids of close parallel exposure.
+
 ## Verification
 
-The database-backed full test run passed 10,442 tests with seven skipped. The full slow suite passed 42 of 43, with the LTC3452 baseline failure above. Typecheck, build, formatting, lint (zero errors), dead-code checks, documentation links, generated agent documentation and component checks passed. Both standard review and evaluation CLIs emitted the new independent wire-clearance measurements. On the 17 editor outputs we found no missing connections, floating pins or unsafe geometry and verified the terminal partition after reopening.
+The first hosted CI run reached the 90-second timeout on the three-RC search-budget test (94.4 seconds). The test asserts the actual bounded candidate counts and final branch alignment. Isolated local replays finished on both revisions, at 29.6 seconds on #206 and 19.8 seconds on this branch under varying load. Its integration-test timeout now allows 150 seconds; the product search budget and geometry assertions are unchanged.
+
+The database-backed full test run passed 10,444 tests with seven skipped. The full slow suite passed 42 of 43, with the LTC3452 baseline failure above. Typecheck, build, formatting, lint (zero errors), dead-code checks, documentation links, generated agent documentation and component checks passed. Both standard review and evaluation CLIs emitted the new independent wire-clearance measurements. On the 17 editor outputs we found no missing connections, floating pins or unsafe geometry and verified the terminal partition after reopening.
 
 [Download the offline gallery, source hashes, measurements and replay inputs](wire-review.zip).
