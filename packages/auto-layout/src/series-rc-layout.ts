@@ -469,6 +469,41 @@ function pairOrder(a: Point, b: Point, c: Point, d: Point) {
   );
 }
 
+const target = (i: Instance) =>
+  i.netlist?.binding ?? {
+    kind: "primitive",
+    deviceClass: deviceDescriptor(i.symbolId)?.deviceClass,
+  };
+export function equalRcPart(a: Part, b: Part) {
+  const left = a.instance,
+    right = b.instance;
+  const ap = left.netlist?.parameters ?? {},
+    bp = right.netlist?.parameters ?? {};
+  const binding = target(left);
+  // The primitive R and plain C have interchangeable ends. A polarized
+  // C shares its device class, and a bound model may assign pin roles.
+  const interchangeable =
+    !left.symbolVariantId &&
+    binding.kind === "primitive" &&
+    binding.deviceClass === left.symbolId &&
+    (left.symbolId === "resistor" || left.symbolId === "capacitor");
+  return (
+    left.symbolId === right.symbolId &&
+    left.symbolVariantId === right.symbolVariantId &&
+    (a.pin.name === b.pin.name || interchangeable) &&
+    equalJsonValue(binding, target(right)) &&
+    equalJsonValue(left.netlist?.control, right.netlist?.control) &&
+    Object.keys(ap).length === Object.keys(bp).length &&
+    Object.entries(ap).every(([name, value]) => {
+      const other = bp[name];
+      if (typeof other !== "string") return false;
+      if (value === other) return true;
+      const literal = canonicalSpiceNumber(value);
+      return literal !== null && literal === canonicalSpiceNumber(other);
+    })
+  );
+}
+
 // A resolved stage or a verified netlist reflection may recognize the two
 // RCs. Two parallel RCs can also be exchanged without changing any net;
 // that needs matching component families and parameters on both sides.
@@ -480,44 +515,10 @@ function uniqueRcPeers(doc: SchematicDocument, res: SymbolResolver) {
       return result;
     const all = [...readable, ...unreadable];
     const maps = [...symmetryStages(doc, res), ...rcReflections(doc, res)];
-    const target = (i: Instance) =>
-      i.netlist?.binding ?? {
-        kind: "primitive",
-        deviceClass: deviceDescriptor(i.symbolId)?.deviceClass,
-      };
-    const equalPart = (a: Part, b: Part) => {
-      const left = a.instance,
-        right = b.instance;
-      const ap = left.netlist?.parameters ?? {},
-        bp = right.netlist?.parameters ?? {};
-      const binding = target(left);
-      // The primitive R and plain C have interchangeable ends. A polarized
-      // C shares its device class, and a bound model may assign pin roles.
-      const interchangeable =
-        !left.symbolVariantId &&
-        binding.kind === "primitive" &&
-        binding.deviceClass === left.symbolId &&
-        (left.symbolId === "resistor" || left.symbolId === "capacitor");
-      return (
-        left.symbolId === right.symbolId &&
-        left.symbolVariantId === right.symbolVariantId &&
-        (a.pin.name === b.pin.name || interchangeable) &&
-        equalJsonValue(binding, target(right)) &&
-        equalJsonValue(left.netlist?.control, right.netlist?.control) &&
-        Object.keys(ap).length === Object.keys(bp).length &&
-        Object.entries(ap).every(([name, value]) => {
-          const other = bp[name];
-          if (typeof other !== "string") return false;
-          if (value === other) return true;
-          const literal = canonicalSpiceNumber(value);
-          return literal !== null && literal === canonicalSpiceNumber(other);
-        })
-      );
-    };
     const match = (a: Branch, b: Branch) =>
       a !== b &&
-      equalPart(a.r, b.r) &&
-      equalPart(a.c, b.c) &&
+      equalRcPart(a.r, b.r) &&
+      equalRcPart(a.c, b.c) &&
       ((a.r.outerNet === b.r.outerNet && a.c.outerNet === b.c.outerNet) ||
         maps.some(({ pairs }) => reflectedPair(a, b, pairs)));
     const others = new Map(all.map((a) => [a, all.filter((b) => match(a, b))]));

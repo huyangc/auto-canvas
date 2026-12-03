@@ -1,4 +1,8 @@
-import { diagnoseVisualQuality } from "@icm/derived";
+import {
+  buildDocumentDerivedContext,
+  diagnoseVisualQuality,
+} from "@icm/derived";
+import { routeEndpoints } from "@icm/model";
 import { expect, it } from "vitest";
 import { defaultLayoutSearch, planAutoLayout } from "@icm/auto-layout";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
@@ -56,7 +60,7 @@ it.each([
 );
 
 // Full default-worker replay and save/reopen took 48 s on the Linux CI runner.
-it("keeps the matched RC and the output port when the editor repairs the other RC", async () => {
+it("preserves the matched RC pose and gives its output port a straight lead", async () => {
   const { final, symbols } = await editorDrawing("cross-output-rc.cir");
   const pose = (id: string) =>
     final.instances.find((i) => i.id === id)?.placement;
@@ -66,20 +70,36 @@ it("keeps the matched RC and the output port when the editor repairs the other R
       ?.symbolId,
   ).toBe("vdd-port");
   const output = final.netlist!.terminals.find((t) => t.name === "outN")!;
-  // #204 in netlist mode had one R1/C1 bend over 19 grids. R2/C2 and
-  // outN retain their poses relative to each other, including pin facing.
-  const port = pose(output.interfaceInstanceIds[0]!)!;
-  expect(port).toMatchObject({ rotation: 90, mirror: "horizontal" });
+  // Anchor the already-readable RC to its unchanged load. The port can
+  // occupy a different station on the same output net.
+  const load = pose("I2")!.position;
   expect(pose("R2")).toEqual({
-    position: { x: port.position.x - 100, y: port.position.y - 100 },
+    position: { x: load.x + 80, y: load.y },
     rotation: 270,
     mirror: "none",
   });
   expect(pose("C2")).toEqual({
-    position: { x: port.position.x - 30, y: port.position.y - 100 },
+    position: { x: load.x + 150, y: load.y },
     rotation: 90,
     mirror: "horizontal",
   });
+  const ctx = buildDocumentDerivedContext(final, symbols);
+  const leads = ctx.routesByNetId
+    .get(output.netId)!
+    .filter((route) =>
+      routeEndpoints(route).some(
+        (e) =>
+          e.kind === "terminal" &&
+          output.interfaceInstanceIds.includes(e.instanceId),
+      ),
+    );
+  expect(leads).toHaveLength(1);
+  const points = ctx.routingGeometry.routes.get(leads[0]!.id)!.centerline;
+  expect(points).toHaveLength(2);
+  const [a, b] = [points[0]!, points[1]!];
+  expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThanOrEqual(
+    3 * final.presentation.grid,
+  );
   expect(seriesRcReading(final, symbols).branches).toMatchObject([
     { resistor: "R1", bends: 0, spacingGrid: 4 },
     { resistor: "R2", bends: 0, spacingGrid: 7 },
@@ -91,7 +111,7 @@ it("keeps the matched RC and the output port when the editor repairs the other R
   ).toEqual([]);
   expect(auditRouting(final, symbols)).toMatchObject({
     crossings: 0,
-    bends: 5,
+    bends: 3,
     unsafeProblems: [],
   });
 }, 90_000);

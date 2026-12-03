@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import {
   buildDocumentDerivedContext,
+  buildEndpointObjectLookup,
+  resolveEndpointConnection,
   createLabelClearanceContext,
   visibleInstanceBounds,
   diagnoseLabelClearance,
@@ -10,6 +12,8 @@ import { expect, it, vi } from "vitest";
 import { defaultLayoutSearch, planAutoLayout } from "@icm/auto-layout";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { netlistSymmetry } from "../../../../../packages/auto-layout/src/readability-netlist-symmetry.js";
+import { parallelWireClearance } from "../../../../../packages/auto-layout/src/parallel-wire-clearance.js";
+import { straightTrace } from "../../../../../packages/auto-layout/src/readability-tasks.js";
 import { readingProfile } from "../../../../../packages/auto-layout/src/reading-profile.js";
 import { auditRouting } from "../../../../../packages/auto-layout/src/routing-audit.js";
 import { seriesRcReading } from "../../../../../packages/auto-layout/src/series-rc-reading.js";
@@ -84,8 +88,8 @@ it.each([
   {
     input: "extended_23.cir",
     fixture: "compensated-amplifier.cir",
-    crossings: 12,
-    bends: 23,
+    crossings: 9,
+    bends: 9,
     symmetry: 2,
   },
   {
@@ -155,7 +159,7 @@ it.each([
       }
     } else {
       // Measure the output wire against each private RC wire separately.
-      // Losing their common horizontal projection would not establish a gap.
+      // A perpendicular local takeoff may have no shared horizontal run.
       const horizontalRuns = (net: string) =>
         ctx.routesByNetId.get(net)!.flatMap((r) =>
           ctx.routingGeometry.routes
@@ -167,6 +171,42 @@ it.each([
               hi: Math.max(s.from.x, s.to.x),
             })),
         );
+      const x = (id: string) =>
+        final.instances.find((i) => i.id === id)!.placement!.position.x;
+      // Follow the gate nets through the input pair to the two output gates.
+      // Either mirror image is valid, but both RCs must stay on their own side.
+      const leftToRight = Math.sign(x("M8") - x("M1"));
+      for (const input of ["M3", "M4", "M5", "M6"]) {
+        for (const device of ["M1", "C1", "R1"])
+          expect((x(input) - x(device)) * leftToRight).toBeGreaterThan(0);
+        for (const device of ["M8", "C2", "R2"])
+          expect((x(device) - x(input)) * leftToRight).toBeGreaterThan(0);
+      }
+      const lookup = buildEndpointObjectLookup(final);
+      const outputRoutes = final.routes.filter(
+        (r) => r.netId === terminal("OUTP").netId,
+      );
+      const tip = (instanceId: string, pinName: string) =>
+        resolveEndpointConnection(
+          final,
+          symbols,
+          { kind: "terminal", instanceId, pinName },
+          lookup,
+        )!.contactPoint;
+      for (const [cap, driver] of [
+        ["C1", "M1"],
+        ["C2", "M8"],
+      ] as const) {
+        const a = tip(cap, "2");
+        const b = tip(driver, "D");
+        expect(straightTrace(a, b, outputRoutes, final, symbols, lookup)).toBe(
+          true,
+        );
+        expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThanOrEqual(
+          3 * final.presentation.grid,
+        );
+      }
+      expect(parallelWireClearance(final, symbols).closeOverlapGrid).toBe(0);
       const capacitorIds = new Set(branches.map((b) => b.capacitor));
       const captions = new Set(
         final.annotations
@@ -194,8 +234,7 @@ it.each([
             )
             .map((wire) => Math.abs(rc.y - wire.y) / final.presentation.grid),
         );
-        expect(gaps.length).toBeGreaterThan(0);
-        expect(Math.min(...gaps)).toBeGreaterThanOrEqual(2);
+        for (const gap of gaps) expect(gap).toBeGreaterThanOrEqual(2);
       }
     }
     const audit = auditRouting(final, symbols);

@@ -2564,6 +2564,31 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   comparison, report the sum of shared projection lengths at gaps under two
   grid steps.
 
+- **R181 — Plan matched output stages and multi-terminal port leads.**
+  A fresh, unconstrained import may use the netlist to identify a differential
+  input pair whose two drain nets each drive an output transistor and connect
+  through matching series RCs to a common output. Check the matching device
+  bindings, parameters, supply connections and the common tail. The two
+  equivalent output loads may be assigned by their existing horizontal order.
+  Ambiguous matches retain the ordinary layout.
+
+  On the local search path (up to 40 instances including interface markers),
+  preserve input order and try placing an output stage outside each input.
+  Align the output-side capacitor pin with that side’s output drain. Keep
+  components outside the stage at their existing relative poses. A short,
+  straight local output already present on either flank protects that layout.
+  Evaluate the actual capacitor-to-drain traces after routing both sides.
+  Preserve the private RC connections and their center spacing, and keep a
+  completed fallback if the placement or its routing fails.
+
+  A scalar Cell Port whose prospective device pins all lie behind its exit
+  may take a station outside the host pins. Derive stations from the outward
+  pin axes and occupied host rows or columns. Route the complete placement and
+  verify the port lead, other nets, connectivity and clearances before accepting
+  it. Limit both the number of stations inspected and the complete routings.
+  Above 40 instances, try at most two complete port routings. Measure the
+  port-to-branch lead separately from bends on the full sheet.
+
 - **R153 — Signal-series rows and evaluation.** Every layered row build for
   at most 40 instances (including markers) gives a resistor, capacitor or
   inductor with exactly two pins on distinct non-rail Nets and no R151 inferred

@@ -1,3 +1,5 @@
+import { flankingStagePlacements } from "./flanking-stage.js";
+import { parallelWireClearance } from "./parallel-wire-clearance.js";
 import { railCrossingMetrics } from "./readability-rail-crossings.js";
 import { preferPowerFlow } from "./netlist-power-flow.js";
 import { selectDifferentialStageColumns } from "./differential-stage-columns.js";
@@ -52,6 +54,7 @@ import {
 import { compareReadingProfiles, readingProfile } from "./reading-profile.js";
 import { sourceRcGroupsUntouched } from "./series-rc-source.js";
 import { repairSeriesRcPortLead } from "./series-rc-port-lead.js";
+import { placeMultiHostPort } from "./multi-host-port.js";
 import { retainsRcBends, seriesRcReading } from "./series-rc-reading.js";
 import {
   hasMatchedRcReference,
@@ -606,6 +609,42 @@ function planDocument(
           )
             return unchanged;
         }
+        if (
+          options.planNetlistLeads &&
+          searchMode &&
+          !foldingStopped(options)
+        ) {
+          const final = finishedDocument(document, resolver, result);
+          if (final)
+            return placeMultiHostPort(
+              document,
+              resolver,
+              { final, candidate: result },
+              () => foldingStopped(options),
+              (seats, id, contacts) => {
+                const trial = planLayoutOnce(
+                  document,
+                  resolver,
+                  { ...options, plannedCellPorts: new Set([id]) },
+                  emptyOverrides(),
+                  refinementMetrics(result)?.strategy,
+                  true,
+                  undefined,
+                  undefined,
+                  seats,
+                  true,
+                  false,
+                  contacts,
+                );
+                if (!trial.final) return;
+                const candidate = finish(
+                  separateLabels(document, resolver, trial.result, options),
+                );
+                const final = finishedDocument(document, resolver, candidate);
+                return final ? { final, candidate } : undefined;
+              },
+            );
+        }
         return result;
       }),
     ),
@@ -803,6 +842,87 @@ function finishLocalBranches(
       consider(placements, "folded");
       if (readingProfile(best.final, resolver).branchTracing.violations === 0)
         break;
+    }
+  }
+  if (
+    options.planNetlistLeads &&
+    !sourceRepair &&
+    !source.annotations.some((a) => a.locked) &&
+    !foldingStopped(options)
+  ) {
+    const previous = best.final;
+    for (const plan of flankingStagePlacements(previous, resolver)) {
+      if (foldingStopped(options)) break;
+      const trial = planLayoutOnce(
+        source,
+        resolver,
+        options,
+        emptyOverrides(),
+        refinementMetrics(incumbent)?.strategy,
+        true,
+        undefined,
+        undefined,
+        plan.seats,
+        true,
+        false,
+        contactPolicy(source, freezePinGroups(source, resolver), true),
+      );
+      if (!trial.final || foldingStopped(options)) continue;
+      const result = finish(
+        separateLabels(source, resolver, trial.result, options, true, true),
+      );
+      const final = finishedDocument(source, resolver, result);
+      if (
+        !final ||
+        !plan.accepts(final) ||
+        !connectionsIntact(final, resolver) ||
+        terminalPartition(previous, resolver) !==
+          terminalPartition(final, resolver) ||
+        lostNameClaim(previous, final) ||
+        lostDrawnBodyLead(
+          drawnBodyLeads(previous, resolver),
+          final,
+          resolver,
+        ) ||
+        !skeletonRoutingSafe(previous, final, resolver) ||
+        !retainsRcBends(
+          seriesRcReading(previous, resolver),
+          seriesRcReading(final, resolver),
+        ) ||
+        seriesRcAlignment(final, resolver).aligned <
+          seriesRcAlignment(previous, resolver).aligned ||
+        parallelWireClearance(final, resolver).closeOverlapGrid >
+          parallelWireClearance(previous, resolver).closeOverlapGrid
+      )
+        continue;
+      const spacing = new Map(
+        seriesRcReading(previous, resolver).branches.map((b) => [
+          b.junction,
+          b.spacingGrid,
+        ]),
+      );
+      if (
+        seriesRcReading(final, resolver).branches.some(
+          (b) => b.spacingGrid > (spacing.get(b.junction) ?? 0),
+        )
+      )
+        continue;
+      const old = auditRouting(previous, resolver),
+        next = auditRouting(final, resolver);
+      if (
+        next.unsafeProblems.length ||
+        next.crossings > old.crossings ||
+        next.bends > old.bends ||
+        next.wireLength > old.wireLength
+      )
+        continue;
+      const proposed = { ...trial, result, final };
+      if (
+        !foldingStopped(options) &&
+        (best.final === previous ||
+          compareRuns(proposed, best, resolver, calibratedScore) < 0)
+      )
+        best = proposed;
     }
   }
   if (best.result !== incumbent)
