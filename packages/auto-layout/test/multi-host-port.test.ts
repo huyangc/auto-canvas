@@ -119,3 +119,38 @@ it("tries at most two complete routes on a page with more than forty instances",
   ).toBe(candidate);
   expect(attempts).toBe(2);
 });
+
+it("uses the opposite open edge and breaks equal distances by host ID after terminal reordering", () => {
+  const source = circuit(
+    { a: "resistor", Z: "resistor", tap: "port" },
+    { sample: ["a.2", "Z.2", "tap.P"] },
+  );
+  source.netlist = {
+    name: "sensor",
+    formalParameters: [],
+    terminals: [
+      {
+        id: "measurement",
+        name: "sample",
+        direction: "passive",
+        interfaceInstanceIds: ["tap"],
+        netId: "sample",
+      },
+    ],
+  };
+  // The marker faces right and both equally distant hosts exit left.
+  const poses = new Map([
+    ["a", placement(100, 100, "none", 90)],
+    ["Z", placement(100, 200, "none", 90)],
+    ["tap", placement(200, 150)],
+  ]);
+  const positions = () =>
+    [...multiHostPortSeats(source, resolver, poses)].map(
+      (s) => s.seats.get("tap")!.position,
+    );
+  const before = positions();
+  expect(before[0]).toEqual({ x: 60, y: 200 });
+  expect(before).toContainEqual({ x: 60, y: 100 });
+  source.nets[0]!.terminals.reverse();
+  expect(positions()).toEqual(before);
+});

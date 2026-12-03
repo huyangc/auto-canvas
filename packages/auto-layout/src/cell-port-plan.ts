@@ -346,3 +346,38 @@ export function cellPortLabelSeats(
     });
   };
 }
+
+/** Compare the visible ink on both finished sheets. A port moved beside an
+ * existing caption can also take visual ownership away from its neighbor. */
+export function preservesCellPortCaptions(
+  before: SchematicDocument,
+  after: SchematicDocument,
+  res: SymbolResolver,
+  planned: ReadonlySet<string>,
+) {
+  if (!before.annotations.length && !after.annotations.length) return true;
+  const labels = createLabelClearanceContext(after, res);
+  const moved = cellPortLabelSeats(after, res, planned);
+  if (
+    moved &&
+    labels.visible.some((a) => !moved(a, labels.measure(a).inkBounds))
+  )
+    return false;
+  const ids = new Set(
+    before.netlist?.terminals.flatMap((t) => t.interfaceInstanceIds),
+  );
+  const oldSeats = cellPortLabelSeats(before, res, ids),
+    newSeats = cellPortLabelSeats(after, res, ids);
+  const old = createLabelClearanceContext(before, res);
+  const visible = new Map(labels.visible.map((a) => [a.id, a]));
+  return old.visible.every((a) => {
+    const next = visible.get(a.id);
+    return (
+      next &&
+      (!oldSeats ||
+        !newSeats ||
+        !oldSeats(a, old.measure(a).inkBounds) ||
+        newSeats(next, labels.measure(next).inkBounds))
+    );
+  });
+}

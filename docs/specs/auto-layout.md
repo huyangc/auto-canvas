@@ -2587,7 +2587,10 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   verify the port lead, other nets, connectivity and clearances before accepting
   it. Limit both the number of stations inspected and the complete routings.
   Above 40 instances, try at most two complete port routings. Measure the
-  port-to-branch lead separately from bends on the full sheet.
+  port-to-branch lead through any degree-two junctions. If whole-sheet
+  bends tie, a shorter overall drawing may win by straightening that
+  lead without lengthening it. Preserve ownership of visible port captions,
+  including those of neighboring ports.
 
 - **R153 — Signal-series rows and evaluation.** Every layered row build for
   at most 40 instances (including markers) gives a resistor, capacitor or

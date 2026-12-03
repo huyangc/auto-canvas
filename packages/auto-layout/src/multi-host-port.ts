@@ -5,7 +5,7 @@ import {
   resolveEndpointConnection,
   resolveRouteGeometry,
 } from "@icm/derived";
-import { routeEndpoints, type Point, type SchematicDocument } from "@icm/model";
+import type { Point, SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import { contactGeometryProblem, contactPolicy } from "./contact-placement.js";
 import { pinExit, transformPoint, withPlacements } from "./geometry.js";
@@ -13,13 +13,15 @@ import { protectedObjects } from "./global-route-order.js";
 import { classifyNets } from "./net-roles.js";
 import { parallelWireClearance } from "./parallel-wire-clearance.js";
 import { devicePins, isMarker } from "./placement-connectivity.js";
+import { compareIds } from "./recognize.js";
+import { portLeadReading } from "./port-lead-reading.js";
 import { freezePinGroups } from "./route.js";
 import { routedGuards } from "./routed-search-score.js";
 import { auditRouting } from "./routing-audit.js";
 import { lostNameClaim, terminalPartition } from "./transaction.js";
 import type { AutoLayoutResult, Placement } from "./types.js";
 
-type Host = { tip: Point; outward: Point };
+type Host = { instanceId: string; pinName: string; tip: Point; outward: Point };
 type Draft = { final: SchematicDocument; candidate: AutoLayoutResult };
 type ContactPolicy = ReturnType<typeof contactPolicy>;
 const routeBudget = (source: SchematicDocument) =>
@@ -118,21 +120,33 @@ export function* multiHostPortSeats(
       low.y = Math.min(low.y, tip.y);
       high.x = Math.max(high.x, tip.x);
       high.y = Math.max(high.y, tip.y);
-      hosts.push({ tip, outward: connection.outward });
+      hosts.push({
+        instanceId: p.instanceId,
+        pinName: p.pinName,
+        tip,
+        outward: connection.outward,
+      });
     }
     if (hosts.length !== net.terminals.length - 1) continue;
     const outer = hosts.filter(({ tip, outward }) => {
       const axis = outward.x ? "x" : "y";
       return (
         Math.abs(outward.x) + Math.abs(outward.y) === 1 &&
-        projection(marker.contactPoint, tip, outward) > 0 &&
         tip[axis] === (outward[axis] > 0 ? high[axis] : low[axis])
       );
     });
     const distance = (h: Host) =>
       Math.abs(h.tip.x - marker.contactPoint.x) +
       Math.abs(h.tip.y - marker.contactPoint.y);
-    outer.sort((a, b) => distance(a) - distance(b));
+    const facesPort = (host: Host) =>
+      Number(projection(marker.contactPoint, host.tip, host.outward) > 0);
+    outer.sort(
+      (a, b) =>
+        facesPort(b) - facesPort(a) ||
+        distance(a) - distance(b) ||
+        compareIds(a.instanceId, b.instanceId) ||
+        compareIds(a.pinName, b.pinName),
+    );
     const seen = new Set<string>();
     for (const host of outer) {
       if (stopped() || !sitesLeft) return;
@@ -209,28 +223,6 @@ function otherPaths(
     .join("\n");
 }
 
-function straightLead(
-  doc: SchematicDocument,
-  resolver: SymbolResolver,
-  id: string,
-) {
-  const leads = doc.routes.filter((r) =>
-    routeEndpoints(r).some((p) => p.kind === "terminal" && p.instanceId === id),
-  );
-  if (leads.length !== 1) return false;
-  const lead = leads[0]!;
-  const [a, b] = routeEndpoints(lead);
-  const starts = a.kind === "terminal" && a.instanceId === id;
-  const pin = resolveEndpointConnection(doc, resolver, starts ? a : b);
-  const points = resolveRouteGeometry(doc, resolver, lead)?.centerline;
-  if (!pin?.outward || points?.length !== 2) return false;
-  const other = points[starts ? 1 : 0]!;
-  return (
-    (other.x === pin.contactPoint.x || other.y === pin.contactPoint.y) &&
-    projection(other, pin.contactPoint, pin.outward) > 0
-  );
-}
-
 export function placeMultiHostPort(
   source: SchematicDocument,
   resolver: SymbolResolver,
@@ -263,16 +255,23 @@ export function placeMultiHostPort(
       after = auditRouting(trial.final, resolver);
     if (
       after.bends > before.bends ||
-      (after.bends === before.bends &&
-        (best === initial || after.wireLength >= before.wireLength))
+      (after.bends === before.bends && after.wireLength >= before.wireLength)
     )
       continue;
+    const lead = portLeadReading(trial.final, resolver, net, id);
+    if (!lead?.facing || lead.bends !== 0) continue;
     const baseline = auditRouting(initial.final, resolver);
+    // At equal sheet bends a shorter drawing must also improve this port’s
+    // path to its first real branch, including any degree-two subdivisions.
+    if (after.bends === baseline.bends) {
+      const previous = portLeadReading(initial.final, resolver, net, id);
+      if (!previous || previous.bends === 0 || lead.length > previous.length)
+        continue;
+    }
     if (
       after.unsafeProblems.length ||
       after.crossings > baseline.crossings ||
       after.wireLength > baseline.wireLength ||
-      !straightLead(trial.final, resolver, id) ||
       trial.final.instances.some((i) => {
         const pose = seats.get(i.id),
           actual = i.placement;

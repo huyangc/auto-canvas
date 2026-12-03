@@ -1,3 +1,4 @@
+import { preservesCellPortCaptions } from "./cell-port-plan.js";
 import { flankingStagePlacements } from "./flanking-stage.js";
 import { parallelWireClearance } from "./parallel-wire-clearance.js";
 import { railCrossingMetrics } from "./readability-rail-crossings.js";
@@ -622,10 +623,17 @@ function planDocument(
               { final, candidate: result },
               () => foldingStopped(options),
               (seats, id, contacts) => {
+                const trialOptions = {
+                  ...options,
+                  plannedCellPorts: new Set([
+                    ...(options.plannedCellPorts ?? []),
+                    id,
+                  ]),
+                };
                 const trial = planLayoutOnce(
                   document,
                   resolver,
-                  { ...options, plannedCellPorts: new Set([id]) },
+                  trialOptions,
                   emptyOverrides(),
                   refinementMetrics(result)?.strategy,
                   true,
@@ -638,10 +646,23 @@ function planDocument(
                 );
                 if (!trial.final) return;
                 const candidate = finish(
-                  separateLabels(document, resolver, trial.result, options),
+                  separateLabels(
+                    document,
+                    resolver,
+                    trial.result,
+                    trialOptions,
+                  ),
                 );
-                const final = finishedDocument(document, resolver, candidate);
-                return final ? { final, candidate } : undefined;
+                const after = finishedDocument(document, resolver, candidate);
+                return after &&
+                  preservesCellPortCaptions(
+                    final,
+                    after,
+                    resolver,
+                    trialOptions.plannedCellPorts,
+                  )
+                  ? { final: after, candidate }
+                  : undefined;
               },
             );
         }

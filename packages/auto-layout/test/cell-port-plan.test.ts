@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import {
   cellPortLabelSeats,
   planFacingCellPorts,
+  preservesCellPortCaptions,
 } from "../src/cell-port-plan.js";
 import { placement, withPlacements } from "../src/geometry.js";
 import { circuit } from "./document-fixture.js";
@@ -220,4 +221,38 @@ it("scores the planned port's complete name at its own end of the corridor", () 
   )!;
   expect(accepts(a, { x: 125, y: 75, width: 20, height: 10 })).toBe(true);
   expect(accepts(a, { x: 144, y: 75, width: 48, height: 10 })).toBe(false);
+});
+
+it("preserves visible captions and rejects a moved port taking another port's caption", () => {
+  const { doc } = facingHosts();
+  const caption = (terminalId: string, x: number) => ({
+    id: terminalId + "-name",
+    kind: "instance-label" as const,
+    binding: { kind: "cell-terminal-name" as const, terminalId },
+    alignment: "middle" as const,
+    rotation: 0 as const,
+    locked: false,
+    anchor: { kind: "free" as const, position: { x, y: 0 } },
+  });
+  doc.annotations = [caption("control", -100), caption("phase", 250)];
+  const moved = withPlacements(doc, new Map([["alpha", placement(200, 0)]]));
+  const acceptable = (annotations: typeof doc.annotations) =>
+    preservesCellPortCaptions(
+      doc,
+      { ...moved, annotations },
+      resolver,
+      new Set(["alpha"]),
+    );
+  expect(acceptable([caption("control", 195), caption("phase", 350)])).toBe(
+    true,
+  );
+  // The moved port's own caption is clear, but the unchanged peer caption
+  // now lies beside that port instead of the terminal it still names.
+  expect(acceptable([caption("control", 195), caption("phase", 250)])).toBe(
+    false,
+  );
+  expect(acceptable([caption("control", 350), caption("phase", 350)])).toBe(
+    false,
+  );
+  expect(acceptable([caption("phase", 350)])).toBe(false);
 });

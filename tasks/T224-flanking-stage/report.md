@@ -43,6 +43,10 @@ Of 17 editor input names (15 distinct inputs), the 25-device amplifier and cross
 
 We also replayed three variations of the 25-device input. Reordering the SPICE instances, exchanging the private pin order on R1 and C2, and replacing the four local net names together improved crossings / bends from 10 / 19 to 7 / 12. The topology recognizer also proposed flanking seats on a renamed and renumbered input and a circuit with swapped MOS polarities and exchanged supplies. On the former, attempted routes would have merged a drive net with the supply. On the latter, attempted seats collided with the retained bias devices or produced an invalid contact. The ordinary drawings were retained. Occupied space around the bias block still limits the layout search.
 
+## Independent review follow-up
+
+Host pins on the other boundary may now supply a port station, with deterministic tie-breaking on host and pin identities. The routed port keeps its caption constraint through final label cleanup. A sheet with the same total bends may win if its wire gets shorter and its port lead becomes straight without lengthening. A four-bend test sheet shortens the port lead from 18 grids to 2 and total wire from 71 to 55 grids. An equal-wire candidate retains the incumbent, as does a shorter overall drawing that lengthens the local lead. Degree-two junctions continue the measured lead to the first actual host or branch.
+
 ## Verification
 
-The PostgreSQL-backed regular suite passed 10,465 tests with seven skipped. The existing LTC3452 slow search exceeds the crossing ceiling by one (12 versus 11), as on #207. Its saved project and rendered SVG are unchanged. The full build, typecheck, formatting, lint, dead-code, documentation and generated catalog checks are recorded in the PR.
+The PostgreSQL-backed regular suite passed 10,471 tests with seven skipped. The existing LTC3452 slow search exceeds the crossing ceiling by one (12 versus 11), as on #207. Its saved project and rendered SVG are unchanged. The full build, typecheck, formatting, lint, dead-code, documentation and generated catalog checks are recorded in the PR.
