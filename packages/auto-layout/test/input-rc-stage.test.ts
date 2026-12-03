@@ -1,6 +1,7 @@
 import { InMemorySymbolResolver, builtInSymbols } from "@icm/symbols";
 import { expect, it } from "vitest";
 import { inputRcStagePlacements } from "../src/input-rc-stage.js";
+import { seriesRcBranches } from "../src/series-rc-layout.js";
 import { placement } from "../src/geometry.js";
 import { circuit } from "./document-fixture.js";
 
@@ -103,3 +104,59 @@ it.each(["open", "crossed"])("declines %s feedback paths", (variation) => {
   }
   expect([...inputRcStagePlacements(doc, resolver)]).toEqual([]);
 });
+
+function extraInput(doc: ReturnType<typeof pair>) {
+  const extra = circuit(
+    {
+      qc: "nmos",
+      pc: "pmos",
+      rc: "resistor",
+      cc: "capacitor",
+      fc: "resistor",
+      c: "port",
+    },
+    {
+      gateC: ["qc.G", "rc.1", "fc.1"],
+      privateC: ["rc.2", "cc.1"],
+      inputC: ["cc.2", "c.P"],
+      driveC: ["qc.D", "pc.S"],
+      returnC: ["pc.D", "fc.2"],
+    },
+  );
+  for (const [k, i] of extra.instances.entries())
+    i.placement = placement(1000 + 80 * k, 400);
+  doc.instances.unshift(...extra.instances);
+  doc.nets.unshift(...extra.nets);
+  doc.netlist!.terminals.push({
+    id: "c",
+    name: "extra",
+    netId: "inputC",
+    interfaceInstanceIds: ["c"],
+    direction: "inout",
+  });
+  doc.nets
+    .find((n) => n.id === "bias")!
+    .terminals.push({ instanceId: "pc", pinName: "G" });
+  return extra.instances;
+}
+it.each([false, true])(
+  "an unrelated input RC retains its own seats; a third owner on the same tail is ambiguous (%s)",
+  (sameTail) => {
+    const doc = pair(),
+      extra = extraInput(doc);
+    if (sameTail)
+      doc.nets
+        .find((n) => n.id === "common")!
+        .terminals.push({ instanceId: "qc", pinName: "S" });
+    else
+      doc.nets.push({
+        id: "other-tail",
+        terminals: [{ instanceId: "qc", pinName: "S" }],
+      });
+    expect(seriesRcBranches(doc, resolver)).toHaveLength(3);
+    const plans = [...inputRcStagePlacements(doc, resolver)];
+    expect(plans).toHaveLength(sameTail ? 0 : 1);
+    for (const plan of plans)
+      for (const i of extra) expect(plan.seats.get(i.id)).toEqual(i.placement);
+  },
+);

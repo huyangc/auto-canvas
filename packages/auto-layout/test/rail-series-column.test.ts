@@ -82,6 +82,28 @@ it.each([false, true])(
   },
 );
 
+it("moves an already compact column when both outer leads reach across the sheet", () => {
+  const doc = fixture(false);
+  doc.instances[1]!.placement = placement(400, 260);
+  doc.instances[2]!.placement = placement(400, 310);
+  draw(doc);
+  const direct = doc.routes.find((r) => r.netId === "center")!;
+  expect(direct.legs).toHaveLength(1);
+  const sourceY = doc.instances.slice(1, 3).map((i) => i.placement!.position.y);
+  const plans = [...railSeriesColumns(doc, resolver)];
+  const translation = plans.find((p) =>
+    [...p.moves.values()].every(
+      (seat, i) => seat.position.x === 200 && seat.position.y === sourceY[i],
+    ),
+  );
+  expect(translation).toBeDefined();
+  const moved = withPlacements(doc, translation!.moves);
+  draw(moved);
+  expect(translation!.accepts(moved)).toBe(true);
+  expect(moved.routes.every((r) => r.legs.length === 1)).toBe(true);
+  expect([...railSeriesColumns(moved, resolver)]).toEqual([]);
+});
+
 it("leaves protected members and non-private midpoint nets alone", () => {
   const doc = fixture(false);
   doc.layoutGroups.push({

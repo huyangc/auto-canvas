@@ -1,7 +1,10 @@
 import { createRoutePath, type Point } from "@icm/model";
 import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
 import { expect, it } from "vitest";
-import { parallelWireClearance } from "../src/parallel-wire-clearance.js";
+import {
+  parallelWireClearance,
+  retainsParallelWireClearance,
+} from "../src/parallel-wire-clearance.js";
 import { circuit } from "./document-fixture.js";
 
 const resolver = new InMemorySymbolResolver(builtInSymbols);
@@ -176,4 +179,25 @@ it("ignores coincident lines, isolated crossings, and oblique projections meetin
     ], // nearby, but has a distinct slope
   ])
     expect(traces([a, { net: "other", points }])).toEqual(empty);
+});
+
+it("retains a positive minimum gap even when both plans have zero close overlap", () => {
+  const atGap = (gap: number) => {
+    const { doc } = sheet();
+    const nearby = doc.junctions.filter((j) => j.netId === "sense");
+    for (const j of nearby) j.position.y = gap * doc.presentation.grid;
+    return doc;
+  };
+  const wide = atGap(5),
+    narrow = atGap(2);
+  expect(parallelWireClearance(wide, resolver)).toMatchObject({
+    closeOverlapGrid: 0,
+    minimumGapGrid: 5,
+  });
+  expect(parallelWireClearance(narrow, resolver)).toMatchObject({
+    closeOverlapGrid: 0,
+    minimumGapGrid: 2,
+  });
+  expect(retainsParallelWireClearance(wide, narrow, resolver)).toBe(false);
+  expect(retainsParallelWireClearance(narrow, wide, resolver)).toBe(true);
 });

@@ -1,7 +1,7 @@
 import { preservesCellPortCaptions } from "./cell-port-plan.js";
 import { inputRcStagePlacements } from "./input-rc-stage.js";
 import { flankingStagePlacements } from "./flanking-stage.js";
-import { parallelWireClearance } from "./parallel-wire-clearance.js";
+import { retainsParallelWireClearance } from "./parallel-wire-clearance.js";
 import { railCrossingMetrics } from "./readability-rail-crossings.js";
 import { preferPowerFlow } from "./netlist-power-flow.js";
 import { selectDifferentialStageColumns } from "./differential-stage-columns.js";
@@ -742,14 +742,7 @@ function planRailSeriesColumn(
       )
     )
       continue;
-    const a = parallelWireClearance(before, resolver),
-      b = parallelWireClearance(trial.final, resolver);
-    if (
-      b.closeOverlapGrid > a.closeOverlapGrid ||
-      b.shortfallGrid2 > a.shortfallGrid2 ||
-      (b.minimumGapGrid ?? Infinity) < (a.minimumGapGrid ?? Infinity)
-    )
-      continue;
+    if (!retainsParallelWireClearance(before, trial.final, resolver)) continue;
     if (!retainsLabelClearance(before, trial.final, resolver)) continue;
     if (
       !replayEdits(source, resolver, trial.candidate.edits).ok ||
@@ -1027,8 +1020,7 @@ function finishLocalBranches(
         ) ||
         seriesRcAlignment(final, resolver).aligned <
           seriesRcAlignment(previous, resolver).aligned ||
-        parallelWireClearance(final, resolver).closeOverlapGrid >
-          parallelWireClearance(previous, resolver).closeOverlapGrid
+        !retainsParallelWireClearance(previous, final, resolver)
       )
         continue;
       const spacing = new Map(

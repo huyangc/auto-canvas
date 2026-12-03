@@ -4,9 +4,9 @@ import {
   type DocumentDerivedContext,
 } from "@icm/derived";
 import {
+  equalJsonValue,
   isPowerMarkerSymbol,
   routeEndpoints,
-  type Instance,
   type Point,
   type RouteEndpoint,
   type SchematicDocument,
@@ -135,20 +135,10 @@ export function* railSeriesColumns(
     const innerA = { instanceId: load.instance.id, pinName: load.inner.name };
     const innerB = { instanceId: foot.instance.id, pinName: foot.inner.name };
     const oldInner = traceLength(ctx, mid.id, innerA, innerB);
-    const tip = (i: Instance, name: string) =>
-      ctx.endpointConnections.get(
-        endpointKey(endpoint({ instanceId: i.id, pinName: name })),
-      );
-    const oldA = tip(load.instance, load.inner.name),
-      oldB = tip(foot.instance, foot.inner.name);
-    if (!oldA || !oldB) continue;
-    if (
-      oldA.contactPoint.x === oldB.contactPoint.x &&
-      oldA.outward?.y === sign &&
-      oldB.outward?.y === -sign &&
-      oldInner <= 2 * grid
-    )
-      continue;
+    const railContact = ctx.endpointConnections.get(
+      endpointKey(endpoint(railPin)),
+    );
+    if (!railContact || oldInner < grid) continue;
     const hosts =
       ctx.netsById
         .get(signal)
@@ -179,6 +169,7 @@ export function* railSeriesColumns(
       if (h?.outward?.y !== sign || h.outward.x !== 0) continue;
       const oldLead = traceLength(ctx, signal, host, signalPin);
       for (const span of [2, 1]) {
+        if (span * grid > oldLead) continue;
         const at = {
           x: h.contactPoint.x,
           y: h.contactPoint.y + sign * span * grid,
@@ -190,7 +181,23 @@ export function* railSeriesColumns(
           x: joint.x,
           y: joint.y + sign * grid,
         });
-        if (!lower) continue;
+        if (
+          !lower ||
+          (equalJsonValue(upper, load.instance.placement) &&
+            equalJsonValue(lower, foot.instance.placement))
+        )
+          continue;
+        // The routed path cannot be shorter than the distance between its
+        // ends. Leave a good outside lead alone if the new foot cannot reach
+        // the original marker within its existing wire length.
+        const railExit = transformPoint(foot.outer.at, lower.position, lower);
+        if (
+          Math.hypot(
+            railContact.contactPoint.x - railExit.x,
+            railContact.contactPoint.y - railExit.y,
+          ) > railLength
+        )
+          continue;
         const moves = new Map<string, Placement>([
           [load.instance.id, upper],
           [foot.instance.id, lower],
@@ -206,12 +213,12 @@ export function* railSeriesColumns(
           nets,
           accepts(after: SchematicDocument) {
             const out = buildDocumentDerivedContext(after, res);
+            const newRail = traceLength(out, foot.outerNet, footPin, railPin);
             return (
               traceLength(out, signal, host, signalPin) === span * grid &&
-              span * grid <= oldLead &&
               traceLength(out, mid.id, innerA, innerB) === grid &&
-              grid <= oldInner &&
-              traceLength(out, foot.outerNet, footPin, railPin) <= railLength
+              newRail <= railLength &&
+              (span * grid < oldLead || grid < oldInner || newRail < railLength)
             );
           },
         };

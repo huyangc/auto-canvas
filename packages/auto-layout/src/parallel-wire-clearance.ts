@@ -183,3 +183,18 @@ export function parallelWireClearance(
     };
   });
 }
+
+/** A placement may shorten crowded runs while keeping its tightest gap. */
+export function retainsParallelWireClearance(
+  incumbent: SchematicDocument,
+  candidate: SchematicDocument,
+  resolver: SymbolResolver,
+) {
+  const before = parallelWireClearance(incumbent, resolver);
+  const after = parallelWireClearance(candidate, resolver);
+  return (
+    after.closeOverlapGrid <= before.closeOverlapGrid &&
+    after.shortfallGrid2 <= before.shortfallGrid2 &&
+    (after.minimumGapGrid ?? Infinity) >= (before.minimumGapGrid ?? Infinity)
+  );
+}

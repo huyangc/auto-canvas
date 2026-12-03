@@ -36,7 +36,7 @@ export function* inputRcStagePlacements(
   res: SymbolResolver,
 ) {
   const branches = seriesRcBranches(doc, res);
-  if (branches.length !== 2 || doc.instances.some((i) => !i.placement)) return;
+  if (branches.length < 2 || doc.instances.some((i) => !i.placement)) return;
   const byId = new Map(doc.instances.map((i) => [i.id, i]));
   const byNet = new Map(doc.nets.map((n) => [n.id, n.terminals]));
   const roles = classifyNets(doc, res);
@@ -100,47 +100,60 @@ export function* inputRcStagePlacements(
     if (!folded) return;
     return { b, port, host, feedback, feedbackPin, folded };
   };
-  const a = side(branches[0]!),
-    b = side(branches[1]!);
-  if (
-    !a ||
-    !b ||
-    a.port === b.port ||
-    a.host === b.host ||
-    a.feedback === b.feedback ||
-    a.folded === b.folded ||
-    !matches(a.folded, b.folded) ||
-    roles.pinNet(a.folded.id, "G") !== roles.pinNet(b.folded.id, "G") ||
-    !matches(a.host, b.host) ||
-    !matches(a.feedback, b.feedback) ||
-    !equalRcPart(a.b.r, b.b.r) ||
-    !equalRcPart(a.b.c, b.b.c)
-  )
-    return;
-  const source = roles.pinNet(a.host.id, "S");
-  if (
-    !source ||
-    roles.rails.has(source) ||
-    roles.pinNet(b.host.id, "S") !== source ||
-    roles.pinNet(a.host.id, "B") !== roles.pinNet(b.host.id, "B")
-  )
-    return;
-  const tailPins = byNet.get(source);
-  if (tailPins?.length !== 3) return;
-  const tailPin = only(
-    tailPins.filter(
-      (t) => t.instanceId !== a.host.id && t.instanceId !== b.host.id,
-    ),
-  );
-  const tail = tailPin && byId.get(tailPin.instanceId);
-  if (!tail || tail.symbolId !== "current-source") return;
-  if (
-    !devicePins(tail, res).some((p) =>
-      roles.rails.has(roles.pinNet(tail.id, p.name) ?? ""),
-    )
-  )
-    return;
+  type Side = NonNullable<ReturnType<typeof side>>;
+  const bySource = new Map<string, Side[]>();
+  for (const branch of branches) {
+    const candidate = side(branch);
+    if (!candidate) continue;
+    const source = roles.pinNet(candidate.host.id, "S");
+    if (!source || roles.rails.has(source)) continue;
+    const group = bySource.get(source);
+    if (group) group.push(candidate);
+    else bySource.set(source, [candidate]);
+  }
+  // One proposal is enough for this pass. Count only complete stages;
+  // a passive chain or an unmatched input on another net cannot own this pair.
+  const stage = only(
+    [...bySource].flatMap(([source, group]) => {
+      if (group.length !== 2) return [];
+      const [a, b] = group;
+      if (
+        !a ||
+        !b ||
+        roles.pinNet(a.host.id, "B") !== roles.pinNet(b.host.id, "B") ||
+        a.port === b.port ||
+        a.host === b.host ||
+        a.feedback === b.feedback ||
+        a.folded === b.folded ||
+        !matches(a.folded, b.folded) ||
+        roles.pinNet(a.folded.id, "G") !== roles.pinNet(b.folded.id, "G") ||
+        !matches(a.host, b.host) ||
+        !matches(a.feedback, b.feedback) ||
+        !equalRcPart(a.b.r, b.b.r) ||
+        !equalRcPart(a.b.c, b.b.c)
+      )
+        return [];
+      const tailPins = byNet.get(source);
+      if (tailPins?.length !== 3) return [];
+      const tailPin = only(
+        tailPins.filter(
+          (t) => t.instanceId !== a.host.id && t.instanceId !== b.host.id,
+        ),
+      );
+      const tail = tailPin && byId.get(tailPin.instanceId);
+      if (!tail || tail.symbolId !== "current-source") return [];
+      if (
+        !devicePins(tail, res).some((p) =>
+          roles.rails.has(roles.pinNet(tail.id, p.name) ?? ""),
+        )
+      )
+        return [];
 
+      return [{ source, a, b, tailPin: tailPin!, tail }];
+    }),
+  );
+  if (!stage) return;
+  const { source, a, b, tailPin, tail } = stage;
   const grid = doc.presentation.grid;
   const xy = (i: Instance) => i.placement!.position;
   const snap = (v: number) => Math.round(v / grid) * grid;
@@ -278,7 +291,7 @@ export function* inputRcStagePlacements(
           { kind: "terminal", instanceId, pinName },
           lookup,
         )?.contactPoint;
-      const tailTip = tip(tail.id, tailPin!.pinName);
+      const tailTip = tip(tail.id, tailPin.pinName);
       if (!tailTip) return false;
       const sourceRoutes = drawing.routes.filter((r) => r.netId === source);
       return sides.every((s) => {
@@ -295,7 +308,7 @@ export function* inputRcStagePlacements(
         const priorTail = resolveEndpointConnection(doc, res, {
           kind: "terminal",
           instanceId: tail.id,
-          pinName: tailPin!.pinName,
+          pinName: tailPin.pinName,
         })?.contactPoint;
         if (
           !priorSource ||
