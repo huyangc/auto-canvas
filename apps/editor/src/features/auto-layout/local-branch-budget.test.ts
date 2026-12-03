@@ -68,7 +68,9 @@ it.each([
       seats.mockRestore();
     }
   },
-  90_000,
+  // This checks how many RC candidates were tried. Full-suite Linux CI
+  // took 94 s to complete the cross-output replay with the extra branch.
+  150_000,
 );
 
 it("spends the remaining mixed RC trials on an ungrouped authored redraw", async () => {
