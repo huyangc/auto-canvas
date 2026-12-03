@@ -2518,6 +2518,52 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   An exhausted search
   budget also retains the authored drawing when no verified result is available.
 
+- **R180 — Plan signal leads with their host devices.** On a routeless
+  import or an explicit netlist-presentation request, unconstrained search
+  can reserve space for ports and shared signal channels from the candidate
+  device placements. The imported terminal and net identities are authoritative.
+
+  When a series RC placement changes the hosts of two independent scalar
+  Cell Ports, inspect the pin positions and exits on the proposed devices.
+  If the nominal port leads would compete for the same row or column, try
+  placing each port one grid step from its own facing host in clear space.
+  Route the complete placement with these stations and score the visible
+  labels against their owners. Accept only if both original pin pairs have
+  direct physical connections, the names read with the corresponding ports,
+  and the ordinary RC trial passes its connectivity, geometry and reading
+  guards. Resolve a bound port name through its terminal ID, including for
+  a freely positioned caption. Keep the ordinary RC placement available
+  when a bounded search can end during the optional port trial.
+  Limit the extra port alternatives to two per fresh sheet.
+
+  A multi-terminal signal can use an outside channel when two outward-facing
+  pins bracket short, inward-facing connections on different signals along
+  the same row or column. Identify a unique bracketing pair on its row
+  or column using frozen net membership and placed pins. Off-row taps
+  can participate in other local connections. Measure the full row from
+  one outer signal pin to the other. Each occupied span extends from its
+  outer pin to the far end of its short local connection, including the
+  intervening device width. Reserve the channel when the sum of the two
+  occupied spans equals or exceeds the open interval between them. Account
+  for wire, symbol and caption clearance. The normal tree planner chooses the terminal pair.
+  When its two-bend edge runs too close, assign the reserved track before
+  attaching subsequent branches. Keep its ordinary path if the track is
+  obstructed or the row has a wider open middle. Complete the ordinary
+  routing first and keep it available if search is interrupted. Compare
+  a completed channel candidate at the same placement within the
+  remaining budget. Preserve connectivity and safe geometry, and rank
+  crossings, rail crossings and bends before parallel clearance. Compare
+  wire length when those readings tie.
+
+  Evaluate physical trace turns, component center spacing, and the clearance
+  between different nets separately. For parallel clearance measure positive
+  perpendicular gap and the length of the shared projection along each
+  conductor’s direction, including authored diagonal runs, after merging
+  adjoining or overlapping collinear fragments of the same logical net.
+  An absent shared projection has no measurable gap. For whole-sheet
+  comparison, report the sum of shared projection lengths at gaps under two
+  grid steps.
+
 - **R153 — Signal-series rows and evaluation.** Every layered row build for
   at most 40 instances (including markers) gives a resistor, capacitor or
   inductor with exactly two pins on distinct non-rail Nets and no R151 inferred

@@ -55,6 +55,7 @@ import { repairSeriesRcPortLead } from "./series-rc-port-lead.js";
 import { retainsRcBends, seriesRcReading } from "./series-rc-reading.js";
 import {
   hasMatchedRcReference,
+  planSeriesRcPorts,
   preservesReadableRcBranches,
   preservesSeriesRcContext,
   seriesRcAlignment,
@@ -246,6 +247,8 @@ export function defaultLayoutSearch(
 }
 
 interface LevelOptions extends AutoLayoutOptions {
+  planNetlistLeads?: boolean;
+  plannedCellPorts?: ReadonlySet<string>;
   passiveSkeletonAttempt?: { started: boolean };
   negotiated?: boolean;
   aprAttempt?: { started: boolean };
@@ -400,6 +403,18 @@ export function planAutoLayout(
 ): AutoLayoutResult {
   const levelOptions: LevelOptions = {
     ...options,
+    planNetlistLeads:
+      (options.presentation === "netlist" ||
+        document.importReference !== undefined) &&
+      !document.routes.length &&
+      !document.constraints.length &&
+      !document.layoutGroups.length &&
+      !document.inductorCouplings?.length &&
+      !document.drafting?.objects.length &&
+      !options.partition &&
+      !options.fixedInstanceIds?.size &&
+      (options.search ?? defaultLayoutSearch(document, options)).evaluations >
+        0,
     aprAttempt: { started: false },
     ...(!options.partition &&
     (options.search?.evaluations ?? (options.quality === "optimized" ? 1 : 0)) >
@@ -632,15 +647,20 @@ function finishLocalBranches(
   )
     return incumbent;
   let best = { result: incumbent, final: before, choices: emptyChoices() };
-  const consider = (
+  const trySeats = (
     placements: ReadonlyMap<string, Placement>,
     kind: LocalBranchKind,
+    portPlan?: ReturnType<typeof planSeriesRcPorts>,
   ) => {
     if (foldingStopped(options)) return;
+    const previous = best.final;
+    const trialOptions = portPlan
+      ? { ...options, plannedCellPorts: new Set(portPlan.ports.keys()) }
+      : options;
     const trial = planLayoutOnce(
       source,
       resolver,
-      options,
+      trialOptions,
       emptyOverrides(),
       refinementMetrics(incumbent)?.strategy,
       true,
@@ -652,23 +672,23 @@ function finishLocalBranches(
       contactPolicy(source, freezePinGroups(source, resolver), true),
     );
     if (!trial.final || foldingStopped(options)) return;
-    const previous = best.final;
     // A mixed matched repair may move only its poor RC. The complete seat
     // already specifies every port pose, including its orientation.
     const keepPortFacing =
-      kind === "seriesRC" && hasMatchedRcReference(previous, resolver);
+      !!portPlan ||
+      (kind === "seriesRC" && hasMatchedRcReference(previous, resolver));
     const labeled = separateLabels(
       source,
       resolver,
       keepPortFacing
         ? trial.result
-        : finalizeFacing(source, resolver, options, trial.result),
-      options,
+        : finalizeFacing(source, resolver, trialOptions, trial.result),
+      trialOptions,
     );
     let candidate = routeSelectedFinalist(
       source,
       resolver,
-      options,
+      trialOptions,
       finish(labeled),
       finish,
       true,
@@ -677,6 +697,7 @@ function finishLocalBranches(
     let after = finishedDocument(source, resolver, candidate);
     if (!after || foldingStopped(options)) return;
     if (
+      !portPlan &&
       keepPortFacing &&
       !routedGuards(previous, resolver).VISUAL_TERMINAL_DEPARTURE &&
       routedGuards(after, resolver).VISUAL_TERMINAL_DEPARTURE === 1
@@ -687,6 +708,7 @@ function finishLocalBranches(
       after = finishedDocument(source, resolver, candidate);
       if (!after || foldingStopped(options)) return;
     }
+    if (portPlan && !portPlan.accepts(after)) return;
     const proposed = { ...trial, result: candidate, final: after };
     const keepContext = {
       grouped: preservesColumnAxes,
@@ -702,7 +724,7 @@ function finishLocalBranches(
       auditRouting(after, resolver).unsafeProblems.length ||
       auditRouting(after, resolver).crossings >
         auditRouting(previous, resolver).crossings ||
-      !keepContext(previous, after, resolver, placements) ||
+      !keepContext(previous, after, resolver, placements, portPlan?.ports) ||
       netlistSymmetry(after, resolver).violations >
         netlistSymmetry(previous, resolver).violations ||
       !skeletonRoutingSafe(previous, after, resolver) ||
@@ -713,7 +735,41 @@ function finishLocalBranches(
       return;
     if (!improvesBranchReading(kind, previous, after, resolver)) return;
     if (foldingStopped(options)) return;
-    best = proposed;
+    return proposed;
+  };
+  // A port-aware candidate plans the two leads with their hosts. If it
+  // fails, the ordinary RC placement still receives its original trial.
+  let portTrials = 2;
+  const consider = (
+    seats: ReadonlyMap<string, Placement>,
+    kind: LocalBranchKind,
+  ) => {
+    const planPorts =
+      kind === "seriesRC" && options.planNetlistLeads && portTrials > 0;
+    // With a time limit or cancellation the optional trial may be cut short.
+    // Keep the ordinary result while evaluating both against the same best.
+    const ordinaryFirst =
+      planPorts &&
+      (options.search?.deadline !== undefined ||
+        options.search?.signal !== undefined);
+    const ordinary = ordinaryFirst ? trySeats(seats, kind) : undefined;
+    if (planPorts && !foldingStopped(options)) {
+      const portPlan = planSeriesRcPorts(best.final, resolver, seats);
+      if (portPlan) {
+        portTrials--;
+        const joint = trySeats(portPlan.placements, kind, portPlan);
+        if (
+          joint &&
+          (!ordinary ||
+            (compareRuns(joint, ordinary, resolver, calibratedScore) < 0 &&
+              !compactionRegresses(ordinary, joint, resolver, true)))
+        ) {
+          best = joint;
+          return;
+        }
+      }
+    }
+    best = (ordinaryFirst ? ordinary : trySeats(seats, kind)) ?? best;
   };
   if (!sourceRepair && hasTransistor(source)) {
     const grouped = groupedBranchColumns(before, resolver);
@@ -4674,6 +4730,7 @@ function buildPlan(
     signalTrunks,
     {
       ripUp,
+      ...(options.planNetlistLeads ? { planWireChannels: true } : {}),
       ...(options.negotiated ? { negotiated: true } : {}),
       ...(crossX ? { crossX } : {}),
       ...(contacts ? { sharedLandings: true } : {}),
@@ -4741,6 +4798,7 @@ function buildPlan(
     reanchored.document,
     resolver,
     new Set([...result.placements.keys()].filter((id) => !fixedLabels.has(id))),
+    options.plannedCellPorts,
   );
   edits.push(...labels);
   if (edits.length > MAX_SCHEMATIC_EDITS_PER_TRANSACTION)

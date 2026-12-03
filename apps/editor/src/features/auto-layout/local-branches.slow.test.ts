@@ -1,17 +1,26 @@
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import {
+  buildDocumentDerivedContext,
+  createLabelClearanceContext,
+  visibleInstanceBounds,
+  diagnoseLabelClearance,
+} from "@icm/derived";
+import { routeEndpoints } from "@icm/model";
+import { expect, it, vi } from "vitest";
 import { defaultLayoutSearch, planAutoLayout } from "@icm/auto-layout";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { netlistSymmetry } from "../../../../../packages/auto-layout/src/readability-netlist-symmetry.js";
 import { readingProfile } from "../../../../../packages/auto-layout/src/reading-profile.js";
 import { auditRouting } from "../../../../../packages/auto-layout/src/routing-audit.js";
 import { seriesRcReading } from "../../../../../packages/auto-layout/src/series-rc-reading.js";
-import { seriesRcAlignment } from "../../../../../packages/auto-layout/src/series-rc-layout.js";
+import * as rcLayouts from "../../../../../packages/auto-layout/src/series-rc-layout.js";
+import { planAutoLayout as planWithLimit } from "../../../../../packages/auto-layout/src/auto-layout.js";
+
 import {
   equivalentTerminals,
   preview,
 } from "../../../../../packages/auto-layout/src/transaction.js";
-import { editorDrawing } from "./matched-rc.test-support";
+import { editorDrawing, importFixture } from "./matched-rc.test-support";
 import { importNetlistProject } from "./netlist-import.test-support";
 
 // Exercise the editor importer, default search budget, finalist selection and
@@ -55,7 +64,7 @@ it.each([
       expect(
         readingProfile(final, resolver).signalCrossings,
       ).toBeLessThanOrEqual(9);
-      expect(seriesRcAlignment(final, resolver)).toEqual({
+      expect(rcLayouts.seriesRcAlignment(final, resolver)).toEqual({
         opportunities: 2,
         aligned: 2,
       });
@@ -75,15 +84,15 @@ it.each([
   {
     input: "extended_23.cir",
     fixture: "compensated-amplifier.cir",
-    crossings: 21,
-    bends: 29,
+    crossings: 12,
+    bends: 23,
     symmetry: 2,
   },
   {
     input: "extended_18.cir",
     fixture: "extended_18.cir",
     crossings: 12,
-    bends: 21,
+    bends: 17,
     symmetry: 0,
   },
 ])(
@@ -103,6 +112,92 @@ it.each([
     ]);
     for (const branch of branches)
       expect(branch.spacingGrid).toBeLessThanOrEqual(6);
+    const ctx = buildDocumentDerivedContext(final, symbols);
+    const terminal = (name: string) =>
+      final.netlist!.terminals.find((t) => t.name === name)!;
+    if (input === "extended_18.cir") {
+      const labels = createLabelClearanceContext(final, symbols);
+      const symbolsOnSheet = visibleInstanceBounds(final, symbols);
+      const portBody = (name: string) =>
+        symbolsOnSheet.find((s) =>
+          terminal(name).interfaceInstanceIds.includes(s.id),
+        )!.bounds;
+      for (const [name, host] of [
+        ["Vin1", "C1"],
+        ["Vin2", "C2"],
+      ] as const) {
+        const port = terminal(name);
+        const caption = labels.visible.find(
+          (a) =>
+            a.binding?.kind === "cell-terminal-name" &&
+            a.binding.terminalId === port.id,
+        )!;
+        const ink = labels.measure(caption).inkBounds;
+        const distance = (box: typeof ink) =>
+          Math.hypot(
+            ink.x + ink.width / 2 - box.x - box.width / 2,
+            ink.y + ink.height / 2 - box.y - box.height / 2,
+          );
+        expect(distance(portBody(name))).toBeLessThan(
+          distance(portBody(name === "Vin1" ? "Vin2" : "Vin1")),
+        );
+        const routes = ctx.routesByNetId.get(port.netId)!;
+        expect(routes).toHaveLength(1);
+        const route = routes[0]!;
+        expect(
+          routeEndpoints(route)
+            .map((e) => e.kind === "terminal" && e.instanceId)
+            .sort(),
+        ).toEqual([port.interfaceInstanceIds[0], host].sort());
+        expect(
+          ctx.routingGeometry.routes.get(route.id)!.centerline,
+        ).toHaveLength(2);
+      }
+    } else {
+      // Measure the output wire against each private RC wire separately.
+      // Losing their common horizontal projection would not establish a gap.
+      const horizontalRuns = (net: string) =>
+        ctx.routesByNetId.get(net)!.flatMap((r) =>
+          ctx.routingGeometry.routes
+            .get(r.id)!
+            .segments.filter((s) => s.from.y === s.to.y)
+            .map((s) => ({
+              y: s.from.y,
+              lo: Math.min(s.from.x, s.to.x),
+              hi: Math.max(s.from.x, s.to.x),
+            })),
+        );
+      const capacitorIds = new Set(branches.map((b) => b.capacitor));
+      const captions = new Set(
+        final.annotations
+          .filter(
+            (a) =>
+              a.binding?.kind === "instance-reference" &&
+              capacitorIds.has(a.binding.instanceId),
+          )
+          .map((a) => a.id),
+      );
+      expect(captions.size).toBe(2);
+      expect(
+        diagnoseLabelClearance(final, symbols).filter(
+          (d) =>
+            d.code === "VISUAL_LABEL_CLEARANCE" &&
+            captions.has(d.objectIds[0]!),
+        ),
+      ).toEqual([]);
+      const output = horizontalRuns(terminal("OUTP").netId);
+      for (const { junction } of branches) {
+        const gaps = horizontalRuns(junction).flatMap((rc) =>
+          output
+            .filter(
+              (wire) => Math.min(rc.hi, wire.hi) > Math.max(rc.lo, wire.lo),
+            )
+            .map((wire) => Math.abs(rc.y - wire.y) / final.presentation.grid),
+        );
+        expect(gaps.length).toBeGreaterThan(0);
+        expect(Math.min(...gaps)).toBeGreaterThanOrEqual(2);
+      }
+    }
     const audit = auditRouting(final, symbols);
     expect(audit.unsafeProblems).toEqual([]);
     expect(audit.crossings).toBeLessThanOrEqual(crossings);
@@ -110,6 +205,65 @@ it.each([
     expect(netlistSymmetry(final, symbols).violations).toBeLessThanOrEqual(
       symmetry,
     );
+  },
+  300_000,
+);
+
+it.each(["deadline", "abort"] as const)(
+  "retains the ordinary RC repair if the optional port search stops (%s)",
+  async (stop) => {
+    const { project, source } = await importFixture("extended_18.cir");
+    const resolver = createProjectSymbolResolver(project, builtInSymbols);
+    const controller = new AbortController();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+    const planPorts = rcLayouts.planSeriesRcPorts;
+    let candidates = 0;
+    const proposals = vi
+      .spyOn(rcLayouts, "planSeriesRcPorts")
+      .mockImplementation((...args) => {
+        const candidate = planPorts(...args);
+        // On this input the second ordinary RC seat is the first viable one.
+        // Stop at the start of its optional port reroute, without wall-clock timing.
+        if (candidate && ++candidates === 2) {
+          if (stop === "abort") controller.abort();
+          else clock.mockReturnValue(5000);
+        }
+        return candidate;
+      });
+    try {
+      const plan = planWithLimit(source, resolver, {
+        presentation: "netlist",
+        search: {
+          ...defaultLayoutSearch(source),
+          ...(stop === "deadline"
+            ? { deadline: 5000 }
+            : { signal: controller.signal }),
+        },
+      });
+      expect(candidates).toBe(2);
+      expect(plan.diagnostics.filter((d) => d.severity === "error")).toEqual(
+        [],
+      );
+      const applied = preview(source, resolver, plan.edits);
+      expect(applied.ok).toBe(true);
+      if (!applied.ok) return;
+      expect(rcLayouts.seriesRcAlignment(applied.document, resolver)).toEqual({
+        opportunities: 2,
+        aligned: 2,
+      });
+      expect(
+        seriesRcReading(applied.document, resolver).branches.map((b) => [
+          b.bends,
+          b.spacingGrid,
+        ]),
+      ).toEqual([
+        [0, 6],
+        [0, 6],
+      ]);
+    } finally {
+      proposals.mockRestore();
+      clock.mockRestore();
+    }
   },
   300_000,
 );
