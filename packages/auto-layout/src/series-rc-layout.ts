@@ -417,14 +417,14 @@ export function seriesRcPlacements(
     const budget = Math.min(3, remainingTrials);
     if (readable.length || pairs.length < 2) return proposals.slice(0, budget);
     const centres = visibleCentres(bounds);
-    const cold = reflectedRcSeats(
-      doc,
-      res,
-      base,
-      bounds,
-      centres,
-      Math.min(2, budget),
-    ).filter((candidate) => !seen.has(signature(candidate)));
+    const cold: Map<string, Placement>[] = [];
+    for (const seat of reflectedRcSeats(doc, res, base, bounds, centres)) {
+      const key = signature(seat);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      cold.push(seat);
+      if (cold.length === budget) break;
+    }
     const legacy = proposals.slice(0, budget);
     if (!cold.length) return legacy;
     const reflections = rcReflections(doc, res);
@@ -566,15 +566,13 @@ function reflectedPair(
 // Two poor branches have no good trace to copy. The other mirrored devices
 // in the same electrical reflection supply its axis. Keep the resistor
 // stations and place the capacitors outside them on the nearest clear row.
-function reflectedRcSeats(
+function* reflectedRcSeats(
   doc: SchematicDocument,
   res: SymbolResolver,
   base: Map<string, Placement>,
   bounds: ReturnType<typeof visibleInstanceBounds>,
   centres: ReadonlyMap<string, Point>,
-  limit: number,
 ) {
-  const candidates: Map<string, Placement>[] = [];
   const grid = doc.presentation.grid;
   const row = placementPitch({ instanceCount: doc.instances.length }).row;
   for (const [left, right] of uniqueRcPeers(doc, res)) {
@@ -649,11 +647,9 @@ function reflectedRcSeats(
       const poses = new Map(base);
       poses.set(left.r.instance.id, l.r).set(left.c.instance.id, l.c);
       poses.set(right.r.instance.id, r.r).set(right.c.instance.id, r.c);
-      candidates.push(poses);
-      if (candidates.length === limit) return candidates;
+      yield poses;
     }
   }
-  return candidates;
 }
 
 export function hasMatchedRcReference(

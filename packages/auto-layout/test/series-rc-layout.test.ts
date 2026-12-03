@@ -301,6 +301,21 @@ it("places two poor matched RCs about the transistor reflection, with a clear sh
     placement: placement(10, 100),
   };
   before.instances.push(blocker);
+  // With the obstacle moved off the shelf, all three alternative rows fit.
+  const clear = withPlacements(
+    before,
+    new Map([["block", placement(10, 500)]]),
+  );
+  const rows = (budget: number) =>
+    seriesRcPlacements(clear, resolver, budget).map((poses) =>
+      ["rl", "rr", "cl", "cr"].map((id) => poses.get(id)!.position),
+    );
+  const shelves = [100, 50, 150].map((y) =>
+    [50, 250, -10, 310].map((x) => ({ x, y })),
+  );
+  expect(rows(3)).toEqual(shelves);
+  expect(rows(2)).toEqual(shelves.slice(0, 2));
+
   const seats = seriesRcPlacements(before, resolver);
   expect(seats.length).toBeLessThanOrEqual(3);
   const reflected = seats[0]!;
