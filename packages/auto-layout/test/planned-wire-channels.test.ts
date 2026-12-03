@@ -197,3 +197,67 @@ it.each([
     expect(draw(true)).toEqual(ordinary);
   },
 );
+
+it.each([
+  {
+    readout: placement(60, 200),
+    extra: [
+      placement(350, 160, "none", 180),
+      placement(20, 120),
+      placement(120, 120, "none", 270),
+      placement(170, 160),
+    ],
+    ordinaryOverlap: 29,
+  },
+  {
+    readout: placement(70, 180),
+    extra: [
+      placement(280, 220, "none", 90),
+      placement(-20, 150, "none", 180),
+      placement(20, 180, "none", 90),
+      placement(330, 160, "none", 90),
+    ],
+    ordinaryOverlap: 28,
+  },
+])(
+  "keeps a crossing-free tree ahead of a shorter close parallel run (overlap $ordinaryOverlap)",
+  ({ readout, extra, ordinaryOverlap }) => {
+    const doc = dividerRow();
+    const output = doc.instances.find((i) => i.id === "readout")!;
+    output.id = "aa";
+    output.placement = readout;
+    doc.nets
+      .find((n) => n.id === "sense")!
+      .terminals.find((t) => t.instanceId === "readout")!.instanceId = "aa";
+    for (const i of [0, 1]) {
+      const a = "za" + i,
+        b = "zb" + i;
+      doc.instances.push(
+        { id: a, symbolId: "resistor", placement: extra[2 * i]! },
+        { id: b, symbolId: "resistor", placement: extra[2 * i + 1]! },
+      );
+      doc.nets.push({
+        id: "later" + i,
+        terminals: [
+          { instanceId: a, pinName: "1" },
+          { instanceId: b, pinName: "1" },
+        ],
+      });
+    }
+    const groups = freezePinGroups(doc, resolver),
+      roles = classifyNets(doc, resolver);
+    for (const ripUp of [false, true]) {
+      const draw = (planWireChannels: boolean) =>
+        routeDocument(doc, resolver, groups, roles, [], false, {
+          ripUp,
+          planWireChannels,
+        });
+      const ordinary = draw(false);
+      expect(auditRouting(ordinary.document, resolver).crossings).toBe(0);
+      expect(
+        parallelWireClearance(ordinary.document, resolver).closeOverlapGrid,
+      ).toBe(ordinaryOverlap);
+      expect(draw(true)).toEqual(ordinary);
+    }
+  },
+);

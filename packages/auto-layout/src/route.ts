@@ -1272,7 +1272,7 @@ export function routeDocument(
   reservedIds: ReadonlySet<string> = new Set(),
   search?: AutoLayoutOptions["search"],
 ): RoutedDocument {
-  let channelUsed = false;
+  const channel = { offered: false, used: false };
   const run = (useChannels: boolean, comparison = false) =>
     routeDocumentOnce(
       document,
@@ -1284,46 +1284,72 @@ export function routeDocument(
       { ...options, planWireChannels: useChannels },
       reservedIds,
       search,
-      () => {
-        channelUsed = true;
-      },
+      channel,
       comparison,
     );
   const candidate = run(options.planWireChannels === true);
-  if (!channelUsed || candidate.problem) return candidate;
-  const current = parallelWireClearance(candidate.document, resolver);
+  const unroutedNetCount = (result: RoutedDocument) =>
+    result.diagnostics.filter((d) => d.code === "AUTO_LAYOUT_NET_UNROUTED")
+      .length;
   if (
-    !current.closeOverlapGrid ||
+    !channel.used &&
+    !(channel.offered && (candidate.problem || unroutedNetCount(candidate)))
+  )
+    return candidate;
+  if (
     search?.signal?.aborted ||
     (search?.deadline !== undefined && Date.now() >= search.deadline)
   )
     return candidate;
-  // Other nets are still free to take their own tracks. Compare complete trees
-  // at this placement only when a reservation was used and close runs remain.
   const ordinary = run(false, true);
+  if (ordinary.problem === "aborted") return candidate;
+  if (candidate.problem) return ordinary;
+  if (ordinary.problem) return candidate;
+
+  // A later tree may cross a well-spaced channel. Judge complete routings at
+  // this placement using the ordinary tree as incumbent, even at zero overlap.
+  const audit = auditRouting(candidate.document, resolver);
+  const baseline = auditRouting(ordinary.document, resolver);
   if (
-    ordinary.problem ||
-    ordinary.diagnostics.some((d) => d.code === "AUTO_LAYOUT_NET_UNROUTED")
+    audit.unsafeProblems.some(
+      (problem) => !baseline.unsafeProblems.includes(problem),
+    )
   )
-    return candidate;
+    return ordinary;
+  const partition = terminalPartition(document, resolver);
+  const primary = (result: RoutedDocument, unsafe: number) => {
+    const [missing, crossings, rail, bends] = routingScore(
+      result.document,
+      resolver,
+      roles,
+    );
+    return [
+      Number(terminalPartition(result.document, resolver) !== partition),
+      Number(!!lostNameClaim(document, result.document)),
+      unsafe,
+      missing,
+      floatingPins(result.document, resolver).length,
+      unroutedNetCount(result),
+      crossings,
+      rail,
+      bends,
+    ];
+  };
+  const previous = primary(ordinary, baseline.unsafeProblems.length);
+  const next = primary(candidate, audit.unsafeProblems.length);
+  if (betterRoutingScore(previous, next)) return ordinary;
+  if (betterRoutingScore(next, previous)) return candidate;
   const before = parallelWireClearance(ordinary.document, resolver);
+  const after = parallelWireClearance(candidate.document, resolver);
   if (
-    current.closeOverlapGrid <= before.closeOverlapGrid &&
-    current.shortfallGrid2 <= before.shortfallGrid2
+    after.closeOverlapGrid > before.closeOverlapGrid ||
+    after.shortfallGrid2 > before.shortfallGrid2
   )
-    return candidate;
+    return ordinary;
   if (
-    missingConnections(ordinary.document, resolver) >
-      missingConnections(candidate.document, resolver) ||
-    floatingPins(ordinary.document, resolver).length >
-      floatingPins(candidate.document, resolver).length ||
-    auditRouting(ordinary.document, resolver).unsafeProblems.some(
-      (problem) =>
-        !auditRouting(candidate.document, resolver).unsafeProblems.includes(
-          problem,
-        ),
-    ) ||
-    lostNameClaim(candidate.document, ordinary.document)
+    after.closeOverlapGrid < before.closeOverlapGrid ||
+    after.shortfallGrid2 < before.shortfallGrid2 ||
+    audit.wireLength < baseline.wireLength
   )
     return candidate;
   return ordinary;
@@ -1339,7 +1365,7 @@ function routeDocumentOnce(
   options: RouteDocumentOptions,
   reservedIds: ReadonlySet<string>,
   search: AutoLayoutOptions["search"] | undefined,
-  usedChannel: () => void,
+  channel: { offered: boolean; used: boolean },
   comparison: boolean,
 ): RoutedDocument {
   let working = document;
@@ -1399,6 +1425,9 @@ function routeDocumentOnce(
     stop?: () => boolean,
   ) => {
     const row = channels?.get(group.netId);
+    const bypass =
+      row && !stopped() ? planChannelBypass(base, resolver, row) : undefined;
+    if (bypass) channel.offered = true;
     const routed = routeGroup(
       base,
       resolver,
@@ -1413,9 +1442,9 @@ function routeDocumentOnce(
       chooseRailTrack,
       () => options.hananRescue === true && !stopped(),
       stop,
-      row && !stopped() ? planChannelBypass(base, resolver, row) : undefined,
+      bypass,
     );
-    if (routed.channelUsed) usedChannel();
+    if (routed.channelUsed) channel.used = true;
     return routed;
   };
   for (const group of ordered) {
