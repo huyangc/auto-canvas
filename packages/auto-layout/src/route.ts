@@ -1,3 +1,4 @@
+import { runRule } from "./rule-trace.js";
 import {
   decoupledSignalPortClusters,
   isPortSymbol,
@@ -1289,6 +1290,7 @@ export function routeDocument(
   const ordinary = run();
   if (!options.planWireChannels || ordinary.problem === "aborted" || stopped())
     return ordinary;
+  if (!runRule("R180-channels")) return ordinary;
   const candidate = run(ordinary);
   if (candidate === ordinary || candidate.problem || stopped()) return ordinary;
   const winner = ordinary.problem

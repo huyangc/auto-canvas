@@ -1,3 +1,4 @@
+import { runRule, retainedRun } from "./rule-trace.js";
 import { visibleInstanceBounds } from "@icm/derived";
 import type { SchematicDocument } from "@icm/model";
 import { isMarker } from "./placement-connectivity.js";
@@ -60,6 +61,7 @@ export function searchPortSeats(
         !roles.rails.has(roles.pinNet(i.id, "P") ?? ""),
     )
     .sort((a, b) => compareIds(a.id, b.id));
+  if (ports.length && !runRule("R146")) return initial;
   let evaluations = 0;
   const selectedPorts = new Set<string>();
   for (const port of ports) {
@@ -104,7 +106,8 @@ export function searchPortSeats(
     const seats = ranked.filter((seat) => !seat.blocked).slice(0, 2);
     for (const seat of seats) {
       // A caller's deadline or abort ends the search with the best finished seat.
-      if (evaluations++ >= limit || stopped()) return current;
+      if (evaluations++ >= limit || stopped())
+        return retainedRun("R146", initial, current);
       const trial = structuredClone(seat.trial);
       if (!fixed.size) {
         const box = enclosingBox(withPlacements(document, trial), resolver);
@@ -162,5 +165,5 @@ export function searchPortSeats(
       limits = counts;
     }
   }
-  return current;
+  return retainedRun("R146", initial, current);
 }

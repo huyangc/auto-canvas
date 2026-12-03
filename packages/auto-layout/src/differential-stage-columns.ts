@@ -1,3 +1,4 @@
+import { runRule } from "./rule-trace.js";
 import { selectCurrentSourceTail } from "./current-source-tail.js";
 import {
   diagnoseLabelClearance,
@@ -881,7 +882,7 @@ export function selectDifferentialStageColumns(
   const s =
     stageStructure(source, initial.final, resolver, branches) ??
     recoverSingleStage(source, initial.final, resolver, branches);
-  if (!s) return initial.candidate;
+  if (!s || !runRule("R170-stage")) return initial.candidate;
   const prior = selectStagePlan(
     source,
     resolver,

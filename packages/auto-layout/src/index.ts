@@ -1,3 +1,5 @@
+/** @public Offline rule ablation evaluator. */
+export { ABLATABLE_UNITS, ruleTrace } from "./rule-trace.js";
 export { defaultLayoutSearch, planAutoLayout } from "./auto-layout.js";
 /** @public scripts/auto-layout-eval.mjs imports it from dist/index.js. */
 export { llmPartition } from "./llm-layout.js";

@@ -1,3 +1,4 @@
+import { runRule, retainedRun } from "./rule-trace.js";
 import { compareRuns } from "./refine.js";
 import { straightJoins, symbolBlocksJoin } from "./straight-joins.js";
 import { planningBudget } from "./planning-budget.js";
@@ -148,6 +149,7 @@ export function searchRailSeats(
       );
     })
     .sort((a, b) => compareIds(a.id, b.id));
+  if (markers.length && !runRule("R148")) return initial;
   let current = initial;
   let limits = routedGuards(initial.final, resolver),
     evaluations = 0;
@@ -159,7 +161,8 @@ export function searchRailSeats(
       .definition.pins[0]!;
     if (!counts.get(currentRoles.pinNet(marker.id, pin.name) ?? "")) continue;
     for (const { pose } of seats(document, resolver, marker.id)) {
-      if (evaluations++ >= limit || stopped()) return current;
+      if (evaluations++ >= limit || stopped())
+        return retainedRun("R148", initial, current);
       const placements = new Map(
         current.final!.instances.map((i) => [i.id, i.placement!]),
       );
@@ -180,5 +183,5 @@ export function searchRailSeats(
       limits = next;
     }
   }
-  return current;
+  return retainedRun("R148", initial, current);
 }

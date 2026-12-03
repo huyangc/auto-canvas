@@ -1,3 +1,4 @@
+import { runRule, retainedRun } from "./rule-trace.js";
 import { diagnoseLabelClearance, visibleInstanceBounds } from "@icm/derived";
 import {
   reflectOrientation,
@@ -364,7 +365,7 @@ export function polishCrossings(
   if (!initial.final || stopped()) return initial;
   if (!Number.isFinite(calibratedScore(initial, resolver))) return initial;
   let before = auditRouting(initial.final, resolver);
-  if (!before.crossings) return initial;
+  if (!before.crossings || !runRule("R149-crossings")) return initial;
 
   const locked = lockedInstances(initial.final, fixed);
   const anchor = enclosingBox(initial.final, resolver);
@@ -386,7 +387,8 @@ export function polishCrossings(
       anchor,
       units,
     )) {
-      if (budget <= 0 || stopped()) return current;
+      if (budget <= 0 || stopped())
+        return retainedRun("R149-crossings", initial, current);
       budget--;
       const candidate = replan(proposal);
       const finished = candidate.final;
@@ -410,7 +412,7 @@ export function polishCrossings(
     }
     if (current.final === document) break;
   }
-  return current;
+  return retainedRun("R149-crossings", initial, current);
 }
 
 function* stackTrials(
@@ -530,7 +532,7 @@ export function repairBrokenStacks(
   if (!stacks.length) return initial;
   const bounds = stackBounds(initial.final, resolver);
   let broken = stacks.filter((s) => !stackClear(s, initialPoses, bounds));
-  if (!broken.length) return initial;
+  if (!broken.length || !runRule("R166-repair")) return initial;
 
   const locked = lockedInstances(initial.final, fixed);
   const anchor = enclosingBox(initial.final, resolver);
@@ -574,7 +576,8 @@ export function repairBrokenStacks(
           freeBlockers,
           fallback,
         )) {
-          if (budget <= 0 || stopped()) return current;
+          if (budget <= 0 || stopped())
+            return retainedRun("R166-repair", initial, current);
           if (tried.has(key)) continue;
           if (held.some((s) => !stackClear(s, trial, bounds))) continue;
           tried.add(key);
@@ -618,5 +621,5 @@ export function repairBrokenStacks(
       }
     if (current.final === document) break;
   }
-  return current;
+  return retainedRun("R166-repair", initial, current);
 }

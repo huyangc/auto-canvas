@@ -1,3 +1,4 @@
+import { runRule, retainedRule } from "./rule-trace.js";
 import { cellPortLabelSeats } from "./cell-port-plan.js";
 import { createLabelClearanceContext } from "@icm/derived";
 import {
@@ -50,6 +51,7 @@ export function separateLabels(
         Number(a.kind === "instance-label") -
           Number(b.kind === "instance-label") || a.id.localeCompare(b.id, "en"),
     );
+  if (!queue.length || !runRule("R73-separate")) return result;
   const edits: SchematicEdit[] = [];
   for (const a of queue) {
     if (
@@ -123,6 +125,7 @@ export function separateLabels(
   const all = [...result.edits, ...edits],
     final = preview(document, resolver, all);
   if (!final.ok) return result;
+  retainedRule("R73-separate", edits);
   result.edits = all;
   const metrics = refinementMetrics(result);
   if (metrics)

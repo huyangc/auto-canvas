@@ -1,3 +1,4 @@
+import { runRule, retainedRun } from "./rule-trace.js";
 import { resolveRouteGeometry, visibleInstanceBounds } from "@icm/derived";
 import {
   routeEndpoints,
@@ -448,6 +449,7 @@ export function straightenPinJogs(
 ): LayoutRun {
   if (!initial.final || !Number.isFinite(calibratedScore(initial, resolver)))
     return initial;
+  if (!runRule("R167")) return initial;
   let budget = planningBudget(initial.final.instances.length, PASS_TRIALS);
   const locked = new Set(fixed);
   for (const owner of [
@@ -558,5 +560,5 @@ export function straightenPinJogs(
     current = { ...candidate, choices: initial.choices };
     limits = counts;
   }
-  return current;
+  return retainedRun("R167", initial, current);
 }
