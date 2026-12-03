@@ -294,11 +294,8 @@ export function planFacingCellPorts(
       if (!after.annotations.length) return true;
       const labels = createLabelClearanceContext(after, res);
       const allowed = cellPortLabelSeats(after, res, owners)!;
-      return labels.visible.every(
-        (a) =>
-          a.anchor.kind !== "object" ||
-          !owners.has(a.anchor.objectId) ||
-          allowed(a, labels.measure(a).inkBounds),
+      return labels.visible.every((a) =>
+        allowed(a, labels.measure(a).inkBounds),
       );
     },
   };
@@ -313,14 +310,30 @@ export function cellPortLabelSeats(
 ) {
   if (!paired?.size) return;
   const centers = visibleCentres(visibleInstanceBounds(doc, res));
-  const peers = (doc.netlist?.terminals ?? []).flatMap((t) =>
-    t.interfaceInstanceIds.flatMap((id) => (centers.has(id) ? [id] : [])),
+  const terminals = doc.netlist?.terminals ?? [];
+  const peers = terminals
+    .flatMap((t) => t.interfaceInstanceIds)
+    .filter((id) => centers.has(id));
+  // Planned single-host terminals have exactly one interface symbol. A name
+  // stays bound to that symbol even when its visual anchor is free or a wire.
+  const boundPorts = new Map(
+    terminals.flatMap((t) => {
+      const id = t.interfaceInstanceIds[0];
+      return id && paired.has(id) && t.interfaceInstanceIds.length === 1
+        ? [[t.id, id] as const]
+        : [];
+    }),
   );
   return (a: Annotation, ink: DerivedRect) => {
-    if (a.anchor.kind !== "object" || !paired.has(a.anchor.objectId))
-      return true;
-    const id = a.anchor.objectId,
-      owner = centers.get(id)!;
+    const id =
+      a.binding?.kind === "cell-terminal-name"
+        ? boundPorts.get(a.binding.terminalId)
+        : a.anchor.kind === "object"
+          ? a.anchor.objectId
+          : undefined;
+    if (!id || !paired.has(id)) return true;
+    const owner = centers.get(id);
+    if (!owner) return false;
     return peers.every((other) => {
       if (other === id) return true;
       const peer = centers.get(other)!;

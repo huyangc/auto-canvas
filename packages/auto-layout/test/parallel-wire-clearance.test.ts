@@ -71,3 +71,109 @@ it("merges split and overlapping runs of a logical net and measures fractional s
     shortfallGrid2: 6,
   });
 });
+
+function traces(runs: readonly { net: string; points: Point[] }[]) {
+  const doc = circuit({}, Object.fromEntries(runs.map((run) => [run.net, []])));
+  for (const [i, { net, points }] of runs.entries()) {
+    const end = (position: Point, suffix: string) => {
+      const id = i + suffix;
+      doc.junctions.push({ id, netId: net, position });
+      return { kind: "junction" as const, junctionId: id };
+    };
+    doc.routes.push(
+      createRoutePath({
+        id: "run" + i,
+        netId: net,
+        start: end(points[0]!, "a"),
+        end: end(points.at(-1)!, "b"),
+        bends: points.slice(1, -1),
+        modes: points.slice(1).map(() => "manual"),
+      }),
+    );
+  }
+  return parallelWireClearance(doc, resolver);
+}
+
+it.each([1, -1])(
+  "measures parallel 45-degree wires along their unit direction and normal (slope %i)",
+  (sign) => {
+    const p = (x: number, y: number) => ({ x, y: sign * y });
+    const measured = traces([
+      { net: "drive", points: [p(0, 0), p(40, 40), p(80, 80)] },
+      { net: "drive", points: [p(60, 60), p(20, 20)] },
+      { net: "sense", points: [p(50, 60), p(30, 40), p(10, 20)] },
+      // This third trace's projection lies beyond both of the other wires.
+      { net: "remote", points: [p(100, 130), p(120, 150)] },
+    ]);
+    const gap = 1 / Math.SQRT2,
+      length = 4 * Math.SQRT2;
+    expect(measured.minimumGapGrid).toBeCloseTo(gap, 12);
+    expect(measured.closeOverlapGrid).toBeCloseTo(length, 12);
+    expect(measured.shortfallGrid2).toBeCloseTo(length * (2 - gap), 12);
+  },
+);
+
+it("uses Euclidean lengths on a free 3:4 heading and excludes the two-grid boundary", () => {
+  const a = {
+    net: "drive",
+    points: [
+      { x: 0, y: 0 },
+      { x: 60, y: 80 },
+    ],
+  };
+  const below = traces([
+    a,
+    {
+      net: "sense",
+      points: [
+        { x: 0, y: 25 },
+        { x: 24, y: 57 },
+      ],
+    },
+  ]);
+  expect(below.minimumGapGrid).toBeCloseTo(1.5, 12);
+  expect(below.closeOverlapGrid).toBeCloseTo(4, 12);
+  expect(below.shortfallGrid2).toBeCloseTo(2, 12);
+  expect(
+    traces([
+      a,
+      {
+        net: "sense",
+        points: [
+          { x: -4, y: 28 },
+          { x: 20, y: 60 },
+        ],
+      },
+    ]),
+  ).toEqual({ minimumGapGrid: 2, closeOverlapGrid: 0, shortfallGrid2: 0 });
+});
+
+it("ignores coincident lines, isolated crossings, and oblique projections meeting at one point", () => {
+  const a = {
+    net: "drive",
+    points: [
+      { x: 60, y: 80 },
+      { x: 0, y: 0 },
+    ],
+  };
+  const empty = {
+    minimumGapGrid: null,
+    closeOverlapGrid: 0,
+    shortfallGrid2: 0,
+  };
+  for (const points of [
+    [
+      { x: 6, y: 8 },
+      { x: 15, y: 20 },
+    ], // collinear with the long run
+    [
+      { x: 52, y: 86 },
+      { x: 58, y: 94 },
+    ], // along-track interval begins at its far endpoint
+    [
+      { x: 15, y: 21 },
+      { x: 60, y: 80 },
+    ], // nearby, but has a distinct slope
+  ])
+    expect(traces([a, { net: "other", points }])).toEqual(empty);
+});

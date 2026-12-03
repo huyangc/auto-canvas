@@ -735,7 +735,7 @@ function finishLocalBranches(
       return;
     if (!improvesBranchReading(kind, previous, after, resolver)) return;
     if (foldingStopped(options)) return;
-    best = proposed;
+    return proposed;
   };
   // A port-aware candidate plans the two leads with their hosts. If it
   // fails, the ordinary RC placement still receives its original trial.
@@ -744,20 +744,32 @@ function finishLocalBranches(
     seats: ReadonlyMap<string, Placement>,
     kind: LocalBranchKind,
   ) => {
-    const previous = best;
-    if (
-      kind === "seriesRC" &&
-      options.planNetlistLeads &&
-      portTrials &&
-      !foldingStopped(options)
-    ) {
-      const portPlan = planSeriesRcPorts(previous.final, resolver, seats);
+    const planPorts =
+      kind === "seriesRC" && options.planNetlistLeads && portTrials > 0;
+    // With a time limit or cancellation the optional trial may be cut short.
+    // Keep the ordinary result while evaluating both against the same best.
+    const ordinaryFirst =
+      planPorts &&
+      (options.search?.deadline !== undefined ||
+        options.search?.signal !== undefined);
+    const ordinary = ordinaryFirst ? trySeats(seats, kind) : undefined;
+    if (planPorts && !foldingStopped(options)) {
+      const portPlan = planSeriesRcPorts(best.final, resolver, seats);
       if (portPlan) {
         portTrials--;
-        trySeats(portPlan.placements, kind, portPlan);
+        const joint = trySeats(portPlan.placements, kind, portPlan);
+        if (
+          joint &&
+          (!ordinary ||
+            (compareRuns(joint, ordinary, resolver, calibratedScore) < 0 &&
+              !compactionRegresses(ordinary, joint, resolver, true)))
+        ) {
+          best = joint;
+          return;
+        }
       }
     }
-    if (previous === best) trySeats(seats, kind);
+    best = (ordinaryFirst ? ordinary : trySeats(seats, kind)) ?? best;
   };
   if (!sourceRepair && hasTransistor(source)) {
     const grouped = groupedBranchColumns(before, resolver);

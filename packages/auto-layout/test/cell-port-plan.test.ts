@@ -105,6 +105,29 @@ it.each([false, true])(
       }),
     ];
     expect(plan!.accepts(finished)).toBe(true);
+    // A freely placed caption still names its bound terminal, regardless
+    // of which symbol it is painted beside.
+    const label = {
+      id: "control-caption",
+      kind: "instance-label" as const,
+      binding: { kind: "cell-terminal-name" as const, terminalId: "control" },
+      alignment: "middle" as const,
+      rotation: 0 as const,
+      locked: false,
+      anchor: { kind: "free" as const, position: at(125, 75) },
+    };
+    expect(plan!.accepts({ ...finished, annotations: [label] })).toBe(true);
+    expect(
+      plan!.accepts({
+        ...finished,
+        annotations: [
+          {
+            ...label,
+            anchor: { kind: "free", position: at(210, 75) },
+          },
+        ],
+      }),
+    ).toBe(false);
     const detour = structuredClone(finished);
     detour.routes[0] = createRoutePath({
       id: "bent",
