@@ -50,11 +50,17 @@ export function readabilityNetlist(
       passive: pins.length === 2 && pins.every((pin) => pin.role === "passive"),
     };
   });
-  const centres = new Map(
-    visibleInstanceBounds(document, resolver).map(({ id, bounds }) => [
+  const centres = visibleCentres(visibleInstanceBounds(document, resolver));
+  return { devices, rails, centres, logicalNet };
+}
+
+export function visibleCentres(
+  bounds: ReturnType<typeof visibleInstanceBounds>,
+) {
+  return new Map(
+    bounds.map(({ id, bounds }) => [
       id,
       { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 },
     ]),
   );
-  return { devices, rails, centres, logicalNet };
 }
