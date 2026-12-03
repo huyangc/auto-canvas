@@ -1,13 +1,14 @@
 import { createHash } from "node:crypto";
 import {
   existsSync,
+  globSync,
   readFileSync,
   renameSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { join, relative, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { ABLATABLE_UNITS } from "../packages/auto-layout/dist/index.js";
 
@@ -15,6 +16,68 @@ const root = "tmp/t224";
 const modes = ["drawing", "netlist"];
 const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
 const digest = (value) => createHash("sha256").update(value).digest("hex");
+const introducedDefects = [
+  "danglingWires",
+  "unconnectedPins",
+  "touchingNotConnected",
+];
+const defects = ["missing", "floating", ...introducedDefects];
+// Increment when the compact measurement changes.
+const measurementVersion = 1;
+
+/** Identify the planner build and the local modules that define its measurements. */
+export async function runConfigurationKey(
+  evaluator = new URL("./auto-layout-eval.mjs", import.meta.url),
+  scripts = fileURLToPath(new URL("./", import.meta.url)),
+) {
+  const { parsers } = await import("prettier/plugins/babel");
+  const dist = fileURLToPath(
+    new URL("../packages/auto-layout/dist/", import.meta.url),
+  );
+  const planner = globSync("**/*", { cwd: dist })
+    .sort()
+    .filter((file) => statSync(join(dist, file)).isFile())
+    .map((file) => [file, digest(readFileSync(join(dist, file)))]);
+  const modules = new Map();
+  function visitModule(url) {
+    const file = fileURLToPath(url);
+    const path = relative(scripts, file);
+    if (path === ".." || path.startsWith(".." + sep) || isAbsolute(path))
+      return;
+    if (modules.has(path)) return;
+    const source = readFileSync(file, "utf8");
+    modules.set(path, digest(source));
+
+    function visit(node) {
+      if (!node?.type) return;
+      const specifier =
+        node.type === "ImportExpression"
+          ? node.source.value
+          : [
+                "ImportDeclaration",
+                "ExportNamedDeclaration",
+                "ExportAllDeclaration",
+              ].includes(node.type)
+            ? node.source?.value
+            : undefined;
+      if (
+        typeof specifier === "string" &&
+        /^(?:\.\.?\/|\/|file:)/u.test(specifier)
+      ) {
+        const dependency = new URL(specifier, url);
+        if (dependency.protocol === "file:") visitModule(dependency);
+      }
+      for (const child of Object.values(node)) {
+        if (Array.isArray(child)) child.forEach(visit);
+        else visit(child);
+      }
+    }
+    visit(parsers.babel.parse(source).program);
+  }
+  visitModule(evaluator);
+  const measurements = [...modules].sort(([a], [b]) => a.localeCompare(b));
+  return digest(JSON.stringify({ planner, measurements, measurementVersion }));
+}
 
 function compact(m) {
   const r = m.result;
@@ -27,6 +90,12 @@ function compact(m) {
     result: r && {
       missing: r.missingConnections,
       floating: r.floatingPins.length,
+      ...Object.fromEntries(
+        introducedDefects.map((key) => [
+          key,
+          m.integrity.introduced[key].length,
+        ]),
+      ),
       crossings: r.crossings,
       bends: r.bends,
       wireLength: r.wireLength,
@@ -76,10 +145,11 @@ function evaluate(mode, id, units, directory, resourceLimits) {
   });
 }
 
-function readCheckpoint(c, units) {
+function readCheckpoint(c, units, configurationKey) {
   const directory = join(
     root,
     "runs",
+    configurationKey ?? "",
     c.mode,
     c.id,
     units.length === 1
@@ -89,6 +159,7 @@ function readCheckpoint(c, units) {
   const path = join(directory, "result.json");
   if (!existsSync(path)) return { directory, path };
   const saved = readJson(path);
+  if (saved.configurationKey !== configurationKey) return { directory, path };
   if (
     saved.baseHash !== c.base.planHash ||
     saved.units.join(",") !== units.join(",") ||
@@ -100,7 +171,12 @@ function readCheckpoint(c, units) {
   return { directory, path, ...saved };
 }
 
-async function evaluateSingleton(c, unit, { directory, path }) {
+async function evaluateSingleton(
+  c,
+  unit,
+  { directory, path },
+  configurationKey,
+) {
   const units = [unit];
   let trial;
   try {
@@ -118,6 +194,7 @@ async function evaluateSingleton(c, unit, { directory, path }) {
   writeFileSync(
     temporary,
     JSON.stringify({
+      configurationKey,
       baseHash: c.base.planHash,
       units,
       trial,
@@ -128,17 +205,25 @@ async function evaluateSingleton(c, unit, { directory, path }) {
   return { trial, directory, path };
 }
 
-function sampleCases() {
+function sampleCases(configurationKey) {
   return modes.flatMap((mode) => {
-    const defaults = readJson(join(root, "check-default", mode, "report.json"));
+    const path = join(root, "check-default", mode, "report.json");
+    const defaults = readJson(path);
+    if (
+      defaults.configurationKey !== configurationKey ||
+      defaults.ablate?.length
+    )
+      throw new Error(`Default report needs a fresh evaluation: ${path}`);
     const base = readJson(join(root, "base-default", mode, "report.json"));
     const originals = new Map(base.cases.map((c) => [c.id, c]));
     if (defaults.cases.length !== originals.size)
       throw new Error(`Default case count changed in ${mode}`);
     const totalMs = defaults.cases.reduce((s, c) => s + c.milliseconds, 0);
     return defaults.cases.map((m) => {
-      if (changed(originals.get(m.id), m))
+      const original = originals.get(m.id);
+      if (!original || changed(original, m))
         throw new Error(`Default differs for ${mode}/${m.id}`);
+      originals.delete(m.id);
       const group = [],
         singles = [];
       for (const unit of ABLATABLE_UNITS) {
@@ -199,16 +284,17 @@ export function replayGroup(units, outcome) {
 
 async function run(jobs) {
   const start = performance.now();
-  const cases = sampleCases();
-  const statuses = { grouped: {}, single: {} };
+  const configurationKey = await runConfigurationKey();
+  const cases = sampleCases(configurationKey);
+  const statuses = { single: {} };
+  const historicalStatuses = {};
   let firstRunMs = Infinity;
   let lastCheckpointMs = 0;
-  function record(run, kind) {
+  function record(run) {
     firstRunMs = Math.min(firstRunMs, statSync(run.directory).birthtimeMs);
     lastCheckpointMs = Math.max(lastCheckpointMs, statSync(run.path).mtimeMs);
-    const histogram = statuses[kind];
     const { status } = run.trial;
-    histogram[status] = (histogram[status] ?? 0) + 1;
+    statuses.single[status] = (statuses.single[status] ?? 0) + 1;
   }
 
   const queue = [];
@@ -221,12 +307,15 @@ async function run(jobs) {
       const remaining = [];
       let selected = 0;
       for (const c of eligible) {
-        const saved = readCheckpoint(c, [unit]);
+        const saved = readCheckpoint(c, [unit], configurationKey);
         if (saved.trial) {
           c.trials.set(unit, saved);
-          record(saved, "single");
+          record(saved);
           selected++;
-        } else if (c.singles.includes(unit)) {
+        } else if (
+          c.singles.includes(unit) ||
+          readCheckpoint(c, [unit]).trial
+        ) {
           queue.push({ c, unit, saved });
           selected++;
         } else {
@@ -239,11 +328,12 @@ async function run(jobs) {
 
   for (const c of cases) {
     c.groupEvidence = replayGroup(c.group, (units) => {
-      const saved =
-        units.length === 1 ? c.trials.get(units[0]) : readCheckpoint(c, units);
-      // A new direct trial must not alter the historical group replay on resume.
-      if (!saved?.trial || saved.source === "leave-one-out") return undefined;
-      if (units.length > 1) record(saved, "grouped");
+      const saved = readCheckpoint(c, units);
+      if (!saved.trial || saved.source === "leave-one-out") return undefined;
+      if (units.length > 1) {
+        const { status } = saved.trial;
+        historicalStatuses[status] = (historicalStatuses[status] ?? 0) + 1;
+      }
       return changed(c.base, saved.trial);
     });
   }
@@ -264,9 +354,14 @@ async function run(jobs) {
       while (queue.length) {
         const { c, unit, saved } = queue.shift();
         try {
-          const result = await evaluateSingleton(c, unit, saved);
+          const result = await evaluateSingleton(
+            c,
+            unit,
+            saved,
+            configurationKey,
+          );
           c.trials.set(unit, result);
-          record(result, "single");
+          record(result);
           if (++runs % 50 === 0)
             console.log(`${runs}/${planned} evaluated, ${queue.length} queued`);
         } catch (error) {
@@ -279,6 +374,7 @@ async function run(jobs) {
   if (failures.length)
     throw new Error(`Incomplete runs: ${failures.join(", ")}`);
   const stats = {
+    configurationKey,
     resolution: "cached",
     sampleSeed: 1,
     planned,
@@ -292,11 +388,11 @@ async function run(jobs) {
     resumed,
     wallMilliseconds: performance.now() - start,
   };
-  writeSummary(cases, stats);
+  writeSummary(cases, stats, historicalStatuses);
 }
 
 // Differences are ablated minus default. Positive values favor the default.
-// Status precedes the combined number of missing connections and floating pins.
+// Status precedes the combined count of routing and introduced wiring defects.
 function priority(base, trial) {
   const severity = { completed: 0, refused: 1, threw: 2 };
   const status = severity[trial.status] - severity[base.status];
@@ -309,7 +405,7 @@ function priority(base, trial) {
   };
   return [
     status,
-    b.missing + b.floating - a.missing - a.floating,
+    defects.reduce((delta, key) => delta + b[key] - a[key], 0),
     b.crossings - a.crossings,
     Math.abs(b.bends - a.bends) >= 2 ? b.bends - a.bends : 0,
     relativeChange(a.aspectRatio, b.aspectRatio),
@@ -324,10 +420,10 @@ export function verdict(base, trial) {
 
 const geometry = ["crossings", "bends", "wireLength", "aspectRatio", "area"];
 
-function pareto(base, trial) {
+export function pareto(base, trial) {
   if (base.status !== trial.status) return verdict(base, trial);
   if (!base.result || !trial.result) return "equal";
-  const deltas = ["missing", "floating", ...geometry].map(
+  const deltas = [...defects, ...geometry].map(
     (key) => trial.result[key] - base.result[key],
   );
   const better = deltas.some((n) => n < 0),
@@ -484,7 +580,7 @@ function gallery(unit, cases) {
     .join("\n");
 }
 
-function writeSummary(cases, stats) {
+function writeSummary(cases, stats, historicalStatuses) {
   const rows = [],
     units = {};
   for (const unit of ABLATABLE_UNITS) {
@@ -555,7 +651,11 @@ function writeSummary(cases, stats) {
         stats,
         units,
         rows,
-        groups: { ...groups, cases: groupedCases },
+        historicalGroups: {
+          ...groups,
+          statuses: historicalStatuses,
+          cases: groupedCases,
+        },
         cases: cases.map((c) => ({
           mode: c.mode,
           split: c.split,
@@ -609,11 +709,11 @@ function writeSummary(cases, stats) {
       "|" + "---|".repeat(16),
       ...md.map(markdownRow),
       "",
-      "## Cached grouped checks",
+      "## Historical grouped checks",
       "",
       `${groups.unchanged} unchanged and ${groups.changed} changed root groups. ${groups.missing} root checkpoints missing. ${groups.unresolvedGroups} unresolved groups across ${groups.casesWithUnresolvedGroups} cases. ${groups.interactions} interactions and ${Object.values(groups.missesByUnit).reduce((sum, n) => sum + n, 0)} isolated attribution misses.`,
       "",
-      "A zero-adoption trace counts observed retained edits. A changed grouped check can reflect an individual zero-adoption effect or interaction. These checks do not enter the classification. An interaction is a changed group with two unchanged cached halves.",
+      "These checkpoints came from earlier builds. A zero-adoption trace counts observed retained edits. A changed group can reflect an individual zero-adoption effect or interaction. An interaction is a changed group with two unchanged cached halves. Current classifications and verdict counts use only single-unit trials from the current configuration.",
       "",
       "| Finding | Mode | Case | Group units | Missing cached halves |",
       "| --- | --- | --- | --- | --- |",

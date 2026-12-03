@@ -2909,7 +2909,8 @@ exclude null ratios.
 in `ABLATABLE_UNITS` disables a draft or a finishing pass at its eligibility
 gate. An unknown ID raises a `RangeError` before planning. Disabling every
 eligible starting draft yields a refusal. Omitting the option or passing an
-empty set preserves the ordinary plan bytes.
+empty set preserves the ordinary plan bytes. With R44 disabled, selected
+drafts, search finalists and seat trials finish only the incumbent route.
 
 `ruleTrace(result)` retrieves the per-call counts from a WeakMap. Repeated
 visits to a gate count separately. `eligible` counts visits that pass the
@@ -2917,15 +2918,24 @@ eligibility check and `ran` counts those allowed to proceed. For observable
 passes, `adopted` counts candidate batches with surviving edits or the winning
 draft strategy. A pass that ran without observable provenance reports
 `adopted: null`. Replanning may erase edit identity. The offline audit
-replays the existing zero-adoption group checks and their cached bisection
-results. It records changed groups with missing checkpoints as unresolved.
+replays the historical zero-adoption group checks and their cached bisection
+results separately from the current single-unit measurements. It records
+changed groups with missing checkpoints as unresolved.
 Both an individual zero-adoption effect and an interaction can change a
 group result.
 
 The audit classifies units from single-unit comparisons with the default.
-It reuses cached single-unit results, measures cases with observed adoption
-or unknown adoption after a run, and uses a seeded sample to reach at least
-30 eligible cases per input mode when available. It reports measured
+Default reports and single-unit checkpoints share a configuration key for
+the planner build, the evaluator and its transitive local script imports,
+and the compact measurement version. The audit checks that key and compares
+each default plan hash and status against the staged base. The audit measures
+cases with observed adoption or unknown adoption after a run. It uses a seeded
+sample to reach at least 30 eligible cases per input mode when available. Status
+and visible connection defects take precedence over geometry. The verdict
+combines missing connections and floating pins with introduced dangling
+wires, unconnected pins and touching-but-unconnected geometry before comparing
+crossings, bends, aspect ratio and area. The Pareto comparison considers each defect
+count individually alongside the geometry metrics. The audit reports measured
 coverage per split and classifies a unit as insufficient when fewer than
 10 eligible cases were measured in the reported scope. Trace data stays
 outside the returned plan and the persisted drawing.

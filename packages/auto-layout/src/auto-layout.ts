@@ -2708,7 +2708,7 @@ function planAutoLayoutMeasured(
   };
   const finish = (
     run: LayoutRun,
-    alternative: LayoutRun,
+    alternative: LayoutRun | undefined,
     strategy: LayoutStrategy,
     signalTrunks: boolean,
     finishOptions: LevelOptions,
@@ -2723,17 +2723,18 @@ function planAutoLayoutMeasured(
       // Repair can try a different trunk policy for an R14 obstruction.
       // Only collapse routes when that policy cannot change the repair.
       if (
-        !run.partition &&
-        (!signalTrunks ||
-          !run.result.diagnostics.some((d) => d.rule === "R14")) &&
-        (alternative === run ||
-          (run.final &&
-            alternative.final &&
-            run.result.edits.length === alternative.result.edits.length &&
-            JSON.stringify(run.result.edits) ===
-              JSON.stringify(alternative.result.edits) &&
-            JSON.stringify(run.result.diagnostics) ===
-              JSON.stringify(alternative.result.diagnostics)))
+        !alternative ||
+        (!run.partition &&
+          (!signalTrunks ||
+            !run.result.diagnostics.some((d) => d.rule === "R14")) &&
+          (alternative === run ||
+            (run.final &&
+              alternative.final &&
+              run.result.edits.length === alternative.result.edits.length &&
+              JSON.stringify(run.result.edits) ===
+                JSON.stringify(alternative.result.edits) &&
+              JSON.stringify(run.result.diagnostics) ===
+                JSON.stringify(alternative.result.diagnostics))))
       ) {
         const polished = crossCoupled(
           compact(current, strategy, signalTrunks, finishOptions),
@@ -2743,7 +2744,10 @@ function planAutoLayoutMeasured(
         );
         // A changed polished route still competes with the raw alternative.
         // Explicit quick mode also records its R44 comparison for inspection.
-        if (polished !== run || finishOptions.search?.evaluations === 0)
+        if (
+          alternative &&
+          (polished !== run || finishOptions.search?.evaluations === 0)
+        )
           return selectRoutingAlternative(
             polished,
             alternative,
@@ -3315,10 +3319,10 @@ function planAutoLayoutMeasured(
           selected.strategy,
           false,
         )
-      : selected.run;
+      : undefined;
     const search = options.search ?? defaultLayoutSearch(document, options);
     const quickRun =
-      compareRuns(alternative, selected.run, resolver) < 0
+      alternative && compareRuns(alternative, selected.run, resolver) < 0
         ? alternative
         : selected.run;
     const best = !searchFinalist
@@ -3369,7 +3373,7 @@ function planAutoLayoutMeasured(
         options,
         finish(
           best.run,
-          best.alternative ?? best.run,
+          alternative ? (best.alternative ?? best.run) : undefined,
           best.strategy,
           best.run !== alternative,
           options,
@@ -3867,8 +3871,12 @@ function planAutoLayoutMeasured(
         // and labels as the incumbent before R146 compares any score or guard.
         const first = routeSeat(true);
         // Even a clean routing can lose on bends, wire length or readability.
-        const second = canUseSignalTrunks ? routeSeat(false) : first;
-        if (!first.final && !second.final) {
+        const second = runRule("R44")
+          ? canUseSignalTrunks
+            ? routeSeat(false)
+            : first
+          : undefined;
+        if (!first.final && !second?.final) {
           cache.set(key, first);
           return first;
         }
@@ -3876,7 +3884,7 @@ function planAutoLayoutMeasured(
         const raw =
           selected === first.result
             ? first
-            : selected === second.result
+            : selected === second?.result
               ? second
               : undefined;
         const selectedEdits = selected.edits;

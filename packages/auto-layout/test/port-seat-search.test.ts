@@ -11,6 +11,7 @@ import { searchPortSeats } from "../src/port-seat-search.js";
 import * as portSearch from "../src/port-seat-search.js";
 import { calibratedScore, routedGuards } from "../src/routed-search-score.js";
 import { routedScore } from "../src/refine.js";
+import * as routing from "../src/route.js";
 import { auditRouting, missingConnections } from "../src/routing-audit.js";
 import { preview, terminalPartition } from "../src/transaction.js";
 import type { Placement } from "../src/types.js";
@@ -236,6 +237,48 @@ it("R146 stays out of optimized, zero-budget and partition fallback planning", (
     expect(search).not.toHaveBeenCalled();
   } finally {
     search.mockRestore();
+  }
+}, 60_000);
+
+it("R44 ablation only routes the incumbent policy for R146 seats", () => {
+  const route = vi.spyOn(routing, "routeDocument");
+  const searchPortSeats = portSearch.searchPortSeats;
+  const policies: Array<boolean | undefined> = [];
+  const search = vi
+    .spyOn(portSearch, "searchPortSeats")
+    .mockImplementation((run, resolver, fixed, replan, ...options) =>
+      searchPortSeats(
+        run,
+        resolver,
+        fixed,
+        (placements) => {
+          const firstCall = route.mock.calls.length;
+          const trial = replan(placements);
+          policies.push(
+            ...route.mock.calls.slice(firstCall).map((args) => args[5]),
+          );
+          return trial;
+        },
+        ...options,
+      ),
+    );
+  try {
+    const options = {
+      fixedInstanceIds: new Set(["a", "b"]),
+      search: { seed: 1, evaluations: 1 },
+    };
+    planAutoLayout(fixture(), resolver, options);
+    expect(policies).toContain(false);
+    policies.length = 0;
+    planAutoLayout(fixture(), resolver, {
+      ...options,
+      ablate: new Set(["R44"]),
+    });
+    expect(policies).toContain(true);
+    expect(policies).not.toContain(false);
+  } finally {
+    search.mockRestore();
+    route.mockRestore();
   }
 }, 60_000);
 

@@ -1,11 +1,25 @@
 import { expect, it } from "vitest";
-import { classify, replayGroup, verdict } from "./auto-layout-ablation.mjs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import {
+  classify,
+  pareto,
+  replayGroup,
+  runConfigurationKey,
+  verdict,
+} from "./auto-layout-ablation.mjs";
 
 const base = {
   status: "completed",
   result: {
     missing: 0,
     floating: 0,
+    danglingWires: 0,
+    unconnectedPins: 0,
+    touchingNotConnected: 0,
     crossings: 2,
     bends: 4,
     aspectRatio: 2,
@@ -15,6 +29,50 @@ const base = {
 };
 const compare = (overrides) =>
   verdict(base, { ...base, result: { ...base.result, ...overrides } });
+
+it("fingerprints transitive evaluator imports and ignores unrelated scripts", async () => {
+  const scripts = mkdtempSync(join(tmpdir(), "layout-audit-key-"));
+  try {
+    const evaluator = join(scripts, "eval.mjs");
+    const helper = join(scripts, "lib", "integrity.mjs");
+    mkdirSync(join(scripts, "lib"));
+    writeFileSync(evaluator, 'import "./measure.mjs";');
+    writeFileSync(
+      join(scripts, "measure.mjs"),
+      'export const measure = () => import("./lib/integrity.mjs");',
+    );
+    writeFileSync(helper, "export const defects = 1;");
+    const key = () => runConfigurationKey(pathToFileURL(evaluator), scripts);
+    const before = await key();
+    writeFileSync(join(scripts, "unrelated.mjs"), "export const seed = 1;");
+    expect(await key()).toBe(before);
+    writeFileSync(helper, "export const defects = 2;");
+    expect(await key()).not.toBe(before);
+  } finally {
+    rmSync(scripts, { recursive: true, force: true });
+  }
+});
+
+it("rejects default reports produced by another configuration", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "layout-audit-default-"));
+  try {
+    const path = join(cwd, "tmp/t224/check-default/drawing");
+    mkdirSync(path, { recursive: true });
+    writeFileSync(
+      join(path, "report.json"),
+      JSON.stringify({ configurationKey: "stale", cases: [] }),
+    );
+    expect(() =>
+      execFileSync(
+        process.execPath,
+        [new URL("./auto-layout-ablation.mjs", import.meta.url).pathname],
+        { cwd, stdio: "pipe" },
+      ),
+    ).toThrow(/Default report needs a fresh evaluation/u);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
 
 it("orders refusal, visible connectivity, crossings, bends, shape and area", () => {
   expect(verdict(base, { status: "refused", result: null })).toBe(
@@ -31,6 +89,17 @@ it("orders refusal, visible connectivity, crossings, bends, shape and area", () 
   expect(compare({ aspectRatio: 2.1, area: 90 })).toBe("ablated better");
   expect(compare({ bends: 3, area: 91, wireLength: 1 })).toBe("tie");
 });
+
+it.each(["danglingWires", "unconnectedPins", "touchingNotConnected"])(
+  "prioritizes fewer introduced %s over fewer bends",
+  (defect) => {
+    const defaultPlan = { ...base, result: { ...base.result, [defect]: 2 } };
+    const ablated = { ...base, result: { ...base.result, bends: 8 } };
+    expect(verdict(defaultPlan, ablated)).toBe("ablated better");
+    expect(pareto(defaultPlan, ablated)).toBe("mixed");
+    expect(pareto(defaultPlan, base)).toBe("ablated better");
+  },
+);
 
 it("classifies coverage, strict one-percent cutoff and two-thirds on both splits", () => {
   const rows = (dev, val, changes = 3, measuredCases = 100) =>

@@ -279,7 +279,8 @@ export function annealLayout(
     search.signal?.aborted ||
     (search.deadline !== undefined &&
       Date.now() + slowest >= search.deadline) ||
-    evaluations >= search.evaluations
+    evaluations >= search.evaluations ||
+    !runRule("R44")
   )
     return best;
   const alternative = evaluate(stateOf(best), false, bounds);
