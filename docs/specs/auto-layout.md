@@ -2531,7 +2531,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   labels against their owners. Accept only if both original pin pairs have
   direct physical connections, the names read with the corresponding ports,
   and the ordinary RC trial passes its connectivity, geometry and reading
-  guards. A rejected joint placement can still try its ordinary device seats.
+  guards. Resolve a bound port name through its terminal ID, including for
+  a freely positioned caption. Keep the ordinary RC placement available
+  when a bounded search can end during the optional port trial.
   Limit the extra port alternatives to two per fresh sheet.
 
   A multi-terminal signal can use an outside channel when two outward-facing
@@ -2555,7 +2557,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
 
   Evaluate physical trace turns, component center spacing, and the clearance
   between different nets separately. For parallel clearance measure positive
-  perpendicular gap and the length of the shared projection, after merging
+  perpendicular gap and the length of the shared projection along each
+  conductor’s direction, including authored diagonal runs, after merging
   adjoining or overlapping collinear fragments of the same logical net.
   An absent shared projection has no measurable gap. For whole-sheet
   comparison, report the sum of shared projection lengths at gaps under two
