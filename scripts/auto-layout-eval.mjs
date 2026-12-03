@@ -70,6 +70,8 @@ import {
   partitionBounds,
 } from "../packages/auto-layout/dist/partition-geometry.js";
 import {
+  ABLATABLE_UNITS,
+  ruleTrace,
   defaultLayoutSearch as currentDefaultLayoutSearch,
   llmPartition,
   planAutoLayout as currentPlanAutoLayout,
@@ -133,15 +135,24 @@ for (let i = 0; i < args.length; i += 2) {
       "--reference",
       "--out",
       "--presentation",
+      "--ablate",
     ].includes(args[i]) ||
     args[i + 1] === undefined
   )
     throw new Error(
-      "Usage: auto-layout-eval.mjs <folder> [--baseline <report.json>] [--baseline-planner <built-index.js>] [--quick | --search <seconds>] [--seed <n>] [--jobs <n>] [--partition human|loadbench|llm --variant v1|v2] [--fixed-human] [--optimized] [--threshold <n>] [--split dev|val] [--samples k] [--anonymize] [--block-boxes on|off] [--reference <folder>] [--out <dir>] [--presentation netlist]",
+      "Usage: auto-layout-eval.mjs <folder> [--baseline <report.json>] [--baseline-planner <built-index.js>] [--quick | --search <seconds>] [--seed <n>] [--jobs <n>] [--partition human|loadbench|llm --variant v1|v2] [--fixed-human] [--optimized] [--threshold <n>] [--split dev|val] [--samples k] [--anonymize] [--block-boxes on|off] [--reference <folder>] [--out <dir>] [--presentation netlist] [--ablate id[,id]]",
     );
   flags.set(args[i], args[i + 1]);
 }
 if (!folder) throw new Error("A document folder is required");
+const ablate = flags.has("--ablate")
+  ? new Set(flags.get("--ablate").split(","))
+  : undefined;
+for (const id of ablate ?? [])
+  if (!ABLATABLE_UNITS.includes(id))
+    throw new Error(`Unknown ablation unit: ${id}`);
+if (ablate && flags.has("--baseline-planner"))
+  throw new Error("Historical planner ablation is unsupported");
 const seconds = Number(flags.get("--search") ?? 0);
 const seed = Number(flags.get("--seed") ?? 1);
 const jobs = Number(flags.get("--jobs") ?? 1);
@@ -371,6 +382,9 @@ const metrics = (document, resolver, components, stages, project) => {
     crossings: audit.crossings,
     bends: audit.bends,
     wireLength: audit.wireLength,
+    aspectRatio:
+      Math.max(bounds.width, bounds.height) /
+      Math.min(bounds.width, bounds.height),
     layoutWidth: Math.ceil(bounds.x + bounds.width) - Math.floor(bounds.x),
     layoutHeight: Math.ceil(bounds.y + bounds.height) - Math.floor(bounds.y),
     instanceWidth: instances.width,
@@ -642,6 +656,7 @@ async function evaluateFile(file) {
     // Measure ratios against this document's actual quick result, even when
     // no baseline file was supplied. Keep this reference run outside timing.
     const quickPlan = planAutoLayout(document, resolver, {
+      ...(ablate ? { ablate } : {}),
       search: { seed, evaluations: 0 },
       ...(presentation ? { presentation } : {}),
     });
@@ -693,6 +708,7 @@ async function evaluateFile(file) {
       measurement.evaluationBudget = budget;
       plan = planAutoLayout(document, resolver, {
         ...layoutOptions,
+        ...(ablate ? { ablate } : {}),
         ...(flags.has("--optimized") ? { quality: "optimized" } : {}),
         ...(presentation ? { presentation } : {}),
         search: {
@@ -714,6 +730,7 @@ async function evaluateFile(file) {
     measurement.planHash = createHash("sha256")
       .update(JSON.stringify(plan))
       .digest("hex");
+    measurement.ruleTrace = ruleTrace(plan) ?? null;
     measurement.timing = planningTiming(plan);
     measurement.strategy = refinementMetrics(plan)?.strategy ?? null;
     measurement.candidates = refinementMetrics(plan)?.candidates ?? 0;
@@ -851,9 +868,10 @@ async function evaluateFile(file) {
         );
       // R165: the rail symbols are checked against the input, the layout
       // against the Document they produce.
-      const presented = presentation
-        ? netlistPresentation(document, resolver)
-        : undefined;
+      const presented =
+        presentation && !ablate?.has("R165")
+          ? netlistPresentation(document, resolver)
+          : undefined;
       if (presented) {
         measurement.presentation = {
           grounds: presented.grounds,
@@ -942,6 +960,7 @@ async function evaluateFile(file) {
 if (!isMainThread) {
   parentPort.postMessage(await evaluateFile(workerData.file));
 } else {
+  const wallStart = performance.now();
   const files = readdirSync(folder)
     .filter((f) => f.endsWith(".json") && !f.endsWith(".meta.json"))
     .sort()
@@ -1389,6 +1408,8 @@ if (!isMainThread) {
     JSON.stringify(
       {
         scoreboard,
+        wallMilliseconds: performance.now() - wallStart,
+        ...(ablate ? { ablate: [...ablate] } : {}),
         // A supplied historical planner has its own selection policy.
         selectionReadabilityModel: flags.has("--baseline-planner")
           ? null

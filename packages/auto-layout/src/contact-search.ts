@@ -1,3 +1,4 @@
+import { runRule } from "./rule-trace.js";
 import type { SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import {
@@ -46,7 +47,7 @@ export function searchPinContacts(
 ) {
   const frozen = freezePinGroups(document, resolver),
     policy = contactPolicy(document, frozen);
-  if (!policy.pairs.length) return result;
+  if (!policy.pairs.length || !runRule("R38-contacts")) return result;
   const exact = (placements: ReadonlyMap<string, Placement>) =>
     replan(placements, policy);
   if (

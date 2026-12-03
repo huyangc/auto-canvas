@@ -1,3 +1,9 @@
+import {
+  runRule,
+  retainedRule,
+  tracePlanning,
+  draftUnits,
+} from "./rule-trace.js";
 import { railCrossingMetrics } from "./readability-rail-crossings.js";
 import { preferPowerFlow } from "./netlist-power-flow.js";
 import { selectDifferentialStageColumns } from "./differential-stage-columns.js";
@@ -401,6 +407,18 @@ export function planAutoLayout(
   resolver: SymbolResolver,
   options: AutoLayoutOptions = {},
 ): AutoLayoutResult {
+  return tracePlanning(
+    options.ablate,
+    () => plan(document, resolver, options),
+    (result) => refinementMetrics(result)?.strategy,
+  );
+}
+
+function plan(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  options: AutoLayoutOptions,
+): AutoLayoutResult {
   const levelOptions: LevelOptions = {
     ...options,
     planNetlistLeads:
@@ -441,6 +459,7 @@ function planNetlistPresentation(
   options: LevelOptions,
 ): AutoLayoutResult {
   const { presentation: _, ...rest } = options;
+  if (!runRule("R165")) return planDocument(document, resolver, rest);
   const presented = netlistPresentation(document, resolver);
   const plain = (reason?: string) => {
     const result = planDocument(document, resolver, rest);
@@ -464,6 +483,7 @@ function planNetlistPresentation(
   const edits = [...presented.edits, ...result.edits];
   if (edits.length > MAX_SCHEMATIC_EDITS_PER_TRANSACTION)
     return plain("transaction edit limit");
+  retainedRule("R165", presented.edits);
   result.edits = edits;
   result.diagnostics.push(...presented.diagnostics);
   return result;
@@ -612,6 +632,11 @@ function planDocument(
   );
 }
 
+const localBranchUnits = {
+  grouped: "R177",
+  seriesRC: "R178+R179",
+  folded: "R178-folded",
+} as const;
 type LocalBranchKind = "grouped" | "seriesRC" | "folded";
 
 function canTryLocalBranches(source: SchematicDocument, options: LevelOptions) {
@@ -744,8 +769,12 @@ function finishLocalBranches(
     seats: ReadonlyMap<string, Placement>,
     kind: LocalBranchKind,
   ) => {
+    if (!runRule(localBranchUnits[kind])) return;
     const planPorts =
-      kind === "seriesRC" && options.planNetlistLeads && portTrials > 0;
+      kind === "seriesRC" &&
+      options.planNetlistLeads &&
+      portTrials > 0 &&
+      runRule("R180-ports");
     // With a time limit or cancellation the optional trial may be cut short.
     // Keep the ordinary result while evaluating both against the same best.
     const ordinaryFirst =
@@ -764,12 +793,18 @@ function finishLocalBranches(
             (compareRuns(joint, ordinary, resolver, calibratedScore) < 0 &&
               !compactionRegresses(ordinary, joint, resolver, true)))
         ) {
+          retainedRule("R180-ports", joint.result.edits);
+          retainedRule("R178+R179", joint.result.edits);
           best = joint;
           return;
         }
       }
     }
-    best = (ordinaryFirst ? ordinary : trySeats(seats, kind)) ?? best;
+    const trial = ordinaryFirst ? ordinary : trySeats(seats, kind);
+    if (trial) {
+      retainedRule(localBranchUnits[kind], trial.result.edits);
+      best = trial;
+    }
   };
   if (!sourceRepair && hasTransistor(source)) {
     const grouped = groupedBranchColumns(before, resolver);
@@ -946,6 +981,8 @@ function reshapeFinalist(
     before.devices.aspectRatio <= 2.1
   )
     return incumbent;
+  const unit = mode === "fold" ? "R149-fold" : "R149-2D";
+  if (!runRule(unit)) return incumbent;
   const roles = classifyNets(final, resolver);
   const sourceContacts = () =>
     contactPolicy(source, freezePinGroups(source, resolver), true);
@@ -1126,6 +1163,8 @@ function reshapeFinalist(
   carryPartitionDiagnostics(incumbent, best.run.result);
   retainRefinementMetrics(best.run, incumbent, resolver);
   if (stopped()) return incumbent;
+  if (best.run.result !== incumbent)
+    retainedRule(unit, best.run.result.edits, incumbent.edits);
   return best.run.result;
 }
 
@@ -1240,6 +1279,7 @@ function routeSelectedFinalist(
     return keepIntactReroute(source, resolver, incumbent, finished);
   };
   const simplify = (before: AutoLayoutResult, doc: SchematicDocument) => {
+    if (!runRule("R175-simplify")) return before;
     const raw = simplifyRoutes(source, resolver, before, stopped, doc);
     if (raw === before) return before;
     const accepted = acceptFinishedSignals(raw, before, doc, true);
@@ -1251,6 +1291,8 @@ function routeSelectedFinalist(
         before,
         resolver,
       );
+    if (accepted !== before)
+      retainedRule("R175-simplify", accepted.edits, before.edits);
     return accepted;
   };
   if (searchMode) {
@@ -1289,18 +1331,16 @@ function routeSelectedFinalist(
   if (stopped() || !auditRouting(final, resolver).crossings)
     return searchMode && !stopped() ? simplify(incumbent, final) : incumbent;
   const priorEdits = incumbent.edits;
-  const rawSignals = rerouteCrossings(
-    source,
-    resolver,
-    { ...incumbent },
-    stopped,
-    final,
-    { deep: true },
-  );
+  const rawSignals = runRule("R96-deep")
+    ? rerouteCrossings(source, resolver, { ...incumbent }, stopped, final, {
+        deep: true,
+      })
+    : incumbent;
   const signals =
     rawSignals.edits === priorEdits
       ? incumbent
       : acceptFinishedSignals(rawSignals, incumbent, final);
+  retainedRule("R96-deep", signals.edits, priorEdits);
   const routed = finishedDocument(source, resolver, signals);
   if (signals !== incumbent && routed)
     retainRefinementMetrics(
@@ -1323,10 +1363,12 @@ function routeSelectedFinalist(
     current = candidate;
     doc = after;
   };
+  const beforeRail = current.edits;
   if (
     auditRouting(doc, resolver).crossings &&
     railCrossingMetrics(doc, resolver, classifyNets(doc, resolver).rails)
-      .violations
+      .violations &&
+    runRule("R148-reroute")
   )
     accept(
       keepIntactReroute(
@@ -1336,8 +1378,9 @@ function routeSelectedFinalist(
         rerouteRailCrossings(source, resolver, current, stopped, finishReroute),
       ),
     );
+  retainedRule("R148-reroute", current.edits, beforeRail);
   if (!searchMode || stopped()) return current;
-  if (auditRouting(doc, resolver).crossings) {
+  if (auditRouting(doc, resolver).crossings && runRule("R175-hanan")) {
     const hanan = rerouteCrossings(
       source,
       resolver,
@@ -1346,8 +1389,11 @@ function routeSelectedFinalist(
       doc,
       { hanan: true },
     );
-    if (hanan.edits !== current.edits)
+    if (hanan.edits !== current.edits) {
+      const before = current.edits;
       accept(acceptFinishedSignals(hanan, current, doc));
+      retainedRule("R175-hanan", current.edits, before);
+    }
   }
   return stopped() ? current : simplify(current, doc);
 }
@@ -1374,6 +1420,7 @@ function negotiateFinalist(
     )
   )
     return before;
+  if (!runRule("R175-negotiate")) return before;
   const trial = planLayoutOnce(
     source,
     resolver,
@@ -1429,6 +1476,7 @@ function negotiateFinalist(
     keepIntactReroute(source, resolver, result, candidate) !== candidate
   )
     return before;
+  retainedRule("R175-negotiate", candidate.edits, result.edits);
   carryPartitionDiagnostics(result, candidate);
   retainRefinementMetrics(run, result, resolver);
   return run;
@@ -1456,7 +1504,7 @@ function refineNetlistPlacement(
   )
     return baseline;
   const initial = finishedDocument(document, resolver, baseline);
-  if (!initial) return baseline;
+  if (!initial || !runRule("R170")) return baseline;
   const contacts = contactPolicy(
     document,
     freezePinGroups(document, resolver),
@@ -1515,6 +1563,7 @@ function refineNetlistPlacement(
         routeSeats,
       )
     : baseline;
+  retainedRule("R170-mirror", mirrorBest.edits, baseline.edits);
   const final =
     mirrorBest === baseline
       ? initial
@@ -1543,6 +1592,8 @@ function refineNetlistPlacement(
     },
     placementProblem,
   );
+  if (ports !== mirrorBest)
+    retainedRule("R170-ports", ports.edits, mirrorBest.edits);
   if (stopped()) return ports;
   const traced = differentialBranches(document, resolver);
   const branches = traced ?? differentialBranches(document, resolver, true);
@@ -1560,16 +1611,21 @@ function refineNetlistPlacement(
           stopped,
         )
       : ports;
+  if (stage !== ports) retainedRule("R170-stage", stage.edits, ports.edits);
   const drawing =
     stage === ports ? placed : finishedDocument(document, resolver, stage);
-  return drawing && !stopped()
-    ? preferPowerFlow(
-        document,
-        resolver,
-        { candidate: stage, final: drawing },
-        branches,
-      ).candidate
-    : stage;
+  const winner =
+    drawing && !stopped()
+      ? preferPowerFlow(
+          document,
+          resolver,
+          { candidate: stage, final: drawing },
+          branches,
+        ).candidate
+      : stage;
+  retainedRule("R170-power", winner.edits, stage.edits);
+  retainedRule("R170", winner.edits, baseline.edits);
+  return winner;
 }
 function refineMirroredDevices(
   document: SchematicDocument,
@@ -1582,7 +1638,7 @@ function refineMirroredDevices(
   ) => { final: SchematicDocument; candidate: AutoLayoutResult } | undefined,
 ) {
   let symmetry = netlistSymmetry(initial, resolver);
-  if (!symmetry.opportunities) return baseline;
+  if (!symmetry.opportunities || !runRule("R170-mirror")) return baseline;
   let best = baseline;
   let before = auditRouting(initial, resolver);
   let placed = initial;
@@ -1726,6 +1782,7 @@ function preserveDrawnSymmetry(
   )
     return best;
 
+  if (!runRule("R170-drawing")) return best;
   const draft = planLayoutOnce(
     document,
     resolver,
@@ -1759,8 +1816,25 @@ function preserveDrawnSymmetry(
     after.wireLength > before.wireLength
   )
     return best;
-  return selectFinishedLayout(document, resolver, best, candidate);
+  const winner = selectFinishedLayout(document, resolver, best, candidate);
+  if (winner === candidate)
+    retainedRule("R170-drawing", candidate.edits, best.edits);
+  return winner;
 }
+
+const finalistUnits = {
+  runner: "R58-runner",
+  localLoop: "R156",
+  attachment: "R157",
+  gateRow: "R159",
+  halfOrder: "R160",
+  unsplitSymmetry: "R145",
+  mirrorSymmetry: "R145",
+  convention: null,
+  mcts: null,
+  skeletonSa: null,
+  passiveSkeleton: null,
+} as const;
 
 function selectFinalLayout(
   document: SchematicDocument,
@@ -1810,6 +1884,7 @@ function selectFinalLayout(
     finalists.alternate = kind;
     const candidate = finish();
     if (stopped()) return best;
+    const previous = best;
     const guarded = selectFinishedLayout(
       document,
       resolver,
@@ -1822,6 +1897,9 @@ function selectFinalLayout(
       kind === "skeletonSa" || kind === "passiveSkeleton"
         ? guarded
         : preferIntact(document, resolver, guarded, candidate);
+    const unit = finalistUnits[kind];
+    if (unit && best === candidate)
+      retainedRule(unit, candidate.edits, previous.edits);
   }
   return recover();
 }
@@ -1979,11 +2057,14 @@ function planPitchDispatch(
   const final = preview(document, resolver, candidate.edits);
   if (!pitchBlocked(candidate, final.ok ? final.document : document, resolver))
     return candidate;
+  if (!runRule("R154-pitch")) return candidate;
   const base = planSeriesDispatch(document, resolver, {
     ...sharedOptions,
     pitch: legacyPitch,
   });
-  return selectSeriesLayout(document, resolver, base, candidate);
+  const winner = selectSeriesLayout(document, resolver, base, candidate);
+  retainedRule("R154-pitch", winner.edits, candidate.edits);
+  return winner;
 }
 
 function planSeriesDispatch(
@@ -1997,7 +2078,7 @@ function planSeriesDispatch(
     !document.instances.length ||
     document.instances.length > 40
   )
-    return planWithSeriesLevels(document, resolver, options, true);
+    return planWithSeriesLevels(document, resolver, options, runRule("R151"));
   // Comparing both level variants doubles planning; above 20 instances (the
   // T064 search-budget threshold) keep main's levels so mid-size drawings
   // stay within their planning time.
@@ -2013,7 +2094,8 @@ function planSeriesDispatch(
     roles,
     channels,
   );
-  if (!eligible) return planWithSeriesLevels(document, resolver, options, true);
+  if (!eligible)
+    return planWithSeriesLevels(document, resolver, options, runRule("R151"));
   const sharedOptions = { ...options, reuseSeriesRoutes: true };
   return timePlanning(() => {
     const base = planWithSeriesLevels(document, resolver, sharedOptions, false);
@@ -2023,6 +2105,7 @@ function planSeriesDispatch(
         Date.now() >= options.search.deadline)
     )
       return base;
+    if (!runRule("R151")) return base;
     const candidate = planWithSeriesLevels(
       document,
       resolver,
@@ -2060,7 +2143,8 @@ function planWithBranches(
     !document.instances.length ||
     (document.instances.length > 40 &&
       !((options.search?.evaluations ?? 0) > 0)) ||
-    !document.drafting?.objects.some((o) => !o.locked)
+    !document.drafting?.objects.some((o) => !o.locked) ||
+    !runRule("R150")
   )
     return planWithFixedDrafting(document, resolver, options, allowBranches);
   return timePlanning(() => {
@@ -2461,7 +2545,12 @@ function planAutoLayoutMeasured(
     signalTrunks: boolean,
     finishOptions: LevelOptions,
   ) => {
-    if (!run.final || !Number.isFinite(routedScore(run, resolver))) return run;
+    if (
+      !run.final ||
+      !Number.isFinite(routedScore(run, resolver)) ||
+      !runRule("R96")
+    )
+      return run;
     const candidate = planFrom(
       draftingTranslation(run.result),
       document,
@@ -2480,7 +2569,9 @@ function planAutoLayoutMeasured(
       ),
       true,
     );
-    return compareRuns(candidate, run, resolver) < 0 ? candidate : run;
+    if (!(compareRuns(candidate, run, resolver) < 0)) return run;
+    retainedRule("R96", candidate.result.edits, run.result.edits);
+    return candidate;
   };
   // R97 compacts only the R44 winner, outside all candidate evaluations.
   const compact = (
@@ -2500,6 +2591,8 @@ function planAutoLayoutMeasured(
       !Number.isFinite(routedScore(run, resolver))
     )
       return run;
+    if (!runRule("R97")) return run;
+    const originalEdits = run.result.edits;
     const roles = {
       ...classifyNets(run.final, resolver),
       unsplitSymmetry: finishOptions.unsplitSymmetry ?? false,
@@ -2561,8 +2654,9 @@ function planAutoLayoutMeasured(
     const rows = compactRows(run.final!, resolver, rigid, roles, groups);
     if (rows) {
       const candidate = replan(rows);
-      if (accepts(candidate)) return { ...candidate, choices: run.choices };
+      if (accepts(candidate)) run = { ...candidate, choices: run.choices };
     }
+    retainedRule("R97", run.result.edits, originalEdits);
     return run;
   };
   // R144 is a single optional replan of the compacted R44 winner.
@@ -2582,7 +2676,11 @@ function planAutoLayoutMeasured(
       run.final,
       classifyNets(run.final, resolver),
     );
-    if (!structures.some((s) => s.kind === "cross-coupled-pair")) return run;
+    if (
+      !structures.some((s) => s.kind === "cross-coupled-pair") ||
+      !runRule("R144")
+    )
+      return run;
     const candidate = planFrom(
       draftingTranslation(run.result),
       document,
@@ -2602,9 +2700,11 @@ function planAutoLayoutMeasured(
       true,
       true,
     );
-    return compareRuns(candidate, run, resolver) <= 0
-      ? { ...candidate, choices: run.choices }
-      : run;
+    if (compareRuns(candidate, run, resolver) <= 0) {
+      retainedRule("R144", candidate.result.edits, run.result.edits);
+      return { ...candidate, choices: run.choices };
+    }
+    return run;
   };
   const finish = (
     run: LayoutRun,
@@ -2699,8 +2799,23 @@ function planAutoLayoutMeasured(
         : []),
     ] as const
   ).filter(
-    (strategy) => document.instances.length <= 40 || strategy !== "template",
+    (strategy) =>
+      (document.instances.length <= 40 || strategy !== "template") &&
+      runRule(draftUnits[strategy]),
   );
+  if (!drafts.length)
+    return {
+      edits: [],
+      groups: [],
+      diagnostics: [
+        {
+          severity: "error",
+          code: "AUTO_LAYOUT_NO_ENABLED_DRAFT",
+          rule: "R63",
+          message: "Ablation removed every eligible R63 draft",
+        },
+      ],
+    };
   const rank = (candidates: Candidate[]) =>
     candidates.sort((a, b) => {
       const first = routedScore(a.run, resolver);
@@ -2766,7 +2881,8 @@ function planAutoLayoutMeasured(
       document.instances.filter((i) => !isMarker(i)),
       resolver,
       classifyNets(document, resolver),
-    ).length
+    ).length ||
+    !runRule("R166")
       ? []
       : drafts
           .flatMap((strategy) => {
@@ -2815,7 +2931,11 @@ function planAutoLayoutMeasured(
   // so it must win against that choice too); otherwise planning continues
   // exactly as without it. Both refinements are memoised.
   const solved = (() => {
-    if (!conventionDraftEligible(document, resolver, options)) return undefined;
+    if (
+      !conventionDraftEligible(document, resolver, options) ||
+      !runRule("R168")
+    )
+      return undefined;
     try {
       const candidate = runs.get(route("convention", emptyOverrides()).result)!;
       // A draft that cannot be built is not offered.
@@ -2841,7 +2961,8 @@ function planAutoLayoutMeasured(
       : chosen;
   const withMcts = (() => {
     try {
-      if (!mctsDraftEligible(document, resolver, options)) return undefined;
+      if (!mctsDraftEligible(document, resolver, options) || !runRule("R171"))
+        return undefined;
       const candidate = runs.get(route("mcts", emptyOverrides()).result)!;
       if (
         !Number.isFinite(routedScore(candidate.run, resolver)) ||
@@ -2896,7 +3017,8 @@ function planAutoLayoutMeasured(
     if (
       stopped() ||
       options.finalists?.alternate ||
-      !skeletonSaDraftEligible(document, resolver, options)
+      !skeletonSaDraftEligible(document, resolver, options) ||
+      !runRule("R174")
     )
       return;
     const run = route("skeleton-sa", emptyOverrides());
@@ -2950,10 +3072,11 @@ function planAutoLayoutMeasured(
         shouldFinishRunner(selected.run, candidate.run, resolver),
     )
     .sort((a, b) => compareRuns(a.run, b.run, resolver))[0];
-  const alternateFinalist = runner && {
-    ...runner,
-    run: { ...runner.run, result: copyResult(runner.run.result) },
-  };
+  const alternateFinalist = runner &&
+    runRule("R58-runner") && {
+      ...runner,
+      run: { ...runner.run, result: copyResult(runner.run.result) },
+    };
   const conventionFinalist = (() => {
     if (
       !options.finalists ||
@@ -2992,6 +3115,7 @@ function planAutoLayoutMeasured(
       ? rawSym
       : mirrorSymmetryTopology(document, resolver, roles).components;
     if (!unsplit && (rawSym.length || !candidateComponents.length)) return;
+    if (!runRule("R145")) return;
     const baseCandidateOptions = unsplit
       ? { ...options, unsplitSymmetry: true }
       : { ...options, mirrorSymmetry: true };
@@ -3084,7 +3208,8 @@ function planAutoLayoutMeasured(
     options.finalists &&
     !options.finalists.alternate &&
     localLoopAmplifiers(document, resolver, classifyNets(document, resolver))
-      .length
+      .length &&
+    runRule("R156")
       ? plan(
           document,
           resolver,
@@ -3104,7 +3229,8 @@ function planAutoLayoutMeasured(
     options.finalists &&
     !options.finalists.alternate &&
     amplifierGateRows(document, resolver, classifyNets(document, resolver))
-      .length
+      .length &&
+    runRule("R159")
       ? plan(
           document,
           resolver,
@@ -3127,7 +3253,9 @@ function planAutoLayoutMeasured(
     // the corpus gains come from small drawings (≤ 24 instances), while a
     // 30-instance held-out case paid +79%. Larger documents skip the variant.
     document.instances.length <= ATTACHMENT_VARIANT_MAX_INSTANCES &&
-    nodeAttachments(document, resolver, classifyNets(document, resolver)).length
+    nodeAttachments(document, resolver, classifyNets(document, resolver))
+      .length &&
+    runRule("R157")
       ? plan(
           document,
           resolver,
@@ -3150,7 +3278,8 @@ function planAutoLayoutMeasured(
     !options.finalists.alternate &&
     !options.partition?.arrangement &&
     symmetricHalfParts(document, resolver, classifyNets(document, resolver))
-      .size
+      .size &&
+    runRule("R160")
       ? plan(
           document,
           resolver,
@@ -3177,14 +3306,16 @@ function planAutoLayoutMeasured(
     const symmetryDraft = options.unsplitSymmetry || options.mirrorSymmetry;
     repairBounds = undefined;
     // Reuse the selected placement and refinement choices; do not search again.
-    const alternative = plan(
-      document,
-      resolver,
-      options,
-      selected.overrides,
-      selected.strategy,
-      false,
-    );
+    const alternative = runRule("R44")
+      ? plan(
+          document,
+          resolver,
+          options,
+          selected.overrides,
+          selected.strategy,
+          false,
+        )
+      : selected.run;
     const search = options.search ?? defaultLayoutSearch(document, options);
     const quickRun =
       compareRuns(alternative, selected.run, resolver) < 0
@@ -3343,6 +3474,7 @@ function planAutoLayoutMeasured(
         return annealedBaseline;
 
       // Pitch, series-level and drafting variants share one attempt per plan.
+      if (!runRule("R173")) return annealedBaseline;
       if (options.aprAttempt) options.aprAttempt.started = true;
       const apr = timePhase("aprDetailPlace", () =>
         aprDetailPlace(document, basePreview.document, resolver, fixed, {
@@ -3510,9 +3642,11 @@ function planAutoLayoutMeasured(
         final: basePreview.document,
         choices: emptyChoices(),
       };
-      return compareRuns(candRunObj, baseRunObj, resolver) < 0
-        ? finished
-        : annealedBaseline;
+      if (compareRuns(candRunObj, baseRunObj, resolver) < 0) {
+        retainedRule("R173", finished.edits, annealedBaseline.edits);
+        return finished;
+      }
+      return annealedBaseline;
     })();
     if (options.partition) {
       // A fixed placement keeps every block and its relative floorplan intact.
@@ -3589,6 +3723,8 @@ function planAutoLayoutMeasured(
         false,
         policy,
       );
+    if (result !== baseline)
+      retainedRule("R96-portfolio", result.edits, baseline.edits);
     const contactResult = preferIntact(
       document,
       resolver,
@@ -3604,6 +3740,7 @@ function planAutoLayoutMeasured(
       ),
       result,
     );
+    retainedRule("R38-contacts", contactResult.edits, result.edits);
     if (
       !options.partition &&
       options.quality !== "optimized" &&
@@ -3980,6 +4117,7 @@ function planAutoLayoutMeasured(
         return repairLabels(closed);
       const columns = branchColumns(document, resolver);
       if (!columns || !closed.final) return repairLabels(closed);
+      if (!runRule("R152")) return repairLabels(closed);
       const placed = placeDocument(
         document,
         resolver,
@@ -4010,6 +4148,7 @@ function planAutoLayoutMeasured(
         )
       )
         return repairLabels(closed);
+      retainedRule("R152", candidate.result.edits, closed.result.edits);
       return repairLabels(candidate);
     }
     if (
@@ -4023,6 +4162,7 @@ function planAutoLayoutMeasured(
       stopped()
     )
       return contactResult;
+    if (!runRule("R67-optimize")) return contactResult;
     return optimizePins(
       document,
       resolver,
@@ -4048,6 +4188,7 @@ function planAutoLayoutMeasured(
       stopped()
     )
       return;
+    if (!runRule("R176")) return;
     options.passiveSkeletonAttempt.started = true;
     const previous = [...runs.values()];
     const run = route("passive-skeleton", emptyOverrides());

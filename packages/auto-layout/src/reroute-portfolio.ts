@@ -1,3 +1,4 @@
+import { runRule } from "./rule-trace.js";
 import type { SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import type { LayoutStrategy, AutoLayoutResult } from "./types.js";
@@ -30,6 +31,7 @@ export function reroutePortfolio(
   stopped: () => boolean,
   finish: (run: LayoutRun, strategy: LayoutStrategy) => AutoLayoutResult,
 ) {
+  if (!runRule("R96-portfolio")) return baseline;
   const winner = rerouteCrossings(document, resolver, baseline, stopped);
   if (
     !limit ||

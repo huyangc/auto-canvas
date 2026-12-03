@@ -2902,3 +2902,30 @@ exclude null ratios.
   to the selected library path, formatted as Prettier JSON. Sources contain only counts and
   roles; case ids, filenames, source titles and example members never enter sources.
   Real-cache mining and candidate review remain a separate Opus step.
+
+## Evaluation-only rule ablation
+
+`planAutoLayout` accepts an optional `ablate: ReadonlySet<string>`. Each ID
+in `ABLATABLE_UNITS` disables a draft or a finishing pass at its eligibility
+gate. An unknown ID raises a `RangeError` before planning. Disabling every
+eligible starting draft yields a refusal. Omitting the option or passing an
+empty set preserves the ordinary plan bytes.
+
+`ruleTrace(result)` retrieves the per-call counts from a WeakMap. Repeated
+visits to a gate count separately. `eligible` counts visits that pass the
+eligibility check and `ran` counts those allowed to proceed. For observable
+passes, `adopted` counts candidate batches with surviving edits or the winning
+draft strategy. A pass that ran without observable provenance reports
+`adopted: null`. Replanning may erase edit identity. The offline audit
+replays the existing zero-adoption group checks and their cached bisection
+results. It records changed groups with missing checkpoints as unresolved.
+Both an individual zero-adoption effect and an interaction can change a
+group result.
+
+The audit classifies units from single-unit comparisons with the default.
+It reuses cached single-unit results, measures cases with observed adoption
+or unknown adoption after a run, and uses a seeded sample to reach at least
+30 eligible cases per input mode when available. It reports measured
+coverage per split and classifies a unit as insufficient when fewer than
+10 eligible cases were measured in the reported scope. Trace data stays
+outside the returned plan and the persisted drawing.

@@ -1,3 +1,4 @@
+import { runRule, retainedRun } from "./rule-trace.js";
 import { compareRuns } from "./refine.js";
 import { planningBudget } from "./planning-budget.js";
 import { visibleInstanceBounds } from "@icm/derived";
@@ -270,7 +271,11 @@ export function searchDeviceRelocations(
   const budget = options.budget ?? {
     remaining: planningBudget(initial.final.instances.length, 10),
   };
-  if (budget.remaining <= 0) return initial;
+  if (
+    budget.remaining <= 0 ||
+    !runRule(options.phase === "gaps" ? "R149" : "R147")
+  )
+    return initial;
   const locked = new Set(fixed);
   for (const owner of [
     ...initial.final.layoutGroups,
@@ -312,7 +317,12 @@ export function searchDeviceRelocations(
     );
     const seen = new Set<string>();
     for (const { trial: proposal } of shortlist) {
-      if (budget.remaining <= 0 || stopped()) return current;
+      if (budget.remaining <= 0 || stopped())
+        return retainedRun(
+          options.phase === "gaps" ? "R149" : "R147",
+          initial,
+          current,
+        );
       const key = JSON.stringify(ids.map((id) => proposal.get(id)));
       if (seen.has(key)) continue;
       seen.add(key);
@@ -365,5 +375,9 @@ export function searchDeviceRelocations(
       limits = counts;
     }
   }
-  return current;
+  return retainedRun(
+    options.phase === "gaps" ? "R149" : "R147",
+    initial,
+    current,
+  );
 }

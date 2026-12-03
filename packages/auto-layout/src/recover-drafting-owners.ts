@@ -1,3 +1,4 @@
+import { runRule, retainedRule } from "./rule-trace.js";
 import {
   createLabelClearanceContext,
   diagnoseLabelClearance,
@@ -608,6 +609,7 @@ export function recoverDraftingOwners(
   if (!groups.some((g) => g.owner) && !hasFreeWire) return base;
   const before = preview(source, resolver, base.edits);
   if (!before.ok) return base;
+  if (!runRule("R158")) return base;
   const extra = hasFreeWire
     ? carryWires(source, before.document, resolver, stopped)
     : [];
@@ -668,5 +670,6 @@ export function recoverDraftingOwners(
     base,
     resolver,
   );
+  retainedRule("R158", extra);
   return result;
 }

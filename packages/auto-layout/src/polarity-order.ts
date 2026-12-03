@@ -1,3 +1,4 @@
+import { runRule } from "./rule-trace.js";
 import { transformPoint, type Instance, type Point } from "@icm/model";
 import type { SymbolPin, SymbolResolver } from "@icm/symbols";
 import type { Placement } from "./types.js";
@@ -175,6 +176,7 @@ export function enforceOrder(
   for (const [id, pose] of writable) {
     const instance = instances.find((i) => i.id === id);
     if (!instance || keepsOrder(instance, resolver, pose)) continue;
+    if (!runRule("R169")) continue;
     const ordered = orderedPose(instance, resolver, pose);
     if (!ordered) continue;
     writable.set(id, {

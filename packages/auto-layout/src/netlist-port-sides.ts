@@ -1,3 +1,4 @@
+import { runRule } from "./rule-trace.js";
 import { slideNetlistPort } from "./slide-netlist-port.js";
 import { reflectNetlistPlan } from "./reflect-netlist-plan.js";
 import { reflectionWorsensDirection } from "./netlist-reflection-veto.js";
@@ -256,7 +257,7 @@ export function selectNetlistPortSides(
     geometryProblem(placed, resolver),
 ) {
   const context = portRoles(source, resolver);
-  if (!context.ports.length) return initial.candidate;
+  if (!context.ports.length || !runRule("R170-ports")) return initial.candidate;
   if (stopped()) return initial.candidate;
   const groups = mirrorPortGroups(source, resolver, context.ports);
   const trace = differentialBranches(source, resolver);
