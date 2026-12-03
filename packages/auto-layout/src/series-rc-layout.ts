@@ -17,9 +17,13 @@ import {
   placement,
   placementPitch,
   transformPoint,
+  withPlacements,
 } from "./geometry.js";
-import { netlistMirrorPairs } from "./readability-netlist-symmetry.js";
-import { readabilityNetlist } from "./readability-netlist.js";
+import {
+  netlistMirrorPairs,
+  reflectedPlacementSymmetry,
+} from "./readability-netlist-symmetry.js";
+import { readabilityNetlist, visibleCentres } from "./readability-netlist.js";
 import { classifyNets } from "./net-roles.js";
 import { resolvedSymmetry } from "./symmetry.js";
 import { straightTrace } from "./readability-tasks.js";
@@ -351,6 +355,13 @@ export function seriesRcPlacements(
       (direction) => axialSeat(doc, res, pair, direction, "x") ?? [],
     ),
   }));
+  const signature = (poses: ReadonlyMap<string, Placement>) =>
+    JSON.stringify(
+      ordinary.map(({ r, c }) => [
+        poses.get(r.instance.id),
+        poses.get(c.instance.id),
+      ]),
+    );
   const seen = new Set<string>();
   // Keep each reroute bounded to one band. A row beside the original pair
   // can free its connection from the transistor array's horizontal wires.
@@ -397,17 +408,45 @@ export function seriesRcPlacements(
       obstacles.set(c.instance.id, best.box);
     }
     if (changed) {
-      const key = JSON.stringify(
-        seeds.map(({ r, c }) => [
-          poses.get(r.instance.id),
-          poses.get(c.instance.id),
-        ]),
-      );
+      const key = signature(poses);
       if (!seen.has(key)) proposals.push(poses);
       seen.add(key);
     }
   }
-  if (!anchored.length) return proposals.slice(0, remainingTrials);
+  if (!anchored.length) {
+    const budget = Math.min(3, remainingTrials);
+    if (readable.length || pairs.length < 2) return proposals.slice(0, budget);
+    const centres = visibleCentres(bounds);
+    const cold = reflectedRcSeats(
+      doc,
+      res,
+      base,
+      bounds,
+      centres,
+      Math.min(2, budget),
+    ).filter((candidate) => !seen.has(signature(candidate)));
+    const legacy = proposals.slice(0, budget);
+    if (!cold.length) return legacy;
+    const reflections = rcReflections(doc, res);
+    const score = (points: ReadonlyMap<string, Point>) =>
+      reflectedPlacementSymmetry(points, reflections, grid).violations;
+    // Accepted reroutes preserve every proposed pose up to translation. A
+    // shelf that violates the finished reflection guard cannot become valid.
+    // Keep every legacy trial when one could still pass that guard.
+    const baseline = score(centres);
+    if (
+      legacy.some(
+        (seat) =>
+          score(
+            visibleCentres(
+              visibleInstanceBounds(withPlacements(doc, seat), res),
+            ),
+          ) <= baseline,
+      )
+    )
+      return legacy;
+    return [...cold, ...legacy].slice(0, budget);
+  }
   if (!proposals.length) return anchored.slice(0, remainingTrials);
   // Within the four mixed trials, leave room for an unrelated branch if
   // the matched repairs cannot pass their finished-routing checks.
@@ -431,21 +470,14 @@ function pairOrder(a: Point, b: Point, c: Point, d: Point) {
 // A resolved stage or a verified netlist reflection may recognize the two
 // RCs. Two parallel RCs can also be exchanged without changing any net;
 // that needs matching component families and parameters on both sides.
-function matchedReferences(doc: SchematicDocument, res: SymbolResolver) {
-  return planningMemo(doc, res, "series-rc-references", () => {
+function uniqueRcPeers(doc: SchematicDocument, res: SymbolResolver) {
+  return planningMemo(doc, res, "series-rc-peers", () => {
     const { readable, unreadable } = observedBranches(doc, res);
     const result = new Map<Branch, Branch>();
-    if (!readable.length || !unreadable.length) return result;
+    if (!unreadable.length || readable.length + unreadable.length < 2)
+      return result;
     const all = [...readable, ...unreadable];
-    const maps = [
-      ...symmetryStages(doc, res),
-      ...netlistMirrorPairs(readabilityNetlist(doc, res)),
-    ];
-    const counterpart = (
-      a: string,
-      b: string,
-      pairs: readonly (readonly [string, string])[],
-    ) => pairs.some(([x, y]) => (a === x && b === y) || (a === y && b === x));
+    const maps = [...symmetryStages(doc, res), ...rcReflections(doc, res)];
     const target = (i: Instance) =>
       i.netlist?.binding ?? {
         kind: "primitive",
@@ -485,25 +517,143 @@ function matchedReferences(doc: SchematicDocument, res: SymbolResolver) {
       equalPart(a.r, b.r) &&
       equalPart(a.c, b.c) &&
       ((a.r.outerNet === b.r.outerNet && a.c.outerNet === b.c.outerNet) ||
-        maps.some(
-          (stage) =>
-            counterpart(a.r.instance.id, b.r.instance.id, stage.pairs) &&
-            counterpart(a.c.instance.id, b.c.instance.id, stage.pairs),
-        ));
+        maps.some(({ pairs }) => reflectedPair(a, b, pairs)));
     const others = new Map(all.map((a) => [a, all.filter((b) => match(a, b))]));
     for (const branch of unreadable) {
       const peers = others.get(branch);
       const peer = peers?.[0];
-      if (
-        peers?.length === 1 &&
-        peer &&
-        readable.includes(peer) &&
-        others.get(peer)?.length === 1
-      )
+      if (peers?.length === 1 && peer && others.get(peer)?.length === 1)
         result.set(branch, peer);
     }
     return result;
   });
+}
+
+function matchedReferences(doc: SchematicDocument, res: SymbolResolver) {
+  return planningMemo(doc, res, "series-rc-references", () => {
+    const anchors = new Set(
+      observedBranches(doc, res).readable.map((b) => b.junction),
+    );
+    if (!anchors.size) return new Map<Branch, Branch>();
+    return new Map(
+      [...uniqueRcPeers(doc, res)].filter(([, peer]) =>
+        anchors.has(peer.junction),
+      ),
+    );
+  });
+}
+
+function rcReflections(doc: SchematicDocument, res: SymbolResolver) {
+  return planningMemo(doc, res, "series-rc-reflections", () => [
+    ...netlistMirrorPairs(readabilityNetlist(doc, res)),
+  ]);
+}
+
+function reflectedPair(
+  a: Branch,
+  b: Branch,
+  pairs: readonly (readonly [string, string])[],
+) {
+  return (["r", "c"] as const).every((part) => {
+    const left = a[part].instance.id,
+      right = b[part].instance.id;
+    return pairs.some(
+      ([u, v]) => (left === u && right === v) || (left === v && right === u),
+    );
+  });
+}
+
+// Two poor branches have no good trace to copy. The other mirrored devices
+// in the same electrical reflection supply its axis. Keep the resistor
+// stations and place the capacitors outside them on the nearest clear row.
+function reflectedRcSeats(
+  doc: SchematicDocument,
+  res: SymbolResolver,
+  base: Map<string, Placement>,
+  bounds: ReturnType<typeof visibleInstanceBounds>,
+  centres: ReadonlyMap<string, Point>,
+  limit: number,
+) {
+  const candidates: Map<string, Placement>[] = [];
+  const grid = doc.presentation.grid;
+  const row = placementPitch({ instanceCount: doc.instances.length }).row;
+  for (const [left, right] of uniqueRcPeers(doc, res)) {
+    // Both directions exist in the peer map. Visit each pair left to right.
+    if (
+      left.r.pose.position.x >= right.r.pose.position.x ||
+      left.r.pose.position.y !== right.r.pose.position.y ||
+      left.c.pose.position.y !== right.c.pose.position.y ||
+      left.c.pose.position.x >= right.c.pose.position.x
+    )
+      continue;
+    const parts = new Set([
+      left.r.instance.id,
+      right.r.instance.id,
+      left.c.instance.id,
+      right.c.instance.id,
+    ]);
+    const reflection = rcReflections(doc, res).find(({ pairs }) =>
+      reflectedPair(left, right, pairs),
+    );
+    if (!reflection) continue;
+    // Use the same visible symbol midpoints as the routed symmetry check.
+    const axes = reflection.pairs
+      .flatMap(([l, r]) => {
+        const x = centres.get(l)?.x,
+          y = centres.get(r)?.x;
+        return !parts.has(l) &&
+          !parts.has(r) &&
+          x !== undefined &&
+          y !== undefined
+          ? [(x + y) / 2]
+          : [];
+      })
+      .sort((x, y) => x - y);
+    if (!axes.length) continue;
+    const median =
+      (axes[Math.floor((axes.length - 1) / 2)]! +
+        axes[Math.floor(axes.length / 2)]!) /
+      2;
+    // Two grid stations can reflect about a half grid.
+    const axis = (Math.round((2 * median) / grid) * grid) / 2;
+    const halfSpan = (right.r.pose.position.x - left.r.pose.position.x) / 2;
+    const leftX = Math.round((axis - halfSpan) / grid) * grid;
+    const rightX = 2 * axis - leftX;
+    const first = axialSeat(doc, res, left, -1, "x"),
+      second = axialSeat(doc, res, right, 1, "x");
+    if (!first || !second) continue;
+    const fixed = new Map(
+      bounds.filter((v) => !parts.has(v.id)).map((v) => [v.id, v.bounds]),
+    );
+    for (const dy of [0, -row / 2, row / 2]) {
+      const y = Math.round((left.r.pose.position.y + dy) / grid) * grid;
+      const l = seatAt(
+        left,
+        first,
+        leftX - first.r.position.x,
+        y - first.r.position.y,
+        fixed,
+        grid,
+        0,
+      );
+      const r = seatAt(
+        right,
+        second,
+        rightX - second.r.position.x,
+        y - second.r.position.y,
+        fixed,
+        grid,
+        0,
+      );
+      if (!l || !r || boxesIntersect(l.box, r.box)) continue;
+      const poses = new Map(base);
+      poses.set(left.r.instance.id, l.r).set(left.c.instance.id, l.c);
+      poses.set(right.r.instance.id, r.r).set(right.c.instance.id, r.c);
+      candidates.push(poses);
+      if (candidates.length === limit) return candidates;
+    }
+  }
+  return candidates;
 }
 
 export function hasMatchedRcReference(

@@ -281,6 +281,97 @@ function differentialCompensation() {
   return source;
 }
 
+it("places two poor matched RCs about the transistor reflection, with a clear shelf for both", () => {
+  const before = withPlacements(
+    differentialCompensation(),
+    new Map([
+      ["a", placement(50, 300)],
+      ["b", placement(250, 300, "horizontal")],
+      ["t", placement(150, 450)],
+      ["g", placement(150, 600)],
+      ["rl", placement(50, 100)],
+      ["rr", placement(250, 100)],
+      ["cl", placement(-20, 100)],
+      ["cr", placement(320, 100)],
+    ]),
+  );
+  const blocker = {
+    id: "block",
+    symbolId: "resistor",
+    placement: placement(10, 100),
+  };
+  before.instances.push(blocker);
+  const seats = seriesRcPlacements(before, resolver);
+  expect(seats.length).toBeLessThanOrEqual(3);
+  const reflected = seats[0]!;
+  for (const part of before.instances.filter(
+    (i) => !["rl", "rr", "cl", "cr"].includes(i.id),
+  ))
+    expect(reflected.get(part.id)).toEqual(part.placement);
+  const left = reflected.get("rl")!.position,
+    right = reflected.get("rr")!.position;
+  const capLeft = reflected.get("cl")!.position,
+    capRight = reflected.get("cr")!.position;
+  expect([left.x + right.x, capLeft.x + capRight.x]).toEqual([300, 300]);
+  expect(right.x - left.x).toBe(200);
+  expect(capLeft.x).toBeLessThan(left.x);
+  expect(capRight.x).toBeGreaterThan(right.x);
+  expect([left.y, right.y, capLeft.y, capRight.y]).toEqual([50, 50, 50, 50]);
+  expect(seriesRcPlacements(before, resolver, 1)).toEqual([reflected]);
+  const finished = withPlacements(before, reflected);
+  finished.routes = [
+    innerWire("left", "rl", "cl"),
+    innerWire("right", "rr", "cr"),
+  ];
+  expect(seriesRcAlignment(before, resolver).aligned).toBe(0);
+  expect(seriesRcAlignment(finished, resolver).aligned).toBe(2);
+  expect(preservesSeriesRcContext(before, finished, resolver, reflected)).toBe(
+    true,
+  );
+
+  // The NMOS drawing extends farther left than right. With both devices in
+  // the same orientation its visible reflection snaps to x=145, a half grid.
+  const asymmetric = structuredClone(before);
+  asymmetric.instances.find((i) => i.id === "b")!.placement!.mirror = "none";
+  const shifted = seriesRcPlacements(asymmetric, resolver)[0]!;
+  expect([
+    shifted.get("rl")!.position.x,
+    shifted.get("rr")!.position.x,
+  ]).toEqual([50, 240]);
+
+  // When at least one ordinary band preserves the reflection, retain the
+  // complete old list. An otherwise valid shelf can lose on outer wiring.
+  const viable = withPlacements(
+    before,
+    new Map([
+      ["rl", placement(40, 100)],
+      ["rr", placement(140, 100)],
+      ["cl", placement(300, 100)],
+      ["cr", placement(430, 100)],
+      ["block", placement(50, 100)],
+    ]),
+  );
+  const legacyOnly = structuredClone(viable);
+  legacyOnly.instances.find((i) => i.id === "cl")!.netlist = {
+    parameters: { value: "3p" },
+  };
+  const candidates = seriesRcPlacements(viable, resolver).map((poses) => [
+    ...poses,
+  ]);
+  expect(candidates).toHaveLength(3);
+  expect(candidates).toEqual(
+    seriesRcPlacements(legacyOnly, resolver).map((poses) => [...poses]),
+  );
+
+  const unequal = structuredClone(before);
+  unequal.instances.find((i) => i.id === "cl")!.netlist = {
+    parameters: { value: "3p" },
+  };
+  const unmatched = seriesRcPlacements(unequal, resolver);
+
+  expect(unmatched.map((seat) => [...seat])).not.toContainEqual([...reflected]);
+});
+
 it("moves both members of a protected passive pair together, preserving row and order", () => {
   const source = differentialCompensation();
   const targets = new Map(source.instances.map((i) => [i.id, i.placement!]));

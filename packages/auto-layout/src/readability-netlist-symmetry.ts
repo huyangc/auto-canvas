@@ -1,4 +1,4 @@
-import type { Instance, SchematicDocument } from "@icm/model";
+import type { Instance, Point, SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import { channelPins } from "./net-roles.js";
 import { isMarker } from "./placement-connectivity.js";
@@ -198,9 +198,20 @@ export function netlistSymmetry(
   resolver: SymbolResolver,
 ) {
   const topology = readabilityNetlist(document, resolver);
-  const { centres } = topology;
+  return reflectedPlacementSymmetry(
+    topology.centres,
+    netlistMirrorPairs(topology),
+    document.presentation.grid,
+  );
+}
+
+export function reflectedPlacementSymmetry(
+  centres: ReadonlyMap<string, Point>,
+  reflections: Iterable<{ pairs: readonly (readonly [string, string])[] }>,
+  grid: number,
+) {
   const result = { violations: 0, opportunities: 0 };
-  for (const { pairs: members } of netlistMirrorPairs(topology)) {
+  for (const { pairs: members } of reflections) {
     const pairs = members.flatMap(([a, b]) => {
       const x = centres.get(a),
         y = centres.get(b);
@@ -215,8 +226,8 @@ export function netlistSymmetry(
     for (const pair of pairs) {
       result.opportunities++;
       if (
-        Math.abs(pair.x.y - pair.y.y) > document.presentation.grid ||
-        Math.abs(pair.x.x + pair.y.x - 2 * axis) > document.presentation.grid
+        Math.abs(pair.x.y - pair.y.y) > grid ||
+        Math.abs(pair.x.x + pair.y.x - 2 * axis) > grid
       )
         result.violations++;
     }

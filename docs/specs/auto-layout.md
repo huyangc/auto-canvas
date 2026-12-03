@@ -2460,6 +2460,16 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   including when a unique wire cannot be measured. Counts of opportunities
   and observable traces accompany the totals.
 
+  On a drawing with no aligned RC, the planner may try placing both branches
+  of a uniquely matched pair together. A netlist reflection must pair both resistors
+  and both capacitors. Other placed pairs in that reflection provide the axis.
+  The planner may seat the two RCs on a common row with their capacitors
+  outside the resistors, retaining the relative order of their peers. These
+  candidates share the three ordinary RC trials. Keep the original trial
+  sequence whenever any available ordinary placement can preserve the
+  incumbent's netlist reflection score. A reflected candidate still undergoes
+  the full finished-drawing connectivity, routing and readability checks.
+
   A mixed incumbent has at least one R178 short straight RC and at least one
   eligible RC still to repair. A local trial can seat the poor side while
   keeping every previously successful RC's two pin identities, device
