@@ -6,19 +6,21 @@ import {
   diagnoseLabelClearance,
 } from "@icm/derived";
 import { routeEndpoints } from "@icm/model";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { defaultLayoutSearch, planAutoLayout } from "@icm/auto-layout";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { netlistSymmetry } from "../../../../../packages/auto-layout/src/readability-netlist-symmetry.js";
 import { readingProfile } from "../../../../../packages/auto-layout/src/reading-profile.js";
 import { auditRouting } from "../../../../../packages/auto-layout/src/routing-audit.js";
 import { seriesRcReading } from "../../../../../packages/auto-layout/src/series-rc-reading.js";
-import { seriesRcAlignment } from "../../../../../packages/auto-layout/src/series-rc-layout.js";
+import * as rcLayouts from "../../../../../packages/auto-layout/src/series-rc-layout.js";
+import { planAutoLayout as planWithLimit } from "../../../../../packages/auto-layout/src/auto-layout.js";
+
 import {
   equivalentTerminals,
   preview,
 } from "../../../../../packages/auto-layout/src/transaction.js";
-import { editorDrawing } from "./matched-rc.test-support";
+import { editorDrawing, importFixture } from "./matched-rc.test-support";
 import { importNetlistProject } from "./netlist-import.test-support";
 
 // Exercise the editor importer, default search budget, finalist selection and
@@ -62,7 +64,7 @@ it.each([
       expect(
         readingProfile(final, resolver).signalCrossings,
       ).toBeLessThanOrEqual(9);
-      expect(seriesRcAlignment(final, resolver)).toEqual({
+      expect(rcLayouts.seriesRcAlignment(final, resolver)).toEqual({
         opportunities: 2,
         aligned: 2,
       });
@@ -203,6 +205,65 @@ it.each([
     expect(netlistSymmetry(final, symbols).violations).toBeLessThanOrEqual(
       symmetry,
     );
+  },
+  300_000,
+);
+
+it.each(["deadline", "abort"] as const)(
+  "retains the ordinary RC repair if the optional port search stops (%s)",
+  async (stop) => {
+    const { project, source } = await importFixture("extended_18.cir");
+    const resolver = createProjectSymbolResolver(project, builtInSymbols);
+    const controller = new AbortController();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+    const planPorts = rcLayouts.planSeriesRcPorts;
+    let candidates = 0;
+    const proposals = vi
+      .spyOn(rcLayouts, "planSeriesRcPorts")
+      .mockImplementation((...args) => {
+        const candidate = planPorts(...args);
+        // On this input the second ordinary RC seat is the first viable one.
+        // Stop at the start of its optional port reroute, without wall-clock timing.
+        if (candidate && ++candidates === 2) {
+          if (stop === "abort") controller.abort();
+          else clock.mockReturnValue(5000);
+        }
+        return candidate;
+      });
+    try {
+      const plan = planWithLimit(source, resolver, {
+        presentation: "netlist",
+        search: {
+          ...defaultLayoutSearch(source),
+          ...(stop === "deadline"
+            ? { deadline: 5000 }
+            : { signal: controller.signal }),
+        },
+      });
+      expect(candidates).toBe(2);
+      expect(plan.diagnostics.filter((d) => d.severity === "error")).toEqual(
+        [],
+      );
+      const applied = preview(source, resolver, plan.edits);
+      expect(applied.ok).toBe(true);
+      if (!applied.ok) return;
+      expect(rcLayouts.seriesRcAlignment(applied.document, resolver)).toEqual({
+        opportunities: 2,
+        aligned: 2,
+      });
+      expect(
+        seriesRcReading(applied.document, resolver).branches.map((b) => [
+          b.bends,
+          b.spacingGrid,
+        ]),
+      ).toEqual([
+        [0, 6],
+        [0, 6],
+      ]);
+    } finally {
+      proposals.mockRestore();
+      clock.mockRestore();
+    }
   },
   300_000,
 );
