@@ -715,7 +715,6 @@ interface RoutedDocument {
 
 interface GroupRouting extends RoutedDocument {
   failed?: boolean;
-  channelUsed?: boolean;
 }
 
 /** The same R12–R14 procedure is used for the first pass and each R95 retry. */
@@ -737,7 +736,6 @@ function routeGroup(
 ): GroupRouting {
   let working = document;
   let failed = false;
-  let channelUsed = false;
   const edits: SchematicEdit[] = [];
   const diagnostics: AutoLayoutDiagnostic[] = [];
   const power = (g: PinGroup) =>
@@ -1022,7 +1020,6 @@ function routeGroup(
           }
         }
         if (!best) throw reason;
-        if (best.plan.channelUsed) channelUsed = true;
         planned = best.plan.edits;
         previewed = best.document;
         if (best.plan.unjoined?.length) {
@@ -1108,7 +1105,7 @@ function routeGroup(
       working = next.document;
     }
   }
-  return { document: working, edits, diagnostics, failed, channelUsed };
+  return { document: working, edits, diagnostics, failed };
 }
 
 /** True when a route segment passes through the interior of a box. */
@@ -1272,8 +1269,10 @@ export function routeDocument(
   reservedIds: ReadonlySet<string> = new Set(),
   search?: AutoLayoutOptions["search"],
 ): RoutedDocument {
-  const channel = { offered: false, used: false };
-  const run = (useChannels: boolean, comparison = false) =>
+  const stopped = () =>
+    !!search?.signal?.aborted ||
+    (search?.deadline !== undefined && Date.now() >= search.deadline);
+  const run = (incumbent?: RoutedDocument) =>
     routeDocumentOnce(
       document,
       resolver,
@@ -1281,31 +1280,30 @@ export function routeDocument(
       roles,
       structures,
       signalTrunks,
-      { ...options, planWireChannels: useChannels },
+      options,
       reservedIds,
       search,
-      channel,
-      comparison,
+      stopped,
+      incumbent,
     );
-  const candidate = run(options.planWireChannels === true);
-  const unroutedNetCount = (result: RoutedDocument) =>
-    result.diagnostics.filter((d) => d.code === "AUTO_LAYOUT_NET_UNROUTED")
-      .length;
-  if (
-    !channel.used &&
-    !(channel.offered && (candidate.problem || unroutedNetCount(candidate)))
-  )
-    return candidate;
-  if (
-    search?.signal?.aborted ||
-    (search?.deadline !== undefined && Date.now() >= search.deadline)
-  )
-    return candidate;
-  const ordinary = run(false, true);
-  if (ordinary.problem === "aborted") return candidate;
-  if (candidate.problem) return ordinary;
-  if (ordinary.problem) return candidate;
+  const ordinary = run();
+  if (!options.planWireChannels || ordinary.problem === "aborted" || stopped())
+    return ordinary;
+  const candidate = run(ordinary);
+  if (candidate === ordinary || candidate.problem || stopped()) return ordinary;
+  const winner = ordinary.problem
+    ? candidate
+    : chooseChannelRoute(document, resolver, roles, ordinary, candidate);
+  return stopped() ? ordinary : winner;
+}
 
+function chooseChannelRoute(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  roles: NetRoles,
+  ordinary: RoutedDocument,
+  candidate: RoutedDocument,
+): RoutedDocument {
   // A later tree may cross a well-spaced channel. Judge complete routings at
   // this placement using the ordinary tree as incumbent, even at zero overlap.
   const audit = auditRouting(candidate.document, resolver);
@@ -1329,7 +1327,8 @@ export function routeDocument(
       unsafe,
       missing,
       floatingPins(result.document, resolver).length,
-      unroutedNetCount(result),
+      result.diagnostics.filter((d) => d.code === "AUTO_LAYOUT_NET_UNROUTED")
+        .length,
       crossings,
       rail,
       bends,
@@ -1365,8 +1364,8 @@ function routeDocumentOnce(
   options: RouteDocumentOptions,
   reservedIds: ReadonlySet<string>,
   search: AutoLayoutOptions["search"] | undefined,
-  channel: { offered: boolean; used: boolean },
-  comparison: boolean,
+  stopped: () => boolean,
+  incumbent?: RoutedDocument,
 ): RoutedDocument {
   let working = document;
   const edits: SchematicEdit[] = [];
@@ -1387,23 +1386,12 @@ function routeDocumentOnce(
       compareIds(a.pins[0]?.instanceId ?? "", b.pins[0]?.instanceId ?? "") ||
       compareIds(a.netId, b.netId),
   );
-  const stopped = () =>
-    !!search?.signal?.aborted ||
-    (search?.deadline !== undefined && Date.now() >= search.deadline);
-  const interruptible = comparison || options.negotiated;
+  const interruptible = !!incumbent || options.negotiated;
   if (interruptible && stopped())
     return { document: working, edits, diagnostics, problem: "aborted" };
-  const cross = options.crossX
-    ? routeCrossCoupled(working, resolver, frozen, roles, reservedIds)
-    : { document: working, edits: [], nets: new Set<string>() };
-  working = cross.document;
-  edits.push(...cross.edits);
-  const points = planningMemo(document, resolver, "routing-pins", () =>
-    pinPoints(document, resolver),
-  );
   const protectedIds = protectedObjects(document);
   const protectedNets = protectedRoutingNets(document, protectedIds);
-  const channels = options.planWireChannels
+  const channels = incumbent
     ? plannedWireChannels(
         document,
         resolver,
@@ -1416,6 +1404,24 @@ function routeDocumentOnce(
         ),
       )
     : undefined;
+  // Bodies and captions are already in place. If every reserved track is
+  // blocked even before the other nets are drawn, the incumbent is final.
+  if (
+    incumbent &&
+    (!channels?.size ||
+      ![...channels.values()].some(
+        (row) => !stopped() && planChannelBypass(document, resolver, row),
+      ))
+  )
+    return incumbent;
+  const cross = options.crossX
+    ? routeCrossCoupled(working, resolver, frozen, roles, reservedIds)
+    : { document: working, edits: [], nets: new Set<string>() };
+  working = cross.document;
+  edits.push(...cross.edits);
+  const points = planningMemo(document, resolver, "routing-pins", () =>
+    pinPoints(document, resolver),
+  );
   const reservedKey = JSON.stringify([...reservedIds]);
   const routedGroups = new Map<PinGroup, GroupRouting>();
   const route = (
@@ -1427,8 +1433,7 @@ function routeDocumentOnce(
     const row = channels?.get(group.netId);
     const bypass =
       row && !stopped() ? planChannelBypass(base, resolver, row) : undefined;
-    if (bypass) channel.offered = true;
-    const routed = routeGroup(
+    return routeGroup(
       base,
       resolver,
       frozen,
@@ -1444,8 +1449,6 @@ function routeDocumentOnce(
       stop,
       bypass,
     );
-    if (routed.channelUsed) channel.used = true;
-    return routed;
   };
   for (const group of ordered) {
     if (interruptible && stopped())
@@ -1519,14 +1522,14 @@ function routeDocumentOnce(
     const byNet = groupsByNet((g) => !power(g) && !cross.nets.has(g.netId));
     let score = routingScore(working, resolver);
     for (const group of crossedGroups(byNet)) {
-      if (comparison && stopped()) return { ...best, problem: "aborted" };
+      if (incumbent && stopped()) return { ...best, problem: "aborted" };
       const cleared = clearedGroups([group]);
       if (!cleared) continue;
       const routed = route(
         cleared,
         group,
         false,
-        comparison ? stopped : undefined,
+        incumbent ? stopped : undefined,
       );
       if (routed.problem || routed.failed) continue;
       const next = routingScore(routed.document, resolver);

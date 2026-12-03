@@ -362,7 +362,6 @@ function planRouteNetOnce(
       ),
     ),
   });
-  let channelUsed = false;
   let wires: WireIntent[];
   const unjoined: Unjoined[] = [];
   if (input.trunk) {
@@ -461,7 +460,7 @@ function planRouteNetOnce(
       });
     }
   } else {
-    ({ wires, channelUsed } = planNetTree(
+    wires = planNetTree(
       document,
       resolver,
       components,
@@ -472,17 +471,13 @@ function planRouteNetOnce(
       options.pathSearch === "hanan-fallback" &&
         (options.crossingCost ?? 0) > 0,
       input.channel,
-    ));
+    );
   }
   if (components.length - unjoined.length < 2)
     throw new Error(unjoined[0]!.reason);
   const plan = planWireBatch(document, resolver, wires, maxEdits);
   if (typeof plan === "string") throw new Error(`route-net: ${plan}`);
-  return {
-    ...plan,
-    ...(unjoined.length ? { unjoined } : {}),
-    ...(channelUsed ? { channelUsed: true } : {}),
-  };
+  return { ...plan, ...(unjoined.length ? { unjoined } : {}) };
 }
 
 type TreeNode = RoutingGuidanceComponent["nodes"][number];
@@ -506,8 +501,7 @@ function planNetTree(
   unjoined: Unjoined[],
   compareStraightTrunk: boolean,
   channel: Parameters<typeof planRouteNet>[2]["channel"],
-) {
-  let channelUsed = false;
+): WireIntent[] {
   const sorted = [...components].sort((a, b) => a.id.localeCompare(b.id, "en"));
   const nodes = sorted.flatMap((component) =>
     [...component.nodes]
@@ -573,21 +567,19 @@ function planNetTree(
     path: ClearPath,
     from: RouteEndpoint,
     to: RouteEndpoint | null,
-  ) => {
-    if (!channel || !to) return path;
-    const assigned = assignChannelTrack(
-      path,
-      channel,
-      from,
-      to,
-      document.presentation.grid,
-      segments,
-      clearance,
-      overOtherPins,
-    );
-    if (assigned !== path) channelUsed = true;
-    return assigned;
-  };
+  ) =>
+    channel && to
+      ? assignChannelTrack(
+          path,
+          channel,
+          from,
+          to,
+          document.presentation.grid,
+          segments,
+          clearance,
+          overOtherPins,
+        )
+      : path;
 
   // The trunk: the longest straight run between two components' pins.
   let trunk: { a: (typeof nodes)[number]; b: (typeof nodes)[number] } | null =
@@ -743,5 +735,5 @@ function planNetTree(
     });
     join(best.component, path.points);
   }
-  return { wires, channelUsed };
+  return wires;
 }

@@ -1,6 +1,6 @@
 import { createRoutePath, routeEndpoints } from "@icm/model";
 import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { placement, withPlacements } from "../src/geometry.js";
 import { classifyNets } from "../src/net-roles.js";
 import {
@@ -10,6 +10,8 @@ import {
 import { freezePinGroups, routeDocument } from "../src/route.js";
 import { auditRouting } from "../src/routing-audit.js";
 import { parallelWireClearance } from "../src/parallel-wire-clearance.js";
+import * as clearance from "../src/parallel-wire-clearance.js";
+import type { AutoLayoutOptions } from "../src/types.js";
 import { circuit } from "./document-fixture.js";
 
 const resolver = new InMemorySymbolResolver(builtInSymbols);
@@ -198,6 +200,35 @@ it.each([
   },
 );
 
+function withLaterNets(
+  readout: ReturnType<typeof placement>,
+  extra: ReturnType<typeof placement>[],
+) {
+  const doc = dividerRow();
+  const output = doc.instances.find((i) => i.id === "readout")!;
+  output.id = "aa";
+  output.placement = readout;
+  doc.nets
+    .find((n) => n.id === "sense")!
+    .terminals.find((t) => t.instanceId === "readout")!.instanceId = "aa";
+  for (const i of [0, 1]) {
+    const a = "za" + i,
+      b = "zb" + i;
+    doc.instances.push(
+      { id: a, symbolId: "resistor", placement: extra[2 * i]! },
+      { id: b, symbolId: "resistor", placement: extra[2 * i + 1]! },
+    );
+    doc.nets.push({
+      id: "later" + i,
+      terminals: [
+        { instanceId: a, pinName: "1" },
+        { instanceId: b, pinName: "1" },
+      ],
+    });
+  }
+  return doc;
+}
+
 it.each([
   {
     readout: placement(60, 200),
@@ -222,28 +253,7 @@ it.each([
 ])(
   "keeps a crossing-free tree ahead of a shorter close parallel run (overlap $ordinaryOverlap)",
   ({ readout, extra, ordinaryOverlap }) => {
-    const doc = dividerRow();
-    const output = doc.instances.find((i) => i.id === "readout")!;
-    output.id = "aa";
-    output.placement = readout;
-    doc.nets
-      .find((n) => n.id === "sense")!
-      .terminals.find((t) => t.instanceId === "readout")!.instanceId = "aa";
-    for (const i of [0, 1]) {
-      const a = "za" + i,
-        b = "zb" + i;
-      doc.instances.push(
-        { id: a, symbolId: "resistor", placement: extra[2 * i]! },
-        { id: b, symbolId: "resistor", placement: extra[2 * i + 1]! },
-      );
-      doc.nets.push({
-        id: "later" + i,
-        terminals: [
-          { instanceId: a, pinName: "1" },
-          { instanceId: b, pinName: "1" },
-        ],
-      });
-    }
+    const doc = withLaterNets(readout, extra);
     const groups = freezePinGroups(doc, resolver),
       roles = classifyNets(doc, resolver);
     for (const ripUp of [false, true]) {
@@ -258,6 +268,106 @@ it.each([
         parallelWireClearance(ordinary.document, resolver).closeOverlapGrid,
       ).toBe(ordinaryOverlap);
       expect(draw(true)).toEqual(ordinary);
+    }
+  },
+);
+
+function drawWithBudget(
+  doc: ReturnType<typeof dividerRow>,
+  channels: boolean,
+  search?: AutoLayoutOptions["search"],
+  negotiated = false,
+) {
+  return routeDocument(
+    doc,
+    resolver,
+    freezePinGroups(doc, resolver),
+    classifyNets(doc, resolver),
+    [],
+    false,
+    { planWireChannels: channels, negotiated },
+    new Set(),
+    search,
+  );
+}
+
+it("keeps the crossing-free incumbent at each tested deadline", () => {
+  const doc = withLaterNets(placement(60, 200), [
+    placement(350, 160, "none", 180),
+    placement(20, 120),
+    placement(120, 120, "none", 270),
+    placement(170, 160),
+  ]);
+  const ordinary = drawWithBudget(doc, false);
+  expect(auditRouting(ordinary.document, resolver).crossings).toBe(0);
+  let tick = 0;
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => ++tick);
+  try {
+    // Count the decision points, then expire before or during each one, including
+    // the acceptance check after comparing both finished trees.
+    drawWithBudget(doc, true, {
+      seed: 145,
+      evaluations: 24,
+      deadline: Infinity,
+    });
+    const checks = tick;
+    expect(checks).toBeGreaterThan(2);
+    for (let limit = 1; limit <= checks; limit++) {
+      tick = 0;
+      expect(
+        drawWithBudget(doc, true, {
+          seed: 145,
+          evaluations: 24,
+          deadline: limit,
+        }),
+      ).toEqual(ordinary);
+    }
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+it.each(["signal", "deadline"] as const)(
+  "returns the ordinary drawing when %s interrupts a winning channel during comparison",
+  (mode) => {
+    const doc = dividerRow(),
+      ordinary = drawWithBudget(doc, false);
+    const complete = drawWithBudget(doc, true);
+    expect(
+      parallelWireClearance(complete.document, resolver).closeOverlapGrid,
+    ).toBe(0);
+    expect(complete).not.toEqual(ordinary);
+    const controller = new AbortController();
+    let time = 0,
+      readings = 0;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => time);
+    const measure = clearance.parallelWireClearance;
+    const spy = vi
+      .spyOn(clearance, "parallelWireClearance")
+      .mockImplementation((...args) => {
+        const result = measure(...args);
+        if (++readings === 2) {
+          if (mode === "signal") controller.abort();
+          else time = 10;
+        }
+        return result;
+      });
+    try {
+      const search = {
+        seed: 145,
+        evaluations: 24,
+        deadline: 10,
+        signal: controller.signal,
+      };
+      expect(drawWithBudget(doc, true, search)).toEqual(ordinary);
+      expect(readings).toBe(2);
+      // If even the ordinary negotiated pass is interrupted, retain its outcome.
+      const stopped = drawWithBudget(doc, false, search, true);
+      expect(stopped.problem).toBe("aborted");
+      expect(drawWithBudget(doc, true, search, true)).toEqual(stopped);
+    } finally {
+      spy.mockRestore();
+      clock.mockRestore();
     }
   },
 );

@@ -2542,9 +2542,10 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   caption clearance. The normal tree planner chooses the terminal pair.
   When its two-bend edge runs too close, assign the reserved track before
   attaching subsequent branches. Keep its ordinary path if the track is
-  obstructed or the row has a wider open middle. After using a reserved
-  track, compare both completed drawings at the same placement within
-  the search budget. Preserve connectivity and safe geometry, and rank
+  obstructed or the row has a wider open middle. Complete the ordinary
+  routing first and keep it available if search is interrupted. Compare
+  a completed channel candidate at the same placement within the
+  remaining budget. Preserve connectivity and safe geometry, and rank
   crossings, rail crossings and bends before parallel clearance. Compare
   wire length when those readings tie.
 
