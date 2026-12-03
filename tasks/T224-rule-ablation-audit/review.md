@@ -100,3 +100,19 @@ Claude verified all three findings against the code. Round 4 model: `gpt-6.2-sol
 | 3 | must-fix | `scripts/auto-layout-ablation.mjs:79` `readCheckpoint` | Checkpoints are not keyed to the planner/evaluator build, so a fix on an ablated path silently reuses old trials | Store a run-configuration key in each checkpoint: sha256 of the built `packages/auto-layout/dist/**` and `scripts/auto-layout-eval.mjs` plus the ablation script's measurement version. A mismatching checkpoint is not reused (rerun it); grouped evidence from earlier builds is reported as historical in its own section, not mixed into current results. |
 | 4 | must-fix | audit results | Results must reflect the fixed code | After 1–3, rerun the leave-one-out audit (all singles; no new grouped runs) and regenerate `tmp/t224/summary.*`, `index.html` and the report tables. Expected about 4,200 single runs, ~1.6 h at `--jobs 8`. Re-verify default byte-identity on all 367 inputs. |
 | 5 | must-fix | acceptance | — | Rerun the full acceptance list. |
+
+## Round 5 — continue round 4 (stopped by Claude before the audit rerun)
+
+Round 4 (`gpt-6.2-sol`) implemented findings 1–3 of round 4, still uncommitted.
+Codex PR review round 2 ran on the local head `8223bfd3` plus the working tree
+and raised four more P2 findings. Claude verified them and stopped round 4
+before the 1.6 h audit rerun, so that the rerun happens once, on the final
+code. Round 5 continues on the uncommitted diff (`gpt-6.2-sol`).
+
+| # | Severity | Where | Finding | Expected fix |
+| --- | --- | --- | --- | --- |
+| 1 | must-fix | `packages/auto-layout/src/auto-layout.ts` `finishPlacement` (~2709) | Seat trials still call `routeSeat(false)` and pass that alternative to `finish` when R44 is disabled | Gate the seat-trial alternative with the same R44 check and pass `undefined` when it is off; default path byte-identical |
+| 2 | must-fix | `scripts/auto-layout-ablation.mjs` `sampleCases` (~168) | `check-default` reports are accepted after comparing only plan hashes/status with the staged base, so traces and measured defects may come from another build | Stamp default reports with the same configuration key as the singleton trials and require a match before using their traces and measurements; keep the separate base identity check |
+| 3 | must-fix | `scripts/auto-layout-ablation.mjs` configuration key (~36) | The fingerprint omits the evaluator's measurement helpers (e.g. `scripts/visible-integrity.mjs`, `scripts/lib/**` imported by the evaluator) | Include every local module the evaluator imports (transitively under `scripts/`) in the key |
+| 4 | must-fix | results | Report tables still show the round-3 verdicts | Do the round-4 item 4 rerun now: regenerate the default reports with the stamped key, rerun all singleton trials, regenerate `tmp/t224/summary.*`, `index.html` and the report tables; re-verify default byte-identity on all 367 inputs |
+| 5 | must-fix | acceptance | — | Rerun the full acceptance list |
