@@ -1,3 +1,4 @@
+import { parallelWireClearance } from "../packages/auto-layout/dist/parallel-wire-clearance.js";
 import { seriesRcReading } from "../packages/auto-layout/dist/series-rc-reading.js";
 import { readingProfile } from "../packages/auto-layout/dist/reading-profile.js";
 import {
@@ -350,6 +351,7 @@ const metrics = (document, resolver, components, stages, project) => {
   return {
     readingProfile: readingProfile(document, resolver),
     seriesRC: seriesRcReading(document, resolver),
+    parallelWires: parallelWireClearance(document, resolver),
     readabilityMetrics: readability,
     readabilityScore: readabilityScore(readability, readabilityWeights),
     ...readabilityCounts(document, resolver),

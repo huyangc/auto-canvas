@@ -1,3 +1,4 @@
+import { parallelWireClearance } from "../packages/auto-layout/dist/parallel-wire-clearance.js";
 import { seriesRcReading } from "../packages/auto-layout/dist/series-rc-reading.js";
 import {
   compareReadingProfiles,
@@ -176,11 +177,13 @@ for (const fixture of [...cases, ...heldOut]) {
   const originalReading = {
     ...readingProfile(document, resolver),
     seriesRC: seriesRcReading(document, resolver),
+    parallelWires: parallelWireClearance(document, resolver),
   };
   const resultReading = committed
     ? {
         ...readingProfile(after, resolver),
         seriesRC: seriesRcReading(after, resolver),
+        parallelWires: parallelWireClearance(after, resolver),
       }
     : null;
   let readingVerdict = "ineligible";
