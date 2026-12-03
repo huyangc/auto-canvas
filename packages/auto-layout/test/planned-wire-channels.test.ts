@@ -1,3 +1,4 @@
+import { resolveEndpointConnection } from "@icm/derived";
 import { createRoutePath, routeEndpoints } from "@icm/model";
 import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
 import { expect, it, vi } from "vitest";
@@ -87,6 +88,87 @@ it.each([false, true])(
     expect(parallelWireClearance(drawn, resolver).closeOverlapGrid).toBe(0);
   },
 );
+it.each([false, true])(
+  "finds the bracketing pair when a third tap has its own off-row branch (vertical=%s)",
+  (vertical) => {
+    const doc = dividerRow(vertical);
+    const signal = doc.nets.find((n) => n.id === "sense")!;
+    signal.id = "monitor";
+    const readout = doc.instances.find((i) => i.id === "readout")!;
+    readout.id = "output";
+    signal.terminals.find((t) => t.instanceId === "readout")!.instanceId =
+      readout.id;
+    doc.instances.push({
+      id: "isolation",
+      symbolId: "resistor",
+      placement: vertical
+        ? placement(190, -100, "none", 180)
+        : placement(-100, 210, "none", 90),
+    });
+    doc.nets.push({
+      id: "sample",
+      terminals: [
+        { instanceId: "output", pinName: "2" },
+        { instanceId: "isolation", pinName: "1" },
+      ],
+    });
+    const groups = freezePinGroups(doc, resolver);
+    const channel = plannedWireChannels(doc, resolver, groups).get("monitor");
+    expect([
+      channel?.first.pin.instanceId,
+      channel?.last.pin.instanceId,
+    ]).toEqual(["west", "east"]);
+    const route = (planWireChannels: boolean) =>
+      routeDocument(
+        doc,
+        resolver,
+        groups,
+        classifyNets(doc, resolver),
+        [],
+        false,
+        { planWireChannels },
+      );
+    const ordinary = route(false),
+      reserved = route(true);
+    expect(ordinary.problem).toBeUndefined();
+    expect(reserved.diagnostics).toEqual([]);
+    expect(
+      parallelWireClearance(ordinary.document, resolver).closeOverlapGrid,
+    ).toBe(4);
+    expect(
+      parallelWireClearance(reserved.document, resolver).closeOverlapGrid,
+    ).toBe(0);
+  },
+);
+
+it.each([false, true])(
+  "leaves two qualifying rows on one signal to the ordinary router regardless of pin order (transpose second row=%s)",
+  (transpose) => {
+    const doc = dividerRow();
+    const duplicate = dividerRow(transpose);
+    const branches = duplicate.instances.filter((i) => i.id !== "readout");
+    for (const i of branches) {
+      i.id += "-south";
+      i.placement!.position.y += 200;
+      doc.instances.push(i);
+    }
+    for (const n of duplicate.nets) {
+      const terminals = n.terminals
+        .filter((t) => t.instanceId !== "readout")
+        .map((t) => ({ ...t, instanceId: t.instanceId + "-south" }));
+      if (n.id === "sense")
+        doc.nets.find((s) => s.id === "sense")!.terminals.push(...terminals);
+      else doc.nets.push({ ...n, id: n.id + "-south", terminals });
+    }
+    const groups = freezePinGroups(doc, resolver);
+    const channels = () => plannedWireChannels(doc, resolver, groups);
+    expect(channels().has("sense")).toBe(false);
+    groups.reverse();
+    for (const g of groups) g.pins.reverse();
+    expect(channels().has("sense")).toBe(false);
+  },
+);
+
 it("falls back when both sides of the row are occupied, and requires two independent local connections", () => {
   const doc = dividerRow();
   const groups = freezePinGroups(doc, resolver);
@@ -132,13 +214,41 @@ it("falls back when both sides of the row are occupied, and requires two indepen
 });
 
 it.each([false, true])(
-  "retains the ordinary routes where the empty aisle is wider than the two branches (vertical=%s)",
+  "reserves the equality boundary and keeps ordinary routing one grid past it (vertical=%s)",
   (vertical) => {
     const doc = dividerRow(vertical);
+    const axis = vertical ? "y" : "x";
+    const coordinate = (instanceId: string, pinName: string) =>
+      resolveEndpointConnection(doc, resolver, {
+        kind: "terminal",
+        instanceId,
+        pinName,
+      })!.gridLanding[axis];
+    const occupied = () =>
+      coordinate("tapA", "2") -
+      coordinate("west", "2") +
+      coordinate("east", "2") -
+      coordinate("tapB", "1");
+    const aisle = () => coordinate("tapB", "1") - coordinate("tapA", "2");
+    // The two short wires total four grid steps. Their occupied intervals,
+    // measured from each outward tap through its device, total twelve.
+    expect(
+      coordinate("tapA", "2") -
+        coordinate("west", "1") +
+        coordinate("east", "1") -
+        coordinate("tapB", "1"),
+    ).toBe(4 * doc.presentation.grid);
+    expect(occupied()).toBe(12 * doc.presentation.grid);
+    expect(aisle()).toBe(occupied());
+    expect(
+      plannedWireChannels(doc, resolver, freezePinGroups(doc, resolver)).has(
+        "sense",
+      ),
+    ).toBe(true);
     for (const name of ["tapB", "east"])
-      doc.instances.find((i) => i.id === name)!.placement!.position[
-        vertical ? "y" : "x"
-      ] += 140;
+      doc.instances.find((i) => i.id === name)!.placement!.position[axis] +=
+        doc.presentation.grid;
+    expect(aisle()).toBe(occupied() + doc.presentation.grid);
     const groups = freezePinGroups(doc, resolver);
     expect(plannedWireChannels(doc, resolver, groups).size).toBe(0);
     const route = (planWireChannels: boolean) =>
