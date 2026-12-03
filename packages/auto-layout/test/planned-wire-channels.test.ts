@@ -152,3 +152,48 @@ it.each([false, true])(
     expect(route(true)).toEqual(route(false));
   },
 );
+
+it.each([
+  [370, 10, 150, 330, 4],
+  [350, 150, 230, 410, 5],
+])(
+  "keeps the less crowded completed tree when a later net runs beside the reserved track (readout x=%i)",
+  (readoutX, fromX, fromY, toX, originalOverlap) => {
+    const doc = dividerRow();
+    const readout = doc.instances.find((i) => i.id === "readout")!;
+    readout.id = "aa"; // This three-pin tree precedes the two-pin za/zb tree.
+    readout.placement = placement(readoutX, 210);
+    doc.nets
+      .find((n) => n.id === "sense")!
+      .terminals.find((t) => t.instanceId === "readout")!.instanceId = "aa";
+    doc.instances.push(
+      { id: "za", symbolId: "resistor", placement: placement(fromX, fromY) },
+      { id: "zb", symbolId: "resistor", placement: placement(toX, 90) },
+    );
+    doc.nets.push({
+      id: "later",
+      terminals: [
+        { instanceId: "za", pinName: "1" },
+        { instanceId: "zb", pinName: "1" },
+      ],
+    });
+    const groups = freezePinGroups(doc, resolver);
+    const row = plannedWireChannels(doc, resolver, groups).get("sense")!;
+    expect(planChannelBypass(doc, resolver, row)?.track).toBe(80);
+    const draw = (planWireChannels: boolean) =>
+      routeDocument(
+        doc,
+        resolver,
+        groups,
+        classifyNets(doc, resolver),
+        [],
+        false,
+        { planWireChannels },
+      );
+    const ordinary = draw(false);
+    expect(
+      parallelWireClearance(ordinary.document, resolver).closeOverlapGrid,
+    ).toBe(originalOverlap);
+    expect(draw(true)).toEqual(ordinary);
+  },
+);
