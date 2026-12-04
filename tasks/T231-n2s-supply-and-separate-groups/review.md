@@ -155,3 +155,14 @@ pnpm engines:vendor:check → OK
 format:check / docs:check / lint / deadcode / typecheck → 0
 pnpm test:local → 925 files, 10555 passed / 7 skipped
 ```
+
+## PR review round 3 — declined (follow-up)
+
+The Codex PR review of `55cda9ba` raised two P2 alias-allocation findings: a
+split formal `VSS` drawn with two different glyph styles, and a literal rail
+alias taken by an earlier split fallback. Neither occurs in the gallery run
+`tmp/t231-lead3`. No split non-ground group mixes `vss`/`vss!` with other
+aliases, and there is no "share a layout alias" refusal. The rebuttal is
+posted on the PR. Follow-up: an alias-allocation task that reserves literal
+rail aliases first and classifies artwork from the source Logical Net. It
+also covers the `VEE` finding from review round 2.
