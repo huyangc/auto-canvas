@@ -96,3 +96,36 @@ pnpm engines:vendor:check → OK
 format:check / docs:check / lint / deadcode / typecheck → 0
 pnpm test:local → 925 files, 10555 passed / 7 skipped
 ```
+
+## Round 3 — changes requested (Codex round 3, gpt-6.2-astra; last round)
+
+From the Codex PR review of `8791f2a5`
+(<https://github.com/huyangc/auto-canvas/pull/217#issuecomment-7405895825>).
+None of the four findings occurs in the gallery run `tmp/t231-lead2`: no
+refusal mentions incompatible power markers or a shared alias, and no valid
+output has a split formal ground. Findings 1 and 2 share one cause: the
+second ground conductor's fallback alias `vss` is read as a negative supply.
+Finding 2 is a false valid (wrong artwork passes), so both are fixed here.
+
+| # | Severity | Where | Finding | Expected fix |
+| --- | --- | --- | --- | --- |
+| 1 | must-fix | `src/native-plan.ts` ground test (`:399-402`) | Two Base Nets named `0` by labels alone form a group with `powerDomain: "none"`. The profile gives them `0` and `vss`. The plan then makes a ground claim for the first and a `vdd` claim for the second, and `layoutDocument` rejects the transaction ("Transaction connects incompatible power markers"). | Classify ground from the native identity (the source Logical Net named `0`, or a ground power domain), not from the engine alias. Compute it once and use it in every marker and glyph path. |
+| 2 | must-fix | `src/native-plan.ts` formal-supply branch (`:347-351`), `src/supply-glyphs.ts` `add` (`:83-89`) | `SupplyGlyphs.add` treats alias `vss`/`vss!` as a negative supply. A formal `0` port on the second ground conductor gets `vss`, so the drawing gets a negative-supply cap on a ground conductor and still validates. | Pass the native ground classification from finding 1 into `glyphs.add` for both formal paths (terminal and junction), so a native ground always draws ground artwork. Alternatively, make the profile's ground fallback skip `vss`/`vss!`, if the gallery shows no loss; report which you chose and why. Inputs without a split must keep byte-identical plans: the T230 baseline outputs and the parity goldens. |
+
+Not fixed in T231 (lead rebuttal posted on the PR):
+
+- Finding 3 (two `VEE` Base Nets in one group are refused): a safe refusal,
+  with 0 gallery cases.
+- Finding 4 (an existing device-anchored label is not counted as an owner,
+  so a duplicate label is added): cosmetic, and the output is still valid.
+  It belongs with the label-placement follow-up.
+
+Tests: a label-only `0` variant and a formal-`0` variant of `two-filters`,
+built in the test from the committed fixture, not as new fixture files.
+Both must produce `valid`, ground artwork (`style: "ground"`) on both
+conductors, and ground-domain claims.
+
+Acceptance is unchanged. Additionally, the gallery run must keep all 333
+round-2 valid ids (`tmp/t231-lead2/results.jsonl`) valid, and the 74
+baseline outputs must stay byte-identical. This is the last round. If the fix
+needs a design change, stop and report instead.
