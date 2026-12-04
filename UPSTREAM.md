@@ -14,3 +14,5 @@ history.
 
 To compare with a later upstream release, clone upstream separately and diff
 the paths auto-canvas still keeps against this commit.
+
+See [vendored engines](engines/README.md) for the Netlist2schematic source and revision.

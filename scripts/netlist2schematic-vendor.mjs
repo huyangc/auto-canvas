@@ -1,0 +1,208 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmdirSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+
+const root = fileURLToPath(
+  new URL("../engines/netlist2schematic", import.meta.url),
+);
+const upstream = "Netlist2schematic";
+const excluded = ["agent-rsi-demo/"];
+const manifestName = "VENDOR.json";
+const manifestPath = join(root, manifestName);
+
+function git(source, ...args) {
+  return execFileSync("git", ["--no-optional-locks", "-C", source, ...args], {
+    maxBuffer: 64 * 1024 * 1024,
+  });
+}
+
+function digest(bytes) {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+function isRuntimePath(path) {
+  const parts = path.split("/");
+  return (
+    parts[0] === "output" ||
+    parts[0] === ".venv" ||
+    parts.includes("__pycache__")
+  );
+}
+
+function scan() {
+  for (const path of [dirname(root), root]) {
+    const entry = lstatSync(path, { throwIfNoEntry: false });
+    if (entry && !entry.isDirectory())
+      throw new Error(`Expected a directory: ${path}`);
+  }
+
+  const files = new Map();
+  const directories = [];
+  function visit(path) {
+    for (const entry of readdirSync(join(root, path), {
+      withFileTypes: true,
+    })) {
+      const relative = path ? `${path}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        if (isRuntimePath(relative)) continue;
+        visit(relative);
+        directories.push(relative);
+      } else {
+        files.set(relative, entry);
+      }
+    }
+  }
+  if (lstatSync(root, { throwIfNoEntry: false })) visit("");
+  return { files, directories };
+}
+
+function check() {
+  const { files } = scan();
+  if (!files.get(manifestName)?.isFile())
+    throw new Error(`Missing regular file: ${manifestName}`);
+  files.delete(manifestName);
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  if (
+    manifest?.upstream !== upstream ||
+    !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(manifest.commit) ||
+    JSON.stringify(manifest.excluded) !== JSON.stringify(excluded) ||
+    !manifest.files ||
+    typeof manifest.files !== "object" ||
+    Array.isArray(manifest.files)
+  ) {
+    throw new Error(`Invalid ${manifestName}`);
+  }
+
+  const expected = new Map(Object.entries(manifest.files));
+  const differences = [];
+  for (const [path, entry] of files) {
+    if (!expected.has(path)) differences.push(`Unexpected: ${path}`);
+    else if (!entry.isFile())
+      differences.push(`Expected a regular file: ${path}`);
+    else if (digest(readFileSync(join(root, path))) !== expected.get(path)) {
+      differences.push(`SHA-256 mismatch: ${path}`);
+    }
+    expected.delete(path);
+  }
+  for (const path of expected.keys()) differences.push(`Missing: ${path}`);
+
+  if (differences.length) throw new Error(differences.sort().join("\n"));
+  console.log(`OK: ${files.size} files at ${manifest.commit}`);
+}
+
+function sync(source, ref) {
+  if (git(source, "rev-parse", "--show-prefix").toString().trim()) {
+    throw new Error(`Pass the root of the upstream checkout: ${source}`);
+  }
+  if (
+    git(source, "status", "--porcelain=v1", "-z", "--untracked-files=all")
+      .length
+  ) {
+    throw new Error(`Upstream checkout is dirty: ${source}`);
+  }
+
+  const commit = git(
+    source,
+    "rev-parse",
+    "--verify",
+    "--end-of-options",
+    `${ref}^{commit}`,
+  )
+    .toString()
+    .trim();
+  const tree = git(source, "ls-tree", "-r", "-z", commit)
+    .toString("utf8")
+    .split("\0")
+    .filter(Boolean);
+  const blobs = new Map();
+  for (const record of tree) {
+    const separator = record.indexOf("\t");
+    const [mode, type, object] = record.slice(0, separator).split(" ");
+    const path = record.slice(separator + 1);
+    if (excluded.some((prefix) => path.startsWith(prefix))) continue;
+    const segments = path.split("/");
+    if (
+      segments.some(
+        (part) =>
+          !part ||
+          part === "." ||
+          part === ".." ||
+          part.toLowerCase() === ".git" ||
+          part.includes("\\"),
+      ) ||
+      segments[0] === manifestName ||
+      isRuntimePath(path)
+    ) {
+      throw new Error(`Reserved or unsupported upstream path: ${path}`);
+    }
+    if (type !== "blob" || !["100644", "100755"].includes(mode)) {
+      throw new Error(`Unsupported upstream entry (${mode}): ${path}`);
+    }
+    blobs.set(path, {
+      bytes: git(source, "cat-file", "blob", object),
+      mode: mode === "100755" ? 0o755 : 0o644,
+    });
+  }
+
+  const { files, directories } = scan();
+  for (const [path, entry] of files) {
+    if (!entry.isFile()) throw new Error(`Expected a regular file: ${path}`);
+  }
+  for (const path of files.keys()) {
+    if (!blobs.has(path) && path !== manifestName) unlinkSync(join(root, path));
+  }
+  for (const path of directories) {
+    const directory = join(root, path);
+    if (readdirSync(directory).length === 0) rmdirSync(directory);
+  }
+  mkdirSync(root, { recursive: true });
+  for (const [path, { bytes, mode }] of blobs) {
+    const target = join(root, path);
+    mkdirSync(dirname(target), { recursive: true });
+    if (files.has(path)) unlinkSync(target);
+    writeFileSync(target, bytes, { flag: "wx", mode });
+  }
+
+  const hashes = Object.fromEntries(
+    [...blobs.keys()]
+      .sort()
+      .map((path) => [path, digest(blobs.get(path).bytes)]),
+  );
+  if (files.has(manifestName)) unlinkSync(manifestPath);
+  writeFileSync(
+    manifestPath,
+    `${JSON.stringify({ upstream, commit, excluded, files: hashes }, null, 2)}\n`,
+    { flag: "wx" },
+  );
+  check();
+}
+
+try {
+  const { values } = parseArgs({
+    options: {
+      check: { type: "boolean" },
+      sync: { type: "string" },
+      ref: { type: "string" },
+    },
+  });
+  if (values.sync && !values.check) sync(values.sync, values.ref ?? "HEAD");
+  else if (values.sync === undefined && values.ref === undefined) check();
+  else
+    throw new Error(
+      "Usage: node scripts/netlist2schematic-vendor.mjs [--check | --sync <upstream-checkout> [--ref <commit>]]",
+    );
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}

@@ -1,0 +1,37 @@
+# Vendored engines
+
+[Netlist2schematic](netlist2schematic/README.md) is the Python layout and routing
+engine from the separate Netlist2schematic repository. The current snapshot is
+upstream commit `e19aad88dd342afddd5ed95529fadfbb92878389`. It contains all 593
+tracked files outside `agent-rsi-demo/`. Auto-canvas does not call it yet.
+
+Make changes in Netlist2schematic, then re-sync from a clean upstream checkout.
+`VENDOR.json` records the full commit and SHA-256 of each imported file. Git
+attributes preserve the upstream bytes, including line endings.
+
+Run the update and verification commands from the auto-canvas root.
+
+```sh
+node scripts/netlist2schematic-vendor.mjs --sync /path/to/Netlist2schematic --ref <commit>
+pnpm engines:vendor:check
+```
+
+The sync selects upstream `HEAD` when `--ref` is omitted and removes files that
+have disappeared upstream. Review the resulting diff before committing.
+
+Use Python 3.12 with the dependencies in
+[`requirements.txt`](netlist2schematic/requirements.txt). Activate that
+environment before running the engine directly.
+
+```sh
+cd engines/netlist2schematic
+python3 run_flow.py examples/3.cir
+```
+
+Output goes under the engine's ignored `output/` directory. From the
+auto-canvas root, run the upstream test suite with `pnpm engines:n2s:test`. Set
+`AUTO_CANVAS_N2S_PYTHON` to select an interpreter with the dependencies installed.
+
+The vendored Analog Canvas assets are licensed under AGPL-3.0-only. See
+[THIRD_PARTY_NOTICES.md](netlist2schematic/THIRD_PARTY_NOTICES.md) for attribution
+and license details.

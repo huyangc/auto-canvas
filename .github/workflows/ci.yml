@@ -53,6 +53,7 @@ jobs:
           # Empty on push, which makes the script check every file.
           FORMAT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       - run: pnpm docs:check
+      - run: pnpm engines:vendor:check
       - run: pnpm agent-docs:generated:check
       - run: pnpm components:check
       - run: pnpm typecheck
@@ -60,3 +61,21 @@ jobs:
       - run: pnpm deadcode
       - run: pnpm build
       - run: pnpm test:local
+
+  netlist2schematic:
+    name: Netlist2schematic
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.16.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r engines/netlist2schematic/requirements.txt
+      - run: pnpm engines:n2s:test

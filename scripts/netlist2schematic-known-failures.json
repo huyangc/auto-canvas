@@ -1,0 +1,4 @@
+{
+  "test_actual_data14_chain_and_data15_shared_source (test_attachment_sources.SourceGroupModelTests.test_actual_data14_chain_and_data15_shared_source)": "The upstream repository omits the local test_data inputs.",
+  "test_legacy_bytes_remain_exact_for_both_styles (test_clean_presentation.CleanPresentationTests.test_legacy_bytes_remain_exact_for_both_styles)": "The macOS baseline produces a different legacy SVG hash."
+}
