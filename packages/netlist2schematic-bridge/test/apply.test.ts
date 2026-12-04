@@ -61,6 +61,26 @@ it("rejects a project object that differs from the hashed source bytes", () => {
     }),
   ).toThrow("STALE_INPUT");
 });
+it("refuses a draft that leaves no connection to route", () => {
+  const { read, snapshot, profile, wire } = fixture();
+  // A fully routed layout labelled as a draft, as a timed-out candidate
+  // checkpoint can be when every signal net is already connected.
+  const plan = {
+    ...buildNativePlan(snapshot, profile, wire),
+    resultKind: "editable_draft" as const,
+  };
+  const bytes = Buffer.from(read("project.icproj.json"));
+  expect(() =>
+    applyNativePlan({
+      bytes,
+      project: parseProject(bytes.toString()),
+      plan,
+      documentId: snapshot.documentId,
+      svg: false,
+      allowDraft: true,
+    }),
+  ).toThrow("NATIVE_DRAFT_WITHOUT_REMAINING_CONNECTIONS");
+});
 it("rejects drafts and unverified geometry before constructing edits", () => {
   const { snapshot, profile, wire } = fixture();
   expect(() =>

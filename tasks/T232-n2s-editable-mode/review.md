@@ -196,3 +196,13 @@ deadcode pass.
 
 Rerun after the fixes: bridge 81 tests and the slow suite (10) pass; format,
 lint, typecheck, deadcode and docs pass.
+
+## PR review round 3 (codex, PR #218, head 9c94920c) — lead fixes
+
+| # | Severity | Finding | Decision |
+| --- | --- | --- | --- |
+| 1 | P2 | A timed-out candidate checkpoint on a circuit whose signal nets are all already connected is published as `editable_draft` with `remainingConnections: 0`. | Fixed. `applyNativePlan` refuses such a draft with `NATIVE_DRAFT_WITHOUT_REMAINING_CONNECTIONS`, as the acceptance requires (`remainingConnections > 0`). Promoting it would need complete-mode verification of an unverified engine route, so it is refused instead. New test `refuses a draft that leaves no connection to route`. The gallery's one draft (`ajwgak3wbv`, 7 remaining) is unaffected. |
+| 2 | P3 | A failed corpus startup records settings that then block a retry with other settings. | Fixed. Settings are enforced only when finished rows exist; otherwise they are rewritten. Checked by hand. |
+
+Rerun after the fixes: bridge 82 tests and the slow suite (10) pass; format,
+lint, typecheck, deadcode and docs pass.
