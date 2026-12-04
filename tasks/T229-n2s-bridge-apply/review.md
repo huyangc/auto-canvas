@@ -50,3 +50,15 @@ pnpm engines:vendor:check → OK (593 files at e19aad88…)
 pnpm format:check / docs:check / lint / deadcode / typecheck → 0
 pnpm test:local → 0 (10545 passed, 7 skipped); a first run had 37 server DB failures ("Cannot use a pool after calling end on the pool"), unrelated and gone on rerun
 ```
+
+## PR review round 1 — lead fixes (few lines)
+
+Codex PR review round 1 on `a7f55f2b`: one P2, one P3, both real.
+
+| # | Severity | Where | Finding | Expected fix |
+| --- | --- | --- | --- | --- |
+| 1 | fixed by lead | `src/apply.ts` (`applyNativePlan`) | The plan check hashed `bytes` but applied the separately passed `project`; a project object that differed from the bytes (e.g. a changed parameter) was verified against the wrong baseline and published. | Reject with `STALE_INPUT` unless the parsed bytes equal the project (canonical JSON); unit test with a changed instance parameter. |
+| 2 | fixed by lead | `test/plan.slow.test.ts` | The layout slow test needs the built `dist/apply-worker.js`; a fresh checkout's `pnpm test:slow` did not build it. | `beforeAll` builds the bridge and its workspace dependencies when the engine Python is available. |
+
+Rerun: bridge tests 56 passed; slow tests 3 passed; typecheck / lint /
+format:check / deadcode 0.

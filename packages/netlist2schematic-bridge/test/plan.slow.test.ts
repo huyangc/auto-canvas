@@ -8,12 +8,24 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { beforeAll, expect, it } from "vitest";
 import { layoutDocument, planDocument } from "../src/run.js";
 
 const python = process.env.AUTO_CANVAS_N2S_PYTHON || "python3";
 const available =
   spawnSync(python, ["-B", "-c", "import networkx"]).status === 0;
+
+// layoutDocument spawns the built dist/apply-worker.js; build it (and the
+// workspace packages it imports) so a fresh checkout exercises the real worker.
+beforeAll(() => {
+  if (!available) return;
+  const build = spawnSync(
+    "pnpm",
+    ["--filter", "@icm/netlist2schematic-bridge...", "build"],
+    { cwd: join(import.meta.dirname, "../../.."), stdio: "inherit" },
+  );
+  if (build.status !== 0) throw new Error("Bridge build failed");
+}, 600000);
 const projectPath = join(
   import.meta.dirname,
   "fixtures/native-rc-filters/project.icproj.json",
