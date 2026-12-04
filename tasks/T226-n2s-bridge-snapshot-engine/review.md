@@ -40,3 +40,13 @@ pnpm engines:vendor:check → 0; engines/netlist2schematic untouched
 pnpm format:check / docs:check / lint (0 errors) / deadcode / typecheck → 0
 pnpm test:local → 0 (10492 passed, 7 skipped)
 ```
+
+## Rebase onto main (after PR #211 merged as `728435b4`)
+
+`git rebase --onto origin/main 354aa7cf` applied cleanly; the base is now
+`main` (T225 merged, including its UTF-8/LF normalization of the engine
+tree). Acceptance rerun on the rebased head: bridge build 0; bridge tests 12
+passed; slow engine tests 2 passed; `n2s:plan` on the RC fixture valid
+(wirelength 246, 0 crossings, 2 bends, as before); `engines:vendor:check` OK;
+format/docs/lint (0 errors)/deadcode/typecheck 0; `pnpm test:local` 0
+(10504 passed, 7 skipped).
