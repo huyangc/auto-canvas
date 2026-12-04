@@ -6,7 +6,8 @@
 - Status: approved
 - Plan review: self-checked against the code at `0b6d1450`; owner approved
   2026-12-04 (R180 removed, Tier B kept); revised after round 1 with
-  the owner: R72 stays (see Context)
+  the owner: R72 stays (see Context); revised after round 2 with the
+  owner: R170-drawing and R180 stay, only R44, R156 and R160 are removed
 
 ## Goal
 
@@ -30,12 +31,6 @@ Tier A — remove in this task:
 | R44 routing alternative | 367 (all) | 2 drawing, both ties | −153 s / −193 s drawing dev/val, −4 s / −29 s netlist | `auto-layout.ts:3313` finishFinalist, `:3874` seat trials, `finish()` `alternative` parameter `:2705–2780`, `search.ts:277–292` annealLayout tail |
 | R156 local-loop finalist | 16 | 0 | small | `auto-layout.ts:3209–3227`, `:4302`; `localLoopDraft` option `:265`, `:4636`; `place.ts:263,289,305,814–830`; `placeLocalLoopAmplifiers` `local-loop-amplifier.ts:119` |
 | R160 half-order finalist | 12 | 1 netlist, tie | −6 s / −32 s drawing | `auto-layout.ts:3280–3300`, finalist map `:4245`, `:4276–4280` |
-| R170-drawing | 2 | 0 | small | `preserveDrawnSymmetry` `auto-layout.ts:1741–1824`, call `:549` |
-| R180-channels | 167 netlist, 29 171 visits | 0 | noise | `route.ts:1259,1290–1300` (`planWireChannels`), `chooseChannelRoute`, `:1397–1440` channel bypass; `planned-wire-channels.ts` (225 lines); option set at `auto-layout.ts:4882` |
-| R180-ports | 5 | 0 | small | `consider()` port branch `auto-layout.ts:770–800`, `portPlan` threading in `trySeats` `:675–735`; `planSeriesRcPorts` `series-rc-layout.ts:883–896`; `cell-port-plan.ts` (348 lines: `planFacingCellPorts`, `cellPortLabelSeats` returns `undefined` without planned ports); `plannedCellPorts` in `separate-labels.ts:22,36`, `seat-labels.ts:24–27,165`, `auto-layout.ts:257,683,4950` |
-
-When both R180 parts are gone, `planNetlistLeads` (`auto-layout.ts:256,424`)
-has no reader left and goes too.
 
 R72 blocker repair stays. Round 1 found that
 `packages/auto-layout/test/rail-marker-hosts.test.ts` (T189) needs it: with R72
@@ -45,6 +40,16 @@ with two floating pins. The audit sample never exercised that case. Keep
 `nextMarkerPlacements`, the `repair` call in `finish()`, `repairBounds`,
 `blocker-repair.test.ts` and every test spy on `repairBlockers` exactly as at
 the base.
+
+R170-drawing, R180-ports and R180-channels stay. Round 2 found slow-suite
+fixtures that need each one: on the unmodified base, ablating only
+R170-drawing reproduces two extra symmetry violations on `fd-two-stage`,
+only R180-ports reproduces extra input-lead bends on `extended_18`, and only
+R180-channels reproduces lost wire clearance on `extended_23`. Their code,
+tests (including `apps/editor/src/features/auto-layout/local-branches.slow.test.ts`),
+spec text and ablation switches stay exactly as at the base. Lesson for later
+removals: an audit sample of zero changes does not cover dedicated fixtures;
+ablate each candidate against the full unit and slow suites first.
 
 `finish()`'s `alternative` parameter stays. R173 (APR detail placement,
 `auto-layout.ts` around `:3577–3600` at the base) passes its own `rawAlt`
@@ -60,23 +65,19 @@ Shared code that stays (other live importers):
 - `symmetric-half-order.ts` and the `symmetricHalfOrder` option — R145
   symmetry drafts `auto-layout.ts:3126–3170`, `layered.ts:538`,
   `skeleton-sa.ts:356`, `place.ts:511,548`. Only the R160 finalist goes.
-- `series-rc-port-lead.ts` `repairSeriesRcPortLead` — called at
-  `auto-layout.ts:730` on the ordinary R178+R179 path, not under R180-ports.
-  It stays.
 - `finish()`'s `signalTrunks` parameter and `plan(..., signalTrunks=false)`
   calls outside R44 (`planCandidate` `:3537`, `repair` `:2519`). Removing R44
   removes only the `alternative` argument and the code that consumes it.
 
-Tests that reference these units: `planned-wire-channels.test.ts` (whole), `cell-port-plan.test.ts` (whole),
+Tests that reference these units:
 `route-quality.test.ts:125–129` (`ablate: R44`; keep its blocker spy),
 `port-seat-search.test.ts:275`
 (`ablate: R44`), `local-loop-amplifier.test.ts` (keep detection tests, drop
 placement/finalist tests), `finished-selection.test.ts`, `quality.test.ts`,
 `block-direction-generators.test.ts` (check each hit). Ablation registry:
-`rule-trace.ts:7,36,40,49,64,65` (ABLATABLE_UNITS) and `:86,93`
+`rule-trace.ts:7,36,40` (ABLATABLE_UNITS) and `:86`
 (units whose adoption is unknown). Spec: `docs/specs/auto-layout.md` R44
-`:600`, R156 `:800`, R160 `:872`, the drawing clause of R170 `:1334`, R180
-`:2521`.
+`:600`, R156 `:800`, R160 `:872`.
 
 Product mode: the editor calls the default (non-optimized) quality, which is
 also what `scripts/auto-layout-eval.mjs` uses unless `--optimized`.
@@ -94,7 +95,7 @@ Owned paths:
 
 Out of scope:
 
-- R72 (see Context).
+- R72, R170-drawing, R180-ports, R180-channels (see Context).
 - Tier B units R177, R178+R179, R178-folded (owner-requested T220–T222;
   too few eligible cases to judge). They stay unless the owner decides
   otherwise before approval.
@@ -119,16 +120,10 @@ package-local command collects no tests) green before the next.
    the finalist map and `finalistUnits`. Delete `localLoopDraft` and the
    `place.ts` branch, `placeLocalLoopAmplifiers` and helpers only it uses.
    Keep `localLoopAmplifiers` and its detection tests.
-4. R170-drawing. Delete `preserveDrawnSymmetry` and its call; keep the
-   netlist R170 sub-units.
-5. R180. Delete the channel route candidate, `chooseChannelRoute`, the
-   channel bypass code in `route.ts`, `planned-wire-channels.ts`, the port
-   branch and `portPlan` threading, `planSeriesRcPorts`, `cell-port-plan.ts`,
-   `plannedCellPorts`, `planNetlistLeads`, and their tests. Keep
-   `repairSeriesRcPortLead`.
+4. (R170-drawing is kept; no step.)
+5. (R180 is kept; no step.)
 6. Remove the deleted units from `ABLATABLE_UNITS` and the unknown-adoption
-   list in `rule-trace.ts`. Delete their spec entries (R170: only the drawing
-   clause). Leave the rule numbers unused; do not renumber.
+   list in `rule-trace.ts`. Delete their spec entries. Leave the rule numbers unused; do not renumber.
 7. Run `pnpm deadcode` and delete anything it reports as newly unused in the
    owned paths. Do not add `@internal` tags to keep removed code alive.
 8. Investigate: run the evaluation below and report the table of changed
