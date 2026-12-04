@@ -1,116 +1,113 @@
-# T231 report — round 1
+# T231 report — round 2
 
 ## Summary
 
-The bridge validated **332 of 661 drawings (50.2%)**, up from 74. It recovered all 69 drawings previously refused for a supply terminal on the wrong Base Net and 189 of the 359 drawings with separate same-named conductors. All 74 baseline-valid cases passed again.
-
-The verifier distributes planned supply pins by their saved Base Net membership and checks each conductor's naming owners and geometry. The planner assigns a separate alias to each authored Base Net and adds a pin-anchored name claim when the conductor needs one. In the 332 valid outputs, 23 new split-group labels were needed.
+The bridge validated **333 of 661 gallery drawings**, including all 332 round‑1 successes. The additional drawing, `wj76fmt2de`, has two conductors named `gnd` by labels. The verifier now rejects a swap between authored ground conductors and accepts a formal-ground glyph whose junction moves to a fragment of its own conductor.
 
 ## Steps
 
-| Step                   | Status | Evidence                                                                                                                                                                                                                                    |
-| ---------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. Supply verification | Done   | The saved membership must be unique. Pooling planned entries requires the same source Logical Net, name and scope. Every saved Base Net in a split supply must have a connected naming owner. The remaining-guide check covers the new IDs. |
-| 2. Verifier controls   | Done   | A two-conductor ground passed. Six negative controls rejected a foreign pin, duplicate membership, a changed scope, a severed wire, a conductor with only a global declaration, and accidental pooling of two source Logical Nets.          |
-| 3. Profile             | Done   | Repeated ground and VDD rails use the engine's rail vocabulary. Repeated signal names in the same group receive a deterministic Base Net alias.                                                                                             |
-| 4. Naming owners       | Done   | The plan retains formal and marker owners, preserves ground artwork on the second ground alias and attaches each needed label to its first visible device pin. The owner census is below.                                                   |
-| 5. Split fixture       | Done   | Two hand-built RC branches exercise separate ground, VDD and MID conductors. The slow test checks the six aliases, exact named Base Net partitions, both required labels and source bytes through the public layout entry point.            |
-| 6. Gallery             | Done   | The fresh run covers all 661 input IDs. [Counts and case IDs](stats/coverage.json)                                                                                                                                                          |
-| 7. Visual sample       | Done   | Eight pairs of input and output drawings are available locally in `tmp/t231-visual/index.html`, with individual SVGs and paired PNGs.                                                                                                       |
+| Plan step | Status | Evidence |
+| --- | --- | --- |
+| 1–2. Supply verification and controls | Done | The capacitor-pin swap fails with `NATIVE_SUPPLY_TERMINAL_WRONG_NET`. The legitimate split and all six earlier rejection controls pass their assertions. |
+| 3. Profile | Done | Repeated low-rail names in the same Logical Net can use the next available engine rail alias even when the power domain is `none`. The profile test also exercises an already occupied alias. |
+| 4. Naming owners | Done | The 211 emitted plans in the separate-group cohort contain 706 split Base Nets. Of these, 25 require a split label. |
+| 5. Split fixtures | Done | The original two-filter slow test passes as written. A second hand-made project runs a formal ground through a junction to two RC branches. The layout produces two verified glyphs with eight strokes. |
+| 6. Gallery | Done | 661 processed, zero skipped. Per-cohort counts, case IDs and binding audit totals are in [coverage.json](stats/coverage.json). |
+| 7. Visual sample | Done | Regenerated all eight side-by-side pairs from the fresh run under `tmp/t231-visual/`. Their image hashes match the eight reviewed pairs. |
 
 ## Review findings addressed
 
-Round 1 contained environment information and no must-fix findings.
+| Finding | Fix and regression evidence | Valid before | Valid after | Newly valid IDs |
+| --- | --- | ---: | ---: | --- |
+| 1. Swapped supply pins | Each saved supply conductor records one source Base Net. Retained IDs, planned pins (including new markers) and authored pin memberships must agree. A source Net can give rise to several saved conductors. The round‑1 verifier accepted the two-filter swap of C1.2 and C2.2 even when the plan reported their swapped locations. The new unit test checks its rejection against the source document. | 332 | 332 | None |
+| 2. Split glyph owner | The presentation check resolves the terminal or junction against saved conductors with the glyph’s validated source ID. The round‑1 verifier rejected the hand-made fixture with `NATIVE_SUPPLY_ARTWORK_WRONG_OWNER`. The new slow test checks the junction’s new Base Net ID, its Logical Net and the eight strokes. It also verifies rejection when the two conductors are already separate in the source and the glyph claims its sibling. | 332 | 332 | None |
+| 3. Repeated rail alias | The profile uses the existing low-rail allocator for a repeated low-rail name within one group. The positive-rail allocator already handles repeated positive names. The gallery case keeps its native name and receives the engine aliases `gnd` and `agnd`. | 332 | 333 | `wj76fmt2de` |
+
+To isolate findings 1 and 2, replayed all 378 round‑1 emitted plans through `applyNativePlan`, first with source membership checking and the original glyph ownership rule, then with fragment-aware ownership. Both replays produced the same 332 valid IDs. The other 283 cases had stopped before apply. Comparing both profile compilers on all 661 saved snapshots identified exactly one changed outcome, confirmed by the fresh end-to-end run for finding 3.
 
 ## Acceptance results
 
-The Python interpreter was `/private/tmp/claude-501/s/931121252636/scratchpad/n2s/.venv/bin/python`, with NetworkX 3.7. In the commands below, `$PY` denotes that path.
+The interpreter named by the review imported NetworkX 3.7. In the commands below, `$PY` is `/private/tmp/claude-501/s/931121252636/scratchpad/n2s/.venv/bin/python`.
 
 ```text
 pnpm --filter @icm/netlist2schematic-bridge... build
-  exit 0, all bridge dependencies and the bridge built
+  exit 0, bridge and dependencies built
 pnpm vitest run packages/netlist2schematic-bridge
-  exit 0, 9 files and 63 tests passed
+  exit 0, 9 files and 65 tests passed
 AUTO_CANVAS_N2S_PYTHON=$PY pnpm vitest run --mode slow --project slow packages/netlist2schematic-bridge/test
-  exit 0, 1 file and 4 tests passed
+  exit 0, 1 file and 5 tests passed
 AUTO_CANVAS_N2S_PYTHON=$PY node scripts/netlist2schematic-parity.mjs --adapter tmp/lead-adapter/integrations/auto_canvas_huyangc && git status --short packages/netlist2schematic-bridge/test/fixtures
   exit 0, clean fixture directory
 rm -rf tmp/t231-corpus && AUTO_CANVAS_N2S_PYTHON=$PY pnpm n2s:corpus --input-dir tmp/inputs/gallery/projects --catalog tmp/inputs/gallery/catalog.json --out-dir tmp/t231-corpus
-  exit 0, processed 661 and skipped 0 in 288.60 seconds, 332 valid, 74 baseline cases retained, 0 NATIVE_SUPPLY_TERMINAL_WRONG_NET
+  exit 0, 661 processed in 300.66 seconds, 333 valid, zero wrong-net refusals
 pnpm engines:vendor:check
   exit 0, 593 files verified at e19aad88dd342afddd5ed95529fadfbb92878389
 pnpm format:check && pnpm docs:check && pnpm lint && pnpm deadcode && pnpm typecheck
-  exit 0, formatting and Markdown links passed, oxlint reported 0 errors, Knip and TypeScript passed
+  exit 0, formatting and links passed, oxlint reported zero errors, Knip and TypeScript passed
 pnpm test:local
-  exit 0, 925 files passed and 2 skipped, 10,553 tests passed and 7 skipped
+  exit 0 on rerun, 925 files passed and 2 skipped, 10,555 tests passed and 7 skipped
 ```
 
-The full suite used a disposable PostgreSQL database on loopback. The sandbox denied PostgreSQL shared memory on the first attempt. The authorized rerun started the database, ran the suite and shut it down.
-
-All 661 gallery input hashes match their pre-run values and the gallery catalog. For the 74 baseline successes, the saved project, SVG and native plan matched byte for byte (222 files). The 74 native validation reports matched byte for byte after substituting the run directory in their absolute `output` field. The oracle goldens also matched. The vendor tree and existing fixtures have clean Git status.
+All 661 input files matched their SHA‑256 manifest before and after the run. For all 332 retained round‑1 cases, the saved project, SVG and plan matched byte for byte (996 files). All 332 validation reports also matched after substituting the absolute run directory in the output path. The 74 T230 baseline cases passed the same comparisons against T230. Git status was clean for the vendor tree and the parity fixtures.
 
 ## Investigation results
 
-### Corpus outcomes
+| T230 population | Cases | Valid in round 2 | Refused in round 2 |
+| --- | ---: | ---: | ---: |
+| Baseline valid | 74 | 74 | 0 |
+| Wrong supply terminal net | 69 | 69 | 0 |
+| Separate same-named conductors | 359 | 190 | 169 |
+| Other refusals | 159 | 0 | 159 |
+| **Total** | **661** | **333** | **328** |
 
-| Baseline population            | Drawings | Valid now | Refused now |
-| ------------------------------ | -------: | --------: | ----------: |
-| Valid                          |       74 |        74 |           0 |
-| Wrong supply terminal net      |       69 |        69 |           0 |
-| Separate same-named conductors |      359 |       189 |         170 |
-| Other refusals                 |      159 |         0 |         159 |
-| **Total**                      |  **661** |   **332** |     **329** |
+The one round‑1 alias collision became valid. The remaining refusal counts are below. The machine-readable counts distinguish the individual device interfaces.
 
-Two drawings beyond the prototype's 187 now pass, `h79fjtcvaw` and `p85m2pf92t`. The prototype required a device contact even for a Base Net with a formal owner. Skipping that redundant label lets both plans complete. All 187 prototype successes remain valid.
+| Refusal | All cases | Separate-group cohort |
+| --- | ---: | ---: |
+| Unsupported instance binding | 191 | 99 |
+| Unsupported device class | 35 | 14 |
+| Drawn pins disagree with device interface | 30 | 15 |
+| Heterogeneous op-amp geometries | 1 | 0 |
+| Supply alias vocabulary exhausted | 2 | 2 |
+| Engine could not verify a routing candidate | 12 | 7 |
+| Split label lacks a visible contact | 10 | 10 |
+| Split group lacks a name | 1 | 1 |
+| `NATIVE_ELECTRICAL_EQUIVALENCE_FAILED` | 36 | 14 |
+| `NATIVE_ROUTE_AUDIT_FAILED` | 8 | 6 |
+| `NATIVE_TRANSACTION_REJECTED` | 1 | 0 |
+| `NATIVE_SIGNAL_LOOP_ADDED` | 1 | 1 |
 
-| Remaining refusal                                            | All drawings | Separate-group cohort |
-| ------------------------------------------------------------ | -----------: | --------------------: |
-| Unsupported instance binding                                 |          191 |                    99 |
-| Unsupported native device class                              |           35 |                    14 |
-| Drawn pins disagree with the native MOS or passive interface |           30 |                    15 |
-| Heterogeneous op-amp geometries                              |            1 |                     0 |
-| Supply alias vocabulary exhausted                            |            2 |                     2 |
-| Distinct nets collide on a layout alias                      |            1 |                     1 |
-| Engine cannot verify a routing candidate                     |           12 |                     7 |
-| Label required but no visible device contact                 |           10 |                    10 |
-| Separate group has no name                                   |            1 |                     1 |
-| `NATIVE_ELECTRICAL_EQUIVALENCE_FAILED`                       |           36 |                    14 |
-| `NATIVE_ROUTE_AUDIT_FAILED`                                  |            8 |                     6 |
-| `NATIVE_TRANSACTION_REJECTED`                                |            1 |                     0 |
-| `NATIVE_SIGNAL_LOOP_ADDED`                                   |            1 |                     1 |
+### Owner census and label binding
 
-### Naming owners and binding
+The pre-implementation T230 prototype emitted plans for 207 of the 359 separate-group drawings. Its 686 split Base Nets included 536 with a kept marker only, 109 with a formal owner only, 10 with kept and generated markers, eight with a formal owner and a generated marker, and 23 with neither. In the fresh round‑2 census, 211 drawings emitted a plan. The other 148 stopped before plan generation and account for 682 split Base Nets.
 
-Before implementing owner selection, I examined all 359 cases in the T230 separate-group run. Of those, 207 produced a native plan. Among their 686 split Base Nets, 536 had only a kept marker, 109 had only a formal owner, 10 had both kept and generated markers, and 8 had a formal owner and a generated marker. The remaining 23 carried source labels, 14 anchored to old routes and 9 at free positions. None of these 23 had a planned marker or formal owner.
+| Planned owner before adding a split label | All emitted plans | Valid drawings |
+| --- | ---: | ---: |
+| Kept power marker only | 542 | 503 |
+| Generated power marker only | 2 | 2 |
+| Formal terminal only | 119 | 101 |
+| Kept and generated markers | 10 | 7 |
+| Formal terminal and generated marker | 8 | 3 |
+| Requires a pin-anchored label | 25 | 25 |
+| **Split Base Nets** | **706** | **641** |
 
-The production census covers all 359 drawings. Of those, 210 produced a native plan with 696 split Base Nets. The other 149 drawings, with 692 split Base Nets, stopped before a plan was emitted and have no planned owner to count. Each row below counts a Base Net once.
-
-| Planned owner before adding the split label | All emitted plans | Valid outputs |
-| ------------------------------------------- | ----------------: | ------------: |
-| Kept power marker with matching claim       |               538 |           499 |
-| Formal terminal                             |               117 |            99 |
-| Kept and generated power markers            |                10 |             7 |
-| Formal terminal and generated power marker  |                 8 |             3 |
-| Requires a new pin-anchored label           |                23 |            23 |
-| **Split Base Nets**                         |           **696** |       **631** |
-
-Across every valid output, the binding audit called `resolveNetLabelBinding` for all **578 newly added net labels**. All resolved to the intended saved conductor and Logical Net name and scope. This includes **23 split-group labels on eight drawings**. For those 23, the audit also resolved the anchor to the planned device pin tip and checked the owner-addressed claim's Base Net, name and scope. There were zero mismatches. The local audits can be rerun with `node tmp/t231-measure.mjs` and `node tmp/t231-divisions.mjs tmp/t231-corpus`.
-
-All 2,629 Base Nets in the valid inputs received unique per-drawing aliases. The 631 Base Nets belonging to 232 authored split groups retained their Logical Net name and scope. Nine were further partitioned during apply. No saved conductor pooled terminals from different authored members of those groups.
+Across the 333 valid outputs, `resolveNetLabelBinding` resolved all **584** newly added net labels to the intended saved conductor, Logical Net name and scope. These included **25 split-group labels on nine drawings**. All 25 had the expected owner-addressed claim and pin-tip anchor. The 2,647 input Base Nets had unique per-drawing aliases. The 641 Base Nets in 236 authored split groups kept their Logical Net identities. Nine were further partitioned, and zero saved conductors mixed pins from different authored members.
 
 ### Visual sample
 
-| Cohort          | Case         | Observation in the generated layout                                                                                                                     |
-| --------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Split supply    | `296p9s5vn2` | The two VDD cap labels are clear. Several existing bias and input labels touch MOS outlines or vertical wires.                                          |
-| Split supply    | `2b6xxwhh59` | The top horizontal wire runs through both VDD labels. Another horizontal wire crosses Vinn.                                                             |
-| Split supply    | `btp7aaeaft` | A vertical cap lead crosses the VDD text above M3. The I4 annotation crowds the output label.                                                           |
-| Split supply    | `x8wctv9v73` | The R2 label lies on its horizontal wire. The retained dashed stage frame also intersects the lower circuit.                                            |
-| Separate groups | `2mh5d5sxhh` | The new A and B labels sit directly on gate leads. On the left-facing gates the letters touch the gate artwork.                                         |
-| Separate groups | `3m85qkkgkt` | The new X labels touch the vertical conductors at the Q1 and I1 contacts. The I1 label area also contains the blue source annotation.                   |
-| Separate groups | `d294ejx3g9` | CLK and CLKB overlap gate leads and crowd the M2 and M4 symbols.                                                                                        |
-| Separate groups | `s75dft4ssy` | The phase labels overlap MOS gate artwork and the two voltage-source leads. Several authored phase annotations also remain at their previous positions. |
+All eight regenerated pairs match the round‑1 sample pixel for pixel as verified by PNG hashes.
+
+| Cohort | Case | Label overlap in the layout |
+| --- | --- | --- |
+| Split supply | `296p9s5vn2` | Bias and input labels touch MOS outlines or vertical wires. The VDD cap labels are clear. |
+| Split supply | `2b6xxwhh59` | Horizontal wires cross both VDD labels and Vinn. |
+| Split supply | `btp7aaeaft` | A vertical cap lead crosses VDD above M3. The I4 annotation crowds the output label. |
+| Split supply | `x8wctv9v73` | R2 lies on its horizontal wire. |
+| Separate groups | `2mh5d5sxhh` | A and B sit on gate leads and touch left-facing gate artwork. |
+| Separate groups | `3m85qkkgkt` | X touches the vertical conductors at Q1 and I1. |
+| Separate groups | `d294ejx3g9` | CLK and CLKB overlap the gate leads and crowd M2 and M4. |
+| Separate groups | `s75dft4ssy` | Phase labels overlap MOS gates and the voltage-source leads. |
 
 ## Deviations and open questions
 
-Label overlap remains a presentation limitation of the requested first-contact placement. Electrical binding passed for every new label in the gallery. The visual review covered eight drawings. The task statistics contain only counts and case IDs. The source drawings, generated layouts and visual pairs are under `tmp/`.
+The first-contact label placement can overlap wires and symbols, as shown in the sample. The sandbox denied the shared memory required by the disposable PostgreSQL instance for the full test suite. The suite ran with loopback PostgreSQL after escalation. The first full run passed all assertions but exited 1 after an unhandled rejection in the editor RNL import test. A fresh full run passed in 59.91 seconds.

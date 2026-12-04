@@ -1,17 +1,20 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { parseProject } from "@icm/project-protocol";
+import { parseProject, serializeProject } from "@icm/project-protocol";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
+import { compileSnapshot, snapshotDocument } from "../src/index.js";
 import { verifyVisibleSupplies } from "../src/visible-supplies.js";
 import type { NativePlan } from "../src/native-plan.js";
 
-function supplySplit() {
-  const project = parseProject(
-    readFileSync(
-      new URL("./split-fixtures/two-filters.icproj.json", import.meta.url),
-      "utf8",
-    ),
+function twoFilters() {
+  const bytes = readFileSync(
+    new URL("./split-fixtures/two-filters.icproj.json", import.meta.url),
   );
+  return parseProject(bytes.toString("utf8"));
+}
+
+function supplySplit() {
+  const project = twoFilters();
   const saved = project.documents[0]!;
   const source = structuredClone(saved);
   const first = source.nets.find((n) => n.id === "0-1")!;
@@ -109,4 +112,67 @@ it("refuses to pool separate source Logical Nets into one saved supply", () => {
   expect(() => verifyVisibleSupplies(saved, resolver, plan, source)).toThrow(
     "NATIVE_SUPPLY_IDENTITY_CHANGED",
   );
+});
+
+it("rejects swapped capacitor pins on the two authored ground conductors", () => {
+  const project = twoFilters();
+  const source = project.documents[0]!;
+  const saved = structuredClone(source);
+  const powerGeometry: NativePlan["powerGeometry"] = {};
+  for (const [id, capacitor] of [
+    ["0-1", "C2"],
+    ["0-2", "C1"],
+  ] as const) {
+    const net = saved.nets.find((n) => n.id === id)!;
+    net.terminals.find((p) => p.pinName === "2")!.instanceId = capacitor;
+    saved.routes.find((r) => r.netId === id)!.start = {
+      kind: "terminal",
+      instanceId: capacitor,
+      pinName: "2",
+    };
+    // The submitted geometry also reports the swapped pins. Only the source
+    // document records their original conductor membership.
+    powerGeometry[id] = {
+      name: "0",
+      scope: "global",
+      terminals: net.terminals.map((t) => ({ kind: "terminal", ...t })),
+    };
+  }
+  const c1 = saved.instances.find((i) => i.id === "C1")!;
+  const c2 = saved.instances.find((i) => i.id === "C2")!;
+  [c1.placement, c2.placement] = [c2.placement!, c1.placement!];
+  const resolver = createProjectSymbolResolver(project, builtInSymbols);
+  expect(() =>
+    verifyVisibleSupplies(
+      saved,
+      resolver,
+      {
+        powerGeometry,
+        powerPresentation: { version: "native-supply-glyph-v1", glyphs: [] },
+      },
+      source,
+    ),
+  ).toThrow("NATIVE_SUPPLY_TERMINAL_WRONG_NET");
+});
+
+it("assigns separate low-rail aliases to a same-named group without a power domain", () => {
+  const project = twoFilters();
+  const doc = project.documents[0]!;
+  for (const claim of doc.connectivityEvidence)
+    if (claim.kind === "name-claim" && claim.name === "MID") claim.name = "gnd";
+  const snapshot = snapshotDocument(
+    project,
+    doc.id,
+    Buffer.from(serializeProject(project)),
+  );
+  expect(snapshot.logicalNets.find((g) => g.name === "gnd")).toMatchObject({
+    scope: "global",
+    powerDomain: "none",
+    baseNetIds: ["MID-1", "MID-2"],
+  });
+  // The other ground group already occupies 0 and vss.
+  expect(compileSnapshot(snapshot).net_names).toMatchObject({
+    "MID-1": "gnd",
+    "MID-2": "vss!",
+  });
 });
