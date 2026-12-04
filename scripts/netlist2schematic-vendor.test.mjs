@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   copyFileSync,
   mkdirSync,
@@ -14,6 +15,8 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 
 const crlf = "line one\r\nline two\r\n";
 const mixed = "line one\nline two\r\n";
+const lf = "line one\nline two\n";
+const bom = "\uFEFFcafé\r\n";
 let fixture;
 let upstream;
 let script;
@@ -47,6 +50,10 @@ function cli(...args) {
   return spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
 }
 
+function sha256(bytes) {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
 function snapshot() {
   return Object.fromEntries(
     readdirSync(vendor, { recursive: true, withFileTypes: true }).map(
@@ -74,6 +81,7 @@ beforeEach(() => {
   writeFileSync(join(upstream, ".gitattributes"), "* -text\n");
   writeFileSync(join(upstream, "crlf.txt"), crlf);
   writeFileSync(join(upstream, "mixed.txt"), mixed);
+  writeFileSync(join(upstream, "bom.txt"), bom);
   writeFileSync(join(upstream, "agent-rsi-demo", "excluded.txt"), "excluded\n");
   commit("initial");
 });
@@ -82,7 +90,7 @@ afterEach(() => {
   rmSync(fixture, { recursive: true, force: true });
 });
 
-it("syncs the selected commit with exact line endings and excludes the demo", () => {
+it("normalizes text from the selected commit and excludes the demo", () => {
   const pinned = git("rev-parse", "HEAD");
   writeFileSync(join(upstream, "mixed.txt"), "new bytes\n");
   commit("replace mixed file");
@@ -90,24 +98,116 @@ it("syncs the selected commit with exact line endings and excludes the demo", ()
   const synced = cli("--sync", upstream, "--ref", pinned);
   expect(synced.stderr).toBe("");
   expect(synced.status).toBe(0);
-  expect(readFileSync(join(vendor, "crlf.txt"))).toEqual(Buffer.from(crlf));
-  expect(readFileSync(join(vendor, "mixed.txt"))).toEqual(Buffer.from(mixed));
+  expect(readFileSync(join(vendor, "crlf.txt"))).toEqual(Buffer.from(lf));
+  expect(readFileSync(join(vendor, "mixed.txt"))).toEqual(Buffer.from(lf));
+  expect(readFileSync(join(vendor, "bom.txt"))).toEqual(Buffer.from("café\n"));
   expect(() =>
     readFileSync(join(vendor, "agent-rsi-demo", "excluded.txt")),
   ).toThrow(/ENOENT/u);
-  const manifest = readFileSync(join(vendor, "VENDOR.json"), "utf8");
-  expect(manifest.endsWith("\n")).toBe(true);
-  expect(Object.keys(JSON.parse(manifest).files)).toEqual([
+  const manifestText = readFileSync(join(vendor, "VENDOR.json"), "utf8");
+  expect(manifestText.endsWith("\n")).toBe(true);
+  const manifest = JSON.parse(manifestText);
+  expect(manifest.normalization).toBe("utf8-no-bom-lf");
+  expect(Object.keys(manifest.files)).toEqual([
     ".gitattributes",
+    "bom.txt",
     "crlf.txt",
     "mixed.txt",
   ]);
+  expect(manifest.files["mixed.txt"]).toEqual({
+    sha256: sha256(lf),
+    upstreamBlob: git("rev-parse", `${pinned}:mixed.txt`),
+  });
   expect(cli("--check").status).toBe(0);
+});
+
+it("migrates a raw manifest while protecting local edits", () => {
+  expect(cli("--sync", upstream).status).toBe(0);
+  const manifestPath = join(vendor, "VENDOR.json");
+  const {
+    upstream: name,
+    commit,
+    excluded,
+    files,
+  } = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const rawHashes = Object.fromEntries(
+    Object.keys(files).map((path) => {
+      const bytes = readFileSync(join(upstream, path));
+      writeFileSync(join(vendor, path), bytes);
+      return [path, sha256(bytes)];
+    }),
+  );
+  writeFileSync(
+    manifestPath,
+    JSON.stringify({ upstream: name, commit, excluded, files: rawHashes }),
+  );
+  const path = join(vendor, "crlf.txt");
+  writeFileSync(path, lf);
+  const before = snapshot();
+  const refused = cli("--sync", upstream);
+  expect(refused.status).toBe(1);
+  expect(refused.stderr).toContain("Locally modified: crlf.txt");
+  expect(snapshot()).toEqual(before);
+
+  writeFileSync(path, crlf);
+  expect(cli("--sync", upstream).status).toBe(0);
+  expect(readFileSync(path, "utf8")).toBe(lf);
+  expect(cli("--check").status).toBe(0);
+});
+
+it.each([
+  ["Invalid UTF-8", Buffer.from([0xc3, 0x28])],
+  ["NUL byte", "line\0\n"],
+  ["Lone CR", "line\r"],
+])("refuses %s before modifying the vendor tree", (error, bytes) => {
+  expect(cli("--sync", upstream).status).toBe(0);
+  rmSync(join(upstream, "crlf.txt"));
+  writeFileSync(join(upstream, "mixed.txt"), "new bytes\n");
+  writeFileSync(join(upstream, "z-invalid.txt"), bytes);
+  commit("add invalid text and drop an owned file");
+  const before = snapshot();
+
+  const result = cli("--sync", upstream);
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain(`${error}: z-invalid.txt`);
+  expect(snapshot()).toEqual(before);
+});
+
+it.each([
+  ["CRLF", crlf],
+  ["BOM", `\uFEFF${lf}`],
+])("check rejects reintroduced %s even with a matching hash", (_, bytes) => {
+  expect(cli("--sync", upstream).status).toBe(0);
+  const path = "crlf.txt";
+  const manifestPath = join(vendor, "VENDOR.json");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  manifest.files[path].sha256 = sha256(bytes);
+  writeFileSync(join(vendor, path), bytes);
+  writeFileSync(manifestPath, JSON.stringify(manifest));
+
+  const checked = cli("--check");
+  expect(checked.status).toBe(1);
+  expect(checked.stderr).toContain(
+    `Expected UTF-8 without BOM and with LF: ${path}`,
+  );
+});
+
+it("check rejects CRLF in the manifest", () => {
+  expect(cli("--sync", upstream).status).toBe(0);
+  const path = join(vendor, "VENDOR.json");
+  const manifest = readFileSync(path, "utf8");
+  writeFileSync(path, manifest.replaceAll("\n", "\r\n"));
+
+  const checked = cli("--check");
+  expect(checked.status).toBe(1);
+  expect(checked.stderr).toContain(
+    "Expected UTF-8 without BOM and with LF: VENDOR.json",
+  );
 });
 
 it("reports changed, unexpected, and missing files", () => {
   expect(cli("--sync", upstream).status).toBe(0);
-  writeFileSync(join(vendor, "crlf.txt"), crlf.replace("one", "One"));
+  writeFileSync(join(vendor, "crlf.txt"), lf.replace("one", "One"));
   writeFileSync(join(vendor, "stray.txt"), "");
   rmSync(join(vendor, "mixed.txt"));
   const checked = cli();
@@ -124,7 +224,7 @@ it("refuses dirty sources and removes only stale owned files on re-sync", () => 
   const dirty = cli("--sync", upstream);
   expect(dirty.status).toBe(1);
   expect(dirty.stderr).toContain("Upstream checkout is dirty");
-  expect(readFileSync(join(vendor, "crlf.txt"), "utf8")).toBe(crlf);
+  expect(readFileSync(join(vendor, "crlf.txt"), "utf8")).toBe(lf);
 
   commit("remove old file");
   for (const path of ["output", ".venv", "package/__pycache__"]) {
