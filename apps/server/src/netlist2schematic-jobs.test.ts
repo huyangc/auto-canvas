@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   mkdtempSync,
   mkdirSync,
@@ -30,7 +30,7 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-function harness(maxBytes?: number) {
+function harness(maxBytes?: number, perDocumentBytes = 0) {
   const root = mkdtempSync(join(tmpdir(), "n2s-manager-"));
   const clock = { now: 0 };
   const workers: {
@@ -44,6 +44,7 @@ function harness(maxBytes?: number) {
       AUTO_CANVAS_N2S_JOBS_MAX_BYTES: maxBytes?.toString(),
     },
     now: () => clock.now,
+    perDocumentBytes,
     runner(directory) {
       const { promise, resolve } = Promise.withResolvers<void>();
       const kill = vi.fn();
@@ -307,6 +308,84 @@ it("prunes only old job directories and close waits for active cancellation", as
 
 const estimate = Buffer.byteLength(JSON.stringify(payload)) * 4;
 
+it("reserves staging and output space for each Document before admission", async () => {
+  const body = {
+    ...payload,
+    project: { documents: [{ id: "rc" }, { id: "second" }] },
+    documentIds: ["rc", "second"],
+  };
+  const cost = 4096;
+  const budget = Buffer.byteLength(JSON.stringify(body)) * 6 + 2 * cost;
+  expect((await harness(budget, cost).post(body)).status).toBe(202);
+  const h = harness(budget - 1, cost);
+  const response = await h.post(body);
+  expect(response.status).toBe(507);
+  expect(await response.json()).toEqual({ error: "storage-full" });
+  expect(readdirSync(h.root)).toEqual(["server.lock"]);
+});
+
+it.each([false, true])(
+  "escalates two seconds after shutdown (already cancelled: %s)",
+  async (cancelFirst) => {
+    vi.useFakeTimers();
+    const h = harness();
+    const job = await h.manager.submit("alice", payload);
+    if (cancelFirst) h.manager.cancel("alice", job.jobId);
+    const closing = h.manager.close();
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(h.workers[0]!.kill.mock.calls).toEqual([["SIGTERM"]]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.workers[0]!.kill.mock.calls).toEqual([["SIGTERM"], ["SIGKILL"]]);
+    h.workers[0]!.finish();
+    await closing;
+  },
+);
+
+it("reclaims a stale lock and grants exclusive use until the owner's close", async () => {
+  const root = mkdtempSync(join(tmpdir(), "n2s-lock-"));
+  const path = join(root, "server.lock");
+  const dead = spawnSync(process.execPath, ["-e", ""]);
+  expect(dead.status).toBe(0);
+  writeFileSync(path, JSON.stringify({ pid: dead.pid }));
+  const create = () =>
+    new Netlist2schematicJobs({
+      env: { AUTO_CANVAS_N2S_JOBS_ROOT: root },
+      runner: vi.fn(),
+      perDocumentBytes: 0,
+    });
+  const owner = create();
+  const other = create();
+  try {
+    expect(owner.health().available).toBe(true);
+    expect(other.health()).toMatchObject({
+      available: false,
+      reason: "Layout job root is in use by process " + process.pid,
+    });
+    await other.close();
+    expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({
+      pid: process.pid,
+    });
+    await owner.close();
+    const next = create();
+    try {
+      expect(next.health().available).toBe(true);
+      await owner.close();
+      expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({
+        pid: process.pid,
+      });
+      writeFileSync(path, JSON.stringify({ pid: dead.pid }));
+      await next.close();
+      expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ pid: dead.pid });
+    } finally {
+      await next.close();
+    }
+  } finally {
+    await other.close();
+    await owner.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 it("prunes the oldest finished directory for bytes and protects active and queued work", async () => {
   const h = harness(5 * estimate);
   const active = await h.manager.submit("alice", payload);
@@ -327,7 +406,13 @@ it("prunes the oldest finished directory for bytes and protects active and queue
   const response = await h.post();
   expect(response.status).toBe(202);
   expect(readdirSync(h.root).sort()).toEqual(
-    [active.jobId, queued.jobId, newest, (await response.json()).jobId].sort(),
+    [
+      active.jobId,
+      queued.jobId,
+      newest,
+      (await response.json()).jobId,
+      "server.lock",
+    ].sort(),
   );
 });
 
@@ -343,7 +428,9 @@ it("serializes competing admissions and returns 507 without writing an unfunded 
   const { jobId } = await responses
     .find((response) => response.status === 202)!
     .json();
-  expect(readdirSync(h.root).sort()).toEqual([jobId, "operator-file"].sort());
+  expect(readdirSync(h.root).sort()).toEqual(
+    [jobId, "operator-file", "server.lock"].sort(),
+  );
 });
 
 it.skipIf(process.platform === "win32")(
@@ -396,7 +483,9 @@ it("retires only the oldest finished views and preserves their run directories",
   expect(h.manager.get("alice", cancelled[0]!)).toBeUndefined();
   expect(h.manager.get("alice", cancelled[1]!)?.status).toBe("cancelled");
   expect(h.manager.get("bob", running.jobId)?.status).toBe("running");
-  expect(readdirSync(h.root)).toHaveLength(62);
+  expect(
+    readdirSync(h.root).filter((name) => name !== "server.lock"),
+  ).toHaveLength(62);
 });
 
 it("records a failed worker and keeps the next job runnable", async () => {

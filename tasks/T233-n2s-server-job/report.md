@@ -1,70 +1,70 @@
-# T233 report — round 2
+# T233 report — round 3
 
 ## Summary
 
-Job admission now checks disk usage before writing a request. Each Document uses the job's shared source file. The manager can terminate detached bridge subprocesses even when the worker ignores SIGTERM. Both development launchers build the bridge. The real RC job returned 17 edits and replay preserved the electrical graph.
+Local-mode job routes now check the request hostname. The server reserves staging space for each Document, and the worker removes the staged engine after processing that Document. An enabled server holds an exclusive lock on its job root. Shutdown gives an active worker up to two seconds to exit, including when cancellation is already underway.
 
 ## Steps
 
-| Plan steps                        | Status | Evidence                                                                                                                                                                                                               |
-| --------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1–2. Browser result and worker    | Done   | The complete and draft fixtures pass. The real worker used the shared file, returned a refusal for the unsupported Document and produced an applicable transaction for the RC Document.                                |
-| 3–5. Manager, routes and shutdown | Done   | Route and manager tests cover byte reservations, oldest-first pruning, HTTP 507, protected concurrent jobs and escalation. The accounts server passed explicit cancellation, lease expiry and unavailable-mode checks. |
-| 6. Development launch             | Done   | Both launch commands select the server and bridge with their workspace dependencies. The combined development build passed.                                                                                            |
-| 7. Acceptance                     | Done   | All plan commands exited 0. The full local run passed 10,588 tests with 7 skipped.                                                                                                                                     |
-| 8–9. Documentation and report     | Done   | The server spec documents admission and termination. The server README documents the byte setting. The live GET response is included below.                                                                            |
+| Plan step                           | Status | Evidence                                                                                                                                                                                                         |
+| ----------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1–2. Browser result and worker      | Done   | The real RC result replayed as 17 edits with equal electrical graphs. The mixed-Document slow test checked both the refusal and the successful result, and confirmed both staged engine directories were absent. |
+| 3–5. Admission, routes and shutdown | Done   | Regression tests exercised the host check on every route, the two-Document storage threshold, lock ownership and recovery, and shutdown during ordinary execution and pending cancellation.                      |
+| 6–7. Launch and tests               | Done   | Both packages built. The built accounts server handled the RC job, DELETE, lease expiry and unavailable mode. Command results follow below.                                                                      |
+| 8–9. Spec and report                | Done   | The server spec records valid local hosts, the size formula, root ownership and shutdown timing. The successful GET response is included below.                                                                  |
 
 ## Review findings addressed
 
-1. **Storage (P1).** The child passes the job-level source path to each bridge run and keeps the serialized bytes for browser verification. POST enforces 8 MiB. Before opening a request file, the manager measures the root, accounts for outstanding reservations and selects the oldest finished job directories needed to fit both limits. The default byte budget is 2 GiB. A 507 writes no request. Concurrent submissions cannot claim the same space. Tests cover two simultaneous POSTs, nested outputs, the 200-directory limit and older active and queued directories.
-2. **Detached subprocesses (P2).** The bridge's optional lifecycle hooks maintain an atomic list of live process group ids. The manager kills the worker and listed POSIX groups at escalation or at the 330-second deadline, then waits for the worker's exit before starting the next job. The Windows runner uses its existing tree termination. A fake worker ignored SIGTERM while a real detached `sleep` ran. The test observed SIGKILL, verified the group had disappeared, and checked that the next worker waited for the first to settle. The slow test matched a real Python process group to the registry.
-3. **Development builds (P2).** `scripts/dev.sh` and `server:dev` both select `@icm/netlist2schematic-bridge...` and `@icm/server...` for their build. The selection built both entry points successfully. The launcher fixture checks both package filters before Vite starts.
+1. **Local hosts (P1).** All four job routes check the request URL hostname in local mode. Tests exercised the Vite and direct-server ports, a localhost subdomain and IPv6 loopback. Every route returned 403 for `evil.example:4310` with a matching Origin. The allowed hosts reached the service availability check.
+2. **Per-Document storage (P1).** Admission adds the Document count times the larger of 16 MiB and three times the measured engine tree size. A two-Document request at the exact reservation was accepted. Reducing the available budget by one byte returned 507 and created no job directory. The worker removes each cell's staged engine in a `finally` block. For the live RC run the request was 14,778 bytes, the reservation was 20,228,832 bytes and the finished directory held 345,975 bytes.
+3. **Shutdown grace (P2).** Shutdown shortens an active worker's grace to two seconds, bounded by any earlier escalation or hard deadline. The fake-clock tests saw SIGTERM through 1,999 ms and SIGKILL at 2,000 ms, including after an editor cancellation. The existing tests cover ten-second cancellation grace, detached group termination, the hard deadline and waiting for worker exit.
+4. **Exclusive root (P2).** An enabled manager creates `server.lock` exclusively with its pid. A competing manager reports the live owner's pid. Stale-lock recovery serializes removal and rechecks the owner before unlinking. Pruning skips the lock. Tests covered takeover of an exited child's pid, a second manager in the same process, reacquisition after close, repeated close and preservation of a replacement pid.
 
 ## Acceptance results
 
-All commands ran from the task worktree. `PY` denotes `/private/tmp/claude-501/s/931121252636/scratchpad/n2s/.venv/bin/python`.
+Commands ran from the worktree. `PY` denotes `/private/tmp/claude-501/s/931121252636/scratchpad/n2s/.venv/bin/python`.
 
 ```text
 pnpm --filter "@icm/netlist2schematic-bridge..." build && pnpm --filter @icm/server build
   0 — bridge and server built, including the headless bundle.
 pnpm vitest run packages/netlist2schematic-bridge apps/server/src/netlist2schematic-jobs.test.ts
-  0 — 97 passed in 12 files.
+  0 — 101 passed in 12 files.
 AUTO_CANVAS_TEST_DATABASE_URL=postgresql:///auto_canvas_test_2 pnpm vitest run apps/server
-  0 — 518 passed in 32 files.
+  0 — 523 passed in 32 files.
 AUTO_CANVAS_N2S_PYTHON="$PY" pnpm vitest run --mode slow --project slow packages/netlist2schematic-bridge/test
-  0 — 12 passed in 2 files. The first run caught a /var vs /private/var test-path mismatch on macOS. The assertion now resolves the canonical source path.
+  0 — 12 passed in 2 files.
 AUTO_CANVAS_N2S_PYTHON="$PY" pnpm engines:n2s:test
-  0 — 2714 engine tests, 2 allowlisted failures/errors and 15 skips. All 21 bridge Python tests passed.
+  0 — 2,714 engine tests, including 15 skips and the two expected upstream failures (attachment-source data and legacy presentation bytes). All 21 bridge Python tests passed.
 pnpm engines:vendor:check
   0 — 593 vendored files verified at e19aad88dd342afddd5ed95529fadfbb92878389.
 pnpm format:check && pnpm docs:check && pnpm lint && pnpm deadcode && pnpm typecheck
-  0 — formatting passed, Markdown links validated in 74 files, lint reported 0 errors and 4567 warnings, both Knip passes and typecheck completed.
+  0 — formatting passed, Markdown links validated in 74 files, lint reported 0 errors and 4,567 warnings, both Knip passes and typecheck completed.
 AUTO_CANVAS_TEST_DATABASE_URL=postgresql:///auto_canvas_test_2 pnpm test:local
-  0 — 10588 passed, 7 skipped, across 928 passing and 2 skipped files. The first run had one failure in the launcher build-log assertion. The final run includes the lead-authorized one-line update.
-bash -n scripts/dev.sh && pnpm --filter @icm/server... --filter @icm/netlist2schematic-bridge... build
-  0 — both development build targets completed.
-AUTO_CANVAS_N2S_PYTHON="$PY" node /tmp/t233-r2-live.mjs
-  0 — real RC replay, DELETE, lease expiry and unavailable mode passed.
+  0 — 10,593 passed, 7 skipped. Vitest reported 928 passing and 2 skipped files.
+AUTO_CANVAS_N2S_PYTHON="$PY" node /tmp/t233-r3-live.mjs
+  0 — RC replay, DELETE, lease expiry, process exit and unavailable mode passed.
 ```
+
+The first build caught an incorrect optional argument at the notebook registration call. The corrected build preserves the notebook registration signature. Initial sandboxed test runs reported `connect EPERM 127.0.0.1:5432` and `spawnSync ps EPERM`. The PostgreSQL and process-inspection suites passed with local access.
 
 ## Investigation results
 
-The implementer ran the lead's live harness with round-specific temporary output names. It started the built accounts server at `127.0.0.1:4321`, registered and signed in through the API, and used a temporary schema in `postgresql:///auto_canvas_test_2`. Polling every two seconds observed a verified result in **2.197 seconds**. Applying its 17 edits with `executeTransaction` yielded equal electrical graphs.
+The implementer reran the lead's live harness with round-specific temporary paths. It registered and signed in through the built accounts server on `127.0.0.1:4321`, using an isolated schema in `auto_canvas_test_2`. Polling every two seconds observed the verified RC result after **2.198 s**. Applying the returned edits with `executeTransaction` preserved the posted Project's electrical graph.
 
-DELETE during the Python step cancelled the job and both groups exited within 98 ms. After polling stopped on a 32-Document request, the harness observed lease cancellation and both groups gone at 8.439 seconds. After restart without the interpreter, health, submit, poll and cancel each returned 503 and the ordinary health endpoint returned 200.
+DELETE during Python execution cancelled the job and both observed process groups exited within **104 ms**. After polling stopped, lease expiry cancelled a 32-Document job with the lease message and both groups were gone at **8.447 s**. After restart without the Python setting, all four job routes returned 503 and ordinary server health returned 200.
 
 <details>
 <summary>Successful GET response</summary>
 
 ```json
 {
-  "jobId": "adcb078de55142ad92d5d9f8e20dd881",
+  "jobId": "72cb5fd41562455e99a270090caedd02",
   "status": "succeeded",
   "stage": "verified",
   "runId": 233,
   "leaseSeconds": 8,
   "totalSeconds": 300,
-  "executionSeconds": 1.3163227910000002,
+  "executionSeconds": 1.3141567920000001,
   "progress": {
     "cell": 1,
     "cells": 1,
@@ -406,7 +406,7 @@ DELETE during the Python step cancelled the job and both groups exited within 98
         "diagnostics": []
       },
       "resultKind": "complete",
-      "milliseconds": 1062.227
+      "milliseconds": 1060.639
     }
   ]
 }
@@ -416,6 +416,4 @@ DELETE during the Python step cancelled the job and both groups exited within 98
 
 ## Deviations and open questions
 
-Round 2 changes upstream's 32 MiB body limit to 8 MiB and adds disk admission with HTTP 507, as requested in review. The byte setting applies to estimates at admission. Actual output sizes can differ. Queued and running jobs reserve the larger of their measured size and the estimate.
-
-The lead extended the round's scope to one line of `scripts/launcher.test.mjs`. Its exact build-log expectation now includes both package filters. The lead's independent live rerun remains part of review handoff.
+The review-approved differences from upstream include ownership and the per-user limit, an 8 MiB request limit, byte and directory admission budgets, and process-group escalation. Round 3 adds the local host check, staging allowance and cleanup, exclusive root ownership and shorter shutdown grace. The byte budget is an admission estimate. The lead's independent live rerun is a separate review step.

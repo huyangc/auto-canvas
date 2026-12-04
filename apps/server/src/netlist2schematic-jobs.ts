@@ -3,9 +3,12 @@ import { randomUUID } from "node:crypto";
 import {
   closeSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   openSync,
+  readdirSync,
   readFileSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { lstat, readdir, rm } from "node:fs/promises";
@@ -193,6 +196,70 @@ async function measuredEntry(
   }
 }
 
+function engineReservation() {
+  const root = resolve(
+    import.meta.dirname,
+    "../../../engines/netlist2schematic",
+  );
+  let bytes = 0;
+  for (const entry of readdirSync(root, {
+    recursive: true,
+    withFileTypes: true,
+  }))
+    if (!entry.isDirectory())
+      bytes += lstatSync(join(entry.parentPath, entry.name)).size;
+  return Math.max(16 * 1024 ** 2, 3 * bytes);
+}
+
+function lockOwner(path: string): number | undefined {
+  try {
+    const { pid } = JSON.parse(readFileSync(path, "utf8"));
+    if (Number.isSafeInteger(pid) && pid > 0) return pid;
+    throw new Error("Invalid layout job root lock");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    return undefined;
+  }
+}
+
+function claimLock(path: string): void {
+  for (;;) {
+    try {
+      writeFileSync(path, JSON.stringify({ pid: process.pid }), {
+        flag: "wx",
+        mode: 0o600,
+      });
+      return;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+    const pid = lockOwner(path);
+    if (pid === undefined) continue;
+    if (pidAlive(pid))
+      throw new Error("Layout job root is in use by process " + pid);
+    // Only one contender may unlink a dead owner's lock. Recheck after taking
+    // the recovery lock in case another server already replaced that owner.
+    const recovery = path + ".recovery";
+    claimLock(recovery);
+    try {
+      if (lockOwner(path) === pid) unlinkSync(path);
+    } finally {
+      unlinkSync(recovery);
+    }
+  }
+}
+
+function pidAlive(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EPERM") return true;
+    if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
+    throw error;
+  }
+}
+
 function killRecordedGroups(directory: string) {
   if (process.platform === "win32") return;
   let groups: unknown;
@@ -235,17 +302,26 @@ export class Netlist2schematicJobs {
     worker: Worker;
     settled: Promise<void>;
     escalation?: NodeJS.Timeout;
+    escalateAt?: number;
   };
   private stopping = false;
   private admission = Promise.resolve();
   private readonly pendingOwners: string[] = [];
   private readonly maxBytes: number;
+  private readonly perDocumentBytes: number = 0;
+  private ownsLock = false;
 
   constructor({
     env = process.env,
     runner,
+    perDocumentBytes,
     now = () => performance.now(),
-  }: { env?: NodeJS.ProcessEnv; runner?: Runner; now?: () => number } = {}) {
+  }: {
+    env?: NodeJS.ProcessEnv;
+    runner?: Runner;
+    perDocumentBytes?: number;
+    now?: () => number;
+  } = {}) {
     this.root = resolve(
       env.AUTO_CANVAS_N2S_JOBS_ROOT || ".local/netlist2schematic-jobs",
     );
@@ -255,8 +331,17 @@ export class Netlist2schematicJobs {
       Number.isSafeInteger(this.maxBytes) && this.maxBytes >= 0
         ? (runner ?? checkoutRunner(env))
         : "AUTO_CANVAS_N2S_JOBS_MAX_BYTES must be a nonnegative integer";
-    if (typeof this.runner === "function")
-      this.timer = setInterval(() => this.expire(), 250).unref();
+    if (typeof this.runner === "function") {
+      try {
+        this.perDocumentBytes = perDocumentBytes ?? engineReservation();
+        mkdirSync(this.root, { recursive: true, mode: 0o700 });
+        claimLock(join(this.root, "server.lock"));
+        this.ownsLock = true;
+        this.timer = setInterval(() => this.expire(), 250).unref();
+      } catch (error) {
+        this.runner = error instanceof Error ? error.message : String(error);
+      }
+    }
   }
 
   health() {
@@ -316,9 +401,10 @@ export class Netlist2schematicJobs {
     request: ReturnType<typeof validateRequest>,
   ) {
     const serialized = JSON.stringify(request);
+    const cells = request.documentIds.length;
     const estimatedBytes =
-      Buffer.byteLength(serialized) * (2 * request.documentIds.length + 2);
-    mkdirSync(this.root, { recursive: true, mode: 0o700 });
+      Buffer.byteLength(serialized) * (2 * cells + 2) +
+      cells * this.perDocumentBytes;
     await this.prune(estimatedBytes);
     if (this.stopping)
       throw new JobRequestError(
@@ -340,7 +426,7 @@ export class Netlist2schematicJobs {
       directory,
       owner,
       runId: request.runId,
-      cells: request.documentIds.length,
+      cells,
       estimatedBytes,
       cell: 1,
       status: "queued",
@@ -358,6 +444,7 @@ export class Netlist2schematicJobs {
     let count = 1; // Include the directory about to be created.
     const finished = [];
     for (const id of await readdir(this.root)) {
+      if (id === "server.lock") continue;
       const entry = await measuredEntry(join(this.root, id));
       required += entry.bytes;
       if (!entry.directory || !jobIdPattern.test(id)) continue;
@@ -480,24 +567,28 @@ export class Netlist2schematicJobs {
     for (const old of finished.slice(0, -60)) this.jobs.delete(old.id);
   }
 
+  private stopWorker(graceMs: number) {
+    const active = this.active;
+    if (!active) return;
+    const now = this.now();
+    const at = Math.min(now + graceMs, active.job.started! + hardDeadlineMs);
+    if (active.escalateAt !== undefined && active.escalateAt <= at) return;
+    const forceStop = () => {
+      active.worker.kill("SIGKILL");
+      killRecordedGroups(active.job.directory);
+    };
+    clearTimeout(active.escalation);
+    if (at <= now) forceStop();
+    else {
+      if (active.escalateAt === undefined) active.worker.kill("SIGTERM");
+      active.escalation = setTimeout(forceStop, at - now).unref();
+    }
+    active.escalateAt = at;
+  }
+
   private stop(job: Job, reason: string) {
     if (job.finished !== undefined) return;
-    const active = this.active;
-    if (active?.job === job) {
-      const forceStop = () => {
-        active.worker.kill("SIGKILL");
-        killRecordedGroups(job.directory);
-      };
-      const grace = Math.min(
-        10_000,
-        job.started! + hardDeadlineMs - this.now(),
-      );
-      if (grace <= 0) forceStop();
-      else {
-        active.worker.kill("SIGTERM");
-        active.escalation = setTimeout(forceStop, grace).unref();
-      }
-    }
+    if (this.active?.job === job) this.stopWorker(10_000);
     this.finish(job, "cancelled", reason);
   }
 
@@ -529,9 +620,15 @@ export class Netlist2schematicJobs {
   async close() {
     this.stopping = true;
     clearInterval(this.timer);
+    this.stopWorker(2000);
     for (const job of this.jobs.values())
       this.stop(job, "Layout service stopped");
     await Promise.all([this.active?.settled, this.admission]);
+    if (this.ownsLock) {
+      this.ownsLock = false;
+      const path = join(this.root, "server.lock");
+      if (lockOwner(path) === process.pid) unlinkSync(path);
+    }
   }
 }
 
@@ -540,13 +637,16 @@ export function registerNetlist2schematicJobs(
   manager: Netlist2schematicJobs,
   userOf: (c: Context) => string,
   publicOrigin?: string,
+  trustedHost?: (hostname: string) => boolean,
 ) {
   app.use(prefix + "/*", async (c, next) => {
     c.header("Cache-Control", "private, no-store");
     const origin = c.req.header("Origin");
+    const url = new URL(c.req.url);
     if (
+      (trustedHost && !trustedHost(url.hostname)) ||
       c.req.header("Sec-Fetch-Site") === "cross-site" ||
-      (origin && origin !== (publicOrigin ?? new URL(c.req.url).origin))
+      (origin && origin !== (publicOrigin ?? url.origin))
     )
       return c.json({ error: "forbidden" }, 403);
     await next();
