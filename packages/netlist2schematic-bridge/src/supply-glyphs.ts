@@ -77,15 +77,21 @@ export class SupplyGlyphs {
   add(
     item: WirePlan["power"][number],
     netId: string,
+    ground: boolean,
     owner: RouteEndpoint,
     ownerPosition: Point,
   ) {
     const negative =
-      item.symbol === "vee-port" ||
-      ["vss", "vss!"].includes(
-        item.net.toLowerCase().replaceAll("ſ", "s").replaceAll("ß", "ss"),
-      );
-    const sourceSymbol = negative ? "vdd-port" : item.symbol,
+      !ground &&
+      (item.symbol === "vee-port" ||
+        ["vss", "vss!"].includes(
+          item.net.toLowerCase().replaceAll("ſ", "s").replaceAll("ß", "ss"),
+        ));
+    const sourceSymbol = ground
+        ? "ground"
+        : negative
+          ? "vdd-port"
+          : item.symbol,
       rotation = negative ? 180 : 0;
     const { definition, pin } = supplySymbol(this.snapshot, sourceSymbol);
     const contact = readPoint(item.anchor),
