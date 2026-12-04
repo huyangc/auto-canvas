@@ -313,7 +313,11 @@ export function buildNativePlan(
       p = integerPoint(readPoint(item.anchor)),
       group = groups.get(netId);
     // A separate conductor of native ground can reach the engine as VSS.
-    const ground = group?.name === "0" || group?.powerDomain === "ground";
+    // Unsplit nets keep the upstream alias-based artwork.
+    const ground =
+      group && group.baseNetIds.length > 1
+        ? group.name === "0" || group.powerDomain === "ground"
+        : item.symbol === "ground" && item.net === "0";
     const marker = pools.get(netId)?.shift();
     append(powerRoutes, item.net, ...item.segments);
     if (protectedFormals.has(netId)) {
