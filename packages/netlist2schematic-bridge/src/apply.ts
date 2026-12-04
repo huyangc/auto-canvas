@@ -4,7 +4,11 @@ import {
   resolveEndpointConnection,
 } from "@icm/derived";
 import { executeTransaction, type EditTransaction } from "@icm/edit-engine";
-import { CURRENT_MODEL_SCHEMA_VERSION, type CircuitProject } from "@icm/model";
+import {
+  CURRENT_MODEL_SCHEMA_VERSION,
+  type CircuitProject,
+  type SchematicDocument,
+} from "@icm/model";
 import { projectElectricalGraph, compareElectricalGraphs } from "@icm/netlist";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { renderDocumentSvg } from "@icm/render-svg";
@@ -43,6 +47,30 @@ export function sourceProject(
     );
   return project;
 }
+
+/**
+ * @internal Authored divisions survive layout: a saved conductor may split
+ * from one source Base Net but never holds pins of two. Electrical
+ * equivalence cannot see a swap between same-named conductors.
+ */
+export function verifyAuthoredDivisions(
+  source: SchematicDocument,
+  saved: SchematicDocument,
+) {
+  const key = (t: { instanceId: string; pinName: string }) =>
+    JSON.stringify([t.instanceId, t.pinName]);
+  const origin = new Map<string, string>();
+  for (const net of source.nets)
+    for (const t of net.terminals) origin.set(key(t), net.id);
+  for (const net of saved.nets) {
+    const sources = new Set(
+      net.terminals.flatMap((t) => origin.get(key(t)) ?? []),
+    );
+    if (sources.size > 1)
+      throw new Error(`NATIVE_AUTHORED_DIVISION_CHANGED: ${net.id}`);
+  }
+}
+
 export function applyNativePlan({
   project: supplied,
   bytes,
@@ -241,6 +269,7 @@ export function applyNativePlan({
     throw new Error(
       "NATIVE_ROUTE_AUDIT_FAILED: " + JSON.stringify(audit.unsafeProblems),
     );
+  verifyAuthoredDivisions(document, saved);
   const visibleSignals = verifyVisibleRouting(saved, savedResolver, plan);
   const visibleSupplies = verifyVisibleSupplies(
     saved,
