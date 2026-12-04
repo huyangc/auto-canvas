@@ -109,6 +109,37 @@ afterAll(async () => {
 });
 
 describe("single-user identity", () => {
+  it("accepts only loopback hosts for local layout job routes", async () => {
+    const local = createApp({ db, auth: { mode: "local" }, jobsEnv: {} });
+    for (const host of [
+      "localhost:5173",
+      "editor.localhost",
+      "127.0.0.1:4310",
+      "[::1]:4321",
+      "evil.example:4310",
+    ]) {
+      const origin = "http://" + host;
+      for (const [method, path] of [
+        ["GET", "health"],
+        ["POST", "jobs"],
+        ["GET", "jobs/id"],
+        ["DELETE", "jobs/id"],
+      ] as const) {
+        const response = await local.request(
+          origin + "/api/netlist2schematic/" + path,
+          {
+            method,
+            headers: { Host: host, Origin: origin },
+          },
+        );
+        const forbidden = host === "evil.example:4310";
+        expect(response.status).toBe(forbidden ? 403 : 503);
+        expect(await response.json()).toMatchObject({
+          error: forbidden ? "forbidden" : "netlist2schematic-unavailable",
+        });
+      }
+    }
+  });
   it("checks health, returns local identity, disables providers and preserves profile after logout and restart", async () => {
     expect(await (await request("/api/health")).json()).toEqual({ ok: true });
     const me = await request("/api/auth/me");

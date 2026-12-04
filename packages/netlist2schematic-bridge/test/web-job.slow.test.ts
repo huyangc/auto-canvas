@@ -106,7 +106,11 @@ it.skipIf(!available)(
         realpathSync(join(folder, "source.icproj.json")),
       );
       for (const cell of ["cell-1", "cell-2"])
-        for (const copy of ["source.icproj.json", "supplied-project.json"])
+        for (const copy of [
+          "source.icproj.json",
+          "supplied-project.json",
+          "engine",
+        ])
           expect(existsSync(join(folder, cell, "private", copy))).toBe(false);
       expect(
         JSON.parse(readFileSync(join(folder, "process-groups.json"), "utf8")),

@@ -235,7 +235,17 @@ function registerLocal(
     return c.json({ user: await sessionUser() });
   });
   app.post("/api/auth/logout", (c) => c.json({ ok: true }));
-  registerNetlist2schematicJobs(app, jobs, () => "local");
+  registerNetlist2schematicJobs(
+    app,
+    jobs,
+    () => "local",
+    undefined,
+    (hostname) =>
+      hostname === "localhost" ||
+      hostname.endsWith(".localhost") ||
+      hostname === "127.0.0.1" ||
+      hostname === "[::1]",
+  );
   registerProjects(app, db, () => "local", projectLimit);
 }
 

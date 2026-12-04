@@ -1,4 +1,4 @@
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { AutoLayoutResult } from "@icm/auto-layout";
 import { CURRENT_MODEL_SCHEMA_VERSION } from "@icm/model";
@@ -161,6 +161,11 @@ async function run(folder: string, signal: AbortSignal) {
           ],
         },
       };
+    } finally {
+      rmSync(join(outDir, "private", "engine"), {
+        recursive: true,
+        force: true,
+      });
     }
     results.push({
       documentId,

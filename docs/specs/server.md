@@ -131,6 +131,9 @@ are deliberately unimplemented by this server; administrators delete accounts
 All three identity modes expose the same-origin job service. Each job belongs
 to the submitting user. Account clients send their session cookie and
 `X-Canvas-Account` for job operations. Responses use `private, no-store`.
+Local mode accepts only `localhost`, its subdomains, `127.0.0.1` and `[::1]`
+as request hosts, on any port. Other hosts receive 403 `forbidden` on all job
+routes, including health.
 
 Submit JSON `{type:"plan", runId, project, documentIds}` with the editor's
 in-memory Project and a nonnegative integer run id. Select 1–32 distinct,
@@ -148,9 +151,10 @@ for result verification. The bridge uses editable mode and adaptive budgeting.
 
 Poll the job within each eight-second lease, including while queued. Expiry,
 DELETE and server shutdown cancel the job. The worker aborts its subprocess
-groups on SIGTERM. After ten seconds of grace, or at the hard deadline 30 seconds beyond
-the execution budget, the server kills the worker and its recorded live
-subprocess groups. Terminal states are
+groups on SIGTERM. The server gives the worker ten seconds to exit on DELETE
+or lease expiry, and two seconds on shutdown. When that grace expires or the
+hard deadline (30 seconds beyond the execution budget) arrives, the server
+kills the worker and its recorded live subprocess groups. Terminal states are
 `succeeded`, `failed` and `cancelled`. A failure or cancellation includes a
 message. Unknown ids and another owner's jobs return 404 `not-found`.
 
@@ -170,12 +174,21 @@ optional `reason`, `running`, `unfinished`, `leaseSeconds`, `totalSeconds` and
 `layoutBudgetPolicy: "adaptive"`, with HTTP 503 when unavailable.
 
 `AUTO_CANVAS_N2S_JOBS_ROOT` defaults to `.local/netlist2schematic-jobs` under
-the working directory. Each job directory holds its request, source, progress,
-worker log, per-Document output and final `web-job.json`. All Documents use
-the same source file. Before writing a request, the server measures root file
-sizes and reserves the serialized request size times `2 × document count + 2`
-for each unfinished job, counting its files toward that reservation. It prunes
-the oldest finished job directories first to keep at most 200 directories and
+the working directory. An enabled server holds an exclusive `server.lock`
+there until shutdown. Another server reports the owning process id in its
+health response. Startup reclaims a dead process's lock.
+
+Each job directory holds its request, source, progress, worker log,
+per-Document output and final `web-job.json`. All Documents use
+the same source file. The worker removes each Document's staged engine after
+success or refusal. Before writing a request, the server reserves
+`requestBytes × (2 × documents + 2) + documents × perDocumentBytes`.
+It measures the serialized request in bytes. The per-Document allowance for
+staging and output is three times the size of the checkout's
+`engines/netlist2schematic` tree, measured once at startup, with a 16 MiB floor.
+The server measures root file sizes and counts each unfinished job's files
+toward its reservation. It prunes the oldest finished job directories first
+to keep at most 200 directories and
 fit `AUTO_CANVAS_N2S_JOBS_MAX_BYTES` (default 2 GiB). If running or queued
 jobs, other root files and the new reservation cannot fit, submission returns
 507 `storage-full`. The server retains the most recent 60
