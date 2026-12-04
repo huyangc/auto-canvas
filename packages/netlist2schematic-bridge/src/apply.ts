@@ -41,10 +41,9 @@ export function applyNativePlan({
   // The hashed bytes are the baseline. A supplied project must be the same
   // project through the codec (the writer may add definitions on save).
   const project = parseProject(new TextDecoder().decode(bytes));
-  if (
-    JSON.stringify(canonical(parseProject(serializeProject(supplied)))) !==
-    JSON.stringify(canonical(project))
-  )
+  const codec = (p: CircuitProject) =>
+    JSON.stringify(canonical(parseProject(serializeProject(p))));
+  if (codec(supplied) !== codec(project))
     throw new Error(
       "STALE_INPUT: source, project, Document or revision changed",
     );

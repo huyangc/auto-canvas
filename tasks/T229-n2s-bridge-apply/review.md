@@ -71,3 +71,12 @@ Codex PR review round 2 on `7d7230e3`: two P2.
 | --- | --- | --- | --- | --- |
 | 1 | fixed by lead | `src/apply.ts` | The round 1 check compared raw objects, so a valid in-memory project whose writer adds definitions on save was refused. | Apply now uses the parsed hashed bytes as the baseline and compares the supplied project through the codec (`parseProject(serializeProject(...))`). |
 | 2 | deferred | `src/native-plan.ts` (grid gcd) | `place_instance` positions are not counted in the grid gcd, so an unplaced formal port at an odd coordinate is refused (no wrong drawing). The same omission is upstream; T229 keeps byte parity with upstream. Fix in the merge phase. | Rebutted in a PR comment. |
+
+## PR review round 3 — lead fix
+
+Codex PR review round 3 on `6b8b4bf9`: one P2, real. Only the supplied
+project went through `serializeProject`, which can reorder or prune
+`componentDefinitions`; a valid file with definitions out of serializer
+order was refused. Both sides now pass through the same codec path before
+the comparison; the parsed hashed bytes stay the apply baseline. Rerun:
+bridge tests 56 passed; typecheck / lint / format:check / deadcode 0.
