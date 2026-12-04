@@ -1,0 +1,24 @@
+{
+  "name": "@icm/netlist2schematic-bridge",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@icm/auto-layout": "workspace:*",
+    "@icm/derived": "workspace:*",
+    "@icm/devices": "workspace:*",
+    "@icm/model": "workspace:*",
+    "@icm/project-protocol": "workspace:*",
+    "@icm/symbols": "workspace:*"
+  }
+}

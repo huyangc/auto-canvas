@@ -1,0 +1,3705 @@
+{
+  "protocolVersion": 1,
+  "nativeModelVersion": 58,
+  "source": {
+    "path": "packages/netlist2schematic-bridge/test/fixtures/sky130-ota-5t-gain40-pm60-noise50uv-pvt/project.icproj.json",
+    "sha256": "21065427844d10cceb98a065a194ed5cfcab504b59a4a4a52028af449d279b0c"
+  },
+  "documentId": "document-72404fc79d737213",
+  "project": {
+    "schemaVersion": 58,
+    "id": "project-7ebbe00ae0ab7698",
+    "name": "ota_5t",
+    "source": {
+      "entry": "circuit.spi",
+      "dialect": "spice3f5-core",
+      "sourcePolicy": "copy",
+      "files": [
+        {
+          "id": "source-648e50f6f6cd02ee",
+          "path": "circuit.spi",
+          "hash": "sha256:4dd60e416c086d006b14635ddbb861df2c768008594555c7f943e0600d52d1d4",
+          "content": {
+            "text": "* Reference solution: current-biased Sky130 five-transistor signal-core OTA.\n* XM1-XM5 form the signal core; XM6 is the diode-connected bias replica.\n* Moderately long signal-path devices provide gain margin across PVT.\n.subckt ota_5t vss ibias vdd vinn vinp vout\nXM1 nleft vinp tail vss sky130_fd_pr__nfet_01v8 l=1.0 w=96 nf=12\nXM2 vout vinn tail vss sky130_fd_pr__nfet_01v8 l=1.0 w=96 nf=12\nXM3 nleft nleft vdd vdd sky130_fd_pr__pfet_01v8 l=1.0 w=64 nf=8\nXM4 vout nleft vdd vdd sky130_fd_pr__pfet_01v8 l=1.0 w=64 nf=8\n* A conventional 3:1 long-channel mirror sets about 150 uA nominal tail current.\nXM5 tail ibias vss vss sky130_fd_pr__nfet_01v8 l=3 w=180 nf=18\nXM6 ibias ibias vss vss sky130_fd_pr__nfet_01v8 l=3 w=60 nf=6\n.ends ota_5t\n",
+            "encoding": "utf-8"
+          }
+        }
+      ]
+    },
+    "symbolLibrary": {
+      "id": "razavi-symbols",
+      "version": "1",
+      "hash": "razavi-reference-v1"
+    },
+    "componentDefinitions": [
+      {
+        "symbol": {
+          "schemaVersion": 1,
+          "id": "nmos",
+          "name": "NMOS",
+          "viewBox": { "x": -24, "y": -24, "width": 48, "height": 48 },
+          "pins": [
+            {
+              "name": "D",
+              "role": "drain",
+              "at": { "x": 10, "y": -20 },
+              "direction": "north",
+              "presentation": { "visibility": "visible", "leadLength": 10 }
+            },
+            {
+              "name": "G",
+              "role": "gate",
+              "at": { "x": -20, "y": 0 },
+              "direction": "west",
+              "presentation": { "visibility": "visible", "leadLength": 10 }
+            },
+            {
+              "name": "S",
+              "role": "source",
+              "at": { "x": 10, "y": 20 },
+              "direction": "south",
+              "presentation": { "visibility": "visible", "leadLength": 10 }
+            },
+            {
+              "name": "B",
+              "role": "bulk",
+              "at": { "x": 20, "y": 0 },
+              "direction": "east",
+              "presentation": { "visibility": "visible", "leadLength": 10 }
+            }
+          ],
+          "primitives": [
+            {
+              "kind": "polyline",
+              "points": [
+                { "x": -4.244186, "y": -6.976744 },
+                { "x": 10, "y": -6.976744 },
+                { "x": 10, "y": -20 }
+              ],
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            },
+            {
+              "kind": "polyline",
+              "points": [
+                { "x": -4.244186, "y": 6.976744 },
+                { "x": 10, "y": 6.976744 },
+                { "x": 10, "y": 20 }
+              ],
+              "part": "source-arrow-host",
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            },
+            {
+              "kind": "polygon",
+              "points": [
+                { "x": -11.802326, "y": -9.593023 },
+                { "x": -11.802326, "y": 9.593023 },
+                { "x": -8.895349, "y": 9.593023 },
+                { "x": -8.895349, "y": -9.593023 }
+              ],
+              "fill": "foreground",
+              "stroke": "none",
+              "part": "gate-bar"
+            },
+            {
+              "kind": "polygon",
+              "points": [
+                { "x": -6.569767, "y": -12.5 },
+                { "x": -6.569767, "y": 12.5 },
+                { "x": -3.662791, "y": 12.5 },
+                { "x": -3.662791, "y": -12.5 }
+              ],
+              "fill": "foreground",
+              "stroke": "none",
+              "part": "gate-bar"
+            },
+            {
+              "kind": "line",
+              "from": { "x": -8.895349, "y": 0 },
+              "to": { "x": -20, "y": 0 },
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            },
+            {
+              "kind": "line",
+              "from": { "x": -3.662791, "y": 0 },
+              "to": { "x": 10, "y": 0 },
+              "part": "bulk-lead",
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            },
+            {
+              "kind": "line",
+              "from": { "x": 16.395349, "y": 0 },
+              "to": { "x": 20, "y": 0 },
+              "part": "bulk-lead",
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            },
+            {
+              "kind": "polygon",
+              "points": [
+                { "x": 10, "y": 0 },
+                { "x": 16.395349, "y": -3.488372 },
+                { "x": 16.395349, "y": 3.488372 }
+              ],
+              "fill": "foreground",
+              "stroke": "none",
+              "part": "bulk-lead"
+            }
+          ],
+          "variants": [
+            {
+              "id": "textbook-3terminal",
+              "hiddenPinNames": ["B"],
+              "auxiliaryPins": [
+                {
+                  "name": "B",
+                  "at": { "x": -4, "y": 0 },
+                  "direction": "east",
+                  "routing": {
+                    "escape": "outward",
+                    "preferredLanding": { "x": 0, "y": 0 }
+                  }
+                }
+              ],
+              "hiddenPrimitiveParts": ["bulk-lead", "source-arrow-host"],
+              "additionalPrimitives": [
+                {
+                  "kind": "polyline",
+                  "points": [
+                    { "x": -3.662791, "y": 6.976744 },
+                    { "x": 10, "y": 6.976744 },
+                    { "x": 10, "y": 20 }
+                  ],
+                  "part": "source-arrow",
+                  "style": {
+                    "strokeRole": "normal",
+                    "lineCap": "butt",
+                    "lineJoin": "miter"
+                  }
+                },
+                {
+                  "kind": "polygon",
+                  "points": [
+                    { "x": 10.581395, "y": 6.976744 },
+                    { "x": 1.27907, "y": 2.906977 },
+                    { "x": 1.27907, "y": 11.046512 }
+                  ],
+                  "fill": "foreground",
+                  "stroke": "none",
+                  "part": "source-arrow"
+                }
+              ]
+            }
+          ],
+          "defaultVariantId": "textbook-3terminal"
+        },
+        "electrical": {
+          "id": "nmos",
+          "symbolId": "nmos",
+          "deviceClass": "mos",
+          "mosBulkClass": "nmos",
+          "referencePrefix": "M",
+          "pinOrder": ["D", "G", "S", "B"],
+          "seriesInsertionPinPair": ["D", "S"],
+          "targetPolicy": "required-model",
+          "parameters": [
+            {
+              "name": "w",
+              "label": "W",
+              "required": true,
+              "editor": "text",
+              "unitHint": "m",
+              "placeholder": "1u",
+              "help": "Total channel width",
+              "defaultValue": "1u",
+              "displayRole": "width"
+            },
+            {
+              "name": "l",
+              "label": "L",
+              "required": true,
+              "editor": "text",
+              "unitHint": "m",
+              "placeholder": "150n",
+              "help": "Channel length",
+              "defaultValue": "150n",
+              "displayRole": "length"
+            },
+            {
+              "name": "nf",
+              "label": "NF",
+              "required": false,
+              "editor": "decimal",
+              "placeholder": "1",
+              "help": "Finger count, so finger width is W / NF",
+              "defaultValue": "1",
+              "displayRole": "finger-count"
+            },
+            {
+              "name": "m",
+              "label": "M",
+              "required": false,
+              "editor": "decimal",
+              "placeholder": "1",
+              "help": "Parallel multiplier",
+              "defaultValue": "1",
+              "displayRole": "multiplier"
+            }
+          ],
+          "dialects": ["spice", "spectre"],
+          "capabilities": {
+            "supportsModel": true,
+            "supportsBulkBinding": true,
+            "supportsValueAnnotation": true
+          }
+        }
+      },
+      {
+        "symbol": {
+          "schemaVersion": 1,
+          "id": "pmos",
+          "name": "PMOS",
+          "viewBox": { "x": -24, "y": -24, "width": 48, "height": 48 },
+          "pins": [
+            {
+              "name": "D",
+              "role": "drain",
+              "at": { "x": 10, "y": 20 },
+              "direction": "south",
+              "presentation": { "visibility": "visible", "leadLength": 10 }
+            },
+            {
+              "name": "G",
+              "role": "gate",
+              "at": { "x": -20, "y": 0 },
+              "direction": "west",
+              "presentation": { "visibility": "visible", "leadLength": 10 }
+            },
+            {
+              "name": "S",
+              "role": "source",
+              "at": { "x": 10, "y": -20 },
+              "direction": "north",
+              "presentation": { "visibility": "visible", "leadLength": 10 }
+            },
+            {
+              "name": "B",
+              "role": "bulk",
+              "at": { "x": 20, "y": 0 },
+              "direction": "east",
+              "presentation": { "visibility": "visible", "leadLength": 10 }
+            }
+          ],
+          "primitives": [
+            {
+              "kind": "polyline",
+              "points": [
+                { "x": -4.244186, "y": 6.976744 },
+                { "x": 10, "y": 6.976744 },
+                { "x": 10, "y": 20 }
+              ],
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            },
+            {
+              "kind": "polyline",
+              "points": [
+                { "x": -4.244186, "y": -6.976744 },
+                { "x": 10, "y": -6.976744 },
+                { "x": 10, "y": -20 }
+              ],
+              "part": "source-arrow-host",
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            },
+            {
+              "kind": "polygon",
+              "points": [
+                { "x": -11.802326, "y": -9.593023 },
+                { "x": -11.802326, "y": 9.593023 },
+                { "x": -8.895349, "y": 9.593023 },
+                { "x": -8.895349, "y": -9.593023 }
+              ],
+              "fill": "foreground",
+              "stroke": "none",
+              "part": "gate-bar"
+            },
+            {
+              "kind": "polygon",
+              "points": [
+                { "x": -6.569767, "y": -12.5 },
+                { "x": -6.569767, "y": 12.5 },
+                { "x": -3.662791, "y": 12.5 },
+                { "x": -3.662791, "y": -12.5 }
+              ],
+              "fill": "foreground",
+              "stroke": "none",
+              "part": "gate-bar"
+            },
+            {
+              "kind": "line",
+              "from": { "x": -8.895349, "y": 0 },
+              "to": { "x": -20, "y": 0 },
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            },
+            {
+              "kind": "line",
+              "from": { "x": -3.662791, "y": 0 },
+              "to": { "x": 13.604651, "y": 0 },
+              "part": "bulk-lead",
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            },
+            {
+              "kind": "polygon",
+              "points": [
+                { "x": 20, "y": 0 },
+                { "x": 13.604651, "y": -3.77907 },
+                { "x": 13.604651, "y": 3.77907 }
+              ],
+              "fill": "foreground",
+              "stroke": "none",
+              "part": "bulk-lead"
+            }
+          ],
+          "variants": [
+            {
+              "id": "textbook-3terminal",
+              "hiddenPinNames": ["B"],
+              "auxiliaryPins": [
+                {
+                  "name": "B",
+                  "at": { "x": -4, "y": 0 },
+                  "direction": "east",
+                  "routing": {
+                    "escape": "outward",
+                    "preferredLanding": { "x": 0, "y": 0 }
+                  }
+                }
+              ],
+              "hiddenPrimitiveParts": ["bulk-lead", "source-arrow-host"],
+              "additionalPrimitives": [
+                {
+                  "kind": "polyline",
+                  "points": [
+                    { "x": 5.639535, "y": -7.122093 },
+                    { "x": 10, "y": -7.122093 },
+                    { "x": 10, "y": -20 }
+                  ],
+                  "part": "source-arrow",
+                  "style": {
+                    "strokeRole": "normal",
+                    "lineCap": "butt",
+                    "lineJoin": "miter"
+                  }
+                },
+                {
+                  "kind": "polygon",
+                  "points": [
+                    { "x": -3.662791, "y": -7.122093 },
+                    { "x": 5.639535, "y": -11.19186 },
+                    { "x": 5.639535, "y": -3.052326 }
+                  ],
+                  "fill": "foreground",
+                  "stroke": "none",
+                  "part": "source-arrow"
+                }
+              ]
+            }
+          ],
+          "defaultVariantId": "textbook-3terminal"
+        },
+        "electrical": {
+          "id": "pmos",
+          "symbolId": "pmos",
+          "deviceClass": "mos",
+          "mosBulkClass": "pmos",
+          "referencePrefix": "M",
+          "pinOrder": ["D", "G", "S", "B"],
+          "seriesInsertionPinPair": ["D", "S"],
+          "targetPolicy": "required-model",
+          "parameters": [
+            {
+              "name": "w",
+              "label": "W",
+              "required": true,
+              "editor": "text",
+              "unitHint": "m",
+              "placeholder": "1u",
+              "help": "Total channel width",
+              "defaultValue": "1u",
+              "displayRole": "width"
+            },
+            {
+              "name": "l",
+              "label": "L",
+              "required": true,
+              "editor": "text",
+              "unitHint": "m",
+              "placeholder": "150n",
+              "help": "Channel length",
+              "defaultValue": "150n",
+              "displayRole": "length"
+            },
+            {
+              "name": "nf",
+              "label": "NF",
+              "required": false,
+              "editor": "decimal",
+              "placeholder": "1",
+              "help": "Finger count, so finger width is W / NF",
+              "defaultValue": "1",
+              "displayRole": "finger-count"
+            },
+            {
+              "name": "m",
+              "label": "M",
+              "required": false,
+              "editor": "decimal",
+              "placeholder": "1",
+              "help": "Parallel multiplier",
+              "defaultValue": "1",
+              "displayRole": "multiplier"
+            }
+          ],
+          "dialects": ["spice", "spectre"],
+          "capabilities": {
+            "supportsModel": true,
+            "supportsBulkBinding": true,
+            "supportsValueAnnotation": true
+          }
+        }
+      },
+      {
+        "symbol": {
+          "schemaVersion": 1,
+          "id": "port",
+          "name": "Port",
+          "viewBox": { "x": -14, "y": -7, "width": 18, "height": 14 },
+          "pins": [
+            {
+              "name": "P",
+              "role": "port",
+              "at": { "x": 0, "y": 0 },
+              "direction": "east",
+              "presentation": { "visibility": "visible", "leadLength": 10 }
+            }
+          ],
+          "primitives": [
+            {
+              "kind": "circle",
+              "center": { "x": -7.086614, "y": 0 },
+              "radius": 2.47907,
+              "fill": "none",
+              "stroke": "foreground",
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            },
+            {
+              "kind": "line",
+              "from": { "x": 0, "y": 0 },
+              "to": { "x": -4.607544, "y": 0 },
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            }
+          ],
+          "variants": []
+        }
+      }
+    ],
+    "structureRevision": 0,
+    "topDocumentId": "document-72404fc79d737213",
+    "documents": [
+      {
+        "id": "document-72404fc79d737213",
+        "name": "ota_5t",
+        "revision": 0,
+        "sourceBinding": {
+          "cellName": "ota_5t",
+          "sourceRef": {
+            "fileId": "source-648e50f6f6cd02ee",
+            "start": { "offset": 220, "line": 4, "column": 1 },
+            "end": { "offset": 738, "line": 12, "column": 13 }
+          }
+        },
+        "importReference": {
+          "files": [{ "fileId": "source-648e50f6f6cd02ee" }],
+          "nets": [
+            {
+              "id": "net-b5372d80d22ff240",
+              "name": "vss",
+              "scope": "local",
+              "terminals": [
+                { "instanceId": "XM1", "sourcePosition": 3 },
+                { "instanceId": "XM2", "sourcePosition": 3 },
+                { "instanceId": "XM5", "sourcePosition": 2 },
+                { "instanceId": "XM5", "sourcePosition": 3 },
+                { "instanceId": "XM6", "sourcePosition": 2 },
+                { "instanceId": "XM6", "sourcePosition": 3 },
+                { "instanceId": "cell-pin-a383dd4d619e452b", "pinName": "P" }
+              ]
+            },
+            {
+              "id": "net-4e77f380ab0a714c",
+              "name": "ibias",
+              "scope": "local",
+              "terminals": [
+                { "instanceId": "XM5", "sourcePosition": 1 },
+                { "instanceId": "XM6", "sourcePosition": 0 },
+                { "instanceId": "XM6", "sourcePosition": 1 },
+                { "instanceId": "cell-pin-6430b658e8565638", "pinName": "P" }
+              ]
+            },
+            {
+              "id": "net-b57e2280d26be232",
+              "name": "vdd",
+              "scope": "local",
+              "terminals": [
+                { "instanceId": "XM3", "sourcePosition": 2 },
+                { "instanceId": "XM3", "sourcePosition": 3 },
+                { "instanceId": "XM4", "sourcePosition": 2 },
+                { "instanceId": "XM4", "sourcePosition": 3 },
+                { "instanceId": "cell-pin-d6919fe13fe04acf", "pinName": "P" }
+              ]
+            },
+            {
+              "id": "net-e892b5a76ee43a4e",
+              "name": "vinn",
+              "scope": "local",
+              "terminals": [
+                { "instanceId": "XM2", "sourcePosition": 1 },
+                { "instanceId": "cell-pin-d5598cd35c30767c", "pinName": "P" }
+              ]
+            },
+            {
+              "id": "net-e8929fa76ee414ec",
+              "name": "vinp",
+              "scope": "local",
+              "terminals": [
+                { "instanceId": "XM1", "sourcePosition": 1 },
+                { "instanceId": "cell-pin-8bfc22dacf01e065", "pinName": "P" }
+              ]
+            },
+            {
+              "id": "net-b598bba7524cd981",
+              "name": "vout",
+              "scope": "local",
+              "terminals": [
+                { "instanceId": "XM2", "sourcePosition": 0 },
+                { "instanceId": "XM4", "sourcePosition": 0 },
+                { "instanceId": "cell-pin-e4a1c748f798ca31", "pinName": "P" }
+              ]
+            },
+            {
+              "id": "net-95805a1102a08d09",
+              "name": "nleft",
+              "scope": "local",
+              "terminals": [
+                { "instanceId": "XM1", "sourcePosition": 0 },
+                { "instanceId": "XM3", "sourcePosition": 0 },
+                { "instanceId": "XM3", "sourcePosition": 1 },
+                { "instanceId": "XM4", "sourcePosition": 1 }
+              ]
+            },
+            {
+              "id": "net-9a84cdb97e87a479",
+              "name": "tail",
+              "scope": "local",
+              "terminals": [
+                { "instanceId": "XM1", "sourcePosition": 2 },
+                { "instanceId": "XM2", "sourcePosition": 2 },
+                { "instanceId": "XM5", "sourcePosition": 0 }
+              ]
+            }
+          ]
+        },
+        "sourceStatus": "in-sync",
+        "netlist": {
+          "name": "ota_5t",
+          "terminals": [
+            {
+              "id": "cell-terminal-a383dd4d619e452b",
+              "name": "vss",
+              "netId": "net-b5372d80d22ff240",
+              "direction": "passive",
+              "interfaceInstanceIds": ["cell-pin-a383dd4d619e452b"]
+            },
+            {
+              "id": "cell-terminal-6430b658e8565638",
+              "name": "ibias",
+              "netId": "net-4e77f380ab0a714c",
+              "direction": "passive",
+              "interfaceInstanceIds": ["cell-pin-6430b658e8565638"]
+            },
+            {
+              "id": "cell-terminal-d6919fe13fe04acf",
+              "name": "vdd",
+              "netId": "net-b57e2280d26be232",
+              "direction": "passive",
+              "interfaceInstanceIds": ["cell-pin-d6919fe13fe04acf"]
+            },
+            {
+              "id": "cell-terminal-d5598cd35c30767c",
+              "name": "vinn",
+              "netId": "net-e892b5a76ee43a4e",
+              "direction": "passive",
+              "interfaceInstanceIds": ["cell-pin-d5598cd35c30767c"]
+            },
+            {
+              "id": "cell-terminal-8bfc22dacf01e065",
+              "name": "vinp",
+              "netId": "net-e8929fa76ee414ec",
+              "direction": "passive",
+              "interfaceInstanceIds": ["cell-pin-8bfc22dacf01e065"]
+            },
+            {
+              "id": "cell-terminal-e4a1c748f798ca31",
+              "name": "vout",
+              "netId": "net-b598bba7524cd981",
+              "direction": "passive",
+              "interfaceInstanceIds": ["cell-pin-e4a1c748f798ca31"]
+            }
+          ],
+          "formalParameters": []
+        },
+        "instances": [
+          {
+            "id": "XM1",
+            "symbolId": "nmos",
+            "sourceRef": {
+              "fileId": "source-648e50f6f6cd02ee",
+              "start": { "offset": 264, "line": 5, "column": 1 },
+              "end": { "offset": 328, "line": 5, "column": 65 }
+            },
+            "importProvenance": {
+              "kind": "opaque",
+              "sourceMasterName": "sky130_fd_pr__nfet_01v8",
+              "sourceTarget": "external-subcircuit:sky130_fd_pr__nfet_01v8",
+              "status": "resolved",
+              "symbolMappingRegistryId": "sky130-nfet-01v8",
+              "terminalMapping": [
+                { "sourcePosition": 0, "pinName": "D" },
+                { "sourcePosition": 1, "pinName": "G" },
+                { "sourcePosition": 2, "pinName": "S" },
+                { "sourcePosition": 3, "pinName": "B" }
+              ]
+            },
+            "placement": {
+              "position": { "x": 260, "y": 220 },
+              "rotation": 0,
+              "mirror": "none"
+            },
+            "reference": "XM1",
+            "netlist": {
+              "binding": {
+                "kind": "external-subcircuit",
+                "definitionId": "external-subcircuit-e5ee3d17d0c7c89a"
+              },
+              "parameters": { "l": "1u", "nf": "12", "w": "96u" }
+            }
+          },
+          {
+            "id": "XM2",
+            "symbolId": "nmos",
+            "sourceRef": {
+              "fileId": "source-648e50f6f6cd02ee",
+              "start": { "offset": 329, "line": 6, "column": 1 },
+              "end": { "offset": 392, "line": 6, "column": 64 }
+            },
+            "importProvenance": {
+              "kind": "opaque",
+              "sourceMasterName": "sky130_fd_pr__nfet_01v8",
+              "sourceTarget": "external-subcircuit:sky130_fd_pr__nfet_01v8",
+              "status": "resolved",
+              "symbolMappingRegistryId": "sky130-nfet-01v8",
+              "terminalMapping": [
+                { "sourcePosition": 0, "pinName": "D" },
+                { "sourcePosition": 1, "pinName": "G" },
+                { "sourcePosition": 2, "pinName": "S" },
+                { "sourcePosition": 3, "pinName": "B" }
+              ]
+            },
+            "placement": {
+              "position": { "x": 440, "y": 220 },
+              "rotation": 0,
+              "mirror": "none"
+            },
+            "reference": "XM2",
+            "netlist": {
+              "binding": {
+                "kind": "external-subcircuit",
+                "definitionId": "external-subcircuit-e5ee3d17d0c7c89a"
+              },
+              "parameters": { "l": "1u", "nf": "12", "w": "96u" }
+            }
+          },
+          {
+            "id": "XM3",
+            "symbolId": "pmos",
+            "sourceRef": {
+              "fileId": "source-648e50f6f6cd02ee",
+              "start": { "offset": 393, "line": 7, "column": 1 },
+              "end": { "offset": 456, "line": 7, "column": 64 }
+            },
+            "importProvenance": {
+              "kind": "opaque",
+              "sourceMasterName": "sky130_fd_pr__pfet_01v8",
+              "sourceTarget": "external-subcircuit:sky130_fd_pr__pfet_01v8",
+              "status": "resolved",
+              "symbolMappingRegistryId": "sky130-pfet-01v8",
+              "terminalMapping": [
+                { "sourcePosition": 0, "pinName": "D" },
+                { "sourcePosition": 1, "pinName": "G" },
+                { "sourcePosition": 2, "pinName": "S" },
+                { "sourcePosition": 3, "pinName": "B" }
+              ]
+            },
+            "placement": {
+              "position": { "x": 620, "y": 220 },
+              "rotation": 0,
+              "mirror": "none"
+            },
+            "reference": "XM3",
+            "netlist": {
+              "binding": {
+                "kind": "external-subcircuit",
+                "definitionId": "external-subcircuit-27f716b14d59fc10"
+              },
+              "parameters": { "l": "1u", "nf": "8", "w": "64u" }
+            }
+          },
+          {
+            "id": "XM4",
+            "symbolId": "pmos",
+            "sourceRef": {
+              "fileId": "source-648e50f6f6cd02ee",
+              "start": { "offset": 457, "line": 8, "column": 1 },
+              "end": { "offset": 519, "line": 8, "column": 63 }
+            },
+            "importProvenance": {
+              "kind": "opaque",
+              "sourceMasterName": "sky130_fd_pr__pfet_01v8",
+              "sourceTarget": "external-subcircuit:sky130_fd_pr__pfet_01v8",
+              "status": "resolved",
+              "symbolMappingRegistryId": "sky130-pfet-01v8",
+              "terminalMapping": [
+                { "sourcePosition": 0, "pinName": "D" },
+                { "sourcePosition": 1, "pinName": "G" },
+                { "sourcePosition": 2, "pinName": "S" },
+                { "sourcePosition": 3, "pinName": "B" }
+              ]
+            },
+            "placement": {
+              "position": { "x": 260, "y": 360 },
+              "rotation": 0,
+              "mirror": "none"
+            },
+            "reference": "XM4",
+            "netlist": {
+              "binding": {
+                "kind": "external-subcircuit",
+                "definitionId": "external-subcircuit-27f716b14d59fc10"
+              },
+              "parameters": { "l": "1u", "nf": "8", "w": "64u" }
+            }
+          },
+          {
+            "id": "XM5",
+            "symbolId": "nmos",
+            "sourceRef": {
+              "fileId": "source-648e50f6f6cd02ee",
+              "start": { "offset": 601, "line": 10, "column": 1 },
+              "end": { "offset": 663, "line": 10, "column": 63 }
+            },
+            "importProvenance": {
+              "kind": "opaque",
+              "sourceMasterName": "sky130_fd_pr__nfet_01v8",
+              "sourceTarget": "external-subcircuit:sky130_fd_pr__nfet_01v8",
+              "status": "resolved",
+              "symbolMappingRegistryId": "sky130-nfet-01v8",
+              "terminalMapping": [
+                { "sourcePosition": 0, "pinName": "D" },
+                { "sourcePosition": 1, "pinName": "G" },
+                { "sourcePosition": 2, "pinName": "S" },
+                { "sourcePosition": 3, "pinName": "B" }
+              ]
+            },
+            "placement": {
+              "position": { "x": 440, "y": 360 },
+              "rotation": 0,
+              "mirror": "none"
+            },
+            "reference": "XM5",
+            "netlist": {
+              "binding": {
+                "kind": "external-subcircuit",
+                "definitionId": "external-subcircuit-e5ee3d17d0c7c89a"
+              },
+              "parameters": { "l": "3u", "nf": "18", "w": "180u" }
+            }
+          },
+          {
+            "id": "XM6",
+            "symbolId": "nmos",
+            "sourceRef": {
+              "fileId": "source-648e50f6f6cd02ee",
+              "start": { "offset": 664, "line": 11, "column": 1 },
+              "end": { "offset": 725, "line": 11, "column": 62 }
+            },
+            "importProvenance": {
+              "kind": "opaque",
+              "sourceMasterName": "sky130_fd_pr__nfet_01v8",
+              "sourceTarget": "external-subcircuit:sky130_fd_pr__nfet_01v8",
+              "status": "resolved",
+              "symbolMappingRegistryId": "sky130-nfet-01v8",
+              "terminalMapping": [
+                { "sourcePosition": 0, "pinName": "D" },
+                { "sourcePosition": 1, "pinName": "G" },
+                { "sourcePosition": 2, "pinName": "S" },
+                { "sourcePosition": 3, "pinName": "B" }
+              ]
+            },
+            "placement": {
+              "position": { "x": 620, "y": 360 },
+              "rotation": 0,
+              "mirror": "none"
+            },
+            "reference": "XM6",
+            "netlist": {
+              "binding": {
+                "kind": "external-subcircuit",
+                "definitionId": "external-subcircuit-e5ee3d17d0c7c89a"
+              },
+              "parameters": { "l": "3u", "nf": "6", "w": "60u" }
+            }
+          },
+          {
+            "id": "cell-pin-a383dd4d619e452b",
+            "symbolId": "port",
+            "placement": {
+              "position": { "x": 260, "y": 500 },
+              "rotation": 270,
+              "mirror": "none"
+            }
+          },
+          {
+            "id": "cell-pin-6430b658e8565638",
+            "symbolId": "port",
+            "placement": {
+              "position": { "x": 80, "y": 220 },
+              "rotation": 0,
+              "mirror": "none"
+            }
+          },
+          {
+            "id": "cell-pin-d6919fe13fe04acf",
+            "symbolId": "port",
+            "placement": {
+              "position": { "x": 260, "y": 80 },
+              "rotation": 90,
+              "mirror": "none"
+            }
+          },
+          {
+            "id": "cell-pin-d5598cd35c30767c",
+            "symbolId": "port",
+            "placement": {
+              "position": { "x": 80, "y": 290 },
+              "rotation": 0,
+              "mirror": "none"
+            }
+          },
+          {
+            "id": "cell-pin-8bfc22dacf01e065",
+            "symbolId": "port",
+            "placement": {
+              "position": { "x": 80, "y": 360 },
+              "rotation": 0,
+              "mirror": "none"
+            }
+          },
+          {
+            "id": "cell-pin-e4a1c748f798ca31",
+            "symbolId": "port",
+            "placement": {
+              "position": { "x": 800, "y": 220 },
+              "rotation": 180,
+              "mirror": "none"
+            }
+          }
+        ],
+        "nets": [
+          {
+            "id": "net-b5372d80d22ff240",
+            "terminals": [
+              { "instanceId": "cell-pin-a383dd4d619e452b", "pinName": "P" },
+              { "instanceId": "XM1", "pinName": "B" },
+              { "instanceId": "XM2", "pinName": "B" },
+              { "instanceId": "XM5", "pinName": "B" },
+              { "instanceId": "XM5", "pinName": "S" },
+              { "instanceId": "XM6", "pinName": "B" },
+              { "instanceId": "XM6", "pinName": "S" }
+            ]
+          },
+          {
+            "id": "net-4e77f380ab0a714c",
+            "terminals": [
+              { "instanceId": "cell-pin-6430b658e8565638", "pinName": "P" },
+              { "instanceId": "XM5", "pinName": "G" },
+              { "instanceId": "XM6", "pinName": "D" },
+              { "instanceId": "XM6", "pinName": "G" }
+            ]
+          },
+          {
+            "id": "net-b57e2280d26be232",
+            "terminals": [
+              { "instanceId": "cell-pin-d6919fe13fe04acf", "pinName": "P" },
+              { "instanceId": "XM3", "pinName": "B" },
+              { "instanceId": "XM3", "pinName": "S" },
+              { "instanceId": "XM4", "pinName": "B" },
+              { "instanceId": "XM4", "pinName": "S" }
+            ]
+          },
+          {
+            "id": "net-e892b5a76ee43a4e",
+            "terminals": [
+              { "instanceId": "cell-pin-d5598cd35c30767c", "pinName": "P" },
+              { "instanceId": "XM2", "pinName": "G" }
+            ]
+          },
+          {
+            "id": "net-e8929fa76ee414ec",
+            "terminals": [
+              { "instanceId": "cell-pin-8bfc22dacf01e065", "pinName": "P" },
+              { "instanceId": "XM1", "pinName": "G" }
+            ]
+          },
+          {
+            "id": "net-b598bba7524cd981",
+            "terminals": [
+              { "instanceId": "cell-pin-e4a1c748f798ca31", "pinName": "P" },
+              { "instanceId": "XM2", "pinName": "D" },
+              { "instanceId": "XM4", "pinName": "D" }
+            ]
+          },
+          {
+            "id": "net-95805a1102a08d09",
+            "terminals": [
+              { "instanceId": "XM1", "pinName": "D" },
+              { "instanceId": "XM3", "pinName": "D" },
+              { "instanceId": "XM3", "pinName": "G" },
+              { "instanceId": "XM4", "pinName": "G" }
+            ]
+          },
+          {
+            "id": "net-9a84cdb97e87a479",
+            "terminals": [
+              { "instanceId": "XM1", "pinName": "S" },
+              { "instanceId": "XM2", "pinName": "S" },
+              { "instanceId": "XM5", "pinName": "D" }
+            ]
+          }
+        ],
+        "connectivityEvidence": [
+          {
+            "id": "connectivity-evidence-4027479e6f5d645e",
+            "kind": "net-name-hint",
+            "netId": "net-b5372d80d22ff240",
+            "sourceName": "vss",
+            "origin": "spice-import"
+          },
+          {
+            "id": "connectivity-evidence-e896d7a900cbbc2e",
+            "kind": "spice-source",
+            "netId": "net-b5372d80d22ff240",
+            "sourceNetId": "net-b5372d80d22ff240"
+          },
+          {
+            "id": "connectivity-evidence-c869e38359da77fa",
+            "kind": "net-name-hint",
+            "netId": "net-4e77f380ab0a714c",
+            "sourceName": "ibias",
+            "origin": "spice-import"
+          },
+          {
+            "id": "connectivity-evidence-fc25a7ae8cb343ae",
+            "kind": "spice-source",
+            "netId": "net-4e77f380ab0a714c",
+            "sourceNetId": "net-4e77f380ab0a714c"
+          },
+          {
+            "id": "connectivity-evidence-be6ff24f1d50dfbe",
+            "kind": "net-name-hint",
+            "netId": "net-b57e2280d26be232",
+            "sourceName": "vdd",
+            "origin": "spice-import"
+          },
+          {
+            "id": "connectivity-evidence-04a573f58229359a",
+            "kind": "spice-source",
+            "netId": "net-b57e2280d26be232",
+            "sourceNetId": "net-b57e2280d26be232"
+          },
+          {
+            "id": "connectivity-evidence-ae06a91ce206bc95",
+            "kind": "net-name-hint",
+            "netId": "net-e892b5a76ee43a4e",
+            "sourceName": "vinn",
+            "origin": "spice-import"
+          },
+          {
+            "id": "connectivity-evidence-d4f9639236b45a92",
+            "kind": "spice-source",
+            "netId": "net-e892b5a76ee43a4e",
+            "sourceNetId": "net-e892b5a76ee43a4e"
+          },
+          {
+            "id": "connectivity-evidence-f004faf0d1a2e443",
+            "kind": "net-name-hint",
+            "netId": "net-e8929fa76ee414ec",
+            "sourceName": "vinp",
+            "origin": "spice-import"
+          },
+          {
+            "id": "connectivity-evidence-4b5346736b55b8a2",
+            "kind": "spice-source",
+            "netId": "net-e8929fa76ee414ec",
+            "sourceNetId": "net-e8929fa76ee414ec"
+          },
+          {
+            "id": "connectivity-evidence-571148007f00b2f0",
+            "kind": "net-name-hint",
+            "netId": "net-b598bba7524cd981",
+            "sourceName": "vout",
+            "origin": "spice-import"
+          },
+          {
+            "id": "connectivity-evidence-410b19c115153ae6",
+            "kind": "spice-source",
+            "netId": "net-b598bba7524cd981",
+            "sourceNetId": "net-b598bba7524cd981"
+          },
+          {
+            "id": "connectivity-evidence-e943f9135adf6dfa",
+            "kind": "net-name-hint",
+            "netId": "net-95805a1102a08d09",
+            "sourceName": "nleft",
+            "origin": "spice-import"
+          },
+          {
+            "id": "connectivity-evidence-15654d80a6aa062e",
+            "kind": "spice-source",
+            "netId": "net-95805a1102a08d09",
+            "sourceNetId": "net-95805a1102a08d09"
+          },
+          {
+            "id": "connectivity-evidence-8a9e3d7a1c8b161e",
+            "kind": "net-name-hint",
+            "netId": "net-9a84cdb97e87a479",
+            "sourceName": "tail",
+            "origin": "spice-import"
+          },
+          {
+            "id": "connectivity-evidence-5486b4235cb9546a",
+            "kind": "spice-source",
+            "netId": "net-9a84cdb97e87a479",
+            "sourceNetId": "net-9a84cdb97e87a479"
+          }
+        ],
+        "routes": [],
+        "junctions": [],
+        "annotations": [
+          {
+            "id": "instance-label-XM1",
+            "kind": "instance-label",
+            "binding": { "kind": "instance-reference", "instanceId": "XM1" },
+            "formatOverride": {
+              "runs": [
+                {
+                  "kind": "span",
+                  "style": "italic",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [{ "kind": "text", "value": "XM" }]
+                    }
+                  ]
+                },
+                {
+                  "kind": "span",
+                  "style": "subscript",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [{ "kind": "text", "value": "1" }]
+                    }
+                  ]
+                }
+              ]
+            },
+            "anchor": {
+              "kind": "object",
+              "objectId": "XM1",
+              "localOffset": { "x": 15, "y": 5 },
+              "fallbackPosition": { "x": 275, "y": 225 }
+            },
+            "alignment": "start",
+            "rotation": 0,
+            "locked": false
+          },
+          {
+            "id": "instance-label-XM2",
+            "kind": "instance-label",
+            "binding": { "kind": "instance-reference", "instanceId": "XM2" },
+            "formatOverride": {
+              "runs": [
+                {
+                  "kind": "span",
+                  "style": "italic",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [{ "kind": "text", "value": "XM" }]
+                    }
+                  ]
+                },
+                {
+                  "kind": "span",
+                  "style": "subscript",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [{ "kind": "text", "value": "2" }]
+                    }
+                  ]
+                }
+              ]
+            },
+            "anchor": {
+              "kind": "object",
+              "objectId": "XM2",
+              "localOffset": { "x": 15, "y": 5 },
+              "fallbackPosition": { "x": 455, "y": 225 }
+            },
+            "alignment": "start",
+            "rotation": 0,
+            "locked": false
+          },
+          {
+            "id": "instance-label-XM3",
+            "kind": "instance-label",
+            "binding": { "kind": "instance-reference", "instanceId": "XM3" },
+            "formatOverride": {
+              "runs": [
+                {
+                  "kind": "span",
+                  "style": "italic",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [{ "kind": "text", "value": "XM" }]
+                    }
+                  ]
+                },
+                {
+                  "kind": "span",
+                  "style": "subscript",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [{ "kind": "text", "value": "3" }]
+                    }
+                  ]
+                }
+              ]
+            },
+            "anchor": {
+              "kind": "object",
+              "objectId": "XM3",
+              "localOffset": { "x": 14, "y": 5 },
+              "fallbackPosition": { "x": 634, "y": 225 }
+            },
+            "alignment": "start",
+            "rotation": 0,
+            "locked": false
+          },
+          {
+            "id": "instance-label-XM4",
+            "kind": "instance-label",
+            "binding": { "kind": "instance-reference", "instanceId": "XM4" },
+            "formatOverride": {
+              "runs": [
+                {
+                  "kind": "span",
+                  "style": "italic",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [{ "kind": "text", "value": "XM" }]
+                    }
+                  ]
+                },
+                {
+                  "kind": "span",
+                  "style": "subscript",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [{ "kind": "text", "value": "4" }]
+                    }
+                  ]
+                }
+              ]
+            },
+            "anchor": {
+              "kind": "object",
+              "objectId": "XM4",
+              "localOffset": { "x": 14, "y": 5 },
+              "fallbackPosition": { "x": 274, "y": 365 }
+            },
+            "alignment": "start",
+            "rotation": 0,
+            "locked": false
+          },
+          {
+            "id": "instance-label-XM5",
+            "kind": "instance-label",
+            "binding": { "kind": "instance-reference", "instanceId": "XM5" },
+            "formatOverride": {
+              "runs": [
+                {
+                  "kind": "span",
+                  "style": "italic",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [{ "kind": "text", "value": "XM" }]
+                    }
+                  ]
+                },
+                {
+                  "kind": "span",
+                  "style": "subscript",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [{ "kind": "text", "value": "5" }]
+                    }
+                  ]
+                }
+              ]
+            },
+            "anchor": {
+              "kind": "object",
+              "objectId": "XM5",
+              "localOffset": { "x": 15, "y": 5 },
+              "fallbackPosition": { "x": 455, "y": 365 }
+            },
+            "alignment": "start",
+            "rotation": 0,
+            "locked": false
+          },
+          {
+            "id": "instance-label-XM6",
+            "kind": "instance-label",
+            "binding": { "kind": "instance-reference", "instanceId": "XM6" },
+            "formatOverride": {
+              "runs": [
+                {
+                  "kind": "span",
+                  "style": "italic",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [{ "kind": "text", "value": "XM" }]
+                    }
+                  ]
+                },
+                {
+                  "kind": "span",
+                  "style": "subscript",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [{ "kind": "text", "value": "6" }]
+                    }
+                  ]
+                }
+              ]
+            },
+            "anchor": {
+              "kind": "object",
+              "objectId": "XM6",
+              "localOffset": { "x": 15, "y": 5 },
+              "fallbackPosition": { "x": 635, "y": 365 }
+            },
+            "alignment": "start",
+            "rotation": 0,
+            "locked": false
+          },
+          {
+            "id": "instance-label-cell-pin-a383dd4d619e452b",
+            "kind": "instance-label",
+            "binding": {
+              "kind": "cell-terminal-name",
+              "terminalId": "cell-terminal-a383dd4d619e452b"
+            },
+            "formatOverride": {
+              "runs": [
+                {
+                  "kind": "span",
+                  "style": "italic",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [{ "kind": "text", "value": "v" }]
+                    }
+                  ]
+                },
+                {
+                  "kind": "span",
+                  "style": "subscript",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [{ "kind": "text", "value": "ss" }]
+                    }
+                  ]
+                }
+              ]
+            },
+            "anchor": {
+              "kind": "object",
+              "objectId": "cell-pin-a383dd4d619e452b",
+              "localOffset": { "x": 0, "y": 28 },
+              "fallbackPosition": { "x": 260, "y": 528 }
+            },
+            "alignment": "middle",
+            "rotation": 0,
+            "locked": false
+          },
+          {
+            "id": "instance-label-cell-pin-6430b658e8565638",
+            "kind": "instance-label",
+            "binding": {
+              "kind": "cell-terminal-name",
+              "terminalId": "cell-terminal-6430b658e8565638"
+            },
+            "formatOverride": {
+              "runs": [
+                {
+                  "kind": "span",
+                  "style": "italic",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [{ "kind": "text", "value": "i" }]
+                    }
+                  ]
+                },
+                {
+                  "kind": "span",
+                  "style": "subscript",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [{ "kind": "text", "value": "bias" }]
+                    }
+                  ]
+                }
+              ]
+            },
+            "anchor": {
+              "kind": "object",
+              "objectId": "cell-pin-6430b658e8565638",
+              "localOffset": { "x": -20, "y": 5 },
+              "fallbackPosition": { "x": 60, "y": 225 }
+            },
+            "alignment": "end",
+            "rotation": 0,
+            "locked": false
+          },
+          {
+            "id": "instance-label-cell-pin-d6919fe13fe04acf",
+            "kind": "instance-label",
+            "binding": {
+              "kind": "cell-terminal-name",
+              "terminalId": "cell-terminal-d6919fe13fe04acf"
+            },
+            "formatOverride": {
+              "runs": [
+                {
+                  "kind": "span",
+                  "style": "italic",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [{ "kind": "text", "value": "v" }]
+                    }
+                  ]
+                },
+                {
+                  "kind": "span",
+                  "style": "subscript",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [{ "kind": "text", "value": "dd" }]
+                    }
+                  ]
+                }
+              ]
+            },
+            "anchor": {
+              "kind": "object",
+              "objectId": "cell-pin-d6919fe13fe04acf",
+              "localOffset": { "x": 0, "y": -19 },
+              "fallbackPosition": { "x": 260, "y": 61 }
+            },
+            "alignment": "middle",
+            "rotation": 0,
+            "locked": false
+          },
+          {
+            "id": "instance-label-cell-pin-d5598cd35c30767c",
+            "kind": "instance-label",
+            "binding": {
+              "kind": "cell-terminal-name",
+              "terminalId": "cell-terminal-d5598cd35c30767c"
+            },
+            "formatOverride": {
+              "runs": [
+                {
+                  "kind": "span",
+                  "style": "italic",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [{ "kind": "text", "value": "v" }]
+                    }
+                  ]
+                },
+                {
+                  "kind": "span",
+                  "style": "subscript",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [{ "kind": "text", "value": "inn" }]
+                    }
+                  ]
+                }
+              ]
+            },
+            "anchor": {
+              "kind": "object",
+              "objectId": "cell-pin-d5598cd35c30767c",
+              "localOffset": { "x": -20, "y": 5 },
+              "fallbackPosition": { "x": 60, "y": 295 }
+            },
+            "alignment": "end",
+            "rotation": 0,
+            "locked": false
+          },
+          {
+            "id": "instance-label-cell-pin-8bfc22dacf01e065",
+            "kind": "instance-label",
+            "binding": {
+              "kind": "cell-terminal-name",
+              "terminalId": "cell-terminal-8bfc22dacf01e065"
+            },
+            "formatOverride": {
+              "runs": [
+                {
+                  "kind": "span",
+                  "style": "italic",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [{ "kind": "text", "value": "v" }]
+                    }
+                  ]
+                },
+                {
+                  "kind": "span",
+                  "style": "subscript",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [{ "kind": "text", "value": "inp" }]
+                    }
+                  ]
+                }
+              ]
+            },
+            "anchor": {
+              "kind": "object",
+              "objectId": "cell-pin-8bfc22dacf01e065",
+              "localOffset": { "x": -20, "y": 5 },
+              "fallbackPosition": { "x": 60, "y": 365 }
+            },
+            "alignment": "end",
+            "rotation": 0,
+            "locked": false
+          },
+          {
+            "id": "instance-label-cell-pin-e4a1c748f798ca31",
+            "kind": "instance-label",
+            "binding": {
+              "kind": "cell-terminal-name",
+              "terminalId": "cell-terminal-e4a1c748f798ca31"
+            },
+            "formatOverride": {
+              "runs": [
+                {
+                  "kind": "span",
+                  "style": "italic",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [{ "kind": "text", "value": "v" }]
+                    }
+                  ]
+                },
+                {
+                  "kind": "span",
+                  "style": "subscript",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [{ "kind": "text", "value": "out" }]
+                    }
+                  ]
+                }
+              ]
+            },
+            "anchor": {
+              "kind": "object",
+              "objectId": "cell-pin-e4a1c748f798ca31",
+              "localOffset": { "x": 20, "y": 5 },
+              "fallbackPosition": { "x": 820, "y": 225 }
+            },
+            "alignment": "start",
+            "rotation": 0,
+            "locked": false
+          }
+        ],
+        "presentation": {
+          "styleProfileId": "razavi-textbook-v1",
+          "grid": 10,
+          "compactness": "normal"
+        },
+        "mosBulkDefaults": {
+          "nmosNetId": "net-b5372d80d22ff240",
+          "pmosNetId": "net-b57e2280d26be232"
+        },
+        "layoutGroups": [],
+        "constraints": [],
+        "noConnects": []
+      }
+    ],
+    "externalSubcircuitDefinitions": [
+      {
+        "id": "external-subcircuit-e5ee3d17d0c7c89a",
+        "name": "sky130_fd_pr__nfet_01v8",
+        "terminals": [
+          {
+            "id": "external-subcircuit-terminal-353df4da271bcc2b",
+            "name": "D",
+            "direction": "passive"
+          },
+          {
+            "id": "external-subcircuit-terminal-353df3da271bca78",
+            "name": "G",
+            "direction": "passive"
+          },
+          {
+            "id": "external-subcircuit-terminal-353df6da271bcf91",
+            "name": "S",
+            "direction": "passive"
+          },
+          {
+            "id": "external-subcircuit-terminal-353df5da271bcdde",
+            "name": "B",
+            "direction": "passive"
+          }
+        ],
+        "formalParameters": [
+          { "name": "w", "defaultValue": "1" },
+          { "name": "l", "defaultValue": "0.15" },
+          { "name": "nf", "defaultValue": "1" },
+          { "name": "m", "defaultValue": "1" }
+        ],
+        "interfaceStatus": "declared"
+      },
+      {
+        "id": "external-subcircuit-27f716b14d59fc10",
+        "name": "sky130_fd_pr__pfet_01v8",
+        "terminals": [
+          {
+            "id": "external-subcircuit-terminal-7921a0096089118d",
+            "name": "D",
+            "direction": "passive"
+          },
+          {
+            "id": "external-subcircuit-terminal-79219f0960890fda",
+            "name": "G",
+            "direction": "passive"
+          },
+          {
+            "id": "external-subcircuit-terminal-79219e0960890e27",
+            "name": "S",
+            "direction": "passive"
+          },
+          {
+            "id": "external-subcircuit-terminal-79219d0960890c74",
+            "name": "B",
+            "direction": "passive"
+          }
+        ],
+        "formalParameters": [
+          { "name": "w", "defaultValue": "1" },
+          { "name": "l", "defaultValue": "0.15" },
+          { "name": "nf", "defaultValue": "1" },
+          { "name": "m", "defaultValue": "1" }
+        ],
+        "interfaceStatus": "declared"
+      }
+    ],
+    "simulationFolders": []
+  },
+  "symbols": {
+    "XM1": {
+      "definition": {
+        "schemaVersion": 1,
+        "id": "nmos",
+        "name": "NMOS",
+        "viewBox": { "x": -24, "y": -24, "width": 48, "height": 48 },
+        "pins": [
+          {
+            "name": "D",
+            "role": "drain",
+            "at": { "x": 10, "y": -20 },
+            "direction": "north",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          },
+          {
+            "name": "G",
+            "role": "gate",
+            "at": { "x": -20, "y": 0 },
+            "direction": "west",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          },
+          {
+            "name": "S",
+            "role": "source",
+            "at": { "x": 10, "y": 20 },
+            "direction": "south",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          },
+          {
+            "name": "B",
+            "role": "bulk",
+            "at": { "x": 20, "y": 0 },
+            "direction": "east",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          }
+        ],
+        "primitives": [
+          {
+            "kind": "polyline",
+            "points": [
+              { "x": -4.244186, "y": -6.976744 },
+              { "x": 10, "y": -6.976744 },
+              { "x": 10, "y": -20 }
+            ],
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polyline",
+            "points": [
+              { "x": -4.244186, "y": 6.976744 },
+              { "x": 10, "y": 6.976744 },
+              { "x": 10, "y": 20 }
+            ],
+            "part": "source-arrow-host",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              { "x": -11.802326, "y": -9.593023 },
+              { "x": -11.802326, "y": 9.593023 },
+              { "x": -8.895349, "y": 9.593023 },
+              { "x": -8.895349, "y": -9.593023 }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "gate-bar"
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              { "x": -6.569767, "y": -12.5 },
+              { "x": -6.569767, "y": 12.5 },
+              { "x": -3.662791, "y": 12.5 },
+              { "x": -3.662791, "y": -12.5 }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "gate-bar"
+          },
+          {
+            "kind": "line",
+            "from": { "x": -8.895349, "y": 0 },
+            "to": { "x": -20, "y": 0 },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": { "x": -3.662791, "y": 0 },
+            "to": { "x": 10, "y": 0 },
+            "part": "bulk-lead",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": { "x": 16.395349, "y": 0 },
+            "to": { "x": 20, "y": 0 },
+            "part": "bulk-lead",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              { "x": 10, "y": 0 },
+              { "x": 16.395349, "y": -3.488372 },
+              { "x": 16.395349, "y": 3.488372 }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "bulk-lead"
+          }
+        ],
+        "variants": [
+          {
+            "id": "textbook-3terminal",
+            "hiddenPinNames": ["B"],
+            "auxiliaryPins": [
+              {
+                "name": "B",
+                "at": { "x": -4, "y": 0 },
+                "direction": "east",
+                "routing": {
+                  "escape": "outward",
+                  "preferredLanding": { "x": 0, "y": 0 }
+                }
+              }
+            ],
+            "hiddenPrimitiveParts": ["bulk-lead", "source-arrow-host"],
+            "additionalPrimitives": [
+              {
+                "kind": "polyline",
+                "points": [
+                  { "x": -3.662791, "y": 6.976744 },
+                  { "x": 10, "y": 6.976744 },
+                  { "x": 10, "y": 20 }
+                ],
+                "part": "source-arrow",
+                "style": {
+                  "strokeRole": "normal",
+                  "lineCap": "butt",
+                  "lineJoin": "miter"
+                }
+              },
+              {
+                "kind": "polygon",
+                "points": [
+                  { "x": 10.581395, "y": 6.976744 },
+                  { "x": 1.27907, "y": 2.906977 },
+                  { "x": 1.27907, "y": 11.046512 }
+                ],
+                "fill": "foreground",
+                "stroke": "none",
+                "part": "source-arrow"
+              }
+            ]
+          }
+        ],
+        "defaultVariantId": "textbook-3terminal"
+      },
+      "variant": {
+        "id": "textbook-3terminal",
+        "hiddenPinNames": ["B"],
+        "auxiliaryPins": [
+          {
+            "name": "B",
+            "at": { "x": -4, "y": 0 },
+            "direction": "east",
+            "routing": {
+              "escape": "outward",
+              "preferredLanding": { "x": 0, "y": 0 }
+            }
+          }
+        ],
+        "hiddenPrimitiveParts": ["bulk-lead", "source-arrow-host"],
+        "additionalPrimitives": [
+          {
+            "kind": "polyline",
+            "points": [
+              { "x": -3.662791, "y": 6.976744 },
+              { "x": 10, "y": 6.976744 },
+              { "x": 10, "y": 20 }
+            ],
+            "part": "source-arrow",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              { "x": 10.581395, "y": 6.976744 },
+              { "x": 1.27907, "y": 2.906977 },
+              { "x": 1.27907, "y": 11.046512 }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "source-arrow"
+          }
+        ]
+      },
+      "pins": [
+        {
+          "name": "D",
+          "at": { "x": 10, "y": -20 },
+          "landing": { "x": 10, "y": -20 },
+          "direction": "north"
+        },
+        {
+          "name": "G",
+          "at": { "x": -20, "y": 0 },
+          "landing": { "x": -20, "y": 0 },
+          "direction": "west"
+        },
+        {
+          "name": "S",
+          "at": { "x": 10, "y": 20 },
+          "landing": { "x": 10, "y": 20 },
+          "direction": "south"
+        }
+      ]
+    },
+    "XM2": {
+      "definition": {
+        "schemaVersion": 1,
+        "id": "nmos",
+        "name": "NMOS",
+        "viewBox": { "x": -24, "y": -24, "width": 48, "height": 48 },
+        "pins": [
+          {
+            "name": "D",
+            "role": "drain",
+            "at": { "x": 10, "y": -20 },
+            "direction": "north",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          },
+          {
+            "name": "G",
+            "role": "gate",
+            "at": { "x": -20, "y": 0 },
+            "direction": "west",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          },
+          {
+            "name": "S",
+            "role": "source",
+            "at": { "x": 10, "y": 20 },
+            "direction": "south",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          },
+          {
+            "name": "B",
+            "role": "bulk",
+            "at": { "x": 20, "y": 0 },
+            "direction": "east",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          }
+        ],
+        "primitives": [
+          {
+            "kind": "polyline",
+            "points": [
+              { "x": -4.244186, "y": -6.976744 },
+              { "x": 10, "y": -6.976744 },
+              { "x": 10, "y": -20 }
+            ],
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polyline",
+            "points": [
+              { "x": -4.244186, "y": 6.976744 },
+              { "x": 10, "y": 6.976744 },
+              { "x": 10, "y": 20 }
+            ],
+            "part": "source-arrow-host",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              { "x": -11.802326, "y": -9.593023 },
+              { "x": -11.802326, "y": 9.593023 },
+              { "x": -8.895349, "y": 9.593023 },
+              { "x": -8.895349, "y": -9.593023 }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "gate-bar"
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              { "x": -6.569767, "y": -12.5 },
+              { "x": -6.569767, "y": 12.5 },
+              { "x": -3.662791, "y": 12.5 },
+              { "x": -3.662791, "y": -12.5 }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "gate-bar"
+          },
+          {
+            "kind": "line",
+            "from": { "x": -8.895349, "y": 0 },
+            "to": { "x": -20, "y": 0 },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": { "x": -3.662791, "y": 0 },
+            "to": { "x": 10, "y": 0 },
+            "part": "bulk-lead",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": { "x": 16.395349, "y": 0 },
+            "to": { "x": 20, "y": 0 },
+            "part": "bulk-lead",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              { "x": 10, "y": 0 },
+              { "x": 16.395349, "y": -3.488372 },
+              { "x": 16.395349, "y": 3.488372 }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "bulk-lead"
+          }
+        ],
+        "variants": [
+          {
+            "id": "textbook-3terminal",
+            "hiddenPinNames": ["B"],
+            "auxiliaryPins": [
+              {
+                "name": "B",
+                "at": { "x": -4, "y": 0 },
+                "direction": "east",
+                "routing": {
+                  "escape": "outward",
+                  "preferredLanding": { "x": 0, "y": 0 }
+                }
+              }
+            ],
+            "hiddenPrimitiveParts": ["bulk-lead", "source-arrow-host"],
+            "additionalPrimitives": [
+              {
+                "kind": "polyline",
+                "points": [
+                  { "x": -3.662791, "y": 6.976744 },
+                  { "x": 10, "y": 6.976744 },
+                  { "x": 10, "y": 20 }
+                ],
+                "part": "source-arrow",
+                "style": {
+                  "strokeRole": "normal",
+                  "lineCap": "butt",
+                  "lineJoin": "miter"
+                }
+              },
+              {
+                "kind": "polygon",
+                "points": [
+                  { "x": 10.581395, "y": 6.976744 },
+                  { "x": 1.27907, "y": 2.906977 },
+                  { "x": 1.27907, "y": 11.046512 }
+                ],
+                "fill": "foreground",
+                "stroke": "none",
+                "part": "source-arrow"
+              }
+            ]
+          }
+        ],
+        "defaultVariantId": "textbook-3terminal"
+      },
+      "variant": {
+        "id": "textbook-3terminal",
+        "hiddenPinNames": ["B"],
+        "auxiliaryPins": [
+          {
+            "name": "B",
+            "at": { "x": -4, "y": 0 },
+            "direction": "east",
+            "routing": {
+              "escape": "outward",
+              "preferredLanding": { "x": 0, "y": 0 }
+            }
+          }
+        ],
+        "hiddenPrimitiveParts": ["bulk-lead", "source-arrow-host"],
+        "additionalPrimitives": [
+          {
+            "kind": "polyline",
+            "points": [
+              { "x": -3.662791, "y": 6.976744 },
+              { "x": 10, "y": 6.976744 },
+              { "x": 10, "y": 20 }
+            ],
+            "part": "source-arrow",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              { "x": 10.581395, "y": 6.976744 },
+              { "x": 1.27907, "y": 2.906977 },
+              { "x": 1.27907, "y": 11.046512 }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "source-arrow"
+          }
+        ]
+      },
+      "pins": [
+        {
+          "name": "D",
+          "at": { "x": 10, "y": -20 },
+          "landing": { "x": 10, "y": -20 },
+          "direction": "north"
+        },
+        {
+          "name": "G",
+          "at": { "x": -20, "y": 0 },
+          "landing": { "x": -20, "y": 0 },
+          "direction": "west"
+        },
+        {
+          "name": "S",
+          "at": { "x": 10, "y": 20 },
+          "landing": { "x": 10, "y": 20 },
+          "direction": "south"
+        }
+      ]
+    },
+    "XM3": {
+      "definition": {
+        "schemaVersion": 1,
+        "id": "pmos",
+        "name": "PMOS",
+        "viewBox": { "x": -24, "y": -24, "width": 48, "height": 48 },
+        "pins": [
+          {
+            "name": "D",
+            "role": "drain",
+            "at": { "x": 10, "y": 20 },
+            "direction": "south",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          },
+          {
+            "name": "G",
+            "role": "gate",
+            "at": { "x": -20, "y": 0 },
+            "direction": "west",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          },
+          {
+            "name": "S",
+            "role": "source",
+            "at": { "x": 10, "y": -20 },
+            "direction": "north",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          },
+          {
+            "name": "B",
+            "role": "bulk",
+            "at": { "x": 20, "y": 0 },
+            "direction": "east",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          }
+        ],
+        "primitives": [
+          {
+            "kind": "polyline",
+            "points": [
+              { "x": -4.244186, "y": 6.976744 },
+              { "x": 10, "y": 6.976744 },
+              { "x": 10, "y": 20 }
+            ],
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polyline",
+            "points": [
+              { "x": -4.244186, "y": -6.976744 },
+              { "x": 10, "y": -6.976744 },
+              { "x": 10, "y": -20 }
+            ],
+            "part": "source-arrow-host",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              { "x": -11.802326, "y": -9.593023 },
+              { "x": -11.802326, "y": 9.593023 },
+              { "x": -8.895349, "y": 9.593023 },
+              { "x": -8.895349, "y": -9.593023 }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "gate-bar"
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              { "x": -6.569767, "y": -12.5 },
+              { "x": -6.569767, "y": 12.5 },
+              { "x": -3.662791, "y": 12.5 },
+              { "x": -3.662791, "y": -12.5 }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "gate-bar"
+          },
+          {
+            "kind": "line",
+            "from": { "x": -8.895349, "y": 0 },
+            "to": { "x": -20, "y": 0 },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": { "x": -3.662791, "y": 0 },
+            "to": { "x": 13.604651, "y": 0 },
+            "part": "bulk-lead",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              { "x": 20, "y": 0 },
+              { "x": 13.604651, "y": -3.77907 },
+              { "x": 13.604651, "y": 3.77907 }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "bulk-lead"
+          }
+        ],
+        "variants": [
+          {
+            "id": "textbook-3terminal",
+            "hiddenPinNames": ["B"],
+            "auxiliaryPins": [
+              {
+                "name": "B",
+                "at": { "x": -4, "y": 0 },
+                "direction": "east",
+                "routing": {
+                  "escape": "outward",
+                  "preferredLanding": { "x": 0, "y": 0 }
+                }
+              }
+            ],
+            "hiddenPrimitiveParts": ["bulk-lead", "source-arrow-host"],
+            "additionalPrimitives": [
+              {
+                "kind": "polyline",
+                "points": [
+                  { "x": 5.639535, "y": -7.122093 },
+                  { "x": 10, "y": -7.122093 },
+                  { "x": 10, "y": -20 }
+                ],
+                "part": "source-arrow",
+                "style": {
+                  "strokeRole": "normal",
+                  "lineCap": "butt",
+                  "lineJoin": "miter"
+                }
+              },
+              {
+                "kind": "polygon",
+                "points": [
+                  { "x": -3.662791, "y": -7.122093 },
+                  { "x": 5.639535, "y": -11.19186 },
+                  { "x": 5.639535, "y": -3.052326 }
+                ],
+                "fill": "foreground",
+                "stroke": "none",
+                "part": "source-arrow"
+              }
+            ]
+          }
+        ],
+        "defaultVariantId": "textbook-3terminal"
+      },
+      "variant": {
+        "id": "textbook-3terminal",
+        "hiddenPinNames": ["B"],
+        "auxiliaryPins": [
+          {
+            "name": "B",
+            "at": { "x": -4, "y": 0 },
+            "direction": "east",
+            "routing": {
+              "escape": "outward",
+              "preferredLanding": { "x": 0, "y": 0 }
+            }
+          }
+        ],
+        "hiddenPrimitiveParts": ["bulk-lead", "source-arrow-host"],
+        "additionalPrimitives": [
+          {
+            "kind": "polyline",
+            "points": [
+              { "x": 5.639535, "y": -7.122093 },
+              { "x": 10, "y": -7.122093 },
+              { "x": 10, "y": -20 }
+            ],
+            "part": "source-arrow",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              { "x": -3.662791, "y": -7.122093 },
+              { "x": 5.639535, "y": -11.19186 },
+              { "x": 5.639535, "y": -3.052326 }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "source-arrow"
+          }
+        ]
+      },
+      "pins": [
+        {
+          "name": "D",
+          "at": { "x": 10, "y": 20 },
+          "landing": { "x": 10, "y": 20 },
+          "direction": "south"
+        },
+        {
+          "name": "G",
+          "at": { "x": -20, "y": 0 },
+          "landing": { "x": -20, "y": 0 },
+          "direction": "west"
+        },
+        {
+          "name": "S",
+          "at": { "x": 10, "y": -20 },
+          "landing": { "x": 10, "y": -20 },
+          "direction": "north"
+        }
+      ]
+    },
+    "XM4": {
+      "definition": {
+        "schemaVersion": 1,
+        "id": "pmos",
+        "name": "PMOS",
+        "viewBox": { "x": -24, "y": -24, "width": 48, "height": 48 },
+        "pins": [
+          {
+            "name": "D",
+            "role": "drain",
+            "at": { "x": 10, "y": 20 },
+            "direction": "south",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          },
+          {
+            "name": "G",
+            "role": "gate",
+            "at": { "x": -20, "y": 0 },
+            "direction": "west",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          },
+          {
+            "name": "S",
+            "role": "source",
+            "at": { "x": 10, "y": -20 },
+            "direction": "north",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          },
+          {
+            "name": "B",
+            "role": "bulk",
+            "at": { "x": 20, "y": 0 },
+            "direction": "east",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          }
+        ],
+        "primitives": [
+          {
+            "kind": "polyline",
+            "points": [
+              { "x": -4.244186, "y": 6.976744 },
+              { "x": 10, "y": 6.976744 },
+              { "x": 10, "y": 20 }
+            ],
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polyline",
+            "points": [
+              { "x": -4.244186, "y": -6.976744 },
+              { "x": 10, "y": -6.976744 },
+              { "x": 10, "y": -20 }
+            ],
+            "part": "source-arrow-host",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              { "x": -11.802326, "y": -9.593023 },
+              { "x": -11.802326, "y": 9.593023 },
+              { "x": -8.895349, "y": 9.593023 },
+              { "x": -8.895349, "y": -9.593023 }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "gate-bar"
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              { "x": -6.569767, "y": -12.5 },
+              { "x": -6.569767, "y": 12.5 },
+              { "x": -3.662791, "y": 12.5 },
+              { "x": -3.662791, "y": -12.5 }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "gate-bar"
+          },
+          {
+            "kind": "line",
+            "from": { "x": -8.895349, "y": 0 },
+            "to": { "x": -20, "y": 0 },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": { "x": -3.662791, "y": 0 },
+            "to": { "x": 13.604651, "y": 0 },
+            "part": "bulk-lead",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              { "x": 20, "y": 0 },
+              { "x": 13.604651, "y": -3.77907 },
+              { "x": 13.604651, "y": 3.77907 }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "bulk-lead"
+          }
+        ],
+        "variants": [
+          {
+            "id": "textbook-3terminal",
+            "hiddenPinNames": ["B"],
+            "auxiliaryPins": [
+              {
+                "name": "B",
+                "at": { "x": -4, "y": 0 },
+                "direction": "east",
+                "routing": {
+                  "escape": "outward",
+                  "preferredLanding": { "x": 0, "y": 0 }
+                }
+              }
+            ],
+            "hiddenPrimitiveParts": ["bulk-lead", "source-arrow-host"],
+            "additionalPrimitives": [
+              {
+                "kind": "polyline",
+                "points": [
+                  { "x": 5.639535, "y": -7.122093 },
+                  { "x": 10, "y": -7.122093 },
+                  { "x": 10, "y": -20 }
+                ],
+                "part": "source-arrow",
+                "style": {
+                  "strokeRole": "normal",
+                  "lineCap": "butt",
+                  "lineJoin": "miter"
+                }
+              },
+              {
+                "kind": "polygon",
+                "points": [
+                  { "x": -3.662791, "y": -7.122093 },
+                  { "x": 5.639535, "y": -11.19186 },
+                  { "x": 5.639535, "y": -3.052326 }
+                ],
+                "fill": "foreground",
+                "stroke": "none",
+                "part": "source-arrow"
+              }
+            ]
+          }
+        ],
+        "defaultVariantId": "textbook-3terminal"
+      },
+      "variant": {
+        "id": "textbook-3terminal",
+        "hiddenPinNames": ["B"],
+        "auxiliaryPins": [
+          {
+            "name": "B",
+            "at": { "x": -4, "y": 0 },
+            "direction": "east",
+            "routing": {
+              "escape": "outward",
+              "preferredLanding": { "x": 0, "y": 0 }
+            }
+          }
+        ],
+        "hiddenPrimitiveParts": ["bulk-lead", "source-arrow-host"],
+        "additionalPrimitives": [
+          {
+            "kind": "polyline",
+            "points": [
+              { "x": 5.639535, "y": -7.122093 },
+              { "x": 10, "y": -7.122093 },
+              { "x": 10, "y": -20 }
+            ],
+            "part": "source-arrow",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              { "x": -3.662791, "y": -7.122093 },
+              { "x": 5.639535, "y": -11.19186 },
+              { "x": 5.639535, "y": -3.052326 }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "source-arrow"
+          }
+        ]
+      },
+      "pins": [
+        {
+          "name": "D",
+          "at": { "x": 10, "y": 20 },
+          "landing": { "x": 10, "y": 20 },
+          "direction": "south"
+        },
+        {
+          "name": "G",
+          "at": { "x": -20, "y": 0 },
+          "landing": { "x": -20, "y": 0 },
+          "direction": "west"
+        },
+        {
+          "name": "S",
+          "at": { "x": 10, "y": -20 },
+          "landing": { "x": 10, "y": -20 },
+          "direction": "north"
+        }
+      ]
+    },
+    "XM5": {
+      "definition": {
+        "schemaVersion": 1,
+        "id": "nmos",
+        "name": "NMOS",
+        "viewBox": { "x": -24, "y": -24, "width": 48, "height": 48 },
+        "pins": [
+          {
+            "name": "D",
+            "role": "drain",
+            "at": { "x": 10, "y": -20 },
+            "direction": "north",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          },
+          {
+            "name": "G",
+            "role": "gate",
+            "at": { "x": -20, "y": 0 },
+            "direction": "west",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          },
+          {
+            "name": "S",
+            "role": "source",
+            "at": { "x": 10, "y": 20 },
+            "direction": "south",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          },
+          {
+            "name": "B",
+            "role": "bulk",
+            "at": { "x": 20, "y": 0 },
+            "direction": "east",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          }
+        ],
+        "primitives": [
+          {
+            "kind": "polyline",
+            "points": [
+              { "x": -4.244186, "y": -6.976744 },
+              { "x": 10, "y": -6.976744 },
+              { "x": 10, "y": -20 }
+            ],
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polyline",
+            "points": [
+              { "x": -4.244186, "y": 6.976744 },
+              { "x": 10, "y": 6.976744 },
+              { "x": 10, "y": 20 }
+            ],
+            "part": "source-arrow-host",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              { "x": -11.802326, "y": -9.593023 },
+              { "x": -11.802326, "y": 9.593023 },
+              { "x": -8.895349, "y": 9.593023 },
+              { "x": -8.895349, "y": -9.593023 }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "gate-bar"
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              { "x": -6.569767, "y": -12.5 },
+              { "x": -6.569767, "y": 12.5 },
+              { "x": -3.662791, "y": 12.5 },
+              { "x": -3.662791, "y": -12.5 }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "gate-bar"
+          },
+          {
+            "kind": "line",
+            "from": { "x": -8.895349, "y": 0 },
+            "to": { "x": -20, "y": 0 },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": { "x": -3.662791, "y": 0 },
+            "to": { "x": 10, "y": 0 },
+            "part": "bulk-lead",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": { "x": 16.395349, "y": 0 },
+            "to": { "x": 20, "y": 0 },
+            "part": "bulk-lead",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              { "x": 10, "y": 0 },
+              { "x": 16.395349, "y": -3.488372 },
+              { "x": 16.395349, "y": 3.488372 }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "bulk-lead"
+          }
+        ],
+        "variants": [
+          {
+            "id": "textbook-3terminal",
+            "hiddenPinNames": ["B"],
+            "auxiliaryPins": [
+              {
+                "name": "B",
+                "at": { "x": -4, "y": 0 },
+                "direction": "east",
+                "routing": {
+                  "escape": "outward",
+                  "preferredLanding": { "x": 0, "y": 0 }
+                }
+              }
+            ],
+            "hiddenPrimitiveParts": ["bulk-lead", "source-arrow-host"],
+            "additionalPrimitives": [
+              {
+                "kind": "polyline",
+                "points": [
+                  { "x": -3.662791, "y": 6.976744 },
+                  { "x": 10, "y": 6.976744 },
+                  { "x": 10, "y": 20 }
+                ],
+                "part": "source-arrow",
+                "style": {
+                  "strokeRole": "normal",
+                  "lineCap": "butt",
+                  "lineJoin": "miter"
+                }
+              },
+              {
+                "kind": "polygon",
+                "points": [
+                  { "x": 10.581395, "y": 6.976744 },
+                  { "x": 1.27907, "y": 2.906977 },
+                  { "x": 1.27907, "y": 11.046512 }
+                ],
+                "fill": "foreground",
+                "stroke": "none",
+                "part": "source-arrow"
+              }
+            ]
+          }
+        ],
+        "defaultVariantId": "textbook-3terminal"
+      },
+      "variant": {
+        "id": "textbook-3terminal",
+        "hiddenPinNames": ["B"],
+        "auxiliaryPins": [
+          {
+            "name": "B",
+            "at": { "x": -4, "y": 0 },
+            "direction": "east",
+            "routing": {
+              "escape": "outward",
+              "preferredLanding": { "x": 0, "y": 0 }
+            }
+          }
+        ],
+        "hiddenPrimitiveParts": ["bulk-lead", "source-arrow-host"],
+        "additionalPrimitives": [
+          {
+            "kind": "polyline",
+            "points": [
+              { "x": -3.662791, "y": 6.976744 },
+              { "x": 10, "y": 6.976744 },
+              { "x": 10, "y": 20 }
+            ],
+            "part": "source-arrow",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              { "x": 10.581395, "y": 6.976744 },
+              { "x": 1.27907, "y": 2.906977 },
+              { "x": 1.27907, "y": 11.046512 }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "source-arrow"
+          }
+        ]
+      },
+      "pins": [
+        {
+          "name": "D",
+          "at": { "x": 10, "y": -20 },
+          "landing": { "x": 10, "y": -20 },
+          "direction": "north"
+        },
+        {
+          "name": "G",
+          "at": { "x": -20, "y": 0 },
+          "landing": { "x": -20, "y": 0 },
+          "direction": "west"
+        },
+        {
+          "name": "S",
+          "at": { "x": 10, "y": 20 },
+          "landing": { "x": 10, "y": 20 },
+          "direction": "south"
+        }
+      ]
+    },
+    "XM6": {
+      "definition": {
+        "schemaVersion": 1,
+        "id": "nmos",
+        "name": "NMOS",
+        "viewBox": { "x": -24, "y": -24, "width": 48, "height": 48 },
+        "pins": [
+          {
+            "name": "D",
+            "role": "drain",
+            "at": { "x": 10, "y": -20 },
+            "direction": "north",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          },
+          {
+            "name": "G",
+            "role": "gate",
+            "at": { "x": -20, "y": 0 },
+            "direction": "west",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          },
+          {
+            "name": "S",
+            "role": "source",
+            "at": { "x": 10, "y": 20 },
+            "direction": "south",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          },
+          {
+            "name": "B",
+            "role": "bulk",
+            "at": { "x": 20, "y": 0 },
+            "direction": "east",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          }
+        ],
+        "primitives": [
+          {
+            "kind": "polyline",
+            "points": [
+              { "x": -4.244186, "y": -6.976744 },
+              { "x": 10, "y": -6.976744 },
+              { "x": 10, "y": -20 }
+            ],
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polyline",
+            "points": [
+              { "x": -4.244186, "y": 6.976744 },
+              { "x": 10, "y": 6.976744 },
+              { "x": 10, "y": 20 }
+            ],
+            "part": "source-arrow-host",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              { "x": -11.802326, "y": -9.593023 },
+              { "x": -11.802326, "y": 9.593023 },
+              { "x": -8.895349, "y": 9.593023 },
+              { "x": -8.895349, "y": -9.593023 }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "gate-bar"
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              { "x": -6.569767, "y": -12.5 },
+              { "x": -6.569767, "y": 12.5 },
+              { "x": -3.662791, "y": 12.5 },
+              { "x": -3.662791, "y": -12.5 }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "gate-bar"
+          },
+          {
+            "kind": "line",
+            "from": { "x": -8.895349, "y": 0 },
+            "to": { "x": -20, "y": 0 },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": { "x": -3.662791, "y": 0 },
+            "to": { "x": 10, "y": 0 },
+            "part": "bulk-lead",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": { "x": 16.395349, "y": 0 },
+            "to": { "x": 20, "y": 0 },
+            "part": "bulk-lead",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              { "x": 10, "y": 0 },
+              { "x": 16.395349, "y": -3.488372 },
+              { "x": 16.395349, "y": 3.488372 }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "bulk-lead"
+          }
+        ],
+        "variants": [
+          {
+            "id": "textbook-3terminal",
+            "hiddenPinNames": ["B"],
+            "auxiliaryPins": [
+              {
+                "name": "B",
+                "at": { "x": -4, "y": 0 },
+                "direction": "east",
+                "routing": {
+                  "escape": "outward",
+                  "preferredLanding": { "x": 0, "y": 0 }
+                }
+              }
+            ],
+            "hiddenPrimitiveParts": ["bulk-lead", "source-arrow-host"],
+            "additionalPrimitives": [
+              {
+                "kind": "polyline",
+                "points": [
+                  { "x": -3.662791, "y": 6.976744 },
+                  { "x": 10, "y": 6.976744 },
+                  { "x": 10, "y": 20 }
+                ],
+                "part": "source-arrow",
+                "style": {
+                  "strokeRole": "normal",
+                  "lineCap": "butt",
+                  "lineJoin": "miter"
+                }
+              },
+              {
+                "kind": "polygon",
+                "points": [
+                  { "x": 10.581395, "y": 6.976744 },
+                  { "x": 1.27907, "y": 2.906977 },
+                  { "x": 1.27907, "y": 11.046512 }
+                ],
+                "fill": "foreground",
+                "stroke": "none",
+                "part": "source-arrow"
+              }
+            ]
+          }
+        ],
+        "defaultVariantId": "textbook-3terminal"
+      },
+      "variant": {
+        "id": "textbook-3terminal",
+        "hiddenPinNames": ["B"],
+        "auxiliaryPins": [
+          {
+            "name": "B",
+            "at": { "x": -4, "y": 0 },
+            "direction": "east",
+            "routing": {
+              "escape": "outward",
+              "preferredLanding": { "x": 0, "y": 0 }
+            }
+          }
+        ],
+        "hiddenPrimitiveParts": ["bulk-lead", "source-arrow-host"],
+        "additionalPrimitives": [
+          {
+            "kind": "polyline",
+            "points": [
+              { "x": -3.662791, "y": 6.976744 },
+              { "x": 10, "y": 6.976744 },
+              { "x": 10, "y": 20 }
+            ],
+            "part": "source-arrow",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              { "x": 10.581395, "y": 6.976744 },
+              { "x": 1.27907, "y": 2.906977 },
+              { "x": 1.27907, "y": 11.046512 }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "source-arrow"
+          }
+        ]
+      },
+      "pins": [
+        {
+          "name": "D",
+          "at": { "x": 10, "y": -20 },
+          "landing": { "x": 10, "y": -20 },
+          "direction": "north"
+        },
+        {
+          "name": "G",
+          "at": { "x": -20, "y": 0 },
+          "landing": { "x": -20, "y": 0 },
+          "direction": "west"
+        },
+        {
+          "name": "S",
+          "at": { "x": 10, "y": 20 },
+          "landing": { "x": 10, "y": 20 },
+          "direction": "south"
+        }
+      ]
+    },
+    "cell-pin-a383dd4d619e452b": {
+      "definition": {
+        "schemaVersion": 1,
+        "id": "port",
+        "name": "Port",
+        "viewBox": { "x": -14, "y": -7, "width": 18, "height": 14 },
+        "pins": [
+          {
+            "name": "P",
+            "role": "port",
+            "at": { "x": 0, "y": 0 },
+            "direction": "east",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          }
+        ],
+        "primitives": [
+          {
+            "kind": "circle",
+            "center": { "x": -7.086614, "y": 0 },
+            "radius": 2.47907,
+            "fill": "none",
+            "stroke": "foreground",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": { "x": 0, "y": 0 },
+            "to": { "x": -4.607544, "y": 0 },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          }
+        ],
+        "variants": []
+      },
+      "variant": null,
+      "pins": [
+        {
+          "name": "P",
+          "at": { "x": 0, "y": 0 },
+          "landing": { "x": 0, "y": 0 },
+          "direction": "east"
+        }
+      ]
+    },
+    "cell-pin-6430b658e8565638": {
+      "definition": {
+        "schemaVersion": 1,
+        "id": "port",
+        "name": "Port",
+        "viewBox": { "x": -14, "y": -7, "width": 18, "height": 14 },
+        "pins": [
+          {
+            "name": "P",
+            "role": "port",
+            "at": { "x": 0, "y": 0 },
+            "direction": "east",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          }
+        ],
+        "primitives": [
+          {
+            "kind": "circle",
+            "center": { "x": -7.086614, "y": 0 },
+            "radius": 2.47907,
+            "fill": "none",
+            "stroke": "foreground",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": { "x": 0, "y": 0 },
+            "to": { "x": -4.607544, "y": 0 },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          }
+        ],
+        "variants": []
+      },
+      "variant": null,
+      "pins": [
+        {
+          "name": "P",
+          "at": { "x": 0, "y": 0 },
+          "landing": { "x": 0, "y": 0 },
+          "direction": "east"
+        }
+      ]
+    },
+    "cell-pin-d6919fe13fe04acf": {
+      "definition": {
+        "schemaVersion": 1,
+        "id": "port",
+        "name": "Port",
+        "viewBox": { "x": -14, "y": -7, "width": 18, "height": 14 },
+        "pins": [
+          {
+            "name": "P",
+            "role": "port",
+            "at": { "x": 0, "y": 0 },
+            "direction": "east",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          }
+        ],
+        "primitives": [
+          {
+            "kind": "circle",
+            "center": { "x": -7.086614, "y": 0 },
+            "radius": 2.47907,
+            "fill": "none",
+            "stroke": "foreground",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": { "x": 0, "y": 0 },
+            "to": { "x": -4.607544, "y": 0 },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          }
+        ],
+        "variants": []
+      },
+      "variant": null,
+      "pins": [
+        {
+          "name": "P",
+          "at": { "x": 0, "y": 0 },
+          "landing": { "x": 0, "y": 0 },
+          "direction": "east"
+        }
+      ]
+    },
+    "cell-pin-d5598cd35c30767c": {
+      "definition": {
+        "schemaVersion": 1,
+        "id": "port",
+        "name": "Port",
+        "viewBox": { "x": -14, "y": -7, "width": 18, "height": 14 },
+        "pins": [
+          {
+            "name": "P",
+            "role": "port",
+            "at": { "x": 0, "y": 0 },
+            "direction": "east",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          }
+        ],
+        "primitives": [
+          {
+            "kind": "circle",
+            "center": { "x": -7.086614, "y": 0 },
+            "radius": 2.47907,
+            "fill": "none",
+            "stroke": "foreground",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": { "x": 0, "y": 0 },
+            "to": { "x": -4.607544, "y": 0 },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          }
+        ],
+        "variants": []
+      },
+      "variant": null,
+      "pins": [
+        {
+          "name": "P",
+          "at": { "x": 0, "y": 0 },
+          "landing": { "x": 0, "y": 0 },
+          "direction": "east"
+        }
+      ]
+    },
+    "cell-pin-8bfc22dacf01e065": {
+      "definition": {
+        "schemaVersion": 1,
+        "id": "port",
+        "name": "Port",
+        "viewBox": { "x": -14, "y": -7, "width": 18, "height": 14 },
+        "pins": [
+          {
+            "name": "P",
+            "role": "port",
+            "at": { "x": 0, "y": 0 },
+            "direction": "east",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          }
+        ],
+        "primitives": [
+          {
+            "kind": "circle",
+            "center": { "x": -7.086614, "y": 0 },
+            "radius": 2.47907,
+            "fill": "none",
+            "stroke": "foreground",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": { "x": 0, "y": 0 },
+            "to": { "x": -4.607544, "y": 0 },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          }
+        ],
+        "variants": []
+      },
+      "variant": null,
+      "pins": [
+        {
+          "name": "P",
+          "at": { "x": 0, "y": 0 },
+          "landing": { "x": 0, "y": 0 },
+          "direction": "east"
+        }
+      ]
+    },
+    "cell-pin-e4a1c748f798ca31": {
+      "definition": {
+        "schemaVersion": 1,
+        "id": "port",
+        "name": "Port",
+        "viewBox": { "x": -14, "y": -7, "width": 18, "height": 14 },
+        "pins": [
+          {
+            "name": "P",
+            "role": "port",
+            "at": { "x": 0, "y": 0 },
+            "direction": "east",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          }
+        ],
+        "primitives": [
+          {
+            "kind": "circle",
+            "center": { "x": -7.086614, "y": 0 },
+            "radius": 2.47907,
+            "fill": "none",
+            "stroke": "foreground",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": { "x": 0, "y": 0 },
+            "to": { "x": -4.607544, "y": 0 },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          }
+        ],
+        "variants": []
+      },
+      "variant": null,
+      "pins": [
+        {
+          "name": "P",
+          "at": { "x": 0, "y": 0 },
+          "landing": { "x": 0, "y": 0 },
+          "direction": "east"
+        }
+      ]
+    }
+  },
+  "markerSymbols": {
+    "ground": {
+      "definition": {
+        "schemaVersion": 1,
+        "id": "ground",
+        "name": "Ground",
+        "viewBox": { "x": -12, "y": -14, "width": 24, "height": 31 },
+        "pins": [
+          {
+            "name": "0",
+            "role": "ground",
+            "at": { "x": 0, "y": -10 },
+            "direction": "north",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          }
+        ],
+        "primitives": [
+          {
+            "kind": "line",
+            "from": { "x": 0, "y": -10 },
+            "to": { "x": 0, "y": 0 },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": { "x": -6.395349, "y": 0 },
+            "to": { "x": 6.395349, "y": 0 },
+            "style": {
+              "strokeRole": "ground",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": { "x": -4.069767, "y": 5.813953 },
+            "to": { "x": 4.069767, "y": 5.813953 },
+            "style": {
+              "strokeRole": "ground",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": { "x": -2.325581, "y": 11.046512 },
+            "to": { "x": 2.325581, "y": 11.046512 },
+            "style": {
+              "strokeRole": "ground",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          }
+        ],
+        "variants": [],
+        "labelVisibility": "hidden"
+      },
+      "variant": null
+    },
+    "vdd-port": {
+      "definition": {
+        "schemaVersion": 1,
+        "id": "vdd-port",
+        "name": "VDD Power Port",
+        "viewBox": { "x": -12, "y": -2, "width": 24, "height": 26 },
+        "pins": [
+          {
+            "name": "P",
+            "role": "power",
+            "at": { "x": 0, "y": 20 },
+            "direction": "south",
+            "presentation": { "visibility": "visible", "leadLength": 10 }
+          }
+        ],
+        "primitives": [
+          {
+            "kind": "line",
+            "from": { "x": 0, "y": 20 },
+            "to": { "x": 0, "y": 1.5 },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              { "x": -10, "y": -0.88 },
+              { "x": 10, "y": -0.88 },
+              { "x": 10, "y": 2.36 },
+              { "x": -10, "y": 2.36 }
+            ],
+            "fill": "foreground",
+            "stroke": "none"
+          }
+        ],
+        "variants": [],
+        "labelVisibility": "hidden"
+      },
+      "variant": null
+    }
+  },
+  "logicalNets": [
+    {
+      "id": "net-4e77f380ab0a714c",
+      "baseNetIds": ["net-4e77f380ab0a714c"],
+      "name": "ibias",
+      "scope": "local",
+      "powerDomain": "none",
+      "evidenceIds": [
+        "connectivity-evidence-c869e38359da77fa",
+        "connectivity-evidence-fc25a7ae8cb343ae"
+      ],
+      "formalTerminalIds": ["cell-terminal-6430b658e8565638"],
+      "sourceNetIds": ["net-4e77f380ab0a714c"],
+      "conflicts": []
+    },
+    {
+      "id": "net-95805a1102a08d09",
+      "baseNetIds": ["net-95805a1102a08d09"],
+      "scope": "local",
+      "powerDomain": "none",
+      "evidenceIds": [
+        "connectivity-evidence-15654d80a6aa062e",
+        "connectivity-evidence-e943f9135adf6dfa"
+      ],
+      "formalTerminalIds": [],
+      "sourceNetIds": ["net-95805a1102a08d09"],
+      "conflicts": []
+    },
+    {
+      "id": "net-9a84cdb97e87a479",
+      "baseNetIds": ["net-9a84cdb97e87a479"],
+      "scope": "local",
+      "powerDomain": "none",
+      "evidenceIds": [
+        "connectivity-evidence-5486b4235cb9546a",
+        "connectivity-evidence-8a9e3d7a1c8b161e"
+      ],
+      "formalTerminalIds": [],
+      "sourceNetIds": ["net-9a84cdb97e87a479"],
+      "conflicts": []
+    },
+    {
+      "id": "net-b5372d80d22ff240",
+      "baseNetIds": ["net-b5372d80d22ff240"],
+      "name": "vss",
+      "scope": "local",
+      "powerDomain": "none",
+      "evidenceIds": [
+        "connectivity-evidence-4027479e6f5d645e",
+        "connectivity-evidence-e896d7a900cbbc2e"
+      ],
+      "formalTerminalIds": ["cell-terminal-a383dd4d619e452b"],
+      "sourceNetIds": ["net-b5372d80d22ff240"],
+      "conflicts": []
+    },
+    {
+      "id": "net-b57e2280d26be232",
+      "baseNetIds": ["net-b57e2280d26be232"],
+      "name": "vdd",
+      "scope": "local",
+      "powerDomain": "none",
+      "evidenceIds": [
+        "connectivity-evidence-04a573f58229359a",
+        "connectivity-evidence-be6ff24f1d50dfbe"
+      ],
+      "formalTerminalIds": ["cell-terminal-d6919fe13fe04acf"],
+      "sourceNetIds": ["net-b57e2280d26be232"],
+      "conflicts": []
+    },
+    {
+      "id": "net-b598bba7524cd981",
+      "baseNetIds": ["net-b598bba7524cd981"],
+      "name": "vout",
+      "scope": "local",
+      "powerDomain": "none",
+      "evidenceIds": [
+        "connectivity-evidence-410b19c115153ae6",
+        "connectivity-evidence-571148007f00b2f0"
+      ],
+      "formalTerminalIds": ["cell-terminal-e4a1c748f798ca31"],
+      "sourceNetIds": ["net-b598bba7524cd981"],
+      "conflicts": []
+    },
+    {
+      "id": "net-e8929fa76ee414ec",
+      "baseNetIds": ["net-e8929fa76ee414ec"],
+      "name": "vinp",
+      "scope": "local",
+      "powerDomain": "none",
+      "evidenceIds": [
+        "connectivity-evidence-4b5346736b55b8a2",
+        "connectivity-evidence-f004faf0d1a2e443"
+      ],
+      "formalTerminalIds": ["cell-terminal-8bfc22dacf01e065"],
+      "sourceNetIds": ["net-e8929fa76ee414ec"],
+      "conflicts": []
+    },
+    {
+      "id": "net-e892b5a76ee43a4e",
+      "baseNetIds": ["net-e892b5a76ee43a4e"],
+      "name": "vinn",
+      "scope": "local",
+      "powerDomain": "none",
+      "evidenceIds": [
+        "connectivity-evidence-ae06a91ce206bc95",
+        "connectivity-evidence-d4f9639236b45a92"
+      ],
+      "formalTerminalIds": ["cell-terminal-d5598cd35c30767c"],
+      "sourceNetIds": ["net-e892b5a76ee43a4e"],
+      "conflicts": []
+    }
+  ],
+  "netRoles": {
+    "net-b5372d80d22ff240": "ground",
+    "net-4e77f380ab0a714c": "output",
+    "net-b57e2280d26be232": "supply",
+    "net-e892b5a76ee43a4e": "input",
+    "net-e8929fa76ee414ec": "input",
+    "net-b598bba7524cd981": "output",
+    "net-95805a1102a08d09": "internal",
+    "net-9a84cdb97e87a479": "internal"
+  }
+}

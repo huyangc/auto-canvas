@@ -1,0 +1,1009 @@
+{
+  "protocol_version": 1,
+  "document_id": "document-72404fc79d737213",
+  "expected_revision": 0,
+  "project_id": "project-7ebbe00ae0ab7698",
+  "source": {
+    "path": "packages/netlist2schematic-bridge/test/fixtures/sky130-ota-5t-gain40-pm60-noise50uv-pvt/project.icproj.json",
+    "sha256": "21065427844d10cceb98a065a194ed5cfcab504b59a4a4a52028af449d279b0c"
+  },
+  "components": {
+    "M1": {
+      "instance_id": "XM1",
+      "symbol_id": "nmos",
+      "canonical": "nmos",
+      "pins": ["D", "G", "S"]
+    },
+    "M2": {
+      "instance_id": "XM2",
+      "symbol_id": "nmos",
+      "canonical": "nmos",
+      "pins": ["D", "G", "S"]
+    },
+    "M3": {
+      "instance_id": "XM3",
+      "symbol_id": "pmos",
+      "canonical": "pmos",
+      "pins": ["D", "G", "S"]
+    },
+    "M4": {
+      "instance_id": "XM4",
+      "symbol_id": "pmos",
+      "canonical": "pmos",
+      "pins": ["D", "G", "S"]
+    },
+    "M5": {
+      "instance_id": "XM5",
+      "symbol_id": "nmos",
+      "canonical": "nmos",
+      "pins": ["D", "G", "S"]
+    },
+    "M6": {
+      "instance_id": "XM6",
+      "symbol_id": "nmos",
+      "canonical": "nmos",
+      "pins": ["D", "G", "S"]
+    }
+  },
+  "net_names": {
+    "net-4e77f380ab0a714c": "ibias",
+    "net-95805a1102a08d09": "nleft",
+    "net-9a84cdb97e87a479": "tail",
+    "net-b5372d80d22ff240": "vss",
+    "net-b57e2280d26be232": "vdd",
+    "net-b598bba7524cd981": "vout",
+    "net-e8929fa76ee414ec": "vinp",
+    "net-e892b5a76ee43a4e": "vinn"
+  },
+  "markers": [
+    {
+      "instance_id": "cell-pin-a383dd4d619e452b",
+      "pin": "P",
+      "net_id": "net-b5372d80d22ff240",
+      "symbol_id": "vdd-port",
+      "original_symbol_id": "port",
+      "interface": true
+    },
+    {
+      "instance_id": "cell-pin-d6919fe13fe04acf",
+      "pin": "P",
+      "net_id": "net-b57e2280d26be232",
+      "symbol_id": "vdd-port",
+      "original_symbol_id": "port",
+      "interface": true
+    }
+  ],
+  "ports": [
+    {
+      "instance_id": "cell-pin-6430b658e8565638",
+      "pin": "P",
+      "net_id": "net-4e77f380ab0a714c",
+      "symbol_id": "port",
+      "direction": "output",
+      "terminal_id": "cell-terminal-6430b658e8565638",
+      "symbol": {
+        "definition": {
+          "schemaVersion": 1,
+          "id": "port",
+          "name": "Port",
+          "viewBox": {
+            "x": -14,
+            "y": -7,
+            "width": 18,
+            "height": 14
+          },
+          "pins": [
+            {
+              "name": "P",
+              "role": "port",
+              "at": {
+                "x": 0,
+                "y": 0
+              },
+              "direction": "east",
+              "presentation": {
+                "visibility": "visible",
+                "leadLength": 10
+              }
+            }
+          ],
+          "primitives": [
+            {
+              "kind": "circle",
+              "center": {
+                "x": -7.086614,
+                "y": 0
+              },
+              "radius": 2.47907,
+              "fill": "none",
+              "stroke": "foreground",
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            },
+            {
+              "kind": "line",
+              "from": {
+                "x": 0,
+                "y": 0
+              },
+              "to": {
+                "x": -4.607544,
+                "y": 0
+              },
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            }
+          ],
+          "variants": []
+        },
+        "variant": null,
+        "pins": [
+          {
+            "name": "P",
+            "at": {
+              "x": 0,
+              "y": 0
+            },
+            "landing": {
+              "x": 0,
+              "y": 0
+            },
+            "direction": "east"
+          }
+        ]
+      }
+    },
+    {
+      "instance_id": "cell-pin-8bfc22dacf01e065",
+      "pin": "P",
+      "net_id": "net-e8929fa76ee414ec",
+      "symbol_id": "port",
+      "direction": "input",
+      "terminal_id": "cell-terminal-8bfc22dacf01e065",
+      "symbol": {
+        "definition": {
+          "schemaVersion": 1,
+          "id": "port",
+          "name": "Port",
+          "viewBox": {
+            "x": -14,
+            "y": -7,
+            "width": 18,
+            "height": 14
+          },
+          "pins": [
+            {
+              "name": "P",
+              "role": "port",
+              "at": {
+                "x": 0,
+                "y": 0
+              },
+              "direction": "east",
+              "presentation": {
+                "visibility": "visible",
+                "leadLength": 10
+              }
+            }
+          ],
+          "primitives": [
+            {
+              "kind": "circle",
+              "center": {
+                "x": -7.086614,
+                "y": 0
+              },
+              "radius": 2.47907,
+              "fill": "none",
+              "stroke": "foreground",
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            },
+            {
+              "kind": "line",
+              "from": {
+                "x": 0,
+                "y": 0
+              },
+              "to": {
+                "x": -4.607544,
+                "y": 0
+              },
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            }
+          ],
+          "variants": []
+        },
+        "variant": null,
+        "pins": [
+          {
+            "name": "P",
+            "at": {
+              "x": 0,
+              "y": 0
+            },
+            "landing": {
+              "x": 0,
+              "y": 0
+            },
+            "direction": "east"
+          }
+        ]
+      }
+    },
+    {
+      "instance_id": "cell-pin-d5598cd35c30767c",
+      "pin": "P",
+      "net_id": "net-e892b5a76ee43a4e",
+      "symbol_id": "port",
+      "direction": "input",
+      "terminal_id": "cell-terminal-d5598cd35c30767c",
+      "symbol": {
+        "definition": {
+          "schemaVersion": 1,
+          "id": "port",
+          "name": "Port",
+          "viewBox": {
+            "x": -14,
+            "y": -7,
+            "width": 18,
+            "height": 14
+          },
+          "pins": [
+            {
+              "name": "P",
+              "role": "port",
+              "at": {
+                "x": 0,
+                "y": 0
+              },
+              "direction": "east",
+              "presentation": {
+                "visibility": "visible",
+                "leadLength": 10
+              }
+            }
+          ],
+          "primitives": [
+            {
+              "kind": "circle",
+              "center": {
+                "x": -7.086614,
+                "y": 0
+              },
+              "radius": 2.47907,
+              "fill": "none",
+              "stroke": "foreground",
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            },
+            {
+              "kind": "line",
+              "from": {
+                "x": 0,
+                "y": 0
+              },
+              "to": {
+                "x": -4.607544,
+                "y": 0
+              },
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            }
+          ],
+          "variants": []
+        },
+        "variant": null,
+        "pins": [
+          {
+            "name": "P",
+            "at": {
+              "x": 0,
+              "y": 0
+            },
+            "landing": {
+              "x": 0,
+              "y": 0
+            },
+            "direction": "east"
+          }
+        ]
+      }
+    },
+    {
+      "instance_id": "cell-pin-e4a1c748f798ca31",
+      "pin": "P",
+      "net_id": "net-b598bba7524cd981",
+      "symbol_id": "port",
+      "direction": "output",
+      "terminal_id": "cell-terminal-e4a1c748f798ca31",
+      "symbol": {
+        "definition": {
+          "schemaVersion": 1,
+          "id": "port",
+          "name": "Port",
+          "viewBox": {
+            "x": -14,
+            "y": -7,
+            "width": 18,
+            "height": 14
+          },
+          "pins": [
+            {
+              "name": "P",
+              "role": "port",
+              "at": {
+                "x": 0,
+                "y": 0
+              },
+              "direction": "east",
+              "presentation": {
+                "visibility": "visible",
+                "leadLength": 10
+              }
+            }
+          ],
+          "primitives": [
+            {
+              "kind": "circle",
+              "center": {
+                "x": -7.086614,
+                "y": 0
+              },
+              "radius": 2.47907,
+              "fill": "none",
+              "stroke": "foreground",
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            },
+            {
+              "kind": "line",
+              "from": {
+                "x": 0,
+                "y": 0
+              },
+              "to": {
+                "x": -4.607544,
+                "y": 0
+              },
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            }
+          ],
+          "variants": []
+        },
+        "variant": null,
+        "pins": [
+          {
+            "name": "P",
+            "at": {
+              "x": 0,
+              "y": 0
+            },
+            "landing": {
+              "x": 0,
+              "y": 0
+            },
+            "direction": "east"
+          }
+        ]
+      }
+    }
+  ],
+  "definitions": {
+    "nmos": {
+      "symbol": {
+        "id": "nmos",
+        "name": "nmos",
+        "viewBox": {
+          "x": -24,
+          "y": -24,
+          "width": 48,
+          "height": 48
+        },
+        "pins": [
+          {
+            "name": "D",
+            "at": {
+              "x": 10,
+              "y": -20
+            },
+            "direction": "north",
+            "presentation": {
+              "visibility": "visible"
+            }
+          },
+          {
+            "name": "G",
+            "at": {
+              "x": -20,
+              "y": 0
+            },
+            "direction": "west",
+            "presentation": {
+              "visibility": "visible"
+            }
+          },
+          {
+            "name": "S",
+            "at": {
+              "x": 10,
+              "y": 20
+            },
+            "direction": "south",
+            "presentation": {
+              "visibility": "visible"
+            }
+          }
+        ],
+        "primitives": [
+          {
+            "kind": "polyline",
+            "points": [
+              {
+                "x": -4.244186,
+                "y": -6.976744
+              },
+              {
+                "x": 10,
+                "y": -6.976744
+              },
+              {
+                "x": 10,
+                "y": -20
+              }
+            ],
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polyline",
+            "points": [
+              {
+                "x": -4.244186,
+                "y": 6.976744
+              },
+              {
+                "x": 10,
+                "y": 6.976744
+              },
+              {
+                "x": 10,
+                "y": 20
+              }
+            ],
+            "part": "source-arrow-host",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              {
+                "x": -11.802326,
+                "y": -9.593023
+              },
+              {
+                "x": -11.802326,
+                "y": 9.593023
+              },
+              {
+                "x": -8.895349,
+                "y": 9.593023
+              },
+              {
+                "x": -8.895349,
+                "y": -9.593023
+              }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "gate-bar"
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              {
+                "x": -6.569767,
+                "y": -12.5
+              },
+              {
+                "x": -6.569767,
+                "y": 12.5
+              },
+              {
+                "x": -3.662791,
+                "y": 12.5
+              },
+              {
+                "x": -3.662791,
+                "y": -12.5
+              }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "gate-bar"
+          },
+          {
+            "kind": "line",
+            "from": {
+              "x": -8.895349,
+              "y": 0
+            },
+            "to": {
+              "x": -20,
+              "y": 0
+            },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": {
+              "x": -3.662791,
+              "y": 0
+            },
+            "to": {
+              "x": 10,
+              "y": 0
+            },
+            "part": "bulk-lead",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": {
+              "x": 16.395349,
+              "y": 0
+            },
+            "to": {
+              "x": 20,
+              "y": 0
+            },
+            "part": "bulk-lead",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              {
+                "x": 10,
+                "y": 0
+              },
+              {
+                "x": 16.395349,
+                "y": -3.488372
+              },
+              {
+                "x": 16.395349,
+                "y": 3.488372
+              }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "bulk-lead"
+          }
+        ],
+        "variants": [
+          {
+            "id": "adapter-visible",
+            "hiddenPinNames": []
+          }
+        ],
+        "defaultVariantId": "adapter-visible"
+      }
+    },
+    "pmos": {
+      "symbol": {
+        "id": "pmos",
+        "name": "pmos",
+        "viewBox": {
+          "x": -24,
+          "y": -24,
+          "width": 48,
+          "height": 48
+        },
+        "pins": [
+          {
+            "name": "D",
+            "at": {
+              "x": 10,
+              "y": 20
+            },
+            "direction": "south",
+            "presentation": {
+              "visibility": "visible"
+            }
+          },
+          {
+            "name": "G",
+            "at": {
+              "x": -20,
+              "y": 0
+            },
+            "direction": "west",
+            "presentation": {
+              "visibility": "visible"
+            }
+          },
+          {
+            "name": "S",
+            "at": {
+              "x": 10,
+              "y": -20
+            },
+            "direction": "north",
+            "presentation": {
+              "visibility": "visible"
+            }
+          }
+        ],
+        "primitives": [
+          {
+            "kind": "polyline",
+            "points": [
+              {
+                "x": -4.244186,
+                "y": 6.976744
+              },
+              {
+                "x": 10,
+                "y": 6.976744
+              },
+              {
+                "x": 10,
+                "y": 20
+              }
+            ],
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polyline",
+            "points": [
+              {
+                "x": -4.244186,
+                "y": -6.976744
+              },
+              {
+                "x": 10,
+                "y": -6.976744
+              },
+              {
+                "x": 10,
+                "y": -20
+              }
+            ],
+            "part": "source-arrow-host",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              {
+                "x": -11.802326,
+                "y": -9.593023
+              },
+              {
+                "x": -11.802326,
+                "y": 9.593023
+              },
+              {
+                "x": -8.895349,
+                "y": 9.593023
+              },
+              {
+                "x": -8.895349,
+                "y": -9.593023
+              }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "gate-bar"
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              {
+                "x": -6.569767,
+                "y": -12.5
+              },
+              {
+                "x": -6.569767,
+                "y": 12.5
+              },
+              {
+                "x": -3.662791,
+                "y": 12.5
+              },
+              {
+                "x": -3.662791,
+                "y": -12.5
+              }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "gate-bar"
+          },
+          {
+            "kind": "line",
+            "from": {
+              "x": -8.895349,
+              "y": 0
+            },
+            "to": {
+              "x": -20,
+              "y": 0
+            },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": {
+              "x": -3.662791,
+              "y": 0
+            },
+            "to": {
+              "x": 13.604651,
+              "y": 0
+            },
+            "part": "bulk-lead",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              {
+                "x": 20,
+                "y": 0
+              },
+              {
+                "x": 13.604651,
+                "y": -3.77907
+              },
+              {
+                "x": 13.604651,
+                "y": 3.77907
+              }
+            ],
+            "fill": "foreground",
+            "stroke": "none",
+            "part": "bulk-lead"
+          }
+        ],
+        "variants": [
+          {
+            "id": "adapter-visible",
+            "hiddenPinNames": []
+          }
+        ],
+        "defaultVariantId": "adapter-visible"
+      }
+    },
+    "ground": {
+      "symbol": {
+        "schemaVersion": 1,
+        "id": "ground",
+        "name": "Ground",
+        "viewBox": {
+          "x": -12,
+          "y": -14,
+          "width": 24,
+          "height": 31
+        },
+        "pins": [
+          {
+            "name": "0",
+            "role": "ground",
+            "at": {
+              "x": 0,
+              "y": -10
+            },
+            "direction": "north",
+            "presentation": {
+              "visibility": "visible",
+              "leadLength": 10
+            }
+          }
+        ],
+        "primitives": [
+          {
+            "kind": "line",
+            "from": {
+              "x": 0,
+              "y": -10
+            },
+            "to": {
+              "x": 0,
+              "y": 0
+            },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": {
+              "x": -6.395349,
+              "y": 0
+            },
+            "to": {
+              "x": 6.395349,
+              "y": 0
+            },
+            "style": {
+              "strokeRole": "ground",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": {
+              "x": -4.069767,
+              "y": 5.813953
+            },
+            "to": {
+              "x": 4.069767,
+              "y": 5.813953
+            },
+            "style": {
+              "strokeRole": "ground",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": {
+              "x": -2.325581,
+              "y": 11.046512
+            },
+            "to": {
+              "x": 2.325581,
+              "y": 11.046512
+            },
+            "style": {
+              "strokeRole": "ground",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          }
+        ],
+        "variants": [],
+        "labelVisibility": "hidden"
+      }
+    },
+    "vdd-port": {
+      "symbol": {
+        "schemaVersion": 1,
+        "id": "vdd-port",
+        "name": "VDD Power Port",
+        "viewBox": {
+          "x": -12,
+          "y": -2,
+          "width": 24,
+          "height": 26
+        },
+        "pins": [
+          {
+            "name": "P",
+            "role": "power",
+            "at": {
+              "x": 0,
+              "y": 20
+            },
+            "direction": "south",
+            "presentation": {
+              "visibility": "visible",
+              "leadLength": 10
+            }
+          }
+        ],
+        "primitives": [
+          {
+            "kind": "line",
+            "from": {
+              "x": 0,
+              "y": 20
+            },
+            "to": {
+              "x": 0,
+              "y": 1.5
+            },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              {
+                "x": -10,
+                "y": -0.88
+              },
+              {
+                "x": 10,
+                "y": -0.88
+              },
+              {
+                "x": 10,
+                "y": 2.36
+              },
+              {
+                "x": -10,
+                "y": 2.36
+              }
+            ],
+            "fill": "foreground",
+            "stroke": "none"
+          }
+        ],
+        "variants": [],
+        "labelVisibility": "hidden"
+      }
+    }
+  },
+  "netlist": "* Layout-only topology; native model parameters are preserved in the output project.\n.model layout_model_fe986a1d84dc NMOS\n.model layout_model_ed8a7cac7c23 PMOS\nM1 nleft vinp tail vss layout_model_fe986a1d84dc L=1u NF=12 W=96u\nM2 vout vinn tail vss layout_model_fe986a1d84dc L=1u NF=12 W=96u\nM3 nleft nleft vdd vdd layout_model_ed8a7cac7c23 L=1u NF=8 W=64u\nM4 vout nleft vdd vdd layout_model_ed8a7cac7c23 L=1u NF=8 W=64u\nM5 tail ibias vss vss layout_model_fe986a1d84dc L=3u NF=18 W=180u\nM6 ibias ibias vss vss layout_model_fe986a1d84dc L=3u NF=6 W=60u\n.end\n"
+}

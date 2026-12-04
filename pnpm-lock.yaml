@@ -474,6 +474,27 @@ importers:
         specifier: workspace:*
         version: link:../spice
 
+  packages/netlist2schematic-bridge:
+    dependencies:
+      "@icm/auto-layout":
+        specifier: workspace:*
+        version: link:../auto-layout
+      "@icm/derived":
+        specifier: workspace:*
+        version: link:../derived
+      "@icm/devices":
+        specifier: workspace:*
+        version: link:../devices
+      "@icm/model":
+        specifier: workspace:*
+        version: link:../model
+      "@icm/project-protocol":
+        specifier: workspace:*
+        version: link:../project-protocol
+      "@icm/symbols":
+        specifier: workspace:*
+        version: link:../symbols
+
   packages/project-protocol:
     dependencies:
       "@icm/derived":
