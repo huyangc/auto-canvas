@@ -1,101 +1,96 @@
-# T231 report — round 2
+# T231 report — round 3
 
 ## Summary
 
-The bridge validated **333 of 661 gallery drawings**, including all 332 round‑1 successes. The additional drawing, `wj76fmt2de`, has two conductors named `gnd` by labels. The verifier now rejects a swap between authored ground conductors and accepts a formal-ground glyph whose junction moves to a fragment of its own conductor.
+The formal `0` regression now passes. The second conductor keeps its engine alias `vss` and receives a four-stroke ground glyph. The label-only `0` case now receives two ground markers and two ground-domain claims. Its transaction succeeds, but electrical equivalence rejects the added `VSS` subcircuit pin. The round remains partial pending a decision on the export semantics of label-only node `0`.
 
 ## Steps
 
 | Plan step | Status | Evidence |
 | --- | --- | --- |
-| 1–2. Supply verification and controls | Done | The capacitor-pin swap fails with `NATIVE_SUPPLY_TERMINAL_WRONG_NET`. The legitimate split and all six earlier rejection controls pass their assertions. |
-| 3. Profile | Done | Repeated low-rail names in the same Logical Net can use the next available engine rail alias even when the power domain is `none`. The profile test also exercises an already occupied alias. |
-| 4. Naming owners | Done | The 211 emitted plans in the separate-group cohort contain 706 split Base Nets. Of these, 25 require a split label. |
-| 5. Split fixtures | Done | The original two-filter slow test passes as written. A second hand-made project runs a formal ground through a junction to two RC branches. The layout produces two verified glyphs with eight strokes. |
-| 6. Gallery | Done | 661 processed, zero skipped. Per-cohort counts, case IDs and binding audit totals are in [coverage.json](stats/coverage.json). |
-| 7. Visual sample | Done | Regenerated all eight side-by-side pairs from the fresh run under `tmp/t231-visual/`. Their image hashes match the eight reviewed pairs. |
+| 1–2. Supply verification and controls | Done | All 65 fast bridge tests pass, including split membership, foreign pins, scope changes, open connections, naming owners and the capacitor-pin swap. |
+| 3. Profile | Done | Both variants use the existing aliases. The original two-filter slow test still verifies one alias per Base Net. |
+| 4. Native plan | Done | The source Logical Net supplies the ground classification to marker creation and to both the terminal-owned and junction-owned glyph paths. |
+| 5. Split fixture and slow tests | Partial | Both new cases derive from the committed two-filter fixture. The formal-port case and all five existing slow tests pass. The label-only case exposes the export difference below. |
+| 6. Gallery | Done | 661 inputs, 333 valid, all 333 round-2 successes retained and zero wrong-net refusals. | |
+| 7. Visual sample | Done | Regenerated eight human/layout pairs under `tmp/t231-visual/`. All eight PNG hashes matched the reviewed sample. | |
 
 ## Review findings addressed
 
-| Finding | Fix and regression evidence | Valid before | Valid after | Newly valid IDs |
-| --- | --- | ---: | ---: | --- |
-| 1. Swapped supply pins | Each saved supply conductor records one source Base Net. Retained IDs, planned pins (including new markers) and authored pin memberships must agree. A source Net can give rise to several saved conductors. The round‑1 verifier accepted the two-filter swap of C1.2 and C2.2 even when the plan reported their swapped locations. The new unit test checks its rejection against the source document. | 332 | 332 | None |
-| 2. Split glyph owner | The presentation check resolves the terminal or junction against saved conductors with the glyph’s validated source ID. The round‑1 verifier rejected the hand-made fixture with `NATIVE_SUPPLY_ARTWORK_WRONG_OWNER`. The new slow test checks the junction’s new Base Net ID, its Logical Net and the eight strokes. It also verifies rejection when the two conductors are already separate in the source and the glyph claims its sibling. | 332 | 332 | None |
-| 3. Repeated rail alias | The profile uses the existing low-rail allocator for a repeated low-rail name within one group. The positive-rail allocator already handles repeated positive names. The gallery case keeps its native name and receives the engine aliases `gnd` and `agnd`. | 332 | 333 | `wj76fmt2de` |
-
-To isolate findings 1 and 2, replayed all 378 round‑1 emitted plans through `applyNativePlan`, first with source membership checking and the original glyph ownership rule, then with fragment-aware ownership. Both replays produced the same 332 valid IDs. The other 283 cases had stopped before apply. Comparing both profile compilers on all 661 saved snapshots identified exactly one changed outcome, confirmed by the fresh end-to-end run for finding 3.
+1. **Label-only node `0`**. Before the change, conductor `0-1` acquired a ground claim and `0-2` acquired a VDD claim. The transaction failed with “Transaction connects incompatible power markers.” The new plan classifies both from the native name `0`. On replay, the edit transaction succeeds and both markers have style `ground`, pin `0` and a global power-marker claim named `0` with domain `ground`. The end-to-end acceptance assertion still fails with `NATIVE_ELECTRICAL_EQUIVALENCE_FAILED`.
+2. **Formal node `0` on the second conductor**. The original layout returned `valid` with `style: "negative-cap"` and `sourceSymbol: "vdd-port"` on port `G2`. It now returns `valid` with `style: "ground"` and `sourceSymbol: "ground"`. The first conductor retains its ground marker and claim, and both conductors resolve to the same ground-domain Logical Net. The planner passes the native classification to both formal glyph calls so the routing alias can stay stable. The existing formal-ground junction test also passes.
 
 ## Acceptance results
 
-The interpreter named by the review imported NetworkX 3.7. In the commands below, `$PY` is `/private/tmp/claude-501/s/931121252636/scratchpad/n2s/.venv/bin/python`.
+`$PY` below is `/private/tmp/claude-501/s/931121252636/scratchpad/n2s/.venv/bin/python`, with NetworkX 3.7.
 
 ```text
 pnpm --filter @icm/netlist2schematic-bridge... build
-  exit 0, bridge and dependencies built
+  exit 0
 pnpm vitest run packages/netlist2schematic-bridge
   exit 0, 9 files and 65 tests passed
 AUTO_CANVAS_N2S_PYTHON=$PY pnpm vitest run --mode slow --project slow packages/netlist2schematic-bridge/test
-  exit 0, 1 file and 5 tests passed
+  exit 1, 6 passed and 1 failed
+  draws ground on both conductors of a label-only split 0 net
+  NATIVE_ELECTRICAL_EQUIVALENCE_FAILED: Native electrical connectivity or exported terminal order changed; the drawing was preserved.
 AUTO_CANVAS_N2S_PYTHON=$PY node scripts/netlist2schematic-parity.mjs --adapter tmp/lead-adapter/integrations/auto_canvas_huyangc && git status --short packages/netlist2schematic-bridge/test/fixtures
   exit 0, clean fixture directory
 rm -rf tmp/t231-corpus && AUTO_CANVAS_N2S_PYTHON=$PY pnpm n2s:corpus --input-dir tmp/inputs/gallery/projects --catalog tmp/inputs/gallery/catalog.json --out-dir tmp/t231-corpus
-  exit 0, 661 processed in 300.66 seconds, 333 valid, zero wrong-net refusals
+  exit 0, processed 661, skipped 0 in 303.78 seconds, 333 valid
 pnpm engines:vendor:check
-  exit 0, 593 files verified at e19aad88dd342afddd5ed95529fadfbb92878389
+  exit 0, 593 vendor files verified at e19aad88dd342afddd5ed95529fadfbb92878389
 pnpm format:check && pnpm docs:check && pnpm lint && pnpm deadcode && pnpm typecheck
-  exit 0, formatting and links passed, oxlint reported zero errors, Knip and TypeScript passed
+  exit 0, formatting, Markdown links, oxlint, Knip and TypeScript passed
 pnpm test:local
-  exit 0 on rerun, 925 files passed and 2 skipped, 10,555 tests passed and 7 skipped
+  exit 0, 925 files passed and 2 skipped, 10,555 tests passed and 7 skipped
 ```
 
-All 661 input files matched their SHA‑256 manifest before and after the run. For all 332 retained round‑1 cases, the saved project, SVG and plan matched byte for byte (996 files). All 332 validation reports also matched after substituting the absolute run directory in the output path. The 74 T230 baseline cases passed the same comparisons against T230. Git status was clean for the vendor tree and the parity fixtures.
+The full local suite used a disposable loopback PostgreSQL server because the sandbox denied the shared memory needed by `initdb`. The runner stopped the server after the suite.
 
 ## Investigation results
 
-| T230 population | Cases | Valid in round 2 | Refused in round 2 |
-| --- | ---: | ---: | ---: |
-| Baseline valid | 74 | 74 | 0 |
-| Wrong supply terminal net | 69 | 69 | 0 |
-| Separate same-named conductors | 359 | 190 | 169 |
-| Other refusals | 159 | 0 | 159 |
-| **Total** | **661** | **333** | **328** |
+### Why the label-only case remains open
 
-The one round‑1 alias collision became valid. The remaining refusal counts are below. The machine-readable counts distinguish the individual device interfaces.
+The input has two physically separate capacitor pins. Each has a global net label named `0`. Their Logical Net has power domain `none`, and the cell has no declared interface pins. I replayed the emitted edits through `executeTransaction` and compared the graphs produced by `projectElectricalGraph` on the source and resulting documents. Both graphs have status `ready`.
 
-| Refusal | All cases | Separate-group cohort |
+| Exported identity | Source | Applied plan |
+| --- | --- | --- |
+| Ground-related graph label | `global:0` | `port:0:VSS` |
+| Exported formal pins | none | `VSS` at index 0 |
+
+The equivalence checker exports with `groundPin: "pin"`. Once the generated claims give the group domain `ground`, the exporter recognizes the cell as reaching ground and adds a formal pin. This changes its caller-visible interface. The slow test retains the requested `valid` assertion and reproduces the refusal. [Electrical graph construction](../../packages/netlist/src/equivalence.ts) · [Ground detection](../../packages/netlist/src/extract-ground-pin.ts) · [Subcircuit pin construction](../../packages/netlist/src/extract-cell.ts)
+
+### Gallery coverage and naming owners
+
+| T230 population | Inputs | Valid in round 3 |
 | --- | ---: | ---: |
-| Unsupported instance binding | 191 | 99 |
-| Unsupported device class | 35 | 14 |
-| Drawn pins disagree with device interface | 30 | 15 |
-| Heterogeneous op-amp geometries | 1 | 0 |
-| Supply alias vocabulary exhausted | 2 | 2 |
-| Engine could not verify a routing candidate | 12 | 7 |
-| Split label lacks a visible contact | 10 | 10 |
-| Split group lacks a name | 1 | 1 |
-| `NATIVE_ELECTRICAL_EQUIVALENCE_FAILED` | 36 | 14 |
-| `NATIVE_ROUTE_AUDIT_FAILED` | 8 | 6 |
-| `NATIVE_TRANSACTION_REJECTED` | 1 | 0 |
-| `NATIVE_SIGNAL_LOOP_ADDED` | 1 | 1 |
+| Baseline valid | 74 | 74 |
+| Wrong supply terminal net | 69 | 69 |
+| Separate same-named groups | 359 | 190 |
+| Other refusals | 159 | 0 |
+| **Total** | **661** | **333** |
 
-### Owner census and label binding
+All case IDs retained their round-2 lead-run status, refusal stage and code. The 328 refusals comprise 191 unsupported instance bindings, 35 unsupported device classes, 30 drawn-pin mismatches, one mixed op-amp geometry, two exhausted supply vocabularies, 13 engine routing refusals, ten split nets without a visible label contact and one unnamed split group. Apply rejected 35 for electrical equivalence, eight for routing audit, one for a rejected transaction and one for an added signal loop. There were zero new refusal codes and zero `NATIVE_SUPPLY_TERMINAL_WRONG_NET` refusals. [Counts and case IDs](stats/coverage.json)
 
-The pre-implementation T230 prototype emitted plans for 207 of the 359 separate-group drawings. Its 686 split Base Nets included 536 with a kept marker only, 109 with a formal owner only, 10 with kept and generated markers, eight with a formal owner and a generated marker, and 23 with neither. In the fresh round‑2 census, 211 drawings emitted a plan. The other 148 stopped before plan generation and account for 682 split Base Nets.
+The source projects matched their SHA-256 manifest before and after the run. All 222 baseline files (74 saved projects, SVGs and plans) were byte-identical to T230. Against round 2, all 999 corresponding files also matched. The 74 baseline and 333 round-2 validation reports matched after substituting only the absolute run-directory prefix. Git status was clean under both the vendor tree and the parity fixtures.
 
-| Planned owner before adding a split label | All emitted plans | Valid drawings |
+Of the 359 separate-group cases, 210 produced a native plan. The 149 that stopped earlier account for 684 source Base Nets in split groups. The owner census covers all 704 split Base Nets in the emitted plans.
+
+| Owner before adding a split label | Emitted plans | Valid drawings |
 | --- | ---: | ---: |
 | Kept power marker only | 542 | 503 |
 | Generated power marker only | 2 | 2 |
-| Formal terminal only | 119 | 101 |
+| Formal terminal only | 117 | 101 |
 | Kept and generated markers | 10 | 7 |
 | Formal terminal and generated marker | 8 | 3 |
-| Requires a pin-anchored label | 25 | 25 |
-| **Split Base Nets** | **706** | **641** |
+| Requires an added split label | 25 | 25 |
+| **Total split Base Nets** | **704** | **641** |
 
-Across the 333 valid outputs, `resolveNetLabelBinding` resolved all **584** newly added net labels to the intended saved conductor, Logical Net name and scope. These included **25 split-group labels on nine drawings**. All 25 had the expected owner-addressed claim and pin-tip anchor. The 2,647 input Base Nets had unique per-drawing aliases. The 641 Base Nets in 236 authored split groups kept their Logical Net identities. Nine were further partitioned, and zero saved conductors mixed pins from different authored members.
+The binding audit called `resolveNetLabelBinding` for all 584 newly added net labels in valid outputs. All resolved to the intended physical conductor with the source name and scope. That count includes 25 split labels on nine drawings. All 25 had an owner-addressed claim and a pin-tip anchor. All 2,647 input Base Nets had unique per-drawing aliases. The 641 Base Nets in 236 split groups retained their identity. Nine divided further, and zero saved conductors mixed authored members.
 
 ### Visual sample
 
-All eight regenerated pairs match the round‑1 sample pixel for pixel as verified by PNG hashes.
+The fresh human/layout pairs matched the eight previously inspected images byte for byte. Their visible overlaps are listed below.
 
 | Cohort | Case | Label overlap in the layout |
 | --- | --- | --- |
@@ -110,4 +105,4 @@ All eight regenerated pairs match the round‑1 sample pixel for pixel as verifi
 
 ## Deviations and open questions
 
-The first-contact label placement can overlap wires and symbols, as shown in the sample. The sandbox denied the shared memory required by the disposable PostgreSQL instance for the full test suite. The suite ran with loopback PostgreSQL after escalation. The first full run passed all assertions but exited 1 after an unhandled rejection in the editor RNL import test. A fresh full run passed in 59.91 seconds.
+The owner needs to decide how a label-only node `0` should export before and after layout. The requested ground-domain claims change the interface under the current export contract. I stopped at that boundary as directed in the round-3 review. The earlier visual sample also documents pin-tip labels that touch device artwork or wires.

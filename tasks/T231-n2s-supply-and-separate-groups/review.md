@@ -129,3 +129,29 @@ Acceptance is unchanged. Additionally, the gallery run must keep all 333
 round-2 valid ids (`tmp/t231-lead2/results.jsonl`) valid, and the 74
 baseline outputs must stay byte-identical. This is the last round. If the fix
 needs a design change, stop and report instead.
+
+## Round 3 — accepted with a lead test change (owner decision)
+
+Codex round 3 ended `partial` on `d2bc9a76`. Changed paths: `native-plan.ts`,
+`supply-glyphs.ts`, `test/plan.slow.test.ts`, and the report and stats.
+
+| # | Verdict | Notes |
+| --- | --- | --- |
+| 1 | known limit | Ground is now classified from the native identity (`group.name === "0"` or a ground power domain) in the marker and glyph paths. A label-only split `0` now gets two correct ground markers, but the export changes global node `0` into a formal `VSS` pin. Electrical equivalence refuses it, which is safe; no gallery drawing has this shape. The owner decided (2026-12-04, "Yes, close it") to keep the refusal. The lead changed the slow test to expect `NATIVE_ELECTRICAL_EQUIVALENCE_FAILED` with no published layout, and the export semantics of label-only `0` became a follow-up. |
+| 2 | fixed | A formal `0` port on the second ground conductor (alias `vss`) now draws ground artwork and validates (slow test `formal`). |
+
+The broader ground rule also applies to non-split inputs. On the gallery it
+changes nothing: all 999 output files of the 333 valid drawings are
+byte-identical between rounds 2 and 3.
+
+Lead checks on the final tree:
+
+```text
+bridge unit tests → 65 passed; slow → 7 passed (label-only expects refusal)
+parity regeneration → goldens unchanged; engines and test/fixtures clean
+pnpm n2s:corpus (fresh, tmp/t231-lead3) → 661 rows, 333 valid in 278 s
+  no round-2 valid id lost; 999 output files byte-identical to round 2; 0 WRONG_NET
+pnpm engines:vendor:check → OK
+format:check / docs:check / lint / deadcode / typecheck → 0
+pnpm test:local → 925 files, 10555 passed / 7 skipped
+```

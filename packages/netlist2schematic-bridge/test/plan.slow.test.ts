@@ -2,7 +2,7 @@ import {
   resolveCommittedDocumentLogicalNets,
   resolveNetLabelBinding,
 } from "@icm/derived";
-import { parseProject } from "@icm/project-protocol";
+import { parseProject, serializeProject } from "@icm/project-protocol";
 import { createProjectSymbolResolver, builtInSymbols } from "@icm/symbols";
 import { verifyVisibleSupplies } from "../src/visible-supplies.js";
 import type { NativePlan } from "../src/native-plan.js";
@@ -11,6 +11,7 @@ import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -281,6 +282,173 @@ it.skipIf(!available)(
       );
     } finally {
       rmSync(outDir, { recursive: true, force: true });
+    }
+  },
+  750000,
+);
+
+function namedGroundFilters(formal: boolean) {
+  const project = parseProject(
+    readFileSync(
+      new URL("./split-fixtures/two-filters.icproj.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  const doc = project.documents[0]!;
+  for (const branch of [1, 2]) {
+    if (formal && branch === 1) continue;
+    const netId = `0-${branch}`;
+    const markerId = `G${branch}`;
+    const net = doc.nets.find((n) => n.id === netId)!;
+    doc.connectivityEvidence = doc.connectivityEvidence.filter(
+      (e) => e.netId !== netId,
+    );
+    if (formal && branch === 2) {
+      doc.instances.find((i) => i.id === markerId)!.symbolId = "port";
+      net.terminals.find((t) => t.instanceId === markerId)!.pinName = "P";
+      doc.routes.find((r) => r.netId === netId)!.legs[0]!.to = {
+        kind: "endpoint",
+        endpoint: { kind: "terminal", instanceId: markerId, pinName: "P" },
+      };
+      doc.netlist!.terminals.push({
+        id: "formal-ground",
+        name: "0",
+        netId,
+        direction: "passive",
+        interfaceInstanceIds: [markerId],
+      });
+    } else {
+      doc.instances = doc.instances.filter((i) => i.id !== markerId);
+      doc.routes = doc.routes.filter((r) => r.netId !== netId);
+      net.terminals = net.terminals.filter((t) => t.instanceId !== markerId);
+    }
+    const labelId = `label-${netId}`;
+    doc.annotations.push({
+      id: labelId,
+      kind: "net-label",
+      netId,
+      binding: { kind: "net-name", netId },
+      anchor: {
+        kind: "object",
+        objectId: `C${branch}`,
+        localOffset: { x: 0, y: 20 },
+        fallbackPosition: { x: (branch - 1) * 200, y: 260 },
+      },
+      alignment: "start",
+      rotation: 0,
+      locked: false,
+    });
+    doc.connectivityEvidence.push({
+      id: `claim-${netId}`,
+      kind: "name-claim",
+      name: "0",
+      netId,
+      owner: { kind: "net-label", annotationId: labelId },
+      scope: "global",
+    });
+  }
+  return project;
+}
+
+// Known limit: a split 0 named only by labels exports as global node 0, but
+// the generated ground markers export it as a formal VSS pin. Electrical
+// equivalence refuses that interface change, and no layout is published.
+it.skipIf(!available)(
+  "refuses a label-only split 0 net whose ground markers change its interface",
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), "n2s-ground-label-"));
+    const outDir = join(dir, "out");
+    try {
+      const input = join(dir, "input.icproj.json");
+      writeFileSync(input, serializeProject(namedGroundFilters(false)));
+      await expect(
+        layoutDocument({
+          projectPath: input,
+          outDir,
+          python,
+          iterations: 2000,
+        }),
+      ).rejects.toThrow("NATIVE_ELECTRICAL_EQUIVALENCE_FAILED");
+      expect(
+        readdirSync(outDir).filter((f) => f.endsWith("-layout.icproj.json")),
+      ).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  750000,
+);
+
+it.skipIf(!available).each(["formal"] as const)(
+  "draws ground on both conductors of a %s split 0 net",
+  async (variant) => {
+    const formal = variant === "formal";
+    const project = namedGroundFilters(formal);
+    const group = resolveCommittedDocumentLogicalNets(
+      project.documents[0]!,
+    ).byBaseNetId.get("0-2");
+    expect(group).toMatchObject({
+      name: "0",
+      baseNetIds: ["0-1", "0-2"],
+      powerDomain: formal ? "ground" : "none",
+    });
+    const dir = mkdtempSync(join(tmpdir(), "n2s-ground-alias-"));
+    const outDir = join(dir, "out");
+    try {
+      const input = join(dir, "input.icproj.json");
+      writeFileSync(input, serializeProject(project));
+      const report = await layoutDocument({
+        projectPath: input,
+        outDir,
+        python,
+        iterations: 2000,
+      });
+      expect(report.status).toBe("valid");
+      const plan: NativePlan = JSON.parse(
+        readFileSync(join(outDir, "native-plan.json"), "utf8"),
+      );
+      const markers = plan.powerMarkers.filter((m) =>
+        ["0-1", "0-2"].includes(m.netId),
+      );
+      expect(markers.map((m) => [m.netId, m.style]).sort()).toEqual([
+        ["0-1", "ground"],
+        ["0-2", formal ? "formal-power-port" : "ground"],
+      ]);
+      if (formal) {
+        expect(plan.powerPresentation.glyphs).toMatchObject([
+          {
+            netId: "0-2",
+            owner: { kind: "terminal", instanceId: "G2" },
+            style: "ground",
+            sourceSymbol: "ground",
+          },
+        ]);
+      }
+      const saved = parseProject(readFileSync(report.native_project, "utf8"))
+        .documents[0]!;
+      for (const marker of markers.filter((m) => m.style === "ground")) {
+        expect(
+          saved.instances.find((i) => i.id === marker.instanceId)?.symbolId,
+        ).toBe("ground");
+        expect(saved.connectivityEvidence).toContainEqual(
+          expect.objectContaining({
+            kind: "name-claim",
+            netId: marker.netId,
+            name: "0",
+            powerDomain: "ground",
+            owner: { kind: "power-marker", objectId: marker.instanceId },
+          }),
+        );
+      }
+      expect(
+        resolveCommittedDocumentLogicalNets(saved).byBaseNetId.get("0-2"),
+      ).toMatchObject({
+        name: "0",
+        baseNetIds: ["0-1", "0-2"],
+        powerDomain: "ground",
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   },
   750000,

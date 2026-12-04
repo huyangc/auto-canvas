@@ -349,9 +349,9 @@
     "profile-compile: Unsupported native instance binding": 191,
     "profile-compile: Drawn native pins do not match the supported capacitor interface": 4,
     "profile-compile: Unsupported native device class": 35,
-    "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED": 36,
+    "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED": 35,
     "profile-compile: Drawn native pins do not match the supported nmos interface": 7,
-    "core-flow: No candidate pipeline produced a verified drawing; automatic bus replacement is disabled": 12,
+    "core-flow: No candidate pipeline produced a verified drawing; automatic bus replacement is disabled": 13,
     "profile-compile: Drawn native pins do not match the supported pmos interface": 15,
     "native-plan: No visible device contact for split net label": 10,
     "profile-compile: Heterogeneous opamp geometries require separate engine symbol types": 1,
@@ -366,11 +366,11 @@
     "valid": 190,
     "profile-compile: Unsupported native instance binding": 99,
     "profile-compile: Drawn native pins do not match the supported pmos interface": 8,
-    "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED": 14,
+    "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED": 13,
     "native-plan: No visible device contact for split net label": 10,
+    "core-flow: No candidate pipeline produced a verified drawing; automatic bus replacement is disabled": 8,
     "profile-compile: Unsupported native device class": 14,
     "profile-compile: Drawn native pins do not match the supported capacitor interface": 3,
-    "core-flow: No candidate pipeline produced a verified drawing; automatic bus replacement is disabled": 7,
     "profile-compile: Drawn native pins do not match the supported resistor interface": 2,
     "profile-compile: Drawn native pins do not match the supported nmos interface": 2,
     "profile-compile: Too many distinct supply nets for the canonical engine role vocabulary": 2,
@@ -381,7 +381,7 @@
   "splitOwners": {
     "keptMarker": 542,
     "requiresLabel": 25,
-    "formal": 119,
+    "formal": 117,
     "generatedMarker+keptMarker": 10,
     "formal+generatedMarker": 8,
     "generatedMarker": 2
@@ -394,9 +394,9 @@
     "formal+generatedMarker": 3,
     "generatedMarker": 2
   },
-  "cohortWithoutPlan": 148,
-  "cohortWithoutPlanNets": 682,
-  "cohortWithPlan": 211,
+  "cohortWithoutPlan": 149,
+  "cohortWithoutPlanNets": 684,
+  "cohortWithPlan": 210,
   "splitLabelCases": [
     "2mh5d5sxhh",
     "3m85qkkgkt",
@@ -426,5 +426,13 @@
     "newValidAfterFinding3": [
       "wj76fmt2de"
     ]
+  },
+  "round3": {
+    "round2Valid": 333,
+    "round2Retained": 333,
+    "round2Regressions": [],
+    "newValid": [],
+    "byteIdenticalRound2Artifacts": 999,
+    "round2ValidationReportsMatchingAfterRunDirectorySubstitution": 333
   }
 }

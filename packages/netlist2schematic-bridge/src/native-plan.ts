@@ -312,6 +312,8 @@ export function buildNativePlan(
     const netId = nativeNet(item.net),
       p = integerPoint(readPoint(item.anchor)),
       group = groups.get(netId);
+    // A separate conductor of native ground can reach the engine as VSS.
+    const ground = group?.name === "0" || group?.powerDomain === "ground";
     const marker = pools.get(netId)?.shift();
     append(powerRoutes, item.net, ...item.segments);
     if (protectedFormals.has(netId)) {
@@ -348,7 +350,7 @@ export function buildNativePlan(
           id,
           netId,
           origin,
-          glyphs.add(item, netId, endpoint, origin),
+          glyphs.add(item, netId, ground, endpoint, origin),
         );
       } else {
         const junctionId = stableId("junction", [netId, [p.x, p.y]]),
@@ -356,6 +358,7 @@ export function buildNativePlan(
         const fallbackPosition = glyphs.add(
           item,
           netId,
+          ground,
           { kind: "junction", junctionId },
           p,
         );
@@ -396,16 +399,15 @@ export function buildNativePlan(
       }
       continue;
     }
-    const ground =
-        item.symbol === "ground" &&
-        (item.net === "0" ||
-          (group?.powerDomain === "ground" && group.name === "0")),
-      negative =
-        item.symbol === "vee-port" || (item.symbol === "ground" && !ground);
+    const negative =
+      !ground && (item.symbol === "vee-port" || item.symbol === "ground");
     const {
       definition: { id: symbolId },
       pin,
-    } = supplySymbol(snapshot, negative ? "vdd-port" : item.symbol);
+    } = supplySymbol(
+      snapshot,
+      ground ? "ground" : negative ? "vdd-port" : item.symbol,
+    );
     let id: string;
     if (marker) {
       if (marker.symbol_id !== symbolId || marker.pin !== pin.name)
@@ -456,9 +458,10 @@ export function buildNativePlan(
         },
       });
     }
-    const origin = negative
-      ? translate(readPoint(item.anchor), pin.at)
-      : readPoint(item.origin);
+    const origin =
+      symbolId === item.symbol
+        ? readPoint(item.origin)
+        : translate(readPoint(item.anchor), pin.at, negative ? 1 : -1);
     place(id, origin, negative ? 180 : 0, "none", symbolId);
     if (
       !ground &&
