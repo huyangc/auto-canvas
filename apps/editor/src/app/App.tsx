@@ -304,6 +304,7 @@ import type { EditorCommandResult } from "../commands/editor-command";
 import { useAutoLayout } from "../features/auto-layout/use-auto-layout";
 import { useCellLayoutOutcomes } from "../features/auto-layout/use-cell-layout-outcomes";
 import { CellsRail } from "../features/hierarchy/cells-rail";
+import { EngineComparisonDialog } from "../features/auto-layout/engine-comparison-dialog";
 import { AutoLayoutReport } from "../features/auto-layout/auto-layout-report";
 import { useEditorShortcuts } from "./use-editor-shortcuts";
 import { EditorCanvasContextMenu, EditorMenuBar } from "./editor-menus";
@@ -5000,7 +5001,8 @@ function WorkspaceEditor({
       documentSettingsOpen,
       setDocumentSettingsOpen,
       projectInfoOpen,
-      autoLayoutReportOpen: autoLayout.detailsOpen,
+      autoLayoutReportOpen:
+        autoLayout.detailsOpen || autoLayout.comparison !== null,
       autoNewProjectOpen,
       setProjectInfoOpen,
       notebookMcpOpen,
@@ -8130,7 +8132,11 @@ function WorkspaceEditor({
       />
       <EditorStatusbar
         showChangeLog={capabilities.externalLinks}
-        status={status}
+        status={
+          autoLayout.engineProgress
+            ? status + " · " + autoLayout.engineProgress
+            : status
+        }
         tool={tool}
         vddRailMode={vddRailMode}
         pendingSymbolId={pendingSymbolId}
@@ -8198,6 +8204,12 @@ function WorkspaceEditor({
         onZoomIn={() => zoomViewAtCenter(0.84)}
         onFitView={() => editorCommands.execute({ id: "view.fit" })}
       />
+      {autoLayout.comparison && (
+        <EngineComparisonDialog
+          comparison={autoLayout.comparison}
+          onChoose={autoLayout.chooseEngine}
+        />
+      )}
       {autoLayout.detailsOpen && autoLayout.report ? (
         <AutoLayoutReport
           report={autoLayout.report}

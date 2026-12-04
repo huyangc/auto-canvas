@@ -1,3 +1,4 @@
+import { registerLayoutEngineSetting } from "./layout-engine-setting.js";
 import { registerAnalytics } from "./user-analytics.js";
 import type { registerUsageLog } from "./usage-log.js";
 import {
@@ -451,5 +452,6 @@ export function registerAccounts(
   registerAccountAdministration(app, db, relay, presented);
   registerComponents(app, db, async (c) => c.get("sessionUser"), base);
   registerNetlist2schematicJobs(app, jobs, (c) => c.get("sessionUser").id);
+  registerLayoutEngineSetting(app, db, jobs);
   registerProjects(app, db, (c) => c.get("sessionUser").id, limit);
 }

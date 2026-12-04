@@ -338,3 +338,80 @@ describe("HeaderAccountMenu", () => {
     }
   });
 });
+
+it("reads the admin engine on open, saves changes immediately, and reports errors", async () => {
+  const setting = {
+    engine: "existing",
+    netlist2schematic: { available: true },
+  };
+  const save = Promise.withResolvers<Response>();
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json(setting))
+    .mockReturnValueOnce(save.promise)
+    .mockResolvedValueOnce(new Response(null, { status: 403 }))
+    .mockResolvedValueOnce(
+      Response.json({
+        engine: "both",
+        netlist2schematic: { available: false, reason: "Python is unset" },
+      }),
+    );
+  vi.stubGlobal("fetch", fetcher);
+  try {
+    const host = await mount(account(true));
+    const details = host.querySelector("details")!;
+    async function toggle(open: boolean) {
+      await act(async () => {
+        details.open = open;
+        details.dispatchEvent(new Event("toggle"));
+      });
+    }
+    const select = host.querySelector("select")!;
+    expect(fetcher).not.toHaveBeenCalled();
+    await toggle(true);
+    expect(select.labels?.[0]?.textContent).toContain("Auto Layout engine");
+    expect(select.value).toBe("existing");
+    async function choose(value: string) {
+      await act(async () => {
+        select.value = value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    }
+    await choose("both");
+    expect(host.querySelector('[role="status"]')?.textContent).toBe("Saving…");
+    expect(select.disabled).toBe(true);
+    expect(fetcher).toHaveBeenLastCalledWith(
+      "/api/admin/layout-engine",
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({ engine: "both" }),
+      }),
+    );
+    await act(async () =>
+      save.resolve(Response.json({ ...setting, engine: "both" })),
+    );
+    expect(select.value).toBe("both");
+    await choose("netlist2schematic");
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("403");
+    expect(select.value).toBe("both");
+    await toggle(false);
+    await toggle(true);
+    expect([...select.options].map((o) => [o.disabled, o.title])).toEqual([
+      [false, ""],
+      [true, "Python is unset"],
+      [true, "Python is unset"],
+    ]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("keeps the engine setting out of ordinary accounts' menus", () => {
+  expect(
+    renderToStaticMarkup(
+      <AccountContext.Provider value={account()}>
+        <HeaderAccountMenu />
+      </AccountContext.Provider>,
+    ),
+  ).not.toContain("Auto Layout engine");
+});

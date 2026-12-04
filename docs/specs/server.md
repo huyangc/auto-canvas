@@ -23,7 +23,7 @@ A disabled account has no session and signs in with the same 401 answer as a wro
 
 Every user changes their own password with `POST /api/auth/password`. It has sign-in's JSON, body size, concurrency and attempt limits (shared with sign-in), keeps the presented session and ends the user's other sessions and their pairings. A change whose presented session was signed out, revoked (by a disable, reset, deletion or a change from another session) or expired, or whose account was deleted, meanwhile answers 401 `unauthorized` with `X-Canvas-Session: expired` and changes nothing; one whose verified password was replaced meanwhile from the same session answers 401 `incorrect-password`. A wrong current password is reported as `incorrect-password` only while the presented session is still live; otherwise the expired answer is given. Session liveness inside these transactions, and in administrator mutations, is checked in its own statement after the row locks are held, against the current clock rather than the transaction's start. Its sign-ins verified earlier get no session.
 
-Administration routes live under `/api/admin`. They need a signed-in, account-bound (`X-Canvas-Account`) administrator: 401 otherwise, 403 `forbidden` for a plain user. Every mutation re-reads the acting administrator and its presented session under one advisory lock (403 `forbidden` when either no longer qualifies), so two administrators demoting each other leave exactly one; an administrator cannot disable, demote, reset or delete their own account (409 `own-account`), so at least one enabled administrator remains. Ids that name no account (including the legacy `local` user and notebook users) answer 404 `not-found`; an id, `q` or `cursor` containing NUL answers 400 `invalid-fields`. Local and notebook mode have no administration routes. All answers carry `Cache-Control: private, no-store`.
+Administration routes live under `/api/admin`. They need a signed-in, account-bound (`X-Canvas-Account`) administrator: 401 otherwise, 403 `forbidden` for a plain user. Every mutation re-reads the acting administrator and its presented session under one advisory lock (403 `forbidden` when either no longer qualifies), so two administrators demoting each other leave exactly one; an administrator cannot disable, demote, reset or delete their own account (409 `own-account`), so at least one enabled administrator remains. Ids that name no account (including the legacy `local` user and notebook users) answer 404 `not-found`; an id, `q` or `cursor` containing NUL answers 400 `invalid-fields`. Account administration is available in accounts mode. All answers carry `Cache-Control: private, no-store`.
 
 Sign-in, sign-out, password change, administration and Project create lock in one order, so none of them deadlocks another: the administration advisory lock (administration only), then `users` rows, then `standalone_accounts` rows, then every session row the transaction touches (the presented one included) in one statement ordered by token hash, then Agent pairings.
 
@@ -85,6 +85,8 @@ Timestamps are ISO strings from PostgreSQL `timestamptz`.
 | Endpoint                                          | Result                                                                            |
 | ------------------------------------------------- | --------------------------------------------------------------------------------- |
 | `GET /api/health`                                 | `{ok:true}` after a database query succeeds                                       |
+| `GET /api/layout-engine`                          | Server-wide engine setting and Netlist2schematic availability                     |
+| `PUT /api/admin/layout-engine`                    | Administrator updates the engine setting and receives the same view               |
 | `POST /api/netlist2schematic/jobs`                | Submit the editor's Project and Document ids → 202 job view                       |
 | `GET /api/netlist2schematic/jobs/:id`             | Owner's job view and lease renewal, or 404 `not-found`                            |
 | `DELETE /api/netlist2schematic/jobs/:id`          | Cancel the owner's job and return its view                                        |
@@ -120,11 +122,23 @@ All history responses use `private, no-store`. Current previews use
 revision, otherwise `private, no-cache`.
 
 Configuration and commands are in the [server README](../../apps/server/README.md).
-Vite dev and preview forward `/api/session`, `/api/auth`, `/api/projects`, `/api/components`,
+Vite dev and preview forward `/api/layout-engine`, `/api/admin`, `/api/netlist2schematic`, `/api/session`, `/api/auth`, `/api/projects`, `/api/components`,
 `/api/health` and `/api/agent/` (HTTP and WebSocket) while retaining the browser's
 Host/Origin. Gallery, simulation execution and self-service account deletion
 are deliberately unimplemented by this server; administrators delete accounts
 (see [Administrators and passwords](#administrators-and-passwords)).
+
+## Layout engine setting
+
+All three identity modes expose the PostgreSQL setting `layoutEngine`. A missing row
+selects `existing`. Signed-in users can read `{engine, netlist2schematic: {available, reason?}}`.
+The availability comes from the job manager. Administrators can PUT exactly
+`{engine}` with `existing`, `netlist2schematic` or `both`, including when the
+job service is unavailable. Invalid fields return 400 `invalid-fields`.
+Accounts mode requires the matching `X-Canvas-Account` on PUT. Missing identity
+or binding returns 401, and ordinary users receive 403 `forbidden` on PUT.
+Local mode uses the job service's loopback host restriction. Responses use
+`Cache-Control: private, no-store`.
 
 ## Netlist2schematic jobs
 

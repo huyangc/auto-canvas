@@ -88,6 +88,8 @@ pnpm exec playwright test apps/editor/e2e/cloud-projects-server.spec.ts apps/edi
 
 Run `AUTO_CANVAS_E2E_ACCOUNTS=1 pnpm exec playwright test` to exercise standalone registration, private drafts and cross-browser reopening against the test database.
 
+Administrators choose the server-wide [Auto Layout engine](../../docs/specs/server.md#layout-engine-setting) in the account menu. The default is Built-in.
+
 ### Administrators
 
 In accounts mode, name the first administrator on the server after that

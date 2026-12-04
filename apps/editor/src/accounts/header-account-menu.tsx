@@ -1,7 +1,9 @@
-import { useContext, useRef } from "react";
+import { useContext, useRef, useState } from "react";
 
 import { useCloudAutoSavePreference } from "../document/cloud-auto-save";
 import { appUrl } from "../lib/app-url";
+import { LayoutEngineSettingControl } from "./layout-engine-setting-control";
+import "./layout-engine-setting.css";
 import { AccountContext } from "./account-context";
 
 /** Scope tab to focus when opening the Cloud Projects / Circuit Library modal. */
@@ -48,6 +50,7 @@ export function HeaderAccountMenu({
 }) {
   const account = useContext(AccountContext);
   const menu = useRef<HTMLDetailsElement>(null);
+  const [open, setOpen] = useState(false);
   const autoSave = useCloudAutoSavePreference();
   if (!account && !notebookUser) return null;
   const label = account ? account.username : notebookUser!.displayName;
@@ -61,6 +64,7 @@ export function HeaderAccountMenu({
       name="editor-command-menu"
       data-testid="header-account-menu"
       ref={menu}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
       onKeyDown={(event) => {
         // As File and ⋯ do: Escape closes the menu and hands focus back to
         // its summary.
@@ -151,17 +155,20 @@ export function HeaderAccountMenu({
           </>
         ) : null}
         {(account?.isAdmin === true || notebookUser?.isAdmin === true) && (
-          <a
-            href={appUrl("analytics")}
-            target="_blank"
-            rel="noopener"
-            data-testid="open-analytics"
-            onClick={() => {
-              if (menu.current) menu.current.open = false;
-            }}
-          >
-            User Analytics
-          </a>
+          <>
+            <a
+              href={appUrl("analytics")}
+              target="_blank"
+              rel="noopener"
+              data-testid="open-analytics"
+              onClick={() => {
+                if (menu.current) menu.current.open = false;
+              }}
+            >
+              User Analytics
+            </a>
+            <LayoutEngineSettingControl open={open} />
+          </>
         )}
         {/* Kept in this browser; every web editor with Cloud storage reads it. */}
         <button
