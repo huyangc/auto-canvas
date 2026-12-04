@@ -7,7 +7,8 @@
 - Plan review: self-checked against the code at `0b6d1450`; owner approved
   2026-12-04 (R180 removed, Tier B kept); revised after round 1 with
   the owner: R72 stays (see Context); revised after round 2 with the
-  owner: R170-drawing and R180 stay, only R44, R156 and R160 are removed
+  owner: R170-drawing and R180 stay; revised after round 3 with the owner:
+  R44 and R160 stay, only R156 is removed
 
 ## Goal
 
@@ -24,13 +25,11 @@ numbers below are copied from it). Sample: 200 drawing + 167 netlist cases,
 dev/val split. "Changed" counts cases whose ablated output differs from the
 default; Δ time is the summed planning-time change when ablated.
 
-Tier A — remove in this task:
+Remove in this task (R156 only):
 
 | Unit | Measured cases | Changed | Δ time when removed | Code |
 |---|---|---|---|---|
-| R44 routing alternative | 367 (all) | 2 drawing, both ties | −153 s / −193 s drawing dev/val, −4 s / −29 s netlist | `auto-layout.ts:3313` finishFinalist, `:3874` seat trials, `finish()` `alternative` parameter `:2705–2780`, `search.ts:277–292` annealLayout tail |
 | R156 local-loop finalist | 16 | 0 | small | `auto-layout.ts:3209–3227`, `:4302`; `localLoopDraft` option `:265`, `:4636`; `place.ts:263,289,305,814–830`; `placeLocalLoopAmplifiers` `local-loop-amplifier.ts:119` |
-| R160 half-order finalist | 12 | 1 netlist, tie | −6 s / −32 s drawing | `auto-layout.ts:3280–3300`, finalist map `:4245`, `:4276–4280` |
 
 R72 blocker repair stays. Round 1 found that
 `packages/auto-layout/test/rail-marker-hosts.test.ts` (T189) needs it: with R72
@@ -51,33 +50,31 @@ spec text and ablation switches stay exactly as at the base. Lesson for later
 removals: an audit sample of zero changes does not cover dedicated fixtures;
 ablate each candidate against the full unit and slow suites first.
 
-`finish()`'s `alternative` parameter stays. R173 (APR detail placement,
+R44 and R160 stay. Round 3 compared removal of R44, R156 and R160 against
+T224 on a held-out set (200 drawing + 161 netlist, disjoint from the audit
+sample): 7 cases before-better, 3 after-better. Single-unit replays on T224
+reproduced five regressions with R44 alone and both `m3ek9hty4p`
+regressions (crossings 0 → 4 drawing, 0 → 2 netlist) with R160 alone. No
+changed case was attributed to R156. All R44 and R160 code, tests, spec text
+and ablation switches stay exactly as at the base.
+
+`finish()` stays exactly as at the base. R173 (APR detail placement,
 `auto-layout.ts` around `:3577–3600` at the base) passes its own `rawAlt`
 through it, and that comparison (collapse test, `repair(alternative)`,
-`otherWins`, `selectRoutingAlternative`) must stay byte-for-byte. R44
-removal only stops the three R44 sources from producing an alternative.
+`otherWins`, `selectRoutingAlternative`) must stay byte-for-byte. 
 
 Shared code that stays (other live importers):
 
 - `local-loop-amplifier.ts` `localLoopAmplifiers` — `amp-gate-row.ts:11` (R159).
   Only `placeLocalLoopAmplifiers` and its private helpers go, if nothing else
   calls them.
-- `symmetric-half-order.ts` and the `symmetricHalfOrder` option — R145
-  symmetry drafts `auto-layout.ts:3126–3170`, `layered.ts:538`,
-  `skeleton-sa.ts:356`, `place.ts:511,548`. Only the R160 finalist goes.
-- `finish()`'s `signalTrunks` parameter and `plan(..., signalTrunks=false)`
-  calls outside R44 (`planCandidate` `:3537`, `repair` `:2519`). Removing R44
-  removes only the `alternative` argument and the code that consumes it.
 
-Tests that reference these units:
-`route-quality.test.ts:125–129` (`ablate: R44`; keep its blocker spy),
-`port-seat-search.test.ts:275`
-(`ablate: R44`), `local-loop-amplifier.test.ts` (keep detection tests, drop
-placement/finalist tests), `finished-selection.test.ts`, `quality.test.ts`,
-`block-direction-generators.test.ts` (check each hit). Ablation registry:
-`rule-trace.ts:7,36,40` (ABLATABLE_UNITS) and `:86`
-(units whose adoption is unknown). Spec: `docs/specs/auto-layout.md` R44
-`:600`, R156 `:800`, R160 `:872`.
+Tests that reference R156: `local-loop-amplifier.test.ts` (keep detection
+tests, drop placement/finalist tests), `finished-selection.test.ts`,
+`block-direction-generators.test.ts`, and the positional `place()` calls in
+`amp-gate-row.test.ts` and `attachment-seat.test.ts` (round 2/3 edits there
+are correct). Ablation registry: `rule-trace.ts:36`. Spec:
+`docs/specs/auto-layout.md:800`.
 
 Product mode: the editor calls the default (non-optimized) quality, which is
 also what `scripts/auto-layout-eval.mjs` uses unless `--optimized`.
@@ -95,7 +92,7 @@ Owned paths:
 
 Out of scope:
 
-- R72, R170-drawing, R180-ports, R180-channels (see Context).
+- R44, R72, R160, R170-drawing, R180-ports, R180-channels (see Context).
 - Tier B units R177, R178+R179, R178-folded (owner-requested T220–T222;
   too few eligible cases to judge). They stay unless the owner decides
   otherwise before approval.
@@ -109,24 +106,18 @@ Each step ends with `pnpm --filter @icm/auto-layout build` and
 `pnpm exec vitest run packages/auto-layout` (from the repository root; the
 package-local command collects no tests) green before the next.
 
-1. R44. Remove the `alternative` plan in `finishFinalist`, the second
-   (`signalTrunks=false`) route in the seat trials with `canUseSignalTrunks`,
-   and the `annealLayout` tail in `search.ts` plus its `alternative` result
-   field. Callers pass `undefined` as `finish()`'s alternative where R44 used
-   to supply one; R173's call is unchanged. Drop `ablate: R44` from the two
-   tests; keep what they assert about the default path.
-2. (R72 is kept; no step.)
-3. R156 and R160 finalists. Delete both finalist blocks and their entries in
-   the finalist map and `finalistUnits`. Delete `localLoopDraft` and the
-   `place.ts` branch, `placeLocalLoopAmplifiers` and helpers only it uses.
-   Keep `localLoopAmplifiers` and its detection tests.
-4. (R170-drawing is kept; no step.)
-5. (R180 is kept; no step.)
-6. Remove the deleted units from `ABLATABLE_UNITS` and the unknown-adoption
-   list in `rule-trace.ts`. Delete their spec entries. Leave the rule numbers unused; do not renumber.
-7. Run `pnpm deadcode` and delete anything it reports as newly unused in the
+1. Restore every R44 and R160 change from earlier rounds so that their
+   code, tests, spec and registry entries equal the base `a8bfb681`.
+2. R156 finalist. Delete the finalist block (base `auto-layout.ts:3209–3227`),
+   its entries in the finalist map, `finalistUnits` and `FinalistKind`, its
+   finish call (`:4302`), `localLoopDraft` and the `place.ts` branch,
+   `placeLocalLoopAmplifiers` and helpers only it uses. Keep
+   `localLoopAmplifiers` and its detection tests.
+3. Remove R156 from `ABLATABLE_UNITS` in `rule-trace.ts` and its spec entry
+   (`docs/specs/auto-layout.md:800`). Leave the rule number unused.
+4. Run `pnpm deadcode` and delete anything it reports as newly unused in the
    owned paths. Do not add `@internal` tags to keep removed code alive.
-8. Investigate: run the evaluation below and report the table of changed
+5. Investigate: run the evaluation below and report the table of changed
    cases.
 
 ## Acceptance
@@ -155,14 +146,16 @@ node --max-old-space-size=8192 scripts/auto-layout-eval.mjs tmp/t225/inputs/held
 Compare each `after/*/report.json` with `base/*/report.json` by case:
 
 - No case changes status (completed / refused / threw).
-- Changed `planHash` cases: on the 367-case sample at most 5; on the held-out
-  set (200 drawing + 161 netlist, disjoint from the sample) report every one.
+- Changed `planHash` cases: none expected on any of the 728 cases (round 3
+  attributed no change to R156); report every one.
 - Each changed case scored with `verdict()` from
   `scripts/auto-layout-ablation.mjs` (base = before, trial = after): no
   "default better" (before better) case on the sample; on held-out, "before
   better" ≤ "after better" and no case gains missing connections, floating
   pins or introduced wiring defects.
-- Total planning time on each set no higher than base (report the totals).
+- Report planning-time totals for information only. Round 3 showed that
+  identical T224 output varies by about 40% between runs on this host, so
+  time is not an acceptance criterion.
 
 `report.md` lists per step the removed lines, the changed-case table with
 verdicts, and the timing totals.

@@ -67,3 +67,14 @@ identical T224 planner on sample-netlist took 2,127 s against 1,516 s in the
 staged base and 1,882 s for round 3.
 
 Three-round limit reached; the scope decision goes to the owner.
+
+Owner decision (2026-12-04): remove only R156; keep R44 and R160. The owner
+authorized a fourth round beyond the three-round limit. Plan revised: R156
+only, no plan-hash change expected on the 728 cases, time reported but not a
+criterion.
+
+## Round 4 — dispatched
+
+Must-fix: restore every R44 and R160 change so `git diff a8bfb681` touches
+only R156 code, tests, registry entry and spec; then rerun all acceptance
+commands and the four corpus comparisons and write `report.md` for round 4.
