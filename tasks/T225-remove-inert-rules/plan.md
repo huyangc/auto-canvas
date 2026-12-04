@@ -5,7 +5,8 @@
   rebase onto `main` once it merges)
 - Status: approved
 - Plan review: self-checked against the code at `0b6d1450`; owner approved
-  2026-12-04 (R180 removed, Tier B kept)
+  2026-12-04 (R180 removed, Tier B kept); revised after round 1 with
+  the owner: R72 stays (see Context)
 
 ## Goal
 
@@ -27,7 +28,6 @@ Tier A — remove in this task:
 | Unit | Measured cases | Changed | Δ time when removed | Code |
 |---|---|---|---|---|
 | R44 routing alternative | 367 (all) | 2 drawing, both ties | −153 s / −193 s drawing dev/val, −4 s / −29 s netlist | `auto-layout.ts:3313` finishFinalist, `:3874` seat trials, `finish()` `alternative` parameter `:2705–2780`, `search.ts:277–292` annealLayout tail |
-| R72 blocker repair | 74 (cases with R14) | 0 | −53 s / −65 s drawing | `blocker-repair.ts` (150 lines), `fanout-repair.ts` (92, only importer is blocker-repair), call `auto-layout.ts:2525` |
 | R156 local-loop finalist | 16 | 0 | small | `auto-layout.ts:3209–3227`, `:4302`; `localLoopDraft` option `:265`, `:4636`; `place.ts:263,289,305,814–830`; `placeLocalLoopAmplifiers` `local-loop-amplifier.ts:119` |
 | R160 half-order finalist | 12 | 1 netlist, tie | −6 s / −32 s drawing | `auto-layout.ts:3280–3300`, finalist map `:4245`, `:4276–4280` |
 | R170-drawing | 2 | 0 | small | `preserveDrawnSymmetry` `auto-layout.ts:1741–1824`, call `:549` |
@@ -36,6 +36,21 @@ Tier A — remove in this task:
 
 When both R180 parts are gone, `planNetlistLeads` (`auto-layout.ts:256,424`)
 has no reader left and goes too.
+
+R72 blocker repair stays. Round 1 found that
+`packages/auto-layout/test/rail-marker-hosts.test.ts` (T189) needs it: with R72
+ablated on the unmodified T224 base, a valid three-edit plan becomes a refusal
+with two floating pins. The audit sample never exercised that case. Keep
+`blocker-repair.ts`, `fanout-repair.ts`, `place-markers.ts`
+`nextMarkerPlacements`, the `repair` call in `finish()`, `repairBounds`,
+`blocker-repair.test.ts` and every test spy on `repairBlockers` exactly as at
+the base.
+
+`finish()`'s `alternative` parameter stays. R173 (APR detail placement,
+`auto-layout.ts` around `:3577–3600` at the base) passes its own `rawAlt`
+through it, and that comparison (collapse test, `repair(alternative)`,
+`otherWins`, `selectRoutingAlternative`) must stay byte-for-byte. R44
+removal only stops the three R44 sources from producing an alternative.
 
 Shared code that stays (other live importers):
 
@@ -52,17 +67,16 @@ Shared code that stays (other live importers):
   calls outside R44 (`planCandidate` `:3537`, `repair` `:2519`). Removing R44
   removes only the `alternative` argument and the code that consumes it.
 
-Tests that reference these units: `blocker-repair.test.ts` (whole file),
-`planned-wire-channels.test.ts` (whole), `cell-port-plan.test.ts` (whole),
-`route-quality.test.ts:8,125–129` (blocker spy, `ablate: R44`),
-`planning-cost.test.ts:4,127` (blocker spy), `port-seat-search.test.ts:275`
+Tests that reference these units: `planned-wire-channels.test.ts` (whole), `cell-port-plan.test.ts` (whole),
+`route-quality.test.ts:125–129` (`ablate: R44`; keep its blocker spy),
+`port-seat-search.test.ts:275`
 (`ablate: R44`), `local-loop-amplifier.test.ts` (keep detection tests, drop
 placement/finalist tests), `finished-selection.test.ts`, `quality.test.ts`,
 `block-direction-generators.test.ts` (check each hit). Ablation registry:
-`rule-trace.ts:7,14,36,40,49,64,65` (ABLATABLE_UNITS) and `:86,89,93`
+`rule-trace.ts:7,36,40,49,64,65` (ABLATABLE_UNITS) and `:86,93`
 (units whose adoption is unknown). Spec: `docs/specs/auto-layout.md` R44
-`:600`, R156 `:800`, R160 `:872`, the drawing clause of R170 `:1334`, R72
-`:1474`, R180 `:2521`.
+`:600`, R156 `:800`, R160 `:872`, the drawing clause of R170 `:1334`, R180
+`:2521`.
 
 Product mode: the editor calls the default (non-optimized) quality, which is
 also what `scripts/auto-layout-eval.mjs` uses unless `--optimized`.
@@ -80,6 +94,7 @@ Owned paths:
 
 Out of scope:
 
+- R72 (see Context).
 - Tier B units R177, R178+R179, R178-folded (owner-requested T220–T222;
   too few eligible cases to judge). They stay unless the owner decides
   otherwise before approval.
@@ -90,16 +105,16 @@ Out of scope:
 ## Steps
 
 Each step ends with `pnpm --filter @icm/auto-layout build` and
-`pnpm --filter @icm/auto-layout exec vitest run` green before the next.
+`pnpm exec vitest run packages/auto-layout` (from the repository root; the
+package-local command collects no tests) green before the next.
 
-1. R44. Remove the `alternative` runs in `finishFinalist` and the seat trials,
-   the `alternative` parameter of `finish()` and every branch that reads it,
+1. R44. Remove the `alternative` plan in `finishFinalist`, the second
+   (`signalTrunks=false`) route in the seat trials with `canUseSignalTrunks`,
    and the `annealLayout` tail in `search.ts` plus its `alternative` result
-   field. Drop `ablate: R44` from the two tests; keep what they assert about
-   the default path.
-2. R72. Delete `blocker-repair.ts`, `fanout-repair.ts`, the `repair` call
-   site, `blocker-repair.test.ts`, and the two spies. If `repairBounds` or
-   `spanProblem` have no other reader, delete them too.
+   field. Callers pass `undefined` as `finish()`'s alternative where R44 used
+   to supply one; R173's call is unchanged. Drop `ablate: R44` from the two
+   tests; keep what they assert about the default path.
+2. (R72 is kept; no step.)
 3. R156 and R160 finalists. Delete both finalist blocks and their entries in
    the finalist map and `finalistUnits`. Delete `localLoopDraft` and the
    `place.ts` branch, `placeLocalLoopAmplifiers` and helpers only it uses.
