@@ -96,9 +96,14 @@ function timeoutMilliseconds(seconds: number): number {
   return milliseconds;
 }
 
+interface SubprocessHooks {
+  onSpawn?: ((pid: number) => void) | undefined;
+  onExit?: ((pid: number) => void) | undefined;
+}
+
 export async function runBounded(
   command: readonly string[],
-  opts: {
+  opts: SubprocessHooks & {
     seconds: number;
     signal?: AbortSignal | undefined;
     cwd: string;
@@ -120,7 +125,9 @@ export async function runBounded(
       env: { ...process.env, ...opts.env },
     });
     return await new Promise<number>((done, reject) => {
+      const pid = child.pid;
       let stopped: number | undefined;
+      let registrationError: unknown;
       const stop = (code: number) => {
         if (stopped !== undefined || child.pid === undefined) return;
         stopped = code;
@@ -147,8 +154,21 @@ export async function runBounded(
       child.once("close", (code, signal) => {
         clearTimeout(timer);
         opts.signal?.removeEventListener("abort", abort);
-        done(stopped ?? code ?? (signal === "SIGINT" ? 130 : 1));
+        try {
+          if (pid !== undefined) opts.onExit?.(pid);
+        } catch (error) {
+          reject(error);
+          return;
+        }
+        if (registrationError) reject(registrationError);
+        else done(stopped ?? code ?? (signal === "SIGINT" ? 130 : 1));
       });
+      try {
+        if (pid !== undefined) opts.onSpawn?.(pid);
+      } catch (error) {
+        registrationError = error;
+        stop(1);
+      }
     });
   } finally {
     closeSync(fd);
@@ -160,20 +180,21 @@ type Input =
   | { project: CircuitProject; bytes: Uint8Array; projectPath?: never };
 export type ResultPolicy = "complete" | "editable";
 export type LayoutBudget = "legacy" | "adaptive";
-export type LayoutOptions = Input & {
-  resultPolicy?: ResultPolicy;
-  totalSeconds?: number;
-  layoutBudget?: LayoutBudget;
-  documentId?: string;
-  cell?: string;
-  engineRoot?: string;
-  outDir: string;
-  python?: string;
-  engineSeconds?: number;
-  iterations?: number;
-  seed?: number;
-  signal?: AbortSignal;
-};
+export type LayoutOptions = Input &
+  SubprocessHooks & {
+    resultPolicy?: ResultPolicy;
+    totalSeconds?: number;
+    layoutBudget?: LayoutBudget;
+    documentId?: string;
+    cell?: string;
+    engineRoot?: string;
+    outDir: string;
+    python?: string;
+    engineSeconds?: number;
+    iterations?: number;
+    seed?: number;
+    signal?: AbortSignal;
+  };
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 
 function outputPath(path: string): string {
@@ -351,6 +372,8 @@ async function runDocument(
     env.ANALOG_CANVAS_ROOT = join(privateDir, "engine", "analog-canvas-main");
     const code = await runBounded(command, {
       cwd: engineRoot,
+      onSpawn: options.onSpawn,
+      onExit: options.onExit,
       signal,
       seconds,
       logFile: log,

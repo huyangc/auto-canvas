@@ -136,7 +136,7 @@ Submit JSON `{type:"plan", runId, project, documentIds}` with the editor's
 in-memory Project and a nonnegative integer run id. Select 1–32 distinct,
 nonempty Document ids from that Project, each at most 200 characters. The
 server keeps these four fields. Invalid input returns 400 `invalid-request`
-with a message. The body limit is 32 MiB (413 `too-large`). Four jobs may be
+with a message. The body limit is 8 MiB (413 `too-large`). Four jobs may be
 unfinished across all users, at most two per user (429 `queue-full`).
 
 The 202 view contains `jobId` (32 lowercase hex characters), `runId`,
@@ -148,8 +148,9 @@ for result verification. The bridge uses editable mode and adaptive budgeting.
 
 Poll the job within each eight-second lease, including while queued. Expiry,
 DELETE and server shutdown cancel the job. The worker aborts its subprocess
-groups on SIGTERM. The server escalates after ten seconds and enforces a hard
-deadline 30 seconds beyond the execution budget. Terminal states are
+groups on SIGTERM. After ten seconds of grace, or at the hard deadline 30 seconds beyond
+the execution budget, the server kills the worker and its recorded live
+subprocess groups. Terminal states are
 `succeeded`, `failed` and `cancelled`. A failure or cancellation includes a
 message. Unknown ids and another owner's jobs return 404 `not-found`.
 
@@ -170,8 +171,14 @@ optional `reason`, `running`, `unfinished`, `leaseSeconds`, `totalSeconds` and
 
 `AUTO_CANVAS_N2S_JOBS_ROOT` defaults to `.local/netlist2schematic-jobs` under
 the working directory. Each job directory holds its request, source, progress,
-worker log, per-Document output and final `web-job.json`. Submission prunes old
-job directories beyond the newest 200. The server retains the most recent 60
+worker log, per-Document output and final `web-job.json`. All Documents use
+the same source file. Before writing a request, the server measures root file
+sizes and reserves the serialized request size times `2 × document count + 2`
+for each unfinished job, counting its files toward that reservation. It prunes
+the oldest finished job directories first to keep at most 200 directories and
+fit `AUTO_CANVAS_N2S_JOBS_MAX_BYTES` (default 2 GiB). If running or queued
+jobs, other root files and the new reservation cannot fit, submission returns
+507 `storage-full`. The server retains the most recent 60
 finished jobs in memory.
 
 ## Notebook identity mode

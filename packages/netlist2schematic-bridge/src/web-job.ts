@@ -46,6 +46,11 @@ function refusalMessage(folder: string, error: unknown) {
   ).slice(0, 1000);
 }
 
+function writeAtomic(path: string, data: unknown) {
+  writeFileSync(path + ".tmp", JSON.stringify(data));
+  renameSync(path + ".tmp", path);
+}
+
 async function run(folder: string, signal: AbortSignal) {
   const deadline = 300_000; // performance.now() starts at child startup, after dequeue.
   const request = read(join(folder, "worker-request.json"));
@@ -58,12 +63,11 @@ async function run(folder: string, signal: AbortSignal) {
   )
     throw new Error("Invalid requested Documents");
   const progress = (cell: number, stage: string) => {
-    const path = join(folder, "progress.json");
-    writeFileSync(
-      path + ".tmp",
-      JSON.stringify({ cell, cells: ids.length, stage }),
-    );
-    renameSync(path + ".tmp", path);
+    writeAtomic(join(folder, "progress.json"), {
+      cell,
+      cells: ids.length,
+      stage,
+    });
   };
   progress(1, "native-input");
   if (
@@ -82,7 +86,11 @@ async function run(folder: string, signal: AbortSignal) {
   )
     throw new Error("Invalid requested Documents");
   const bytes = Buffer.from(serializeProject(project));
-  writeFileSync(join(folder, "source.icproj.json"), bytes);
+  const projectPath = join(folder, "source.icproj.json");
+  writeFileSync(projectPath, bytes);
+  const liveGroups = new Set<number>();
+  const saveGroups = () =>
+    writeAtomic(join(folder, "process-groups.json"), [...liveGroups]);
   const results: WebJobCellResult[] = [];
   for (const [index, documentId] of ids.entries()) {
     signal.throwIfAborted();
@@ -101,8 +109,15 @@ async function run(folder: string, signal: AbortSignal) {
           "The web layout total budget is exhausted before " + prefix,
         );
       const report = await layoutDocument({
-        project,
-        bytes,
+        projectPath,
+        onSpawn(pid) {
+          liveGroups.add(pid);
+          saveGroups();
+        },
+        onExit(pid) {
+          liveGroups.delete(pid);
+          saveGroups();
+        },
         documentId,
         outDir,
         resultPolicy: "editable",

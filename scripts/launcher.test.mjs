@@ -439,7 +439,7 @@ test("development starts Vite and Ctrl+C frees the server port and stops Vite", 
   const running = launch("dev");
   await until(() => existsSync(join(root, "vite.pid")));
   expect(readFileSync(join(root, "build.log"), "utf8")).toBe(
-    "--filter @icm/server... build\ndev:editor\n",
+    "--filter @icm/server... --filter @icm/netlist2schematic-bridge... build\ndev:editor\n",
   );
   running.child.kill("SIGINT");
   expect((await running.result).code).toBe(130);
