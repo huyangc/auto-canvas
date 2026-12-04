@@ -78,3 +78,22 @@ pnpm vitest run scripts/netlist2schematic-vendor.test.mjs → 0 (8 passed)
 node scripts/netlist2schematic-test.mjs (Python 3.14.6 venv) → 0 (2 known failures)
 pnpm format:check / docs:check / lint (0 errors) / deadcode / typecheck → 0
 ```
+
+## Round 3 — changes-requested (Codex round 3, gpt-6.2-sol)
+
+Owner request after round 2: all vendored files UTF-8 with LF line endings.
+plan.md gained "Plan change (2026-12-04, owner request): UTF-8 and LF";
+implement it. This is the task's round 3.
+
+| # | Severity | Where | Finding | Expected fix |
+| --- | --- | --- | --- | --- |
+| 1 | must-fix | `scripts/netlist2schematic-vendor.mjs` | Sync writes raw upstream bytes. | Normalize per the plan change (refuse non-UTF-8, NUL or lone CR; strip BOM; CRLF → LF) before any delete or write; manifest gains `normalization` and per-file upstream blob id beside the normalized SHA-256; `--check` also fails on CRLF or BOM. Keep all round 2 safeguards. |
+| 2 | must-fix | `scripts/netlist2schematic-vendor.test.mjs` | No normalization tests. | Tests: CRLF and mixed files land as LF; a BOM is stripped; a non-UTF-8 blob and a lone-CR blob refuse with no change; the manifest records both hashes; `--check` fails on a reintroduced CRLF. Replace the round 1 test that expected CRLF bytes to be preserved. |
+| 3 | must-fix | `.gitattributes`, `engines/netlist2schematic/**`, `engines/README.md` | The tree is pinned to raw bytes. | Remove the `-text` line; re-sync `e19aad8` with the normalizing sync; `git ls-files --eol engines/netlist2schematic` shows `i/lf` for every file; README documents the normalization. |
+
+Acceptance: plan.md Acceptance (the `attr/-text` count is now 0, and
+`git ls-files --eol engines/netlist2schematic | grep -c i/crlf` → 0), the
+vendor tests, and the Python suite via
+`AUTO_CANVAS_N2S_PYTHON=/private/tmp/claude-501/s/931121252636/scratchpad/n2s/.venv/bin/python node scripts/netlist2schematic-test.mjs`
+(still only the 2 known failures). Report the exact list of files whose
+bytes changed versus `3915d448`. Do not commit.
