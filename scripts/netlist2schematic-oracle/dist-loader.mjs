@@ -30,13 +30,10 @@ export function registerProjectSources(projectRoot) {
         };
       }
       if (specifier.startsWith("file:")) {
-        const path = fileURLToPath(specifier);
-        const m = path.match(/^(.*\/packages\/[^/]+)\/src\/(.*)\.ts$/);
-        if (m && existsSync(`${m[1]}/dist/${m[2]}.js`))
-          return {
-            url: pathToFileURL(`${m[1]}/dist/${m[2]}.js`).href,
-            shortCircuit: true,
-          };
+        // Match the URL (always "/"-separated), not the platform path.
+        const m = specifier.match(/^(.*\/packages\/[^/]+)\/src\/(.*)\.ts$/);
+        if (m && existsSync(fileURLToPath(`${m[1]}/dist/${m[2]}.js`)))
+          return { url: `${m[1]}/dist/${m[2]}.js`, shortCircuit: true };
       }
       if (
         !specifier.startsWith(".") &&

@@ -22,7 +22,12 @@ beforeAll(() => {
   const build = spawnSync(
     "pnpm",
     ["--filter", "@icm/netlist2schematic-bridge...", "build"],
-    { cwd: join(import.meta.dirname, "../../.."), stdio: "inherit" },
+    {
+      cwd: join(import.meta.dirname, "../../.."),
+      stdio: "inherit",
+      // pnpm is a .cmd shim on many Windows installs.
+      shell: process.platform === "win32",
+    },
   );
   if (build.status !== 0) throw new Error("Bridge build failed");
 }, 600000);

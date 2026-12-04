@@ -25,6 +25,24 @@ function canonical(value: unknown): unknown {
     );
   return value;
 }
+/**
+ * @internal The hashed bytes are the baseline for planning and apply. A
+ * supplied project must be the same project through the codec (the writer
+ * may add, reorder or prune definitions on save); it is never used itself.
+ */
+export function sourceProject(
+  bytes: Uint8Array,
+  supplied?: CircuitProject,
+): CircuitProject {
+  const project = parseProject(new TextDecoder().decode(bytes));
+  const codec = (p: CircuitProject) =>
+    JSON.stringify(canonical(parseProject(serializeProject(p))));
+  if (supplied && codec(supplied) !== codec(project))
+    throw new Error(
+      "STALE_INPUT: source, project, Document or revision changed",
+    );
+  return project;
+}
 export function applyNativePlan({
   project: supplied,
   bytes,
@@ -38,15 +56,7 @@ export function applyNativePlan({
   plan: NativePlan;
   svg: boolean;
 }) {
-  // The hashed bytes are the baseline. A supplied project must be the same
-  // project through the codec (the writer may add definitions on save).
-  const project = parseProject(new TextDecoder().decode(bytes));
-  const codec = (p: CircuitProject) =>
-    JSON.stringify(canonical(parseProject(serializeProject(p))));
-  if (codec(supplied) !== codec(project))
-    throw new Error(
-      "STALE_INPUT: source, project, Document or revision changed",
-    );
+  const project = sourceProject(bytes, supplied);
   const document = project.documents.find((d) => d.id === documentId);
   if (!document) throw new Error(`Unknown Document ${documentId}`);
   const resolver = createProjectSymbolResolver(project, builtInSymbols);
