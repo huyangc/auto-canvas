@@ -21,3 +21,5 @@ fixtures/visual-reference/razavi-reference-v1/xfmr-vector-source.json -text !eol
 fixtures/visual-reference/razavi-reference-v1/tcoil-vector-source.json -text !eol whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 # The Canvas package lock hashes upstream bytes, before text decoding.
 apps/editor/src/features/netlist-export/analog-canvas-extensions-*.rnl -text !eol whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
+# Netlist2schematic hashes exact source bytes, including line endings.
+engines/netlist2schematic/** -text !eol whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
