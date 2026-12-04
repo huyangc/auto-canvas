@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   pythonJsonDumps,
+  pythonDict,
   PythonFloat,
   digest,
   stableId,
@@ -36,4 +37,17 @@ it("uses Python default separators and emits nested numeric-string keys in sorte
   expect(pythonJsonDumps([{ 2: "b", 10: "a" }], { sortKeys: true })).toBe(
     '[{"10": "a", "2": "b"}]',
   );
+});
+
+it("keeps numeric-looking native net IDs in Python dictionary insertion order", () => {
+  const dict = pythonDict([
+    ["10", "a"],
+    ["2", "b"],
+    ["__proto__", "c"],
+  ]);
+  expect(pythonJsonDumps(dict)).toBe('{"10": "a", "2": "b", "__proto__": "c"}');
+  expect(pythonJsonDumps(dict, { sortKeys: true })).toBe(
+    '{"10": "a", "2": "b", "__proto__": "c"}',
+  );
+  expect(JSON.parse(JSON.stringify(dict))).toEqual(dict);
 });

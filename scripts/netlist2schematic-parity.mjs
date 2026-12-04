@@ -1,3 +1,4 @@
+import { stageOracle } from "./netlist2schematic-oracle/dist-loader.mjs";
 // Build the importer and bridge first with:
 // pnpm --filter @icm/render-svg... --filter @icm/netlist2schematic-bridge... build
 // Extract "git archive c7cdc221 integrations" under tmp/ and
@@ -5,12 +6,13 @@
 import { execFileSync } from "node:child_process";
 import {
   readFileSync,
+  existsSync,
   mkdirSync,
   writeFileSync,
   mkdtempSync,
   rmSync,
 } from "node:fs";
-import { join, resolve, sep } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { format } from "prettier";
@@ -21,7 +23,10 @@ import {
 } from "../packages/project-protocol/dist/index.js";
 import { importSpiceSources } from "../packages/spice/dist/index.js";
 import { withProjectComponentDefinitions } from "../packages/symbols/dist/index.js";
-import { snapshotDocument } from "../packages/netlist2schematic-bridge/dist/index.js";
+import {
+  snapshotDocument,
+  planDocument,
+} from "../packages/netlist2schematic-bridge/dist/index.js";
 
 const { values } = parseArgs({ options: { adapter: { type: "string" } } });
 if (!values.adapter)
@@ -62,6 +67,30 @@ else:
         (folder/"symbol-geometry.sha256").write_bytes((report["geometry_sha256"]+"\\n").encode("ascii"))
 (folder/"profile.json").write_text(json.dumps(profile,ensure_ascii=False,indent=2)+"\\n",encoding="utf-8")
 `;
+// A fixed seed reproduces geometry and candidate decisions; the engine also
+// records durations and budgets derived from its wall clock. Preserve those
+// measurements from the first capture when only the clock fields changed.
+const timingKeys = new Set([
+  "elapsed_seconds",
+  "budget_seconds",
+  "deadline_seconds",
+  "selected_seconds",
+  "requested_seconds",
+  "seconds_limit",
+  "remaining_seconds",
+  "seconds",
+  "allocated_seconds",
+  "generation_seconds",
+]);
+function deterministic(text) {
+  const wire = JSON.parse(text, (_key, value, context) =>
+    typeof value === "number" ? JSON.rawJSON(context.source) : value,
+  );
+  const pipeline = JSON.stringify(wire.candidate_pipeline, (key, value) =>
+    timingKeys.has(key) && JSON.isRawJSON(value) ? null : value,
+  );
+  return JSON.stringify({ ...wire, candidate_pipeline: pipeline });
+}
 for (const name of cases) {
   const folder = join(fixtures, name);
   mkdirSync(folder, { recursive: true });
@@ -149,6 +178,63 @@ for (const name of cases) {
       path,
       await format(readFileSync(path, "utf8"), { filepath: path }),
     );
+    if (name === "constrained-rc") continue;
+    const run = join(temp, "run");
+    await planDocument({
+      projectPath: join(folder, "project.icproj.json"),
+      outDir: run,
+      documentId: doc.id,
+      iterations: 2000,
+      python,
+    });
+    const wirePath = join(folder, "engine-wire-plan.json");
+    const wireText = await format(
+      readFileSync(join(run, "private/engine-wire-plan.json"), "utf8"),
+      { parser: "json" },
+    );
+    if (
+      !existsSync(wirePath) ||
+      deterministic(readFileSync(wirePath, "utf8")) !== deterministic(wireText)
+    )
+      writeFileSync(wirePath, wireText);
+    execFileSync(
+      python,
+      ["-B", "scripts/netlist2schematic-oracle/build-plan.py", adapter, folder],
+      { stdio: "inherit" },
+    );
+    const driver = stageOracle(adapter, temp);
+    const validation = join(temp, "report.json");
+    const output = resolve(folder, "layout.icproj.json.golden");
+    execFileSync(
+      process.execPath,
+      [
+        join(driver, "native.mjs"),
+        "apply",
+        "--project-root",
+        resolve("."),
+        "--runtime",
+        temp,
+        "--input",
+        resolve(folder, "project.icproj.json"),
+        "--document-id",
+        doc.id,
+        "--plan",
+        resolve(folder, "native-plan.json.golden"),
+        "--output",
+        output,
+        "--svg",
+        resolve(folder, "layout.svg.golden"),
+        "--report",
+        validation,
+      ],
+      { timeout: 60000 },
+    );
+    // Record the output path relative to the checkout so no local path is
+    // committed; the tests ignore this field.
+    const validationGolden = join(folder, "native-validation.json.golden");
+    const report = JSON.parse(readFileSync(validation, "utf8"));
+    report.output = relative(resolve("."), output).split(sep).join("/");
+    writeFileSync(validationGolden, JSON.stringify(report, null, 2) + "\n");
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

@@ -18,3 +18,35 @@ First implementation round; nothing to fix yet. Environment:
   `tmp/gallery/`, `tmp/gallery-runs/`.
 - `node_modules` is installed. `pnpm install --offline` works for the new
   workspace dependencies. Do not commit.
+
+## Round 1 — accepted
+
+Reviewed the uncommitted Codex round 1 diff on `305a9846`; acceptance rerun by
+Opus. All six steps are done within the owned paths. Spot-checked Python
+semantics in the port: banker's `round`, first-minimum host selection,
+code-point ordering, gcd over integers, the 1024-edit limit, the draft refusal.
+
+| # | Severity | Where | Finding | Expected fix |
+| --- | --- | --- | --- | --- |
+| 1 | note (fixed by lead) | `scripts/netlist2schematic-parity.mjs`, `test/fixtures/*/native-validation.json.golden` | The validation goldens kept the oracle's absolute local output path (`/Users/...`). | The parity script now records `output` relative to the checkout; the tests already ignore the field. |
+| 2 | note | `src/run.ts`, `src/apply-worker.ts` | Apply runs as a Node subprocess (`dist/apply-worker.js`) under the 60 s bound, like upstream's `native.mjs apply`; it needs a built package (`n2s:layout` builds first). | none |
+| 3 | note | investigation | All 7 gallery wire plans are refused at apply, identically to upstream (6 × `NATIVE_SUPPLY_TERMINAL_WRONG_NET`, 1 × `NATIVE_ELECTRICAL_EQUIVALENCE_FAILED`); the OTA fixture is valid and byte-identical. Together with T226's 13/20 refusals before staging, the ported complete mode currently draws none of the 20 sampled gallery drawings. A limit to raise in the merge phase, not here. | none |
+| 4 | note | plan behavioral check | Changing only a route's `netId` is not an electrical change (membership follows the endpoints); the rejection test moves an endpoint instead. Plan example was wrong. | none |
+
+Lead check: regenerated all fixtures with the upstream oracle
+(`node scripts/netlist2schematic-parity.mjs --adapter tmp/lead-adapter/integrations/auto_canvas_huyangc`);
+all 49 files byte-identical to Codex's before the path fix, and only the five
+`output` fields changed after it.
+
+Acceptance rerun:
+
+```text
+pnpm install --frozen-lockfile --offline → 0
+pnpm build → 0
+pnpm vitest run packages/netlist2schematic-bridge → 0 (55 passed)
+pnpm vitest run --mode slow --project slow …/plan.slow.test.ts → 0 (3 passed)
+pnpm n2s:layout (RC fixture, 2000 iterations) → 0, valid; project-layout.icproj.json + .svg written
+pnpm engines:vendor:check → OK (593 files at e19aad88…)
+pnpm format:check / docs:check / lint / deadcode / typecheck → 0
+pnpm test:local → 0 (10545 passed, 7 skipped); a first run had 37 server DB failures ("Cannot use a pool after calling end on the pool"), unrelated and gone on rerun
+```

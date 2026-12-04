@@ -1,0 +1,646 @@
+import type {
+  AnnotationTextBinding,
+  Mirror,
+  Point,
+  Rotation,
+} from "@icm/model";
+import type { SchematicEdit } from "@icm/edit-engine";
+import type { WirePlan } from "./run.js";
+import type { Profile } from "./profile.js";
+import { directions, type Snapshot } from "./snapshot.js";
+import { compareText, pythonDict, stableId } from "./python-json.js";
+import {
+  integerPoint,
+  position,
+  readPoint,
+  rotate,
+  same,
+  translate,
+  key,
+  type Terminal,
+  type Segment,
+} from "./native-geometry.js";
+import { SupplyGlyphs, supplySymbol } from "./supply-glyphs.js";
+import {
+  continuation,
+  extendTree,
+  nativeRoutes,
+  type Contacts,
+} from "./native-routes.js";
+
+type Host = {
+  component: WirePlan["components"][number];
+  pin: WirePlan["components"][number]["pins"][number];
+};
+type Pin = { endpoint: Terminal; position: Point };
+type PowerMarker = {
+  instanceId: string;
+  pinName: string;
+  netId: string;
+  style:
+    | "formal-power-port"
+    | "negative-cap"
+    | "positive-cap"
+    | "ground"
+    | "signal-port";
+};
+type Override = {
+  instanceId: string;
+  original: string;
+  symbolId: string;
+  reason: "native-power-interface";
+};
+export interface NativePlan {
+  protocolVersion: 1;
+  source: Snapshot["source"];
+  resultKind: "complete";
+  draft: null;
+  projectId: string;
+  documentId: string;
+  expectedRevision: number;
+  transactionId: string;
+  edits: SchematicEdit[];
+  expectedPins: Pin[];
+  engineMetrics: WirePlan["metrics"];
+  powerMarkers: PowerMarker[];
+  symbolOverrides: Override[];
+  powerPresentation: ReturnType<SupplyGlyphs["report"]>;
+  pinEscapes: Pin[];
+  signalGeometry: Record<
+    string,
+    { coreSegments: Segment[]; terminals: Terminal[] }
+  >;
+  powerGeometry: Record<
+    string,
+    { name: string; scope: string; terminals: Terminal[] }
+  >;
+  nativeGrid: number;
+  originalGrid: number;
+  nativeModelVersion: number;
+}
+function append<K, T>(map: Map<K, T[]>, key: K, ...values: T[]) {
+  const existing = map.get(key);
+  if (existing) existing.push(...values);
+  else map.set(key, values);
+}
+function facing(base: Point, target: Point) {
+  const rotation = ([0, 90, 180, 270] as const).find((r) =>
+    same(rotate(base, r), target),
+  );
+  if (rotation === undefined)
+    throw new Error("Nonorthogonal marker orientation");
+  return rotation;
+}
+function gcd(a: number, b: number) {
+  b = Math.abs(b);
+  while (b) [a, b] = [b, a % b];
+  return a;
+}
+const terminal = (instanceId: string, pinName: string): Terminal => ({
+  kind: "terminal",
+  instanceId,
+  pinName,
+});
+
+export function buildNativePlan(
+  snapshot: Snapshot,
+  profile: Profile,
+  wire: WirePlan,
+): NativePlan {
+  if (wire.result_kind === "editable_draft")
+    throw new Error(
+      "Editable drafts require an explicit geometry-checked export policy",
+    );
+  if (wire.validation?.valid !== true)
+    throw new Error("Cannot export an unverified engine route");
+  const doc = snapshot.project.documents.find(
+    (d) => d.id === snapshot.documentId,
+  );
+  if (!doc) throw new Error("Unknown Document " + snapshot.documentId);
+  const instances = new Map(doc.instances.map((i) => [i.id, i]));
+  const originalGrid = doc.presentation.grid;
+  let grid = originalGrid;
+  function include(p: Point) {
+    integerPoint(p);
+    grid = gcd(gcd(grid, p.x), p.y);
+  }
+  for (const c of wire.components) include(c.position);
+  for (const item of wire.power) include(integerPoint(readPoint(item.origin)));
+  for (const segments of Object.values(wire.routes))
+    for (const segment of segments)
+      for (const p of segment) include(readPoint(p));
+  const edits: SchematicEdit[] =
+    grid !== originalGrid ? [{ kind: "set_document_grid", grid }] : [];
+  const nativeNets = new Map(
+    Object.entries(profile.net_names).map(([id, alias]) => [alias, id]),
+  );
+  function nativeNet(alias: string) {
+    const id = nativeNets.get(alias);
+    if (id === undefined) throw new Error("Unknown engine net " + alias);
+    return id;
+  }
+  const glyphs = new SupplyGlyphs(
+    snapshot,
+    doc,
+    edits,
+    new Set(wire.power.map((p) => nativeNet(p.net))),
+  );
+  const removed = new Set([...doc.routes, ...doc.junctions].map((o) => o.id));
+  for (const a of doc.annotations) {
+    if (glyphs.removedLabels.has(a.id)) continue;
+    const anchor = a.anchor;
+    if (
+      anchor.kind === "free" ||
+      !removed.has(anchor.kind === "route" ? anchor.routeId : anchor.objectId)
+    )
+      continue;
+    if (!anchor.fallbackPosition)
+      throw new Error(
+        "An old geometry-anchored annotation has no safe fallback",
+      );
+    edits.push({
+      kind: "upsert_schematic_annotation",
+      annotation: {
+        ...a,
+        anchor: { kind: "free", position: anchor.fallbackPosition },
+      },
+    });
+  }
+  for (const r of doc.routes)
+    edits.push({ kind: "remove_route_geometry", routeId: r.id });
+  for (const j of doc.junctions)
+    edits.push({ kind: "remove_junction", junctionId: j.id });
+  const expectedPins: Pin[] = [],
+    pinEscapes: Pin[] = [],
+    powerMarkers: PowerMarker[] = [],
+    symbolOverrides: Override[] = [];
+  const hosts = new Map<string, Host[]>(),
+    contacts = new Map<string, Contacts>();
+  const signalRoutes = new Map(
+    Object.entries(wire.routes).map(([alias, segments]) => [
+      alias,
+      [...segments],
+    ]),
+  );
+  const powerRoutes = new Map<string, Segment[]>();
+  function netContacts(alias: string) {
+    const existing = contacts.get(alias);
+    if (existing) return existing;
+    const points: Contacts = new Map();
+    contacts.set(alias, points);
+    return points;
+  }
+  function contact(alias: string, point: Point, endpoint: Terminal) {
+    const points = netContacts(alias),
+      k = key(point);
+    const existing = points.get(k);
+    if (existing) existing.members.push(endpoint);
+    else points.set(k, { point, members: [endpoint] });
+  }
+  function place(
+    instanceId: string,
+    origin: Point,
+    rotation: Rotation,
+    mirror: Mirror,
+    symbolId?: string,
+  ) {
+    const position = integerPoint(origin),
+      placement = { position, rotation, mirror },
+      old = instances.get(instanceId);
+    if (!old) {
+      if (!symbolId)
+        throw new Error("A new native marker needs a canonical symbol");
+      edits.push({
+        kind: "add_instance",
+        instance: { id: instanceId, symbolId, placement },
+      });
+    } else if (!old.placement)
+      edits.push({ kind: "place_instance", instanceId, placement });
+    else {
+      if (old.placement.rotation !== rotation)
+        edits.push({ kind: "rotate_instance", instanceId, rotation });
+      if (old.placement.mirror !== mirror)
+        edits.push({ kind: "mirror_instance", instanceId, mirror });
+      if (!same(old.placement.position, position))
+        edits.push({ kind: "move_instance", instanceId, position });
+    }
+  }
+  function label(
+    id: string,
+    kind: "net-label" | "instance-label",
+    binding: AnnotationTextBinding,
+    origin: Point,
+    localOffset: Point,
+    netId?: string,
+  ) {
+    edits.push({
+      kind: "upsert_schematic_annotation",
+      annotation: {
+        id: stableId("label", [id, kind]),
+        kind,
+        binding,
+        anchor: {
+          kind: "object",
+          objectId: id,
+          localOffset,
+          fallbackPosition: translate(origin, localOffset),
+        },
+        alignment: "start",
+        rotation: 0,
+        locked: false,
+        ...(netId === undefined ? {} : { netId }),
+      },
+    });
+  }
+  for (const component of wire.components) {
+    const id = component.instance_id;
+    place(id, component.position, component.rotation, component.mirror);
+    if (
+      !doc.annotations.some(
+        (a) =>
+          a.binding?.kind === "instance-reference" &&
+          a.binding.instanceId === id,
+      )
+    )
+      label(
+        id,
+        "instance-label",
+        { kind: "instance-reference", instanceId: id },
+        component.position,
+        { x: 24, y: -8 },
+      );
+    for (const pin of component.pins) {
+      const endpoint = terminal(id, pin.name),
+        p = integerPoint(readPoint(pin.at));
+      expectedPins.push({ endpoint, position: p });
+      if (pin.escape)
+        pinEscapes.push({
+          endpoint,
+          position: integerPoint(readPoint(pin.escape)),
+        });
+      if (nativeNets.has(pin.net)) {
+        contact(pin.net, p, endpoint);
+        append(hosts, pin.net, { component, pin });
+      }
+    }
+  }
+  const pools = new Map<string, Profile["markers"]>();
+  for (const marker of profile.markers) append(pools, marker.net_id, marker);
+  const groups = new Map(
+    snapshot.logicalNets.flatMap((g) =>
+      g.baseNetIds.map((id) => [id, g] as const),
+    ),
+  );
+  const protectedFormals = new Set(
+    (doc.netlist?.terminals ?? [])
+      .filter((t) => groups.get(t.netId)?.powerDomain !== "vdd")
+      .map((t) => t.netId),
+  );
+  const deferred: SchematicEdit[] = [];
+  for (const item of wire.power) {
+    const netId = nativeNet(item.net),
+      p = integerPoint(readPoint(item.anchor)),
+      group = groups.get(netId);
+    const marker = pools.get(netId)?.shift();
+    append(powerRoutes, item.net, ...item.segments);
+    if (protectedFormals.has(netId)) {
+      if (marker) {
+        if (!marker.interface)
+          throw new Error(
+            "An unclassified existing power marker needs explicit native power evidence",
+          );
+        const id = marker.instance_id,
+          pin = snapshot.symbols[id]?.pins[0];
+        if (!pin) throw new Error("Missing formal supply pin: " + id);
+        const segment = item.segments.find(
+          ([a, b]) => same(position(a), p) || same(position(b), p),
+        );
+        const toward =
+          segment &&
+          position(same(position(segment[0]), p) ? segment[1] : segment[0]);
+        const direction = toward
+          ? { x: Math.sign(toward.x - p.x), y: Math.sign(toward.y - p.y) }
+          : { x: 0, y: 1 };
+        const rotation = facing(position(directions[pin.direction]), direction),
+          origin = translate(p, rotate(pin.at, rotation), -1);
+        place(id, origin, rotation, "none");
+        const endpoint = terminal(id, pin.name);
+        contact(item.net, p, endpoint);
+        expectedPins.push({ endpoint, position: p });
+        powerMarkers.push({
+          instanceId: id,
+          pinName: pin.name,
+          netId,
+          style: "formal-power-port",
+        });
+        glyphs.moveFormalLabel(
+          id,
+          netId,
+          origin,
+          glyphs.add(item, netId, endpoint, origin),
+        );
+      } else {
+        const junctionId = stableId("junction", [netId, [p.x, p.y]]),
+          id = stableId("label", [junctionId, "net-label"]);
+        const fallbackPosition = glyphs.add(
+          item,
+          netId,
+          { kind: "junction", junctionId },
+          p,
+        );
+        deferred.push({
+          kind: "upsert_schematic_annotation",
+          annotation: {
+            id,
+            kind: "net-label",
+            netId,
+            binding: { kind: "net-name", netId },
+            anchor: {
+              kind: "object",
+              objectId: junctionId,
+              localOffset: translate(fallbackPosition, p, -1),
+              fallbackPosition,
+            },
+            alignment: "start",
+            rotation: 0,
+            locked: false,
+          },
+        });
+        const name =
+          group?.name ||
+          doc.netlist?.terminals.find((t) => t.netId === netId)?.name;
+        if (name === undefined) throw new Error("Missing formal supply name");
+        deferred.push({
+          kind: "upsert_connectivity_evidence",
+          evidence: {
+            id: stableId("claim", id),
+            kind: "name-claim",
+            netId,
+            name,
+            owner: { kind: "net-label", annotationId: id },
+            scope: group?.scope ?? "local",
+          },
+        });
+      }
+      continue;
+    }
+    const ground = item.symbol === "ground" && item.net === "0",
+      negative =
+        item.symbol === "vee-port" || (item.symbol === "ground" && !ground);
+    const {
+      definition: { id: symbolId },
+      pin,
+    } = supplySymbol(snapshot, negative ? "vdd-port" : item.symbol);
+    let id: string;
+    if (marker) {
+      if (marker.symbol_id !== symbolId || marker.pin !== pin.name)
+        throw new Error(
+          "Existing native supply marker geometry differs from the selected profile",
+        );
+      id = marker.instance_id;
+      if (marker.original_symbol_id && marker.original_symbol_id !== symbolId) {
+        edits.push({ kind: "set_instance_symbol", instanceId: id, symbolId });
+        symbolOverrides.push({
+          instanceId: id,
+          original: marker.original_symbol_id,
+          symbolId,
+          reason: "native-power-interface",
+        });
+      }
+    } else {
+      id = stableId("power", [netId, item.component_id, item.pin]);
+      const hint = doc.connectivityEvidence.find(
+        (e) => e.kind === "net-name-hint" && e.netId === netId,
+      );
+      const name =
+        group?.name ||
+        (hint?.kind === "net-name-hint" ? hint.sourceName : item.net);
+      edits.push({
+        kind: "upsert_connectivity_evidence",
+        evidence: {
+          id: stableId("claim", id),
+          kind: "name-claim",
+          name,
+          netId,
+          owner: { kind: "power-marker", objectId: id },
+          scope: group?.scope ?? "local",
+          powerDomain: ground ? "ground" : "vdd",
+        },
+      });
+    }
+    const origin = negative
+      ? translate(readPoint(item.anchor), pin.at)
+      : readPoint(item.origin);
+    place(id, origin, negative ? 180 : 0, "none", symbolId);
+    if (
+      !ground &&
+      !doc.annotations.some(
+        (a) =>
+          a.anchor.kind === "object" &&
+          a.anchor.objectId === id &&
+          a.binding?.kind === "net-name",
+      )
+    )
+      label(
+        id,
+        "net-label",
+        { kind: "net-name", netId },
+        origin,
+        { x: 14, y: negative ? 4 : -4 },
+        netId,
+      );
+    const endpoint = terminal(id, pin.name);
+    expectedPins.push({ endpoint, position: p });
+    contact(item.net, p, endpoint);
+    powerMarkers.push({
+      instanceId: id,
+      pinName: pin.name,
+      netId,
+      style: ground ? "ground" : negative ? "negative-cap" : "positive-cap",
+    });
+  }
+
+  const counts = new Map<string, number>();
+  for (const port of profile.ports) {
+    const alias = profile.net_names[port.net_id];
+    if (alias === undefined)
+      throw new Error("Missing formal port net " + port.net_id);
+    const choices = hosts.get(alias);
+    if (!choices?.length) continue;
+    const wanted =
+      port.direction === "output"
+        ? ["D", "C", "OUT"]
+        : ["G", "B", "IN+", "IN-"];
+    const { pin } = choices.reduce((a, b) => {
+      const order =
+        Number(wanted.includes(a.pin.name)) -
+          Number(wanted.includes(b.pin.name)) ||
+        compareText(b.component.instance_id, a.component.instance_id) ||
+        compareText(b.pin.name, a.pin.name);
+      return order < 0 ? b : a;
+    });
+    const direction = position(directions[pin.direction]),
+      raw = port.symbol.pins[0],
+      source = integerPoint(readPoint(pin.at));
+    if (!raw) throw new Error("Missing formal signal pin: " + port.instance_id);
+    const rotation = facing(position(directions[raw.direction]), {
+        x: -direction.x,
+        y: -direction.y,
+      }),
+      local = rotate(raw.at, rotation);
+    const box = port.symbol.definition.viewBox,
+      span = Math.max(48, Math.trunc(Math.max(box.width, box.height)) + 24);
+    const number = counts.get(alias) ?? 0;
+    counts.set(alias, number + 1);
+    const offset =
+      number === 0
+        ? 0
+        : Math.floor((number + 1) / 2) * span * (number % 2 ? 1 : -1);
+    const step = Math.max(24, Math.trunc(Math.min(box.width, box.height)) + 12);
+    const corners = [box.x, box.x + box.width].flatMap((x) =>
+      [box.y, box.y + box.height].map((y) => rotate({ x, y }, rotation)),
+    );
+    function seat(offset: number) {
+      return {
+        x: source.x + direction.x * span - direction.y * offset,
+        y: source.y + direction.y * span + direction.x * offset,
+      };
+    }
+    function blocked(candidate: Point) {
+      const origin = translate(candidate, local, -1),
+        xs = corners.map((p) => p.x + origin.x),
+        ys = corners.map((p) => p.y + origin.y);
+      const x0 = Math.min(...xs),
+        x1 = Math.max(...xs),
+        y0 = Math.min(...ys),
+        y1 = Math.max(...ys);
+      return [...signalRoutes.values(), ...powerRoutes.values()].some(
+        (segments) =>
+          segments.some(
+            ([[ax, ay], [bx, by]]) =>
+              (ax === bx &&
+                x0 <= ax &&
+                ax <= x1 &&
+                Math.max(Math.min(ay, by), y0) <=
+                  Math.min(Math.max(ay, by), y1)) ||
+              (ay === by &&
+                y0 <= ay &&
+                ay <= y1 &&
+                Math.max(Math.min(ax, bx), x0) <=
+                  Math.min(Math.max(ax, bx), x1)),
+          ),
+      );
+    }
+    const chosen =
+      [0, 1, -1, 2, -2, 3, -3]
+        .map((d) => offset + d * step)
+        .find((v) => !blocked(seat(v))) ?? offset;
+    const anchor = seat(chosen),
+      origin = translate(anchor, local, -1),
+      id = port.instance_id;
+    place(id, origin, rotation, "none");
+    if (
+      !doc.annotations.some(
+        (a) =>
+          a.binding?.kind === "cell-terminal-name" &&
+          a.binding.terminalId === port.terminal_id,
+      )
+    )
+      label(
+        id,
+        "instance-label",
+        { kind: "cell-terminal-name", terminalId: port.terminal_id },
+        origin,
+        { x: 0, y: -18 },
+      );
+    const endpoint = terminal(id, port.pin);
+    expectedPins.push({ endpoint, position: anchor });
+    contact(alias, anchor, endpoint);
+    const segments = signalRoutes.get(alias) ?? [];
+    const path: Point[] = [];
+    if (chosen) {
+      const exit = pin.escape
+        ? integerPoint(readPoint(pin.escape))
+        : continuation(source, direction, segments);
+      path.push(
+        exit,
+        direction.x ? { x: exit.x, y: anchor.y } : { x: anchor.x, y: exit.y },
+      );
+    }
+    extendTree(source, [...path, anchor], segments);
+    signalRoutes.set(alias, segments);
+    powerMarkers.push({
+      instanceId: id,
+      pinName: port.pin,
+      netId: port.net_id,
+      style: "signal-port",
+    });
+  }
+  for (const [alias, segments] of new Map([...signalRoutes, ...powerRoutes])) {
+    const netId = nativeNets.get(alias);
+    if (netId !== undefined)
+      edits.push(...nativeRoutes(netId, segments, netContacts(alias)));
+  }
+  edits.push(...deferred);
+  for (const edit of edits) {
+    if (edit.kind === "add_junction" || edit.kind === "move_instance")
+      include(edit.position);
+    else if (edit.kind === "add_instance" && edit.instance.placement)
+      include(edit.instance.placement.position);
+  }
+  if (grid !== originalGrid) {
+    if (edits[0]?.kind === "set_document_grid") edits[0].grid = grid;
+    else edits.unshift({ kind: "set_document_grid", grid });
+  }
+  if (edits.length > 1024)
+    throw new Error("Native transaction edit limit exceeded");
+  const terminals = (alias: string) =>
+    [...netContacts(alias).values()].flatMap((c) => c.members);
+  const signalGeometry = pythonDict(
+    Object.entries(wire.routes)
+      .filter(([alias]) => nativeNets.has(alias))
+      .map(
+        ([alias, coreSegments]) =>
+          [
+            nativeNet(alias),
+            { coreSegments, terminals: terminals(alias) },
+          ] as const,
+      ),
+  );
+  const powerGeometry = pythonDict(
+    [...powerRoutes.keys()].map((alias) => {
+      const id = nativeNet(alias),
+        group = groups.get(id);
+      return [
+        id,
+        {
+          name: group?.name || alias,
+          scope: group?.scope ?? "local",
+          terminals: terminals(alias),
+        },
+      ] as const;
+    }),
+  );
+  return {
+    protocolVersion: 1,
+    source: { ...profile.source },
+    resultKind: "complete",
+    draft: null,
+    projectId: profile.project_id,
+    documentId: doc.id,
+    expectedRevision: doc.revision,
+    transactionId: stableId("transaction", [profile.source.sha256, edits]),
+    edits,
+    expectedPins,
+    engineMetrics: wire.metrics,
+    powerMarkers,
+    symbolOverrides,
+    powerPresentation: glyphs.report(),
+    pinEscapes,
+    signalGeometry,
+    powerGeometry,
+    nativeGrid: grid,
+    originalGrid,
+    nativeModelVersion: snapshot.nativeModelVersion,
+  };
+}

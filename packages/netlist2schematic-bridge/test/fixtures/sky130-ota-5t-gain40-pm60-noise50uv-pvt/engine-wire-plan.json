@@ -1,0 +1,2060 @@
+{
+  "protocolVersion": 1,
+  "components": [
+    {
+      "engine_id": "M1",
+      "instance_id": "XM1",
+      "position": {
+        "x": 264.0,
+        "y": 276
+      },
+      "rotation": 0,
+      "mirror": "horizontal",
+      "pins": [
+        {
+          "name": "D",
+          "net": "nleft",
+          "at": [254.0, 256],
+          "direction": "north",
+          "escape": [254.0, 238.0]
+        },
+        {
+          "name": "G",
+          "net": "vinp",
+          "at": [284.0, 276],
+          "direction": "east",
+          "escape": [302.0, 276]
+        },
+        {
+          "name": "S",
+          "net": "tail",
+          "at": [254.0, 296],
+          "direction": "south",
+          "escape": [254.0, 314.0]
+        }
+      ]
+    },
+    {
+      "engine_id": "M2",
+      "instance_id": "XM2",
+      "position": {
+        "x": 164.0,
+        "y": 276
+      },
+      "rotation": 0,
+      "mirror": "horizontal",
+      "pins": [
+        {
+          "name": "D",
+          "net": "vout",
+          "at": [154.0, 256],
+          "direction": "north",
+          "escape": [154.0, 238.0]
+        },
+        {
+          "name": "G",
+          "net": "vinn",
+          "at": [184.0, 276],
+          "direction": "east",
+          "escape": [202.0, 276]
+        },
+        {
+          "name": "S",
+          "net": "tail",
+          "at": [154.0, 296],
+          "direction": "south",
+          "escape": [154.0, 314.0]
+        }
+      ]
+    },
+    {
+      "engine_id": "M3",
+      "instance_id": "XM3",
+      "position": {
+        "x": 244.0,
+        "y": 170
+      },
+      "rotation": 0,
+      "mirror": "none",
+      "pins": [
+        {
+          "name": "D",
+          "net": "nleft",
+          "at": [254.0, 190],
+          "direction": "south",
+          "escape": [254.0, 208.0]
+        },
+        {
+          "name": "G",
+          "net": "nleft",
+          "at": [224.0, 170],
+          "direction": "west",
+          "escape": [206.0, 170]
+        },
+        {
+          "name": "S",
+          "net": "vdd",
+          "at": [254.0, 150],
+          "direction": "north"
+        }
+      ]
+    },
+    {
+      "engine_id": "M4",
+      "instance_id": "XM4",
+      "position": {
+        "x": 164.0,
+        "y": 170
+      },
+      "rotation": 0,
+      "mirror": "horizontal",
+      "pins": [
+        {
+          "name": "D",
+          "net": "vout",
+          "at": [154.0, 190],
+          "direction": "south",
+          "escape": [154.0, 208.0]
+        },
+        {
+          "name": "G",
+          "net": "nleft",
+          "at": [184.0, 170],
+          "direction": "east",
+          "escape": [202.0, 170]
+        },
+        {
+          "name": "S",
+          "net": "vdd",
+          "at": [154.0, 150],
+          "direction": "north"
+        }
+      ]
+    },
+    {
+      "engine_id": "M5",
+      "instance_id": "XM5",
+      "position": {
+        "x": 264.0,
+        "y": 382
+      },
+      "rotation": 0,
+      "mirror": "horizontal",
+      "pins": [
+        {
+          "name": "D",
+          "net": "tail",
+          "at": [254.0, 362],
+          "direction": "north",
+          "escape": [254.0, 344.0]
+        },
+        {
+          "name": "G",
+          "net": "ibias",
+          "at": [284.0, 382],
+          "direction": "east",
+          "escape": [302.0, 382]
+        },
+        {
+          "name": "S",
+          "net": "vss",
+          "at": [254.0, 402],
+          "direction": "south"
+        }
+      ]
+    },
+    {
+      "engine_id": "M6",
+      "instance_id": "XM6",
+      "position": {
+        "x": 364.0,
+        "y": 382
+      },
+      "rotation": 0,
+      "mirror": "none",
+      "pins": [
+        {
+          "name": "D",
+          "net": "ibias",
+          "at": [374.0, 362],
+          "direction": "north",
+          "escape": [374.0, 344.0]
+        },
+        {
+          "name": "G",
+          "net": "ibias",
+          "at": [344.0, 382],
+          "direction": "west",
+          "escape": [326.0, 382]
+        },
+        {
+          "name": "S",
+          "net": "vss",
+          "at": [374.0, 402],
+          "direction": "south"
+        }
+      ]
+    }
+  ],
+  "routes": {
+    "ibias": [
+      [
+        [284.0, 382],
+        [326.0, 382]
+      ],
+      [
+        [326.0, 344.0],
+        [326.0, 382]
+      ],
+      [
+        [326.0, 344.0],
+        [374.0, 344.0]
+      ],
+      [
+        [326.0, 382],
+        [344.0, 382]
+      ],
+      [
+        [374.0, 344.0],
+        [374.0, 362]
+      ]
+    ],
+    "nleft": [
+      [
+        [184.0, 170],
+        [206.0, 170]
+      ],
+      [
+        [206.0, 170],
+        [206.0, 208.0]
+      ],
+      [
+        [206.0, 170],
+        [224.0, 170]
+      ],
+      [
+        [206.0, 208.0],
+        [254.0, 208.0]
+      ],
+      [
+        [254.0, 190],
+        [254.0, 208.0]
+      ],
+      [
+        [254.0, 208.0],
+        [254.0, 256]
+      ]
+    ],
+    "tail": [
+      [
+        [154.0, 296],
+        [154.0, 314.0]
+      ],
+      [
+        [154.0, 314.0],
+        [254.0, 314.0]
+      ],
+      [
+        [254.0, 296],
+        [254.0, 314.0]
+      ],
+      [
+        [254.0, 314.0],
+        [254.0, 362]
+      ]
+    ],
+    "vinn": [
+      [
+        [184.0, 276],
+        [202.0, 276]
+      ]
+    ],
+    "vinp": [
+      [
+        [284.0, 276],
+        [302.0, 276]
+      ]
+    ],
+    "vout": [
+      [
+        [154.0, 190],
+        [154.0, 256]
+      ]
+    ]
+  },
+  "power": [
+    {
+      "component_id": "M3",
+      "pin": "S",
+      "net": "vdd",
+      "symbol": "vdd-port",
+      "anchor": [254.0, 146],
+      "origin": [254.0, 126],
+      "segments": [
+        [
+          [254.0, 150],
+          [254.0, 146]
+        ]
+      ]
+    },
+    {
+      "component_id": "M4",
+      "pin": "S",
+      "net": "vdd",
+      "symbol": "vdd-port",
+      "anchor": [154.0, 146],
+      "origin": [154.0, 126],
+      "segments": [
+        [
+          [154.0, 150],
+          [154.0, 146]
+        ]
+      ]
+    },
+    {
+      "component_id": "M5",
+      "pin": "S",
+      "net": "vss",
+      "symbol": "ground",
+      "anchor": [254.0, 416],
+      "origin": [254.0, 426],
+      "segments": [
+        [
+          [254.0, 402],
+          [254.0, 416]
+        ]
+      ]
+    },
+    {
+      "component_id": "M6",
+      "pin": "S",
+      "net": "vss",
+      "symbol": "ground",
+      "anchor": [374.0, 416],
+      "origin": [374.0, 426],
+      "segments": [
+        [
+          [374.0, 402],
+          [374.0, 416]
+        ]
+      ]
+    }
+  ],
+  "metrics": {
+    "wirelength": 642.0,
+    "crossings": 0,
+    "bends": 4,
+    "body_pen": 0,
+    "overlap": 0,
+    "proximity": 0
+  },
+  "validation": {
+    "valid": true,
+    "router": "orthogonal-a-star-v1",
+    "parameters": {
+      "wire_width": 2.5,
+      "edge_clearance": 6.0,
+      "grid_step": 2.0,
+      "halo": 12.0,
+      "cross_clearance": 12.0,
+      "crossing_cost": 150.0,
+      "bend_cost": 15.0,
+      "max_nodes": 100000,
+      "max_expansions": 200000,
+      "max_rounds": 4,
+      "margins": [150.0, 300.0, 600.0]
+    },
+    "signal_nets": 6,
+    "power_connections_checked": 0,
+    "violations": [],
+    "pushed_tracks": 0,
+    "postprocess_rejections": []
+  },
+  "negativeSymbol": {
+    "id": "vee-port",
+    "name": "Negative supply",
+    "viewBox": {
+      "x": -12,
+      "y": -2,
+      "width": 24,
+      "height": 24
+    },
+    "pins": [
+      {
+        "name": "P",
+        "at": {
+          "x": 0,
+          "y": 0
+        },
+        "direction": "north",
+        "leadLength": 10
+      }
+    ],
+    "primitives": [
+      {
+        "kind": "line",
+        "from": {
+          "x": 0,
+          "y": 0
+        },
+        "to": {
+          "x": 0,
+          "y": 18.5
+        },
+        "stroke": "foreground",
+        "strokeWidth": 2.5
+      },
+      {
+        "kind": "polygon",
+        "points": [
+          {
+            "x": -10,
+            "y": 17.64
+          },
+          {
+            "x": 10,
+            "y": 17.64
+          },
+          {
+            "x": 10,
+            "y": 20.88
+          },
+          {
+            "x": -10,
+            "y": 20.88
+          }
+        ],
+        "fill": "foreground",
+        "stroke": "none"
+      }
+    ],
+    "variants": [],
+    "defaultVariantId": null,
+    "labelVisibility": "hidden"
+  },
+  "selected_candidate": "3",
+  "routing_stage": "normal",
+  "candidate_pipeline": {
+    "version": "independent-candidates-2-3-then-1-v1",
+    "primary_candidates": ["2", "3"],
+    "candidate_order": ["2", "3"],
+    "reference_fallback_only": true,
+    "automatic_bus": false,
+    "stage_caps": {
+      "normal": 120.0,
+      "primary_repair": 30.0,
+      "local_rescue": 30.0,
+      "spacing_retry": 30.0
+    },
+    "candidates": [
+      {
+        "candidate_id": "2",
+        "status": "valid",
+        "stages": [
+          {
+            "stage": "normal",
+            "candidate_id": "2",
+            "requested_seconds": 120.0,
+            "allocated_seconds": 120.0,
+            "elapsed_seconds": 0.147559,
+            "status": "valid",
+            "metrics": {
+              "wirelength": 774.0,
+              "crossings": 0,
+              "bends": 4,
+              "body_pen": 0,
+              "overlap": 0,
+              "proximity": 0
+            }
+          }
+        ],
+        "elapsed_seconds": 0.147666,
+        "routing_stage": "normal",
+        "metrics": {
+          "wirelength": 774.0,
+          "crossings": 0,
+          "bends": 4,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "score": 8.932,
+        "seed": 20470487,
+        "annealing": {
+          "initial_temperature": 3.281733107055646,
+          "target_initial_uphill_acceptance": 0.7,
+          "sampled_positive_deltas": 12,
+          "steps_completed": 666,
+          "steps_budget": 666,
+          "proposed": 219,
+          "accepted": 100,
+          "acceptance_rate": 0.45662100456621,
+          "uphill_acceptance_rate": 0.23717948717948717,
+          "reheats": 0,
+          "stop_reason": "iterations"
+        },
+        "routing_metrics": {
+          "wirelength": 774.0,
+          "crossings": 0,
+          "bends": 4,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "routing_score": 8.932,
+        "quality": {
+          "score": 8.932,
+          "wirelength": 774.0,
+          "crossings": 0,
+          "bends": 4,
+          "alignment": 0.0,
+          "dispersion": 0.052000000000000005,
+          "detour": 108.0,
+          "outside_length": 84.0,
+          "per_net": {
+            "ibias": {
+              "terminals": 3,
+              "wirelength": 188.0,
+              "hpwl": 134.0,
+              "detour_factor": 1.4029850746268657,
+              "excess_detour": 54.0,
+              "outside_length": 84.0,
+              "crossings": 0,
+              "bends": 2
+            },
+            "nleft": {
+              "terminals": 4,
+              "wirelength": 236.0,
+              "hpwl": 200.0,
+              "detour_factor": 1.18,
+              "excess_detour": 36.0,
+              "outside_length": 0.0,
+              "crossings": 0,
+              "bends": 1
+            },
+            "tail": {
+              "terminals": 3,
+              "wirelength": 228.0,
+              "hpwl": 210.0,
+              "detour_factor": 1.0857142857142856,
+              "excess_detour": 18.0,
+              "outside_length": 0.0,
+              "crossings": 0,
+              "bends": 1
+            },
+            "vinn": {
+              "terminals": 1,
+              "wirelength": 18.0,
+              "hpwl": 0.0,
+              "detour_factor": null,
+              "excess_detour": 0.0,
+              "outside_length": 0.0,
+              "crossings": 0,
+              "bends": 0
+            },
+            "vinp": {
+              "terminals": 1,
+              "wirelength": 18.0,
+              "hpwl": 0.0,
+              "detour_factor": null,
+              "excess_detour": 0.0,
+              "outside_length": 0.0,
+              "crossings": 0,
+              "bends": 0
+            },
+            "vout": {
+              "terminals": 2,
+              "wirelength": 86.0,
+              "hpwl": 86.0,
+              "detour_factor": 1.0,
+              "excess_detour": 0.0,
+              "outside_length": 0.0,
+              "crossings": 0,
+              "bends": 0
+            }
+          },
+          "score_terms": {
+            "wirelength": 7.74,
+            "crossings": 0.0,
+            "bends": 0.6,
+            "detour": 0.54,
+            "alignment": 0.0,
+            "dispersion": 0.052000000000000005
+          },
+          "structures": [
+            {
+              "id": "current_mirror:M3|M4",
+              "kind": "current_mirror",
+              "alignment": 0.0,
+              "dispersion": 0.0040000000000000036,
+              "span": 104.0,
+              "interlopers": []
+            },
+            {
+              "id": "current_mirror:M5|M6",
+              "kind": "current_mirror",
+              "alignment": 0.0,
+              "dispersion": 0.024,
+              "span": 124.0,
+              "interlopers": []
+            },
+            {
+              "id": "differential_pair:M1|M2",
+              "kind": "differential_pair",
+              "alignment": 0.0,
+              "dispersion": 0.024,
+              "span": 124.0,
+              "interlopers": []
+            }
+          ],
+          "detour_reference": "terminal_half_perimeter_bounding_box"
+        },
+        "route_simplification": {
+          "version": "orthogonal-shortcuts-v10",
+          "budget_seconds": 2.4999651664402336,
+          "parameters": {
+            "max_rounds": 4,
+            "max_candidates": 256,
+            "max_targets_per_branch": 12,
+            "max_tracks_per_axis": 12,
+            "max_track_candidates_per_chain": 24
+          },
+          "operation_order": [
+            "chain_shortcut",
+            "leaf_reattachment",
+            "three_segment_shortcut",
+            "track_compaction"
+          ],
+          "phase_order": [
+            "chain_warmup",
+            "coordinated_refinement",
+            "three_segment_refinement",
+            "track_compaction_refinement"
+          ],
+          "scheduling": "reserved_stages_v6",
+          "junction_generation": {
+            "version": "aligned-three-terminal-junctions-v1",
+            "pattern": "aligned_three_terminal_T",
+            "max_candidates_per_net": 3,
+            "operation": "chain_shortcut",
+            "stage": "chain_warmup",
+            "ordering": "alternate_T_and_ordinary_chain"
+          },
+          "track_generation": {
+            "version": "chain_round_robin_v1",
+            "prefilter": "scene.edge_check",
+            "max_candidates_per_chain": 24,
+            "occupancy": "immutable_shared_prepared"
+          },
+          "warmup_completed": true,
+          "v3_completed": true,
+          "v4_completed": true,
+          "before_metrics": {
+            "wirelength": 774.0,
+            "crossings": 0,
+            "bends": 4,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "after_metrics": {
+            "wirelength": 774.0,
+            "crossings": 0,
+            "bends": 4,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "changed_nets": [],
+          "changed_net_count": 0,
+          "rounds": 4,
+          "candidate_counts": {
+            "considered": 3,
+            "validated": 2,
+            "accepted": 0,
+            "geometry_rejected": 2,
+            "objective_rejected": 1,
+            "coverage_rejected": 0,
+            "cycle_rejected": 0,
+            "crossing_rejected": 0
+          },
+          "candidate_precheck": {
+            "version": "canonical_crossing_clearance_v1",
+            "scope": "all_operations",
+            "position": "post_trim_before_full_validation",
+            "attempted": 2,
+            "passed": 2,
+            "rejected": 0,
+            "examples": []
+          },
+          "original_revalidated": true,
+          "converged": true,
+          "stop_reason": "no_improvement",
+          "operations": {
+            "chain_shortcut": {
+              "considered": 2,
+              "validated": 2,
+              "accepted": 0,
+              "geometry_rejected": 2,
+              "objective_rejected": 0,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            },
+            "leaf_reattachment": {
+              "considered": 1,
+              "validated": 0,
+              "accepted": 0,
+              "geometry_rejected": 0,
+              "objective_rejected": 1,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            },
+            "three_segment_shortcut": {
+              "considered": 0,
+              "validated": 0,
+              "accepted": 0,
+              "geometry_rejected": 0,
+              "objective_rejected": 0,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            },
+            "track_compaction": {
+              "considered": 0,
+              "validated": 0,
+              "accepted": 0,
+              "geometry_rejected": 0,
+              "objective_rejected": 0,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            }
+          },
+          "patterns": {
+            "aligned_three_terminal_T": {
+              "considered": 0,
+              "validated": 0,
+              "accepted": 0,
+              "geometry_rejected": 0,
+              "objective_rejected": 0,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            }
+          },
+          "stages": [
+            {
+              "phase": "chain_warmup",
+              "activated_operation": "chain_shortcut",
+              "time_fraction": 0.25,
+              "candidate_limit": 64,
+              "deadline_seconds": 0.625760073075071,
+              "status": "converged",
+              "elapsed_seconds": 0.001784,
+              "candidate_counts": {
+                "considered": 2,
+                "validated": 2,
+                "accepted": 0,
+                "geometry_rejected": 2,
+                "objective_rejected": 0,
+                "coverage_rejected": 0,
+                "cycle_rejected": 0,
+                "crossing_rejected": 0
+              },
+              "generation_calls": 3,
+              "generation_timeout": 0,
+              "validation_timeout": 0,
+              "screening_timeout": 0,
+              "generation_by_operation": {
+                "chain_shortcut": 3
+              },
+              "exhausted_operations": ["chain_shortcut"],
+              "duplicate_candidates": 0,
+              "before_metrics": {
+                "wirelength": 774.0,
+                "crossings": 0,
+                "bends": 4,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              },
+              "last_operation": "chain_shortcut",
+              "after_metrics": {
+                "wirelength": 774.0,
+                "crossings": 0,
+                "bends": 4,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              }
+            },
+            {
+              "phase": "coordinated_refinement",
+              "activated_operation": "leaf_reattachment",
+              "time_fraction": 0.5,
+              "candidate_limit": 128,
+              "deadline_seconds": 1.2504951041191816,
+              "status": "converged",
+              "elapsed_seconds": 0.000764,
+              "candidate_counts": {
+                "considered": 1,
+                "validated": 0,
+                "accepted": 0,
+                "geometry_rejected": 0,
+                "objective_rejected": 1,
+                "coverage_rejected": 0,
+                "cycle_rejected": 0,
+                "crossing_rejected": 0
+              },
+              "generation_calls": 5,
+              "generation_timeout": 0,
+              "validation_timeout": 0,
+              "screening_timeout": 0,
+              "generation_by_operation": {
+                "chain_shortcut": 3,
+                "leaf_reattachment": 2
+              },
+              "exhausted_operations": ["leaf_reattachment", "chain_shortcut"],
+              "duplicate_candidates": 2,
+              "before_metrics": {
+                "wirelength": 774.0,
+                "crossings": 0,
+                "bends": 4,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              },
+              "last_operation": "chain_shortcut",
+              "after_metrics": {
+                "wirelength": 774.0,
+                "crossings": 0,
+                "bends": 4,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              }
+            },
+            {
+              "phase": "three_segment_refinement",
+              "activated_operation": "three_segment_shortcut",
+              "time_fraction": 0.75,
+              "candidate_limit": 192,
+              "deadline_seconds": 1.8752301351632923,
+              "status": "converged",
+              "elapsed_seconds": 0.000867,
+              "candidate_counts": {
+                "considered": 0,
+                "validated": 0,
+                "accepted": 0,
+                "geometry_rejected": 0,
+                "objective_rejected": 0,
+                "coverage_rejected": 0,
+                "cycle_rejected": 0,
+                "crossing_rejected": 0
+              },
+              "generation_calls": 6,
+              "generation_timeout": 0,
+              "validation_timeout": 0,
+              "screening_timeout": 0,
+              "generation_by_operation": {
+                "chain_shortcut": 3,
+                "leaf_reattachment": 2,
+                "three_segment_shortcut": 1
+              },
+              "exhausted_operations": [
+                "three_segment_shortcut",
+                "leaf_reattachment",
+                "chain_shortcut"
+              ],
+              "duplicate_candidates": 3,
+              "before_metrics": {
+                "wirelength": 774.0,
+                "crossings": 0,
+                "bends": 4,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              },
+              "last_operation": "chain_shortcut",
+              "after_metrics": {
+                "wirelength": 774.0,
+                "crossings": 0,
+                "bends": 4,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              }
+            },
+            {
+              "phase": "track_compaction_refinement",
+              "activated_operation": "track_compaction",
+              "time_fraction": 1.0,
+              "candidate_limit": 256,
+              "deadline_seconds": 2.499965166207403,
+              "status": "converged",
+              "elapsed_seconds": 0.000969,
+              "candidate_counts": {
+                "considered": 0,
+                "validated": 0,
+                "accepted": 0,
+                "geometry_rejected": 0,
+                "objective_rejected": 0,
+                "coverage_rejected": 0,
+                "cycle_rejected": 0,
+                "crossing_rejected": 0
+              },
+              "generation_calls": 7,
+              "generation_timeout": 0,
+              "validation_timeout": 0,
+              "screening_timeout": 0,
+              "generation_by_operation": {
+                "chain_shortcut": 3,
+                "leaf_reattachment": 2,
+                "three_segment_shortcut": 1,
+                "track_compaction": 1
+              },
+              "exhausted_operations": [
+                "track_compaction",
+                "three_segment_shortcut",
+                "leaf_reattachment",
+                "chain_shortcut"
+              ],
+              "duplicate_candidates": 3,
+              "before_metrics": {
+                "wirelength": 774.0,
+                "crossings": 0,
+                "bends": 4,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              },
+              "last_operation": "chain_shortcut",
+              "after_metrics": {
+                "wirelength": 774.0,
+                "crossings": 0,
+                "bends": 4,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              }
+            }
+          ],
+          "duplicate_candidates": 8,
+          "accepted_changes": [],
+          "topology_rebuilds": 0,
+          "tradeoff": {
+            "policy": "strict",
+            "version": "sparse_crossing_tradeoff_v1",
+            "baseline_crossings": 0,
+            "maximum_crossings": 0,
+            "maximum_net_increase": 0,
+            "baseline_revalidated": true,
+            "pitch": null,
+            "crossing_spacing": null,
+            "assessed": 0,
+            "accepted": 0,
+            "accepted_with_extra_crossings": 0,
+            "final_crossings": 0,
+            "net_crossing_increase": 0,
+            "remaining_crossings": 0,
+            "rejected_by_reason": {},
+            "candidates": []
+          },
+          "warmup_metrics": {
+            "wirelength": 774.0,
+            "crossings": 0,
+            "bends": 4,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "v3_metrics": {
+            "wirelength": 774.0,
+            "crossings": 0,
+            "bends": 4,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "v4_metrics": {
+            "wirelength": 774.0,
+            "crossings": 0,
+            "bends": 4,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "elapsed_seconds": 0.005426,
+          "mode": "safe",
+          "routing_parameters": {
+            "wire_width": 2.5,
+            "edge_clearance": 6.0,
+            "grid_step": 2.0,
+            "halo": 12.0,
+            "cross_clearance": 12.0,
+            "crossing_cost": 150.0,
+            "bend_cost": 15.0,
+            "max_nodes": 100000,
+            "max_expansions": 200000,
+            "max_rounds": 4,
+            "margins": [150.0, 300.0, 600.0]
+          },
+          "budget_selection": {
+            "mode": "fixed",
+            "selected_seconds": 2.4999651664402336,
+            "requested_seconds": 2.4999651664402336,
+            "input_routes_sha256": "8ff1a83c44baa6f2fb8457f2cb8b928c7762cb9d866261dc0f4cb0474abd6b16"
+          },
+          "context_sha256": "2a75feae9ffe8aff2f36107e7830c04d81c2bc62aa8ac74f3cb2fd9a2743adba",
+          "output_routes_sha256": "8ff1a83c44baa6f2fb8457f2cb8b928c7762cb9d866261dc0f4cb0474abd6b16",
+          "quality_before": {
+            "score": 8.932,
+            "details": {
+              "score": 8.932,
+              "wirelength": 774.0,
+              "crossings": 0,
+              "bends": 4,
+              "alignment": 0.0,
+              "dispersion": 0.052000000000000005,
+              "detour": 108.0,
+              "outside_length": 84.0,
+              "per_net": {
+                "ibias": {
+                  "terminals": 3,
+                  "wirelength": 188.0,
+                  "hpwl": 134.0,
+                  "detour_factor": 1.4029850746268657,
+                  "excess_detour": 54.0,
+                  "outside_length": 84.0,
+                  "crossings": 0,
+                  "bends": 2
+                },
+                "nleft": {
+                  "terminals": 4,
+                  "wirelength": 236.0,
+                  "hpwl": 200.0,
+                  "detour_factor": 1.18,
+                  "excess_detour": 36.0,
+                  "outside_length": 0.0,
+                  "crossings": 0,
+                  "bends": 1
+                },
+                "tail": {
+                  "terminals": 3,
+                  "wirelength": 228.0,
+                  "hpwl": 210.0,
+                  "detour_factor": 1.0857142857142856,
+                  "excess_detour": 18.0,
+                  "outside_length": 0.0,
+                  "crossings": 0,
+                  "bends": 1
+                },
+                "vinn": {
+                  "terminals": 1,
+                  "wirelength": 18.0,
+                  "hpwl": 0.0,
+                  "detour_factor": null,
+                  "excess_detour": 0.0,
+                  "outside_length": 0.0,
+                  "crossings": 0,
+                  "bends": 0
+                },
+                "vinp": {
+                  "terminals": 1,
+                  "wirelength": 18.0,
+                  "hpwl": 0.0,
+                  "detour_factor": null,
+                  "excess_detour": 0.0,
+                  "outside_length": 0.0,
+                  "crossings": 0,
+                  "bends": 0
+                },
+                "vout": {
+                  "terminals": 2,
+                  "wirelength": 86.0,
+                  "hpwl": 86.0,
+                  "detour_factor": 1.0,
+                  "excess_detour": 0.0,
+                  "outside_length": 0.0,
+                  "crossings": 0,
+                  "bends": 0
+                }
+              },
+              "score_terms": {
+                "wirelength": 7.74,
+                "crossings": 0.0,
+                "bends": 0.6,
+                "detour": 0.54,
+                "alignment": 0.0,
+                "dispersion": 0.052000000000000005
+              },
+              "structures": [
+                {
+                  "id": "current_mirror:M3|M4",
+                  "kind": "current_mirror",
+                  "alignment": 0.0,
+                  "dispersion": 0.0040000000000000036,
+                  "span": 104.0,
+                  "interlopers": []
+                },
+                {
+                  "id": "current_mirror:M5|M6",
+                  "kind": "current_mirror",
+                  "alignment": 0.0,
+                  "dispersion": 0.024,
+                  "span": 124.0,
+                  "interlopers": []
+                },
+                {
+                  "id": "differential_pair:M1|M2",
+                  "kind": "differential_pair",
+                  "alignment": 0.0,
+                  "dispersion": 0.024,
+                  "span": 124.0,
+                  "interlopers": []
+                }
+              ],
+              "detour_reference": "terminal_half_perimeter_bounding_box"
+            }
+          },
+          "quality_after": {
+            "score": 8.932,
+            "wirelength": 774.0,
+            "crossings": 0,
+            "bends": 4,
+            "alignment": 0.0,
+            "dispersion": 0.052000000000000005,
+            "detour": 108.0,
+            "outside_length": 84.0,
+            "per_net": {
+              "ibias": {
+                "terminals": 3,
+                "wirelength": 188.0,
+                "hpwl": 134.0,
+                "detour_factor": 1.4029850746268657,
+                "excess_detour": 54.0,
+                "outside_length": 84.0,
+                "crossings": 0,
+                "bends": 2
+              },
+              "nleft": {
+                "terminals": 4,
+                "wirelength": 236.0,
+                "hpwl": 200.0,
+                "detour_factor": 1.18,
+                "excess_detour": 36.0,
+                "outside_length": 0.0,
+                "crossings": 0,
+                "bends": 1
+              },
+              "tail": {
+                "terminals": 3,
+                "wirelength": 228.0,
+                "hpwl": 210.0,
+                "detour_factor": 1.0857142857142856,
+                "excess_detour": 18.0,
+                "outside_length": 0.0,
+                "crossings": 0,
+                "bends": 1
+              },
+              "vinn": {
+                "terminals": 1,
+                "wirelength": 18.0,
+                "hpwl": 0.0,
+                "detour_factor": null,
+                "excess_detour": 0.0,
+                "outside_length": 0.0,
+                "crossings": 0,
+                "bends": 0
+              },
+              "vinp": {
+                "terminals": 1,
+                "wirelength": 18.0,
+                "hpwl": 0.0,
+                "detour_factor": null,
+                "excess_detour": 0.0,
+                "outside_length": 0.0,
+                "crossings": 0,
+                "bends": 0
+              },
+              "vout": {
+                "terminals": 2,
+                "wirelength": 86.0,
+                "hpwl": 86.0,
+                "detour_factor": 1.0,
+                "excess_detour": 0.0,
+                "outside_length": 0.0,
+                "crossings": 0,
+                "bends": 0
+              }
+            },
+            "score_terms": {
+              "wirelength": 7.74,
+              "crossings": 0.0,
+              "bends": 0.6,
+              "detour": 0.54,
+              "alignment": 0.0,
+              "dispersion": 0.052000000000000005
+            },
+            "structures": [
+              {
+                "id": "current_mirror:M3|M4",
+                "kind": "current_mirror",
+                "alignment": 0.0,
+                "dispersion": 0.0040000000000000036,
+                "span": 104.0,
+                "interlopers": []
+              },
+              {
+                "id": "current_mirror:M5|M6",
+                "kind": "current_mirror",
+                "alignment": 0.0,
+                "dispersion": 0.024,
+                "span": 124.0,
+                "interlopers": []
+              },
+              {
+                "id": "differential_pair:M1|M2",
+                "kind": "differential_pair",
+                "alignment": 0.0,
+                "dispersion": 0.024,
+                "span": 124.0,
+                "interlopers": []
+              }
+            ],
+            "detour_reference": "terminal_half_perimeter_bounding_box"
+          }
+        },
+        "metrics_stage": "after_shared_route_simplification"
+      },
+      {
+        "candidate_id": "3",
+        "status": "valid",
+        "stages": [
+          {
+            "stage": "normal",
+            "candidate_id": "3",
+            "requested_seconds": 120.0,
+            "allocated_seconds": 120.0,
+            "elapsed_seconds": 0.03637,
+            "status": "valid",
+            "metrics": {
+              "wirelength": 642.0,
+              "crossings": 0,
+              "bends": 4,
+              "body_pen": 0,
+              "overlap": 0,
+              "proximity": 0
+            }
+          }
+        ],
+        "elapsed_seconds": 0.036479,
+        "routing_stage": "normal",
+        "metrics": {
+          "wirelength": 642.0,
+          "crossings": 0,
+          "bends": 4,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "score": 7.56,
+        "seed": 20575216,
+        "annealing": {
+          "initial_temperature": 2.5645932408016527,
+          "target_initial_uphill_acceptance": 0.7,
+          "sampled_positive_deltas": 21,
+          "steps_completed": 666,
+          "steps_budget": 666,
+          "proposed": 234,
+          "accepted": 108,
+          "acceptance_rate": 0.46153846153846156,
+          "uphill_acceptance_rate": 0.25882352941176473,
+          "reheats": 1,
+          "stop_reason": "iterations"
+        },
+        "routing_metrics": {
+          "wirelength": 642.0,
+          "crossings": 0,
+          "bends": 4,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "routing_score": 7.56,
+        "quality": {
+          "score": 7.56,
+          "wirelength": 642.0,
+          "crossings": 0,
+          "bends": 4,
+          "alignment": 0.0,
+          "dispersion": 0.0,
+          "detour": 108.0,
+          "outside_length": 84.0,
+          "per_net": {
+            "ibias": {
+              "terminals": 3,
+              "wirelength": 164.0,
+              "hpwl": 110.0,
+              "detour_factor": 1.490909090909091,
+              "excess_detour": 54.0,
+              "outside_length": 84.0,
+              "crossings": 0,
+              "bends": 2
+            },
+            "nleft": {
+              "terminals": 4,
+              "wirelength": 192.0,
+              "hpwl": 156.0,
+              "detour_factor": 1.2307692307692308,
+              "excess_detour": 36.0,
+              "outside_length": 0.0,
+              "crossings": 0,
+              "bends": 1
+            },
+            "tail": {
+              "terminals": 3,
+              "wirelength": 184.0,
+              "hpwl": 166.0,
+              "detour_factor": 1.108433734939759,
+              "excess_detour": 18.0,
+              "outside_length": 0.0,
+              "crossings": 0,
+              "bends": 1
+            },
+            "vinn": {
+              "terminals": 1,
+              "wirelength": 18.0,
+              "hpwl": 0.0,
+              "detour_factor": null,
+              "excess_detour": 0.0,
+              "outside_length": 0.0,
+              "crossings": 0,
+              "bends": 0
+            },
+            "vinp": {
+              "terminals": 1,
+              "wirelength": 18.0,
+              "hpwl": 0.0,
+              "detour_factor": null,
+              "excess_detour": 0.0,
+              "outside_length": 0.0,
+              "crossings": 0,
+              "bends": 0
+            },
+            "vout": {
+              "terminals": 2,
+              "wirelength": 66.0,
+              "hpwl": 66.0,
+              "detour_factor": 1.0,
+              "excess_detour": 0.0,
+              "outside_length": 0.0,
+              "crossings": 0,
+              "bends": 0
+            }
+          },
+          "score_terms": {
+            "wirelength": 6.42,
+            "crossings": 0.0,
+            "bends": 0.6,
+            "detour": 0.54,
+            "alignment": 0.0,
+            "dispersion": 0.0
+          },
+          "structures": [
+            {
+              "id": "current_mirror:M3|M4",
+              "kind": "current_mirror",
+              "alignment": 0.0,
+              "dispersion": 0.0,
+              "span": 80.0,
+              "interlopers": []
+            },
+            {
+              "id": "current_mirror:M5|M6",
+              "kind": "current_mirror",
+              "alignment": 0.0,
+              "dispersion": 0.0,
+              "span": 100.0,
+              "interlopers": []
+            },
+            {
+              "id": "differential_pair:M1|M2",
+              "kind": "differential_pair",
+              "alignment": 0.0,
+              "dispersion": 0.0,
+              "span": 100.0,
+              "interlopers": []
+            }
+          ],
+          "detour_reference": "terminal_half_perimeter_bounding_box"
+        },
+        "route_simplification": {
+          "version": "orthogonal-shortcuts-v10",
+          "budget_seconds": 4.9866968751885,
+          "parameters": {
+            "max_rounds": 4,
+            "max_candidates": 509,
+            "max_targets_per_branch": 12,
+            "max_tracks_per_axis": 12,
+            "max_track_candidates_per_chain": 24
+          },
+          "operation_order": [
+            "chain_shortcut",
+            "leaf_reattachment",
+            "three_segment_shortcut",
+            "track_compaction"
+          ],
+          "phase_order": [
+            "chain_warmup",
+            "coordinated_refinement",
+            "three_segment_refinement",
+            "track_compaction_refinement"
+          ],
+          "scheduling": "reserved_stages_v6",
+          "junction_generation": {
+            "version": "aligned-three-terminal-junctions-v1",
+            "pattern": "aligned_three_terminal_T",
+            "max_candidates_per_net": 3,
+            "operation": "chain_shortcut",
+            "stage": "chain_warmup",
+            "ordering": "alternate_T_and_ordinary_chain"
+          },
+          "track_generation": {
+            "version": "chain_round_robin_v1",
+            "prefilter": "scene.edge_check",
+            "max_candidates_per_chain": 24,
+            "occupancy": "immutable_shared_prepared"
+          },
+          "warmup_completed": true,
+          "v3_completed": true,
+          "v4_completed": true,
+          "before_metrics": {
+            "wirelength": 642.0,
+            "crossings": 0,
+            "bends": 4,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "after_metrics": {
+            "wirelength": 642.0,
+            "crossings": 0,
+            "bends": 4,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "changed_nets": [],
+          "changed_net_count": 0,
+          "rounds": 4,
+          "candidate_counts": {
+            "considered": 3,
+            "validated": 2,
+            "accepted": 0,
+            "geometry_rejected": 2,
+            "objective_rejected": 1,
+            "coverage_rejected": 0,
+            "cycle_rejected": 0,
+            "crossing_rejected": 0
+          },
+          "candidate_precheck": {
+            "version": "canonical_crossing_clearance_v1",
+            "scope": "all_operations",
+            "position": "post_trim_before_full_validation",
+            "attempted": 2,
+            "passed": 2,
+            "rejected": 0,
+            "examples": []
+          },
+          "original_revalidated": true,
+          "converged": true,
+          "stop_reason": "no_improvement",
+          "operations": {
+            "chain_shortcut": {
+              "considered": 2,
+              "validated": 2,
+              "accepted": 0,
+              "geometry_rejected": 2,
+              "objective_rejected": 0,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            },
+            "leaf_reattachment": {
+              "considered": 1,
+              "validated": 0,
+              "accepted": 0,
+              "geometry_rejected": 0,
+              "objective_rejected": 1,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            },
+            "three_segment_shortcut": {
+              "considered": 0,
+              "validated": 0,
+              "accepted": 0,
+              "geometry_rejected": 0,
+              "objective_rejected": 0,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            },
+            "track_compaction": {
+              "considered": 0,
+              "validated": 0,
+              "accepted": 0,
+              "geometry_rejected": 0,
+              "objective_rejected": 0,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            }
+          },
+          "patterns": {
+            "aligned_three_terminal_T": {
+              "considered": 0,
+              "validated": 0,
+              "accepted": 0,
+              "geometry_rejected": 0,
+              "objective_rejected": 0,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            }
+          },
+          "stages": [
+            {
+              "phase": "chain_warmup",
+              "activated_operation": "chain_shortcut",
+              "time_fraction": 0.25,
+              "candidate_limit": 128,
+              "deadline_seconds": 1.2473695308435708,
+              "status": "converged",
+              "elapsed_seconds": 0.001647,
+              "candidate_counts": {
+                "considered": 2,
+                "validated": 2,
+                "accepted": 0,
+                "geometry_rejected": 2,
+                "objective_rejected": 0,
+                "coverage_rejected": 0,
+                "cycle_rejected": 0,
+                "crossing_rejected": 0
+              },
+              "generation_calls": 3,
+              "generation_timeout": 0,
+              "validation_timeout": 0,
+              "screening_timeout": 0,
+              "generation_by_operation": {
+                "chain_shortcut": 3
+              },
+              "exhausted_operations": ["chain_shortcut"],
+              "duplicate_candidates": 0,
+              "before_metrics": {
+                "wirelength": 642.0,
+                "crossings": 0,
+                "bends": 4,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              },
+              "last_operation": "chain_shortcut",
+              "after_metrics": {
+                "wirelength": 642.0,
+                "crossings": 0,
+                "bends": 4,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              }
+            },
+            {
+              "phase": "coordinated_refinement",
+              "activated_operation": "leaf_reattachment",
+              "time_fraction": 0.5,
+              "candidate_limit": 255,
+              "deadline_seconds": 2.493811978958547,
+              "status": "converged",
+              "elapsed_seconds": 0.0007,
+              "candidate_counts": {
+                "considered": 1,
+                "validated": 0,
+                "accepted": 0,
+                "geometry_rejected": 0,
+                "objective_rejected": 1,
+                "coverage_rejected": 0,
+                "cycle_rejected": 0,
+                "crossing_rejected": 0
+              },
+              "generation_calls": 5,
+              "generation_timeout": 0,
+              "validation_timeout": 0,
+              "screening_timeout": 0,
+              "generation_by_operation": {
+                "chain_shortcut": 3,
+                "leaf_reattachment": 2
+              },
+              "exhausted_operations": ["leaf_reattachment", "chain_shortcut"],
+              "duplicate_candidates": 2,
+              "before_metrics": {
+                "wirelength": 642.0,
+                "crossings": 0,
+                "bends": 4,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              },
+              "last_operation": "chain_shortcut",
+              "after_metrics": {
+                "wirelength": 642.0,
+                "crossings": 0,
+                "bends": 4,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              }
+            },
+            {
+              "phase": "three_segment_refinement",
+              "activated_operation": "three_segment_shortcut",
+              "time_fraction": 0.75,
+              "candidate_limit": 382,
+              "deadline_seconds": 3.7402544270735234,
+              "status": "converged",
+              "elapsed_seconds": 0.000782,
+              "candidate_counts": {
+                "considered": 0,
+                "validated": 0,
+                "accepted": 0,
+                "geometry_rejected": 0,
+                "objective_rejected": 0,
+                "coverage_rejected": 0,
+                "cycle_rejected": 0,
+                "crossing_rejected": 0
+              },
+              "generation_calls": 6,
+              "generation_timeout": 0,
+              "validation_timeout": 0,
+              "screening_timeout": 0,
+              "generation_by_operation": {
+                "chain_shortcut": 3,
+                "leaf_reattachment": 2,
+                "three_segment_shortcut": 1
+              },
+              "exhausted_operations": [
+                "three_segment_shortcut",
+                "leaf_reattachment",
+                "chain_shortcut"
+              ],
+              "duplicate_candidates": 3,
+              "before_metrics": {
+                "wirelength": 642.0,
+                "crossings": 0,
+                "bends": 4,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              },
+              "last_operation": "chain_shortcut",
+              "after_metrics": {
+                "wirelength": 642.0,
+                "crossings": 0,
+                "bends": 4,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              }
+            },
+            {
+              "phase": "track_compaction_refinement",
+              "activated_operation": "track_compaction",
+              "time_fraction": 1.0,
+              "candidate_limit": 509,
+              "deadline_seconds": 4.9866968751885,
+              "status": "converged",
+              "elapsed_seconds": 0.00095,
+              "candidate_counts": {
+                "considered": 0,
+                "validated": 0,
+                "accepted": 0,
+                "geometry_rejected": 0,
+                "objective_rejected": 0,
+                "coverage_rejected": 0,
+                "cycle_rejected": 0,
+                "crossing_rejected": 0
+              },
+              "generation_calls": 7,
+              "generation_timeout": 0,
+              "validation_timeout": 0,
+              "screening_timeout": 0,
+              "generation_by_operation": {
+                "chain_shortcut": 3,
+                "leaf_reattachment": 2,
+                "three_segment_shortcut": 1,
+                "track_compaction": 1
+              },
+              "exhausted_operations": [
+                "track_compaction",
+                "three_segment_shortcut",
+                "leaf_reattachment",
+                "chain_shortcut"
+              ],
+              "duplicate_candidates": 3,
+              "before_metrics": {
+                "wirelength": 642.0,
+                "crossings": 0,
+                "bends": 4,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              },
+              "last_operation": "chain_shortcut",
+              "after_metrics": {
+                "wirelength": 642.0,
+                "crossings": 0,
+                "bends": 4,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              }
+            }
+          ],
+          "duplicate_candidates": 8,
+          "accepted_changes": [],
+          "topology_rebuilds": 0,
+          "tradeoff": {
+            "policy": "strict",
+            "version": "sparse_crossing_tradeoff_v1",
+            "baseline_crossings": 0,
+            "maximum_crossings": 0,
+            "maximum_net_increase": 0,
+            "baseline_revalidated": true,
+            "pitch": null,
+            "crossing_spacing": null,
+            "assessed": 0,
+            "accepted": 0,
+            "accepted_with_extra_crossings": 0,
+            "final_crossings": 0,
+            "net_crossing_increase": 0,
+            "remaining_crossings": 0,
+            "rejected_by_reason": {},
+            "candidates": []
+          },
+          "warmup_metrics": {
+            "wirelength": 642.0,
+            "crossings": 0,
+            "bends": 4,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "v3_metrics": {
+            "wirelength": 642.0,
+            "crossings": 0,
+            "bends": 4,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "v4_metrics": {
+            "wirelength": 642.0,
+            "crossings": 0,
+            "bends": 4,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "elapsed_seconds": 0.005018,
+          "mode": "safe",
+          "routing_parameters": {
+            "wire_width": 2.5,
+            "edge_clearance": 6.0,
+            "grid_step": 2.0,
+            "halo": 12.0,
+            "cross_clearance": 12.0,
+            "crossing_cost": 150.0,
+            "bend_cost": 15.0,
+            "max_nodes": 100000,
+            "max_expansions": 200000,
+            "max_rounds": 4,
+            "margins": [150.0, 300.0, 600.0]
+          },
+          "budget_selection": {
+            "mode": "fixed",
+            "selected_seconds": 4.9866968751885,
+            "requested_seconds": 4.9866968751885,
+            "input_routes_sha256": "838d789f6eae216ec88341aad4a79d41019363ff2c487440a665a6c6d36a6d79"
+          },
+          "context_sha256": "6dea7ffa86246b35fe68f942c3c601d2814891178802caff6cca812a50830777",
+          "output_routes_sha256": "838d789f6eae216ec88341aad4a79d41019363ff2c487440a665a6c6d36a6d79",
+          "quality_before": {
+            "score": 7.56,
+            "details": {
+              "score": 7.56,
+              "wirelength": 642.0,
+              "crossings": 0,
+              "bends": 4,
+              "alignment": 0.0,
+              "dispersion": 0.0,
+              "detour": 108.0,
+              "outside_length": 84.0,
+              "per_net": {
+                "ibias": {
+                  "terminals": 3,
+                  "wirelength": 164.0,
+                  "hpwl": 110.0,
+                  "detour_factor": 1.490909090909091,
+                  "excess_detour": 54.0,
+                  "outside_length": 84.0,
+                  "crossings": 0,
+                  "bends": 2
+                },
+                "nleft": {
+                  "terminals": 4,
+                  "wirelength": 192.0,
+                  "hpwl": 156.0,
+                  "detour_factor": 1.2307692307692308,
+                  "excess_detour": 36.0,
+                  "outside_length": 0.0,
+                  "crossings": 0,
+                  "bends": 1
+                },
+                "tail": {
+                  "terminals": 3,
+                  "wirelength": 184.0,
+                  "hpwl": 166.0,
+                  "detour_factor": 1.108433734939759,
+                  "excess_detour": 18.0,
+                  "outside_length": 0.0,
+                  "crossings": 0,
+                  "bends": 1
+                },
+                "vinn": {
+                  "terminals": 1,
+                  "wirelength": 18.0,
+                  "hpwl": 0.0,
+                  "detour_factor": null,
+                  "excess_detour": 0.0,
+                  "outside_length": 0.0,
+                  "crossings": 0,
+                  "bends": 0
+                },
+                "vinp": {
+                  "terminals": 1,
+                  "wirelength": 18.0,
+                  "hpwl": 0.0,
+                  "detour_factor": null,
+                  "excess_detour": 0.0,
+                  "outside_length": 0.0,
+                  "crossings": 0,
+                  "bends": 0
+                },
+                "vout": {
+                  "terminals": 2,
+                  "wirelength": 66.0,
+                  "hpwl": 66.0,
+                  "detour_factor": 1.0,
+                  "excess_detour": 0.0,
+                  "outside_length": 0.0,
+                  "crossings": 0,
+                  "bends": 0
+                }
+              },
+              "score_terms": {
+                "wirelength": 6.42,
+                "crossings": 0.0,
+                "bends": 0.6,
+                "detour": 0.54,
+                "alignment": 0.0,
+                "dispersion": 0.0
+              },
+              "structures": [
+                {
+                  "id": "current_mirror:M3|M4",
+                  "kind": "current_mirror",
+                  "alignment": 0.0,
+                  "dispersion": 0.0,
+                  "span": 80.0,
+                  "interlopers": []
+                },
+                {
+                  "id": "current_mirror:M5|M6",
+                  "kind": "current_mirror",
+                  "alignment": 0.0,
+                  "dispersion": 0.0,
+                  "span": 100.0,
+                  "interlopers": []
+                },
+                {
+                  "id": "differential_pair:M1|M2",
+                  "kind": "differential_pair",
+                  "alignment": 0.0,
+                  "dispersion": 0.0,
+                  "span": 100.0,
+                  "interlopers": []
+                }
+              ],
+              "detour_reference": "terminal_half_perimeter_bounding_box"
+            }
+          },
+          "quality_after": {
+            "score": 7.56,
+            "wirelength": 642.0,
+            "crossings": 0,
+            "bends": 4,
+            "alignment": 0.0,
+            "dispersion": 0.0,
+            "detour": 108.0,
+            "outside_length": 84.0,
+            "per_net": {
+              "ibias": {
+                "terminals": 3,
+                "wirelength": 164.0,
+                "hpwl": 110.0,
+                "detour_factor": 1.490909090909091,
+                "excess_detour": 54.0,
+                "outside_length": 84.0,
+                "crossings": 0,
+                "bends": 2
+              },
+              "nleft": {
+                "terminals": 4,
+                "wirelength": 192.0,
+                "hpwl": 156.0,
+                "detour_factor": 1.2307692307692308,
+                "excess_detour": 36.0,
+                "outside_length": 0.0,
+                "crossings": 0,
+                "bends": 1
+              },
+              "tail": {
+                "terminals": 3,
+                "wirelength": 184.0,
+                "hpwl": 166.0,
+                "detour_factor": 1.108433734939759,
+                "excess_detour": 18.0,
+                "outside_length": 0.0,
+                "crossings": 0,
+                "bends": 1
+              },
+              "vinn": {
+                "terminals": 1,
+                "wirelength": 18.0,
+                "hpwl": 0.0,
+                "detour_factor": null,
+                "excess_detour": 0.0,
+                "outside_length": 0.0,
+                "crossings": 0,
+                "bends": 0
+              },
+              "vinp": {
+                "terminals": 1,
+                "wirelength": 18.0,
+                "hpwl": 0.0,
+                "detour_factor": null,
+                "excess_detour": 0.0,
+                "outside_length": 0.0,
+                "crossings": 0,
+                "bends": 0
+              },
+              "vout": {
+                "terminals": 2,
+                "wirelength": 66.0,
+                "hpwl": 66.0,
+                "detour_factor": 1.0,
+                "excess_detour": 0.0,
+                "outside_length": 0.0,
+                "crossings": 0,
+                "bends": 0
+              }
+            },
+            "score_terms": {
+              "wirelength": 6.42,
+              "crossings": 0.0,
+              "bends": 0.6,
+              "detour": 0.54,
+              "alignment": 0.0,
+              "dispersion": 0.0
+            },
+            "structures": [
+              {
+                "id": "current_mirror:M3|M4",
+                "kind": "current_mirror",
+                "alignment": 0.0,
+                "dispersion": 0.0,
+                "span": 80.0,
+                "interlopers": []
+              },
+              {
+                "id": "current_mirror:M5|M6",
+                "kind": "current_mirror",
+                "alignment": 0.0,
+                "dispersion": 0.0,
+                "span": 100.0,
+                "interlopers": []
+              },
+              {
+                "id": "differential_pair:M1|M2",
+                "kind": "differential_pair",
+                "alignment": 0.0,
+                "dispersion": 0.0,
+                "span": 100.0,
+                "interlopers": []
+              }
+            ],
+            "detour_reference": "terminal_half_perimeter_bounding_box"
+          }
+        },
+        "metrics_stage": "after_shared_route_simplification"
+      }
+    ],
+    "selected_candidate": "3",
+    "selected_stage": "normal",
+    "reference_fallback_used": false,
+    "selection": {
+      "policy": "bends-crossings-wirelength-v1",
+      "ranking": ["bends", "crossings", "wirelength"],
+      "tie_breaker": "candidate_id",
+      "comparison_stage": "after_branch_organization_and_cleanup",
+      "selected_candidate": "3",
+      "selected_metrics": {
+        "bends": 4,
+        "crossings": 0,
+        "wirelength": 642.0
+      },
+      "candidates": [
+        {
+          "candidate_id": "3",
+          "metrics": {
+            "bends": 4,
+            "crossings": 0,
+            "wirelength": 642.0
+          },
+          "original_quality_score": 7.56
+        },
+        {
+          "candidate_id": "2",
+          "metrics": {
+            "bends": 4,
+            "crossings": 0,
+            "wirelength": 774.0
+          },
+          "original_quality_score": 8.932
+        }
+      ],
+      "excluded_candidates": [],
+      "quality_score_used_for_selection": false,
+      "layout_preferences_used_for_selection": false,
+      "relative_wirelength_or_crossing_caps_applied": false,
+      "branch_organization": "branch-organization-v1",
+      "structure_excluded_candidates": [],
+      "no_device_count_threshold": true
+    },
+    "stop_reason": "verified_candidates_compared",
+    "elapsed_seconds": 0.20827
+  }
+}

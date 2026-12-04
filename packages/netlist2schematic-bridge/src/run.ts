@@ -6,27 +6,41 @@ import {
   openSync,
   readFileSync,
   readdirSync,
+  renameSync,
+  rmSync,
   realpathSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import {
+  basename,
+  dirname,
+  extname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 import { fileURLToPath } from "node:url";
-import type { CircuitProject } from "@icm/model";
+import type { CircuitProject, Rotation } from "@icm/model";
 import { parseProject } from "@icm/project-protocol";
-import { sha256 } from "./python-json.js";
+import { parsePythonJson, sha256 } from "./python-json.js";
 import { snapshotDocument, type Direction } from "./snapshot.js";
 import { compileSnapshot } from "./profile.js";
+import { buildNativePlan } from "./native-plan.js";
+import type { applyNativePlan } from "./apply.js";
 import { stageEngine, writeJson } from "./stage.js";
 
 type XY = [number, number];
 type Segment = [XY, XY];
 export interface WirePlan {
   protocolVersion: number;
+  result_kind?: string;
   components: {
     engine_id: string;
     instance_id: string;
     position: { x: number; y: number };
-    rotation: number;
+    rotation: Rotation;
     mirror: "none" | "horizontal" | "vertical" | "both";
     pins: {
       name: string;
@@ -53,6 +67,11 @@ export interface WirePlan {
   routing_stage: string;
   candidate_pipeline: unknown;
   layout_budget?: unknown;
+}
+
+/** @public Read Python wire geometry without losing integral floats in stable IDs. */
+export function parseWirePlan(text: string): WirePlan {
+  return parsePythonJson(text) as WirePlan;
 }
 
 const maxTimeoutMs = 2 ** 31 - 1;
@@ -145,7 +164,30 @@ function outputPath(path: string): string {
   return join(outputPath(parent), relative(parent, path));
 }
 
-export async function planDocument(options: Options): Promise<WirePlan> {
+interface LayoutReport {
+  status: "valid";
+  native_project: string;
+  native_svg: string;
+  validation: ReturnType<typeof applyNativePlan>["report"] & { output: string };
+  native_grid: number;
+  original_grid: number;
+  engine_metrics: WirePlan["metrics"];
+  selected_candidate: WirePlan["selected_candidate"];
+  routing_stage: string;
+  seconds: number;
+}
+export function planDocument(options: Options) {
+  return runDocument(options, false);
+}
+export function layoutDocument(options: Options) {
+  return runDocument(options, true);
+}
+function runDocument(options: Options, layout: false): Promise<WirePlan>;
+function runDocument(options: Options, layout: true): Promise<LayoutReport>;
+async function runDocument(
+  options: Options,
+  layout: boolean,
+): Promise<WirePlan | LayoutReport> {
   const {
     engineSeconds = 720,
     iterations = 20000,
@@ -221,9 +263,16 @@ export async function planDocument(options: Options): Promise<WirePlan> {
     target_checkout_modified: false,
     core_source_modified: false,
   };
-  async function execute(stage: string, args: string[], seconds: number) {
-    const command = [interpreter, "-X", "utf8", "-B", ...args],
-      log = join(logs, stage + ".log");
+  async function execute(
+    stage: string,
+    args: string[],
+    seconds: number,
+    native = false,
+  ) {
+    const command = native
+      ? [process.execPath, ...args]
+      : [interpreter, "-X", "utf8", "-B", ...args];
+    const log = join(logs, stage + ".log");
     const start = performance.now();
     // The upstream CLI would start its worker in a second session. Enter
     // its existing worker mode so this supervisor owns the whole group.
@@ -295,6 +344,7 @@ export async function planDocument(options: Options): Promise<WirePlan> {
       });
     }
   }
+  const published: string[] = [];
   try {
     const snapshot = takeSnapshot();
     const profile = compileSnapshot(snapshot);
@@ -338,25 +388,108 @@ export async function planDocument(options: Options): Promise<WirePlan> {
       ],
       30,
     );
-    const wire: WirePlan = JSON.parse(readFileSync(wirePath, "utf8"));
+    const wire = parseWirePlan(readFileSync(wirePath, "utf8"));
     if (!wire.validation.valid)
       throw new Error("Core layout failed independent verification");
+    let layoutFields:
+      | Pick<
+          LayoutReport,
+          | "native_project"
+          | "native_svg"
+          | "validation"
+          | "native_grid"
+          | "original_grid"
+        >
+      | undefined;
+    if (layout) {
+      const plan = buildNativePlan(snapshot, profile, wire),
+        planPath = join(out, "native-plan.json");
+      writeJson(planPath, plan);
+      const inputName = options.projectPath
+        ? basename(options.projectPath)
+        : "project";
+      const stem = basename(inputName, extname(inputName)).replace(
+        /\.icproj$/u,
+        "",
+      );
+      const native_project = join(out, stem + "-layout.icproj.json"),
+        native_svg = join(out, stem + "-layout.svg");
+      const source = path ?? join(privateDir, "source.icproj.json");
+      if (!path) writeFileSync(source, bytes);
+      try {
+        await execute(
+          "native-apply-and-verify",
+          [
+            fileURLToPath(new URL("../dist/apply-worker.js", import.meta.url)),
+            join(privateDir, "native-snapshot.json"),
+            planPath,
+            source,
+            privateDir,
+            native_project,
+          ],
+          60,
+          true,
+        );
+      } catch (error) {
+        const diagnostic = join(privateDir, "native-validation.json");
+        if (
+          existsSync(diagnostic) &&
+          JSON.parse(readFileSync(diagnostic, "utf8")).status === "failed"
+        )
+          renameSync(diagnostic, join(out, "native-validation.json"));
+        throw error;
+      }
+      const validation: LayoutReport["validation"] = JSON.parse(
+        readFileSync(join(privateDir, "native-validation.json"), "utf8"),
+      );
+      layoutFields = {
+        native_project,
+        native_svg,
+        validation,
+        native_grid: plan.nativeGrid,
+        original_grid: plan.originalGrid,
+      };
+    }
     if (!inputUnchanged())
       throw new Error("Input native project changed during the run");
     for (const [file, hash] of Object.entries(staged.source_sha256)) {
       if (sha256(readFileSync(join(stage, file))) !== hash)
         throw new Error("Staged core source changed during the run");
     }
-    Object.assign(report, {
-      status: "valid",
+    if (layoutFields) {
+      for (const [file, target] of [
+        ["layout.icproj.json", layoutFields.native_project],
+        ["layout.svg", layoutFields.native_svg],
+        ["native-validation.json", join(out, "native-validation.json")],
+      ] as const) {
+        renameSync(join(privateDir, file), target);
+        published.push(target);
+      }
+    }
+    const summary = {
+      status: "valid" as const,
       input_unchanged: true,
-      validation: wire.validation,
       engine_metrics: wire.metrics,
       selected_candidate: wire.selected_candidate,
       routing_stage: wire.routing_stage,
-    });
-    return wire;
+      seconds: elapsed(started),
+    };
+    Object.assign(
+      report,
+      summary,
+      { validation: wire.validation },
+      layoutFields,
+    );
+    return layoutFields ? { ...report, ...summary, ...layoutFields } : wire;
   } catch (e) {
+    for (const file of published) rmSync(file, { force: true });
+    if (layout)
+      for (const file of [
+        "layout.icproj.json",
+        "layout.svg",
+        "native-validation.json",
+      ])
+        rmSync(join(privateDir, file), { force: true });
     Object.assign(report, {
       status: "failed",
       message: e instanceof Error ? e.message : String(e),
@@ -364,7 +497,12 @@ export async function planDocument(options: Options): Promise<WirePlan> {
     });
     throw e;
   } finally {
-    report.seconds = elapsed(started);
-    writeJson(join(out, "adapter-report.json"), report);
+    report.seconds ??= elapsed(started);
+    try {
+      writeJson(join(out, "adapter-report.json"), report);
+    } catch (error) {
+      for (const file of published) rmSync(file, { force: true });
+      throw error;
+    }
   }
 }

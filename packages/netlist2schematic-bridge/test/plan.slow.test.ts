@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { planDocument } from "../src/run.js";
+import { layoutDocument, planDocument } from "../src/run.js";
 
 const python = process.env.AUTO_CANVAS_N2S_PYTHON || "python3";
 const available =
@@ -90,4 +90,49 @@ it.skipIf(!available || process.platform === "win32")(
       rmSync(dir, { recursive: true, force: true });
     }
   },
+);
+
+it.skipIf(!available)(
+  "writes a verified editable RC drawing and preserves its source",
+  async () => {
+    const outDir = mkdtempSync(join(tmpdir(), "n2s-layout-")),
+      before = readFileSync(projectPath);
+    try {
+      const report = await layoutDocument({
+        outDir,
+        projectPath,
+        python,
+        iterations: 2000,
+      });
+      expect(report.status).toBe("valid");
+      expect(report.validation.electricalEquivalent).toBe(true);
+      expect(readFileSync(report.native_project, "utf8")).toBe(
+        readFileSync(
+          join(
+            import.meta.dirname,
+            "fixtures/native-rc-filters/layout.icproj.json.golden",
+          ),
+          "utf8",
+        ),
+      );
+      expect(readFileSync(report.native_svg, "utf8")).toBe(
+        readFileSync(
+          join(
+            import.meta.dirname,
+            "fixtures/native-rc-filters/layout.svg.golden",
+          ),
+          "utf8",
+        ),
+      );
+      expect(
+        JSON.parse(
+          readFileSync(join(outDir, "adapter-report.json"), "utf8"),
+        ).steps.at(-1),
+      ).toMatchObject({ stage: "native-apply-and-verify", returncode: 0 });
+      expect(readFileSync(projectPath)).toEqual(before);
+    } finally {
+      rmSync(outDir, { recursive: true, force: true });
+    }
+  },
+  750000,
 );

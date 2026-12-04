@@ -3,7 +3,7 @@
 [Netlist2schematic](netlist2schematic/README.md) is the Python layout and routing
 engine from the separate Netlist2schematic repository. The current snapshot is
 upstream commit `e19aad88dd342afddd5ed95529fadfbb92878389`. It contains all 593
-tracked files outside `agent-rsi-demo/`. Auto-canvas does not call it yet.
+tracked files outside `agent-rsi-demo/`.
 
 Make changes in Netlist2schematic, then re-sync from a clean upstream checkout.
 Sync imports UTF-8 text, strips leading byte-order marks, and converts CRLF
@@ -47,3 +47,11 @@ to plan the top Document, or select one with `--document-id` or `--cell`.
 The TypeScript bridge stages the engine and native symbol geometry in the output
 directory and writes the verified wire plan to `private/engine-wire-plan.json`.
 Set `AUTO_CANVAS_N2S_PYTHON` to the Python interpreter with the engine dependencies.
+
+Run `pnpm n2s:layout --input <project.icproj.json> --out-dir <empty-directory>`
+with the same selection, iteration, seed and engine time options to produce
+`<name>-layout.icproj.json` and `<name>-layout.svg`. The bridge applies the
+native edits, checks the project and selected cell for electrical equivalence,
+round-trips the project, and verifies pin positions and visible routing before
+publishing either drawing. The output directory also contains `native-plan.json`,
+`native-validation.json` and the timed `adapter-report.json`.

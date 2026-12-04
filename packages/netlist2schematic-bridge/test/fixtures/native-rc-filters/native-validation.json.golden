@@ -1,0 +1,75 @@
+{
+  "status": "valid",
+  "complete": true,
+  "geometryValid": true,
+  "documentId": "document-8ee94dca21eca1f0",
+  "sourceSha256": "be1888da96a96d85a7b9d97ef64fba9abfe3e2380cb4d7028f48934318de6104",
+  "output": "packages/netlist2schematic-bridge/test/fixtures/native-rc-filters/layout.icproj.json.golden",
+  "edits": 15,
+  "revision": 1,
+  "electricalEquivalent": true,
+  "originalInstancesPreserved": true,
+  "modelParametersPreserved": true,
+  "unselectedDocumentsPreserved": true,
+  "exactPinGeometry": true,
+  "roundtripVerified": true,
+  "nativeAudit": {
+    "draftingProblems": [],
+    "unsafeProblems": [],
+    "problems": [],
+    "crossings": 0,
+    "bends": 2,
+    "wireLength": 274
+  },
+  "visibleSignals": {
+    "status": "valid",
+    "checked": true,
+    "nets": [
+      {
+        "netId": "net-3cc118a1672a4767",
+        "connected": true,
+        "components": 1,
+        "coreCovered": true,
+        "cycles": 0,
+        "originalCycles": 0,
+        "terminals": 2
+      },
+      {
+        "netId": "net-232eaf9b4907ccf7",
+        "connected": true,
+        "components": 1,
+        "coreCovered": true,
+        "cycles": 0,
+        "originalCycles": 0,
+        "terminals": 2
+      }
+    ],
+    "remainingConnections": 0
+  },
+  "visibleSupplies": {
+    "status": "valid",
+    "checked": true,
+    "nets": [
+      {
+        "netId": "net-89e480092dc336ed",
+        "name": "0",
+        "connected": true,
+        "physicalComponents": 2,
+        "namingOwners": 2
+      }
+    ],
+    "remainingSupplyGuides": 0,
+    "presentation": {
+      "status": "valid",
+      "checked": true,
+      "glyphs": 0,
+      "strokes": 0
+    }
+  },
+  "powerInterfacePresentationChanges": [],
+  "nativeMarkerSeats": {
+    "actions": [],
+    "attempts": 0,
+    "transactions": []
+  }
+}

@@ -1,0 +1,723 @@
+{
+  "protocolVersion": 1,
+  "source": {
+    "path": "packages/netlist2schematic-bridge/test/fixtures/native-rlc-filter/project.icproj.json",
+    "sha256": "58e422d9b5c52218f26129ab4b6e8f4a4ff0a7b8c5af37776d3a019ab952f398"
+  },
+  "resultKind": "complete",
+  "draft": null,
+  "projectId": "project-1a73e67aa5c40a3f",
+  "documentId": "document-8ee94dca21eca1f0",
+  "expectedRevision": 0,
+  "transactionId": "n2s-transaction-998a7be7e9a79e60cc",
+  "edits": [
+    {
+      "kind": "set_document_grid",
+      "grid": 2
+    },
+    {
+      "kind": "move_instance",
+      "instanceId": "C1",
+      "position": {
+        "x": 564,
+        "y": 276
+      }
+    },
+    {
+      "kind": "move_instance",
+      "instanceId": "L1",
+      "position": {
+        "x": 564,
+        "y": 170
+      }
+    },
+    {
+      "kind": "rotate_instance",
+      "instanceId": "R1",
+      "rotation": 90
+    },
+    {
+      "kind": "move_instance",
+      "instanceId": "R1",
+      "position": {
+        "x": 464,
+        "y": 170
+      }
+    },
+    {
+      "kind": "rotate_instance",
+      "instanceId": "V1",
+      "rotation": 90
+    },
+    {
+      "kind": "move_instance",
+      "instanceId": "V1",
+      "position": {
+        "x": 364,
+        "y": 170
+      }
+    },
+    {
+      "kind": "upsert_connectivity_evidence",
+      "evidence": {
+        "id": "n2s-claim-4fa5bd791a48957ef1",
+        "kind": "name-claim",
+        "name": "0",
+        "netId": "net-89e480092dc336ed",
+        "owner": {
+          "kind": "power-marker",
+          "objectId": "n2s-power-7f85d3fe6f6e3f78dc"
+        },
+        "scope": "global",
+        "powerDomain": "ground"
+      }
+    },
+    {
+      "kind": "add_instance",
+      "instance": {
+        "id": "n2s-power-7f85d3fe6f6e3f78dc",
+        "symbolId": "ground",
+        "placement": {
+          "position": {
+            "x": 564,
+            "y": 320
+          },
+          "rotation": 0,
+          "mirror": "none"
+        }
+      }
+    },
+    {
+      "kind": "upsert_connectivity_evidence",
+      "evidence": {
+        "id": "n2s-claim-f29bd476f50b4d7895",
+        "kind": "name-claim",
+        "name": "0",
+        "netId": "net-89e480092dc336ed",
+        "owner": {
+          "kind": "power-marker",
+          "objectId": "n2s-power-a369f153079474569d"
+        },
+        "scope": "global",
+        "powerDomain": "ground"
+      }
+    },
+    {
+      "kind": "add_instance",
+      "instance": {
+        "id": "n2s-power-a369f153079474569d",
+        "symbolId": "ground",
+        "placement": {
+          "position": {
+            "x": 344,
+            "y": 194
+          },
+          "rotation": 0,
+          "mirror": "none"
+        }
+      }
+    },
+    {
+      "kind": "set_route_path",
+      "route": {
+        "id": "n2s-route-021d2367237a799e49",
+        "netId": "net-3cc118a1672a4767",
+        "start": {
+          "kind": "terminal",
+          "instanceId": "V1",
+          "pinName": "+"
+        },
+        "legs": [
+          {
+            "id": "n2s-leg-98e2e116024c5a29c8",
+            "mode": "manual",
+            "to": {
+              "kind": "bend",
+              "bendId": "n2s-bend-98e2e116024c5a29c8",
+              "position": {
+                "x": 402,
+                "y": 170
+              }
+            }
+          },
+          {
+            "id": "n2s-leg-4f8c739a31a82e1b2c",
+            "mode": "manual",
+            "to": {
+              "kind": "bend",
+              "bendId": "n2s-bend-4f8c739a31a82e1b2c",
+              "position": {
+                "x": 402,
+                "y": 194
+              }
+            }
+          },
+          {
+            "id": "n2s-leg-1d11105666b1ef3113",
+            "mode": "manual",
+            "to": {
+              "kind": "bend",
+              "bendId": "n2s-bend-1d11105666b1ef3113",
+              "position": {
+                "x": 502,
+                "y": 194
+              }
+            }
+          },
+          {
+            "id": "n2s-leg-858bd675985cb20963",
+            "mode": "manual",
+            "to": {
+              "kind": "bend",
+              "bendId": "n2s-bend-858bd675985cb20963",
+              "position": {
+                "x": 502,
+                "y": 170
+              }
+            }
+          },
+          {
+            "id": "n2s-leg-b7cf8f1ea65f7cb088",
+            "mode": "manual",
+            "to": {
+              "kind": "endpoint",
+              "endpoint": {
+                "kind": "terminal",
+                "instanceId": "R1",
+                "pinName": "1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "set_route_path",
+      "route": {
+        "id": "n2s-route-05beb57d204db3e0d9",
+        "netId": "net-1161719b3ecff90d",
+        "start": {
+          "kind": "terminal",
+          "instanceId": "R1",
+          "pinName": "2"
+        },
+        "legs": [
+          {
+            "id": "n2s-leg-ac5c4b6762354081d5",
+            "mode": "manual",
+            "to": {
+              "kind": "bend",
+              "bendId": "n2s-bend-ac5c4b6762354081d5",
+              "position": {
+                "x": 426,
+                "y": 170
+              }
+            }
+          },
+          {
+            "id": "n2s-leg-0c2542a53fce801972",
+            "mode": "manual",
+            "to": {
+              "kind": "bend",
+              "bendId": "n2s-bend-0c2542a53fce801972",
+              "position": {
+                "x": 426,
+                "y": 132
+              }
+            }
+          },
+          {
+            "id": "n2s-leg-132c2b5693fcf47d28",
+            "mode": "manual",
+            "to": {
+              "kind": "bend",
+              "bendId": "n2s-bend-132c2b5693fcf47d28",
+              "position": {
+                "x": 564,
+                "y": 132
+              }
+            }
+          },
+          {
+            "id": "n2s-leg-f96e9a7f0ab7940a1d",
+            "mode": "manual",
+            "to": {
+              "kind": "endpoint",
+              "endpoint": {
+                "kind": "terminal",
+                "instanceId": "L1",
+                "pinName": "1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "set_route_path",
+      "route": {
+        "id": "n2s-route-002287605d5c906bed",
+        "netId": "net-232eaf9b4907ccf7",
+        "start": {
+          "kind": "terminal",
+          "instanceId": "L1",
+          "pinName": "2"
+        },
+        "legs": [
+          {
+            "id": "n2s-leg-d27308228d5e675351",
+            "mode": "manual",
+            "to": {
+              "kind": "endpoint",
+              "endpoint": {
+                "kind": "terminal",
+                "instanceId": "C1",
+                "pinName": "1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "set_route_path",
+      "route": {
+        "id": "n2s-route-525413eff8d154e330",
+        "netId": "net-89e480092dc336ed",
+        "start": {
+          "kind": "terminal",
+          "instanceId": "V1",
+          "pinName": "-"
+        },
+        "legs": [
+          {
+            "id": "n2s-leg-cef6dd0a4d0d30afe7",
+            "mode": "manual",
+            "to": {
+              "kind": "endpoint",
+              "endpoint": {
+                "kind": "terminal",
+                "instanceId": "n2s-power-a369f153079474569d",
+                "pinName": "0"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "set_route_path",
+      "route": {
+        "id": "n2s-route-81fd1314d951f26147",
+        "netId": "net-89e480092dc336ed",
+        "start": {
+          "kind": "terminal",
+          "instanceId": "C1",
+          "pinName": "2"
+        },
+        "legs": [
+          {
+            "id": "n2s-leg-e5de31199806af52ec",
+            "mode": "manual",
+            "to": {
+              "kind": "endpoint",
+              "endpoint": {
+                "kind": "terminal",
+                "instanceId": "n2s-power-7f85d3fe6f6e3f78dc",
+                "pinName": "0"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "expectedPins": [
+    {
+      "endpoint": {
+        "kind": "terminal",
+        "instanceId": "C1",
+        "pinName": "1"
+      },
+      "position": {
+        "x": 564,
+        "y": 256
+      }
+    },
+    {
+      "endpoint": {
+        "kind": "terminal",
+        "instanceId": "C1",
+        "pinName": "2"
+      },
+      "position": {
+        "x": 564,
+        "y": 296
+      }
+    },
+    {
+      "endpoint": {
+        "kind": "terminal",
+        "instanceId": "L1",
+        "pinName": "1"
+      },
+      "position": {
+        "x": 564,
+        "y": 150
+      }
+    },
+    {
+      "endpoint": {
+        "kind": "terminal",
+        "instanceId": "L1",
+        "pinName": "2"
+      },
+      "position": {
+        "x": 564,
+        "y": 190
+      }
+    },
+    {
+      "endpoint": {
+        "kind": "terminal",
+        "instanceId": "R1",
+        "pinName": "1"
+      },
+      "position": {
+        "x": 484,
+        "y": 170
+      }
+    },
+    {
+      "endpoint": {
+        "kind": "terminal",
+        "instanceId": "R1",
+        "pinName": "2"
+      },
+      "position": {
+        "x": 444,
+        "y": 170
+      }
+    },
+    {
+      "endpoint": {
+        "kind": "terminal",
+        "instanceId": "V1",
+        "pinName": "+"
+      },
+      "position": {
+        "x": 384,
+        "y": 170
+      }
+    },
+    {
+      "endpoint": {
+        "kind": "terminal",
+        "instanceId": "V1",
+        "pinName": "-"
+      },
+      "position": {
+        "x": 344,
+        "y": 170
+      }
+    },
+    {
+      "endpoint": {
+        "kind": "terminal",
+        "instanceId": "n2s-power-7f85d3fe6f6e3f78dc",
+        "pinName": "0"
+      },
+      "position": {
+        "x": 564,
+        "y": 310
+      }
+    },
+    {
+      "endpoint": {
+        "kind": "terminal",
+        "instanceId": "n2s-power-a369f153079474569d",
+        "pinName": "0"
+      },
+      "position": {
+        "x": 344,
+        "y": 184
+      }
+    }
+  ],
+  "engineMetrics": {
+    "wirelength": 462.0,
+    "crossings": 0,
+    "bends": 7,
+    "body_pen": 0,
+    "overlap": 0,
+    "proximity": 0
+  },
+  "powerMarkers": [
+    {
+      "instanceId": "n2s-power-7f85d3fe6f6e3f78dc",
+      "pinName": "0",
+      "netId": "net-89e480092dc336ed",
+      "style": "ground"
+    },
+    {
+      "instanceId": "n2s-power-a369f153079474569d",
+      "pinName": "0",
+      "netId": "net-89e480092dc336ed",
+      "style": "ground"
+    }
+  ],
+  "symbolOverrides": [],
+  "powerPresentation": {
+    "version": "native-supply-glyph-v1",
+    "glyphs": []
+  },
+  "pinEscapes": [
+    {
+      "endpoint": {
+        "kind": "terminal",
+        "instanceId": "C1",
+        "pinName": "1"
+      },
+      "position": {
+        "x": 564,
+        "y": 238
+      }
+    },
+    {
+      "endpoint": {
+        "kind": "terminal",
+        "instanceId": "L1",
+        "pinName": "1"
+      },
+      "position": {
+        "x": 564,
+        "y": 132
+      }
+    },
+    {
+      "endpoint": {
+        "kind": "terminal",
+        "instanceId": "L1",
+        "pinName": "2"
+      },
+      "position": {
+        "x": 564,
+        "y": 208
+      }
+    },
+    {
+      "endpoint": {
+        "kind": "terminal",
+        "instanceId": "R1",
+        "pinName": "1"
+      },
+      "position": {
+        "x": 502,
+        "y": 170
+      }
+    },
+    {
+      "endpoint": {
+        "kind": "terminal",
+        "instanceId": "R1",
+        "pinName": "2"
+      },
+      "position": {
+        "x": 426,
+        "y": 170
+      }
+    },
+    {
+      "endpoint": {
+        "kind": "terminal",
+        "instanceId": "V1",
+        "pinName": "+"
+      },
+      "position": {
+        "x": 402,
+        "y": 170
+      }
+    }
+  ],
+  "signalGeometry": {
+    "net-3cc118a1672a4767": {
+      "coreSegments": [
+        [
+          [
+            384,
+            170
+          ],
+          [
+            402.0,
+            170
+          ]
+        ],
+        [
+          [
+            402.0,
+            170
+          ],
+          [
+            402.0,
+            194.0
+          ]
+        ],
+        [
+          [
+            402.0,
+            194.0
+          ],
+          [
+            502.0,
+            194.0
+          ]
+        ],
+        [
+          [
+            484,
+            170
+          ],
+          [
+            502.0,
+            170
+          ]
+        ],
+        [
+          [
+            502.0,
+            170
+          ],
+          [
+            502.0,
+            194.0
+          ]
+        ]
+      ],
+      "terminals": [
+        {
+          "kind": "terminal",
+          "instanceId": "R1",
+          "pinName": "1"
+        },
+        {
+          "kind": "terminal",
+          "instanceId": "V1",
+          "pinName": "+"
+        }
+      ]
+    },
+    "net-1161719b3ecff90d": {
+      "coreSegments": [
+        [
+          [
+            426.0,
+            132.0
+          ],
+          [
+            426.0,
+            170
+          ]
+        ],
+        [
+          [
+            426.0,
+            132.0
+          ],
+          [
+            564,
+            132.0
+          ]
+        ],
+        [
+          [
+            426.0,
+            170
+          ],
+          [
+            444,
+            170
+          ]
+        ],
+        [
+          [
+            564,
+            132.0
+          ],
+          [
+            564,
+            150
+          ]
+        ]
+      ],
+      "terminals": [
+        {
+          "kind": "terminal",
+          "instanceId": "L1",
+          "pinName": "1"
+        },
+        {
+          "kind": "terminal",
+          "instanceId": "R1",
+          "pinName": "2"
+        }
+      ]
+    },
+    "net-232eaf9b4907ccf7": {
+      "coreSegments": [
+        [
+          [
+            564,
+            190
+          ],
+          [
+            564,
+            256
+          ]
+        ]
+      ],
+      "terminals": [
+        {
+          "kind": "terminal",
+          "instanceId": "C1",
+          "pinName": "1"
+        },
+        {
+          "kind": "terminal",
+          "instanceId": "L1",
+          "pinName": "2"
+        }
+      ]
+    }
+  },
+  "powerGeometry": {
+    "net-89e480092dc336ed": {
+      "name": "0",
+      "scope": "global",
+      "terminals": [
+        {
+          "kind": "terminal",
+          "instanceId": "C1",
+          "pinName": "2"
+        },
+        {
+          "kind": "terminal",
+          "instanceId": "V1",
+          "pinName": "-"
+        },
+        {
+          "kind": "terminal",
+          "instanceId": "n2s-power-7f85d3fe6f6e3f78dc",
+          "pinName": "0"
+        },
+        {
+          "kind": "terminal",
+          "instanceId": "n2s-power-a369f153079474569d",
+          "pinName": "0"
+        }
+      ]
+    }
+  },
+  "nativeGrid": 2,
+  "originalGrid": 10,
+  "nativeModelVersion": 58
+}
