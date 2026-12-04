@@ -23,18 +23,37 @@ import {
 } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CircuitProject, Rotation } from "@icm/model";
-import { parsePythonJson, sha256 } from "./python-json.js";
-import { snapshotDocument, type Direction } from "./snapshot.js";
+import { sha256 } from "./python-json.js";
+import type { Snapshot, Direction } from "./snapshot.js";
 import { compileSnapshot } from "./profile.js";
 import { buildNativePlan } from "./native-plan.js";
-import { sourceProject, type applyNativePlan } from "./apply.js";
+import type { applyNativePlan } from "./apply.js";
 import { stageEngine, writeJson } from "./stage.js";
+import { chooseEditableWire, parseWirePlan } from "./drafts.js";
+import { takeSnapshot } from "./apply-worker.js";
+export { parseWirePlan } from "./drafts.js";
 
+export interface DraftProgress {
+  version: string;
+  structure_rank: number[];
+  total_nets: number;
+  total_terminals: number;
+  connected_terminals: number;
+  missing_nets: { net: string; components: number; terminals: number }[];
+  discarded_nets: string[];
+  kept: string;
+  complete: false;
+  connected_terminal_fraction: number;
+  completed_nets: number;
+  remaining_connections: number;
+}
 type XY = [number, number];
 type Segment = [XY, XY];
 export interface WirePlan {
   protocolVersion: number;
   result_kind?: string;
+  source_hash?: string;
+  draft?: DraftProgress;
   components: {
     engine_id: string;
     instance_id: string;
@@ -66,11 +85,6 @@ export interface WirePlan {
   routing_stage: string;
   candidate_pipeline: unknown;
   layout_budget?: unknown;
-}
-
-/** @public Read Python wire geometry without losing integral floats in stable IDs. */
-export function parseWirePlan(text: string): WirePlan {
-  return parsePythonJson(text) as WirePlan;
 }
 
 const maxTimeoutMs = 2 ** 31 - 1;
@@ -144,7 +158,12 @@ export async function runBounded(
 type Input =
   | { projectPath: string; project?: never; bytes?: never }
   | { project: CircuitProject; bytes: Uint8Array; projectPath?: never };
-type Options = Input & {
+export type ResultPolicy = "complete" | "editable";
+export type LayoutBudget = "legacy" | "adaptive";
+export type LayoutOptions = Input & {
+  resultPolicy?: ResultPolicy;
+  totalSeconds?: number;
+  layoutBudget?: LayoutBudget;
   documentId?: string;
   cell?: string;
   engineRoot?: string;
@@ -163,31 +182,45 @@ function outputPath(path: string): string {
   return join(outputPath(parent), relative(parent, path));
 }
 
-interface LayoutReport {
-  status: "valid";
+export interface LayoutReport {
+  status: "valid" | "editable_draft";
+  complete: boolean;
+  draft: DraftProgress | null;
+  draft_metrics: WirePlan["metrics"] | null;
+  result_policy: ResultPolicy;
+  layout_budget?: unknown;
+  layout_budget_policy?: LayoutBudget;
+  budget?: { total_seconds: number; includes: string };
   native_project: string;
   native_svg: string;
   validation: ReturnType<typeof applyNativePlan>["report"] & { output: string };
   native_grid: number;
   original_grid: number;
-  engine_metrics: WirePlan["metrics"];
+  engine_metrics: WirePlan["metrics"] | null;
   selected_candidate: WirePlan["selected_candidate"];
   routing_stage: string;
   seconds: number;
 }
-export function planDocument(options: Options) {
+export function planDocument(options: LayoutOptions) {
   return runDocument(options, false);
 }
-export function layoutDocument(options: Options) {
+export function layoutDocument(options: LayoutOptions) {
   return runDocument(options, true);
 }
-function runDocument(options: Options, layout: false): Promise<WirePlan>;
-function runDocument(options: Options, layout: true): Promise<LayoutReport>;
+function runDocument(options: LayoutOptions, layout: false): Promise<WirePlan>;
+function runDocument(
+  options: LayoutOptions,
+  layout: true,
+): Promise<LayoutReport>;
 async function runDocument(
-  options: Options,
+  options: LayoutOptions,
   layout: boolean,
 ): Promise<WirePlan | LayoutReport> {
+  const started = performance.now();
   const {
+    resultPolicy = "complete",
+    totalSeconds = 300,
+    layoutBudget = "legacy",
     engineSeconds = 720,
     iterations = 20000,
     seed = 20261029,
@@ -204,6 +237,21 @@ async function runDocument(
     throw new Error(
       "Engine budget must be positive, iterations nonnegative and seed an integer",
     );
+  if (resultPolicy !== "complete" && resultPolicy !== "editable")
+    throw new Error("Unknown result policy");
+  if (layoutBudget !== "legacy" && layoutBudget !== "adaptive")
+    throw new Error("Unknown layout budget policy");
+  const editable = resultPolicy === "editable";
+  if (editable && !layout)
+    throw new Error("The editable result policy requires layout");
+  if (!editable && layoutBudget === "adaptive")
+    throw new Error(
+      "Adaptive layout budget requires the editable result policy",
+    );
+  if (editable && !(Number.isFinite(totalSeconds) && totalSeconds > 0))
+    throw new Error("Editable total time budget must be positive and finite");
+  const remaining = (reserve: number) =>
+    Math.max(0, totalSeconds - (performance.now() - started) / 1000 - reserve);
   const engineTimeout = engineSeconds + 10;
   timeoutMilliseconds(engineTimeout);
   const interpreter =
@@ -240,7 +288,6 @@ async function runDocument(
   mkdirSync(out, { recursive: true });
   mkdirSync(privateDir);
   mkdirSync(logs);
-  const started = performance.now();
   const elapsed = (since: number) =>
     Number(((performance.now() - since) / 1000).toFixed(6));
   const steps: {
@@ -250,9 +297,20 @@ async function runDocument(
     log: string;
     command: string[];
   }[] = [];
+  const policyFields = editable
+    ? {
+        result_policy: resultPolicy,
+        layout_budget_policy: layoutBudget,
+        budget: {
+          total_seconds: totalSeconds,
+          includes: "snapshot_candidates_export_and_native_validation",
+        },
+      }
+    : {};
   const report: Record<string, unknown> = {
     format: "auto-canvas-native-adapter-v1",
     status: "running",
+    ...policyFields,
     source: path ?? "<memory>",
     source_sha256: inputHash,
     target_root: resolve(root),
@@ -265,9 +323,14 @@ async function runDocument(
   async function execute(
     stage: string,
     args: string[],
-    seconds: number,
-    native = false,
+    cap: number,
+    { native = false, reserve = 0, allowTimeout = false } = {},
   ) {
+    const seconds = editable ? Math.min(cap, remaining(reserve)) : cap;
+    if (seconds <= 0)
+      throw new Error(
+        "Editable result total time budget exhausted before " + stage,
+      );
     const command = native
       ? [process.execPath, ...args]
       : [interpreter, "-X", "utf8", "-B", ...args];
@@ -276,7 +339,8 @@ async function runDocument(
     // The upstream CLI would start its worker in a second session. Enter
     // its existing worker mode so this supervisor owns the whole group.
     const env: NodeJS.ProcessEnv = { PYTHONHASHSEED: "0" };
-    if (stage === "core-flow") env.NETLIST2SCHEMATIC_BUDGET_WORKER = "1";
+    if (!editable && stage === "core-flow")
+      env.NETLIST2SCHEMATIC_BUDGET_WORKER = "1";
     // Pin the engine to the definitions staged for this run, whatever the
     // caller's environment says.
     env.ANALOG_CANVAS_ROOT = join(privateDir, "engine", "analog-canvas-main");
@@ -290,42 +354,76 @@ async function runDocument(
     steps.push({
       stage,
       returncode: code,
+      ...(editable ? { allocated_seconds: seconds } : {}),
       seconds: elapsed(start),
       log,
       command,
     });
-    if (code !== 0)
-      throw new Error(
-        `${stage} failed (exit ${code}); see ${log}\n${existsSync(log) ? readFileSync(log, "utf8").slice(-3500) : ""}`,
-      );
+    if (code !== 0 && !(allowTimeout && code === 124)) {
+      const summary = join(out, "engine-result/editable-engine-report.json");
+      if (
+        editable &&
+        stage === "core-flow" &&
+        !signal?.aborted &&
+        existsSync(summary)
+      ) {
+        const failure = JSON.parse(readFileSync(summary, "utf8"));
+        if (failure.status === "failed" && failure.message)
+          throw new Error(failure.message);
+      }
+      const output = existsSync(log) ? readFileSync(log, "utf8") : "";
+      const detail = editable
+        ? output.slice(-2200)
+        : `see ${log}\n${output.slice(-3500)}`;
+      throw new Error(`${stage} failed (exit ${code}); ${detail}`);
+    }
   }
-  function takeSnapshot() {
+  const worker = fileURLToPath(
+    new URL("../dist/apply-worker.js", import.meta.url),
+  );
+  const source = path ?? join(privateDir, "source.icproj.json");
+  const snapshotPath = join(privateDir, "native-snapshot.json");
+  async function snapshotForRun(): Promise<Snapshot> {
+    if (editable) {
+      if (!path) writeFileSync(source, bytes);
+      const supplied = join(privateDir, "supplied-project.json");
+      if (options.project)
+        writeFileSync(supplied, JSON.stringify(options.project));
+      await execute(
+        "native-snapshot",
+        [
+          worker,
+          "--snapshot",
+          source,
+          snapshotPath,
+          JSON.stringify({
+            path,
+            cell: options.cell,
+            documentId: options.documentId,
+          }),
+          ...(options.project ? [supplied] : []),
+        ],
+        20,
+        { native: true, reserve: Math.min(40, totalSeconds * 0.2) },
+      );
+      const snapshot: Snapshot = JSON.parse(readFileSync(snapshotPath, "utf8"));
+      if (snapshot.source.sha256 !== inputHash)
+        throw new Error("Input native project changed during the run");
+      return snapshot;
+    }
     const start = performance.now(),
       stage = "native-snapshot",
       log = join(logs, stage + ".log");
     let returncode = 0;
     try {
-      const project = sourceProject(bytes, options.project);
-      const cell = options.cell?.toLowerCase();
-      const matches =
-        cell === undefined
-          ? []
-          : project.documents.filter(
-              (d) =>
-                d.name.toLowerCase() === cell ||
-                d.netlist?.name.toLowerCase() === cell,
-            );
-      if (cell !== undefined && matches.length !== 1)
-        throw new Error("Cell name is absent or ambiguous");
-      const id = options.documentId ?? matches[0]?.id ?? project.topDocumentId;
-      const data = snapshotDocument(project, id, bytes, path);
+      const data = takeSnapshot(bytes, options, path, options.project);
       writeFileSync(
         join(privateDir, "native-snapshot.json"),
         JSON.stringify(data, null, 2) + "\n",
       );
       writeFileSync(
         log,
-        JSON.stringify({ status: "valid", documentId: id }) + "\n",
+        JSON.stringify({ status: "valid", documentId: data.documentId }) + "\n",
       );
       return data;
     } catch (e) {
@@ -344,7 +442,7 @@ async function runDocument(
   }
   const published: string[] = [];
   try {
-    const snapshot = takeSnapshot();
+    const snapshot = await snapshotForRun();
     const profile = compileSnapshot(snapshot);
     const profilePath = join(privateDir, "adapter-profile.json");
     writeJson(profilePath, profile);
@@ -352,43 +450,76 @@ async function runDocument(
       core = join(out, "engine-result");
     const staged = stageEngine(engineRoot, stage, profile);
     report.engine_snapshot = staged;
-    await execute(
-      "core-flow",
-      [
-        join(stage, "run_flow.py"),
-        join(stage, "layout-input.cir"),
-        "--out-dir",
-        core,
-        "--iterations",
-        String(iterations),
-        "--seed",
-        String(seed),
-        "--time-seconds",
-        String(engineSeconds),
-        "--formal-output",
-        "off",
-      ],
-      engineTimeout,
-    );
     const wirePath = join(privateDir, "engine-wire-plan.json");
-    await execute(
-      "core-geometry",
-      [
-        fileURLToPath(new URL("../python/engine_export.py", import.meta.url)),
-        "--engine-root",
-        stage,
-        "--placement",
-        join(core, "layout-input-placement.json"),
-        "--profile",
-        profilePath,
-        "--output",
-        wirePath,
-      ],
-      30,
-    );
-    const wire = parseWirePlan(readFileSync(wirePath, "utf8"));
-    if (!wire.validation.valid)
-      throw new Error("Core layout failed independent verification");
+    let wire: WirePlan;
+    if (editable) {
+      const finishing = Math.min(40, Math.max(4, totalSeconds * 0.15));
+      const seconds = Math.min(240, remaining(finishing));
+      if (seconds <= 0)
+        throw new Error("No time remains for either primary candidate");
+      await execute(
+        "core-flow",
+        [
+          fileURLToPath(new URL("../python/engine_runner.py", import.meta.url)),
+          "--engine-root",
+          stage,
+          "--profile",
+          profilePath,
+          "--out-dir",
+          core,
+          "--seconds",
+          String(seconds),
+          "--iterations",
+          String(iterations),
+          "--seed",
+          String(seed),
+          "--layout-budget",
+          layoutBudget,
+        ],
+        seconds + 1,
+        { reserve: Math.max(2, finishing - 1), allowTimeout: true },
+      );
+      wire = chooseEditableWire(core, inputHash);
+      writeJson(wirePath, wire);
+    } else {
+      await execute(
+        "core-flow",
+        [
+          join(stage, "run_flow.py"),
+          join(stage, "layout-input.cir"),
+          "--out-dir",
+          core,
+          "--iterations",
+          String(iterations),
+          "--seed",
+          String(seed),
+          "--time-seconds",
+          String(engineSeconds),
+          "--formal-output",
+          "off",
+        ],
+        engineTimeout,
+      );
+      await execute(
+        "core-geometry",
+        [
+          fileURLToPath(new URL("../python/engine_export.py", import.meta.url)),
+          "--engine-root",
+          stage,
+          "--placement",
+          join(core, "layout-input-placement.json"),
+          "--profile",
+          profilePath,
+          "--output",
+          wirePath,
+        ],
+        30,
+      );
+      wire = parseWirePlan(readFileSync(wirePath, "utf8"));
+      if (!wire.validation.valid)
+        throw new Error("Core layout failed independent verification");
+    }
+    const draft = wire.result_kind === "editable_draft";
     let layoutFields:
       | Pick<
           LayoutReport,
@@ -400,7 +531,9 @@ async function runDocument(
         >
       | undefined;
     if (layout) {
-      const plan = buildNativePlan(snapshot, profile, wire),
+      const plan = buildNativePlan(snapshot, profile, wire, {
+          allowDraft: editable,
+        }),
         planPath = join(out, "native-plan.json");
       writeJson(planPath, plan);
       const inputName = options.projectPath
@@ -412,21 +545,21 @@ async function runDocument(
       );
       const native_project = join(out, stem + "-layout.icproj.json"),
         native_svg = join(out, stem + "-layout.svg");
-      const source = path ?? join(privateDir, "source.icproj.json");
-      if (!path) writeFileSync(source, bytes);
+      if (!path && !editable) writeFileSync(source, bytes);
       try {
         await execute(
           "native-apply-and-verify",
           [
-            fileURLToPath(new URL("../dist/apply-worker.js", import.meta.url)),
-            join(privateDir, "native-snapshot.json"),
+            worker,
+            snapshotPath,
             planPath,
             source,
             privateDir,
             native_project,
+            ...(draft ? ["--allow-draft"] : []),
           ],
           60,
-          true,
+          { native: true, reserve: 1 },
         );
       } catch (error) {
         const diagnostic = join(privateDir, "native-validation.json");
@@ -454,6 +587,10 @@ async function runDocument(
       if (sha256(readFileSync(join(stage, file))) !== hash)
         throw new Error("Staged core source changed during the run");
     }
+    if (editable && remaining(0) <= 0)
+      throw new Error(
+        "Editable result total time budget exhausted before publication",
+      );
     if (layoutFields) {
       for (const [file, target] of [
         ["layout.icproj.json", layoutFields.native_project],
@@ -465,20 +602,29 @@ async function runDocument(
       }
     }
     const summary = {
-      status: "valid" as const,
+      status: layoutFields?.validation.status ?? ("valid" as const),
       input_unchanged: true,
-      engine_metrics: wire.metrics,
+      engine_metrics: draft ? null : wire.metrics,
       selected_candidate: wire.selected_candidate,
       routing_stage: wire.routing_stage,
       seconds: elapsed(started),
+    };
+    const outcome = {
+      complete: !draft,
+      draft: wire.draft ?? null,
+      draft_metrics: draft ? wire.metrics : null,
+      result_policy: resultPolicy,
     };
     Object.assign(
       report,
       summary,
       { validation: wire.validation },
       layoutFields,
+      editable ? { ...outcome, layout_budget: wire.layout_budget ?? null } : {},
     );
-    return layoutFields ? { ...report, ...summary, ...layoutFields } : wire;
+    return layoutFields
+      ? { ...report, ...policyFields, ...summary, ...layoutFields, ...outcome }
+      : wire;
   } catch (e) {
     for (const file of published) rmSync(file, { force: true });
     if (layout)

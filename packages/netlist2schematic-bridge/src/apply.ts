@@ -14,7 +14,7 @@ import { parseProject, serializeProject } from "@icm/project-protocol";
 import { renderDocumentSvg } from "@icm/render-svg";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { sha256 } from "./python-json.js";
-import type { NativePlan } from "./native-plan.js";
+import { draftMembership, type NativePlan } from "./native-plan.js";
 import { markerSeats } from "./marker-seats.js";
 import { verifyVisibleRouting } from "./visible-routing.js";
 import { verifyVisibleSupplies } from "./visible-supplies.js";
@@ -49,26 +49,41 @@ export function sourceProject(
 }
 
 /**
- * @internal Authored divisions survive layout: a saved conductor may split
- * from one source Base Net but never holds pins of two. Electrical
- * equivalence cannot see a swap between same-named conductors.
+ * @internal Electrical equivalence cannot see changes between same-named
+ * conductors. Complete plans allow a source conductor to split. Draft plans
+ * preserve its unrouted pin memberships as well.
  */
 export function verifyAuthoredDivisions(
   source: SchematicDocument,
   saved: SchematicDocument,
+  { preserveMembership = false } = {},
 ) {
   const key = (t: { instanceId: string; pinName: string }) =>
     JSON.stringify([t.instanceId, t.pinName]);
   const origin = new Map<string, string>();
   for (const net of source.nets)
     for (const t of net.terminals) origin.set(key(t), net.id);
+  const logical = preserveMembership
+    ? resolveCommittedDocumentLogicalNets(saved).byBaseNetId
+    : undefined;
+  const owners = new Map<string, string>();
   for (const net of saved.nets) {
+    const group = logical?.get(net.id);
+    if (group) for (const pin of net.terminals) owners.set(key(pin), group.id);
     const sources = new Set(
       net.terminals.flatMap((t) => origin.get(key(t)) ?? []),
     );
     if (sources.size > 1)
       throw new Error(`NATIVE_AUTHORED_DIVISION_CHANGED: ${net.id}`);
   }
+  if (preserveMembership)
+    for (const net of source.nets) {
+      const savedIds = new Set(
+        net.terminals.map((pin) => owners.get(key(pin))),
+      );
+      if (savedIds.has(undefined) || savedIds.size > 1)
+        throw new Error(`NATIVE_AUTHORED_DIVISION_CHANGED: ${net.id}`);
+    }
 }
 
 export function applyNativePlan({
@@ -77,12 +92,14 @@ export function applyNativePlan({
   documentId,
   plan,
   svg,
+  allowDraft = false,
 }: {
   project: CircuitProject;
   bytes: Uint8Array;
   documentId: string;
   plan: NativePlan;
   svg: boolean;
+  allowDraft?: boolean;
 }) {
   const project = sourceProject(bytes, supplied);
   const document = project.documents.find((d) => d.id === documentId);
@@ -90,8 +107,8 @@ export function applyNativePlan({
   const resolver = createProjectSymbolResolver(project, builtInSymbols);
   const netRoles = classifyNets(document, resolver).byNet;
   const sourceSha256 = sha256(bytes);
-  if ((plan.resultKind as string) === "editable_draft")
-    throw new Error("EDITABLE_DRAFT_POLICY_REQUIRED");
+  const draft = plan.resultKind === "editable_draft";
+  if (draft && !allowDraft) throw new Error("EDITABLE_DRAFT_POLICY_REQUIRED");
   if (
     plan.protocolVersion !== 1 ||
     plan.source.sha256 !== sourceSha256 ||
@@ -111,6 +128,10 @@ export function applyNativePlan({
     actor: { kind: "agent", id: "netlist2schematic-adapter" },
     edits: plan.edits,
   };
+  if (draft) {
+    const { joins } = draftMembership(document, plan.edits, plan.powerMarkers);
+    transaction.edits = [...plan.edits, ...joins];
+  }
   for (const change of plan.symbolOverrides || []) {
     const instance = document.instances.find((i) => i.id === change.instanceId);
     const declaration = document.netlist?.terminals.find((t) =>
@@ -269,8 +290,10 @@ export function applyNativePlan({
     throw new Error(
       "NATIVE_ROUTE_AUDIT_FAILED: " + JSON.stringify(audit.unsafeProblems),
     );
-  verifyAuthoredDivisions(document, saved);
-  const visibleSignals = verifyVisibleRouting(saved, savedResolver, plan);
+  verifyAuthoredDivisions(document, saved, { preserveMembership: draft });
+  const visibleSignals = verifyVisibleRouting(saved, savedResolver, plan, {
+    allowIncomplete: draft,
+  });
   const visibleSupplies = verifyVisibleSupplies(
     saved,
     savedResolver,
@@ -280,12 +303,12 @@ export function applyNativePlan({
 
   const drawing = svg ? renderDocumentSvg(saved, savedResolver) : undefined;
   const report = {
-    status: "valid" as const,
-    complete: true,
+    status: draft ? ("editable_draft" as const) : ("valid" as const),
+    complete: !draft,
     geometryValid: true,
     documentId,
     sourceSha256,
-    edits: plan.edits.length,
+    edits: transaction.edits.length,
     revision: saved.revision,
     electricalEquivalent: true,
     originalInstancesPreserved: true,

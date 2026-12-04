@@ -1,0 +1,2311 @@
+{
+  "protocolVersion": 1,
+  "nativeModelVersion": 58,
+  "source": {
+    "path": "<memory>",
+    "sha256": "5d912850c84dad6c7410c87d48f721cde359adabf16a2f1ac406b6acbe78d7d7"
+  },
+  "documentId": "document-8ee94dca21eca1f0",
+  "project": {
+    "schemaVersion": 58,
+    "id": "project-703025667da99e36",
+    "name": "circuit",
+    "source": {
+      "entry": "circuit.spi",
+      "dialect": "spice3f5-core",
+      "sourcePolicy": "copy",
+      "files": [
+        {
+          "id": "source-648e50f6f6cd02ee",
+          "path": "circuit.spi",
+          "hash": "sha256:d80deb453ce172a5509e37e983d40900377f5c71ee288a2ab04d0f3572e1ae6c",
+          "content": {
+            "text": "* First-order RC low-pass. High-pass is the complementary C-series/R-shunt Cell.\nV1 in 0 0\nR1 in out 10k\nC1 out 0 10n\n.end\n",
+            "encoding": "utf-8"
+          }
+        }
+      ]
+    },
+    "symbolLibrary": {
+      "id": "razavi-symbols",
+      "version": "1",
+      "hash": "razavi-reference-v1"
+    },
+    "componentDefinitions": [
+      {
+        "symbol": {
+          "schemaVersion": 1,
+          "id": "capacitor",
+          "name": "Capacitor",
+          "viewBox": {
+            "x": -12,
+            "y": -24,
+            "width": 24,
+            "height": 48
+          },
+          "pins": [
+            {
+              "name": "1",
+              "role": "passive",
+              "at": {
+                "x": 0,
+                "y": -20
+              },
+              "direction": "north",
+              "presentation": {
+                "visibility": "visible",
+                "leadLength": 10
+              }
+            },
+            {
+              "name": "2",
+              "role": "passive",
+              "at": {
+                "x": 0,
+                "y": 20
+              },
+              "direction": "south",
+              "presentation": {
+                "visibility": "visible",
+                "leadLength": 10
+              }
+            }
+          ],
+          "primitives": [
+            {
+              "kind": "line",
+              "from": {
+                "x": 8.05064,
+                "y": -3.233605
+              },
+              "to": {
+                "x": -8.05064,
+                "y": -3.233605
+              },
+              "style": {
+                "strokeRole": "emphasis",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            },
+            {
+              "kind": "line",
+              "from": {
+                "x": 8.05064,
+                "y": 3.233605
+              },
+              "to": {
+                "x": -8.05064,
+                "y": 3.233605
+              },
+              "style": {
+                "strokeRole": "emphasis",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            },
+            {
+              "kind": "line",
+              "from": {
+                "x": 0,
+                "y": -3.233605
+              },
+              "to": {
+                "x": 0,
+                "y": -20
+              },
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            },
+            {
+              "kind": "line",
+              "from": {
+                "x": 0,
+                "y": 3.233605
+              },
+              "to": {
+                "x": 0,
+                "y": 20
+              },
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            }
+          ],
+          "variants": []
+        },
+        "electrical": {
+          "id": "capacitor",
+          "symbolId": "capacitor",
+          "deviceClass": "capacitor",
+          "referencePrefix": "C",
+          "pinOrder": ["1", "2"],
+          "pinSemantics": [
+            {
+              "pinName": "1",
+              "role": "capacitor-top-plate"
+            },
+            {
+              "pinName": "2",
+              "role": "capacitor-bottom-plate"
+            }
+          ],
+          "targetPolicy": "builtin",
+          "parameters": [
+            {
+              "name": "value",
+              "label": "Value",
+              "required": true,
+              "editor": "text",
+              "unitHint": "F",
+              "placeholder": "1p",
+              "help": "Capacitance",
+              "defaultValue": "1p",
+              "displayRole": "value"
+            }
+          ],
+          "dialects": ["spice", "spectre"],
+          "capabilities": {
+            "supportsModel": false,
+            "supportsBulkBinding": false,
+            "supportsValueAnnotation": true
+          }
+        }
+      },
+      {
+        "symbol": {
+          "schemaVersion": 1,
+          "id": "ground",
+          "name": "Ground",
+          "viewBox": {
+            "x": -12,
+            "y": -14,
+            "width": 24,
+            "height": 31
+          },
+          "pins": [
+            {
+              "name": "0",
+              "role": "ground",
+              "at": {
+                "x": 0,
+                "y": -10
+              },
+              "direction": "north",
+              "presentation": {
+                "visibility": "visible",
+                "leadLength": 10
+              }
+            }
+          ],
+          "primitives": [
+            {
+              "kind": "line",
+              "from": {
+                "x": 0,
+                "y": -10
+              },
+              "to": {
+                "x": 0,
+                "y": 0
+              },
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            },
+            {
+              "kind": "line",
+              "from": {
+                "x": -6.395349,
+                "y": 0
+              },
+              "to": {
+                "x": 6.395349,
+                "y": 0
+              },
+              "style": {
+                "strokeRole": "ground",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            },
+            {
+              "kind": "line",
+              "from": {
+                "x": -4.069767,
+                "y": 5.813953
+              },
+              "to": {
+                "x": 4.069767,
+                "y": 5.813953
+              },
+              "style": {
+                "strokeRole": "ground",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            },
+            {
+              "kind": "line",
+              "from": {
+                "x": -2.325581,
+                "y": 11.046512
+              },
+              "to": {
+                "x": 2.325581,
+                "y": 11.046512
+              },
+              "style": {
+                "strokeRole": "ground",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            }
+          ],
+          "variants": [],
+          "labelVisibility": "hidden"
+        },
+        "electrical": {
+          "id": "ground",
+          "symbolId": "ground",
+          "deviceClass": "net-marker",
+          "referencePrefix": null,
+          "pinOrder": ["0"],
+          "targetPolicy": "none",
+          "parameters": [],
+          "dialects": ["spice", "spectre"],
+          "capabilities": {
+            "supportsModel": false,
+            "supportsBulkBinding": false,
+            "supportsValueAnnotation": false
+          }
+        }
+      },
+      {
+        "symbol": {
+          "schemaVersion": 1,
+          "id": "resistor",
+          "name": "Resistor",
+          "viewBox": {
+            "x": -10,
+            "y": -24,
+            "width": 20,
+            "height": 48
+          },
+          "pins": [
+            {
+              "name": "1",
+              "role": "passive",
+              "at": {
+                "x": 0,
+                "y": -20
+              },
+              "direction": "north",
+              "presentation": {
+                "visibility": "visible",
+                "leadLength": 10
+              }
+            },
+            {
+              "name": "2",
+              "role": "passive",
+              "at": {
+                "x": 0,
+                "y": 20
+              },
+              "direction": "south",
+              "presentation": {
+                "visibility": "visible",
+                "leadLength": 10
+              }
+            }
+          ],
+          "primitives": [
+            {
+              "kind": "path",
+              "data": "M 0 -20 L 0 -8.72093 L 5.372093 -6.395349 L -4.604651 -4.069767 L 5.372093 -1.162791 L -4.988372 1.744186 L 5.372093 4.651163 L -4.604651 7.55814 L 0 8.72093 L 0 20",
+              "bounds": {
+                "x": -4.988372,
+                "y": -20,
+                "width": 10.360465,
+                "height": 40
+              },
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter",
+                "miterLimit": 12
+              }
+            }
+          ],
+          "variants": []
+        },
+        "electrical": {
+          "id": "resistor",
+          "symbolId": "resistor",
+          "deviceClass": "resistor",
+          "referencePrefix": "R",
+          "pinOrder": ["1", "2"],
+          "targetPolicy": "builtin",
+          "parameters": [
+            {
+              "name": "value",
+              "label": "Value",
+              "required": true,
+              "editor": "text",
+              "unitHint": "Ohm",
+              "placeholder": "1k",
+              "help": "Resistance",
+              "defaultValue": "1k",
+              "displayRole": "value"
+            }
+          ],
+          "dialects": ["spice", "spectre"],
+          "capabilities": {
+            "supportsModel": false,
+            "supportsBulkBinding": false,
+            "supportsValueAnnotation": true
+          }
+        }
+      },
+      {
+        "symbol": {
+          "schemaVersion": 1,
+          "id": "voltage-source",
+          "name": "Independent Voltage Source",
+          "viewBox": {
+            "x": -24,
+            "y": -24,
+            "width": 39,
+            "height": 48
+          },
+          "pins": [
+            {
+              "name": "+",
+              "role": "positive",
+              "at": {
+                "x": 0,
+                "y": -20
+              },
+              "direction": "north",
+              "presentation": {
+                "visibility": "visible",
+                "leadLength": 10
+              }
+            },
+            {
+              "name": "-",
+              "role": "negative",
+              "at": {
+                "x": 0,
+                "y": 20
+              },
+              "direction": "south",
+              "presentation": {
+                "visibility": "visible",
+                "leadLength": 10
+              }
+            }
+          ],
+          "primitives": [
+            {
+              "kind": "circle",
+              "center": {
+                "x": 0,
+                "y": 0
+              },
+              "radius": 10.755814,
+              "fillableBody": true,
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            },
+            {
+              "kind": "line",
+              "from": {
+                "x": -20.058139,
+                "y": -14.534884
+              },
+              "to": {
+                "x": -11.918605,
+                "y": -14.534884
+              },
+              "part": "upright-polarity-positive-horizontal",
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            },
+            {
+              "kind": "line",
+              "from": {
+                "x": -15.988372,
+                "y": -18.604651
+              },
+              "to": {
+                "x": -15.988372,
+                "y": -10.465117
+              },
+              "part": "upright-polarity-positive-vertical",
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            },
+            {
+              "kind": "line",
+              "from": {
+                "x": -20.058139,
+                "y": 13.372093
+              },
+              "to": {
+                "x": -11.918605,
+                "y": 13.372093
+              },
+              "part": "upright-polarity-negative",
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            },
+            {
+              "kind": "line",
+              "from": {
+                "x": 0,
+                "y": -10.755814
+              },
+              "to": {
+                "x": 0,
+                "y": -20
+              },
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            },
+            {
+              "kind": "line",
+              "from": {
+                "x": 0,
+                "y": 10.755814
+              },
+              "to": {
+                "x": 0,
+                "y": 20
+              },
+              "style": {
+                "strokeRole": "normal",
+                "lineCap": "butt",
+                "lineJoin": "miter"
+              }
+            }
+          ],
+          "variants": []
+        },
+        "electrical": {
+          "id": "voltage-source",
+          "symbolId": "voltage-source",
+          "deviceClass": "voltage-source",
+          "referencePrefix": "V",
+          "pinOrder": ["+", "-"],
+          "targetPolicy": "builtin",
+          "sourceWaveformDefault": "dc",
+          "parameters": [
+            {
+              "name": "dc",
+              "label": "DC value",
+              "required": true,
+              "editor": "text",
+              "unitHint": "V",
+              "placeholder": "1.8",
+              "help": "DC value and operating-point bias",
+              "defaultValue": "1",
+              "displayRole": "value"
+            },
+            {
+              "name": "waveform",
+              "label": "Transient",
+              "required": false,
+              "editor": "select",
+              "options": [
+                {
+                  "value": "dc",
+                  "label": "None"
+                },
+                {
+                  "value": "pulse",
+                  "label": "PULSE"
+                },
+                {
+                  "value": "sin",
+                  "label": "SIN"
+                },
+                {
+                  "value": "pwl",
+                  "label": "PWL"
+                }
+              ],
+              "placeholder": "dc",
+              "help": "Transient waveform emitted by this source",
+              "defaultValue": "dc",
+              "displayRole": "none"
+            },
+            {
+              "name": "pwlPoints",
+              "label": "PWL points",
+              "required": false,
+              "editor": "text",
+              "visibleForSourceWaveforms": ["pwl"],
+              "unitHint": "s / V",
+              "placeholder": "0s 0, 1ns 0, 2ns 1",
+              "help": "Comma-separated time/value pairs",
+              "displayRole": "none"
+            },
+            {
+              "name": "acMagnitude",
+              "label": "AC magnitude",
+              "required": false,
+              "editor": "text",
+              "unitHint": "V",
+              "placeholder": "1",
+              "help": "Small-signal magnitude for AC analysis; leave empty for no AC excitation",
+              "displayRole": "none"
+            },
+            {
+              "name": "acPhase",
+              "label": "AC phase",
+              "required": false,
+              "editor": "text",
+              "unitHint": "deg",
+              "placeholder": "0",
+              "help": "Small-signal phase in degrees; used only with an AC magnitude",
+              "displayRole": "none"
+            },
+            {
+              "name": "low",
+              "label": "Low",
+              "required": false,
+              "editor": "text",
+              "visibleForSourceWaveforms": ["pulse"],
+              "unitHint": "V",
+              "placeholder": "0",
+              "help": "PULSE value before and between active pulses",
+              "defaultValue": "0",
+              "displayRole": "none"
+            },
+            {
+              "name": "high",
+              "label": "High",
+              "required": false,
+              "editor": "text",
+              "visibleForSourceWaveforms": ["pulse"],
+              "unitHint": "V",
+              "placeholder": "1",
+              "help": "PULSE active value",
+              "defaultValue": "1",
+              "displayRole": "none"
+            },
+            {
+              "name": "delay",
+              "label": "Delay",
+              "required": false,
+              "editor": "text",
+              "visibleForSourceWaveforms": ["pulse", "sin"],
+              "unitHint": "s",
+              "placeholder": "0",
+              "help": "Time before the transient waveform begins",
+              "defaultValue": "0",
+              "displayRole": "none"
+            },
+            {
+              "name": "rise",
+              "label": "Rise time",
+              "required": false,
+              "editor": "text",
+              "visibleForSourceWaveforms": ["pulse"],
+              "unitHint": "s",
+              "placeholder": "1ps",
+              "help": "PULSE rising-edge duration",
+              "defaultValue": "1ps",
+              "displayRole": "none"
+            },
+            {
+              "name": "fall",
+              "label": "Fall time",
+              "required": false,
+              "editor": "text",
+              "visibleForSourceWaveforms": ["pulse"],
+              "unitHint": "s",
+              "placeholder": "1ps",
+              "help": "PULSE falling-edge duration",
+              "defaultValue": "1ps",
+              "displayRole": "none"
+            },
+            {
+              "name": "width",
+              "label": "Pulse width",
+              "required": false,
+              "editor": "text",
+              "visibleForSourceWaveforms": ["pulse"],
+              "unitHint": "s",
+              "placeholder": "5ns",
+              "help": "Time the PULSE source remains at its high value",
+              "defaultValue": "5ns",
+              "displayRole": "none"
+            },
+            {
+              "name": "period",
+              "label": "Period",
+              "required": false,
+              "editor": "text",
+              "visibleForSourceWaveforms": ["pulse"],
+              "unitHint": "s",
+              "placeholder": "10ns",
+              "help": "Time between PULSE rising edges",
+              "defaultValue": "10ns",
+              "displayRole": "none"
+            },
+            {
+              "name": "offset",
+              "label": "Offset",
+              "required": false,
+              "editor": "text",
+              "visibleForSourceWaveforms": ["sin"],
+              "unitHint": "V",
+              "placeholder": "0",
+              "help": "SIN waveform offset",
+              "defaultValue": "0",
+              "displayRole": "none"
+            },
+            {
+              "name": "amplitude",
+              "label": "Amplitude",
+              "required": false,
+              "editor": "text",
+              "visibleForSourceWaveforms": ["sin"],
+              "unitHint": "V",
+              "placeholder": "1",
+              "help": "SIN peak amplitude",
+              "defaultValue": "1",
+              "displayRole": "none"
+            },
+            {
+              "name": "frequency",
+              "label": "Frequency",
+              "required": false,
+              "editor": "text",
+              "visibleForSourceWaveforms": ["sin"],
+              "unitHint": "Hz",
+              "placeholder": "1k",
+              "help": "SIN frequency",
+              "defaultValue": "1k",
+              "displayRole": "none"
+            },
+            {
+              "name": "damping",
+              "label": "Damping",
+              "required": false,
+              "editor": "text",
+              "visibleForSourceWaveforms": ["sin"],
+              "unitHint": "1/s",
+              "placeholder": "0",
+              "help": "SIN exponential damping factor",
+              "defaultValue": "0",
+              "displayRole": "none"
+            },
+            {
+              "name": "phase",
+              "label": "SIN phase",
+              "required": false,
+              "editor": "text",
+              "visibleForSourceWaveforms": ["sin"],
+              "unitHint": "deg",
+              "placeholder": "0",
+              "help": "SIN phase in degrees",
+              "defaultValue": "0",
+              "displayRole": "none"
+            }
+          ],
+          "dialects": ["spice", "spectre"],
+          "capabilities": {
+            "supportsModel": false,
+            "supportsBulkBinding": false,
+            "supportsValueAnnotation": true
+          }
+        }
+      }
+    ],
+    "structureRevision": 0,
+    "topDocumentId": "document-8ee94dca21eca1f0",
+    "documents": [
+      {
+        "id": "document-8ee94dca21eca1f0",
+        "name": "__flat__",
+        "revision": 2,
+        "sourceBinding": {
+          "cellName": "__flat__",
+          "sourceRef": {
+            "fileId": "source-648e50f6f6cd02ee",
+            "start": {
+              "offset": 81,
+              "line": 2,
+              "column": 1
+            },
+            "end": {
+              "offset": 117,
+              "line": 4,
+              "column": 13
+            }
+          }
+        },
+        "importReference": {
+          "files": [
+            {
+              "fileId": "source-648e50f6f6cd02ee"
+            }
+          ],
+          "nets": [
+            {
+              "id": "net-3cc118a1672a4767",
+              "name": "in",
+              "scope": "local",
+              "terminals": [
+                {
+                  "instanceId": "V1",
+                  "sourcePosition": 0
+                },
+                {
+                  "instanceId": "R1",
+                  "sourcePosition": 0
+                }
+              ]
+            },
+            {
+              "id": "net-89e480092dc336ed",
+              "name": "0",
+              "scope": "global",
+              "terminals": [
+                {
+                  "instanceId": "V1",
+                  "sourcePosition": 1
+                },
+                {
+                  "instanceId": "C1",
+                  "sourcePosition": 1
+                }
+              ]
+            },
+            {
+              "id": "net-232eaf9b4907ccf7",
+              "name": "out",
+              "scope": "local",
+              "terminals": [
+                {
+                  "instanceId": "R1",
+                  "sourcePosition": 1
+                },
+                {
+                  "instanceId": "C1",
+                  "sourcePosition": 0
+                }
+              ]
+            }
+          ]
+        },
+        "sourceStatus": "connectivity-modified",
+        "netlist": {
+          "name": "__flat__",
+          "terminals": [],
+          "formalParameters": []
+        },
+        "instances": [
+          {
+            "id": "V1",
+            "symbolId": "voltage-source",
+            "sourceRef": {
+              "fileId": "source-648e50f6f6cd02ee",
+              "start": {
+                "offset": 81,
+                "line": 2,
+                "column": 1
+              },
+              "end": {
+                "offset": 90,
+                "line": 2,
+                "column": 10
+              }
+            },
+            "importProvenance": {
+              "kind": "primitive",
+              "sourceMasterName": "voltage-source",
+              "sourceTarget": "primitive:voltage-source",
+              "status": "resolved",
+              "terminalMapping": [
+                {
+                  "sourcePosition": 0,
+                  "pinName": "+"
+                },
+                {
+                  "sourcePosition": 1,
+                  "pinName": "-"
+                }
+              ]
+            },
+            "placement": {
+              "position": {
+                "x": 436,
+                "y": 190
+              },
+              "rotation": 90,
+              "mirror": "none"
+            },
+            "reference": "V1",
+            "netlist": {
+              "binding": {
+                "kind": "primitive",
+                "deviceClass": "voltage-source"
+              },
+              "parameters": {
+                "dc": "0"
+              }
+            }
+          },
+          {
+            "id": "R1",
+            "symbolId": "resistor",
+            "sourceRef": {
+              "fileId": "source-648e50f6f6cd02ee",
+              "start": {
+                "offset": 91,
+                "line": 3,
+                "column": 1
+              },
+              "end": {
+                "offset": 104,
+                "line": 3,
+                "column": 14
+              }
+            },
+            "importProvenance": {
+              "kind": "primitive",
+              "sourceMasterName": "resistor",
+              "sourceTarget": "primitive:resistor",
+              "status": "resolved",
+              "terminalMapping": [
+                {
+                  "sourcePosition": 0,
+                  "pinName": "1"
+                },
+                {
+                  "sourcePosition": 1,
+                  "pinName": "2"
+                }
+              ]
+            },
+            "placement": {
+              "position": {
+                "x": 436,
+                "y": 64
+              },
+              "rotation": 90,
+              "mirror": "none"
+            },
+            "reference": "R1",
+            "netlist": {
+              "binding": {
+                "kind": "primitive",
+                "deviceClass": "resistor"
+              },
+              "parameters": {
+                "value": "10k"
+              }
+            }
+          },
+          {
+            "id": "C1",
+            "symbolId": "capacitor",
+            "sourceRef": {
+              "fileId": "source-648e50f6f6cd02ee",
+              "start": {
+                "offset": 105,
+                "line": 4,
+                "column": 1
+              },
+              "end": {
+                "offset": 117,
+                "line": 4,
+                "column": 13
+              }
+            },
+            "importProvenance": {
+              "kind": "primitive",
+              "sourceMasterName": "capacitor",
+              "sourceTarget": "primitive:capacitor",
+              "status": "resolved",
+              "terminalMapping": [
+                {
+                  "sourcePosition": 0,
+                  "pinName": "1"
+                },
+                {
+                  "sourcePosition": 1,
+                  "pinName": "2"
+                }
+              ]
+            },
+            "placement": {
+              "position": {
+                "x": 312,
+                "y": 64
+              },
+              "rotation": 90,
+              "mirror": "none"
+            },
+            "reference": "C1",
+            "netlist": {
+              "binding": {
+                "kind": "primitive",
+                "deviceClass": "capacitor"
+              },
+              "parameters": {
+                "value": "10n"
+              }
+            }
+          },
+          {
+            "id": "n2s-power-7f85d3fe6f6e3f78dc",
+            "symbolId": "ground",
+            "placement": {
+              "position": {
+                "x": 292,
+                "y": 88
+              },
+              "rotation": 0,
+              "mirror": "none"
+            }
+          },
+          {
+            "id": "n2s-power-1bb785a16e0db1dfe7",
+            "symbolId": "ground",
+            "placement": {
+              "position": {
+                "x": 416,
+                "y": 214
+              },
+              "rotation": 0,
+              "mirror": "none"
+            }
+          }
+        ],
+        "nets": [
+          {
+            "id": "net-3cc118a1672a4767",
+            "terminals": [
+              {
+                "instanceId": "R1",
+                "pinName": "1"
+              },
+              {
+                "instanceId": "V1",
+                "pinName": "+"
+              }
+            ]
+          },
+          {
+            "id": "net-89e480092dc336ed",
+            "terminals": [
+              {
+                "instanceId": "C1",
+                "pinName": "2"
+              },
+              {
+                "instanceId": "n2s-power-1bb785a16e0db1dfe7",
+                "pinName": "0"
+              },
+              {
+                "instanceId": "n2s-power-7f85d3fe6f6e3f78dc",
+                "pinName": "0"
+              },
+              {
+                "instanceId": "V1",
+                "pinName": "-"
+              }
+            ]
+          },
+          {
+            "id": "net-232eaf9b4907ccf7",
+            "terminals": [
+              {
+                "instanceId": "C1",
+                "pinName": "1"
+              },
+              {
+                "instanceId": "R1",
+                "pinName": "2"
+              }
+            ]
+          }
+        ],
+        "connectivityEvidence": [
+          {
+            "id": "connectivity-evidence-d92e0a448bb319cd",
+            "kind": "net-name-hint",
+            "netId": "net-3cc118a1672a4767",
+            "sourceName": "in",
+            "origin": "spice-import"
+          },
+          {
+            "id": "connectivity-evidence-7ae98d9e91d374ad",
+            "kind": "spice-source",
+            "netId": "net-3cc118a1672a4767",
+            "sourceNetId": "net-3cc118a1672a4767"
+          },
+          {
+            "id": "connectivity-evidence-c3026f25e0803bdb",
+            "kind": "name-claim",
+            "netId": "net-89e480092dc336ed",
+            "name": "0",
+            "owner": {
+              "kind": "global-declaration",
+              "sourceNetId": "net-89e480092dc336ed"
+            },
+            "scope": "global",
+            "powerDomain": "ground"
+          },
+          {
+            "id": "connectivity-evidence-08b4f29c97880525",
+            "kind": "spice-source",
+            "netId": "net-89e480092dc336ed",
+            "sourceNetId": "net-89e480092dc336ed"
+          },
+          {
+            "id": "connectivity-evidence-617050b36c8b4149",
+            "kind": "net-name-hint",
+            "netId": "net-232eaf9b4907ccf7",
+            "sourceName": "out",
+            "origin": "spice-import"
+          },
+          {
+            "id": "connectivity-evidence-e5eb74d8864ce135",
+            "kind": "spice-source",
+            "netId": "net-232eaf9b4907ccf7",
+            "sourceNetId": "net-232eaf9b4907ccf7"
+          },
+          {
+            "id": "n2s-claim-4fa5bd791a48957ef1",
+            "kind": "name-claim",
+            "netId": "net-89e480092dc336ed",
+            "name": "0",
+            "owner": {
+              "kind": "power-marker",
+              "objectId": "n2s-power-7f85d3fe6f6e3f78dc"
+            },
+            "scope": "global",
+            "powerDomain": "ground"
+          },
+          {
+            "id": "n2s-claim-e096af3ca447857d45",
+            "kind": "name-claim",
+            "netId": "net-89e480092dc336ed",
+            "name": "0",
+            "owner": {
+              "kind": "power-marker",
+              "objectId": "n2s-power-1bb785a16e0db1dfe7"
+            },
+            "scope": "global",
+            "powerDomain": "ground"
+          }
+        ],
+        "routes": [
+          {
+            "id": "rc-first",
+            "netId": "net-3cc118a1672a4767",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "R1",
+              "pinName": "1"
+            },
+            "legs": [
+              {
+                "id": "n2s-leg-451d368021bc2313fa",
+                "to": {
+                  "kind": "bend",
+                  "bendId": "n2s-bend-451d368021bc2313fa",
+                  "position": {
+                    "x": 474,
+                    "y": 64
+                  }
+                },
+                "mode": "manual"
+              },
+              {
+                "id": "n2s-leg-6339f6a38d4bffad85",
+                "to": {
+                  "kind": "endpoint",
+                  "endpoint": {
+                    "kind": "junction",
+                    "junctionId": "rc-signal-junction"
+                  }
+                },
+                "mode": "manual"
+              }
+            ]
+          },
+          {
+            "id": "rc-second",
+            "netId": "net-3cc118a1672a4767",
+            "start": {
+              "kind": "junction",
+              "junctionId": "rc-signal-junction"
+            },
+            "legs": [
+              {
+                "id": "route-leg-6ea273060536dafd",
+                "to": {
+                  "kind": "bend",
+                  "bendId": "n2s-bend-6339f6a38d4bffad85",
+                  "position": {
+                    "x": 474,
+                    "y": 190
+                  }
+                },
+                "mode": "manual"
+              },
+              {
+                "id": "n2s-leg-3cea7124850251a5b4",
+                "to": {
+                  "kind": "endpoint",
+                  "endpoint": {
+                    "kind": "terminal",
+                    "instanceId": "V1",
+                    "pinName": "+"
+                  }
+                },
+                "mode": "manual"
+              }
+            ]
+          },
+          {
+            "id": "n2s-route-eb3d6291875fe72078",
+            "netId": "net-232eaf9b4907ccf7",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "C1",
+              "pinName": "1"
+            },
+            "legs": [
+              {
+                "id": "n2s-leg-c675f6e8344423e632",
+                "to": {
+                  "kind": "endpoint",
+                  "endpoint": {
+                    "kind": "terminal",
+                    "instanceId": "R1",
+                    "pinName": "2"
+                  }
+                },
+                "mode": "manual"
+              }
+            ]
+          },
+          {
+            "id": "n2s-route-ef5131babb305ffadb",
+            "netId": "net-89e480092dc336ed",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "C1",
+              "pinName": "2"
+            },
+            "legs": [
+              {
+                "id": "n2s-leg-8ab80e3eedcb6ba8c2",
+                "to": {
+                  "kind": "endpoint",
+                  "endpoint": {
+                    "kind": "terminal",
+                    "instanceId": "n2s-power-7f85d3fe6f6e3f78dc",
+                    "pinName": "0"
+                  }
+                },
+                "mode": "manual"
+              }
+            ]
+          },
+          {
+            "id": "n2s-route-3dbfd8e79b74c4bfca",
+            "netId": "net-89e480092dc336ed",
+            "start": {
+              "kind": "terminal",
+              "instanceId": "V1",
+              "pinName": "-"
+            },
+            "legs": [
+              {
+                "id": "n2s-leg-079ca72d82d87a5368",
+                "to": {
+                  "kind": "endpoint",
+                  "endpoint": {
+                    "kind": "terminal",
+                    "instanceId": "n2s-power-1bb785a16e0db1dfe7",
+                    "pinName": "0"
+                  }
+                },
+                "mode": "manual"
+              }
+            ]
+          }
+        ],
+        "junctions": [
+          {
+            "id": "rc-signal-junction",
+            "netId": "net-3cc118a1672a4767",
+            "position": {
+              "x": 474,
+              "y": 128
+            },
+            "role": "branch",
+            "styleOverride": {
+              "color": "#008000"
+            }
+          }
+        ],
+        "annotations": [
+          {
+            "id": "instance-label-V1",
+            "kind": "instance-label",
+            "binding": {
+              "kind": "instance-reference",
+              "instanceId": "V1"
+            },
+            "formatOverride": {
+              "runs": [
+                {
+                  "kind": "span",
+                  "style": "italic",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [
+                        {
+                          "kind": "text",
+                          "value": "V"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "kind": "span",
+                  "style": "subscript",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [
+                        {
+                          "kind": "text",
+                          "value": "1"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "anchor": {
+              "kind": "object",
+              "objectId": "V1",
+              "localOffset": {
+                "x": 0,
+                "y": 26
+              },
+              "fallbackPosition": {
+                "x": 436,
+                "y": 216
+              }
+            },
+            "alignment": "middle",
+            "rotation": 0,
+            "locked": false
+          },
+          {
+            "id": "instance-label-R1",
+            "kind": "instance-label",
+            "binding": {
+              "kind": "instance-reference",
+              "instanceId": "R1"
+            },
+            "formatOverride": {
+              "runs": [
+                {
+                  "kind": "span",
+                  "style": "italic",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [
+                        {
+                          "kind": "text",
+                          "value": "R"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "kind": "span",
+                  "style": "subscript",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [
+                        {
+                          "kind": "text",
+                          "value": "1"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "anchor": {
+              "kind": "object",
+              "objectId": "R1",
+              "localOffset": {
+                "x": 0,
+                "y": 20
+              },
+              "fallbackPosition": {
+                "x": 436,
+                "y": 84
+              }
+            },
+            "alignment": "middle",
+            "rotation": 0,
+            "locked": false
+          },
+          {
+            "id": "instance-label-C1",
+            "kind": "instance-label",
+            "binding": {
+              "kind": "instance-reference",
+              "instanceId": "C1"
+            },
+            "formatOverride": {
+              "runs": [
+                {
+                  "kind": "span",
+                  "style": "italic",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [
+                        {
+                          "kind": "text",
+                          "value": "C"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "kind": "span",
+                  "style": "subscript",
+                  "children": [
+                    {
+                      "kind": "span",
+                      "style": "bold",
+                      "children": [
+                        {
+                          "kind": "text",
+                          "value": "1"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "anchor": {
+              "kind": "object",
+              "objectId": "C1",
+              "localOffset": {
+                "x": 0,
+                "y": 23
+              },
+              "fallbackPosition": {
+                "x": 312,
+                "y": 87
+              }
+            },
+            "alignment": "middle",
+            "rotation": 0,
+            "locked": false
+          }
+        ],
+        "presentation": {
+          "styleProfileId": "razavi-textbook-v1",
+          "grid": 2,
+          "compactness": "normal"
+        },
+        "layoutGroups": [],
+        "constraints": [],
+        "noConnects": []
+      }
+    ],
+    "externalSubcircuitDefinitions": [],
+    "simulationFolders": []
+  },
+  "symbols": {
+    "V1": {
+      "definition": {
+        "schemaVersion": 1,
+        "id": "voltage-source",
+        "name": "Independent Voltage Source",
+        "viewBox": {
+          "x": -24,
+          "y": -24,
+          "width": 39,
+          "height": 48
+        },
+        "pins": [
+          {
+            "name": "+",
+            "role": "positive",
+            "at": {
+              "x": 0,
+              "y": -20
+            },
+            "direction": "north",
+            "presentation": {
+              "visibility": "visible",
+              "leadLength": 10
+            }
+          },
+          {
+            "name": "-",
+            "role": "negative",
+            "at": {
+              "x": 0,
+              "y": 20
+            },
+            "direction": "south",
+            "presentation": {
+              "visibility": "visible",
+              "leadLength": 10
+            }
+          }
+        ],
+        "primitives": [
+          {
+            "kind": "circle",
+            "center": {
+              "x": 0,
+              "y": 0
+            },
+            "radius": 10.755814,
+            "fillableBody": true,
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": {
+              "x": -20.058139,
+              "y": -14.534884
+            },
+            "to": {
+              "x": -11.918605,
+              "y": -14.534884
+            },
+            "part": "upright-polarity-positive-horizontal",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": {
+              "x": -15.988372,
+              "y": -18.604651
+            },
+            "to": {
+              "x": -15.988372,
+              "y": -10.465117
+            },
+            "part": "upright-polarity-positive-vertical",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": {
+              "x": -20.058139,
+              "y": 13.372093
+            },
+            "to": {
+              "x": -11.918605,
+              "y": 13.372093
+            },
+            "part": "upright-polarity-negative",
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": {
+              "x": 0,
+              "y": -10.755814
+            },
+            "to": {
+              "x": 0,
+              "y": -20
+            },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": {
+              "x": 0,
+              "y": 10.755814
+            },
+            "to": {
+              "x": 0,
+              "y": 20
+            },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          }
+        ],
+        "variants": []
+      },
+      "variant": null,
+      "pins": [
+        {
+          "name": "+",
+          "at": {
+            "x": 0,
+            "y": -20
+          },
+          "landing": {
+            "x": 0,
+            "y": -20
+          },
+          "direction": "north"
+        },
+        {
+          "name": "-",
+          "at": {
+            "x": 0,
+            "y": 20
+          },
+          "landing": {
+            "x": 0,
+            "y": 20
+          },
+          "direction": "south"
+        }
+      ]
+    },
+    "R1": {
+      "definition": {
+        "schemaVersion": 1,
+        "id": "resistor",
+        "name": "Resistor",
+        "viewBox": {
+          "x": -10,
+          "y": -24,
+          "width": 20,
+          "height": 48
+        },
+        "pins": [
+          {
+            "name": "1",
+            "role": "passive",
+            "at": {
+              "x": 0,
+              "y": -20
+            },
+            "direction": "north",
+            "presentation": {
+              "visibility": "visible",
+              "leadLength": 10
+            }
+          },
+          {
+            "name": "2",
+            "role": "passive",
+            "at": {
+              "x": 0,
+              "y": 20
+            },
+            "direction": "south",
+            "presentation": {
+              "visibility": "visible",
+              "leadLength": 10
+            }
+          }
+        ],
+        "primitives": [
+          {
+            "kind": "path",
+            "data": "M 0 -20 L 0 -8.72093 L 5.372093 -6.395349 L -4.604651 -4.069767 L 5.372093 -1.162791 L -4.988372 1.744186 L 5.372093 4.651163 L -4.604651 7.55814 L 0 8.72093 L 0 20",
+            "bounds": {
+              "x": -4.988372,
+              "y": -20,
+              "width": 10.360465,
+              "height": 40
+            },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter",
+              "miterLimit": 12
+            }
+          }
+        ],
+        "variants": []
+      },
+      "variant": null,
+      "pins": [
+        {
+          "name": "1",
+          "at": {
+            "x": 0,
+            "y": -20
+          },
+          "landing": {
+            "x": 0,
+            "y": -20
+          },
+          "direction": "north"
+        },
+        {
+          "name": "2",
+          "at": {
+            "x": 0,
+            "y": 20
+          },
+          "landing": {
+            "x": 0,
+            "y": 20
+          },
+          "direction": "south"
+        }
+      ]
+    },
+    "C1": {
+      "definition": {
+        "schemaVersion": 1,
+        "id": "capacitor",
+        "name": "Capacitor",
+        "viewBox": {
+          "x": -12,
+          "y": -24,
+          "width": 24,
+          "height": 48
+        },
+        "pins": [
+          {
+            "name": "1",
+            "role": "passive",
+            "at": {
+              "x": 0,
+              "y": -20
+            },
+            "direction": "north",
+            "presentation": {
+              "visibility": "visible",
+              "leadLength": 10
+            }
+          },
+          {
+            "name": "2",
+            "role": "passive",
+            "at": {
+              "x": 0,
+              "y": 20
+            },
+            "direction": "south",
+            "presentation": {
+              "visibility": "visible",
+              "leadLength": 10
+            }
+          }
+        ],
+        "primitives": [
+          {
+            "kind": "line",
+            "from": {
+              "x": 8.05064,
+              "y": -3.233605
+            },
+            "to": {
+              "x": -8.05064,
+              "y": -3.233605
+            },
+            "style": {
+              "strokeRole": "emphasis",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": {
+              "x": 8.05064,
+              "y": 3.233605
+            },
+            "to": {
+              "x": -8.05064,
+              "y": 3.233605
+            },
+            "style": {
+              "strokeRole": "emphasis",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": {
+              "x": 0,
+              "y": -3.233605
+            },
+            "to": {
+              "x": 0,
+              "y": -20
+            },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": {
+              "x": 0,
+              "y": 3.233605
+            },
+            "to": {
+              "x": 0,
+              "y": 20
+            },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          }
+        ],
+        "variants": []
+      },
+      "variant": null,
+      "pins": [
+        {
+          "name": "1",
+          "at": {
+            "x": 0,
+            "y": -20
+          },
+          "landing": {
+            "x": 0,
+            "y": -20
+          },
+          "direction": "north"
+        },
+        {
+          "name": "2",
+          "at": {
+            "x": 0,
+            "y": 20
+          },
+          "landing": {
+            "x": 0,
+            "y": 20
+          },
+          "direction": "south"
+        }
+      ]
+    },
+    "n2s-power-7f85d3fe6f6e3f78dc": {
+      "definition": {
+        "schemaVersion": 1,
+        "id": "ground",
+        "name": "Ground",
+        "viewBox": {
+          "x": -12,
+          "y": -14,
+          "width": 24,
+          "height": 31
+        },
+        "pins": [
+          {
+            "name": "0",
+            "role": "ground",
+            "at": {
+              "x": 0,
+              "y": -10
+            },
+            "direction": "north",
+            "presentation": {
+              "visibility": "visible",
+              "leadLength": 10
+            }
+          }
+        ],
+        "primitives": [
+          {
+            "kind": "line",
+            "from": {
+              "x": 0,
+              "y": -10
+            },
+            "to": {
+              "x": 0,
+              "y": 0
+            },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": {
+              "x": -6.395349,
+              "y": 0
+            },
+            "to": {
+              "x": 6.395349,
+              "y": 0
+            },
+            "style": {
+              "strokeRole": "ground",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": {
+              "x": -4.069767,
+              "y": 5.813953
+            },
+            "to": {
+              "x": 4.069767,
+              "y": 5.813953
+            },
+            "style": {
+              "strokeRole": "ground",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": {
+              "x": -2.325581,
+              "y": 11.046512
+            },
+            "to": {
+              "x": 2.325581,
+              "y": 11.046512
+            },
+            "style": {
+              "strokeRole": "ground",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          }
+        ],
+        "variants": [],
+        "labelVisibility": "hidden"
+      },
+      "variant": null,
+      "pins": [
+        {
+          "name": "0",
+          "at": {
+            "x": 0,
+            "y": -10
+          },
+          "landing": {
+            "x": 0,
+            "y": -10
+          },
+          "direction": "north"
+        }
+      ]
+    },
+    "n2s-power-1bb785a16e0db1dfe7": {
+      "definition": {
+        "schemaVersion": 1,
+        "id": "ground",
+        "name": "Ground",
+        "viewBox": {
+          "x": -12,
+          "y": -14,
+          "width": 24,
+          "height": 31
+        },
+        "pins": [
+          {
+            "name": "0",
+            "role": "ground",
+            "at": {
+              "x": 0,
+              "y": -10
+            },
+            "direction": "north",
+            "presentation": {
+              "visibility": "visible",
+              "leadLength": 10
+            }
+          }
+        ],
+        "primitives": [
+          {
+            "kind": "line",
+            "from": {
+              "x": 0,
+              "y": -10
+            },
+            "to": {
+              "x": 0,
+              "y": 0
+            },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": {
+              "x": -6.395349,
+              "y": 0
+            },
+            "to": {
+              "x": 6.395349,
+              "y": 0
+            },
+            "style": {
+              "strokeRole": "ground",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": {
+              "x": -4.069767,
+              "y": 5.813953
+            },
+            "to": {
+              "x": 4.069767,
+              "y": 5.813953
+            },
+            "style": {
+              "strokeRole": "ground",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": {
+              "x": -2.325581,
+              "y": 11.046512
+            },
+            "to": {
+              "x": 2.325581,
+              "y": 11.046512
+            },
+            "style": {
+              "strokeRole": "ground",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          }
+        ],
+        "variants": [],
+        "labelVisibility": "hidden"
+      },
+      "variant": null,
+      "pins": [
+        {
+          "name": "0",
+          "at": {
+            "x": 0,
+            "y": -10
+          },
+          "landing": {
+            "x": 0,
+            "y": -10
+          },
+          "direction": "north"
+        }
+      ]
+    }
+  },
+  "markerSymbols": {
+    "ground": {
+      "definition": {
+        "schemaVersion": 1,
+        "id": "ground",
+        "name": "Ground",
+        "viewBox": {
+          "x": -12,
+          "y": -14,
+          "width": 24,
+          "height": 31
+        },
+        "pins": [
+          {
+            "name": "0",
+            "role": "ground",
+            "at": {
+              "x": 0,
+              "y": -10
+            },
+            "direction": "north",
+            "presentation": {
+              "visibility": "visible",
+              "leadLength": 10
+            }
+          }
+        ],
+        "primitives": [
+          {
+            "kind": "line",
+            "from": {
+              "x": 0,
+              "y": -10
+            },
+            "to": {
+              "x": 0,
+              "y": 0
+            },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": {
+              "x": -6.395349,
+              "y": 0
+            },
+            "to": {
+              "x": 6.395349,
+              "y": 0
+            },
+            "style": {
+              "strokeRole": "ground",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": {
+              "x": -4.069767,
+              "y": 5.813953
+            },
+            "to": {
+              "x": 4.069767,
+              "y": 5.813953
+            },
+            "style": {
+              "strokeRole": "ground",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "line",
+            "from": {
+              "x": -2.325581,
+              "y": 11.046512
+            },
+            "to": {
+              "x": 2.325581,
+              "y": 11.046512
+            },
+            "style": {
+              "strokeRole": "ground",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          }
+        ],
+        "variants": [],
+        "labelVisibility": "hidden"
+      },
+      "variant": null
+    },
+    "vdd-port": {
+      "definition": {
+        "schemaVersion": 1,
+        "id": "vdd-port",
+        "name": "VDD Power Port",
+        "viewBox": {
+          "x": -12,
+          "y": -2,
+          "width": 24,
+          "height": 26
+        },
+        "pins": [
+          {
+            "name": "P",
+            "role": "power",
+            "at": {
+              "x": 0,
+              "y": 20
+            },
+            "direction": "south",
+            "presentation": {
+              "visibility": "visible",
+              "leadLength": 10
+            }
+          }
+        ],
+        "primitives": [
+          {
+            "kind": "line",
+            "from": {
+              "x": 0,
+              "y": 20
+            },
+            "to": {
+              "x": 0,
+              "y": 1.5
+            },
+            "style": {
+              "strokeRole": "normal",
+              "lineCap": "butt",
+              "lineJoin": "miter"
+            }
+          },
+          {
+            "kind": "polygon",
+            "points": [
+              {
+                "x": -10,
+                "y": -0.88
+              },
+              {
+                "x": 10,
+                "y": -0.88
+              },
+              {
+                "x": 10,
+                "y": 2.36
+              },
+              {
+                "x": -10,
+                "y": 2.36
+              }
+            ],
+            "fill": "foreground",
+            "stroke": "none"
+          }
+        ],
+        "variants": [],
+        "labelVisibility": "hidden"
+      },
+      "variant": null
+    }
+  },
+  "logicalNets": [
+    {
+      "id": "net-232eaf9b4907ccf7",
+      "baseNetIds": ["net-232eaf9b4907ccf7"],
+      "scope": "local",
+      "powerDomain": "none",
+      "evidenceIds": [
+        "connectivity-evidence-617050b36c8b4149",
+        "connectivity-evidence-e5eb74d8864ce135"
+      ],
+      "formalTerminalIds": [],
+      "sourceNetIds": ["net-232eaf9b4907ccf7"],
+      "conflicts": []
+    },
+    {
+      "id": "net-3cc118a1672a4767",
+      "baseNetIds": ["net-3cc118a1672a4767"],
+      "scope": "local",
+      "powerDomain": "none",
+      "evidenceIds": [
+        "connectivity-evidence-7ae98d9e91d374ad",
+        "connectivity-evidence-d92e0a448bb319cd"
+      ],
+      "formalTerminalIds": [],
+      "sourceNetIds": ["net-3cc118a1672a4767"],
+      "conflicts": []
+    },
+    {
+      "id": "net-89e480092dc336ed",
+      "baseNetIds": ["net-89e480092dc336ed"],
+      "name": "0",
+      "scope": "global",
+      "powerDomain": "ground",
+      "evidenceIds": [
+        "connectivity-evidence-08b4f29c97880525",
+        "connectivity-evidence-c3026f25e0803bdb",
+        "n2s-claim-4fa5bd791a48957ef1",
+        "n2s-claim-e096af3ca447857d45"
+      ],
+      "formalTerminalIds": [],
+      "sourceNetIds": ["net-89e480092dc336ed"],
+      "conflicts": []
+    }
+  ],
+  "netRoles": {
+    "net-3cc118a1672a4767": "supply",
+    "net-89e480092dc336ed": "ground",
+    "net-232eaf9b4907ccf7": "internal"
+  }
+}

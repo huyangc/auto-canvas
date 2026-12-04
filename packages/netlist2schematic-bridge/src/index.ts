@@ -11,10 +11,17 @@ export type { Snapshot } from "./snapshot.js";
 /** @public Native-to-engine mapping kept beside the wire plan. */
 export type { Profile } from "./profile.js";
 /** @public Validated engine geometry returned by planDocument. */
-export type { WirePlan } from "./run.js";
+export type {
+  LayoutOptions,
+  LayoutReport,
+  ResultPolicy,
+  LayoutBudget,
+  DraftProgress,
+  WirePlan,
+} from "./run.js";
 /** @public Stable identifiers for the wire-plan consumer. */
 export { stableId } from "./python-json.js";
 /** @public Convert verified geometry to native, revision-checked edits. */
 export { buildNativePlan, type NativePlan } from "./native-plan.js";
-/** @public Apply and validate the complete native drawing in memory. */
+/** @public Apply and validate a native drawing in memory. */
 export { applyNativePlan } from "./apply.js";

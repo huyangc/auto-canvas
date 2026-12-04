@@ -55,3 +55,13 @@ native edits, checks the project and selected cell for electrical equivalence,
 round-trips the project, and verifies pin positions and visible routing before
 publishing either drawing. The output directory also contains `native-plan.json`,
 `native-validation.json` and the timed `adapter-report.json`.
+
+Layout defaults to `--result-policy complete` and `--layout-budget legacy`.
+Use `--result-policy editable` to try candidates 2 and 3 and share recovery
+when both fail. A complete drawing takes priority. An editable draft preserves
+the placement, verified wiring and original pin stubs. The CLI reports the
+connected-terminal fraction and remaining connections for manual routing.
+`--total-seconds` sets the editable deadline (default 300 seconds), including
+snapshot, engine work and native validation. `--layout-budget adaptive` selects
+adaptive engine budgeting with the editable policy. `n2s:plan` requires the
+complete policy.

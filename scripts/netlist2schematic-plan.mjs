@@ -18,6 +18,9 @@ export async function runCli(layout = false) {
           "cell",
           "document-id",
           "engine-seconds",
+          "result-policy",
+          "total-seconds",
+          "layout-budget",
           "iterations",
           "seed",
         ].map((name) => [name, { type: "string" }]),
@@ -25,13 +28,19 @@ export async function runCli(layout = false) {
     });
     if (!values.input || !values["out-dir"])
       throw new Error(
-        `Usage: pnpm n2s:${layout ? "layout" : "plan"} --input <project.icproj.json> --out-dir <empty directory> [--cell <name> | --document-id <id>] [--engine-seconds <seconds>] [--iterations <count>] [--seed <integer>]`,
+        `Usage: pnpm n2s:${layout ? "layout" : "plan"} --input <project.icproj.json> --out-dir <empty directory> [--cell <name> | --document-id <id>] [--engine-seconds <seconds>] [--iterations <count>] [--seed <integer>] [--result-policy complete|editable] [--total-seconds <seconds>] [--layout-budget legacy|adaptive]`,
       );
     const options = {
       projectPath: values.input,
       outDir: values["out-dir"],
       cell: values.cell,
       documentId: values["document-id"],
+      resultPolicy: values["result-policy"],
+      totalSeconds:
+        values["total-seconds"] === undefined
+          ? undefined
+          : Number(values["total-seconds"]),
+      layoutBudget: values["layout-budget"],
       engineSeconds:
         values["engine-seconds"] === undefined
           ? undefined
@@ -45,6 +54,8 @@ export async function runCli(layout = false) {
       const {
         status,
         native_project,
+        complete,
+        draft,
         native_svg,
         selected_candidate,
         routing_stage,
@@ -55,6 +66,11 @@ export async function runCli(layout = false) {
         JSON.stringify({
           status,
           native_project,
+          complete,
+          draft: draft && {
+            connected_terminal_fraction: draft.connected_terminal_fraction,
+            remaining_connections: draft.remaining_connections,
+          },
           native_svg,
           selected_candidate,
           routing_stage,

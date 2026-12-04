@@ -77,9 +77,11 @@ it.skipIf(!available)(
   750000,
 );
 
-it.skipIf(!available || process.platform === "win32")(
-  "aborts the running engine group within one second",
-  async () => {
+it
+  .skipIf(!available || process.platform === "win32")
+  .each(["complete", "editable"] as const)(
+  "aborts the running %s engine group within one second",
+  async (resultPolicy) => {
     const dir = mkdtempSync(join(tmpdir(), "n2s-abort-")),
       pidFile = join(dir, "pid"),
       shim = join(dir, "python");
@@ -91,7 +93,10 @@ it.skipIf(!available || process.platform === "win32")(
       { mode: 0o755 },
     );
     const controller = new AbortController();
-    const result = planDocument({
+    const result = (
+      resultPolicy === "complete" ? planDocument : layoutDocument
+    )({
+      resultPolicy,
       projectPath,
       outDir: join(dir, "out"),
       python: shim,
@@ -452,4 +457,95 @@ it.skipIf(!available).each(["formal"] as const)(
     }
   },
   750000,
+);
+
+it.skipIf(!available)(
+  "completes the editable candidate schedule within the shared RC budget",
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), "n2s-editable-"));
+    try {
+      const report = await layoutDocument({
+        projectPath,
+        outDir: dir,
+        resultPolicy: "editable",
+        layoutBudget: "adaptive",
+        python,
+        iterations: 2000,
+      });
+      const expected = {
+        status: "valid",
+        complete: true,
+        result_policy: "editable",
+        budget: { total_seconds: 300 },
+        draft: null,
+        draft_metrics: null,
+        layout_budget_policy: "adaptive",
+      };
+      expect(report).toMatchObject(expected);
+      expect(
+        JSON.parse(readFileSync(join(dir, "adapter-report.json"), "utf8")),
+      ).toMatchObject(expected);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  310000,
+);
+
+it.skipIf(!available || process.platform === "win32")(
+  "publishes the last checked draft after sidecar exit 124, including its remaining connections",
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), "n2s-editable-checkpoint-"));
+    try {
+      const shim = join(dir, "checkpoint");
+      const fixture = join(
+        import.meta.dirname,
+        "draft-fixtures/native-rc-filters/draft-wire-plan.json",
+      );
+      // Simulate the sidecar boundary only. The supervisor, saved plan,
+      // editable apply worker and project publication all run normally.
+      writeFileSync(
+        shim,
+        `#!${process.execPath}
+const fs = require('node:fs'), path = require('node:path');
+const core = process.argv[process.argv.indexOf('--out-dir') + 1];
+fs.mkdirSync(core);
+fs.copyFileSync(${JSON.stringify(fixture)}, path.join(core, 'candidate-2-wire-plan.json'));
+process.exit(124);
+`,
+        { mode: 0o755 },
+      );
+      const bytes = readFileSync(projectPath);
+      const outDir = join(dir, "out");
+      const report = await layoutDocument({
+        bytes,
+        project: parseProject(bytes.toString()),
+        outDir,
+        python: shim,
+        resultPolicy: "editable",
+      });
+      expect(report).toMatchObject({
+        status: "editable_draft",
+        complete: false,
+        engine_metrics: null,
+        draft: { remaining_connections: 2 },
+        validation: {
+          geometryValid: true,
+          electricalEquivalent: true,
+          visibleSignals: { status: "incomplete", remainingConnections: 2 },
+        },
+      });
+      expect(
+        JSON.parse(readFileSync(join(outDir, "adapter-report.json"), "utf8")),
+      ).toMatchObject({
+        draft_metrics: report.draft_metrics,
+        steps: expect.arrayContaining([
+          expect.objectContaining({ stage: "core-flow", returncode: 124 }),
+        ]),
+      });
+      expect(existsSync(report.native_project)).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
 );

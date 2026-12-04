@@ -77,12 +77,13 @@ export function verifySignalConductors(
   core: InputLine[],
   drawn: InputLine[],
   contacts: Point[],
+  { allowIncomplete = false } = {},
 ) {
   const segments = lines(drawn),
     graph = conductorGraph(segments, contacts),
     original = conductorGraph(core);
   const joined = new Set(contacts.map((p) => graph.components.get(key(p))));
-  if (joined.size > 1)
+  if (joined.size > 1 && !allowIncomplete)
     throw new Error(
       "NATIVE_VISIBLE_SIGNAL_DISCONNECTED: drawn wires do not connect every signal pin",
     );
@@ -98,7 +99,7 @@ export function verifySignalConductors(
       "NATIVE_SIGNAL_ISLAND_ADDED: wire island has no signal terminal",
     );
   return {
-    connected: true,
+    connected: joined.size <= 1,
     components: joined.size,
     coreCovered: true,
     cycles: graph.cycles,
@@ -124,6 +125,7 @@ export function verifyVisibleRouting(
   document: SchematicDocument,
   resolver: SymbolResolver,
   plan: NativePlan,
+  { allowIncomplete = false } = {},
 ) {
   if (!plan.signalGeometry)
     return { status: "legacy-plan-without-geometry", checked: false };
@@ -144,8 +146,18 @@ export function verifyVisibleRouting(
           "NATIVE_SIGNAL_ROUTE_UNRESOLVED",
         ),
         contacts,
+        { allowIncomplete },
       ),
     };
   });
-  return { status: "valid", checked: true, nets, remainingConnections: 0 };
+  const remainingConnections = nets.reduce(
+    (sum, net) => sum + Math.max(0, net.components - 1),
+    0,
+  );
+  return {
+    status: remainingConnections ? "incomplete" : "valid",
+    checked: true,
+    nets,
+    remainingConnections,
+  };
 }

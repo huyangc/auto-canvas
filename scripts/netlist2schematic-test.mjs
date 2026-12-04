@@ -6,7 +6,7 @@ import {
   readFileSync,
   rmSync,
 } from "node:fs";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(
@@ -88,6 +88,24 @@ function run() {
 
 try {
   run();
+  const bridge = fileURLToPath(
+    new URL("../packages/netlist2schematic-bridge/python", import.meta.url),
+  );
+  const result = spawnSync(
+    process.env.AUTO_CANVAS_N2S_PYTHON || "python3",
+    ["-B", "-m", "unittest", "discover", "-s", join(bridge, "tests")],
+    {
+      env: {
+        ...process.env,
+        PYTHONPATH: [bridge, root, process.env.PYTHONPATH]
+          .filter(Boolean)
+          .join(delimiter),
+      },
+      stdio: "inherit",
+    },
+  );
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error("Bridge Python tests failed");
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

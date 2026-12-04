@@ -1,15 +1,23 @@
-import { foldNetName } from "@icm/model";
+import { ConnectionGraph, endpointKey } from "@icm/derived";
+import { foldNetName, routeEndpoints } from "@icm/model";
 import type {
   AnnotationTextBinding,
   Mirror,
   Point,
   Rotation,
+  SchematicDocument,
 } from "@icm/model";
 import type { SchematicEdit } from "@icm/edit-engine";
 import type { WirePlan } from "./run.js";
 import type { Profile } from "./profile.js";
 import { directions, type Snapshot } from "./snapshot.js";
-import { compareText, pythonDict, stableId } from "./python-json.js";
+import {
+  compareText,
+  parsePythonJson,
+  pythonDict,
+  pythonJsonDumps,
+  stableId,
+} from "./python-json.js";
 import {
   integerPoint,
   position,
@@ -54,13 +62,14 @@ type Override = {
 export interface NativePlan {
   protocolVersion: 1;
   source: Snapshot["source"];
-  resultKind: "complete";
-  draft: null;
+  resultKind: "complete" | "editable_draft";
+  draft: unknown | null;
   projectId: string;
   documentId: string;
   expectedRevision: number;
   transactionId: string;
   edits: SchematicEdit[];
+  draftConnections?: Extract<SchematicEdit, { kind: "connect_endpoints" }>[];
   expectedPins: Pin[];
   engineMetrics: WirePlan["metrics"];
   powerMarkers: PowerMarker[];
@@ -103,17 +112,73 @@ const terminal = (instanceId: string, pinName: string): Terminal => ({
   pinName,
 });
 
+// Named markers already connect their conductors electrically. Preserve the
+// remaining unrouted memberships without adding wires between those markers.
+export function draftMembership(
+  doc: SchematicDocument,
+  edits: NativePlan["edits"],
+  markers: NativePlan["powerMarkers"],
+) {
+  const graph = new ConnectionGraph();
+  for (const edit of edits) {
+    if (edit.kind === "set_route_path")
+      graph.join(routeEndpoints(edit.route).map(endpointKey));
+    else if (edit.kind === "connect_endpoints")
+      graph.join([endpointKey(edit.from), endpointKey(edit.to)]);
+  }
+  const markersByNet = new Map<string, Terminal[]>();
+  for (const marker of markers)
+    append(
+      markersByNet,
+      marker.netId,
+      terminal(marker.instanceId, marker.pinName),
+    );
+  const joins: NonNullable<NativePlan["draftConnections"]> = [];
+  for (const net of [...doc.nets].sort((a, b) => compareText(a.id, b.id))) {
+    const netMarkers = markersByNet.get(net.id) ?? [];
+    const pins = [
+      ...net.terminals.map((pin): Terminal => ({ kind: "terminal", ...pin })),
+      ...netMarkers,
+    ].sort(
+      (a, b) =>
+        compareText(a.instanceId, b.instanceId) ||
+        compareText(a.pinName, b.pinName),
+    );
+    const componentOf = (pin: Terminal) => graph.root(endpointKey(pin));
+    const joined = new Set(netMarkers.map(componentOf));
+    const first = pins.find((pin) => joined.has(componentOf(pin))) ?? pins[0];
+    if (!first) continue;
+    // Marker components keep whatever source membership the edit engine
+    // retains, exactly as in complete mode; only marker-less ones need a join.
+    joined.add(componentOf(first));
+    for (const pin of pins) {
+      const component = componentOf(pin);
+      if (joined.has(component)) continue;
+      joins.push({ kind: "connect_endpoints", from: first, to: pin });
+      joined.add(component);
+    }
+  }
+  return { joins };
+}
+
 export function buildNativePlan(
   snapshot: Snapshot,
   profile: Profile,
   wire: WirePlan,
+  { allowDraft = false } = {},
 ): NativePlan {
-  if (wire.result_kind === "editable_draft")
+  const draft = wire.result_kind === "editable_draft";
+  const safeDraft =
+    draft &&
+    allowDraft &&
+    wire.validation?.geometry_valid === true &&
+    wire.validation.complete === false;
+  if (wire.validation?.valid !== true && !safeDraft)
+    throw new Error("Cannot export an unverified engine route");
+  if (draft && !safeDraft)
     throw new Error(
       "Editable drafts require an explicit geometry-checked export policy",
     );
-  if (wire.validation?.valid !== true)
-    throw new Error("Cannot export an unverified engine route");
   const doc = snapshot.project.documents.find(
     (d) => d.id === snapshot.documentId,
   );
@@ -667,7 +732,10 @@ export function buildNativePlan(
     if (edits[0]?.kind === "set_document_grid") edits[0].grid = grid;
     else edits.unshift({ kind: "set_document_grid", grid });
   }
-  if (edits.length > 1024)
+  const { joins } = draft
+    ? draftMembership(doc, edits, powerMarkers)
+    : { joins: [] };
+  if (edits.length + joins.length > 1024)
     throw new Error("Native transaction edit limit exceeded");
   const terminals = (alias: string) =>
     [...netContacts(alias).values()].flatMap((c) => c.members);
@@ -699,13 +767,14 @@ export function buildNativePlan(
   return {
     protocolVersion: 1,
     source: { ...profile.source },
-    resultKind: "complete",
-    draft: null,
+    resultKind: draft ? "editable_draft" : "complete",
+    draft: draft ? parsePythonJson(pythonJsonDumps(wire.draft ?? null)) : null,
     projectId: profile.project_id,
     documentId: doc.id,
     expectedRevision: doc.revision,
     transactionId: stableId("transaction", [profile.source.sha256, edits]),
     edits,
+    ...(draft ? { draftConnections: joins } : {}),
     expectedPins,
     engineMetrics: wire.metrics,
     powerMarkers,

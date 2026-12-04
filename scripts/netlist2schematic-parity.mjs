@@ -22,10 +22,16 @@ import {
   serializeProject,
 } from "../packages/project-protocol/dist/index.js";
 import { importSpiceSources } from "../packages/spice/dist/index.js";
-import { withProjectComponentDefinitions } from "../packages/symbols/dist/index.js";
+import { executeTransaction } from "../packages/edit-engine/dist/index.js";
+import {
+  builtInSymbols,
+  createProjectSymbolResolver,
+  withProjectComponentDefinitions,
+} from "../packages/symbols/dist/index.js";
 import {
   snapshotDocument,
   planDocument,
+  layoutDocument,
 } from "../packages/netlist2schematic-bridge/dist/index.js";
 
 const { values } = parseArgs({ options: { adapter: { type: "string" } } });
@@ -90,6 +96,98 @@ function deterministic(text) {
     timingKeys.has(key) && JSON.isRawJSON(value) ? null : value,
   );
   return JSON.stringify({ ...wire, candidate_pipeline: pipeline });
+}
+async function generateDraft(name, run, folder) {
+  const draft = join(fixtures, "../draft-fixtures", name);
+  execFileSync(
+    python,
+    [
+      "-B",
+      "scripts/netlist2schematic-oracle/make-draft-fixture.py",
+      "--adapter",
+      adapter,
+      "--run",
+      run,
+      "--fixture",
+      folder,
+      "--out",
+      draft,
+    ],
+    { stdio: "inherit" },
+  );
+  for (const file of ["draft-wire-plan.json", "native-plan.json"]) {
+    const path = join(draft, file);
+    writeFileSync(
+      path,
+      await format(readFileSync(path, "utf8"), { filepath: path }),
+    );
+  }
+}
+
+// The complete RC layout has two-terminal signal routes. Splitting the bent
+// route at a styled junction keeps that junction through wire normalization.
+async function generateWiredRcDraft(layoutPath, documentId, temp) {
+  const project = parseProject(readFileSync(layoutPath, "utf8"));
+  const doc = project.documents.find((d) => d.id === documentId);
+  const route = doc.routes.find(
+    (r) => r.start.instanceId === "R1" && r.start.pinName === "1",
+  );
+  const result = executeTransaction(
+    doc,
+    {
+      transactionId: "rc-split-signal-route",
+      documentId,
+      expectedRevision: doc.revision,
+      actor: { kind: "human", id: "fixture" },
+      edits: [
+        {
+          kind: "add_junction",
+          junctionId: "rc-signal-junction",
+          netId: route.netId,
+          position: { x: 474, y: 128 },
+          styleOverride: { color: "#008000" },
+          split: {
+            routeId: route.id,
+            firstRouteId: "rc-first",
+            secondRouteId: "rc-second",
+            legId: route.legs[1].id,
+          },
+        },
+      ],
+    },
+    { symbolResolver: createProjectSymbolResolver(project, builtInSymbols) },
+  );
+  if (!result.ok) throw new Error(result.error.message);
+  const wired = {
+    ...project,
+    documents: project.documents.map((d) => (d === doc ? result.document : d)),
+  };
+  const source = await format(serializeProject(wired), { parser: "json" });
+  const folder = join(temp, "wired-rc");
+  mkdirSync(folder);
+  writeFileSync(join(folder, "project.icproj.json"), source);
+  const run = join(temp, "wired-run");
+  await planDocument({
+    project: parseProject(source),
+    bytes: Buffer.from(source),
+    documentId,
+    outDir: run,
+    iterations: 2000,
+    python,
+  });
+  for (const [file, artifact] of [
+    ["snapshot", "native-snapshot"],
+    ["profile", "adapter-profile"],
+  ]) {
+    writeFileSync(
+      join(folder, file + ".json"),
+      await format(
+        readFileSync(join(run, "private", artifact + ".json"), "utf8"),
+        { parser: "json" },
+      ),
+    );
+  }
+  await generateDraft("wired-rc-filters", run, folder);
 }
 for (const name of cases) {
   const folder = join(fixtures, name);
@@ -180,13 +278,19 @@ for (const name of cases) {
     );
     if (name === "constrained-rc") continue;
     const run = join(temp, "run");
-    await planDocument({
+    const layout = await (
+      name === "native-rc-filters" ? layoutDocument : planDocument
+    )({
       projectPath: join(folder, "project.icproj.json"),
       outDir: run,
       documentId: doc.id,
       iterations: 2000,
       python,
     });
+    if (name === "native-rc-filters") {
+      await generateDraft(name, run, folder);
+      await generateWiredRcDraft(layout.native_project, doc.id, temp);
+    }
     const wirePath = join(folder, "engine-wire-plan.json");
     const wireText = await format(
       readFileSync(join(run, "private/engine-wire-plan.json"), "utf8"),
