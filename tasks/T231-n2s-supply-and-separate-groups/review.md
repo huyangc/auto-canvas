@@ -166,3 +166,20 @@ aliases, and there is no "share a layout alias" refusal. The rebuttal is
 posted on the PR. Follow-up: an alias-allocation task that reserves literal
 rail aliases first and classifies artwork from the source Logical Net. It
 also covers the `VEE` finding from review round 2.
+
+## PR review round 4 — fixed by lead (few lines)
+
+The Codex PR review of `11652c0f` raised one real P2. The round-3 ground rule
+also reached unsplit nets. A single formal `VSS` net in the ground domain used
+to draw a negative-supply cap and now drew ground. That broke the plan's
+byte-identical requirement for previously valid inputs, though no gallery
+drawing has that shape.
+
+Fix: in `native-plan.ts`, the native-ground rule applies only to groups with
+several Base Nets. Unsplit nets keep main's rule
+(`item.symbol === "ground" && item.net === "0"`), which feeds the marker path
+and `glyphs.add` exactly as before.
+
+Lead checks: unit 65 passed, slow 7 passed, parity goldens unchanged,
+static checks 0. The gallery run `tmp/t231-lead4` gives 333 valid, all 999
+output files byte-identical to round 3. `test:local` passed.
