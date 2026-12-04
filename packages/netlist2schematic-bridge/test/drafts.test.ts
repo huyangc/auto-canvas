@@ -181,6 +181,61 @@ it("applies a saved wired-source draft from before draftConnections was recorded
   );
 });
 
+it("treats a junction-owned net label as naming its conductor", () => {
+  const snapshot: Snapshot = JSON.parse(read("snapshot.json"));
+  const document = structuredClone(
+    snapshot.project.documents.find((d) => d.id === snapshot.documentId)!,
+  );
+  // One source net whose two pins each reach their own junction.
+  const pins = [
+    { instanceId: "C1", pinName: "2" },
+    { instanceId: "V1", pinName: "-" },
+  ];
+  const netId = "ground";
+  document.nets = [{ id: netId, terminals: pins }];
+  const edits: Parameters<typeof draftMembership>[1] = pins.map((pin, i) => ({
+    kind: "set_route_path",
+    route: {
+      id: `route-${i}`,
+      netId,
+      start: { kind: "terminal", ...pin },
+      legs: [
+        {
+          id: `leg-${i}`,
+          mode: "manual",
+          to: {
+            kind: "endpoint",
+            endpoint: { kind: "junction", junctionId: `j${i}` },
+          },
+        },
+      ],
+    },
+  }));
+  expect(draftMembership(document, edits, []).joins).toHaveLength(1);
+  const labels: Parameters<typeof draftMembership>[1] = pins.map((_, i) => ({
+    kind: "upsert_schematic_annotation",
+    annotation: {
+      id: `label-${i}`,
+      kind: "net-label",
+      netId,
+      binding: { kind: "net-name", netId },
+      anchor: {
+        kind: "object",
+        objectId: `j${i}`,
+        localOffset: { x: 0, y: 0 },
+        fallbackPosition: { x: 0, y: 0 },
+      },
+      alignment: "start",
+      rotation: 0,
+      locked: false,
+    },
+  }));
+  // Both conductors are named by their labels: no join between them.
+  expect(draftMembership(document, [...edits, ...labels], []).joins).toEqual(
+    [],
+  );
+});
+
 it.each(["signalGeometry", "powerGeometry"])(
   "requires %s at the plan file boundary",
   (field) => {

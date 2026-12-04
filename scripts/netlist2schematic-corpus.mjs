@@ -80,7 +80,11 @@ process.once("SIGTERM", stop);
 // Compilation and plan construction run between reported subprocess steps.
 function finalStage(report, dir) {
   const last = report.steps.at(-1);
-  if (!last) throw new Error(`Adapter report has no stages in ${dir}`);
+  if (!last) {
+    // An editable budget can expire before the snapshot step starts.
+    if (report.status === "failed") return "native-snapshot";
+    throw new Error(`Adapter report has no stages in ${dir}`);
+  }
   if (last.returncode !== 0 || report.status !== "failed") return last.stage;
   if (last.stage === "native-snapshot")
     return existsSync(join(dir, "private/adapter-profile.json"))
