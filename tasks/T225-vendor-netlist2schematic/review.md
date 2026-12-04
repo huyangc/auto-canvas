@@ -40,3 +40,41 @@ pnpm test:local → 0 (10480 passed, 7 skipped; local PostgreSQL)
 ```
 
 Known limit: Python 3.12 and Linux are verified only by the new CI job.
+
+## Round 2 — changes-requested (Codex round 2, gpt-6.2-sol)
+
+From the PR #211 codex review round 1 on `354aa7cf`, verified by the lead
+against the code. This is the task's round 2.
+
+| # | Severity | Where | Finding | Expected fix |
+| --- | --- | --- | --- | --- |
+| 1 | must-fix | `scripts/netlist2schematic-vendor.mjs:162-164` (`sync`) | `--sync` unlinks every scanned file that the incoming commit lacks, including files the manifest never owned (for example an ignored local `engines/netlist2schematic/test_data/x.cir`). Local data is silently lost. | Before writing anything: read the existing `VENDOR.json` (if any). Delete only paths listed in the previous manifest that the new commit drops. Refuse (exit 1, list paths, change nothing) when a manifest-owned file's bytes differ from the previous manifest (local edit), or when an incoming upstream path would overwrite a file the previous manifest does not own. Leave other unowned files (ignored local inputs) untouched; `--check` behavior is unchanged. With no previous manifest (first import), refuse if the target directory has any file other than runtime paths. |
+| 2 | must-fix | `scripts/netlist2schematic-vendor.test.mjs` | No test covers the cases above. | Tests: an unowned local file survives a re-sync of a commit that removes another file; a removed manifest-owned file is deleted; a locally modified owned file makes sync refuse with no change on disk; an incoming path colliding with an unowned file refuses. |
+| 3 | must-fix | `.github/workflows/ci.yml` (`netlist2schematic` job) | `pnpm engines:n2s:test` makes pnpm 11 install the whole workspace first; the runner only needs Node built-ins. | Run `node scripts/netlist2schematic-test.mjs` and drop the `pnpm/action-setup` step from that job (keep `actions/setup-node` 24 and setup-python 3.12). |
+
+Acceptance: rerun every command in plan.md's Acceptance, plus
+`pnpm vitest run scripts/netlist2schematic-vendor.test.mjs`. Do not commit;
+continue on the existing commit (the round's diff stays uncommitted).
+Python: `AUTO_CANVAS_N2S_PYTHON=/private/tmp/claude-501/s/931121252636/scratchpad/n2s/.venv/bin/python`.
+
+## Round 2 — accepted
+
+Reviewed the uncommitted Codex round 2 diff on `354aa7cf`; acceptance rerun by
+Opus. All three must-fix findings are fixed: sync deletes only paths owned by
+the previous manifest, refuses locally modified owned files, unowned
+collisions and a non-empty first-import target, and leaves other local files
+alone (lead reproduced: an ignored `test_data/x.cir` survives a re-sync of
+`e19aad8`); the Python CI job runs the runner with `node` and no pnpm.
+
+| # | Severity | Where | Finding | Expected fix |
+| --- | --- | --- | --- | --- |
+| 1 | note | `scripts/netlist2schematic-vendor.mjs` (`check`) | With a local unowned file present (e.g. ignored `test_data/`), `--check` reports it as unexpected. Intended: the check describes the tracked tree; CI has no such files. | none |
+
+Acceptance rerun:
+
+```text
+pnpm engines:vendor:check → 0 (OK: 593 files at e19aad88…)
+pnpm vitest run scripts/netlist2schematic-vendor.test.mjs → 0 (8 passed)
+node scripts/netlist2schematic-test.mjs (Python 3.14.6 venv) → 0 (2 known failures)
+pnpm format:check / docs:check / lint (0 errors) / deadcode / typecheck → 0
+```

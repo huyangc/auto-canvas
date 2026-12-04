@@ -16,8 +16,11 @@ node scripts/netlist2schematic-vendor.mjs --sync /path/to/Netlist2schematic --re
 pnpm engines:vendor:check
 ```
 
-The sync selects upstream `HEAD` when `--ref` is omitted and removes files that
-have disappeared upstream. Review the resulting diff before committing.
+The sync selects upstream `HEAD` when `--ref` is omitted. It removes files
+listed in the previous manifest that have disappeared upstream and preserves
+other local files. It refuses to overwrite local changes or unowned files.
+`engines:vendor:check` reports any extra files outside the ignored runtime
+directories. Review the resulting diff before committing.
 
 Use Python 3.12 with the dependencies in
 [`requirements.txt`](netlist2schematic/requirements.txt). Activate that
