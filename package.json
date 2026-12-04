@@ -20,6 +20,7 @@
   },
   "scripts": {
     "engines:vendor:check": "node scripts/netlist2schematic-vendor.mjs --check",
+    "n2s:plan": "pnpm --filter @icm/netlist2schematic-bridge... build && node scripts/netlist2schematic-plan.mjs",
     "engines:n2s:test": "node scripts/netlist2schematic-test.mjs",
     "rnl:package:check": "node scripts/rnl-canvas-package.mjs --check",
     "rnl:package:fetch": "node scripts/rnl-canvas-package.mjs --fetch",

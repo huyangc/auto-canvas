@@ -41,3 +41,9 @@ auto-canvas root, run the upstream test suite with `pnpm engines:n2s:test`. Set
 The vendored Analog Canvas assets are licensed under AGPL-3.0-only. See
 [THIRD_PARTY_NOTICES.md](netlist2schematic/THIRD_PARTY_NOTICES.md) for attribution
 and license details.
+
+Run `pnpm n2s:plan --input <project.icproj.json> --out-dir <empty-directory>`
+to plan the top Document, or select one with `--document-id` or `--cell`.
+The TypeScript bridge stages the engine and native symbol geometry in the output
+directory and writes the verified wire plan to `private/engine-wire-plan.json`.
+Set `AUTO_CANVAS_N2S_PYTHON` to the Python interpreter with the engine dependencies.

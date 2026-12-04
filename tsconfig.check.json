@@ -45,6 +45,9 @@
       ],
       "@icm/model": ["./packages/model/src/index.ts"],
       "@icm/project-protocol": ["./packages/project-protocol/src/index.ts"],
+      "@icm/netlist2schematic-bridge": [
+        "./packages/netlist2schematic-bridge/src/index.ts"
+      ],
       "@icm/netlist": ["./packages/netlist/src/index.ts"],
       "@icm/rnl": ["./packages/rnl/src/index.ts"],
       "@icm/render-svg": ["./packages/render-svg/src/index.ts"],

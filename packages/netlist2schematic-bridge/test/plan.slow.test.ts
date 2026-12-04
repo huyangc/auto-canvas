@@ -1,0 +1,88 @@
+import { spawnSync } from "node:child_process";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, it } from "vitest";
+import { planDocument } from "../src/run.js";
+
+const python = process.env.AUTO_CANVAS_N2S_PYTHON || "python3";
+const available =
+  spawnSync(python, ["-B", "-c", "import networkx"]).status === 0;
+const projectPath = join(
+  import.meta.dirname,
+  "fixtures/native-rc-filters/project.icproj.json",
+);
+it.skipIf(!available)(
+  "returns the verified RC wire plan and preserves the source bytes",
+  async () => {
+    const outDir = mkdtempSync(join(tmpdir(), "n2s-plan-")),
+      bytes = readFileSync(projectPath);
+    try {
+      const wire = await planDocument({
+        projectPath,
+        outDir,
+        python,
+        iterations: 2000,
+      });
+      expect(wire.validation.valid).toBe(true);
+      expect(wire.components).toHaveLength(3);
+      expect(wire).toEqual(
+        JSON.parse(
+          readFileSync(join(outDir, "private/engine-wire-plan.json"), "utf8"),
+        ),
+      );
+      expect(readFileSync(projectPath)).toEqual(bytes);
+    } finally {
+      rmSync(outDir, { recursive: true, force: true });
+    }
+  },
+  750000,
+);
+
+it.skipIf(!available || process.platform === "win32")(
+  "aborts the running engine group within one second",
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), "n2s-abort-")),
+      pidFile = join(dir, "pid"),
+      shim = join(dir, "python");
+    // Observe the actual worker PID across exec. The shim runs the selected
+    // interpreter with exactly the arguments and environment supplied by the bridge.
+    writeFileSync(
+      shim,
+      `#!/bin/sh\necho $$ > '${pidFile.replaceAll("'", "'\\''")}'\nexec '${python.replaceAll("'", "'\\''")}' "$@"\n`,
+      { mode: 0o755 },
+    );
+    const controller = new AbortController();
+    const result = planDocument({
+      projectPath,
+      outDir: join(dir, "out"),
+      python: shim,
+      iterations: 20000000,
+      signal: controller.signal,
+    }).catch((e: Error) => e);
+    try {
+      await expect.poll(() => existsSync(pidFile), { interval: 10 }).toBe(true);
+      const pid = Number(readFileSync(pidFile, "utf8"));
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      const before = performance.now();
+      controller.abort();
+      expect(await result).toMatchObject({
+        message: expect.stringContaining("exit 130"),
+      });
+      expect(() => process.kill(-pid, 0)).toThrowError(
+        expect.objectContaining({ code: "ESRCH" }),
+      );
+      expect(performance.now() - before).toBeLessThan(1000);
+    } finally {
+      controller.abort();
+      await result;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);

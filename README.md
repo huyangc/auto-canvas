@@ -135,6 +135,7 @@ packages/
   component-library                                            User Component contract
   spice, netlist, rnl, project-protocol                        import, export, file format
   render-svg, exporters, math-typesetting                      rendering and figure export
+  netlist2schematic-bridge                                      verified engine wire plans
   agent-adapter, agent-client, agent-routing                   Agent API
 docs/           Contracts, guides and the development workflow
 tasks/          One directory per development task: plan, report, review

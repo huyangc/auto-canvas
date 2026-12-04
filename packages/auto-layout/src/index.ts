@@ -8,3 +8,4 @@ export { planAutoLayoutWithLlm, type LlmPartitioner } from "./llm-layout.js";
 export type { AutoLayoutDiagnostic, AutoLayoutResult } from "./types.js";
 /** @internal Tests weigh routed-score terms against the planner's weights. */
 export { ROUTED_SCORE_WEIGHTS } from "./refine.js";
+export { classifyNets } from "./net-roles.js";
