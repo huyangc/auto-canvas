@@ -20,6 +20,7 @@ import {
   serializeProject,
 } from "../packages/project-protocol/dist/index.js";
 import { importSpiceSources } from "../packages/spice/dist/index.js";
+import { withProjectComponentDefinitions } from "../packages/symbols/dist/index.js";
 import { snapshotDocument } from "../packages/netlist2schematic-bridge/dist/index.js";
 
 const { values } = parseArgs({ options: { adapter: { type: "string" } } });
@@ -55,8 +56,10 @@ except ValueError as e:
     profile={"error":str(e)}
 else:
     if folder.name=="constrained-rc": raise AssertionError("expected refusal")
-    oracle.stage_engine(engine,stage,profile)
-    (folder/"symbol-geometry.json").write_bytes((stage/"symbol-geometry.json").read_bytes())
+    report=oracle.stage_engine(engine,stage,profile)
+    (folder/"symbol-geometry.json.golden").write_bytes((stage/"symbol-geometry.json").read_bytes())
+    if folder.name=="formal-port":
+        (folder/"symbol-geometry.sha256").write_bytes((report["geometry_sha256"]+"\\n").encode("ascii"))
 (folder/"profile.json").write_text(json.dumps(profile,ensure_ascii=False,indent=2)+"\\n",encoding="utf-8")
 `;
 for (const name of cases) {
@@ -88,7 +91,11 @@ for (const name of cases) {
   );
   if (!result.successful || !result.project)
     throw new Error(JSON.stringify(result.diagnostics));
-  const raw = structuredClone(withImportedInstanceDisplays(result.project));
+  const raw = structuredClone(
+    withProjectComponentDefinitions(
+      withImportedInstanceDisplays(result.project),
+    ),
+  );
   const doc =
     raw.documents.find((d) =>
       d.instances.some(
@@ -98,6 +105,17 @@ for (const name of cases) {
       ),
     ) ?? raw.documents.find((d) => d.instances.length);
   if (!doc) throw new Error("Expected a populated fixture Document");
+  if (name === "formal-port") {
+    const resistor = raw.componentDefinitions?.find(
+      ({ symbol }) => symbol.id === "resistor",
+    );
+    if (!resistor) throw new Error("Expected a captured resistor symbol");
+    resistor.symbol.viewBox = {
+      ...resistor.symbol.viewBox,
+      x: -0.5,
+      width: 25,
+    };
+  }
   if (name === "constrained-rc")
     doc.constraints.push({
       id: "constraint-rc",
@@ -125,16 +143,12 @@ for (const name of cases) {
       ["-B", "-c", oracle, adapter, engine, folder, join(temp, "engine")],
       { stdio: "inherit" },
     );
-    for (const file of [
-      "profile.json",
-      ...(name === "constrained-rc" ? [] : ["symbol-geometry.json"]),
-    ]) {
-      const path = join(folder, file);
-      writeFileSync(
-        path,
-        await format(readFileSync(path, "utf8"), { filepath: path }),
-      );
-    }
+    // Keep the staged geometry verbatim, including Python's float spelling.
+    const path = join(folder, "profile.json");
+    writeFileSync(
+      path,
+      await format(readFileSync(path, "utf8"), { filepath: path }),
+    );
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

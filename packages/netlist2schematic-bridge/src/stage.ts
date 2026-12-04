@@ -1,7 +1,14 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, resolve } from "node:path";
 import type { Profile } from "./profile.js";
-import { compareText, digest, pythonJsonDumps, sha256 } from "./python-json.js";
+import {
+  compareText,
+  digest,
+  isPythonFloat,
+  PythonFloat,
+  pythonJsonDumps,
+  sha256,
+} from "./python-json.js";
 import { compass, directions } from "./snapshot.js";
 
 interface Pose {
@@ -12,13 +19,55 @@ interface Geometry {
   orientations: Pose[];
 }
 type Definition = Profile["definitions"][string];
+type PythonNumber = number | PythonFloat;
 
-function transform(x: number, y: number, { rotation, mirror }: Pose) {
-  for (let i = 0; i < Math.floor(rotation / 90); i++) [x, y] = [-y, x];
+function fromJsonNumber(value: number): PythonNumber {
+  return isPythonFloat(value) ? new PythonFloat(value) : value || 0;
+}
+
+function numericValue(value: PythonNumber): number {
+  return value instanceof PythonFloat ? value.value : value;
+}
+
+function arithmeticResult(value: number, ...operands: PythonNumber[]) {
+  return operands.some((operand) => operand instanceof PythonFloat)
+    ? new PythonFloat(value)
+    : value || 0;
+}
+
+function negate(value: PythonNumber) {
+  return arithmeticResult(-numericValue(value), value);
+}
+
+function transform(
+  x: PythonNumber,
+  y: PythonNumber,
+  { rotation, mirror }: Pose,
+) {
+  for (let i = 0; i < Math.floor(rotation / 90); i++) [x, y] = [negate(y), x];
   return {
-    x: (mirror === "both" || mirror === "horizontal" ? -x : x) || 0,
-    y: (mirror === "both" || mirror === "vertical" ? -y : y) || 0,
+    x: mirror === "both" || mirror === "horizontal" ? negate(x) : x,
+    y: mirror === "both" || mirror === "vertical" ? negate(y) : y,
   };
+}
+
+function axisBounds(start: number, size: number) {
+  return [
+    fromJsonNumber(start),
+    arithmeticResult(start + size, fromJsonNumber(start), fromJsonNumber(size)),
+  ];
+}
+
+function extrema(values: PythonNumber[]) {
+  // Python's min and max keep the first matching number, including its type.
+  return {
+    min: values.reduce((a, b) => (numericValue(b) < numericValue(a) ? b : a)),
+    max: values.reduce((a, b) => (numericValue(b) > numericValue(a) ? b : a)),
+  };
+}
+
+function extent({ min, max }: ReturnType<typeof extrema>) {
+  return arithmeticResult(numericValue(max) - numericValue(min), max, min);
 }
 
 function canonicalGeometry(original: Geometry, { symbol }: Definition) {
@@ -29,41 +78,39 @@ function canonicalGeometry(original: Geometry, { symbol }: Definition) {
     (p) => !variant?.hiddenPinNames?.includes(p.name),
   );
   const box = symbol.viewBox;
+  const xs = axisBounds(box.x, box.width);
+  const ys = axisBounds(box.y, box.height);
   const orientations = original.orientations.map((pose) => {
     const pins = visible.map((p) => {
       const [dx, dy] = directions[p.direction];
       const dir = transform(dx, dy, pose);
-      const direction = compass(dir.x, dir.y);
+      const direction = compass(numericValue(dir.x), numericValue(dir.y));
       if (!direction) throw new Error("Nonorthogonal engine orientation");
       return {
         name: p.name,
-        at: transform(p.at.x, p.at.y, pose),
+        at: transform(fromJsonNumber(p.at.x), fromJsonNumber(p.at.y), pose),
         direction,
       };
     });
-    const corners = [box.x, box.x + box.width].flatMap((x) =>
-      [box.y, box.y + box.height].map((y) => transform(x, y, pose)),
-    );
-    const xs = corners.map((p) => p.x),
-      ys = corners.map((p) => p.y);
-    const x = Math.min(...xs),
-      y = Math.min(...ys);
-    const px = pins.map((p) => p.at.x),
-      py = pins.map((p) => p.at.y);
+    const corners = xs.flatMap((x) => ys.map((y) => transform(x, y, pose)));
+    const x = extrema(corners.map((p) => p.x));
+    const y = extrema(corners.map((p) => p.y));
+    const px = extrema(pins.map((p) => p.at.x));
+    const py = extrema(pins.map((p) => p.at.y));
     return {
       ...pose,
       pins,
       viewBoxAABB: {
-        x,
-        y,
-        width: Math.max(...xs) - x,
-        height: Math.max(...ys) - y,
+        x: x.min,
+        y: y.min,
+        width: extent(x),
+        height: extent(y),
       },
       pinSpread: {
-        minX: Math.min(...px),
-        maxX: Math.max(...px),
-        minY: Math.min(...py),
-        maxY: Math.max(...py),
+        minX: px.min,
+        maxX: px.max,
+        minY: py.min,
+        maxY: py.max,
       },
     };
   });

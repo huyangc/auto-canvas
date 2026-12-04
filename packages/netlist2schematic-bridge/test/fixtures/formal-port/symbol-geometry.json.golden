@@ -5,9 +5,9 @@
       "id": "resistor",
       "name": "Resistor",
       "viewBox": {
-        "x": -10,
+        "x": -0.5,
         "y": -24,
-        "width": 20,
+        "width": 25,
         "height": 48
       },
       "pins": [
@@ -61,9 +61,9 @@
             }
           ],
           "viewBoxAABB": {
-            "x": -10,
+            "x": -0.5,
             "y": -24,
-            "width": 20,
+            "width": 25.0,
             "height": 48
           },
           "pinSpread": {
@@ -96,9 +96,9 @@
           ],
           "viewBoxAABB": {
             "x": -24,
-            "y": -10,
+            "y": -0.5,
             "width": 48,
-            "height": 20
+            "height": 25.0
           },
           "pinSpread": {
             "minX": -20,
@@ -129,9 +129,9 @@
             }
           ],
           "viewBoxAABB": {
-            "x": -10,
+            "x": -24.5,
             "y": -24,
-            "width": 20,
+            "width": 25.0,
             "height": 48
           },
           "pinSpread": {
@@ -164,9 +164,9 @@
           ],
           "viewBoxAABB": {
             "x": -24,
-            "y": -10,
+            "y": -24.5,
             "width": 48,
-            "height": 20
+            "height": 25.0
           },
           "pinSpread": {
             "minX": -20,
@@ -725,35 +725,41 @@
       "pins": [
         {
           "name": "D",
+          "role": "drain",
           "at": {
             "x": 10,
             "y": -20
           },
           "direction": "north",
           "presentation": {
-            "visibility": "visible"
+            "visibility": "visible",
+            "leadLength": 10
           }
         },
         {
           "name": "G",
+          "role": "gate",
           "at": {
             "x": -20,
             "y": 0
           },
           "direction": "west",
           "presentation": {
-            "visibility": "visible"
+            "visibility": "visible",
+            "leadLength": 10
           }
         },
         {
           "name": "S",
+          "role": "source",
           "at": {
             "x": 10,
             "y": 20
           },
           "direction": "south",
           "presentation": {
-            "visibility": "visible"
+            "visibility": "visible",
+            "leadLength": 10
           }
         }
       ],
@@ -769,7 +775,9 @@
         }
       ],
       "defaultVariantId": "textbook-3terminal",
-      "variantIds": ["textbook-3terminal"],
+      "variantIds": [
+        "textbook-3terminal"
+      ],
       "orientationPolicy": "rotate+mirror",
       "orientations": [
         {
@@ -1172,7 +1180,9 @@
         }
       ],
       "defaultVariantId": "textbook-3terminal",
-      "variantIds": ["textbook-3terminal"],
+      "variantIds": [
+        "textbook-3terminal"
+      ],
       "orientationPolicy": "rotate+mirror",
       "orientations": [
         {
@@ -2425,24 +2435,28 @@
       "pins": [
         {
           "name": "+",
+          "role": "positive",
           "at": {
             "x": 0,
             "y": -20
           },
           "direction": "north",
           "presentation": {
-            "visibility": "visible"
+            "visibility": "visible",
+            "leadLength": 10
           }
         },
         {
           "name": "-",
+          "role": "negative",
           "at": {
             "x": 0,
             "y": 20
           },
           "direction": "south",
           "presentation": {
-            "visibility": "visible"
+            "visibility": "visible",
+            "leadLength": 10
           }
         }
       ],
