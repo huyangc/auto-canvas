@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import {
   mkdtempSync,
   mkdirSync,
@@ -29,7 +30,7 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-function harness() {
+function harness(maxBytes?: number) {
   const root = mkdtempSync(join(tmpdir(), "n2s-manager-"));
   const clock = { now: 0 };
   const workers: {
@@ -38,7 +39,10 @@ function harness() {
     finish: () => void;
   }[] = [];
   const manager = new Netlist2schematicJobs({
-    env: { AUTO_CANVAS_N2S_JOBS_ROOT: root },
+    env: {
+      AUTO_CANVAS_N2S_JOBS_ROOT: root,
+      AUTO_CANVAS_N2S_JOBS_MAX_BYTES: maxBytes?.toString(),
+    },
     now: () => clock.now,
     runner(directory) {
       const { promise, resolve } = Promise.withResolvers<void>();
@@ -134,7 +138,7 @@ it("rejects invalid job requests and keeps only worker input fields", async () =
     });
   }
   expect(
-    (await h.post(payload, { "Content-Length": String(32 * 1024 * 1024 + 1) }))
+    (await h.post(payload, { "Content-Length": String(8 * 1024 * 1024 + 1) }))
       .status,
   ).toBe(413);
   const ok = await h.post({
@@ -231,7 +235,7 @@ it("reports atomic progress, hides other owners, and cancels only the requested 
 it("expires the renewed lease without a request and escalates after ten seconds", async () => {
   vi.useFakeTimers();
   const h = harness();
-  const { jobId } = h.manager.submit("alice", payload);
+  const { jobId } = await h.manager.submit("alice", payload);
   h.clock.now = 7000;
   h.manager.get("alice", jobId);
   h.clock.now = 14000;
@@ -250,8 +254,8 @@ it("expires the renewed lease without a request and escalates after ten seconds"
 
 it("starts the hard deadline at dequeue, including time spent checking the browser result", async () => {
   const h = harness();
-  const first = h.manager.submit("alice", payload),
-    second = h.manager.submit("bob", payload);
+  const first = await h.manager.submit("alice", payload),
+    second = await h.manager.submit("bob", payload);
   for (let time = 7000; time <= 70000; time += 7000) {
     h.clock.now = time;
     h.manager.get("alice", first.jobId);
@@ -271,6 +275,7 @@ it("starts the hard deadline at dequeue, including time spent checking the brows
     status: "cancelled",
     message: expect.stringContaining("deadline"),
   });
+  expect(h.workers[1]!.kill.mock.calls).toEqual([["SIGKILL"]]);
 });
 
 it("prunes only old job directories and close waits for active cancellation", async () => {
@@ -281,8 +286,8 @@ it("prunes only old job directories and close waits for active cancellation", as
     utimesSync(dir, 1000 + i, 1000 + i);
   }
   mkdirSync(join(h.root, "unrelated"));
-  const first = h.manager.submit("alice", payload),
-    second = h.manager.submit("alice", payload);
+  const first = await h.manager.submit("alice", payload),
+    second = await h.manager.submit("alice", payload);
   let closed = false;
   const closing = h.manager.close().then(() => {
     closed = true;
@@ -300,13 +305,91 @@ it("prunes only old job directories and close waits for active cancellation", as
   expect(h.workers).toHaveLength(1);
 });
 
+const estimate = Buffer.byteLength(JSON.stringify(payload)) * 4;
+
+it("prunes the oldest finished directory for bytes and protects active and queued work", async () => {
+  const h = harness(5 * estimate);
+  const active = await h.manager.submit("alice", payload);
+  const queued = await h.manager.submit("bob", payload);
+  const oldest = "a".repeat(32);
+  const newest = "b".repeat(32);
+  for (const [index, id] of [oldest, newest].entries()) {
+    const directory = join(h.root, id);
+    mkdirSync(join(directory, "cell-1"), { recursive: true });
+    writeFileSync(
+      join(directory, "cell-1", "snapshot"),
+      Buffer.alloc(2 * estimate),
+    );
+    utimesSync(directory, 100 + index, 100 + index);
+  }
+  for (const { jobId } of [active, queued])
+    utimesSync(join(h.root, jobId), 1, 1);
+  const response = await h.post();
+  expect(response.status).toBe(202);
+  expect(readdirSync(h.root).sort()).toEqual(
+    [active.jobId, queued.jobId, newest, (await response.json()).jobId].sort(),
+  );
+});
+
+it("serializes competing admissions and returns 507 without writing an unfunded request", async () => {
+  const h = harness(2 * estimate);
+  writeFileSync(join(h.root, "operator-file"), "x");
+  const responses = await Promise.all([h.post(), h.post()]);
+  expect(responses.map((response) => response.status).sort()).toEqual([
+    202, 507,
+  ]);
+  const rejected = responses.find((response) => response.status === 507)!;
+  expect(await rejected.json()).toEqual({ error: "storage-full" });
+  const { jobId } = await responses
+    .find((response) => response.status === 202)!
+    .json();
+  expect(readdirSync(h.root).sort()).toEqual([jobId, "operator-file"].sort());
+});
+
+it.skipIf(process.platform === "win32")(
+  "escalates an unresponsive worker and reaps its detached subprocess before releasing the slot",
+  async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    const job = await h.manager.submit("alice", payload);
+    await h.manager.submit("bob", payload);
+    const sleep = spawn("sleep", ["60"], { detached: true, stdio: "ignore" });
+    const exited = new Promise<NodeJS.Signals | null>((resolve, reject) => {
+      sleep.once("error", reject);
+      sleep.once("exit", (_code, signal) => resolve(signal));
+    });
+    try {
+      writeFileSync(
+        join(h.root, job.jobId, "process-groups.json"),
+        JSON.stringify([sleep.pid]),
+      );
+      h.manager.cancel("alice", job.jobId);
+      expect(h.workers[0]!.kill.mock.calls).toEqual([["SIGTERM"]]);
+      process.kill(-sleep.pid!, 0);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(h.workers[0]!.kill.mock.calls).toEqual([["SIGTERM"], ["SIGKILL"]]);
+      expect(await exited).toBe("SIGKILL");
+      expect(() => process.kill(-sleep.pid!, 0)).toThrow(
+        expect.objectContaining({ code: "ESRCH" }),
+      );
+      expect(h.workers).toHaveLength(1);
+      h.workers[0]!.finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.workers).toHaveLength(2);
+    } finally {
+      sleep.kill("SIGKILL");
+      await exited;
+    }
+  },
+);
+
 it("retires only the oldest finished views and preserves their run directories", async () => {
   const h = harness();
-  const running = h.manager.submit("bob", payload);
+  const running = await h.manager.submit("bob", payload);
   const cancelled: string[] = [];
   for (let i = 0; i < 61; i++) {
     h.clock.now++;
-    const { jobId } = h.manager.submit("alice", payload);
+    const { jobId } = await h.manager.submit("alice", payload);
     h.manager.cancel("alice", jobId);
     cancelled.push(jobId);
   }
@@ -318,8 +401,8 @@ it("retires only the oldest finished views and preserves their run directories",
 
 it("records a failed worker and keeps the next job runnable", async () => {
   const h = harness();
-  const first = h.manager.submit("alice", payload);
-  const second = h.manager.submit("alice", payload);
+  const first = await h.manager.submit("alice", payload);
+  const second = await h.manager.submit("alice", payload);
   h.workers[0]!.finish();
   writeFileSync(join(h.root, first.jobId, "results.json"), "incomplete");
   await vi.waitFor(() =>

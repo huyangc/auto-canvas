@@ -49,3 +49,55 @@ schema in `auto_canvas_test_2`, the RC fixture):
   lease message, and both groups exited.
 - **Without `AUTO_CANVAS_N2S_PYTHON`:** health, submit, poll and cancel
   answer 503 `netlist2schematic-unavailable`, and `/api/health` answers 200.
+
+## Round 2 — changes-requested (codex PR review 1 on PR #219, head ce685405)
+
+Raw review:
+<https://github.com/huyangc/auto-canvas/pull/219#issuecomment-7418838645>.
+The lead checked each finding against the code; all three hold.
+
+Owned paths added for this round (a lead decision, recorded here instead of
+in plan.md):
+
+- `packages/netlist2schematic-bridge/src/run.ts` (an optional spawn hook in
+  `runBounded` and its callers only; no layout behaviour change);
+- `scripts/dev.sh`;
+- the `server:dev` script line in the root `package.json`.
+
+| #   | Severity      | Where                                                                                                                                   | Finding                                                                                                                                                                                                                                                                                                                                                                                  | Expected fix                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| --- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | must-fix (P1) | `packages/netlist2schematic-bridge/src/web-job.ts:103-112`, `apps/server/src/netlist2schematic-jobs.ts` (`submit`, `prune`, body limit) | Job storage is bounded only by directory count. Passing `project` + `bytes` makes the bridge write `private/source.icproj.json` and `private/supplied-project.json` per Document (`run.ts:389-396`), on top of the snapshot and the output project. A 32 MiB, 32-Document job can leave gigabytes, and pruning runs only after a new request was written, so a full disk blocks cleanup. | **(a)** `web-job.ts` calls `layoutDocument({projectPath: <job>/source.icproj.json, documentId, …})` without `project`/`bytes`, so the bridge copies nothing per Document. Reuse the bytes read once for `browserResult`. Keep the result and the checks identical; prove it with the existing web-result test and the slow test. **(b)** Lower the request body limit to 8 MiB (four times the 2 MiB stored-Project limit) and document it. **(c)** Add a byte budget: `AUTO_CANVAS_N2S_JOBS_MAX_BYTES`, default 2 GiB. Before writing a new request, `submit` (made async) measures the job root, deletes the oldest **finished** job directories until the root plus an estimate for the new job (request bytes × (2 × documents + 2)) fits, and otherwise answers 507 `{error: "storage-full"}`. Never delete the active or a queued job's directory. Keep the 200-directory limit too. **(d)** Tests: a fake root over budget is pruned oldest-finished-first before admission; a root that cannot fit answers 507 and writes nothing; active and queued directories survive. |
+| 2   | must-fix (P2) | `apps/server/src/netlist2schematic-jobs.ts:146-150`, `packages/netlist2schematic-bridge/src/run.ts:99-158`                              | Escalating to SIGKILL kills only the worker's own process group. Bridge subprocesses run in their own groups (`runBounded`, `detached`), so an unresponsive worker (for example one blocked in synchronous verification) leaves Python running while the slot is freed.                                                                                                                  | Give `runBounded` an optional `onSpawn(pid)` (and `onExit(pid)`) hook, threaded through `layoutDocument` as an optional option. `web-job.ts` records live subprocess group ids in `<job>/process-groups.json`, written atomically. On escalation (and on the hard deadline), the manager SIGKILLs the worker group **and** every group listed there, ignoring ESRCH. The next job starts only after the worker has exited. Test with a fake worker that lists a real detached `sleep` group, never answers SIGTERM, and must leave no live `sleep` after escalation. Windows keeps its `taskkill /T` path.                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| 3   | must-fix (P2) | `scripts/dev.sh:11`, root `package.json` `server:dev`                                                                                   | `pnpm dev` and `pnpm server:dev` build only `@icm/server...`, which excludes the bridge, so an enabled dev server answers 503 on a fresh checkout.                                                                                                                                                                                                                                       | Build `@icm/netlist2schematic-bridge...` in both (always; the bridge build is small). The `pnpm start` path already runs `pnpm build`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+
+Acceptance for this round: the plan's commands, plus a rerun of the live
+harness (the lead keeps it in the scratchpad) by the lead.
+
+Lead decision during round 2: `scripts/launcher.test.mjs` is added to the
+owned paths only to update the `pnpm dev` build-log expectation (around line 442) so it expects the server **and** bridge builds that finding 3 requires.
+No other change to that file.
+
+### Round 2 — accepted
+
+Reviewed the round-2 diff. All three findings are fixed as specified:
+
+- **Storage:**
+  - the worker now passes `projectPath` (no per-Document copies);
+  - the body limit is 8 MiB;
+  - admission is serialized and keeps a byte budget that reserves room for
+    active and queued jobs, deletes only finished directories oldest first,
+    and answers 507 `storage-full` when the job still does not fit.
+- **Process groups:** every bridge subprocess goes through `runBounded`
+  (the only spawn site). The worker records live groups in
+  `process-groups.json`, and escalation SIGKILLs them with the worker.
+- **Dev builds:** `pnpm dev` and `server:dev` build the bridge, and the
+  launcher test expectation was updated.
+
+The slow-test edits add assertions (no source copies, an empty group list,
+the recorded group equals the live engine group); none was weakened.
+
+Acceptance rerun by the lead: build, focused 97, server 518, slow 12, engine
+2714 (the 2 known failures) and bridge Python 21, vendor, static checks, and
+`test:local` 10588 passed. All exited 0. The live harness repeated the round-1
+results (RC 17 edits in 2.2 s, DELETE 93 ms, lease 8.5 s, groups gone, 503
+without Python).

@@ -67,6 +67,7 @@ build the server and its workspace dependencies.
 | `AUTO_CANVAS_NOTEBOOK_API`      | unset                            | Notebook mode only: loopback notebook origin for `GET /api/me`    |
 | `AUTO_CANVAS_N2S_PYTHON`        | unset                            | Python with networkx for layout jobs in a built checkout          |
 | `AUTO_CANVAS_N2S_JOBS_ROOT`     | `.local/netlist2schematic-jobs`  | Directory for private layout job inputs, logs and results         |
+| `AUTO_CANVAS_N2S_JOBS_MAX_BYTES` | `2147483648` (2 GiB)             | Job root byte budget checked before accepting each request        |
 | `AUTO_CANVAS_API_URL`           | `http://127.0.0.1:4310`          | Vite dev/preview proxy target; configured in the editor process   |
 | `AUTO_CANVAS_TEST_DATABASE_URL` | `postgresql:///auto_canvas_test` | Contract and browser test database                                |
 | `START_TIMEOUT`                 | `60`                             | Launcher health wait in seconds                                   |

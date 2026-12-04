@@ -8,7 +8,7 @@ import {
   readFileSync,
   writeFileSync,
 } from "node:fs";
-import { readdir, rm, stat } from "node:fs/promises";
+import { lstat, readdir, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, resolve, sep } from "node:path";
 import type { Context, Hono } from "hono";
@@ -18,12 +18,13 @@ const prefix = "/api/netlist2schematic";
 const jobIdPattern = /^[0-9a-f]{32}$/u;
 const leaseSeconds = 8;
 const totalSeconds = 300;
+const hardDeadlineMs = (totalSeconds + 30) * 1000;
 const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
 class JobRequestError extends Error {
   constructor(
-    readonly status: 400 | 429 | 503,
+    readonly status: 400 | 429 | 503 | 507,
     readonly code: string,
     message: string,
   ) {
@@ -74,6 +75,7 @@ interface Job {
   owner: string;
   runId: number;
   cells: number;
+  estimatedBytes: number;
   cell: number;
   stage: string;
   status: Status;
@@ -173,6 +175,55 @@ function checkoutRunner(env: NodeJS.ProcessEnv): Runner | string {
   };
 }
 
+// The active worker can rename progress files or remove intermediates during a scan.
+async function measuredEntry(
+  path: string,
+): Promise<{ bytes: number; directory: boolean; time: number }> {
+  try {
+    const info = await lstat(path);
+    if (!info.isDirectory())
+      return { bytes: info.size, directory: false, time: info.mtimeMs };
+    let bytes = 0;
+    for (const name of await readdir(path))
+      bytes += (await measuredEntry(join(path, name))).bytes;
+    return { bytes, directory: true, time: info.mtimeMs };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    return { bytes: 0, directory: false, time: 0 };
+  }
+}
+
+function killRecordedGroups(directory: string) {
+  if (process.platform === "win32") return;
+  let groups: unknown;
+  try {
+    groups = JSON.parse(
+      readFileSync(join(directory, "process-groups.json"), "utf8"),
+    );
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+      console.error("Reading layout worker process groups failed", error);
+    return;
+  }
+  if (!Array.isArray(groups)) {
+    console.error("Invalid layout worker process group list", directory);
+    return;
+  }
+  for (const pid of groups) {
+    if (!Number.isSafeInteger(pid) || pid <= 1) continue;
+    try {
+      process.kill(-pid, "SIGKILL");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ESRCH")
+        console.error(
+          "Stopping layout worker process group failed",
+          pid,
+          error,
+        );
+    }
+  }
+}
+
 export class Netlist2schematicJobs {
   private readonly jobs = new Map<string, Job>();
   private readonly root: string;
@@ -186,7 +237,9 @@ export class Netlist2schematicJobs {
     escalation?: NodeJS.Timeout;
   };
   private stopping = false;
-  private pruning = Promise.resolve();
+  private admission = Promise.resolve();
+  private readonly pendingOwners: string[] = [];
+  private readonly maxBytes: number;
 
   constructor({
     env = process.env,
@@ -196,8 +249,12 @@ export class Netlist2schematicJobs {
     this.root = resolve(
       env.AUTO_CANVAS_N2S_JOBS_ROOT || ".local/netlist2schematic-jobs",
     );
+    this.maxBytes = Number(env.AUTO_CANVAS_N2S_JOBS_MAX_BYTES ?? 2 * 1024 ** 3);
     this.now = now;
-    this.runner = runner ?? checkoutRunner(env);
+    this.runner =
+      Number.isSafeInteger(this.maxBytes) && this.maxBytes >= 0
+        ? (runner ?? checkoutRunner(env))
+        : "AUTO_CANVAS_N2S_JOBS_MAX_BYTES must be a nonnegative integer";
     if (typeof this.runner === "function")
       this.timer = setInterval(() => this.expire(), 250).unref();
   }
@@ -221,7 +278,7 @@ export class Netlist2schematicJobs {
     };
   }
 
-  submit(owner: string, payload: unknown) {
+  async submit(owner: string, payload: unknown) {
     const { reason } = this.health();
     if (reason)
       throw new JobRequestError(503, "netlist2schematic-unavailable", reason);
@@ -230,61 +287,104 @@ export class Netlist2schematicJobs {
       (j) => j.finished === undefined,
     );
     if (
-      unfinished.length >= 4 ||
-      unfinished.filter((j) => j.owner === owner).length >= 2
+      unfinished.length + this.pendingOwners.length >= 4 ||
+      unfinished.filter((j) => j.owner === owner).length +
+        this.pendingOwners.filter((pending) => pending === owner).length >=
+        2
     )
       throw new JobRequestError(
         429,
         "queue-full",
         "The local layout queue is full; wait or cancel an existing run",
       );
+    // Serialize the disk check and allocation, bounding waiting submissions by the queue limits.
+    this.pendingOwners.push(owner);
+    const admitted = this.admission
+      .then(() => this.admit(owner, request))
+      .finally(() => {
+        this.pendingOwners.splice(this.pendingOwners.indexOf(owner), 1);
+      });
+    this.admission = admitted.then(
+      () => {},
+      () => {},
+    );
+    return admitted;
+  }
+
+  private async admit(
+    owner: string,
+    request: ReturnType<typeof validateRequest>,
+  ) {
+    const serialized = JSON.stringify(request);
+    const estimatedBytes =
+      Buffer.byteLength(serialized) * (2 * request.documentIds.length + 2);
+    mkdirSync(this.root, { recursive: true, mode: 0o700 });
+    await this.prune(estimatedBytes);
+    if (this.stopping)
+      throw new JobRequestError(
+        503,
+        "netlist2schematic-unavailable",
+        "The layout service is stopping",
+      );
     const id = randomUUID().replaceAll("-", "");
     const directory = join(this.root, id);
-    mkdirSync(this.root, { recursive: true, mode: 0o700 });
     mkdirSync(directory, { mode: 0o700 });
-    writeFileSync(
-      join(directory, "worker-request.json"),
-      JSON.stringify(request),
-    );
+    try {
+      writeFileSync(join(directory, "worker-request.json"), serialized);
+    } catch (error) {
+      await rm(directory, { recursive: true, force: true });
+      throw error;
+    }
     const job: Job = {
       id,
       directory,
       owner,
       runId: request.runId,
       cells: request.documentIds.length,
+      estimatedBytes,
       cell: 1,
       status: "queued",
       stage: "queued",
       touched: this.now(),
     };
     this.jobs.set(id, job);
-    this.pruning = this.pruning
-      .then(() => this.prune())
-      .catch((error) =>
-        console.error("Layout directory pruning failed", error),
-      );
     const view = this.view(job);
     this.startNext();
     return view;
   }
 
-  private async prune() {
-    const entries = (await readdir(this.root, { withFileTypes: true })).filter(
-      (d) => d.isDirectory() && jobIdPattern.test(d.name),
-    );
-    if (entries.length <= 200) return;
-    const dated = await Promise.all(
-      entries.map(async (d) => ({
-        id: d.name,
-        time: (await stat(join(this.root, d.name))).mtimeMs,
-      })),
-    );
-    dated.sort((a, b) => b.time - a.time);
-    for (const { id } of dated.slice(200)) {
-      if (this.active?.job.id === id || this.jobs.get(id)?.status === "queued")
-        continue;
-      await rm(join(this.root, id), { recursive: true, force: true });
+  private async prune(estimatedBytes: number) {
+    let required = estimatedBytes;
+    let count = 1; // Include the directory about to be created.
+    const finished = [];
+    for (const id of await readdir(this.root)) {
+      const entry = await measuredEntry(join(this.root, id));
+      required += entry.bytes;
+      if (!entry.directory || !jobIdPattern.test(id)) continue;
+      count++;
+      const job = this.jobs.get(id);
+      if (this.active?.job.id === id || job?.status === "queued") {
+        // Account for outputs that admitted workers have yet to write.
+        required += Math.max(0, (job?.estimatedBytes ?? 0) - entry.bytes);
+      } else {
+        finished.push({ id, ...entry });
+      }
     }
+    const removals = [];
+    for (const entry of finished.sort((a, b) => a.time - b.time)) {
+      if (required <= this.maxBytes && count <= 200) break;
+      removals.push(entry.id);
+      required -= entry.bytes;
+      count--;
+    }
+    if (required > this.maxBytes || count > 200)
+      throw new JobRequestError(
+        507,
+        "storage-full",
+        "Layout job storage budget exhausted",
+      );
+    for (const id of removals)
+      await rm(join(this.root, id), { recursive: true, force: true });
   }
 
   private startNext() {
@@ -318,6 +418,8 @@ export class Netlist2schematicJobs {
         })
         .finally(() => {
           clearTimeout(this.active?.escalation);
+          // A worker that exits unexpectedly may leave detached subprocesses behind.
+          killRecordedGroups(job.directory);
           delete this.active;
           this.startNext();
         });
@@ -382,11 +484,19 @@ export class Netlist2schematicJobs {
     if (job.finished !== undefined) return;
     const active = this.active;
     if (active?.job === job) {
-      active.worker.kill("SIGTERM");
-      active.escalation = setTimeout(
-        () => active.worker.kill("SIGKILL"),
+      const forceStop = () => {
+        active.worker.kill("SIGKILL");
+        killRecordedGroups(job.directory);
+      };
+      const grace = Math.min(
         10_000,
-      ).unref();
+        job.started! + hardDeadlineMs - this.now(),
+      );
+      if (grace <= 0) forceStop();
+      else {
+        active.worker.kill("SIGTERM");
+        active.escalation = setTimeout(forceStop, grace).unref();
+      }
     }
     this.finish(job, "cancelled", reason);
   }
@@ -397,10 +507,7 @@ export class Netlist2schematicJobs {
       if (job.finished !== undefined) continue;
       if (now - job.touched >= leaseSeconds * 1000)
         this.stop(job, "Editor disconnected or cancelled; lease expired");
-      else if (
-        job.started !== undefined &&
-        now - job.started >= (totalSeconds + 30) * 1000
-      )
+      else if (job.started !== undefined && now - job.started >= hardDeadlineMs)
         this.stop(job, "Layout service hard deadline exceeded");
     }
   }
@@ -424,7 +531,7 @@ export class Netlist2schematicJobs {
     clearInterval(this.timer);
     for (const job of this.jobs.values())
       this.stop(job, "Layout service stopped");
-    await Promise.all([this.active?.settled, this.pruning]);
+    await Promise.all([this.active?.settled, this.admission]);
   }
 }
 
@@ -461,19 +568,21 @@ export function registerNetlist2schematicJobs(
   app.post(
     prefix + "/jobs",
     bodyLimit({
-      maxSize: 32 * 1024 * 1024,
+      maxSize: 8 * 1024 * 1024,
       onError: (c) => c.json({ error: "too-large" }, 413),
     }),
     async (c) => {
       const payload: unknown = await c.req.json().catch(() => null);
       try {
-        return c.json(manager.submit(userOf(c), payload), 202);
+        return c.json(await manager.submit(userOf(c), payload), 202);
       } catch (error) {
-        if (error instanceof JobRequestError)
+        if (error instanceof JobRequestError) {
+          if (error.status === 507) return c.json({ error: error.code }, 507);
           return c.json(
             { error: error.code, message: error.message },
             error.status,
           );
+        }
         throw error;
       }
     },

@@ -1,77 +1,70 @@
-# T233 report — round 1
+# T233 report — round 2
 
 ## Summary
 
-Signed-in editors can submit, poll and cancel private Netlist2schematic jobs in all three server identity modes. The worker shares a 300-second budget across the selected Documents and replays each result on the posted Document before returning its edits. A real RC run returned 17 edits in one transaction and preserved the electrical graph.
+Job admission now checks disk usage before writing a request. Each Document uses the job's shared source file. The manager can terminate detached bridge subprocesses even when the worker ignores SIGTERM. Both development launchers build the bridge. The real RC job returned 17 edits and replay preserved the electrical graph.
 
 ## Steps
 
-| Step | Status | Notes                                                                                                                                                                                                                         |
-| ---- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | Done   | The bridge combines layout edits, draft membership joins and marker seating, then verifies source identity, revision, instance state, pin geometry, electrical graphs, routing, visible supplies and the portable round-trip. |
-| 2    | Done   | The child validates the in-memory model, saves the source, apportions time by remaining Documents and publishes atomic progress, verified cell artifacts and ordered results. A refused cell carries a diagnostic.            |
-| 3    | Done   | The manager owns the queue, per-user access and limits, leases, process termination, finished views and directory retention. Startup resolves the workspace bridge and probes Python.                                         |
-| 4    | Done   | Local, account and notebook routes expose submit, poll, cancel and health with private caching and origin checks.                                                                                                             |
-| 5    | Done   | Shutdown cancels active and queued jobs and waits for the worker before ending the pool.                                                                                                                                      |
-| 6    | Done   | The editor dev proxy forwards the Netlist2schematic prefix.                                                                                                                                                                   |
-| 7    | Done   | Tests cover real transactions, complete and draft fixtures, partial refusal, ownership, queueing, deadlines, termination, shutdown, retention, availability and the accounts middleware.                                      |
-| 8    | Done   | The server spec documents the routes, response shape, lifecycle and deployment. The server and engine READMEs point operators to the configuration and contract.                                                              |
-| 9    | Done   | This report records the round's commands, HTTP response and process checks.                                                                                                                                                   |
+| Plan steps                        | Status | Evidence                                                                                                                                                                                                               |
+| --------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1–2. Browser result and worker    | Done   | The complete and draft fixtures pass. The real worker used the shared file, returned a refusal for the unsupported Document and produced an applicable transaction for the RC Document.                                |
+| 3–5. Manager, routes and shutdown | Done   | Route and manager tests cover byte reservations, oldest-first pruning, HTTP 507, protected concurrent jobs and escalation. The accounts server passed explicit cancellation, lease expiry and unavailable-mode checks. |
+| 6. Development launch             | Done   | Both launch commands select the server and bridge with their workspace dependencies. The combined development build passed.                                                                                            |
+| 7. Acceptance                     | Done   | All plan commands exited 0. The full local run passed 10,588 tests with 7 skipped.                                                                                                                                     |
+| 8–9. Documentation and report     | Done   | The server spec documents admission and termination. The server README documents the byte setting. The live GET response is included below.                                                                            |
 
 ## Review findings addressed
 
-Round 1 had no prior review.
+1. **Storage (P1).** The child passes the job-level source path to each bridge run and keeps the serialized bytes for browser verification. POST enforces 8 MiB. Before opening a request file, the manager measures the root, accounts for outstanding reservations and selects the oldest finished job directories needed to fit both limits. The default byte budget is 2 GiB. A 507 writes no request. Concurrent submissions cannot claim the same space. Tests cover two simultaneous POSTs, nested outputs, the 200-directory limit and older active and queued directories.
+2. **Detached subprocesses (P2).** The bridge's optional lifecycle hooks maintain an atomic list of live process group ids. The manager kills the worker and listed POSIX groups at escalation or at the 330-second deadline, then waits for the worker's exit before starting the next job. The Windows runner uses its existing tree termination. A fake worker ignored SIGTERM while a real detached `sleep` ran. The test observed SIGKILL, verified the group had disappeared, and checked that the next worker waited for the first to settle. The slow test matched a real Python process group to the registry.
+3. **Development builds (P2).** `scripts/dev.sh` and `server:dev` both select `@icm/netlist2schematic-bridge...` and `@icm/server...` for their build. The selection built both entry points successfully. The launcher fixture checks both package filters before Vite starts.
 
 ## Acceptance results
 
-Commands ran from the task worktree. In the following transcript, `PY` is `/private/tmp/claude-501/s/931121252636/scratchpad/n2s/.venv/bin/python`. Database-backed tests used lane 2, including the full local suite.
+All commands ran from the task worktree. `PY` denotes `/private/tmp/claude-501/s/931121252636/scratchpad/n2s/.venv/bin/python`.
 
 ```text
-pnpm --filter "@icm/server^..." build
-  0 — built workspace prerequisites for the new checkout.
 pnpm --filter "@icm/netlist2schematic-bridge..." build && pnpm --filter @icm/server build
-  0 — built the bridge, server, migrations and headless bundle.
+  0 — bridge and server built, including the headless bundle.
 pnpm vitest run packages/netlist2schematic-bridge apps/server/src/netlist2schematic-jobs.test.ts
-  0 — 94 tests passed in 12 files.
+  0 — 97 passed in 12 files.
 AUTO_CANVAS_TEST_DATABASE_URL=postgresql:///auto_canvas_test_2 pnpm vitest run apps/server
-  0 — 515 tests passed in 32 files.
+  0 — 518 passed in 32 files.
 AUTO_CANVAS_N2S_PYTHON="$PY" pnpm vitest run --mode slow --project slow packages/netlist2schematic-bridge/test
-  0 — 12 tests passed in 2 files, including mixed results and SIGTERM during a real engine run.
+  0 — 12 passed in 2 files. The first run caught a /var vs /private/var test-path mismatch on macOS. The assertion now resolves the canonical source path.
 AUTO_CANVAS_N2S_PYTHON="$PY" pnpm engines:n2s:test
-  0 — 2714 engine tests, with the two known failures/errors and 15 skips. All 21 bridge Python tests passed.
+  0 — 2714 engine tests, 2 allowlisted failures/errors and 15 skips. All 21 bridge Python tests passed.
 pnpm engines:vendor:check
-  0 — 593 files matched vendor revision e19aad88dd342afddd5ed95529fadfbb92878389.
+  0 — 593 vendored files verified at e19aad88dd342afddd5ed95529fadfbb92878389.
 pnpm format:check && pnpm docs:check && pnpm lint && pnpm deadcode && pnpm typecheck
-  0 — formatting passed, links validated in 74 files, lint reported 0 errors (4566 warnings), both Knip passes and typecheck completed. Knip emitted an informational tag hint for sourceProject.
+  0 — formatting passed, Markdown links validated in 74 files, lint reported 0 errors and 4567 warnings, both Knip passes and typecheck completed.
 AUTO_CANVAS_TEST_DATABASE_URL=postgresql:///auto_canvas_test_2 pnpm test:local
-  0 — 10585 tests passed, 7 skipped, across 928 passing and 2 skipped files.
-AUTO_CANVAS_N2S_PYTHON="$PY" node /tmp/t233-r1-live.mjs
-  0 — authenticated real-server run, electrical replay, DELETE, lease and unavailable-mode checks.
+  0 — 10588 passed, 7 skipped, across 928 passing and 2 skipped files. The first run had one failure in the launcher build-log assertion. The final run includes the lead-authorized one-line update.
+bash -n scripts/dev.sh && pnpm --filter @icm/server... --filter @icm/netlist2schematic-bridge... build
+  0 — both development build targets completed.
+AUTO_CANVAS_N2S_PYTHON="$PY" node /tmp/t233-r2-live.mjs
+  0 — real RC replay, DELETE, lease expiry and unavailable mode passed.
 ```
-
-The engine suite reported its two allowlisted cases, `test_actual_data14_chain_and_data15_shared_source` and `test_legacy_bytes_remain_exact_for_both_styles`. Initial sandbox runs could not access PostgreSQL or `ps` (EPERM). Both checks ran successfully with local access. During implementation, the fixture comparison was corrected to compare the complete saved Documents through the Project codec, which canonicalizes terminal order. The final check also verifies that the editor commits only one revision.
 
 ## Investigation results
 
-The manual check started the built accounts server on `127.0.0.1:4321` against a temporary schema in `postgresql:///auto_canvas_test_2`, registered and signed in through the API, and submitted the decoded RC fixture with a session cookie and account header.
+The implementer ran the lead's live harness with round-specific temporary output names. It started the built accounts server at `127.0.0.1:4321`, registered and signed in through the API, and used a temporary schema in `postgresql:///auto_canvas_test_2`. Polling every two seconds observed a verified result in **2.197 seconds**. Applying its 17 edits with `executeTransaction` yielded equal electrical graphs.
 
-- **Verified RC result.** Polling every two seconds observed success after 2.175 s wall time. The job reported 1.802 s execution time and 1441.478 ms for its Document. The harness applied all 17 returned edits with `executeTransaction` and the posted Project's symbol resolver. Both electrical projections were ready and `compareElectricalGraphs` returned `equal`. The saved final view matched the HTTP response.
-- **Explicit cancellation.** DELETE during the Python step returned `cancelled` with `Cancelled by the editor`. From the cancellation request to a clean process check took 122 ms. Neither the Node group nor the Python group was present, and no process command contained the job directory.
-- **Lease.** A 32-Document RC request allowed the worker to outlive one lease. After one GET during execution, polling stopped. At 8.481 s the view was `cancelled` with `Editor disconnected or cancelled; lease expired`. The saved stage was `cell-11-python`; the recorded groups and all processes referencing the directory were gone. The workload used distinct Document ids and netlist Cell names. A single RC job had already finished before the lease expired in the initial trial.
-- **Unavailable mode.** After restarting without the interpreter setting, the signed-in health, submit, poll and cancel routes each returned 503 with `netlist2schematic-unavailable`. The ordinary database health endpoint returned 200. The harness closed both servers and dropped its temporary schema.
+DELETE during the Python step cancelled the job and both groups exited within 98 ms. After polling stopped on a 32-Document request, the harness observed lease cancellation and both groups gone at 8.439 seconds. After restart without the interpreter, health, submit, poll and cancel each returned 503 and the ordinary health endpoint returned 200.
 
 <details>
-<summary>Successful job view returned by GET</summary>
+<summary>Successful GET response</summary>
 
 ```json
 {
-  "jobId": "d1ecb8581b7b40b58d0fdfaa96355cfa",
+  "jobId": "adcb078de55142ad92d5d9f8e20dd881",
   "status": "succeeded",
   "stage": "verified",
   "runId": 233,
   "leaseSeconds": 8,
   "totalSeconds": 300,
-  "executionSeconds": 1.802337625,
+  "executionSeconds": 1.3163227910000002,
   "progress": {
     "cell": 1,
     "cells": 1,
@@ -83,24 +76,48 @@ The manual check started the built accounts server on `127.0.0.1:4321` against a
       "documentId": "document-8ee94dca21eca1f0",
       "result": {
         "edits": [
-          { "kind": "set_document_grid", "grid": 2 },
-          { "kind": "rotate_instance", "instanceId": "C1", "rotation": 90 },
+          {
+            "kind": "set_document_grid",
+            "grid": 2
+          },
+          {
+            "kind": "rotate_instance",
+            "instanceId": "C1",
+            "rotation": 90
+          },
           {
             "kind": "move_instance",
             "instanceId": "C1",
-            "position": { "x": 264, "y": 170 }
+            "position": {
+              "x": 264,
+              "y": 170
+            }
           },
-          { "kind": "rotate_instance", "instanceId": "R1", "rotation": 90 },
+          {
+            "kind": "rotate_instance",
+            "instanceId": "R1",
+            "rotation": 90
+          },
           {
             "kind": "move_instance",
             "instanceId": "R1",
-            "position": { "x": 364, "y": 170 }
+            "position": {
+              "x": 364,
+              "y": 170
+            }
           },
-          { "kind": "rotate_instance", "instanceId": "V1", "rotation": 90 },
+          {
+            "kind": "rotate_instance",
+            "instanceId": "V1",
+            "rotation": 90
+          },
           {
             "kind": "move_instance",
             "instanceId": "V1",
-            "position": { "x": 464, "y": 170 }
+            "position": {
+              "x": 464,
+              "y": 170
+            }
           },
           {
             "kind": "upsert_connectivity_evidence",
@@ -123,7 +140,10 @@ The manual check started the built accounts server on `127.0.0.1:4321` against a
               "id": "n2s-power-7f85d3fe6f6e3f78dc",
               "symbolId": "ground",
               "placement": {
-                "position": { "x": 244, "y": 194 },
+                "position": {
+                  "x": 244,
+                  "y": 194
+                },
                 "rotation": 0,
                 "mirror": "none"
               }
@@ -150,7 +170,10 @@ The manual check started the built accounts server on `127.0.0.1:4321` against a
               "id": "n2s-power-1bb785a16e0db1dfe7",
               "symbolId": "ground",
               "placement": {
-                "position": { "x": 444, "y": 194 },
+                "position": {
+                  "x": 444,
+                  "y": 194
+                },
                 "rotation": 0,
                 "mirror": "none"
               }
@@ -173,7 +196,10 @@ The manual check started the built accounts server on `127.0.0.1:4321` against a
                   "to": {
                     "kind": "bend",
                     "bendId": "n2s-bend-5e98d63fc711af9f19",
-                    "position": { "x": 402, "y": 170 }
+                    "position": {
+                      "x": 402,
+                      "y": 170
+                    }
                   }
                 },
                 {
@@ -182,7 +208,10 @@ The manual check started the built accounts server on `127.0.0.1:4321` against a
                   "to": {
                     "kind": "bend",
                     "bendId": "n2s-bend-c434f6148d453c953d",
-                    "position": { "x": 402, "y": 204 }
+                    "position": {
+                      "x": 402,
+                      "y": 204
+                    }
                   }
                 },
                 {
@@ -191,7 +220,10 @@ The manual check started the built accounts server on `127.0.0.1:4321` against a
                   "to": {
                     "kind": "bend",
                     "bendId": "n2s-bend-86602ec96ad2def070",
-                    "position": { "x": 502, "y": 204 }
+                    "position": {
+                      "x": 502,
+                      "y": 204
+                    }
                   }
                 },
                 {
@@ -200,7 +232,10 @@ The manual check started the built accounts server on `127.0.0.1:4321` against a
                   "to": {
                     "kind": "bend",
                     "bendId": "n2s-bend-051fcb795c2f0f3daa",
-                    "position": { "x": 502, "y": 170 }
+                    "position": {
+                      "x": 502,
+                      "y": 170
+                    }
                   }
                 },
                 {
@@ -299,7 +334,10 @@ The manual check started the built accounts server on `127.0.0.1:4321` against a
           {
             "kind": "move_instance",
             "instanceId": "n2s-power-1bb785a16e0db1dfe7",
-            "position": { "x": 444, "y": 190 }
+            "position": {
+              "x": 444,
+              "y": 190
+            }
           },
           {
             "kind": "set_route_path",
@@ -318,7 +356,10 @@ The manual check started the built accounts server on `127.0.0.1:4321` against a
                   "to": {
                     "kind": "bend",
                     "bendId": "n2s-route-2641c23505b961ebff-seat-bend-0",
-                    "position": { "x": 432, "y": 170 }
+                    "position": {
+                      "x": 432,
+                      "y": 170
+                    }
                   }
                 },
                 {
@@ -327,7 +368,10 @@ The manual check started the built accounts server on `127.0.0.1:4321` against a
                   "to": {
                     "kind": "bend",
                     "bendId": "n2s-route-2641c23505b961ebff-seat-bend-1",
-                    "position": { "x": 432, "y": 168 }
+                    "position": {
+                      "x": 432,
+                      "y": 168
+                    }
                   }
                 },
                 {
@@ -336,7 +380,10 @@ The manual check started the built accounts server on `127.0.0.1:4321` against a
                   "to": {
                     "kind": "bend",
                     "bendId": "n2s-route-2641c23505b961ebff-seat-bend-2",
-                    "position": { "x": 444, "y": 168 }
+                    "position": {
+                      "x": 444,
+                      "y": 168
+                    }
                   }
                 },
                 {
@@ -359,7 +406,7 @@ The manual check started the built accounts server on `127.0.0.1:4321` against a
         "diagnostics": []
       },
       "resultKind": "complete",
-      "milliseconds": 1441.478
+      "milliseconds": 1062.227
     }
   ]
 }
@@ -369,7 +416,6 @@ The manual check started the built accounts server on `127.0.0.1:4321` against a
 
 ## Deviations and open questions
 
-- The repository supplies identity and origin policy for its three deployment modes. Account job reads use the same account binding as private Projects. Execution time is visible while a job runs.
-- The bridge replays the repository-specific draft membership joins before marker seating. The worker uses the shared Node bridge and the posted in-memory model. A refused Document follows upstream's shape and omits `resultKind`.
-- The manager accepts JavaScript safe integer run ids so the echoed id is exact. It checks the configured Python interpreter once at startup. Job directories are private to the server account and support local diagnosis even after the corresponding in-memory view retires.
-- Step 7 explicitly required the accounts contract row in `apps/server/src/app.test.ts`, so that test file is included. On Windows, the manager requests a cooperative abort over Node IPC before its process-tree kill fallback. Process-group acceptance ran on macOS.
+Round 2 changes upstream's 32 MiB body limit to 8 MiB and adds disk admission with HTTP 507, as requested in review. The byte setting applies to estimates at admission. Actual output sizes can differ. Queued and running jobs reserve the larger of their measured size and the estimate.
+
+The lead extended the round's scope to one line of `scripts/launcher.test.mjs`. Its exact build-log expectation now includes both package filters. The lead's independent live rerun remains part of review handoff.

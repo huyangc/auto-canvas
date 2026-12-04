@@ -1,5 +1,12 @@
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -95,6 +102,15 @@ it.skipIf(!available)(
       const adapter = JSON.parse(
         readFileSync(join(folder, "cell-2/adapter-report.json"), "utf8"),
       );
+      expect(adapter.source).toBe(
+        realpathSync(join(folder, "source.icproj.json")),
+      );
+      for (const cell of ["cell-1", "cell-2"])
+        for (const copy of ["source.icproj.json", "supplied-project.json"])
+          expect(existsSync(join(folder, cell, "private", copy))).toBe(false);
+      expect(
+        JSON.parse(readFileSync(join(folder, "process-groups.json"), "utf8")),
+      ).toEqual([]);
       expect(adapter.budget.total_seconds).toBeLessThan(280);
       expect(adapter.layout_budget_policy).toBe("adaptive");
     } finally {
@@ -123,8 +139,16 @@ it.skipIf(!available || process.platform === "win32")(
             (line) =>
               line.includes(folder) && line.includes("engine_runner.py"),
           );
-        if (row) engineGroup = Number(row.trim().split(/\s+/u)[0]);
-        else await delay(30);
+        if (row) {
+          const pgid = Number(row.trim().split(/\s+/u)[0]);
+          const registry = join(folder, "process-groups.json");
+          if (
+            existsSync(registry) &&
+            JSON.parse(readFileSync(registry, "utf8")).includes(pgid)
+          )
+            engineGroup = pgid;
+        }
+        if (!engineGroup) await delay(30);
       }
       expect(engineGroup).toBeGreaterThan(0);
       process.kill(-child.pid!, "SIGTERM");
