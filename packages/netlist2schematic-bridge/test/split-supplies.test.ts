@@ -178,6 +178,13 @@ it("assigns separate low-rail aliases to a same-named group without a power doma
   });
 });
 
+it("preserves draft membership across separate named ground conductors", () => {
+  const { source, saved } = supplySplit();
+  expect(() =>
+    verifyAuthoredDivisions(source, saved, { preserveMembership: true }),
+  ).not.toThrow();
+});
+
 it("keeps authored signal divisions: a split passes, a pin swap is refused", () => {
   const source = twoFilters().documents[0]!;
   expect(() =>
@@ -189,6 +196,9 @@ it("keeps authored signal divisions: a split passes, a pin swap is refused", () 
   const mid = split.nets.find((n) => n.id === "MID-1")!;
   split.nets.push({ ...mid, id: "MID-1b", terminals: mid.terminals.splice(1) });
   expect(() => verifyAuthoredDivisions(source, split)).not.toThrow();
+  expect(() =>
+    verifyAuthoredDivisions(source, split, { preserveMembership: true }),
+  ).toThrow("NATIVE_AUTHORED_DIVISION_CHANGED");
 
   // Exchanging the capacitors' pin 1 keeps every Logical Net but mixes two
   // authored conductors on each saved one.

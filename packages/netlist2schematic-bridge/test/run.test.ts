@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { parseProject, serializeProject } from "@icm/project-protocol";
-import { runBounded, planDocument } from "../src/run.js";
+import { runBounded, layoutDocument, planDocument } from "../src/run.js";
 import { compileSnapshot, type Snapshot } from "../src/index.js";
 import { digest } from "../src/python-json.js";
 
@@ -181,4 +181,21 @@ it("refuses a native alias equal to a generated floating-pin node", () => {
   expect(() => compileSnapshot(snapshot)).toThrow(
     "Distinct native nets cannot share a layout alias",
   );
+});
+
+it("rejects incompatible policies and invalid editable deadlines before staging", async () => {
+  const options = { projectPath: rcProject, outDir: join(tempDir(), "out") };
+  await expect(
+    planDocument({ ...options, resultPolicy: "editable" }),
+  ).rejects.toThrow("The editable result policy requires layout");
+  await expect(
+    layoutDocument({ ...options, layoutBudget: "adaptive" }),
+  ).rejects.toThrow(
+    "Adaptive layout budget requires the editable result policy",
+  );
+  for (const totalSeconds of [0, -1, NaN, Infinity])
+    await expect(
+      layoutDocument({ ...options, resultPolicy: "editable", totalSeconds }),
+    ).rejects.toThrow("positive and finite");
+  expect(existsSync(options.outDir)).toBe(false);
 });

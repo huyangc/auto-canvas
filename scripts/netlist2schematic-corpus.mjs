@@ -17,6 +17,9 @@ const { values } = parseArgs({
     "input-dir": { type: "string" },
     "out-dir": { type: "string" },
     catalog: { type: "string" },
+    "result-policy": { type: "string", default: "complete" },
+    "layout-budget": { type: "string", default: "legacy" },
+    "total-seconds": { type: "string", default: "300" },
     jobs: { type: "string", default: "3" },
     iterations: { type: "string", default: "2000" },
     "engine-seconds": { type: "string", default: "120" },
@@ -78,11 +81,15 @@ process.once("SIGTERM", stop);
 function finalStage(report, dir) {
   const last = report.steps.at(-1);
   if (!last) throw new Error(`Adapter report has no stages in ${dir}`);
-  if (last.returncode !== 0 || report.status === "valid") return last.stage;
+  if (last.returncode !== 0 || report.status !== "failed") return last.stage;
   if (last.stage === "native-snapshot")
     return existsSync(join(dir, "private/adapter-profile.json"))
       ? "engine-staging"
       : "profile-compile";
+  if (last.stage === "core-flow" && report.result_policy === "editable")
+    return existsSync(join(dir, "private/engine-wire-plan.json"))
+      ? "native-plan"
+      : last.stage;
   if (last.stage === "core-geometry")
     return report.message === "Core layout failed independent verification"
       ? last.stage
@@ -105,6 +112,9 @@ async function worker() {
         outDir: dir,
         iterations,
         engineSeconds,
+        resultPolicy: values["result-policy"],
+        layoutBudget: values["layout-budget"],
+        totalSeconds: Number(values["total-seconds"]),
         signal: controller.signal,
       });
     } catch (error) {
@@ -116,7 +126,7 @@ async function worker() {
     const report = readJson(join(dir, "adapter-report.json"));
     const stage = finalStage(report, dir);
     const code = report.message?.match(
-      /(?:^|\n)(NATIVE_[A-Z_]+|STALE_INPUT)\b/u,
+      /(?:^|\n|; )(NATIVE_[A-Z_]+|STALE_INPUT)\b/u,
     )?.[1];
     const entry = catalog.get(id);
     const row = {
@@ -125,6 +135,8 @@ async function worker() {
       parts: entry?.parts ?? null,
       stage,
       status: report.status,
+      complete: report.complete ?? report.status === "valid",
+      draft: report.draft ?? null,
       seconds: report.seconds,
       directory: basename(dir),
       ...(report.message ? { message: report.message } : {}),

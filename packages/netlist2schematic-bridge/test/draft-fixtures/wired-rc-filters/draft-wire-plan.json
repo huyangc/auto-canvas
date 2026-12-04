@@ -1,0 +1,241 @@
+{
+  "protocolVersion": 1,
+  "components": [
+    {
+      "engine_id": "C1",
+      "instance_id": "C1",
+      "position": {
+        "x": 312,
+        "y": 64
+      },
+      "rotation": 90,
+      "mirror": "none",
+      "pins": [
+        {
+          "name": "1",
+          "net": "out",
+          "at": [332, 64],
+          "direction": "east",
+          "escape": [350.0, 64]
+        },
+        {
+          "name": "2",
+          "net": "0",
+          "at": [292, 64],
+          "direction": "west"
+        }
+      ]
+    },
+    {
+      "engine_id": "R2",
+      "instance_id": "R1",
+      "position": {
+        "x": 436,
+        "y": 64
+      },
+      "rotation": 90,
+      "mirror": "none",
+      "pins": [
+        {
+          "name": "1",
+          "net": "in",
+          "at": [456, 64],
+          "direction": "east",
+          "escape": [474.0, 64]
+        },
+        {
+          "name": "2",
+          "net": "out",
+          "at": [416, 64],
+          "direction": "west",
+          "escape": [398.0, 64]
+        }
+      ]
+    },
+    {
+      "engine_id": "V3",
+      "instance_id": "V1",
+      "position": {
+        "x": 436,
+        "y": 190
+      },
+      "rotation": 90,
+      "mirror": "none",
+      "pins": [
+        {
+          "name": "+",
+          "net": "in",
+          "at": [456, 190],
+          "direction": "east",
+          "escape": [474.0, 190]
+        },
+        {
+          "name": "-",
+          "net": "0",
+          "at": [416, 190],
+          "direction": "west"
+        }
+      ]
+    }
+  ],
+  "routes": {
+    "in": [
+      [
+        [456, 64],
+        [474.0, 64]
+      ],
+      [
+        [456, 190],
+        [474.0, 190]
+      ]
+    ],
+    "out": [
+      [
+        [332, 64],
+        [350.0, 64]
+      ],
+      [
+        [398.0, 64],
+        [416, 64]
+      ]
+    ]
+  },
+  "power": [
+    {
+      "component_id": "C1",
+      "pin": "2",
+      "net": "0",
+      "symbol": "ground",
+      "anchor": [292, 78],
+      "origin": [292, 88],
+      "segments": [
+        [
+          [292, 64],
+          [292, 78]
+        ]
+      ]
+    },
+    {
+      "component_id": "V3",
+      "pin": "-",
+      "net": "0",
+      "symbol": "ground",
+      "anchor": [416, 204],
+      "origin": [416, 214],
+      "segments": [
+        [
+          [416, 190],
+          [416, 204]
+        ]
+      ]
+    }
+  ],
+  "metrics": {
+    "wirelength": 72.0,
+    "crossings": 0,
+    "bends": 0,
+    "body_pen": 0,
+    "overlap": 0,
+    "proximity": 0
+  },
+  "validation": {
+    "valid": false,
+    "complete": false,
+    "geometry_valid": true,
+    "status": "editable_draft",
+    "violations": [],
+    "router": "existing-engine-accepted-checkpoint"
+  },
+  "negativeSymbol": {
+    "id": "vee-port",
+    "name": "Negative supply",
+    "viewBox": {
+      "x": -12,
+      "y": -2,
+      "width": 24,
+      "height": 24
+    },
+    "pins": [
+      {
+        "name": "P",
+        "at": {
+          "x": 0,
+          "y": 0
+        },
+        "direction": "north",
+        "leadLength": 10
+      }
+    ],
+    "primitives": [
+      {
+        "kind": "line",
+        "from": {
+          "x": 0,
+          "y": 0
+        },
+        "to": {
+          "x": 0,
+          "y": 18.5
+        },
+        "stroke": "foreground",
+        "strokeWidth": 2.5
+      },
+      {
+        "kind": "polygon",
+        "points": [
+          {
+            "x": -10,
+            "y": 17.64
+          },
+          {
+            "x": 10,
+            "y": 17.64
+          },
+          {
+            "x": 10,
+            "y": 20.88
+          },
+          {
+            "x": -10,
+            "y": 20.88
+          }
+        ],
+        "fill": "foreground",
+        "stroke": "none"
+      }
+    ],
+    "variants": [],
+    "defaultVariantId": null,
+    "labelVisibility": "hidden"
+  },
+  "selected_candidate": "2",
+  "routing_stage": "editable_draft",
+  "candidate_pipeline": null,
+  "result_kind": "editable_draft",
+  "draft": {
+    "version": "editable-routing-draft-v1",
+    "completed_nets": 0,
+    "total_nets": 2,
+    "connected_terminals": 0,
+    "total_terminals": 4,
+    "connected_terminal_fraction": 0.0,
+    "remaining_connections": 2,
+    "missing_nets": [
+      {
+        "net": "in",
+        "components": 2,
+        "terminals": 2
+      },
+      {
+        "net": "out",
+        "components": 2,
+        "terminals": 2
+      }
+    ],
+    "structure_rank": [0, 0, 0, 0],
+    "discarded_nets": [],
+    "kept": "completed_networks_and_original_fixed_pin_stubs",
+    "complete": false
+  },
+  "source_hash": "5d912850c84dad6c7410c87d48f721cde359adabf16a2f1ac406b6acbe78d7d7"
+}
