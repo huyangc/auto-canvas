@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import {
   appendFileSync,
   existsSync,
@@ -5,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  writeFileSync,
 } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -44,8 +46,19 @@ const catalog = new Map(
 );
 const resultPath = join(out, "results.jsonl");
 mkdirSync(out, { recursive: true });
+// Refuse to record refusals that only reflect a broken engine interpreter.
+const python = process.env.AUTO_CANVAS_N2S_PYTHON || "python3";
+if (spawnSync(python, ["-B", "-c", "import networkx"]).status !== 0)
+  throw new Error(`Python ${python} cannot import networkx`);
+// A partial final row (an interrupted append) is dropped and its case rerun;
+// a malformed row anywhere else is an error.
+let text = existsSync(resultPath) ? readFileSync(resultPath, "utf8") : "";
+if (text && !text.endsWith("\n")) {
+  text = text.slice(0, text.lastIndexOf("\n") + 1);
+  writeFileSync(resultPath, text);
+}
 const completed = new Set(
-  (existsSync(resultPath) ? readFileSync(resultPath, "utf8") : "")
+  text
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line).id),
