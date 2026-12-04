@@ -63,7 +63,7 @@ const terminalKey = (id: string, pin: string) => JSON.stringify([id, pin]);
 function assignRail(
   hint: string,
   aliases: string[],
-  used: Set<string>,
+  used: ReadonlyMap<string, string | undefined>,
   error: string,
 ) {
   const chosen =
@@ -79,14 +79,10 @@ function mapNets(document: SchematicDocument, snapshot: Snapshot) {
   for (const group of snapshot.logicalNets) {
     if (group.conflicts.length)
       throw new Error("Conflicting native net identities cannot be laid out");
-    if (group.baseNetIds.length > 1)
-      throw new Error(
-        "Multiple Base Nets in one Logical Net need explicit consolidation; input left unchanged",
-      );
     for (const id of group.baseNetIds) groups.set(id, group);
   }
   const names: Record<string, string> = Object.create(null);
-  const used = new Set<string>();
+  const aliasGroups = new Map<string, string | undefined>();
   const terminals = new Map<string, string>();
   for (const net of sorted(document.nets)) {
     const group = groups.get(net.id);
@@ -98,19 +94,20 @@ function mapNets(document: SchematicDocument, snapshot: Snapshot) {
       (evidence?.kind === "net-name-hint" ? evidence.sourceName : "");
     const lower = fold(hint);
     let alias: string;
-    if (lower === "vee" || lower === "0") alias = lower;
-    else if (group?.powerDomain === "ground")
+    const repeatedName = group && aliasGroups.get(lower) === group.id;
+    if (lower === "vee" || (lower === "0" && !repeatedName)) alias = lower;
+    else if (group?.powerDomain === "ground" || lower === "0")
       alias = assignRail(
         lower,
         low,
-        used,
+        aliasGroups,
         "Too many distinct low supply rails for the engine vocabulary",
       );
     else if (group?.powerDomain === "vdd" || positive.includes(lower))
       alias = assignRail(
         lower,
         positive,
-        used,
+        aliasGroups,
         "Too many distinct supply nets for the canonical engine role vocabulary",
       );
     else
@@ -118,14 +115,14 @@ function mapNets(document: SchematicDocument, snapshot: Snapshot) {
         ? lower
         : "n_" + suffix(net.id);
     if (
-      used.has(alias) &&
-      !group?.name &&
-      !["0", "vee", ...positive].includes(alias)
+      aliasGroups.has(alias) &&
+      ((!group?.name && !["0", "vee", ...positive].includes(alias)) ||
+        (repeatedName && !supply.has(alias)))
     )
       alias = "n_" + suffix(net.id);
-    if (used.has(alias))
+    if (aliasGroups.has(alias))
       throw new Error("Distinct native nets cannot share a layout alias");
-    used.add(alias);
+    aliasGroups.set(alias, group?.id);
     names[net.id] = alias;
     for (const t of net.terminals) {
       if (t.memberId)

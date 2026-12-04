@@ -1,3 +1,4 @@
+import { foldNetName } from "@icm/model";
 import type {
   AnnotationTextBinding,
   Mirror,
@@ -232,11 +233,12 @@ export function buildNativePlan(
     origin: Point,
     localOffset: Point,
     netId?: string,
+    annotationId = stableId("label", [id, kind]),
   ) {
     edits.push({
       kind: "upsert_schematic_annotation",
       annotation: {
-        id: stableId("label", [id, kind]),
+        id: annotationId,
         kind,
         binding,
         anchor: {
@@ -297,6 +299,15 @@ export function buildNativePlan(
       .map((t) => t.netId),
   );
   const deferred: SchematicEdit[] = [];
+  // These owners follow the new conductor when the edit engine rebuilds it.
+  const namedNets = new Set(
+    (doc.netlist?.terminals ?? [])
+      .filter(
+        (t) =>
+          foldNetName(t.name) === foldNetName(groups.get(t.netId)?.name ?? ""),
+      )
+      .map((t) => t.netId),
+  );
   for (const item of wire.power) {
     const netId = nativeNet(item.net),
       p = integerPoint(readPoint(item.anchor)),
@@ -370,6 +381,7 @@ export function buildNativePlan(
           group?.name ||
           doc.netlist?.terminals.find((t) => t.netId === netId)?.name;
         if (name === undefined) throw new Error("Missing formal supply name");
+        namedNets.add(netId);
         deferred.push({
           kind: "upsert_connectivity_evidence",
           evidence: {
@@ -384,7 +396,10 @@ export function buildNativePlan(
       }
       continue;
     }
-    const ground = item.symbol === "ground" && item.net === "0",
+    const ground =
+        item.symbol === "ground" &&
+        (item.net === "0" ||
+          (group?.powerDomain === "ground" && group.name === "0")),
       negative =
         item.symbol === "vee-port" || (item.symbol === "ground" && !ground);
     const {
@@ -398,6 +413,18 @@ export function buildNativePlan(
           "Existing native supply marker geometry differs from the selected profile",
         );
       id = marker.instance_id;
+      if (
+        doc.connectivityEvidence.some(
+          (claim) =>
+            claim.kind === "name-claim" &&
+            claim.netId === netId &&
+            claim.owner.kind === "power-marker" &&
+            claim.owner.objectId === id &&
+            claim.scope === group?.scope &&
+            foldNetName(claim.name) === foldNetName(group.name ?? ""),
+        )
+      )
+        namedNets.add(netId);
       if (marker.original_symbol_id && marker.original_symbol_id !== symbolId) {
         edits.push({ kind: "set_instance_symbol", instanceId: id, symbolId });
         symbolOverrides.push({
@@ -408,6 +435,7 @@ export function buildNativePlan(
         });
       }
     } else {
+      namedNets.add(netId);
       id = stableId("power", [netId, item.component_id, item.pin]);
       const hint = doc.connectivityEvidence.find(
         (e) => e.kind === "net-name-hint" && e.netId === netId,
@@ -582,6 +610,46 @@ export function buildNativePlan(
       edits.push(...nativeRoutes(netId, segments, netContacts(alias)));
   }
   edits.push(...deferred);
+  for (const group of snapshot.logicalNets) {
+    if (group.baseNetIds.length < 2) continue;
+    if (!group.name)
+      throw new Error("Separate Base Nets require a Logical Net name");
+    for (const netId of group.baseNetIds) {
+      if (namedNets.has(netId)) continue;
+      const host = hosts.get(profile.net_names[netId]!)?.[0];
+      if (!host)
+        throw new Error(
+          "No visible device contact for split net label: " + netId,
+        );
+      const { component, pin } = host;
+      const tip = integerPoint(readPoint(pin.at));
+      const id = stableId("split-label", [
+        netId,
+        component.instance_id,
+        pin.name,
+      ]);
+      label(
+        component.instance_id,
+        "net-label",
+        { kind: "net-name", netId },
+        component.position,
+        translate(tip, component.position, -1),
+        netId,
+        id,
+      );
+      edits.push({
+        kind: "upsert_connectivity_evidence",
+        evidence: {
+          id: stableId("claim", id),
+          kind: "name-claim",
+          netId,
+          owner: { kind: "net-label", annotationId: id },
+          name: group.name,
+          scope: group.scope ?? "local",
+        },
+      });
+    }
+  }
   for (const edit of edits) {
     if (edit.kind === "add_junction" || edit.kind === "move_instance")
       include(edit.position);

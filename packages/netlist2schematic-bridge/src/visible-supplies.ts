@@ -142,25 +142,92 @@ export function verifySupplyPresentation(
   };
 }
 
-export function verifyVisibleSupplies(
+type SupplyGeometry = NativePlan["powerGeometry"][string];
+
+// partitionNet retains one original ID. Use the saved terminal membership to
+// distribute the plan, but only within that original conductor's Logical Net.
+function suppliesBySavedNet(
   document: SchematicDocument,
-  resolver: SymbolResolver,
-  plan: NativePlan,
-) {
-  if (!plan.powerGeometry)
-    return { status: "legacy-plan-without-supply-geometry", checked: false };
-  const groups = resolveCommittedDocumentLogicalNets(document);
-  const results = [];
-  for (const [netId, expected] of Object.entries(plan.powerGeometry)) {
-    const net = document.nets.find((n) => n.id === netId),
-      group = groups.byBaseNetId.get(netId);
+  source: SchematicDocument,
+  planned: NativePlan["powerGeometry"],
+  groups: ReturnType<typeof resolveCommittedDocumentLogicalNets>,
+): Map<string, SupplyGeometry> {
+  const before = resolveCommittedDocumentLogicalNets(source);
+  const sourceGroups = new Map<string, string>();
+  const supplies = new Map<string, SupplyGeometry>();
+  const membership = new Map<string, string | null>();
+  for (const net of document.nets) {
+    for (const pin of net.terminals) {
+      const key = JSON.stringify([pin.instanceId, pin.pinName]);
+      membership.set(key, membership.has(key) ? null : net.id);
+    }
+  }
+  for (const [originalId, expected] of Object.entries(planned)) {
+    const original = before.byBaseNetId.get(originalId);
+    const group = groups.byBaseNetId.get(originalId);
     if (
-      !net ||
       !group ||
+      !original ||
+      group.conflicts.length ||
+      original.conflicts.length ||
       group.scope !== expected.scope ||
       foldNetName(group.name ?? "") !== foldNetName(expected.name)
     )
       throw new Error("NATIVE_SUPPLY_IDENTITY_CHANGED");
+    const prior = sourceGroups.get(group.id);
+    if (prior !== undefined && prior !== original.id)
+      throw new Error("NATIVE_SUPPLY_IDENTITY_CHANGED");
+    sourceGroups.set(group.id, original.id);
+    for (const id of group.baseNetIds) {
+      const existing = supplies.get(id);
+      if (!existing) supplies.set(id, { ...expected, terminals: [] });
+      else if (
+        existing.name !== expected.name ||
+        existing.scope !== expected.scope
+      )
+        throw new Error("NATIVE_SUPPLY_IDENTITY_CHANGED");
+    }
+    for (const pin of expected.terminals) {
+      const id = membership.get(JSON.stringify([pin.instanceId, pin.pinName]));
+      if (id == null) throw new Error("NATIVE_SUPPLY_TERMINAL_WRONG_NET");
+      const actual = groups.byBaseNetId.get(id);
+      if (actual !== group) {
+        // A newly partitioned conductor with its original name in another
+        // scope has lost its identity, even if the first conductor kept it.
+        const previous = before.byBaseNetId.get(id);
+        if (
+          (!previous || previous === original) &&
+          actual &&
+          actual.scope !== expected.scope &&
+          foldNetName(actual.name ?? "") === foldNetName(expected.name)
+        )
+          throw new Error("NATIVE_SUPPLY_IDENTITY_CHANGED");
+        throw new Error("NATIVE_SUPPLY_TERMINAL_WRONG_NET");
+      }
+      supplies.get(id)!.terminals.push(pin);
+    }
+  }
+  return supplies;
+}
+
+export function verifyVisibleSupplies(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  plan: Pick<NativePlan, "powerGeometry" | "powerPresentation">,
+  source: SchematicDocument,
+) {
+  if (!plan.powerGeometry)
+    return { status: "legacy-plan-without-supply-geometry", checked: false };
+  const groups = resolveCommittedDocumentLogicalNets(document);
+  const supplies = suppliesBySavedNet(
+    document,
+    source,
+    plan.powerGeometry,
+    groups,
+  );
+  const results = [];
+  for (const [netId, expected] of supplies) {
+    const net = document.nets.find((n) => n.id === netId)!;
     const resolve = (endpoint: RouteEndpoint) => {
       if (
         endpoint.kind === "terminal" &&
@@ -236,6 +303,13 @@ export function verifyVisibleSupplies(
       netId,
       "NATIVE_SUPPLY_ROUTE_UNRESOLVED",
     );
+    if (
+      groups.byBaseNetId.get(netId)!.baseNetIds.length > 1 &&
+      owners.length === 0
+    )
+      throw new Error(
+        "NATIVE_SUPPLY_CONNECTION_OPEN: split supply has no connected naming owner",
+      );
     results.push({
       netId,
       name: expected.name,
@@ -244,9 +318,7 @@ export function verifyVisibleSupplies(
   }
   const reference = assessImportReference(document, resolver);
   const pending = reference.guides.filter((g) =>
-    [g.netId, g.fromNetId, g.toNetId].some(
-      (n) => n != null && Object.hasOwn(plan.powerGeometry, n),
-    ),
+    [g.netId, g.fromNetId, g.toNetId].some((n) => n != null && supplies.has(n)),
   );
   if (pending.length) throw new Error("NATIVE_SUPPLY_GUIDANCE_REMAINS");
   return {
