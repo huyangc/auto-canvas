@@ -1,0 +1,145 @@
+[
+  {
+    "stage": "core-flow",
+    "reason": "No candidate pipeline produced a verified drawing; automatic bus replacement is disabled",
+    "counts": {
+      "0-4": 5,
+      "5-10": 1,
+      "11-20": 1,
+      "21-plus": 0
+    },
+    "total": 7
+  },
+  {
+    "stage": "native-apply-and-verify",
+    "reason": "valid",
+    "counts": {
+      "0-4": 24,
+      "5-10": 44,
+      "11-20": 1,
+      "21-plus": 0
+    },
+    "total": 69
+  },
+  {
+    "stage": "native-apply-and-verify",
+    "reason": "NATIVE_SUPPLY_TERMINAL_WRONG_NET",
+    "counts": {
+      "0-4": 5,
+      "5-10": 57,
+      "11-20": 0,
+      "21-plus": 1
+    },
+    "total": 63
+  },
+  {
+    "stage": "native-apply-and-verify",
+    "reason": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "counts": {
+      "0-4": 4,
+      "5-10": 36,
+      "11-20": 2,
+      "21-plus": 2
+    },
+    "total": 44
+  },
+  {
+    "stage": "native-apply-and-verify",
+    "reason": "NATIVE_ROUTE_AUDIT_FAILED",
+    "counts": {
+      "0-4": 6,
+      "5-10": 30,
+      "11-20": 0,
+      "21-plus": 0
+    },
+    "total": 36
+  },
+  {
+    "stage": "native-apply-and-verify",
+    "reason": "NATIVE_TRANSACTION_REJECTED",
+    "counts": {
+      "0-4": 1,
+      "5-10": 7,
+      "11-20": 1,
+      "21-plus": 1
+    },
+    "total": 10
+  },
+  {
+    "stage": "profile-compile",
+    "reason": "Unsupported native instance binding",
+    "counts": {
+      "0-4": 19,
+      "5-10": 72,
+      "11-20": 5,
+      "21-plus": 5
+    },
+    "total": 101
+  },
+  {
+    "stage": "profile-compile",
+    "reason": "Unsupported native device class: None",
+    "counts": {
+      "0-4": 1,
+      "5-10": 9,
+      "11-20": 0,
+      "21-plus": 0
+    },
+    "total": 10
+  },
+  {
+    "stage": "profile-compile",
+    "reason": "Drawn native pins do not match the supported pmos interface",
+    "counts": {
+      "0-4": 4,
+      "5-10": 4,
+      "11-20": 0,
+      "21-plus": 0
+    },
+    "total": 8
+  },
+  {
+    "stage": "profile-compile",
+    "reason": "Unsupported native device class: 'vccs'",
+    "counts": {
+      "0-4": 0,
+      "5-10": 4,
+      "11-20": 0,
+      "21-plus": 0
+    },
+    "total": 4
+  },
+  {
+    "stage": "profile-compile",
+    "reason": "Drawn native pins do not match the supported capacitor interface",
+    "counts": {
+      "0-4": 0,
+      "5-10": 2,
+      "11-20": 0,
+      "21-plus": 1
+    },
+    "total": 3
+  },
+  {
+    "stage": "profile-compile",
+    "reason": "Drawn native pins do not match the supported nmos interface",
+    "counts": {
+      "0-4": 0,
+      "5-10": 2,
+      "11-20": 0,
+      "21-plus": 0
+    },
+    "total": 2
+  },
+  {
+    "stage": "profile-compile",
+    "reason": "Drawn native pins do not match the supported resistor interface",
+    "counts": {
+      "0-4": 0,
+      "5-10": 1,
+      "11-20": 0,
+      "21-plus": 1
+    },
+    "total": 2
+  }
+]

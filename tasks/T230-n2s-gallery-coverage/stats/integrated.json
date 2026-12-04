@@ -1,0 +1,178 @@
+[
+  {
+    "stage": "core-flow",
+    "reason": "No candidate pipeline produced a verified drawing; automatic bus replacement is disabled",
+    "counts": {
+      "0-4": 6,
+      "5-10": 8,
+      "11-20": 1,
+      "21-plus": 0
+    },
+    "total": 15
+  },
+  {
+    "stage": "native-apply-and-verify",
+    "reason": "valid",
+    "counts": {
+      "0-4": 126,
+      "5-10": 212,
+      "11-20": 3,
+      "21-plus": 1
+    },
+    "total": 342
+  },
+  {
+    "stage": "native-apply-and-verify",
+    "reason": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "counts": {
+      "0-4": 12,
+      "5-10": 62,
+      "11-20": 4,
+      "21-plus": 2
+    },
+    "total": 80
+  },
+  {
+    "stage": "native-apply-and-verify",
+    "reason": "NATIVE_ROUTE_AUDIT_FAILED",
+    "counts": {
+      "0-4": 9,
+      "5-10": 39,
+      "11-20": 0,
+      "21-plus": 0
+    },
+    "total": 48
+  },
+  {
+    "stage": "native-apply-and-verify",
+    "reason": "NATIVE_TRANSACTION_REJECTED",
+    "counts": {
+      "0-4": 1,
+      "5-10": 11,
+      "11-20": 1,
+      "21-plus": 1
+    },
+    "total": 14
+  },
+  {
+    "stage": "profile-compile",
+    "reason": "Unsupported native device class: 'switch'",
+    "counts": {
+      "0-4": 8,
+      "5-10": 40,
+      "11-20": 5,
+      "21-plus": 4
+    },
+    "total": 57
+  },
+  {
+    "stage": "profile-compile",
+    "reason": "Unsupported native instance binding",
+    "counts": {
+      "0-4": 12,
+      "5-10": 19,
+      "11-20": 0,
+      "21-plus": 1
+    },
+    "total": 32
+  },
+  {
+    "stage": "profile-compile",
+    "reason": "Unsupported native device class: None",
+    "counts": {
+      "0-4": 3,
+      "5-10": 25,
+      "11-20": 2,
+      "21-plus": 0
+    },
+    "total": 30
+  },
+  {
+    "stage": "profile-compile",
+    "reason": "Drawn native pins do not match the supported pmos interface",
+    "counts": {
+      "0-4": 6,
+      "5-10": 8,
+      "11-20": 1,
+      "21-plus": 1
+    },
+    "total": 16
+  },
+  {
+    "stage": "profile-compile",
+    "reason": "Drawn native pins do not match the supported nmos interface",
+    "counts": {
+      "0-4": 0,
+      "5-10": 8,
+      "11-20": 0,
+      "21-plus": 2
+    },
+    "total": 10
+  },
+  {
+    "stage": "profile-compile",
+    "reason": "Unsupported native device class: 'vccs'",
+    "counts": {
+      "0-4": 0,
+      "5-10": 5,
+      "11-20": 0,
+      "21-plus": 0
+    },
+    "total": 5
+  },
+  {
+    "stage": "profile-compile",
+    "reason": "Drawn native pins do not match the supported capacitor interface",
+    "counts": {
+      "0-4": 0,
+      "5-10": 3,
+      "11-20": 0,
+      "21-plus": 1
+    },
+    "total": 4
+  },
+  {
+    "stage": "profile-compile",
+    "reason": "Drawn native pins do not match the supported resistor interface",
+    "counts": {
+      "0-4": 1,
+      "5-10": 1,
+      "11-20": 1,
+      "21-plus": 1
+    },
+    "total": 4
+  },
+  {
+    "stage": "profile-compile",
+    "reason": "Drawn native pins do not match the supported inductor interface",
+    "counts": {
+      "0-4": 0,
+      "5-10": 1,
+      "11-20": 1,
+      "21-plus": 0
+    },
+    "total": 2
+  },
+  {
+    "stage": "profile-compile",
+    "reason": "Heterogeneous opamp geometries require separate engine symbol types",
+    "counts": {
+      "0-4": 0,
+      "5-10": 1,
+      "11-20": 0,
+      "21-plus": 0
+    },
+    "total": 1
+  },
+  {
+    "stage": "profile-compile",
+    "reason": "Unsupported native device class: 'net-marker'",
+    "counts": {
+      "0-4": 0,
+      "5-10": 1,
+      "11-20": 0,
+      "21-plus": 0
+    },
+    "total": 1
+  }
+]
