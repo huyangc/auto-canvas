@@ -1,0 +1,141 @@
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+} from "node:fs";
+import { basename, join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { layoutDocument } from "../packages/netlist2schematic-bridge/dist/index.js";
+
+const { values } = parseArgs({
+  options: {
+    "input-dir": { type: "string" },
+    "out-dir": { type: "string" },
+    catalog: { type: "string" },
+    jobs: { type: "string", default: "3" },
+    iterations: { type: "string", default: "2000" },
+    "engine-seconds": { type: "string", default: "120" },
+  },
+});
+if (!values["input-dir"] || !values["out-dir"])
+  throw new Error("Expected --input-dir and --out-dir");
+
+const input = resolve(values["input-dir"]);
+const out = resolve(values["out-dir"]);
+if (out === input) throw new Error("Choose a separate output directory");
+const jobs = Number(values.jobs);
+const iterations = Number(values.iterations);
+const engineSeconds = Number(values["engine-seconds"]);
+if (
+  !Number.isSafeInteger(jobs) ||
+  jobs < 1 ||
+  !Number.isSafeInteger(iterations) ||
+  iterations < 0 ||
+  !Number.isFinite(engineSeconds) ||
+  engineSeconds <= 0
+)
+  throw new Error("Invalid job count or engine budget");
+const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
+const catalog = new Map(
+  (values.catalog ? readJson(values.catalog) : []).map((c) => [c.id, c]),
+);
+const resultPath = join(out, "results.jsonl");
+mkdirSync(out, { recursive: true });
+const completed = new Set(
+  (existsSync(resultPath) ? readFileSync(resultPath, "utf8") : "")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line).id),
+);
+const ids = readdirSync(input, { withFileTypes: true })
+  .filter((e) => (e.isFile() || e.isSymbolicLink()) && e.name.endsWith(".json"))
+  .map((e) => basename(e.name, ".json"))
+  .sort();
+const pending = ids.filter((id) => !completed.has(id));
+const queue = pending.values();
+const controller = new AbortController();
+const stop = () => controller.abort();
+process.once("SIGINT", stop);
+process.once("SIGTERM", stop);
+
+// Compilation and plan construction run between reported subprocess steps.
+function finalStage(report, dir) {
+  const last = report.steps.at(-1);
+  if (!last) throw new Error(`Adapter report has no stages in ${dir}`);
+  if (last.returncode !== 0 || report.status === "valid") return last.stage;
+  if (last.stage === "native-snapshot")
+    return existsSync(join(dir, "private/adapter-profile.json"))
+      ? "engine-staging"
+      : "profile-compile";
+  if (last.stage === "core-geometry")
+    return report.message === "Core layout failed independent verification"
+      ? last.stage
+      : "native-plan";
+  if (last.stage === "native-apply-and-verify") return "publication";
+  return last.stage;
+}
+
+async function worker() {
+  for (const id of queue) {
+    controller.signal.throwIfAborted();
+    const caseDir = join(out, "case-" + id);
+    // Preserve artifacts from an interrupted case. Only a finished row counts.
+    const dir = existsSync(caseDir)
+      ? mkdtempSync(caseDir + "-retry-")
+      : caseDir;
+    try {
+      await layoutDocument({
+        projectPath: join(input, id + ".json"),
+        outDir: dir,
+        iterations,
+        engineSeconds,
+        signal: controller.signal,
+      });
+    } catch (error) {
+      // A missing interpreter or an I/O error invalidates the measurement.
+      if (error.syscall || !existsSync(join(dir, "adapter-report.json")))
+        throw error;
+    }
+    controller.signal.throwIfAborted();
+    const report = readJson(join(dir, "adapter-report.json"));
+    const stage = finalStage(report, dir);
+    const code = report.message?.match(
+      /(?:^|\n)(NATIVE_[A-Z_]+|STALE_INPUT)\b/u,
+    )?.[1];
+    const entry = catalog.get(id);
+    const row = {
+      id,
+      bucket: entry?.bucket ?? null,
+      parts: entry?.parts ?? null,
+      stage,
+      status: report.status,
+      seconds: report.seconds,
+      directory: basename(dir),
+      ...(report.message ? { message: report.message } : {}),
+      ...(code ? { code } : {}),
+      ...(report.steps.at(-1)?.returncode
+        ? { returncode: report.steps.at(-1).returncode }
+        : {}),
+      ...(report.status === "valid"
+        ? { engineMetrics: report.engine_metrics }
+        : {}),
+    };
+    appendFileSync(resultPath, JSON.stringify(row) + "\n");
+  }
+}
+const start = performance.now();
+try {
+  await Promise.all(
+    Array.from({ length: Math.min(jobs, pending.length) }, worker),
+  );
+} finally {
+  stop();
+  process.removeListener("SIGINT", stop);
+  process.removeListener("SIGTERM", stop);
+}
+console.log(
+  `Processed ${pending.length}, skipped ${ids.length - pending.length} in ${((performance.now() - start) / 1000).toFixed(2)} seconds`,
+);

@@ -1,0 +1,112 @@
+[
+  {
+    "stage": "core-flow",
+    "reason": "No candidate pipeline produced a verified drawing; automatic bus replacement is disabled",
+    "counts": {
+      "0-4": 0,
+      "5-10": 1,
+      "11-20": 0,
+      "21-plus": 0
+    },
+    "total": 1
+  },
+  {
+    "stage": "native-apply-and-verify",
+    "reason": "valid",
+    "counts": {
+      "0-4": 28,
+      "5-10": 3,
+      "11-20": 0,
+      "21-plus": 0
+    },
+    "total": 31
+  },
+  {
+    "stage": "native-apply-and-verify",
+    "reason": "NATIVE_SUPPLY_TERMINAL_WRONG_NET",
+    "counts": {
+      "0-4": 3,
+      "5-10": 6,
+      "11-20": 0,
+      "21-plus": 0
+    },
+    "total": 9
+  },
+  {
+    "stage": "native-apply-and-verify",
+    "reason": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "counts": {
+      "0-4": 1,
+      "5-10": 3,
+      "11-20": 1,
+      "21-plus": 0
+    },
+    "total": 5
+  },
+  {
+    "stage": "native-apply-and-verify",
+    "reason": "NATIVE_TRANSACTION_REJECTED",
+    "counts": {
+      "0-4": 0,
+      "5-10": 2,
+      "11-20": 0,
+      "21-plus": 0
+    },
+    "total": 2
+  },
+  {
+    "stage": "profile-compile",
+    "reason": "Unsupported native device class: 'switch'",
+    "counts": {
+      "0-4": 6,
+      "5-10": 14,
+      "11-20": 1,
+      "21-plus": 0
+    },
+    "total": 21
+  },
+  {
+    "stage": "profile-compile",
+    "reason": "Unsupported native instance binding",
+    "counts": {
+      "0-4": 10,
+      "5-10": 8,
+      "11-20": 0,
+      "21-plus": 0
+    },
+    "total": 18
+  },
+  {
+    "stage": "profile-compile",
+    "reason": "Drawn native pins do not match the supported nmos interface",
+    "counts": {
+      "0-4": 0,
+      "5-10": 3,
+      "11-20": 0,
+      "21-plus": 0
+    },
+    "total": 3
+  },
+  {
+    "stage": "profile-compile",
+    "reason": "Drawn native pins do not match the supported pmos interface",
+    "counts": {
+      "0-4": 0,
+      "5-10": 1,
+      "11-20": 0,
+      "21-plus": 0
+    },
+    "total": 1
+  },
+  {
+    "stage": "profile-compile",
+    "reason": "Unsupported native device class: 'net-marker'",
+    "counts": {
+      "0-4": 0,
+      "5-10": 1,
+      "11-20": 0,
+      "21-plus": 0
+    },
+    "total": 1
+  }
+]

@@ -1,0 +1,35 @@
+[
+  {
+    "stage": "native-apply-and-verify",
+    "reason": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "counts": {
+      "0-4": 4,
+      "5-10": 9,
+      "11-20": 0,
+      "21-plus": 0
+    },
+    "total": 13
+  },
+  {
+    "stage": "native-apply-and-verify",
+    "reason": "valid",
+    "counts": {
+      "0-4": 2,
+      "5-10": 3,
+      "11-20": 0,
+      "21-plus": 0
+    },
+    "total": 5
+  },
+  {
+    "stage": "native-apply-and-verify",
+    "reason": "NATIVE_SUPPLY_TERMINAL_WRONG_NET",
+    "counts": {
+      "0-4": 0,
+      "5-10": 3,
+      "11-20": 1,
+      "21-plus": 0
+    },
+    "total": 4
+  }
+]
