@@ -699,7 +699,11 @@ export function buildNativePlan(
   for (const [alias, segments] of new Map([...signalRoutes, ...powerRoutes])) {
     const netId = nativeNets.get(alias);
     if (netId !== undefined)
-      edits.push(...nativeRoutes(netId, segments, netContacts(alias)));
+      edits.push(
+        ...nativeRoutes(netId, segments, netContacts(alias), {
+          allowIsolated: draft && !powerRoutes.has(alias),
+        }),
+      );
   }
   edits.push(...deferred);
   for (const group of snapshot.logicalNets) {

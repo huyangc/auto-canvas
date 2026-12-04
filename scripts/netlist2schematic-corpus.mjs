@@ -49,6 +49,24 @@ const catalog = new Map(
 );
 const resultPath = join(out, "results.jsonl");
 mkdirSync(out, { recursive: true });
+// A resume must use the settings that produced the rows already recorded.
+const settings = {
+  resultPolicy: values["result-policy"],
+  layoutBudget: values["layout-budget"],
+  totalSeconds: Number(values["total-seconds"]),
+  iterations,
+  engineSeconds,
+};
+const settingsPath = join(out, "run-settings.json");
+if (existsSync(settingsPath)) {
+  const recorded = readFileSync(settingsPath, "utf8");
+  if (recorded !== JSON.stringify(settings) + "\n")
+    throw new Error(
+      `${out} holds results from other settings: ${recorded.trim()}`,
+    );
+} else if (existsSync(resultPath) && readFileSync(resultPath, "utf8"))
+  throw new Error(`${out} holds results with unrecorded settings`);
+else writeFileSync(settingsPath, JSON.stringify(settings) + "\n");
 // Refuse to record refusals that only reflect a broken engine interpreter.
 const python = process.env.AUTO_CANVAS_N2S_PYTHON || "python3";
 if (spawnSync(python, ["-B", "-c", "import networkx"]).status !== 0)
@@ -85,7 +103,14 @@ function finalStage(report, dir) {
     if (report.status === "failed") return "native-snapshot";
     throw new Error(`Adapter report has no stages in ${dir}`);
   }
-  if (last.returncode !== 0 || report.status !== "failed") return last.stage;
+  // An editable sidecar that timed out (124) may still leave a usable
+  // checkpoint; attribute a later failure by its artifacts below.
+  const acceptedTimeout =
+    last.stage === "core-flow" &&
+    report.result_policy === "editable" &&
+    last.returncode === 124;
+  if ((last.returncode !== 0 && !acceptedTimeout) || report.status !== "failed")
+    return last.stage;
   if (last.stage === "native-snapshot")
     return existsSync(join(dir, "private/adapter-profile.json"))
       ? "engine-staging"
