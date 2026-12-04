@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { compileSnapshot, snapshotDocument } from "../src/index.js";
+import { verifyAuthoredDivisions } from "../src/apply.js";
 import { verifyVisibleSupplies } from "../src/visible-supplies.js";
 import type { NativePlan } from "../src/native-plan.js";
 
@@ -175,4 +176,33 @@ it("assigns separate low-rail aliases to a same-named group without a power doma
     "MID-1": "gnd",
     "MID-2": "vss!",
   });
+});
+
+it("keeps authored signal divisions: a split passes, a pin swap is refused", () => {
+  const source = twoFilters().documents[0]!;
+  expect(() =>
+    verifyAuthoredDivisions(source, structuredClone(source)),
+  ).not.toThrow();
+
+  // One source conductor divided into two saved conductors is allowed.
+  const split = structuredClone(source);
+  const mid = split.nets.find((n) => n.id === "MID-1")!;
+  split.nets.push({ ...mid, id: "MID-1b", terminals: mid.terminals.splice(1) });
+  expect(() => verifyAuthoredDivisions(source, split)).not.toThrow();
+
+  // Exchanging the capacitors' pin 1 keeps every Logical Net but mixes two
+  // authored conductors on each saved one.
+  const swapped = structuredClone(source);
+  const pins = ["MID-1", "MID-2"].map((id) =>
+    swapped.nets
+      .find((n) => n.id === id)!
+      .terminals.find((t) => /^C/u.test(t.instanceId))!,
+  );
+  [pins[0]!.instanceId, pins[1]!.instanceId] = [
+    pins[1]!.instanceId,
+    pins[0]!.instanceId,
+  ];
+  expect(() => verifyAuthoredDivisions(source, swapped)).toThrow(
+    "NATIVE_AUTHORED_DIVISION_CHANGED",
+  );
 });

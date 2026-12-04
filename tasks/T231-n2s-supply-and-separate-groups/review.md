@@ -183,3 +183,22 @@ and `glyphs.add` exactly as before.
 Lead checks: unit 65 passed, slow 7 passed, parity goldens unchanged,
 static checks 0. The gallery run `tmp/t231-lead4` gives 333 valid, all 999
 output files byte-identical to round 3. `test:local` passed.
+
+## PR review round 5 — fixed by lead (few lines)
+
+The Codex PR review of `c6be4e14` raised one real P2, the signal counterpart
+of review round 2 finding 1. A replayed plan swapped `C1.1` and `C2.1`
+between `MID-1` and `MID-2`, and apply returned `valid`. Electrical
+equivalence cannot see a swap between same-named conductors.
+
+Fix: `apply.ts` now has `verifyAuthoredDivisions(source, saved)`, run
+after the route audit. A saved conductor may hold pins of only one source
+Base Net. Otherwise apply throws `NATIVE_AUTHORED_DIVISION_CHANGED`.
+Splitting one source conductor stays allowed. A unit test in
+`split-supplies.test.ts` covers three cases: unchanged, split, and swap
+refused.
+
+Lead checks: unit 66 passed, slow 7 passed, parity goldens unchanged,
+static checks 0. The gallery run `tmp/t231-lead5` gives 333 valid, all 999
+output files byte-identical, and no division refusal. `test:local` gave
+10556 passed / 7 skipped.
