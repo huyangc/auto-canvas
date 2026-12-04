@@ -99,3 +99,17 @@ pnpm engines:vendor:check → OK (593 files at e19aad88…); engines/ unchanged
 pnpm format:check / docs:check / lint / deadcode / typecheck → 0
 pnpm test:local → 0 (10508 passed, 7 skipped)
 ```
+
+## PR review round 2 — lead fixes (few lines)
+
+Codex PR review round 2 on `c424b097`: three P2, none blocking. Verified each
+against the code.
+
+| # | Severity | Where | Finding | Expected fix |
+| --- | --- | --- | --- | --- |
+| 1 | fixed by lead | `src/profile.ts` (`floating_`/`bulk_` nodes) | A native net hint equal to a generated floating-pin or bulk node name joins the two in the engine netlist. Same class as round 2 finding 1. | Generated nodes are checked against native aliases and refuse with `Distinct native nets cannot share a layout alias`; unit test in `run.test.ts`. |
+| 2 | fixed by lead | `src/run.ts` (`execute`) | An inherited `ANALOG_CANVAS_ROOT` overrides the staged definitions. | Every engine stage gets `ANALOG_CANVAS_ROOT` set to the staged `analog-canvas-main`; the slow RC test now runs with a stale value set. |
+| 3 | deferred | `src/profile.ts` (formal port classification) | A formal terminal named like a supply with a trailing `!` (`vee!`) is classified as a signal port while the engine treats it as a supply. Inherited unchanged from the upstream adapter, which T226 ports for parity; the supply vocabulary is reconciled when merging with auto-canvas net roles (T230+). | Rebutted in a PR comment. |
+
+Rerun: bridge tests 17 passed; slow tests 2 passed; typecheck / lint /
+deadcode / format:check 0.

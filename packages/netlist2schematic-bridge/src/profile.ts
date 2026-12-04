@@ -331,6 +331,14 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
       "Coupled inductors are not supported by this engine adapter",
     );
   const { names, terminals } = mapNets(document, snapshot);
+  const nativeAliases = new Set(Object.values(names));
+  // A generated node must never coincide with a native net's alias, or the
+  // engine would see a connection the Document does not have.
+  const synthetic = (name: string) => {
+    if (nativeAliases.has(name))
+      throw new Error("Distinct native nets cannot share a layout alias");
+    return name;
+  };
   const profile: Profile = {
     protocol_version: 1,
     document_id: document.id,
@@ -381,10 +389,11 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
     };
     const nodeOrder = device.nativeOpamp ? ["IN+", "IN-", "OUT"] : pins;
     const nodes = nodeOrder.map(
-      (pin) => aliasFor(pin) ?? "floating_" + suffix([instance.id, pin]),
+      (pin) =>
+        aliasFor(pin) ?? synthetic("floating_" + suffix([instance.id, pin])),
     );
     if (prefix === "M")
-      nodes.push(aliasFor("B") ?? "bulk_" + suffix(instance.id));
+      nodes.push(aliasFor("B") ?? synthetic("bulk_" + suffix(instance.id)));
     const params = instance.netlist?.parameters ?? {};
     let tail: string;
     if (["M", "Q", "D"].includes(prefix)) {

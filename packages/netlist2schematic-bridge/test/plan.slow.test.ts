@@ -23,6 +23,9 @@ it.skipIf(!available)(
   async () => {
     const outDir = mkdtempSync(join(tmpdir(), "n2s-plan-")),
       bytes = readFileSync(projectPath);
+    // A stale caller setting must not redirect the engine's resources.
+    const inherited = process.env.ANALOG_CANVAS_ROOT;
+    process.env.ANALOG_CANVAS_ROOT = join(outDir, "missing-resources");
     try {
       const wire = await planDocument({
         projectPath,
@@ -39,6 +42,8 @@ it.skipIf(!available)(
       );
       expect(readFileSync(projectPath)).toEqual(bytes);
     } finally {
+      if (inherited === undefined) delete process.env.ANALOG_CANVAS_ROOT;
+      else process.env.ANALOG_CANVAS_ROOT = inherited;
       rmSync(outDir, { recursive: true, force: true });
     }
   },

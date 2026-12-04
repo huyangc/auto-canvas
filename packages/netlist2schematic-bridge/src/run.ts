@@ -229,6 +229,9 @@ export async function planDocument(options: Options): Promise<WirePlan> {
     // its existing worker mode so this supervisor owns the whole group.
     const env: NodeJS.ProcessEnv = { PYTHONHASHSEED: "0" };
     if (stage === "core-flow") env.NETLIST2SCHEMATIC_BUDGET_WORKER = "1";
+    // Pin the engine to the definitions staged for this run, whatever the
+    // caller's environment says.
+    env.ANALOG_CANVAS_ROOT = join(privateDir, "engine", "analog-canvas-main");
     const code = await runBounded(command, {
       cwd: engineRoot,
       signal,
