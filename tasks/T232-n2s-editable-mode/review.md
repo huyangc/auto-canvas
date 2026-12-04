@@ -174,3 +174,14 @@ Follow-ups, not part of T232:
   complete mode can draw, fail in about 1 s in editable mode with attachment
   placement `no_legal_slot` / `no_safe_reservation`. `adaptive` does not help
   these cases. Candidates 2/3 cannot place them.
+
+## PR review round 1 (codex, PR #218, head 4fe1aac0) — lead fixes
+
+| # | Severity | Finding | Decision |
+| --- | --- | --- | --- |
+| 1 | P2 | `draftMembership` treats a conductor named by a junction-owned net label (formal supply on a declared port) as unnamed and joins it to another named conductor of the same net. | Fixed. A planned `net-label` anchored on a junction now names that junction's component, exactly like a power marker. New test `treats a junction-owned net label as naming its conductor`. The `ajwgak3wbv` replay still publishes the same draft (7 remaining connections). |
+| 2 | P2 | `stageEngine` runs synchronously before the editable deadline is checked, so a tiny budget with a large custom engine root overruns. | Declined, with a PR comment. Staging copies the vendored engine tree, a small fixed cost, before the engine step. The editable finishing reserve is at least 4 s, and the engine step checks the shared deadline right after staging. Only an unrealistic sub-second budget or a developer-supplied custom engine root can show the overrun. Upstream stages the same way. |
+| 3 | P3 | The corpus aborts when an editable budget expires before the snapshot step, because the report has no steps. | Fixed. A failed report with no steps is classified as `native-snapshot`. |
+
+Rerun after the fixes: bridge 80 tests pass; format, lint, typecheck and
+deadcode pass.

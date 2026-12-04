@@ -133,6 +133,23 @@ export function draftMembership(
       marker.netId,
       terminal(marker.instanceId, marker.pinName),
     );
+  // A planned net label on a junction names that junction's conductor too.
+  const labelledJunctions = new Map<string, string[]>();
+  for (const edit of edits)
+    if (
+      edit.kind === "upsert_schematic_annotation" &&
+      edit.annotation.kind === "net-label" &&
+      edit.annotation.netId !== undefined &&
+      edit.annotation.anchor.kind === "object"
+    )
+      append(
+        labelledJunctions,
+        edit.annotation.netId,
+        endpointKey({
+          kind: "junction",
+          junctionId: edit.annotation.anchor.objectId,
+        }),
+      );
   const joins: NonNullable<NativePlan["draftConnections"]> = [];
   for (const net of [...doc.nets].sort((a, b) => compareText(a.id, b.id))) {
     const netMarkers = markersByNet.get(net.id) ?? [];
@@ -145,7 +162,10 @@ export function draftMembership(
         compareText(a.pinName, b.pinName),
     );
     const componentOf = (pin: Terminal) => graph.root(endpointKey(pin));
-    const joined = new Set(netMarkers.map(componentOf));
+    const joined = new Set([
+      ...netMarkers.map(componentOf),
+      ...(labelledJunctions.get(net.id) ?? []).map((key) => graph.root(key)),
+    ]);
     const first = pins.find((pin) => joined.has(componentOf(pin))) ?? pins[0];
     if (!first) continue;
     // Marker components keep whatever source membership the edit engine
