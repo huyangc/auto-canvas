@@ -6,8 +6,11 @@ upstream commit `e19aad88dd342afddd5ed95529fadfbb92878389`. It contains all 593
 tracked files outside `agent-rsi-demo/`. Auto-canvas does not call it yet.
 
 Make changes in Netlist2schematic, then re-sync from a clean upstream checkout.
-`VENDOR.json` records the full commit and SHA-256 of each imported file. Git
-attributes preserve the upstream bytes, including line endings.
+Sync imports UTF-8 text, strips leading byte-order marks, and converts CRLF
+line endings to LF. It rejects invalid UTF-8, NUL bytes, and lone carriage
+returns before changing the vendored tree. `VENDOR.json` records the upstream
+commit, the `utf8-no-bom-lf` normalization, and each file's upstream Git blob
+ID and normalized SHA-256. The check verifies the normalized bytes.
 
 Run the update and verification commands from the auto-canvas root.
 

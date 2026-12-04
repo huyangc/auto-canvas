@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """Parse a flat SPICE circuit or --cell into the SA components/nets document."""
 import argparse
 import json

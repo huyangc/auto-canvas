@@ -97,3 +97,28 @@ vendor tests, and the Python suite via
 `AUTO_CANVAS_N2S_PYTHON=/private/tmp/claude-501/s/931121252636/scratchpad/n2s/.venv/bin/python node scripts/netlist2schematic-test.mjs`
 (still only the 2 known failures). Report the exact list of files whose
 bytes changed versus `3915d448`. Do not commit.
+
+## Round 3 — accepted
+
+Reviewed the uncommitted Codex round 3 diff on `01574b88`; acceptance rerun by
+Opus. All three must-fix findings fixed. Lead check against the round 2 tree
+(`git archive 3915d448`): identical path set; 46 files changed, each exactly
+"strip leading BOM, CRLF → LF" of its old bytes (the BOM file is also a CRLF
+file); 547 unchanged; 0 other differences; no CR or BOM remains; 0 `i/crlf`
+staged. `VENDOR.json` has `normalization: utf8-no-bom-lf` and per-file
+`sha256` + `upstreamBlob`.
+
+| # | Severity | Where | Finding | Expected fix |
+| --- | --- | --- | --- | --- |
+| 1 | note | plan acceptance | "attr/-text count 0" was wrong: the vendored upstream `.gitattributes` (`* -text`) still applies inside the subtree. The contents are LF and `--check` enforces it, which is what the owner asked for. | none |
+| 2 | note (fixed by lead) | `scripts/netlist2schematic-known-failures.json` | First Linux/Python 3.12 CI run (PR #211, run 47243648159) failed `test_layout_budget…test_scale_retries_share_both_ledgers_and_keep_the_core`. Verified environmental: the test hands `packing_budget.resume` a fake-clock deadline of 110, but the unpatched `packing_search.resume_failed` compares it with the real `perf_counter()` (time since boot), so on a long-running Mac the deadline has passed and the expected failure happens, on a fresh CI VM it has not. | Added with that reason. |
+
+Acceptance rerun:
+
+```text
+pnpm engines:vendor:check → 0 (OK: 593 files at e19aad88…)
+pnpm vitest run scripts/netlist2schematic-vendor.test.mjs → 0 (15 passed)
+node scripts/netlist2schematic-test.mjs (Python 3.14.6) → 0 (2 known failures fail; others known pass)
+git ls-files --eol engines/netlist2schematic | grep -c i/crlf → 0
+pnpm format:check / docs:check / lint (0 errors) / deadcode / typecheck → 0
+```

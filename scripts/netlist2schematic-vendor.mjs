@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -18,8 +19,11 @@ const root = fileURLToPath(
 );
 const upstream = "Netlist2schematic";
 const excluded = ["agent-rsi-demo/"];
+const normalization = "utf8-no-bom-lf";
 const manifestName = "VENDOR.json";
 const manifestPath = join(root, manifestName);
+const gitObjectId = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
+const sha256 = /^[a-f0-9]{64}$/u;
 
 function git(source, ...args) {
   return execFileSync("git", ["--no-optional-locks", "-C", source, ...args], {
@@ -29,6 +33,23 @@ function git(source, ...args) {
 
 function digest(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
+}
+
+function normalize(bytes, path) {
+  if (!isUtf8(bytes)) throw new Error(`Invalid UTF-8: ${path}`);
+  const normalized = bytes
+    .toString("utf8")
+    .replace(/^\uFEFF+/u, "")
+    .replaceAll("\r\n", "\n");
+  if (normalized.includes("\0")) throw new Error(`NUL byte: ${path}`);
+  if (normalized.includes("\r")) throw new Error(`Lone CR: ${path}`);
+  return Buffer.from(normalized, "utf8");
+}
+
+function requireNormalized(bytes, path) {
+  if (!bytes.equals(normalize(bytes, path))) {
+    throw new Error(`Expected UTF-8 without BOM and with LF: ${path}`);
+  }
 }
 
 function isRuntimePath(path) {
@@ -71,19 +92,36 @@ function scan() {
   return { files, directories, runtimeDirectories };
 }
 
-function readManifest(entry) {
+function readManifest(entry, { allowLegacy = false } = {}) {
   if (!entry?.isFile())
     throw new Error(`Missing regular file: ${manifestName}`);
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const bytes = readFileSync(manifestPath);
+  requireNormalized(bytes, manifestName);
+  const manifest = JSON.parse(bytes.toString("utf8"));
+  const legacy = allowLegacy && manifest?.normalization === undefined;
   if (
     manifest?.upstream !== upstream ||
-    !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(manifest.commit) ||
+    typeof manifest.commit !== "string" ||
+    !gitObjectId.test(manifest.commit) ||
     JSON.stringify(manifest.excluded) !== JSON.stringify(excluded) ||
+    (!legacy && manifest.normalization !== normalization) ||
     !manifest.files ||
     typeof manifest.files !== "object" ||
     Array.isArray(manifest.files)
   ) {
     throw new Error(`Invalid ${manifestName}`);
+  }
+  for (const [path, record] of Object.entries(manifest.files)) {
+    const hash = legacy ? record : record?.sha256;
+    if (
+      typeof hash !== "string" ||
+      !sha256.test(hash) ||
+      (!legacy &&
+        (typeof record?.upstreamBlob !== "string" ||
+          !gitObjectId.test(record.upstreamBlob)))
+    ) {
+      throw new Error(`Invalid ${manifestName} entry: ${path}`);
+    }
   }
   return manifest;
 }
@@ -99,8 +137,16 @@ function check() {
     if (!expected.has(path)) differences.push(`Unexpected: ${path}`);
     else if (!entry.isFile())
       differences.push(`Expected a regular file: ${path}`);
-    else if (digest(readFileSync(join(root, path))) !== expected.get(path)) {
-      differences.push(`SHA-256 mismatch: ${path}`);
+    else {
+      const bytes = readFileSync(join(root, path));
+      if (digest(bytes) !== expected.get(path).sha256) {
+        differences.push(`SHA-256 mismatch: ${path}`);
+      }
+      try {
+        requireNormalized(bytes, path);
+      } catch (error) {
+        differences.push(error.message);
+      }
     }
     expected.delete(path);
   }
@@ -132,10 +178,9 @@ function syncConflicts(
   for (const [path, entry] of files) {
     if (path === manifestName) continue;
     if (previous && Object.hasOwn(previous.files, path)) {
-      if (
-        !entry.isFile() ||
-        digest(readFileSync(join(root, path))) !== previous.files[path]
-      ) {
+      const record = previous.files[path];
+      const hash = previous.normalization ? record.sha256 : record;
+      if (!entry.isFile() || digest(readFileSync(join(root, path))) !== hash) {
         conflicts.push(`Locally modified: ${path}`);
       }
     } else if (
@@ -221,8 +266,9 @@ function sync(source, ref) {
       throw new Error(`Unsupported upstream entry (${mode}): ${path}`);
     }
     blobs.set(path, {
-      bytes: git(source, "cat-file", "blob", object),
+      bytes: normalize(git(source, "cat-file", "blob", object), path),
       mode: mode === "100755" ? 0o755 : 0o644,
+      upstreamBlob: object,
     });
   }
 
@@ -232,7 +278,7 @@ function sync(source, ref) {
     throw new Error(`Expected a regular file: ${manifestName}`);
   }
   const previous = files.has(manifestName)
-    ? readManifest(files.get(manifestName))
+    ? readManifest(files.get(manifestName), { allowLegacy: true })
     : undefined;
   const conflicts = syncConflicts(current, previous, blobs);
   if (conflicts.length) throw new Error(conflicts.sort().join("\n"));
@@ -259,14 +305,15 @@ function sync(source, ref) {
   }
 
   const hashes = Object.fromEntries(
-    [...blobs.keys()]
-      .sort()
-      .map((path) => [path, digest(blobs.get(path).bytes)]),
+    [...blobs.keys()].sort().map((path) => {
+      const { bytes, upstreamBlob } = blobs.get(path);
+      return [path, { sha256: digest(bytes), upstreamBlob }];
+    }),
   );
   if (files.has(manifestName)) unlinkSync(manifestPath);
   writeFileSync(
     manifestPath,
-    `${JSON.stringify({ upstream, commit, excluded, files: hashes }, null, 2)}\n`,
+    `${JSON.stringify({ upstream, commit, excluded, normalization, files: hashes }, null, 2)}\n`,
     { flag: "wx" },
   );
   console.log(`Synced: ${blobs.size} files at ${commit}`);
