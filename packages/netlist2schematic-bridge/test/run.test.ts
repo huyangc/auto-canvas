@@ -11,6 +11,7 @@ import { join, relative } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { runBounded, planDocument } from "../src/run.js";
+import { compileSnapshot, type Snapshot } from "../src/index.js";
 import { digest } from "../src/python-json.js";
 
 const rcProject = join(
@@ -155,4 +156,29 @@ it("includes the process margin in the engine timer range check", async () => {
     planDocument({ projectPath: rcProject, outDir, engineSeconds: 2147480 }),
   ).rejects.toThrow("Timeout exceeds Node's maximum of 2147483647 ms");
   expect(existsSync(outDir)).toBe(false);
+});
+
+it("refuses a native alias equal to a generated floating-pin node", () => {
+  const snapshot: Snapshot = JSON.parse(
+    readFileSync(
+      join(import.meta.dirname, "fixtures/native-rc-filters/snapshot.json"),
+      "utf8",
+    ),
+  );
+  const document = snapshot.project.documents.find(
+    (doc) => doc.id === snapshot.documentId,
+  );
+  const input = document?.nets.find((net) =>
+    net.terminals.some((t) => t.instanceId === "R1" && t.pinName === "1"),
+  );
+  const hint = document?.connectivityEvidence.find(
+    (e) => e.kind === "net-name-hint" && e.sourceName === "out",
+  );
+  if (!input || hint?.kind !== "net-name-hint")
+    throw new Error("Expected the RC input net and output hint");
+  input.terminals = input.terminals.filter((t) => t.instanceId !== "R1");
+  hint.sourceName = "floating_" + digest(["R1", "1"]).slice(0, 12);
+  expect(() => compileSnapshot(snapshot)).toThrow(
+    "Distinct native nets cannot share a layout alias",
+  );
 });
