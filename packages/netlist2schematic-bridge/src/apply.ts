@@ -242,7 +242,12 @@ export function applyNativePlan({
       "NATIVE_ROUTE_AUDIT_FAILED: " + JSON.stringify(audit.unsafeProblems),
     );
   const visibleSignals = verifyVisibleRouting(saved, savedResolver, plan);
-  const visibleSupplies = verifyVisibleSupplies(saved, savedResolver, plan);
+  const visibleSupplies = verifyVisibleSupplies(
+    saved,
+    savedResolver,
+    plan,
+    document,
+  );
 
   const drawing = svg ? renderDocumentSvg(saved, savedResolver) : undefined;
   const report = {

@@ -1,3 +1,10 @@
+import {
+  resolveCommittedDocumentLogicalNets,
+  resolveNetLabelBinding,
+} from "@icm/derived";
+import { parseProject } from "@icm/project-protocol";
+import { createProjectSymbolResolver, builtInSymbols } from "@icm/symbols";
+import type { Profile } from "../src/profile.js";
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
@@ -147,6 +154,68 @@ it.skipIf(!available)(
         ).steps.at(-1),
       ).toMatchObject({ stage: "native-apply-and-verify", returncode: 0 });
       expect(readFileSync(projectPath)).toEqual(before);
+    } finally {
+      rmSync(outDir, { recursive: true, force: true });
+    }
+  },
+  750000,
+);
+
+it.skipIf(!available)(
+  "preserves the two conductors of each named ground, VDD and signal group",
+  async () => {
+    const input = join(
+      import.meta.dirname,
+      "split-fixtures/two-filters.icproj.json",
+    );
+    const outDir = mkdtempSync(join(tmpdir(), "n2s-separate-"));
+    try {
+      const bytes = readFileSync(input, "utf8");
+      const report = await layoutDocument({
+        projectPath: input,
+        outDir,
+        python,
+        iterations: 2000,
+      });
+      expect(report.status).toBe("valid");
+      const project = parseProject(readFileSync(report.native_project, "utf8"));
+      const doc = project.documents[0]!;
+      const groups = (document: typeof doc) =>
+        resolveCommittedDocumentLogicalNets(document).groups.map(
+          ({ name, scope, baseNetIds }) => ({ name, scope, baseNetIds }),
+        );
+      expect(groups(doc)).toEqual(groups(parseProject(bytes).documents[0]!));
+      const profile: Profile = JSON.parse(
+        readFileSync(join(outDir, "private/adapter-profile.json"), "utf8"),
+      );
+      expect(profile.net_names).toEqual({
+        "0-1": "0",
+        "0-2": "vss",
+        "VDD-1": "vdd",
+        "VDD-2": "vcc",
+        "MID-1": "mid",
+        "MID-2": expect.stringMatching(/^n_[0-9a-f]{12}$/u),
+      });
+      const resolver = createProjectSymbolResolver(project, builtInSymbols);
+      const labels = doc.annotations.filter(
+        (a) => a.kind === "net-label" && a.id.startsWith("n2s-split-label-"),
+      );
+      expect(labels.map((a) => a.netId).sort()).toEqual(["MID-1", "MID-2"]);
+      for (const label of labels) {
+        expect(resolveNetLabelBinding(doc, resolver, label)?.netId).toBe(
+          label.netId,
+        );
+        expect(doc.connectivityEvidence).toContainEqual(
+          expect.objectContaining({
+            kind: "name-claim",
+            netId: label.netId,
+            name: "MID",
+            scope: "global",
+            owner: { kind: "net-label", annotationId: label.id },
+          }),
+        );
+      }
+      expect(readFileSync(input, "utf8")).toBe(bytes);
     } finally {
       rmSync(outDir, { recursive: true, force: true });
     }
