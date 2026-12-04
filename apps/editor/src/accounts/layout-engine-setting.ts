@@ -11,7 +11,11 @@ export async function layoutEngineSetting(
 ): Promise<LayoutEngineSetting> {
   const response =
     engine === undefined
-      ? await fetch(apiUrl("layout-engine"), { cache: "no-store" })
+      ? // A stalled read must not hold a run in Planning: it falls back to Built-in.
+        await fetch(apiUrl("layout-engine"), {
+          cache: "no-store",
+          signal: AbortSignal.timeout(5000),
+        })
       : await fetch(apiUrl("admin/layout-engine"), {
           method: "PUT",
           headers: { "Content-Type": "application/json" },

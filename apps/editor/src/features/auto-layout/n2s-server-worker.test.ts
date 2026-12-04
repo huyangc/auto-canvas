@@ -154,3 +154,26 @@ it("deletes a nonterminal job after losing the polling connection", async () => 
   });
   expect(fetcher).toHaveBeenLastCalledWith(url + "/abc", { method: "DELETE" });
 });
+
+it("fails a stalled poll through the cleanup path instead of waiting forever", async () => {
+  const { worker, fetcher, receive } = harness();
+  fetcher
+    .mockResolvedValueOnce(Response.json(queued, { status: 202 }))
+    .mockImplementationOnce(
+      (_input, init) =>
+        new Promise((_resolve, reject) =>
+          init?.signal?.addEventListener("abort", () =>
+            reject(init.signal!.reason),
+          ),
+        ),
+    )
+    .mockResolvedValue(Response.json({ ...queued, status: "cancelled" }));
+  worker.postMessage(request);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(fetcher.mock.calls[1]![1]?.signal).toBeInstanceOf(AbortSignal);
+  await vi.advanceTimersByTimeAsync(6000);
+  expect(receive).toHaveBeenLastCalledWith({
+    data: expect.objectContaining({ type: "failed", runId: 7 }),
+  });
+  expect(fetcher).toHaveBeenLastCalledWith(url + "/abc", { method: "DELETE" });
+});
