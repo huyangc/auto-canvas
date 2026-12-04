@@ -26,7 +26,6 @@ import { netlistSymmetry } from "./readability-netlist-symmetry.js";
 import { symmetricHalfParts } from "./symmetric-half-order.js";
 import { amplifierGateRows } from "./amp-gate-row.js";
 import { nodeAttachments } from "./attachment-seat.js";
-import { localLoopAmplifiers } from "./local-loop-amplifier.js";
 import {
   selectFinishedLayout,
   distinctPlacements,
@@ -262,7 +261,6 @@ interface LevelOptions extends AutoLayoutOptions {
   seriesLevels?: boolean;
   reuseSeriesRoutes?: boolean;
   finalists?: FinalistPass;
-  localLoopDraft?: boolean;
   attachmentDraft?: boolean;
   gateRowDraft?: boolean;
   symmetricHalfOrder?: boolean;
@@ -1824,7 +1822,6 @@ function preserveDrawnSymmetry(
 
 const finalistUnits = {
   runner: "R58-runner",
-  localLoop: "R156",
   attachment: "R157",
   gateRow: "R159",
   halfOrder: "R160",
@@ -3205,30 +3202,6 @@ function planAutoLayoutMeasured(
       },
     };
   })();
-  // The local-loop placement never participates in provisional strategy
-  // selection. Keep it alongside T078's incumbent and runner-up, and apply
-  // the same distinct-placement/completeness/score-margin gate.
-  const localRun =
-    options.finalists &&
-    !options.finalists.alternate &&
-    localLoopAmplifiers(document, resolver, classifyNets(document, resolver))
-      .length &&
-    runRule("R156")
-      ? plan(
-          document,
-          resolver,
-          { ...options, localLoopDraft: true },
-          selected.overrides,
-          selected.strategy,
-        )
-      : undefined;
-  const localFinalist =
-    localRun && shouldFinishRunner(selected.run, localRun, resolver)
-      ? {
-          ...selected,
-          run: { ...localRun, result: copyResult(localRun.result) },
-        }
-      : undefined;
   const gateRowRun =
     options.finalists &&
     !options.finalists.alternate &&
@@ -4239,7 +4212,6 @@ function planAutoLayoutMeasured(
           ? symmetryFinalist.candidate
           : undefined,
       ],
-      ["localLoop", localFinalist],
       ["attachment", attachmentFinalist],
       ["gateRow", gateRowFinalist],
       ["halfOrder", halfOrderFinalist],
@@ -4297,9 +4269,6 @@ function planAutoLayoutMeasured(
       attachment: attachmentFinalist
         ? () =>
             finishFinalist(attachmentFinalist, false, { attachmentDraft: true })
-        : () => copyResult(snapshot),
-      localLoop: localFinalist
-        ? () => finishFinalist(localFinalist, false, { localLoopDraft: true })
         : () => copyResult(snapshot),
     });
   } else {
@@ -4633,7 +4602,6 @@ function buildPlan(
               return compareRuns(route(a), route(b), resolver);
             },
           },
-          options.localLoopDraft,
           options.attachmentDraft,
           options.gateRowDraft,
           contacts,

@@ -797,26 +797,6 @@ pins }` lists, never Net ids. `planRouteNet` groups the frozen pins by physical
   stage. Apply the same finishing rule in template, layered and stages
   placement. A device overlap or fixed member leaves the stage in place.
 
-- **R156 — Local-loop amplifier attachment (T077).** In a document of at most
-  40 instances, a multi-pin signal block with one output and at least one input
-  forms a local-loop placement variant when its non-rail output Net reaches one
-  or more gate/base/control receivers, directly or through at most one two-pin
-  passive (direct receivers take precedence over passive output loads; an
-  indirect path must identify one unambiguous control Net), and at least one
-  input senses a non-rail conducting terminal of a receiver or of a device in
-  its rail-cut DC branch. Recognition uses only connectivity, pin roles and
-  device class (R50 conducting pairs; never through control terminals,
-  capacitor feedback or rails). Seat the block on the receiver group's
-  control-pin side, output facing the gate line, anchored on the nearest
-  receiver gate and clear of the whole receiver bank, with the optional series
-  passive between output and gate moving as one unit; keep R70's 60-unit
-  clearance and the grid; choose the input reflection nearest the sensed
-  terminals. Fixed, template, symmetry-block and layout-group members are not
-  moved; a protected member or a collision keeps the old placement. The
-  variant never replaces a strategy's draft: it is an additional finalist in
-  the finished selection (T078, same margin rule and comparator), so a variant
-  that finishes worse is never returned. Large documents are unchanged.
-
 - **R157 — Node attachments (T079).** In a document of at most 24 instances,
   two-pin parts and single-device stages whose non-rail connections reach one
   host node, or bridge two nodes of one host, form an attachment placement
@@ -826,8 +806,8 @@ pins }` lists, never Net ids. `planRouteNet` groups the frozen pins by physical
   face their rail side. Fixed, template, symmetry-block, layout-group members
   and explicit partition arrangements are not moved; a blocked seat keeps the
   old placement. The variant is an additional finished finalist, after the
-  T078 runner-up and the R156 local-loop finalist (which keep their own slots,
-  full budgets and gates). It is finished only when it is distinct, within
+  T078 runner-up, which keeps its full budget and admission gate.
+  It is finished only when it is distinct, within
   the T078 margin, and moves a device that takes part in a weighted readability
   violation of the incumbent, with half the incumbent's relocation, port-seat
   and rail-seat trial budgets (at least one each); the finished comparator
@@ -856,8 +836,8 @@ pins }` lists, never Net ids. `planRouteNet` groups the frozen pins by physical
   and offset; clearance-passing seat trials are capped at 128 per group and
   512 per document, scaled by `finishingTrialBudget`.
 - **R159 — Amplifier between its sensed branches (T084).** In documents that
-  run the finished-finalist pass (at most 40 instances), an R156 amplifier
-  without a series passive whose output drives the gate/base line of at least
+  run the finished-finalist pass (at most 40 instances), a local-loop amplifier
+  whose output directly drives the gate/base line of at least
   two MOS or BJT receivers, and whose two inputs directly sense conducting
   terminals of two distinct receivers in a straight row, forms a gate-row
   variant: the amplifier's output pin is seated midway between the two sensed
@@ -978,9 +958,8 @@ pins }` lists, never Net ids. `planRouteNet` groups the frozen pins by physical
   free block left-right (it reflects top-bottom instead, drawing the same
   random numbers); two-pin layered row placement and R21 turn it by 180
   degrees or reflect it top-bottom, never facing its output left; R147
-  relocations, R72 fanout turns, R156 local-loop amplifiers, R159 amplifier
-  seats and R157 attachment seats skip poses that face its output left (so
-  R156 offers no variant when its only seat would face the amplifier left). A
+  relocations, R72 fanout turns, R159 amplifier seats and R157 attachment seats
+  skip poses that face its output left. A
   mirror of a whole stage (R53, R57, R153) or of a stage block (the R66
   block-mirror move) reflects the free blocks in it too and then turns each
   back to face right in place: reflected left-right again and shifted to keep

@@ -31,7 +31,6 @@ type FinalistKind =
   | "skeletonSa"
   | "unsplitSymmetry"
   | "mirrorSymmetry"
-  | "localLoop"
   | "attachment"
   | "gateRow"
   | "halfOrder";
@@ -179,7 +178,6 @@ export function rankedFinalists(pass: FinalistPass, resolver: SymbolResolver) {
       "skeletonSa",
       "unsplitSymmetry",
       "mirrorSymmetry",
-      "localLoop",
       "attachment",
       "gateRow",
       "halfOrder",

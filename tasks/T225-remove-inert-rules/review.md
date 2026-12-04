@@ -78,3 +78,34 @@ criterion.
 Must-fix: restore every R44 and R160 change so `git diff a8bfb681` touches
 only R156 code, tests, registry entry and spec; then rerun all acceptance
 commands and the four corpus comparisons and write `report.md` for round 4.
+
+## Round 4 — accepted
+
+Reviewed: `git diff a8bfb681` on `task/T225-remove-inert-rules`, Codex round 4
+(gpt-6.2-astra, STATUS: done), 2026-12-04. The diff touches 11 files, all R156
+(30 added, 740 removed): the finalist block, `FinalistKind` entry,
+`localLoopDraft`, the `place.ts` branch, `placeLocalLoopAmplifiers`, the
+registry entry and the spec section with its cross-references in R157, R159
+and R164. R159's spec wording ("a local-loop amplifier whose output directly
+drives") states the same condition the detector still checks. R44 and R160
+equal the base.
+
+Opus recomputed all 728 cases with T224's `verdict()` (`tmp/t225/cmp.mjs`): no
+status changes; 727 identical plan hashes; one change, held-out netlist
+`3cr8ap2k4c`, after-better (crossings 3 → 2, bends 10 → 8, wire 2,220 →
+2,000). Codex reproduced it on unmodified T224 by ablating only R156. The plan
+expected no change; one improvement is accepted.
+
+Acceptance rerun by Opus: see the commit message.
+
+```text
+pnpm build → 0
+pnpm typecheck → 0
+pnpm lint → 0
+pnpm format:check → 0
+pnpm deadcode → 0
+pnpm docs:check → 0
+pnpm test → 0 (10,475 passed, 7 skipped)
+git diff --check → 0
+pnpm test:slow → 1 (44 passed; only ltc3452, 12 crossings > 11, pre-existing per T223)
+```
