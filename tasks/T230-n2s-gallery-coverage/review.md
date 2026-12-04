@@ -41,3 +41,13 @@ pnpm --filter @icm/netlist2schematic-bridge... build → 0
 pnpm n2s:corpus (all 661) → 0; rerun skips all 661 (lead: fresh run 74 valid)
 format:check / docs:check / lint / deadcode / typecheck → 0
 ```
+
+## PR review round 1 — lead fixes (few lines)
+
+Codex PR review on `b8eb8cf5`: one P2, one P3, both real, both in
+the runner.
+
+| # | Severity | Where | Finding | Expected fix |
+| --- | --- | --- | --- | --- |
+| 1 | fixed by lead | `scripts/netlist2schematic-corpus.mjs` | A Python without networkx made every case a recorded "refusal", and resume then skipped them. | Preflight `import networkx` before writing any result. Checked with a broken interpreter. |
+| 2 | fixed by lead | same | A partial final row (interrupted append) made resume throw. | Drop an unterminated last row and rerun that case; malformed earlier rows still throw. Checked by appending a partial row: resume finished with 661 rows. |
