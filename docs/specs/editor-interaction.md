@@ -646,12 +646,21 @@ it does.
 
 - **Entry and scope.** The top bar's **Auto Layout** button, in both modes
   (command `layout.auto`, no shortcut),
-  plans the whole open Cell with the
-  [auto-layout planner](auto-layout.md) at its default bounded search. Selection,
+  plans the whole open Cell. Selection,
   locks and other Cells are ignored. It is unavailable while a run plans, while
   a tool, drag, component editor or interface confirmation is active, and on a
   Cell with no Instance; the button's tooltip gives the reason.
-- **Off the main thread.** Each run plans in its own module Web Worker on a copy
+- **Engine selection.** Each manual or import run reads the [server setting](server.md#layout-engine-setting).
+  Built-in uses the [auto-layout planner](auto-layout.md) with its default bounded search.
+  Netlist2schematic submits one job for all requested Cells, shows Cell progress and
+  cancels by deleting the job. It ignores search and netlist presentation, so it
+  does not add rail symbols to netlist-only imports. Both runs the engines concurrently
+  and previews each Cell side by side. One choice applies to the whole run. Dismissal
+  cancels it. If an engine fails or refuses every Cell, the other result applies
+  with a status note. If both fail, the status includes both reasons.
+  An unreadable setting uses Built-in. An unavailable job engine or a 503 on submit
+  also uses Built-in, with a note naming the unavailable engine.
+- **Built-in worker.** Each built-in run plans in its own module Web Worker on a copy
   of the Project; without Web Workers the command refuses. The editor stays
   editable. While it plans, the top-bar control shows elapsed seconds (plus
   "Cell i of N" for several Cells and "evaluation n/N" while the search

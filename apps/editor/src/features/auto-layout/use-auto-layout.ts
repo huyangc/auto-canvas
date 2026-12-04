@@ -25,6 +25,8 @@ import {
   type AutoLayoutStepResult,
   type AutoLayoutWorker,
 } from "./auto-layout-session";
+import { createEngineSelectionWorker } from "./engine-selection-worker";
+import type { Comparison, EngineChoice } from "./both-engines-worker";
 import { netlistOnly } from "./netlist-layout";
 
 /** One module worker per run; null where the platform has none. */
@@ -93,11 +95,34 @@ export function useAutoLayout(binding: AutoLayoutEditorBinding) {
   // when that tab is back.
   const abandonedRef = useRef(new WeakMap<object, AutoLayoutAbandonedRun>());
   const sessionRef = useRef<AutoLayoutSession | null>(null);
+  const [comparison, setComparison] = useState<Comparison | null>(null);
+  const [engineProgress, setEngineProgress] = useState("");
+  const pendingChoice = useRef<((choice: EngineChoice) => void) | null>(null);
+  const settleChoice = (choice: EngineChoice) => {
+    if (!pendingChoice.current) return;
+    pendingChoice.current(choice);
+    pendingChoice.current = null;
+    setComparison(null);
+  };
   sessionRef.current ??= createAutoLayoutSession({
     createWorker: () => {
-      const worker = (
-        bindingRef.current.createWorker ?? createAutoLayoutWorker
-      )();
+      setEngineProgress("");
+      const worker = bindingRef.current.createWorker
+        ? bindingRef.current.createWorker()
+        : createEngineSelectionWorker({
+            existing: createAutoLayoutWorker,
+            chooser: {
+              choose: (pair) =>
+                new Promise((resolve) => {
+                  pendingChoice.current = resolve;
+                  setComparison(pair);
+                }),
+              close: () => settleChoice(null),
+            },
+            onProgress: setEngineProgress,
+            onNote: (note) =>
+              bindingRef.current.setStatus((status) => status + " · " + note),
+          });
       if (!worker) bindingRef.current.recordUsage?.("layout.auto", "failed");
       return worker;
     },
@@ -231,6 +256,12 @@ export function useAutoLayout(binding: AutoLayoutEditorBinding) {
   }, [binding.projectSessionId, binding.controller, importRequest, session]);
 
   return {
+    comparison,
+    chooseEngine: (choice: EngineChoice) => {
+      if (choice === null) session.cancel();
+      else settleChoice(choice);
+    },
+    engineProgress: state.running ? engineProgress : "",
     running: state.running,
     progress: state.progress,
     report: state.report,

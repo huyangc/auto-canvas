@@ -1,3 +1,4 @@
+import { registerLayoutEngineSetting } from "./layout-engine-setting.js";
 import { registerAnalytics } from "./user-analytics.js";
 import { registerUsageLog } from "./usage-log.js";
 import { registerAccounts } from "./standalone-accounts.js";
@@ -235,17 +236,35 @@ function registerLocal(
     return c.json({ user: await sessionUser() });
   });
   app.post("/api/auth/logout", (c) => c.json({ ok: true }));
+  const isLoopback = (hostname: string) =>
+    hostname === "localhost" ||
+    hostname.endsWith(".localhost") ||
+    hostname === "127.0.0.1" ||
+    hostname === "[::1]";
   registerNetlist2schematicJobs(
     app,
     jobs,
     () => "local",
     undefined,
-    (hostname) =>
-      hostname === "localhost" ||
-      hostname.endsWith(".localhost") ||
-      hostname === "127.0.0.1" ||
-      hostname === "[::1]",
+    isLoopback,
   );
+  for (const path of ["/api/layout-engine", "/api/admin/layout-engine"]) {
+    app.use(path, async (c, next) => {
+      c.header("Cache-Control", "private, no-store");
+      const url = new URL(c.req.url);
+      const origin = c.req.header("Origin");
+      if (
+        !isLoopback(url.hostname) ||
+        (origin && origin !== url.origin) ||
+        c.req.header("Sec-Fetch-Site") === "cross-site"
+      )
+        return c.json({ error: "forbidden" }, 403);
+      await ensureUser();
+      c.set("sessionUser", await sessionUser());
+      await next();
+    });
+  }
+  registerLayoutEngineSetting(app, db, jobs);
   registerProjects(app, db, () => "local", projectLimit);
 }
 
@@ -390,6 +409,7 @@ function registerNotebook(
     (c) => c.get("sessionUser").id,
     publicOrigin,
   );
+  registerLayoutEngineSetting(app, db, jobs);
   registerProjects(app, db, (c) => c.get("sessionUser").id, projectLimit);
   registerGroupLibraries(app, db, {
     notebookApi: identityOptions.notebookApi,

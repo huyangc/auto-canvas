@@ -1,0 +1,238 @@
+import { expect, it, vi } from "vitest";
+import type { LayoutEngine } from "../../accounts/layout-engine-setting";
+import { createLibraryExampleProject } from "../../examples/library-examples";
+import { unavailableNote, type EngineChoice } from "./both-engines-worker";
+import { createEngineSelectionWorker } from "./engine-selection-worker";
+import type { AutoLayoutWorkerRequest } from "./auto-layout-protocol";
+import type { AutoLayoutWorker } from "./auto-layout-session";
+
+const project = createLibraryExampleProject("two-stage-op-amp")!;
+const request: AutoLayoutWorkerRequest = {
+  type: "plan",
+  runId: 9,
+  project,
+  documentIds: [project.topDocumentId],
+};
+const progress = {
+  type: "progress",
+  runId: 9,
+  cell: 1,
+  cells: 1,
+  evaluations: 0,
+  budget: 0,
+} as const;
+function delegate() {
+  const worker: AutoLayoutWorker = {
+    postMessage: vi.fn(),
+    terminate: vi.fn(),
+    onerror: null,
+    onmessage: null,
+  };
+  return worker;
+}
+function harness(engine: LayoutEngine, available = true) {
+  const built = delegate(),
+    remote = delegate();
+  const setting = vi.fn(async () => ({
+    engine,
+    netlist2schematic: { available },
+  }));
+  const choice = Promise.withResolvers<EngineChoice>();
+  const chooser = {
+    choose: vi.fn(() => choice.promise),
+    close: vi.fn(() => choice.resolve(null)),
+  };
+  const onNote = vi.fn(),
+    onProgress = vi.fn(),
+    receive = vi.fn();
+  const worker = createEngineSelectionWorker({
+    setting,
+    existing: () => built,
+    server: () => remote,
+    chooser,
+    onNote,
+    onProgress,
+  });
+  worker.onmessage = receive;
+  const start = async () => {
+    worker.postMessage(request);
+    await Promise.resolve();
+    await Promise.resolve();
+  };
+  return {
+    worker,
+    start,
+    setting,
+    built,
+    remote,
+    choice,
+    chooser,
+    onNote,
+    onProgress,
+    receive,
+  };
+}
+const result = (ms: number) => ({
+  type: "result" as const,
+  runId: 9,
+  results: [
+    {
+      documentId: project.topDocumentId,
+      milliseconds: ms,
+      result: { groups: [], diagnostics: [], edits: [] },
+    },
+  ],
+});
+const failed = (message: string) => ({
+  type: "failed" as const,
+  runId: 9,
+  message,
+});
+it.each(["existing", "netlist2schematic"] as const)(
+  "runs only %s",
+  async (engine) => {
+    const h = harness(engine);
+    await h.start();
+    const [chosen, other] =
+      engine === "existing" ? [h.built, h.remote] : [h.remote, h.built];
+    expect(chosen.postMessage).toHaveBeenCalledExactlyOnceWith(request);
+    expect(other.postMessage).not.toHaveBeenCalled();
+    chosen.onmessage!({ data: result(7) });
+    expect(h.receive).toHaveBeenCalledExactlyOnceWith({ data: result(7) });
+    expect(h.onNote).not.toHaveBeenCalled();
+  },
+);
+it.each(["netlist2schematic", "both"] as const)(
+  "falls back for unavailable %s",
+  async (engine) => {
+    const h = harness(engine, false);
+    await h.start();
+    expect(h.remote.postMessage).not.toHaveBeenCalled();
+    h.built.onmessage!({ data: result(1) });
+    expect(h.onNote).toHaveBeenCalledExactlyOnceWith(unavailableNote);
+  },
+);
+it("uses built-in when the setting cannot be read", async () => {
+  const h = harness("both");
+  h.setting.mockRejectedValue(new Error("offline"));
+  await h.start();
+  expect(h.built.postMessage).toHaveBeenCalledExactlyOnceWith(request);
+  expect(h.remote.postMessage).not.toHaveBeenCalled();
+});
+it("stops before the setting arrives", async () => {
+  const h = harness("both");
+  h.worker.postMessage(request);
+  h.worker.terminate();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(h.built.postMessage).not.toHaveBeenCalled();
+  expect(h.remote.postMessage).not.toHaveBeenCalled();
+});
+it.each(["netlist2schematic", "both"] as const)(
+  "uses a single built-in run after a submit 503 in %s",
+  async (engine) => {
+    const h = harness(engine);
+    await h.start();
+    const data = { ...failed("unavailable"), code: "submit-unavailable" };
+    h.remote.onmessage!({ data });
+    expect(h.built.postMessage).toHaveBeenCalledExactlyOnceWith(request);
+    h.built.onmessage!({ data: result(1) });
+    await vi.waitFor(() =>
+      expect(h.receive).toHaveBeenCalledExactlyOnceWith({ data: result(1) }),
+    );
+    expect(h.onNote).toHaveBeenCalledWith(unavailableNote);
+    expect(h.chooser.choose).not.toHaveBeenCalled();
+  },
+);
+it.each(["existing", "netlist2schematic", null] as const)(
+  "compares both plans, then respects choice %s",
+  async (choice) => {
+    const h = harness("both");
+    await h.start();
+    for (const worker of [h.built, h.remote]) {
+      expect(worker.postMessage).toHaveBeenCalledExactlyOnceWith(request);
+      worker.onmessage!({ data: progress });
+    }
+    expect(h.receive).toHaveBeenCalledExactlyOnceWith({ data: progress });
+    expect(h.onProgress).toHaveBeenCalledWith("Comparing engines · Cell 1 / 1");
+    h.built.onmessage!({ data: result(10) });
+    h.remote.onmessage!({ data: result(20) });
+    await vi.waitFor(() =>
+      expect(h.chooser.choose).toHaveBeenCalledWith({
+        request,
+        existing: result(10).results,
+        netlist2schematic: result(20).results,
+      }),
+    );
+    expect(h.receive).toHaveBeenCalledTimes(1);
+    h.choice.resolve(choice);
+    await vi.waitFor(() =>
+      expect(h.receive).toHaveBeenLastCalledWith({
+        data:
+          choice === null
+            ? failed("Auto Layout cancelled")
+            : result(choice === "existing" ? 10 : 20),
+      }),
+    );
+  },
+);
+it("closes a pending chooser and ignores the answer after termination", async () => {
+  const h = harness("both");
+  await h.start();
+  for (const worker of [h.built, h.remote])
+    worker.onmessage!({ data: result(1) });
+  await vi.waitFor(() => expect(h.chooser.choose).toHaveBeenCalledOnce());
+  h.worker.terminate();
+  expect(h.chooser.close).toHaveBeenCalledOnce();
+  expect(h.built.terminate).toHaveBeenCalledOnce();
+  expect(h.remote.terminate).toHaveBeenCalledOnce();
+  await h.choice.promise;
+  expect(h.receive).not.toHaveBeenCalled();
+});
+it("keeps the other plan if every Cell is refused", async () => {
+  const h = harness("both");
+  await h.start();
+  h.remote.onmessage!({ data: result(2) });
+  const row = result(1).results[0]!;
+  h.built.onmessage!({
+    data: {
+      type: "result",
+      runId: 9,
+      results: [
+        {
+          ...row,
+          result: {
+            ...row.result,
+            diagnostics: [
+              {
+                severity: "error",
+                code: "REFUSED",
+                rule: "test",
+                message: "Cell refused",
+              },
+            ],
+          },
+        },
+      ],
+    },
+  });
+  await vi.waitFor(() =>
+    expect(h.receive).toHaveBeenCalledExactlyOnceWith({ data: result(2) }),
+  );
+  expect(h.onNote).toHaveBeenCalledWith(
+    expect.stringContaining("Built-in failed: Cell refused"),
+  );
+  expect(h.chooser.choose).not.toHaveBeenCalled();
+});
+it("preserves both failures", async () => {
+  const h = harness("both");
+  await h.start();
+  h.built.onerror!({ message: "load error" });
+  h.remote.onmessage!({ data: failed("queue full") });
+  await vi.waitFor(() =>
+    expect(h.receive).toHaveBeenCalledExactlyOnceWith({
+      data: failed("Built-in: load error; Netlist2schematic: queue full"),
+    }),
+  );
+  expect(h.chooser.choose).not.toHaveBeenCalled();
+});

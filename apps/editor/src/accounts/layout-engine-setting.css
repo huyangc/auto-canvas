@@ -1,0 +1,11 @@
+.layout-engine-setting {
+  padding: 0.4rem 0.65rem;
+}
+.layout-engine-setting label {
+  display: grid;
+  gap: 0.25rem;
+}
+.layout-engine-setting select {
+  font: inherit;
+  width: 100%;
+}

@@ -25,7 +25,8 @@ export interface AutoLayoutWorker {
   postMessage(request: AutoLayoutWorkerRequest): void;
   terminate(): void;
   onmessage: ((event: { data: AutoLayoutWorkerMessage }) => void) | null;
-  onerror: ((event: { message?: string }) => void) | null;
+  onerror:
+    ((event: { message?: string; missingWebWorker?: true }) => void) | null;
 }
 
 /** What must still hold when a manual plan comes back for it to be applied. */
@@ -170,6 +171,7 @@ export const AUTO_LAYOUT_STALE_MESSAGE =
 export const AUTO_LAYOUT_PLANNING_MESSAGE = "Auto Layout is planning…";
 export const AUTO_LAYOUT_CANCELLED_MESSAGE =
   "Auto Layout cancelled; the drawing is unchanged.";
+const MISSING_WORKER_MESSAGE = "Auto Layout needs Web Workers";
 const AUTO_LAYOUT_UNCHANGED_MESSAGE = "Already laid out; nothing changed";
 const IMPORT_CANCELLED_MESSAGE =
   "Auto Layout cancelled; every Cell stays as imported.";
@@ -636,6 +638,15 @@ export function createAutoLayoutSession(options: AutoLayoutSessionOptions) {
     worker.onerror = (event) => {
       if (run?.runId !== runId) return;
       options.onOutcome?.("failed");
+      // Engine selection can discover the missing platform Worker after launch.
+      if (event.missingWebWorker) {
+        finish(
+          current.kind === "manual"
+            ? MISSING_WORKER_MESSAGE
+            : current.statusPrefix,
+        );
+        return;
+      }
       finish(
         current.kind === "manual"
           ? `Auto Layout could not start: ${event.message || "the planner did not load"}`
@@ -694,7 +705,7 @@ export function createAutoLayoutSession(options: AutoLayoutSessionOptions) {
       (message) => `${message}; the drawing is unchanged`,
       1,
     );
-    if (!started) options.setStatus("Auto Layout needs Web Workers");
+    if (!started) options.setStatus(MISSING_WORKER_MESSAGE);
     return started;
   };
 

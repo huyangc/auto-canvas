@@ -191,6 +191,7 @@ describe("startServer", () => {
       "008-user-analytics.sql",
       "009-canvas-admins.sql",
       "010-circuit-library-search-ranking.sql",
+      "011-layout-engine-setting.sql",
     ]);
   });
 

@@ -130,6 +130,7 @@ class QuickWorker implements AutoLayoutWorker {
 /** The editor's wiring: the controller hook, the commands, Auto Layout. */
 async function mountEditor(
   initial = createLibraryExampleProject("two-stage-op-amp")!,
+  useConfiguredEngine = false,
 ) {
   const workers: QuickWorker[] = [];
   const recordUsage = vi.fn();
@@ -168,11 +169,15 @@ async function mountEditor(
       setStatus,
       clearEditorSelection,
       fitView,
-      createWorker: () => {
-        const worker = new QuickWorker();
-        workers.push(worker);
-        return worker;
-      },
+      ...(useConfiguredEngine
+        ? {}
+        : {
+            createWorker: () => {
+              const worker = new QuickWorker();
+              workers.push(worker);
+              return worker;
+            },
+          }),
     });
     return null;
   }
@@ -381,4 +386,86 @@ describe("Auto Layout after an import", () => {
     expect(view.autoLayout!.report).toBeNull();
     expect(recordUsage).toHaveBeenCalledWith("layout.auto", "failed");
   }, 60_000);
+});
+
+it("applies server edits to the fenced manual Cell and groups an import into one undo step", async () => {
+  const project = await importNetlistProject(NETLIST_B);
+  const requests: AutoLayoutWorkerRequest[] = [];
+  const fetcher = vi.fn<typeof fetch>(async (url, init) => {
+    if (String(url).endsWith("/api/layout-engine"))
+      return Response.json({
+        engine: "netlist2schematic",
+        netlist2schematic: { available: true },
+      });
+    expect(String(url)).toMatch(/\/api\/netlist2schematic\/jobs$/u);
+    expect(init?.method).toBe("POST");
+    const request: AutoLayoutWorkerRequest = JSON.parse(String(init?.body));
+    requests.push(request);
+    const messages: AutoLayoutWorkerMessage[] = [];
+    runAutoLayout({ ...request, search: { seed: 1, evaluations: 0 } }, (m) =>
+      messages.push(m),
+    );
+    const result = messages.find((m) => m.type === "result")!;
+    return Response.json({ ...result, jobId: "test-job", status: "succeeded" });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  try {
+    const { view, workers } = await mountEditor(project, true);
+    const before = view.docs!.project.documents.map((d) => d.routes);
+    await act(async () => void view.autoLayout!.start());
+    expect(view.status).toContain("Auto Layout applied (revision");
+    expect(requests[0]?.documentIds).toEqual([project.topDocumentId]);
+    expect(view.docs!.document.routes.length).toBeGreaterThan(0);
+    await act(async () => {
+      expect(view.docs!.transact([{ kind: "undo" }]).ok).toBe(true);
+    });
+    expect(view.docs!.project.documents.map((d) => d.routes)).toEqual(before);
+    await act(async () =>
+      view.autoLayout!.requestAfterImport("Imported 2 Documents"),
+    );
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.documentIds).toHaveLength(2);
+    expect(
+      fetcher.mock.calls.filter(([url]) =>
+        String(url).endsWith("/api/layout-engine"),
+      ),
+    ).toHaveLength(2);
+    expect(view.status).toContain("Auto Layout applied to 2 of 2 Cells");
+    for (const doc of view.docs!.project.documents)
+      expect(doc.routes.length).toBeGreaterThan(0);
+    await act(async () => {
+      expect(view.docs!.transact([{ kind: "undo" }]).ok).toBe(true);
+    });
+    expect(view.docs!.project.documents.map((d) => d.routes)).toEqual(before);
+    expect(view.docs!.canUndo).toBe(false);
+    expect(workers).toHaveLength(0);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}, 60_000);
+
+it("preserves the built-in no-Worker status for manual runs and the import headline for imports", async () => {
+  vi.stubGlobal("Worker", undefined);
+  vi.stubGlobal("fetch", async () =>
+    Response.json({
+      engine: "existing",
+      netlist2schematic: { available: false },
+    }),
+  );
+  try {
+    const { view } = await mountEditor(
+      await importNetlistProject(NETLIST_A),
+      true,
+    );
+    await act(async () => void view.autoLayout!.start());
+    expect(view.status).toBe("Auto Layout needs Web Workers");
+    await act(async () =>
+      view.autoLayout!.requestAfterImport("Imported 1 Document"),
+    );
+    expect(view.status).toBe("Imported 1 Document");
+    expect(view.autoLayout!.running).toBe(false);
+    expect(view.docs!.canUndo).toBe(false);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
