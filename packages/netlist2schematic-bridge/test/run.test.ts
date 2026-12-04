@@ -197,5 +197,8 @@ it("rejects incompatible policies and invalid editable deadlines before staging"
     await expect(
       layoutDocument({ ...options, resultPolicy: "editable", totalSeconds }),
     ).rejects.toThrow("positive and finite");
+  await expect(
+    layoutDocument({ ...options, resultPolicy: "editable", engineSeconds: 1 }),
+  ).rejects.toThrow("takes totalSeconds, not engineSeconds");
   expect(existsSync(options.outDir)).toBe(false);
 });

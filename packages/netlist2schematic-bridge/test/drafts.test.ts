@@ -354,6 +354,18 @@ it("honors the sidecar selection and rejects escaped or stale overrides", () => 
   expect(() => chooseEditableWire(dir, digest)).toThrow(
     "Stale candidate selection",
   );
+  // The override passes the same checks as a checkpoint.
+  writeFileSync(selected, JSON.stringify({ ...wire, selected_candidate: "1" }));
+  expect(() => chooseEditableWire(dir, digest)).toThrow(
+    "Stale or foreign editable candidate artifact",
+  );
+  writeFileSync(
+    selected,
+    JSON.stringify({ ...wire, validation: { geometry_valid: false } }),
+  );
+  expect(() => chooseEditableWire(dir, digest)).toThrow(
+    "Unverified editable candidate artifact",
+  );
   override(join(folder, "draft-wire-plan.json"));
   expect(() => chooseEditableWire(dir, digest)).toThrow(
     "Candidate output escaped its directory",
