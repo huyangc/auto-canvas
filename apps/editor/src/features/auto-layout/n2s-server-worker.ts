@@ -48,7 +48,27 @@ export function createN2sServerWorker({
     jobUrl = undefined;
   }
   async function read(path: string, init?: RequestInit): Promise<JobView> {
-    const response = await fetcher(path, { cache: "no-store", ...init });
+    // Bounded, body included, so a stalled request fails and cleans up: a
+    // poll stays inside the 8 s lease; a submit may carry up to 8 MiB.
+    const controller = new AbortController();
+    const deadline = schedule(
+      () =>
+        controller.abort(new Error("Netlist2schematic did not answer in time")),
+      init?.method === "POST" ? 30_000 : 6_000,
+    );
+    try {
+      return await answer(
+        await fetcher(path, {
+          cache: "no-store",
+          signal: controller.signal,
+          ...init,
+        }),
+      );
+    } finally {
+      unschedule(deadline);
+    }
+  }
+  async function answer(response: Response): Promise<JobView> {
     if (!response.ok) {
       const body = await response.json().catch(() => null);
       const message =
