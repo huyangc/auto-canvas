@@ -49,13 +49,17 @@ function scan() {
 
   const files = new Map();
   const directories = [];
+  const runtimeDirectories = [];
   function visit(path) {
     for (const entry of readdirSync(join(root, path), {
       withFileTypes: true,
     })) {
       const relative = path ? `${path}/${entry.name}` : entry.name;
       if (entry.isDirectory()) {
-        if (isRuntimePath(relative)) continue;
+        if (isRuntimePath(relative)) {
+          runtimeDirectories.push(relative);
+          continue;
+        }
         visit(relative);
         directories.push(relative);
       } else {
@@ -64,14 +68,12 @@ function scan() {
     }
   }
   if (lstatSync(root, { throwIfNoEntry: false })) visit("");
-  return { files, directories };
+  return { files, directories, runtimeDirectories };
 }
 
-function check() {
-  const { files } = scan();
-  if (!files.get(manifestName)?.isFile())
+function readManifest(entry) {
+  if (!entry?.isFile())
     throw new Error(`Missing regular file: ${manifestName}`);
-  files.delete(manifestName);
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   if (
     manifest?.upstream !== upstream ||
@@ -83,6 +85,13 @@ function check() {
   ) {
     throw new Error(`Invalid ${manifestName}`);
   }
+  return manifest;
+}
+
+function check() {
+  const { files } = scan();
+  const manifest = readManifest(files.get(manifestName));
+  files.delete(manifestName);
 
   const expected = new Map(Object.entries(manifest.files));
   const differences = [];
@@ -99,6 +108,68 @@ function check() {
 
   if (differences.length) throw new Error(differences.sort().join("\n"));
   console.log(`OK: ${files.size} files at ${manifest.commit}`);
+}
+
+function ancestors(path) {
+  const parents = [];
+  for (
+    let end = path.lastIndexOf("/");
+    end > 0;
+    end = path.lastIndexOf("/", end - 1)
+  ) {
+    parents.push(path.slice(0, end));
+  }
+  return parents;
+}
+
+function syncConflicts(
+  { files, directories, runtimeDirectories },
+  previous,
+  blobs,
+) {
+  const incomingDirectories = new Set([...blobs.keys()].flatMap(ancestors));
+  const conflicts = [];
+  for (const [path, entry] of files) {
+    if (path === manifestName) continue;
+    if (previous && Object.hasOwn(previous.files, path)) {
+      if (
+        !entry.isFile() ||
+        digest(readFileSync(join(root, path))) !== previous.files[path]
+      ) {
+        conflicts.push(`Locally modified: ${path}`);
+      }
+    } else if (
+      !previous ||
+      blobs.has(path) ||
+      incomingDirectories.has(path) ||
+      ancestors(path).some((parent) => blobs.has(parent))
+    ) {
+      conflicts.push(`Unowned path: ${path}`);
+    }
+  }
+  for (const path of runtimeDirectories) {
+    if (ancestors(path).some((parent) => blobs.has(parent))) {
+      conflicts.push(`Runtime directory blocks import: ${path}`);
+    }
+  }
+  const knownPaths = new Set([
+    ...files.keys(),
+    ...directories,
+    ...runtimeDirectories,
+  ]);
+  for (const path of [...incomingDirectories, ...blobs.keys(), manifestName]) {
+    if (
+      knownPaths.has(path) ||
+      ancestors(path).some(
+        (parent) => !knownPaths.has(parent) || files.has(parent),
+      )
+    )
+      continue;
+    if (lstatSync(join(root, path), { throwIfNoEntry: false })) {
+      conflicts.push(`Existing path with a different spelling: ${path}`);
+    }
+  }
+  return conflicts;
 }
 
 function sync(source, ref) {
@@ -155,16 +226,29 @@ function sync(source, ref) {
     });
   }
 
-  const { files, directories } = scan();
-  for (const [path, entry] of files) {
-    if (!entry.isFile()) throw new Error(`Expected a regular file: ${path}`);
+  const current = scan();
+  const { files, directories } = current;
+  if (directories.includes(manifestName)) {
+    throw new Error(`Expected a regular file: ${manifestName}`);
   }
-  for (const path of files.keys()) {
-    if (!blobs.has(path) && path !== manifestName) unlinkSync(join(root, path));
+  const previous = files.has(manifestName)
+    ? readManifest(files.get(manifestName))
+    : undefined;
+  const conflicts = syncConflicts(current, previous, blobs);
+  if (conflicts.length) throw new Error(conflicts.sort().join("\n"));
+
+  for (const path of Object.keys(previous?.files ?? {})) {
+    if (!blobs.has(path) && files.has(path) && path !== manifestName) {
+      unlinkSync(join(root, path));
+    }
   }
   for (const path of directories) {
-    const directory = join(root, path);
-    if (readdirSync(directory).length === 0) rmdirSync(directory);
+    if (
+      blobs.has(path) ||
+      ancestors(path).some((parent) => blobs.has(parent))
+    ) {
+      rmdirSync(join(root, path));
+    }
   }
   mkdirSync(root, { recursive: true });
   for (const [path, { bytes, mode }] of blobs) {
@@ -185,7 +269,7 @@ function sync(source, ref) {
     `${JSON.stringify({ upstream, commit, excluded, files: hashes }, null, 2)}\n`,
     { flag: "wx" },
   );
-  check();
+  console.log(`Synced: ${blobs.size} files at ${commit}`);
 }
 
 try {

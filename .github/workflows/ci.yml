@@ -68,9 +68,6 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 11.16.0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -78,4 +75,4 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install -r engines/netlist2schematic/requirements.txt
-      - run: pnpm engines:n2s:test
+      - run: node scripts/netlist2schematic-test.mjs
