@@ -65,7 +65,7 @@ export async function startServer({
       : auth;
   let db = createDb(env.DATABASE_URL);
   let agentRelay: AgentRelayHost | null = null;
-  const disposers: Array<() => void> = [];
+  const disposers: Array<() => void | Promise<void>> = [];
   let libraryMayNeedBackfill = true;
   let server: ServerType;
   let address: AddressInfo;
@@ -112,6 +112,7 @@ export async function startServer({
       basePath,
       log,
       auth: resolvedAuth,
+      jobsEnv: env,
       onDispose: (dispose) => disposers.push(dispose),
       ...(agentRelay ? { agentRelay } : {}),
     });
@@ -186,7 +187,7 @@ export async function startServer({
     // A caller that catches a failed start gets no close() handle, so
     // whatever was acquired so far (the relay's alarms, the database pool) is
     // released here.
-    for (const dispose of disposers) dispose();
+    await Promise.all(disposers.map((dispose) => dispose()));
     await agentRelay?.close().catch(() => undefined);
     if (!db.ended) await db.end().catch(() => undefined);
     throw error;
@@ -204,7 +205,7 @@ export async function startServer({
     address,
     close() {
       closing ??= (async () => {
-        for (const dispose of disposers) dispose();
+        const jobsClosed = Promise.all(disposers.map((dispose) => dispose()));
         stop.abort();
         const relayClosed = agentRelay?.close().catch((error: unknown) => {
           console.error("Agent relay shutdown failed", error);
@@ -212,7 +213,7 @@ export async function startServer({
         const serverClosed = new Promise<void>((resolve) =>
           server.close(() => resolve()),
         );
-        await Promise.all([relayClosed, serverClosed, backfill]);
+        await Promise.all([jobsClosed, relayClosed, serverClosed, backfill]);
         await db.end();
       })();
       return closing;

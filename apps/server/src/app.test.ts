@@ -634,6 +634,36 @@ describe("standalone accounts", () => {
     ).json();
     return { ...headers, "X-Canvas-Account": user.id as string };
   }
+  it("protects unavailable layout jobs with session and origin checks", async () => {
+    app = createApp({ db, auth: { mode: "accounts" }, jobsEnv: {} });
+    const path = "/api/netlist2schematic/jobs";
+    expect((await request(path, "POST", {})).status).toBe(401);
+    const headers = await boundCookie(
+      await credentials("register", "a23300001"),
+    );
+    expect(
+      (
+        await request(
+          path,
+          "POST",
+          {},
+          { ...headers, Origin: "https://outside.test" },
+        )
+      ).status,
+    ).toBe(403);
+    for (const [target, method] of [
+      [path, "POST"],
+      [path + "/" + "0".repeat(32), "GET"],
+      [path + "/" + "0".repeat(32), "DELETE"],
+    ] as const) {
+      const response = await request(target, method, undefined, headers);
+      expect(response.status).toBe(503);
+      expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(await response.json()).toEqual({
+        error: "netlist2schematic-unavailable",
+      });
+    }
+  });
   it("uses disjoint cookie slots on the same host across ports", async () => {
     app = createApp({ db, auth: { mode: "accounts" } });
     const ports = [4310, 4311];

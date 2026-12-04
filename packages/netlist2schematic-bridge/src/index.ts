@@ -25,3 +25,7 @@ export { stableId } from "./python-json.js";
 export { buildNativePlan, type NativePlan } from "./native-plan.js";
 /** @public Apply and validate a native drawing in memory. */
 export { applyNativePlan } from "./apply.js";
+/** @public Recheck a combined browser transaction on the posted Project. */
+export { browserResult } from "./web-result.js";
+/** @public The payload consumed by the editor from a successful web job. */
+export type { WebJobCellResult } from "./web-job.js";

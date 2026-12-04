@@ -16,6 +16,10 @@ import {
   createNotebookIdentity,
   type NotebookProfile,
 } from "./notebook-identity.js";
+import {
+  Netlist2schematicJobs,
+  registerNetlist2schematicJobs,
+} from "./netlist2schematic-jobs.js";
 import { registerProjects } from "./projects.js";
 
 interface AppOptions {
@@ -30,7 +34,8 @@ interface AppOptions {
   now?: () => number;
   notebookTimeoutMs?: number;
   log?: (line: string) => void;
-  onDispose?: (dispose: () => void) => void;
+  jobsEnv?: NodeJS.ProcessEnv;
+  onDispose?: (dispose: () => void | Promise<void>) => void;
 }
 
 /** The HTTP contract, also embedded directly by contract tests. */
@@ -48,6 +53,7 @@ export function createApp({
   notebookTimeoutMs,
   log = console.info,
   onDispose,
+  jobsEnv = process.env,
 }: AppOptions): Hono {
   // Local mode constructs its default relay before anything else, as it always
   // has; notebook mode has no relay and never evaluates that default.
@@ -59,6 +65,12 @@ export function createApp({
   if (!Number.isSafeInteger(limits.projectLimit) || limits.projectLimit < 1)
     throw new Error("AUTO_CANVAS_PROJECT_LIMIT must be a positive integer");
   const app = new Hono();
+  const jobs = new Netlist2schematicJobs({ env: jobsEnv });
+  onDispose?.(() => jobs.close());
+  app.use("/api/netlist2schematic/*", async (c, next) => {
+    c.header("Cache-Control", "private, no-store");
+    await next();
+  });
   const { registerUsageEndpoint, recordServerUsage } = registerUsageLog(
     app,
     auth.mode,
@@ -77,10 +89,11 @@ export function createApp({
       limits.projectLimit,
       relay,
       recordServerUsage,
+      jobs,
       now,
     );
   else if (relay)
-    registerLocal(app, db, basePath, relay, user, limits.projectLimit);
+    registerLocal(app, db, basePath, relay, user, limits.projectLimit, jobs);
   else if (auth.mode === "notebook")
     registerNotebook(
       app,
@@ -95,6 +108,7 @@ export function createApp({
           ? {}
           : { timeoutMs: notebookTimeoutMs }),
       },
+      jobs,
       auth.publicOrigin,
       onDispose,
     );
@@ -126,6 +140,7 @@ function registerLocal(
   agentRelay: AgentRelayHost,
   user: { displayName: string },
   projectLimit: number,
+  jobs: Netlist2schematicJobs,
 ): void {
   app.use("*", async (c, next) => {
     const path = c.req.path.slice(basePath.length);
@@ -220,6 +235,7 @@ function registerLocal(
     return c.json({ user: await sessionUser() });
   });
   app.post("/api/auth/logout", (c) => c.json({ ok: true }));
+  registerNetlist2schematicJobs(app, jobs, () => "local");
   registerProjects(app, db, () => "local", projectLimit);
 }
 
@@ -236,6 +252,7 @@ function registerNotebook(
     Parameters<typeof createNotebookIdentity>[0],
     "onProfile"
   >,
+  jobs: Netlist2schematicJobs,
   publicOrigin?: string,
   onDispose?: (dispose: () => void) => void,
 ): void {
@@ -357,6 +374,12 @@ function registerNotebook(
       ? {}
       : { timeoutMs: identityOptions.timeoutMs }),
   });
+  registerNetlist2schematicJobs(
+    app,
+    jobs,
+    (c) => c.get("sessionUser").id,
+    publicOrigin,
+  );
   registerProjects(app, db, (c) => c.get("sessionUser").id, projectLimit);
   registerGroupLibraries(app, db, {
     notebookApi: identityOptions.notebookApi,
