@@ -1,0 +1,471 @@
+{
+  "protocolVersion": 1,
+  "source": {
+    "path": "packages/netlist2schematic-bridge/test/fixtures/formal-port/project.icproj.json",
+    "sha256": "ef8bf26264cbdca3136512b9cbd9963cf7e9633a7604d0825633ed4a39401f0c"
+  },
+  "resultKind": "complete",
+  "draft": null,
+  "projectId": "project-ca9b9f0d41b2e90a",
+  "documentId": "document-4acc9c67c7f59b7b",
+  "expectedRevision": 0,
+  "transactionId": "n2s-transaction-10ea58f91c34379483",
+  "edits": [
+    {
+      "kind": "set_document_grid",
+      "grid": 2
+    },
+    {
+      "kind": "rotate_instance",
+      "instanceId": "C1",
+      "rotation": 90
+    },
+    {
+      "kind": "move_instance",
+      "instanceId": "C1",
+      "position": {
+        "x": 364,
+        "y": 64
+      }
+    },
+    {
+      "kind": "rotate_instance",
+      "instanceId": "R1",
+      "rotation": 90
+    },
+    {
+      "kind": "move_instance",
+      "instanceId": "R1",
+      "position": {
+        "x": 464,
+        "y": 64
+      }
+    },
+    {
+      "kind": "upsert_connectivity_evidence",
+      "evidence": {
+        "id": "n2s-claim-6e66aaeeecb6e1eff6",
+        "kind": "name-claim",
+        "name": "0",
+        "netId": "net-4d1c62c5be64cd66",
+        "owner": {
+          "kind": "power-marker",
+          "objectId": "n2s-power-186a302d344bed163f"
+        },
+        "scope": "global",
+        "powerDomain": "ground"
+      }
+    },
+    {
+      "kind": "add_instance",
+      "instance": {
+        "id": "n2s-power-186a302d344bed163f",
+        "symbolId": "ground",
+        "placement": {
+          "position": {
+            "x": 344,
+            "y": 88
+          },
+          "rotation": 0,
+          "mirror": "none"
+        }
+      }
+    },
+    {
+      "kind": "move_instance",
+      "instanceId": "cell-pin-72b40a88b78ce7e1",
+      "position": {
+        "x": 432,
+        "y": 90
+      }
+    },
+    {
+      "kind": "rotate_instance",
+      "instanceId": "cell-pin-a49af1307f8b3842",
+      "rotation": 180
+    },
+    {
+      "kind": "move_instance",
+      "instanceId": "cell-pin-a49af1307f8b3842",
+      "position": {
+        "x": 532,
+        "y": 64
+      }
+    },
+    {
+      "kind": "set_route_path",
+      "route": {
+        "id": "n2s-route-aed820d40b255f4e4f",
+        "netId": "net-bdcc780d00ecfa25",
+        "start": {
+          "kind": "terminal",
+          "instanceId": "R1",
+          "pinName": "1"
+        },
+        "legs": [
+          {
+            "id": "n2s-leg-5a451064e1e6197b84",
+            "mode": "manual",
+            "to": {
+              "kind": "endpoint",
+              "endpoint": {
+                "kind": "terminal",
+                "instanceId": "cell-pin-a49af1307f8b3842",
+                "pinName": "P"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "add_junction",
+      "junctionId": "n2s-junction-441613e3b05b753306",
+      "netId": "net-3b3368dada068229",
+      "position": {
+        "x": 402,
+        "y": 64
+      }
+    },
+    {
+      "kind": "set_route_path",
+      "route": {
+        "id": "n2s-route-763844e74ea4f467fd",
+        "netId": "net-3b3368dada068229",
+        "start": {
+          "kind": "terminal",
+          "instanceId": "C1",
+          "pinName": "1"
+        },
+        "legs": [
+          {
+            "id": "n2s-leg-5d09ba1270df8587f2",
+            "mode": "manual",
+            "to": {
+              "kind": "endpoint",
+              "endpoint": {
+                "kind": "junction",
+                "junctionId": "n2s-junction-441613e3b05b753306"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "set_route_path",
+      "route": {
+        "id": "n2s-route-b63d4806c134ea4ff7",
+        "netId": "net-3b3368dada068229",
+        "start": {
+          "kind": "junction",
+          "junctionId": "n2s-junction-441613e3b05b753306"
+        },
+        "legs": [
+          {
+            "id": "n2s-leg-06faeab0a2790c00e2",
+            "mode": "manual",
+            "to": {
+              "kind": "bend",
+              "bendId": "n2s-bend-06faeab0a2790c00e2",
+              "position": {
+                "x": 402,
+                "y": 90
+              }
+            }
+          },
+          {
+            "id": "n2s-leg-3a0e3da523ec58e5aa",
+            "mode": "manual",
+            "to": {
+              "kind": "endpoint",
+              "endpoint": {
+                "kind": "terminal",
+                "instanceId": "cell-pin-72b40a88b78ce7e1",
+                "pinName": "P"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "set_route_path",
+      "route": {
+        "id": "n2s-route-179ab2fc4dfc234c0e",
+        "netId": "net-3b3368dada068229",
+        "start": {
+          "kind": "junction",
+          "junctionId": "n2s-junction-441613e3b05b753306"
+        },
+        "legs": [
+          {
+            "id": "n2s-leg-2ceafe217e7d05a81f",
+            "mode": "manual",
+            "to": {
+              "kind": "endpoint",
+              "endpoint": {
+                "kind": "terminal",
+                "instanceId": "R1",
+                "pinName": "2"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "set_route_path",
+      "route": {
+        "id": "n2s-route-0d34097cf444d8b32d",
+        "netId": "net-4d1c62c5be64cd66",
+        "start": {
+          "kind": "terminal",
+          "instanceId": "C1",
+          "pinName": "2"
+        },
+        "legs": [
+          {
+            "id": "n2s-leg-9ef5d5f56346ef8167",
+            "mode": "manual",
+            "to": {
+              "kind": "endpoint",
+              "endpoint": {
+                "kind": "terminal",
+                "instanceId": "n2s-power-186a302d344bed163f",
+                "pinName": "0"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "expectedPins": [
+    {
+      "endpoint": {
+        "kind": "terminal",
+        "instanceId": "C1",
+        "pinName": "1"
+      },
+      "position": {
+        "x": 384,
+        "y": 64
+      }
+    },
+    {
+      "endpoint": {
+        "kind": "terminal",
+        "instanceId": "C1",
+        "pinName": "2"
+      },
+      "position": {
+        "x": 344,
+        "y": 64
+      }
+    },
+    {
+      "endpoint": {
+        "kind": "terminal",
+        "instanceId": "R1",
+        "pinName": "1"
+      },
+      "position": {
+        "x": 484,
+        "y": 64
+      }
+    },
+    {
+      "endpoint": {
+        "kind": "terminal",
+        "instanceId": "R1",
+        "pinName": "2"
+      },
+      "position": {
+        "x": 444,
+        "y": 64
+      }
+    },
+    {
+      "endpoint": {
+        "kind": "terminal",
+        "instanceId": "n2s-power-186a302d344bed163f",
+        "pinName": "0"
+      },
+      "position": {
+        "x": 344,
+        "y": 78
+      }
+    },
+    {
+      "endpoint": {
+        "kind": "terminal",
+        "instanceId": "cell-pin-72b40a88b78ce7e1",
+        "pinName": "P"
+      },
+      "position": {
+        "x": 432,
+        "y": 90
+      }
+    },
+    {
+      "endpoint": {
+        "kind": "terminal",
+        "instanceId": "cell-pin-a49af1307f8b3842",
+        "pinName": "P"
+      },
+      "position": {
+        "x": 532,
+        "y": 64
+      }
+    }
+  ],
+  "engineMetrics": {
+    "wirelength": 78.0,
+    "crossings": 0,
+    "bends": 0,
+    "body_pen": 0,
+    "overlap": 0,
+    "proximity": 0
+  },
+  "powerMarkers": [
+    {
+      "instanceId": "n2s-power-186a302d344bed163f",
+      "pinName": "0",
+      "netId": "net-4d1c62c5be64cd66",
+      "style": "ground"
+    },
+    {
+      "instanceId": "cell-pin-72b40a88b78ce7e1",
+      "pinName": "P",
+      "netId": "net-3b3368dada068229",
+      "style": "signal-port"
+    },
+    {
+      "instanceId": "cell-pin-a49af1307f8b3842",
+      "pinName": "P",
+      "netId": "net-bdcc780d00ecfa25",
+      "style": "signal-port"
+    }
+  ],
+  "symbolOverrides": [],
+  "powerPresentation": {
+    "version": "native-supply-glyph-v1",
+    "glyphs": []
+  },
+  "pinEscapes": [
+    {
+      "endpoint": {
+        "kind": "terminal",
+        "instanceId": "C1",
+        "pinName": "1"
+      },
+      "position": {
+        "x": 402,
+        "y": 64
+      }
+    },
+    {
+      "endpoint": {
+        "kind": "terminal",
+        "instanceId": "R1",
+        "pinName": "1"
+      },
+      "position": {
+        "x": 502,
+        "y": 64
+      }
+    },
+    {
+      "endpoint": {
+        "kind": "terminal",
+        "instanceId": "R1",
+        "pinName": "2"
+      },
+      "position": {
+        "x": 426,
+        "y": 64
+      }
+    }
+  ],
+  "signalGeometry": {
+    "net-bdcc780d00ecfa25": {
+      "coreSegments": [
+        [
+          [
+            484,
+            64
+          ],
+          [
+            502.0,
+            64
+          ]
+        ]
+      ],
+      "terminals": [
+        {
+          "kind": "terminal",
+          "instanceId": "R1",
+          "pinName": "1"
+        },
+        {
+          "kind": "terminal",
+          "instanceId": "cell-pin-a49af1307f8b3842",
+          "pinName": "P"
+        }
+      ]
+    },
+    "net-3b3368dada068229": {
+      "coreSegments": [
+        [
+          [
+            384,
+            64
+          ],
+          [
+            444,
+            64
+          ]
+        ]
+      ],
+      "terminals": [
+        {
+          "kind": "terminal",
+          "instanceId": "C1",
+          "pinName": "1"
+        },
+        {
+          "kind": "terminal",
+          "instanceId": "R1",
+          "pinName": "2"
+        },
+        {
+          "kind": "terminal",
+          "instanceId": "cell-pin-72b40a88b78ce7e1",
+          "pinName": "P"
+        }
+      ]
+    }
+  },
+  "powerGeometry": {
+    "net-4d1c62c5be64cd66": {
+      "name": "0",
+      "scope": "global",
+      "terminals": [
+        {
+          "kind": "terminal",
+          "instanceId": "C1",
+          "pinName": "2"
+        },
+        {
+          "kind": "terminal",
+          "instanceId": "n2s-power-186a302d344bed163f",
+          "pinName": "0"
+        }
+      ]
+    }
+  },
+  "nativeGrid": 2,
+  "originalGrid": 10,
+  "nativeModelVersion": 58
+}

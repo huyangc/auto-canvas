@@ -1,0 +1,136 @@
+{
+  "status": "valid",
+  "complete": true,
+  "geometryValid": true,
+  "documentId": "document-72404fc79d737213",
+  "sourceSha256": "21065427844d10cceb98a065a194ed5cfcab504b59a4a4a52028af449d279b0c",
+  "output": "packages/netlist2schematic-bridge/test/fixtures/sky130-ota-5t-gain40-pm60-noise50uv-pvt/layout.icproj.json.golden",
+  "edits": 65,
+  "revision": 1,
+  "electricalEquivalent": true,
+  "originalInstancesPreserved": true,
+  "modelParametersPreserved": true,
+  "unselectedDocumentsPreserved": true,
+  "exactPinGeometry": true,
+  "roundtripVerified": true,
+  "nativeAudit": {
+    "draftingProblems": [
+      "Instance XM3 intersects drafting n2s-supply-ink-a8b1b578d828a784cd",
+      "Instance cell-pin-d6919fe13fe04acf intersects drafting n2s-supply-ink-a8b1b578d828a784cd",
+      "Route n2s-route-a8a9d0ce2a740c6761 intersects drafting n2s-supply-ink-a8b1b578d828a784cd",
+      "Instance XM4 intersects drafting n2s-supply-ink-dd92a004bb214e2a12",
+      "Route n2s-route-98917d33ce1e8a662f intersects drafting n2s-supply-ink-dd92a004bb214e2a12",
+      "Instance cell-pin-a383dd4d619e452b intersects drafting n2s-supply-ink-32f24ec45a655b9c00",
+      "Route n2s-route-4c3a02f322245b3129 intersects drafting n2s-supply-ink-32f24ec45a655b9c00",
+      "Route n2s-route-b7584eb15d3455e519 intersects drafting n2s-supply-ink-db0eee0551d18ece3b"
+    ],
+    "unsafeProblems": [],
+    "problems": [
+      "Instance XM3 intersects drafting n2s-supply-ink-a8b1b578d828a784cd",
+      "Instance cell-pin-d6919fe13fe04acf intersects drafting n2s-supply-ink-a8b1b578d828a784cd",
+      "Route n2s-route-a8a9d0ce2a740c6761 intersects drafting n2s-supply-ink-a8b1b578d828a784cd",
+      "Instance XM4 intersects drafting n2s-supply-ink-dd92a004bb214e2a12",
+      "Route n2s-route-98917d33ce1e8a662f intersects drafting n2s-supply-ink-dd92a004bb214e2a12",
+      "Instance cell-pin-a383dd4d619e452b intersects drafting n2s-supply-ink-32f24ec45a655b9c00",
+      "Route n2s-route-4c3a02f322245b3129 intersects drafting n2s-supply-ink-32f24ec45a655b9c00",
+      "Route n2s-route-b7584eb15d3455e519 intersects drafting n2s-supply-ink-db0eee0551d18ece3b"
+    ],
+    "crossings": 0,
+    "bends": 4,
+    "wireLength": 824
+  },
+  "visibleSignals": {
+    "status": "valid",
+    "checked": true,
+    "nets": [
+      {
+        "netId": "net-4e77f380ab0a714c",
+        "connected": true,
+        "components": 1,
+        "coreCovered": true,
+        "cycles": 0,
+        "originalCycles": 0,
+        "terminals": 4
+      },
+      {
+        "netId": "net-95805a1102a08d09",
+        "connected": true,
+        "components": 1,
+        "coreCovered": true,
+        "cycles": 0,
+        "originalCycles": 0,
+        "terminals": 4
+      },
+      {
+        "netId": "net-9a84cdb97e87a479",
+        "connected": true,
+        "components": 1,
+        "coreCovered": true,
+        "cycles": 0,
+        "originalCycles": 0,
+        "terminals": 3
+      },
+      {
+        "netId": "net-e892b5a76ee43a4e",
+        "connected": true,
+        "components": 1,
+        "coreCovered": true,
+        "cycles": 0,
+        "originalCycles": 0,
+        "terminals": 2
+      },
+      {
+        "netId": "net-e8929fa76ee414ec",
+        "connected": true,
+        "components": 1,
+        "coreCovered": true,
+        "cycles": 0,
+        "originalCycles": 0,
+        "terminals": 2
+      },
+      {
+        "netId": "net-b598bba7524cd981",
+        "connected": true,
+        "components": 1,
+        "coreCovered": true,
+        "cycles": 0,
+        "originalCycles": 0,
+        "terminals": 3
+      }
+    ],
+    "remainingConnections": 0
+  },
+  "visibleSupplies": {
+    "status": "valid",
+    "checked": true,
+    "nets": [
+      {
+        "netId": "net-b57e2280d26be232",
+        "name": "vdd",
+        "connected": true,
+        "physicalComponents": 2,
+        "namingOwners": 2
+      },
+      {
+        "netId": "net-b5372d80d22ff240",
+        "name": "vss",
+        "connected": true,
+        "physicalComponents": 2,
+        "namingOwners": 2
+      }
+    ],
+    "remainingSupplyGuides": 0,
+    "presentation": {
+      "status": "valid",
+      "checked": true,
+      "glyphs": 4,
+      "strokes": 8
+    }
+  },
+  "powerInterfacePresentationChanges": [],
+  "nativeMarkerSeats": {
+    "actions": [],
+    "attempts": 0,
+    "transactions": []
+  }
+}

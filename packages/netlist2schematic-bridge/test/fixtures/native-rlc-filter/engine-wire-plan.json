@@ -1,0 +1,1626 @@
+{
+  "protocolVersion": 1,
+  "components": [
+    {
+      "engine_id": "C1",
+      "instance_id": "C1",
+      "position": {
+        "x": 564,
+        "y": 276
+      },
+      "rotation": 0,
+      "mirror": "none",
+      "pins": [
+        {
+          "name": "1",
+          "net": "out",
+          "at": [564, 256],
+          "direction": "north",
+          "escape": [564, 238.0]
+        },
+        {
+          "name": "2",
+          "net": "0",
+          "at": [564, 296],
+          "direction": "south"
+        }
+      ]
+    },
+    {
+      "engine_id": "L2",
+      "instance_id": "L1",
+      "position": {
+        "x": 564,
+        "y": 170
+      },
+      "rotation": 0,
+      "mirror": "none",
+      "pins": [
+        {
+          "name": "1",
+          "net": "mid",
+          "at": [564, 150],
+          "direction": "north",
+          "escape": [564, 132.0]
+        },
+        {
+          "name": "2",
+          "net": "out",
+          "at": [564, 190],
+          "direction": "south",
+          "escape": [564, 208.0]
+        }
+      ]
+    },
+    {
+      "engine_id": "R3",
+      "instance_id": "R1",
+      "position": {
+        "x": 464,
+        "y": 170
+      },
+      "rotation": 90,
+      "mirror": "none",
+      "pins": [
+        {
+          "name": "1",
+          "net": "in",
+          "at": [484, 170],
+          "direction": "east",
+          "escape": [502.0, 170]
+        },
+        {
+          "name": "2",
+          "net": "mid",
+          "at": [444, 170],
+          "direction": "west",
+          "escape": [426.0, 170]
+        }
+      ]
+    },
+    {
+      "engine_id": "V4",
+      "instance_id": "V1",
+      "position": {
+        "x": 364,
+        "y": 170
+      },
+      "rotation": 90,
+      "mirror": "none",
+      "pins": [
+        {
+          "name": "+",
+          "net": "in",
+          "at": [384, 170],
+          "direction": "east",
+          "escape": [402.0, 170]
+        },
+        {
+          "name": "-",
+          "net": "0",
+          "at": [344, 170],
+          "direction": "west"
+        }
+      ]
+    }
+  ],
+  "routes": {
+    "in": [
+      [
+        [384, 170],
+        [402.0, 170]
+      ],
+      [
+        [402.0, 170],
+        [402.0, 194.0]
+      ],
+      [
+        [402.0, 194.0],
+        [502.0, 194.0]
+      ],
+      [
+        [484, 170],
+        [502.0, 170]
+      ],
+      [
+        [502.0, 170],
+        [502.0, 194.0]
+      ]
+    ],
+    "mid": [
+      [
+        [426.0, 132.0],
+        [426.0, 170]
+      ],
+      [
+        [426.0, 132.0],
+        [564, 132.0]
+      ],
+      [
+        [426.0, 170],
+        [444, 170]
+      ],
+      [
+        [564, 132.0],
+        [564, 150]
+      ]
+    ],
+    "out": [
+      [
+        [564, 190],
+        [564, 256]
+      ]
+    ]
+  },
+  "power": [
+    {
+      "component_id": "C1",
+      "pin": "2",
+      "net": "0",
+      "symbol": "ground",
+      "anchor": [564, 310],
+      "origin": [564, 320],
+      "segments": [
+        [
+          [564, 296],
+          [564, 310]
+        ]
+      ]
+    },
+    {
+      "component_id": "V4",
+      "pin": "-",
+      "net": "0",
+      "symbol": "ground",
+      "anchor": [344, 184],
+      "origin": [344, 194],
+      "segments": [
+        [
+          [344, 170],
+          [344, 184]
+        ]
+      ]
+    }
+  ],
+  "metrics": {
+    "wirelength": 462.0,
+    "crossings": 0,
+    "bends": 7,
+    "body_pen": 0,
+    "overlap": 0,
+    "proximity": 0
+  },
+  "validation": {
+    "valid": true,
+    "router": "orthogonal-a-star-v1",
+    "parameters": {
+      "wire_width": 2.5,
+      "edge_clearance": 6.0,
+      "grid_step": 2.0,
+      "halo": 12.0,
+      "cross_clearance": 12.0,
+      "crossing_cost": 150.0,
+      "bend_cost": 15.0,
+      "max_nodes": 100000,
+      "max_expansions": 200000,
+      "max_rounds": 4,
+      "margins": [150.0, 300.0, 600.0]
+    },
+    "signal_nets": 3,
+    "power_connections_checked": 0,
+    "violations": [],
+    "pushed_tracks": 0,
+    "postprocess_rejections": []
+  },
+  "negativeSymbol": {
+    "id": "vee-port",
+    "name": "Negative supply",
+    "viewBox": {
+      "x": -12,
+      "y": -2,
+      "width": 24,
+      "height": 24
+    },
+    "pins": [
+      {
+        "name": "P",
+        "at": {
+          "x": 0,
+          "y": 0
+        },
+        "direction": "north",
+        "leadLength": 10
+      }
+    ],
+    "primitives": [
+      {
+        "kind": "line",
+        "from": {
+          "x": 0,
+          "y": 0
+        },
+        "to": {
+          "x": 0,
+          "y": 18.5
+        },
+        "stroke": "foreground",
+        "strokeWidth": 2.5
+      },
+      {
+        "kind": "polygon",
+        "points": [
+          {
+            "x": -10,
+            "y": 17.64
+          },
+          {
+            "x": 10,
+            "y": 17.64
+          },
+          {
+            "x": 10,
+            "y": 20.88
+          },
+          {
+            "x": -10,
+            "y": 20.88
+          }
+        ],
+        "fill": "foreground",
+        "stroke": "none"
+      }
+    ],
+    "variants": [],
+    "defaultVariantId": null,
+    "labelVisibility": "hidden"
+  },
+  "selected_candidate": "3",
+  "routing_stage": "normal",
+  "candidate_pipeline": {
+    "version": "independent-candidates-2-3-then-1-v1",
+    "primary_candidates": ["2", "3"],
+    "candidate_order": ["2", "3"],
+    "reference_fallback_only": true,
+    "automatic_bus": false,
+    "stage_caps": {
+      "normal": 120.0,
+      "primary_repair": 30.0,
+      "local_rescue": 30.0,
+      "spacing_retry": 30.0
+    },
+    "candidates": [
+      {
+        "candidate_id": "2",
+        "status": "valid",
+        "stages": [
+          {
+            "stage": "normal",
+            "candidate_id": "2",
+            "requested_seconds": 120.0,
+            "allocated_seconds": 120.0,
+            "elapsed_seconds": 0.133743,
+            "status": "valid",
+            "metrics": {
+              "wirelength": 532.0,
+              "crossings": 0,
+              "bends": 8,
+              "body_pen": 0,
+              "overlap": 0,
+              "proximity": 0
+            }
+          }
+        ],
+        "elapsed_seconds": 0.133846,
+        "routing_stage": "normal",
+        "metrics": {
+          "wirelength": 532.0,
+          "crossings": 0,
+          "bends": 8,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "score": 8.35,
+        "seed": 20470487,
+        "annealing": {
+          "initial_temperature": 7.949678254514955,
+          "target_initial_uphill_acceptance": 0.7,
+          "sampled_positive_deltas": 19,
+          "steps_completed": 666,
+          "steps_budget": 666,
+          "proposed": 445,
+          "accepted": 241,
+          "acceptance_rate": 0.5415730337078651,
+          "uphill_acceptance_rate": 0.2916666666666667,
+          "reheats": 2,
+          "stop_reason": "iterations"
+        },
+        "routing_metrics": {
+          "wirelength": 532.0,
+          "crossings": 0,
+          "bends": 8,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "routing_score": 8.35,
+        "quality": {
+          "score": 8.35,
+          "wirelength": 532.0,
+          "crossings": 0,
+          "bends": 8,
+          "alignment": 0.0,
+          "dispersion": 1.05,
+          "detour": 156.0,
+          "outside_length": 388.0,
+          "per_net": {
+            "in": {
+              "terminals": 2,
+              "wirelength": 210.0,
+              "hpwl": 126,
+              "detour_factor": 1.6666666666666667,
+              "excess_detour": 84.0,
+              "outside_length": 192.0,
+              "crossings": 0,
+              "bends": 4
+            },
+            "mid": {
+              "terminals": 2,
+              "wirelength": 236.0,
+              "hpwl": 164,
+              "detour_factor": 1.4390243902439024,
+              "excess_detour": 72.0,
+              "outside_length": 196.0,
+              "crossings": 0,
+              "bends": 4
+            },
+            "out": {
+              "terminals": 2,
+              "wirelength": 86,
+              "hpwl": 86,
+              "detour_factor": 1.0,
+              "excess_detour": 0.0,
+              "outside_length": 0.0,
+              "crossings": 0,
+              "bends": 0
+            }
+          },
+          "score_terms": {
+            "wirelength": 5.32,
+            "crossings": 0.0,
+            "bends": 1.2,
+            "detour": 0.78,
+            "alignment": 0.0,
+            "dispersion": 1.05
+          },
+          "structures": [
+            {
+              "id": "series_chain:C1|L2|R3",
+              "kind": "series_chain",
+              "alignment": 0.0,
+              "dispersion": 1.05,
+              "span": 250,
+              "interlopers": ["V4"]
+            }
+          ],
+          "detour_reference": "terminal_half_perimeter_bounding_box"
+        },
+        "route_simplification": {
+          "version": "orthogonal-shortcuts-v10",
+          "budget_seconds": 2.4999675625003874,
+          "parameters": {
+            "max_rounds": 4,
+            "max_candidates": 256,
+            "max_targets_per_branch": 12,
+            "max_tracks_per_axis": 12,
+            "max_track_candidates_per_chain": 24
+          },
+          "operation_order": [
+            "chain_shortcut",
+            "leaf_reattachment",
+            "three_segment_shortcut",
+            "track_compaction"
+          ],
+          "phase_order": [
+            "chain_warmup",
+            "coordinated_refinement",
+            "three_segment_refinement",
+            "track_compaction_refinement"
+          ],
+          "scheduling": "reserved_stages_v6",
+          "junction_generation": {
+            "version": "aligned-three-terminal-junctions-v1",
+            "pattern": "aligned_three_terminal_T",
+            "max_candidates_per_net": 3,
+            "operation": "chain_shortcut",
+            "stage": "chain_warmup",
+            "ordering": "alternate_T_and_ordinary_chain"
+          },
+          "track_generation": {
+            "version": "chain_round_robin_v1",
+            "prefilter": "scene.edge_check",
+            "max_candidates_per_chain": 24,
+            "occupancy": "immutable_shared_prepared"
+          },
+          "warmup_completed": true,
+          "v3_completed": true,
+          "v4_completed": true,
+          "before_metrics": {
+            "wirelength": 532.0,
+            "crossings": 0,
+            "bends": 8,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "after_metrics": {
+            "wirelength": 532.0,
+            "crossings": 0,
+            "bends": 8,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "changed_nets": [],
+          "changed_net_count": 0,
+          "rounds": 4,
+          "candidate_counts": {
+            "considered": 8,
+            "validated": 3,
+            "accepted": 0,
+            "geometry_rejected": 3,
+            "objective_rejected": 5,
+            "coverage_rejected": 0,
+            "cycle_rejected": 0,
+            "crossing_rejected": 0
+          },
+          "candidate_precheck": {
+            "version": "canonical_crossing_clearance_v1",
+            "scope": "all_operations",
+            "position": "post_trim_before_full_validation",
+            "attempted": 3,
+            "passed": 3,
+            "rejected": 0,
+            "examples": []
+          },
+          "original_revalidated": true,
+          "converged": true,
+          "stop_reason": "no_improvement",
+          "operations": {
+            "chain_shortcut": {
+              "considered": 3,
+              "validated": 3,
+              "accepted": 0,
+              "geometry_rejected": 3,
+              "objective_rejected": 0,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            },
+            "leaf_reattachment": {
+              "considered": 0,
+              "validated": 0,
+              "accepted": 0,
+              "geometry_rejected": 0,
+              "objective_rejected": 0,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            },
+            "three_segment_shortcut": {
+              "considered": 5,
+              "validated": 0,
+              "accepted": 0,
+              "geometry_rejected": 0,
+              "objective_rejected": 5,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            },
+            "track_compaction": {
+              "considered": 0,
+              "validated": 0,
+              "accepted": 0,
+              "geometry_rejected": 0,
+              "objective_rejected": 0,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            }
+          },
+          "patterns": {
+            "aligned_three_terminal_T": {
+              "considered": 0,
+              "validated": 0,
+              "accepted": 0,
+              "geometry_rejected": 0,
+              "objective_rejected": 0,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            }
+          },
+          "stages": [
+            {
+              "phase": "chain_warmup",
+              "activated_operation": "chain_shortcut",
+              "time_fraction": 0.25,
+              "candidate_limit": 64,
+              "deadline_seconds": 0.625474015250802,
+              "status": "converged",
+              "elapsed_seconds": 0.001412,
+              "candidate_counts": {
+                "considered": 3,
+                "validated": 3,
+                "accepted": 0,
+                "geometry_rejected": 3,
+                "objective_rejected": 0,
+                "coverage_rejected": 0,
+                "cycle_rejected": 0,
+                "crossing_rejected": 0
+              },
+              "generation_calls": 4,
+              "generation_timeout": 0,
+              "validation_timeout": 0,
+              "screening_timeout": 0,
+              "generation_by_operation": {
+                "chain_shortcut": 4
+              },
+              "exhausted_operations": ["chain_shortcut"],
+              "duplicate_candidates": 0,
+              "before_metrics": {
+                "wirelength": 532.0,
+                "crossings": 0,
+                "bends": 8,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              },
+              "last_operation": "chain_shortcut",
+              "after_metrics": {
+                "wirelength": 532.0,
+                "crossings": 0,
+                "bends": 8,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              }
+            },
+            {
+              "phase": "coordinated_refinement",
+              "activated_operation": "leaf_reattachment",
+              "time_fraction": 0.5,
+              "candidate_limit": 128,
+              "deadline_seconds": 1.2503051976673305,
+              "status": "converged",
+              "elapsed_seconds": 0.000254,
+              "candidate_counts": {
+                "considered": 0,
+                "validated": 0,
+                "accepted": 0,
+                "geometry_rejected": 0,
+                "objective_rejected": 0,
+                "coverage_rejected": 0,
+                "cycle_rejected": 0,
+                "crossing_rejected": 0
+              },
+              "generation_calls": 5,
+              "generation_timeout": 0,
+              "validation_timeout": 0,
+              "screening_timeout": 0,
+              "generation_by_operation": {
+                "chain_shortcut": 4,
+                "leaf_reattachment": 1
+              },
+              "exhausted_operations": ["leaf_reattachment", "chain_shortcut"],
+              "duplicate_candidates": 3,
+              "before_metrics": {
+                "wirelength": 532.0,
+                "crossings": 0,
+                "bends": 8,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              },
+              "last_operation": "chain_shortcut",
+              "after_metrics": {
+                "wirelength": 532.0,
+                "crossings": 0,
+                "bends": 8,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              }
+            },
+            {
+              "phase": "three_segment_refinement",
+              "activated_operation": "three_segment_shortcut",
+              "time_fraction": 0.75,
+              "candidate_limit": 192,
+              "deadline_seconds": 1.875136380083859,
+              "status": "converged",
+              "elapsed_seconds": 0.001255,
+              "candidate_counts": {
+                "considered": 5,
+                "validated": 0,
+                "accepted": 0,
+                "geometry_rejected": 0,
+                "objective_rejected": 5,
+                "coverage_rejected": 0,
+                "cycle_rejected": 0,
+                "crossing_rejected": 0
+              },
+              "generation_calls": 11,
+              "generation_timeout": 0,
+              "validation_timeout": 0,
+              "screening_timeout": 0,
+              "generation_by_operation": {
+                "chain_shortcut": 4,
+                "leaf_reattachment": 1,
+                "three_segment_shortcut": 6
+              },
+              "exhausted_operations": [
+                "leaf_reattachment",
+                "chain_shortcut",
+                "three_segment_shortcut"
+              ],
+              "duplicate_candidates": 3,
+              "before_metrics": {
+                "wirelength": 532.0,
+                "crossings": 0,
+                "bends": 8,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              },
+              "last_operation": "three_segment_shortcut",
+              "after_metrics": {
+                "wirelength": 532.0,
+                "crossings": 0,
+                "bends": 8,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              }
+            },
+            {
+              "phase": "track_compaction_refinement",
+              "activated_operation": "track_compaction",
+              "time_fraction": 1.0,
+              "candidate_limit": 256,
+              "deadline_seconds": 2.4999675625003874,
+              "status": "converged",
+              "elapsed_seconds": 0.001317,
+              "candidate_counts": {
+                "considered": 0,
+                "validated": 0,
+                "accepted": 0,
+                "geometry_rejected": 0,
+                "objective_rejected": 0,
+                "coverage_rejected": 0,
+                "cycle_rejected": 0,
+                "crossing_rejected": 0
+              },
+              "generation_calls": 12,
+              "generation_timeout": 0,
+              "validation_timeout": 0,
+              "screening_timeout": 0,
+              "generation_by_operation": {
+                "chain_shortcut": 4,
+                "leaf_reattachment": 1,
+                "three_segment_shortcut": 6,
+                "track_compaction": 1
+              },
+              "exhausted_operations": [
+                "track_compaction",
+                "leaf_reattachment",
+                "chain_shortcut",
+                "three_segment_shortcut"
+              ],
+              "duplicate_candidates": 8,
+              "before_metrics": {
+                "wirelength": 532.0,
+                "crossings": 0,
+                "bends": 8,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              },
+              "last_operation": "three_segment_shortcut",
+              "after_metrics": {
+                "wirelength": 532.0,
+                "crossings": 0,
+                "bends": 8,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              }
+            }
+          ],
+          "duplicate_candidates": 14,
+          "accepted_changes": [],
+          "topology_rebuilds": 0,
+          "tradeoff": {
+            "policy": "strict",
+            "version": "sparse_crossing_tradeoff_v1",
+            "baseline_crossings": 0,
+            "maximum_crossings": 0,
+            "maximum_net_increase": 0,
+            "baseline_revalidated": true,
+            "pitch": null,
+            "crossing_spacing": null,
+            "assessed": 0,
+            "accepted": 0,
+            "accepted_with_extra_crossings": 0,
+            "final_crossings": 0,
+            "net_crossing_increase": 0,
+            "remaining_crossings": 0,
+            "rejected_by_reason": {},
+            "candidates": []
+          },
+          "warmup_metrics": {
+            "wirelength": 532.0,
+            "crossings": 0,
+            "bends": 8,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "v3_metrics": {
+            "wirelength": 532.0,
+            "crossings": 0,
+            "bends": 8,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "v4_metrics": {
+            "wirelength": 532.0,
+            "crossings": 0,
+            "bends": 8,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "elapsed_seconds": 0.0049,
+          "mode": "safe",
+          "routing_parameters": {
+            "wire_width": 2.5,
+            "edge_clearance": 6.0,
+            "grid_step": 2.0,
+            "halo": 12.0,
+            "cross_clearance": 12.0,
+            "crossing_cost": 150.0,
+            "bend_cost": 15.0,
+            "max_nodes": 100000,
+            "max_expansions": 200000,
+            "max_rounds": 4,
+            "margins": [150.0, 300.0, 600.0]
+          },
+          "budget_selection": {
+            "mode": "fixed",
+            "selected_seconds": 2.4999675625003874,
+            "requested_seconds": 2.4999675625003874,
+            "input_routes_sha256": "7c53d0e281ac518dc01031b6c034f684d36634f6b6d25439b54826d8f787b057"
+          },
+          "context_sha256": "c577cb9a23289f12b8b0e437e0f1f0c6b5362fc09dc59acf5352e26c8d19afbf",
+          "output_routes_sha256": "7c53d0e281ac518dc01031b6c034f684d36634f6b6d25439b54826d8f787b057",
+          "quality_before": {
+            "score": 8.35,
+            "details": {
+              "score": 8.35,
+              "wirelength": 532.0,
+              "crossings": 0,
+              "bends": 8,
+              "alignment": 0.0,
+              "dispersion": 1.05,
+              "detour": 156.0,
+              "outside_length": 388.0,
+              "per_net": {
+                "in": {
+                  "terminals": 2,
+                  "wirelength": 210.0,
+                  "hpwl": 126,
+                  "detour_factor": 1.6666666666666667,
+                  "excess_detour": 84.0,
+                  "outside_length": 192.0,
+                  "crossings": 0,
+                  "bends": 4
+                },
+                "mid": {
+                  "terminals": 2,
+                  "wirelength": 236.0,
+                  "hpwl": 164,
+                  "detour_factor": 1.4390243902439024,
+                  "excess_detour": 72.0,
+                  "outside_length": 196.0,
+                  "crossings": 0,
+                  "bends": 4
+                },
+                "out": {
+                  "terminals": 2,
+                  "wirelength": 86,
+                  "hpwl": 86,
+                  "detour_factor": 1.0,
+                  "excess_detour": 0.0,
+                  "outside_length": 0.0,
+                  "crossings": 0,
+                  "bends": 0
+                }
+              },
+              "score_terms": {
+                "wirelength": 5.32,
+                "crossings": 0.0,
+                "bends": 1.2,
+                "detour": 0.78,
+                "alignment": 0.0,
+                "dispersion": 1.05
+              },
+              "structures": [
+                {
+                  "id": "series_chain:C1|L2|R3",
+                  "kind": "series_chain",
+                  "alignment": 0.0,
+                  "dispersion": 1.05,
+                  "span": 250,
+                  "interlopers": ["V4"]
+                }
+              ],
+              "detour_reference": "terminal_half_perimeter_bounding_box"
+            }
+          },
+          "quality_after": {
+            "score": 8.35,
+            "wirelength": 532.0,
+            "crossings": 0,
+            "bends": 8,
+            "alignment": 0.0,
+            "dispersion": 1.05,
+            "detour": 156.0,
+            "outside_length": 388.0,
+            "per_net": {
+              "in": {
+                "terminals": 2,
+                "wirelength": 210.0,
+                "hpwl": 126,
+                "detour_factor": 1.6666666666666667,
+                "excess_detour": 84.0,
+                "outside_length": 192.0,
+                "crossings": 0,
+                "bends": 4
+              },
+              "mid": {
+                "terminals": 2,
+                "wirelength": 236.0,
+                "hpwl": 164,
+                "detour_factor": 1.4390243902439024,
+                "excess_detour": 72.0,
+                "outside_length": 196.0,
+                "crossings": 0,
+                "bends": 4
+              },
+              "out": {
+                "terminals": 2,
+                "wirelength": 86,
+                "hpwl": 86,
+                "detour_factor": 1.0,
+                "excess_detour": 0.0,
+                "outside_length": 0.0,
+                "crossings": 0,
+                "bends": 0
+              }
+            },
+            "score_terms": {
+              "wirelength": 5.32,
+              "crossings": 0.0,
+              "bends": 1.2,
+              "detour": 0.78,
+              "alignment": 0.0,
+              "dispersion": 1.05
+            },
+            "structures": [
+              {
+                "id": "series_chain:C1|L2|R3",
+                "kind": "series_chain",
+                "alignment": 0.0,
+                "dispersion": 1.05,
+                "span": 250,
+                "interlopers": ["V4"]
+              }
+            ],
+            "detour_reference": "terminal_half_perimeter_bounding_box"
+          }
+        },
+        "metrics_stage": "after_shared_route_simplification"
+      },
+      {
+        "candidate_id": "3",
+        "status": "valid",
+        "stages": [
+          {
+            "stage": "normal",
+            "candidate_id": "3",
+            "requested_seconds": 120.0,
+            "allocated_seconds": 120.0,
+            "elapsed_seconds": 0.03027,
+            "status": "valid",
+            "metrics": {
+              "wirelength": 462.0,
+              "crossings": 0,
+              "bends": 7,
+              "body_pen": 0,
+              "overlap": 0,
+              "proximity": 0
+            }
+          }
+        ],
+        "elapsed_seconds": 0.030374,
+        "routing_stage": "normal",
+        "metrics": {
+          "wirelength": 462.0,
+          "crossings": 0,
+          "bends": 7,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "score": 6.456,
+        "seed": 20575216,
+        "annealing": {
+          "initial_temperature": 5.784272418727495,
+          "target_initial_uphill_acceptance": 0.7,
+          "sampled_positive_deltas": 23,
+          "steps_completed": 666,
+          "steps_budget": 666,
+          "proposed": 498,
+          "accepted": 221,
+          "acceptance_rate": 0.44377510040160645,
+          "uphill_acceptance_rate": 0.19710144927536233,
+          "reheats": 0,
+          "stop_reason": "iterations"
+        },
+        "routing_metrics": {
+          "wirelength": 462.0,
+          "crossings": 0,
+          "bends": 7,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "routing_score": 6.456,
+        "quality": {
+          "score": 6.456,
+          "wirelength": 462.0,
+          "crossings": 0,
+          "bends": 7,
+          "alignment": 0.0,
+          "dispersion": 0.006000000000000005,
+          "detour": 156.0,
+          "outside_length": 378.0,
+          "per_net": {
+            "in": {
+              "terminals": 2,
+              "wirelength": 184.0,
+              "hpwl": 100,
+              "detour_factor": 1.84,
+              "excess_detour": 84.0,
+              "outside_length": 166.0,
+              "crossings": 0,
+              "bends": 4
+            },
+            "mid": {
+              "terminals": 2,
+              "wirelength": 212.0,
+              "hpwl": 140,
+              "detour_factor": 1.5142857142857142,
+              "excess_detour": 72.0,
+              "outside_length": 212.0,
+              "crossings": 0,
+              "bends": 3
+            },
+            "out": {
+              "terminals": 2,
+              "wirelength": 66,
+              "hpwl": 66,
+              "detour_factor": 1.0,
+              "excess_detour": 0.0,
+              "outside_length": 0.0,
+              "crossings": 0,
+              "bends": 0
+            }
+          },
+          "score_terms": {
+            "wirelength": 4.62,
+            "crossings": 0.0,
+            "bends": 1.05,
+            "detour": 0.78,
+            "alignment": 0.0,
+            "dispersion": 0.006000000000000005
+          },
+          "structures": [
+            {
+              "id": "series_chain:C1|L2|R3",
+              "kind": "series_chain",
+              "alignment": 0.0,
+              "dispersion": 0.006000000000000005,
+              "span": 206,
+              "interlopers": []
+            }
+          ],
+          "detour_reference": "terminal_half_perimeter_bounding_box"
+        },
+        "route_simplification": {
+          "version": "orthogonal-shortcuts-v10",
+          "budget_seconds": 4.987812875304371,
+          "parameters": {
+            "max_rounds": 4,
+            "max_candidates": 504,
+            "max_targets_per_branch": 12,
+            "max_tracks_per_axis": 12,
+            "max_track_candidates_per_chain": 24
+          },
+          "operation_order": [
+            "chain_shortcut",
+            "leaf_reattachment",
+            "three_segment_shortcut",
+            "track_compaction"
+          ],
+          "phase_order": [
+            "chain_warmup",
+            "coordinated_refinement",
+            "three_segment_refinement",
+            "track_compaction_refinement"
+          ],
+          "scheduling": "reserved_stages_v6",
+          "junction_generation": {
+            "version": "aligned-three-terminal-junctions-v1",
+            "pattern": "aligned_three_terminal_T",
+            "max_candidates_per_net": 3,
+            "operation": "chain_shortcut",
+            "stage": "chain_warmup",
+            "ordering": "alternate_T_and_ordinary_chain"
+          },
+          "track_generation": {
+            "version": "chain_round_robin_v1",
+            "prefilter": "scene.edge_check",
+            "max_candidates_per_chain": 24,
+            "occupancy": "immutable_shared_prepared"
+          },
+          "warmup_completed": true,
+          "v3_completed": true,
+          "v4_completed": true,
+          "before_metrics": {
+            "wirelength": 462.0,
+            "crossings": 0,
+            "bends": 7,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "after_metrics": {
+            "wirelength": 462.0,
+            "crossings": 0,
+            "bends": 7,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "changed_nets": [],
+          "changed_net_count": 0,
+          "rounds": 4,
+          "candidate_counts": {
+            "considered": 3,
+            "validated": 2,
+            "accepted": 0,
+            "geometry_rejected": 2,
+            "objective_rejected": 1,
+            "coverage_rejected": 0,
+            "cycle_rejected": 0,
+            "crossing_rejected": 0
+          },
+          "candidate_precheck": {
+            "version": "canonical_crossing_clearance_v1",
+            "scope": "all_operations",
+            "position": "post_trim_before_full_validation",
+            "attempted": 2,
+            "passed": 2,
+            "rejected": 0,
+            "examples": []
+          },
+          "original_revalidated": true,
+          "converged": true,
+          "stop_reason": "no_improvement",
+          "operations": {
+            "chain_shortcut": {
+              "considered": 2,
+              "validated": 2,
+              "accepted": 0,
+              "geometry_rejected": 2,
+              "objective_rejected": 0,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            },
+            "leaf_reattachment": {
+              "considered": 0,
+              "validated": 0,
+              "accepted": 0,
+              "geometry_rejected": 0,
+              "objective_rejected": 0,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            },
+            "three_segment_shortcut": {
+              "considered": 1,
+              "validated": 0,
+              "accepted": 0,
+              "geometry_rejected": 0,
+              "objective_rejected": 1,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            },
+            "track_compaction": {
+              "considered": 0,
+              "validated": 0,
+              "accepted": 0,
+              "geometry_rejected": 0,
+              "objective_rejected": 0,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            }
+          },
+          "patterns": {
+            "aligned_three_terminal_T": {
+              "considered": 0,
+              "validated": 0,
+              "accepted": 0,
+              "geometry_rejected": 0,
+              "objective_rejected": 0,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            }
+          },
+          "stages": [
+            {
+              "phase": "chain_warmup",
+              "activated_operation": "chain_shortcut",
+              "time_fraction": 0.25,
+              "candidate_limit": 126,
+              "deadline_seconds": 1.2473467191448435,
+              "status": "converged",
+              "elapsed_seconds": 0.000842,
+              "candidate_counts": {
+                "considered": 2,
+                "validated": 2,
+                "accepted": 0,
+                "geometry_rejected": 2,
+                "objective_rejected": 0,
+                "coverage_rejected": 0,
+                "cycle_rejected": 0,
+                "crossing_rejected": 0
+              },
+              "generation_calls": 3,
+              "generation_timeout": 0,
+              "validation_timeout": 0,
+              "screening_timeout": 0,
+              "generation_by_operation": {
+                "chain_shortcut": 3
+              },
+              "exhausted_operations": ["chain_shortcut"],
+              "duplicate_candidates": 0,
+              "before_metrics": {
+                "wirelength": 462.0,
+                "crossings": 0,
+                "bends": 7,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              },
+              "last_operation": "chain_shortcut",
+              "after_metrics": {
+                "wirelength": 462.0,
+                "crossings": 0,
+                "bends": 7,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              }
+            },
+            {
+              "phase": "coordinated_refinement",
+              "activated_operation": "leaf_reattachment",
+              "time_fraction": 0.5,
+              "candidate_limit": 252,
+              "deadline_seconds": 2.4941687711980194,
+              "status": "converged",
+              "elapsed_seconds": 0.000179,
+              "candidate_counts": {
+                "considered": 0,
+                "validated": 0,
+                "accepted": 0,
+                "geometry_rejected": 0,
+                "objective_rejected": 0,
+                "coverage_rejected": 0,
+                "cycle_rejected": 0,
+                "crossing_rejected": 0
+              },
+              "generation_calls": 4,
+              "generation_timeout": 0,
+              "validation_timeout": 0,
+              "screening_timeout": 0,
+              "generation_by_operation": {
+                "chain_shortcut": 3,
+                "leaf_reattachment": 1
+              },
+              "exhausted_operations": ["leaf_reattachment", "chain_shortcut"],
+              "duplicate_candidates": 2,
+              "before_metrics": {
+                "wirelength": 462.0,
+                "crossings": 0,
+                "bends": 7,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              },
+              "last_operation": "chain_shortcut",
+              "after_metrics": {
+                "wirelength": 462.0,
+                "crossings": 0,
+                "bends": 7,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              }
+            },
+            {
+              "phase": "three_segment_refinement",
+              "activated_operation": "three_segment_shortcut",
+              "time_fraction": 0.75,
+              "candidate_limit": 378,
+              "deadline_seconds": 3.7409908232511953,
+              "status": "converged",
+              "elapsed_seconds": 0.000524,
+              "candidate_counts": {
+                "considered": 1,
+                "validated": 0,
+                "accepted": 0,
+                "geometry_rejected": 0,
+                "objective_rejected": 1,
+                "coverage_rejected": 0,
+                "cycle_rejected": 0,
+                "crossing_rejected": 0
+              },
+              "generation_calls": 6,
+              "generation_timeout": 0,
+              "validation_timeout": 0,
+              "screening_timeout": 0,
+              "generation_by_operation": {
+                "chain_shortcut": 3,
+                "leaf_reattachment": 1,
+                "three_segment_shortcut": 2
+              },
+              "exhausted_operations": [
+                "leaf_reattachment",
+                "three_segment_shortcut",
+                "chain_shortcut"
+              ],
+              "duplicate_candidates": 2,
+              "before_metrics": {
+                "wirelength": 462.0,
+                "crossings": 0,
+                "bends": 7,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              },
+              "last_operation": "chain_shortcut",
+              "after_metrics": {
+                "wirelength": 462.0,
+                "crossings": 0,
+                "bends": 7,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              }
+            },
+            {
+              "phase": "track_compaction_refinement",
+              "activated_operation": "track_compaction",
+              "time_fraction": 1.0,
+              "candidate_limit": 504,
+              "deadline_seconds": 4.987812875304371,
+              "status": "converged",
+              "elapsed_seconds": 0.0007,
+              "candidate_counts": {
+                "considered": 0,
+                "validated": 0,
+                "accepted": 0,
+                "geometry_rejected": 0,
+                "objective_rejected": 0,
+                "coverage_rejected": 0,
+                "cycle_rejected": 0,
+                "crossing_rejected": 0
+              },
+              "generation_calls": 7,
+              "generation_timeout": 0,
+              "validation_timeout": 0,
+              "screening_timeout": 0,
+              "generation_by_operation": {
+                "chain_shortcut": 3,
+                "leaf_reattachment": 1,
+                "three_segment_shortcut": 2,
+                "track_compaction": 1
+              },
+              "exhausted_operations": [
+                "track_compaction",
+                "leaf_reattachment",
+                "three_segment_shortcut",
+                "chain_shortcut"
+              ],
+              "duplicate_candidates": 3,
+              "before_metrics": {
+                "wirelength": 462.0,
+                "crossings": 0,
+                "bends": 7,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              },
+              "last_operation": "chain_shortcut",
+              "after_metrics": {
+                "wirelength": 462.0,
+                "crossings": 0,
+                "bends": 7,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              }
+            }
+          ],
+          "duplicate_candidates": 7,
+          "accepted_changes": [],
+          "topology_rebuilds": 0,
+          "tradeoff": {
+            "policy": "strict",
+            "version": "sparse_crossing_tradeoff_v1",
+            "baseline_crossings": 0,
+            "maximum_crossings": 0,
+            "maximum_net_increase": 0,
+            "baseline_revalidated": true,
+            "pitch": null,
+            "crossing_spacing": null,
+            "assessed": 0,
+            "accepted": 0,
+            "accepted_with_extra_crossings": 0,
+            "final_crossings": 0,
+            "net_crossing_increase": 0,
+            "remaining_crossings": 0,
+            "rejected_by_reason": {},
+            "candidates": []
+          },
+          "warmup_metrics": {
+            "wirelength": 462.0,
+            "crossings": 0,
+            "bends": 7,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "v3_metrics": {
+            "wirelength": 462.0,
+            "crossings": 0,
+            "bends": 7,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "v4_metrics": {
+            "wirelength": 462.0,
+            "crossings": 0,
+            "bends": 7,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "elapsed_seconds": 0.002781,
+          "mode": "safe",
+          "routing_parameters": {
+            "wire_width": 2.5,
+            "edge_clearance": 6.0,
+            "grid_step": 2.0,
+            "halo": 12.0,
+            "cross_clearance": 12.0,
+            "crossing_cost": 150.0,
+            "bend_cost": 15.0,
+            "max_nodes": 100000,
+            "max_expansions": 200000,
+            "max_rounds": 4,
+            "margins": [150.0, 300.0, 600.0]
+          },
+          "budget_selection": {
+            "mode": "fixed",
+            "selected_seconds": 4.987812875304371,
+            "requested_seconds": 4.987812875304371,
+            "input_routes_sha256": "3dc1991752f94d99fe6254a28e6c3949d717b96d5fff2280a4e77fd57a1a7f89"
+          },
+          "context_sha256": "ba1b78bbe673ef61cd1b5e8d1b9361ed649f56e1c1dd1380228b8978a8846d7a",
+          "output_routes_sha256": "3dc1991752f94d99fe6254a28e6c3949d717b96d5fff2280a4e77fd57a1a7f89",
+          "quality_before": {
+            "score": 6.456,
+            "details": {
+              "score": 6.456,
+              "wirelength": 462.0,
+              "crossings": 0,
+              "bends": 7,
+              "alignment": 0.0,
+              "dispersion": 0.006000000000000005,
+              "detour": 156.0,
+              "outside_length": 378.0,
+              "per_net": {
+                "in": {
+                  "terminals": 2,
+                  "wirelength": 184.0,
+                  "hpwl": 100,
+                  "detour_factor": 1.84,
+                  "excess_detour": 84.0,
+                  "outside_length": 166.0,
+                  "crossings": 0,
+                  "bends": 4
+                },
+                "mid": {
+                  "terminals": 2,
+                  "wirelength": 212.0,
+                  "hpwl": 140,
+                  "detour_factor": 1.5142857142857142,
+                  "excess_detour": 72.0,
+                  "outside_length": 212.0,
+                  "crossings": 0,
+                  "bends": 3
+                },
+                "out": {
+                  "terminals": 2,
+                  "wirelength": 66,
+                  "hpwl": 66,
+                  "detour_factor": 1.0,
+                  "excess_detour": 0.0,
+                  "outside_length": 0.0,
+                  "crossings": 0,
+                  "bends": 0
+                }
+              },
+              "score_terms": {
+                "wirelength": 4.62,
+                "crossings": 0.0,
+                "bends": 1.05,
+                "detour": 0.78,
+                "alignment": 0.0,
+                "dispersion": 0.006000000000000005
+              },
+              "structures": [
+                {
+                  "id": "series_chain:C1|L2|R3",
+                  "kind": "series_chain",
+                  "alignment": 0.0,
+                  "dispersion": 0.006000000000000005,
+                  "span": 206,
+                  "interlopers": []
+                }
+              ],
+              "detour_reference": "terminal_half_perimeter_bounding_box"
+            }
+          },
+          "quality_after": {
+            "score": 6.456,
+            "wirelength": 462.0,
+            "crossings": 0,
+            "bends": 7,
+            "alignment": 0.0,
+            "dispersion": 0.006000000000000005,
+            "detour": 156.0,
+            "outside_length": 378.0,
+            "per_net": {
+              "in": {
+                "terminals": 2,
+                "wirelength": 184.0,
+                "hpwl": 100,
+                "detour_factor": 1.84,
+                "excess_detour": 84.0,
+                "outside_length": 166.0,
+                "crossings": 0,
+                "bends": 4
+              },
+              "mid": {
+                "terminals": 2,
+                "wirelength": 212.0,
+                "hpwl": 140,
+                "detour_factor": 1.5142857142857142,
+                "excess_detour": 72.0,
+                "outside_length": 212.0,
+                "crossings": 0,
+                "bends": 3
+              },
+              "out": {
+                "terminals": 2,
+                "wirelength": 66,
+                "hpwl": 66,
+                "detour_factor": 1.0,
+                "excess_detour": 0.0,
+                "outside_length": 0.0,
+                "crossings": 0,
+                "bends": 0
+              }
+            },
+            "score_terms": {
+              "wirelength": 4.62,
+              "crossings": 0.0,
+              "bends": 1.05,
+              "detour": 0.78,
+              "alignment": 0.0,
+              "dispersion": 0.006000000000000005
+            },
+            "structures": [
+              {
+                "id": "series_chain:C1|L2|R3",
+                "kind": "series_chain",
+                "alignment": 0.0,
+                "dispersion": 0.006000000000000005,
+                "span": 206,
+                "interlopers": []
+              }
+            ],
+            "detour_reference": "terminal_half_perimeter_bounding_box"
+          }
+        },
+        "metrics_stage": "after_shared_route_simplification"
+      }
+    ],
+    "selected_candidate": "3",
+    "selected_stage": "normal",
+    "reference_fallback_used": false,
+    "selection": {
+      "policy": "bends-crossings-wirelength-v1",
+      "ranking": ["bends", "crossings", "wirelength"],
+      "tie_breaker": "candidate_id",
+      "comparison_stage": "after_branch_organization_and_cleanup",
+      "selected_candidate": "3",
+      "selected_metrics": {
+        "bends": 7,
+        "crossings": 0,
+        "wirelength": 462.0
+      },
+      "candidates": [
+        {
+          "candidate_id": "3",
+          "metrics": {
+            "bends": 7,
+            "crossings": 0,
+            "wirelength": 462.0
+          },
+          "original_quality_score": 6.456
+        },
+        {
+          "candidate_id": "2",
+          "metrics": {
+            "bends": 8,
+            "crossings": 0,
+            "wirelength": 532.0
+          },
+          "original_quality_score": 8.35
+        }
+      ],
+      "excluded_candidates": [],
+      "quality_score_used_for_selection": false,
+      "layout_preferences_used_for_selection": false,
+      "relative_wirelength_or_crossing_caps_applied": false,
+      "branch_organization": "branch-organization-v1",
+      "structure_excluded_candidates": [],
+      "no_device_count_threshold": true
+    },
+    "stop_reason": "verified_candidates_compared",
+    "elapsed_seconds": 0.184266
+  }
+}

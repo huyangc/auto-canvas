@@ -27,6 +27,50 @@ export function isPythonFloat(n: number): boolean {
   return !Number.isInteger(n) || Math.abs(n) >= 1e21;
 }
 
+// Keep ordinary JS numbers at the edit-engine boundary. Record the few
+// integral floats whose Python spelling JS would otherwise discard.
+const floatKeys = new WeakMap<object, Set<string>>();
+// JavaScript enumerates array-index-like object keys first. Native Net IDs are
+// arbitrary strings, so track the insertion order of dictionaries we construct.
+const dictKeys = new WeakMap<object, string[]>();
+export function pythonDict<T>(
+  entries: readonly (readonly [string, T])[],
+): Record<string, T> {
+  const result = Object.fromEntries(entries);
+  dictKeys.set(
+    result,
+    entries.map(([key]) => key),
+  );
+  return result;
+}
+export function markFloat(object: object, key: string) {
+  const keys = floatKeys.get(object) ?? new Set<string>();
+  keys.add(key);
+  floatKeys.set(object, keys);
+}
+export function floatField(object: object, key: string, value: number) {
+  return isPythonFloat(value) || floatKeys.get(object)?.has(key) === true;
+}
+export function parsePythonJson(text: string): unknown {
+  return JSON.parse(
+    text,
+    function (
+      this: object,
+      key,
+      value: unknown,
+      context?: { source?: string },
+    ) {
+      if (
+        typeof value === "number" &&
+        Number.isInteger(value) &&
+        /[.e]/iu.test(context?.source ?? "")
+      )
+        markFloat(this, key);
+      return value;
+    },
+  );
+}
+
 function numberText(n: number, float: boolean): string {
   if (!Number.isFinite(n)) throw new Error("Expected a finite JSON number");
   if (!float) return n.toString();
@@ -57,7 +101,7 @@ export function pythonJsonDumps(
     indent === undefined ? ", " : ",",
     ": ",
   ];
-  function encode(v: unknown, depth: number): string {
+  function encode(v: unknown, depth: number, float = false): string {
     const join = (left: string, items: string[], right: string) => {
       if (indent === undefined || !items.length)
         return left + items.join(item) + right;
@@ -74,22 +118,33 @@ export function pythonJsonDumps(
           )
         : s;
     }
-    if (typeof v === "number") return numberText(v, isPythonFloat(v));
+    if (typeof v === "number") return numberText(v, float || isPythonFloat(v));
     if (v instanceof PythonFloat) return numberText(v.value, true);
     if (v === null || typeof v === "boolean") return String(v);
     if (Array.isArray(v))
       return join(
         "[",
-        v.map((x) => encode(x, depth + 1)),
+        v.map((x, i) => encode(x, depth + 1, floatKeys.get(v)?.has(String(i)))),
         "]",
       );
     if (typeof v !== "object") throw new Error("Expected a JSON value");
-    const entries = Object.entries(v).filter(([, x]) => x !== undefined);
+    const keys = dictKeys.get(v);
+    const entries = (
+      keys
+        ? Array.from(
+            new Set([...keys, ...Object.keys(v)]),
+            (k) => [k, (v as Record<string, unknown>)[k]] as const,
+          )
+        : Object.entries(v)
+    ).filter(([, x]) => x !== undefined);
     if (sortKeys) entries.sort(([a], [b]) => compareText(a, b));
     return join(
       "{",
       entries.map(
-        ([k, x]) => encode(k, depth + 1) + key + encode(x, depth + 1),
+        ([k, x]) =>
+          encode(k, depth + 1) +
+          key +
+          encode(x, depth + 1, floatKeys.get(v)?.has(k)),
       ),
       "}",
     );
