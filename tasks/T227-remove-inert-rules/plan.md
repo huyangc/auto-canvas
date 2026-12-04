@@ -1,6 +1,7 @@
-# T225 — Remove layout rules the ablation audit found inert
+# T227 — Remove layout rules the ablation audit found inert
 
-- Branch: `task/T225-remove-inert-rules`
+- Branch: `task/T225-remove-inert-rules` (planned as T225; renumbered T227
+  at merge because T225 and T226 were taken on `main` meanwhile)
 - Base: `task/T224-rule-ablation-audit` at `0b6d1450` (PR 210, not merged yet;
   rebase onto `main` once it merges)
 - Status: approved
@@ -88,7 +89,7 @@ Owned paths:
 - `docs/specs/auto-layout.md`
 - `scripts/auto-layout-ablation.mjs`, `scripts/auto-layout-ablation.test.mjs`
   (only if they name a removed unit)
-- `tasks/T225-remove-inert-rules/report.md`
+- `tasks/T227-remove-inert-rules/report.md`
 
 Out of scope:
 
