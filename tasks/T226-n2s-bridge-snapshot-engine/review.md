@@ -50,3 +50,20 @@ passed; slow engine tests 2 passed; `n2s:plan` on the RC fixture valid
 (wirelength 246, 0 crossings, 2 bends, as before); `engines:vendor:check` OK;
 format/docs/lint (0 errors)/deadcode/typecheck 0; `pnpm test:local` 0
 (10504 passed, 7 skipped).
+
+## Round 2 — changes-requested (Codex round 2, gpt-6.2-sol)
+
+From the PR #212 codex review round 1 on `bb5cc2b8` (all rated P2/P3),
+verified by the lead against the code. Fix before merge. Task round 2.
+
+| # | Severity | Where | Finding | Expected fix |
+| --- | --- | --- | --- | --- |
+| 1 | must-fix | `src/profile.ts:120-124` | When a net's hint or alias is already used, the fallback `n_<digest>` is assigned without checking `used`; if an earlier net already took that string (e.g. as its hint), two native nets share one engine alias and the engine verifies a different topology. The Python adapter has the same bug upstream. | After choosing the fallback, refuse with `Distinct native nets cannot share a layout alias` if it is also in `used` (no silent merge, nothing staged). Test with a Project whose earlier net's name hint equals a later net's `n_<digest>` alias. Note in the report that this intentionally diverges from upstream. |
+| 2 | must-fix | `src/stage.ts:50-64` (`canonicalGeometry` bounds) and `test/parity.test.ts:52` | Python keeps float type through `min`/`max`/subtraction (e.g. `25.0`); TS writes `25`, so `symbol-geometry.json` bytes and `geometry_sha256` differ for symbols with fractional view-box origins. The parity test parses the golden, which hides this. | Carry Python's int/float distinction through the bounds computation and the JSON writer (same rule as `pythonJsonDumps` for floats). Compare staged `symbol-geometry.json` **bytes** to the golden. Add a fixture or unit case with a fractional view-box origin and integral extent, with its golden produced by the Python adapter (`scripts/netlist2schematic-parity.mjs`). |
+| 3 | must-fix | `src/run.ts:205-214` | A path-like interpreter (`./.venv/bin/python`) is resolved against the engine `cwd` and fails with ENOENT. | Resolve values containing a path separator against the caller's cwd before spawning; bare commands stay on PATH. Unit test. |
+| 4 | must-fix | `src/run.ts:86-91` (Windows branch) | A failed or missing `taskkill` is ignored, so a timeout/abort can wait forever. | Use `%SystemRoot%\System32\taskkill.exe`; if it errors or exits nonzero, fall back to `child.kill("SIGKILL")` and still resolve with 124/130. Windows is not a target platform; keep it minimal, no Windows CI. |
+| 5 | must-fix | `src/run.ts:97` | Budgets above Node's 2^31−1 ms timer limit fire after 1 ms. | Reject `seconds` that, with the margin, exceed the timer limit (clear error before spawning). Unit test. |
+
+Acceptance: plan.md Acceptance (use `pnpm vitest run --mode slow --project slow …plan.slow.test.ts` for the slow tests), plus the new tests. Python:
+`AUTO_CANVAS_N2S_PYTHON=/private/tmp/claude-501/s/931121252636/scratchpad/n2s/.venv/bin/python`.
+Adapter oracle extract: `tmp/lead-adapter/integrations/auto_canvas_huyangc` (already present). Do not commit.
