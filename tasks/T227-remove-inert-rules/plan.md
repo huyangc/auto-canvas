@@ -62,7 +62,7 @@ and ablation switches stay exactly as at the base.
 `finish()` stays exactly as at the base. R173 (APR detail placement,
 `auto-layout.ts` around `:3577–3600` at the base) passes its own `rawAlt`
 through it, and that comparison (collapse test, `repair(alternative)`,
-`otherWins`, `selectRoutingAlternative`) must stay byte-for-byte. 
+`otherWins`, `selectRoutingAlternative`) must stay byte-for-byte.
 
 Shared code that stays (other live importers):
 
