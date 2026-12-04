@@ -67,3 +67,35 @@ verified by the lead against the code. Fix before merge. Task round 2.
 Acceptance: plan.md Acceptance (use `pnpm vitest run --mode slow --project slow …plan.slow.test.ts` for the slow tests), plus the new tests. Python:
 `AUTO_CANVAS_N2S_PYTHON=/private/tmp/claude-501/s/931121252636/scratchpad/n2s/.venv/bin/python`.
 Adapter oracle extract: `tmp/lead-adapter/integrations/auto_canvas_huyangc` (already present). Do not commit.
+
+## Round 2 — accepted
+
+Reviewed the uncommitted Codex round 2 diff on `bea58b81`; acceptance rerun by
+Opus. All five must-fix findings fixed: a fallback alias that is already used
+now refuses before staging (deliberate divergence from upstream, noted in the
+report); `canonicalGeometry` carries Python's int/float distinction through
+transform, `min`/`max` (first match) and extents, and the parity test compares
+staged `symbol-geometry.json` bytes; path-like interpreters resolve against
+the caller's cwd; Windows uses `%SystemRoot%\System32\taskkill.exe` with a
+`SIGKILL` fallback; budgets past Node's timer limit (including the 10 s
+margin) are rejected before anything is opened.
+
+| # | Severity | Where | Finding | Expected fix |
+| --- | --- | --- | --- | --- |
+| 1 | note | `test/fixtures/formal-port/` | The parity script now sets the captured resistor's view box to `x: -0.5, width: 25`, so this case covers a fractional origin with an integral extent (`"width": 25.0`). Fixture goldens became `symbol-geometry.json.golden` so Prettier cannot respell Python floats. | none |
+
+Lead check: regenerated every fixture with
+`node scripts/netlist2schematic-parity.mjs --adapter tmp/lead-adapter/integrations/auto_canvas_huyangc`
+(Python adapter as oracle); all 24 fixture files byte-identical to Codex's.
+
+Acceptance rerun:
+
+```text
+pnpm build → 0
+pnpm vitest run packages/netlist2schematic-bridge → 0 (16 passed)
+pnpm vitest run --mode slow --project slow …/plan.slow.test.ts → 0 (2 passed)
+pnpm n2s:plan (RC fixture, 2000 iterations) → 0, validation.valid true
+pnpm engines:vendor:check → OK (593 files at e19aad88…); engines/ unchanged
+pnpm format:check / docs:check / lint / deadcode / typecheck → 0
+pnpm test:local → 0 (10508 passed, 7 skipped)
+```

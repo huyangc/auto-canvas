@@ -117,11 +117,14 @@ function mapNets(document: SchematicDocument, snapshot: Snapshot) {
       alias = /^[A-Za-z_][A-Za-z0-9_+.!-]*$/u.test(hint)
         ? lower
         : "n_" + suffix(net.id);
-    if (used.has(alias)) {
-      if (group?.name || ["0", "vee", ...positive].includes(alias))
-        throw new Error("Distinct native nets cannot share a layout alias");
+    if (
+      used.has(alias) &&
+      !group?.name &&
+      !["0", "vee", ...positive].includes(alias)
+    )
       alias = "n_" + suffix(net.id);
-    }
+    if (used.has(alias))
+      throw new Error("Distinct native nets cannot share a layout alias");
     used.add(alias);
     names[net.id] = alias;
     for (const t of net.terminals) {

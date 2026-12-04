@@ -21,6 +21,12 @@ export class PythonFloat {
   constructor(readonly value: number) {}
 }
 
+// Native snapshots pass through JS JSON first. An integer written in
+// exponent notation is read back by Python as a float.
+export function isPythonFloat(n: number): boolean {
+  return !Number.isInteger(n) || Math.abs(n) >= 1e21;
+}
+
 function numberText(n: number, float: boolean): string {
   if (!Number.isFinite(n)) throw new Error("Expected a finite JSON number");
   if (!float) return n.toString();
@@ -68,11 +74,7 @@ export function pythonJsonDumps(
           )
         : s;
     }
-    if (typeof v === "number") {
-      // Native snapshots pass through JS JSON first. An integer written in
-      // exponent notation is read back by Python as a float.
-      return numberText(v, !Number.isInteger(v) || Math.abs(v) >= 1e21);
-    }
+    if (typeof v === "number") return numberText(v, isPythonFloat(v));
     if (v instanceof PythonFloat) return numberText(v.value, true);
     if (v === null || typeof v === "boolean") return String(v);
     if (Array.isArray(v))

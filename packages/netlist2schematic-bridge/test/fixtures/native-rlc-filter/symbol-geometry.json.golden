@@ -771,7 +771,9 @@
         }
       ],
       "defaultVariantId": "textbook-3terminal",
-      "variantIds": ["textbook-3terminal"],
+      "variantIds": [
+        "textbook-3terminal"
+      ],
       "orientationPolicy": "rotate+mirror",
       "orientations": [
         {
@@ -1174,7 +1176,9 @@
         }
       ],
       "defaultVariantId": "textbook-3terminal",
-      "variantIds": ["textbook-3terminal"],
+      "variantIds": [
+        "textbook-3terminal"
+      ],
       "orientationPolicy": "rotate+mirror",
       "orientations": [
         {

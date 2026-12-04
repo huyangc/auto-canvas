@@ -55,6 +55,15 @@ export interface WirePlan {
   layout_budget?: unknown;
 }
 
+const maxTimeoutMs = 2 ** 31 - 1;
+
+function timeoutMilliseconds(seconds: number): number {
+  const milliseconds = seconds * 1000;
+  if (milliseconds > maxTimeoutMs)
+    throw new Error(`Timeout exceeds Node's maximum of ${maxTimeoutMs} ms`);
+  return milliseconds;
+}
+
 export async function runBounded(
   command: readonly string[],
   opts: {
@@ -68,6 +77,7 @@ export async function runBounded(
   if (opts.signal?.aborted) return 130;
   if (!command[0] || !Number.isFinite(opts.seconds) || opts.seconds <= 0)
     throw new Error("Expected a command and positive timeout");
+  const milliseconds = timeoutMilliseconds(opts.seconds);
   const fd = openSync(opts.logFile, "w");
   try {
     const child = spawn(command[0], command.slice(1), {
@@ -83,18 +93,23 @@ export async function runBounded(
         if (stopped !== undefined || child.pid === undefined) return;
         stopped = code;
         try {
-          if (process.platform === "win32")
-            spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], {
-              stdio: "ignore",
-              windowsHide: true,
-            });
-          else process.kill(-child.pid, "SIGKILL");
+          if (process.platform === "win32") {
+            const systemRoot = process.env.SystemRoot;
+            const result =
+              systemRoot &&
+              spawnSync(
+                join(systemRoot, "System32", "taskkill.exe"),
+                ["/PID", String(child.pid), "/T", "/F"],
+                { stdio: "ignore", windowsHide: true, timeout: 1000 },
+              );
+            if (!result || result.status !== 0) child.kill("SIGKILL");
+          } else process.kill(-child.pid, "SIGKILL");
         } catch (e) {
           if ((e as NodeJS.ErrnoException).code !== "ESRCH") reject(e);
         }
       };
       const abort = () => stop(130);
-      const timer = setTimeout(() => stop(124), opts.seconds * 1000);
+      const timer = setTimeout(() => stop(124), milliseconds);
       opts.signal?.addEventListener("abort", abort, { once: true });
       child.once("error", reject);
       child.once("close", (code, signal) => {
@@ -148,6 +163,10 @@ export async function planDocument(options: Options): Promise<WirePlan> {
     throw new Error(
       "Engine budget must be positive, iterations nonnegative and seed an integer",
     );
+  const engineTimeout = engineSeconds + 10;
+  timeoutMilliseconds(engineTimeout);
+  const interpreter =
+    python.includes("/") || python.includes(sep) ? resolve(python) : python;
   if (options.cell !== undefined && options.documentId !== undefined)
     throw new Error("Choose either cell or document ID");
   const out = outputPath(resolve(options.outDir));
@@ -203,7 +222,7 @@ export async function planDocument(options: Options): Promise<WirePlan> {
     core_source_modified: false,
   };
   async function execute(stage: string, args: string[], seconds: number) {
-    const command = [python, "-X", "utf8", "-B", ...args],
+    const command = [interpreter, "-X", "utf8", "-B", ...args],
       log = join(logs, stage + ".log");
     const start = performance.now();
     // The upstream CLI would start its worker in a second session. Enter
@@ -298,7 +317,7 @@ export async function planDocument(options: Options): Promise<WirePlan> {
         "--formal-output",
         "off",
       ],
-      engineSeconds + 10,
+      engineTimeout,
     );
     const wirePath = join(privateDir, "engine-wire-plan.json");
     await execute(

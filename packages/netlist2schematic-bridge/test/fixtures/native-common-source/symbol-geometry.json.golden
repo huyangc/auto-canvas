@@ -725,41 +725,35 @@
       "pins": [
         {
           "name": "D",
-          "role": "drain",
           "at": {
             "x": 10,
             "y": -20
           },
           "direction": "north",
           "presentation": {
-            "visibility": "visible",
-            "leadLength": 10
+            "visibility": "visible"
           }
         },
         {
           "name": "G",
-          "role": "gate",
           "at": {
             "x": -20,
             "y": 0
           },
           "direction": "west",
           "presentation": {
-            "visibility": "visible",
-            "leadLength": 10
+            "visibility": "visible"
           }
         },
         {
           "name": "S",
-          "role": "source",
           "at": {
             "x": 10,
             "y": 20
           },
           "direction": "south",
           "presentation": {
-            "visibility": "visible",
-            "leadLength": 10
+            "visibility": "visible"
           }
         }
       ],
@@ -775,7 +769,9 @@
         }
       ],
       "defaultVariantId": "textbook-3terminal",
-      "variantIds": ["textbook-3terminal"],
+      "variantIds": [
+        "textbook-3terminal"
+      ],
       "orientationPolicy": "rotate+mirror",
       "orientations": [
         {
@@ -1178,7 +1174,9 @@
         }
       ],
       "defaultVariantId": "textbook-3terminal",
-      "variantIds": ["textbook-3terminal"],
+      "variantIds": [
+        "textbook-3terminal"
+      ],
       "orientationPolicy": "rotate+mirror",
       "orientations": [
         {
@@ -2431,28 +2429,24 @@
       "pins": [
         {
           "name": "+",
-          "role": "positive",
           "at": {
             "x": 0,
             "y": -20
           },
           "direction": "north",
           "presentation": {
-            "visibility": "visible",
-            "leadLength": 10
+            "visibility": "visible"
           }
         },
         {
           "name": "-",
-          "role": "negative",
           "at": {
             "x": 0,
             "y": 20
           },
           "direction": "south",
           "presentation": {
-            "visibility": "visible",
-            "leadLength": 10
+            "visibility": "visible"
           }
         }
       ],

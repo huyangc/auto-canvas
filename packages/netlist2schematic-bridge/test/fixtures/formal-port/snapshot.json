@@ -3,7 +3,7 @@
   "nativeModelVersion": 58,
   "source": {
     "path": "packages/netlist2schematic-bridge/test/fixtures/formal-port/project.icproj.json",
-    "sha256": "89078a62507d890337fc7608c8e16e4183f2a6b92aac107149179f1021517f5c"
+    "sha256": "ef8bf26264cbdca3136512b9cbd9963cf7e9633a7604d0825633ed4a39401f0c"
   },
   "documentId": "document-4acc9c67c7f59b7b",
   "project": {
@@ -177,7 +177,7 @@
           "schemaVersion": 1,
           "id": "resistor",
           "name": "Resistor",
-          "viewBox": { "x": -10, "y": -24, "width": 20, "height": 48 },
+          "viewBox": { "x": -0.5, "y": -24, "width": 25, "height": 48 },
           "pins": [
             {
               "name": "1",
@@ -643,7 +643,7 @@
         "schemaVersion": 1,
         "id": "resistor",
         "name": "Resistor",
-        "viewBox": { "x": -10, "y": -24, "width": 20, "height": 48 },
+        "viewBox": { "x": -0.5, "y": -24, "width": 25, "height": 48 },
         "pins": [
           {
             "name": "1",

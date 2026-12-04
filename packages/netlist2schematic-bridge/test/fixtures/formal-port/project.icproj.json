@@ -570,7 +570,7 @@
         ],
         "schemaVersion": 1,
         "variants": [],
-        "viewBox": { "height": 48, "width": 20, "x": -10, "y": -24 }
+        "viewBox": { "height": 48, "width": 25, "x": -0.5, "y": -24 }
       }
     }
   ],

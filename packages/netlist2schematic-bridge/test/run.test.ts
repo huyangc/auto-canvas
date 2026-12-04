@@ -7,9 +7,16 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { afterEach, expect, it } from "vitest";
+import { parseProject, serializeProject } from "@icm/project-protocol";
 import { runBounded, planDocument } from "../src/run.js";
+import { digest } from "../src/python-json.js";
+
+const rcProject = join(
+  import.meta.dirname,
+  "fixtures/native-rc-filters/project.icproj.json",
+);
 
 const dirs: string[] = [];
 function tempDir() {
@@ -81,4 +88,71 @@ it("preserves nonempty output and refuses a directory containing the source", as
   ).rejects.toThrow("Choose an empty output");
   expect(readdirSync(out)).toEqual(["sentinel"]);
   expect(readFileSync(source, "utf8")).toBe("existing input");
+});
+
+it("refuses a fallback alias already claimed by an earlier native net hint", async () => {
+  const project = structuredClone(
+    parseProject(readFileSync(rcProject, "utf8")),
+  );
+  const document = project.documents.find(
+    (doc) => doc.id === project.topDocumentId,
+  );
+  const [first, second] = (document?.connectivityEvidence ?? [])
+    .filter((evidence) => evidence.kind === "net-name-hint")
+    .sort((a, b) => a.netId.localeCompare(b.netId, "en"));
+  if (!first || !second) throw new Error("Expected two RC signal net hints");
+  const alias = "n_" + digest(second.netId).slice(0, 12);
+  first.sourceName = alias;
+  second.sourceName = alias;
+  const dir = tempDir();
+  const projectPath = join(dir, "project.icproj.json");
+  const outDir = join(dir, "out");
+  writeFileSync(projectPath, serializeProject(project));
+  await expect(planDocument({ projectPath, outDir })).rejects.toThrow(
+    "Distinct native nets cannot share a layout alias",
+  );
+  expect(readdirSync(join(outDir, "private"))).toEqual([
+    "native-snapshot.json",
+  ]);
+});
+
+it.skipIf(process.platform === "win32")(
+  "starts a relative interpreter from the caller's directory",
+  async () => {
+    const dir = tempDir();
+    const shim = join(dir, "python");
+    writeFileSync(shim, "#!/bin/sh\necho relative interpreter ran\nexit 17\n", {
+      mode: 0o755,
+    });
+    await expect(
+      planDocument({
+        projectPath: rcProject,
+        outDir: join(dir, "out"),
+        python: relative(process.cwd(), shim),
+      }),
+    ).rejects.toThrow(
+      /core-flow failed \(exit 17\)[\s\S]*relative interpreter ran/,
+    );
+  },
+);
+
+it("rejects a process timeout beyond Node's timer range before opening the log", async () => {
+  const cwd = tempDir(),
+    logFile = join(cwd, "log");
+  await expect(
+    runBounded([process.execPath, "--version"], {
+      cwd,
+      logFile,
+      seconds: 2147483.648,
+    }),
+  ).rejects.toThrow("Timeout exceeds Node's maximum of 2147483647 ms");
+  expect(existsSync(logFile)).toBe(false);
+});
+
+it("includes the process margin in the engine timer range check", async () => {
+  const outDir = join(tempDir(), "out");
+  await expect(
+    planDocument({ projectPath: rcProject, outDir, engineSeconds: 2147480 }),
+  ).rejects.toThrow("Timeout exceeds Node's maximum of 2147483647 ms");
+  expect(existsSync(outDir)).toBe(false);
 });

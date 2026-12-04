@@ -5,7 +5,7 @@
   "project_id": "project-ca9b9f0d41b2e90a",
   "source": {
     "path": "packages/netlist2schematic-bridge/test/fixtures/formal-port/project.icproj.json",
-    "sha256": "89078a62507d890337fc7608c8e16e4183f2a6b92aac107149179f1021517f5c"
+    "sha256": "ef8bf26264cbdca3136512b9cbd9963cf7e9633a7604d0825633ed4a39401f0c"
   },
   "components": {
     "C1": {
@@ -314,9 +314,9 @@
         "id": "resistor",
         "name": "resistor",
         "viewBox": {
-          "x": -10,
+          "x": -0.5,
           "y": -24,
-          "width": 20,
+          "width": 25,
           "height": 48
         },
         "pins": [

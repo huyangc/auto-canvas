@@ -45,16 +45,23 @@ describe.each(readdirSync(fixtures))("%s Python parity", (name) => {
     const tmp = mkdtempSync(join(tmpdir(), "n2s-parity-")),
       stage = join(tmp, "engine");
     try {
-      stageEngine(engine, stage, profile);
+      const report = stageEngine(engine, stage, profile);
       expect(readFileSync(join(stage, "layout-input.cir"), "utf8")).toBe(
         golden.netlist,
       );
-      const geometry = JSON.parse(
-        readFileSync(join(folder, "symbol-geometry.json"), "utf8"),
+      const geometry = readFileSync(
+        join(folder, "symbol-geometry.json.golden"),
       );
-      expect(readFileSync(join(stage, "symbol-geometry.json"), "utf8")).toBe(
-        JSON.stringify(geometry, null, 2) + "\n",
+      expect(readFileSync(join(stage, "symbol-geometry.json"))).toEqual(
+        geometry,
       );
+      if (name === "formal-port") {
+        // The captured resistor has a fractional origin and integral extent.
+        expect(geometry.toString("utf8")).toContain('"width": 25.0');
+        expect(report.geometry_sha256).toBe(
+          readFileSync(join(folder, "symbol-geometry.sha256"), "utf8").trim(),
+        );
+      }
       expect(() => stageEngine(engine, stage, profile)).toThrow(
         "Engine staging directory must be new",
       );
