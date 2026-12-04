@@ -248,6 +248,11 @@ async function runDocument(
     throw new Error(
       "Adaptive layout budget requires the editable result policy",
     );
+  // Editable mode runs a fixed schedule inside totalSeconds.
+  if (editable && options.engineSeconds !== undefined)
+    throw new Error(
+      "The editable result policy takes totalSeconds, not engineSeconds",
+    );
   if (editable && !(Number.isFinite(totalSeconds) && totalSeconds > 0))
     throw new Error("Editable total time budget must be positive and finite");
   const remaining = (reserve: number) =>

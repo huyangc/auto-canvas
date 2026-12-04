@@ -206,3 +206,15 @@ lint, typecheck, deadcode and docs pass.
 
 Rerun after the fixes: bridge 82 tests and the slow suite (10) pass; format,
 lint, typecheck, deadcode and docs pass.
+
+## PR review round 4 (codex, PR #218, head 7ce60fc2) — lead fixes
+
+| # | Severity | Finding | Decision |
+| --- | --- | --- | --- |
+| 1 | P2 | The sidecar override (`editable-engine-report.json`) checks only the source hash, so it could select candidate 1 or unverified geometry. | Fixed. Checkpoints and the override share `checkCandidate` (same input, candidate 2/3, verified geometry). The test `honors the sidecar selection…` now covers both refusals. |
+| 2 | P2 | Editable mode accepts `engineSeconds` and silently ignores it. | Fixed. Editable mode refuses an explicit `engineSeconds` and points to `totalSeconds`; the corpus passes it only in complete mode and records `null` for editable runs. Covered in `rejects incompatible policies…`. |
+| 3 | P3 | The bridge Python suite resolved a relative `AUTO_CANVAS_N2S_PYTHON` from the caller's directory, unlike the engine suite. | Fixed. Both run with `cwd` at the engine root; checked with an engine-relative venv path. |
+
+Rerun after the fixes: bridge 82 tests and the slow suite (10) pass; bridge
+Python 21 OK, engine 2714 with the 2 known failures; format, lint, typecheck,
+deadcode and docs pass.

@@ -95,6 +95,8 @@ try {
     process.env.AUTO_CANVAS_N2S_PYTHON || "python3",
     ["-B", "-m", "unittest", "discover", "-s", join(bridge, "tests")],
     {
+      // Resolve a relative interpreter as the engine suite does.
+      cwd: root,
       env: {
         ...process.env,
         PYTHONPATH: [bridge, root, process.env.PYTHONPATH]

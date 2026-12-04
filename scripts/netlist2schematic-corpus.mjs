@@ -50,12 +50,13 @@ const catalog = new Map(
 const resultPath = join(out, "results.jsonl");
 mkdirSync(out, { recursive: true });
 // A resume must use the settings that produced the rows already recorded.
+const editable = values["result-policy"] === "editable";
 const settings = {
   resultPolicy: values["result-policy"],
   layoutBudget: values["layout-budget"],
   totalSeconds: Number(values["total-seconds"]),
   iterations,
-  engineSeconds,
+  engineSeconds: editable ? null : engineSeconds,
 };
 // Without any finished row the settings may be replaced.
 const settingsPath = join(out, "run-settings.json");
@@ -144,7 +145,8 @@ async function worker() {
         projectPath: join(input, id + ".json"),
         outDir: dir,
         iterations,
-        engineSeconds,
+        // Editable mode runs its own schedule inside totalSeconds.
+        ...(editable ? {} : { engineSeconds }),
         resultPolicy: values["result-policy"],
         layoutBudget: values["layout-budget"],
         totalSeconds: Number(values["total-seconds"]),

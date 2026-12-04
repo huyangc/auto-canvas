@@ -59,19 +59,30 @@ function readCandidate(folder: string, file: string) {
   return parseWirePlan(readFileSync(path, "utf8"));
 }
 
+// Every editable result, checkpoint or sidecar selection, must come from
+// candidate 2 or 3 of this input and carry verified geometry.
+function checkCandidate(
+  wire: WirePlan,
+  digest: string,
+  stale = "Stale or foreign editable candidate artifact",
+) {
+  if (wire.source_hash !== digest) throw new Error(stale);
+  if (!["2", "3"].includes(String(wire.selected_candidate)))
+    throw new Error("Stale or foreign editable candidate artifact");
+  if (!wire.validation?.geometry_valid)
+    throw new Error("Unverified editable candidate artifact");
+  return wire;
+}
+
 export function choosePayloads(folder: string, digest: string) {
   let best:
     { wire: WirePlan; key: ReturnType<typeof selectionKey> } | undefined;
   for (const file of existsSync(folder) ? readdirSync(folder).sort() : []) {
     if (!/^candidate-.*-wire-plan\.json$/u.test(file)) continue;
-    const wire = readCandidate(folder, join(folder, file));
-    if (
-      wire.source_hash !== digest ||
-      !["2", "3"].includes(String(wire.selected_candidate))
-    )
-      throw new Error("Stale or foreign editable candidate artifact");
-    if (!wire.validation?.geometry_valid)
-      throw new Error("Unverified editable candidate artifact");
+    const wire = checkCandidate(
+      readCandidate(folder, join(folder, file)),
+      digest,
+    );
     const key = selectionKey(wire);
     if (!best || compareKeys(key, best.key) < 0) best = { wire, key };
   }
@@ -91,10 +102,11 @@ export function chooseEditableWire(folder: string, digest: string) {
       wire_plan &&
       statSync(resolve(wire_plan), { throwIfNoEntry: false })?.isFile()
     ) {
-      const wire = readCandidate(folder, resolve(wire_plan));
-      if (wire.source_hash !== digest)
-        throw new Error("Stale candidate selection");
-      return wire;
+      return checkCandidate(
+        readCandidate(folder, resolve(wire_plan)),
+        digest,
+        "Stale candidate selection",
+      );
     }
   }
   return checkpoint;
