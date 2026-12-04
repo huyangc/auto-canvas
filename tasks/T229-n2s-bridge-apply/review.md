@@ -80,3 +80,17 @@ project went through `serializeProject`, which can reorder or prune
 order was refused. Both sides now pass through the same codec path before
 the comparison; the parsed hashed bytes stay the apply baseline. Rerun:
 bridge tests 56 passed; typecheck / lint / format:check / deadcode 0.
+
+## PR review round 4 — lead fixes
+
+Codex PR review round 4 on `563b491c`: one P2, two P3 (Windows).
+
+| # | Severity | Where | Finding | Expected fix |
+| --- | --- | --- | --- | --- |
+| 1 | fixed by lead | `src/apply.ts`, `src/run.ts` | Planning still read the supplied in-memory project; a definition that save prunes (e.g. an unused `vdd-port`) could change the supply artwork without changing the hashed bytes. | New `sourceProject(bytes, supplied)`: both the snapshot and apply now use the parsed hashed bytes; a supplied project is only compared through the codec and never used itself. |
+| 2 | fixed by lead | `test/plan.slow.test.ts` | The `beforeAll` build cannot launch a `pnpm.cmd` shim on Windows. | `shell` on win32. |
+| 3 | fixed by lead | `scripts/netlist2schematic-oracle/dist-loader.mjs` | The `src/*.ts` redirect matched a platform path, so it missed on Windows. | Match the file URL instead. |
+
+Rerun: bridge tests 56 passed; slow tests 3 passed; the oracle reproduces
+every fixture golden byte for byte; typecheck / lint / format:check /
+docs:check / deadcode 0.

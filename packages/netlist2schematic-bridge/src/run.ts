@@ -23,12 +23,11 @@ import {
 } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CircuitProject, Rotation } from "@icm/model";
-import { parseProject } from "@icm/project-protocol";
 import { parsePythonJson, sha256 } from "./python-json.js";
 import { snapshotDocument, type Direction } from "./snapshot.js";
 import { compileSnapshot } from "./profile.js";
 import { buildNativePlan } from "./native-plan.js";
-import type { applyNativePlan } from "./apply.js";
+import { sourceProject, type applyNativePlan } from "./apply.js";
 import { stageEngine, writeJson } from "./stage.js";
 
 type XY = [number, number];
@@ -306,8 +305,7 @@ async function runDocument(
       log = join(logs, stage + ".log");
     let returncode = 0;
     try {
-      const project =
-        options.project ?? parseProject(Buffer.from(bytes).toString("utf8"));
+      const project = sourceProject(bytes, options.project);
       const cell = options.cell?.toLowerCase();
       const matches =
         cell === undefined
