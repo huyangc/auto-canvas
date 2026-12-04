@@ -245,3 +245,29 @@ Later tasks, each planned and confirmed separately:
 - Do not run `pnpm format` over the tree.
 - Do not install anything into the repository; the Python venv lives outside
   it (for example `tmp/` ignored, or the scratch directory the lead gives).
+
+## Plan change (2026-12-04, owner request): UTF-8 and LF
+
+The owner asked for every vendored file to be UTF-8 with Linux (LF) line
+endings. Measured on `e19aad8` (Python decode of all 593 files): every file
+is already valid UTF-8 (`iconv` on macOS reported false positives); one file
+has a UTF-8 BOM (`netlist2schematic/netlist/parse_netlist.py`); 46 files
+contain CRLF. A scratch copy with the BOM stripped and CRLF → LF ran the
+upstream suite with the same result as before (2714 tests, only the 2 known
+failures). So the vendored copy becomes "upstream after a fixed text
+normalization" instead of byte-identical:
+
+- Sync normalizes every incoming blob: refuse (change nothing) if a blob is
+  not valid UTF-8 or contains NUL (no binaries are expected; a future binary
+  needs a decision); strip a leading UTF-8 BOM; replace CRLF with LF; refuse
+  a lone CR. Write the normalized bytes.
+- `VENDOR.json` records, per file, the normalized SHA-256 that `--check`
+  verifies **and** the upstream git blob id, plus a top-level
+  `"normalization": "utf8-no-bom-lf"`. `--check` is otherwise unchanged; it
+  also fails on any file with CRLF or a BOM.
+- `.gitattributes`: drop the `engines/netlist2schematic/** -text …` line so the
+  repository default (`* text=auto eol=lf`) applies. The vendored upstream
+  `.gitattributes` (`* -text`) only affects that subtree and stays as is.
+- Re-sync `e19aad8`; the diff against the T225 commit must be exactly: BOM
+  removed from one file, CRLF → LF in 46 files, the manifest and
+  `.gitattributes`. `engines/README.md` states the normalization.
