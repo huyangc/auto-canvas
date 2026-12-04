@@ -4,6 +4,7 @@ import { conductorGraph, drawnSegments } from "./visible-routing.js";
 import { key, type Line, type Segment } from "./native-geometry.js";
 import {
   foldNetName,
+  type Net,
   type SchematicDocument,
   type Point,
   type RouteEndpoint,
@@ -11,6 +12,7 @@ import {
 import type { SymbolResolver } from "@icm/symbols";
 import {
   assessImportReference,
+  endpointBelongsToNet,
   resolveAnnotationName,
   resolveCommittedDocumentLogicalNets,
   resolveDocumentRoutingGeometry,
@@ -45,6 +47,7 @@ export function verifySupplyPresentation(
   document: SchematicDocument,
   resolver: SymbolResolver,
   plan: Partial<NativePlan>,
+  savedSupplies?: ReadonlyMap<string, SavedSupply>,
 ) {
   if (!plan.powerPresentation)
     return { status: "legacy-plan-without-supply-artwork", checked: false };
@@ -61,8 +64,7 @@ export function verifySupplyPresentation(
     ? resolveDocumentRoutingGeometry(document, resolver)
     : undefined;
   for (const glyph of plan.powerPresentation.glyphs) {
-    const net = document.nets.find((n) => n.id === glyph.netId),
-      owner = glyph.owner;
+    const owner = glyph.owner;
     const instance =
       owner.kind === "terminal"
         ? document.instances.find((i) => i.id === owner.instanceId)
@@ -73,15 +75,13 @@ export function verifySupplyPresentation(
         : null;
     const position = instance?.placement?.position ?? junction?.position;
     if (
-      !net ||
       !position ||
       !plan.powerGeometry?.[glyph.netId] ||
-      (instance &&
-        owner.kind === "terminal" &&
-        !net.terminals.some(
-          (t) => t.instanceId === instance.id && t.pinName === owner.pinName,
-        )) ||
-      (junction && junction.netId !== net.id)
+      !document.nets.some(
+        (net) =>
+          (savedSupplies ? savedSupplies.get(net.id)?.sourceNetId : net.id) ===
+            glyph.netId && endpointBelongsToNet(document, net, owner),
+      )
     )
       throw new Error("NATIVE_SUPPLY_ARTWORK_WRONG_OWNER");
     const contact = resolveEndpointConnection(
@@ -144,21 +144,33 @@ export function verifySupplyPresentation(
 
 type SupplyGeometry = NativePlan["powerGeometry"][string];
 
-// partitionNet retains one original ID. Use the saved terminal membership to
-// distribute the plan, but only within that original conductor's Logical Net.
+type SavedSupply = SupplyGeometry & { sourceNetId: string | undefined };
+
+function recordSource(supply: SavedSupply, sourceNetId: string) {
+  if (supply.sourceNetId !== undefined && supply.sourceNetId !== sourceNetId)
+    throw new Error("NATIVE_SUPPLY_TERMINAL_WRONG_NET");
+  supply.sourceNetId = sourceNetId;
+}
+
+function pinKey(pin: Net["terminals"][number]) {
+  return JSON.stringify([pin.instanceId, pin.pinName]);
+}
+
+// partitionNet retains one original ID and allocates new IDs for its fragments.
+// Each saved conductor must have a single origin across planned and authored pins.
 function suppliesBySavedNet(
   document: SchematicDocument,
   source: SchematicDocument,
   planned: NativePlan["powerGeometry"],
   groups: ReturnType<typeof resolveCommittedDocumentLogicalNets>,
-): Map<string, SupplyGeometry> {
+): Map<string, SavedSupply> {
   const before = resolveCommittedDocumentLogicalNets(source);
   const sourceGroups = new Map<string, string>();
-  const supplies = new Map<string, SupplyGeometry>();
+  const supplies = new Map<string, SavedSupply>();
   const membership = new Map<string, string | null>();
   for (const net of document.nets) {
     for (const pin of net.terminals) {
-      const key = JSON.stringify([pin.instanceId, pin.pinName]);
+      const key = pinKey(pin);
       membership.set(key, membership.has(key) ? null : net.id);
     }
   }
@@ -180,7 +192,12 @@ function suppliesBySavedNet(
     sourceGroups.set(group.id, original.id);
     for (const id of group.baseNetIds) {
       const existing = supplies.get(id);
-      if (!existing) supplies.set(id, { ...expected, terminals: [] });
+      if (!existing)
+        supplies.set(id, {
+          ...expected,
+          terminals: [],
+          sourceNetId: before.byBaseNetId.has(id) ? id : undefined,
+        });
       else if (
         existing.name !== expected.name ||
         existing.scope !== expected.scope
@@ -188,7 +205,7 @@ function suppliesBySavedNet(
         throw new Error("NATIVE_SUPPLY_IDENTITY_CHANGED");
     }
     for (const pin of expected.terminals) {
-      const id = membership.get(JSON.stringify([pin.instanceId, pin.pinName]));
+      const id = membership.get(pinKey(pin));
       if (id == null) throw new Error("NATIVE_SUPPLY_TERMINAL_WRONG_NET");
       const actual = groups.byBaseNetId.get(id);
       if (actual !== group) {
@@ -204,7 +221,18 @@ function suppliesBySavedNet(
           throw new Error("NATIVE_SUPPLY_IDENTITY_CHANGED");
         throw new Error("NATIVE_SUPPLY_TERMINAL_WRONG_NET");
       }
-      supplies.get(id)!.terminals.push(pin);
+      const supply = supplies.get(id)!;
+      recordSource(supply, originalId);
+      supply.terminals.push(pin);
+    }
+  }
+  // Generated marker pins take their origin from the plan. Existing pins
+  // independently attest to it, including pins omitted from powerGeometry.
+  for (const net of source.nets) {
+    for (const pin of net.terminals) {
+      const savedId = membership.get(pinKey(pin));
+      const supply = savedId == null ? undefined : supplies.get(savedId);
+      if (supply) recordSource(supply, net.id);
     }
   }
   return supplies;
@@ -326,6 +354,6 @@ export function verifyVisibleSupplies(
     checked: true,
     nets: results,
     remainingSupplyGuides: 0,
-    presentation: verifySupplyPresentation(document, resolver, plan),
+    presentation: verifySupplyPresentation(document, resolver, plan, supplies),
   };
 }

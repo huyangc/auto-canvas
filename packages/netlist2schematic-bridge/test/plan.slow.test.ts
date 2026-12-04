@@ -4,6 +4,8 @@ import {
 } from "@icm/derived";
 import { parseProject } from "@icm/project-protocol";
 import { createProjectSymbolResolver, builtInSymbols } from "@icm/symbols";
+import { verifyVisibleSupplies } from "../src/visible-supplies.js";
+import type { NativePlan } from "../src/native-plan.js";
 import type { Profile } from "../src/profile.js";
 import { spawnSync } from "node:child_process";
 import {
@@ -216,6 +218,67 @@ it.skipIf(!available)(
         );
       }
       expect(readFileSync(input, "utf8")).toBe(bytes);
+    } finally {
+      rmSync(outDir, { recursive: true, force: true });
+    }
+  },
+  750000,
+);
+
+it.skipIf(!available)(
+  "verifies the formal ground glyph on its new junction-owned conductor",
+  async () => {
+    const projectPath = join(
+      import.meta.dirname,
+      "split-fixtures/formal-ground.icproj.json",
+    );
+    const outDir = mkdtempSync(join(tmpdir(), "n2s-formal-split-"));
+    try {
+      const report = await layoutDocument({
+        projectPath,
+        outDir,
+        python,
+        iterations: 2000,
+      });
+      const plan: NativePlan = JSON.parse(
+        readFileSync(join(outDir, "native-plan.json"), "utf8"),
+      );
+      const project = parseProject(readFileSync(report.native_project, "utf8"));
+      const doc = project.documents[0]!;
+      const glyph = plan.powerPresentation.glyphs.find(
+        (g) => g.owner.kind === "junction",
+      )!;
+      const owner = glyph.owner;
+      if (owner.kind !== "junction")
+        throw new Error("Expected a junction-owned glyph");
+      const fragment = doc.junctions.find(
+        (j) => j.id === owner.junctionId,
+      )!.netId;
+      expect(fragment).not.toBe(glyph.netId);
+      expect(
+        resolveCommittedDocumentLogicalNets(doc).byBaseNetId.get(glyph.netId)
+          ?.baseNetIds,
+      ).toContain(fragment);
+      expect(report.validation.visibleSupplies.presentation).toMatchObject({
+        status: "valid",
+        glyphs: 2,
+        strokes: 8,
+      });
+
+      // On a subsequent layout these are two authored conductors. Geometry
+      // matches both, but the old glyph still claims the other conductor.
+      const ground = plan.powerGeometry[glyph.netId]!;
+      for (const id of [glyph.netId, fragment]) {
+        const net = doc.nets.find((n) => n.id === id)!;
+        plan.powerGeometry[id] = {
+          ...ground,
+          terminals: net.terminals.map((t) => ({ kind: "terminal", ...t })),
+        };
+      }
+      const resolver = createProjectSymbolResolver(project, builtInSymbols);
+      expect(() => verifyVisibleSupplies(doc, resolver, plan, doc)).toThrow(
+        "NATIVE_SUPPLY_ARTWORK_WRONG_OWNER",
+      );
     } finally {
       rmSync(outDir, { recursive: true, force: true });
     }

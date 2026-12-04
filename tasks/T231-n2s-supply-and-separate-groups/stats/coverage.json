@@ -1,6 +1,6 @@
 {
   "total": 661,
-  "valid": 332,
+  "valid": 333,
   "baselineRetained": [
     "2wdkpfwdrc",
     "2zr5gwx42v",
@@ -322,6 +322,7 @@
       "w28k7kbn7f",
       "w59h8tgs4y",
       "wde2p3x9h8",
+      "wj76fmt2de",
       "wncj74jmhn",
       "wqpaqw7b27",
       "wvwmyesa4g",
@@ -344,7 +345,7 @@
     "other": []
   },
   "outcomes": {
-    "valid": 332,
+    "valid": 333,
     "profile-compile: Unsupported native instance binding": 191,
     "profile-compile: Drawn native pins do not match the supported capacitor interface": 4,
     "profile-compile: Unsupported native device class": 35,
@@ -359,11 +360,10 @@
     "profile-compile: Too many distinct supply nets for the canonical engine role vocabulary": 2,
     "NATIVE_TRANSACTION_REJECTED": 1,
     "NATIVE_SIGNAL_LOOP_ADDED": 1,
-    "profile-compile: Distinct native nets cannot share a layout alias": 1,
     "native-plan: Separate Base Nets require a Logical Net name": 1
   },
   "separateOutcomes": {
-    "valid": 189,
+    "valid": 190,
     "profile-compile: Unsupported native instance binding": 99,
     "profile-compile: Drawn native pins do not match the supported pmos interface": 8,
     "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED": 14,
@@ -376,26 +376,27 @@
     "profile-compile: Too many distinct supply nets for the canonical engine role vocabulary": 2,
     "NATIVE_ROUTE_AUDIT_FAILED": 6,
     "NATIVE_SIGNAL_LOOP_ADDED": 1,
-    "profile-compile: Distinct native nets cannot share a layout alias": 1,
     "native-plan: Separate Base Nets require a Logical Net name": 1
   },
   "splitOwners": {
-    "keptMarker": 538,
-    "requiresLabel": 23,
-    "formal": 117,
+    "keptMarker": 542,
+    "requiresLabel": 25,
+    "formal": 119,
     "generatedMarker+keptMarker": 10,
-    "formal+generatedMarker": 8
+    "formal+generatedMarker": 8,
+    "generatedMarker": 2
   },
   "validSplitOwners": {
-    "keptMarker": 499,
-    "requiresLabel": 23,
-    "formal": 99,
+    "keptMarker": 503,
+    "requiresLabel": 25,
+    "formal": 101,
     "generatedMarker+keptMarker": 7,
-    "formal+generatedMarker": 3
+    "formal+generatedMarker": 3,
+    "generatedMarker": 2
   },
-  "cohortWithoutPlan": 149,
-  "cohortWithoutPlanNets": 692,
-  "cohortWithPlan": 210,
+  "cohortWithoutPlan": 148,
+  "cohortWithoutPlanNets": 682,
+  "cohortWithPlan": 211,
   "splitLabelCases": [
     "2mh5d5sxhh",
     "3m85qkkgkt",
@@ -404,12 +405,26 @@
     "jjm94e9cp8",
     "mcbrza282w",
     "s75dft4ssy",
-    "thvk3esjhs"
+    "thvk3esjhs",
+    "wj76fmt2de"
   ],
-  "newNetLabels": 578,
-  "newSplitLabels": 23,
+  "newNetLabels": 584,
+  "newSplitLabels": 25,
   "byteIdenticalBaselineArtifacts": 222,
   "validationReportsMatchingAfterRunDirectorySubstitution": 74,
   "wrongNetRefusals": 0,
-  "newNetLabelBindingMismatches": 0
+  "newNetLabelBindingMismatches": 0,
+  "round2": {
+    "round1Valid": 332,
+    "round1Retained": 332,
+    "round1Regressions": [],
+    "validAfterFinding1": 332,
+    "newValidAfterFinding1": [],
+    "validAfterFinding2": 332,
+    "newValidAfterFinding2": [],
+    "validAfterFinding3": 333,
+    "newValidAfterFinding3": [
+      "wj76fmt2de"
+    ]
+  }
 }

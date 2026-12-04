@@ -66,3 +66,33 @@ Acceptance is unchanged from the plan. In addition:
 - In the report, give the count of valid drawings before and after each
   finding, with the newly valid ids for findings 2 and 3.
 - Do not commit; the lead commits after review.
+
+## Round 2 — accepted
+
+Reviewed the uncommitted Codex round 2 diff on `67f819ca`. Changed paths:
+`profile.ts`, `visible-supplies.ts`, `test/split-supplies.test.ts`,
+`test/plan.slow.test.ts`, new hand-made `test/split-fixtures/formal-ground.icproj.json`,
+and the report and stats.
+
+| # | Verdict | Fix |
+| --- | --- | --- |
+| 1 | fixed | Each saved supply conductor records the single source Base Net of its planned pins and of its authored source pins. Mixed origins → `NATIVE_SUPPLY_TERMINAL_WRONG_NET`. A unit test swaps `C1.2`/`C2.2`. |
+| 2 | fixed | `verifySupplyPresentation` accepts a glyph owner on any saved conductor whose recorded source is the glyph's planned net (`endpointBelongsToNet`). Covered by a slow test with the hand-made formal-ground fixture. |
+| 3 | fixed | A repeated same-group low-rail name takes the next free `low` alias. Unit test: `MID` renamed to `gnd` → `gnd` / `vss!`. |
+
+Note: Codex's first `test:local` exited 1 on an unhandled rejection in the
+editor RNL import test (all assertions passed); its rerun and the lead's run
+passed. Unrelated to the bridge.
+
+Lead checks (rerun independently):
+
+```text
+bridge unit tests → 9 files, 65 passed; slow → 5 passed
+parity regeneration → goldens unchanged; engines and test/fixtures clean
+pnpm n2s:corpus (fresh, tmp/t231-lead2) → 661 rows, 333 valid in 276 s
+  no round-1 valid id lost; new: wj76fmt2de; 0 WRONG_NET
+  222 output files of the 74 baseline cases byte-identical to the T230 run
+pnpm engines:vendor:check → OK
+format:check / docs:check / lint / deadcode / typecheck → 0
+pnpm test:local → 925 files, 10555 passed / 7 skipped
+```

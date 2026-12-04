@@ -96,7 +96,11 @@ function mapNets(document: SchematicDocument, snapshot: Snapshot) {
     let alias: string;
     const repeatedName = group && aliasGroups.get(lower) === group.id;
     if (lower === "vee" || (lower === "0" && !repeatedName)) alias = lower;
-    else if (group?.powerDomain === "ground" || lower === "0")
+    else if (
+      group?.powerDomain === "ground" ||
+      lower === "0" ||
+      (repeatedName && low.includes(lower))
+    )
       alias = assignRail(
         lower,
         low,
