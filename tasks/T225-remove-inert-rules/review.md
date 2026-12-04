@@ -43,3 +43,27 @@ measured an obsolete diff. Plan revised accordingly.
 | 3 | note | R44, R156, R160 edits | Accepted as written. | Keep. |
 
 Round 3 is the last round under the three-round limit.
+
+## Round 3 — stopped for owner decision
+
+Reviewed: `git diff a8bfb681` on `task/T225-remove-inert-rules`, Codex round 3
+(gpt-6.2-astra, STATUS: partial), 2026-12-04. Round 2 finding 1 is fixed: the
+diff covers only R44, R156 and R160. Codex reports build, typecheck, lint,
+format, deadcode, docs, `pnpm test` (10,475 passed) and `test:slow` (44
+passed, only the documented ltc3452 failure) green.
+
+Opus recomputed every changed case from `tmp/t225/{base,after}/*/report.json`
+with T224's `verdict()` (`tmp/t225/cmp.mjs`): no status changes; sample 3
+changed, all ties; held-out drawing 5 before-better / 2 after-better / 2 ties,
+held-out netlist 2 / 1 / 1. Held-out total 7 before-better vs 3 after-better:
+the acceptance criterion fails. Codex's single-unit replays on T224 attribute
+five of the seven to R44 (`4d9avxn5f5`, `ftzsrk2wva`, `gh3gcb5h3a`,
+`j462r7dnbk`, netlist `sj9frbn3gk`) and both `m3ek9hty4p` regressions
+(crossings 0 → 4 drawing, 0 → 2 netlist) to R160. No changed case is
+attributed to R156.
+
+Timing is not measurable at this precision on this host: replaying the
+identical T224 planner on sample-netlist took 2,127 s against 1,516 s in the
+staged base and 1,882 s for round 3.
+
+Three-round limit reached; the scope decision goes to the owner.
