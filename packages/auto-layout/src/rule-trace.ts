@@ -33,7 +33,6 @@ export const ABLATABLE_UNITS = Object.freeze([
   "R154-labels",
   "R154-pitch",
   "R155",
-  "R156",
   "R157",
   "R158",
   "R159",
