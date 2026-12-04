@@ -44,3 +44,25 @@ pnpm engines:vendor:check → OK
 format:check / docs:check / lint / deadcode / typecheck → 0
 pnpm test:local → 925 files, 10553 passed / 7 skipped
 ```
+
+Committed as `201e0ceb`; PR #217.
+
+## Round 2 — changes requested (Codex round 2, gpt-6.2-astra)
+
+From the Codex PR review of `201e0ceb`
+(<https://github.com/huyangc/auto-canvas/pull/217#issuecomment-7405424308>).
+The lead checked each finding against the code; all three are real.
+
+| # | Severity | Where | Finding | Expected fix |
+| --- | --- | --- | --- | --- |
+| 1 | must-fix | `src/visible-supplies.ts` `suppliesBySavedNet` | The check only requires a planned pin to stay in the same Logical Net, not with its source Base Net. The reviewer showed `applyNativePlan` returning `valid` for a plan that swapped `C1.2` and `C2.2` between the two existing ground conductors of `two-filters`. That is a false valid: the owner chose to keep authored divisions. | Record the source Base Net of every planned supply pin, from the source document. Each saved conductor may hold pins from only one source Base Net. One source Base Net may still split into several saved conductors. A mix → `NATIVE_SUPPLY_TERMINAL_WRONG_NET` (or a new specific code, named in the report). Add a unit test for the swap, built from the reviewer's repro, and keep the existing six controls passing. |
+| 2 | must-fix | `src/visible-supplies.ts` `verifySupplyPresentation` (called at the end of `verifyVisibleSupplies`) | Presentation still checks each glyph against the planned `glyph.netId`. When a formal supply splits and a generated glyph's junction lands on a new Base Net, it throws `NATIVE_SUPPLY_ARTWORK_WRONG_OWNER` on a correct drawing. The reviewer reproduced this through `layoutDocument` with a formal ground feeding two branches through a junction. | Resolve each glyph owner's saved Base Net through the validated split mapping from finding 1. Accept only a fragment of the glyph's own source Base Net, then run the existing attachment and stroke checks against it. Add a test, a hand-made fixture or a unit document, that fails before the fix and passes after it. |
+| 3 | must-fix | `src/profile.ts` `mapNets` (`:117-124`) | Two Base Nets joined by `gnd` labels can have `powerDomain: "none"`, as in corpus case `wj76fmt2de`. Both take the literal `gnd` alias. The duplicate fallback skips names in `supply`, so profile compilation fails with "Distinct native nets cannot share a layout alias" although low-rail aliases remain. | When a repeated name of the same group is a rail alias (`low` or `positive`), allocate the next unused alias from that rail list via `assignRail`. Native name and scope stay unchanged. Running out keeps the existing vocabulary errors. Add a profile unit test. |
+
+Acceptance is unchanged from the plan. In addition:
+
+- The gallery run must keep all 332 round-1 valid ids (`tmp/t231-lead/results.jsonl`) valid, or explain each
+  loss in the report. The `two-filters` slow test must stay unchanged.
+- In the report, give the count of valid drawings before and after each
+  finding, with the newly valid ids for findings 2 and 3.
+- Do not commit; the lead commits after review.
