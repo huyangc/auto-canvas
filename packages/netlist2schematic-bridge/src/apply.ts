@@ -26,7 +26,7 @@ function canonical(value: unknown): unknown {
   return value;
 }
 export function applyNativePlan({
-  project,
+  project: supplied,
   bytes,
   documentId,
   plan,
@@ -38,20 +38,21 @@ export function applyNativePlan({
   plan: NativePlan;
   svg: boolean;
 }) {
-  const document = project.documents.find((d) => d.id === documentId);
-  if (!document) throw new Error(`Unknown Document ${documentId}`);
-  const resolver = createProjectSymbolResolver(project, builtInSymbols);
-  const netRoles = classifyNets(document, resolver).byNet;
-  const sourceSha256 = sha256(bytes);
-  // The hashed bytes are the source of truth: a project object that differs
-  // from them would be checked against the wrong baseline.
+  // The hashed bytes are the baseline. A supplied project must be the same
+  // project through the codec (the writer may add definitions on save).
+  const project = parseProject(new TextDecoder().decode(bytes));
   if (
-    JSON.stringify(canonical(parseProject(new TextDecoder().decode(bytes)))) !==
+    JSON.stringify(canonical(parseProject(serializeProject(supplied)))) !==
     JSON.stringify(canonical(project))
   )
     throw new Error(
       "STALE_INPUT: source, project, Document or revision changed",
     );
+  const document = project.documents.find((d) => d.id === documentId);
+  if (!document) throw new Error(`Unknown Document ${documentId}`);
+  const resolver = createProjectSymbolResolver(project, builtInSymbols);
+  const netRoles = classifyNets(document, resolver).byNet;
+  const sourceSha256 = sha256(bytes);
   if ((plan.resultKind as string) === "editable_draft")
     throw new Error("EDITABLE_DRAFT_POLICY_REQUIRED");
   if (
