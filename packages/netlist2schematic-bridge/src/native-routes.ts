@@ -79,6 +79,7 @@ export function nativeRoutes(
   netId: string,
   segments: Segment[],
   contacts: Contacts,
+  { allowIsolated = false } = {},
 ): SchematicEdit[] {
   const lines = segments
     .map(([a, b]): [Point, Point] => [
@@ -91,8 +92,10 @@ export function nativeRoutes(
     [...contacts.values()].map((c) => c.point),
     "A native signal route must be orthogonal",
   );
+  // A draft may leave a pin that needed no fixed stub off its net's tree;
+  // the draft membership joins keep it on the net.
   for (const id of contacts.keys())
-    if (lines.length && !graph.has(id))
+    if (lines.length && !graph.has(id) && !allowIsolated)
       throw new Error("A native terminal is absent from its planned wire tree");
 
   const sorted = (vertices: Iterable<Vertex>) =>

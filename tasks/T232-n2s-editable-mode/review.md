@@ -185,3 +185,14 @@ Follow-ups, not part of T232:
 
 Rerun after the fixes: bridge 80 tests pass; format, lint, typecheck and
 deadcode pass.
+
+## PR review round 2 (codex, PR #218, head 52a2f032) — lead fixes
+
+| # | Severity | Finding | Decision |
+| --- | --- | --- | --- |
+| 1 | P2 | A draft signal pin that already lies beyond the escape boundary gets no fixed stub, and `nativeRoutes` then refuses the geometry-verified draft (`A native terminal is absent from its planned wire tree`). | Fixed. `nativeRoutes` takes `allowIsolated`, passed only for draft signal nets. Complete mode and supply nets stay strict. The isolated pin stays in the net's contacts, so `draftMembership` joins it and progress counts it. New test `lets only a draft signal net keep a pin off its wire tree`. No gallery case hit this refusal, so the gallery numbers are unchanged. |
+| 2 | P2 | The corpus resumes by drawing id only, so a rerun with other settings silently reuses rows. | Fixed. The corpus writes `run-settings.json` and refuses a resume with different settings, or with rows but no recorded settings. Checked by hand: unrecorded rows refused, a matching rerun accepted, a policy change refused. |
+| 3 | P3 | A failure after an accepted editable timeout (exit 124) is labelled `core-flow`. | Fixed. Exit 124 of an editable `core-flow` step falls through to the artifact-based stage check. |
+
+Rerun after the fixes: bridge 81 tests and the slow suite (10) pass; format,
+lint, typecheck, deadcode and docs pass.

@@ -15,6 +15,8 @@ import {
   type Snapshot,
 } from "../src/index.js";
 import { draftMembership } from "../src/native-plan.js";
+import { key, type Segment } from "../src/native-geometry.js";
+import { nativeRoutes, type Contacts } from "../src/native-routes.js";
 import { pythonJsonDumps, sha256 } from "../src/python-json.js";
 
 const fixtures = join(import.meta.dirname, "draft-fixtures");
@@ -234,6 +236,35 @@ it("treats a junction-owned net label as naming its conductor", () => {
   expect(draftMembership(document, [...edits, ...labels], []).joins).toEqual(
     [],
   );
+});
+
+it("lets only a draft signal net keep a pin off its wire tree", () => {
+  type Entry = Contacts extends Map<string, infer V> ? V : never;
+  const pin = (instanceId: string, x: number): [string, Entry] => [
+    key({ x, y: 0 }),
+    {
+      point: { x, y: 0 },
+      members: [{ kind: "terminal", instanceId, pinName: "1" }],
+    },
+  ];
+  // R2 lies beyond the escape boundary, so no stub reaches it.
+  const contacts: Contacts = new Map([
+    pin("R1", 0),
+    pin("C1", 20),
+    pin("R2", 60),
+  ]);
+  const segments: Segment[] = [
+    [
+      [0, 0],
+      [20, 0],
+    ],
+  ];
+  expect(() => nativeRoutes("n", segments, contacts)).toThrow(
+    "A native terminal is absent from its planned wire tree",
+  );
+  const edits = nativeRoutes("n", segments, contacts, { allowIsolated: true });
+  expect(edits.some((e) => e.kind === "set_route_path")).toBe(true);
+  expect(JSON.stringify(edits)).not.toContain('"R2"');
 });
 
 it.each(["signalGeometry", "powerGeometry"])(
