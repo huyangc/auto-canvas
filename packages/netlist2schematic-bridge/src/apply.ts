@@ -43,6 +43,15 @@ export function applyNativePlan({
   const resolver = createProjectSymbolResolver(project, builtInSymbols);
   const netRoles = classifyNets(document, resolver).byNet;
   const sourceSha256 = sha256(bytes);
+  // The hashed bytes are the source of truth: a project object that differs
+  // from them would be checked against the wrong baseline.
+  if (
+    JSON.stringify(canonical(parseProject(new TextDecoder().decode(bytes)))) !==
+    JSON.stringify(canonical(project))
+  )
+    throw new Error(
+      "STALE_INPUT: source, project, Document or revision changed",
+    );
   if ((plan.resultKind as string) === "editable_draft")
     throw new Error("EDITABLE_DRAFT_POLICY_REQUIRED");
   if (

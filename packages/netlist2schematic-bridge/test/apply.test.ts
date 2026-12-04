@@ -38,6 +38,29 @@ it.each(
   delete validation.output;
   expect(applied.report).toEqual(validation);
 });
+it("rejects a project object that differs from the hashed source bytes", () => {
+  const { read, snapshot, profile, wire } = fixture();
+  const plan = buildNativePlan(snapshot, profile, wire);
+  const bytes = Buffer.from(read("project.icproj.json"));
+  const project = parseProject(bytes.toString());
+  const instance = project.documents
+    .find((d) => d.id === snapshot.documentId)
+    ?.instances.find((i) => i.netlist);
+  if (!instance?.netlist) throw new Error("Expected a netlisted instance");
+  instance.netlist = {
+    ...instance.netlist,
+    parameters: { ...instance.netlist.parameters, changed: "1" },
+  };
+  expect(() =>
+    applyNativePlan({
+      bytes,
+      project,
+      plan,
+      documentId: snapshot.documentId,
+      svg: false,
+    }),
+  ).toThrow("STALE_INPUT");
+});
 it("rejects drafts and unverified geometry before constructing edits", () => {
   const { snapshot, profile, wire } = fixture();
   expect(() =>
