@@ -85,6 +85,10 @@ Timestamps are ISO strings from PostgreSQL `timestamptz`.
 | Endpoint                                          | Result                                                                            |
 | ------------------------------------------------- | --------------------------------------------------------------------------------- |
 | `GET /api/health`                                 | `{ok:true}` after a database query succeeds                                       |
+| `POST /api/netlist2schematic/jobs`                | Submit the editor's Project and Document ids → 202 job view                       |
+| `GET /api/netlist2schematic/jobs/:id`             | Owner's job view and lease renewal, or 404 `not-found`                            |
+| `DELETE /api/netlist2schematic/jobs/:id`          | Cancel the owner's job and return its view                                        |
+| `GET /api/netlist2schematic/health`               | Availability, queue occupancy and scheduling policy                               |
 | `GET /api/auth/me`                                | `{user}`, `cache-control: no-store`                                               |
 | `GET /api/auth/providers`                         | `{github:false, google:false, email:false}`                                       |
 | `POST /api/auth/profile`                          | `{displayName}` trimmed to 1–40 characters → `{user}`; 400 `invalid-display-name` |
@@ -121,6 +125,54 @@ Vite dev and preview forward `/api/session`, `/api/auth`, `/api/projects`, `/api
 Host/Origin. Gallery, simulation execution and self-service account deletion
 are deliberately unimplemented by this server; administrators delete accounts
 (see [Administrators and passwords](#administrators-and-passwords)).
+
+## Netlist2schematic jobs
+
+All three identity modes expose the same-origin job service. Each job belongs
+to the submitting user. Account clients send their session cookie and
+`X-Canvas-Account` for job operations. Responses use `private, no-store`.
+
+Submit JSON `{type:"plan", runId, project, documentIds}` with the editor's
+in-memory Project and a nonnegative integer run id. Select 1–32 distinct,
+nonempty Document ids from that Project, each at most 200 characters. The
+server keeps these four fields. Invalid input returns 400 `invalid-request`
+with a message. The body limit is 32 MiB (413 `too-large`). Four jobs may be
+unfinished across all users, at most two per user (429 `queue-full`).
+
+The 202 view contains `jobId` (32 lowercase hex characters), `runId`,
+`status`, `stage`, `leaseSeconds`, `totalSeconds`, `executionSeconds` and
+`progress: {cell, cells, evaluations: 0, budget: 0}`. One queued job runs at
+a time. Its Documents share 300 seconds from execution start. Each receives
+its share of remaining time with up to 20 seconds (10% of the share) reserved
+for result verification. The bridge uses editable mode and adaptive budgeting.
+
+Poll the job within each eight-second lease, including while queued. Expiry,
+DELETE and server shutdown cancel the job. The worker aborts its subprocess
+groups on SIGTERM. The server escalates after ten seconds and enforces a hard
+deadline 30 seconds beyond the execution budget. Terminal states are
+`succeeded`, `failed` and `cancelled`. A failure or cancellation includes a
+message. Unknown ids and another owner's jobs return 404 `not-found`.
+
+On success, `results` contains a row per requested Document in request order
+with `documentId`, `milliseconds` and `result: {edits, groups, diagnostics}`.
+Verified rows include `resultKind` (`complete` or `editable_draft`). The stage is
+`draft_ready` if any row is a draft, otherwise `verified`. A refused Document
+has empty edits and one `NETLIST2SCHEMATIC_REFUSED` diagnostic. Other Documents
+can still succeed. A draft includes a `NETLIST2SCHEMATIC_EDITABLE_DRAFT`
+warning. The client can apply the verified edits in one transaction per Document.
+
+Set `AUTO_CANVAS_N2S_PYTHON` to an interpreter with networkx and build the
+workspace bridge in a repository checkout. Startup checks both requirements.
+The offline notebook distribution omits the engine. Unavailable operations
+return 503 `netlist2schematic-unavailable`. Health reports `available`,
+optional `reason`, `running`, `unfinished`, `leaseSeconds`, `totalSeconds` and
+`layoutBudgetPolicy: "adaptive"`, with HTTP 503 when unavailable.
+
+`AUTO_CANVAS_N2S_JOBS_ROOT` defaults to `.local/netlist2schematic-jobs` under
+the working directory. Each job directory holds its request, source, progress,
+worker log, per-Document output and final `web-job.json`. Submission prunes old
+job directories beyond the newest 200. The server retains the most recent 60
+finished jobs in memory.
 
 ## Notebook identity mode
 

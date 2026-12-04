@@ -15,6 +15,10 @@ import { getCookie, setCookie } from "hono/cookie";
 import { bodyLimit } from "hono/body-limit";
 import type { Pool } from "pg";
 import type { SessionUser } from "./identity.js";
+import {
+  registerNetlist2schematicJobs,
+  type Netlist2schematicJobs,
+} from "./netlist2schematic-jobs.js";
 import { registerProjects } from "./projects.js";
 import { registerComponents } from "./components.js";
 import type { AgentRelayHost } from "./agent-relay/host.js";
@@ -43,6 +47,7 @@ export function registerAccounts(
   limit: number,
   relay: AgentRelayHost,
   recordServerUsage: ReturnType<typeof registerUsageLog>["recordServerUsage"],
+  jobs: Netlist2schematicJobs,
   now?: () => number,
 ) {
   function issueCookie(c: Context, token: string) {
@@ -77,6 +82,7 @@ export function registerAccounts(
       (c.req.method !== "GET" && c.req.method !== "HEAD") ||
       path === "/api/projects" ||
       path.startsWith("/api/projects/") ||
+      path.startsWith("/api/netlist2schematic/jobs/") ||
       path === "/api/components" ||
       path.startsWith("/api/components/") ||
       path === "/api/admin" ||
@@ -444,5 +450,6 @@ export function registerAccounts(
   registerAnalytics(app, db, "accounts", now);
   registerAccountAdministration(app, db, relay, presented);
   registerComponents(app, db, async (c) => c.get("sessionUser"), base);
+  registerNetlist2schematicJobs(app, jobs, (c) => c.get("sessionUser").id);
   registerProjects(app, db, (c) => c.get("sessionUser").id, limit);
 }

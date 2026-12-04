@@ -1,0 +1,153 @@
+import { execFileSync, spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { expect, it } from "vitest";
+import { executeTransaction } from "@icm/edit-engine";
+import { createEmptyProject } from "@icm/model";
+import { parseProject } from "@icm/project-protocol";
+import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
+
+const available = Boolean(process.env.AUTO_CANVAS_N2S_PYTHON);
+const entry = join(import.meta.dirname, "../dist/web-job.js");
+const start = (folder: string, mixed: boolean) => {
+  const project = parseProject(
+    readFileSync(
+      join(
+        import.meta.dirname,
+        "fixtures/native-rc-filters/project.icproj.json",
+      ),
+      "utf8",
+    ),
+  );
+  const original = project.documents[0]!;
+  if (mixed)
+    project.documents.unshift({
+      ...createEmptyProject("empty", "Empty").documents[0]!,
+      id: "empty",
+      name: "Empty",
+    });
+  writeFileSync(
+    join(folder, "worker-request.json"),
+    JSON.stringify({
+      type: "plan",
+      runId: 1,
+      project,
+      documentIds: project.documents.map((d) => d.id),
+    }),
+  );
+  const child = spawn(process.execPath, [entry, folder], {
+    detached: true,
+    stdio: "inherit",
+  });
+  const done = new Promise<number | null>((ok, fail) => {
+    child.once("error", fail);
+    child.once("close", ok);
+  });
+  return { project, original, child, done };
+};
+
+it.skipIf(!available)(
+  "returns a refusal and a verified RC transaction from the same worker",
+  async () => {
+    const folder = mkdtempSync(join(tmpdir(), "n2s-web-mixed-"));
+    const { project, original, child, done } = start(folder, true);
+    try {
+      expect(await done).toBe(0);
+      const [refused, good] = JSON.parse(
+        readFileSync(join(folder, "results.json"), "utf8"),
+      );
+      expect(refused).toMatchObject({
+        documentId: "empty",
+        result: {
+          edits: [],
+          groups: [],
+          diagnostics: [
+            {
+              code: "NETLIST2SCHEMATIC_REFUSED",
+              severity: "error",
+              rule: "python-adapter",
+            },
+          ],
+        },
+      });
+      expect(good).toMatchObject({
+        documentId: original.id,
+        resultKind: "complete",
+      });
+      expect(good.result.edits.length).toBeGreaterThan(0);
+      const tx = executeTransaction(
+        original,
+        {
+          transactionId: "apply",
+          documentId: original.id,
+          expectedRevision: original.revision,
+          actor: { kind: "agent", id: "editor" },
+          edits: good.result.edits,
+        },
+        {
+          symbolResolver: createProjectSymbolResolver(project, builtInSymbols),
+          externalSubcircuitDefinitions: project.externalSubcircuitDefinitions,
+        },
+      );
+      expect(tx.ok).toBe(true);
+      const adapter = JSON.parse(
+        readFileSync(join(folder, "cell-2/adapter-report.json"), "utf8"),
+      );
+      expect(adapter.budget.total_seconds).toBeLessThan(280);
+      expect(adapter.layout_budget_policy).toBe("adaptive");
+    } finally {
+      child.kill("SIGTERM");
+      await done;
+      rmSync(folder, { recursive: true, force: true });
+    }
+  },
+  340000,
+);
+
+it.skipIf(!available || process.platform === "win32")(
+  "SIGTERM reaps the worker and the separate live engine process group",
+  async () => {
+    const folder = mkdtempSync(join(tmpdir(), "n2s-web-stop-"));
+    const { child, done } = start(folder, false);
+    try {
+      let engineGroup: number | undefined;
+      const end = Date.now() + 20000;
+      while (Date.now() < end && !engineGroup) {
+        const row = execFileSync("ps", ["-axo", "pgid=,command="], {
+          encoding: "utf8",
+        })
+          .split("\n")
+          .find(
+            (line) =>
+              line.includes(folder) && line.includes("engine_runner.py"),
+          );
+        if (row) engineGroup = Number(row.trim().split(/\s+/u)[0]);
+        else await delay(30);
+      }
+      expect(engineGroup).toBeGreaterThan(0);
+      process.kill(-child.pid!, "SIGTERM");
+      expect(await done).toBe(130);
+      for (const group of [child.pid!, engineGroup!]) {
+        await expect
+          .poll(() => {
+            try {
+              process.kill(-group, 0);
+              return true;
+            } catch (error) {
+              if ((error as NodeJS.ErrnoException).code !== "ESRCH")
+                throw error;
+              return false;
+            }
+          })
+          .toBe(false);
+      }
+    } finally {
+      child.kill("SIGTERM");
+      await done;
+      rmSync(folder, { recursive: true, force: true });
+    }
+  },
+  40000,
+);

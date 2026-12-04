@@ -1,0 +1,355 @@
+import {
+  mkdtempSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { Hono } from "hono";
+import { afterEach, expect, it, vi } from "vitest";
+import {
+  Netlist2schematicJobs,
+  registerNetlist2schematicJobs,
+} from "./netlist2schematic-jobs.js";
+
+const payload = {
+  type: "plan",
+  runId: 7,
+  project: { documents: [{ id: "rc" }] },
+  documentIds: ["rc"],
+};
+const prefix = "/api/netlist2schematic";
+const cleanup: Array<() => Promise<void>> = [];
+afterEach(async () => {
+  for (const dispose of cleanup.splice(0)) await dispose();
+  vi.useRealTimers();
+});
+
+function harness() {
+  const root = mkdtempSync(join(tmpdir(), "n2s-manager-"));
+  const clock = { now: 0 };
+  const workers: {
+    id: string;
+    kill: ReturnType<typeof vi.fn>;
+    finish: () => void;
+  }[] = [];
+  const manager = new Netlist2schematicJobs({
+    env: { AUTO_CANVAS_N2S_JOBS_ROOT: root },
+    now: () => clock.now,
+    runner(directory) {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      const kill = vi.fn();
+      workers.push({
+        id: basename(directory),
+        kill,
+        finish: () => {
+          writeFileSync(
+            join(directory, "results.json"),
+            JSON.stringify([
+              {
+                documentId: "rc",
+                resultKind: "editable_draft",
+                result: { edits: [], groups: [], diagnostics: [] },
+                milliseconds: 50,
+              },
+            ]),
+          );
+          resolve();
+        },
+      });
+      return { done: promise, kill };
+    },
+  });
+  cleanup.push(async () => {
+    const closing = manager.close();
+    for (const worker of workers) worker.finish();
+    await closing;
+    rmSync(root, { recursive: true, force: true });
+  });
+  let owner = "alice";
+  const app = new Hono();
+  app.use("*", async (c, next) => {
+    c.set("sessionUser", {
+      id: owner,
+      displayName: owner,
+      email: null,
+      provider: "account",
+      isAdmin: false,
+      role: "user",
+    });
+    await next();
+  });
+  registerNetlist2schematicJobs(app, manager, (c) => c.get("sessionUser").id);
+  const post = (body: unknown = payload, headers?: Record<string, string>) =>
+    app.request(prefix + "/jobs", {
+      method: "POST",
+      body: JSON.stringify(body),
+      ...(headers && { headers }),
+    });
+  const request = (id: string, method = "GET") =>
+    app.request(prefix + "/jobs/" + id, { method });
+  return {
+    manager,
+    root,
+    clock,
+    workers,
+    app,
+    post,
+    request,
+    as: (id: string) => {
+      owner = id;
+    },
+  };
+}
+
+it("rejects invalid job requests and keeps only worker input fields", async () => {
+  const h = harness();
+  for (const wrong of [
+    null,
+    {},
+    { ...payload, type: "run" },
+    { ...payload, runId: -1 },
+    { ...payload, runId: 1.2 },
+    { ...payload, runId: true },
+    { ...payload, project: {} },
+    ...[
+      [],
+      [1],
+      [""],
+      ["rc", "rc"],
+      ["absent"],
+      ["x".repeat(201)],
+      Array.from({ length: 33 }, (_, i) => String(i)),
+    ].map((documentIds) => ({ ...payload, documentIds })),
+  ]) {
+    const r = await h.post(wrong);
+    expect(r.status).toBe(400);
+    expect(await r.json()).toMatchObject({
+      error: "invalid-request",
+      message: expect.any(String),
+    });
+  }
+  expect(
+    (await h.post(payload, { "Content-Length": String(32 * 1024 * 1024 + 1) }))
+      .status,
+  ).toBe(413);
+  const ok = await h.post({
+    ...payload,
+    command: "ignored",
+    totalSeconds: 1,
+    outDir: "elsewhere",
+  });
+  expect(ok.status).toBe(202);
+  const view = await ok.json();
+  expect(view).toMatchObject({
+    jobId: expect.stringMatching(/^[a-f0-9]{32}$/u),
+    runId: 7,
+    status: "queued",
+    executionSeconds: 0,
+    progress: { cell: 1, cells: 1, budget: 0, evaluations: 0 },
+  });
+  expect(
+    JSON.parse(
+      readFileSync(join(h.root, view.jobId, "worker-request.json"), "utf8"),
+    ),
+  ).toEqual(payload);
+});
+
+it("limits unfinished jobs per owner and globally, draining one worker at a time", async () => {
+  const h = harness(),
+    ids: string[] = [];
+  for (const owner of ["alice", "bob"]) {
+    h.as(owner);
+    for (let i = 0; i < 2; i++) ids.push((await (await h.post()).json()).jobId);
+    const r = await h.post();
+    expect(r.status).toBe(429);
+    expect(await r.json()).toMatchObject({ error: "queue-full" });
+  }
+  h.as("carol");
+  expect((await h.post()).status).toBe(429);
+  expect(h.manager.health()).toMatchObject({
+    running: 1,
+    unfinished: 4,
+    leaseSeconds: 8,
+    totalSeconds: 300,
+    layoutBudgetPolicy: "adaptive",
+  });
+  expect(h.workers.map((w) => w.id)).toEqual(ids.slice(0, 1));
+  h.workers[0]!.finish();
+  await vi.waitFor(() =>
+    expect(h.workers.map((w) => w.id)).toEqual(ids.slice(0, 2)),
+  );
+  expect(h.manager.get("alice", ids[0]!)).toMatchObject({
+    status: "succeeded",
+    stage: "draft_ready",
+    results: [{ resultKind: "editable_draft" }],
+  });
+});
+
+it("reports atomic progress, hides other owners, and cancels only the requested job", async () => {
+  const h = harness();
+  const { jobId } = await (await h.post()).json();
+  writeFileSync(
+    join(h.root, jobId, "progress.json"),
+    JSON.stringify({ cell: 1, cells: 1, stage: "cell-1-python" }),
+  );
+  expect(await (await h.request(jobId)).json()).toMatchObject({
+    status: "running",
+    stage: "cell-1-python",
+  });
+  h.as("bob");
+  for (const id of [jobId, jobId.toUpperCase(), "invalid"])
+    for (const method of ["GET", "DELETE"]) {
+      const r = await h.request(id, method);
+      expect(r.status).toBe(404);
+      expect(r.headers.get("cache-control")).toBe("private, no-store");
+    }
+  expect(h.workers[0]!.kill).not.toHaveBeenCalled();
+  h.as("alice");
+  const queued = await (await h.post()).json();
+  expect(await (await h.request(queued.jobId, "DELETE")).json()).toMatchObject({
+    status: "cancelled",
+  });
+  expect(await (await h.request(jobId, "DELETE")).json()).toMatchObject({
+    status: "cancelled",
+    message: "Cancelled by the editor",
+  });
+  expect(h.workers[0]!.kill.mock.calls).toEqual([["SIGTERM"]]);
+  h.workers[0]!.finish();
+  await vi.waitFor(() => expect(h.manager.health().running).toBe(0));
+  expect(h.workers).toHaveLength(1);
+  expect(
+    JSON.parse(readFileSync(join(h.root, jobId, "web-job.json"), "utf8"))
+      .status,
+  ).toBe("cancelled");
+});
+
+it("expires the renewed lease without a request and escalates after ten seconds", async () => {
+  vi.useFakeTimers();
+  const h = harness();
+  const { jobId } = h.manager.submit("alice", payload);
+  h.clock.now = 7000;
+  h.manager.get("alice", jobId);
+  h.clock.now = 14000;
+  await vi.advanceTimersByTimeAsync(250);
+  expect(h.workers[0]!.kill).not.toHaveBeenCalled();
+  h.clock.now = 15100;
+  await vi.advanceTimersByTimeAsync(250);
+  expect(h.manager.get("alice", jobId)).toMatchObject({
+    status: "cancelled",
+    message: expect.stringContaining("lease expired"),
+  });
+  expect(h.workers[0]!.kill.mock.calls).toEqual([["SIGTERM"]]);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(h.workers[0]!.kill.mock.calls).toEqual([["SIGTERM"], ["SIGKILL"]]);
+});
+
+it("starts the hard deadline at dequeue, including time spent checking the browser result", async () => {
+  const h = harness();
+  const first = h.manager.submit("alice", payload),
+    second = h.manager.submit("bob", payload);
+  for (let time = 7000; time <= 70000; time += 7000) {
+    h.clock.now = time;
+    h.manager.get("alice", first.jobId);
+    h.manager.get("bob", second.jobId);
+  }
+  h.workers[0]!.finish();
+  await vi.waitFor(() => expect(h.workers).toHaveLength(2));
+  for (let elapsed = 5000; elapsed < 330000; elapsed += 5000) {
+    h.clock.now = 70000 + elapsed;
+    expect(h.manager.get("bob", second.jobId)).toMatchObject({
+      status: "running",
+      executionSeconds: elapsed / 1000,
+    });
+  }
+  h.clock.now = 400000;
+  expect(h.manager.get("bob", second.jobId)).toMatchObject({
+    status: "cancelled",
+    message: expect.stringContaining("deadline"),
+  });
+});
+
+it("prunes only old job directories and close waits for active cancellation", async () => {
+  const h = harness();
+  for (let i = 0; i < 201; i++) {
+    const dir = join(h.root, i.toString(16).padStart(32, "0"));
+    mkdirSync(dir);
+    utimesSync(dir, 1000 + i, 1000 + i);
+  }
+  mkdirSync(join(h.root, "unrelated"));
+  const first = h.manager.submit("alice", payload),
+    second = h.manager.submit("alice", payload);
+  let closed = false;
+  const closing = h.manager.close().then(() => {
+    closed = true;
+  });
+  expect(h.manager.get("alice", first.jobId)?.status).toBe("cancelled");
+  expect(h.manager.get("alice", second.jobId)?.status).toBe("cancelled");
+  expect((await h.post()).status).toBe(503);
+  expect(closed).toBe(false);
+  h.workers[0]!.finish();
+  await closing;
+  const dirs = readdirSync(h.root);
+  expect(dirs).toHaveLength(201);
+  expect(dirs).toContain("unrelated");
+  expect(dirs).not.toContain("0".repeat(32));
+  expect(h.workers).toHaveLength(1);
+});
+
+it("retires only the oldest finished views and preserves their run directories", async () => {
+  const h = harness();
+  const running = h.manager.submit("bob", payload);
+  const cancelled: string[] = [];
+  for (let i = 0; i < 61; i++) {
+    h.clock.now++;
+    const { jobId } = h.manager.submit("alice", payload);
+    h.manager.cancel("alice", jobId);
+    cancelled.push(jobId);
+  }
+  expect(h.manager.get("alice", cancelled[0]!)).toBeUndefined();
+  expect(h.manager.get("alice", cancelled[1]!)?.status).toBe("cancelled");
+  expect(h.manager.get("bob", running.jobId)?.status).toBe("running");
+  expect(readdirSync(h.root)).toHaveLength(62);
+});
+
+it("records a failed worker and keeps the next job runnable", async () => {
+  const h = harness();
+  const first = h.manager.submit("alice", payload);
+  const second = h.manager.submit("alice", payload);
+  h.workers[0]!.finish();
+  writeFileSync(join(h.root, first.jobId, "results.json"), "incomplete");
+  await vi.waitFor(() =>
+    expect(h.manager.get("alice", first.jobId)).toMatchObject({
+      status: "failed",
+      message: expect.any(String),
+    }),
+  );
+  expect(h.manager.get("alice", second.jobId)?.status).toBe("running");
+});
+it("explains unavailable configuration and returns 503 for job operations", async () => {
+  for (const env of [{}, { AUTO_CANVAS_N2S_PYTHON: "/no-such-interpreter" }]) {
+    const manager = new Netlist2schematicJobs({ env });
+    const app = new Hono();
+    registerNetlist2schematicJobs(app, manager, () => "local");
+    for (const [path, method] of [
+      ["/health", "GET"],
+      ["/jobs", "POST"],
+      ["/jobs/id", "GET"],
+      ["/jobs/id", "DELETE"],
+    ] as const) {
+      const r = await app.request(prefix + path, { method });
+      expect(r.status).toBe(503);
+      expect(r.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(await r.json()).toMatchObject(
+        path === "/health"
+          ? { available: false, reason: expect.any(String) }
+          : { error: "netlist2schematic-unavailable" },
+      );
+    }
+    await manager.close();
+  }
+});

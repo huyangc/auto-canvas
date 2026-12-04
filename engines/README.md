@@ -65,3 +65,5 @@ connected-terminal fraction and remaining connections for manual routing.
 snapshot, engine work and native validation. `--layout-budget adaptive` selects
 adaptive engine budgeting with the editable policy. `n2s:plan` requires the
 complete policy.
+
+The [Netlist2schematic jobs API](../docs/specs/server.md#netlist2schematic-jobs) runs editable layout for a signed-in editor in a built checkout.
