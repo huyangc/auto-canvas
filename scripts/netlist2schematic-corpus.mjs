@@ -57,16 +57,20 @@ const settings = {
   iterations,
   engineSeconds,
 };
+// Without any finished row the settings may be replaced.
 const settingsPath = join(out, "run-settings.json");
-if (existsSync(settingsPath)) {
-  const recorded = readFileSync(settingsPath, "utf8");
-  if (recorded !== JSON.stringify(settings) + "\n")
-    throw new Error(
-      `${out} holds results from other settings: ${recorded.trim()}`,
-    );
-} else if (existsSync(resultPath) && readFileSync(resultPath, "utf8"))
+const hasRows =
+  existsSync(resultPath) && readFileSync(resultPath, "utf8").includes("\n");
+const recorded = existsSync(settingsPath)
+  ? readFileSync(settingsPath, "utf8")
+  : undefined;
+if (hasRows && recorded === undefined)
   throw new Error(`${out} holds results with unrecorded settings`);
-else writeFileSync(settingsPath, JSON.stringify(settings) + "\n");
+if (hasRows && recorded !== JSON.stringify(settings) + "\n")
+  throw new Error(
+    `${out} holds results from other settings: ${recorded.trim()}`,
+  );
+writeFileSync(settingsPath, JSON.stringify(settings) + "\n");
 // Refuse to record refusals that only reflect a broken engine interpreter.
 const python = process.env.AUTO_CANVAS_N2S_PYTHON || "python3";
 if (spawnSync(python, ["-B", "-c", "import networkx"]).status !== 0)

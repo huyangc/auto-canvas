@@ -294,6 +294,16 @@ export function applyNativePlan({
   const visibleSignals = verifyVisibleRouting(saved, savedResolver, plan, {
     allowIncomplete: draft,
   });
+  // A draft leaves manual routing to do; one with nothing left to route was
+  // never verified as a complete layout, so it is refused rather than shown.
+  if (
+    draft &&
+    !(
+      "remainingConnections" in visibleSignals &&
+      visibleSignals.remainingConnections
+    )
+  )
+    throw new Error("NATIVE_DRAFT_WITHOUT_REMAINING_CONNECTIONS");
   const visibleSupplies = verifyVisibleSupplies(
     saved,
     savedResolver,
