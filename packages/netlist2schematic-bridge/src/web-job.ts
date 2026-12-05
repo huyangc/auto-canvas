@@ -4,6 +4,7 @@ import { netlistPresentation, type AutoLayoutResult } from "@icm/auto-layout";
 import { CURRENT_MODEL_SCHEMA_VERSION } from "@icm/model";
 import {
   parseProject,
+  serializeCompactProject,
   serializeProject,
   validateProjectReadSnapshot,
 } from "@icm/project-protocol";
@@ -20,6 +21,10 @@ export interface WebJobCellResult {
 }
 
 const read = (file: string) => JSON.parse(readFileSync(file, "utf8"));
+
+// The imported RC completed at 10.8 s and refused at 10.38 s, including
+// finishing reserves. Leave 12 s for each side of the half-budget split.
+const minimumPresentationBudgetMs = 24_000;
 
 function refusalMessage(folder: string, error: unknown) {
   for (const file of [
@@ -87,10 +92,8 @@ async function run(folder: string, signal: AbortSignal) {
   const bytes = Buffer.from(serializeProject(project));
   const projectPath = join(folder, "source.icproj.json");
   writeFileSync(projectPath, bytes);
-  const resolver =
-    request.presentation === "netlist"
-      ? createProjectSymbolResolver(project, builtInSymbols)
-      : undefined;
+  const wantsPresentation = request.presentation === "netlist";
+  let resolver: ReturnType<typeof createProjectSymbolResolver> | undefined;
   const liveGroups = new Set<number>();
   const saveGroups = () =>
     writeAtomic(join(folder, "process-groups.json"), [...liveGroups]);
@@ -105,7 +108,15 @@ async function run(folder: string, signal: AbortSignal) {
       Math.max(0, deadline - started) / 1000 / (ids.length - index);
     const cellDeadline =
       started + (seconds - Math.min(20, seconds * 0.1)) * 1000;
-    const presentation = resolver && netlistPresentation(document, resolver);
+    const timeForPresentation = () =>
+      cellDeadline - performance.now() >= minimumPresentationBudgetMs;
+    const presentation =
+      wantsPresentation && timeForPresentation()
+        ? netlistPresentation(
+            document,
+            (resolver ??= createProjectSymbolResolver(project, builtInSymbols)),
+          )
+        : undefined;
     const diagnostics = [...(presentation?.diagnostics ?? [])];
 
     async function attempt(
@@ -113,19 +124,27 @@ async function run(folder: string, signal: AbortSignal) {
     ): Promise<Pick<WebJobCellResult, "result" | "resultKind">> {
       const name = withSymbols ? prefix + "-presented" : prefix;
       const outDir = join(folder, name);
+      const source = withSymbols
+        ? join(folder, name + ".icproj.json")
+        : projectPath;
       try {
-        let source = projectPath;
         let input = bytes;
         if (withSymbols) {
-          source = join(folder, name + ".icproj.json");
           input = Buffer.from(
-            serializeProject({
+            serializeCompactProject({
               ...project,
               documents: project.documents.map((d) =>
                 d === document ? withSymbols.document : d,
               ),
             }),
           );
+          if (
+            request.presentationBytes !== undefined &&
+            input.length > request.presentationBytes
+          )
+            throw new Error(
+              "The rail-symbol copy exceeds its disk reservation",
+            );
           writeFileSync(source, input);
         }
         progress(cell, name + "-python");
@@ -175,6 +194,8 @@ async function run(folder: string, signal: AbortSignal) {
         );
         return { result: verified.result, resultKind: verified.resultKind };
       } catch (error) {
+        const message = refusalMessage(outDir, error);
+        if (withSymbols) rmSync(outDir, { recursive: true, force: true });
         signal.throwIfAborted();
         return {
           result: {
@@ -185,23 +206,36 @@ async function run(folder: string, signal: AbortSignal) {
                 severity: "error",
                 code: "NETLIST2SCHEMATIC_REFUSED",
                 rule: "python-adapter",
-                message: refusalMessage(outDir, error),
+                message,
               },
               ...diagnostics,
             ],
           },
         };
       } finally {
+        if (withSymbols) rmSync(source, { force: true });
         rmSync(join(outDir, "private", "engine"), {
           recursive: true,
           force: true,
         });
       }
     }
-    let item = await attempt(
-      presentation?.edits.length ? presentation : undefined,
-    );
-    if (presentation?.edits.length && !item.resultKind) {
+    let withSymbols = presentation?.edits.length ? presentation : undefined;
+    if (
+      wantsPresentation &&
+      (!presentation || (withSymbols && !timeForPresentation()))
+    ) {
+      withSymbols = undefined;
+      diagnostics.push({
+        severity: "warning",
+        code: "AUTO_LAYOUT_NETLIST_PRESENTATION_DROPPED",
+        rule: "R165",
+        message:
+          "There was not enough time to try rail symbols. Ran the layout without them.",
+      });
+    }
+    let item = await attempt(withSymbols);
+    if (withSymbols && !item.resultKind) {
       diagnostics.push({
         severity: "warning",
         code: "AUTO_LAYOUT_NETLIST_PRESENTATION_DROPPED",

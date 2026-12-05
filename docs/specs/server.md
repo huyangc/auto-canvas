@@ -162,9 +162,12 @@ The 202 view contains `jobId` (32 lowercase hex characters), `runId`,
 `progress: {cell, cells, evaluations: 0, budget: 0}`. One queued job runs at
 a time. Its Documents share 300 seconds from execution start. Each receives
 its share of remaining time with up to 20 seconds (10% of the share) reserved
-for result verification. When rail symbols add edits, the first layout uses at
-most half of the Cell’s layout budget. A refusal retries the original Cell
-with the remaining time and reports `AUTO_LAYOUT_NETLIST_PRESENTATION_DROPPED`.
+for result verification. With less than 24 seconds of layout time left, a
+Cell requesting rail symbols goes straight to plain layout and reports
+`AUTO_LAYOUT_NETLIST_PRESENTATION_DROPPED` with the time constraint.
+Otherwise, when rail symbols add edits, the first layout uses at most half of
+the remaining layout budget. A refusal retries the original Cell with the
+remaining time and reports the same warning code.
 The bridge uses editable mode and adaptive budgeting.
 
 Poll the job within each eight-second lease, including while queued. Expiry,
@@ -200,9 +203,17 @@ health response. Startup reclaims a dead process's lock.
 Each job directory holds its request, source, progress, worker log,
 per-Document output and final `web-job.json`. All Documents use
 the same source file. The worker removes each Document's staged engine after
-success or refusal. Before writing a request, the server reserves
-`requestBytes × (2 × documents + 2) + documents × perDocumentBytes`.
-It measures the serialized request in bytes. The per-Document allowance for
+success or refusal. A rail-symbol attempt writes one temporary compact Project
+copy and removes it after verification or refusal. On refusal, the worker also
+removes that attempt's output directory before starting the plain retry.
+Before writing a request, the server reserves
+`workerRequestBytes × (2 × documents + 2) + documents × perDocumentBytes + presentationBytes`.
+For rail-symbol jobs, `presentationBytes` is three times the serialized size of
+the validated request, allowing for portable symbol definitions and added rails.
+The server passes that allowance in the private worker request. If the encoded
+copy exceeds it, the worker falls back before writing the copy. Plain jobs
+reserve zero extra bytes. `workerRequestBytes` counts the actual serialized
+worker request including any allowance. The per-Document allowance for
 staging and output is three times the size of the checkout's
 `engines/netlist2schematic` tree, measured once at startup, with a 16 MiB floor.
 The server measures root file sizes and counts each unfinished job's files

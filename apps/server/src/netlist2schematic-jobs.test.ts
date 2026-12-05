@@ -157,6 +157,7 @@ it("rejects invalid job requests and keeps only worker input fields", async () =
   const ok = await h.post({
     ...payload,
     presentation: "netlist",
+    presentationBytes: 1,
     command: "ignored",
     totalSeconds: 1,
     outDir: "elsewhere",
@@ -174,7 +175,15 @@ it("rejects invalid job requests and keeps only worker input fields", async () =
     JSON.parse(
       readFileSync(join(h.root, view.jobId, "worker-request.json"), "utf8"),
     ),
-  ).toEqual({ ...payload, presentation: "netlist" });
+  ).toEqual({
+    ...payload,
+    presentation: "netlist",
+    presentationBytes:
+      3 *
+      Buffer.byteLength(
+        JSON.stringify({ ...payload, presentation: "netlist" }),
+      ),
+  });
 });
 
 it("limits unfinished jobs per owner and globally, draining one worker at a time", async () => {
@@ -321,21 +330,32 @@ it("prunes only old job directories and close waits for active cancellation", as
 
 const estimate = Buffer.byteLength(JSON.stringify(payload)) * 4;
 
-it("reserves staging and output space for each Document before admission", async () => {
-  const body = {
-    ...payload,
-    project: { documents: [{ id: "rc" }, { id: "second" }] },
-    documentIds: ["rc", "second"],
-  };
-  const cost = 4096;
-  const budget = Buffer.byteLength(JSON.stringify(body)) * 6 + 2 * cost;
-  expect((await harness(budget, cost).post(body)).status).toBe(202);
-  const h = harness(budget - 1, cost);
-  const response = await h.post(body);
-  expect(response.status).toBe(507);
-  expect(await response.json()).toEqual({ error: "storage-full" });
-  expect(readdirSync(h.root)).toEqual(["server.lock"]);
-});
+it.each([false, true])(
+  "reserves each Document's outputs and one peak rail-symbol copy (presentation=%s)",
+  async (rails) => {
+    const body = {
+      ...payload,
+      project: { documents: [{ id: "rc" }, { id: "second" }] },
+      documentIds: ["rc", "second"],
+      ...(rails && { presentation: "netlist" }),
+    };
+    const cost = 4096;
+    const extra = rails
+      ? 3 * Buffer.byteLength(JSON.stringify(body))
+      : undefined;
+    const budget =
+      Buffer.byteLength(JSON.stringify({ ...body, presentationBytes: extra })) *
+        6 +
+      2 * cost +
+      (extra ?? 0);
+    expect((await harness(budget, cost).post(body)).status).toBe(202);
+    const h = harness(budget - 1, cost);
+    const response = await h.post(body);
+    expect(response.status).toBe(507);
+    expect(await response.json()).toEqual({ error: "storage-full" });
+    expect(readdirSync(h.root)).toEqual(["server.lock"]);
+  },
+);
 
 it.each([false, true])(
   "escalates two seconds after shutdown (already cancelled: %s)",

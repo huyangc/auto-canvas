@@ -411,11 +411,20 @@ export class Netlist2schematicJobs {
     owner: string,
     request: ReturnType<typeof validateRequest>,
   ) {
-    const serialized = JSON.stringify(request);
+    let serialized = JSON.stringify(request);
+    // The portable copy also carries symbol definitions and the added rails.
+    // Only one such copy exists at a time. The worker checks its encoded size.
+    const presentationBytes =
+      request.presentation === "netlist"
+        ? 3 * Buffer.byteLength(serialized)
+        : undefined;
+    if (presentationBytes !== undefined)
+      serialized = JSON.stringify({ ...request, presentationBytes });
     const cells = request.documentIds.length;
     const estimatedBytes =
       Buffer.byteLength(serialized) * (2 * cells + 2) +
-      cells * this.perDocumentBytes;
+      cells * this.perDocumentBytes +
+      (presentationBytes ?? 0);
     await this.prune(estimatedBytes);
     if (this.stopping)
       throw new JobRequestError(
