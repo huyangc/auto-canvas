@@ -132,7 +132,8 @@ it.each(["failed", "cancelled"])(
       Response.json({
         ...queued,
         status,
-        message: "Netlist2schematic stopped: server explanation",
+        message:
+          "Netlist2schematic stopped: cannot write .local/netlist2schematic-jobs",
       }),
     );
     worker.postMessage(request);
@@ -141,7 +142,8 @@ it.each(["failed", "cancelled"])(
       data: {
         type: "failed",
         runId: 7,
-        message: "Algorithm B stopped: server explanation",
+        message:
+          "Algorithm B stopped: cannot write .local/netlist2schematic-jobs",
       },
     });
   },
