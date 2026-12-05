@@ -33,3 +33,18 @@ package-notebook-canvas-check --tarball … → 25 of 25 checks ok
 pnpm test:local → 0 (10638 passed, 7 skipped)
 offline smoke: wheel install --no-index installs networkx 3.7; health 200 available; RC job succeeded (complete, 17 edits); unset → 503 "AUTO_CANVAS_N2S_PYTHON is unset"
 ```
+
+## PR review round 1 fixes (lead)
+
+codex PR review on `dcb7424a`: no blocking finding. Opus fixed both items:
+
+- **P2.** The package preflight now refuses Python 3.14.1, which the bundled
+  networkx 3.7 wheel excludes (`Requires-Python: !=3.14.1,>=3.12`). The engine
+  guide and the package README state the exclusion.
+- **P3.** The README's health check now uses an authenticated fetch from the
+  open canvas page. Opening the route directly in the browser returns 401.
+  The admin menu remains the first check: it is shown to notebook admins too,
+  as `header-account-menu.tsx` shows.
+
+Rerun: format, docs and lint pass; the package tests pass (25); the package
+builds.

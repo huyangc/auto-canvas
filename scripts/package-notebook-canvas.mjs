@@ -255,6 +255,9 @@ export function checkPython(python) {
 
 if sys.version_info < (3, 13):
     sys.exit("Python 3.13 or newer is required (found " + sys.version.split()[0] + ")")
+# The bundled networkx 3.7 wheel declares Requires-Python !=3.14.1,>=3.12.
+if sys.version_info[:3] == (3, 14, 1):
+    sys.exit("Python 3.14.1 cannot install the bundled networkx 3.7; use another 3.13+ release")
 
 def require(module):
     try:
