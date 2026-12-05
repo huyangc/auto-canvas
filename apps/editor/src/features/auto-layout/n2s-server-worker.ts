@@ -12,7 +12,10 @@ const diagnosticCodes = new Map([
 ]);
 
 function algorithmMessage(message: string): string {
-  return message.replace(/\bnetlist2schematic\b/gi, "Algorithm B");
+  return message.replace(
+    /(?<![\w./-])netlist2schematic(?![\w/-]|\.\w)/gi,
+    "Algorithm B",
+  );
 }
 
 interface JobView {

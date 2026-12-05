@@ -43,7 +43,7 @@ export function LayoutEngineSettingControl({ open }: { open: boolean }) {
   const unavailable = setting?.netlist2schematic.available === false;
   const reason = unavailable
     ? setting.netlist2schematic.reason?.replace(
-        /\bnetlist2schematic\b/gi,
+        /(?<![\w./-])netlist2schematic(?![\w/-]|\.\w)/gi,
         "Algorithm B",
       ) || "Algorithm B is unavailable"
     : undefined;

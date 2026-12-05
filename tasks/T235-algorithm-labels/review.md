@@ -23,3 +23,7 @@ the comparison dialog ("Algorithm A" / "Algorithm B", "Keep Algorithm A/B",
 status "Comparing algorithms · Cell 1 / 1") and the admin menu ("Auto Layout
 algorithm" / "Algorithm B") were checked.
 ```
+
+## PR review round 1 — small fix by Opus
+
+Codex P3: the engine-name replacement rewrote server paths (`.local/netlist2schematic-jobs`). The replacement now skips names inside paths, file names and identifiers; prose is still renamed. The failed-message test now includes a path.
