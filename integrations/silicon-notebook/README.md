@@ -167,10 +167,21 @@ in the managed canvas service's `env` table and restart the service. In
 external mode, export `AUTO_CANVAS_N2S_PYTHON` before starting `serve.sh`.
 Leaving it unset keeps only Algorithm A available.
 
-After signing in, request `/canvas/api/netlist2schematic/health` through
-silicon-notebook. HTTP 200 with `"available": true` confirms Algorithm B is
-available. A canvas admin can also check the Auto Layout engine setting in the
-account menu.
+To check, sign in to silicon-notebook and open the canvas. A canvas admin's
+account menu shows the Auto Layout algorithm setting, and it notes when
+Algorithm B is unavailable. The health route
+`/canvas/api/netlist2schematic/health` needs the notebook bearer token, so
+opening it directly in the browser returns 401. Instead, run this in the
+developer console of the open canvas page:
+
+```js
+await fetch("/canvas/api/netlist2schematic/health", {
+  headers: { Authorization: `Bearer ${localStorage.silicon_notebook_token}` },
+}).then((r) => r.json());
+```
+
+`"available": true` confirms Algorithm B is available. Otherwise `reason`
+says what is missing.
 
 ## The entry link in a notebook
 
@@ -273,7 +284,7 @@ It runs `pnpm build` and `pnpm build:notebook-editor`, then
 `auto-canvas-notebook-<version>.tar.gz` of it (`<version>` is the root
 version and the commit, `-dirty` for a changed working tree; the tarball is
 deterministic: sorted entries, owner root, the commit time as every mtime).
-`AUTO_CANVAS_PACKAGE_PYTHON` names a Python 3.13+ interpreter with pip and setuptools 68+.
+`AUTO_CANVAS_PACKAGE_PYTHON` names a Python 3.13+ interpreter (not 3.14.1, which the bundled networkx 3.7 excludes) with pip and setuptools 68+.
 With setuptools below 70.1, also install the wheel package and its dependencies
 so setuptools can load `bdist_wheel`. This interpreter builds the plugin wheel
 offline (`pip wheel --no-index`). The package build uses the same interpreter
@@ -309,7 +320,7 @@ in system Chrome through a proxy restricted to the package server.
 
 ### On the build machine
 
-1. Use the site's OS, CPU architecture and Python minor version (3.13 or newer).
+1. Use the site's OS, CPU architecture and Python minor version (3.13 or newer, but not 3.14.1, which networkx 3.7 excludes).
    Install the Node major in silicon-notebook's `.nvmrc`, npm, pnpm and a C++
    toolchain for its Python wheels. Use a full notebook clone. Choose the API,
    canvas and web ports before packing. The first two become frontend rewrite
