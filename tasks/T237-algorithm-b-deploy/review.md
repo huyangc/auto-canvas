@@ -52,3 +52,5 @@ builds.
 Round 2 (`9b331587`), P2: the package now checks the networkx wheel against PyPI's published SHA-256 (`e3fd2c13…`) before including it. A wheel with the right name but wrong bytes now fails the build. Checked: a one-byte-appended wheel was refused; the package test covers the refusal (25 passed); the real build still succeeds.
 
 Round 3 (`e618cc35`), P3: the package writes the exact bytes it hashed, so the wheel cannot be swapped between the check and the copy.
+
+Round 4 (`a3811b5e`), P2: the networkx download runs `python -I`, which ignores PYTHONHOME, PYTHONPATH and the user site, as the preflight does. pip's PIP_* index settings still apply. Checked: the download succeeds with PYTHONHOME=/nonexistent and the digest matches.

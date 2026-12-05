@@ -94,6 +94,9 @@ export function downloadNetworkxWheel(python, directory) {
   const result = spawnSync(
     python,
     [
+      // Isolated like the preflight: no PYTHONHOME, PYTHONPATH or user site.
+      // pip still reads its own PIP_* index settings from the environment.
+      "-I",
       "-m",
       "pip",
       "download",
