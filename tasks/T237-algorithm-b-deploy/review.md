@@ -48,3 +48,5 @@ codex PR review on `dcb7424a`: no blocking finding. Opus fixed both items:
 
 Rerun: format, docs and lint pass; the package tests pass (25); the package
 builds.
+
+Round 2 (`9b331587`), P2: the package now checks the networkx wheel against PyPI's published SHA-256 (`e3fd2c13…`) before including it. A wheel with the right name but wrong bytes now fails the build. Checked: a one-byte-appended wheel was refused; the package test covers the refusal (25 passed); the real build still succeeds.

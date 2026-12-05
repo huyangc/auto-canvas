@@ -1,5 +1,6 @@
 import { findPython } from "./test-support/notebook-python.mjs";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   readFileSync,
   mkdirSync,
@@ -50,7 +51,13 @@ it("packages both workers, the stageable engine and the networkx wheel", async (
     const wheel = join(dir, wheelName);
     const wheelBytes = Buffer.from("stand-in wheel bytes");
     writeFileSync(wheel, wheelBytes);
-    await packageAlgorithmB(pkg, wheel);
+    // The pinned PyPI digest refuses any other bytes before packaging.
+    await expect(packageAlgorithmB(pkg, wheel)).rejects.toThrow(/SHA-256/);
+    await packageAlgorithmB(
+      pkg,
+      wheel,
+      createHash("sha256").update(wheelBytes).digest("hex"),
+    );
     for (const path of [
       "packages/netlist2schematic-bridge/dist/notebook-web-job.js",
       "packages/netlist2schematic-bridge/dist/apply-worker.js",

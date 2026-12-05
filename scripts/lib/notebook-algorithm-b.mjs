@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   copyFileSync,
   mkdirSync,
@@ -15,6 +16,8 @@ const engine = "engines/netlist2schematic";
 const engineNotices = "THIRD_PARTY_NOTICES.md";
 const analogCanvasLicence = "analog-canvas-main/LICENSE.md";
 const networkxWheelName = "networkx-3.7-py3-none-any.whl";
+const networkxWheelSha256 =
+  "e3fd2c13a7814cee3746340d8d7f8598a67f16a58bf47fb7f8793fab6efca1b0";
 const networkxLicence = "networkx-3.7.dist-info/licenses/LICENSE.txt";
 export const networkxWheelPath = `wheels/${networkxWheelName}`;
 const bridgeManifest = `${bridge}/package.json`;
@@ -54,10 +57,20 @@ export function algorithmBPackageFiles() {
   ];
 }
 
-export async function packageAlgorithmB(pkg, wheel) {
+export async function packageAlgorithmB(
+  pkg,
+  wheel,
+  expectedSha256 = networkxWheelSha256,
+) {
   if (basename(wheel) !== networkxWheelName)
     throw new Error(
       `AUTO_CANVAS_PACKAGE_NETWORKX_WHEEL must point to ${networkxWheelName}`,
+    );
+  // PyPI's published digest: a damaged wheel must fail here, not at the site.
+  const digest = createHash("sha256").update(readFileSync(wheel)).digest("hex");
+  if (digest !== expectedSha256)
+    throw new Error(
+      `${wheel} has SHA-256 ${digest}; expected ${expectedSha256}`,
     );
   for (const path of runtimeSources()) {
     const dest = join(pkg, path);
