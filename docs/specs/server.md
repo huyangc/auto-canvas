@@ -180,10 +180,11 @@ has empty edits and one `NETLIST2SCHEMATIC_REFUSED` diagnostic. Other Documents
 can still succeed. A draft includes a `NETLIST2SCHEMATIC_EDITABLE_DRAFT`
 warning. The client can apply the verified edits in one transaction per Document.
 
-Set `AUTO_CANVAS_N2S_PYTHON` to an interpreter with networkx and build the
-workspace bridge in a repository checkout. Startup checks both requirements.
-The offline notebook distribution omits the engine. Unavailable operations
-return 503 `netlist2schematic-unavailable`. Health reports `available`,
+Set `AUTO_CANVAS_N2S_PYTHON` to an interpreter with networkx. In a repository
+checkout, build the workspace bridge. The offline notebook package includes
+the bridge workers, the engine and the networkx wheel. Startup checks that the
+job worker exists and the configured interpreter can import networkx. Unavailable
+operations return 503 `netlist2schematic-unavailable`. Health reports `available`,
 optional `reason`, `running`, `unfinished`, `leaseSeconds`, `totalSeconds` and
 `layoutBudgetPolicy: "adaptive"`, with HTTP 503 when unavailable.
 

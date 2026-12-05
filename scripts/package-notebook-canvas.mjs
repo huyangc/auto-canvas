@@ -1,7 +1,8 @@
 // The canvas as an offline silicon-notebook companion service: a directory
 // and a deterministic tarball holding the server bundled into one module,
 // its migrations, the notebook build of the editor, the launchers, the
-// plugin wheel, the TOML examples, an env.example and the third-party
+// Algorithm B workers and engine, the Python wheels, the TOML examples,
+// an env.example and the third-party
 // notices. Nothing in it needs a network, a package manager or a checkout;
 // the site runs it with its own Node (AUTO_CANVAS_NODE).
 //
@@ -33,13 +34,16 @@ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import {
+  algorithmBNotices,
+  downloadNetworkxWheel,
+  packageAlgorithmB,
+} from "./lib/notebook-algorithm-b.mjs";
+import {
   NO_LICENCE_TEXT,
-  bundleServer,
+  bundleNotebookEntry,
   collectLicences,
-  nativeModules,
   noticesText,
   packageRoots,
-  scanBundle,
 } from "./lib/server-bundle.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -442,20 +446,7 @@ async function main() {
 
   // The server bundle and its guard.
   const bundleFile = join(pkg, "apps/server/dist/cli.js");
-  const { outputs, readIds, moduleIds } = await bundleServer(bundleFile);
-  const problems = [];
-  if (outputs.length !== 1 || outputs[0] !== "cli.js")
-    problems.push(
-      `the build wrote ${outputs.join(", ")} instead of cli.js alone`,
-    );
-  problems.push(...scanBundle(readFileSync(bundleFile, "utf8")));
-  for (const id of nativeModules(readIds))
-    problems.push(`the build read the native module ${id}`);
-  if (problems.length) {
-    for (const problem of problems)
-      console.error(`${PREFIX}: bundle guard: ${problem}`);
-    process.exit(1);
-  }
+  const serverModules = await bundleNotebookEntry(bundleFile);
   writeFileSync(
     join(pkg, "apps/server/package.json"),
     '{"type":"module","private":true}\n',
@@ -482,13 +473,27 @@ async function main() {
     cpSync(ui, join(pkg, INTEGRATION, "ui"), { recursive: true });
   }
 
-  // The plugin wheel.
+  // The plugin wheel and the self-contained Algorithm B runtime.
   const wheel = buildWheel(options.python, epoch);
   mkdirSync(join(pkg, "wheels"));
   writeFileSync(join(pkg, "wheels", wheel.name), wheel.data);
+  const scratch = mkdtempSync(join(tmpdir(), "auto-canvas-networkx-wheel-"));
+  let workerModules;
+  try {
+    workerModules = await packageAlgorithmB(
+      pkg,
+      process.env.AUTO_CANVAS_PACKAGE_NETWORKX_WHEEL ||
+        downloadNetworkxWheel(options.python, scratch),
+    );
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 
   // Notices, VERSION, env.example.
-  const licences = collectLicences(packageRoots(moduleIds));
+  const licences = [
+    ...collectLicences(packageRoots([...serverModules, ...workerModules])),
+    ...algorithmBNotices(options.python, pkg, wheelBuildEnv()),
+  ];
   writeFileSync(join(pkg, "THIRD-PARTY-NOTICES.txt"), noticesText(licences));
   writeFileSync(join(pkg, "VERSION"), `${version}\n`);
   writeFileSync(join(pkg, "env.example"), ENV_EXAMPLE(version));

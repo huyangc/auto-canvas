@@ -1,0 +1,35 @@
+# T237 review
+
+## Round 1 — accepted
+
+Reviewed: the uncommitted diff on `task/T237-algorithm-b-deploy` against
+`origin/main` (`a98e7fb9`), 2026-12-05. Opus reran the acceptance commands and
+the offline smoke check.
+
+Every changed path is in the owned paths. `plan.md` is unchanged.
+
+The diff matches the steps:
+
+- The package bundles the web job worker and the apply worker as guarded,
+  self-contained entries under `packages/netlist2schematic-bridge/dist/`. It
+  copies the engine runtime files listed in `VENDOR.json`, the bridge's Python
+  helpers and the networkx 3.7 wheel, and adds their notices.
+- The server prefers the packaged worker and otherwise resolves the workspace
+  bridge as before. The availability reasons are unchanged.
+- The README and both TOML examples document `AUTO_CANVAS_N2S_PYTHON`, which
+  points to silicon-notebook's interpreter. The existing offline wheel install
+  now also installs networkx.
+
+No finding.
+
+Acceptance rerun:
+
+```text
+pnpm format:check && docs:check && lint && deadcode && typecheck → 0
+pnpm vitest run apps/server/src/netlist2schematic-jobs.test.ts scripts/package-notebook-canvas.test.mjs → 0 (42 passed)
+pnpm build && pnpm build:notebook-editor → 0
+pnpm notebook:package → 0, tarball sha256 c26fe5b7… (identical to the implementer's build)
+package-notebook-canvas-check --tarball … → 25 of 25 checks ok
+pnpm test:local → 0 (10638 passed, 7 skipped)
+offline smoke: wheel install --no-index installs networkx 3.7; health 200 available; RC job succeeded (complete, 17 edits); unset → 503 "AUTO_CANVAS_N2S_PYTHON is unset"
+```

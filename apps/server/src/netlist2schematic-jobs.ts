@@ -89,27 +89,36 @@ interface Job {
   results?: { resultKind?: string }[];
 }
 
-function checkoutRunner(env: NodeJS.ProcessEnv): Runner | string {
-  let python = env.AUTO_CANVAS_N2S_PYTHON;
-  if (!python) return "AUTO_CANVAS_N2S_PYTHON is unset";
-  if (python.includes("/") || python.includes(sep)) python = resolve(python);
-  // Resolve the workspace package's own export; the offline bundle has no checkout.
+function workerEntry() {
+  const packaged = resolve(
+    import.meta.dirname,
+    "../../../packages/netlist2schematic-bridge/dist/notebook-web-job.js",
+  );
+  if (existsSync(packaged)) return packaged;
+
   const require = createRequire(
     new URL(
       "../../../packages/netlist2schematic-bridge/package.json",
       import.meta.url,
     ),
   );
-  let entry: string;
   try {
-    entry = join(
+    const entry = join(
       dirname(require.resolve("@icm/netlist2schematic-bridge")),
       "../dist/web-job.js",
     );
-    if (!existsSync(entry)) return "The built bridge worker is missing";
+    return existsSync(entry) ? entry : undefined;
   } catch {
-    return "The built bridge worker is missing";
+    return undefined;
   }
+}
+
+function checkoutRunner(env: NodeJS.ProcessEnv): Runner | string {
+  let python = env.AUTO_CANVAS_N2S_PYTHON;
+  if (!python) return "AUTO_CANVAS_N2S_PYTHON is unset";
+  if (python.includes("/") || python.includes(sep)) python = resolve(python);
+  const entry = workerEntry();
+  if (!entry) return "The built bridge worker is missing";
   if (
     spawnSync(python, ["-B", "-c", "import networkx"], {
       timeout: 5000,

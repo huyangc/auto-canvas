@@ -6,7 +6,7 @@
 // pnpm. It checks the layout, initialises a throwaway database with
 // init-db.sh, starts serve.sh against a stub notebook, exercises readiness,
 // the editor, a project with a formula and its preview, traces every module
-// the server loads, installs the plugin wheel and stops the server.
+// the server loads, installs the Python wheels and stops the server.
 //
 //   AUTO_CANVAS_TEST_DATABASE_URL=postgresql:///auto_canvas_test_<n> \
 //   AUTO_CANVAS_PACKAGE_PYTHON=<python with pip> \
@@ -34,8 +34,12 @@ import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import {
+  algorithmBPackageFiles,
+  networkxWheelPath,
+} from "./lib/notebook-algorithm-b.mjs";
 import { lsofLines } from "./lib/notebook-integration/sandbox.mjs";
 import {
   browserSessions,
@@ -333,11 +337,18 @@ const FIXED = new Set([
   `${INTEGRATION}/extensions.external.example.toml`,
   "wheels",
 ]);
+const ALGORITHM_B_FILES = algorithmBPackageFiles();
+for (const file of ALGORITHM_B_FILES)
+  for (let path = dirname(file); path !== "."; path = dirname(path))
+    FIXED.add(path);
+const REQUIRED_FILES = new Set([EDITOR_INDEX, ...ALGORITHM_B_FILES]);
+const PLUGIN_WHEEL =
+  /^wheels\/silicon_notebook_auto_canvas-[^/]+-py3-none-any\.whl$/u;
 const PATTERNS = [
   /^apps\/server\/dist\/migrations\/[^/]+\.sql$/u,
   /^apps\/editor\/dist-notebook\/.+$/u,
   /^integrations\/silicon-notebook\/ui(?:\/.+)?$/u,
-  /^wheels\/silicon_notebook_auto_canvas-[^/]+-py3-none-any\.whl$/u,
+  PLUGIN_WHEEL,
 ];
 
 function checkLayout(tree) {
@@ -353,7 +364,9 @@ function checkLayout(tree) {
   );
   const outside = entries.filter(
     ({ path }) =>
-      !FIXED.has(path) && !PATTERNS.some((pattern) => pattern.test(path)),
+      !FIXED.has(path) &&
+      !REQUIRED_FILES.has(path) &&
+      !PATTERNS.some((pattern) => pattern.test(path)),
   );
   const allowed = check(
     "nothing outside the package layout",
@@ -361,14 +374,17 @@ function checkLayout(tree) {
     outside.map(({ path }) => path).join(", "),
   );
   const present = new Map(entries.map(({ path, stat }) => [path, stat]));
-  const missing = [...FIXED].filter((path) =>
-    path === EDITOR_INDEX ? !present.get(path)?.isFile() : !present.has(path),
+  const missing = [
+    ...[...FIXED].filter((path) => !present.has(path)),
+    ...[...REQUIRED_FILES].filter((path) => !present.get(path)?.isFile()),
+  ];
+  const wheels = entries.filter(
+    ({ path, stat }) => PLUGIN_WHEEL.test(path) && stat.isFile(),
   );
-  const wheels = entries.filter(({ path }) => PATTERNS[3].test(path));
   const complete = check(
-    "every required file is present, with one wheel",
+    "every required file is present, including both wheels",
     missing.length === 0 && wheels.length === 1,
-    `missing ${missing.join(", ") || "-"}; ${wheels.length} wheels`,
+    `missing ${missing.join(", ") || "-"}; ${wheels.length} plugin wheels`,
   );
   const notExecutable = entries
     .filter(
@@ -710,7 +726,7 @@ async function checkBrowser(base, port, server, token) {
   }
 }
 
-function checkWheel(tree, wheel) {
+function checkWheels(tree, pluginWheel) {
   const target = join(work, "python-target");
   const install = run(
     python,
@@ -724,7 +740,8 @@ function checkWheel(tree, wheel) {
       "--disable-pip-version-check",
       "--target",
       target,
-      join(tree, wheel),
+      join(tree, pluginWheel),
+      join(tree, networkxWheelPath),
     ],
     {
       env: {
@@ -737,7 +754,7 @@ function checkWheel(tree, wheel) {
   );
   if (
     !check(
-      "the wheel installs with pip --no-index",
+      "both wheels install with pip --no-index",
       install.status === 0,
       `exit ${install.status}: ${install.stderr.trim().split("\n").at(-1)}`,
     )
@@ -802,7 +819,8 @@ class ExtensionManifest:
         "import json, sys",
         `sys.path[:0] = ${JSON.stringify([stubRoot, target])}`,
         "import silicon_notebook_auto_canvas.bundle as bundle",
-        "print(json.dumps({'id': bundle.BUNDLE.manifest.id, 'file': bundle.__file__}))",
+        "import networkx",
+        "print(json.dumps({'id': bundle.BUNDLE.manifest.id, 'file': bundle.__file__, 'networkx': networkx.__version__, 'networkx_file': networkx.__file__}))",
       ].join("\n"),
     ],
     { cwd: work, env: { PATH: SITE_PATH } },
@@ -818,6 +836,13 @@ class ExtensionManifest:
     probe.status === 0 &&
       result?.id === "auto_canvas.integration" &&
       result.file.startsWith(`${target}/`),
+    `exit ${probe.status}: ${probe.stderr.trim().split("\n").at(-1) ?? ""}`,
+  );
+  check(
+    "the installed networkx imports as version 3.7",
+    probe.status === 0 &&
+      result?.networkx === "3.7" &&
+      result.networkx_file.startsWith(`${target}/`),
     `exit ${probe.status}: ${probe.stderr.trim().split("\n").at(-1) ?? ""}`,
   );
 }
@@ -938,7 +963,7 @@ async function main() {
       hook,
     );
 
-  checkWheel(tree, wheel);
+  checkWheels(tree, wheel);
 }
 
 try {

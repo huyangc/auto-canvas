@@ -148,6 +148,30 @@ the entry link in a browser by [stage L](../../docs/testing/README.md#stage-l-th
    build). Then start silicon-notebook with its own start scripts; it starts
    the canvas.
 
+## Enabling Algorithm B
+
+For a source deployment, build the bridge and install networkx into
+silicon-notebook's Python environment. Substitute the site's notebook path.
+
+```bash
+pnpm --filter "@icm/netlist2schematic-bridge..." build
+/opt/silicon-notebook/.venv/bin/python -m pip install -r engines/netlist2schematic/requirements.txt
+```
+
+For an offline deployment, the [wheel install below](#at-the-offline-site)
+already installs networkx into that interpreter and the canvas package
+includes the bridge and engine.
+
+Set `AUTO_CANVAS_N2S_PYTHON = "/opt/silicon-notebook/.venv/bin/python"`
+in the managed canvas service's `env` table and restart the service. In
+external mode, export `AUTO_CANVAS_N2S_PYTHON` before starting `serve.sh`.
+Leaving it unset keeps only Algorithm A available.
+
+After signing in, request `/canvas/api/netlist2schematic/health` through
+silicon-notebook. HTTP 200 with `"available": true` confirms Algorithm B is
+available. A canvas admin can also check the Auto Layout engine setting in the
+account menu.
+
 ## The entry link in a notebook
 
 The UI package [`ui/auto-canvas/`](ui/auto-canvas) adds one button,
@@ -252,7 +276,10 @@ deterministic: sorted entries, owner root, the commit time as every mtime).
 `AUTO_CANVAS_PACKAGE_PYTHON` names a Python 3.13+ interpreter with pip and setuptools 68+.
 With setuptools below 70.1, also install the wheel package and its dependencies
 so setuptools can load `bdist_wheel`. This interpreter builds the plugin wheel
-offline (`pip wheel --no-index`).
+offline (`pip wheel --no-index`). The package build uses the same interpreter
+to download the pinned networkx 3.7 wheel. For a build without network access,
+set `AUTO_CANVAS_PACKAGE_NETWORKX_WHEEL` to the local path of
+`networkx-3.7-py3-none-any.whl`.
 `--out <dir>` (after the command) writes elsewhere.
 
 The package keeps this checkout's paths, so the launchers run unchanged:
@@ -266,9 +293,12 @@ The package keeps this checkout's paths, so the launchers run unchanged:
   and the two TOML examples and `ui/`;
 - `wheels/silicon_notebook_auto_canvas-<version>-py3-none-any.whl` — the
   plugin, installed instead of the `plugin/` directory of step 6;
+- `wheels/networkx-3.7-py3-none-any.whl`, the workers and Python helpers in
+  `packages/netlist2schematic-bridge/`, and the runtime files in
+  `engines/netlist2schematic/` — Algorithm B;
 - `env.example` — the `AUTO_CANVAS_DATABASE_URL` line for silicon-notebook's
   `.env`; `VERSION`; `THIRD-PARTY-NOTICES.txt` — the licences of the
-  packages bundled into the server.
+  bundled dependencies and engine resources.
 
 Node is not shipped: the site runs the package with silicon-notebook's own
 Node, named by `AUTO_CANVAS_NODE`. The [package check](../../docs/testing/README.md#local-validation)
@@ -329,6 +359,9 @@ in system Chrome through a proxy restricted to the package server.
    PIP_CONFIG_FILE=/dev/null "$NB/.venv/bin/python" -m pip --isolated install --no-index --find-links "$CANVAS/wheels" "$CANVAS"/wheels/*.whl
    ```
 
+   This installs the canvas plugin and networkx 3.7 into the notebook's Python
+   environment.
+
 2. Provision a separate empty PostgreSQL database as in source deployment step 2.
    Before the first start, replace the example value of
    `SILICON_NOTEBOOK_ADMIN_PASSWORD` in `$NB/.env` with a strong, unique
@@ -347,10 +380,12 @@ in system Chrome through a proxy restricted to the package server.
 
 3. Copy the example to the path named in `EXTENSIONS_CONFIG`. In the service
    table set `cwd` to the absolute canvas directory and the healthcheck URL's
-   port to 14310. In the service's `.env` table set `AUTO_CANVAS_PORT` to
+   port to 14310. In the service's `env` table set `AUTO_CANVAS_PORT` to
    `"14310"`, `AUTO_CANVAS_NOTEBOOK_API` to `"http://127.0.0.1:18100"`,
    `AUTO_CANVAS_NOTEBOOK_ENV_FILE` to the notebook's absolute `.env` path and
    add `AUTO_CANVAS_NODE = "/opt/silicon-notebook/node/bin/node"`.
+   To use Algorithm B, set `AUTO_CANVAS_N2S_PYTHON` to the absolute path of
+   `$NB/.venv/bin/python` in the same table.
    Keep the TOML under `.local/` and the canvas outside the notebook install
    directory. Notebook upgrades replace entire program directories.
 
