@@ -187,6 +187,25 @@ it.each([
   });
 });
 
+it("explains an unavailable poll without marking it as a submit failure", async () => {
+  const { worker, fetcher, receive } = harness();
+  fetcher
+    .mockResolvedValueOnce(Response.json(queued, { status: 202 }))
+    .mockResolvedValueOnce(
+      Response.json(
+        { error: "netlist2schematic-unavailable" },
+        { status: 503 },
+      ),
+    )
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  worker.postMessage(request);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(receive).toHaveBeenLastCalledWith({
+    data: { type: "failed", runId: 7, message: "Algorithm B is unavailable" },
+  });
+  expect(fetcher).toHaveBeenLastCalledWith(url + "/abc", { method: "DELETE" });
+});
+
 it.each(["submit", "waiting", "poll"])(
   "cancels during %s, including a late job ID",
   async (phase) => {
