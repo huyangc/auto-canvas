@@ -1,6 +1,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -11,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { expect, it } from "vitest";
+import { netlistPresentation } from "@icm/auto-layout";
 import { executeTransaction } from "@icm/edit-engine";
 import { createEmptyProject } from "@icm/model";
 import { parseProject } from "@icm/project-protocol";
@@ -18,7 +20,7 @@ import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 
 const available = Boolean(process.env.AUTO_CANVAS_N2S_PYTHON);
 const entry = join(import.meta.dirname, "../dist/web-job.js");
-const start = (folder: string, mixed: boolean) => {
+const start = (folder: string, mixed: boolean, presentation?: "netlist") => {
   const project = parseProject(
     readFileSync(
       join(
@@ -40,6 +42,7 @@ const start = (folder: string, mixed: boolean) => {
     JSON.stringify({
       type: "plan",
       runId: 1,
+      presentation,
       project,
       documentIds: project.documents.map((d) => d.id),
     }),
@@ -117,6 +120,89 @@ it.skipIf(!available)(
       ).toEqual([]);
       expect(adapter.budget.total_seconds).toBeLessThan(280);
       expect(adapter.layout_budget_policy).toBe("adaptive");
+    } finally {
+      child.kill("SIGTERM");
+      await done;
+      rmSync(folder, { recursive: true, force: true });
+    }
+  },
+  340000,
+);
+
+it.skipIf(!available).each([false, true])(
+  "applies one verified RC transaction (presented attempt refused=%s)",
+  async (forceRefusal) => {
+    const folder = mkdtempSync(join(tmpdir(), "n2s-web-rails-"));
+    if (forceRefusal) {
+      // The native adapter refuses a nonempty output directory. Only the
+      // presented attempt sees it, so the plain retry still runs the engine.
+      const out = join(folder, "cell-1-presented");
+      mkdirSync(out);
+      writeFileSync(join(out, "existing-result"), "");
+    }
+    const { project, original, child, done } = start(folder, false, "netlist");
+    try {
+      expect(original.importReference).toBeDefined();
+      expect(original.routes).toEqual([]);
+      expect(await done).toBe(0);
+      const [row] = JSON.parse(
+        readFileSync(join(folder, "results.json"), "utf8"),
+      );
+      expect(row.resultKind).toBe("complete");
+      const resolver = createProjectSymbolResolver(project, builtInSymbols);
+      const rails = netlistPresentation(original, resolver);
+      expect(rails.grounds).toBeGreaterThan(0);
+      if (forceRefusal) {
+        expect(row.result.diagnostics).toContainEqual({
+          severity: "warning",
+          code: "AUTO_LAYOUT_NETLIST_PRESENTATION_DROPPED",
+          rule: "R165",
+          message: expect.not.stringMatching(/netlist2schematic/i),
+        });
+      } else {
+        expect(row.result.edits.slice(0, rails.edits.length)).toEqual(
+          rails.edits,
+        );
+        expect(row.result.diagnostics).toEqual([]);
+        expect(existsSync(join(folder, "cell-1"))).toBe(false);
+      }
+      const applied = executeTransaction(
+        original,
+        {
+          transactionId: "apply-layout",
+          documentId: original.id,
+          expectedRevision: original.revision,
+          actor: { kind: "agent", id: "editor" },
+          edits: row.result.edits,
+        },
+        {
+          symbolResolver: resolver,
+          externalSubcircuitDefinitions: project.externalSubcircuitDefinitions,
+        },
+      );
+      if (!applied.ok) throw new Error(applied.error.message);
+      const doc = applied.document;
+      expect(doc.revision).toBe(original.revision + 1);
+      // The plain native engine can draw its own power markers. Check the
+      // identities created by R165 to distinguish those from the pre-pass.
+      const railIds = new Set(
+        rails.document.instances
+          .filter((i) => i.symbolId === "ground")
+          .map((i) => i.id),
+      );
+      expect(doc.instances.filter((i) => railIds.has(i.id))).toHaveLength(
+        forceRefusal ? 0 : rails.grounds,
+      );
+      expect(doc.routes.length).toBeGreaterThan(0);
+      const out = join(folder, forceRefusal ? "cell-1" : "cell-1-presented");
+      const report = JSON.parse(
+        readFileSync(join(out, "browser-result.json"), "utf8"),
+      );
+      expect(report.validation).toMatchObject({
+        electricalEquivalent: true,
+        atomicTransaction: true,
+      });
+      expect(report.result.edits).toEqual(row.result.edits);
     } finally {
       child.kill("SIGTERM");
       await done;

@@ -41,7 +41,9 @@ function validateRequest(value: unknown) {
   };
   if (!record(value) || value.type !== "plan")
     return invalid("Expected an Auto Layout plan request");
-  const { project, documentIds, runId } = value;
+  const { project, documentIds, runId, presentation } = value;
+  if (presentation !== undefined && presentation !== "netlist")
+    return invalid('presentation must be "netlist"');
   if (typeof runId !== "number" || !Number.isSafeInteger(runId) || runId < 0)
     return invalid("runId must be a nonnegative integer");
   if (!record(project) || !Array.isArray(project.documents))
@@ -63,7 +65,7 @@ function validateRequest(value: unknown) {
   const known = new Set(project.documents.filter(record).map((d) => d.id));
   if (documentIds.some((id) => !known.has(id)))
     return invalid("Requested Document is absent from the Project");
-  return { type: "plan", runId, project, documentIds };
+  return { type: "plan", runId, project, documentIds, presentation };
 }
 
 type Worker = {

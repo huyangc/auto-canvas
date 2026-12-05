@@ -15,8 +15,9 @@ export function serializeJobRequest({
   runId,
   project,
   documentIds,
+  presentation,
 }: AutoLayoutWorkerRequest): string {
-  return JSON.stringify({ type, runId, project, documentIds });
+  return JSON.stringify({ type, runId, project, documentIds, presentation });
 }
 
 const diagnosticCodes = new Map([

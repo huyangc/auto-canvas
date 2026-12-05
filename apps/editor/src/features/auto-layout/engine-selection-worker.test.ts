@@ -28,14 +28,13 @@ function withDocuments(count: number): AutoLayoutWorkerRequest {
   };
 }
 function withBodyBytes(count: number, bytes: number): AutoLayoutWorkerRequest {
-  const { type, runId, project, documentIds } = withDocuments(count);
+  const request = { ...withDocuments(count), presentation: "netlist" as const };
+  const { project } = request;
   project.name = "";
-  const baseBytes = Buffer.byteLength(
-    JSON.stringify({ type, runId, project, documentIds }),
-  );
+  const baseBytes = Buffer.byteLength(JSON.stringify(request));
   const padding = bytes - baseBytes;
   project.name = "é".repeat(Math.floor(padding / 2)) + "x".repeat(padding % 2);
-  return { type, runId, project, documentIds, presentation: "netlist" };
+  return request;
 }
 const progress = {
   type: "progress",

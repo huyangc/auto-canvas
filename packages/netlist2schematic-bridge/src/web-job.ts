@@ -1,12 +1,13 @@
 import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import type { AutoLayoutResult } from "@icm/auto-layout";
+import { netlistPresentation, type AutoLayoutResult } from "@icm/auto-layout";
 import { CURRENT_MODEL_SCHEMA_VERSION } from "@icm/model";
 import {
   parseProject,
   serializeProject,
   validateProjectReadSnapshot,
 } from "@icm/project-protocol";
+import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { layoutDocument } from "./run.js";
 import { browserResult } from "./web-result.js";
 
@@ -78,94 +79,137 @@ async function run(folder: string, signal: AbortSignal) {
       "BROWSER_MODEL_VERSION_MISMATCH: refresh the compatible editor build",
     );
   const project = validateProjectReadSnapshot(request.project);
-  if (
-    !ids.every(
-      (id) =>
-        typeof id === "string" && project.documents.some((d) => d.id === id),
-    )
-  )
+  const documents = ids.map((id: unknown) =>
+    project.documents.find((d) => d.id === id),
+  );
+  if (!documents.every((d) => d !== undefined))
     throw new Error("Invalid requested Documents");
   const bytes = Buffer.from(serializeProject(project));
   const projectPath = join(folder, "source.icproj.json");
   writeFileSync(projectPath, bytes);
+  const resolver =
+    request.presentation === "netlist"
+      ? createProjectSymbolResolver(project, builtInSymbols)
+      : undefined;
   const liveGroups = new Set<number>();
   const saveGroups = () =>
     writeAtomic(join(folder, "process-groups.json"), [...liveGroups]);
   const results: WebJobCellResult[] = [];
-  for (const [index, documentId] of ids.entries()) {
+  for (const [index, document] of documents.entries()) {
+    const documentId = document.id;
     signal.throwIfAborted();
     const started = performance.now();
     const cell = index + 1;
     const prefix = "cell-" + cell;
-    const outDir = join(folder, prefix);
     const seconds =
       Math.max(0, deadline - started) / 1000 / (ids.length - index);
-    const totalSeconds = seconds - Math.min(20, seconds * 0.1);
-    let item: Pick<WebJobCellResult, "result" | "resultKind">;
-    try {
-      progress(cell, prefix + "-python");
-      if (totalSeconds <= 0)
-        throw new Error(
-          "The web layout total budget is exhausted before " + prefix,
+    const cellDeadline =
+      started + (seconds - Math.min(20, seconds * 0.1)) * 1000;
+    const presentation = resolver && netlistPresentation(document, resolver);
+    const diagnostics = [...(presentation?.diagnostics ?? [])];
+
+    async function attempt(
+      withSymbols?: ReturnType<typeof netlistPresentation>,
+    ): Promise<Pick<WebJobCellResult, "result" | "resultKind">> {
+      const name = withSymbols ? prefix + "-presented" : prefix;
+      const outDir = join(folder, name);
+      try {
+        let source = projectPath;
+        let input = bytes;
+        if (withSymbols) {
+          source = join(folder, name + ".icproj.json");
+          input = Buffer.from(
+            serializeProject({
+              ...project,
+              documents: project.documents.map((d) =>
+                d === document ? withSymbols.document : d,
+              ),
+            }),
+          );
+          writeFileSync(source, input);
+        }
+        progress(cell, name + "-python");
+        const remaining = (cellDeadline - performance.now()) / 1000;
+        if (remaining <= 0)
+          throw new Error(
+            "The web layout total budget is exhausted before " + name,
+          );
+        const report = await layoutDocument({
+          projectPath: source,
+          onSpawn(pid) {
+            liveGroups.add(pid);
+            saveGroups();
+          },
+          onExit(pid) {
+            liveGroups.delete(pid);
+            saveGroups();
+          },
+          documentId,
+          outDir,
+          resultPolicy: "editable",
+          layoutBudget: "adaptive",
+          // Reserve half for a plain retry. A quick refusal returns unused time.
+          totalSeconds: withSymbols ? remaining / 2 : remaining,
+          signal,
+        });
+        signal.throwIfAborted();
+        progress(cell, name + "-atomic-verify");
+        const verified = browserResult({
+          project,
+          bytes: input,
+          presentation: withSymbols,
+          documentId,
+          plan: read(join(outDir, "native-plan.json")),
+          validation: report.validation,
+          expected: parseProject(readFileSync(report.native_project, "utf8")),
+          allowDraft: report.status === "editable_draft",
+        });
+        if (performance.now() > deadline)
+          throw new Error(
+            "Web layout total budget exhausted before the result could be returned",
+          );
+        verified.result.diagnostics.push(...diagnostics);
+        writeFileSync(
+          join(outDir, "browser-result.json"),
+          JSON.stringify(verified),
         );
-      const report = await layoutDocument({
-        projectPath,
-        onSpawn(pid) {
-          liveGroups.add(pid);
-          saveGroups();
-        },
-        onExit(pid) {
-          liveGroups.delete(pid);
-          saveGroups();
-        },
-        documentId,
-        outDir,
-        resultPolicy: "editable",
-        layoutBudget: "adaptive",
-        totalSeconds,
-        signal,
+        return { result: verified.result, resultKind: verified.resultKind };
+      } catch (error) {
+        signal.throwIfAborted();
+        return {
+          result: {
+            edits: [],
+            groups: [],
+            diagnostics: [
+              {
+                severity: "error",
+                code: "NETLIST2SCHEMATIC_REFUSED",
+                rule: "python-adapter",
+                message: refusalMessage(outDir, error),
+              },
+              ...diagnostics,
+            ],
+          },
+        };
+      } finally {
+        rmSync(join(outDir, "private", "engine"), {
+          recursive: true,
+          force: true,
+        });
+      }
+    }
+    let item = await attempt(
+      presentation?.edits.length ? presentation : undefined,
+    );
+    if (presentation?.edits.length && !item.resultKind) {
+      diagnostics.push({
+        severity: "warning",
+        code: "AUTO_LAYOUT_NETLIST_PRESENTATION_DROPPED",
+        rule: "R165",
+        message:
+          "Rail symbols could not be placed. Retried the layout without them.",
       });
-      signal.throwIfAborted();
-      progress(cell, prefix + "-atomic-verify");
-      const verified = browserResult({
-        project,
-        bytes,
-        documentId,
-        plan: read(join(outDir, "native-plan.json")),
-        validation: report.validation,
-        expected: parseProject(readFileSync(report.native_project, "utf8")),
-        allowDraft: report.status === "editable_draft",
-      });
-      if (performance.now() > deadline)
-        throw new Error(
-          "Web layout total budget exhausted before the result could be returned",
-        );
-      writeFileSync(
-        join(outDir, "browser-result.json"),
-        JSON.stringify(verified),
-      );
-      item = { result: verified.result, resultKind: verified.resultKind };
-    } catch (error) {
-      signal.throwIfAborted();
-      item = {
-        result: {
-          edits: [],
-          groups: [],
-          diagnostics: [
-            {
-              severity: "error",
-              code: "NETLIST2SCHEMATIC_REFUSED",
-              rule: "python-adapter",
-              message: refusalMessage(outDir, error),
-            },
-          ],
-        },
-      };
-    } finally {
-      rmSync(join(outDir, "private", "engine"), {
-        recursive: true,
-        force: true,
-      });
+      item = await attempt();
     }
     results.push({
       documentId,

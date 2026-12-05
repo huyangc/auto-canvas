@@ -152,7 +152,8 @@ routes, including health.
 Submit JSON `{type:"plan", runId, project, documentIds}` with the editor's
 in-memory Project and a nonnegative integer run id. Select 1–32 distinct,
 nonempty Document ids from that Project, each at most 200 characters. The
-server keeps these four fields. Invalid input returns 400 `invalid-request`
+optional field `presentation: "netlist"` requests rail symbols. The server
+forwards these fields to the worker. Invalid input returns 400 `invalid-request`
 with a message. The body limit is 8 MiB (413 `too-large`). Four jobs may be
 unfinished across all users, at most two per user (429 `queue-full`).
 
@@ -161,7 +162,10 @@ The 202 view contains `jobId` (32 lowercase hex characters), `runId`,
 `progress: {cell, cells, evaluations: 0, budget: 0}`. One queued job runs at
 a time. Its Documents share 300 seconds from execution start. Each receives
 its share of remaining time with up to 20 seconds (10% of the share) reserved
-for result verification. The bridge uses editable mode and adaptive budgeting.
+for result verification. When rail symbols add edits, the first layout uses at
+most half of the Cell’s layout budget. A refusal retries the original Cell
+with the remaining time and reports `AUTO_LAYOUT_NETLIST_PRESENTATION_DROPPED`.
+The bridge uses editable mode and adaptive budgeting.
 
 Poll the job within each eight-second lease, including while queued. Expiry,
 DELETE and server shutdown cancel the job. The worker aborts its subprocess
