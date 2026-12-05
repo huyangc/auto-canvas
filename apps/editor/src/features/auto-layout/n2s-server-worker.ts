@@ -6,6 +6,15 @@ import type {
 } from "./auto-layout-protocol";
 import type { AutoLayoutWorker } from "./auto-layout-session";
 
+const diagnosticCodes = new Map([
+  ["NETLIST2SCHEMATIC_REFUSED", "AUTO_LAYOUT_REFUSED"],
+  ["NETLIST2SCHEMATIC_EDITABLE_DRAFT", "AUTO_LAYOUT_EDITABLE_DRAFT"],
+]);
+
+function algorithmMessage(message: string): string {
+  return message.replace(/\bnetlist2schematic\b/gi, "Algorithm B");
+}
+
 interface JobView {
   jobId: string;
   runId: number;
@@ -52,8 +61,7 @@ export function createN2sServerWorker({
     // poll stays inside the 8 s lease; a submit may carry up to 8 MiB.
     const controller = new AbortController();
     const deadline = schedule(
-      () =>
-        controller.abort(new Error("Netlist2schematic did not answer in time")),
+      () => controller.abort(new Error("Algorithm B did not answer in time")),
       init?.method === "POST" ? 30_000 : 6_000,
     );
     try {
@@ -73,12 +81,12 @@ export function createN2sServerWorker({
       const body = await response.json().catch(() => null);
       const message =
         response.status === 429
-          ? "Netlist2schematic is busy, try again shortly"
+          ? "Algorithm B is busy, try again shortly"
           : response.status === 507
-            ? "Netlist2schematic job storage is full"
+            ? "Algorithm B job storage is full"
             : body?.message ||
               body?.error ||
-              `Netlist2schematic returned HTTP ${response.status}`;
+              `Algorithm B returned HTTP ${response.status}`;
       throw new JobHttpError(response.status, message);
     }
     return response.json();
@@ -101,7 +109,7 @@ export function createN2sServerWorker({
         body: JSON.stringify({ type, runId, project, documentIds }),
       });
       submitting = false;
-      if (!view.jobId) throw new Error("Netlist2schematic returned no job ID");
+      if (!view.jobId) throw new Error("Algorithm B returned no job ID");
       jobUrl = collection + "/" + encodeURIComponent(view.jobId);
       while (true) {
         const terminal = ["succeeded", "failed", "cancelled"].includes(
@@ -123,17 +131,29 @@ export function createN2sServerWorker({
             documentIds.some((id, i) => results[i]?.documentId !== id)
           )
             throw new Error(
-              "Netlist2schematic returned results for a different request",
+              "Algorithm B returned results for a different request",
             );
-          post({ type: "result", runId, results });
+          post({
+            type: "result",
+            runId,
+            results: results.map((row) => ({
+              ...row,
+              result: {
+                ...row.result,
+                diagnostics: row.result.diagnostics.map((diagnostic) => ({
+                  ...diagnostic,
+                  code: diagnosticCodes.get(diagnostic.code) ?? diagnostic.code,
+                  message: algorithmMessage(diagnostic.message),
+                })),
+              },
+            })),
+          });
           return;
         }
         if (terminal)
-          throw new Error(
-            view.message || `Netlist2schematic job ${view.status}`,
-          );
+          throw new Error(view.message || `Algorithm B job ${view.status}`);
         if (view.status !== "queued" && view.status !== "running")
-          throw new Error("Unknown Netlist2schematic job status");
+          throw new Error("Unknown Algorithm B job status");
         await new Promise<void>((resolve) => {
           timer = schedule(resolve, 1000);
         });
@@ -145,7 +165,9 @@ export function createN2sServerWorker({
       const failed = {
         type: "failed" as const,
         runId,
-        message: error instanceof Error ? error.message : String(error),
+        message: algorithmMessage(
+          error instanceof Error ? error.message : String(error),
+        ),
         ...(submitting &&
           error instanceof JobHttpError &&
           error.status === 503 && { code: "submit-unavailable" }),

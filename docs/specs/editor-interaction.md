@@ -651,15 +651,18 @@ it does.
   a tool, drag, component editor or interface confirmation is active, and on a
   Cell with no Instance; the button's tooltip gives the reason.
 - **Engine selection.** Each manual or import run reads the [server setting](server.md#layout-engine-setting).
-  Built-in uses the [auto-layout planner](auto-layout.md) with its default bounded search.
-  Netlist2schematic submits one job for all requested Cells, shows Cell progress and
-  cancels by deleting the job. It ignores search and netlist presentation, so it
-  does not add rail symbols to netlist-only imports. Both runs the engines concurrently
-  and previews each Cell side by side. One choice applies to the whole run. Dismissal
-  cancels it. If an engine fails or refuses every Cell, the other result applies
-  with a status note. If both fail, the status includes both reasons.
-  An unreadable setting uses Built-in. An unavailable job engine or a 503 on submit
-  also uses Built-in, with a note naming the unavailable engine.
+  **Algorithm A** is the built-in [auto-layout planner](auto-layout.md) and uses
+  its default bounded search. **Algorithm B** is the [server job engine](server.md#netlist2schematic-jobs).
+  It submits one job for all requested Cells, shows Cell progress and cancels by
+  deleting the job. It ignores search and netlist presentation, so it does not add
+  rail symbols to netlist-only imports. The editor maps the server's diagnostic codes
+  to `AUTO_LAYOUT_REFUSED` and `AUTO_LAYOUT_EDITABLE_DRAFT`. **Compare A and B
+  (choose per run)** runs both algorithms concurrently and previews each Cell side
+  by side. One choice applies to the whole run. Dismissal cancels it. If an algorithm
+  fails or refuses every Cell, the other result applies with a status note. If both
+  fail, the status includes both reasons. An unreadable setting uses Algorithm A.
+  If Algorithm B is unavailable or returns a 503 on submit, the editor uses Algorithm A
+  and shows a note.
 - **Built-in worker.** Each built-in run plans in its own module Web Worker on a copy
   of the Project; without Web Workers the command refuses. The editor stays
   editable. While it plans, the top-bar control shows elapsed seconds (plus

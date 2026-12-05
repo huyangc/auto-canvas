@@ -353,7 +353,10 @@ it("reads the admin engine on open, saves changes immediately, and reports error
     .mockResolvedValueOnce(
       Response.json({
         engine: "both",
-        netlist2schematic: { available: false, reason: "Python is unset" },
+        netlist2schematic: {
+          available: false,
+          reason: "Netlist2schematic is unavailable because Python is unset",
+        },
       }),
     );
   vi.stubGlobal("fetch", fetcher);
@@ -369,7 +372,12 @@ it("reads the admin engine on open, saves changes immediately, and reports error
     const select = host.querySelector("select")!;
     expect(fetcher).not.toHaveBeenCalled();
     await toggle(true);
-    expect(select.labels?.[0]?.textContent).toContain("Auto Layout engine");
+    expect(select.labels?.[0]?.textContent).toContain("Auto Layout algorithm");
+    expect([...select.options].map((option) => option.text)).toEqual([
+      "Algorithm A",
+      "Algorithm B",
+      "Compare A and B (choose per run)",
+    ]);
     expect(select.value).toBe("existing");
     async function choose(value: string) {
       await act(async () => {
@@ -398,8 +406,8 @@ it("reads the admin engine on open, saves changes immediately, and reports error
     await toggle(true);
     expect([...select.options].map((o) => [o.disabled, o.title])).toEqual([
       [false, ""],
-      [true, "Python is unset"],
-      [true, "Python is unset"],
+      [true, "Algorithm B is unavailable because Python is unset"],
+      [true, "Algorithm B is unavailable because Python is unset"],
     ]);
   } finally {
     vi.unstubAllGlobals();
@@ -413,5 +421,5 @@ it("keeps the engine setting out of ordinary accounts' menus", () => {
         <HeaderAccountMenu />
       </AccountContext.Provider>,
     ),
-  ).not.toContain("Auto Layout engine");
+  ).not.toContain("Auto Layout algorithm");
 });

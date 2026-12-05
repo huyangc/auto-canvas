@@ -14,8 +14,7 @@ export interface EngineChooser {
   choose(comparison: Comparison): Promise<EngineChoice>;
   close(): void;
 }
-export const unavailableNote =
-  "Netlist2schematic unavailable — used the built-in engine";
+export const unavailableNote = "Algorithm B unavailable — used Algorithm A";
 
 export function createBothEnginesWorker(
   existing: () => AutoLayoutWorker | null,
@@ -74,17 +73,15 @@ export function createBothEnginesWorker(
     if (builtIn.status === "rejected") {
       if (n2s.status === "rejected")
         throw new Error(
-          `Built-in: ${builtIn.reason.message}; Netlist2schematic: ${n2s.reason.message}`,
+          `Algorithm A: ${builtIn.reason.message}; Algorithm B: ${n2s.reason.message}`,
         );
-      note(
-        `Built-in failed: ${builtIn.reason.message} — used Netlist2schematic`,
-      );
+      note(`Algorithm A failed: ${builtIn.reason.message} — used Algorithm B`);
       results = n2s.value;
     } else if (n2s.status === "rejected") {
       note(
         n2s.reason.cause === "submit-unavailable"
           ? unavailableNote
-          : `Netlist2schematic failed: ${n2s.reason.message} — used the built-in engine`,
+          : `Algorithm B failed: ${n2s.reason.message} — used Algorithm A`,
       );
       results = builtIn.value;
     } else {

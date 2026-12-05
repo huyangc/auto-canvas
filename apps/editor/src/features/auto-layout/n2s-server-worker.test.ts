@@ -13,13 +13,12 @@ const request: AutoLayoutWorkerRequest = {
 };
 const progress = { cell: 1, cells: 1, evaluations: 0, budget: 0 };
 const queued = { jobId: "abc", runId: 7, status: "queued", progress };
-const results = [
-  {
-    documentId: project.topDocumentId,
-    result: { edits: [], groups: [], diagnostics: [] },
-    milliseconds: 1,
-  },
-];
+const row = {
+  documentId: project.topDocumentId,
+  result: { edits: [], groups: [], diagnostics: [] },
+  milliseconds: 1,
+};
+const results = [row];
 const success = { ...queued, status: "succeeded", results };
 const url = "/canvas/api/netlist2schematic/jobs";
 function harness() {
@@ -66,25 +65,92 @@ it("posts the four job fields and renews the lease each second until success", a
   expect(fetcher).toHaveBeenCalledTimes(3);
 });
 
+it("maps server diagnostic codes and messages for the editor", async () => {
+  const { worker, fetcher, receive } = harness();
+  const diagnostics = [
+    {
+      severity: "error",
+      code: "NETLIST2SCHEMATIC_REFUSED",
+      rule: "netlist2schematic",
+      message: "Netlist2schematic refused this Cell",
+    },
+    {
+      severity: "warning",
+      code: "NETLIST2SCHEMATIC_EDITABLE_DRAFT",
+      rule: "draft",
+      message: "NETLIST2SCHEMATIC delivered a draft",
+    },
+    {
+      severity: "warning",
+      code: "OTHER_WARNING",
+      rule: "routing",
+      message: "Review the routes",
+    },
+  ];
+  fetcher.mockResolvedValue(
+    Response.json({
+      ...success,
+      results: [{ ...row, result: { ...row.result, diagnostics } }],
+    }),
+  );
+  worker.postMessage(request);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(receive).toHaveBeenLastCalledWith({
+    data: {
+      type: "result",
+      runId: 7,
+      results: [
+        {
+          ...row,
+          result: {
+            ...row.result,
+            diagnostics: [
+              {
+                ...diagnostics[0],
+                code: "AUTO_LAYOUT_REFUSED",
+                message: "Algorithm B refused this Cell",
+              },
+              {
+                ...diagnostics[1],
+                code: "AUTO_LAYOUT_EDITABLE_DRAFT",
+                message: "Algorithm B delivered a draft",
+              },
+              diagnostics[2],
+            ],
+          },
+        },
+      ],
+    },
+  });
+});
+
 it.each(["failed", "cancelled"])(
   "delivers the server message for %s",
   async (status) => {
     const { worker, fetcher, receive } = harness();
     fetcher.mockResolvedValue(
-      Response.json({ ...queued, status, message: "server explanation" }),
+      Response.json({
+        ...queued,
+        status,
+        message: "Netlist2schematic stopped: server explanation",
+      }),
     );
     worker.postMessage(request);
     await vi.advanceTimersByTimeAsync(0);
     expect(receive).toHaveBeenLastCalledWith({
-      data: { type: "failed", runId: 7, message: "server explanation" },
+      data: {
+        type: "failed",
+        runId: 7,
+        message: "Algorithm B stopped: server explanation",
+      },
     });
   },
 );
 
 it.each([
-  [429, "busy"],
-  [507, "storage is full"],
-  [503, "HTTP 503"],
+  [429, "Algorithm B is busy, try again shortly"],
+  [507, "Algorithm B job storage is full"],
+  [503, "Algorithm B returned HTTP 503"],
 ] as const)(
   "explains HTTP %i and distinguishes submit 503",
   async (status, message) => {
@@ -95,7 +161,7 @@ it.each([
     expect(receive.mock.calls[0]![0].data).toEqual({
       type: "failed",
       runId: 7,
-      message: expect.stringContaining(message),
+      message,
       ...(status === 503 && { code: "submit-unavailable" }),
     });
   },
@@ -114,7 +180,7 @@ it.each([
     data: {
       type: "failed",
       runId: 7,
-      message: expect.stringContaining("different request"),
+      message: "Algorithm B returned results for a different request",
     },
   });
 });
@@ -173,7 +239,11 @@ it("fails a stalled poll through the cleanup path instead of waiting forever", a
   expect(fetcher.mock.calls[1]![1]?.signal).toBeInstanceOf(AbortSignal);
   await vi.advanceTimersByTimeAsync(6000);
   expect(receive).toHaveBeenLastCalledWith({
-    data: expect.objectContaining({ type: "failed", runId: 7 }),
+    data: {
+      type: "failed",
+      runId: 7,
+      message: "Algorithm B did not answer in time",
+    },
   });
   expect(fetcher).toHaveBeenLastCalledWith(url + "/abc", { method: "DELETE" });
 });

@@ -68,7 +68,7 @@ export function createEngineSelectionWorker({
         }
         if (data.type === "progress" && engine !== "existing")
           onProgress(
-            `${engine === "both" ? "Comparing engines" : "Netlist2schematic"} · Cell ${data.cell} / ${data.cells}`,
+            `${engine === "both" ? "Comparing algorithms" : "Algorithm B"} · Cell ${data.cell} / ${data.cells}`,
           );
         worker.onmessage?.({ data });
         // The session writes its normal fenced outcome synchronously first.
