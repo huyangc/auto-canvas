@@ -658,7 +658,9 @@ it does.
   Ground and supply symbols as Algorithm A when the Cell has time for both a
   symbol attempt and a plain retry. Otherwise it runs the plain layout and
   reports the time constraint. If it cannot place the symbols in a verified
-  layout, it retries that Cell without the symbols in the same job. The editor maps
+  layout, it retries that Cell without the symbols in the same job. If the
+  symbols yield an editable draft and time remains, it tries the plain layout
+  and replaces the draft only when that layout completes. The editor maps
   the server's diagnostic codes to `AUTO_LAYOUT_REFUSED` and `AUTO_LAYOUT_EDITABLE_DRAFT`. **Compare A and B
   (choose per run)** runs both algorithms concurrently and previews each Cell side
   by side. One choice applies to the whole run. Dismissal cancels it. If an algorithm
