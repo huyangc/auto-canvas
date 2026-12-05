@@ -25,7 +25,7 @@ other local files. It refuses to overwrite local changes or unowned files.
 `engines:vendor:check` reports any extra files outside the ignored runtime
 directories. Review the resulting diff before committing.
 
-Use Python 3.12 with the dependencies in
+Use Python 3.12 or newer with the dependencies in
 [`requirements.txt`](netlist2schematic/requirements.txt). Activate that
 environment before running the engine directly.
 

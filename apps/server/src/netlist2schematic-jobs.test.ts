@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import {
+  existsSync,
   mkdtempSync,
   mkdirSync,
   readdirSync,
@@ -9,13 +10,22 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { Hono } from "hono";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   Netlist2schematicJobs,
   registerNetlist2schematicJobs,
 } from "./netlist2schematic-jobs.js";
+
+vi.mock("node:fs", async (importOriginal) => {
+  const fs = await importOriginal<typeof import("node:fs")>();
+  return { ...fs, existsSync: vi.fn(fs.existsSync) };
+});
+vi.mock("node:child_process", async (importOriginal) => {
+  const child = await importOriginal<typeof import("node:child_process")>();
+  return { ...child, spawnSync: vi.fn(child.spawnSync) };
+});
 
 const payload = {
   type: "plan",
@@ -502,6 +512,44 @@ it("records a failed worker and keeps the next job runnable", async () => {
   );
   expect(h.manager.get("alice", second.jobId)?.status).toBe("running");
 });
+
+it("probes the configured interpreter for the offline package's worker", async () => {
+  const root = mkdtempSync(join(tmpdir(), "n2s-package-manager-"));
+  const worker = resolve(
+    import.meta.dirname,
+    "../../../packages/netlist2schematic-bridge/dist/notebook-web-job.js",
+  );
+  const python = join(root, "python");
+  const files = vi.mocked(existsSync);
+  const probe = vi.mocked(spawnSync);
+  files.mockClear().mockImplementationOnce((path) => path === worker);
+  probe.mockClear().mockReturnValueOnce({
+    status: 0,
+    signal: null,
+    output: [],
+    pid: 1,
+    stdout: Buffer.alloc(0),
+    stderr: Buffer.alloc(0),
+  });
+  const manager = new Netlist2schematicJobs({
+    env: {
+      AUTO_CANVAS_N2S_PYTHON: python,
+      AUTO_CANVAS_N2S_JOBS_ROOT: root,
+    },
+  });
+  cleanup.push(async () => {
+    await manager.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+  expect(files).toHaveBeenCalledExactlyOnceWith(worker);
+  expect(probe).toHaveBeenCalledExactlyOnceWith(
+    python,
+    ["-B", "-c", "import networkx"],
+    { timeout: 5000, stdio: "ignore" },
+  );
+  expect(manager.health().available).toBe(true);
+});
+
 it("explains unavailable configuration and returns 503 for job operations", async () => {
   for (const env of [{}, { AUTO_CANVAS_N2S_PYTHON: "/no-such-interpreter" }]) {
     const manager = new Netlist2schematicJobs({ env });

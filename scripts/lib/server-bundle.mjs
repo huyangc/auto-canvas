@@ -23,12 +23,12 @@ export const OPTIONAL_REQUIRES = Object.freeze([
 ]);
 
 /**
- * Builds the server into `outFile` (its directory is not emptied) and
+ * Builds a notebook Node entry into `outFile` (its directory is not emptied) and
  * returns the module ids the build read and the ones the bundle contains.
  * `new URL("./migrations/", import.meta.url)` is left as it is, so the
  * migrations are looked up beside the bundle; JSON is inlined.
  */
-export async function bundleServer(outFile) {
+export async function bundleServer(outFile, entry = "apps/server/src/cli.ts") {
   const read = new Set();
   let included = [];
   let outputs = [];
@@ -85,7 +85,7 @@ export async function bundleServer(outFile) {
       },
     ],
     build: {
-      ssr: resolve(root, "apps/server/src/cli.ts"),
+      ssr: resolve(root, entry),
       outDir: dirname(outFile),
       emptyOutDir: false,
       assetsInlineLimit: Number.MAX_SAFE_INTEGER,
@@ -159,6 +159,25 @@ export function scanBundle(text) {
  */
 export function nativeModules(readIds) {
   return readIds.filter((id) => /\.node(?:$|\?)/u.test(id));
+}
+
+/** Builds one offline entry and returns the module ids for its notices. */
+export async function bundleNotebookEntry(outFile, entry) {
+  const { outputs, readIds, moduleIds } = await bundleServer(outFile, entry);
+  const name = basename(outFile);
+  if (outputs.length !== 1 || outputs[0] !== name)
+    throw new Error(
+      `bundle guard: the build wrote ${outputs.join(", ")} instead of ${name} alone`,
+    );
+  const problems = [
+    ...scanBundle(readFileSync(outFile, "utf8")),
+    ...nativeModules(readIds).map(
+      (id) => `the build read the native module ${id}`,
+    ),
+  ];
+  if (problems.length)
+    throw new Error(`bundle guard for ${name}:\n${problems.join("\n")}`);
+  return moduleIds;
 }
 
 const NODE_MODULES = "/node_modules/";
@@ -244,5 +263,5 @@ export function noticesText(packages) {
       : `(${NO_LICENCE_TEXT})\n`;
     return `${RULE}\n${entry.name} ${entry.version}\nLicense: ${entry.license}\n\n${texts}`;
   });
-  return `Third-party software bundled in apps/server/dist/cli.js\n\n${sections.join("\n")}`;
+  return `Third-party software in the offline notebook package\n\n${sections.join("\n")}`;
 }
