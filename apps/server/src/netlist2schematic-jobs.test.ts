@@ -117,6 +117,8 @@ it("rejects invalid job requests and keeps only worker input fields", async () =
     null,
     {},
     { ...payload, type: "run" },
+    { ...payload, presentation: "plain" },
+    { ...payload, presentation: null },
     { ...payload, runId: -1 },
     { ...payload, runId: 1.2 },
     { ...payload, runId: true },
@@ -144,6 +146,7 @@ it("rejects invalid job requests and keeps only worker input fields", async () =
   ).toBe(413);
   const ok = await h.post({
     ...payload,
+    presentation: "netlist",
     command: "ignored",
     totalSeconds: 1,
     outDir: "elsewhere",
@@ -161,7 +164,7 @@ it("rejects invalid job requests and keeps only worker input fields", async () =
     JSON.parse(
       readFileSync(join(h.root, view.jobId, "worker-request.json"), "utf8"),
     ),
-  ).toEqual(payload);
+  ).toEqual({ ...payload, presentation: "netlist" });
 });
 
 it("limits unfinished jobs per owner and globally, draining one worker at a time", async () => {

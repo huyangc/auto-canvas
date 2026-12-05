@@ -654,9 +654,10 @@ it does.
   **Algorithm A** is the built-in [auto-layout planner](auto-layout.md) and uses
   its default bounded search. **Algorithm B** is the [server job engine](server.md#netlist2schematic-jobs).
   It submits one job for all requested Cells, shows Cell progress and cancels by
-  deleting the job. It ignores search and netlist presentation, so it does not add
-  rail symbols to netlist-only imports. The editor maps the server's diagnostic codes
-  to `AUTO_LAYOUT_REFUSED` and `AUTO_LAYOUT_EDITABLE_DRAFT`. **Compare A and B
+  deleting the job. It uses its own search. On netlist-only Cells it adds the same
+  Ground and supply symbols as Algorithm A. If it cannot place them in a verified
+  layout, it retries that Cell without the symbols in the same job. The editor maps
+  the server's diagnostic codes to `AUTO_LAYOUT_REFUSED` and `AUTO_LAYOUT_EDITABLE_DRAFT`. **Compare A and B
   (choose per run)** runs both algorithms concurrently and previews each Cell side
   by side. One choice applies to the whole run. Dismissal cancels it. If an algorithm
   fails or refuses every Cell, the other result applies with a status note. If both

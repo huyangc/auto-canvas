@@ -103,6 +103,15 @@ it("refuses stale input, changed instances and oversized combined transactions",
   expect(() => browserResult({ ...input, project: changed })).toThrow(
     "STALE_OR_UNVERIFIED_WEB_PLAN",
   );
+  // A presented plan still belongs to the browser revision that produced
+  // its pre-pass. Its own hash and native revision can both remain valid.
+  expect(() =>
+    browserResult({
+      ...input,
+      project: changed,
+      presentation: { document: input.project.documents[0]!, edits: [] },
+    }),
+  ).toThrow("STALE_OR_UNVERIFIED_WEB_PLAN");
   const expected = structuredClone(input.expected);
   expected.documents[0]!.instances.pop();
   expect(() => browserResult({ ...input, expected })).toThrow(
