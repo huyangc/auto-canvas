@@ -23,6 +23,7 @@ interface Component {
   symbol_id: string;
   canonical: string;
   pins: string[];
+  native_pin_names?: Record<string, string>;
   hidden_supply_nets?: Record<string, string | null>;
 }
 interface Marker {
@@ -157,6 +158,7 @@ const simple = new Map<string, [string, string[]]>([
 function samePins(actual: string[], expected: string[]) {
   const visible = new Set(actual);
   return (
+    actual.length === expected.length &&
     visible.size === expected.length &&
     expected.every((pin) => visible.has(pin))
   );
@@ -170,10 +172,14 @@ function deviceFor(
   const electrical = snapshot.project.componentDefinitions?.find(
     (d) => d.symbol.id === instance.symbolId,
   )?.electrical;
-  if (!binding || electrical?.targetPolicy === "child-cell")
+  const descriptor = resolved.builtInSubcircuit;
+  if (
+    electrical?.targetPolicy === "child-cell" ||
+    (!binding && !electrical?.deviceClass && descriptor?.target !== "opamp")
+  )
     throw new Error(`Unsupported native instance binding: ${instance.id}`);
   const kind =
-    ("deviceClass" in binding && binding.deviceClass) ||
+    (binding && "deviceClass" in binding && binding.deviceClass) ||
     electrical?.deviceClass;
   const model = instance.importProvenance?.modelType ?? instance.symbolId;
   if (kind === "mos") {
@@ -192,10 +198,10 @@ function deviceFor(
       );
     return { prefix: "Q", canonical, pins: ["C", "B", "E"] };
   }
-  const descriptor = resolved.builtInSubcircuit;
   const nativeOpamp =
-    binding.kind === "unresolved-subcircuit" &&
-    fold(binding.name) === "opamp" &&
+    (!binding ||
+      (binding.kind === "unresolved-subcircuit" &&
+        fold(binding.name) === "opamp")) &&
     descriptor?.target === "opamp" &&
     descriptor.symbolId === instance.symbolId &&
     samePins(
@@ -220,10 +226,19 @@ function deviceFor(
   return { prefix: entry[0], canonical: kind, pins: entry[1] };
 }
 
-function deviceDefinition(device: Device, resolved: Resolved): Definition {
+function deviceDefinition(
+  device: Device,
+  resolved: Resolved,
+  nativePinNames?: Record<string, string>,
+): Definition {
   const { pins, canonical } = device;
   const visible = new Map(resolved.pins.map((p) => [p.name, p]));
-  if (!samePins([...visible.keys()], pins))
+  if (
+    !samePins(
+      [...visible.keys()],
+      pins.map((p) => nativePinNames?.[p] ?? p),
+    )
+  )
     throw new Error(
       `Drawn native pins do not match the supported ${canonical} interface`,
     );
@@ -240,7 +255,7 @@ function deviceDefinition(device: Device, resolved: Resolved): Definition {
       name: canonical,
       viewBox: symbol.viewBox,
       pins: pins.map((name) => {
-        const contact = visible.get(name);
+        const contact = visible.get(nativePinNames?.[name] ?? name);
         if (!contact) throw new Error(`Missing ${canonical} contact ${name}`);
         const { at, direction } = contact;
         return { name, at, direction, presentation: { visibility: "visible" } };
@@ -367,7 +382,16 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
       continue;
     const device = deviceFor(instance, resolved, snapshot);
     const { prefix, canonical, pins } = device;
-    const definition = deviceDefinition(device, resolved);
+    const nativePinNames =
+      (canonical === "resistor" || canonical === "capacitor") &&
+      ["variable-resistor", "variable-capacitor"].includes(instance.symbolId) &&
+      samePins(
+        resolved.pins.map((p) => p.name),
+        ["P1", "P2"],
+      )
+        ? { "1": "P1", "2": "P2" }
+        : undefined;
+    const definition = deviceDefinition(device, resolved, nativePinNames);
     const previous = profile.definitions[canonical];
     const geometryKey = ({ symbol }: Definition) =>
       digest({ pins: symbol.pins, viewBox: symbol.viewBox });
@@ -382,10 +406,11 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
       symbol_id: instance.symbolId,
       canonical,
       pins: [...pins],
+      ...(nativePinNames && { native_pin_names: nativePinNames }),
     };
     profile.components[engineId] = component;
     const aliasFor = (pin: string) => {
-      const id = netFor(pin);
+      const id = netFor(component.native_pin_names?.[pin] ?? pin);
       return id === undefined ? undefined : names[id];
     };
     const nodeOrder = device.nativeOpamp ? ["IN+", "IN-", "OUT"] : pins;
@@ -400,7 +425,7 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
     if (["M", "Q", "D"].includes(prefix)) {
       tail =
         "layout_model_" +
-        suffix([canonical, digest(instance.netlist?.binding)]);
+        suffix([canonical, digest(instance.netlist?.binding ?? null)]);
       models.set(
         tail,
         ".model " +
