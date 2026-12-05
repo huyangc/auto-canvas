@@ -54,3 +54,5 @@ Round 2 (`9b331587`), P2: the package now checks the networkx wheel against PyPI
 Round 3 (`e618cc35`), P3: the package writes the exact bytes it hashed, so the wheel cannot be swapped between the check and the copy.
 
 Round 4 (`a3811b5e`), P2: the networkx download runs `python -I`, which ignores PYTHONHOME, PYTHONPATH and the user site, as the preflight does. pip's PIP_* index settings still apply. Checked: the download succeeds with PYTHONHOME=/nonexistent and the digest matches.
+
+Round 5 (`1d28845c`), P2: `-I` also disabled the user site, where pip may be installed. Switched to `-E`, which ignores only the caller's PYTHON* variables. Checked: the download succeeds with PYTHONHOME and PYTHONPATH broken, and the digest matches.
