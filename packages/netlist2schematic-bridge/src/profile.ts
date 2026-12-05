@@ -382,7 +382,11 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
       continue;
     const device = deviceFor(instance, resolved, snapshot);
     const { prefix, canonical, pins } = device;
+    // An explicit binding without a device class (a subcircuit) keeps its
+    // refusal: only a primitive or an inferred passive gets the P1/P2 map.
+    const binding = instance.netlist?.binding;
     const nativePinNames =
+      (!binding || "deviceClass" in binding) &&
       (canonical === "resistor" || canonical === "capacitor") &&
       ["variable-resistor", "variable-capacitor"].includes(instance.symbolId) &&
       samePins(

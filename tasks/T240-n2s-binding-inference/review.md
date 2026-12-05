@@ -35,3 +35,7 @@ slow bridge suite with AUTO_CANVAS_N2S_PYTHON → 0 (12 passed)
 pnpm format:check && docs:check && lint && deadcode && typecheck → 0
 pnpm test:local → 0 (10646 passed, 7 skipped)
 ```
+
+## PR review round 1 fix (lead)
+
+Codex PR review on `2f6bdff3`, P2. A P1/P2 variable passive with an explicit subcircuit binding could take the captured passive class and reach the engine as R/C. The P1/P2 map now applies only when there is no binding or the binding has a device class, so that case keeps its refusal. A new test reproduces the case: it fails without the fix and passes with it. Bridge tests: 94 passed. The two passive gains (`2hxyaemr8h`, `ygxdggdh8z`) still complete, with byte-identical outputs.

@@ -129,6 +129,28 @@ it("routes variable resistor and capacitor engine pins back to native P1 and P2"
   });
 });
 
+it("keeps refusing a P1/P2 variable resistor bound to a subcircuit", () => {
+  const { snapshot } = fixture();
+  const resistor = snapshot.project.documents[0]!.instances.find(
+    (i) => i.id === "R1",
+  )!;
+  resistor.symbolId = "variable-resistor";
+  // The captured passive class the subcircuit binding must not fall back to.
+  snapshot.project.componentDefinitions!.find(
+    (d) => d.symbol.id === "resistor",
+  )!.symbol.id = "variable-resistor";
+  resistor.netlist!.binding = {
+    kind: "unresolved-subcircuit",
+    name: "trim_resistor",
+  };
+  snapshot.symbols.R1!.pins.forEach((pin, i) => {
+    pin.name = ["P1", "P2"][i]!;
+  });
+  expect(() => compileSnapshot(snapshot)).toThrow(
+    "Drawn native pins do not match the supported resistor interface",
+  );
+});
+
 it.each([
   ["resistor", ["P1", "P2"]],
   ["variable-resistor", ["P1", "2"]],
