@@ -168,7 +168,7 @@ Every non-complete drawing on the new main is one of the 333 in the [case map](s
 
 | Baseline primary cause | Cases | Complete now | Draft now | Still refused | Note |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Implicit library binding | 110 | 75 | 0 | 35 | All 74 probe completions, plus `mrf6wvnxxe`. Of the 35, 13 stop at profile compilation (eight unsupported subcircuit bindings, four MOS pin-interface mismatches, one switch), 13 at native apply/verify, five at native plan and four in the engine. |
+| Implicit library binding | 110 | 75 | 0 | 35 | All 74 probe completions, plus `mrf6wvnxxe`. Of the 35, 13 stop at profile compilation (eight `Unsupported native instance binding` messages on X instances, four MOS pin-interface mismatches, one switch), 13 at native apply/verify, five at native plan and four in the engine. |
 | Native port leads overlap | 8 | 4 | 1 | 3 | Alternate candidate. `hpfcqs6cjr` is now a draft. |
 | Variable passive P1/P2 | 8 | 2 | 0 | 6 | Same as the passive probe. |
 | Native groups joined | 5 | 1 | 0 | 4 | Alternate candidate (`m9knq7tpsz`). |
@@ -177,13 +177,13 @@ Every non-complete drawing on the new main is one of the 333 in the [case map](s
 
 ### Current blockers
 
-The first refusal of each of the 249 drawings on main `781c9d7c`, from `tmp/main-781c9d7/results.jsonl`:
+The first refusal of each of the 249 drawings on main `781c9d7c`, from `tmp/main-781c9d7/results.jsonl`. Rows in code font quote the diagnostic as emitted. Each of the two 30-case rows mixes unbound built-in blocks (inverters, gates, amplifiers and similar) with subcircuit calls, because the same message comes from more than one guard in [profile.ts](../../packages/netlist2schematic-bridge/src/profile.ts#L175). Splitting them by mechanism needs a per-ID profile replay, which this addendum does not include.
 
 | Stage | Current refusal | Cases |
 | --- | --- | ---: |
 | Profile compilation (159) | Unsupported device class: switch | 56 |
-| | Unsupported native device class: `None` (no captured class; built-in blocks and also external and hierarchical subcircuits such as `2rmm2vb45f` and `yje2n6eva2`) | 30 |
-| | Unsupported instance binding: subcircuit calls and child cells | 30 |
+| | `Unsupported native device class: None` | 30 |
+| | `Unsupported native instance binding` (other than the three MOS cases below) | 30 |
 | | Unsupported instance binding: unbound MOS without captured device metadata (`3tfmrzevfe`, `7sxpwb4am7`, `f22q5vhdb5`) | 3 |
 | | Drawn MOS pins do not match the engine interface (16 PMOS, 10 NMOS) | 26 |
 | | Unsupported device class: VCCS | 5 |
