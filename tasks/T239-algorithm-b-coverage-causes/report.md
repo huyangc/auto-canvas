@@ -152,20 +152,54 @@ Prototype gains are conditional on the selected cohort. Several probes target th
 
 ## Addendum — after T240 and T241 (2026-12-06)
 
-Two bridge-only fixes from the recommended order have merged: binding inference with the P1/P2 passive mapping (T240, PR #226) and the alternate-candidate retry (T241, PR #227). The same gallery command on main `781c9d7c` gives **410 complete, 2 drafts and 249 refused**. The baseline above was 328 / 1 / 332. No drawing that completed before regressed, and all 656 published files of the 328 earlier completions are byte-identical. T238 (rail symbols, PR #224) merged afterwards. It only changes the web job's presentation attempt, not this corpus command.
+Two bridge-only fixes from the recommended order have merged: binding inference with the P1/P2 passive mapping (T240, PR #226) and the alternate-candidate retry (T241, PR #227). The follow-up run used the baseline's settings with a fresh output directory, from a checkout of main `781c9d7c`:
 
-Every non-complete drawing on the new main is one of the 333 in the [case map](stats/causes.json), so the primary causes still apply. The 82 new completions by primary cause:
+```sh
+export AUTO_CANVAS_N2S_PYTHON="$PWD/tmp/n2s-venv/bin/python"
+pnpm n2s:corpus --result-policy editable --layout-budget adaptive "${gallery[@]}" --out-dir tmp/main-781c9d7
+```
 
-| Primary mechanism | Cases | Complete now | Draft now | Still refused | Note |
+It gives **410 complete, 2 drafts and 249 refused**. The baseline above was 328 / 1 / 332. No drawing that completed before regressed, and all 656 published files of the 328 earlier completions are byte-identical. T238 (rail symbols, PR #224) merged afterwards. It only changes the web job's presentation attempt, not this corpus command.
+
+### Baseline cohorts after the fixes
+
+Every non-complete drawing on the new main is one of the 333 in the [case map](stats/causes.json). The rows below group drawings by their **baseline** primary cause. Cohort membership does not show that the same cause still blocks a drawing; the current blockers are in the next table.
+
+| Baseline primary cause | Cases | Complete now | Draft now | Still refused | Note |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Implicit library binding | 110 | 75 | 0 | 35 | All 74 probe completions, plus `mrf6wvnxxe`. The 35 now stop later: 13 at profile compilation (another unsupported device), 13 at native apply/verify, 5 at native plan and 4 in the engine. |
+| Implicit library binding | 110 | 75 | 0 | 35 | All 74 probe completions, plus `mrf6wvnxxe`. Of the 35, 13 stop at profile compilation (eight unsupported subcircuit bindings, four MOS pin-interface mismatches, one switch), 13 at native apply/verify, five at native plan and four in the engine. |
 | Native port leads overlap | 8 | 4 | 1 | 3 | Alternate candidate. `hpfcqs6cjr` is now a draft. |
 | Variable passive P1/P2 | 8 | 2 | 0 | 6 | Same as the passive probe. |
 | Native groups joined | 5 | 1 | 0 | 4 | Alternate candidate (`m9knq7tpsz`). |
 
-`4fb59zv76m` (formal VDD fragment) was a draft in the T241-only gallery run, but on the combined main it is refused again at electrical equivalence. It was refused in the baseline as well, so this is not a regression. The cause of the difference was not investigated here.
+`4fb59zv76m` (baseline cause: formal VDD fragment) was a draft in the T241-only gallery run, but on the combined main it is refused again at electrical equivalence. It was refused in the baseline as well, so this is not a regression. The cause of the difference was not investigated here.
 
-The remaining 249 refusals stop at profile compilation (159), native apply/verify (55), the engine (19) and native plan construction (16). By primary cause, the largest open groups are switches (54), subcircuit interfaces (51), the leftover binding cohort (35), drawn MOS body (22), formal VDD fragments (17), passive packing (15) and split-label hosts (10).
+### Current blockers
+
+The first refusal of each of the 249 drawings on main `781c9d7c`, from `tmp/main-781c9d7/results.jsonl`:
+
+| Stage | Current refusal | Cases |
+| --- | --- | ---: |
+| Profile compilation (159) | Unsupported device class: switch | 56 |
+| | Unsupported device class: built-in block without an engine class | 30 |
+| | Unsupported instance binding (subcircuit calls and child cells) | 33 |
+| | Drawn MOS pins do not match the engine interface (16 PMOS, 10 NMOS) | 26 |
+| | Unsupported device class: VCCS | 5 |
+| | Heterogeneous geometries for one engine symbol type | 4 |
+| | Inductor pin interface (T-coil or transformer) | 2 |
+| | Too many distinct supply nets for the rail vocabulary | 2 |
+| | Unsupported device class: net marker | 1 |
+| Native apply/verify (55) | Electrical equivalence failed | 46 |
+| | Transaction rejected | 4 |
+| | Route crosses an instance | 3 |
+| | Port adapter added a wire cycle | 2 |
+| Engine (19) | No legal attachment placement in either candidate | 15 |
+| | No complete safe layout in either candidate | 4 |
+| Native plan (16) | No visible device contact for a split net label | 15 |
+| | Split Base Nets without a Logical Net name | 1 |
+| **Total** | | **249** |
+
+By baseline cause, the 46 electrical-equivalence refusals are the 17 formal VDD fragments, 18 drawings whose source graph was already uncheckable (seven from the binding cohort, six open pins, three unexportable identifiers, one joined formal pair and one variable passive), four native merges, three VDD markers on unnamed nets, one lost ground membership and three binding-cohort drawings with a checkable source.
 
 Still open, and each needs an owner decision before a task:
 
