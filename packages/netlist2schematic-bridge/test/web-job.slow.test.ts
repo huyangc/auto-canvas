@@ -20,7 +20,20 @@ import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 
 const available = Boolean(process.env.AUTO_CANVAS_N2S_PYTHON);
 const entry = join(import.meta.dirname, "../dist/web-job.js");
-const start = (folder: string, mixed: boolean, presentation?: "netlist") => {
+function start(
+  folder: string,
+  {
+    mixed,
+    presentation,
+    copies = 1,
+    presentationBytes,
+  }: {
+    mixed?: boolean;
+    presentation?: "netlist";
+    copies?: number;
+    presentationBytes?: number;
+  } = {},
+) {
   const project = parseProject(
     readFileSync(
       join(
@@ -31,6 +44,16 @@ const start = (folder: string, mixed: boolean, presentation?: "netlist") => {
     ),
   );
   const original = project.documents[0]!;
+  if (!original.netlist) throw new Error("Expected the imported RC netlist");
+  for (let i = 1; i < copies; i++) {
+    const name = "rc-" + i;
+    project.documents.push({
+      ...original,
+      id: name,
+      name,
+      netlist: { ...original.netlist, name },
+    });
+  }
   if (mixed)
     project.documents.unshift({
       ...createEmptyProject("empty", "Empty").documents[0]!,
@@ -43,6 +66,7 @@ const start = (folder: string, mixed: boolean, presentation?: "netlist") => {
       type: "plan",
       runId: 1,
       presentation,
+      presentationBytes,
       project,
       documentIds: project.documents.map((d) => d.id),
     }),
@@ -56,13 +80,13 @@ const start = (folder: string, mixed: boolean, presentation?: "netlist") => {
     child.once("close", ok);
   });
   return { project, original, child, done };
-};
+}
 
 it.skipIf(!available)(
   "returns a refusal and a verified RC transaction from the same worker",
   async () => {
     const folder = mkdtempSync(join(tmpdir(), "n2s-web-mixed-"));
-    const { project, original, child, done } = start(folder, true);
+    const { project, original, child, done } = start(folder, { mixed: true });
     try {
       expect(await done).toBe(0);
       const [refused, good] = JSON.parse(
@@ -129,18 +153,22 @@ it.skipIf(!available)(
   340000,
 );
 
-it.skipIf(!available).each([false, true])(
-  "applies one verified RC transaction (presented attempt refused=%s)",
-  async (forceRefusal) => {
+it.skipIf(!available).each(["placed", "refused", "over reservation"])(
+  "applies one verified RC transaction (rail symbols %s)",
+  async (outcome) => {
     const folder = mkdtempSync(join(tmpdir(), "n2s-web-rails-"));
-    if (forceRefusal) {
+    const forceRefusal = outcome !== "placed";
+    if (outcome === "refused") {
       // The native adapter refuses a nonempty output directory. Only the
       // presented attempt sees it, so the plain retry still runs the engine.
       const out = join(folder, "cell-1-presented");
       mkdirSync(out);
       writeFileSync(join(out, "existing-result"), "");
     }
-    const { project, original, child, done } = start(folder, false, "netlist");
+    const { project, original, child, done } = start(folder, {
+      presentation: "netlist",
+      ...(outcome === "over reservation" && { presentationBytes: 1 }),
+    });
     try {
       expect(original.importReference).toBeDefined();
       expect(original.routes).toEqual([]);
@@ -149,10 +177,14 @@ it.skipIf(!available).each([false, true])(
         readFileSync(join(folder, "results.json"), "utf8"),
       );
       expect(row.resultKind).toBe("complete");
+      expect(existsSync(join(folder, "cell-1-presented.icproj.json"))).toBe(
+        false,
+      );
       const resolver = createProjectSymbolResolver(project, builtInSymbols);
       const rails = netlistPresentation(original, resolver);
       expect(rails.grounds).toBeGreaterThan(0);
       if (forceRefusal) {
+        expect(existsSync(join(folder, "cell-1-presented"))).toBe(false);
         expect(row.result.diagnostics).toContainEqual({
           severity: "warning",
           code: "AUTO_LAYOUT_NETLIST_PRESENTATION_DROPPED",
@@ -212,11 +244,42 @@ it.skipIf(!available).each([false, true])(
   340000,
 );
 
+it.skipIf(!available)(
+  "skips the rail attempt when the first of 25 RC Cells needs the full plain budget",
+  async () => {
+    const folder = mkdtempSync(join(tmpdir(), "n2s-web-short-budget-"));
+    const { done, child } = start(folder, {
+      copies: 25,
+      presentation: "netlist",
+    });
+    try {
+      expect(await done).toBe(0);
+      const [first] = JSON.parse(
+        readFileSync(join(folder, "results.json"), "utf8"),
+      );
+      expect(first.resultKind).toBe("complete");
+      expect(first.result.diagnostics).toContainEqual({
+        severity: "warning",
+        code: "AUTO_LAYOUT_NETLIST_PRESENTATION_DROPPED",
+        rule: "R165",
+        message: expect.stringMatching(/not enough time/i),
+      });
+      expect(existsSync(join(folder, "cell-1/adapter-report.json"))).toBe(true);
+      expect(existsSync(join(folder, "cell-1-presented"))).toBe(false);
+    } finally {
+      child.kill("SIGTERM");
+      await done;
+      rmSync(folder, { recursive: true, force: true });
+    }
+  },
+  340000,
+);
+
 it.skipIf(!available || process.platform === "win32")(
   "SIGTERM reaps the worker and the separate live engine process group",
   async () => {
     const folder = mkdtempSync(join(tmpdir(), "n2s-web-stop-"));
-    const { child, done } = start(folder, false);
+    const { child, done } = start(folder);
     try {
       let engineGroup: number | undefined;
       const end = Date.now() + 20000;
