@@ -156,6 +156,7 @@ Two bridge-only fixes from the recommended order have merged: binding inference 
 
 ```sh
 export AUTO_CANVAS_N2S_PYTHON="$PWD/tmp/n2s-venv/bin/python"
+gallery=(--input-dir tmp/inputs/gallery/projects --catalog tmp/inputs/gallery/catalog.json)
 pnpm n2s:corpus --result-policy editable --layout-budget adaptive "${gallery[@]}" --out-dir tmp/main-781c9d7
 ```
 
@@ -182,7 +183,8 @@ The first refusal of each of the 249 drawings on main `781c9d7c`, from `tmp/main
 | --- | --- | ---: |
 | Profile compilation (159) | Unsupported device class: switch | 56 |
 | | Unsupported device class: built-in block without an engine class | 30 |
-| | Unsupported instance binding (subcircuit calls and child cells) | 33 |
+| | Unsupported instance binding: subcircuit calls and child cells | 30 |
+| | Unsupported instance binding: unbound MOS without captured device metadata (`3tfmrzevfe`, `7sxpwb4am7`, `f22q5vhdb5`) | 3 |
 | | Drawn MOS pins do not match the engine interface (16 PMOS, 10 NMOS) | 26 |
 | | Unsupported device class: VCCS | 5 |
 | | Heterogeneous geometries for one engine symbol type | 4 |
@@ -193,8 +195,8 @@ The first refusal of each of the 249 drawings on main `781c9d7c`, from `tmp/main
 | | Transaction rejected | 4 |
 | | Route crosses an instance | 3 |
 | | Port adapter added a wire cycle | 2 |
-| Engine (19) | No legal attachment placement in either candidate | 15 |
-| | No complete safe layout in either candidate | 4 |
+| Engine (19) | No legal attachment slot (`no_legal_slot`) in either candidate | 15 |
+| | Reservation search exhausted (`no_safe_reservation`) in both candidates | 4 |
 | Native plan (16) | No visible device contact for a split net label | 15 |
 | | Split Base Nets without a Logical Net name | 1 |
 | **Total** | | **249** |
