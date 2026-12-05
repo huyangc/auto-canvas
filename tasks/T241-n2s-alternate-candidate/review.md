@@ -41,3 +41,7 @@ slow bridge suite with AUTO_CANVAS_N2S_PYTHON → 0 (15 passed)
 pnpm format:check && docs:check && lint && deadcode && typecheck → 0
 pnpm test:local → 0 (10638 passed, 7 skipped)
 ```
+
+## PR review round 1 fix (lead)
+
+Codex PR review on `a55f7066`, P2: the first candidate's failed `native-validation.json` was published before the alternate was tried, so if the alternate passed native verification and a later step failed, the report carried the first candidate's diagnostic. The diagnostic is now published only on the paths that rethrow the first refusal. The two P3s (which attempt produced the final refusal; renaming the alternate plan instead of copying it) do not change the published result and are left as they are. Bridge tests: 85 passed; slow bridge suite: 15 passed; static checks pass.

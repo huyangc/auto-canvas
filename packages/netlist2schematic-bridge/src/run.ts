@@ -617,21 +617,26 @@ async function runDocument(
       try {
         plan = await verify(wire, privateDir, planPath);
       } catch (first) {
-        const diagnostic = join(privateDir, "native-validation.json");
-        if (
-          existsSync(diagnostic) &&
-          JSON.parse(readFileSync(diagnostic, "utf8")).status === "failed"
-        )
-          renameSync(diagnostic, join(out, "native-validation.json"));
+        // The first diagnostic is published only with the first refusal, so a
+        // later failure after a verified alternate is not masked by it.
+        const refuse = () => {
+          const diagnostic = join(privateDir, "native-validation.json");
+          if (
+            existsSync(diagnostic) &&
+            JSON.parse(readFileSync(diagnostic, "utf8")).status === "failed"
+          )
+            renameSync(diagnostic, join(out, "native-validation.json"));
+          return first;
+        };
         if (
           !(first instanceof NativeRefusal) ||
           !editable ||
           signal?.aborted ||
           !remaining(1)
         )
-          throw first;
+          throw refuse();
         const alternate = choosePayloads(core, inputHash, wire);
-        if (!alternate || !remaining(1)) throw first;
+        if (!alternate || !remaining(1)) throw refuse();
         verifiedDir = join(privateDir, "alternate");
         mkdirSync(verifiedDir);
         const alternatePlan = join(verifiedDir, "native-plan.json");
@@ -642,7 +647,7 @@ async function runDocument(
             error instanceof NativeRefusal ||
             (!signal?.aborted && !remaining(1))
           )
-            throw first;
+            throw refuse();
           throw error;
         }
         wire = alternate;
