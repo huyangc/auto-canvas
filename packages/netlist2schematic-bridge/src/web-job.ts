@@ -235,15 +235,29 @@ async function run(folder: string, signal: AbortSignal) {
       });
     }
     let item = await attempt(withSymbols);
-    if (withSymbols && !item.resultKind) {
+    const presentedDraft = item.resultKind === "editable_draft";
+    if (
+      withSymbols &&
+      (!item.resultKind || (presentedDraft && performance.now() < cellDeadline))
+    ) {
       diagnostics.push({
         severity: "warning",
         code: "AUTO_LAYOUT_NETLIST_PRESENTATION_DROPPED",
         rule: "R165",
-        message:
-          "Rail symbols could not be placed. Retried the layout without them.",
+        message: presentedDraft
+          ? "Routing with rail symbols was incomplete. Retried the layout without them and completed it."
+          : "Rail symbols could not be placed. Retried the layout without them.",
       });
-      item = await attempt();
+      try {
+        const plain = await attempt();
+        if (!presentedDraft || plain.resultKind === "complete") item = plain;
+      } finally {
+        if (presentedDraft) {
+          const unused =
+            item.resultKind === "complete" ? prefix + "-presented" : prefix;
+          rmSync(join(folder, unused), { recursive: true, force: true });
+        }
+      }
     }
     results.push({
       documentId,

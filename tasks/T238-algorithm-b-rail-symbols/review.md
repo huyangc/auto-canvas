@@ -84,3 +84,20 @@ Both findings are fixed:
 Known limit: on a Cell with a long budget, a presented attempt that times out still leaves the plain retry only the remaining half. No measured Cell went from complete to refused.
 
 Acceptance rerun: focused 214 passed; static checks 0; slow bridge suite 16 passed; editor and server builds 0; browser check (5 routes, vdd-port + ground, one Undo restores the original); pnpm test:local 10637 passed, 7 skipped.
+
+## Round 3 — changes requested (codex PR review on `d7777b4d`)
+
+Full text: https://github.com/huyangc/auto-canvas/pull/224#issuecomment-7437861493
+
+1. **Must-fix: a presented draft skips the plain retry.**
+   - Path: `packages/netlist2schematic-bridge/src/web-job.ts`, the retry condition (`!item.resultKind`).
+   - What is wrong: a presented `editable_draft` has a `resultKind`, so the plain retry never runs. In a four-Cell job with gallery case `q44rkdkb5b` first and three RC Cells after it, the plain worker completed the first Cell. The presented run returned a draft with four joins left, though a plain layout could complete in the 43.8 s that remained.
+   - Done looks like: after a presented draft, if time remains, the worker tries the plain layout. It returns the plain result when that is complete. Otherwise it returns the presented draft, which keeps the symbols. Add the DROPPED warning only when the plain result is used. Keep the disk accounting correct while the presented draft's output and the plain attempt coexist: delete whichever output is not returned, and extend the reservation if the peak needs it, with a test. Add a slow test, a forced presented draft followed by a complete plain retry, and rerun the reviewer's four-Cell case and the 68-Cell measurement.
+
+Round 2 is committed (`d7777b4d`). Work on top of it and commit nothing.
+
+### Round 3 verdict — accepted
+
+After a presented draft, if time remains, the worker tries the plain layout. A complete plain result replaces the draft, and the unused output directory is deleted. The warning travels only with the plain result. The reservation adds the larger of the presented copy and one more Cell's output, because the presented input is deleted before a draft overlaps the plain retry. The reviewer's four-Cell case completes 4/4 in isolation. The 68-Cell rerun is unchanged (56 complete, 12 refused, median +2.4%).
+
+Acceptance rerun: focused 215 passed; static checks 0; slow bridge suite 19 passed; editor and server builds 0; browser check passed; pnpm test:local 10638 passed, 7 skipped.

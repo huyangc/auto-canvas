@@ -168,6 +168,9 @@ Cell requesting rail symbols goes straight to plain layout and reports
 Otherwise, when rail symbols add edits, the first layout uses at most half of
 the remaining layout budget. A refusal retries the original Cell with the
 remaining time and reports the same warning code.
+A verified rail-symbol draft also triggers a plain retry if layout time remains.
+A complete plain result replaces that draft and reports the warning. In every
+other case the worker returns the verified draft with its rail symbols.
 The bridge uses editable mode and adaptive budgeting.
 
 Poll the job within each eight-second lease, including while queued. Expiry,
@@ -205,8 +208,13 @@ the same source file. The worker removes each Document's staged engine after
 success or refusal. A rail-symbol attempt writes one temporary compact Project
 copy and removes it after verification or refusal. On refusal, the worker also
 removes that attempt's output directory before starting the plain retry.
+When retrying a verified draft, it retains both output directories until it
+selects the result, then removes the unused output before the next Cell.
 Before writing a request, the server reserves
-`workerRequestBytes × (2 × documents + 2) + documents × perDocumentBytes + presentationBytes`.
+`2 × workerRequestBytes + documents × outputBytes + extraBytes`, where
+`outputBytes = 2 × workerRequestBytes + perDocumentBytes`. Rail-symbol jobs
+use `extraBytes = max(presentationBytes, outputBytes)`: the temporary input
+is gone before a verified draft and its plain retry share the disk.
 For rail-symbol jobs, `presentationBytes` is three times the serialized size of
 the validated request, allowing for portable symbol definitions and added rails.
 The server passes that allowance in the private worker request. If the encoded

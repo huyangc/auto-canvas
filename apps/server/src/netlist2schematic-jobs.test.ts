@@ -320,24 +320,29 @@ it("prunes only old job directories and close waits for active cancellation", as
 
 const estimate = Buffer.byteLength(JSON.stringify(payload)) * 4;
 
-it.each([false, true])(
-  "reserves each Document's outputs and one peak rail-symbol copy (presentation=%s)",
-  async (rails) => {
+it.each([
+  { rails: false, cost: 4096 },
+  { rails: true, cost: 0 },
+  { rails: true, cost: 4096 },
+])(
+  "reserves the peak of the temporary input and retry output (rails=$rails, output allowance=$cost)",
+  async ({ rails, cost }) => {
     const body = {
       ...payload,
       project: { documents: [{ id: "rc" }, { id: "second" }] },
       documentIds: ["rc", "second"],
       ...(rails && { presentation: "netlist" }),
     };
-    const cost = 4096;
     const extra = rails
       ? 3 * Buffer.byteLength(JSON.stringify(body))
       : undefined;
-    const budget =
-      Buffer.byteLength(JSON.stringify({ ...body, presentationBytes: extra })) *
-        6 +
-      2 * cost +
-      (extra ?? 0);
+    const bytes = Buffer.byteLength(
+      JSON.stringify({ ...body, presentationBytes: extra }),
+    );
+    // Two Cells use six request copies and two staging allowances. With free
+    // staging the rail input dominates. At 4096 bytes the extra retry dominates.
+    const peakExtra = rails && cost > 0 ? 2 * bytes + cost : (extra ?? 0);
+    const budget = 6 * bytes + 2 * cost + peakExtra;
     expect((await harness(budget, cost).post(body)).status).toBe(202);
     const h = harness(budget - 1, cost);
     const response = await h.post(body);

@@ -27,11 +27,13 @@ function start(
     presentation,
     copies = 1,
     presentationBytes,
+    python = process.env.AUTO_CANVAS_N2S_PYTHON,
   }: {
     mixed?: boolean;
     presentation?: "netlist";
     copies?: number;
     presentationBytes?: number;
+    python?: string;
   } = {},
 ) {
   const project = parseProject(
@@ -74,6 +76,7 @@ function start(
   const child = spawn(process.execPath, [entry, folder], {
     detached: true,
     stdio: "inherit",
+    env: { ...process.env, AUTO_CANVAS_N2S_PYTHON: python },
   });
   const done = new Promise<number | null>((ok, fail) => {
     child.once("error", fail);
@@ -238,6 +241,90 @@ it.skipIf(!available).each(["placed", "refused", "over reservation"])(
     } finally {
       child.kill("SIGTERM");
       await done;
+      rmSync(folder, { recursive: true, force: true });
+    }
+  },
+  340000,
+);
+
+it
+  .skipIf(!available || process.platform === "win32")
+  .each(["complete", "draft", "refused"])(
+  "retries a presented RC draft and keeps the selected output (plain %s)",
+  async (plainOutcome) => {
+    const folder = mkdtempSync(join(tmpdir(), "n2s-web-draft-retry-"));
+    const fixture = join(
+      import.meta.dirname,
+      "draft-fixtures/native-rc-filters/draft-wire-plan.json",
+    );
+    // The RC devices and signal nets fit the same sidecar checkpoint with or
+    // without Ground markers. The native and browser verifiers run both times.
+    const shim = join(folder, "checkpoint");
+    writeFileSync(
+      shim,
+      `#!/usr/bin/env python3
+import json, os, pathlib, sys
+out = pathlib.Path(sys.argv[sys.argv.index('--out-dir') + 1])
+if out.parent.name == 'cell-1':
+    (out.parent.parent / 'plain-started').touch()
+    if ${JSON.stringify(plainOutcome)} == 'complete':
+        python = ${JSON.stringify(process.env.AUTO_CANVAS_N2S_PYTHON)}
+        os.execvp(python, [python, *sys.argv[1:]])
+    if ${JSON.stringify(plainOutcome)} == 'refused':
+        sys.exit(1)
+profile = pathlib.Path(sys.argv[sys.argv.index('--profile') + 1])
+wire = json.loads(pathlib.Path(${JSON.stringify(fixture)}).read_text())
+wire['source_hash'] = json.loads(profile.read_text())['source']['sha256']
+out.mkdir()
+(out / 'candidate-2-wire-plan.json').write_text(json.dumps(wire))
+sys.exit(124)
+`,
+      { mode: 0o755 },
+    );
+    const { done, project, original } = start(folder, {
+      presentation: "netlist",
+      python: shim,
+    });
+    try {
+      expect(await done).toBe(0);
+      const [row] = JSON.parse(
+        readFileSync(join(folder, "results.json"), "utf8"),
+      );
+      const complete = plainOutcome === "complete";
+      expect(existsSync(join(folder, "plain-started"))).toBe(true);
+      expect(row.resultKind).toBe(complete ? "complete" : "editable_draft");
+      expect(row.result.diagnostics).toEqual([
+        complete
+          ? expect.objectContaining({
+              code: "AUTO_LAYOUT_NETLIST_PRESENTATION_DROPPED",
+              message: expect.stringMatching(
+                /routing with rail symbols was incomplete/i,
+              ),
+            })
+          : expect.objectContaining({
+              code: "NETLIST2SCHEMATIC_EDITABLE_DRAFT",
+            }),
+      ]);
+      const rails = netlistPresentation(
+        original,
+        createProjectSymbolResolver(project, builtInSymbols),
+      );
+      expect(rails.edits.length).toBeGreaterThan(0);
+      expect(row.result.edits.slice(0, rails.edits.length)).toEqual(
+        complete ? expect.not.arrayContaining(rails.edits) : rails.edits,
+      );
+      const winner = complete ? "cell-1" : "cell-1-presented";
+      const verified = JSON.parse(
+        readFileSync(join(folder, winner, "browser-result.json"), "utf8"),
+      );
+      expect(verified.result).toEqual(row.result);
+      expect(
+        existsSync(join(folder, complete ? "cell-1-presented" : "cell-1")),
+      ).toBe(false);
+      expect(existsSync(join(folder, "cell-1-presented.icproj.json"))).toBe(
+        false,
+      );
+    } finally {
       rmSync(folder, { recursive: true, force: true });
     }
   },

@@ -412,10 +412,14 @@ export class Netlist2schematicJobs {
     if (presentationBytes !== undefined)
       serialized = JSON.stringify({ ...request, presentationBytes });
     const cells = request.documentIds.length;
-    const estimatedBytes =
-      Buffer.byteLength(serialized) * (2 * cells + 2) +
-      cells * this.perDocumentBytes +
-      (presentationBytes ?? 0);
+    const requestBytes = Buffer.byteLength(serialized);
+    const outputBytes = 2 * requestBytes + this.perDocumentBytes;
+    // The temporary rail input is gone before a draft overlaps the plain retry.
+    const extraBytes =
+      presentationBytes === undefined
+        ? 0
+        : Math.max(presentationBytes, outputBytes);
+    const estimatedBytes = 2 * requestBytes + cells * outputBytes + extraBytes;
     await this.prune(estimatedBytes);
     if (this.stopping)
       throw new JobRequestError(
