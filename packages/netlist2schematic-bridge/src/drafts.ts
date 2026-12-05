@@ -74,7 +74,11 @@ function checkCandidate(
   return wire;
 }
 
-export function choosePayloads(folder: string, digest: string) {
+export function choosePayloads(
+  folder: string,
+  digest: string,
+  exclude?: WirePlan,
+) {
   let best:
     { wire: WirePlan; key: ReturnType<typeof selectionKey> } | undefined;
   for (const file of existsSync(folder) ? readdirSync(folder).sort() : []) {
@@ -83,6 +87,11 @@ export function choosePayloads(folder: string, digest: string) {
       readCandidate(folder, join(folder, file)),
       digest,
     );
+    if (
+      exclude &&
+      String(wire.selected_candidate) === String(exclude.selected_candidate)
+    )
+      continue;
     const key = selectionKey(wire);
     if (!best || compareKeys(key, best.key) < 0) best = { wire, key };
   }
@@ -102,11 +111,15 @@ export function chooseEditableWire(folder: string, digest: string) {
       wire_plan &&
       statSync(resolve(wire_plan), { throwIfNoEntry: false })?.isFile()
     ) {
-      return checkCandidate(
+      const selected = checkCandidate(
         readCandidate(folder, resolve(wire_plan)),
         digest,
         "Stale candidate selection",
       );
+      return selected.result_kind === "editable_draft" &&
+        checkpoint.result_kind !== "editable_draft"
+        ? checkpoint
+        : selected;
     }
   }
   return checkpoint;
