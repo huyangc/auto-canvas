@@ -109,7 +109,9 @@ it.each(["netlist2schematic", "both"] as const)(
     await h.start();
     expect(h.remote.postMessage).not.toHaveBeenCalled();
     h.built.onmessage!({ data: result(1) });
-    expect(h.onNote).toHaveBeenCalledExactlyOnceWith(unavailableNote);
+    expect(h.onNote).toHaveBeenCalledExactlyOnceWith(
+      "Algorithm B unavailable — used Algorithm A",
+    );
   },
 );
 it("uses built-in when the setting cannot be read", async () => {
@@ -154,7 +156,9 @@ it.each(["existing", "netlist2schematic", null] as const)(
       worker.onmessage!({ data: progress });
     }
     expect(h.receive).toHaveBeenCalledExactlyOnceWith({ data: progress });
-    expect(h.onProgress).toHaveBeenCalledWith("Comparing engines · Cell 1 / 1");
+    expect(h.onProgress).toHaveBeenCalledWith(
+      "Comparing algorithms · Cell 1 / 1",
+    );
     h.built.onmessage!({ data: result(10) });
     h.remote.onmessage!({ data: result(20) });
     await vi.waitFor(() =>
@@ -220,7 +224,7 @@ it("keeps the other plan if every Cell is refused", async () => {
     expect(h.receive).toHaveBeenCalledExactlyOnceWith({ data: result(2) }),
   );
   expect(h.onNote).toHaveBeenCalledWith(
-    expect.stringContaining("Built-in failed: Cell refused"),
+    "Algorithm A failed: Cell refused — used Algorithm B",
   );
   expect(h.chooser.choose).not.toHaveBeenCalled();
 });
@@ -231,7 +235,7 @@ it("preserves both failures", async () => {
   h.remote.onmessage!({ data: failed("queue full") });
   await vi.waitFor(() =>
     expect(h.receive).toHaveBeenCalledExactlyOnceWith({
-      data: failed("Built-in: load error; Netlist2schematic: queue full"),
+      data: failed("Algorithm A: load error; Algorithm B: queue full"),
     }),
   );
   expect(h.chooser.choose).not.toHaveBeenCalled();

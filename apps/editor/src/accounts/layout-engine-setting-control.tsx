@@ -42,12 +42,15 @@ export function LayoutEngineSettingControl({ open }: { open: boolean }) {
   }
   const unavailable = setting?.netlist2schematic.available === false;
   const reason = unavailable
-    ? setting.netlist2schematic.reason || "Netlist2schematic is unavailable"
+    ? setting.netlist2schematic.reason?.replace(
+        /\bnetlist2schematic\b/gi,
+        "Algorithm B",
+      ) || "Algorithm B is unavailable"
     : undefined;
   return (
     <div className="layout-engine-setting">
       <label>
-        Auto Layout engine
+        Auto Layout algorithm
         <select
           value={setting?.engine ?? ""}
           disabled={!setting || saving}
@@ -56,16 +59,16 @@ export function LayoutEngineSettingControl({ open }: { open: boolean }) {
           {!setting && (
             <option value="">{error ? "Unavailable" : "Loading…"}</option>
           )}
-          <option value="existing">Built-in</option>
+          <option value="existing">Algorithm A</option>
           <option
             value="netlist2schematic"
             disabled={unavailable}
             title={reason}
           >
-            Netlist2schematic
+            Algorithm B
           </option>
           <option value="both" disabled={unavailable} title={reason}>
-            Both (choose per run)
+            Compare A and B (choose per run)
           </option>
         </select>
       </label>

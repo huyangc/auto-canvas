@@ -116,7 +116,7 @@ export function EngineComparisonDialog({
               <div className="engine-comparison-pair">
                 {(["existing", "netlist2schematic"] as const).map((engine) => {
                   const name =
-                    engine === "existing" ? "Built-in" : "Netlist2schematic";
+                    engine === "existing" ? "Algorithm A" : "Algorithm B";
                   const row = comparison[engine].find(
                     (r) => r.documentId === id,
                   );
@@ -142,10 +142,10 @@ export function EngineComparisonDialog({
       </div>
       <footer className="editor-action-dialog-actions">
         <button type="button" onClick={() => onChoose("existing")}>
-          Keep Built-in
+          Keep Algorithm A
         </button>
         <button type="button" onClick={() => onChoose("netlist2schematic")}>
-          Keep Netlist2schematic
+          Keep Algorithm B
         </button>
       </footer>
     </dialog>
