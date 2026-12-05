@@ -67,7 +67,8 @@ export async function packageAlgorithmB(
       `AUTO_CANVAS_PACKAGE_NETWORKX_WHEEL must point to ${networkxWheelName}`,
     );
   // PyPI's published digest: a damaged wheel must fail here, not at the site.
-  const digest = createHash("sha256").update(readFileSync(wheel)).digest("hex");
+  const wheelBytes = readFileSync(wheel);
+  const digest = createHash("sha256").update(wheelBytes).digest("hex");
   if (digest !== expectedSha256)
     throw new Error(
       `${wheel} has SHA-256 ${digest}; expected ${expectedSha256}`,
@@ -78,7 +79,7 @@ export async function packageAlgorithmB(
     copyFileSync(join(root, path), dest);
   }
   mkdirSync(join(pkg, "wheels"), { recursive: true });
-  copyFileSync(wheel, join(pkg, networkxWheelPath));
+  writeFileSync(join(pkg, networkxWheelPath), wheelBytes);
   writeFileSync(
     join(pkg, bridgeManifest),
     '{"type":"module","private":true}\n',
