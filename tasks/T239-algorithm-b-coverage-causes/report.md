@@ -177,13 +177,13 @@ Every non-complete drawing on the new main is one of the 333 in the [case map](s
 
 ### Current blockers
 
-The first refusal of each of the 249 drawings on main `781c9d7c`, from `tmp/main-781c9d7/results.jsonl`. Rows in code font quote the diagnostic as emitted. Each of the two 30-case rows mixes unbound built-in blocks (inverters, gates, amplifiers and similar) with subcircuit calls, because the same message comes from more than one guard in [profile.ts](../../packages/netlist2schematic-bridge/src/profile.ts#L175). Splitting them by mechanism needs a per-ID profile replay, which this addendum does not include.
+The first refusal of each of the 249 drawings on main `781c9d7c`, from `tmp/main-781c9d7/results.jsonl`. Rows in code font quote the diagnostic as emitted. The two 30-case rows were split by replaying profile compilation on `781c9d7c` for each ID. An instance with no binding and no captured class stops at the [binding guard](../../packages/netlist2schematic-bridge/src/profile.ts#L175); an explicit subcircuit binding has no device class and stops at the class check.
 
 | Stage | Current refusal | Cases |
 | --- | --- | ---: |
 | Profile compilation (159) | Unsupported device class: switch | 56 |
-| | `Unsupported native device class: None` | 30 |
-| | `Unsupported native instance binding` (other than the three MOS cases below) | 30 |
+| | `Unsupported native device class: None`: explicit subcircuit bindings (24 unresolved, four internal, two external) | 30 |
+| | `Unsupported native instance binding`: unbound built-in blocks (inverters, gates, amplifiers and similar) | 30 |
 | | Unsupported instance binding: unbound MOS without captured device metadata (`3tfmrzevfe`, `7sxpwb4am7`, `f22q5vhdb5`) | 3 |
 | | Drawn MOS pins do not match the engine interface (16 PMOS, 10 NMOS) | 26 |
 | | Unsupported device class: VCCS | 5 |
