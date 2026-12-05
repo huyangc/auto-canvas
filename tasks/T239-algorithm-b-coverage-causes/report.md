@@ -149,3 +149,26 @@ python3 tmp/verify.py
 The baseline reproduces the plan's top-document corpus command. Its defaults are three jobs, 2,000 iterations and 300 seconds per drawing. The repository’s web job requests editable/adaptive with a per-cell share of the job deadline and inherits the bridge default of 20,000 iterations. The counts here answer the T232 gallery comparison. Live job coverage under other budgets or multi-cell scheduling would require a separate measurement. [Web entry](../../packages/netlist2schematic-bridge/src/web-job.ts#L103) · [Bridge defaults](../../packages/netlist2schematic-bridge/src/run.ts#L241)
 
 Prototype gains are conditional on the selected cohort. Several probes target the same IDs, and a composed production patch needs a fresh full-gallery run to measure regressions and net coverage. The owner decisions are the formal-rail presentation, the policy for retrying alternative placements, and whether to maintain device-model changes in the vendored engine. All runs were local. The deliverables contain derived statistics only.
+
+## Addendum — after T240 and T241 (2026-12-06)
+
+Two bridge-only fixes from the recommended order have merged: binding inference with the P1/P2 passive mapping (T240, PR #226) and the alternate-candidate retry (T241, PR #227). The same gallery command on main `781c9d7c` gives **410 complete, 2 drafts and 249 refused**. The baseline above was 328 / 1 / 332. No drawing that completed before regressed, and all 656 published files of the 328 earlier completions are byte-identical. T238 (rail symbols, PR #224) merged afterwards. It only changes the web job's presentation attempt, not this corpus command.
+
+Every non-complete drawing on the new main is one of the 333 in the [case map](stats/causes.json), so the primary causes still apply. The 82 new completions by primary cause:
+
+| Primary mechanism | Cases | Complete now | Draft now | Still refused | Note |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Implicit library binding | 110 | 75 | 0 | 35 | All 74 probe completions, plus `mrf6wvnxxe`. The 35 now stop later: 13 at profile compilation (another unsupported device), 13 at native apply/verify, 5 at native plan and 4 in the engine. |
+| Native port leads overlap | 8 | 4 | 1 | 3 | Alternate candidate. `hpfcqs6cjr` is now a draft. |
+| Variable passive P1/P2 | 8 | 2 | 0 | 6 | Same as the passive probe. |
+| Native groups joined | 5 | 1 | 0 | 4 | Alternate candidate (`m9knq7tpsz`). |
+
+`4fb59zv76m` (formal VDD fragment) was a draft in the T241-only gallery run, but on the combined main it is refused again at electrical equivalence. It was refused in the baseline as well, so this is not a regression. The cause of the difference was not investigated here.
+
+The remaining 249 refusals stop at profile compilation (159), native apply/verify (55), the engine (19) and native plan construction (16). By primary cause, the largest open groups are switches (54), subcircuit interfaces (51), the leftover binding cohort (35), drawn MOS body (22), formal VDD fragments (17), passive packing (15) and split-label hosts (10).
+
+Still open, and each needs an owner decision before a task:
+
+1. **Formal VDD rail presentation** (17 cases, 16 complete and one draft in the probe). Choose a continuous rail or a scope-preserving stub.
+2. **Engine divergence for device interfaces**: switches (25/54 in the probe), subcircuits and VCCS (19/56) and the four-contact MOS body (12/22). Each changes the vendored engine or needs upstream support.
+3. **Passive packing fallback** (3/15). This is a scheduling change in the bridge Python sidecar.
