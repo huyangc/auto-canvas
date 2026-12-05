@@ -356,8 +356,10 @@ export function buildNativePlan(
         component.position,
         { x: 24, y: -8 },
       );
+    const nativePinNames =
+      profile.components[component.engine_id]?.native_pin_names;
     for (const pin of component.pins) {
-      const endpoint = terminal(id, pin.name),
+      const endpoint = terminal(id, nativePinNames?.[pin.name] ?? pin.name),
         p = integerPoint(readPoint(pin.at));
       expectedPins.push({ endpoint, position: p });
       if (pin.escape)
