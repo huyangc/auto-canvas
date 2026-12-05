@@ -1,8 +1,16 @@
 import { isDeepStrictEqual } from "node:util";
 import { auditRouting, type AutoLayoutResult } from "@icm/auto-layout";
 import { assessImportReference, resolveEndpointConnection } from "@icm/derived";
-import { executeTransaction } from "@icm/edit-engine";
-import { CURRENT_MODEL_SCHEMA_VERSION, type CircuitProject } from "@icm/model";
+import {
+  executeTransaction,
+  MAX_SCHEMATIC_EDITS_PER_TRANSACTION,
+  type SchematicEdit,
+} from "@icm/edit-engine";
+import {
+  CURRENT_MODEL_SCHEMA_VERSION,
+  type CircuitProject,
+  type SchematicDocument,
+} from "@icm/model";
 import { compareElectricalGraphs, projectElectricalGraph } from "@icm/netlist";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
@@ -31,6 +39,7 @@ export function browserResult({
   validation,
   expected,
   allowDraft = false,
+  presentation,
 }: {
   bytes: Uint8Array;
   project: CircuitProject;
@@ -39,8 +48,11 @@ export function browserResult({
   validation: ReturnType<typeof applyNativePlan>["report"];
   expected: CircuitProject;
   allowDraft?: boolean;
+  presentation?:
+    { document: SchematicDocument; edits: SchematicEdit[] } | undefined;
 }) {
   const original = project.documents.find((d) => d.id === documentId);
+  const nativeInput = presentation?.document ?? original;
   const draft = plan.resultKind === "editable_draft";
   if (
     draft &&
@@ -55,8 +67,10 @@ export function browserResult({
     plan.source.sha256 !== sha256(bytes) ||
     plan.projectId !== project.id ||
     !original ||
+    !nativeInput ||
     plan.documentId !== documentId ||
-    plan.expectedRevision !== original.revision ||
+    plan.expectedRevision !== nativeInput.revision ||
+    (presentation && nativeInput.revision !== original.revision + 1) ||
     plan.nativeModelVersion !== CURRENT_MODEL_SCHEMA_VERSION ||
     (!draft && validation.status !== "valid") ||
     validation.sourceSha256 !== plan.source.sha256 ||
@@ -64,18 +78,29 @@ export function browserResult({
   )
     throw new Error("STALE_OR_UNVERIFIED_WEB_PLAN");
   try {
-    sourceProject(bytes, project);
+    sourceProject(
+      bytes,
+      presentation
+        ? {
+            ...project,
+            documents: project.documents.map((d) =>
+              d === original ? presentation.document : d,
+            ),
+          }
+        : project,
+    );
   } catch (cause) {
     throw new Error("STALE_OR_UNVERIFIED_WEB_PLAN", { cause });
   }
   const edits = [
+    ...(presentation?.edits ?? []),
     ...plan.edits,
     ...(draft
-      ? draftMembership(original, plan.edits, plan.powerMarkers).joins
+      ? draftMembership(nativeInput, plan.edits, plan.powerMarkers).joins
       : []),
     ...validation.nativeMarkerSeats.transactions.flatMap((t) => t.edits),
   ];
-  if (edits.length > 1024)
+  if (edits.length > MAX_SCHEMATIC_EDITS_PER_TRANSACTION)
     throw new Error("Combined native transaction exceeds 1024 edits");
   const resolver = createProjectSymbolResolver(project, builtInSymbols);
   const committed = executeTransaction(
@@ -154,7 +179,7 @@ export function browserResult({
     document,
     resolver,
     plan,
-    original,
+    nativeInput,
   );
   if (!equivalent(project, parseProject(serializeProject(next))))
     throw new Error("WEB_ROUNDTRIP_FAILED");

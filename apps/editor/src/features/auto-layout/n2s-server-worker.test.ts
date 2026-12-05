@@ -34,7 +34,7 @@ function harness() {
 }
 afterEach(() => vi.useRealTimers());
 
-it("posts the four job fields and renews the lease each second until success", async () => {
+it("posts the requested netlist presentation and renews the lease each second until success", async () => {
   const { worker, fetcher, receive } = harness();
   fetcher
     .mockResolvedValueOnce(Response.json(queued, { status: 202 }))
@@ -50,6 +50,7 @@ it("posts the four job fields and renews the lease each second until success", a
     runId: 7,
     project,
     documentIds: request.documentIds,
+    presentation: "netlist",
   });
   expect(receive).toHaveBeenCalledExactlyOnceWith({
     data: { type: "progress", runId: 7, ...progress },

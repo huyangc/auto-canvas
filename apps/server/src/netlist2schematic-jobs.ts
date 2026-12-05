@@ -41,7 +41,9 @@ function validateRequest(value: unknown) {
   };
   if (!record(value) || value.type !== "plan")
     return invalid("Expected an Auto Layout plan request");
-  const { project, documentIds, runId } = value;
+  const { project, documentIds, runId, presentation } = value;
+  if (presentation !== undefined && presentation !== "netlist")
+    return invalid('presentation must be "netlist"');
   if (typeof runId !== "number" || !Number.isSafeInteger(runId) || runId < 0)
     return invalid("runId must be a nonnegative integer");
   if (!record(project) || !Array.isArray(project.documents))
@@ -63,7 +65,7 @@ function validateRequest(value: unknown) {
   const known = new Set(project.documents.filter(record).map((d) => d.id));
   if (documentIds.some((id) => !known.has(id)))
     return invalid("Requested Document is absent from the Project");
-  return { type: "plan", runId, project, documentIds };
+  return { type: "plan", runId, project, documentIds, presentation };
 }
 
 type Worker = {
@@ -409,11 +411,24 @@ export class Netlist2schematicJobs {
     owner: string,
     request: ReturnType<typeof validateRequest>,
   ) {
-    const serialized = JSON.stringify(request);
+    let serialized = JSON.stringify(request);
+    // The portable copy also carries symbol definitions and the added rails.
+    // Only one such copy exists at a time. The worker checks its encoded size.
+    const presentationBytes =
+      request.presentation === "netlist"
+        ? 3 * Buffer.byteLength(serialized)
+        : undefined;
+    if (presentationBytes !== undefined)
+      serialized = JSON.stringify({ ...request, presentationBytes });
     const cells = request.documentIds.length;
-    const estimatedBytes =
-      Buffer.byteLength(serialized) * (2 * cells + 2) +
-      cells * this.perDocumentBytes;
+    const requestBytes = Buffer.byteLength(serialized);
+    const outputBytes = 2 * requestBytes + this.perDocumentBytes;
+    // The temporary rail input is gone before a draft overlaps the plain retry.
+    const extraBytes =
+      presentationBytes === undefined
+        ? 0
+        : Math.max(presentationBytes, outputBytes);
+    const estimatedBytes = 2 * requestBytes + cells * outputBytes + extraBytes;
     await this.prune(estimatedBytes);
     if (this.stopping)
       throw new JobRequestError(
