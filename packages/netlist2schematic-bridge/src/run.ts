@@ -29,7 +29,7 @@ import { compileSnapshot } from "./profile.js";
 import { buildNativePlan } from "./native-plan.js";
 import type { applyNativePlan } from "./apply.js";
 import { stageEngine, writeJson } from "./stage.js";
-import { chooseEditableWire, parseWirePlan } from "./drafts.js";
+import { chooseEditableWire, choosePayloads, parseWirePlan } from "./drafts.js";
 import { takeSnapshot } from "./apply-worker.js";
 export { parseWirePlan } from "./drafts.js";
 
@@ -86,6 +86,8 @@ export interface WirePlan {
   candidate_pipeline: unknown;
   layout_budget?: unknown;
 }
+
+class NativeRefusal extends Error {}
 
 const maxTimeoutMs = 2 ** 31 - 1;
 
@@ -350,7 +352,7 @@ async function runDocument(
     stage: string,
     args: string[],
     cap: number,
-    { native = false, reserve = 0, allowTimeout = false } = {},
+    { native = false, reserve = 0, allowTimeout = false, logSuffix = "" } = {},
   ) {
     const seconds = editable ? Math.min(cap, remaining(reserve)) : cap;
     if (seconds <= 0)
@@ -360,7 +362,7 @@ async function runDocument(
     const command = native
       ? [process.execPath, ...args]
       : [interpreter, "-X", "utf8", "-B", ...args];
-    const log = join(logs, stage + ".log");
+    const log = join(logs, stage + logSuffix + ".log");
     const start = performance.now();
     // The upstream CLI would start its worker in a second session. Enter
     // its existing worker mode so this supervisor owns the whole group.
@@ -403,7 +405,10 @@ async function runDocument(
       const detail = editable
         ? output.slice(-2200)
         : `see ${log}\n${output.slice(-3500)}`;
-      throw new Error(`${stage} failed (exit ${code}); ${detail}`);
+      const message = `${stage} failed (exit ${code}); ${detail}`;
+      if (stage === "native-apply-and-verify" && (code === 1 || code === 124))
+        throw new NativeRefusal(message);
+      throw new Error(message);
     }
   }
   const worker = fileURLToPath(
@@ -547,7 +552,7 @@ async function runDocument(
       if (!wire.validation.valid)
         throw new Error("Core layout failed independent verification");
     }
-    const draft = wire.result_kind === "editable_draft";
+    let verifiedDir = privateDir;
     let layoutFields:
       | Pick<
           LayoutReport,
@@ -559,11 +564,6 @@ async function runDocument(
         >
       | undefined;
     if (layout) {
-      const plan = buildNativePlan(snapshot, profile, wire, {
-          allowDraft: editable,
-        }),
-        planPath = join(out, "native-plan.json");
-      writeJson(planPath, plan);
       const inputName = options.projectPath
         ? basename(options.projectPath)
         : "project";
@@ -574,32 +574,83 @@ async function runDocument(
       const native_project = join(out, stem + "-layout.icproj.json"),
         native_svg = join(out, stem + "-layout.svg");
       if (!path && !editable) writeFileSync(source, bytes);
-      try {
+      const planPath = join(out, "native-plan.json");
+      async function verify(
+        candidate: WirePlan,
+        destination: string,
+        candidatePlan: string,
+      ) {
+        let plan;
+        try {
+          plan = buildNativePlan(snapshot, profile, candidate, {
+            allowDraft: editable,
+          });
+        } catch (error) {
+          if (error instanceof Error)
+            throw new NativeRefusal(error.message, { cause: error });
+          throw error;
+        }
+        writeJson(candidatePlan, plan);
         await execute(
           "native-apply-and-verify",
           [
             worker,
             snapshotPath,
-            planPath,
+            candidatePlan,
             source,
-            privateDir,
+            destination,
             native_project,
-            ...(draft ? ["--allow-draft"] : []),
+            ...(candidate.result_kind === "editable_draft"
+              ? ["--allow-draft"]
+              : []),
           ],
           60,
-          { native: true, reserve: 1 },
+          {
+            native: true,
+            reserve: 1,
+            logSuffix: destination === privateDir ? "" : "-alternate",
+          },
         );
-      } catch (error) {
+        return plan;
+      }
+      let plan;
+      try {
+        plan = await verify(wire, privateDir, planPath);
+      } catch (first) {
         const diagnostic = join(privateDir, "native-validation.json");
         if (
           existsSync(diagnostic) &&
           JSON.parse(readFileSync(diagnostic, "utf8")).status === "failed"
         )
           renameSync(diagnostic, join(out, "native-validation.json"));
-        throw error;
+        if (
+          !(first instanceof NativeRefusal) ||
+          !editable ||
+          signal?.aborted ||
+          !remaining(1)
+        )
+          throw first;
+        const alternate = choosePayloads(core, inputHash, wire);
+        if (!alternate || !remaining(1)) throw first;
+        verifiedDir = join(privateDir, "alternate");
+        mkdirSync(verifiedDir);
+        const alternatePlan = join(verifiedDir, "native-plan.json");
+        try {
+          plan = await verify(alternate, verifiedDir, alternatePlan);
+        } catch (error) {
+          if (
+            error instanceof NativeRefusal ||
+            (!signal?.aborted && !remaining(1))
+          )
+            throw first;
+          throw error;
+        }
+        wire = alternate;
+        renameSync(alternatePlan, planPath);
+        writeJson(wirePath, wire);
       }
       const validation: LayoutReport["validation"] = JSON.parse(
-        readFileSync(join(privateDir, "native-validation.json"), "utf8"),
+        readFileSync(join(verifiedDir, "native-validation.json"), "utf8"),
       );
       layoutFields = {
         native_project,
@@ -625,10 +676,11 @@ async function runDocument(
         ["layout.svg", layoutFields.native_svg],
         ["native-validation.json", join(out, "native-validation.json")],
       ] as const) {
-        renameSync(join(privateDir, file), target);
+        renameSync(join(verifiedDir, file), target);
         published.push(target);
       }
     }
+    const draft = wire.result_kind === "editable_draft";
     const summary = {
       status: layoutFields?.validation.status ?? ("valid" as const),
       input_unchanged: true,
@@ -655,13 +707,15 @@ async function runDocument(
       : wire;
   } catch (e) {
     for (const file of published) rmSync(file, { force: true });
-    if (layout)
+    if (layout) {
+      rmSync(join(privateDir, "alternate"), { recursive: true, force: true });
       for (const file of [
         "layout.icproj.json",
         "layout.svg",
         "native-validation.json",
       ])
         rmSync(join(privateDir, file), { force: true });
+    }
     Object.assign(report, {
       status: "failed",
       message: e instanceof Error ? e.message : String(e),

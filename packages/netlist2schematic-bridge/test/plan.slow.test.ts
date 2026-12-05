@@ -549,3 +549,125 @@ process.exit(124);
     }
   },
 );
+
+it
+  .skipIf(!available || process.platform === "win32")
+  .each(["complete", "editable_draft", "refused"] as const)(
+  "tries the other saved RC candidate when native verification refuses the selection (%s)",
+  async (outcome) => {
+    const dir = mkdtempSync(join(tmpdir(), "n2s-alternate-"));
+    try {
+      const outDir = join(dir, "out");
+      const bytes = readFileSync(projectPath);
+      const full = JSON.parse(
+        readFileSync(
+          join(
+            import.meta.dirname,
+            "fixtures/native-rc-filters/engine-wire-plan.json",
+          ),
+          "utf8",
+        ),
+      );
+      const draft = JSON.parse(
+        readFileSync(
+          join(
+            import.meta.dirname,
+            "draft-fixtures/native-rc-filters/draft-wire-plan.json",
+          ),
+          "utf8",
+        ),
+      );
+      full.result_kind = "complete";
+      full.source_hash = draft.source_hash;
+      full.validation.geometry_valid = true;
+      const alternate =
+        outcome === "editable_draft" ? draft : structuredClone(full);
+      alternate.selected_candidate = "3";
+      // Displace the device but retain the engine's reported pins and routes.
+      full.components[0].position.x += 100;
+      if (outcome === "refused") alternate.components[1].position.x += 100;
+      writeFileSync(
+        join(dir, "candidate-2-wire-plan.json"),
+        JSON.stringify(full),
+      );
+      writeFileSync(
+        join(dir, "candidate-3-wire-plan.json"),
+        JSON.stringify(alternate),
+      );
+      const shim = join(dir, "sidecar");
+      writeFileSync(
+        shim,
+        `#!${process.execPath}
+const fs = require('node:fs'), path = require('node:path');
+const core = process.argv[process.argv.indexOf('--out-dir') + 1];
+fs.mkdirSync(core);
+for (const id of [2, 3]) {
+  const file = 'candidate-' + id + '-wire-plan.json';
+  fs.copyFileSync(path.join(__dirname, file), path.join(core, file));
+}
+fs.writeFileSync(path.join(core, 'editable-engine-report.json'), JSON.stringify({wire_plan: path.join(core, 'candidate-2-wire-plan.json')}));
+`,
+        { mode: 0o755 },
+      );
+      const result = layoutDocument({
+        projectPath,
+        outDir,
+        python: shim,
+        resultPolicy: "editable",
+        totalSeconds: 30,
+      });
+      if (outcome === "refused") {
+        const refusal = await result.catch((error: Error) => error);
+        const log = (suffix: string) =>
+          readFileSync(
+            join(outDir, "logs/native-apply-and-verify" + suffix + ".log"),
+            "utf8",
+          );
+        expect(log("")).not.toEqual(log("-alternate"));
+        const adapter = JSON.parse(
+          readFileSync(join(outDir, "adapter-report.json"), "utf8"),
+        );
+        const original = "native-apply-and-verify failed (exit 1); " + log("");
+        expect(refusal).toBeInstanceOf(Error);
+        expect(refusal).toMatchObject({ message: original });
+        expect(adapter.message).toBe(original);
+        expect(
+          readdirSync(outDir).filter(
+            (f) =>
+              f.endsWith("-layout.icproj.json") || f.endsWith("-layout.svg"),
+          ),
+        ).toEqual([]);
+      } else {
+        const report = await result;
+        const expected = {
+          selected_candidate: "3",
+          status: outcome === "complete" ? "valid" : "editable_draft",
+          complete: outcome === "complete",
+          validation: {
+            electricalEquivalent: true,
+            exactPinGeometry: true,
+            roundtripVerified: true,
+          },
+        };
+        expect(report).toMatchObject(expected);
+        expect(
+          JSON.parse(readFileSync(join(outDir, "adapter-report.json"), "utf8")),
+        ).toMatchObject(expected);
+        expect(
+          JSON.parse(
+            readFileSync(join(outDir, "private/engine-wire-plan.json"), "utf8"),
+          ).selected_candidate,
+        ).toBe("3");
+        expect(existsSync(report.native_project)).toBe(true);
+        expect(existsSync(report.native_svg)).toBe(true);
+        expect(
+          JSON.parse(readFileSync(join(outDir, "native-plan.json"), "utf8"))
+            .resultKind,
+        ).toBe(outcome);
+      }
+      expect(readFileSync(projectPath)).toEqual(bytes);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
