@@ -11,13 +11,12 @@ export function LayoutEngineSettingControl({ open }: { open: boolean }) {
   const [saving, setSaving] = useState(false);
   const pending = useRef<Promise<void> | null>(null);
   useEffect(() => {
-    if (!open) return;
+    // The pending save or its recovery read will update the select.
+    if (!open || pending.current) return;
     let current = true;
     setSetting(null);
     setError("");
     void (async () => {
-      await pending.current;
-      if (!current) return;
       try {
         const value = await layoutEngineSetting();
         if (current) setSetting(value);
@@ -34,7 +33,14 @@ export function LayoutEngineSettingControl({ open }: { open: boolean }) {
     setError("");
     pending.current = layoutEngineSetting(engine)
       .then(setSetting)
-      .catch((err: Error) => setError(err.message))
+      .catch(async (err) => {
+        setError(err instanceof Error ? err.message : String(err));
+        try {
+          setSetting(await layoutEngineSetting());
+        } catch {
+          // Keep the last known setting and the save error.
+        }
+      })
       .finally(() => {
         pending.current = null;
         setSaving(false);

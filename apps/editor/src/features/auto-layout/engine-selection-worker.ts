@@ -4,7 +4,12 @@ import {
   unavailableNote,
   type EngineChooser,
 } from "./both-engines-worker";
-import { createN2sServerWorker } from "./n2s-server-worker";
+import {
+  createN2sServerWorker,
+  MAX_JOB_BYTES,
+  MAX_JOB_DOCUMENTS,
+  serializeJobRequest,
+} from "./n2s-server-worker";
 import type { AutoLayoutWorker } from "./auto-layout-session";
 import type { AutoLayoutWorkerRequest } from "./auto-layout-protocol";
 
@@ -25,14 +30,21 @@ export function createEngineSelectionWorker({
 }): AutoLayoutWorker {
   let stopped = false;
   let delegate: AutoLayoutWorker | null = null;
-  let note = "";
   async function select(request: AutoLayoutWorkerRequest) {
     const configured = await setting().catch(() => null);
     if (stopped) return;
     let engine = configured?.engine ?? "existing";
-    if (engine !== "existing" && !configured?.netlist2schematic.available) {
-      note = unavailableNote;
-      engine = "existing";
+    let note = "";
+    if (engine !== "existing") {
+      if (!configured?.netlist2schematic.available) note = unavailableNote;
+      else if (request.documentIds.length > MAX_JOB_DOCUMENTS)
+        note = `Algorithm B handles at most ${MAX_JOB_DOCUMENTS} Cells — used Algorithm A`;
+      else if (
+        new TextEncoder().encode(serializeJobRequest(request)).length >
+        MAX_JOB_BYTES
+      )
+        note = "Project too large for Algorithm B — used Algorithm A";
+      if (note) engine = "existing";
     }
     function launch() {
       delegate =

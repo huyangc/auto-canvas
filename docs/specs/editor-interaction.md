@@ -663,6 +663,8 @@ it does.
   fail, the status includes both reasons. An unreadable setting uses Algorithm A.
   If Algorithm B is unavailable or returns a 503 on submit, the editor uses Algorithm A
   and shows a note.
+  The editor also uses Algorithm A with a note when the job requests more than
+  32 Cells or its request body exceeds 8 MiB.
 - **Built-in worker.** Each built-in run plans in its own module Web Worker on a copy
   of the Project; without Web Workers the command refuses. The editor stays
   editable. While it plans, the top-bar control shows elapsed seconds (plus

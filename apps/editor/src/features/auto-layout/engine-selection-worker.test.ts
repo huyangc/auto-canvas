@@ -1,3 +1,4 @@
+import { createEmptyDocument } from "@icm/model";
 import { expect, it, vi } from "vitest";
 import type { LayoutEngine } from "../../accounts/layout-engine-setting";
 import { createLibraryExampleProject } from "../../examples/library-examples";
@@ -13,6 +14,29 @@ const request: AutoLayoutWorkerRequest = {
   project,
   documentIds: [project.topDocumentId],
 };
+function withDocuments(count: number): AutoLayoutWorkerRequest {
+  const documents = [
+    ...project.documents,
+    ...Array.from({ length: count - project.documents.length }, (_, i) =>
+      createEmptyDocument(`additional-${i}`, `Additional Cell ${i}`),
+    ),
+  ];
+  return {
+    ...request,
+    project: { ...project, documents },
+    documentIds: documents.map((document) => document.id),
+  };
+}
+function withBodyBytes(count: number, bytes: number): AutoLayoutWorkerRequest {
+  const { type, runId, project, documentIds } = withDocuments(count);
+  project.name = "";
+  const baseBytes = Buffer.byteLength(
+    JSON.stringify({ type, runId, project, documentIds }),
+  );
+  const padding = bytes - baseBytes;
+  project.name = "é".repeat(Math.floor(padding / 2)) + "x".repeat(padding % 2);
+  return { type, runId, project, documentIds, presentation: "netlist" };
+}
 const progress = {
   type: "progress",
   runId: 9,
@@ -45,17 +69,18 @@ function harness(engine: LayoutEngine, available = true) {
   const onNote = vi.fn(),
     onProgress = vi.fn(),
     receive = vi.fn();
+  const server = vi.fn(() => remote);
   const worker = createEngineSelectionWorker({
     setting,
     existing: () => built,
-    server: () => remote,
+    server,
     chooser,
     onNote,
     onProgress,
   });
   worker.onmessage = receive;
-  const start = async () => {
-    worker.postMessage(request);
+  const start = async (input = request) => {
+    worker.postMessage(input);
     await Promise.resolve();
     await Promise.resolve();
   };
@@ -65,6 +90,7 @@ function harness(engine: LayoutEngine, available = true) {
     setting,
     built,
     remote,
+    server,
     choice,
     chooser,
     onNote,
@@ -112,6 +138,42 @@ it.each(["netlist2schematic", "both"] as const)(
     expect(h.onNote).toHaveBeenCalledExactlyOnceWith(
       "Algorithm B unavailable — used Algorithm A",
     );
+  },
+);
+it.each([
+  [
+    "33 Cells",
+    () => withDocuments(33),
+    "Algorithm B handles at most 32 Cells — used Algorithm A",
+  ],
+  [
+    "more than 8 MiB",
+    () => withBodyBytes(1, 8 * 1024 * 1024 + 1),
+    "Project too large for Algorithm B — used Algorithm A",
+  ],
+] as const)(
+  "falls back for %s in both Algorithm B modes",
+  async (_limit, input, note) => {
+    const oversized = input();
+    for (const engine of ["netlist2schematic", "both"] as const) {
+      const h = harness(engine);
+      await h.start(oversized);
+      expect(h.server).not.toHaveBeenCalled();
+      expect(h.built.postMessage).toHaveBeenCalledExactlyOnceWith(oversized);
+      h.built.onmessage!({ data: result(1) });
+      expect(h.receive).toHaveBeenCalledExactlyOnceWith({ data: result(1) });
+      expect(h.onNote).toHaveBeenCalledExactlyOnceWith(note);
+    }
+  },
+);
+it.each(["netlist2schematic", "both"] as const)(
+  "runs Algorithm B in %s at exactly 32 Cells and 8 MiB",
+  async (engine) => {
+    const h = harness(engine);
+    const input = withBodyBytes(32, 8 * 1024 * 1024);
+    await h.start(input);
+    expect(h.server).toHaveBeenCalledOnce();
+    expect(h.remote.postMessage).toHaveBeenCalledExactlyOnceWith(input);
   },
 );
 it("uses built-in when the setting cannot be read", async () => {

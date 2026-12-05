@@ -350,6 +350,7 @@ it("reads the admin engine on open, saves changes immediately, and reports error
     .mockResolvedValueOnce(Response.json(setting))
     .mockReturnValueOnce(save.promise)
     .mockResolvedValueOnce(new Response(null, { status: 403 }))
+    .mockRejectedValueOnce(new Error("re-read failed"))
     .mockResolvedValueOnce(
       Response.json({
         engine: "both",
@@ -402,6 +403,7 @@ it("reads the admin engine on open, saves changes immediately, and reports error
     await choose("netlist2schematic");
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("403");
     expect(select.value).toBe("both");
+    expect(select.disabled).toBe(false);
     await toggle(false);
     await toggle(true);
     expect([...select.options].map((o) => [o.disabled, o.title])).toEqual([
@@ -413,6 +415,73 @@ it("reads the admin engine on open, saves changes immediately, and reports error
     vi.unstubAllGlobals();
   }
 });
+
+it.each([
+  {
+    failure: "a rejected PUT",
+    save: () => Promise.reject(new Error("Connection lost")),
+    message: "Connection lost",
+  },
+  {
+    failure: "a timed-out PUT body",
+    save: async () => {
+      const response = Response.json({});
+      vi.spyOn(response, "json").mockRejectedValueOnce(
+        new DOMException("Signal timed out", "TimeoutError"),
+      );
+      return response;
+    },
+    message: "Saving the Auto Layout algorithm timed out",
+  },
+])(
+  "re-reads the stored algorithm after $failure",
+  async ({ save, message }) => {
+    const status = { netlist2schematic: { available: true } };
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ ...status, engine: "existing" }))
+      .mockImplementationOnce(save)
+      .mockResolvedValueOnce(Response.json({ ...status, engine: "both" }));
+    vi.stubGlobal("fetch", fetcher);
+    try {
+      const host = await mount(account(true));
+      const details = host.querySelector("details")!;
+      await act(async () => {
+        details.open = true;
+        details.dispatchEvent(new Event("toggle"));
+      });
+      const select = host.querySelector("select")!;
+      expect(select.value).toBe("existing");
+      await act(async () => {
+        select.value = "netlist2schematic";
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+
+      expect(timeout).toHaveBeenNthCalledWith(2, 10_000);
+      expect(fetcher).toHaveBeenNthCalledWith(
+        2,
+        "/api/admin/layout-engine",
+        expect.objectContaining({
+          method: "PUT",
+          signal: timeout.mock.results[1]?.value,
+        }),
+      );
+      expect(fetcher).toHaveBeenCalledTimes(3);
+      expect(fetcher).toHaveBeenLastCalledWith(
+        "/api/layout-engine",
+        expect.objectContaining({ cache: "no-store" }),
+      );
+      expect(select.value).toBe("both");
+      expect(select.disabled).toBe(false);
+      expect(host.querySelector('[role="status"]')).toBeNull();
+      expect(host.querySelector('[role="alert"]')?.textContent).toBe(message);
+    } finally {
+      timeout.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  },
+);
 
 it("keeps the engine setting out of ordinary accounts' menus", () => {
   expect(

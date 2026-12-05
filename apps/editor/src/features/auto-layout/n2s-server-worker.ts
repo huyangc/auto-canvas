@@ -6,6 +6,19 @@ import type {
 } from "./auto-layout-protocol";
 import type { AutoLayoutWorker } from "./auto-layout-session";
 
+// Mirrors apps/server/src/netlist2schematic-jobs.ts:52 and :671.
+export const MAX_JOB_DOCUMENTS = 32;
+export const MAX_JOB_BYTES = 8 * 1024 * 1024;
+
+export function serializeJobRequest({
+  type,
+  runId,
+  project,
+  documentIds,
+}: AutoLayoutWorkerRequest): string {
+  return JSON.stringify({ type, runId, project, documentIds });
+}
+
 const diagnosticCodes = new Map([
   ["NETLIST2SCHEMATIC_REFUSED", "AUTO_LAYOUT_REFUSED"],
   ["NETLIST2SCHEMATIC_EDITABLE_DRAFT", "AUTO_LAYOUT_EDITABLE_DRAFT"],
@@ -88,8 +101,10 @@ export function createN2sServerWorker({
           : response.status === 507
             ? "Algorithm B job storage is full"
             : body?.message ||
-              body?.error ||
-              `Algorithm B returned HTTP ${response.status}`;
+              (body?.error === "netlist2schematic-unavailable"
+                ? "Algorithm B is unavailable"
+                : body?.error ||
+                  `Algorithm B returned HTTP ${response.status}`);
       throw new JobHttpError(response.status, message);
     }
     return response.json();
@@ -97,19 +112,15 @@ export function createN2sServerWorker({
   const post = (data: AutoLayoutWorkerMessage) => {
     if (!stopped) worker.onmessage?.({ data });
   };
-  async function run({
-    type,
-    runId,
-    project,
-    documentIds,
-  }: AutoLayoutWorkerRequest) {
+  async function run(request: AutoLayoutWorkerRequest) {
+    const { runId, documentIds } = request;
     const collection = url("netlist2schematic/jobs");
     let submitting = true;
     try {
       let view = await read(collection, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type, runId, project, documentIds }),
+        body: serializeJobRequest(request),
       });
       submitting = false;
       if (!view.jobId) throw new Error("Algorithm B returned no job ID");
