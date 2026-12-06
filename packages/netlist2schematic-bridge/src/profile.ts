@@ -534,7 +534,7 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
   }
   if (!statements.length)
     throw new Error("No supported electrical devices in the selected Document");
-  // A Cell Pin may be the only drawn terminal of a voltage control net.
+  // A Cell Pin or power marker may be the only drawn terminal of a voltage control net.
   // Check the native references before sending the layout-only cards to the engine.
   const netsRequiringContact = new Set<string>();
   for (const { netlist } of document.instances) {
@@ -547,17 +547,20 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
   for (const net of document.nets)
     if (net.terminals.length > 1 && !hiddenNodes.has(names[net.id]!))
       netsRequiringContact.add(net.id);
-  for (const port of [
-    ...profile.ports,
-    ...profile.markers.filter((m) => m.interface),
-  ])
+  for (const marker of [...profile.ports, ...profile.markers]) {
     if (
-      netsRequiringContact.has(port.net_id) &&
-      !contactNodes.has(names[port.net_id]!)
-    )
+      netsRequiringContact.has(marker.net_id) &&
+      !contactNodes.has(names[marker.net_id]!)
+    ) {
+      const kind =
+        "terminal_id" in marker || marker.interface
+          ? "Cell Pin"
+          : "power marker";
       throw new Error(
-        `No staged device contact for connected Cell Pin ${port.instance_id} on net ${port.net_id}`,
+        `No staged device contact for connected ${kind} ${marker.instance_id} on net ${marker.net_id}`,
       );
+    }
+  }
   for (const id of ["ground", "vdd-port"]) {
     const found = snapshot.markerSymbols[id];
     if (!found) throw new Error(`The native resolver lacks ${id}`);

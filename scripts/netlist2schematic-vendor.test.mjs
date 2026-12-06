@@ -162,6 +162,22 @@ it("requires a checksummed ledger when a file has a local override", () => {
   expect(missingFile.stderr).toContain("Missing: LOCAL_CHANGES.md");
 });
 
+it("syncs the current ledger checksum after the last local change is reconciled", () => {
+  expect(cli("--sync", upstream).status).toBe(0);
+  const path = join(vendor, "VENDOR.json");
+  const manifest = JSON.parse(readFileSync(path, "utf8"));
+  manifest.localChangesSha256 = sha256("T243 local changes\n");
+  writeFileSync(path, JSON.stringify(manifest));
+  const ledger = "T243 local changes reconciled upstream.\n";
+  writeFileSync(join(vendor, "LOCAL_CHANGES.md"), ledger);
+
+  expect(cli("--sync", upstream).status).toBe(0);
+  expect(JSON.parse(readFileSync(path, "utf8")).localChangesSha256).toBe(
+    sha256(ledger),
+  );
+  expect(cli("--check").status).toBe(0);
+});
+
 it("migrates a raw manifest while protecting local edits", () => {
   expect(cli("--sync", upstream).status).toBe(0);
   const manifestPath = join(vendor, "VENDOR.json");
