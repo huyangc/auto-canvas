@@ -1,27 +1,28 @@
-# T243 report — round 5
+# T243 report — round 6
 
 ## Summary
 
-Algorithm B now refuses a generated Project Cell symbol at footprint selection. A solitary Cell Pin used only by a hidden MOS body default can pass compilation and native verification. A native op-amp supply selected implicitly follows the same rule. Any switch phase or VCCS control on the same conductor still requires a staged contact.
+The common-source layout now compiles and verifies when its hidden NMOS body is explicitly bound to the body-default net and the only drawn terminal on that net is a Cell Pin. The saved drawing retains the explicit body membership and the pin’s original placement. A switch phase or VCCS control on the same conductor still requires a visible contact.
 
-The gallery produced 463 complete layouts, 4 editable drafts and 194 refusals. All 410 baseline-complete layouts retained both published files byte for byte. The two round 4 completions that now refuse are generated child-Cell calls.
+All acceptance commands passed. The gallery produced 463 complete layouts, 3 editable drafts and 195 refusals. All 820 files from baseline-complete drawings remained byte-identical. The only status change from round 5 was one timing-sensitive draft that returned to its baseline refusal.
 
 ## Steps
 
-| Step | Status | Notes |
+| Plan step | Status | Evidence |
 | --- | --- | --- |
-| 1. Vendor record | Done | Integrity check passed for 594 files, including six recorded local changes. |
-| 2. Engine family | Done | The four Python suites for netlists, circuit structures, layout evidence and layered placement passed. |
-| 3. Footprint geometry | Done | The bridge tests cover per-symbol geometry, staged orientations and positional-to-native pin mapping. |
-| 4. Bridge and native return | Done | Child-symbol identity comes from the Project’s Cell symbols. Compilation and saved-marker verification use the same exported-node classification. |
-| 5. Regression coverage | Done | Reproduced both P2 findings on the round 4 implementation and exercised the common-source fixture through the engine and native verifier. |
-| 6. Gallery measurement | Done | Compared all 661 IDs with the staged baseline and round 4. The tables below give the individual status changes, class yields and remaining blockers. |
-| 7. Visual sample | Done | Checked all nine human/A/B triplets against the round 5 outputs. |
+| 1. Vendor integrity | Done | The manifest check verified 594 files, including all six recorded engine changes. |
+| 2. Engine family | Done | The netlist, circuit-structure, layout-evidence and layered-placement Python suites passed. |
+| 3. Footprint geometry | Done | Bridge tests exercised geometry staging and native pin mapping. |
+| 4. Bridge and native return | Done | Profile compilation and saved-marker verification both use the source Document’s contact requirements. |
+| 5. Regression coverage | Done | The common-source test runs compilation, plan construction, apply and reopen for both implicit and explicit body membership. The supply tests exercise both membership modes with and without a VCCS control. |
+| 6. Gallery measurement | Done | Compared all 661 drawing IDs against the staged baseline and round 5. Every baseline-complete drawing retained identical project and SVG bytes. |
+| 7. Visual sample | Done | Verified nine human/A/B SVG triplets, including all five classes, against their round 6 published B drawings. |
 
 ## Review findings addressed
 
-1. **Generated child Cells.** The regression builds a parent’s two-pin child call with the editor’s `createHierarchyInstance` helper. Round 4 admitted it. The bridge now compares its symbol ID with the IDs produced by `hierarchicalSymbolId` for the Project’s Documents, and the normal bound call reaches its original `Unsupported native device class: None` refusal. The explicit internal, external and unresolved library-symbol binding tests pass.
-2. **Hidden default terminals.** The bridge matches each exported node to its source instance and native pin, consulting the MOS bulk classification and the native op-amp supply descriptor. A default without authored pin membership contributes no contact requirement. Every other use of the exported conductor still contributes one. The common-source regression removes the explicit `XM1.B` membership and makes the solitary `body` Cell Pin the NMOS default. Round 4 refused at compilation. Directly applying the round 5 native plan through round 4 also rejected the body pin for both complete and editable-draft results. Round 5 completes, and the reopened project exports `XM1.B` to `body` with electrical equivalence verified. The switch-phase, VCCS-control and power-marker refusal tests pass, including a VCCS control sharing an implicit op-amp supply.
+**P2 — explicitly bound hidden MOS body.** The new regression test failed at apply on the round 5 implementation with `Unplaced connected Cell Pin or power marker body-pin on net body-net`. On the same Document, compilation had already accepted the layout. Both stages now call `netsRequiringVisibleContact` in `device-nets.ts`. It checks source terminal visibility with `isVisibleEndpoint`, which accounts for the resolved symbol variant and MOS body display policy. It also checks the exported Cell’s device nodes so uses without drawn terminals, including clock phases and control inputs, require a visible contact. Interfaces wired directly to one another require a host on their own Base Net.
+
+Compilation checks the required conductors against the drawn contacts on staged devices. Apply uses the same classification to check unplaced source markers after reopening the saved Document. The common-source regression checks that the Cell Pin remains unplaced, electrical equivalence holds, and the body net retains its original terminal memberships. The earlier VCCS control-input, power-marker, switch-phase, child-Cell and implicit-body cases all passed.
 
 ## Acceptance results
 
@@ -29,54 +30,52 @@ The gallery produced 463 complete layouts, 4 editable drafts and 194 refusals. A
 pnpm engines:vendor:check
   exit 0 · 594 files verified, 6 recorded local changes
 pnpm vitest run packages/netlist2schematic-bridge scripts
-  exit 0 · 38 files, 377 tests passed
+  exit 0 · 38 files, 380 tests passed
 AUTO_CANVAS_N2S_PYTHON="$PWD/tmp/n2s-venv/bin/python" pnpm vitest run --config vitest.config.ts --mode slow --project slow --maxWorkers=1 packages/netlist2schematic-bridge
   exit 0 · 2 files, 23 tests passed
 pnpm format:check && pnpm docs:check && pnpm lint && pnpm deadcode && pnpm typecheck
-  exit 0 · formatting passed, links validated in 74 files, lint returned 0 errors, both Knip passes and TypeScript completed
+  exit 0 · format passed, Markdown links validated in 74 files, lint returned 0 errors, both dead-code checks and typecheck completed
 AUTO_CANVAS_TEST_DATABASE_URL=postgresql:///auto_canvas_test_2 pnpm test:local
-  exit 0 · 933 files passed, 2 skipped. 10,680 tests passed, 7 skipped
+  exit 0 · 933 files passed, 2 skipped. 10,683 tests passed, 7 skipped
 (cd engines/netlist2schematic && TMPDIR=/private/tmp ../../tmp/n2s-venv/bin/python -B -m unittest tests.test_netlist tests.test_circuit_structures tests.test_layout_evidence tests.test_layered)
   exit 0 · 80 tests passed
 export AUTO_CANVAS_N2S_PYTHON="$PWD/tmp/n2s-venv/bin/python"
 gallery=(--input-dir tmp/inputs/gallery/projects --catalog tmp/inputs/gallery/catalog.json)
-pnpm n2s:corpus --result-policy editable --layout-budget adaptive "${gallery[@]}" --out-dir tmp/t243-after-r5
-  exit 0 · processed 661 drawings, skipped 0, in 930.53 seconds
-python3 tmp/t243-r5-compare.py
-  exit 0 · zero baseline regressions, all 820 baseline-complete files identical, nine SVG triplets verified
-python3 tmp/t243-r5-classes.py
-  exit 0 · 123 target drawings, matched T239 probe cohorts, individual IDs and blockers below
+pnpm n2s:corpus --result-policy editable --layout-budget adaptive "${gallery[@]}" --out-dir tmp/t243-after-r6
+  exit 0 · processed 661 drawings, skipped 0, in 736.47 seconds
+python3 tmp/t243-r6-compare.py
+  exit 0 · zero baseline regressions, 820 baseline-complete files byte-identical, nine SVG triplets verified
+python3 tmp/t243-r6-classes.py
+  exit 0 · class counts, gallery IDs, T239 probe yields and remaining blockers below
 ```
 
 ## Investigation results
 
-- The native common-source regression runs compilation, native plan construction and apply against the fixture wire plan. A separate `layoutDocument` run exercised the Python engine and saved the verified project under `tmp/t243-r5-body-layout/`.
-- Replaying all 661 round 4 snapshots yielded 656 identical profiles or identical preflight refusals. Four generated-child cases now stop at profile compilation, each with the same diagnostic as the pre-T243 bridge. Two were already refused later in round 4. The fifth changed profile, `55g7v28588`, now passes the implicit supply check on op-amp `X1` and reaches the route audit, which detects a wire crossing Cell Pin `P3`.
-- Routing consumes the registered footprint geometry. Native mapping restores the original pins before the saved electrical-graph comparison. The vendored engine and its manifest are unchanged in this round.
+- A separate `layoutDocument` run on the explicitly bound common-source fixture produced a complete, electrically equivalent project under `tmp/t243-r6-body-layout/`. The exported body of `XM1` was on `body` both before layout and after reopen.
+- Recompiling all 661 round 5 snapshots with the final bridge yielded the same staged profiles and preflight refusals. Reapplying all 467 round 5 published plans with the final verifier reproduced all 934 project and SVG files byte for byte.
+- The engine routes the staged footprint by its visible pin geometry. Native plan construction maps each pin back to the source symbol, and native verification checks the saved electrical graph.
 
 ### Gallery comparison
 
-| Result | Baseline | Round 4 | Round 5 |
+| Result | Baseline | Round 5 | Round 6 |
 | --- | ---: | ---: | ---: |
-| Complete | 410 | 465 | 463 |
-| Editable draft | 2 | 3 | 4 |
-| Refused | 249 | 193 | 194 |
+| Complete | 410 | 463 | 463 |
+| Editable draft | 2 | 4 | 3 |
+| Refused | 249 | 194 | 195 |
 
-**Every status change from round 4**
+The run retained all 410 baseline completions and both baseline drafts. All 824 published baseline files matched byte for byte.
 
-| Drawing | Round 4 | Round 5 | Reason |
+**Every status change from round 5**
+
+| Drawing | Round 5 | Round 6 | Reason |
 | --- | --- | --- | --- |
-| `4fb59zv76m` | Refused | Editable draft | The adaptive search produced an editable candidate 3. Round 4 produced only candidate 2, which failed native equivalence. Round 4 apply accepts the round 5 draft plan and produces the same project and SVG bytes. |
-| `cs5yz8ppc5` | Complete | Refused | The generated symbol of child Cell `div2_dffr` is used by `xff`. The parent now receives the pre-T243 refusal. |
-| `gwer4fr5c3` | Complete | Refused | The generated symbol of child Cell `non_overlap` is used by `xnon_overlap`. The parent now receives the pre-T243 refusal. |
+| `4fb59zv76m` | Editable draft | Refused | The adaptive search emitted only candidate 2, which failed native electrical equivalence. Round 5 also produced candidate 3, which yielded an editable draft. Round 6 apply reproduces the round 5 draft byte for byte, and round 5 apply rejects the round 6 plan at the same equivalence check. |
 
-Two other parent drawings with generated child Cells stayed refused. `dz689bvy2n` previously reached electrical-equivalence verification and `yje2n6eva2` reached split-net naming. Both now refuse during profile compilation.
-
-All four baseline draft files also matched. Of 936 files published in round 4, 930 matched, and the two child-Cell refusals account for 4 missing files. The remaining two files belong to draft `8pvqfhsxqr`. Its staged profile matched round 4. Applying its round 5 native plan with the round 4 verifier reproduced both files byte for byte.
+Of 934 files published by round 5, 930 matched the fresh run. The refusal for `4fb59zv76m` accounts for two missing files. Both published files changed for draft `8pvqfhsxqr`. Applying its round 6 plan with the round 5 verifier reproduced both new files byte for byte. All 926 files from round 5 completions matched.
 
 ### Yields and remaining blockers
 
-Among the five target classes, 53 previously refused drawings completed and one became an editable draft. The second new draft, `4fb59zv76m`, was already reaching native verification at baseline. The class table groups drawings by their first baseline refusal. The next table compares the same IDs as the T239 probes.
+The first table groups the 123 target drawings by their first baseline refusal. Of those drawings, 53 now complete and one switch drawing produces an editable draft. The second table uses the same drawing IDs as the T239 probes.
 
 | Baseline first blocker | Drawings | Newly complete | Newly editable draft | Still refused |
 | --- | ---: | --- | --- | ---: |
@@ -130,7 +129,7 @@ IDs in each row share the first diagnostic reached in the final run. For equival
 
 ### Visual sample
 
-The nine directories in `tmp/t243-visual/` contain 27 verified SVGs. Each includes the human drawing, Algorithm A and the newly complete Algorithm B layout. Each B file matches its published round 5 output.
+The nine directories under `tmp/t243-visual/` contain 27 SVGs. The gallery comparison parsed each human, A and B drawing and checked every B sample against its round 6 output.
 
 | Coverage | Gallery IDs |
 | --- | --- |
@@ -143,4 +142,4 @@ The nine directories in `tmp/t243-visual/` contain 27 verified SVGs. Each includ
 
 ## Deviations and open questions
 
-The gallery used the staged `a82dbe48` baseline and the requested fresh round 5 directory. The first sandboxed bridge/scripts run hit a loopback permission error in the launcher tests. The authorized retry passed. Two slow-suite runs missed the first Cell’s adaptive search budget in the 25-Cell test. A reproduction recorded `time_budget` for both candidates. The original slow-suite command passed on retry. The first full suite under concurrent load had 34 test timeouts and one server session-order assertion failure. It then passed with three workers and again with the default worker count on lane 2. All three final acceptance suites used their original assertions and deadlines.
+The comparison used the previously staged `a82dbe48` baseline. A preliminary run was stopped before starting the final gallery in an empty round 6 directory. The sandbox denied loopback access to the launcher tests and process-list access to the slow suite’s SIGTERM test. The slow suite also returned a draft in its time-budgeted 25-Cell case on the first run. Both suites passed on retry with their original commands, assertions and time limits. The full local suite used the task’s existing PostgreSQL test database on lane 2.
