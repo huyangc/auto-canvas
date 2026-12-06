@@ -25,6 +25,8 @@ _CONTROL = frozenset(('G', 'B', 'IN+', 'IN-'))
 def _ports(device):
     """Return real visible pins; hidden MOS bulk is not a control terminal."""
     cls = device.get('cls')
+    if cls == 'MULTIPIN':
+        return device['nodes']
     if cls == 'MOS':
         mapping = {'D': 'd', 'G': 'g', 'S': 's'}
     elif cls == 'BJT':

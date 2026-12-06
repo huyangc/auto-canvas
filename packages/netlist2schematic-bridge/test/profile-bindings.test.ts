@@ -79,9 +79,10 @@ it("infers the built-in op-amp with its native input and output order", () => {
     binding: { kind: "unresolved-subcircuit", name: "another_amplifier" },
     parameters: {},
   };
-  expect(() => compileSnapshot(snapshot)).toThrow(
-    "Unsupported native device class",
-  );
+  expect(compileSnapshot(snapshot).components.Y4).toMatchObject({
+    instance_id: "X1",
+    canonical: expect.stringMatching(/^footprint_/),
+  });
   delete opamp.netlist;
   snapshot.symbols.X1!.builtInSubcircuit = {
     ...snapshot.symbols.X1!.builtInSubcircuit!,
@@ -129,7 +130,7 @@ it("routes variable resistor and capacitor engine pins back to native P1 and P2"
   });
 });
 
-it("keeps refusing a P1/P2 variable resistor bound to a subcircuit", () => {
+it("refuses a subcircuit when its connected 1/2 terminals are absent from the P1/P2 drawing", () => {
   const { snapshot } = fixture();
   const resistor = snapshot.project.documents[0]!.instances.find(
     (i) => i.id === "R1",

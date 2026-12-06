@@ -70,7 +70,22 @@ function extent({ min, max }: ReturnType<typeof extrema>) {
   return arithmeticResult(numericValue(max) - numericValue(min), max, min);
 }
 
-function canonicalGeometry(original: Geometry, { symbol }: Definition) {
+function canonicalGeometry(
+  original: Geometry | undefined,
+  { symbol }: Definition,
+) {
+  const geometry = original ?? {
+    id: symbol.id,
+    name: symbol.name,
+    defaultVariantId: symbol.defaultVariantId,
+    variantIds: symbol.variants.map((variant) => variant.id),
+    hiddenPins: [],
+    orientationPolicy: "rotate-only",
+    orientations: [0, 90, 180, 270].map((rotation) => ({
+      rotation,
+      mirror: "none",
+    })),
+  };
   const variant = symbol.variants?.find(
     (v) => v.id === symbol.defaultVariantId,
   );
@@ -80,7 +95,7 @@ function canonicalGeometry(original: Geometry, { symbol }: Definition) {
   const box = symbol.viewBox;
   const xs = axisBounds(box.x, box.width);
   const ys = axisBounds(box.y, box.height);
-  const orientations = original.orientations.map((pose) => {
+  const orientations = geometry.orientations.map((pose) => {
     const pins = visible.map((p) => {
       const [dx, dy] = directions[p.direction];
       const dir = transform(dx, dy, pose);
@@ -114,7 +129,7 @@ function canonicalGeometry(original: Geometry, { symbol }: Definition) {
       },
     };
   });
-  return { ...original, viewBox: box, pins: visible, orientations };
+  return { ...geometry, viewBox: box, pins: visible, orientations };
 }
 
 export function writeJson(path: string, value: unknown) {
@@ -172,7 +187,14 @@ export function stageEngine(
   );
   const definitions = "analog-canvas-main/packages/components/definitions";
   mkdirSync(join(folder, definitions), { recursive: true });
-  for (const [id, original] of Object.entries(geometry.symbols)) {
+  const ids = new Set([
+    ...Object.keys(geometry.symbols),
+    ...Object.keys(profile.definitions).filter((id) =>
+      /^footprint_[a-f0-9]{64}$/u.test(id),
+    ),
+  ]);
+  for (const id of ids) {
+    const original = geometry.symbols[id];
     const path = join(definitions, id + ".json");
     const def: Definition =
       profile.definitions[id] ??

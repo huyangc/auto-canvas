@@ -35,6 +35,8 @@ _OWN_PRIORITY = {
 
 
 def _terminals(device):
+    if device.get('cls') == 'MULTIPIN':
+        return list(device['nodes'].items())
     fields = {'MOS': ('d', 'g', 's', 'bulk'), 'BJT': ('c', 'b', 'e'),
               'PASSIVE': ('a', 'b'), 'VSRC': ('p', 'n'),
               'ISRC': ('p', 'n'), 'VCVS': ('op', 'on', 'ip', 'in'),

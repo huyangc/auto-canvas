@@ -45,6 +45,8 @@ def _terminals(device):
         return (device['d'], device['g'], device['s'])
     if cls == 'BJT':
         return (device['c'], device['b'], device['e'])
+    if cls == 'MULTIPIN':
+        return tuple(device['nodes'].values())
     if cls == 'PASSIVE':
         return (device['a'], device['b'])
     if cls in ('VSRC', 'ISRC'):

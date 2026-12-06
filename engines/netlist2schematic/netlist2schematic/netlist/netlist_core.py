@@ -184,6 +184,16 @@ def classify_tokens(tokens: list[str], models: dict[str, str], line: SourceLine)
         if len(tokens) < count:
             raise line.error(f'{name}: expected {shape}')
 
+    if family == 'Y':
+        # Private layout card: Yid footprint pin1 net1 [pin2 net2 ...].
+        need(4, 'name footprint pin net [pin net ...]')
+        symbol = tokens[1]
+        pins, nets = tokens[2::2], tokens[3::2]
+        if not re.fullmatch(r'footprint_[0-9a-f]+', symbol):
+            raise line.error(f'{name}: invalid layout footprint')
+        if len(pins) != len(nets) or len(set(pins)) != len(pins):
+            raise line.error(f'{name}: expected unique pin/net pairs')
+        return {'cls': 'MULTIPIN', 'type': symbol, 'nodes': dict(zip(pins, map(net, nets)))}
     if family == 'X':
         # X has variable node counts. The model precedes named parameters;
         # neither a final parameter nor a node is a reliable model position.
@@ -308,6 +318,8 @@ def parse_netlist(path, cell=None) -> dict[str, dict]:
 
 
 def terminal_nets(device: dict) -> tuple[str, ...]:
+    if device['cls'] == 'MULTIPIN':
+        return tuple(device['nodes'].values())
     keys = {'MOS': ('d', 'g', 's', 'bulk'), 'BJT': ('c', 'b', 'e', 'substrate'),
             'PASSIVE': ('a', 'b'), 'VSRC': ('p', 'n'), 'ISRC': ('p', 'n'),
             'VCVS': ('op', 'on', 'ip', 'in'),
@@ -320,6 +332,9 @@ def to_document(devices: dict[str, dict]) -> dict:
     components = []
     for name, device in devices.items():
         family, kind = device['cls'], device['type']
+        if family == 'MULTIPIN':
+            components.append({'id': name, 'symbol': kind, 'nodes': device['nodes'].copy()})
+            continue
         if family == 'MOS':
             symbol, pins = kind.casefold(), {'D': 'd', 'G': 'g', 'S': 's'}
         elif family == 'BJT':

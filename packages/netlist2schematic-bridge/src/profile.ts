@@ -60,7 +60,6 @@ function sorted<T extends { id: string }>(items: readonly T[]) {
 const fold = (text: string) =>
   text.toLowerCase().replaceAll("ſ", "s").replaceAll("ß", "ss");
 const suffix = (value: unknown) => digest(value).slice(0, 12);
-const terminalKey = (id: string, pin: string) => JSON.stringify([id, pin]);
 function assignRail(
   hint: string,
   aliases: string[],
@@ -84,7 +83,7 @@ function mapNets(document: SchematicDocument, snapshot: Snapshot) {
   }
   const names: Record<string, string> = Object.create(null);
   const aliasGroups = new Map<string, string | undefined>();
-  const terminals = new Map<string, string>();
+  const terminals = new Map<string, Map<string, string>>();
   for (const net of sorted(document.nets)) {
     const group = groups.get(net.id);
     const evidence = document.connectivityEvidence.find(
@@ -132,10 +131,11 @@ function mapNets(document: SchematicDocument, snapshot: Snapshot) {
     for (const t of net.terminals) {
       if (t.memberId)
         throw new Error("Bus members require a separate native adapter");
-      const key = terminalKey(t.instanceId, t.pinName);
-      if (terminals.has(key))
+      const pins = terminals.get(t.instanceId) ?? new Map<string, string>();
+      if (pins.has(t.pinName))
         throw new Error("A native pin belongs to more than one Base Net");
-      terminals.set(key, net.id);
+      pins.set(t.pinName, net.id);
+      terminals.set(t.instanceId, pins);
     }
   }
   return { names, terminals };
@@ -146,6 +146,7 @@ type Device = {
   canonical: string;
   pins: string[];
   nativeOpamp?: boolean;
+  nativePinNames?: Record<string, string>;
 };
 const simple = new Map<string, [string, string[]]>([
   ["resistor", ["R", ["1", "2"]]],
@@ -163,20 +164,38 @@ function samePins(actual: string[], expected: string[]) {
     expected.every((pin) => visible.has(pin))
   );
 }
+function footprintDevice(instance: Instance, resolved: Resolved): Device {
+  // Native names may contain spaces or netlist punctuation. Use positional
+  // tokens in the private card and restore the names at the native boundary.
+  const pins = resolved.pins.map((_, i) => "P" + (i + 1));
+  const geometry = resolved.pins.map(({ name, at, direction }) => ({
+    name,
+    at,
+    direction,
+  }));
+  return {
+    prefix: "Y",
+    canonical:
+      "footprint_" +
+      digest([instance.symbolId, geometry, resolved.definition.viewBox]),
+    pins,
+    nativePinNames: Object.fromEntries(
+      pins.map((pin, i) => [pin, resolved.pins[i]!.name]),
+    ),
+  };
+}
 function deviceFor(
   instance: Instance,
   resolved: Resolved,
   snapshot: Snapshot,
+  connectedPins: Iterable<string>,
 ): Device {
   const binding = instance.netlist?.binding;
   const electrical = snapshot.project.componentDefinitions?.find(
     (d) => d.symbol.id === instance.symbolId,
   )?.electrical;
   const descriptor = resolved.builtInSubcircuit;
-  if (
-    electrical?.targetPolicy === "child-cell" ||
-    (!binding && !electrical?.deviceClass && descriptor?.target !== "opamp")
-  )
+  if (electrical?.targetPolicy === "child-cell")
     throw new Error(`Unsupported native instance binding: ${instance.id}`);
   const kind =
     (binding && "deviceClass" in binding && binding.deviceClass) ||
@@ -219,6 +238,25 @@ function deviceFor(
   )
     return { prefix: "E", canonical: "opamp", pins, nativeOpamp };
   const entry = kind && simple.get(kind);
+  const drawn = resolved.pins.map((pin) => pin.name);
+  const subcircuit =
+    binding?.kind === "subcircuit" ||
+    binding?.kind === "external-subcircuit" ||
+    binding?.kind === "unresolved-subcircuit";
+  if (
+    (kind === "switch" ||
+      (kind === "vccs" && samePins(drawn, ["+", "-"])) ||
+      (kind === "inductor" && drawn.length > 2) ||
+      (subcircuit && !(entry && samePins(drawn, entry[1]))) ||
+      (!binding && !kind && descriptor && descriptor.target !== "opamp")) &&
+    drawn.length &&
+    new Set(drawn).size === drawn.length &&
+    [...connectedPins].every((pin) => drawn.includes(pin))
+  ) {
+    return footprintDevice(instance, resolved);
+  }
+  if (!binding && !electrical?.deviceClass && descriptor?.target !== "opamp")
+    throw new Error(`Unsupported native instance binding: ${instance.id}`);
   if (!kind || !entry)
     throw new Error(
       `Unsupported native device class: ${kind ? "'" + kind + "'" : "None"}`,
@@ -374,19 +412,24 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
     const resolved = snapshot.symbols[instance.id];
     if (!resolved)
       throw new Error(`Missing symbol snapshot for ${instance.id}`);
-    const netFor = (pin: string) =>
-      terminals.get(terminalKey(instance.id, pin));
+    const connected = terminals.get(instance.id);
+    const netFor = (pin: string) => connected?.get(pin);
     if (
       recordInterface(instance, resolved, document, snapshot, profile, netFor)
     )
       continue;
-    const device = deviceFor(instance, resolved, snapshot);
+    const device = deviceFor(
+      instance,
+      resolved,
+      snapshot,
+      connected?.keys() ?? [],
+    );
     const { prefix, canonical, pins } = device;
-    // An explicit binding without a device class (a subcircuit) keeps its
-    // refusal: only a primitive or an inferred passive gets the P1/P2 map.
+    // Only primitive and inferred passives use the legacy P1/P2 map.
     const binding = instance.netlist?.binding;
     const nativePinNames =
-      (!binding || "deviceClass" in binding) &&
+      device.nativePinNames ??
+      ((!binding || "deviceClass" in binding) &&
       (canonical === "resistor" || canonical === "capacitor") &&
       ["variable-resistor", "variable-capacitor"].includes(instance.symbolId) &&
       samePins(
@@ -394,7 +437,7 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
         ["P1", "P2"],
       )
         ? { "1": "P1", "2": "P2" }
-        : undefined;
+        : undefined);
     const definition = deviceDefinition(device, resolved, nativePinNames);
     const previous = profile.definitions[canonical];
     const geometryKey = ({ symbol }: Definition) =>
@@ -424,6 +467,16 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
     );
     if (prefix === "M")
       nodes.push(aliasFor("B") ?? synthetic("bulk_" + suffix(instance.id)));
+    if (prefix === "Y") {
+      statements.push(
+        [
+          engineId,
+          canonical,
+          ...pins.flatMap((pin, i) => [pin, nodes[i]]),
+        ].join(" "),
+      );
+      continue;
+    }
     const params = instance.netlist?.parameters ?? {};
     let tail: string;
     if (["M", "Q", "D"].includes(prefix)) {

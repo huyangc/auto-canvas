@@ -784,7 +784,11 @@
     },
     "netlist2schematic/layout/place_layered.py": {
       "sha256": "43d992e510b486318804103933199666753c593b0a862f9833a7be7fffcd2676",
-      "upstreamBlob": "0e70e030ae73e601e78e38466f52cd0039aa8c12"
+      "upstreamBlob": "0e70e030ae73e601e78e38466f52cd0039aa8c12",
+      "local": {
+        "sha256": "bf50950dc1460335720f4d3d01a2aa28a60ba63a13fd592e9d5406704848b64a",
+        "task": "T243"
+      }
     },
     "netlist2schematic/layout/series_alignment.py": {
       "sha256": "491e118324c58485920a8f373e608fcd11e916884eae4899c30c663a030bed1b",
@@ -796,7 +800,11 @@
     },
     "netlist2schematic/layout/structured_placement.py": {
       "sha256": "67a0c2403dc3e339eaf52cd72debc46da071eefcd332f21557e31b250dbc62f9",
-      "upstreamBlob": "32d9986ad85537e32e0cf439b8a54d90d6965992"
+      "upstreamBlob": "32d9986ad85537e32e0cf439b8a54d90d6965992",
+      "local": {
+        "sha256": "990ca817f7fcea70ab71167770372b774ce19603560049b605ae4bc877934f3d",
+        "task": "T243"
+      }
     },
     "netlist2schematic/netlist/__init__.py": {
       "sha256": "f717ac008b391dad030ff846f49dbfa479f47b2c8f7b316e31a8775cbf5eea12",
@@ -804,7 +812,11 @@
     },
     "netlist2schematic/netlist/netlist_core.py": {
       "sha256": "baf541eccc9af63a009b511afcb26580e98da230939b9635a7ac1e52f4f0eb47",
-      "upstreamBlob": "909163947bace2f1921b36b2a4596cab57ab1c0c"
+      "upstreamBlob": "909163947bace2f1921b36b2a4596cab57ab1c0c",
+      "local": {
+        "sha256": "d661569adb2474cc819ead203aab40b749cf5e6e3ccf87fc2ce1873f2c8580f8",
+        "task": "T243"
+      }
     },
     "netlist2schematic/netlist/parse_netlist.py": {
       "sha256": "56bd52447e1b98bbfabf0bc1fc90e47c9287090e3d377ee1dd346e8cd54a8a2b",
@@ -1008,7 +1020,11 @@
     },
     "netlist2schematic/plugins/layout_shared/layout_evidence.py": {
       "sha256": "dfe96e5707c330841cbb7fd686ac39f922c441e2c0a92ac8711d08305cd6c8d7",
-      "upstreamBlob": "33f2316fa0c896683a30d777dfe27fd554a5e391"
+      "upstreamBlob": "33f2316fa0c896683a30d777dfe27fd554a5e391",
+      "local": {
+        "sha256": "695ee172dec68467a7aed45d9335e8d09aa15e715f255eb9517096ea9ee48a04",
+        "task": "T243"
+      }
     },
     "netlist2schematic/plugins/layout_shared/layout_intent.py": {
       "sha256": "abdccf497375a16807b27cd257658ee4b395630f645ba07ab1683422796aa7fa",
@@ -1268,7 +1284,11 @@
     },
     "netlist2schematic/recognition/circuit_structures.py": {
       "sha256": "fc84de489d206aaec12a82107278f9790cadb12de57489e03637d4831fcada2f",
-      "upstreamBlob": "82bf79146e8a795338c467d39f16e0fea2154ce5"
+      "upstreamBlob": "82bf79146e8a795338c467d39f16e0fea2154ce5",
+      "local": {
+        "sha256": "ca0f8873aa274d7f7aed122eceedd2a1e858bbfdd286f1a8ee32cafb87d741fe",
+        "task": "T243"
+      }
     },
     "netlist2schematic/recognition/device_leveling.py": {
       "sha256": "65c35a43fff21d6de2597f93e3667c9a2b744ea25244da609b6fd5b5ac5cf1af",
@@ -1892,7 +1912,11 @@
     },
     "tests/test_netlist.py": {
       "sha256": "e1c37ab8858dc174869cd1a6a88746c4e7986475245860eb4fa4212f1bd3e40c",
-      "upstreamBlob": "5e32ec9af6e433739040002a09b1db5532d45e70"
+      "upstreamBlob": "5e32ec9af6e433739040002a09b1db5532d45e70",
+      "local": {
+        "sha256": "ecaece2f435f5b271e8435bc4b4569a44bbe43d6a6bf49d672f19386080ac86d",
+        "task": "T243"
+      }
     },
     "tests/test_normal_module_choice.py": {
       "sha256": "c64c7b0015d472025f0cf658fde2805a1e8e685ddbe7b96d045eab303dfe7f47",
@@ -2378,5 +2402,6 @@
       "sha256": "75e46f31eebf5bf57ae2e14b498623fd29c2b13e281155aebb3b86a308e8dac8",
       "upstreamBlob": "0bba9d16d032e5245e59278f0b7c7ed6617cfff8"
     }
-  }
+  },
+  "localChangesSha256": "06d3aaf475f3515926a150a5db0b49faec05a3b55d74641b904cfd440780a006"
 }

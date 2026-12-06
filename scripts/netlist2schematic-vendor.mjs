@@ -21,6 +21,7 @@ const upstream = "Netlist2schematic";
 const excluded = ["agent-rsi-demo/"];
 const normalization = "utf8-no-bom-lf";
 const manifestName = "VENDOR.json";
+const localChangesName = "LOCAL_CHANGES.md";
 const manifestPath = join(root, manifestName);
 const gitObjectId = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
 const sha256 = /^[a-f0-9]{64}$/u;
@@ -105,6 +106,9 @@ function readManifest(entry, { allowLegacy = false } = {}) {
     !gitObjectId.test(manifest.commit) ||
     JSON.stringify(manifest.excluded) !== JSON.stringify(excluded) ||
     (!legacy && manifest.normalization !== normalization) ||
+    (manifest.localChangesSha256 !== undefined &&
+      (typeof manifest.localChangesSha256 !== "string" ||
+        !sha256.test(manifest.localChangesSha256))) ||
     !manifest.files ||
     typeof manifest.files !== "object" ||
     Array.isArray(manifest.files)
@@ -113,7 +117,13 @@ function readManifest(entry, { allowLegacy = false } = {}) {
   }
   for (const [path, record] of Object.entries(manifest.files)) {
     const hash = legacy ? record : record?.sha256;
+    const local = record?.local;
     if (
+      (local !== undefined &&
+        (typeof local?.sha256 !== "string" ||
+          !sha256.test(local.sha256) ||
+          typeof local?.task !== "string" ||
+          !local.task.trim())) ||
       typeof hash !== "string" ||
       !sha256.test(hash) ||
       (!legacy &&
@@ -132,6 +142,9 @@ function check() {
   files.delete(manifestName);
 
   const expected = new Map(Object.entries(manifest.files));
+  if (manifest.localChangesSha256 !== undefined) {
+    expected.set(localChangesName, { sha256: manifest.localChangesSha256 });
+  }
   const differences = [];
   for (const [path, entry] of files) {
     if (!expected.has(path)) differences.push(`Unexpected: ${path}`);
@@ -139,7 +152,8 @@ function check() {
       differences.push(`Expected a regular file: ${path}`);
     else {
       const bytes = readFileSync(join(root, path));
-      if (digest(bytes) !== expected.get(path).sha256) {
+      const record = expected.get(path);
+      if (digest(bytes) !== (record.local?.sha256 ?? record.sha256)) {
         differences.push(`SHA-256 mismatch: ${path}`);
       }
       try {
@@ -153,7 +167,12 @@ function check() {
   for (const path of expected.keys()) differences.push(`Missing: ${path}`);
 
   if (differences.length) throw new Error(differences.sort().join("\n"));
-  console.log(`OK: ${files.size} files at ${manifest.commit}`);
+  const localCount = Object.values(manifest.files).filter(
+    (record) => record.local,
+  ).length;
+  console.log(
+    `OK: ${files.size} files at ${manifest.commit}, ${localCount} recorded local changes`,
+  );
 }
 
 function ancestors(path) {
@@ -175,12 +194,19 @@ function syncConflicts(
 ) {
   const incomingDirectories = new Set([...blobs.keys()].flatMap(ancestors));
   const conflicts = [];
+  for (const [path, record] of Object.entries(previous?.files ?? {})) {
+    if (record.local)
+      conflicts.push(`Recorded local change (${record.local.task}): ${path}`);
+  }
   for (const [path, entry] of files) {
     if (path === manifestName) continue;
     if (previous && Object.hasOwn(previous.files, path)) {
       const record = previous.files[path];
       const hash = previous.normalization ? record.sha256 : record;
-      if (!entry.isFile() || digest(readFileSync(join(root, path))) !== hash) {
+      if (
+        !record.local &&
+        (!entry.isFile() || digest(readFileSync(join(root, path))) !== hash)
+      ) {
         conflicts.push(`Locally modified: ${path}`);
       }
     } else if (
@@ -257,7 +283,7 @@ function sync(source, ref) {
           part.toLowerCase() === ".git" ||
           part.includes("\\"),
       ) ||
-      segments[0] === manifestName ||
+      [manifestName, localChangesName].includes(segments[0]) ||
       isRuntimePath(path)
     ) {
       throw new Error(`Reserved or unsupported upstream path: ${path}`);

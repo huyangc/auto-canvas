@@ -170,6 +170,72 @@ it.skipIf(!available)(
 );
 
 it.skipIf(!available)(
+  "lands a drawn adder on all three native pins and preserves VCCS control nets",
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), "n2s-footprint-"));
+    try {
+      const project = parseProject(readFileSync(projectPath, "utf8"));
+      const doc = project.documents[0]!;
+      const source = doc.instances.find((i) => i.id === "V1")!;
+      source.symbolId = "vccs";
+      source.reference = "G1";
+      for (const label of doc.annotations) {
+        if (
+          label.kind === "instance-label" &&
+          label.binding?.kind === "instance-reference" &&
+          label.binding.instanceId === source.id
+        )
+          delete label.formatOverride;
+      }
+      delete source.importProvenance;
+      source.netlist = {
+        binding: { kind: "primitive", deviceClass: "vccs" },
+        control: {
+          kind: "voltage",
+          positiveNetId: doc.nets[2]!.id,
+          negativeNetId: doc.nets[1]!.id,
+        },
+        parameters: { transconductance: "2m" },
+      };
+      doc.instances.push({ id: "X1", symbolId: "adder", placement: null });
+      doc.nets.forEach((net, index) =>
+        net.terminals.push({
+          instanceId: "X1",
+          pinName: ["A", "B", "Y"][index]!,
+        }),
+      );
+      const input = join(dir, "footprint.icproj.json");
+      writeFileSync(input, serializeProject(project));
+      const report = await layoutDocument({
+        projectPath: input,
+        outDir: join(dir, "result"),
+        python,
+        iterations: 2000,
+        resultPolicy: "editable",
+        layoutBudget: "adaptive",
+      });
+      expect(report.validation).toMatchObject({
+        complete: true,
+        electricalEquivalent: true,
+        exactPinGeometry: true,
+      });
+      const output = parseProject(readFileSync(report.native_project, "utf8"))
+        .documents[0]!;
+      expect(output.instances.find((i) => i.id === source.id)?.netlist).toEqual(
+        source.netlist,
+      );
+      for (const net of doc.nets)
+        expect(output.nets.find((n) => n.id === net.id)?.terminals).toEqual(
+          expect.arrayContaining(net.terminals),
+        );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  750000,
+);
+
+it.skipIf(!available)(
   "preserves the two conductors of each named ground, VDD and signal group",
   async () => {
     const input = join(
