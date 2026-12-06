@@ -182,7 +182,7 @@ The first refusal of each of the 249 drawings on main `781c9d7c`, from `tmp/main
 | Stage | Current refusal | Cases |
 | --- | --- | ---: |
 | Profile compilation (159) | Unsupported device class: switch | 56 |
-| | `Unsupported native device class: None`: explicit subcircuit bindings (24 unresolved, four internal, two external) | 30 |
+| | `Unsupported native device class: None`: explicit subcircuit bindings | 30 |
 | | `Unsupported native instance binding`: unbound built-in blocks (inverters, gates, amplifiers and similar) | 30 |
 | | Unsupported instance binding: unbound MOS without captured device metadata (`3tfmrzevfe`, `7sxpwb4am7`, `f22q5vhdb5`) | 3 |
 | | Drawn MOS pins do not match the engine interface (16 PMOS, 10 NMOS) | 26 |
