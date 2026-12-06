@@ -2,13 +2,14 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Instance } from "@icm/model";
-import { serializeProject } from "@icm/project-protocol";
+import { parseProject, serializeProject } from "@icm/project-protocol";
 import { expect, it } from "vitest";
 import {
   compileSnapshot,
   snapshotDocument,
   stageEngine,
 } from "../src/index.js";
+import { importSpiceSources } from "../../spice/src/importer.js";
 import { fixture } from "./apply-fixture.js";
 
 type Binding = NonNullable<Instance["netlist"]>["binding"];
@@ -69,6 +70,73 @@ it.each([
     );
   },
 );
+
+it.each([
+  ["vin", "vin 0", true],
+  ["vdd", "0 vdd", true],
+  ["vin", "out 0", false],
+] as const)(
+  "checks the hostless Cell Pin %s for VCCS control nodes %s",
+  async (formal, controls, mustRefuse) => {
+    const path = "load.sp";
+    const deck = `.subckt gain ${formal} out\nG1 out 0 ${controls} 2m\nR1 out 0 1k\n.ends gain\n.end\n`;
+    const imported = await importSpiceSources(
+      [{ path, bytes: new TextEncoder().encode(deck) }],
+      path,
+    );
+    expect(imported.successful).toBe(true);
+    const project = parseProject(serializeProject(imported.project!));
+    const doc = project.documents.find((d) => d.id === project.topDocumentId)!;
+    for (const instance of doc.instances) instance.placement = null;
+    const port = doc.netlist!.terminals.find((t) => t.name === formal)!;
+    const [instanceId] = port.interfaceInstanceIds;
+    expect(doc.nets.find((n) => n.id === port.netId)?.terminals).toEqual([
+      { instanceId, pinName: "P" },
+    ]);
+    const snapshot = snapshotDocument(
+      project,
+      doc.id,
+      Buffer.from(serializeProject(project)),
+    );
+    if (mustRefuse)
+      expect(() => compileSnapshot(snapshot)).toThrow(
+        `No staged device contact for connected Cell Pin ${instanceId} on net ${port.netId}`,
+      );
+    else
+      expect(compileSnapshot(snapshot).ports).toContainEqual(
+        expect.objectContaining({
+          instance_id: instanceId,
+          net_id: port.netId,
+        }),
+      );
+  },
+);
+
+it("refuses a formal net connecting two Cell Pins without a device contact", () => {
+  const project = fixture("formal-port").snapshot.project;
+  const doc = project.documents[0]!;
+  const port = doc.netlist!.terminals.find((t) => t.name === "vin")!;
+  const instanceId = port.interfaceInstanceIds[0]!;
+  doc.instances.push({ id: "second-port", symbolId: "port", placement: null });
+  doc.netlist!.terminals.push({
+    ...port,
+    id: "second-terminal",
+    name: "vin2",
+    interfaceInstanceIds: ["second-port"],
+  });
+  doc.nets.find((n) => n.id === port.netId)!.terminals = [
+    { instanceId, pinName: "P" },
+    { instanceId: "second-port", pinName: "P" },
+  ];
+  const snapshot = snapshotDocument(
+    project,
+    doc.id,
+    Buffer.from(serializeProject(project)),
+  );
+  expect(() => compileSnapshot(snapshot)).toThrow(
+    `No staged device contact for connected Cell Pin ${instanceId} on net ${port.netId}`,
+  );
+});
 
 it.each([
   { kind: "unresolved-subcircuit", name: "filter" },

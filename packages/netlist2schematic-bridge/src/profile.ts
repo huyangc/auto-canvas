@@ -408,6 +408,8 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
   };
   const models = new Map<string, string>();
   const statements: string[] = [];
+  const contactNodes = new Set<string>();
+  const hiddenNodes = new Set<string>();
   for (const [idx, instance] of sorted(document.instances).entries()) {
     const resolved = snapshot.symbols[instance.id];
     if (!resolved)
@@ -465,8 +467,12 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
       (pin) =>
         aliasFor(pin) ?? synthetic("floating_" + suffix([instance.id, pin])),
     );
-    if (prefix === "M")
-      nodes.push(aliasFor("B") ?? synthetic("bulk_" + suffix(instance.id)));
+    for (const node of nodes) contactNodes.add(node);
+    if (prefix === "M") {
+      const bulk = aliasFor("B") ?? synthetic("bulk_" + suffix(instance.id));
+      nodes.push(bulk);
+      hiddenNodes.add(bulk);
+    }
     if (prefix === "Y") {
       statements.push(
         [
@@ -496,7 +502,11 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
       component.hidden_supply_nets = { VDD, VSS };
       const vdd = aliasFor("VDD"),
         vss = aliasFor("VSS");
-      if (vdd && vss) nodes.unshift(vdd, vss);
+      if (vdd && vss) {
+        nodes.unshift(vdd, vss);
+        hiddenNodes.add(vdd);
+        hiddenNodes.add(vss);
+      }
       tail = "opamp";
     } else if (prefix === "E") {
       nodes.splice(1, 0, "0");
@@ -524,6 +534,30 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
   }
   if (!statements.length)
     throw new Error("No supported electrical devices in the selected Document");
+  // A Cell Pin may be the only drawn terminal of a voltage control net.
+  // Check the native references before sending the layout-only cards to the engine.
+  const netsRequiringContact = new Set<string>();
+  for (const { netlist } of document.instances) {
+    const control = netlist?.control;
+    if (control?.kind !== "voltage") continue;
+    if (control.positiveNetId) netsRequiringContact.add(control.positiveNetId);
+    if (control.negativeNetId) netsRequiringContact.add(control.negativeNetId);
+  }
+  // Bulk and supply nodes already carried by a card retain their native handling.
+  for (const net of document.nets)
+    if (net.terminals.length > 1 && !hiddenNodes.has(names[net.id]!))
+      netsRequiringContact.add(net.id);
+  for (const port of [
+    ...profile.ports,
+    ...profile.markers.filter((m) => m.interface),
+  ])
+    if (
+      netsRequiringContact.has(port.net_id) &&
+      !contactNodes.has(names[port.net_id]!)
+    )
+      throw new Error(
+        `No staged device contact for connected Cell Pin ${port.instance_id} on net ${port.net_id}`,
+      );
   for (const id of ["ground", "vdd-port"]) {
     const found = snapshot.markerSymbols[id];
     if (!found) throw new Error(`The native resolver lacks ${id}`);

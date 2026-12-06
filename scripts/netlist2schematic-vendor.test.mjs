@@ -127,7 +127,10 @@ it("checks recorded local bytes and protects the task's changes on sync", () => 
   const manifestPath = join(vendor, "VENDOR.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   const local = "layout adapter\n";
+  const ledger = "T243 changes mixed.txt for the layout adapter.\n";
   manifest.files["mixed.txt"].local = { sha256: sha256(local), task: "T243" };
+  manifest.localChangesSha256 = sha256(ledger);
+  writeFileSync(join(vendor, "LOCAL_CHANGES.md"), ledger);
   writeFileSync(manifestPath, JSON.stringify(manifest));
   writeFileSync(file, local);
   expect(cli("--check").status).toBe(0);
@@ -138,6 +141,25 @@ it("checks recorded local bytes and protects the task's changes on sync", () => 
   expect(snapshot()).toEqual(before);
   writeFileSync(file, lf);
   expect(cli("--check").stderr).toContain("SHA-256 mismatch: mixed.txt");
+});
+
+it("requires a checksummed ledger when a file has a local override", () => {
+  expect(cli("--sync", upstream).status).toBe(0);
+  const path = join(vendor, "VENDOR.json");
+  const manifest = JSON.parse(readFileSync(path, "utf8"));
+  manifest.files["mixed.txt"].local = { sha256: sha256(lf), task: "T243" };
+  writeFileSync(path, JSON.stringify(manifest));
+  const missingHash = cli("--check");
+  expect(missingHash.status).toBe(1);
+  expect(missingHash.stderr).toContain(
+    "requires localChangesSha256 for LOCAL_CHANGES.md",
+  );
+
+  manifest.localChangesSha256 = sha256("T243 ledger\n");
+  writeFileSync(path, JSON.stringify(manifest));
+  const missingFile = cli("--check");
+  expect(missingFile.status).toBe(1);
+  expect(missingFile.stderr).toContain("Missing: LOCAL_CHANGES.md");
 });
 
 it("migrates a raw manifest while protecting local edits", () => {
