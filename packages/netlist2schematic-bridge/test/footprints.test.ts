@@ -112,6 +112,57 @@ it.each([
   },
 );
 
+it.each([false, true])(
+  "checks a default op-amp supply shared with a VCCS control (%s)",
+  async (sharedControl) => {
+    const path = "opamp.sp";
+    const deck = [
+      ".subckt gain VDD vin out",
+      "R1 vin out 1k",
+      "R2 out 0 2k",
+      ...(sharedControl ? ["G1 out 0 VDD 0 2m"] : []),
+      ".ends gain",
+      ".end",
+    ].join("\n");
+    const imported = await importSpiceSources(
+      [{ path, bytes: Buffer.from(deck) }],
+      path,
+    );
+    expect(imported.successful).toBe(true);
+    const project = parseProject(serializeProject(imported.project!));
+    const doc = project.documents.find((d) => d.id === project.topDocumentId)!;
+    const port = doc.netlist!.terminals.find((t) => t.name === "VDD")!;
+    doc.instances.push({
+      id: "X1",
+      reference: "X1",
+      symbolId: "opamp",
+      placement: null,
+    });
+    for (const [index, pinName] of ["IN+", "IN-", "OUT"].entries()) {
+      const net = doc.nets.filter((n) => n.id !== port.netId)[index]!;
+      net.terminals.push({ instanceId: "X1", pinName });
+    }
+    const snapshot = snapshotDocument(
+      project,
+      doc.id,
+      Buffer.from(serializeProject(project)),
+    );
+    if (sharedControl)
+      expect(() => compileSnapshot(snapshot)).toThrow(
+        `No staged device contact for connected Cell Pin ${port.interfaceInstanceIds[0]} on net ${port.netId}`,
+      );
+    else
+      expect(
+        Object.values(compileSnapshot(snapshot).components),
+      ).toContainEqual(
+        expect.objectContaining({
+          canonical: "opamp",
+          hidden_supply_nets: { VDD: null, VSS: null },
+        }),
+      );
+  },
+);
+
 it("refuses an unplaced Cell Pin used only as the named switch phase", async () => {
   const path = "phase.sp";
   const deck = ".subckt filter S1 out\nR1 out 0 1k\n.ends filter\n.end\n";

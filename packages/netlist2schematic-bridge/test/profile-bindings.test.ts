@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { createHierarchyInstance } from "@icm/edit-engine";
 import { serializeProject } from "@icm/project-protocol";
 import {
   applyNativePlan,
@@ -54,6 +55,37 @@ it.each([true, false])(
     );
   },
 );
+
+it("refuses the generated symbol of a two-pin Project Cell", () => {
+  const { project } = fixture().snapshot;
+  const parent = project.documents[0]!;
+  const child = fixture("formal-port").snapshot.project.documents[0]!;
+  project.documents.push(child);
+  parent.instances.push(
+    createHierarchyInstance("Xchild", child, {
+      position: { x: 0, y: 0 },
+      rotation: 0,
+      mirror: "none",
+    }),
+  );
+  for (const [index, pin] of child.netlist!.terminals.entries())
+    parent.nets[index]!.terminals.push({
+      instanceId: "Xchild",
+      pinName: pin.name,
+    });
+  const snapshot = snapshotDocument(
+    project,
+    parent.id,
+    Buffer.from(serializeProject(project)),
+  );
+  expect(snapshot.symbols.Xchild!.pins.map((p) => p.name)).toEqual([
+    "vin",
+    "vout",
+  ]);
+  expect(() => compileSnapshot(snapshot)).toThrow(
+    "Unsupported native device class: None",
+  );
+});
 
 it("infers the built-in op-amp with its native input and output order", () => {
   const project = fixture().snapshot.project;

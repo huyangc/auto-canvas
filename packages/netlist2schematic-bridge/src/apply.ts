@@ -103,7 +103,7 @@ function verifyMarkerPlacements(
     if (instance.placement) unplaced.delete(instance.id);
   if (!unplaced.size) return;
 
-  // Only a confirmed unused, solitary terminal can stay in the tray.
+  // A solitary terminal can stay in the tray if every device use is implicit.
   // Check source membership even for markers missing from the native plan.
   const exportedNets = exportedDeviceNets(project, source);
   for (const net of source.nets) {
@@ -113,7 +113,7 @@ function verifyMarkerPlacements(
     if (
       net.terminals.length === 1 &&
       exported?.baseNetIds.length === 1 &&
-      !exported.usedByDevice
+      !exported.requiresContact
     )
       continue;
     throw new Error(
