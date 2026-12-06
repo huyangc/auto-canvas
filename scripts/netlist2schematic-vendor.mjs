@@ -313,6 +313,15 @@ function sync(source, ref) {
   const conflicts = syncConflicts(current, previous, blobs);
   if (conflicts.length) throw new Error(conflicts.sort().join("\n"));
 
+  let localChangesSha256;
+  if (files.has(localChangesName) || directories.includes(localChangesName)) {
+    if (!files.get(localChangesName)?.isFile())
+      throw new Error(`Expected a regular file: ${localChangesName}`);
+    const ledger = readFileSync(join(root, localChangesName));
+    requireNormalized(ledger, localChangesName);
+    localChangesSha256 = digest(ledger);
+  }
+
   for (const path of Object.keys(previous?.files ?? {})) {
     if (!blobs.has(path) && files.has(path) && path !== manifestName) {
       unlinkSync(join(root, path));
@@ -343,7 +352,7 @@ function sync(source, ref) {
   if (files.has(manifestName)) unlinkSync(manifestPath);
   writeFileSync(
     manifestPath,
-    `${JSON.stringify({ upstream, commit, excluded, normalization, files: hashes }, null, 2)}\n`,
+    `${JSON.stringify({ upstream, commit, excluded, normalization, localChangesSha256, files: hashes }, null, 2)}\n`,
     { flag: "wx" },
   );
   console.log(`Synced: ${blobs.size} files at ${commit}`);

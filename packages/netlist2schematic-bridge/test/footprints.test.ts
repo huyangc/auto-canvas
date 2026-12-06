@@ -112,6 +112,33 @@ it.each([
   },
 );
 
+it("refuses a standalone power marker on a VCCS control net without a device contact", async () => {
+  const path = "gain.sp";
+  const deck =
+    ".subckt gain out\nG1 out 0 vdd 0 2m\nR1 out 0 1k\n.ends gain\n.end\n";
+  const imported = await importSpiceSources(
+    [{ path, bytes: Buffer.from(deck) }],
+    path,
+  );
+  expect(imported.successful).toBe(true);
+  const project = parseProject(serializeProject(imported.project!));
+  const doc = project.documents.find((d) => d.id === project.topDocumentId)!;
+  const control = doc.instances.find((i) => i.id === "G1")!.netlist!.control;
+  expect.assert(control?.kind === "voltage");
+  const net = doc.nets.find((n) => n.id === control.positiveNetId)!;
+  expect(net.terminals).toEqual([]);
+  doc.instances.push({ id: "supply", symbolId: "vdd-port", placement: null });
+  net.terminals.push({ instanceId: "supply", pinName: "P" });
+  const snapshot = snapshotDocument(
+    project,
+    doc.id,
+    Buffer.from(serializeProject(project)),
+  );
+  expect(() => compileSnapshot(snapshot)).toThrow(
+    `No staged device contact for connected power marker supply on net ${net.id}`,
+  );
+});
+
 it("refuses a formal net connecting two Cell Pins without a device contact", () => {
   const project = fixture("formal-port").snapshot.project;
   const doc = project.documents[0]!;
