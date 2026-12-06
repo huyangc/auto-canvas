@@ -1,58 +1,58 @@
-# T243 report — round 1
+# T243 report — round 2
 
 ## Summary
 
-Of 661 gallery drawings, Algorithm B completed 465, up from 410. One additional drawing became an editable draft. All 820 published files from the 410 baseline completions matched byte for byte.
+Algorithm B now refuses a connected Cell Pin whose only device connection is an undrawn voltage-control reference. The refusal identifies the Cell Pin and Base Net before placement starts. The vendor checker requires a checksummed local-change ledger whenever a file has a local override.
 
-Algorithm B can stage the drawn contacts of switches, explicit subcircuit calls, unbound library blocks, two-terminal VCCS and multi-winding inductors. A footprint ID identifies the native symbol, its ordered visible pin names, coordinates, directions and view box. The engine routes its private pin tokens, and the bridge maps the returned contacts to native endpoints before apply.
+The 661-case run produced 465 complete layouts, four editable drafts and 192 refusals. Every round 1 completion completed again. All 820 published files from the baseline-complete cases matched byte for byte.
 
 ## Steps
 
 | Step | Status | Notes |
 | --- | --- | --- |
-| 1. Vendor integrity | Done | Preserved the upstream normalized hashes and blob IDs. Added six task-labelled local hashes and a checksum for the local-change ledger. A sync reports recorded files as conflicts, including when the file has been removed or restored to upstream bytes. |
-| 2. Engine family | Done | Added a private Y layout card, with one footprint ID and ordered pin/net pairs. Distinct pins can share a net. Two-contact devices use the passive attachment rule. Other footprints attach to their first non-power net, or their first pin if all are power. |
-| 3. Geometry | Done | The bridge stages native artwork and computes pin and bounding-box transforms for the four orthogonal rotations. Mixed symbol IDs and differing geometry of one symbol have separate definitions. |
-| 4. Bridge and native return | Done | Reused the existing native pin map for exact endpoint names. VCCS contributes its two visible contacts. Its control reference, parameters and binding remain on the native instance. |
-| 5. Tests | Done | Covered two-, three- and four-contact switches, all three explicit subcircuit binding kinds, an inverter, VCCS, T-coil, transformer, mixed geometry and rejection boundaries. The slow test saves and reopens a verified drawing with a three-pin adder and VCCS. |
-| 6. Gallery | Done | Compared the same 661 IDs. Replayed profile compilation to assign each newly supported drawing to its first former blocker. |
-| 7. Visual sample | Done | Rendered and verified nine human/A/B SVG triplets spanning all five device classes. |
+| 1. Vendor integrity | Done | Validated the ledger requirement in the shared manifest reader. The current ledger and its six recorded engine overrides pass. |
+| 2. Engine family | Done in round 1 | The private Y card, recognition, placement and routing are unchanged in round 2. |
+| 3. Footprint geometry | Done in round 1 | The staged definitions still use the native visible contacts and view box. |
+| 4. Bridge and native return | Done | Profile compilation checks formal signal and supply Cell Pins against staged contacts and source connectivity. The VCCS card still has two contacts. |
+| 5. Tests | Done | Added SPICE imports with a resistor load, both polarities of control reference, a supply Cell Pin and an unused formal input. Covered two connected Cell Pins with no device contact and both missing-ledger cases. |
+| 6. Gallery | Done | Compared all 661 IDs in `tmp/t243-after-r2` with both earlier runs. Zero status regressions. |
+| 7. Visual sample | Done in round 1 | Verified all nine human/A/B SVG triplets in `tmp/t243-visual`. Each B SVG matches the current published bytes. |
 
 ## Review findings addressed
 
-Round 1. No prior review file was present.
+1. **P2, connected Cell Pin skipped.** An imported `G1 out 0 vin 0 2m` with `R1 out 0 1k` reproduced the old complete result. The native plan omitted the input Cell Pin. The bridge now reads both Base Net IDs from each voltage-control reference and requires a drawn device contact for any formal port on either net. It also detects a multi-terminal formal net whose connections were omitted from the cards. Staged MOS bulk and op-amp supply connections retain their existing handling. A truly unused formal input still passes. The public editable-layout entry point refused the signal and supply reproductions before publishing either artifact and completed the unused-input case with both control references preserved.
+2. **P3, unchecked vendor override without a ledger.** A file record with `local` now requires the manifest's `localChangesSha256`. The existing file check uses that checksum for `LOCAL_CHANGES.md`. The tests cover a valid ledger, task-labelled sync conflicts, an absent checksum and an absent ledger file despite a declared checksum.
 
 ## Acceptance results
 
-Baseline sources were extracted with `git archive a82dbe48` and built separately with the existing dependencies. The fresh baseline ran the same corpus CLI, input bytes, interpreter and editable/adaptive settings as the final run. The output directories are `tmp/t243-baseline` and `tmp/t243-after`. The corpus uses three workers, 2,000 iterations and a 300-second per-drawing budget.
-
 ```text
 pnpm engines:vendor:check
-  exit 0 · 594 checked files at e19aad88dd342afddd5ed95529fadfbb92878389, 6 recorded local changes
+  exit 0 · 594 files, 6 recorded local changes
 pnpm vitest run packages/netlist2schematic-bridge scripts
-  exit 0 · 38 files, 359 tests passed
+  exit 0 · 38 files, 364 tests passed
 AUTO_CANVAS_N2S_PYTHON="$PWD/tmp/n2s-venv/bin/python" pnpm vitest run --config vitest.config.ts --mode slow --project slow --maxWorkers=1 packages/netlist2schematic-bridge
-  exit 0 · 2 files, 23 tests passed, 60.16 seconds
+  exit 0 · 2 files, 23 tests passed in 59.40 seconds
 pnpm format:check && pnpm docs:check && pnpm lint && pnpm deadcode && pnpm typecheck
   exit 0 · format clean, 74 documents checked, lint 0 errors, both knip passes and TypeScript completed
 AUTO_CANVAS_TEST_DATABASE_URL=postgresql:///auto_canvas_test_2 pnpm test:local
-  exit 0 · 933 files passed, 2 skipped. 10,662 tests passed, 7 skipped
+  exit 0 · 933 files passed, 2 skipped. 10,667 tests passed, 7 skipped
 (cd engines/netlist2schematic && TMPDIR=/private/tmp ../../tmp/n2s-venv/bin/python -B -m unittest tests.test_netlist tests.test_circuit_structures tests.test_layout_evidence tests.test_layered)
   exit 0 · 80 tests passed
 export AUTO_CANVAS_N2S_PYTHON="$PWD/tmp/n2s-venv/bin/python"
 gallery=(--input-dir tmp/inputs/gallery/projects --catalog tmp/inputs/gallery/catalog.json)
-pnpm n2s:corpus --result-policy editable --layout-budget adaptive "${gallery[@]}" --out-dir tmp/t243-after
-  exit 0 · Processed 661, skipped 0 in 798.24 seconds
-Baseline corpus at a82dbe48
-  exit 0 · Processed 661, skipped 0 in 355.05 seconds
-python3 tmp/t243-compare.py
-  exit 0 · 661 matching IDs, zero outcome regressions, 820 baseline-complete files checked, zero byte differences
+pnpm n2s:corpus --result-policy editable --layout-budget adaptive "${gallery[@]}" --out-dir tmp/t243-after-r2
+  exit 0 · processed 661, skipped 0 in 777.13 seconds
+python3 tmp/t243-r2-compare.py
+  exit 0 · both comparisons verified 661 matching IDs. Zero baseline regressions or baseline-complete byte differences. All nine visual triplets verified.
+python3 tmp/t243-r2-classes.py
+  exit 0 · all 123 target-class results, per-ID later blockers and matched T239 probe yields agree with round 1
 ```
 
-The bridge/scripts suite needed built workspace dependencies and localhost access. The slow suite's cancellation check reads the process table. The final engine's first slow run missed the expected completion in the 25-cell RC budget test while the full suite was running. The complete slow suite passed on retry after the full suite finished. The Python reader tests use the physical temporary directory on macOS so source-location comparisons agree with resolved paths. No assertions or budgets were relaxed.
+The launcher tests require loopback sockets and the slow process-cleanup test reads the process table. Both passed with those permissions. An earlier slow run overlapped the full local suite and its short-budget 25-Cell test returned a draft. The final slow run started after the full local suite finished and passed with its original budgets and assertions.
 
 ## Investigation results
 
+- Replaying all 661 round 1 snapshots against the final compiler produced the same 620 profiles and the same 41 profile refusals. For the separate SPICE regression cases, the compiler from `299575f0` accepted both hostless control inputs. The updated compiler refused both and produced an identical profile for the unused input.
 - The canonical engine reader supplies components and net memberships to both placement and routing. Level discovery needs all footprint nets. A footprint creates no transistor conduction edge and carries no transistor, amplifier or passive-chain role. The recognition and layout-evidence indexes need its visible pins to identify loads and branches. The engine regression places a footprint tap between two resistors and verifies that the recognizer doesn't join them into a series chain.
 - Structured and layered placement read the footprint terminals. Packing specializations keep their existing applicability tests. The general placement candidate and router can consume arbitrary registered geometry. Export reads each component's actual node map, transformed pin position, direction and escape. Native plan construction already accepts the per-component pin map for expected pins, escapes and route contacts. Those mechanisms required no changes.
 - The Y card uses positional pin tokens so whitespace and punctuation in a native pin name cannot change the private netlist syntax. It carries the SHA-256 footprint ID and ordered pin/net pairs. VCCS control nets are separate from these pairs. Apply compares the original and edited instance netlist, checks Project and Cell electrical graphs, and verifies reopened native contacts. The slow test also checks both original control net IDs and the membership of every input net in the reopened Project.
@@ -60,15 +60,19 @@ The bridge/scripts suite needed built workspace dependencies and localhost acces
 
 ### Gallery comparison
 
-| Result | Baseline | T243 | Change |
-| --- | ---: | ---: | ---: |
-| Complete | 410 | 465 | +55 |
-| Editable draft | 2 | 3 | +1 |
-| Refused | 249 | 193 | −56 |
+| Result | Baseline | Round 1 | Round 2 | Change from baseline |
+| --- | ---: | ---: | ---: | ---: |
+| Complete | 410 | 465 | 465 | +55 |
+| Editable draft | 2 | 3 | 4 | +2 |
+| Refused | 249 | 193 | 192 | −57 |
 
-All 410 baseline-complete IDs remained complete. Direct binary comparisons matched 410 project files and 410 SVGs. Both baseline drafts retained their published project and SVG bytes and their remaining join counts. The newly published switch draft, `8pvqfhsxqr`, has 23 joins remaining.
+All 410 baseline completions retained identical project and SVG bytes. Both baseline drafts also retained their project and SVG bytes and remaining join counts. **Round 1 completions newly refused by the Cell Pin fix — none.** All 465 completed again.
 
-The class table covers every gallery drawing whose first baseline refusal was one of the five target interfaces (123 IDs). The full gallery includes drawings outside T242’s A-only subset. The other 538 IDs kept the same outcome and diagnostic. A drawing with several affected devices is counted once, under its first former blocker.
+One status changed since round 1. Outside the five target classes, `4fb59zv76m` published a verified editable draft with 28 joins remaining. With identical input profiles, round 1 selected candidate 2 and failed native electrical verification. Round 2 exhausted the shared recovery budget and published candidate 3’s verified draft.
+
+Among the 468 drawings published in round 1, the binary comparison found differences for two drawings, both first published in T243. The adaptive search again completed `m7jcwrpkex`, with wirelength 5,986 and eight crossings (previously 6,530 and nine). The switch draft `8pvqfhsxqr` has 26 remaining joins, up from 23. The other 466 pairs matched byte for byte. All 192 continuing refusals retained their round 1 diagnostic.
+
+The class table covers the 123 drawings whose first baseline refusal was one of the five target interfaces. A drawing with several affected devices is counted once, under its first former blocker. The other 538 drawings include the additional draft `4fb59zv76m`.
 
 | Baseline first blocker | Drawings | Newly complete | Newly editable draft | Still refused |
 | --- | ---: | --- | --- | ---: |
@@ -135,5 +139,4 @@ Each directory under `tmp/t243-visual/<ID>/` holds `human.svg`, `A.svg` and `B.s
 
 ## Deviations and open questions
 
-- Added the two recognition-index changes after checking how passive-chain and load recognition use incidence. An interim corpus run was stopped and preserved under `tmp/t243-interim`. Only the fresh final run is used for the comparison.
-- No changes were needed in the Python sidecar, native plan builder or apply verifier. The named op-amp test's old refusal for an explicitly bound, differently named amplifier now checks the new footprint. It still covers the malformed unbound op-amp descriptor refusal.
+The bridge refuses the affected profile before invoking the engine. No new VCCS pin or native placement rule is needed. The full gallery uses the staged baseline from `a82dbe48` and the accepted round 1 output. The final run started with an empty output directory after an exploratory run was interrupted.

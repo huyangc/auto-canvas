@@ -132,6 +132,10 @@ function readManifest(entry, { allowLegacy = false } = {}) {
     ) {
       throw new Error(`Invalid ${manifestName} entry: ${path}`);
     }
+    if (local && manifest.localChangesSha256 === undefined)
+      throw new Error(
+        `Recorded local change to ${path} requires localChangesSha256 for ${localChangesName}`,
+      );
   }
   return manifest;
 }
