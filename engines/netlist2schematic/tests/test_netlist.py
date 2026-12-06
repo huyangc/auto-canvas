@@ -62,6 +62,27 @@ E1 ampOUT VSS IN OUT 100
         self.assertIn(('C1', '1'), document['nets']['out'])
         self.assertTrue({'ampout', 'vss', 'in', 'out'} <= dl.compute_levels(devices)['net_levels'].keys())
 
+    def test_layout_footprint_preserves_order_and_repeated_nets(self):
+        path = self.source('Y1 footprint_abc P1 IN P2 OUT P3 IN')
+        device = core.parse_netlist(path)['Y1']
+        self.assertEqual(core.terminal_nets(device), ('in', 'out', 'in'))
+        document = reader.parse(path)
+        self.assertEqual(document['components'], [
+            {'id': 'Y1', 'symbol': 'footprint_abc', 'nodes': {'P1': 'in', 'P2': 'out', 'P3': 'in'}}])
+        self.assertEqual(document['nets']['in'], [('Y1', 'P1'), ('Y1', 'P3')])
+        self.assertEqual(set(dl.compute_levels({'Y1': device})['net_levels']), {'in', 'out'})
+        for tail in ('P1 IN P2', 'P1 IN P1 OUT'):
+            with self.assertRaisesRegex(core.NetlistError, 'unique pin/net pairs'):
+                core.parse_netlist(self.source('Y1 footprint_abc ' + tail))
+
+    def test_footprint_tap_breaks_series_chain_and_keeps_its_other_net_in_evidence(self):
+        from netlist2schematic.plugins.layout_shared.layout_evidence import build_layout_evidence
+
+        path = self.source('R1 in tap 1k\nR2 tap out 1k\nY1 footprint_abc P1 tap P2 ref')
+        evidence = build_layout_evidence(core.parse_netlist(path))
+        self.assertNotIn('series_chain', [s['kind'] for s in evidence['structures']])
+        self.assertIn('ref', evidence['net_roles'])
+
     def test_nested_model_includes_continuations_and_source_locations(self):
         self.source('.include "second.inc"\n', 'models.inc')
         models = self.source('.model b PNP\n.model n NMOS\n', 'second.inc')

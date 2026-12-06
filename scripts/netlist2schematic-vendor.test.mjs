@@ -121,6 +121,25 @@ it("normalizes text from the selected commit and excludes the demo", () => {
   expect(cli("--check").status).toBe(0);
 });
 
+it("checks recorded local bytes and protects the task's changes on sync", () => {
+  expect(cli("--sync", upstream).status).toBe(0);
+  const file = join(vendor, "mixed.txt");
+  const manifestPath = join(vendor, "VENDOR.json");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const local = "layout adapter\n";
+  manifest.files["mixed.txt"].local = { sha256: sha256(local), task: "T243" };
+  writeFileSync(manifestPath, JSON.stringify(manifest));
+  writeFileSync(file, local);
+  expect(cli("--check").status).toBe(0);
+  const before = snapshot();
+  const refused = cli("--sync", upstream);
+  expect(refused.status).toBe(1);
+  expect(refused.stderr).toContain("Recorded local change (T243): mixed.txt");
+  expect(snapshot()).toEqual(before);
+  writeFileSync(file, lf);
+  expect(cli("--check").stderr).toContain("SHA-256 mismatch: mixed.txt");
+});
+
 it("migrates a raw manifest while protecting local edits", () => {
   expect(cli("--sync", upstream).status).toBe(0);
   const manifestPath = join(vendor, "VENDOR.json");

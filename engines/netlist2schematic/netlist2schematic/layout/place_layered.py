@@ -58,8 +58,8 @@ def attach_info(devices, net_lv, in_conduction):
         cls = device['cls']
         if cls in ('MOS', 'BJT'):
             continue
-        if cls == 'PASSIVE':
-            a, b = device['a'], device['b']
+        if cls == 'PASSIVE' or (cls == 'MULTIPIN' and len(device['nodes']) == 2):
+            a, b = device['nodes'].values() if cls == 'MULTIPIN' else (device['a'], device['b'])
             la, lb = net_lv.get(a, -1), net_lv.get(b, -1)
             pwr = net_is_pwr(a) or net_is_pwr(b)
             gnd = net_is_gnd(a) or net_is_gnd(b)
@@ -77,6 +77,10 @@ def attach_info(devices, net_lv, in_conduction):
                 info[name] = {'mode': 'mid', 'span_lo': min(la, lb), 'span_hi': max(la, lb)}
             else:
                 info[name] = {'mode': 'horiz', 'anchor_net': a, 'row': max(la, lb, 0)}
+        elif cls == 'MULTIPIN':
+            nodes = tuple(device['nodes'].values())
+            anchor = next((net for net in nodes if not par.power_marker_sym(net)), nodes[0])
+            info[name] = {'mode': 'horiz', 'anchor_net': anchor, 'row': max(0, net_lv.get(anchor, -1))}
         elif cls == 'ISRC':
             mode = 'pwrsrc' if net_is_pwr(device['p']) else 'sink'
             info[name] = {'mode': mode,

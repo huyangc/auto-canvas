@@ -1,0 +1,158 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Instance } from "@icm/model";
+import { serializeProject } from "@icm/project-protocol";
+import { expect, it } from "vitest";
+import {
+  compileSnapshot,
+  snapshotDocument,
+  stageEngine,
+} from "../src/index.js";
+import { fixture } from "./apply-fixture.js";
+
+type Binding = NonNullable<Instance["netlist"]>["binding"];
+function snapshotWith(symbolId: string, binding?: Binding) {
+  const project = fixture().snapshot.project;
+  const doc = project.documents[0]!;
+  doc.instances.push({
+    id: "X1",
+    reference: "X1",
+    symbolId,
+    placement: null,
+    ...(binding && { netlist: { binding, parameters: {} } }),
+  });
+  return snapshotDocument(
+    project,
+    doc.id,
+    Buffer.from(serializeProject(project)),
+  );
+}
+
+it.each([
+  ["ideal-switch", "switch", ["1", "2"]],
+  ["externally-controlled-switch", "switch", ["P", "N", "CTRL"]],
+  ["chopper", "switch", ["INP", "INN", "OUTP", "OUTN"]],
+  ["vccs", "vccs", ["+", "-"]],
+  ["tcoil", "inductor", ["1", "2", "3"]],
+  ["xfmr", "inductor", ["P-", "P+", "S-", "S+"]],
+  ["inverter", undefined, ["A", "Y"]],
+] as const)(
+  "stages the visible %s terminals in drawing order",
+  (id, kind, names) => {
+    const snapshot = snapshotWith(
+      id,
+      kind && { kind: "primitive", deviceClass: kind },
+    );
+    const doc = snapshot.project.documents[0]!;
+    names.forEach((pinName, i) =>
+      doc.nets[i % doc.nets.length]!.terminals.push({
+        instanceId: "X1",
+        pinName,
+      }),
+    );
+    const profile = compileSnapshot(snapshot);
+    const component = profile.components.Y4!;
+    expect(Object.values(component.native_pin_names!)).toEqual(names);
+    expect(profile.definitions[component.canonical]!.symbol.viewBox).toEqual(
+      snapshot.symbols.X1!.definition.viewBox,
+    );
+    expect(profile.netlist.split("\n")).toContain(
+      [
+        "Y4",
+        component.canonical,
+        ...component.pins.flatMap((pin, i) => [
+          pin,
+          profile.net_names[doc.nets[i % doc.nets.length]!.id],
+        ]),
+      ].join(" "),
+    );
+  },
+);
+
+it.each([
+  { kind: "unresolved-subcircuit", name: "filter" },
+  { kind: "external-subcircuit", definitionId: "external-filter" },
+  { kind: "subcircuit", childDocumentId: "filter-cell" },
+] as const)("stages an explicit $kind binding from its artwork", (binding) => {
+  const snapshot = snapshotWith("buffer");
+  const instance = snapshot.project.documents[0]!.instances.find(
+    (i) => i.id === "X1",
+  )!;
+  instance.netlist = { binding, parameters: { gain: "4" } };
+  expect(compileSnapshot(snapshot).components.Y4).toMatchObject({
+    instance_id: "X1",
+    native_pin_names: { P1: "A", P2: "Y" },
+  });
+});
+
+it("keeps the hidden connected supply and off-grid contact refusals", () => {
+  const snapshot = snapshotWith("inverter");
+  const net = snapshot.project.documents[0]!.nets[0]!;
+  net.terminals.push({ instanceId: "X1", pinName: "VDD" });
+  expect(() => compileSnapshot(snapshot)).toThrow(
+    "Unsupported native instance binding: X1",
+  );
+  net.terminals.pop();
+  snapshot.symbols.X1!.pins[0]!.at.x += 1;
+  expect(() => compileSnapshot(snapshot)).toThrow(
+    "Off-grid artwork contacts need an explicit landing adapter",
+  );
+});
+
+it("stages mixed switch symbols and distinct geometry of the same symbol", () => {
+  const binding = { kind: "primitive", deviceClass: "switch" } as const;
+  const project = snapshotWith("closed-switch", binding).project;
+  const doc = project.documents[0]!;
+  for (const [id, symbolId] of [
+    ["X2", "ideal-switch"],
+    ["X3", "ideal-switch"],
+    ["X4", "ideal-switch"],
+  ] as const)
+    doc.instances.push({
+      id,
+      reference: id,
+      symbolId,
+      placement: null,
+      netlist: { binding, parameters: {} },
+    });
+  const snapshot = snapshotDocument(
+    project,
+    doc.id,
+    Buffer.from(serializeProject(project)),
+  );
+  const pin = snapshot.symbols.X3!.pins[0]!;
+  pin.at = { x: -30, y: 0 };
+  pin.landing = { ...pin.at };
+  const profile = compileSnapshot(snapshot);
+  const keys = ["Y4", "Y5", "Y6", "Y7"].map(
+    (id) => profile.components[id]!.canonical,
+  );
+  expect(new Set(keys).size).toBe(3);
+  expect(keys[1]).toBe(keys[3]);
+  const folder = mkdtempSync(join(tmpdir(), "footprints-"));
+  try {
+    const stage = join(folder, "engine");
+    stageEngine(
+      join(import.meta.dirname, "../../../engines/netlist2schematic"),
+      stage,
+      profile,
+    );
+    const geometry = JSON.parse(
+      readFileSync(join(stage, "symbol-geometry.json"), "utf8"),
+    );
+    const shape = geometry.symbols[keys[2]!];
+    expect(shape.id).toBe(keys[2]);
+    expect(
+      shape.orientations.map((pose: { rotation: number }) => pose.rotation),
+    ).toEqual([0, 90, 180, 270]);
+    expect(shape.orientations[1].pins[0]).toEqual({
+      name: "P1",
+      at: { x: 0, y: -30 },
+      direction: "north",
+    });
+    expect(shape.orientations[1].viewBoxAABB.width).toBe(shape.viewBox.height);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
