@@ -1,0 +1,344 @@
+{
+ "version": 1,
+ "kind": "acceptance-feedback",
+ "batchId": "fable-acceptance-v2-cc056a86c526",
+ "exportedAt": "2026-11-17T09:15:36.533Z",
+ "answers": [
+  {
+   "number": 1,
+   "id": "qegvy9c2f6",
+   "planHash": "6fbad59278ed85b408e888313f4a3cb64a566ec1238efa85720f7ffde4b90a4c",
+   "verdict": "cannot-judge",
+   "tags": [
+    "original-defective"
+   ],
+   "comment": ""
+  },
+  {
+   "number": 2,
+   "id": "8vm5s26vq3",
+   "planHash": "42551448e7509034d4cc8546b5d6cc5a7e315742c254c49c9e4e83ba6f4414eb",
+   "verdict": "cannot-judge",
+   "tags": [
+    "original-defective"
+   ],
+   "comment": ""
+  },
+  {
+   "number": 3,
+   "id": "ajwgak3wbv",
+   "planHash": "7feeb0d394866f1ee90e9212156c93333deb7572dd94821a2073ca82098450cf",
+   "verdict": "needs-improvement",
+   "tags": [],
+   "comment": "Vb1的处理导致上面有两根线离的很近"
+  },
+  {
+   "number": 4,
+   "id": "zsfb4htxsk",
+   "planHash": "41e8f0d97b3051b5390ee271c653e8d4e1a6a2abae2c54abb75c886a4fd84815",
+   "verdict": "acceptable",
+   "tags": [],
+   "comment": "放大器的输出端口可能在右边还是好一点"
+  },
+  {
+   "number": 5,
+   "id": "t3r2dvffgc",
+   "planHash": "b4cec9543ae216d81cfb9d271bc05dc1779693d3b281ae24a5ad29cd8b01a40e",
+   "verdict": "needs-improvement",
+   "tags": [],
+   "comment": "A(s)的位置导致多了很多拐角的线出现"
+  },
+  {
+   "number": 6,
+   "id": "c4a3qtrkv8",
+   "planHash": "922de391113ac52de7ce59d724d569bc69be5c71fae039e295017d45d6d5f7b3",
+   "verdict": "acceptable",
+   "tags": [],
+   "comment": "Vin1和Vin2的位置和旁边的线贴在了一起"
+  },
+  {
+   "number": 7,
+   "id": "29hn4q6qbk",
+   "planHash": "0f88eb6027d11c394e5cc072199f9e1bd5415af2610c0eae671c2bb88512acfe",
+   "verdict": "needs-improvement",
+   "tags": [],
+   "comment": "Issu(t)位置如果拉到左边的话，可以少一个拐角"
+  },
+  {
+   "number": 8,
+   "id": "4vtqat76zf",
+   "planHash": "ff8f7f545e00ea11ae37e16fe92d341c240675f9012cf54cffc0dc0c9fc6fb25",
+   "verdict": "needs-improvement",
+   "tags": [
+    "elongated-aspect"
+   ],
+   "comment": ""
+  },
+  {
+   "number": 9,
+   "id": "hcnyb2b7g7",
+   "planHash": "41d3d62b207f4716650f5362f7509005eeab835f4d6bf28b9ddea9a6d3a9f4a6",
+   "verdict": "cannot-judge",
+   "tags": [
+    "original-defective"
+   ],
+   "comment": ""
+  },
+  {
+   "number": 10,
+   "id": "dtdv69ap92",
+   "planHash": "60bf9c48900b1f43746711f5281fc4a16580484f12bdfa2bed36fc5ce0747288",
+   "verdict": "acceptable",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 11,
+   "id": "y25x7anmmh",
+   "planHash": "fea164b5801d357c338e227e37ad67ffb43bed4b1e0bd539aa182872a83765e1",
+   "verdict": "needs-improvement",
+   "tags": [],
+   "comment": "Vout在右边，能少好几个拐角"
+  },
+  {
+   "number": 12,
+   "id": "vf8bt5jxya",
+   "planHash": "7e678fe0c6822819a10467bd2d120f632f67f2511012a4f9d6432e41fb6103ec",
+   "verdict": "acceptable",
+   "tags": [
+    "original-defective"
+   ],
+   "comment": "原图本身就有两个电路图"
+  },
+  {
+   "number": 13,
+   "id": "qswem98h8m",
+   "planHash": "c42c9e0ff6052d33ce09da240c6c3a2f554a3a95d36a0457e750c2abee1b9b9d",
+   "verdict": "needs-improvement",
+   "tags": [],
+   "comment": "这两个电路图好像不等价"
+  },
+  {
+   "number": 14,
+   "id": "b45cdfxcfk",
+   "planHash": "43fa74465f20b023e89fe01a1020397a4217382ec6516da948dcdd356b96e912",
+   "verdict": "acceptable",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 15,
+   "id": "pe5b3st6he",
+   "planHash": "4812dc733e52e7d2319a67e0a1498c230922b308252657758e86dbe7325fa091",
+   "verdict": "acceptable",
+   "tags": [],
+   "comment": "单独的模块的case可以去掉。看看这种单独模块的网表是怎么表示的"
+  },
+  {
+   "number": 16,
+   "id": "b5a651f0-5275-421e-acf5-2a63dfd8c9d8",
+   "planHash": "55c57982b2d7071e4584b965909d587b0fbcbc3be1c319f72c2748afd6561a05",
+   "verdict": "acceptable",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 17,
+   "id": "fy4qb94fzy",
+   "planHash": "c07f588379820750d39519377034d4750f537a4b45bc0200994dcf7310862b2e",
+   "verdict": "needs-improvement",
+   "tags": [],
+   "comment": "M3的线拉直，就可以少中间三个拐角"
+  },
+  {
+   "number": 18,
+   "id": "3n26zc52rs",
+   "planHash": "a0c36262725890c5ea26bc10856ccdbca5a2ee421718f2c34b1dd3e71d646982",
+   "verdict": "needs-improvement",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 19,
+   "id": "c3qbntbj56",
+   "planHash": "6156aa1913461ebe61ba75f6ba493f2e5a82a61901756a42e3482bfff33dc0e0",
+   "verdict": "needs-improvement",
+   "tags": [],
+   "comment": "为什么Q2的出口接地，要绕一圈到上面去"
+  },
+  {
+   "number": 20,
+   "id": "d7zhk9xjnn",
+   "planHash": "6bb286b3c20cabc33acd67cabbca072f5f641004f41caabb523088df6fabf900",
+   "verdict": "acceptable",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 21,
+   "id": "ptbzg5vr6a",
+   "planHash": "72c0e6347b7ffbe0f69afb41890897d22f74d498a347ebdd565aa891b2d94cad",
+   "verdict": "acceptable",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 22,
+   "id": "jz7rweg6gg",
+   "planHash": "4f0c2fcadcde035b14a9eddd3b4049ef230d326f72a3cf27b1469c1236611b68",
+   "verdict": "needs-improvement",
+   "tags": [],
+   "comment": "M1做一下水平翻转，就可以省好几个拐角"
+  },
+  {
+   "number": 23,
+   "id": "p3af2sg23j",
+   "planHash": "12e129d9e5e0b5d17d1e2136f2fe2dc2fa205a8b1f173d75620f66ce56d163e4",
+   "verdict": "acceptable",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 24,
+   "id": "hdkd8txc8r",
+   "planHash": "3602dfe9fbf0251a9278591457dbbad772616e929fb70203e3fe00dcab517c86",
+   "verdict": "needs-improvement",
+   "tags": [],
+   "comment": "M1\\M2\\M3可以从中间穿线的话，省好几个拐角"
+  },
+  {
+   "number": 25,
+   "id": "j67zaehvjp",
+   "planHash": "5d39cf7c272f2719c91bdd8953c641b5d2a9f241d018d3cadcba1ec16bff0f9d",
+   "verdict": "needs-improvement",
+   "tags": [
+    "elongated-aspect"
+   ],
+   "comment": ""
+  },
+  {
+   "number": 26,
+   "id": "c8g3kvjkjd",
+   "planHash": "88aa2a6f6b745905d7b31aab8bd3720ff78063b1729c9e1ce1c15e79b4c98e7e",
+   "verdict": "acceptable",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 27,
+   "id": "y3ez763xm8",
+   "planHash": "d8768cc346c27c7bf99b9fe17f1d43ccc373c01737741c4fd02883b8946e7847",
+   "verdict": "needs-improvement",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 28,
+   "id": "btx8qnb5jd",
+   "planHash": "be74a547e265da7ce6c88831adcb8526df14c74a6142ba77e4e8d5a0cb9e8dbc",
+   "verdict": "needs-improvement",
+   "tags": [],
+   "comment": "R1和R2都在垂直的线上的话，整体会少一些拐角"
+  },
+  {
+   "number": 29,
+   "id": "8nfxbjkaa5",
+   "planHash": "285d1fc3d35bdeddf2069a49736ad5b23124d3b64fd0dbb4956df98f80cacbdf",
+   "verdict": "needs-improvement",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 30,
+   "id": "448wnt8mnz",
+   "planHash": "b5193a8dff09ca424ca35eeab691288c3689d0398e06b9e9c866bbc384e65452",
+   "verdict": "needs-improvement",
+   "tags": [],
+   "comment": "Rp和Cp的连接线，可以和Lp保持同一个y坐标的话，整体会好很多"
+  },
+  {
+   "number": 31,
+   "id": "e7bf7fkzss",
+   "planHash": "3742b806395a7017ee6d1aa4ce94a9df0abd9b7d027c5e4f86e7eea522179f5f",
+   "verdict": "cannot-judge",
+   "tags": [
+    "original-defective"
+   ],
+   "comment": "原图就是两个断开的电路图"
+  },
+  {
+   "number": 32,
+   "id": "dmwa7gqwqr",
+   "planHash": "0f46281e523e3934f81466fff98e327c30f5b41ade41f9a9651ec7802a2ae1d6",
+   "verdict": "acceptable",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 33,
+   "id": "tzndtf98tg",
+   "planHash": "fcf3153d27088915c8515ae26c69ccf6800ec9b29f0c1107743c7d12dfced0a6",
+   "verdict": "acceptable",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 34,
+   "id": "ysw8genh97",
+   "planHash": "2b027858aa614bde762f6f14dbf347f242a7f36e1a4cc4f588baa275bfebd137",
+   "verdict": "needs-improvement",
+   "tags": [],
+   "comment": "放大器的out端，在右边会更好"
+  },
+  {
+   "number": 35,
+   "id": "nqmdjx54je",
+   "planHash": "7ae0d74ef08a55e0813750dbb4bae1a010b03f36e2133f4d0c5da35deac28092",
+   "verdict": "needs-improvement",
+   "tags": [],
+   "comment": "这两个MLOUT换一下位置，可以让MPASS过来的线，少一个cross"
+  },
+  {
+   "number": 36,
+   "id": "hzjdh4d9kn",
+   "planHash": "3e8d3ffd96a78920c32801d40656eab2e1e8d517818ebb95383d9ab4eff75b74",
+   "verdict": "needs-improvement",
+   "tags": [
+    "elongated-aspect"
+   ],
+   "comment": ""
+  },
+  {
+   "number": 37,
+   "id": "s5rbxwx9e9",
+   "planHash": "51e86cd6146205cd019380f20e53f15eec196903baa7cb7fd88c2fb46354d205",
+   "verdict": "acceptable",
+   "tags": [],
+   "comment": "C2拉平会更好一些"
+  },
+  {
+   "number": 38,
+   "id": "cs5yz8ppc5",
+   "planHash": "c4928fc8f69b66ebc2e6d1a5cd3181223095133c7c30b0514dbb83f2b8485967",
+   "verdict": "acceptable",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 39,
+   "id": "qzsf6ba2ne",
+   "planHash": "4ce8e7a502ccb12d2e8456eee120fbf5e6069d9dd7209ef9cf0d4a9ef381c2e0",
+   "verdict": "acceptable",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 40,
+   "id": "caafz7vv6j",
+   "planHash": "ec3916a6c1789f5f629164e35896c33e4ae28f2a43e24543c2acd1bf1cea3e6e",
+   "verdict": "needs-improvement",
+   "tags": [],
+   "comment": "X1做水平翻转，会少一些线的交叉"
+  }
+ ]
+}
