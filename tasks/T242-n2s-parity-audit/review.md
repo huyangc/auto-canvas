@@ -30,3 +30,5 @@ Codex PR review on `39619412` (passed, three P2 findings). All three are accurat
 3. **Coupled inductors.** Add a row for inductors linked by an authored `inductorCouplings` record: A groups and preserves them (R143, `docs/specs/auto-layout.md`), B refuses any such record before device classification (`packages/netlist2schematic-bridge/src/profile.ts:345-349`). State it is code-confirmed with zero gallery coverage in either input form.
 
 Keep the round-1 counts and wording discipline elsewhere. Update `report.md` to round 2 and rerun the acceptance commands.
+
+Round 2 result — accepted. The diff touches only `report.md` and `stats/parity.json`. Acceptance rerun: 661 IDs, the verify script reproduces both four-way tables, `docs:check` and `format:check` pass. Lead spot checks: `tmp/t242-features/round2.json` gives first switch interfaces 47 `1/2`, 7 `P/N/CTRL`, 1 four-contact on drawings and 45 `P/N/CTRL` on netlists, and zero coupling records in 708 drawing and 592 converted Cells; `profile.ts:345-348` emits the quoted coupled-inductor refusal. The editor-order rerun keeps 57 of 59 Cells for A and 12 for B.

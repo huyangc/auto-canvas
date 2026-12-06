@@ -354,15 +354,6 @@
       },
       "importCells": [
         {
-          "documentId": "document-82822626bf0850db",
-          "a": {
-            "outcome": "complete"
-          },
-          "b": {
-            "outcome": "complete"
-          }
-        },
-        {
           "documentId": "document-fb815c3c3f719ef7",
           "a": {
             "outcome": "complete"
@@ -373,6 +364,15 @@
               "NETLIST2SCHEMATIC_REFUSED",
               "AUTO_LAYOUT_NETLIST_PRESENTATION_DROPPED"
             ]
+          }
+        },
+        {
+          "documentId": "document-82822626bf0850db",
+          "a": {
+            "outcome": "complete"
+          },
+          "b": {
+            "outcome": "complete"
           }
         }
       ],
@@ -5011,6 +5011,19 @@
       },
       "importCells": [
         {
+          "documentId": "document-68a8f83dea2eb763",
+          "a": {
+            "outcome": "complete"
+          },
+          "b": {
+            "outcome": "refused",
+            "diagnosticCodes": [
+              "NETLIST2SCHEMATIC_REFUSED",
+              "AUTO_LAYOUT_NETLIST_PRESENTATION_DROPPED"
+            ]
+          }
+        },
+        {
           "documentId": "document-29c3475307ca7af5",
           "a": {
             "outcome": "complete"
@@ -5066,19 +5079,6 @@
         },
         {
           "documentId": "document-19358440c2c12ec0",
-          "a": {
-            "outcome": "complete"
-          },
-          "b": {
-            "outcome": "refused",
-            "diagnosticCodes": [
-              "NETLIST2SCHEMATIC_REFUSED",
-              "AUTO_LAYOUT_NETLIST_PRESENTATION_DROPPED"
-            ]
-          }
-        },
-        {
-          "documentId": "document-68a8f83dea2eb763",
           "a": {
             "outcome": "complete"
           },
@@ -5631,6 +5631,22 @@
       },
       "importCells": [
         {
+          "documentId": "document-258d89bee1624918",
+          "a": {
+            "outcome": "refused",
+            "errorCodes": [
+              "AUTO_LAYOUT_CONNECTION_REFUSED"
+            ]
+          },
+          "b": {
+            "outcome": "refused",
+            "diagnosticCodes": [
+              "NETLIST2SCHEMATIC_REFUSED",
+              "AUTO_LAYOUT_NETLIST_PRESENTATION_DROPPED"
+            ]
+          }
+        },
+        {
           "documentId": "document-248a7e8d1bd65a09",
           "a": {
             "outcome": "complete"
@@ -5918,22 +5934,6 @@
         },
         {
           "documentId": "document-a8155c02875dc8f8",
-          "a": {
-            "outcome": "refused",
-            "errorCodes": [
-              "AUTO_LAYOUT_CONNECTION_REFUSED"
-            ]
-          },
-          "b": {
-            "outcome": "refused",
-            "diagnosticCodes": [
-              "NETLIST2SCHEMATIC_REFUSED",
-              "AUTO_LAYOUT_NETLIST_PRESENTATION_DROPPED"
-            ]
-          }
-        },
-        {
-          "documentId": "document-258d89bee1624918",
           "a": {
             "outcome": "refused",
             "errorCodes": [
@@ -7494,6 +7494,19 @@
       },
       "importCells": [
         {
+          "documentId": "document-f6014ae653af92ce",
+          "a": {
+            "outcome": "complete"
+          },
+          "b": {
+            "outcome": "refused",
+            "diagnosticCodes": [
+              "NETLIST2SCHEMATIC_REFUSED",
+              "AUTO_LAYOUT_NETLIST_PRESENTATION_DROPPED"
+            ]
+          }
+        },
+        {
           "documentId": "document-94dbc4c61e6a421f",
           "a": {
             "outcome": "complete"
@@ -7540,19 +7553,6 @@
         },
         {
           "documentId": "document-0b3cd935471696ae",
-          "a": {
-            "outcome": "complete"
-          },
-          "b": {
-            "outcome": "refused",
-            "diagnosticCodes": [
-              "NETLIST2SCHEMATIC_REFUSED",
-              "AUTO_LAYOUT_NETLIST_PRESENTATION_DROPPED"
-            ]
-          }
-        },
-        {
-          "documentId": "document-f6014ae653af92ce",
           "a": {
             "outcome": "complete"
           },
