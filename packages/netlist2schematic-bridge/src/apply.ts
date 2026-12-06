@@ -6,6 +6,7 @@ import {
 import { executeTransaction, type EditTransaction } from "@icm/edit-engine";
 import {
   CURRENT_MODEL_SCHEMA_VERSION,
+  isPowerMarkerSymbol,
   type CircuitProject,
   type SchematicDocument,
 } from "@icm/model";
@@ -15,6 +16,7 @@ import { renderDocumentSvg } from "@icm/render-svg";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { sha256 } from "./python-json.js";
 import { draftMembership, type NativePlan } from "./native-plan.js";
+import { exportedDeviceNets } from "./device-nets.js";
 import { markerSeats } from "./marker-seats.js";
 import { verifyVisibleRouting } from "./visible-routing.js";
 import { verifyVisibleSupplies } from "./visible-supplies.js";
@@ -84,6 +86,40 @@ export function verifyAuthoredDivisions(
       if (savedIds.has(undefined) || savedIds.size > 1)
         throw new Error(`NATIVE_AUTHORED_DIVISION_CHANGED: ${net.id}`);
     }
+}
+
+function verifyMarkerPlacements(
+  project: CircuitProject,
+  source: SchematicDocument,
+  saved: SchematicDocument,
+) {
+  const unplaced = new Set(
+    source.netlist?.terminals.flatMap((p) => p.interfaceInstanceIds),
+  );
+  for (const instance of source.instances)
+    if (isPowerMarkerSymbol(instance.symbolId) || instance.symbolId === "vdd")
+      unplaced.add(instance.id);
+  for (const instance of saved.instances)
+    if (instance.placement) unplaced.delete(instance.id);
+  if (!unplaced.size) return;
+
+  // Only a confirmed unused, solitary terminal can stay in the tray.
+  // Check source membership even for markers missing from the native plan.
+  const exportedNets = exportedDeviceNets(project, source);
+  for (const net of source.nets) {
+    const marker = net.terminals.find((t) => unplaced.has(t.instanceId));
+    if (!marker) continue;
+    const exported = exportedNets.get(net.id);
+    if (
+      net.terminals.length === 1 &&
+      exported?.baseNetIds.length === 1 &&
+      !exported.usedByDevice
+    )
+      continue;
+    throw new Error(
+      `Unplaced connected Cell Pin or power marker ${marker.instanceId} on net ${net.id}`,
+    );
+  }
 }
 
 export function applyNativePlan({
@@ -257,6 +293,7 @@ export function applyNativePlan({
   }
   const saved = roundtrip.documents.find((d) => d.id === documentId);
   if (!saved) throw new Error("NATIVE_ROUNDTRIP_ELECTRICAL_MISMATCH");
+  verifyMarkerPlacements(project, document, saved);
   const savedResolver = createProjectSymbolResolver(roundtrip, builtInSymbols);
   for (const pin of plan.expectedPins) {
     const actual = resolveEndpointConnection(

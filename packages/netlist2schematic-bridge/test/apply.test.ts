@@ -9,8 +9,13 @@ import {
 import { tmpdir } from "node:os";
 import { applyFiles } from "../src/apply-worker.js";
 import { join } from "node:path";
-import { parseProject } from "@icm/project-protocol";
-import { buildNativePlan, applyNativePlan } from "../src/index.js";
+import { parseProject, serializeProject } from "@icm/project-protocol";
+import {
+  buildNativePlan,
+  applyNativePlan,
+  compileSnapshot,
+  snapshotDocument,
+} from "../src/index.js";
 import { pythonJsonDumps } from "../src/python-json.js";
 import { fixture } from "./apply-fixture.js";
 
@@ -38,6 +43,139 @@ it.each(
   delete validation.output;
   expect(applied.report).toEqual(validation);
 });
+it.each(["complete", "editable_draft"] as const)(
+  "rejects a %s plan that omitted an unplaced connected marker",
+  (resultKind) => {
+    const { read, wire } = fixture();
+    const project = parseProject(read("project.icproj.json"));
+    const doc = project.documents[0]!;
+    const ground = doc.nets.find((net) =>
+      net.terminals.some((t) => t.instanceId === "V1" && t.pinName === "-"),
+    )!;
+    doc.instances.push({
+      id: "source-ground",
+      symbolId: "ground",
+      placement: null,
+    });
+    ground.terminals.push({ instanceId: "source-ground", pinName: "0" });
+    doc.connectivityEvidence.push({
+      id: "ground-claim",
+      kind: "name-claim",
+      name: "0",
+      netId: ground.id,
+      owner: { kind: "power-marker", objectId: "source-ground" },
+      scope: "global",
+      powerDomain: "ground",
+    });
+    const bytes = Buffer.from(serializeProject(project));
+    const snapshot = snapshotDocument(project, doc.id, bytes);
+    const profile = compileSnapshot(snapshot);
+    const apply = (plan: ReturnType<typeof buildNativePlan>) =>
+      applyNativePlan({
+        bytes,
+        project,
+        documentId: doc.id,
+        plan,
+        svg: false,
+        allowDraft: true,
+      });
+    if (resultKind === "complete") {
+      const result = apply(buildNativePlan(snapshot, profile, wire));
+      const saved = parseProject(result.serialized).documents[0]!;
+      expect(
+        saved.instances.find((i) => i.id === "source-ground")?.placement,
+      ).toBeTruthy();
+    }
+    // Simulate a planner that lost the marker. It will generate an equivalent
+    // ground symbol while the source marker is still in the tray.
+    const plan = buildNativePlan(snapshot, { ...profile, markers: [] }, wire);
+    expect(() => apply({ ...plan, resultKind })).toThrow(
+      `Unplaced connected Cell Pin or power marker source-ground on net ${ground.id}`,
+    );
+  },
+);
+
+it.each([true, false])(
+  "verifies a second Cell Pin on a separately drawn Vin conductor (placed %s)",
+  (placed) => {
+    const { read, wire } = fixture("formal-port");
+    const project = parseProject(read("project.icproj.json"));
+    const doc = project.documents[0]!;
+    const vin = doc.netlist!.terminals.find((p) => p.name === "vin")!;
+    const placement = placed
+      ? {
+          position: { x: 50, y: 200 },
+          rotation: 0 as const,
+          mirror: "none" as const,
+        }
+      : null;
+    doc.instances.push({ id: "second-vin", symbolId: "port", placement });
+    doc.nets.push({
+      id: "second-vin-net",
+      terminals: [{ instanceId: "second-vin", pinName: "P" }],
+    });
+    doc.netlist!.terminals.push({
+      ...vin,
+      id: "second-vin-terminal",
+      netId: "second-vin-net",
+      interfaceInstanceIds: ["second-vin"],
+    });
+    const bytes = Buffer.from(serializeProject(project));
+    const snapshot = snapshotDocument(project, doc.id, bytes);
+    const plan = buildNativePlan(snapshot, compileSnapshot(snapshot), wire);
+    const apply = () =>
+      applyNativePlan({ bytes, project, documentId: doc.id, plan, svg: false });
+    if (!placed) {
+      expect(apply).toThrow(
+        "Unplaced connected Cell Pin or power marker second-vin on net second-vin-net",
+      );
+      return;
+    }
+    const result = apply();
+    expect(result.report.complete).toBe(true);
+    expect(
+      parseProject(result.serialized).documents[0]!.instances.find(
+        (i) => i.id === "second-vin",
+      )?.placement,
+    ).toEqual(placement);
+  },
+);
+
+it("applies a layout with an unused, unplaced Cell Pin", () => {
+  const { read, wire } = fixture();
+  const project = parseProject(read("project.icproj.json"));
+  const doc = project.documents[0]!;
+  doc.instances.push({ id: "unused-pin", symbolId: "port", placement: null });
+  doc.nets.push({
+    id: "unused-net",
+    terminals: [{ instanceId: "unused-pin", pinName: "P" }],
+  });
+  doc.netlist!.terminals.push({
+    id: "unused-terminal",
+    name: "unused",
+    netId: "unused-net",
+    direction: "input",
+    interfaceInstanceIds: ["unused-pin"],
+  });
+  const bytes = Buffer.from(serializeProject(project));
+  const snapshot = snapshotDocument(project, doc.id, bytes);
+  const plan = buildNativePlan(snapshot, compileSnapshot(snapshot), wire);
+  const result = applyNativePlan({
+    bytes,
+    project,
+    documentId: doc.id,
+    plan,
+    svg: false,
+  });
+  expect(result.report).toMatchObject({
+    complete: true,
+    electricalEquivalent: true,
+  });
+  expect(
+    parseProject(result.serialized).documents[0]!.netlist!.terminals,
+  ).toContainEqual(doc.netlist!.terminals.at(-1));
+});
+
 it("rejects a project object that differs from the hashed source bytes", () => {
   const { read, snapshot, profile, wire } = fixture();
   const plan = buildNativePlan(snapshot, profile, wire);
