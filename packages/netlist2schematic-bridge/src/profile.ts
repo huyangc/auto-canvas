@@ -1,4 +1,5 @@
 import type { Instance, SchematicDocument, SymbolDefinition } from "@icm/model";
+import { exportedDeviceNets } from "./device-nets.js";
 import type { Snapshot } from "./snapshot.js";
 import { compareText, digest } from "./python-json.js";
 
@@ -534,23 +535,24 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
   }
   if (!statements.length)
     throw new Error("No supported electrical devices in the selected Document");
-  // A Cell Pin or power marker may be the only drawn terminal of a voltage control net.
-  // Check the native references before sending the layout-only cards to the engine.
-  const netsRequiringContact = new Set<string>();
-  for (const { netlist } of document.instances) {
-    const control = netlist?.control;
-    if (control?.kind !== "voltage") continue;
-    if (control.positiveNetId) netsRequiringContact.add(control.positiveNetId);
-    if (control.negativeNetId) netsRequiringContact.add(control.negativeNetId);
+  const exportedNets = exportedDeviceNets(snapshot.project, document);
+  const interfaces = [...profile.ports, ...profile.markers];
+  // Multiple interfaces can also be wired to each other without a device.
+  const interfaceNets = new Set<string>();
+  const sharedNets = new Set<string>();
+  for (const marker of interfaces) {
+    if (interfaceNets.has(marker.net_id)) sharedNets.add(marker.net_id);
+    interfaceNets.add(marker.net_id);
   }
-  // Bulk and supply nodes already carried by a card retain their native handling.
-  for (const net of document.nets)
-    if (net.terminals.length > 1 && !hiddenNodes.has(names[net.id]!))
-      netsRequiringContact.add(net.id);
-  for (const marker of [...profile.ports, ...profile.markers]) {
+  const carriedByCard = (baseId: string) => {
+    const alias = names[baseId]!;
+    return contactNodes.has(alias) || hiddenNodes.has(alias);
+  };
+  for (const marker of interfaces) {
+    const net = exportedNets.get(marker.net_id);
     if (
-      netsRequiringContact.has(marker.net_id) &&
-      !contactNodes.has(names[marker.net_id]!)
+      (net?.usedByDevice && !net.baseNetIds.some(carriedByCard)) ||
+      (sharedNets.has(marker.net_id) && !carriedByCard(marker.net_id))
     ) {
       const kind =
         "terminal_id" in marker || marker.interface

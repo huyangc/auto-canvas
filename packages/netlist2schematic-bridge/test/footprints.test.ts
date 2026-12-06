@@ -112,6 +112,52 @@ it.each([
   },
 );
 
+it("refuses an unplaced Cell Pin used only as the named switch phase", async () => {
+  const path = "phase.sp";
+  const deck = ".subckt filter S1 out\nR1 out 0 1k\n.ends filter\n.end\n";
+  const imported = await importSpiceSources(
+    [{ path, bytes: Buffer.from(deck) }],
+    path,
+  );
+  expect(imported.successful).toBe(true);
+  const project = imported.project!;
+  const doc = project.documents.find((d) => d.id === project.topDocumentId)!;
+  const port = doc.netlist!.terminals.find((p) => p.name === "S1")!;
+  const instanceId = port.interfaceInstanceIds[0]!;
+  doc.instances.find((i) => i.id === instanceId)!.placement = null;
+  doc.instances.push({
+    id: "switch",
+    symbolId: "ideal-switch",
+    reference: "S1",
+    netlist: {
+      binding: { kind: "primitive", deviceClass: "switch" },
+      parameters: {},
+    },
+    placement: null,
+  });
+  for (const net of doc.nets) {
+    const terminal = net.terminals.find((t) => t.instanceId === "R1");
+    if (terminal)
+      net.terminals.push({ instanceId: "switch", pinName: terminal.pinName });
+  }
+  const snapshot = snapshotDocument(
+    project,
+    doc.id,
+    Buffer.from(serializeProject(project)),
+  );
+  expect(() => compileSnapshot(snapshot)).toThrow(
+    `No staged device contact for connected Cell Pin ${instanceId} on net ${port.netId}`,
+  );
+});
+
+it("refuses when the selected Document has no netlist Cell to analyze", () => {
+  const { snapshot } = fixture();
+  delete snapshot.project.documents[0]!.netlist;
+  expect(() => compileSnapshot(snapshot)).toThrow(
+    `Cannot analyze device nets for Document ${snapshot.documentId}`,
+  );
+});
+
 it("refuses a standalone power marker on a VCCS control net without a device contact", async () => {
   const path = "gain.sp";
   const deck =
