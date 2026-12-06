@@ -112,9 +112,14 @@ it.each([
   },
 );
 
-it.each([false, true])(
-  "checks a default op-amp supply shared with a VCCS control (%s)",
-  async (sharedControl) => {
+it.each([
+  { explicit: false, sharedControl: false },
+  { explicit: false, sharedControl: true },
+  { explicit: true, sharedControl: false },
+  { explicit: true, sharedControl: true },
+])(
+  "checks the hidden op-amp supply (explicit $explicit, VCCS control $sharedControl)",
+  async ({ explicit, sharedControl }) => {
     const path = "opamp.sp";
     const deck = [
       ".subckt gain VDD vin out",
@@ -142,6 +147,15 @@ it.each([false, true])(
       const net = doc.nets.filter((n) => n.id !== port.netId)[index]!;
       net.terminals.push({ instanceId: "X1", pinName });
     }
+    const ground = doc.nets.find((net) =>
+      net.terminals.some((t) => t.instanceId === "R2" && t.pinName === "2"),
+    )!;
+    if (explicit) {
+      doc.nets
+        .find((n) => n.id === port.netId)!
+        .terminals.push({ instanceId: "X1", pinName: "VDD" });
+      ground.terminals.push({ instanceId: "X1", pinName: "VSS" });
+    }
     const snapshot = snapshotDocument(
       project,
       doc.id,
@@ -157,7 +171,10 @@ it.each([false, true])(
       ).toContainEqual(
         expect.objectContaining({
           canonical: "opamp",
-          hidden_supply_nets: { VDD: null, VSS: null },
+          hidden_supply_nets: {
+            VDD: explicit ? port.netId : null,
+            VSS: explicit ? ground.id : null,
+          },
         }),
       );
   },

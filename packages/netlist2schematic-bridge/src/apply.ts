@@ -6,7 +6,6 @@ import {
 import { executeTransaction, type EditTransaction } from "@icm/edit-engine";
 import {
   CURRENT_MODEL_SCHEMA_VERSION,
-  isPowerMarkerSymbol,
   type CircuitProject,
   type SchematicDocument,
 } from "@icm/model";
@@ -16,7 +15,10 @@ import { renderDocumentSvg } from "@icm/render-svg";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { sha256 } from "./python-json.js";
 import { draftMembership, type NativePlan } from "./native-plan.js";
-import { exportedDeviceNets } from "./device-nets.js";
+import {
+  markerInstanceIds,
+  netsRequiringVisibleContact,
+} from "./device-nets.js";
 import { markerSeats } from "./marker-seats.js";
 import { verifyVisibleRouting } from "./visible-routing.js";
 import { verifyVisibleSupplies } from "./visible-supplies.js";
@@ -93,29 +95,16 @@ function verifyMarkerPlacements(
   source: SchematicDocument,
   saved: SchematicDocument,
 ) {
-  const unplaced = new Set(
-    source.netlist?.terminals.flatMap((p) => p.interfaceInstanceIds),
-  );
-  for (const instance of source.instances)
-    if (isPowerMarkerSymbol(instance.symbolId) || instance.symbolId === "vdd")
-      unplaced.add(instance.id);
+  const unplaced = markerInstanceIds(source);
   for (const instance of saved.instances)
     if (instance.placement) unplaced.delete(instance.id);
   if (!unplaced.size) return;
 
-  // A solitary terminal can stay in the tray if every device use is implicit.
-  // Check source membership even for markers missing from the native plan.
-  const exportedNets = exportedDeviceNets(project, source);
+  const required = netsRequiringVisibleContact(project, source);
   for (const net of source.nets) {
+    if (!required.has(net.id)) continue;
     const marker = net.terminals.find((t) => unplaced.has(t.instanceId));
     if (!marker) continue;
-    const exported = exportedNets.get(net.id);
-    if (
-      net.terminals.length === 1 &&
-      exported?.baseNetIds.length === 1 &&
-      !exported.requiresContact
-    )
-      continue;
     throw new Error(
       `Unplaced connected Cell Pin or power marker ${marker.instanceId} on net ${net.id}`,
     );

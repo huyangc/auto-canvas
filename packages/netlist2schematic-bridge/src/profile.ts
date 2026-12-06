@@ -1,6 +1,6 @@
 import type { Instance, SchematicDocument, SymbolDefinition } from "@icm/model";
 import { hierarchicalSymbolId } from "@icm/symbols";
-import { exportedDeviceNets } from "./device-nets.js";
+import { netsRequiringVisibleContact } from "./device-nets.js";
 import type { Snapshot } from "./snapshot.js";
 import { compareText, digest } from "./python-json.js";
 
@@ -413,7 +413,6 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
   const models = new Map<string, string>();
   const statements: string[] = [];
   const contactNodes = new Set<string>();
-  const hiddenNodes = new Set<string>();
   const cellSymbolIds = new Set(
     snapshot.project.documents.flatMap((cell) =>
       cell.netlist ? [hierarchicalSymbolId(cell.netlist.name)] : [],
@@ -481,7 +480,6 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
     if (prefix === "M") {
       const bulk = aliasFor("B") ?? synthetic("bulk_" + suffix(instance.id));
       nodes.push(bulk);
-      hiddenNodes.add(bulk);
     }
     if (prefix === "Y") {
       statements.push(
@@ -512,11 +510,7 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
       component.hidden_supply_nets = { VDD, VSS };
       const vdd = aliasFor("VDD"),
         vss = aliasFor("VSS");
-      if (vdd && vss) {
-        nodes.unshift(vdd, vss);
-        hiddenNodes.add(vdd);
-        hiddenNodes.add(vss);
-      }
+      if (vdd && vss) nodes.unshift(vdd, vss);
       tail = "opamp";
     } else if (prefix === "E") {
       nodes.splice(1, 0, "0");
@@ -544,25 +538,10 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
   }
   if (!statements.length)
     throw new Error("No supported electrical devices in the selected Document");
-  const exportedNets = exportedDeviceNets(snapshot.project, document);
-  const interfaces = [...profile.ports, ...profile.markers];
-  // Multiple interfaces can also be wired to each other without a device.
-  const interfaceNets = new Set<string>();
-  const sharedNets = new Set<string>();
-  for (const marker of interfaces) {
-    if (interfaceNets.has(marker.net_id)) sharedNets.add(marker.net_id);
-    interfaceNets.add(marker.net_id);
-  }
-  const carriedByCard = (baseId: string) => {
-    const alias = names[baseId]!;
-    return contactNodes.has(alias) || hiddenNodes.has(alias);
-  };
-  for (const marker of interfaces) {
-    const net = exportedNets.get(marker.net_id);
-    if (
-      (net?.requiresContact && !net.baseNetIds.some(carriedByCard)) ||
-      (sharedNets.has(marker.net_id) && !carriedByCard(marker.net_id))
-    ) {
+  const required = netsRequiringVisibleContact(snapshot.project, document);
+  for (const marker of [...profile.ports, ...profile.markers]) {
+    const hosts = required.get(marker.net_id);
+    if (hosts && !hosts.some((id) => contactNodes.has(names[id]!))) {
       const kind =
         "terminal_id" in marker || marker.interface
           ? "Cell Pin"
