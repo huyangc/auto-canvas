@@ -1,4 +1,5 @@
 import type { Instance, SchematicDocument, SymbolDefinition } from "@icm/model";
+import { hierarchicalSymbolId } from "@icm/symbols";
 import { exportedDeviceNets } from "./device-nets.js";
 import type { Snapshot } from "./snapshot.js";
 import { compareText, digest } from "./python-json.js";
@@ -190,6 +191,7 @@ function deviceFor(
   resolved: Resolved,
   snapshot: Snapshot,
   connectedPins: Iterable<string>,
+  cellSymbolIds: ReadonlySet<string>,
 ): Device {
   const binding = instance.netlist?.binding;
   const electrical = snapshot.project.componentDefinitions?.find(
@@ -250,6 +252,7 @@ function deviceFor(
       (kind === "inductor" && drawn.length > 2) ||
       (subcircuit && !(entry && samePins(drawn, entry[1]))) ||
       (!binding && !kind && descriptor && descriptor.target !== "opamp")) &&
+    !cellSymbolIds.has(instance.symbolId) &&
     drawn.length &&
     new Set(drawn).size === drawn.length &&
     [...connectedPins].every((pin) => drawn.includes(pin))
@@ -411,6 +414,11 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
   const statements: string[] = [];
   const contactNodes = new Set<string>();
   const hiddenNodes = new Set<string>();
+  const cellSymbolIds = new Set(
+    snapshot.project.documents.flatMap((cell) =>
+      cell.netlist ? [hierarchicalSymbolId(cell.netlist.name)] : [],
+    ),
+  );
   for (const [idx, instance] of sorted(document.instances).entries()) {
     const resolved = snapshot.symbols[instance.id];
     if (!resolved)
@@ -426,6 +434,7 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
       resolved,
       snapshot,
       connected?.keys() ?? [],
+      cellSymbolIds,
     );
     const { prefix, canonical, pins } = device;
     // Only primitive and inferred passives use the legacy P1/P2 map.
@@ -551,7 +560,7 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
   for (const marker of interfaces) {
     const net = exportedNets.get(marker.net_id);
     if (
-      (net?.usedByDevice && !net.baseNetIds.some(carriedByCard)) ||
+      (net?.requiresContact && !net.baseNetIds.some(carriedByCard)) ||
       (sharedNets.has(marker.net_id) && !carriedByCard(marker.net_id))
     ) {
       const kind =

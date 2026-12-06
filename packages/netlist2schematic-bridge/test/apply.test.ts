@@ -176,6 +176,46 @@ it("applies a layout with an unused, unplaced Cell Pin", () => {
   ).toContainEqual(doc.netlist!.terminals.at(-1));
 });
 
+it("verifies the common-source layout with a Cell Pin used only as the NMOS body default", () => {
+  const { read, wire } = fixture("native-common-source");
+  const project = parseProject(read("project.icproj.json"));
+  const doc = project.documents[0]!;
+  const ground = doc.nets.find((n) => n.id === doc.mosBulkDefaults!.nmosNetId)!;
+  ground.terminals = ground.terminals.filter(
+    (t) => !(t.instanceId === "XM1" && t.pinName === "B"),
+  );
+  doc.mosBulkDefaults!.nmosNetId = "body-net";
+  doc.instances.push({ id: "body-pin", symbolId: "port", placement: null });
+  doc.nets.push({
+    id: "body-net",
+    terminals: [{ instanceId: "body-pin", pinName: "P" }],
+  });
+  doc.netlist!.terminals.push({
+    id: "body-terminal",
+    name: "body",
+    direction: "inout",
+    netId: "body-net",
+    interfaceInstanceIds: ["body-pin"],
+  });
+  const bytes = Buffer.from(serializeProject(project));
+  const snapshot = snapshotDocument(project, doc.id, bytes);
+  const plan = buildNativePlan(snapshot, compileSnapshot(snapshot), wire);
+  const result = applyNativePlan({
+    bytes,
+    project,
+    documentId: doc.id,
+    plan,
+    svg: false,
+  });
+  expect(result.report).toMatchObject({
+    complete: true,
+    electricalEquivalent: true,
+  });
+  expect(
+    parseProject(result.serialized).documents[0]!.mosBulkDefaults?.nmosNetId,
+  ).toBe("body-net");
+});
+
 it("rejects a project object that differs from the hashed source bytes", () => {
   const { read, snapshot, profile, wire } = fixture();
   const plan = buildNativePlan(snapshot, profile, wire);
