@@ -20,3 +20,13 @@ Decisions on the report's deviations:
 - The staged gallery contained 63 links that did not resolve in the worktree. The round restored them from an identical earlier staging area and reran the affected A cases. Accepted: no planner refusal comes from input staging.
 - The netlist-only B column runs the real web-job path through a `tmp/` driver, because `n2s:corpus` has no presentation option. Accepted, as the plan allowed.
 - The fix sizes are estimates without a T242 implementation measurement, and the report says so.
+
+## Round 2 — changes requested (PR #229 review)
+
+Codex PR review on `39619412` (passed, three P2 findings). All three are accurate and in scope. Must fix:
+
+1. **Whole-import order.** `tmp/t242-editor-a.mjs` and the all-Cell `tmp/t242-web.mjs` run submit Cells in Project storage order. The editor submits the top Cell first and only nonempty Cells (`apps/editor/src/features/auto-layout/use-auto-layout.ts:295-302`). Four of the ten requests differ (for example `dz689bvy2n` puts the top Cell 24th), and B splits its deadline over the remaining Cells and needs 24 s to try rail presentation. Rerun both all-Cell comparisons with the editor's selection and order, and update the "Whole-import sensitivity" section, the multi-Cell row of the capability table, `netlist.importCells` in `stats/parity.json` and the summary wherever these counts appear.
+2. **Switch interfaces.** Keep the switch-class totals, but break the row down by drawn interface: two contacts (`1`/`2`, 47 of the 55 drawing first offenders as the review counted, including `386ggqhz53`), three or four contacts (8), and the netlist form's `P`/`N`/`CTRL` (45). Verify these counts from the replay, correct the "with control and signal pins" wording, and reflect the split in the recommended order (a two-contact switch may not need control-pin placement).
+3. **Coupled inductors.** Add a row for inductors linked by an authored `inductorCouplings` record: A groups and preserves them (R143, `docs/specs/auto-layout.md`), B refuses any such record before device classification (`packages/netlist2schematic-bridge/src/profile.ts:345-349`). State it is code-confirmed with zero gallery coverage in either input form.
+
+Keep the round-1 counts and wording discipline elsewhere. Update `report.md` to round 2 and rerun the acceptance commands.
