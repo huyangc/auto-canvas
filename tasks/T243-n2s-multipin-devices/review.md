@@ -17,3 +17,12 @@ Lead checks:
 - Changed tests: two older refusal tests now expect the footprint path for an explicit subcircuit-bound amplifier and check the narrower refusal (connected pins absent from the drawing). This follows the approved scope; no test was weakened.
 
 Visual check of the rendered samples (`tmp/t243-visual/index.html`): the new devices are placed and verified, but layout quality is below A's on the switch network `886ww2h9yh` (crossings, long detours, labels close to symbols). Layout quality of multi-pin footprints is a follow-up, not a defect of this task's goal.
+
+## Round 2 — changes requested (PR #230 review)
+
+Codex PR review on `299575f0`, status passed with two findings. Must fix:
+
+1. **P2: a Cell Pin on a VCCS control net is left unplaced while the result reports complete.** The staged `Y` card carries only the VCCS's two drawn contacts, so a control net whose only drawn terminal is a Cell Pin has no host. `buildNativePlan` skips a formal port without hosts (`packages/netlist2schematic-bridge/src/native-plan.ts`, the `if (!choices?.length) continue;` in the port loop around line 591), and verification never checks it. Before T243 every connected device terminal was staged, so a connected port always had a host; this case is new. Fix: refuse the layout (a clear bridge error) when a formal port's net has no staged host but the port is connected to anything in the source Document, or place and verify that Cell Pin properly. Do not invent a VCCS contact. Keep the existing skip for a port whose net has no other terminal, so baseline outputs stay byte-identical. Add a test that reproduces the review's case (imported VCCS with a resistive load and a control-input Cell Pin) and fails without the fix.
+2. **P3: the vendor check passes when a file has a `local` override but no ledger.** In `scripts/netlist2schematic-vendor.mjs`, require `localChangesSha256` (and therefore `LOCAL_CHANGES.md`) whenever any file record has `local`. Update the vendor test that currently uses exactly the missing-ledger setup, and add a rejection test.
+
+Then rerun the acceptance commands and the full gallery into `tmp/t243-after-r2`, and compare with `tmp/t243-baseline` and `tmp/t243-after`: no regressions against the baseline, byte-identical baseline-complete files, and list any T243 completion that now refuses because of fix 1.
