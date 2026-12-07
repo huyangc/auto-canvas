@@ -129,9 +129,24 @@ export function nativeRoutes(
     throw new Error("A route-only loop without a terminal cannot be exported");
   const edits: SchematicEdit[] = [],
     endpoints = new Map<Vertex, RouteEndpoint>();
-  function junction(p: Point): RouteEndpoint {
-    const junctionId = stableId("junction", [netId, [p.x, p.y]]);
-    edits.push({ kind: "add_junction", junctionId, netId, position: p });
+  function junction(p: Point, contact?: Terminal): RouteEndpoint {
+    const junctionId = stableId("junction", [
+      netId,
+      [p.x, p.y],
+      ...(contact ? [contact] : []),
+    ]);
+    edits.push({
+      kind: "add_junction",
+      junctionId,
+      netId,
+      position: p,
+      ...(contact && {
+        contactAnchor: {
+          instanceId: contact.instanceId,
+          pinName: contact.pinName,
+        },
+      }),
+    });
     return { kind: "junction", junctionId };
   }
   function route(
@@ -186,7 +201,15 @@ export function nativeRoutes(
     }
     // One terminal owns the drawn escape for each distinct artwork contact.
     const groups = Map.groupBy(contact.members, (m) => key(m.position));
-    const shared = groups.size > 1 ? junction(vertex.point) : undefined;
+    // With no trunk, the authored body at the landing owns the other pins'
+    // escapes. A logical join at this position alone would hide its lead.
+    const bodyAtLanding =
+      vertex.neighbors.size === 0
+        ? groups.get(key(vertex.point))?.find((m) => bodyLead(m.endpoint))
+            ?.endpoint
+        : undefined;
+    const shared =
+      groups.size > 1 ? (bodyAtLanding ?? junction(vertex.point)) : undefined;
     if (shared) endpoints.set(vertex, shared);
     for (const [at, members] of groups) {
       const [first, ...others] = members
@@ -200,10 +223,22 @@ export function nativeRoutes(
       if (!first) throw new Error("Empty native terminal contact");
       if (!shared) endpoints.set(vertex, first);
       else if (at === key(vertex.point)) {
-        edits.push({ kind: "connect_endpoints", from: first, to: shared });
+        if (first !== shared)
+          edits.push({ kind: "connect_endpoints", from: first, to: shared });
         // The contact is already at the junction. Its incident tree branch
         // carries an authored body lead without drawing a zero-length escape.
         if (bodyLead(first)) endpoints.set(vertex, first);
+      } else if (bodyAtLanding && bodyLead(first) === false) {
+        // A contact-anchored junction follows the peer's artwork escape.
+        // Ending the dashed lead there preserves the peer's default binding.
+        const anchor = junction(vertex.point, first);
+        route(
+          bodyAtLanding,
+          anchor,
+          [],
+          stableId("route", [netId, bodyAtLanding, anchor]),
+        );
+        edits.push({ kind: "connect_endpoints", from: first, to: anchor });
       } else
         route(first, shared, [], stableId("route", [netId, first, shared]));
       for (const other of others)

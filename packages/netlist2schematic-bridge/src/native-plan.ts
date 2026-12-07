@@ -3,7 +3,9 @@ import {
   endpointKey,
   hasExplicitMosBulkRoute,
   isMosBulkTerminal,
+  resolveEndpointConnection,
 } from "@icm/derived";
+import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { foldNetName, routeEndpoints, transformPoint } from "@icm/model";
 import type {
   AnnotationTextBinding,
@@ -446,6 +448,10 @@ export function buildNativePlan(
     if (seat > first && first >= 0)
       [power[first], power[seat]] = [power[seat]!, power[first]!];
   }
+  const resolver = createProjectSymbolResolver(
+    snapshot.project,
+    builtInSymbols,
+  );
   for (const item of power) {
     const netId = nativeNet(item.net),
       p = integerPoint(readPoint(item.anchor)),
@@ -476,10 +482,35 @@ export function buildNativePlan(
         const direction = toward
           ? { x: Math.sign(toward.x - p.x), y: Math.sign(toward.y - p.y) }
           : { x: 0, y: 1 };
-        const rotation = facing(position(directions[pin.direction]), direction),
-          origin = translate(p, rotate(pin.landing, rotation), -1);
-        place(id, origin, rotation, "none");
+        const rotation = facing(position(directions[pin.direction]), direction);
         const endpoint = terminal(id, pin.name);
+        const instance = instances.get(id)!;
+        const connection = resolveEndpointConnection(
+          {
+            ...doc,
+            presentation: { ...doc.presentation, grid: 1 },
+            instances: [
+              {
+                ...instance,
+                placement: {
+                  position: { x: 0, y: 0 },
+                  rotation,
+                  mirror: "none",
+                },
+              },
+            ],
+          },
+          resolver,
+          endpoint,
+        );
+        if (!connection)
+          throw new Error("Cannot resolve formal supply pin: " + id);
+        // Both the origin and the translated landing lie on the final grid.
+        // Its outward snap therefore selects the same point at any refinement.
+        const origin = translate(p, connection.gridLanding, -1);
+        include(p);
+        include(origin);
+        place(id, origin, rotation, "none");
         const artwork = transformPoint(pin.at, origin, {
           rotation,
           mirror: "none",

@@ -169,68 +169,92 @@ it("verifies the formal supply glyphs at the rotated OTA port contacts", () => {
   });
 });
 
-it("attaches the supply glyph at the landing of a fractional OTA port contact", () => {
-  const {
-    snapshot: { project },
-    wire,
-    profile,
-  } = fixture(ota);
-  const doc = project.documents[0]!;
-  const port = project.componentDefinitions!.find(
-    (d) => d.symbol.id === "port",
-  )!.symbol;
-  const id = profile.markers[0]!.instance_id;
-  port.variants.push({
-    id: "fractional",
-    hiddenPinNames: [],
-    auxiliaryPins: [
-      {
-        name: "P",
-        at: { x: -1.5, y: 0 },
-        direction: "east",
-        routing: { escape: "outward", preferredLanding: { x: 0, y: 0 } },
-      },
-    ],
-  });
-  doc.instances.find((i) => i.id === id)!.symbolVariantId = "fractional";
-  const snapshot = snapshotOf(project);
-  const plan = buildNativePlan(snapshot, compileSnapshot(snapshot), wire);
-  const applied = applyNativePlan({
-    project,
-    bytes: Buffer.from(serializeProject(project)),
-    documentId: doc.id,
-    plan,
-    svg: false,
-  });
-  expect(applied.report).toMatchObject({
-    complete: true,
-    exactPinGeometry: true,
-    visibleSupplies: { presentation: { checked: true, glyphs: 4 } },
-  });
-  const saved = applied.project.documents[0]!;
-  const endpoint = { kind: "terminal", instanceId: id, pinName: "P" } as const;
-  const connection = resolveEndpointConnection(
-    saved,
-    createProjectSymbolResolver(applied.project, builtInSymbols),
-    endpoint,
-  )!;
-  expect(connection.contactPoint).not.toEqual(connection.gridLanding);
-  expect(plan.expectedPins).toContainEqual({
-    endpoint,
-    position: connection.contactPoint,
-  });
-  const glyph = plan.powerPresentation.glyphs.find(
-    (g) => g.owner.kind === "terminal" && g.owner.instanceId === id,
-  )!;
-  for (const { objectId } of glyph.strokes) {
-    expect(
-      saved.drafting!.objects.find((o) => o.id === objectId)!.anchor,
-    ).toMatchObject({
-      objectId: id,
-      fallbackPosition: connection.gridLanding,
+it.each([0, 10])(
+  "attaches the fractional OTA supply port at preferred landing x=%i",
+  (x) => {
+    const {
+      snapshot: { project },
+      wire,
+      profile,
+    } = fixture(ota);
+    const doc = project.documents[0]!;
+    const port = project.componentDefinitions!.find(
+      (d) => d.symbol.id === "port",
+    )!.symbol;
+    const id = profile.markers[0]!.instance_id;
+    port.variants.push({
+      id: "fractional",
+      hiddenPinNames: [],
+      auxiliaryPins: [
+        {
+          name: "P",
+          at: { x: -1.5, y: 0 },
+          direction: "east",
+          routing: { escape: "outward", preferredLanding: { x, y: 0 } },
+        },
+      ],
     });
-  }
-});
+    if (x === 10) {
+      doc.presentation.grid = 20;
+      for (const instance of doc.instances) instance.placement = null;
+      // Keep the OTA's captured D/G/S tips fixed. A two-unit shift in the
+      // symbol origin puts these pins on the fine electrical lattice on grid 20.
+      for (const def of project.componentDefinitions!)
+        if (["nmos", "pmos"].includes(def.symbol.id))
+          for (const pin of def.symbol.pins) pin.at.x -= 2;
+      for (const component of wire.components)
+        component.position = transformPoint(
+          { x: 2, y: 0 },
+          component.position,
+          component,
+        );
+    }
+    doc.instances.find((i) => i.id === id)!.symbolVariantId = "fractional";
+    const snapshot = snapshotOf(project);
+    const plan = buildNativePlan(snapshot, compileSnapshot(snapshot), wire);
+    expect(snapshot.symbols[id]!.pins[0]!.landing.x).toBe(x === 10 ? 20 : 0);
+    expect(plan.nativeGrid).toBe(2);
+    const applied = applyNativePlan({
+      project,
+      bytes: Buffer.from(serializeProject(project)),
+      documentId: doc.id,
+      plan,
+      svg: false,
+    });
+    expect(applied.report).toMatchObject({
+      complete: true,
+      exactPinGeometry: true,
+      visibleSupplies: { presentation: { checked: true, glyphs: 4 } },
+    });
+    const saved = applied.project.documents[0]!;
+    const endpoint = {
+      kind: "terminal",
+      instanceId: id,
+      pinName: "P",
+    } as const;
+    const connection = resolveEndpointConnection(
+      saved,
+      createProjectSymbolResolver(applied.project, builtInSymbols),
+      endpoint,
+    )!;
+    expect(connection.contactPoint).not.toEqual(connection.gridLanding);
+    expect(plan.expectedPins).toContainEqual({
+      endpoint,
+      position: connection.contactPoint,
+    });
+    const glyph = plan.powerPresentation.glyphs.find(
+      (g) => g.owner.kind === "terminal" && g.owner.instanceId === id,
+    )!;
+    for (const { objectId } of glyph.strokes) {
+      expect(
+        saved.drafting!.objects.find((o) => o.id === objectId)!.anchor,
+      ).toMatchObject({
+        objectId: id,
+        fallbackPosition: connection.gridLanding,
+      });
+    }
+  },
+);
 
 it.each([-10, -8])(
   "reuses the selected ground contact in the RC filter with local landing y=%i",

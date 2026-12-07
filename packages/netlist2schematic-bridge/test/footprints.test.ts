@@ -366,3 +366,68 @@ it("stages mixed switch symbols and distinct geometry of the same symbol", () =>
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+it.each(["vccs", "current-source"] as const)(
+  "stages round and diamond %s instances with their own artwork",
+  (symbolId) => {
+    const project = snapshotWith(symbolId, {
+      kind: "primitive",
+      deviceClass: symbolId,
+    }).project;
+    const doc = project.documents[0]!;
+    const round = doc.instances.find((i) => i.id === "X1")!;
+    doc.instances.push({
+      ...round,
+      id: "X2",
+      reference: "X2",
+      symbolVariantId: "diamond",
+    });
+    const snapshot = snapshotDocument(
+      project,
+      doc.id,
+      Buffer.from(serializeProject(project)),
+    );
+    const profile = compileSnapshot(snapshot);
+    const [first, second] = ["X1", "X2"].map(
+      (id) =>
+        Object.values(profile.components).find((c) => c.instance_id === id)!
+          .canonical,
+    );
+    expect(first).not.toBe(second);
+    if (symbolId === "current-source") expect(first).toBe(symbolId);
+    const folder = mkdtempSync(join(tmpdir(), "source-artwork-"));
+    try {
+      const stage = join(folder, "engine");
+      stageEngine(
+        join(import.meta.dirname, "../../../engines/netlist2schematic"),
+        stage,
+        profile,
+      );
+      const primitives = (id: string) =>
+        JSON.parse(
+          readFileSync(
+            join(
+              stage,
+              "analog-canvas-main/packages/components/definitions",
+              id + ".json",
+            ),
+            "utf8",
+          ),
+        ).symbol.primitives;
+      const base = snapshot.symbols.X1!.definition.primitives;
+      const variant = snapshot.symbols.X2!.variant!;
+      expect(primitives(first!)).toEqual(base);
+      expect(primitives(second!)).toEqual([
+        ...base.filter(
+          (p) => !variant.hiddenPrimitiveParts!.includes(p.part ?? ""),
+        ),
+        ...variant.additionalPrimitives!,
+      ]);
+      expect(primitives(second!)).toContainEqual(
+        expect.objectContaining({ kind: "polygon", fill: "none" }),
+      );
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  },
+);

@@ -180,7 +180,15 @@ function footprintDevice(instance: Instance, resolved: Resolved): Device {
     prefix: "Y",
     canonical:
       "footprint_" +
-      digest([instance.symbolId, geometry, resolved.definition.viewBox]),
+      digest([
+        instance.symbolId,
+        geometry,
+        resolved.definition.viewBox,
+        ...(resolved.variant &&
+        resolved.variant.id !== resolved.definition.defaultVariantId
+          ? [resolved.variant.id]
+          : []),
+      ]),
     pins,
     nativePinNames: Object.fromEntries(
       pins.map((pin, i) => [pin, resolved.pins[i]!.name]),
@@ -287,7 +295,8 @@ function deviceDefinition(
     throw new Error(
       `Drawn native pins do not match the supported ${canonical} interface`,
     );
-  const symbol = resolved.definition;
+  const { definition: symbol, variant } = resolved;
+  const hidden = new Set(variant?.hiddenPrimitiveParts);
   return {
     symbol: {
       id: canonical,
@@ -299,7 +308,10 @@ function deviceDefinition(
         const { landing: at, direction } = contact;
         return { name, at, direction, presentation: { visibility: "visible" } };
       }),
-      primitives: resolved.variant?.primitives ?? symbol.primitives,
+      primitives: [
+        ...(variant?.primitives ?? symbol.primitives),
+        ...(variant?.additionalPrimitives ?? []),
+      ].filter((primitive) => !primitive.part || !hidden.has(primitive.part)),
       variants: [{ id: "adapter-visible", hiddenPinNames: [] }],
       defaultVariantId: "adapter-visible",
     },
@@ -451,6 +463,7 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
     const geometry = digest({
       pins: definition.symbol.pins,
       viewBox: definition.symbol.viewBox,
+      primitives: definition.symbol.primitives,
     });
     // Instances are sorted by stable native ID, including after a reorder.
     if (!firstGeometry.has(canonical)) firstGeometry.set(canonical, geometry);
