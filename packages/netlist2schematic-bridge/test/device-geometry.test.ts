@@ -1,5 +1,9 @@
 import { serializeProject } from "@icm/project-protocol";
-import { transformPoint, type CircuitProject } from "@icm/model";
+import {
+  routeEndpoints,
+  transformPoint,
+  type CircuitProject,
+} from "@icm/model";
 import { expect, it } from "vitest";
 import {
   applyNativePlan,
@@ -212,3 +216,71 @@ it("refines a ten-unit grid to place signal ports with a two-unit landing offset
     electricalEquivalent: true,
   });
 });
+
+it.each([true, false])(
+  "connects distinct artwork contacts at a shared landing (with a trunk: %s)",
+  (withTrunk) => {
+    const {
+      snapshot: { project },
+      wire,
+    } = fixture();
+    // C1.1 and R1.2 face each other across the output net of the RC filter.
+    const landing: [number, number] = [374, 64];
+    for (const [id, symbolId, name, localY, offset] of [
+      ["C1", "capacitor", "1", -62, withTrunk ? 0 : 2],
+      ["R1", "resistor", "2", 62, -2],
+    ] as const) {
+      const pin = project
+        .componentDefinitions!.find((d) => d.symbol.id === symbolId)!
+        .symbol.pins.find((p) => p.name === name)!;
+      pin.at = { x: 0, y: localY + offset };
+      pin.routing = {
+        escape: "outward",
+        preferredLanding: { x: 0, y: localY },
+      };
+      const planned = wire.components
+        .find((c) => c.instance_id === id)!
+        .pins.find((p) => p.name === name)!;
+      planned.at = landing;
+      delete planned.escape;
+    }
+    wire.routes.out = withTrunk ? [[landing, [374, 74]]] : [];
+    const snapshot = snapshotOf(project);
+    const plan = buildNativePlan(snapshot, compileSnapshot(snapshot), wire);
+    const applied = applyNativePlan({
+      project,
+      bytes: Buffer.from(serializeProject(project)),
+      documentId: snapshot.documentId,
+      plan,
+      svg: false,
+    });
+    expect(applied.report).toMatchObject({
+      complete: true,
+      visibleSignals: { status: "valid" },
+    });
+    const saved = applied.project.documents[0]!;
+    const junction = saved.junctions.find(
+      (j) => j.position.x === landing[0] && j.position.y === landing[1],
+    )!;
+    for (const [instanceId, pinName] of [
+      ["C1", "1"],
+      ["R1", "2"],
+    ]) {
+      const expected = plan.expectedPins.find(
+        (p) =>
+          p.endpoint.instanceId === instanceId &&
+          p.endpoint.pinName === pinName,
+      )!;
+      if (expected.position.x === landing[0]) {
+        expect(expected.position).toEqual(junction.position);
+        continue;
+      }
+      expect(saved.routes.map(routeEndpoints)).toContainEqual(
+        expect.arrayContaining([
+          { kind: "terminal", instanceId, pinName },
+          { kind: "junction", junctionId: junction.id },
+        ]),
+      );
+    }
+  },
+);

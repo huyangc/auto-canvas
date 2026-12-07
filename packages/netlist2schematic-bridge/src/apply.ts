@@ -288,6 +288,14 @@ export function applyNativePlan({
   const savedResolver = createProjectSymbolResolver(roundtrip, builtInSymbols);
   for (const instance of document.instances) {
     if (!mosBulkKind(instance)) continue;
+    const binding = saved.instances.find(
+      (i) => i.id === instance.id,
+    )?.mosBulkBinding;
+    if (
+      binding?.origin !== instance.mosBulkBinding?.origin ||
+      binding?.netId !== instance.mosBulkBinding?.netId
+    )
+      throw new Error(`NATIVE_MOS_BULK_BINDING_CHANGED: ${instance.id}.B`);
     const body = {
       kind: "terminal",
       instanceId: instance.id,

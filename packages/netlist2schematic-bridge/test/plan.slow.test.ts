@@ -833,3 +833,94 @@ it.skipIf(!available)(
   },
   750000,
 );
+
+it.skipIf(!available)(
+  "keeps an authored body lead dashed when it joins a default-bound four-contact MOS",
+  async () => {
+    const project = await mixedMosProject();
+    const source = project.documents[0]!;
+    const binding = {
+      origin: "cell-default",
+      netId: source.nets.find((net) =>
+        net.terminals.some((t) => t.instanceId === "M1" && t.pinName === "B"),
+      )!.id,
+    } as const;
+    source.mosBulkDefaults!.pmosNetId = binding.netId;
+    const pmos = project.componentDefinitions!.find(
+      (d) => d.symbol.id === "pmos",
+    )!.symbol;
+    pmos.variants.push({ id: "four-terminal", hiddenPinNames: [] });
+    const follower = source.instances.find((i) => i.id === "M1")!;
+    follower.symbolVariantId = "four-terminal";
+    follower.mosBulkBinding = binding;
+    // Only M1.B and M3.B remain on this bias net after removing the shunt.
+    source.instances = source.instances.filter((i) => i.id !== "R1");
+    for (const net of source.nets)
+      net.terminals = net.terminals.filter((t) => t.instanceId !== "R1");
+    const body = (instanceId: string) =>
+      ({ kind: "terminal", instanceId, pinName: "B" }) as const;
+    source.junctions.push({
+      id: "bias-junction",
+      netId: binding.netId,
+      position: { x: 0, y: 0 },
+    });
+    source.routes.push(
+      createRoutePath({
+        id: "authored-body",
+        netId: binding.netId,
+        start: body("M3"),
+        end: { kind: "junction", junctionId: "bias-junction" },
+        bends: [],
+        modes: ["auto"],
+        presentation: "bulk-dashed",
+      }),
+    );
+    const bytes = Buffer.from(serializeProject(project));
+    const dir = mkdtempSync(join(tmpdir(), "n2s-body-binding-"));
+    try {
+      const result = await layoutDocument({
+        project,
+        bytes,
+        outDir: dir,
+        python,
+        iterations: 2000,
+      });
+      expect(result.validation.complete).toBe(true);
+      const saved = parseProject(readFileSync(result.native_project, "utf8"))
+        .documents[0]!;
+      expect(
+        saved.instances.find((i) => i.id === "M1")!.mosBulkBinding,
+      ).toEqual(binding);
+      expect(hasExplicitMosBulkRoute(saved, "M3")).toBe(true);
+      expect(hasExplicitMosBulkRoute(saved, "M1")).toBe(false);
+      const plan: NativePlan = JSON.parse(
+        readFileSync(join(dir, "native-plan.json"), "utf8"),
+      );
+      const ordinary = plan.edits.find(
+        (e) =>
+          e.kind === "set_route_path" &&
+          routeEndpoints(e.route).some(
+            (p) =>
+              p.kind === "terminal" &&
+              p.instanceId === "M1" &&
+              p.pinName === "B",
+          ),
+      );
+      if (ordinary?.kind !== "set_route_path")
+        throw new Error("Missing M1.B branch");
+      ordinary.route.presentation = "bulk-dashed";
+      expect(() =>
+        applyNativePlan({
+          project,
+          bytes,
+          documentId: source.id,
+          plan,
+          svg: false,
+        }),
+      ).toThrow("NATIVE_MOS_BULK_BINDING_CHANGED: M1.B");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  750000,
+);

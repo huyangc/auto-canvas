@@ -2,6 +2,7 @@ import {
   ConnectionGraph,
   endpointKey,
   hasExplicitMosBulkRoute,
+  isMosBulkTerminal,
 } from "@icm/derived";
 import { foldNetName, routeEndpoints, transformPoint } from "@icm/model";
 import type {
@@ -264,7 +265,7 @@ export function buildNativePlan(
     pinEscapes: Pin[] = [],
     powerMarkers: PowerMarker[] = [],
     symbolOverrides: Override[] = [];
-  const authoredBodyLeads = new Set<string>();
+  const mosBodyLeads = new Map<string, boolean>();
   const hosts = new Map<string, Host[]>(),
     contacts = new Map<string, Contacts>();
   const signalRoutes = new Map(
@@ -281,12 +282,20 @@ export function buildNativePlan(
     contacts.set(alias, points);
     return points;
   }
-  function contact(alias: string, point: Point, endpoint: Terminal) {
+  function recordPin(
+    alias: string,
+    point: Point,
+    endpoint: Terminal,
+    artwork: Point,
+  ) {
+    const member = { endpoint, position: artwork };
+    expectedPins.push(member);
+    if (!nativeNets.has(alias)) return;
     const points = netContacts(alias),
       k = key(point);
     const existing = points.get(k);
-    if (existing) existing.members.push(endpoint);
-    else points.set(k, { point, members: [endpoint] });
+    if (existing) existing.members.push(member);
+    else points.set(k, { point, members: [member] });
   }
   function place(
     instanceId: string,
@@ -380,16 +389,15 @@ export function buildNativePlan(
         artwork = transformPoint(local.at, component.position, component);
       }
       // Route endpoints carry the native escape path from artwork to landing.
-      expectedPins.push({ endpoint, position: artwork });
+      recordPin(pin.net, p, endpoint, artwork);
       if (pin.escape)
         pinEscapes.push({
           endpoint,
           position: integerPoint(readPoint(pin.escape)),
         });
       if (nativeNets.has(pin.net)) {
-        if (endpoint.pinName === "B" && hasExplicitMosBulkRoute(doc, id))
-          authoredBodyLeads.add(id);
-        contact(pin.net, p, endpoint);
+        if (isMosBulkTerminal(doc, endpoint))
+          mosBodyLeads.set(id, hasExplicitMosBulkRoute(doc, id));
         append(hosts, pin.net, { component, pin });
       }
     }
@@ -416,7 +424,29 @@ export function buildNativePlan(
       )
       .map((t) => t.netId),
   );
-  for (const item of wire.power) {
+  // When a routed supply splits, the edit engine keeps its ID on the first
+  // source terminal. Seat the existing marker there to retain the body default.
+  const power = [...wire.power];
+  for (const netId of new Set(
+    doc.instances.flatMap((i) => i.mosBulkBinding?.netId ?? []),
+  )) {
+    if (!pools.has(netId) || !doc.routes.some((r) => r.netId === netId))
+      continue;
+    const primary = doc.nets.find((n) => n.id === netId)?.terminals[0];
+    if (!primary) continue;
+    const alias = profile.net_names[netId];
+    const seat = power.findIndex(
+      (item) =>
+        item.net === alias &&
+        profile.components[item.component_id]?.instance_id ===
+          primary.instanceId &&
+        item.pin === primary.pinName,
+    );
+    const first = power.findIndex((item) => item.net === alias);
+    if (seat > first && first >= 0)
+      [power[first], power[seat]] = [power[seat]!, power[first]!];
+  }
+  for (const item of power) {
     const netId = nativeNet(item.net),
       p = integerPoint(readPoint(item.anchor)),
       group = groups.get(netId);
@@ -454,8 +484,7 @@ export function buildNativePlan(
           rotation,
           mirror: "none",
         });
-        contact(item.net, p, endpoint);
-        expectedPins.push({ endpoint, position: artwork });
+        recordPin(item.net, p, endpoint, artwork);
         powerMarkers.push({
           instanceId: id,
           pinName: pin.name,
@@ -605,16 +634,13 @@ export function buildNativePlan(
         netId,
       );
     const endpoint = terminal(id, pin.name);
-    expectedPins.push({
-      endpoint,
-      position: same(pin.at, landing)
-        ? p
-        : transformPoint(pin.at, origin, {
-            rotation: negative ? 180 : 0,
-            mirror: "none",
-          }),
-    });
-    contact(item.net, p, endpoint);
+    const artwork = same(pin.at, landing)
+      ? p
+      : transformPoint(pin.at, origin, {
+          rotation: negative ? 180 : 0,
+          mirror: "none",
+        });
+    recordPin(item.net, p, endpoint, artwork);
     powerMarkers.push({
       instanceId: id,
       pinName: pin.name,
@@ -719,11 +745,11 @@ export function buildNativePlan(
         { x: 0, y: -18 },
       );
     const endpoint = terminal(id, port.pin);
-    expectedPins.push({
-      endpoint,
-      position: transformPoint(raw.at, origin, { rotation, mirror: "none" }),
+    const artwork = transformPoint(raw.at, origin, {
+      rotation,
+      mirror: "none",
     });
-    contact(alias, anchor, endpoint);
+    recordPin(alias, anchor, endpoint, artwork);
     const segments = signalRoutes.get(alias) ?? [];
     const path: Point[] = [];
     if (chosen) {
@@ -749,7 +775,7 @@ export function buildNativePlan(
     if (netId !== undefined)
       edits.push(
         ...nativeRoutes(netId, segments, netContacts(alias), {
-          authoredBodyLeads,
+          mosBodyLeads,
           allowIsolated: draft && !powerRoutes.has(alias),
         }),
       );
@@ -812,7 +838,9 @@ export function buildNativePlan(
   if (edits.length + joins.length > 1024)
     throw new Error("Native transaction edit limit exceeded");
   const terminals = (alias: string) =>
-    [...netContacts(alias).values()].flatMap((c) => c.members);
+    [...netContacts(alias).values()].flatMap((c) =>
+      c.members.map((m) => m.endpoint),
+    );
   const signalGeometry = pythonDict(
     Object.entries(wire.routes)
       .filter(([alias]) => nativeNets.has(alias))
