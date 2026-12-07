@@ -11,10 +11,12 @@ import {
   electricalConnectionGrid,
   foldNetName,
   routeEndpoints,
+  scalarConnectivityEvidence,
   transformPoint,
 } from "@icm/model";
 import type {
   AnnotationTextBinding,
+  Instance,
   Mirror,
   Point,
   Rotation,
@@ -42,6 +44,7 @@ import {
   type Terminal,
   type Segment,
 } from "./native-geometry.js";
+import { splitLabelFallback, type SplitLabelHost } from "./split-label.js";
 import { SupplyGlyphs, supplySymbol } from "./supply-glyphs.js";
 import {
   continuation,
@@ -388,6 +391,7 @@ function planOnGrid(
     if (existing) existing.members.push(member);
     else points.set(k, { point, members: [member] });
   }
+  const placed = new Map<string, NonNullable<Instance["placement"]>>();
   function place(
     instanceId: string,
     origin: Point,
@@ -398,6 +402,7 @@ function planOnGrid(
     const position = integerPoint(origin),
       placement = { position, rotation, mirror },
       old = instances.get(instanceId);
+    placed.set(instanceId, placement);
     if (!old) {
       if (!symbolId)
         throw new Error("A new native marker needs a canonical symbol");
@@ -512,6 +517,26 @@ function planOnGrid(
       g.baseNetIds.map((id) => [id, g] as const),
     ),
   );
+  const sourceClaims = new Set(
+    scalarConnectivityEvidence(doc)
+      .filter((e) => e.kind === "name-claim")
+      .map((e) => e.id),
+  );
+  // With no claims, the resolver derives the VDD domain from the formal
+  // supply Pin itself. It groups that Pin globally but reports local scope
+  // until a claim exists. Leave claim-free geometry at its reported scope.
+  const generatedScopes = new Map<string, "local" | "global">();
+  function claimScope(group: Snapshot["logicalNets"][number] | undefined) {
+    const scope =
+      group?.name &&
+      group.formalTerminalIds.length &&
+      group.powerDomain === "vdd" &&
+      !group.evidenceIds.some((id) => sourceClaims.has(id))
+        ? "global"
+        : (group?.scope ?? "local");
+    if (group) generatedScopes.set(group.id, scope);
+    return scope;
+  }
   const protectedFormals = new Set(
     (doc.netlist?.terminals ?? [])
       .filter((t) => groups.get(t.netId)?.powerDomain !== "vdd")
@@ -668,7 +693,7 @@ function planOnGrid(
             netId,
             name,
             owner: { kind: "net-label", annotationId: id },
-            scope: group?.scope ?? "local",
+            scope: claimScope(group),
           },
         });
       }
@@ -742,7 +767,7 @@ function planOnGrid(
           name,
           netId,
           owner: { kind: "power-marker", objectId: id },
-          scope: group?.scope ?? "local",
+          scope: claimScope(group),
           powerDomain: ground ? "ground" : "vdd",
         },
       });
@@ -924,23 +949,36 @@ function planOnGrid(
     for (const netId of group.baseNetIds) {
       if (namedNets.has(netId)) continue;
       const host = hosts.get(profile.net_names[netId]!)?.[0];
-      if (!host)
-        throw new Error(
-          "No visible device contact for split net label: " + netId,
-        );
-      const { component, pin } = host;
-      const tip = integerPoint(readPoint(pin.at));
+      const anchor: SplitLabelHost | undefined = host
+        ? {
+            objectId: host.component.instance_id,
+            pinName: host.pin.name,
+            origin: host.component.position,
+            tip: integerPoint(readPoint(host.pin.at)),
+          }
+        : splitLabelFallback(
+            snapshot,
+            doc,
+            profile,
+            resolver,
+            netId,
+            group.name,
+            group.scope ?? "local",
+            edits,
+            placed,
+          );
+      if (!anchor) continue;
       const id = stableId("split-label", [
         netId,
-        component.instance_id,
-        pin.name,
+        anchor.objectId,
+        ...(anchor.pinName ? [anchor.pinName] : []),
       ]);
       label(
-        component.instance_id,
+        anchor.objectId,
         "net-label",
         { kind: "net-name", netId },
-        component.position,
-        translate(tip, component.position, -1),
+        anchor.origin,
+        translate(anchor.tip, anchor.origin, -1),
         netId,
         id,
       );
@@ -952,7 +990,7 @@ function planOnGrid(
           netId,
           owner: { kind: "net-label", annotationId: id },
           name: group.name,
-          scope: group.scope ?? "local",
+          scope: claimScope(group),
         },
       });
     }
@@ -1015,7 +1053,8 @@ function planOnGrid(
         id,
         {
           name: group?.name || alias,
-          scope: group?.scope ?? "local",
+          scope:
+            (group && generatedScopes.get(group.id)) ?? group?.scope ?? "local",
           terminals: terminals(alias),
         },
       ] as const;
