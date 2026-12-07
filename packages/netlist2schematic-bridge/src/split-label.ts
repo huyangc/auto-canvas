@@ -1,4 +1,9 @@
-import { isMosBulkTerminal, resolveEndpointConnection } from "@icm/derived";
+import {
+  isMosBulkTerminal,
+  isVisibleEndpoint,
+  resolveAnnotationName,
+  resolveEndpointConnection,
+} from "@icm/derived";
 import {
   instanceBuiltInSubcircuit,
   resolveReviewedExternalBinding,
@@ -6,24 +11,23 @@ import {
 import {
   circuitComponentTerminals,
   foldNetName,
+  type CircuitProject,
+  type Net,
   type Instance,
   type Point,
   type SchematicDocument,
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import type { SchematicEdit } from "@icm/edit-engine";
-import type { Snapshot } from "./snapshot.js";
 import type { Profile } from "./profile.js";
 
 function hasHiddenBinding(
-  snapshot: Snapshot,
+  project: CircuitProject,
   doc: SchematicDocument,
   instance: Instance,
   pinName: string,
   netId: string,
 ) {
-  if (snapshot.symbols[instance.id]?.pins.some((pin) => pin.name === pinName))
-    return false;
   if (
     isMosBulkTerminal(doc, {
       kind: "terminal",
@@ -33,7 +37,6 @@ function hasHiddenBinding(
   )
     return instance.mosBulkBinding?.netId === netId;
   const binding = instance.netlist?.binding;
-  const project = snapshot.project;
   if (binding?.kind !== "external-subcircuit")
     return (
       instanceBuiltInSubcircuit(project, instance)?.ports.some(
@@ -61,6 +64,26 @@ function hasHiddenBinding(
   );
 }
 
+export function hasOnlyBoundHiddenTerminals(
+  project: CircuitProject,
+  doc: SchematicDocument,
+  resolver: SymbolResolver,
+  net: Net,
+): boolean {
+  return (
+    net.terminals.length > 0 &&
+    net.terminals.every((t) => {
+      if (isVisibleEndpoint(doc, resolver, { kind: "terminal", ...t }))
+        return false;
+      const instance = doc.instances.find((i) => i.id === t.instanceId);
+      return (
+        !!instance &&
+        hasHiddenBinding(project, doc, instance, t.pinName, net.id)
+      );
+    })
+  );
+}
+
 export type SplitLabelHost = {
   objectId: string;
   pinName?: string;
@@ -71,7 +94,7 @@ export type SplitLabelHost = {
 // Called only for pieces without a staged device contact. The source routes
 // and junctions are removed, so only the replacement stubs can carry a label.
 export function splitLabelFallback(
-  snapshot: Snapshot,
+  project: CircuitProject,
   doc: SchematicDocument,
   profile: Profile,
   resolver: SymbolResolver,
@@ -81,6 +104,7 @@ export function splitLabelFallback(
   edits: SchematicEdit[],
   placed: ReadonlyMap<string, NonNullable<Instance["placement"]>>,
 ): SplitLabelHost | undefined {
+  let host: SplitLabelHost | undefined;
   for (const marker of [...profile.markers, ...profile.ports]) {
     if (marker.net_id !== netId) continue;
     const id = marker.instance_id;
@@ -88,15 +112,30 @@ export function splitLabelFallback(
     const placement = placed.get(id) ?? instance?.placement;
     if (!instance || !placement) continue;
     if (
-      doc.connectivityEvidence.some(
-        (e) =>
-          e.kind === "name-claim" &&
-          e.netId === netId &&
-          e.owner.kind === "power-marker" &&
-          e.owner.objectId === id &&
-          e.scope === scope &&
-          foldNetName(e.name) === foldNetName(name),
-      )
+      doc.connectivityEvidence.some((claim) => {
+        if (
+          claim.kind !== "name-claim" ||
+          claim.netId !== netId ||
+          claim.scope !== scope ||
+          foldNetName(claim.name) !== foldNetName(name)
+        )
+          return false;
+        const owner = claim.owner;
+        if (owner.kind === "power-marker") return owner.objectId === id;
+        if (owner.kind !== "net-label") return false;
+        const label = doc.annotations.find((a) => a.id === owner.annotationId);
+        // An object anchor follows this marker through placement. Old
+        // route and junction anchors are detached during layout.
+        return (
+          !!label &&
+          (label.kind === "net-label" || label.kind === "power-label") &&
+          label.visible !== false &&
+          label.netId === netId &&
+          label.anchor.kind === "object" &&
+          label.anchor.objectId === id &&
+          foldNetName(resolveAnnotationName(doc, label)) === foldNetName(name)
+        );
+      })
     )
       return;
     const point = resolveEndpointConnection(
@@ -105,13 +144,14 @@ export function splitLabelFallback(
       { kind: "terminal", instanceId: id, pinName: marker.pin },
     );
     if (point)
-      return {
+      host ??= {
         objectId: id,
         pinName: marker.pin,
         origin: placement.position,
         tip: point.contactPoint,
       };
   }
+  if (host) return host;
   for (const edit of edits)
     if (edit.kind === "add_junction" && edit.netId === netId)
       return {
@@ -120,15 +160,6 @@ export function splitLabelFallback(
         tip: edit.position,
       };
   const net = doc.nets.find((n) => n.id === netId);
-  if (
-    net?.terminals.length &&
-    net.terminals.every((t) => {
-      const instance = doc.instances.find((i) => i.id === t.instanceId);
-      return (
-        instance && hasHiddenBinding(snapshot, doc, instance, t.pinName, netId)
-      );
-    })
-  )
-    return;
+  if (net && hasOnlyBoundHiddenTerminals(project, doc, resolver, net)) return;
   throw new Error("No visible device contact for split net label: " + netId);
 }

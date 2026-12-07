@@ -354,9 +354,9 @@ it.skipIf(!available)(
         };
       }
       const resolver = createProjectSymbolResolver(project, builtInSymbols);
-      expect(() => verifyVisibleSupplies(doc, resolver, plan, doc)).toThrow(
-        "NATIVE_SUPPLY_ARTWORK_WRONG_OWNER",
-      );
+      expect(() =>
+        verifyVisibleSupplies(doc, resolver, plan, doc, project),
+      ).toThrow("NATIVE_SUPPLY_ARTWORK_WRONG_OWNER");
     } finally {
       rmSync(outDir, { recursive: true, force: true });
     }

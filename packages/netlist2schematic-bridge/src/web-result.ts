@@ -186,6 +186,7 @@ export function browserResult({
     resolver,
     plan,
     nativeInput,
+    next,
   );
   if (!equivalent(project, parseProject(serializeProject(next))))
     throw new Error("WEB_ROUNDTRIP_FAILED");

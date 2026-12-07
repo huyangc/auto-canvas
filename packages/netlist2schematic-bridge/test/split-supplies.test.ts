@@ -40,7 +40,8 @@ function supplySplit() {
     source,
     resolver,
     plan,
-    verify: () => verifyVisibleSupplies(saved, resolver, plan, source),
+    project,
+    verify: () => verifyVisibleSupplies(saved, resolver, plan, source, project),
   };
 }
 
@@ -97,7 +98,7 @@ it("requires a visible owner on each split conductor even with one physical comp
 });
 
 it("refuses to pool separate source Logical Nets into one saved supply", () => {
-  const { saved, resolver, plan } = supplySplit();
+  const { saved, resolver, plan, project } = supplySplit();
   const source = structuredClone(saved);
   const claim = source.connectivityEvidence.find((e) => e.netId === "0-2");
   if (claim?.kind !== "name-claim") throw new Error("Missing ground claim");
@@ -110,9 +111,9 @@ it("refuses to pool separate source Logical Nets into one saved supply", () => {
       terminals: net.terminals.map((t) => ({ kind: "terminal", ...t })),
     };
   }
-  expect(() => verifyVisibleSupplies(saved, resolver, plan, source)).toThrow(
-    "NATIVE_SUPPLY_IDENTITY_CHANGED",
-  );
+  expect(() =>
+    verifyVisibleSupplies(saved, resolver, plan, source, project),
+  ).toThrow("NATIVE_SUPPLY_IDENTITY_CHANGED");
 });
 
 it("rejects swapped capacitor pins on the two authored ground conductors", () => {
@@ -152,6 +153,7 @@ it("rejects swapped capacitor pins on the two authored ground conductors", () =>
         powerPresentation: { version: "native-supply-glyph-v1", glyphs: [] },
       },
       source,
+      project,
     ),
   ).toThrow("NATIVE_SUPPLY_TERMINAL_WRONG_NET");
 });

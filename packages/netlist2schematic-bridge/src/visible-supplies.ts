@@ -5,6 +5,7 @@ import { key, type Line, type Segment } from "./native-geometry.js";
 import {
   foldNetName,
   type Net,
+  type CircuitProject,
   type SchematicDocument,
   type Point,
   type RouteEndpoint,
@@ -20,6 +21,7 @@ import {
   resolveEndpointConnection,
   resolveNetLabelBinding,
 } from "@icm/derived";
+import { hasOnlyBoundHiddenTerminals } from "./split-label.js";
 import type { NativePlan } from "./native-plan.js";
 
 export function verifySupplyConductors(
@@ -245,6 +247,7 @@ export function verifyVisibleSupplies(
   resolver: SymbolResolver,
   plan: Pick<NativePlan, "powerGeometry" | "powerPresentation">,
   source: SchematicDocument,
+  project: CircuitProject,
 ) {
   if (!plan.powerGeometry)
     return { status: "legacy-plan-without-supply-geometry", checked: false };
@@ -335,7 +338,10 @@ export function verifyVisibleSupplies(
     );
     if (
       groups.byBaseNetId.get(netId)!.baseNetIds.length > 1 &&
-      owners.length === 0
+      owners.length === 0 &&
+      (document.routes.some((r) => r.netId === netId) ||
+        document.junctions.some((j) => j.netId === netId) ||
+        !hasOnlyBoundHiddenTerminals(project, document, resolver, net))
     )
       throw new Error(
         "NATIVE_SUPPLY_CONNECTION_OPEN: split supply has no connected naming owner",

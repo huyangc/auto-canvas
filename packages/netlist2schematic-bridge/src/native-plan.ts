@@ -11,7 +11,8 @@ import {
   electricalConnectionGrid,
   foldNetName,
   routeEndpoints,
-  scalarConnectivityEvidence,
+  isSupplyPortSymbol,
+  scalarCellTerminals,
   transformPoint,
 } from "@icm/model";
 import type {
@@ -517,23 +518,36 @@ function planOnGrid(
       g.baseNetIds.map((id) => [id, g] as const),
     ),
   );
-  const sourceClaims = new Set(
-    scalarConnectivityEvidence(doc)
-      .filter((e) => e.kind === "name-claim")
-      .map((e) => e.id),
+  // A formal Pin on a supply symbol or power label groups globally even
+  // when the group's only authored claims are local.
+  const formalSupplies = new Set(
+    scalarCellTerminals(doc.netlist).flatMap((terminal) => {
+      const group = groups.get(terminal.netId);
+      if (
+        !group?.name ||
+        foldNetName(group.name) !== foldNetName(terminal.name)
+      )
+        return [];
+      const onSupply =
+        terminal.interfaceInstanceIds.some((id) =>
+          isSupplyPortSymbol(instances.get(id)?.symbolId ?? ""),
+        ) ||
+        doc.annotations.some(
+          (a) =>
+            a.id === terminal.interfaceAnnotationId && a.kind === "power-label",
+        );
+      return onSupply ? [group.id] : [];
+    }),
   );
-  // With no claims, the resolver derives the VDD domain from the formal
-  // supply Pin itself. It groups that Pin globally but reports local scope
-  // until a claim exists. Leave claim-free geometry at its reported scope.
+  function effectiveScope(group: Snapshot["logicalNets"][number] | undefined) {
+    return group && formalSupplies.has(group.id)
+      ? "global"
+      : (group?.scope ?? "local");
+  }
+  // A group with no generated claims retains its reported scope on save.
   const generatedScopes = new Map<string, "local" | "global">();
   function claimScope(group: Snapshot["logicalNets"][number] | undefined) {
-    const scope =
-      group?.name &&
-      group.formalTerminalIds.length &&
-      group.powerDomain === "vdd" &&
-      !group.evidenceIds.some((id) => sourceClaims.has(id))
-        ? "global"
-        : (group?.scope ?? "local");
+    const scope = effectiveScope(group);
     if (group) generatedScopes.set(group.id, scope);
     return scope;
   }
@@ -736,8 +750,8 @@ function planOnGrid(
             claim.netId === netId &&
             claim.owner.kind === "power-marker" &&
             claim.owner.objectId === id &&
-            claim.scope === group?.scope &&
-            foldNetName(claim.name) === foldNetName(group.name ?? ""),
+            claim.scope === effectiveScope(group) &&
+            foldNetName(claim.name) === foldNetName(group?.name ?? ""),
         )
       )
         namedNets.add(netId);
@@ -957,13 +971,13 @@ function planOnGrid(
             tip: integerPoint(readPoint(host.pin.at)),
           }
         : splitLabelFallback(
-            snapshot,
+            snapshot.project,
             doc,
             profile,
             resolver,
             netId,
             group.name,
-            group.scope ?? "local",
+            effectiveScope(group),
             edits,
             placed,
           );
