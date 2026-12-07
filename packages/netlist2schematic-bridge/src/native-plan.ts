@@ -4,9 +4,15 @@ import {
   hasExplicitMosBulkRoute,
   isMosBulkTerminal,
   resolveEndpointConnection,
+  visibleSymbolInkBounds,
 } from "@icm/derived";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
-import { foldNetName, routeEndpoints, transformPoint } from "@icm/model";
+import {
+  electricalConnectionGrid,
+  foldNetName,
+  routeEndpoints,
+  transformPoint,
+} from "@icm/model";
 import type {
   AnnotationTextBinding,
   Mirror,
@@ -42,6 +48,7 @@ import {
   extendTree,
   nativeRoutes,
   type Contacts,
+  type MosBodyLead,
 } from "./native-routes.js";
 
 type Host = {
@@ -188,6 +195,41 @@ export function draftMembership(
   return { joins };
 }
 
+// Both points are symbol-local. A quarter-turn or mirror preserves the
+// junction lattice because the planned component origin is grid-aligned.
+function insetBodySplit(
+  symbol: Snapshot["symbols"][string],
+  pin: Snapshot["symbols"][string]["pins"][number],
+  grid: number,
+): Point | undefined {
+  const box = visibleSymbolInkBounds({
+    definition: symbol.definition,
+    ...(symbol.variant && { variant: symbol.variant }),
+  });
+  const [dx, dy] = directions[pin.direction];
+  const axis = dx ? "x" : "y";
+  const across = dx ? "y" : "x";
+  const outward = dx || dy;
+  const edge = box[axis] + (outward > 0 ? (dx ? box.width : box.height) : 0);
+  if (
+    pin.at[across] !== pin.landing[across] ||
+    pin.at[across] <= box[across] ||
+    pin.at[across] >= box[across] + (dx ? box.height : box.width) ||
+    outward * (edge - pin.at[axis]) <= 0
+  )
+    return undefined;
+
+  // Start one lattice point in from the landing. Prefer the Document grid
+  // when it leaves room for a nonzero dashed lead outside the peer.
+  for (const pitch of [grid, electricalConnectionGrid(grid), 1]) {
+    const step = Math.ceil((outward * pin.landing[axis]) / pitch) - 1;
+    const coordinate = outward * step * pitch;
+    if (pin.landing[across] % pitch === 0 && outward * (coordinate - edge) >= 0)
+      return { ...pin.landing, [axis]: coordinate };
+  }
+  return undefined;
+}
+
 export function buildNativePlan(
   snapshot: Snapshot,
   profile: Profile,
@@ -278,7 +320,7 @@ function planOnGrid(
     pinEscapes: Pin[] = [],
     powerMarkers: PowerMarker[] = [],
     symbolOverrides: Override[] = [];
-  const mosBodyLeads = new Map<string, boolean>();
+  const mosBodyLeads = new Map<string, MosBodyLead>();
   const hosts = new Map<string, Host[]>(),
     contacts = new Map<string, Contacts>();
   const signalRoutes = new Map(
@@ -388,7 +430,8 @@ function planOnGrid(
     for (const pin of component.pins) {
       const endpoint = terminal(id, nativePinNames?.[pin.name] ?? pin.name),
         p = integerPoint(readPoint(pin.at));
-      const local = snapshot.symbols[id]?.pins.find(
+      const symbol = snapshot.symbols[id];
+      const local = symbol?.pins.find(
         (contact) => contact.name === endpoint.pinName,
       );
       let artwork = p;
@@ -409,8 +452,19 @@ function planOnGrid(
           position: integerPoint(readPoint(pin.escape)),
         });
       if (nativeNets.has(pin.net)) {
-        if (isMosBulkTerminal(doc, endpoint))
-          mosBodyLeads.set(id, hasExplicitMosBulkRoute(doc, id));
+        if (isMosBulkTerminal(doc, endpoint)) {
+          const authored = hasExplicitMosBulkRoute(doc, id);
+          const split =
+            !authored && symbol && local && !same(artwork, p)
+              ? insetBodySplit(symbol, local, grid)
+              : undefined;
+          mosBodyLeads.set(id, {
+            authored,
+            ...(split && {
+              split: transformPoint(split, component.position, component),
+            }),
+          });
+        }
         append(hosts, pin.net, { component, pin });
       }
     }

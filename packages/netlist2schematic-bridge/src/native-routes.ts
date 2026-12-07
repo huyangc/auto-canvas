@@ -17,6 +17,8 @@ import {
   type Terminal,
 } from "./native-geometry.js";
 
+export type MosBodyLead = { authored: boolean; split?: Point };
+
 export type Contacts = Map<
   string,
   { point: Point; members: { endpoint: Terminal; position: Point }[] }
@@ -87,12 +89,12 @@ export function nativeRoutes(
     mosBodyLeads,
   }: {
     allowIsolated?: boolean;
-    mosBodyLeads?: ReadonlyMap<string, boolean>;
+    mosBodyLeads?: ReadonlyMap<string, MosBodyLead>;
   } = {},
 ): SchematicEdit[] {
   const bodyLead = (endpoint: RouteEndpoint) =>
     endpoint.kind === "terminal" && endpoint.pinName === "B"
-      ? mosBodyLeads?.get(endpoint.instanceId)
+      ? mosBodyLeads?.get(endpoint.instanceId)?.authored
       : undefined;
   const lines = segments
     .map(([a, b]): [Point, Point] => [
@@ -234,9 +236,10 @@ export function nativeRoutes(
         // carries an authored body lead without drawing a zero-length escape.
         if (bodyLead(first)) endpoints.set(vertex, first);
       } else if (bodyAtLanding && bodyLead(first) === false) {
-        // A contact-anchored junction follows the peer's artwork escape.
-        // Ending the dashed lead there preserves the peer's default binding.
-        const anchor = junction(vertex.point, first);
+        // An inset peer owns the part of its escape inside the symbol. Where
+        // there is room, meet its ordinary route at an exterior junction.
+        const split = mosBodyLeads?.get(first.instanceId)?.split;
+        const anchor = split ? junction(split) : junction(vertex.point, first);
         peerEnd ??= anchor;
         route(
           bodyAtLanding,
@@ -244,7 +247,9 @@ export function nativeRoutes(
           [],
           stableId("route", [netId, bodyAtLanding, anchor]),
         );
-        edits.push({ kind: "connect_endpoints", from: first, to: anchor });
+        if (split)
+          route(first, anchor, [], stableId("route", [netId, first, anchor]));
+        else edits.push({ kind: "connect_endpoints", from: first, to: anchor });
       } else {
         peerEnd ??= first;
         route(first, shared, [], stableId("route", [netId, first, shared]));
