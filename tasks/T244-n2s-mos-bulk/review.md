@@ -16,3 +16,12 @@ Lead checks:
 - Yield: 11 drawn-body MOS and 1 mixed-resistor drawing newly complete (T239 probe: 12/22 on the same IDs, 10 shared). Remaining targets refuse on native electrical equivalence, attachment placement, route audit, or a child Cell (`2rmm2vb45f`), all out of scope.
 
 Visual check (`tmp/t244-visual/index.html`, six cases): the new drawings are placed and verified, but quality is below A's (overlapping labels such as V_B1/V_DD in `38m8wdesbh`, net labels parked far from the circuit, longer wires). Same follow-up as T243: layout quality of B.
+
+## Round 2 — changes requested (PR #231 review)
+
+Codex PR review on `8d0111f0`, status passed with two P2 findings. Both make the landing adapter refuse valid layouts. Must fix:
+
+1. **P2: formal supply glyphs anchor at the landing, not the artwork contact.** In `packages/netlist2schematic-bridge/src/native-plan.ts` (the `glyphs.add` for a formal supply port, around lines 460-465), when the port's artwork contact differs from its grid landing the route correctly ends at the landing but the supply glyph is also anchored there, so `verifySupplyPresentation` refuses with `NATIVE_SUPPLY_ARTWORK_DETACHED`. Fix: keep the route at the landing and attach the glyph to the instance-transformed artwork contact (plan step 3). Test: the review's reproduction (OTA fixture with a supply port contact moved two units, landing unchanged) lays out and verifies; fails on `8d0111f0`.
+2. **P2: newly placed ports are missing from the native grid calculation.** In `native-plan.ts` (around lines 639-643) the final grid computation includes `move_instance` origins but not `place_instance` origins, so an unplaced signal port whose landing offset needs a finer grid gets an off-grid origin and the edit engine refuses with `GRID_ALIGNMENT` (`docs/specs/edit-engine.md` lines 30-32), while the same port already placed is accepted. Fix: include `place_instance` origins in the grid calculation before submitting the transaction. Test: an unplaced signal port with a two-unit landing offset on a 10-unit Document grid lays out; fails on `8d0111f0`.
+
+Then rerun the acceptance commands and the full gallery into `tmp/t244-after-r2`, and compare with `tmp/t244-baseline` and `tmp/t244-after`: no regressions against the baseline, byte-identical baseline-complete files (or the known variance cases only, with cross-apply evidence), and every status change against round 1 with its reason.
