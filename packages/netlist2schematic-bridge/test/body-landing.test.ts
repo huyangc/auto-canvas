@@ -17,14 +17,38 @@ import {
 } from "../src/index.js";
 
 it.each([
-  { defaultBody: false, inset: false, twoBodies: false, gateOnSpan: false },
-  { defaultBody: true, inset: false, twoBodies: false, gateOnSpan: false },
-  { defaultBody: true, inset: true, twoBodies: false, gateOnSpan: false },
-  { defaultBody: true, inset: true, twoBodies: false, gateOnSpan: true },
-  { defaultBody: false, inset: false, twoBodies: true, gateOnSpan: false },
+  {
+    defaultBody: false,
+    landing: "outside",
+    twoBodies: false,
+    gateOnSpan: false,
+  },
+  {
+    defaultBody: true,
+    landing: "outside",
+    twoBodies: false,
+    gateOnSpan: false,
+  },
+  { defaultBody: true, landing: "edge", twoBodies: false, gateOnSpan: false },
+  { defaultBody: true, landing: "edge", twoBodies: false, gateOnSpan: true },
+  {
+    defaultBody: false,
+    landing: "outside",
+    twoBodies: true,
+    gateOnSpan: false,
+  },
+  {
+    defaultBody: true,
+    landing: "extended",
+    twoBodies: false,
+    gateOnSpan: false,
+  },
 ])(
-  "lays out trunkless body leads (default peer $defaultBody, inset $inset, two bodies $twoBodies, gate on span $gateOnSpan)",
-  async ({ defaultBody, inset, twoBodies, gateOnSpan }) => {
+  "lays out trunkless body leads (default peer $defaultBody, landing $landing, two bodies $twoBodies, gate on span $gateOnSpan)",
+  async ({ defaultBody, landing, twoBodies, gateOnSpan }) => {
+    const inset = landing !== "outside";
+    const extended = landing === "extended";
+    const peerLandingX = extended ? -60 : inset ? -20 : -40;
     const path = "body.sp";
     const deck = [
       ".model n NMOS",
@@ -51,7 +75,7 @@ it.each([
     )!;
     const first = doc.instances.find((i) => i.id === body.instanceId)!;
     doc.mosBulkDefaults = {
-      nmosNetId: well.id,
+      ...(!extended && { nmosNetId: well.id }),
       ...(defaultBody && { pmosNetId: well.id }),
     };
     const mos = project.componentDefinitions!.find(
@@ -78,7 +102,7 @@ it.each([
           at: { x: inset ? -18 : -38, y: 0 },
           routing: {
             escape: "outward",
-            preferredLanding: { x: inset ? -20 : -40, y: 0 },
+            preferredLanding: { x: peerLandingX, y: 0 },
           },
         },
       ],
@@ -142,9 +166,7 @@ it.each([
                     x:
                       instance_id === body.instanceId
                         ? 120 - auxiliary.at.x
-                        : inset
-                          ? 140
-                          : 160,
+                        : 120 - peerLandingX,
                     y: 100,
                   },
                   rotation: 0 as const,
@@ -187,7 +209,7 @@ it.each([
     }
     // The shared routing audit sees a lead ending at a junction inside the
     // peer's envelope; B refuses rather than publish what the audit rejects.
-    if (inset) {
+    if (landing === "edge") {
       expect(apply).toThrow(/NATIVE_ROUTE_AUDIT_FAILED/u);
       return;
     }
@@ -216,7 +238,22 @@ it.each([
       expect(resolveRouteGeometry(saved, resolver, lead)!.centerline).toEqual(
         expect.arrayContaining([
           { x: 120, y: 100 },
-          { x: 122, y: 100 },
+          { x: extended ? 130 : 122, y: 100 },
+        ]),
+      );
+    }
+    if (extended) {
+      const escape = saved.routes.find((r) =>
+        routeEndpoints(r).some(
+          (e) =>
+            e.kind === "terminal" && e.instanceId === "M2" && e.pinName === "B",
+        ),
+      )!;
+      expect(escape.presentation).not.toBe("bulk-dashed");
+      expect(resolveRouteGeometry(saved, resolver, escape)!.centerline).toEqual(
+        expect.arrayContaining([
+          { x: 130, y: 100 },
+          { x: 162, y: 100 },
         ]),
       );
     }
