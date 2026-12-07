@@ -295,7 +295,7 @@ it.each([
   });
 });
 
-it("keeps the hidden connected supply and off-grid contact refusals", () => {
+it("keeps the hidden connected supply refusal and stages the visible footprint pin at its landing", () => {
   const snapshot = snapshotWith("inverter");
   const net = snapshot.project.documents[0]!.nets[0]!;
   net.terminals.push({ instanceId: "X1", pinName: "VDD" });
@@ -304,9 +304,10 @@ it("keeps the hidden connected supply and off-grid contact refusals", () => {
   );
   net.terminals.pop();
   snapshot.symbols.X1!.pins[0]!.at.x += 1;
-  expect(() => compileSnapshot(snapshot)).toThrow(
-    "Off-grid artwork contacts need an explicit landing adapter",
-  );
+  const profile = compileSnapshot(snapshot);
+  expect(
+    profile.definitions[profile.components.Y4!.canonical]!.symbol.pins[0]!.at,
+  ).toEqual(snapshot.symbols.X1!.pins[0]!.landing);
 });
 
 it("stages mixed switch symbols and distinct geometry of the same symbol", () => {

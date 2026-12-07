@@ -6,6 +6,8 @@ bounded search checks fixed escape/marker geometry without routing any net.
 """
 from __future__ import annotations
 
+from netlist2schematic.recognition.transistor_topology import is_control_pin
+from netlist2schematic.common.sa_geometry import geometry_symbol
 from collections import defaultdict
 from copy import deepcopy
 from hashlib import sha256
@@ -21,7 +23,6 @@ VERSION = 'readability-refinement-v1'
 ACTIVE = frozenset(('nmos', 'pmos', 'npn', 'pnp'))
 PASSIVE = frozenset(('resistor', 'capacitor', 'inductor', 'diode'))
 SOURCE = frozenset(('current-source', 'voltage-source'))
-CONTROL = frozenset(('G', 'B', 'IN+', 'IN-'))
 CHANNEL = frozenset(('D', 'S', 'C', 'E'))
 EPS = 1e-8
 
@@ -66,9 +67,9 @@ def build_refinement_model(par, comps, nets, index, plan=None):
                 target = by_id[name]
                 control = 'G' if target['symbol'] in ('nmos', 'pmos') else 'B'
                 if (pin in ('D', 'C') and target['nodes'].get(control) == net
-                        and all((n, p) == (name, pin) or p in CONTROL for n, p in ports)):
+                        and all((n, p) == (name, pin) or is_control_pin(by_id[n], p) for n, p in ports)):
                     kind, hosts = 'diode_bias_source', [(name, pin)]
-        elif ports and all(pin in CONTROL for _, pin in ports):
+        elif ports and all(is_control_pin(by_id[n], pin) for n, pin in ports):
             kind, hosts = 'gate_voltage_source', ports
         if kind is None:
             skipped.append(dict(device=comp['id'], reason='nonunique_local_source_role'))
@@ -98,7 +99,7 @@ def _source_anchor(pl, index, row):
 def _rects(par, pl, comps, halo=12):
     result = []
     for i, comp in enumerate(comps):
-        box = par.GEO_DOC[comp['symbol']]['orientations'][pl.orient[i]]['viewBoxAABB']
+        box = par.GEO_DOC[geometry_symbol(comp)]['orientations'][pl.orient[i]]['viewBoxAABB']
         x, y = pl.pos_of(i)
         result.append((x+box['x']-halo, y+box['y']-halo,
                        x+box['x']+box['width']+halo, y+box['y']+box['height']+halo))
@@ -338,7 +339,7 @@ def _source_trials(par, pl, comps, index, model, until):
             for c in range(len(pl.column_x)):
                 if pl.comp_at.get((r, c)) not in (None, i):
                     continue
-                for orientation, geometry in enumerate(par.GEO_DOC[comps[i]['symbol']]['orientations']):
+                for orientation, geometry in enumerate(par.GEO_DOC[geometry_symbol(comps[i])]['orientations']):
                     local = next(pin['at'] for pin in geometry['pins'] if pin['name'] == row['signal_pin'])
                     pin = (pl.column_x[c]+local['x'], pl.row_y[r]+local['y'])
                     cost = abs(pin[0]-target[0])+abs(pin[1]-target[1])

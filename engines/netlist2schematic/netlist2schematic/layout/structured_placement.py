@@ -6,7 +6,8 @@ router.  It never edits the source circuit or writes generated artifacts.
 """
 from __future__ import annotations
 
-from netlist2schematic.recognition.transistor_topology import common_kind
+from netlist2schematic.common.sa_geometry import geometry_symbol
+from netlist2schematic.recognition.transistor_topology import is_control_pin, common_kind
 
 from collections import Counter, defaultdict
 import contextlib
@@ -18,7 +19,7 @@ import statistics
 import time
 
 from netlist2schematic.recognition import device_leveling as dl
-from netlist2schematic.netlist.netlist_core import parse_netlist, to_document
+from netlist2schematic.netlist.netlist_core import parse_netlist, to_document, visible_mos_pins
 from netlist2schematic.common.sa_common import load_local
 
 par = load_local('place_and_route', 'place-and-route.py')
@@ -42,7 +43,7 @@ def _terminals(device):
     """Placement connectivity uses visible pins, not hidden opamp supplies."""
     cls = device['cls']
     if cls == 'MOS':
-        return (device['d'], device['g'], device['s'])
+        return tuple(device[field] for field in visible_mos_pins(device).values())
     if cls == 'BJT':
         return (device['c'], device['b'], device['e'])
     if cls == 'MULTIPIN':
@@ -550,7 +551,7 @@ def _estimate(pl, nets, index, alignment, pairs):
         boxes.append((net, min(xs), min(ys), max(xs), max(ys)))
         # This penalizes a gate facing away, without prescribing its orientation.
         for (name, pin), (x, y) in zip(members, pins):
-            if pin in ('G', 'B', 'IN+', 'IN-', 'OUT'):
+            if pin == 'OUT' or is_control_pin(pl.comps[index[name]], pin):
                 others = [p for p in pins if p != (x, y)]
                 if not others:
                     continue
@@ -681,7 +682,7 @@ def _enforce_geometry_floor(pl, halo=12, channel_tracks=2, track_spacing=10):
     extents_x, extents_y = defaultdict(lambda: [0, 0]), defaultdict(lambda: [0, 0])
     for i, comp in enumerate(pl.comps):
         row, col = pl.cell_of[i]
-        bbox = par.GEO_DOC[comp['symbol']]['orientations'][pl.orient[i]]['viewBoxAABB']
+        bbox = par.GEO_DOC[geometry_symbol(comp)]['orientations'][pl.orient[i]]['viewBoxAABB']
         left, right = max(0, -bbox['x']), max(0, bbox['x'] + bbox['width'])
         top, bottom = max(0, -bbox['y']), max(0, bbox['y'] + bbox['height'])
         extents_x[col][0] = max(extents_x[col][0], left)

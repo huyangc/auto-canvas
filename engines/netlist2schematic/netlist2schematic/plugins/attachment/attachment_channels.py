@@ -3,6 +3,8 @@
 Semantic groups keep their ownership. Only a bounded initial transaction
 allocates common display channels; SA never changes physical axes.
 """
+from netlist2schematic.recognition.transistor_topology import CONTROLS
+from netlist2schematic.common.sa_geometry import geometry_symbol
 from bisect import bisect_right
 from collections import defaultdict
 from copy import deepcopy
@@ -19,7 +21,7 @@ def compile_channels(comps, plan):
     control_at = defaultdict(list)
     for comp in comps:
         for pin, net in comp['nodes'].items():
-            if pin in ('G', 'B'):
+            if pin == CONTROLS.get(comp['symbol']):
                 control_at[net].append([comp['id'], pin, net])
     axes = defaultdict(list)
     junctions = plan['readability_plan']['junctions']
@@ -118,7 +120,7 @@ def _geometry(pl, comps, index, bank):
         if ports is None:
             ports = [(c['id'], pin, value) for net in path['path'][1:-1] for c in comps
                      for pin, value in c['nodes'].items()
-                     if c['id'] not in bank['members'] and value == net and pin in ('G', 'B')]
+                     if c['id'] not in bank['members'] and value == net and pin == CONTROLS.get(c['symbol'])]
         for name, pin, net in ports:
             if comps[index[name]]['nodes'].get(pin) != net:
                 raise ValueError('control_terminal_changed')
@@ -180,7 +182,7 @@ checks remain in the independent static and final geometric verifiers.
     boxes = []
     for i, comp in enumerate(pl.comps):
         x, y = pl.pos_of(i)
-        box = par.GEO_DOC[comp['symbol']]['orientations'][pl.orient[i]]['viewBoxAABB']
+        box = par.GEO_DOC[geometry_symbol(comp)]['orientations'][pl.orient[i]]['viewBoxAABB']
         boxes.append((x+box['x']-halo, y+box['y']-halo,
                       x+box['x']+box['width']+halo, y+box['y']+box['height']+halo))
     boxes.sort(key=lambda b:b[0])
@@ -209,10 +211,10 @@ def channel_trials(par, pl, comps, index, plan, bank, *, options, initialization
     step = options.grid_step
     radius = {}
     for path, _ in ordered:
-        heights = [par.GEO_DOC[comps[index[n]]['symbol']]['orientations'][o]['viewBoxAABB']['height']
+        heights = [par.GEO_DOC[geometry_symbol(comps[index[n]])]['orientations'][o]['viewBoxAABB']['height']
                    for n in path['members'] for o in pl.allowed_orientations(index[n])
-                   if par.GEO_DOC[comps[index[n]]['symbol']]['orientations'][o]['viewBoxAABB']['width'] >=
-                      par.GEO_DOC[comps[index[n]]['symbol']]['orientations'][o]['viewBoxAABB']['height']]
+                   if par.GEO_DOC[geometry_symbol(comps[index[n]])]['orientations'][o]['viewBoxAABB']['width'] >=
+                      par.GEO_DOC[geometry_symbol(comps[index[n]])]['orientations'][o]['viewBoxAABB']['height']]
         if not heights:
             return
         radius[tuple(path['members'])] = max(heights)/2+options.halo

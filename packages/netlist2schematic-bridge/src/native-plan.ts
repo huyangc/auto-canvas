@@ -1,5 +1,5 @@
 import { ConnectionGraph, endpointKey } from "@icm/derived";
-import { foldNetName, routeEndpoints } from "@icm/model";
+import { foldNetName, routeEndpoints, transformPoint } from "@icm/model";
 import type {
   AnnotationTextBinding,
   Mirror,
@@ -361,7 +361,21 @@ export function buildNativePlan(
     for (const pin of component.pins) {
       const endpoint = terminal(id, nativePinNames?.[pin.name] ?? pin.name),
         p = integerPoint(readPoint(pin.at));
-      expectedPins.push({ endpoint, position: p });
+      const local = snapshot.symbols[id]?.pins.find(
+        (contact) => contact.name === endpoint.pinName,
+      );
+      let artwork = p;
+      if (local && !same(local.at, local.landing)) {
+        if (
+          !same(p, transformPoint(local.landing, component.position, component))
+        )
+          throw new Error(
+            `Engine pin misses the native landing: ${id}.${endpoint.pinName}`,
+          );
+        artwork = transformPoint(local.at, component.position, component);
+      }
+      // Route endpoints carry the native escape path from artwork to landing.
+      expectedPins.push({ endpoint, position: artwork });
       if (pin.escape)
         pinEscapes.push({
           endpoint,
@@ -426,11 +440,17 @@ export function buildNativePlan(
           ? { x: Math.sign(toward.x - p.x), y: Math.sign(toward.y - p.y) }
           : { x: 0, y: 1 };
         const rotation = facing(position(directions[pin.direction]), direction),
-          origin = translate(p, rotate(pin.at, rotation), -1);
+          origin = translate(p, rotate(pin.landing, rotation), -1);
         place(id, origin, rotation, "none");
         const endpoint = terminal(id, pin.name);
         contact(item.net, p, endpoint);
-        expectedPins.push({ endpoint, position: p });
+        expectedPins.push({
+          endpoint,
+          position: transformPoint(pin.at, origin, {
+            rotation,
+            mirror: "none",
+          }),
+        });
         powerMarkers.push({
           instanceId: id,
           pinName: pin.name,
@@ -495,6 +515,7 @@ export function buildNativePlan(
     const {
       definition: { id: symbolId },
       pin,
+      landing,
     } = supplySymbol(
       snapshot,
       ground ? "ground" : negative ? "vdd-port" : item.symbol,
@@ -552,7 +573,7 @@ export function buildNativePlan(
     const origin =
       symbolId === item.symbol
         ? readPoint(item.origin)
-        : translate(readPoint(item.anchor), pin.at, negative ? 1 : -1);
+        : translate(readPoint(item.anchor), landing, negative ? 1 : -1);
     place(id, origin, negative ? 180 : 0, "none", symbolId);
     if (
       !ground &&
@@ -572,7 +593,15 @@ export function buildNativePlan(
         netId,
       );
     const endpoint = terminal(id, pin.name);
-    expectedPins.push({ endpoint, position: p });
+    expectedPins.push({
+      endpoint,
+      position: same(pin.at, landing)
+        ? p
+        : transformPoint(pin.at, origin, {
+            rotation: negative ? 180 : 0,
+            mirror: "none",
+          }),
+    });
     contact(item.net, p, endpoint);
     powerMarkers.push({
       instanceId: id,
@@ -593,10 +622,12 @@ export function buildNativePlan(
       port.direction === "output"
         ? ["D", "C", "OUT"]
         : ["G", "B", "IN+", "IN-"];
+    const preferred = ({ pin, component }: Host) =>
+      wanted.includes(pin.name) &&
+      !(pin.name === "B" && component.engine_id.startsWith("M"));
     const { pin } = choices.reduce((a, b) => {
       const order =
-        Number(wanted.includes(a.pin.name)) -
-          Number(wanted.includes(b.pin.name)) ||
+        Number(preferred(a)) - Number(preferred(b)) ||
         compareText(b.component.instance_id, a.component.instance_id) ||
         compareText(b.pin.name, a.pin.name);
       return order < 0 ? b : a;
@@ -609,7 +640,7 @@ export function buildNativePlan(
         x: -direction.x,
         y: -direction.y,
       }),
-      local = rotate(raw.at, rotation);
+      local = rotate(raw.landing, rotation);
     const box = port.symbol.definition.viewBox,
       span = Math.max(48, Math.trunc(Math.max(box.width, box.height)) + 24);
     const number = counts.get(alias) ?? 0;
@@ -676,7 +707,10 @@ export function buildNativePlan(
         { x: 0, y: -18 },
       );
     const endpoint = terminal(id, port.pin);
-    expectedPins.push({ endpoint, position: anchor });
+    expectedPins.push({
+      endpoint,
+      position: transformPoint(raw.at, origin, { rotation, mirror: "none" }),
+    });
     contact(alias, anchor, endpoint);
     const segments = signalRoutes.get(alias) ?? [];
     const path: Point[] = [];

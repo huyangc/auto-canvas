@@ -1,0 +1,18 @@
+# T244 review
+
+## Round 1 — accepted
+
+Reviewed: the uncommitted round-1 diff on `task/T244-n2s-mos-bulk` against `a2b91e5d` (plan on `d19e4e9d`), 2026-12-07. Codex gpt-6.2-astra ran the round; its status line said "partial" only because 20 of the 32 targeted drawings still refuse for out-of-scope reasons.
+
+Every changed path is in the owned paths. `plan.md` is unchanged.
+
+Lead checks:
+
+- Acceptance rerun: `pnpm engines:vendor:check` OK (594 files, 46 recorded local changes); format, docs, lint, deadcode and typecheck pass; bridge and scripts tests 383 passed; slow bridge suite 24 passed; `pnpm engines:n2s:test` exits 0 with the two failures already listed in `scripts/netlist2schematic-known-failures.json` (the plan's raw `unittest discover` command reports them as a failure; they reproduce on `d19e4e9d`); `pnpm test:local` 10686 passed, 7 skipped.
+- Independent gallery comparison: `compare-corpus.mjs tmp/t244-baseline tmp/t244-after` gives 463 → 475 complete, 4 → 3 drafts, 194 → 183 refused; 0 regressions of baseline-complete cases; 922 of 926 baseline-complete files byte-identical. The two differing cases, `m7jcwrpkex` and `p7mrh78gjj`, are the switch layouts that already varied between T243 rounds; the report shows identical profiles, staged geometry and native snapshots, and cross-applying each saved plan on the other revision reproduces its bytes. `p7mrh78gjj` matches the T243 final run exactly. `4fb59zv76m` (draft → refused) is the known adaptive-search case.
+- Diff read:
+  - Engine: a private `.layout_symbol <device> <resource> [bulk]` directive after a device card selects a geometry resource and a drawn MOS body without changing class, model or polarity; `to_document` adds `geometry_symbol` and a visible `B`; geometry readers call `geometry_symbol(component)`, falling back to the family symbol. 44 engine files changed, mostly that mechanical lookup change; all are recorded in `VENDOR.json` and `LOCAL_CHANGES.md`.
+  - Bridge: per-geometry resources registered in sorted native instance order (first geometry keeps the family name); drawn B carried on the card; pins with an off-grid artwork contact staged at their grid landing, with the native plan expecting the transformed artwork contact and checking the engine's landing coordinate.
+- Yield: 11 drawn-body MOS and 1 mixed-resistor drawing newly complete (T239 probe: 12/22 on the same IDs, 10 shared). Remaining targets refuse on native electrical equivalence, attachment placement, route audit, or a child Cell (`2rmm2vb45f`), all out of scope.
+
+Visual check (`tmp/t244-visual/index.html`, six cases): the new drawings are placed and verified, but quality is below A's (overlapping labels such as V_B1/V_DD in `38m8wdesbh`, net labels parked far from the circuit, longer wires). Same follow-up as T243: layout quality of B.

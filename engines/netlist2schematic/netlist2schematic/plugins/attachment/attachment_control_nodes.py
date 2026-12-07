@@ -3,6 +3,7 @@
 Only passive guests and separately anchored sources move. Existing active
 positions, orientations, axes and net incidence remain unchanged.
 """
+from netlist2schematic.common.sa_geometry import geometry_symbol
 from copy import deepcopy
 from math import isfinite
 from statistics import median
@@ -180,7 +181,7 @@ def related_source_trials(pl,comps,index,plan,node,deadline=None):
                 if pl.comp_at.get((r,c)) not in (None,i):continue
                 for orient in pl.allowed_orientations(i):
                     from netlist2schematic.layout.structured_placement import par
-                    geo=par.GEO_DOC[comps[i]['symbol']]['orientations'][orient]
+                    geo=par.GEO_DOC[geometry_symbol(comps[i])]['orientations'][orient]
                     rail=next(p for p in geo['pins'] if p['name']==group['rail_pin'])
                     signal=next(p for p in geo['pins'] if p['name']==group['signal_pin'])
                     point=(cx+signal['at']['x'],y+signal['at']['y'])

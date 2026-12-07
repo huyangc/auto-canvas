@@ -3,6 +3,7 @@
 One common signal node, one confirmed supply, and one unique D/S or C/E
 anchor establish the relation. Shared bias/supply names do not establish it.
 """
+from netlist2schematic.common.sa_geometry import geometry_symbol
 from copy import deepcopy
 from itertools import islice
 from math import ceil
@@ -133,7 +134,7 @@ def bank_trials(par, pl, comps, nets, index, bank, options, deadline=None, diagn
         owner_pins[i] = pin
         choices = []
         for ori in pl.allowed_orientations(i):
-            pins = {p['name']: p for p in par.GEO_DOC[comps[i]['symbol']]['orientations'][ori]['pins']}
+            pins = {p['name']: p for p in par.GEO_DOC[geometry_symbol(comps[i])]['orientations'][ori]['pins']}
             if pins[pin]['direction'] == facing:
                 choices.append(ori)
         if not choices:

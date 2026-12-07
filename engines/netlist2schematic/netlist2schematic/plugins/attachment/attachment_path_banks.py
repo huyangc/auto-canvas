@@ -3,6 +3,7 @@
 This consumes the existing parallel-channel evidence. It never creates host
 ownership, grows axes, searches routes, or reads a ground-truth drawing.
 """
+from netlist2schematic.common.sa_geometry import geometry_symbol
 from collections import Counter, defaultdict
 from copy import deepcopy
 from itertools import islice
@@ -151,7 +152,7 @@ def bank_trials(par, pl, comps, nets, index, bank, options, deadline=None, diagn
         for n, before, after in path['terminals']:
             i = index[n]; choices = []
             for ori in pl.allowed_orientations(i):
-                g = {p['name']: p for p in par.GEO_DOC[comps[i]['symbol']]['orientations'][ori]['pins']}
+                g = {p['name']: p for p in par.GEO_DOC[geometry_symbol(comps[i])]['orientations'][ori]['pins']}
                 if (g[before]['direction'] == ('west' if sign > 0 else 'east')
                         and g[after]['direction'] == ('east' if sign > 0 else 'west')
                         and abs(g[before]['at']['y']-g[after]['at']['y']) <= EPS):

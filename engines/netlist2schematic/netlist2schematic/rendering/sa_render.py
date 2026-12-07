@@ -1,6 +1,7 @@
 """Both SVG styles render the same validated final route."""
 from __future__ import annotations
 
+from netlist2schematic.common.sa_geometry import geometry_symbol
 from collections import defaultdict
 from html import escape
 from pathlib import Path
@@ -74,7 +75,7 @@ def _presentation_labels(par, placement, comps, nets, index, routed, stubs,
     bodies, wires, occupied = [], [], []
     for i, comp in enumerate(comps):
         x, y = placement.pos_of(i)
-        box = par.GEO_DOC[comp['symbol']]['orientations'][placement.orient[i]]['viewBoxAABB']
+        box = par.GEO_DOC[geometry_symbol(comp)]['orientations'][placement.orient[i]]['viewBoxAABB']
         bodies.append((x+box['x'], y+box['y'], x+box['x']+box['width'], y+box['y']+box['height']))
     for _, box, _, _ in supply_markers:
         bodies.append(box)
@@ -244,13 +245,13 @@ def render_svg(par, placement, comps, nets, comp_index, routed, metrics, out,
     bus_layout = ((validation or {}).get('router') == 'constructive-bus-v1'
                   or stage == 'bus_fallback')
     definitions = {symbol: par.effective_symbol(par.load_def(symbol))
-                   for symbol in sorted({comp['symbol'] for comp in comps}
+                   for symbol in sorted({geometry_symbol(comp) for comp in comps}
                                         | {'vdd-port', 'ground'}
                                         | set(filter(None, map(par.power_marker_sym, nets))))}
     xs, ys, labels = [], [], []
     for i, comp in enumerate(comps):
         cx, cy = placement.pos_of(i)
-        box = par.GEO_DOC[comp['symbol']]['orientations'][placement.orient[i]]['viewBoxAABB']
+        box = par.GEO_DOC[geometry_symbol(comp)]['orientations'][placement.orient[i]]['viewBoxAABB']
         label_x = box['x'] + box['width'] + 8
         label_y = max(box['y'] + box['height'] + 14, 32)
         labels.append((label_x, label_y))
@@ -422,7 +423,7 @@ def render_svg(par, placement, comps, nets, comp_index, routed, metrics, out,
         parts.append(f'<rect x="{fmt(bx0)}" y="{fmt(by0)}" width="{fmt(bx1-bx0)}" height="{fmt(by1-by0)}" fill="none" stroke="{color}" stroke-width="1.5" stroke-dasharray="6 4" opacity="0.7"/>')
         parts.append(f'<text x="{fmt(bx0+4)}" y="{fmt(by0+14)}" font-family="sans-serif" font-size="12" fill="{color}">{escape(kind)}</text>')
     for i, comp in enumerate(comps):
-        symbol = comp['symbol']
+        symbol = geometry_symbol(comp)
         cx, cy = placement.pos_of(i)
         orientation = par.GEO_DOC[symbol]['orientations'][placement.orient[i]]
         parts.append(f'<g data-component="{escape(comp["id"], quote=True)}" transform="translate({fmt(cx)} {fmt(cy)})">')

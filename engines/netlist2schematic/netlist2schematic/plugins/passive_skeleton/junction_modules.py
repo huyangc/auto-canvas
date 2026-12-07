@@ -4,6 +4,7 @@ This is a drawing relation, not a new functional circuit label. The two
 control hosts and each arm's own conduction endpoint supply the evidence;
 common power, model names or mere proximity never establish a relation.
 """
+from netlist2schematic.recognition.transistor_topology import CONTROLS
 from collections import defaultdict
 from copy import deepcopy
 from itertools import product
@@ -28,7 +29,7 @@ def discover(plan, comps):
         for net in group['ends']:
             terminals = group['anchors'][net]
             if (len(terminals) == 2 and len({n for n, _ in terminals}) == 2
-                    and all(parts[n]['symbol'] in ACTIVE and p in ('G', 'B') for n, p in terminals)
+                    and all(p == CONTROLS.get(parts[n]['symbol']) for n, p in terminals)
                     and len({parts[n]['symbol'] for n, _ in terminals}) == 1):
                 other = next(n for n in group['ends'] if n != net)
                 hosts = {n for n, _ in terminals}

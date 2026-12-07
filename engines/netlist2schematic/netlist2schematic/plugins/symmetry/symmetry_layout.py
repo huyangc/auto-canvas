@@ -5,6 +5,7 @@ module never invokes an annealer or a router and never changes physical axes.
 """
 from __future__ import annotations
 
+from netlist2schematic.common.sa_geometry import geometry_symbol
 from netlist2schematic.recognition.transistor_topology import common_kind
 
 from collections import defaultdict
@@ -449,7 +450,7 @@ def _orientation_pairs(par, pl, comps, index, a, b, protected):
             return [0, 1]
         if hasattr(pl, 'allowed_orientations'):
             return list(pl.allowed_orientations(i))
-        return list(range(len(par.GEO_DOC[comps[i]['symbol']]['orientations'])))
+        return list(range(len(par.GEO_DOC[geometry_symbol(comps[i])]['orientations'])))
     return product(allowed(ia), allowed(ib))
 
 

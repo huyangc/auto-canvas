@@ -4,6 +4,7 @@ Series composition aligns a common axis. Parallel composition gives children
 separate lanes and two common buses. Prefixes reserve fixed escapes and a
 branch keepout, so buses never run through symbol pins or protection halos.
 """
+from netlist2schematic.common.sa_geometry import geometry_symbol
 from collections import defaultdict
 from math import ceil
 
@@ -51,13 +52,13 @@ def template(par, pl, comps, index, tree, direction, options, *, extra_keepout=0
     def envelope(layout):
         boxes=[]
         for i,(x,y) in layout['positions'].items():
-            box=par.GEO_DOC[comps[i]['symbol']]['orientations'][layout['orientations'][i]]['viewBoxAABB']
+            box=par.GEO_DOC[geometry_symbol(comps[i])]['orientations'][layout['orientations'][i]]['viewBoxAABB']
             boxes.append((x+box['x'],y+box['y'],x+box['x']+box['width'],y+box['y']+box['height']))
         return (min(b[0] for b in boxes),min(b[1] for b in boxes),
                 max(b[2] for b in boxes),max(b[3] for b in boxes))
     def compose(node):
         if node['kind']=='part':
-            i=index[node['device']]; symbol=comps[i]['symbol']
+            i=index[node['device']]; symbol=geometry_symbol(comps[i])
             incoming=next(p for p,n in node['pins'].items() if n==node['ends'][0])
             outgoing=next(p for p,n in node['pins'].items() if n==node['ends'][1])
             choices=[]

@@ -4,6 +4,7 @@ No A* or annealing runs here. Every completed batch is checked against the
 original fixed exits, bodies and rail markers; an incomplete packing is not
 returned as a usable layout.
 """
+from netlist2schematic.recognition.transistor_topology import CONTROLS
 from collections import defaultdict
 from copy import deepcopy
 from dataclasses import asdict
@@ -290,7 +291,7 @@ def _reserve_control_access(par,pl,comps,index,groups,options,fixed,actions):
     def footprint(g):
         vector,a,b,net=_anchor_geometry(par,pl,comps,index,g,options)
         outward=vector if net==g['ends'][0] else tuple(-v for v in vector)
-        if b is not None or a[1] not in ('G','B') or g['role']!='port_extension':return None
+        if b is not None or a[1] != CONTROLS.get(comps[index[a[0]]]['symbol']) or g['role']!='port_extension':return None
         if outward!=VECTORS[pl.pin_dir(index[a[0]],a[1])]:return None
         trial=next(slot_trials(par,pl,comps,index,g,options),None)
         if trial is None:return None
@@ -358,7 +359,7 @@ def slot_trials(par, pl, comps, index, group, options):
             # An R/L inserted in a conduction edge stays on that branch axis.
             target[0]=(pa[0]+pb[0])/2
             if group['role']=='source_control_chain':
-                control=next((t for ts in group['anchors'].values() for t in ts if t[1] in ('G','B') and comps[index[t[0]]]['symbol'] in ACTIVE),None)
+                control=next((t for ts in group['anchors'].values() for t in ts if t[1] == CONTROLS.get(comps[index[t[0]]]['symbol'])),None)
                 if control:
                     exit_point=_point_exit(par,pl,index,control,options)
                     target[0]=exit_point[0]+VECTORS[pl.pin_dir(index[control[0]],control[1])][0]*(options.halo+options.center_spacing)

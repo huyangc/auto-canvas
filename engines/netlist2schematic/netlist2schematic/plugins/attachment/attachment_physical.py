@@ -1,4 +1,5 @@
 """Actual guest regions and owned envelopes for post-SA local coordinates."""
+from netlist2schematic.common.sa_geometry import geometry_symbol
 from collections import defaultdict
 
 EPS = 1e-8
@@ -38,7 +39,7 @@ def physical_member_in_band(placement, i, band):
 
 def body_rect(par, placement, i):
     x, y = placement.pos_of(i)
-    box = par.GEO_DOC[placement.comps[i]['symbol']]['orientations'][placement.orient[i]]['viewBoxAABB']
+    box = par.GEO_DOC[geometry_symbol(placement.comps[i])]['orientations'][placement.orient[i]]['viewBoxAABB']
     return x+box['x'], y+box['y'], x+box['x']+box['width'], y+box['y']+box['height']
 
 

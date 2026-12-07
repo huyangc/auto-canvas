@@ -3,6 +3,7 @@
 VEE is a supply *role*, never an alias for electrical node 0. The external
 Analog Canvas resources and the historical geometry cache remain read-only.
 """
+from netlist2schematic.common.sa_geometry import geometry_symbol
 from copy import deepcopy
 from math import ceil
 from pathlib import Path
@@ -75,7 +76,7 @@ def negative_connection(par, placement, component, pin, net, *, halo=12, grid_st
     bodies = []
     for i, comp in enumerate(placement.comps):
         x, y = placement.pos_of(i)
-        b = par.GEO_DOC[comp['symbol']]['orientations'][placement.orient[i]]['viewBoxAABB']
+        b = par.GEO_DOC[geometry_symbol(comp)]['orientations'][placement.orient[i]]['viewBoxAABB']
         bodies.append(_inflate((x+b['x'], y+b['y'], x+b['x']+b['width'], y+b['y']+b['height']), halo))
     escape = _escape(point, direction, bodies[component], grid_step)
     span = ceil(max(32, halo+20)/grid_step)*grid_step

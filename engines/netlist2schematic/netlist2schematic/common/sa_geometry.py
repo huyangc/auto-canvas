@@ -8,6 +8,11 @@ from netlist2schematic.common.sa_common import ROOT, configure_resources, read_j
 DIRECTIONS = {'east': (1, 0), 'west': (-1, 0), 'north': (0, -1), 'south': (0, 1)}
 
 
+def geometry_symbol(component):
+    """Geometry resource for this instance; symbol remains its electrical family."""
+    return component.get('geometry_symbol', component['symbol'])
+
+
 def transform(point, rotation, mirror):
     x, y = point
     for _ in range((rotation % 360) // 90):

@@ -1,0 +1,135 @@
+import { serializeProject } from "@icm/project-protocol";
+import { transformPoint, type CircuitProject } from "@icm/model";
+import { expect, it } from "vitest";
+import {
+  applyNativePlan,
+  buildNativePlan,
+  compileSnapshot,
+  snapshotDocument,
+} from "../src/index.js";
+import { fixture } from "./apply-fixture.js";
+import { mixedMosProject } from "./mos-fixture.js";
+
+function snapshotOf(project: CircuitProject) {
+  return snapshotDocument(
+    project,
+    project.documents[0]!.id,
+    Buffer.from(serializeProject(project)),
+  );
+}
+
+it("stages a visible NMOS and PMOS body on its real net and a hidden PMOS body on the default rail", async () => {
+  const project = await mixedMosProject();
+  const snapshot = snapshotOf(project);
+  const profile = compileSnapshot(snapshot);
+  const hidden = profile.components.M2!.canonical;
+  expect(hidden).toMatch(/^pmos_[a-f0-9]{64}$/u);
+  for (const [id, family, card] of [
+    ["M1", "pmos", "M1 d g vdd well"],
+    ["M3", "nmos", "M3 d g 0 well"],
+  ] as const) {
+    expect(profile.components[id]!.pins).toEqual(["D", "G", "S", "B"]);
+    expect(profile.netlist.split("\n")).toContain(
+      `.layout_symbol ${id} ${family} bulk`,
+    );
+    const line = profile.netlist
+      .split("\n")
+      .find((l) => l.startsWith(id + " "))!;
+    const model = line.split(" ")[5];
+    expect(line).toBe(`${card} ${model}`);
+    expect(profile.netlist).toContain(
+      `.model ${model} ${family.toUpperCase()}`,
+    );
+    expect(profile.definitions[family]!.symbol.pins.at(-1)).toMatchObject({
+      name: "B",
+      at: snapshot.symbols[id]!.pins.find((p) => p.name === "B")!.landing,
+    });
+  }
+  expect(profile.definitions[hidden]!.symbol.pins.map((p) => p.name)).toEqual([
+    "D",
+    "G",
+    "S",
+  ]);
+  expect(profile.netlist).toContain(`.layout_symbol M2 ${hidden}\n`);
+  expect(profile.netlist).toContain("M2 d g vdd vdd ");
+});
+
+it("reuses each resistor geometry by stable instance ID across input reorderings", () => {
+  const { project } = fixture().snapshot;
+  const doc = project.documents[0]!;
+  const first = doc.instances.find((i) => i.id === "R1")!;
+  expect(
+    compileSnapshot(snapshotOf(project)).definitions.resistor!.symbol.id,
+  ).toBe("resistor");
+  for (const id of ["R2", "R3"]) {
+    doc.instances.push({
+      ...first,
+      id,
+      reference: id,
+      symbolId: "variable-resistor",
+    });
+  }
+  const snapshot = snapshotOf(project);
+  const profile = compileSnapshot(snapshot);
+  const ids = Object.values(profile.components)
+    .filter((c) => c.instance_id.startsWith("R"))
+    .map((c) => c.canonical);
+  expect(ids[0]).toBe("resistor");
+  expect(ids[1]).toMatch(/^resistor_[a-f0-9]{64}$/u);
+  expect(ids[2]).toBe(ids[1]);
+  expect(profile.definitions[ids[1]!]!.symbol.viewBox.width).toBe(
+    snapshot.symbols.R2!.definition.viewBox.width,
+  );
+  doc.instances.reverse();
+  expect(compileSnapshot(snapshotOf(project))).toMatchObject({
+    definitions: profile.definitions,
+    components: profile.components,
+    netlist: profile.netlist,
+  });
+});
+
+it("routes a resistor at its landing and checks its transformed artwork contact", () => {
+  const { snapshot: original, wire } = fixture();
+  const project = original.project;
+  const resistor = project.componentDefinitions!.find(
+    (d) => d.symbol.id === "resistor",
+  )!;
+  const pin = resistor.symbol.pins[0]!;
+  pin.routing = { escape: "outward", preferredLanding: { ...pin.at } };
+  pin.at = { ...pin.at, y: pin.at.y + 2 };
+  const snapshot = snapshotOf(project);
+  const contact = snapshot.symbols.R1!.pins[0]!;
+  expect(contact.at).toEqual(pin.at);
+  expect(contact.landing).toEqual(pin.routing.preferredLanding);
+  const profile = compileSnapshot(snapshot);
+  expect(profile.definitions.resistor!.symbol.pins[0]!.at).toEqual(
+    contact.landing,
+  );
+  const component = wire.components.find((c) => c.instance_id === "R1")!;
+  const plan = buildNativePlan(snapshot, profile, wire);
+  const expected = plan.expectedPins.find(
+    (p) =>
+      p.endpoint.instanceId === "R1" && p.endpoint.pinName === contact.name,
+  )!;
+  expect(expected.position).toEqual(
+    transformPoint(contact.at, component.position, component),
+  );
+  expect(expected.position).not.toEqual(
+    transformPoint(contact.landing, component.position, component),
+  );
+  const applied = applyNativePlan({
+    project,
+    bytes: Buffer.from(serializeProject(project)),
+    documentId: snapshot.documentId,
+    plan,
+    svg: false,
+  });
+  expect(applied.report).toMatchObject({
+    electricalEquivalent: true,
+    exactPinGeometry: true,
+  });
+  component.pins[0]!.at[0] += 1;
+  expect(() => buildNativePlan(snapshot, profile, wire)).toThrow(
+    "misses the native landing",
+  );
+});

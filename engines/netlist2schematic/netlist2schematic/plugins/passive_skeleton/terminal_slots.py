@@ -6,6 +6,7 @@ Templates remain rigid, active cells/axes stay fixed, and every
 accepted move passes the original static and internal-wire checks. Straight
 core exit channels are a soft estimate, never new routing keepouts.
 """
+from netlist2schematic.common.sa_geometry import geometry_symbol
 from collections import defaultdict
 from copy import deepcopy
 from heapq import heappop, heappush
@@ -48,13 +49,13 @@ def _local_shapes(par, comps, geometry, options):
     bodies, markers, stubs = [], [], []
     for i, point in geometry[0].items():
         orient = geometry[1][i]
-        definition = par.GEO_DOC[comps[i]['symbol']]['orientations'][orient]
+        definition = par.GEO_DOC[geometry_symbol(comps[i])]['orientations'][orient]
         box = definition['viewBoxAABB']
         body = _inflate((point[0]+box['x'], point[1]+box['y'],
                          point[0]+box['x']+box['width'], point[1]+box['y']+box['height']), options.halo)
         bodies.append(body)
         for pin, net in comps[i]['nodes'].items():
-            p = par.pin_pos(comps[i]['symbol'], orient, pin)
+            p = par.pin_pos(geometry_symbol(comps[i]), orient, pin)
             p = tuple(point[k]+p[k] for k in (0, 1))
             item = next(p for p in definition['pins'] if p['name'] == pin)
             direction = par.DIR_VEC[item['direction']]
@@ -66,7 +67,7 @@ def _local_shapes(par, comps, geometry, options):
                     from netlist2schematic.common.supply_markers import negative_connection
                     local = SimpleNamespace(comps=[comps[i]], orient=[orient],
                         pos_of=lambda _: point, pin_world=lambda _, name: tuple(
-                            point[k]+par.pin_pos(comps[i]['symbol'], orient, name)[k] for k in (0, 1)),
+                            point[k]+par.pin_pos(geometry_symbol(comps[i]), orient, name)[k] for k in (0, 1)),
                         pin_dir=lambda _, name: next(p['direction'] for p in definition['pins'] if p['name'] == name))
                     connection = negative_connection(par, local, 0, pin, net,
                         halo=options.halo, grid_step=options.grid_step)

@@ -1,6 +1,7 @@
 """Restore immutable placement coordinates for rerouting and independent redraw."""
 from __future__ import annotations
 
+from netlist2schematic.common.sa_geometry import geometry_symbol
 from pathlib import Path
 from copy import deepcopy
 import hashlib
@@ -88,7 +89,7 @@ def load_placement(jpath, *, analog_canvas_root=None):
         if any(type(value) is not int or value < 0 for value in placement.cell_of[i]):
             raise ValueError(f"Invalid row/column for {component['id']}: expected non-negative integers")
         if type(placement.orient[i]) is not int or not 0 <= placement.orient[i] < len(
-                par.GEO_DOC[component['symbol']]['orientations']):
+                par.GEO_DOC[geometry_symbol(component)]['orientations']):
             raise ValueError(f"Invalid orientation for {component['id']}")
     if len(set(placement.cell_of)) != len(comps):
         raise ValueError('Saved placement contains duplicate cells')

@@ -6,6 +6,7 @@ not parse new syntax, alter levels, route wires, or enable another layout mode.
 """
 from __future__ import annotations
 
+from netlist2schematic.recognition.transistor_topology import is_control_pin
 from collections import defaultdict
 from copy import deepcopy
 from hashlib import sha256
@@ -23,7 +24,6 @@ VIOLATION_WEIGHT = 1.25
 EPS = 1e-8
 _PASSIVE = frozenset(('resistor', 'capacitor', 'inductor', 'diode'))
 _ACTIVE = frozenset(('MOS', 'BJT'))
-_CONTROL = frozenset(('G', 'B', 'IN+', 'IN-'))
 _CONDUCTION = frozenset(('D', 'S', 'C', 'E', 'OUT'))
 
 
@@ -80,10 +80,10 @@ def _source_records(devices, junctions):
                         or (host.get('cls') == 'BJT' and host.get('c') == host.get('b') == net)):
                     references.append(member)
             if (kind is None and len(references) == 1 and all(
-                    member == references[0] or pin in _CONTROL for member, pin in ports)):
+                    member == references[0] or is_control_pin(devices[member], pin) for member, pin in ports)):
                 kind = 'diode_bias_source'
                 ports = [port for port in ports if port[0] == references[0]]
-        elif ports and all(pin in _CONTROL for _, pin in ports):
+        elif ports and all(is_control_pin(devices[n], pin) for n, pin in ports):
             kind = 'gate_voltage_source'
         if kind is None:
             rejected.append(dict(device=name, reason='source_host_roles_not_unique'))
@@ -118,10 +118,12 @@ def build_readability_plan(devices, comps, nets, index, structs, levels, row_of)
                         and port[1] not in ('VDD', 'VSS'))
         source = sorted(port for port in ports if devices[port[0]].get('cls') in ('ISRC', 'VSRC'))
         conductive = [port for port in active if port[1] in _CONDUCTION]
+        controls = [port for port in active if is_control_pin(devices[port[0]], port[1])]
         junctions[net] = dict(net=net, ports=deepcopy(active), active_ports=active,
-            conduction_ports=conductive, control_ports=[port for port in active if port[1] in _CONTROL],
+            conduction_ports=conductive, control_ports=controls,
             source_ports=source, is_rail=_rail(net),
-            role='rail' if _rail(net) else 'conduction' if conductive else 'control' if active else 'boundary')
+            role='rail' if _rail(net) else 'conduction' if conductive else 'bulk' if active and all(pin == 'B' and devices[n]['cls'] == 'MOS' for n, pin in active)
+            else 'control' if active else 'boundary')
     patterns, ambiguities, used, links = [], [], set(), {}
 
     def add(kind, members, *, path=(), endpoint_junctions=(), **extra):

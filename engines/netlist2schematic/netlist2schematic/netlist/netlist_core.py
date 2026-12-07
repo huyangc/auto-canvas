@@ -300,6 +300,20 @@ def parse_netlist(path, cell=None) -> dict[str, dict]:
     for line in selected:
         tokens = line.text.split()
         directive = tokens[0].casefold()
+        if directive == '.layout_symbol':
+            # Private layout metadata for an already declared device. Keep its
+            # electrical class and model independent of the geometry resource.
+            if len(tokens) not in (3, 4) or tokens[1] not in devices:
+                raise line.error('expected .layout_symbol device symbol [bulk] after the device')
+            device = devices[tokens[1]]
+            if 'layout_symbol' in device or not re.fullmatch(r'[a-z][a-z0-9_-]*', tokens[2]):
+                raise line.error('duplicate or invalid layout symbol')
+            if len(tokens) == 4:
+                if tokens[3] != 'bulk' or device['cls'] != 'MOS':
+                    raise line.error('only a MOS can draw its bulk terminal')
+                device['drawn_bulk'] = True
+            device['layout_symbol'] = tokens[2]
+            continue
         if directive == '.model' or directive in _IGNORED_DIRECTIVES:
             continue
         if directive.startswith('.'):
@@ -315,6 +329,13 @@ def parse_netlist(path, cell=None) -> dict[str, dict]:
     if not devices:
         raise NetlistError(f'{path}: selected circuit contains no supported devices')
     return devices
+
+
+def visible_mos_pins(device):
+    pins = {'D': 'd', 'G': 'g', 'S': 's'}
+    if device.get('drawn_bulk'):
+        pins['B'] = 'bulk'
+    return pins
 
 
 def terminal_nets(device: dict) -> tuple[str, ...]:
@@ -336,7 +357,7 @@ def to_document(devices: dict[str, dict]) -> dict:
             components.append({'id': name, 'symbol': kind, 'nodes': device['nodes'].copy()})
             continue
         if family == 'MOS':
-            symbol, pins = kind.casefold(), {'D': 'd', 'G': 'g', 'S': 's'}
+            symbol, pins = kind.casefold(), visible_mos_pins(device)
         elif family == 'BJT':
             symbol, pins = kind.casefold(), {'C': 'c', 'B': 'b', 'E': 'e'}
         elif family == 'PASSIVE':
@@ -349,6 +370,8 @@ def to_document(devices: dict[str, dict]) -> dict:
             symbol, pins = 'opamp', {'OUT': 'op', 'IN+': 'ip', 'IN-': 'in'}
         component = {'id': name, 'symbol': symbol,
                      'nodes': {pin: device[key] for pin, key in pins.items()}}
+        if 'layout_symbol' in device and device['layout_symbol'] != symbol:
+            component['geometry_symbol'] = device['layout_symbol']
         if family == 'OPAMP':
             hidden = {pin: device[key] for pin, key in (('VDD', 'vdd'), ('VSS', 'vss')) if key in device}
             if hidden:

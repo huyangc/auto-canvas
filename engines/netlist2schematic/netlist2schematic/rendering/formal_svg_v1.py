@@ -5,6 +5,7 @@ The font stack and mathematical label proportions match the supplied GT style.
 """
 from __future__ import annotations
 
+from netlist2schematic.common.sa_geometry import geometry_symbol
 from collections import Counter
 from math import hypot
 from pathlib import Path
@@ -70,7 +71,7 @@ def _drawing_environment(context, view):
     boxes, components, supplies, wires = [], {}, [], []
     for i, comp in enumerate(context['comps']):
         x, y = placement.pos_of(i)
-        b = par.GEO_DOC[comp['symbol']]['orientations'][placement.orient[i]]['viewBoxAABB']
+        b = par.GEO_DOC[geometry_symbol(comp)]['orientations'][placement.orient[i]]['viewBoxAABB']
         box = x+b['x'], y+b['y'], x+b['x']+b['width'], y+b['y']+b['height']
         components[comp['id']] = box
         boxes.append(box)

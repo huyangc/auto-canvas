@@ -4,6 +4,7 @@ The ordinary grid identifies guests; actual footprint-based post-SA coordinates
 need not lie on grid-cell centers. No GT, search router, random source, new axis
 or clearance exemption is used here.
 """
+from netlist2schematic.common.sa_geometry import geometry_symbol
 from copy import deepcopy
 from math import ceil
 from statistics import median
@@ -106,7 +107,7 @@ def bank_trials(par, pl, comps, index, bank, options, deadline=None):
     sign = vector[axis]
     step = options.grid_step
     clearance = max(options.center_spacing, step)
-    host_box = par.GEO_DOC[comps[host]['symbol']]['orientations'][pl.orient[host]]['viewBoxAABB']
+    host_box = par.GEO_DOC[geometry_symbol(comps[host])]['orientations'][pl.orient[host]]['viewBoxAABB']
     center = pl.pos_of(host)
     host_edges = (center[cross] + host_box['x' if cross == 0 else 'y'] - options.halo,
         center[cross] + host_box['x' if cross == 0 else 'y']
@@ -117,7 +118,7 @@ def bank_trials(par, pl, comps, index, bank, options, deadline=None):
             return
         choices = []
         for orientation in pl.allowed_orientations(i):
-            geom = par.GEO_DOC[comps[i]['symbol']]['orientations'][orientation]
+            geom = par.GEO_DOC[geometry_symbol(comps[i])]['orientations'][orientation]
             pins = {p['name']: p for p in geom['pins']}
             terminal = {}
             for pin, net in comps[i]['nodes'].items():

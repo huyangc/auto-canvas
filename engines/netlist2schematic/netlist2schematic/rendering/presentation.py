@@ -5,6 +5,7 @@ SPICE formal ports have no declared direction; their display stays generic.
 """
 from __future__ import annotations
 
+from netlist2schematic.recognition.transistor_topology import is_control_pin
 from collections import defaultdict
 from pathlib import Path
 import re
@@ -13,7 +14,6 @@ from netlist2schematic.netlist.netlist_core import NetlistError, SNK_ALIASES, SR
 
 VERSION = 'schematic-presentation-v1'
 _INPUT_NAME = re.compile(r'^(?:v[_-]?)?(?:in(?:put)?)(?:[pn]|[+\-]|[_-]?[0-9]+|[_-][pn])?$', re.I)
-_CONTROL_PINS = frozenset(('G', 'B', 'IN+', 'IN-'))
 
 
 from netlist2schematic.common.supply_markers import CURRENT_POLICY, is_negative_supply
@@ -72,7 +72,7 @@ def prepare_presentation(source, cell, comps, nets, *, supply_policy=CURRENT_POL
         points = terminals.get(key, [])
         power = _power(net, supply_policy)
         role = power or ('control' if points and all(
-            item['pin'] in _CONTROL_PINS for item in points) else 'generic')
+            is_control_pin(comp_by_id[item['component'].casefold()], item['pin']) for item in points) else 'generic')
         return {'net': actual_nets.get(key, key), 'name': name, 'aliases': [name],
                 'source': origin, 'direction': 'input' if origin == 'voltage_source' else 'generic',
                 'role': role, 'connected': bool(points), 'terminals': [dict(item) for item in points],
