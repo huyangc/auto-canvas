@@ -1,3 +1,9 @@
+import { resolveEndpointConnection } from "@icm/derived";
+import {
+  builtInSymbols,
+  createProjectSymbolResolver,
+  withProjectComponentDefinitions,
+} from "@icm/symbols";
 import { serializeProject } from "@icm/project-protocol";
 import {
   routeEndpoints,
@@ -162,6 +168,137 @@ it("verifies the formal supply glyphs at the rotated OTA port contacts", () => {
     visibleSupplies: { presentation: { checked: true, glyphs: 4 } },
   });
 });
+
+it("attaches the supply glyph at the landing of a fractional OTA port contact", () => {
+  const {
+    snapshot: { project },
+    wire,
+    profile,
+  } = fixture(ota);
+  const doc = project.documents[0]!;
+  const port = project.componentDefinitions!.find(
+    (d) => d.symbol.id === "port",
+  )!.symbol;
+  const id = profile.markers[0]!.instance_id;
+  port.variants.push({
+    id: "fractional",
+    hiddenPinNames: [],
+    auxiliaryPins: [
+      {
+        name: "P",
+        at: { x: -1.5, y: 0 },
+        direction: "east",
+        routing: { escape: "outward", preferredLanding: { x: 0, y: 0 } },
+      },
+    ],
+  });
+  doc.instances.find((i) => i.id === id)!.symbolVariantId = "fractional";
+  const snapshot = snapshotOf(project);
+  const plan = buildNativePlan(snapshot, compileSnapshot(snapshot), wire);
+  const applied = applyNativePlan({
+    project,
+    bytes: Buffer.from(serializeProject(project)),
+    documentId: doc.id,
+    plan,
+    svg: false,
+  });
+  expect(applied.report).toMatchObject({
+    complete: true,
+    exactPinGeometry: true,
+    visibleSupplies: { presentation: { checked: true, glyphs: 4 } },
+  });
+  const saved = applied.project.documents[0]!;
+  const endpoint = { kind: "terminal", instanceId: id, pinName: "P" } as const;
+  const connection = resolveEndpointConnection(
+    saved,
+    createProjectSymbolResolver(applied.project, builtInSymbols),
+    endpoint,
+  )!;
+  expect(connection.contactPoint).not.toEqual(connection.gridLanding);
+  expect(plan.expectedPins).toContainEqual({
+    endpoint,
+    position: connection.contactPoint,
+  });
+  const glyph = plan.powerPresentation.glyphs.find(
+    (g) => g.owner.kind === "terminal" && g.owner.instanceId === id,
+  )!;
+  for (const { objectId } of glyph.strokes) {
+    expect(
+      saved.drafting!.objects.find((o) => o.id === objectId)!.anchor,
+    ).toMatchObject({
+      objectId: id,
+      fallbackPosition: connection.gridLanding,
+    });
+  }
+});
+
+it.each([-10, -8])(
+  "reuses the selected ground contact in the RC filter with local landing y=%i",
+  (y) => {
+    const {
+      snapshot: { project: source },
+      wire,
+    } = fixture();
+    const doc = source.documents[0]!;
+    const id = "existing-ground";
+    doc.instances.push({
+      id,
+      symbolId: "ground",
+      symbolVariantId: "shifted",
+      placement: null,
+    });
+    const project = withProjectComponentDefinitions(source);
+    const ground = project.componentDefinitions!.find(
+      (d) => d.symbol.id === "ground",
+    )!.symbol;
+    ground.variants.push({
+      id: "shifted",
+      hiddenPinNames: [],
+      auxiliaryPins: [
+        {
+          name: "0",
+          at: { x: 0, y: -8 },
+          direction: "north",
+          routing: { escape: "outward", preferredLanding: { x: 0, y } },
+        },
+      ],
+    });
+    const netId = doc.connectivityEvidence.find(
+      (e) => e.kind === "name-claim" && e.powerDomain === "ground",
+    )!.netId;
+    doc.nets
+      .find((n) => n.id === netId)!
+      .terminals.push({ instanceId: id, pinName: "0" });
+    doc.connectivityEvidence.push({
+      id: "ground-claim",
+      kind: "name-claim",
+      name: "0",
+      netId,
+      scope: "global",
+      powerDomain: "ground",
+      owner: { kind: "power-marker", objectId: id },
+    });
+    const snapshot = snapshotOf(project);
+    const plan = buildNativePlan(snapshot, compileSnapshot(snapshot), wire);
+    const applied = applyNativePlan({
+      project,
+      bytes: Buffer.from(serializeProject(project)),
+      documentId: doc.id,
+      plan,
+      svg: false,
+    });
+    expect(applied.report).toMatchObject({
+      complete: true,
+      exactPinGeometry: true,
+      electricalEquivalent: true,
+    });
+    const anchor = wire.power.find((p) => p.symbol === "ground")!.anchor;
+    expect(plan.expectedPins).toContainEqual({
+      endpoint: { kind: "terminal", instanceId: id, pinName: "0" },
+      position: { x: anchor[0], y: anchor[1] - y - 8 },
+    });
+  },
+);
 
 it("refines a ten-unit grid to place signal ports with a two-unit landing offset", () => {
   const {

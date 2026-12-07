@@ -85,7 +85,6 @@ export class SupplyGlyphs {
     ground: boolean,
     owner: RouteEndpoint,
     ownerPosition: Point,
-    contact: Point = readPoint(item.anchor),
   ) {
     const negative =
       !ground &&
@@ -100,7 +99,8 @@ export class SupplyGlyphs {
           : item.symbol,
       rotation = negative ? 180 : 0;
     const { definition, pin } = supplySymbol(this.snapshot, sourceSymbol);
-    const origin = translate(contact, rotate(pin.at, rotation), -1);
+    const landing = readPoint(item.anchor);
+    const origin = translate(landing, rotate(pin.at, rotation), -1);
     const ownerId =
       owner.kind === "terminal" ? owner.instanceId : owner.junctionId;
     const world = (raw: Point) => {
@@ -148,7 +148,7 @@ export class SupplyGlyphs {
           kind: "arrow",
           locked: false,
           zIndex: 0,
-          anchor: anchor(ownerId, ownerPosition, contact),
+          anchor: anchor(ownerId, ownerPosition, landing),
           to,
           styleOverride,
           from,
@@ -169,7 +169,7 @@ export class SupplyGlyphs {
       id,
       netId,
       owner,
-      anchorOffset: translate(contact, ownerPosition, -1),
+      anchorOffset: translate(landing, ownerPosition, -1),
       style: negative
         ? "negative-cap"
         : sourceSymbol === "ground"
