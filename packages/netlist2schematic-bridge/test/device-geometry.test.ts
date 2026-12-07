@@ -7,7 +7,7 @@ import {
   compileSnapshot,
   snapshotDocument,
 } from "../src/index.js";
-import { fixture } from "./apply-fixture.js";
+import { fixture, ota } from "./apply-fixture.js";
 import { mixedMosProject } from "./mos-fixture.js";
 
 function snapshotOf(project: CircuitProject) {
@@ -132,4 +132,83 @@ it("routes a resistor at its landing and checks its transformed artwork contact"
   expect(() => buildNativePlan(snapshot, profile, wire)).toThrow(
     "misses the native landing",
   );
+});
+
+it("verifies the formal supply glyphs at the rotated OTA port contacts", () => {
+  const {
+    snapshot: { project },
+    wire,
+  } = fixture(ota);
+  const pin = project.componentDefinitions!.find((d) => d.symbol.id === "port")!
+    .symbol.pins[0]!;
+  pin.routing = { escape: "outward", preferredLanding: { ...pin.at } };
+  pin.at.x -= 2;
+  const snapshot = snapshotOf(project);
+  const plan = buildNativePlan(snapshot, compileSnapshot(snapshot), wire);
+  const applied = applyNativePlan({
+    project,
+    bytes: Buffer.from(serializeProject(project)),
+    documentId: snapshot.documentId,
+    plan,
+    svg: false,
+  });
+  expect(applied.report).toMatchObject({
+    complete: true,
+    exactPinGeometry: true,
+    visibleSupplies: { presentation: { checked: true, glyphs: 4 } },
+  });
+});
+
+it("refines a ten-unit grid to place signal ports with a two-unit landing offset", () => {
+  const {
+    snapshot: { project },
+    wire,
+  } = fixture("formal-port");
+  const doc = project.documents[0]!;
+  expect(doc.presentation.grid).toBe(10);
+  for (const instance of doc.instances)
+    if (instance.symbolId === "port") instance.placement = null;
+  const port = project.componentDefinitions!.find(
+    (d) => d.symbol.id === "port",
+  )!.symbol;
+  port.pins[0]!.routing = {
+    escape: "outward",
+    preferredLanding: { x: 2, y: 0 },
+  };
+  port.viewBox.width = 26; // A 50-unit port-to-device spacing.
+  // Keep the engine geometry on the source grid so only port placement needs a finer grid.
+  const onGrid = (n: number) => Math.round(n / 10) * 10;
+  const align = (point: [number, number]) => {
+    point[0] = onGrid(point[0]);
+    point[1] = onGrid(point[1]);
+  };
+  for (const c of wire.components) {
+    c.position = { x: onGrid(c.position.x), y: onGrid(c.position.y) };
+    for (const pin of c.pins) {
+      align(pin.at);
+      if (pin.escape) align(pin.escape);
+    }
+  }
+  for (const item of wire.power) {
+    align(item.anchor);
+    align(item.origin);
+    for (const segment of item.segments) segment.forEach(align);
+  }
+  for (const segments of Object.values(wire.routes))
+    for (const segment of segments) segment.forEach(align);
+  const snapshot = snapshotOf(project);
+  const plan = buildNativePlan(snapshot, compileSnapshot(snapshot), wire);
+  const applied = applyNativePlan({
+    project,
+    bytes: Buffer.from(serializeProject(project)),
+    documentId: doc.id,
+    plan,
+    svg: false,
+  });
+  expect(plan.nativeGrid).toBe(2);
+  expect(applied.report).toMatchObject({
+    complete: true,
+    exactPinGeometry: true,
+    electricalEquivalent: true,
+  });
 });

@@ -443,14 +443,12 @@ export function buildNativePlan(
           origin = translate(p, rotate(pin.landing, rotation), -1);
         place(id, origin, rotation, "none");
         const endpoint = terminal(id, pin.name);
-        contact(item.net, p, endpoint);
-        expectedPins.push({
-          endpoint,
-          position: transformPoint(pin.at, origin, {
-            rotation,
-            mirror: "none",
-          }),
+        const artwork = transformPoint(pin.at, origin, {
+          rotation,
+          mirror: "none",
         });
+        contact(item.net, p, endpoint);
+        expectedPins.push({ endpoint, position: artwork });
         powerMarkers.push({
           instanceId: id,
           pinName: pin.name,
@@ -461,7 +459,14 @@ export function buildNativePlan(
           id,
           netId,
           origin,
-          glyphs.add(item, netId, ground, endpoint, origin),
+          glyphs.add(
+            item,
+            netId,
+            ground,
+            endpoint,
+            origin,
+            same(pin.at, pin.landing) ? undefined : artwork,
+          ),
         );
       } else {
         const junctionId = stableId("junction", [netId, [p.x, p.y]]),
@@ -785,6 +790,7 @@ export function buildNativePlan(
   for (const edit of edits) {
     if (edit.kind === "add_junction" || edit.kind === "move_instance")
       include(edit.position);
+    else if (edit.kind === "place_instance") include(edit.placement.position);
     else if (edit.kind === "add_instance" && edit.instance.placement)
       include(edit.instance.placement.position);
   }
