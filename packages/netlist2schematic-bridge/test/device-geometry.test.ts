@@ -4,7 +4,7 @@ import {
   createProjectSymbolResolver,
   withProjectComponentDefinitions,
 } from "@icm/symbols";
-import { serializeProject } from "@icm/project-protocol";
+import { parseProject, serializeProject } from "@icm/project-protocol";
 import {
   routeEndpoints,
   transformPoint,
@@ -16,7 +16,9 @@ import {
   buildNativePlan,
   compileSnapshot,
   snapshotDocument,
+  type WirePlan,
 } from "../src/index.js";
+import { importSpiceSources } from "../../spice/src/importer.js";
 import { fixture, ota } from "./apply-fixture.js";
 import { mixedMosProject } from "./mos-fixture.js";
 
@@ -443,5 +445,110 @@ it.each([true, false])(
         ]),
       );
     }
+  },
+);
+
+it.each([
+  { signalPort: "", finalGrid: 20 },
+  { signalPort: " node", finalGrid: 4 },
+])(
+  "places the formal supply on grid $finalGrid required by the other edits",
+  async ({ signalPort, finalGrid }) => {
+    const path = "supply.sp";
+    const bytes = Buffer.from(
+      `.subckt load VSS${signalPort}\nR1 node VSS 1k\n.ends load\n.end\n`,
+    );
+    const imported = await importSpiceSources([{ path, bytes }], path);
+    const project = parseProject(serializeProject(imported.project!));
+    const doc = project.documents.find((d) =>
+      d.instances.some((i) => i.id === "R1"),
+    )!;
+    doc.presentation.grid = 20;
+    const port = project.componentDefinitions!.find(
+      (d) => d.symbol.id === "port",
+    )!.symbol;
+    const pin = port.pins[0]!;
+    pin.at = { x: 0, y: 0 };
+    pin.routing = { escape: "outward", preferredLanding: { x: 10, y: 0 } };
+    const source = Buffer.from(serializeProject(project));
+    const snapshot = snapshotDocument(project, doc.id, source);
+    const profile = compileSnapshot(snapshot);
+    const marker = profile.markers[0]!;
+    const supply = profile.net_names[marker.net_id]!;
+    const position = { x: 100, y: 100 };
+    const pins = snapshot.symbols.R1!.pins.map((p) => {
+      const net = doc.nets.find((n) =>
+        n.terminals.some((t) => t.instanceId === "R1" && t.pinName === p.name),
+      )!;
+      return {
+        name: p.name,
+        net: profile.net_names[net.id]!,
+        direction: p.direction,
+        at: [position.x + p.landing.x, position.y + p.landing.y] as [
+          number,
+          number,
+        ],
+      };
+    });
+    const supplyPin = pins.find((p) => p.net === supply)!;
+    const anchor: [number, number] = [100, 160];
+    const wire: WirePlan = {
+      protocolVersion: 1,
+      validation: { valid: true },
+      metrics: {},
+      negativeSymbol: null,
+      selected_candidate: null,
+      routing_stage: "complete",
+      candidate_pipeline: null,
+      components: [
+        {
+          engine_id: "R1",
+          instance_id: "R1",
+          position,
+          rotation: 0,
+          mirror: "none",
+          pins,
+        },
+      ],
+      routes: Object.fromEntries(
+        pins.filter((p) => p !== supplyPin).map((p) => [p.net, []]),
+      ),
+      power: [
+        {
+          component_id: "R1",
+          pin: supplyPin.name,
+          net: supply,
+          symbol: "ground",
+          anchor,
+          origin: [100, 180],
+          segments: [[supplyPin.at, anchor]],
+        },
+      ],
+    };
+    const plan = buildNativePlan(snapshot, profile, wire);
+    const applied = applyNativePlan({
+      project,
+      bytes: source,
+      documentId: doc.id,
+      plan,
+      svg: false,
+    });
+    expect(applied.report).toMatchObject({
+      complete: true,
+      visibleSupplies: { presentation: { checked: true, glyphs: 1 } },
+    });
+    const saved = applied.project.documents.find((d) => d.id === doc.id)!;
+    expect(saved.presentation.grid).toBe(finalGrid);
+    expect(
+      resolveEndpointConnection(
+        saved,
+        createProjectSymbolResolver(applied.project, builtInSymbols),
+        {
+          kind: "terminal",
+          instanceId: marker.instance_id,
+          pinName: marker.pin,
+        },
+      )?.gridLanding,
+    ).toEqual({ x: 100, y: 160 });
   },
 );

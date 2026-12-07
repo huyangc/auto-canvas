@@ -16,15 +16,22 @@ import {
   type WirePlan,
 } from "../src/index.js";
 
-it.each([false, true])(
-  "draws a trunkless body escape to a shared landing (default-bound peer: %s)",
-  async (defaultBody) => {
+it.each([
+  { defaultBody: false, inset: false, twoBodies: false, gateOnSpan: false },
+  { defaultBody: true, inset: false, twoBodies: false, gateOnSpan: false },
+  { defaultBody: true, inset: true, twoBodies: false, gateOnSpan: false },
+  { defaultBody: true, inset: true, twoBodies: false, gateOnSpan: true },
+  { defaultBody: false, inset: false, twoBodies: true, gateOnSpan: false },
+])(
+  "lays out trunkless body leads (default peer $defaultBody, inset $inset, two bodies $twoBodies, gate on span $gateOnSpan)",
+  async ({ defaultBody, inset, twoBodies, gateOnSpan }) => {
     const path = "body.sp";
     const deck = [
       ".model n NMOS",
       ".model p PMOS",
       "M1 d g s well n",
       defaultBody ? "M2 d2 g2 s2 well p" : "R2 well r 1k",
+      ...(twoBodies ? ["M3 d3 g3 s3 well n"] : []),
       ".end",
     ].join("\n");
     const imported = await importSpiceSources(
@@ -43,7 +50,6 @@ it.each([false, true])(
       n.terminals.some((t) => t.instanceId === "M1" && t.pinName === "B"),
     )!;
     const first = doc.instances.find((i) => i.id === body.instanceId)!;
-    delete first.mosBulkBinding;
     doc.mosBulkDefaults = {
       nmosNetId: well.id,
       ...(defaultBody && { pmosNetId: well.id }),
@@ -53,7 +59,7 @@ it.each([false, true])(
     )!.symbol;
     const auxiliary = mos.variants.find((v) => v.id === mos.defaultVariantId)!
       .auxiliaryPins![0]!;
-    auxiliary.at = { x: 20, y: 0 };
+    auxiliary.at = { x: twoBodies ? 60 : 20, y: 0 };
     auxiliary.routing = {
       escape: "outward",
       preferredLanding: { ...auxiliary.at },
@@ -69,11 +75,17 @@ it.each([false, true])(
         {
           name: peer.pinName,
           direction: "west",
-          at: { x: -38, y: 0 },
-          routing: { escape: "outward", preferredLanding: { x: -40, y: 0 } },
+          at: { x: inset ? -18 : -38, y: 0 },
+          routing: {
+            escape: "outward",
+            preferredLanding: { x: inset ? -20 : -40, y: 0 },
+          },
         },
       ],
     });
+    // Keep the gate off the peer's outward escape.
+    if (inset && !gateOnSpan)
+      symbol.pins.find((p) => p.name === "G")!.at.y = -10;
     second.symbolVariantId = "offset";
     if (defaultBody)
       second.mosBulkBinding = { origin: "cell-default", netId: well.id };
@@ -82,21 +94,32 @@ it.each([false, true])(
       netId: well.id,
       position: { x: 0, y: 0 },
     });
-    doc.routes.push(
-      createRoutePath({
-        id: "old-body-lead",
-        netId: well.id,
-        start: body,
-        end: { kind: "junction", junctionId: "old-junction" },
-        bends: [],
-        modes: ["auto"],
-        presentation: "bulk-dashed",
-      }),
-    );
+    const bodies = twoBodies ? [body, { ...body, instanceId: "M3" }] : [body];
+    for (const endpoint of bodies) {
+      delete doc.instances.find((i) => i.id === endpoint.instanceId)!
+        .mosBulkBinding;
+      doc.routes.push(
+        createRoutePath({
+          id: "old-body-lead-" + endpoint.instanceId,
+          netId: well.id,
+          start: endpoint,
+          end: { kind: "junction", junctionId: "old-junction" },
+          bends: [],
+          modes: ["auto"],
+          presentation: "bulk-dashed",
+        }),
+      );
+    }
     const bytes = Buffer.from(serializeProject(project));
     const snapshot = snapshotDocument(project, doc.id, bytes);
     const profile = compileSnapshot(snapshot);
-    // The engine lands both pins at (120, 100), so it returns no trunk.
+    const clockwise = {
+      north: "east",
+      east: "south",
+      south: "west",
+      west: "north",
+    } as const;
+    // The engine lands all well pins at (120, 100), so it returns no trunk.
     const wire: WirePlan = {
       protocolVersion: 1,
       power: [],
@@ -111,15 +134,25 @@ it.each([false, true])(
       ),
       components: Object.entries(profile.components).map(
         ([engine_id, { instance_id }]) => {
-          const position = {
-            x: instance_id === body.instanceId ? 100 : 160,
-            y: 100,
-          };
+          const placement =
+            instance_id === "M3"
+              ? { position: { x: 120, y: 40 }, rotation: 90 as const }
+              : {
+                  position: {
+                    x:
+                      instance_id === body.instanceId
+                        ? 120 - auxiliary.at.x
+                        : inset
+                          ? 140
+                          : 160,
+                    y: 100,
+                  },
+                  rotation: 0 as const,
+                };
           return {
             engine_id,
             instance_id,
-            position,
-            rotation: 0,
+            ...placement,
             mirror: "none",
             pins: snapshot.symbols[instance_id]!.pins.map((pin) => {
               const net = doc.nets.find((n) =>
@@ -127,15 +160,18 @@ it.each([false, true])(
                   (t) => t.instanceId === instance_id && t.pinName === pin.name,
                 ),
               )!;
-              const at = transformPoint(pin.landing, position, {
-                rotation: 0,
+              const at = transformPoint(pin.landing, placement.position, {
+                rotation: placement.rotation,
                 mirror: "none",
               });
               return {
                 name: pin.name,
                 net: profile.net_names[net.id]!,
                 at: [at.x, at.y],
-                direction: pin.direction,
+                direction:
+                  placement.rotation === 90
+                    ? clockwise[pin.direction]
+                    : pin.direction,
               };
             }),
           };
@@ -143,13 +179,19 @@ it.each([false, true])(
       ),
     };
     const plan = buildNativePlan(snapshot, profile, wire);
-    const result = applyNativePlan({
-      project,
-      bytes,
-      documentId: doc.id,
-      plan,
-      svg: false,
-    });
+    const apply = () =>
+      applyNativePlan({ project, bytes, documentId: doc.id, plan, svg: false });
+    if (gateOnSpan) {
+      expect(apply).toThrow(/touches pin M2.G of another Net/u);
+      return;
+    }
+    // The shared routing audit sees a lead ending at a junction inside the
+    // peer's envelope; B refuses rather than publish what the audit rejects.
+    if (inset) {
+      expect(apply).toThrow(/NATIVE_ROUTE_AUDIT_FAILED/u);
+      return;
+    }
+    const result = apply();
     expect(result.report).toMatchObject({
       complete: true,
       electricalEquivalent: true,
@@ -160,22 +202,24 @@ it.each([false, true])(
       result.project,
       builtInSymbols,
     );
-    expect(isVisibleEndpoint(saved, resolver, body)).toBe(true);
-    const lead = saved.routes.find((r) =>
-      routeEndpoints(r).some(
-        (e) =>
-          e.kind === "terminal" &&
-          e.instanceId === body.instanceId &&
-          e.pinName === "B",
-      ),
-    )!;
-    expect(lead.presentation).toBe("bulk-dashed");
-    expect(resolveRouteGeometry(saved, resolver, lead)!.centerline).toEqual(
-      expect.arrayContaining([
-        { x: 120, y: 100 },
-        { x: 122, y: 100 },
-      ]),
-    );
+    for (const body of bodies) {
+      expect(isVisibleEndpoint(saved, resolver, body)).toBe(true);
+      const lead = saved.routes.find((r) =>
+        routeEndpoints(r).some(
+          (e) =>
+            e.kind === "terminal" &&
+            e.instanceId === body.instanceId &&
+            e.pinName === "B",
+        ),
+      )!;
+      expect(lead.presentation).toBe("bulk-dashed");
+      expect(resolveRouteGeometry(saved, resolver, lead)!.centerline).toEqual(
+        expect.arrayContaining([
+          { x: 120, y: 100 },
+          { x: 122, y: 100 },
+        ]),
+      );
+    }
     if (defaultBody) {
       expect(hasExplicitMosBulkRoute(saved, peer.instanceId)).toBe(false);
       expect(
