@@ -15,7 +15,7 @@ import { compareElectricalGraphs, projectElectricalGraph } from "@icm/netlist";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { sourceProject, type applyNativePlan } from "./apply.js";
-import { draftMembership, type NativePlan } from "./native-plan.js";
+import { draftMembership, type NativePlanCandidates } from "./native-plan.js";
 import { sha256 } from "./python-json.js";
 import { verifyVisibleRouting } from "./visible-routing.js";
 import { verifyVisibleSupplies } from "./visible-supplies.js";
@@ -44,13 +44,19 @@ export function browserResult({
   bytes: Uint8Array;
   project: CircuitProject;
   documentId: string;
-  plan: NativePlan;
+  plan: NativePlanCandidates;
   validation: ReturnType<typeof applyNativePlan>["report"];
   expected: CircuitProject;
   allowDraft?: boolean;
   presentation?:
     { document: SchematicDocument; edits: SchematicEdit[] } | undefined;
 }) {
+  if (
+    "usedJunctionGridFallback" in validation &&
+    validation.usedJunctionGridFallback &&
+    plan.junctionGridFallback
+  )
+    plan = plan.junctionGridFallback;
   const original = project.documents.find((d) => d.id === documentId);
   const nativeInput = presentation?.document ?? original;
   const draft = plan.resultKind === "editable_draft";

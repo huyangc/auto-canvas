@@ -73,6 +73,12 @@ type Override = {
   symbolId: string;
   reason: "native-power-interface";
 };
+// The apply worker receives both grids only when the junction policies diverge.
+// Published plans contain the single set of edits that passed verification.
+export interface NativePlanCandidates extends NativePlan {
+  junctionGridFallback?: NativePlan;
+}
+
 export interface NativePlan {
   protocolVersion: 1;
   source: Snapshot["source"];
@@ -235,8 +241,37 @@ export function buildNativePlan(
   profile: Profile,
   wire: WirePlan,
   { allowDraft = false } = {},
-): NativePlan {
-  return planOnGrid(snapshot, profile, wire, allowDraft);
+): NativePlanCandidates {
+  let needsFallback = false;
+  let preferred: NativePlanCandidates;
+  try {
+    preferred = planOnGrid(snapshot, profile, wire, allowDraft, () => {
+      needsFallback = true;
+    });
+  } catch (first) {
+    // A dependent formal-port replan can itself refuse the coarse grid.
+    if (!needsFallback) throw first;
+    try {
+      return planOnGrid(snapshot, profile, wire, allowDraft);
+    } catch {
+      throw first;
+    }
+  }
+  if (needsFallback) {
+    // Rebuild from the same input so formal supply edits and transaction IDs
+    // match the placement-grid planner. Either candidate can be unbuildable.
+    try {
+      preferred.junctionGridFallback = planOnGrid(
+        snapshot,
+        profile,
+        wire,
+        allowDraft,
+      );
+    } catch {
+      // The preferred plan can still verify.
+    }
+  }
+  return preferred;
 }
 
 function planOnGrid(
@@ -244,6 +279,7 @@ function planOnGrid(
   profile: Profile,
   wire: WirePlan,
   allowDraft: boolean,
+  onSubgrid?: () => void,
   candidateGrid?: number,
 ): NativePlan {
   const draft = wire.result_kind === "editable_draft";
@@ -923,7 +959,7 @@ function planOnGrid(
   }
   for (const edit of edits) {
     if (edit.kind === "add_junction") {
-      const pitch = electricalConnectionGrid(grid);
+      const pitch = onSubgrid ? electricalConnectionGrid(grid) : grid;
       if (edit.position.x % pitch !== 0 || edit.position.y % pitch !== 0)
         include(edit.position);
     } else if (edit.kind === "move_instance") include(edit.position);
@@ -931,13 +967,22 @@ function planOnGrid(
     else if (edit.kind === "add_instance" && edit.instance.placement)
       include(edit.instance.placement.position);
   }
+  if (
+    onSubgrid &&
+    edits.some(
+      (edit) =>
+        edit.kind === "add_junction" &&
+        (edit.position.x % grid !== 0 || edit.position.y % grid !== 0),
+    )
+  )
+    onSubgrid();
   // Ports and junctions can require a finer lattice than the engine geometry.
   // Recompute the dependent port, glyph and route edits together on that grid.
   if (
     grid !== supplyGrid &&
     powerMarkers.some((marker) => marker.style === "formal-power-port")
   )
-    return planOnGrid(snapshot, profile, wire, allowDraft, grid);
+    return planOnGrid(snapshot, profile, wire, allowDraft, onSubgrid, grid);
   if (grid !== originalGrid) {
     if (edits[0]?.kind === "set_document_grid") edits[0].grid = grid;
     else edits.unshift({ kind: "set_document_grid", grid });

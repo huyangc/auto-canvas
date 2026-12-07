@@ -611,6 +611,16 @@ async function runDocument(
             logSuffix: destination === privateDir ? "" : "-alternate",
           },
         );
+        if (plan.junctionGridFallback) {
+          const validation = JSON.parse(
+            readFileSync(join(destination, "native-validation.json"), "utf8"),
+          );
+          const { junctionGridFallback, ...preferred } = plan;
+          plan = validation.usedJunctionGridFallback
+            ? junctionGridFallback
+            : preferred;
+          writeJson(candidatePlan, plan);
+        }
         return plan;
       }
       let plan;

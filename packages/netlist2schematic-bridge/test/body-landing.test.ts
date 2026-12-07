@@ -10,6 +10,7 @@ import { expect, it } from "vitest";
 import { importSpiceSources } from "../../spice/src/importer.js";
 import {
   applyNativePlan,
+  browserResult,
   buildNativePlan,
   compileSnapshot,
   snapshotDocument,
@@ -49,11 +50,18 @@ it.each([
     twoBodies: false,
     gateOnSpan: false,
   },
+  {
+    defaultBody: true,
+    landing: "subgrid with marker repair",
+    twoBodies: false,
+    gateOnSpan: false,
+  },
 ])(
   "lays out trunkless body leads (default peer $defaultBody, landing $landing, two bodies $twoBodies, gate on span $gateOnSpan)",
   async ({ defaultBody, landing, twoBodies, gateOnSpan }) => {
     const inset = landing !== "outside";
-    const subgrid = landing === "subgrid";
+    const repair = landing === "subgrid with marker repair";
+    const subgrid = landing === "subgrid" || repair;
     const extended = landing === "extended" || subgrid;
     const peerLandingX = extended ? -60 : inset ? -20 : -40;
     const path = "body.sp";
@@ -63,6 +71,9 @@ it.each([
       "M1 d g s well n",
       defaultBody ? "M2 d2 g2 s2 well p" : "R2 well r 1k",
       ...(twoBodies ? ["M3 d3 g3 s3 well n"] : []),
+      ...(repair
+        ? ["R1 host 0 1k", "R3 cross left 1k", "R4 right cross 1k"]
+        : []),
       ".end",
     ].join("\n");
     const imported = await importSpiceSources(
@@ -156,6 +167,11 @@ it.each([
       west: "north",
     } as const;
     // The engine lands all well pins at (120, 100), so it returns no trunk.
+    const resistors = new Map([
+      ["R1", { position: { x: 0, y: -20 }, rotation: 0 as const }],
+      ["R3", { position: { x: -120, y: 50 }, rotation: 90 as const }],
+      ["R4", { position: { x: 120, y: 50 }, rotation: 90 as const }],
+    ]);
     const wire: WirePlan = {
       protocolVersion: 1,
       power: [],
@@ -171,7 +187,8 @@ it.each([
       components: Object.entries(profile.components).map(
         ([engine_id, { instance_id }]) => {
           const placement =
-            instance_id === "M3"
+            resistors.get(instance_id) ??
+            (instance_id === "M3"
               ? { position: { x: 120, y: 40 }, rotation: 90 as const }
               : {
                   position: {
@@ -182,7 +199,7 @@ it.each([
                     y: 100,
                   },
                   rotation: 0 as const,
-                };
+                });
           return {
             engine_id,
             instance_id,
@@ -212,6 +229,32 @@ it.each([
         },
       ),
     };
+    if (repair) {
+      const host = wire.components.find((c) => c.instance_id === "R1")!;
+      wire.power.push({
+        component_id: host.engine_id,
+        pin: "2",
+        net: "0",
+        symbol: "ground",
+        origin: [0, 40],
+        anchor: [0, 30],
+        segments: [
+          [
+            [0, 0],
+            [0, 30],
+          ],
+        ],
+      });
+      const cross = wire.components
+        .find((c) => c.instance_id === "R3")!
+        .pins.find((p) => p.name === "1")!;
+      wire.routes[cross.net] = [
+        [
+          [-100, 50],
+          [100, 50],
+        ],
+      ];
+    }
     const plan = buildNativePlan(snapshot, profile, wire);
     const apply = () =>
       applyNativePlan({ project, bytes, documentId: doc.id, plan, svg: false });
@@ -239,7 +282,30 @@ it.each([
         x: 122,
         y: 100,
       });
-      expect(saved.presentation.grid).toBe(10);
+      expect(saved.presentation.grid).toBe(repair ? 2 : 10);
+      if (repair) {
+        const browser = browserResult({
+          bytes,
+          project,
+          documentId: doc.id,
+          plan,
+          expected: savedProject,
+          validation: result.report,
+        });
+        expect(browser.result.edits).toContainEqual({
+          kind: "set_document_grid",
+          grid: 2,
+        });
+        const ground = saved.instances.find((i) => i.symbolId === "ground")!;
+        expect(ground.placement?.position).toEqual({ x: 0, y: 38 });
+        expect(result.report.nativeMarkerSeats.actions).toMatchObject([
+          {
+            instanceId: ground.id,
+            previous: { x: 0, y: 40 },
+            position: { x: 0, y: 38 },
+          },
+        ]);
+      }
     }
     const resolver = createProjectSymbolResolver(savedProject, builtInSymbols);
     for (const body of bodies) {
