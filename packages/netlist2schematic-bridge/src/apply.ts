@@ -394,6 +394,7 @@ function applyOnGrid(
     savedResolver,
     plan,
     document,
+    roundtrip,
   );
 
   const drawing = svg ? renderDocumentSvg(saved, savedResolver) : undefined;
