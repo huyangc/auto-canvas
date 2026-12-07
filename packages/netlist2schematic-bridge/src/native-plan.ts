@@ -922,8 +922,11 @@ function planOnGrid(
     }
   }
   for (const edit of edits) {
-    if (edit.kind === "add_junction" || edit.kind === "move_instance")
-      include(edit.position);
+    if (edit.kind === "add_junction") {
+      const pitch = electricalConnectionGrid(grid);
+      if (edit.position.x % pitch !== 0 || edit.position.y % pitch !== 0)
+        include(edit.position);
+    } else if (edit.kind === "move_instance") include(edit.position);
     else if (edit.kind === "place_instance") include(edit.placement.position);
     else if (edit.kind === "add_instance" && edit.instance.placement)
       include(edit.instance.placement.position);

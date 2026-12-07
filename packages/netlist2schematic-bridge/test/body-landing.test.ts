@@ -43,11 +43,18 @@ it.each([
     twoBodies: false,
     gateOnSpan: false,
   },
+  {
+    defaultBody: true,
+    landing: "subgrid",
+    twoBodies: false,
+    gateOnSpan: false,
+  },
 ])(
   "lays out trunkless body leads (default peer $defaultBody, landing $landing, two bodies $twoBodies, gate on span $gateOnSpan)",
   async ({ defaultBody, landing, twoBodies, gateOnSpan }) => {
     const inset = landing !== "outside";
-    const extended = landing === "extended";
+    const subgrid = landing === "subgrid";
+    const extended = landing === "extended" || subgrid;
     const peerLandingX = extended ? -60 : inset ? -20 : -40;
     const path = "body.sp";
     const deck = [
@@ -108,8 +115,13 @@ it.each([
       ],
     });
     // Keep the gate off the peer's outward escape.
-    if (inset && !gateOnSpan)
-      symbol.pins.find((p) => p.name === "G")!.at.y = -10;
+    if (inset && !gateOnSpan) {
+      const gate = symbol.pins.find((p) => p.name === "G")!;
+      gate.at.y = -10;
+      // The peer's left edge at x=124 leaves only the electrical subgrid
+      // between its envelope and the shared landing at x=120.
+      if (subgrid) gate.at.x = -56;
+    }
     second.symbolVariantId = "offset";
     if (defaultBody)
       second.mosBulkBinding = { origin: "cell-default", netId: well.id };
@@ -219,11 +231,17 @@ it.each([
       electricalEquivalent: true,
       visibleSignals: { status: "valid" },
     });
-    const saved = result.project.documents[0]!;
-    const resolver = createProjectSymbolResolver(
-      result.project,
-      builtInSymbols,
-    );
+    const savedProject = parseProject(result.serialized);
+    const saved = savedProject.documents[0]!;
+    const splitX = landing === "extended" ? 130 : 122;
+    if (subgrid) {
+      expect(saved.junctions.map((j) => j.position)).toContainEqual({
+        x: 122,
+        y: 100,
+      });
+      expect(saved.presentation.grid).toBe(10);
+    }
+    const resolver = createProjectSymbolResolver(savedProject, builtInSymbols);
     for (const body of bodies) {
       expect(isVisibleEndpoint(saved, resolver, body)).toBe(true);
       const lead = saved.routes.find((r) =>
@@ -238,7 +256,7 @@ it.each([
       expect(resolveRouteGeometry(saved, resolver, lead)!.centerline).toEqual(
         expect.arrayContaining([
           { x: 120, y: 100 },
-          { x: extended ? 130 : 122, y: 100 },
+          { x: splitX, y: 100 },
         ]),
       );
     }
@@ -252,7 +270,7 @@ it.each([
       expect(escape.presentation).not.toBe("bulk-dashed");
       expect(resolveRouteGeometry(saved, resolver, escape)!.centerline).toEqual(
         expect.arrayContaining([
-          { x: 130, y: 100 },
+          { x: splitX, y: 100 },
           { x: 162, y: 100 },
         ]),
       );
