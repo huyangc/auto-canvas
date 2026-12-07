@@ -84,12 +84,14 @@ export function verifySupplyPresentation(
       )
     )
       throw new Error("NATIVE_SUPPLY_ARTWORK_WRONG_OWNER");
-    const contact = resolveEndpointConnection(
-      document,
-      resolver,
-      owner,
-    )?.contactPoint;
-    if (!close(contact, add(position, glyph.anchorOffset)))
+    const connection = resolveEndpointConnection(document, resolver, owner);
+    const anchor = add(position, glyph.anchorOffset);
+    // Older plans can attach directly at the artwork end of the same escape.
+    if (
+      !connection ||
+      (!close(anchor, connection.gridLanding) &&
+        !close(anchor, connection.contactPoint))
+    )
       throw new Error("NATIVE_SUPPLY_ARTWORK_DETACHED");
     let attached = false;
     if (!glyph.strokes?.length)
@@ -127,7 +129,7 @@ export function verifySupplyPresentation(
         !close(geometry.to, add(position, expected.toOffset))
       )
         throw new Error("NATIVE_SUPPLY_ARTWORK_DETACHED");
-      attached ||= close(geometry.from, contact) || close(geometry.to, contact);
+      attached ||= close(geometry.from, anchor) || close(geometry.to, anchor);
     }
     if (!attached) throw new Error("NATIVE_SUPPLY_ARTWORK_DETACHED");
   }

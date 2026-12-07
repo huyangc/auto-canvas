@@ -1,77 +1,73 @@
-# T244 report — round 4
+# T244 report — round 5
 
 ## Summary
 
-Algorithm B preserves each MOS body's binding when rebuilding routes. Two pins that reach the same engine coordinate from different artwork contacts now each have a visible connection to the shared landing. Both review reproductions pass native verification after saving and reloading. The requested gallery kept all round 3 statuses, with 475 completions, four drafts and 182 refusals. Preserving four source bindings accounts for the only changed baseline-complete project/SVG pair.
+Algorithm B now accepts formal supply ports with fractional artwork contacts and existing supply markers whose selected variant moves the pin. The OTA and RC reproductions both pass native verification after the project is saved and reloaded. All 661 gallery cases retain their round 4 status, with 475 complete, four drafts and 182 refusals.
 
 ## Steps
 
 | Plan step | Status | Evidence |
 | --- | --- | --- |
-| 1. Per-geometry symbols | Done | Stable native instance order selects the family's first resource. Other geometries use their staged geometry digest. |
-| 2. Four-contact MOS | Done | The engine retains MOS class and polarity and exports the real body pin. Mixed explicit and default-bound bodies now have separate route presentations. |
-| 3. Landing adapter | Done | Distinct artwork contacts at one landing share a native junction. Each off-grid artwork position has a terminal-anchored route to that junction. |
-| 4. Tests | Done | The mixed-body layout checks the reloaded binding and rejection of a damaged plan. Two RC fixtures cover shared landings with and without an engine wire segment. |
-| 5. Gallery | Partial | All 661 cases compared. No status regressions. One baseline-complete pair must change to preserve the binding. |
-| 6. Visual sample | Done | Regenerated B from each saved sample. All 18 human, A and B files parsed as SVG. |
+| 1. Per-geometry symbols | Done | The bridge registers geometries in stable native instance order. The first geometry keeps the family ID. Other geometries use the family and a geometry digest. |
+| 2. Four-contact MOS | Done | The existing MOS class and polarity carry the drawn B and its net. Native verification checks source body bindings and visibility after reload. |
+| 3. Landing adapter | Done | Formal glyphs attach at the integer grid landing. Reused markers supply their own selected pin and landing to placement and verification. |
+| 4. Tests | Done | The OTA case and both RC landing configurations exercise the real snapshot, plan, edit transaction, save and reload. Results for the acceptance suites appear below. |
+| 5. Gallery | Done | Compared the full round 5 search against the specified baseline and round 4. See the counts, byte comparisons and exceptions below. |
+| 6. Visual sample | Done | Verified all six human, A and B triplets in `tmp/t244-visual` against the round 5 publications. |
 
 ## Review findings addressed
 
-1. **An authored dashed lead could clear a neighboring default binding.** The planner uses the model's MOS terminal predicate and its authored-route lookup. A branch joining an authored B to an ordinary MOS B now splits at a junction on its path. An existing bend supplies the split point on a bent path. A straight span uses an integer midpoint. Only the branch incident to the authored B gets `bulk-dashed`. Apply compares both `origin` and `netId` on every original MOS against the reloaded Document and refuses any change with `NATIVE_MOS_BULK_BINDING_CHANGED`.
-2. **Distinct artwork contacts sharing an engine landing could lose an escape.** Device, signal-port and supply contacts carry their transformed artwork positions into native route construction. At a shared landing, the builder groups terminals by artwork position. Each distinct off-grid position gets an endpoint-anchored escape to a junction at the landing. An on-grid terminal can join that junction directly. Exact artwork coincidence retains the previous route ownership and logical joins. The builder also handles a net whose only geometry is the escapes themselves.
+1. **Fractional formal-port contact.** The planner uses the power item's integer landing to position each supply glyph and persist its drafting anchors and stroke offsets. The OTA regression selects an auxiliary P at local x = −1.5 with preferred landing (0, 0). The reloaded document verifies all four supply glyphs. The test checks each stroke's saved anchor and the separate exact artwork coordinate. The reviewed code rejected the fractional offsets and fallback positions with `INVALID_TRANSACTION`.
+2. **Reused supply marker with a selected variant.** For a retained marker symbol, the planner reads the named pin from that instance's snapshot. When the variant changes the local landing, placement shifts the instance so the landing still meets the planned wire. Generated markers use the selected supply symbol's default geometry. In the RC regression the ground contact moves from y = −10 to −8. Both retaining the original landing and moving it with the contact failed on the reviewed code with `NATIVE_PIN_GEOMETRY_MISMATCH`. Both now verify electrical equivalence and exact pin geometry.
 
 ## Acceptance results
 
 | Command | Exit | Observed result |
 | --- | ---: | --- |
-| `pnpm engines:vendor:check` | 0 | Verified 594 files and 46 recorded local changes. |
-| `pnpm vitest run packages/netlist2schematic-bridge scripts` | 0 | 387 tests passed in 39 files. |
+| `pnpm engines:vendor:check` | 0 | Verified 594 files and 46 recorded local engine changes. |
+| `pnpm vitest run packages/netlist2schematic-bridge scripts` | 0 | 390 tests in 39 files passed. |
 | `AUTO_CANVAS_N2S_PYTHON="$PWD/tmp/n2s-venv/bin/python" pnpm vitest run --config vitest.config.ts --mode slow --project slow --maxWorkers=1 packages/netlist2schematic-bridge` | 0 | All 25 tests in two files passed. |
-| `(cd engines/netlist2schematic && TMPDIR=/private/tmp ../../tmp/n2s-venv/bin/python -B -m unittest discover -s tests)` | 1 | 2,718 tests, 15 skips, two known baseline failures. |
-| `pnpm format:check && pnpm docs:check && pnpm lint && pnpm deadcode && pnpm typecheck` | 0 | Formatting passed. Documentation links validated in 74 files. Lint reported zero errors and 4,575 warnings. Dead-code and type checks passed. |
-| `AUTO_CANVAS_TEST_DATABASE_URL=postgresql:///auto_canvas_test_2 pnpm test:local` | 0 | 10,690 passed and seven skipped in 85.24 seconds. |
-| `AUTO_CANVAS_N2S_PYTHON="$PWD/tmp/n2s-venv/bin/python" pnpm n2s:corpus --result-policy editable --layout-budget adaptive --input-dir tmp/inputs/gallery/projects --catalog tmp/inputs/gallery/catalog.json --out-dir tmp/t244-after-r4` | 0 | All 661 cases processed in 1,064.45 seconds, zero skipped. |
-| Fresh `d19e4e9d` corpus with the same arguments, into `tmp/t244-r4-baseline-confirmation` | 0 | 661 processed, zero skipped in 1,000.57 seconds. |
-| Second round 4 corpus with the same arguments, into `tmp/t244-r4-confirmation` | 0 | 661 processed, zero skipped in 1,051.53 seconds. |
-| Supplemental `TMPDIR=/private/tmp AUTO_CANVAS_N2S_PYTHON="$PWD/tmp/n2s-venv/bin/python" pnpm engines:n2s:test` | 0 | The runner recognized both baseline failures and passed all 21 adapter tests. |
+| `(cd engines/netlist2schematic && TMPDIR=/private/tmp ../../tmp/n2s-venv/bin/python -B -m unittest discover -s tests)` | 1 | 2,718 tests, 15 skips, one known failure and one known error. |
+| `pnpm format:check && pnpm docs:check && pnpm lint && pnpm deadcode && pnpm typecheck` | 0 | Formatting passed. Documentation links validated in 74 files. Lint reported zero errors and 4,575 warnings. Dead-code analysis and type checking passed. |
+| `AUTO_CANVAS_TEST_DATABASE_URL=postgresql:///auto_canvas_test_2 pnpm test:local` | 0 | 10,693 tests passed and seven skipped. |
+| `AUTO_CANVAS_N2S_PYTHON="$PWD/tmp/n2s-venv/bin/python" pnpm n2s:corpus --result-policy editable --layout-budget adaptive --input-dir tmp/inputs/gallery/projects --catalog tmp/inputs/gallery/catalog.json --out-dir tmp/t244-after-r5` | 0 | Processed 661 cases with zero skips in 924.92 seconds. |
+| Fresh Git export of `d19e4e9d`, same corpus command into `tmp/t244-r5-baseline-confirmation` | 0 | Processed 661 cases with zero skips in 825.49 seconds. |
+| Supplemental `TMPDIR=/private/tmp AUTO_CANVAS_N2S_PYTHON="$PWD/tmp/n2s-venv/bin/python" pnpm engines:n2s:test` | 0 | Recognized both upstream failures. All 21 adapter tests passed. |
 
-Raw engine discovery reproduced the missing upstream fixture `test_data/11-15/lna-with-degeneration.cir` and the legacy macOS SVG hash difference (`aff697f0…` versus `6eb2e8b0…`). The original baseline reproduction is in `tmp/base-engine-known.log`. Round 4 logs are under `tmp/t244-r4-*.log`.
+The final regression tests were also run against the reviewed implementation at `162ab731`. All three new cases reproduced the review failures. The other seven tests in the file passed. The logs are `tmp/t244-r5-replay/against-reviewed.log` and `tmp/t244-r5-green.log`.
 
 ## Investigation results
 
-### Regression reproductions
+### Native contact and persisted artwork
 
-Replayed both defects with the bridge from the reviewed commit `ebf7cd83`. It reported a completed drawing after removing M1's binding from a well net shared with an authored M3.B lead. Round 4 retained M1's complete binding, kept M3's lead dashed and passed native verification. Marking M1's replacement route dashed in the regression test makes apply reject the plan. On the RC fixture the reviewed bridge returned `NATIVE_VISIBLE_SIGNAL_DISCONNECTED`. Round 4 connected the artwork contact and passed the same verification. Evidence is in `tmp/t244-r4-replay/repro.log`.
+The snapshot calls `resolveEndpointConnection` with the instance's selected symbol variant and an identity placement. For a variant auxiliary pin, the resolver uses its authored contact, direction and preferred landing. After placement the same resolver supplies the transformed `contactPoint`, the integer `gridLanding` and the derived `escapePath` between them. A route stores its terminal reference. On reload, the resolver reconstructs the escape.
 
-### Engine and native representation
+Native exact-pin verification still compares the actual artwork contact with the planned contact. Supply-presentation verification resolves the same owner on its saved net, checks the planned attachment against the landing or artwork end of that connection, and requires an actual stroke endpoint at the chosen attachment. This also accepts older glyph plans anchored directly on an integral artwork contact. The drawing edit only stores integer anchors.
 
-The original T244 engine change carries the geometry resource and optional fourth MOS contact through the private `.layout_symbol <device> <resource> [bulk]` directive. SPICE card class and model still determine family and polarity. Geometry readers use the staged resource. The branch, intent and relation plugins follow D/S conduction and G control by terminal name. Evidence and attachment plugins include the actual body-net incidence when checking taps. Placement, pin escape and wire export use the selected geometry's rotation and pin positions. All engine changes remain in the existing vendor ledger.
+### Engine and recognition
 
-The engine routes to the pin's grid landing. Native routes retain terminal references, from which the model resolves the actual contact and its escape path. Exact-pin verification uses the transformed artwork coordinate. Testing the saved Document checks this representation through the same resolver used to draw it.
+The preceding rounds added the private `.layout_symbol <device> <resource> [bulk]` directive to select a geometry resource and a visible body pin. The engine reads MOS polarity from the model. Branch, layout-intent and relation plugins follow D/S conduction and G control by pin name. Evidence and attachment plugins see the body net when testing taps. Placement and export use the selected geometry's rotated pins. The round 5 findings required bridge changes only.
 
-### A baseline publication already changed a binding
+### Identical-input comparisons
 
-For `mcbrza282w`, the baseline and round 3 both retargeted four NMOS bodies from `net-ui-15` to `net-922e7d8dc6d867e9` when a ground conductor split. The edit engine keeps the original Base Net ID on its first terminal. Seating the existing ground marker on that terminal preserves the Cell default and all four bindings. Replaying the baseline wire plan with round 4 produced a complete drawing with the original binding on M2, M2_2, M2_3 and M2_4. Applying the old native plan through round 4 refused it on M2.B.
-
-Rebuilt every published baseline and round 3 wire plan from its native snapshot and original project bytes. All 467 baseline publications and 479 round 3 publications passed. In each comparison the only changed project/SVG pair was `mcbrza282w`. The identical-input replays and hashes are in `tmp/t244-r4-replay/{baseline-on-r4,round3-on-r4}.jsonl`.
+Replaying all 479 published round 4 wire plans with the final bridge reproduced all 958 project and SVG files byte for byte. Replaying all 467 published baseline wire plans reproduced both files for every drawing except `mcbrza282w`. Round 4 already corrected this drawing to retain four NMOS body bindings on `net-ui-15`. The per-file digests are in `tmp/t244-r5-r4-plans.jsonl` and `tmp/t244-r5-baseline-plans.jsonl`.
 
 ### Gallery comparison
 
 | Run | Complete | Draft | Refused |
 | --- | ---: | ---: | ---: |
-| Clean baseline at `d19e4e9d` | 463 | 4 | 194 |
-| Round 3 | 475 | 4 | 182 |
+| Specified baseline, `d19e4e9d` | 463 | 4 | 194 |
+| Fresh baseline, `d19e4e9d` | 463 | 4 | 194 |
 | Round 4 | 475 | 4 | 182 |
+| Round 5 | 475 | 4 | 182 |
 
-Every one of the 661 statuses matches round 3. Against the baseline, all 463 completions and four drafts kept their status, and 12 refusals became complete drawings. Round 4 matched 924 of 926 baseline-complete files. The sole exception is the corrected `mcbrza282w` pair described above. Six of eight baseline draft files matched. The remaining two belong to `8pvqfhsxqr`, which selected draft candidate 2 in round 4 and candidate 3 at baseline.
+All 661 statuses match round 4. Against either baseline, all 463 completions and four drafts retain their status, and 12 refusals become complete. Both full baseline runs and the round 5 run used identical recorded search settings.
 
-A fresh full run from an untouched Git export of `d19e4e9d` also produced 463 completions, four drafts and 194 refusals in 1,000.57 seconds. Its settings matched the requested run. Compared with that fresh baseline, round 4 matched 922 of 926 baseline-complete files. The additional differing pair was `7aevq3rx4z`, for which the fresh baseline produced the round 3 geometry. Drafts `4fb59zv76m` and `8pvqfhsxqr` also differed in search output. Round 4 reproduced all six files from those three fresh baseline wire plans. See `tmp/t244-r4-replay/{from-fresh-baseline.json,fresh-search-on-r4.jsonl}`. The temporary source checkout was removed after verification.
+Against the specified baseline, 922 of 926 baseline-complete files match. Two files changed for the approved `mcbrza282w` binding correction. The other pair belongs to `p7mrh78gjj`. Adaptive search selected candidate 3 in both runs, with wire lengths 6,520 and 6,440 respectively. The fresh baseline produced the round 5 bytes for `p7mrh78gjj`, giving 924 of 926 identical files. The baseline bridge also reproduces the round 5 files from its new wire plan.
 
-Against round 3, 944 of 950 complete files and four of eight draft files matched. Besides the corrected pair, the differing completions were `7aevq3rx4z` and `p7mrh78gjj`. Both regenerated the baseline bytes. The differing drafts were `4fb59zv76m` (baseline bytes) and `8pvqfhsxqr`. Applying the four round 4 wire plans with both the baseline and round 3 bridges reproduced the round 4 files exactly. The original round 3 plans also reproduced their own published files with round 4. See `tmp/t244-r4-compare.txt` and `tmp/t244-r4-replay/search-on-{baseline,r3}.jsonl`.
+Against round 4, 948 of 950 complete files and four of eight draft files match. The only changed completion is `p7mrh78gjj`. For draft `4fb59zv76m`, the search selected candidate 2 in round 5 and candidate 3 in round 4. For draft `8pvqfhsxqr`, the search selected candidate 3 in round 5 and candidate 2 in round 4. The reviewed bridge reproduced all six round 5 files from those three wire plans. See `tmp/t244-r5-replay/comparisons.json` and `tmp/t244-r5-replay/search-on-t244-after-r4.jsonl`.
 
-Rebuilding every one of the 479 published round 4 plans with the final bridge reproduced all 958 files byte for byte. The hashes are in `tmp/t244-r4-replay/published-on-final.jsonl`. An independent read of all 479 publications checked all 1,428 source MOS devices. Every one of the 1,304 stored bindings matched both origin and net ID, every one of the 24 source-visible B terminals remained visible, and all 18 authored dashed leads survived. The six regenerated B SVGs matched their respective gallery files. The sample triplets are in `tmp/t244-visual` and the audit counts in `tmp/t244-r4-replay/audit.json`.
-
-A second full search also completed 475 drawings. It produced three drafts and 183 refusals. For the sole status change from the requested run, `4fb59zv76m`, the second search returned candidate 2 and failed native electrical equivalence. The round 3 bridge rejected that same candidate with the same diagnostic. The requested search published candidate 3 as a draft, matching the baseline bytes. Of the remaining publications, two pairs differed from the requested run. On `2b6xxwhh59`, candidate 2 produced length 2,396 and three crossings instead of 2,156 and five crossings. The other was the variable draft `8pvqfhsxqr`. The clean baseline bridge reproduced both second-search pairs byte for byte. The corrected `mcbrza282w` pair matched across the two round 4 searches. See `tmp/t244-r4-replay/{second-search.json,confirmation-on-baseline.jsonl,confirmation-refusal-on-r3.jsonl}`.
+Reopening all 479 published projects confirmed all 1,304 stored MOS body bindings, all 24 source-visible B contacts and all 18 authored dashed leads. Each of the six sample B SVGs was rendered again from its published project and matched the gallery SVG. All 18 sample SVGs parsed successfully.
 
 ### Gallery yield
 
@@ -110,6 +106,6 @@ On the same 22 IDs as the T239 probe, T244 completes 11 and T239 completed 12. B
 
 ## Deviations and open questions
 
-The test commands requiring local sockets and process-group inspection were rerun with those permissions. Concurrent runs hit the five-second login test timeout and the 25-Cell adaptive timing test. The complete local and slow suites passed on rerun.
+Raw Python discovery still reports the two failures reproduced on the clean base. Upstream omits `test_data/11-15/lna-with-degeneration.cir`, and the macOS legacy SVG gives hash `aff697f0…` where the upstream test expects `6eb2e8b0…`. The repository lists both in `scripts/netlist2schematic-known-failures.json`.
 
-The request to preserve every MOS binding conflicts with byte identity for `mcbrza282w`. Exact preservation of the four source bindings necessarily changes the saved project. In the SVG the existing and generated ground glyphs exchange seats. The same two coordinates are drawn, while object and net attributes change. This is a deterministic correction on the same wire plan. Raw Python discovery also reports the two established baseline failures.
+The launcher and database tests needed access to local sockets, and the process-cleanup test needed permission to inspect process groups. The 25-Cell adaptive-budget test also missed its deadline during concurrent gallery and test runs. During an isolated rerun, Vitest discovered a copy of the reviewed revision's tests in the temporary reproduction directory. I moved that copy outside the workspace before running the exact slow command again. All source code and test changes are within the bridge paths authorized for round 5.

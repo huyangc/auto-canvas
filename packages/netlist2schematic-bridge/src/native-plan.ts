@@ -495,14 +495,7 @@ export function buildNativePlan(
           id,
           netId,
           origin,
-          glyphs.add(
-            item,
-            netId,
-            ground,
-            endpoint,
-            origin,
-            same(pin.at, pin.landing) ? undefined : artwork,
-          ),
+          glyphs.add(item, netId, ground, endpoint, origin),
         );
       } else {
         const junctionId = stableId("junction", [netId, [p.x, p.y]]),
@@ -555,19 +548,32 @@ export function buildNativePlan(
       !ground && (item.symbol === "vee-port" || item.symbol === "ground");
     const {
       definition: { id: symbolId },
-      pin,
-      landing,
+      pin: defaultPin,
+      landing: defaultLanding,
     } = supplySymbol(
       snapshot,
       ground ? "ground" : negative ? "vdd-port" : item.symbol,
     );
     let id: string;
+    let pin = {
+      name: defaultPin.name,
+      at: defaultPin.at,
+      landing: defaultLanding,
+    };
     if (marker) {
       if (marker.symbol_id !== symbolId || marker.pin !== pin.name)
         throw new Error(
           "Existing native supply marker geometry differs from the selected profile",
         );
       id = marker.instance_id;
+      if (instances.get(id)?.symbolId === symbolId) {
+        const selected = snapshot.symbols[id]?.pins.find(
+          (p) => p.name === marker.pin,
+        );
+        if (!selected)
+          throw new Error("Missing native supply marker pin: " + id);
+        pin = selected;
+      }
       if (
         doc.connectivityEvidence.some(
           (claim) =>
@@ -612,9 +618,9 @@ export function buildNativePlan(
       });
     }
     const origin =
-      symbolId === item.symbol
+      symbolId === item.symbol && same(pin.landing, defaultLanding)
         ? readPoint(item.origin)
-        : translate(readPoint(item.anchor), landing, negative ? 1 : -1);
+        : translate(readPoint(item.anchor), pin.landing, negative ? 1 : -1);
     place(id, origin, negative ? 180 : 0, "none", symbolId);
     if (
       !ground &&
@@ -634,7 +640,7 @@ export function buildNativePlan(
         netId,
       );
     const endpoint = terminal(id, pin.name);
-    const artwork = same(pin.at, landing)
+    const artwork = same(pin.at, pin.landing)
       ? p
       : transformPoint(pin.at, origin, {
           rotation: negative ? 180 : 0,
