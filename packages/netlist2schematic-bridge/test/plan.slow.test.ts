@@ -1,11 +1,15 @@
 import {
+  hasExplicitMosBulkRoute,
+  isVisibleEndpoint,
   resolveCommittedDocumentLogicalNets,
+  resolveEndpointConnection,
   resolveNetLabelBinding,
 } from "@icm/derived";
+import { createRoutePath, routeEndpoints } from "@icm/model";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { createProjectSymbolResolver, builtInSymbols } from "@icm/symbols";
 import { mixedMosProject } from "./mos-fixture.js";
-import { resolveEndpointConnection } from "@icm/derived";
+import { applyNativePlan } from "../src/apply.js";
 import { verifyVisibleSupplies } from "../src/visible-supplies.js";
 import type { NativePlan } from "../src/native-plan.js";
 import type { Profile } from "../src/profile.js";
@@ -741,14 +745,33 @@ fs.writeFileSync(path.join(core, 'editable-engine-report.json'), JSON.stringify(
 );
 
 it.skipIf(!available)(
-  "verifies both off-grid body contacts in a mixed PMOS drawing",
+  "verifies off-grid MOS contacts and preserves authored body leads on a default rail",
   async () => {
     const project = await mixedMosProject();
+    const source = project.documents[0]!;
+    const body = (instanceId: string) =>
+      ({ kind: "terminal", instanceId, pinName: "B" }) as const;
+    const well = source.nets.find((net) =>
+      net.terminals.some((t) => t.instanceId === "M3" && t.pinName === "B"),
+    )!;
+    source.mosBulkDefaults!.nmosNetId = well.id;
+    source.routes.push(
+      createRoutePath({
+        id: "authored-body",
+        netId: well.id,
+        start: body("M3"),
+        end: { kind: "terminal", instanceId: "R1", pinName: "1" },
+        bends: [],
+        modes: ["auto"],
+        presentation: "bulk-dashed",
+      }),
+    );
+    const bytes = Buffer.from(serializeProject(project));
     const dir = mkdtempSync(join(tmpdir(), "n2s-body-bias-"));
     try {
       const result = await layoutDocument({
         project,
-        bytes: Buffer.from(serializeProject(project)),
+        bytes,
         outDir: dir,
         python,
         iterations: 2000,
@@ -769,11 +792,8 @@ it.skipIf(!available)(
         readFileSync(join(dir, "native-plan.json"), "utf8"),
       );
       for (const instanceId of ["M1", "M3"]) {
-        const endpoint = {
-          kind: "terminal",
-          instanceId,
-          pinName: "B",
-        } as const;
+        const endpoint = body(instanceId);
+        expect(isVisibleEndpoint(doc, resolver, endpoint)).toBe(true);
         const connection = resolveEndpointConnection(doc, resolver, endpoint)!;
         expect(connection.escapePath).toEqual([
           connection.contactPoint,
@@ -784,6 +804,29 @@ it.skipIf(!available)(
           position: connection.contactPoint,
         });
       }
+      expect(isVisibleEndpoint(doc, resolver, body("M2"))).toBe(false);
+      expect(hasExplicitMosBulkRoute(doc, "M1")).toBe(false);
+      const bodyLeads = doc.routes.filter((route) =>
+        routeEndpoints(route).some(
+          (e) =>
+            e.kind === "terminal" && e.instanceId === "M3" && e.pinName === "B",
+        ),
+      );
+      expect(bodyLeads.length).toBeGreaterThan(0);
+      for (const route of bodyLeads)
+        expect(route.presentation).toBe("bulk-dashed");
+
+      for (const edit of plan.edits)
+        if (edit.kind === "set_route_path") delete edit.route.presentation;
+      expect(() =>
+        applyNativePlan({
+          bytes,
+          project,
+          documentId: source.id,
+          plan,
+          svg: false,
+        }),
+      ).toThrow("NATIVE_MOS_BODY_HIDDEN: M3.B");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
