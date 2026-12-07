@@ -23,7 +23,7 @@ import type {
   Rotation,
   SchematicDocument,
 } from "@icm/model";
-import type { SchematicEdit } from "@icm/edit-engine";
+import { executeTransaction, type SchematicEdit } from "@icm/edit-engine";
 import type { WirePlan } from "./run.js";
 import type { Profile } from "./profile.js";
 import { directions, type Snapshot } from "./snapshot.js";
@@ -956,59 +956,6 @@ function planOnGrid(
       );
   }
   edits.push(...deferred);
-  for (const group of snapshot.logicalNets) {
-    if (group.baseNetIds.length < 2) continue;
-    if (!group.name)
-      throw new Error("Separate Base Nets require a Logical Net name");
-    for (const netId of group.baseNetIds) {
-      if (namedNets.has(netId)) continue;
-      const host = hosts.get(profile.net_names[netId]!)?.[0];
-      const anchor: SplitLabelHost | undefined = host
-        ? {
-            objectId: host.component.instance_id,
-            pinName: host.pin.name,
-            origin: host.component.position,
-            tip: integerPoint(readPoint(host.pin.at)),
-          }
-        : splitLabelFallback(
-            snapshot.project,
-            doc,
-            profile,
-            resolver,
-            netId,
-            group.name,
-            effectiveScope(group),
-            edits,
-            placed,
-          );
-      if (!anchor) continue;
-      const id = stableId("split-label", [
-        netId,
-        anchor.objectId,
-        ...(anchor.pinName ? [anchor.pinName] : []),
-      ]);
-      label(
-        anchor.objectId,
-        "net-label",
-        { kind: "net-name", netId },
-        anchor.origin,
-        translate(anchor.tip, anchor.origin, -1),
-        netId,
-        id,
-      );
-      edits.push({
-        kind: "upsert_connectivity_evidence",
-        evidence: {
-          id: stableId("claim", id),
-          kind: "name-claim",
-          netId,
-          owner: { kind: "net-label", annotationId: id },
-          name: group.name,
-          scope: claimScope(group),
-        },
-      });
-    }
-  }
   for (const edit of edits) {
     if (edit.kind === "add_junction") {
       const pitch = onSubgrid ? electricalConnectionGrid(grid) : grid;
@@ -1038,6 +985,83 @@ function planOnGrid(
   if (grid !== originalGrid) {
     if (edits[0]?.kind === "set_document_grid") edits[0].grid = grid;
     else edits.unshift({ kind: "set_document_grid", grid });
+  }
+  // Resolve authored labels against the same moved objects, replacement
+  // wires and detached anchors that the edit engine will save.
+  let preview: ReturnType<typeof executeTransaction> | undefined;
+  const plannedDocument = () => {
+    preview ??= executeTransaction(
+      doc,
+      {
+        transactionId: "split-label-placement",
+        documentId: snapshot.documentId,
+        expectedRevision: doc.revision,
+        actor: { kind: "agent", id: "netlist2schematic-adapter" },
+        edits: draft
+          ? [...edits, ...draftMembership(doc, edits, powerMarkers).joins]
+          : edits,
+      },
+      {
+        symbolResolver: resolver,
+        externalSubcircuitDefinitions:
+          snapshot.project.externalSubcircuitDefinitions,
+      },
+    );
+    return preview.ok ? preview.document : undefined;
+  };
+  for (const group of snapshot.logicalNets) {
+    if (group.baseNetIds.length < 2) continue;
+    if (!group.name)
+      throw new Error("Separate Base Nets require a Logical Net name");
+    for (const netId of group.baseNetIds) {
+      if (namedNets.has(netId)) continue;
+      const host = hosts.get(profile.net_names[netId]!)?.[0];
+      const anchor: SplitLabelHost | undefined = host
+        ? {
+            objectId: host.component.instance_id,
+            pinName: host.pin.name,
+            origin: host.component.position,
+            tip: integerPoint(readPoint(host.pin.at)),
+          }
+        : splitLabelFallback(
+            snapshot.project,
+            doc,
+            profile,
+            resolver,
+            netId,
+            group.name,
+            effectiveScope(group),
+            edits,
+            placed,
+            plannedDocument,
+          );
+      if (!anchor) continue;
+      const id = stableId("split-label", [
+        netId,
+        anchor.objectId,
+        ...(anchor.pinName ? [anchor.pinName] : []),
+      ]);
+      label(
+        anchor.objectId,
+        "net-label",
+        { kind: "net-name", netId },
+        anchor.origin,
+        translate(anchor.tip, anchor.origin, -1),
+        netId,
+        id,
+      );
+      edits.push({
+        kind: "upsert_connectivity_evidence",
+        evidence: {
+          id: stableId("claim", id),
+          kind: "name-claim",
+          netId,
+          owner: { kind: "net-label", annotationId: id },
+          name: group.name,
+          scope: claimScope(group),
+        },
+      });
+    }
   }
   const { joins } = draft
     ? draftMembership(doc, edits, powerMarkers)
