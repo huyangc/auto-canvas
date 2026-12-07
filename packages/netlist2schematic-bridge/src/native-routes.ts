@@ -79,8 +79,15 @@ export function nativeRoutes(
   netId: string,
   segments: Segment[],
   contacts: Contacts,
-  { allowIsolated = false } = {},
+  {
+    allowIsolated = false,
+    authoredBodyLeads,
+  }: { allowIsolated?: boolean; authoredBodyLeads?: ReadonlySet<string> } = {},
 ): SchematicEdit[] {
+  const hasBodyLead = (endpoint: RouteEndpoint) =>
+    endpoint.kind === "terminal" &&
+    endpoint.pinName === "B" &&
+    (authoredBodyLeads?.has(endpoint.instanceId) ?? false);
   const lines = segments
     .map(([a, b]): [Point, Point] => [
       integerPoint(position(a)),
@@ -112,8 +119,10 @@ export function nativeRoutes(
   for (const id of stops) {
     const contact = contacts.get(key(id.point));
     if (contact) {
+      // Only the first coincident terminal owns the drawn route.
       const members = [...contact.members].sort(
         (a, b) =>
+          Number(hasBodyLead(b)) - Number(hasBodyLead(a)) ||
           compareText(a.instanceId, b.instanceId) ||
           compareText(a.pinName, b.pinName),
       );
@@ -173,7 +182,15 @@ export function nativeRoutes(
       });
       edits.push({
         kind: "set_route_path",
-        route: { id, netId, start: from, legs },
+        route: {
+          id,
+          netId,
+          start: from,
+          legs,
+          ...(hasBodyLead(from) || hasBodyLead(to)
+            ? { presentation: "bulk-dashed" }
+            : {}),
+        },
       });
     }
   return edits;

@@ -1,4 +1,8 @@
-import { ConnectionGraph, endpointKey } from "@icm/derived";
+import {
+  ConnectionGraph,
+  endpointKey,
+  hasExplicitMosBulkRoute,
+} from "@icm/derived";
 import { foldNetName, routeEndpoints, transformPoint } from "@icm/model";
 import type {
   AnnotationTextBinding,
@@ -260,6 +264,7 @@ export function buildNativePlan(
     pinEscapes: Pin[] = [],
     powerMarkers: PowerMarker[] = [],
     symbolOverrides: Override[] = [];
+  const authoredBodyLeads = new Set<string>();
   const hosts = new Map<string, Host[]>(),
     contacts = new Map<string, Contacts>();
   const signalRoutes = new Map(
@@ -382,6 +387,8 @@ export function buildNativePlan(
           position: integerPoint(readPoint(pin.escape)),
         });
       if (nativeNets.has(pin.net)) {
+        if (endpoint.pinName === "B" && hasExplicitMosBulkRoute(doc, id))
+          authoredBodyLeads.add(id);
         contact(pin.net, p, endpoint);
         append(hosts, pin.net, { component, pin });
       }
@@ -742,6 +749,7 @@ export function buildNativePlan(
     if (netId !== undefined)
       edits.push(
         ...nativeRoutes(netId, segments, netContacts(alias), {
+          authoredBodyLeads,
           allowIsolated: draft && !powerRoutes.has(alias),
         }),
       );

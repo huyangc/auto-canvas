@@ -1,5 +1,7 @@
 import { auditRouting, classifyNets } from "@icm/auto-layout";
 import {
+  isVisibleEndpoint,
+  mosBulkKind,
   resolveCommittedDocumentLogicalNets,
   resolveEndpointConnection,
 } from "@icm/derived";
@@ -284,6 +286,19 @@ export function applyNativePlan({
   if (!saved) throw new Error("NATIVE_ROUNDTRIP_ELECTRICAL_MISMATCH");
   verifyMarkerPlacements(project, document, saved);
   const savedResolver = createProjectSymbolResolver(roundtrip, builtInSymbols);
+  for (const instance of document.instances) {
+    if (!mosBulkKind(instance)) continue;
+    const body = {
+      kind: "terminal",
+      instanceId: instance.id,
+      pinName: "B",
+    } as const;
+    if (
+      isVisibleEndpoint(document, resolver, body) &&
+      !isVisibleEndpoint(saved, savedResolver, body)
+    )
+      throw new Error(`NATIVE_MOS_BODY_HIDDEN: ${instance.id}.B`);
+  }
   for (const pin of plan.expectedPins) {
     const actual = resolveEndpointConnection(
       saved,
