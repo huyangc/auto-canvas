@@ -4,6 +4,7 @@ The existing conduction-tap evidence supplies both real interfaces. The path
 uses local coordinates after SA; host devices, axes and fixed exits retain
 their original definitions. This module neither searches routes nor reads GT.
 """
+from netlist2schematic.common.sa_geometry import geometry_symbol
 from collections import Counter, defaultdict
 from copy import deepcopy
 from itertools import islice
@@ -154,7 +155,7 @@ def path_trials(par,pl,comps,nets,index,path,options,deadline=None,diagnostic=No
         pins=[next(p for p,net in comps[i]['nodes'].items() if net==n) for n in path['nodes'][k:k+2]]
         choices=[]
         for ori in pl.allowed_orientations(i):
-            row=par.GEO_DOC[comps[i]['symbol']]['orientations'][ori]
+            row=par.GEO_DOC[geometry_symbol(comps[i])]['orientations'][ori]
             g={p['name']:p for p in row['pins']}
             if (g[pins[0]]['direction']==('west' if sign>0 else 'east')
                     and g[pins[1]]['direction']==('east' if sign>0 else 'west')

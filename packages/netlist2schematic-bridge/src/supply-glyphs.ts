@@ -46,7 +46,12 @@ export function supplySymbol(snapshot: Snapshot, id: string) {
   const pin = definition?.pins[0];
   if (!definition || !pin)
     throw new Error("Missing native supply symbol or pin: " + id);
-  return { definition, pin };
+  const contact = snapshot.markerSymbols[id]?.contact;
+  return {
+    definition,
+    pin: contact ? { ...pin, at: contact.at } : pin,
+    landing: contact?.landing ?? pin.at,
+  };
 }
 
 export class SupplyGlyphs {
@@ -93,9 +98,9 @@ export class SupplyGlyphs {
           ? "vdd-port"
           : item.symbol,
       rotation = negative ? 180 : 0;
-    const { definition, pin } = supplySymbol(this.snapshot, sourceSymbol);
+    const { definition, landing } = supplySymbol(this.snapshot, sourceSymbol);
     const contact = readPoint(item.anchor),
-      origin = translate(contact, rotate(pin.at, rotation), -1);
+      origin = translate(contact, rotate(landing, rotation), -1);
     const ownerId =
       owner.kind === "terminal" ? owner.instanceId : owner.junctionId;
     const world = (raw: Point) => {

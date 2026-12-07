@@ -7,6 +7,8 @@ acceptance. This module never changes fixed-row policy or invokes a router.
 """
 from __future__ import annotations
 
+from netlist2schematic.recognition.transistor_topology import is_control_pin
+from netlist2schematic.common.sa_geometry import geometry_symbol
 from copy import deepcopy
 from hashlib import sha256
 import json
@@ -18,7 +20,6 @@ VERSION = 'attachment-sources-v2'
 SOURCE = frozenset(('current-source', 'voltage-source'))
 PASSIVE = frozenset(('resistor', 'capacitor', 'inductor', 'diode'))
 ACTIVE = frozenset(('nmos', 'pmos', 'npn', 'pnp', 'opamp'))
-CONTROL = frozenset(('G', 'B', 'IN+', 'IN-'))
 DIRECTIONS = {'north': (0, -1), 'south': (0, 1), 'west': (-1, 0), 'east': (1, 0)}
 EPS = 1e-8
 
@@ -51,7 +52,7 @@ def _control_path(source, signal, by_id, incidence):
         ports = [p for p in incidence[current] if p != incoming]
         active = [p for p in ports if by_id[p[0]]['symbol'] in ACTIVE]
         if active:
-            if all(pin in CONTROL for _, pin in active):
+            if all(is_control_pin(by_id[n], pin) for n, pin in active):
                 return members, path, active, None
             return None, None, None, 'path_reaches_noncontrol_active_junction'
         if len(ports) != 1:
@@ -91,7 +92,7 @@ def _reference_access(source, ports, by_id, net):
     control = 'G' if comp['symbol'] in ('nmos', 'pmos') else 'B' if comp['symbol'] in ('npn', 'pnp') else None
     if (control is None or comp['nodes'].get(control) != net
             or (name, control) not in ports
-            or any((n, p) != (name, pin) and (p not in CONTROL or by_id[n]['symbol'] not in ACTIVE)
+            or any((n, p) != (name, pin) and (not is_control_pin(by_id[n], p) or by_id[n]['symbol'] not in ACTIVE)
                    for n, p in ports)):
         return None
     return dict(device=name, symbol=comp['symbol'], conduction_pin=pin, control_pin=control,
@@ -133,7 +134,7 @@ def build_source_groups(devices, comps, nets, index, *, display_rows=None):
             outputs = [by_id[n]['nodes'].get('D', by_id[n]['nodes'].get('C')) for n, _ in hosts]
             if len(set(controls)) == len(set(outputs)) == 2:
                 kind, role = 'direct_tail', 'exclusive_pair_tail'
-        if kind is None and (not hosts or all(pin in CONTROL for _, pin in hosts)):
+        if kind is None and (not hosts or all(is_control_pin(by_id[n], pin) for n, pin in hosts)):
             passive, path, controls, reason = _control_path(name, net, by_id, incidence)
             if reason is None:
                 kind, hosts, role = 'source_control_chain', controls, 'control_junction_attachment'
@@ -366,7 +367,7 @@ def _specs(pl, comps, index, group, deadline):
                 after = _pin(comps[i], path[step+1])
                 choices = []
                 for orientation in pl.allowed_orientations(i):
-                    geo = par.GEO_DOC[comps[i]['symbol']]['orientations'][orientation]
+                    geo = par.GEO_DOC[geometry_symbol(comps[i])]['orientations'][orientation]
                     pins = {p['name']: p for p in geo['pins']}
                     if before not in pins or after not in pins:
                         continue

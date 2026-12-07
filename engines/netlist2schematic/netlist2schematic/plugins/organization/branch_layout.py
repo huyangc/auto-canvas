@@ -4,6 +4,7 @@ No circuit-name rules, device-count thresholds, electrical contraction or A*.
 Confirmed continuation paths are lanes. Regions own lanes; pairs, shared nets
 and module interfaces remain references rather than transitive rigid unions.
 """
+from netlist2schematic.recognition.transistor_topology import is_control_pin
 from collections import defaultdict
 from copy import deepcopy
 from hashlib import sha256
@@ -12,7 +13,6 @@ from statistics import median
 from time import perf_counter
 
 ACTIVE = frozenset(('nmos', 'pmos', 'npn', 'pnp'))
-CONTROL = frozenset(('G', 'B', 'IN+', 'IN-'))
 CHANNEL = frozenset(('D', 'S', 'C', 'E'))
 VERSION = 'branch-organization-v1'
 
@@ -108,7 +108,7 @@ def build_plan(par, pl, comps, nets, index, devices, structs=(), *, bridges=(), 
                 # Common gate/bias/clock fanout alone does not pull regions
                 # together. Real channel and channel-to-control ports do.
                 w = 4. if pa in CHANNEL and pb in CHANNEL else (
-                    2. if (pa in CHANNEL and pb in CONTROL or pb in CHANNEL and pa in CONTROL) else 0.)
+                    2. if (pa in CHANNEL and is_control_pin(comps[index[b]], pb) or pb in CHANNEL and is_control_pin(comps[index[a]], pa)) else 0.)
                 if w:
                     key = tuple(sorted((ra, rb)))
                     local[key] = max(local[key], w / max(1, len(endpoints)-1))

@@ -13,6 +13,7 @@ power-connected pin.
 
 Run: python3 place-and-route.py example/mmba88q6zx.cir  -> demo-board.svg
 """
+from netlist2schematic.common.sa_geometry import geometry_symbol
 import json, math, os, random, sys
 from netlist2schematic.common.sa_common import ROOT, load_local, read_json, resource_root
 
@@ -81,11 +82,11 @@ class Placement:
             self.cell_of[i] = cell
             self.comp_at[cell] = i
         for i, comp in enumerate(comps):
-            nvar = len(GEO_DOC[comp["symbol"]]["orientations"])
+            nvar = len(GEO_DOC[geometry_symbol(comp)]["orientations"])
             self.orient[i] = rng.randrange(nvar)
 
     def n_orients(self, i):
-        return len(GEO_DOC[self.comps[i]["symbol"]]["orientations"])
+        return len(GEO_DOC[geometry_symbol(self.comps[i])]["orientations"])
 
     def pos_of(self, i):
         r, c = self.cell_of[i]
@@ -97,11 +98,11 @@ class Placement:
 
     def pin_world(self, i, pin_name):
         cx, cy = self.pos_of(i)
-        lx, ly = pin_pos(self.comps[i]["symbol"], self.orient[i], pin_name)
+        lx, ly = pin_pos(geometry_symbol(self.comps[i]), self.orient[i], pin_name)
         return cx + lx, cy + ly
 
     def pin_dir(self, i, pin_name):
-        for p in GEO_DOC[self.comps[i]["symbol"]]["orientations"][self.orient[i]]["pins"]:
+        for p in GEO_DOC[geometry_symbol(self.comps[i])]["orientations"][self.orient[i]]["pins"]:
             if p["name"] == pin_name:
                 return p["direction"]
         raise KeyError(f"no pin {pin_name}")
@@ -585,7 +586,7 @@ def route(nets, pl, comp_index, avoid_own=False):
         for cid, _ in members:
             i = comp_index[cid]
             cx, cy = pl.pos_of(i)
-            bb = GEO_DOC[pl.comps[i]["symbol"]]["orientations"][pl.orient[i]]["viewBoxAABB"]
+            bb = GEO_DOC[geometry_symbol(pl.comps[i])]["orientations"][pl.orient[i]]["viewBoxAABB"]
             rs.append((cx + bb["x"], cy + bb["y"],
                        cx + bb["x"] + bb["width"], cy + bb["y"] + bb["height"]))
         net_rects[net] = rs
@@ -593,7 +594,7 @@ def route(nets, pl, comp_index, avoid_own=False):
     all_rects = []
     for i in range(len(pl.comps)):
         cx, cy = pl.pos_of(i)
-        bb = GEO_DOC[pl.comps[i]["symbol"]]["orientations"][pl.orient[i]]["viewBoxAABB"]
+        bb = GEO_DOC[geometry_symbol(pl.comps[i])]["orientations"][pl.orient[i]]["viewBoxAABB"]
         all_rects.append((cx + bb["x"], cy + bb["y"],
                           cx + bb["x"] + bb["width"], cy + bb["y"] + bb["height"]))
     # inflated halos for every component (final pass): legs that merely run
@@ -623,7 +624,7 @@ def route(nets, pl, comp_index, avoid_own=False):
         if avoid_own:
             for i, pin in pins:
                 cx, cy = pl.pos_of(i)
-                bb = GEO_DOC[pl.comps[i]["symbol"]]["orientations"][pl.orient[i]]["viewBoxAABB"]
+                bb = GEO_DOC[geometry_symbol(pl.comps[i])]["orientations"][pl.orient[i]]["viewBoxAABB"]
                 own_halo.append((cx + bb["x"] - MARGIN, cy + bb["y"] - MARGIN,
                                  cx + bb["x"] + bb["width"] + MARGIN,
                                  cy + bb["y"] + bb["height"] + MARGIN))

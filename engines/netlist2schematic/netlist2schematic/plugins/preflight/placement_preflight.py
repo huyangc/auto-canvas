@@ -1,6 +1,7 @@
 """Failure-only local repair of fixed-port geometry before expensive routing."""
 from __future__ import annotations
 
+from netlist2schematic.common.sa_geometry import geometry_symbol
 from copy import deepcopy
 from math import isfinite
 from time import perf_counter
@@ -212,13 +213,13 @@ def repair_static_ports(par, pl, comps, nets, index, options=None, *, deadline=N
             candidates.sort(key=lambda i: (i not in source_orientations,
                 *work.pos_of(i), comps[i]['symbol'], comps[i]['id']))
             for i in candidates:
-                count = len(par.GEO_DOC[comps[i]['symbol']]['orientations'])
+                count = len(par.GEO_DOC[geometry_symbol(comps[i])]['orientations'])
                 allowed = work.allowed_orientations(i) if hasattr(work, 'allowed_orientations') else range(count)
                 alternatives = [('orientation', value) for value in sorted(set(allowed))
                                 if type(value) is int and 0 <= value < count and value != work.orient[i]]
                 if i in source_orientations:
                     def rail_order(item):
-                        pins = par.GEO_DOC[comps[i]['symbol']]['orientations'][item[1]]['pins']
+                        pins = par.GEO_DOC[geometry_symbol(comps[i])]['orientations'][item[1]]['pins']
                         directions = {p['name']: p['direction'] for p in pins}
                         return sum(directions[p] != ('north' if par.power_marker_sym(n)=='vdd-port' else 'south')
                                    for p,n in comps[i]['nodes'].items() if par.power_marker_sym(n)), item[1]

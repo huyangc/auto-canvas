@@ -6,6 +6,7 @@ use explicit, saved connection paths and their actual symbol pin anchors.
 """
 from __future__ import annotations
 
+from netlist2schematic.common.sa_geometry import geometry_symbol
 from collections import defaultdict
 from copy import deepcopy
 from dataclasses import asdict, dataclass
@@ -57,7 +58,7 @@ def _ports(par, placement, comps, nets, index, options, deadline):
         for name, pin in sorted(members, key=lambda member: (member[0].casefold(), member[1])):
             i = index[name]
             cx, cy = placement.pos_of(i)
-            box = par.GEO_DOC[comps[i]['symbol']]['orientations'][placement.orient[i]]['viewBoxAABB']
+            box = par.GEO_DOC[geometry_symbol(comps[i])]['orientations'][placement.orient[i]]['viewBoxAABB']
             rect = (cx + box['x'] - options.halo, cy + box['y'] - options.halo,
                     cx + box['x'] + box['width'] + options.halo,
                     cy + box['y'] + box['height'] + options.halo)
@@ -84,7 +85,7 @@ def _pitch(par, comps, options):
     step = options.grid_step
     required = max(32.0, options.center_spacing + step, options.cross_clearance + step)
     for comp in comps:
-        box = par.GEO_DOC[comp['symbol']]['orientations'][0]['viewBoxAABB']
+        box = par.GEO_DOC[geometry_symbol(comp)]['orientations'][0]['viewBoxAABB']
         half_width = max(-box['x'], box['x'] + box['width'])
         half_height = max(-box['y'], box['y'] + box['height'])
         required = max(required, (half_width + options.halo + step) / 2,
@@ -126,7 +127,7 @@ def _lanes(placement, ports, pitch, deadline):
 
 def _body_top(par, placement, comps, halo):
     return min(placement.pos_of(i)[1]
-               + par.GEO_DOC[comp['symbol']]['orientations'][placement.orient[i]]['viewBoxAABB']['y']
+               + par.GEO_DOC[geometry_symbol(comp)]['orientations'][placement.orient[i]]['viewBoxAABB']['y']
                - halo for i, comp in enumerate(comps))
 
 

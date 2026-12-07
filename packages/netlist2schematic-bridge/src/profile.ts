@@ -170,9 +170,10 @@ function footprintDevice(instance: Instance, resolved: Resolved): Device {
   // Native names may contain spaces or netlist punctuation. Use positional
   // tokens in the private card and restore the names at the native boundary.
   const pins = resolved.pins.map((_, i) => "P" + (i + 1));
-  const geometry = resolved.pins.map(({ name, at, direction }) => ({
+  const geometry = resolved.pins.map(({ name, at, landing, direction }) => ({
     name,
     at,
+    ...(at.x !== landing.x || at.y !== landing.y ? { landing } : {}),
     direction,
   }));
   return {
@@ -210,7 +211,9 @@ function deviceFor(
       throw new Error(
         "MOS polarity must be declared by its native symbol/model",
       );
-    return { prefix: "M", canonical, pins: ["D", "G", "S"] };
+    const pins = ["D", "G", "S"];
+    if (resolved.pins.some((pin) => pin.name === "B")) pins.push("B");
+    return { prefix: "M", canonical, pins };
   }
   if (kind === "bjt") {
     const canonical = fold(model);
@@ -284,12 +287,6 @@ function deviceDefinition(
     throw new Error(
       `Drawn native pins do not match the supported ${canonical} interface`,
     );
-  for (const { at, landing } of visible.values()) {
-    if (at.x !== landing.x || at.y !== landing.y)
-      throw new Error(
-        "Off-grid artwork contacts need an explicit landing adapter",
-      );
-  }
   const symbol = resolved.definition;
   return {
     symbol: {
@@ -299,7 +296,7 @@ function deviceDefinition(
       pins: pins.map((name) => {
         const contact = visible.get(nativePinNames?.[name] ?? name);
         if (!contact) throw new Error(`Missing ${canonical} contact ${name}`);
-        const { at, direction } = contact;
+        const { landing: at, direction } = contact;
         return { name, at, direction, presentation: { visibility: "visible" } };
       }),
       primitives: resolved.variant?.primitives ?? symbol.primitives,
@@ -418,6 +415,7 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
       cell.netlist ? [hierarchicalSymbolId(cell.netlist.name)] : [],
     ),
   );
+  const firstGeometry = new Map<string, string>();
   for (const [idx, instance] of sorted(document.instances).entries()) {
     const resolved = snapshot.symbols[instance.id];
     if (!resolved)
@@ -450,19 +448,23 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
         ? { "1": "P1", "2": "P2" }
         : undefined);
     const definition = deviceDefinition(device, resolved, nativePinNames);
-    const previous = profile.definitions[canonical];
-    const geometryKey = ({ symbol }: Definition) =>
-      digest({ pins: symbol.pins, viewBox: symbol.viewBox });
-    if (previous && geometryKey(previous) !== geometryKey(definition))
-      throw new Error(
-        `Heterogeneous ${canonical} geometries require separate engine symbol types`,
-      );
-    profile.definitions[canonical] = definition;
+    const geometry = digest({
+      pins: definition.symbol.pins,
+      viewBox: definition.symbol.viewBox,
+    });
+    // Instances are sorted by stable native ID, including after a reorder.
+    if (!firstGeometry.has(canonical)) firstGeometry.set(canonical, geometry);
+    const symbolId =
+      firstGeometry.get(canonical) === geometry
+        ? canonical
+        : canonical + "_" + geometry;
+    definition.symbol.id = symbolId;
+    profile.definitions[symbolId] = definition;
     const engineId = prefix + String(idx + 1);
     const component: Component = {
       instance_id: instance.id,
       symbol_id: instance.symbolId,
-      canonical,
+      canonical: symbolId,
       pins: [...pins],
       ...(nativePinNames && { native_pin_names: nativePinNames }),
     };
@@ -477,17 +479,16 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
         aliasFor(pin) ?? synthetic("floating_" + suffix([instance.id, pin])),
     );
     for (const node of nodes) contactNodes.add(node);
-    if (prefix === "M") {
+    const drawnBulk = prefix === "M" && pins.includes("B");
+    if (prefix === "M" && !drawnBulk) {
       const bulk = aliasFor("B") ?? synthetic("bulk_" + suffix(instance.id));
       nodes.push(bulk);
     }
     if (prefix === "Y") {
       statements.push(
-        [
-          engineId,
-          canonical,
-          ...pins.flatMap((pin, i) => [pin, nodes[i]]),
-        ].join(" "),
+        [engineId, symbolId, ...pins.flatMap((pin, i) => [pin, nodes[i]])].join(
+          " ",
+        ),
       );
       continue;
     }
@@ -535,6 +536,15 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
       }
     }
     statements.push([engineId, ...nodes, tail, ...parameters].join(" "));
+    if (symbolId !== canonical || drawnBulk)
+      statements.push(
+        [
+          ".layout_symbol",
+          engineId,
+          symbolId,
+          ...(drawnBulk ? ["bulk"] : []),
+        ].join(" "),
+      );
   }
   if (!statements.length)
     throw new Error("No supported electrical devices in the selected Document");
@@ -554,7 +564,14 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
   for (const id of ["ground", "vdd-port"]) {
     const found = snapshot.markerSymbols[id];
     if (!found) throw new Error(`The native resolver lacks ${id}`);
-    profile.definitions[id] = { symbol: { ...found.definition, id } };
+    const symbol = { ...found.definition, id };
+    const landing = found.contact?.landing;
+    if (landing)
+      symbol.pins = symbol.pins.map((pin) => ({
+        ...pin,
+        at: landing,
+      }));
+    profile.definitions[id] = { symbol };
   }
   profile.netlist = [
     "* Layout-only topology; native model parameters are preserved in the output project.",

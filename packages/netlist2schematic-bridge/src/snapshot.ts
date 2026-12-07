@@ -65,7 +65,15 @@ export interface Snapshot {
       builtInSubcircuit?: NonNullable<ReturnType<typeof subcircuitDescriptor>>;
     }
   >;
-  markerSymbols: Record<string, SymbolData>;
+  markerSymbols: Record<
+    string,
+    SymbolData & {
+      contact?: {
+        at: { x: number; y: number };
+        landing: { x: number; y: number };
+      };
+    }
+  >;
   logicalNets: ReturnType<typeof resolveCommittedDocumentLogicalNets>["groups"];
   netRoles: Record<string, string>;
 }
@@ -130,10 +138,29 @@ export function snapshotDocument(
       ...(descriptor ? { builtInSubcircuit: descriptor } : {}),
     };
   };
-  const markerSymbols: Record<string, ReturnType<typeof symbolData>> = {};
+  const markerSymbols: Snapshot["markerSymbols"] = {};
   for (const id of ["ground", "vdd-port"]) {
     const found = resolver.resolve(id);
-    if (found) markerSymbols[id] = symbolData(found);
+    if (!found) continue;
+    const pin = found.definition.pins[0];
+    const placement = {
+      position: { x: 0, y: 0 },
+      rotation: 0,
+      mirror: "none",
+    } as const;
+    const geometry =
+      pin &&
+      resolveEndpointConnection(
+        { ...document, instances: [{ id, symbolId: id, placement }] },
+        resolver,
+        { kind: "terminal", instanceId: id, pinName: pin.name },
+      );
+    markerSymbols[id] = {
+      ...symbolData(found),
+      ...(geometry?.escapePath.length && {
+        contact: { at: geometry.contactPoint, landing: geometry.gridLanding },
+      }),
+    };
   }
   return {
     protocolVersion: 1,

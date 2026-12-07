@@ -5,6 +5,7 @@ topological meaning; pins, bends, branches and open ends do.
 """
 from __future__ import annotations
 
+from netlist2schematic.common.sa_geometry import geometry_symbol
 from collections import defaultdict
 from dataclasses import dataclass, field
 from math import ceil, isfinite
@@ -477,7 +478,7 @@ def build_scene(par, nets, placement, comp_index, options=None, deadline=None):
     for index, component in enumerate(placement.comps):
         check_deadline(deadline, 'scene')
         cx, cy = placement.pos_of(index)
-        box = par.GEO_DOC[component['symbol']]['orientations'][placement.orient[index]]['viewBoxAABB']
+        box = par.GEO_DOC[geometry_symbol(component)]['orientations'][placement.orient[index]]['viewBoxAABB']
         rect = (cx+box['x'], cy+box['y'], cx+box['x']+box['width'], cy+box['y']+box['height'])
         bodies[index] = _inflate(rect, options.halo)
         scene.body_rects.append((index, bodies[index]))

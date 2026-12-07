@@ -11,15 +11,14 @@ from __future__ import annotations
 from collections import defaultdict
 from copy import deepcopy
 from itertools import combinations
-from netlist2schematic.recognition.transistor_topology import channel_pins, common_kind
+from netlist2schematic.recognition.transistor_topology import is_control_pin, channel_pins, common_kind
 
-from netlist2schematic.netlist.netlist_core import SRC_ALIASES, SNK_ALIASES as GROUND_ALIASES
+from netlist2schematic.netlist.netlist_core import SRC_ALIASES, SNK_ALIASES as GROUND_ALIASES, visible_mos_pins
 SNK_ALIASES = GROUND_ALIASES | frozenset(('vee', 'vee!'))
 
 VERSION = 'validated-layout-evidence-v1'
 BRANCH_VERSION = 'anchored-branch-evidence-v1'
 _ACTIVE = frozenset(('MOS', 'BJT'))
-_CONTROL = frozenset(('G', 'B', 'IN+', 'IN-'))
 
 
 def _ports(device):
@@ -28,7 +27,7 @@ def _ports(device):
     if cls == 'MULTIPIN':
         return device['nodes']
     if cls == 'MOS':
-        mapping = {'D': 'd', 'G': 'g', 'S': 's'}
+        mapping = visible_mos_pins(device)
     elif cls == 'BJT':
         mapping = {'C': 'c', 'B': 'b', 'E': 'e'}
     elif cls == 'PASSIVE':
@@ -118,7 +117,7 @@ def _external_controls(devices, incidence, formals, roles):
     formal, driven = set(), set()
     for net, users in incidence.items():
         controls = [(name, pin) for name, pin in users if devices[name].get('cls') != 'VSRC']
-        if _power(roles, net) or not controls or any(pin not in _CONTROL for _, pin in controls):
+        if _power(roles, net) or not controls or any(not is_control_pin(devices[n], pin) for n, pin in controls):
             continue
         if net in formals and formals[net].get('source', 'formal') == 'formal':
             formal.add(net)
@@ -598,7 +597,8 @@ def extend_branch_evidence(devices, evidence, *, bridge_alignment=()):
                 continue
             anchor = anchors[0]
             other_net = next((value for other, value in ports.items() if other != pin), None)
-            port_role = ('control' if anchor[1] in _CONTROL else
+            port_role = ('control' if is_control_pin(devices[anchor[0]], anchor[1]) else
+                         'bulk' if anchor[1] == 'B' else
                          'output' if anchor[1] in ('D', 'C', 'OUT') else 'conduction_source')
             row = _relation('port_attachment', [name, anchor[0]],
                 {'member': name, 'member_pin': pin, 'anchor': list(anchor), 'net': net,
@@ -618,7 +618,7 @@ def extend_branch_evidence(devices, evidence, *, bridge_alignment=()):
                 if len(set(outputs)) == 2:
                     output_pairs.append(set(outputs))
     for net, users in sorted(incidence.items()):
-        controls = [(n, p) for n, p in users if p in _CONTROL]
+        controls = [(n, p) for n, p in users if is_control_pin(devices[n], p)]
         resistors = sorted({n for n, _ in users if devices[n].get('cls') == 'PASSIVE'
                             and devices[n].get('type') == 'R'})
         if (_power(roles, net) or not controls or len(resistors) != 2

@@ -1,6 +1,7 @@
 """Final-route topology validation, conservative cleanup, and measurements."""
 from __future__ import annotations
 
+from netlist2schematic.common.sa_geometry import geometry_symbol
 from collections import defaultdict
 from math import isfinite
 from dataclasses import asdict
@@ -117,7 +118,7 @@ def measure_routes(par, routed, placement, scene=None, deadline=None):
     rectangles = []
     for i, comp in enumerate(placement.comps):
         cx, cy = placement.pos_of(i)
-        box = par.GEO_DOC[comp['symbol']]['orientations'][placement.orient[i]]['viewBoxAABB']
+        box = par.GEO_DOC[geometry_symbol(comp)]['orientations'][placement.orient[i]]['viewBoxAABB']
         rectangles.append((cx + box['x'], cy + box['y'],
                            cx + box['x'] + box['width'], cy + box['y'] + box['height']))
     for _, a, b in flat:

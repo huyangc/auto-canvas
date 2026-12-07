@@ -16,6 +16,7 @@ interface Pose {
   mirror: string;
 }
 interface Geometry {
+  hiddenPins?: { name: string }[];
   orientations: Pose[];
 }
 type Definition = Profile["definitions"][string];
@@ -129,7 +130,17 @@ function canonicalGeometry(
       },
     };
   });
-  return { ...geometry, viewBox: box, pins: visible, orientations };
+  return {
+    ...geometry,
+    ...(geometry.hiddenPins && {
+      hiddenPins: geometry.hiddenPins.filter(
+        (hidden) => !visible.some((pin) => pin.name === hidden.name),
+      ),
+    }),
+    viewBox: box,
+    pins: visible,
+    orientations,
+  };
 }
 
 export function writeJson(path: string, value: unknown) {
@@ -189,9 +200,13 @@ export function stageEngine(
   mkdirSync(join(folder, definitions), { recursive: true });
   const ids = new Set([
     ...Object.keys(geometry.symbols),
-    ...Object.keys(profile.definitions).filter((id) =>
-      /^footprint_[a-f0-9]{64}$/u.test(id),
-    ),
+    ...Object.keys(profile.definitions).filter((id) => {
+      const family = /^([a-z-]+)_([a-f0-9]{64})$/u.exec(id)?.[1];
+      return (
+        family &&
+        (family === "footprint" || Object.hasOwn(geometry.symbols, family))
+      );
+    }),
   ]);
   for (const id of ids) {
     const original = geometry.symbols[id];
@@ -200,7 +215,11 @@ export function stageEngine(
       profile.definitions[id] ??
       JSON.parse(readFileSync(join(root, path), "utf8"));
     writeJson(join(folder, path), def);
-    geometry.symbols[id] = canonicalGeometry(original, def);
+    // Keep the family’s orientation indices (including mirrored MOS poses)
+    // for every geometry. The engine uses those indices for pose policies.
+    const family = geometry.symbols[def.symbol.name];
+    const template = original ?? (family && { ...family, id, hiddenPins: [] });
+    geometry.symbols[id] = canonicalGeometry(template, def);
   }
   writeJson(join(folder, "symbol-geometry.json"), geometry);
   writeFileSync(join(folder, "layout-input.cir"), profile.netlist);

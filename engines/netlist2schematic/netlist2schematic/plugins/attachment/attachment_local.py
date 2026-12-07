@@ -6,6 +6,7 @@ members into existing vacant cells and orient the original visible terminals.
 """
 from __future__ import annotations
 
+from netlist2schematic.recognition.transistor_topology import is_control_pin
 from copy import deepcopy
 from math import isfinite
 from statistics import median
@@ -44,7 +45,7 @@ def _junction(pl, comps, index, plan, group, net):
         return None
     return ((median(p[0] for p in points), median(p[1] for p in points)),
             facing[0] if len(set(facing)) == 1 else None,
-            all(pin in ('G', 'B', 'IN+', 'IN-') for _, pin in ports))
+            all(is_control_pin(comps[index[n]], pin) for n, pin in ports))
 
 
 def _directions(comps, ids, owner, preferred):

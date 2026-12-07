@@ -1,4 +1,5 @@
 """Optimize an active skeleton first, then embed its typed passive edges."""
+from netlist2schematic.recognition.transistor_topology import CONTROLS
 from copy import deepcopy
 from bisect import bisect_left
 from time import perf_counter
@@ -71,7 +72,7 @@ def _control_sources(par,core, comps, index, plan):
         if group['role']!='source_control_chain':continue
         ports=[t for ts in group['anchors'].values() for t in ts]
         sources=[t for t in ports if comps[index[t[0]]]['symbol'] in ('voltage-source','current-source')]
-        hosts=[t for t in ports if comps[index[t[0]]]['symbol'] in ACTIVE and t[1] in ('G','B')]
+        hosts=[t for t in ports if t[1] == CONTROLS.get(comps[index[t[0]]]['symbol'])]
         if len(sources)!=1 or len(hosts)!=1:continue
         name,pin=sources[0];host,hpin=hosts[0];i=index[name];j=index[host]
         if i in fixed or len(current.blocks[current.block_of[i]])!=1:continue

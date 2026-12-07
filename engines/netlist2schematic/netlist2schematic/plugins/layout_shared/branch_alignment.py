@@ -7,6 +7,7 @@ ordinary scene builder.  No SA or A* belongs to this module.
 """
 from __future__ import annotations
 
+from netlist2schematic.common.sa_geometry import geometry_symbol
 from collections import defaultdict
 from copy import deepcopy
 from itertools import product
@@ -472,10 +473,10 @@ def _proposals(par, pl, comps, index, model, protected, step):
             i, roles = index[name], bridge['member_pins'][name]
             allowed = (pl.orient[i],) if i in fixed else (
                 pl.allowed_orientations(i) if hasattr(pl, 'allowed_orientations') else
-                range(len(par.GEO_DOC[comps[i]['symbol']]['orientations'])))
+                range(len(par.GEO_DOC[geometry_symbol(comps[i])]['orientations'])))
             vertical = [value for value in allowed if all(any(
                 pin['name'] == roles[role] and pin['direction'] == direction
-                for pin in par.GEO_DOC[comps[i]['symbol']]['orientations'][value]['pins'])
+                for pin in par.GEO_DOC[geometry_symbol(comps[i])]['orientations'][value]['pins'])
                 for role, direction in (('in', 'north'), ('out', 'south')))]
             choices.append(sorted(vertical, key=lambda value: (value != pl.orient[i], value)))
         if any(not values for values in choices):
@@ -492,7 +493,7 @@ def _proposals(par, pl, comps, index, model, protected, step):
                     if i in fixed:
                         continue
                     selected[i] = orientation
-                    local = next(pin['at']['x'] for pin in par.GEO_DOC[comps[i]['symbol']]['orientations'][orientation]['pins']
+                    local = next(pin['at']['x'] for pin in par.GEO_DOC[geometry_symbol(comps[i])]['orientations'][orientation]['pins']
                                  if pin['name'] == bridge['member_pins'][name]['in'])
                     desired = target-pl.column_x[pl.cell_of[i][1]]-local
                     value = _grid_offset(pl, i, desired, step)
@@ -510,12 +511,12 @@ def _proposals(par, pl, comps, index, model, protected, step):
             allowed = pl.allowed_orientations(i) if hasattr(pl, 'allowed_orientations') else (0, 1)
             selected = [orientation for orientation in allowed if orientation in (0, 1) and any(
                 pin['name'] == row['control'] and pin['direction'] == direction
-                for pin in par.GEO_DOC[comps[i]['symbol']]['orientations'][orientation]['pins'])]
+                for pin in par.GEO_DOC[geometry_symbol(comps[i])]['orientations'][orientation]['pins'])]
             if not selected:
                 continue
             orientation = selected[0]
             current_x = pl.pin_world(i, row['channel'])[0]
-            local = next(pin['at']['x'] for pin in par.GEO_DOC[comps[i]['symbol']]['orientations'][orientation]['pins']
+            local = next(pin['at']['x'] for pin in par.GEO_DOC[geometry_symbol(comps[i])]['orientations'][orientation]['pins']
                          if pin['name'] == row['channel'])
             desired = current_x - pl.column_x[pl.cell_of[i][1]] - local
             lower, upper = _bounds(pl, i)

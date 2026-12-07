@@ -17,6 +17,12 @@ CHANNELS = {'nmos': ('D', 'S'), 'pmos': ('D', 'S'),
 CONTROLS = {'nmos': 'G', 'pmos': 'G', 'npn': 'B', 'pnp': 'B'}
 
 
+def is_control_pin(component, pin):
+    if pin == 'B':
+        return component.get('cls') != 'MOS' and component.get('symbol') not in ('nmos', 'pmos')
+    return pin in ('G', 'IN+', 'IN-')
+
+
 def common_kind(kind):
     """Accept historical BJT tags at layout seams without rewriting saved JSON."""
     return ALIASES.get(kind, kind)

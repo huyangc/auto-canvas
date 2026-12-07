@@ -6,6 +6,7 @@ seeds retain their state and random stream without full static validation.
 """
 from __future__ import annotations
 
+from netlist2schematic.common.sa_geometry import geometry_symbol
 from copy import deepcopy
 from heapq import heappop, heappush
 from time import perf_counter
@@ -35,7 +36,7 @@ def inward_pins(par, pl, comps):
 
 
 def _orientation_order(par, comp, orientation):
-    pins = par.GEO_DOC[comp['symbol']]['orientations'][orientation]['pins']
+    pins = par.GEO_DOC[geometry_symbol(comp)]['orientations'][orientation]['pins']
     directions = {p['name']: par.DIR_VEC[p['direction']] for p in pins}
     powered = [(pin, net) for pin, net in comp['nodes'].items() if par.power_marker_sym(net)]
     # Prefer a genuinely outward exit over a perpendicular one, then the
@@ -148,7 +149,7 @@ def normalize_initial_rails(par, current, comps, nets, index, budget, until, *, 
                           and (i not in inward_ids or o != current.orient[i])})
         valid = []
         for orientation in allowed:
-            pins = par.GEO_DOC[comps[i]['symbol']]['orientations'][orientation]['pins']
+            pins = par.GEO_DOC[geometry_symbol(comps[i])]['orientations'][orientation]['pins']
             directions = {p['name']: par.DIR_VEC[p['direction']] for p in pins}
             if all((-par.STUB_LEN if par.power_marker_sym(net) == 'vdd-port' else par.STUB_LEN)
                    * directions[pin][1] >= -EPS

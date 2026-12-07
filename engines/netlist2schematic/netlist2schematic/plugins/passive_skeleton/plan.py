@@ -1,5 +1,6 @@
 """A layout projection, never an electrically contracted netlist."""
-from netlist2schematic.recognition.transistor_topology import common_kind
+from netlist2schematic.common.sa_geometry import geometry_symbol
+from netlist2schematic.recognition.transistor_topology import CONTROLS, common_kind
 
 from collections import Counter
 from copy import deepcopy
@@ -135,7 +136,7 @@ def compile_plan(par, devices, comps, nets, structs, *, include_sources=True):
         if len(live)==2 and len(group['paths'])==1:
             ends=[[(parts[t[0]]['symbol'],t[1]) for t in group['anchors'][n]] for n in group['ends']]
             source_side=any(len(side)==1 and side[0][0] in ('voltage-source','current-source') for side in ends)
-            control_side=any(len(side)==1 and side[0][0] in ACTIVE and side[0][1] in ('G','B') for side in ends)
+            control_side=any(len(side)==1 and side[0][1] == CONTROLS.get(side[0][0]) for side in ends)
             if source_side and control_side:group['role']='source_control_chain'
         group['signature'] = group['module_signature']
         if len(live)==1:
@@ -242,7 +243,7 @@ def measure(pl, comps, index, plan):
             offsets=[tuple(pl.pos_of(i)[k]-p[k] for k in (0,1)) for i,p in geo['positions'].items()]
             shift=tuple(median(p[k] for p in offsets) for k in (0,1))
             error=sum(sum(abs(pl.pos_of(i)[k]-p[k]-shift[k]) for k in (0,1)) for i,p in geo['positions'].items())/scale
-            expected={i:{p['name']:p['direction'] for p in par.GEO_DOC[comps[i]['symbol']]['orientations'][geo['orientations'][i]]['pins']}
+            expected={i:{p['name']:p['direction'] for p in par.GEO_DOC[geometry_symbol(comps[i])]['orientations'][geo['orientations'][i]]['pins']}
                       for i in geo['positions']}
             wrong=sum(pl.pin_dir(i,p)!=expected[i][p] for i in geo['positions'] for p in comps[i]['nodes'])
             choices.append((wrong,error))

@@ -62,6 +62,39 @@ E1 ampOUT VSS IN OUT 100
         self.assertIn(('C1', '1'), document['nets']['out'])
         self.assertTrue({'ampout', 'vss', 'in', 'out'} <= dl.compute_levels(devices)['net_levels'].keys())
 
+    def test_layout_symbol_keeps_family_and_exposes_only_drawn_bulk(self):
+        from netlist2schematic.common.sa_geometry import geometry_symbol
+        from netlist2schematic.plugins.layout_shared.layout_evidence import build_layout_evidence
+
+        path = self.source(""".model pair PMOS
+M1 left in1 tail body pair
+M2 right in2 tail vdd pair
+.layout_symbol M1 pmos_bias bulk
+R1 body vdd 1k
+.layout_symbol R1 resistor_long
+I1 vdd tail 1u
+""")
+        devices = core.parse_netlist(path)
+        doc = core.to_document(devices)
+        drawn, hidden, resistor, _ = doc['components']
+        self.assertEqual((devices['M1']['cls'], devices['M1']['type']), ('MOS', 'PMOS'))
+        self.assertEqual((drawn['symbol'], geometry_symbol(drawn)), ('pmos', 'pmos_bias'))
+        self.assertEqual((resistor['symbol'], geometry_symbol(resistor)), ('resistor', 'resistor_long'))
+        self.assertEqual(geometry_symbol(hidden), 'pmos')
+        self.assertEqual(drawn['nodes']['B'], 'body')
+        self.assertNotIn('B', hidden['nodes'])
+        self.assertEqual(doc['nets']['body'], [('M1', 'B'), ('R1', '1')])
+        self.assertNotIn(('M2', 'B'), doc['nets']['vdd'])
+        evidence = build_layout_evidence(devices)
+        self.assertTrue(any(s['kind'] == 'differential_pair' and set(s['devices']) == {'M1', 'M2'}
+                            for s in evidence['structures']))
+
+    def test_layout_symbol_rejects_unknown_devices_invalid_ids_and_non_mos_bulk(self):
+        for directive in ('.layout_symbol R2 resistor_long', '.layout_symbol R1 ../another',
+                          '.layout_symbol R1 resistor_long bulk'):
+            with self.subTest(directive=directive), self.assertRaises(core.NetlistError):
+                core.parse_netlist(self.source('R1 a b 1k\n' + directive))
+
     def test_layout_footprint_preserves_order_and_repeated_nets(self):
         path = self.source('Y1 footprint_abc P1 IN P2 OUT P3 IN')
         device = core.parse_netlist(path)['Y1']

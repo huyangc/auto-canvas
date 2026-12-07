@@ -6,6 +6,7 @@ manifest embeds their snapshot and an independently checked display model.
 """
 from __future__ import annotations
 
+from netlist2schematic.common.sa_geometry import geometry_symbol
 import argparse
 from copy import deepcopy
 from hashlib import sha256
@@ -58,7 +59,7 @@ def _sources(source):
 
 
 def _resource_hashes(par, comps):
-    symbols = {component['symbol'] for component in comps} | {'ground', 'vdd-port'}
+    symbols = {geometry_symbol(component) for component in comps} | {'ground', 'vdd-port'}
     definitions = resource_root()/'packages'/'components'/'definitions'
     from netlist2schematic.common.supply_markers import resource_files
     paths = [Path(par.GEO), *(definitions/(symbol+'.json') for symbol in sorted(symbols)),

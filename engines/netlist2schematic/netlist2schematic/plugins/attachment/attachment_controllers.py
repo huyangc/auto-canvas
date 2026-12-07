@@ -5,6 +5,7 @@ must drive only real G/B terminals, and one unambiguous input must be connected
 to an exact passive bank whose other end reaches real D/C terminals. Shared
 supplies, names and model similarity never establish this contract.
 """
+from netlist2schematic.recognition.transistor_topology import CONTROLS
 from collections import defaultdict
 from copy import deepcopy
 from math import isfinite
@@ -32,7 +33,7 @@ def compile_controllers(comps, plan):
         if set(nodes) != {'IN+', 'IN-', 'OUT'} or len(set(nodes.values())) != 3:
             continue
         controls = [list(p) for p in incidence[nodes['OUT']] if p[0] != name]
-        if not controls or any(by_id[n]['symbol'] not in ACTIVE or p not in ('G','B') for n,p in controls):
+        if not controls or any(p != CONTROLS.get(by_id[n]['symbol']) for n,p in controls):
             continue
         matches = []
         for group in plan.get('groups', ()):
@@ -98,7 +99,7 @@ def measure_controllers(pl, comps, index, model):
             output = _point(pl,comps,index,name,'OUT',group['output_net'])
             if any(comps[index[n]]['symbol'] not in ACTIVE or p not in ('D','C') for n,p in group['hosts']):
                 raise ValueError('channel_host_changed')
-            if any(comps[index[n]]['symbol'] not in ACTIVE or p not in ('G','B') for n,p in group['controls']):
+            if any(p != CONTROLS.get(comps[index[n]]['symbol']) for n,p in group['controls']):
                 raise ValueError('control_host_changed')
             hosts = [_point(pl,comps,index,n,p,group['signal_net']) for n,p in group['hosts']]
             controls = [_point(pl,comps,index,n,p,group['output_net']) for n,p in group['controls']]

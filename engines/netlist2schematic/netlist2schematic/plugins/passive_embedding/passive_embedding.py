@@ -3,6 +3,7 @@
 No GT, circuit names, SA or routing searches are used. Logical cells remain
 anchors; actual symbol geometry, fixed exits and rail markers decide legality.
 """
+from netlist2schematic.common.sa_geometry import geometry_symbol
 from collections import defaultdict
 from copy import deepcopy
 from hashlib import sha256
@@ -159,8 +160,8 @@ def _template(par, pl, comps, index, group, direction, options):
             i=index[name];a,b=(_pin(comps,index,name,n) for n in path['nodes'][k:k+2])
             choices=[]
             for o in range(pl.n_orients(i)):
-                geo=par.GEO_DOC[comps[i]['symbol']]['orientations'][o]
-                pa,pb=par.pin_pos(comps[i]['symbol'],o,a),par.pin_pos(comps[i]['symbol'],o,b)
+                geo=par.GEO_DOC[geometry_symbol(comps[i])]['orientations'][o]
+                pa,pb=par.pin_pos(geometry_symbol(comps[i]),o,a),par.pin_pos(geometry_symbol(comps[i]),o,b)
                 directions={pin['name']:pin['direction'] for pin in geo['pins']}
                 va,vb=directions[a],directions[b]
                 if VECTORS[va]==(-direction[0],-direction[1]) and VECTORS[vb]==direction:
@@ -206,8 +207,8 @@ def proposals(par, pl, comps, index, group, options):
             for path in group['paths']:
                 name=path['members'][0 if boundary==0 else -1]
                 i=index[name];pin=_pin(comps,index,name,net);o=orientations[i]
-                box=par.GEO_DOC[comps[i]['symbol']]['orientations'][o]['viewBoxAABB']
-                local=par.pin_pos(comps[i]['symbol'],o,pin)
+                box=par.GEO_DOC[geometry_symbol(comps[i])]['orientations'][o]['viewBoxAABB']
+                local=par.pin_pos(geometry_symbol(comps[i]),o,pin)
                 rect=_inflate((box['x'],box['y'],box['x']+box['width'],box['y']+box['height']),options.halo)
                 normal=tuple(-v for v in direction) if boundary==0 else direction
                 exit=_escape(local,normal,rect,options.grid_step)
@@ -217,7 +218,7 @@ def proposals(par, pl, comps, index, group, options):
             # handles banks containing several parallel R/L/C members.
             for name,pin in sorted(group['anchors'][net],key=lambda t:pl.pin_world(index[t[0]],t[1]))[:3]:
                 i=index[name];point=pl.pin_world(i,pin);normal=VECTORS[pl.pin_dir(i,pin)]
-                box=par.GEO_DOC[comps[i]['symbol']]['orientations'][pl.orient[i]]['viewBoxAABB']
+                box=par.GEO_DOC[geometry_symbol(comps[i])]['orientations'][pl.orient[i]]['viewBoxAABB']
                 x,y=pl.pos_of(i);rect=_inflate((x+box['x'],y+box['y'],x+box['x']+box['width'],y+box['y']+box['height']),options.halo)
                 exit=_escape(point,normal,rect,options.grid_step)
                 clearance=max(guests)+2*options.grid_step

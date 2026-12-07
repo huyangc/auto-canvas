@@ -4,6 +4,7 @@ No global symmetry axis, new rows, SA actions or routing search is introduced.
 Common bias alone is not ownership. Clock/latch and foreign functional owners
 are deliberately excluded; ordinary source/marker geometry stays authoritative.
 """
+from netlist2schematic.recognition.transistor_topology import CONTROLS
 from collections import Counter,defaultdict
 from copy import deepcopy
 from math import isfinite
@@ -58,7 +59,7 @@ def compile_tails(devices,comps,structs,rows,*,policy='all'):
         elif ((rows[tail]-rows[pair[0]])*(1 if symbol in ('nmos','npn') else -1)<=0):
             reason='tail_row_order'
         elif any(by_id[n]['symbol'] in ACTIVE and by_id[n]['symbol']!=symbol
-                 for n,p in incidence[nodes[control]] if p in ('G','B')):
+                 for n,p in incidence[nodes[control]] if p == CONTROLS.get(by_id[n]['symbol'])):
             reason='mixed_polarity_control_bank'
         if reason:
             result['skipped'].append(dict(pair=relation['id'],tail=tail,reason=reason));continue

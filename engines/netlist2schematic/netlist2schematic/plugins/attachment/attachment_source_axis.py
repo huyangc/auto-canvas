@@ -5,11 +5,12 @@ This final pass uses only leftover attachment budget, after hosts settle.
 """
 from __future__ import annotations
 
+from netlist2schematic.recognition.transistor_topology import is_control_pin
 from copy import deepcopy
 from math import isfinite
 from time import perf_counter
 
-from netlist2schematic.plugins.attachment.attachment_sources import ACTIVE, CONTROL, _fixed
+from netlist2schematic.plugins.attachment.attachment_sources import ACTIVE, _fixed
 from netlist2schematic.plugins.layout_shared.branch_alignment import _grid_offset, _hpwl
 
 VERSION = 'source-conduction-axis-v1'
@@ -46,7 +47,7 @@ def conduction_anchor(pl, comps, index, group):
             return None
         host, host_pin = conducting[0]
         if any((n, p) != (host, host_pin)
-               and (by_id[n]['symbol'] not in ACTIVE or p not in CONTROL)
+               and (by_id[n]['symbol'] not in ACTIVE or not is_control_pin(by_id[n], p))
                for n, p in ports):
             return None
         point, target = pl.pin_world(i, pin), pl.pin_world(index[host], host_pin)

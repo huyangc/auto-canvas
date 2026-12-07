@@ -5,6 +5,7 @@ It never routes a net, changes a geometric rule or inserts work into SA.
 """
 from __future__ import annotations
 
+from netlist2schematic.recognition.transistor_topology import is_control_pin
 from copy import deepcopy
 from math import isfinite
 from time import perf_counter
@@ -26,7 +27,6 @@ SECONDS_LIMIT = 1.0
 INITIALIZER_VERSION = 'readability-initial-escape-v1'
 INITIALIZER_TRIALS = 32
 INITIALIZER_PAIR_BUDGET = 512
-CONTROL_PINS = frozenset(('G', 'B', 'IN+', 'IN-', 'OUT'))
 
 
 def _terminal_groups(scene, chain, deadline=None):
@@ -141,7 +141,7 @@ def _initializer_pairs(scene, comps, deadline):
             continue
         def pin_key(pin):
             return pin.escape, pin.direction, pin.pin, comps[pin.component]['id']
-        controls = sorted((pin for pin in pins if pin.pin.upper() in CONTROL_PINS), key=pin_key)
+        controls = sorted((pin for pin in pins if pin.pin.upper() == 'OUT' or is_control_pin(comps[pin.component], pin.pin.upper())), key=pin_key)
         if not controls:
             continue
         controls_total += len(controls)

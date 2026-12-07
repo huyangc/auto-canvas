@@ -4,6 +4,8 @@ import {
 } from "@icm/derived";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { createProjectSymbolResolver, builtInSymbols } from "@icm/symbols";
+import { mixedMosProject } from "./mos-fixture.js";
+import { resolveEndpointConnection } from "@icm/derived";
 import { verifyVisibleSupplies } from "../src/visible-supplies.js";
 import type { NativePlan } from "../src/native-plan.js";
 import type { Profile } from "../src/profile.js";
@@ -736,4 +738,55 @@ fs.writeFileSync(path.join(core, 'editable-engine-report.json'), JSON.stringify(
       rmSync(dir, { recursive: true, force: true });
     }
   },
+);
+
+it.skipIf(!available)(
+  "verifies both off-grid body contacts in a mixed PMOS drawing",
+  async () => {
+    const project = await mixedMosProject();
+    const dir = mkdtempSync(join(tmpdir(), "n2s-body-bias-"));
+    try {
+      const result = await layoutDocument({
+        project,
+        bytes: Buffer.from(serializeProject(project)),
+        outDir: dir,
+        python,
+        iterations: 2000,
+        resultPolicy: "editable",
+        layoutBudget: "adaptive",
+      });
+      expect(result.validation).toMatchObject({
+        complete: true,
+        electricalEquivalent: true,
+        exactPinGeometry: true,
+        roundtripVerified: true,
+        nativeAudit: { unsafeProblems: [] },
+      });
+      const saved = parseProject(readFileSync(result.native_project, "utf8"));
+      const doc = saved.documents[0]!;
+      const resolver = createProjectSymbolResolver(saved, builtInSymbols);
+      const plan: NativePlan = JSON.parse(
+        readFileSync(join(dir, "native-plan.json"), "utf8"),
+      );
+      for (const instanceId of ["M1", "M3"]) {
+        const endpoint = {
+          kind: "terminal",
+          instanceId,
+          pinName: "B",
+        } as const;
+        const connection = resolveEndpointConnection(doc, resolver, endpoint)!;
+        expect(connection.escapePath).toEqual([
+          connection.contactPoint,
+          connection.gridLanding,
+        ]);
+        expect(plan.expectedPins).toContainEqual({
+          endpoint,
+          position: connection.contactPoint,
+        });
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  750000,
 );
