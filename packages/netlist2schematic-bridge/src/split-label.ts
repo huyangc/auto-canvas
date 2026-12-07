@@ -1,8 +1,12 @@
 import {
+  deriveElectricalTopologyProjection,
+  endpointKey,
   isMosBulkTerminal,
   isVisibleEndpoint,
+  netLabelNameClaim,
   resolveAnnotationName,
   resolveEndpointConnection,
+  resolveNetLabelBinding,
 } from "@icm/derived";
 import {
   instanceBuiltInSubcircuit,
@@ -103,6 +107,7 @@ export function splitLabelFallback(
   scope: string,
   edits: SchematicEdit[],
   placed: ReadonlyMap<string, NonNullable<Instance["placement"]>>,
+  plannedDocument: () => SchematicDocument | undefined,
 ): SplitLabelHost | undefined {
   let host: SplitLabelHost | undefined;
   for (const marker of [...profile.markers, ...profile.ports]) {
@@ -123,17 +128,39 @@ export function splitLabelFallback(
         const owner = claim.owner;
         if (owner.kind === "power-marker") return owner.objectId === id;
         if (owner.kind !== "net-label") return false;
-        const label = doc.annotations.find((a) => a.id === owner.annotationId);
-        // An object anchor follows this marker through placement. Old
-        // route and junction anchors are detached during layout.
+        const planned = plannedDocument();
+        if (!planned) return false;
+        const label = planned.annotations.find(
+          (a) => a.id === owner.annotationId,
+        );
+        if (
+          !label ||
+          label.visible === false ||
+          foldNetName(resolveAnnotationName(planned, label)) !==
+            foldNetName(name)
+        )
+          return false;
+        const binding = resolveNetLabelBinding(planned, resolver, label);
+        if (
+          !binding ||
+          netLabelNameClaim(planned, label.id)?.netId !== binding.netId
+        )
+          return false;
+        const { endpointToPhysicalComponent } =
+          deriveElectricalTopologyProjection(planned, resolver);
+        const component = endpointToPhysicalComponent.get(
+          endpointKey(binding.endpoint),
+        );
         return (
-          !!label &&
-          (label.kind === "net-label" || label.kind === "power-label") &&
-          label.visible !== false &&
-          label.netId === netId &&
-          label.anchor.kind === "object" &&
-          label.anchor.objectId === id &&
-          foldNetName(resolveAnnotationName(doc, label)) === foldNetName(name)
+          component !== undefined &&
+          component ===
+            endpointToPhysicalComponent.get(
+              endpointKey({
+                kind: "terminal",
+                instanceId: id,
+                pinName: marker.pin,
+              }),
+            )
         );
       })
     )

@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 import { resolveDocumentLogicalNets } from "@icm/derived";
 import { createRoutePath, type SchematicDocument } from "@icm/model";
+import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
+import { verifyVisibleSupplies } from "../src/visible-supplies.js";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import {
   applyNativePlan,
@@ -25,7 +27,7 @@ function commonSource() {
       plan: buildNativePlan(snapshot, compileSnapshot(snapshot), wire),
     };
   }
-  return { doc, plan };
+  return { project, doc, plan };
 }
 
 function addLabel(
@@ -59,6 +61,7 @@ function addLabel(
     scope,
     netId,
   });
+  return doc.annotations.at(-1)!;
 }
 
 it.each([false, true])(
@@ -134,7 +137,71 @@ it.each([false, true])(
   },
 );
 
-it.each(["marker", "declaration", "label"] as const)(
+it("counts an authored local marker on the conductor of a formal global VDD", () => {
+  const { doc, plan, project } = commonSource();
+  const net = doc.nets.find((n) =>
+    n.terminals.some((t) => t.instanceId === "VDD" && t.pinName === "+"),
+  )!;
+  const marker = {
+    id: "authored-supply",
+    symbolId: "vdd-port",
+    placement: { position: { x: 400, y: 100 }, rotation: 0, mirror: "none" },
+  } as const;
+  doc.instances.push(marker);
+  net.terminals.push({ instanceId: marker.id, pinName: "P" });
+  const label = addLabel(doc, "VDD", net.id, "VDD", "local");
+  label.kind = "power-label";
+  const formalClaim = doc.connectivityEvidence.at(-1)!;
+  if (formalClaim.kind !== "name-claim")
+    throw new Error("Missing formal claim");
+  formalClaim.owner = { kind: "power-marker", objectId: label.id };
+  formalClaim.powerDomain = "vdd";
+  label.binding = { kind: "cell-terminal-name", terminalId: "formal-vdd" };
+  doc.netlist!.terminals.push({
+    id: "formal-vdd",
+    name: "VDD",
+    direction: "inout",
+    netId: net.id,
+    interfaceInstanceIds: [],
+    interfaceAnnotationId: label.id,
+  });
+  doc.connectivityEvidence.push({
+    id: "local-marker",
+    kind: "name-claim",
+    netId: net.id,
+    scope: "local",
+    name: "VDD",
+    powerDomain: "vdd",
+    owner: { kind: "power-marker", objectId: marker.id },
+  });
+  const input = plan();
+  const result = applyNativePlan(input);
+  expect(result.report.electricalEquivalent).toBe(true);
+  const saved = parseProject(result.serialized).documents[0]!;
+  const claim = saved.connectivityEvidence.find((e) => e.id === "local-marker");
+  if (claim?.kind !== "name-claim")
+    throw new Error("Missing authored marker claim");
+  expect(claim.scope).toBe("local");
+  expect(
+    resolveDocumentLogicalNets(saved).byBaseNetId.get(claim.netId),
+  ).toMatchObject({
+    name: "VDD",
+    scope: "global",
+    formalTerminalIds: ["formal-vdd"],
+  });
+  claim.name = "VDDA";
+  expect(() =>
+    verifyVisibleSupplies(
+      saved,
+      createProjectSymbolResolver(project, builtInSymbols),
+      input.plan,
+      doc,
+      project,
+    ),
+  ).toThrow("NATIVE_SUPPLY_IDENTITY_CHANGED");
+});
+
+it.each(["marker", "declaration", "label", "free label"] as const)(
   "names a separately placed ground marker with a %s claim",
   (owner) => {
     const { doc, plan } = commonSource();
@@ -158,8 +225,11 @@ it.each(["marker", "declaration", "label"] as const)(
       sourceNetId: netId,
       netId,
     });
-    if (owner === "label") addLabel(doc, "Z-ground", netId, "0", "global");
-    else
+    if (owner === "label" || owner === "free label") {
+      const label = addLabel(doc, "Z-ground", netId, "0", "global");
+      if (owner === "free label")
+        label.anchor = { kind: "free", position: { x: 2000, y: 2000 } };
+    } else
       doc.connectivityEvidence.push({
         id: "ground-name",
         kind: "name-claim",
@@ -183,11 +253,13 @@ it.each(["marker", "declaration", "label"] as const)(
       );
     } else {
       expect(labels).toHaveLength(1);
-      if (owner === "label") expect(labels[0]!.id).toBe("authored-Z-ground");
-      expect(labels[0]?.anchor).toMatchObject({
-        kind: "object",
-        objectId: "Z-ground",
-      });
+      if (owner !== "declaration")
+        expect(labels[0]!.id).toBe("authored-Z-ground");
+      expect(labels[0]?.anchor).toMatchObject(
+        owner === "free label"
+          ? { kind: "free", position: { x: 2000, y: 2000 } }
+          : { kind: "object", objectId: "Z-ground" },
+      );
       expect(saved.connectivityEvidence).toContainEqual(
         expect.objectContaining({
           netId,
@@ -248,6 +320,85 @@ it("verifies a separate ground conductor with only a bound hidden body", () => {
   expect(
     saved.instances.find((i) => i.id === "XM1")?.mosBulkBinding?.netId,
   ).toBe(netId);
+});
+
+it("preserves a label on a bound substrate with no drawable endpoint and checks it when routed", () => {
+  const { project, doc, plan } = commonSource();
+  const resistor = doc.instances.find((i) => i.id === "RD")!;
+  (project.externalSubcircuitDefinitions ??= []).push({
+    id: "sub-rppd",
+    name: "rppd",
+    interfaceStatus: "declared",
+    terminals: ["1", "2", "bn"].map((name) => ({
+      id: "rppd-" + name,
+      name,
+      direction: "passive" as const,
+    })),
+    formalParameters: [],
+  });
+  resistor.netlist = {
+    binding: { kind: "external-subcircuit", definitionId: "sub-rppd" },
+    parameters: {},
+  };
+  delete resistor.importProvenance;
+  const netId = "resistor-substrate";
+  doc.nets.push({
+    id: netId,
+    terminals: [{ instanceId: resistor.id, pinName: "B" }],
+  });
+  const label = addLabel(doc, resistor.id, netId, "0", "global");
+  label.visible = false;
+  const input = plan();
+  const result = applyNativePlan(input);
+  expect(result.report.electricalEquivalent).toBe(true);
+  const saved = parseProject(result.serialized).documents[0]!;
+  expect(saved.annotations.find((a) => a.id === label.id)).toMatchObject({
+    netId,
+    binding: label.binding,
+    visible: false,
+    anchor: { kind: "object", objectId: resistor.id },
+  });
+  expect(saved.connectivityEvidence).toContainEqual(
+    doc.connectivityEvidence.at(-1),
+  );
+  expect(result.report.visibleSupplies.nets).toContainEqual({
+    netId,
+    name: "0",
+    namingOwners: 0,
+    physicalComponents: 0,
+    connected: true,
+  });
+  // A submitted route on this piece cannot use its undrawable property pin
+  // as a geometric label binding.
+  const start = {
+    kind: "terminal",
+    instanceId: resistor.id,
+    pinName: "B",
+  } as const;
+  const other = { ...resistor, id: "RD2" };
+  saved.instances.push(other);
+  saved.nets
+    .find((n) => n.id === netId)!
+    .terminals.push({ instanceId: other.id, pinName: "B" });
+  saved.routes.push(
+    createRoutePath({
+      id: "substrate-lead",
+      netId,
+      start,
+      end: { ...start, instanceId: other.id },
+      bends: [],
+      modes: ["manual"],
+    }),
+  );
+  expect(() =>
+    verifyVisibleSupplies(
+      saved,
+      createProjectSymbolResolver(project, builtInSymbols),
+      input.plan,
+      doc,
+      project,
+    ),
+  ).toThrow("NATIVE_SUPPLY_LABEL_UNBOUND");
 });
 
 it.each([true, false])(

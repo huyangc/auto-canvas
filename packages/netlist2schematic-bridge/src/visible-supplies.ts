@@ -295,11 +295,18 @@ export function verifyVisibleSupplies(
           resolve({ kind: "terminal", instanceId: id, pinName: "P" }),
         );
     }
+    const split = groups.byBaseNetId.get(netId)!.baseNetIds.length > 1;
+    const hiddenOnly =
+      split &&
+      !document.routes.some((r) => r.netId === netId) &&
+      !document.junctions.some((j) => j.netId === netId) &&
+      hasOnlyBoundHiddenTerminals(project, document, resolver, net);
+    // The group identity was checked above. A local claim can still name
+    // its own conductor in a group whose effective scope is global.
     for (const claim of document.connectivityEvidence) {
       if (
         claim.kind !== "name-claim" ||
         claim.netId !== netId ||
-        claim.scope !== expected.scope ||
         foldNetName(claim.name) !== foldNetName(expected.name)
       )
         continue;
@@ -308,15 +315,18 @@ export function verifyVisibleSupplies(
         const annotation = document.annotations.find(
           (a) => a.id === annotationId,
         );
-        const binding =
-          annotation && resolveNetLabelBinding(document, resolver, annotation);
         if (
-          !binding ||
           !annotation ||
-          binding.netId !== netId ||
+          annotation.netId !== netId ||
+          (annotation.kind !== "net-label" &&
+            annotation.kind !== "power-label") ||
           foldNetName(resolveAnnotationName(document, annotation)) !==
             foldNetName(expected.name)
         )
+          throw new Error("NATIVE_SUPPLY_LABEL_UNBOUND");
+        if (hiddenOnly) continue;
+        const binding = resolveNetLabelBinding(document, resolver, annotation);
+        if (binding?.netId !== netId)
           throw new Error("NATIVE_SUPPLY_LABEL_UNBOUND");
         owners.push(resolve(binding.endpoint));
       } else if (claim.owner.kind === "power-marker") {
@@ -336,13 +346,7 @@ export function verifyVisibleSupplies(
       netId,
       "NATIVE_SUPPLY_ROUTE_UNRESOLVED",
     );
-    if (
-      groups.byBaseNetId.get(netId)!.baseNetIds.length > 1 &&
-      owners.length === 0 &&
-      (document.routes.some((r) => r.netId === netId) ||
-        document.junctions.some((j) => j.netId === netId) ||
-        !hasOnlyBoundHiddenTerminals(project, document, resolver, net))
-    )
+    if (split && !hiddenOnly && owners.length === 0)
       throw new Error(
         "NATIVE_SUPPLY_CONNECTION_OPEN: split supply has no connected naming owner",
       );
