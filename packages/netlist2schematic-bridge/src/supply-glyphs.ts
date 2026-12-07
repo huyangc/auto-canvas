@@ -85,6 +85,7 @@ export class SupplyGlyphs {
     ground: boolean,
     owner: RouteEndpoint,
     ownerPosition: Point,
+    contact: Point = readPoint(item.anchor),
   ) {
     const negative =
       !ground &&
@@ -98,9 +99,8 @@ export class SupplyGlyphs {
           ? "vdd-port"
           : item.symbol,
       rotation = negative ? 180 : 0;
-    const { definition, landing } = supplySymbol(this.snapshot, sourceSymbol);
-    const contact = readPoint(item.anchor),
-      origin = translate(contact, rotate(landing, rotation), -1);
+    const { definition, pin } = supplySymbol(this.snapshot, sourceSymbol);
+    const origin = translate(contact, rotate(pin.at, rotation), -1);
     const ownerId =
       owner.kind === "terminal" ? owner.instanceId : owner.junctionId;
     const world = (raw: Point) => {
