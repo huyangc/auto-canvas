@@ -194,6 +194,16 @@ export function buildNativePlan(
   wire: WirePlan,
   { allowDraft = false } = {},
 ): NativePlan {
+  return planOnGrid(snapshot, profile, wire, allowDraft);
+}
+
+function planOnGrid(
+  snapshot: Snapshot,
+  profile: Profile,
+  wire: WirePlan,
+  allowDraft: boolean,
+  candidateGrid?: number,
+): NativePlan {
   const draft = wire.result_kind === "editable_draft";
   const safeDraft =
     draft &&
@@ -212,7 +222,7 @@ export function buildNativePlan(
   if (!doc) throw new Error("Unknown Document " + snapshot.documentId);
   const instances = new Map(doc.instances.map((i) => [i.id, i]));
   const originalGrid = doc.presentation.grid;
-  let grid = originalGrid;
+  let grid = candidateGrid ?? originalGrid;
   function include(p: Point) {
     integerPoint(p);
     grid = gcd(gcd(grid, p.x), p.y);
@@ -222,6 +232,7 @@ export function buildNativePlan(
   for (const segments of Object.values(wire.routes))
     for (const segment of segments)
       for (const p of segment) include(readPoint(p));
+  const supplyGrid = grid;
   const edits: SchematicEdit[] =
     grid !== originalGrid ? [{ kind: "set_document_grid", grid }] : [];
   const nativeNets = new Map(
@@ -488,7 +499,7 @@ export function buildNativePlan(
         const connection = resolveEndpointConnection(
           {
             ...doc,
-            presentation: { ...doc.presentation, grid: 1 },
+            presentation: { ...doc.presentation, grid: supplyGrid },
             instances: [
               {
                 ...instance,
@@ -505,8 +516,6 @@ export function buildNativePlan(
         );
         if (!connection)
           throw new Error("Cannot resolve formal supply pin: " + id);
-        // Both the origin and the translated landing lie on the final grid.
-        // Its outward snap therefore selects the same point at any refinement.
         const origin = translate(p, connection.gridLanding, -1);
         include(p);
         include(origin);
@@ -865,6 +874,13 @@ export function buildNativePlan(
     else if (edit.kind === "add_instance" && edit.instance.placement)
       include(edit.instance.placement.position);
   }
+  // Ports and junctions can require a finer lattice than the engine geometry.
+  // Recompute the dependent port, glyph and route edits together on that grid.
+  if (
+    grid !== supplyGrid &&
+    powerMarkers.some((marker) => marker.style === "formal-power-port")
+  )
+    return planOnGrid(snapshot, profile, wire, allowDraft, grid);
   if (grid !== originalGrid) {
     if (edits[0]?.kind === "set_document_grid") edits[0].grid = grid;
     else edits.unshift({ kind: "set_document_grid", grid });

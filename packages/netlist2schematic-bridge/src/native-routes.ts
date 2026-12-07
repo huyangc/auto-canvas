@@ -203,11 +203,16 @@ export function nativeRoutes(
     const groups = Map.groupBy(contact.members, (m) => key(m.position));
     // With no trunk, the authored body at the landing owns the other pins'
     // escapes. A logical join at this position alone would hide its lead.
-    const bodyAtLanding =
+    const landing = key(vertex.point);
+    const bodiesAtLanding =
       vertex.neighbors.size === 0
-        ? groups.get(key(vertex.point))?.find((m) => bodyLead(m.endpoint))
-            ?.endpoint
-        : undefined;
+        ? (groups.get(landing) ?? [])
+            .map((m) => m.endpoint)
+            .filter((endpoint) => bodyLead(endpoint))
+            .sort((a, b) => compareText(a.instanceId, b.instanceId))
+        : [];
+    const [bodyAtLanding, ...otherBodies] = bodiesAtLanding;
+    let peerEnd: RouteEndpoint | undefined;
     const shared =
       groups.size > 1 ? (bodyAtLanding ?? junction(vertex.point)) : undefined;
     if (shared) endpoints.set(vertex, shared);
@@ -232,6 +237,7 @@ export function nativeRoutes(
         // A contact-anchored junction follows the peer's artwork escape.
         // Ending the dashed lead there preserves the peer's default binding.
         const anchor = junction(vertex.point, first);
+        peerEnd ??= anchor;
         route(
           bodyAtLanding,
           anchor,
@@ -239,11 +245,22 @@ export function nativeRoutes(
           stableId("route", [netId, bodyAtLanding, anchor]),
         );
         edits.push({ kind: "connect_endpoints", from: first, to: anchor });
-      } else
+      } else {
+        peerEnd ??= first;
         route(first, shared, [], stableId("route", [netId, first, shared]));
-      for (const other of others)
-        edits.push({ kind: "connect_endpoints", from: first, to: other });
+      }
+      for (const other of others) {
+        if (vertex.neighbors.size === 0 && shared && bodyLead(other)) {
+          if (at !== landing)
+            route(other, shared, [], stableId("route", [netId, other, shared]));
+        } else
+          edits.push({ kind: "connect_endpoints", from: first, to: other });
+      }
     }
+    // Each coincident authored terminal owns a visible lead on the same span.
+    if (peerEnd)
+      for (const body of otherBodies)
+        route(body, peerEnd, [], stableId("route", [netId, body, peerEnd]));
   }
   const seen = new Set<string>();
   const edge = (a: Vertex, b: Vertex) =>
