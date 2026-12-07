@@ -244,7 +244,12 @@ it("lets only a draft signal net keep a pin off its wire tree", () => {
     key({ x, y: 0 }),
     {
       point: { x, y: 0 },
-      members: [{ kind: "terminal", instanceId, pinName: "1" }],
+      members: [
+        {
+          endpoint: { kind: "terminal", instanceId, pinName: "1" },
+          position: { x, y: 0 },
+        },
+      ],
     },
   ];
   // R2 lies beyond the escape boundary, so no stub reaches it.

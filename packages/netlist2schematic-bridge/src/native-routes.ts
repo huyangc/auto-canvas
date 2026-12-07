@@ -17,7 +17,10 @@ import {
   type Terminal,
 } from "./native-geometry.js";
 
-export type Contacts = Map<string, { point: Point; members: Terminal[] }>;
+export type Contacts = Map<
+  string,
+  { point: Point; members: { endpoint: Terminal; position: Point }[] }
+>;
 
 export function continuation(
   source: Point,
@@ -81,13 +84,16 @@ export function nativeRoutes(
   contacts: Contacts,
   {
     allowIsolated = false,
-    authoredBodyLeads,
-  }: { allowIsolated?: boolean; authoredBodyLeads?: ReadonlySet<string> } = {},
+    mosBodyLeads,
+  }: {
+    allowIsolated?: boolean;
+    mosBodyLeads?: ReadonlyMap<string, boolean>;
+  } = {},
 ): SchematicEdit[] {
-  const hasBodyLead = (endpoint: RouteEndpoint) =>
-    endpoint.kind === "terminal" &&
-    endpoint.pinName === "B" &&
-    (authoredBodyLeads?.has(endpoint.instanceId) ?? false);
+  const bodyLead = (endpoint: RouteEndpoint) =>
+    endpoint.kind === "terminal" && endpoint.pinName === "B"
+      ? mosBodyLeads?.get(endpoint.instanceId)
+      : undefined;
   const lines = segments
     .map(([a, b]): [Point, Point] => [
       integerPoint(position(a)),
@@ -105,6 +111,13 @@ export function nativeRoutes(
     if (lines.length && !graph.has(id) && !allowIsolated)
       throw new Error("A native terminal is absent from its planned wire tree");
 
+  // A net can consist solely of escapes to one shared landing.
+  for (const [id, contact] of contacts)
+    if (
+      !graph.has(id) &&
+      new Set(contact.members.map((m) => key(m.position))).size > 1
+    )
+      graph.set(id, { point: contact.point, neighbors: new Set() });
   const sorted = (vertices: Iterable<Vertex>) =>
     [...vertices].sort((a, b) => comparePoint(a.point, b.point));
   const stops = sorted(
@@ -116,26 +129,85 @@ export function nativeRoutes(
     throw new Error("A route-only loop without a terminal cannot be exported");
   const edits: SchematicEdit[] = [],
     endpoints = new Map<Vertex, RouteEndpoint>();
-  for (const id of stops) {
-    const contact = contacts.get(key(id.point));
-    if (contact) {
-      // Only the first coincident terminal owns the drawn route.
-      const members = [...contact.members].sort(
-        (a, b) =>
-          Number(hasBodyLead(b)) - Number(hasBodyLead(a)) ||
-          compareText(a.instanceId, b.instanceId) ||
-          compareText(a.pinName, b.pinName),
-      );
-      const [first, ...others] = members;
+  function junction(p: Point): RouteEndpoint {
+    const junctionId = stableId("junction", [netId, [p.x, p.y]]);
+    edits.push({ kind: "add_junction", junctionId, netId, position: p });
+    return { kind: "junction", junctionId };
+  }
+  function route(
+    from: RouteEndpoint,
+    to: RouteEndpoint,
+    path: Point[],
+    id = stableId("route", [netId, path.map((p) => [p.x, p.y])]),
+  ) {
+    // A one-unit body-to-body span has no interior lattice point. Its
+    // ordinary end may already touch the separating junction exactly.
+    const [a, b] = path;
+    if (a && b && path.length === 2 && same(a, b)) {
+      const members = contacts.get(key(a))?.members;
+      if (
+        members?.some(
+          (m) =>
+            (m.endpoint === from || m.endpoint === to) && same(m.position, a),
+        )
+      ) {
+        edits.push({ kind: "connect_endpoints", from, to });
+        return;
+      }
+    }
+    const legs: RouteBranch["legs"] = path.slice(1, -1).map((p, i) => ({
+      id: stableId("leg", [id, i]),
+      mode: "manual",
+      to: { kind: "bend", bendId: stableId("bend", [id, i]), position: p },
+    }));
+    legs.push({
+      id: stableId("leg", [id, legs.length]),
+      mode: "manual",
+      to: { kind: "endpoint", endpoint: to },
+    });
+    edits.push({
+      kind: "set_route_path",
+      route: {
+        id,
+        netId,
+        start: from,
+        legs,
+        ...(bodyLead(from) || bodyLead(to)
+          ? { presentation: "bulk-dashed" }
+          : {}),
+      },
+    });
+  }
+  for (const vertex of stops) {
+    const contact = contacts.get(key(vertex.point));
+    if (!contact) {
+      endpoints.set(vertex, junction(vertex.point));
+      continue;
+    }
+    // One terminal owns the drawn escape for each distinct artwork contact.
+    const groups = Map.groupBy(contact.members, (m) => key(m.position));
+    const shared = groups.size > 1 ? junction(vertex.point) : undefined;
+    if (shared) endpoints.set(vertex, shared);
+    for (const [at, members] of groups) {
+      const [first, ...others] = members
+        .map((m) => m.endpoint)
+        .sort(
+          (a, b) =>
+            Number(bodyLead(b) === true) - Number(bodyLead(a) === true) ||
+            compareText(a.instanceId, b.instanceId) ||
+            compareText(a.pinName, b.pinName),
+        );
       if (!first) throw new Error("Empty native terminal contact");
-      endpoints.set(id, first);
+      if (!shared) endpoints.set(vertex, first);
+      else if (at === key(vertex.point)) {
+        edits.push({ kind: "connect_endpoints", from: first, to: shared });
+        // The contact is already at the junction. Its incident tree branch
+        // carries an authored body lead without drawing a zero-length escape.
+        if (bodyLead(first)) endpoints.set(vertex, first);
+      } else
+        route(first, shared, [], stableId("route", [netId, first, shared]));
       for (const other of others)
         edits.push({ kind: "connect_endpoints", from: first, to: other });
-    } else {
-      const p = id.point,
-        junctionId = stableId("junction", [netId, [p.x, p.y]]);
-      endpoints.set(id, { kind: "junction", junctionId });
-      edits.push({ kind: "add_junction", junctionId, netId, position: p });
     }
   }
   const seen = new Set<string>();
@@ -166,32 +238,37 @@ export function nativeRoutes(
           !((a.x === p.x && p.x === b.x) || (a.y === p.y && p.y === b.y))
         );
       });
-      const id = stableId("route", [netId, clean.map((p) => [p.x, p.y])]);
-      const legs: RouteBranch["legs"] = clean.slice(1, -1).map((p, i) => ({
-        id: stableId("leg", [id, i]),
-        mode: "manual",
-        to: { kind: "bend", bendId: stableId("bend", [id, i]), position: p },
-      }));
       const from = endpoints.get(start),
         to = endpoints.get(current);
       if (!from || !to) throw new Error("Missing native route endpoint");
-      legs.push({
-        id: stableId("leg", [id, legs.length]),
-        mode: "manual",
-        to: { kind: "endpoint", endpoint: to },
-      });
-      edits.push({
-        kind: "set_route_path",
-        route: {
-          id,
-          netId,
-          start: from,
-          legs,
-          ...(hasBodyLead(from) || hasBodyLead(to)
-            ? { presentation: "bulk-dashed" }
-            : {}),
-        },
-      });
+      const firstBody = bodyLead(from),
+        lastBody = bodyLead(to);
+      if (
+        firstBody !== undefined &&
+        lastBody !== undefined &&
+        firstBody !== lastBody
+      ) {
+        // A dashed route makes every incident MOS body an explicit override.
+        // End it at a bend, or divide a straight span at an integer midpoint.
+        if (clean.length === 2) {
+          const a = start.point,
+            b = current.point;
+          const midpoint =
+            distance(a, b) === 1
+              ? firstBody
+                ? b
+                : a
+              : {
+                  x: Math.round((a.x + b.x) / 2),
+                  y: Math.round((a.y + b.y) / 2),
+                };
+          clean.splice(1, 0, midpoint);
+        }
+        const split = firstBody ? 1 : clean.length - 2;
+        const joint = junction(clean[split]!);
+        route(from, joint, clean.slice(0, split + 1));
+        route(joint, to, clean.slice(split));
+      } else route(from, to, clean);
     }
   return edits;
 }
