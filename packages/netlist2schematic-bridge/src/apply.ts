@@ -16,7 +16,11 @@ import { parseProject, serializeProject } from "@icm/project-protocol";
 import { renderDocumentSvg } from "@icm/render-svg";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { sha256 } from "./python-json.js";
-import { draftMembership, type NativePlan } from "./native-plan.js";
+import {
+  draftMembership,
+  type NativePlan,
+  type NativePlanCandidates,
+} from "./native-plan.js";
 import {
   markerInstanceIds,
   netsRequiringVisibleContact,
@@ -113,41 +117,73 @@ function verifyMarkerPlacements(
   }
 }
 
-export function applyNativePlan({
-  project: supplied,
-  bytes,
-  documentId,
-  plan,
-  svg,
-  allowDraft = false,
-}: {
+interface ApplyOptions {
   project: CircuitProject;
   bytes: Uint8Array;
   documentId: string;
-  plan: NativePlan;
+  plan: NativePlanCandidates;
   svg: boolean;
   allowDraft?: boolean;
-}) {
-  const project = sourceProject(bytes, supplied);
+}
+
+export function applyNativePlan(options: ApplyOptions) {
+  const { bytes, documentId, allowDraft } = options;
+  const project = sourceProject(bytes, options.project);
   const document = project.documents.find((d) => d.id === documentId);
   if (!document) throw new Error(`Unknown Document ${documentId}`);
+  const sourceSha256 = sha256(bytes);
+  const checkSource = (plan: NativePlan) => {
+    if (plan.resultKind === "editable_draft" && !allowDraft)
+      throw new Error("EDITABLE_DRAFT_POLICY_REQUIRED");
+    if (
+      plan.protocolVersion !== 1 ||
+      plan.source.sha256 !== sourceSha256 ||
+      plan.projectId !== project.id ||
+      plan.documentId !== documentId ||
+      plan.expectedRevision !== document.revision ||
+      (plan.nativeModelVersion !== undefined &&
+        plan.nativeModelVersion !== CURRENT_MODEL_SCHEMA_VERSION)
+    )
+      throw new Error(
+        "STALE_INPUT: source, project, Document or revision changed",
+      );
+  };
+  const { junctionGridFallback, ...preferred } = options.plan;
+  checkSource(preferred);
+  const apply = (plan: NativePlan) =>
+    applyOnGrid(project, document, plan, sourceSha256, options.svg);
+  try {
+    return apply(preferred);
+  } catch (first) {
+    if (
+      !junctionGridFallback ||
+      junctionGridFallback.resultKind !== preferred.resultKind
+    )
+      throw first;
+    try {
+      checkSource(junctionGridFallback);
+      const result = apply(junctionGridFallback);
+      return {
+        ...result,
+        report: { ...result.report, usedJunctionGridFallback: true },
+      };
+    } catch {
+      throw first;
+    }
+  }
+}
+
+function applyOnGrid(
+  project: CircuitProject,
+  document: SchematicDocument,
+  plan: NativePlan,
+  sourceSha256: string,
+  svg: boolean,
+) {
+  const documentId = document.id;
   const resolver = createProjectSymbolResolver(project, builtInSymbols);
   const netRoles = classifyNets(document, resolver).byNet;
-  const sourceSha256 = sha256(bytes);
   const draft = plan.resultKind === "editable_draft";
-  if (draft && !allowDraft) throw new Error("EDITABLE_DRAFT_POLICY_REQUIRED");
-  if (
-    plan.protocolVersion !== 1 ||
-    plan.source.sha256 !== sourceSha256 ||
-    plan.projectId !== project.id ||
-    plan.documentId !== documentId ||
-    plan.expectedRevision !== document.revision ||
-    (plan.nativeModelVersion !== undefined &&
-      plan.nativeModelVersion !== CURRENT_MODEL_SCHEMA_VERSION)
-  )
-    throw new Error(
-      "STALE_INPUT: source, project, Document or revision changed",
-    );
   const transaction: EditTransaction = {
     transactionId: plan.transactionId,
     documentId,

@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { snapshotDocument, type Snapshot } from "./snapshot.js";
 import type { CircuitProject } from "@icm/model";
-import type { NativePlan } from "./native-plan.js";
+import type { NativePlanCandidates } from "./native-plan.js";
 import { applyNativePlan, sourceProject } from "./apply.js";
 
 export function takeSnapshot(
@@ -44,10 +44,23 @@ export function applyFiles(args: string[]) {
     const { project, documentId }: Snapshot = JSON.parse(
       readFileSync(snapshotPath, "utf8"),
     );
-    const plan: NativePlan = JSON.parse(readFileSync(planPath, "utf8"));
-    for (const geometry of [plan?.signalGeometry, plan?.powerGeometry])
-      if (!geometry || typeof geometry !== "object" || Array.isArray(geometry))
-        throw new Error("NATIVE_PLAN_GEOMETRY_MISSING");
+    const plan: NativePlanCandidates = JSON.parse(
+      readFileSync(planPath, "utf8"),
+    );
+    for (const candidate of [
+      plan,
+      ...(plan?.junctionGridFallback ? [plan.junctionGridFallback] : []),
+    ])
+      for (const geometry of [
+        candidate?.signalGeometry,
+        candidate?.powerGeometry,
+      ])
+        if (
+          !geometry ||
+          typeof geometry !== "object" ||
+          Array.isArray(geometry)
+        )
+          throw new Error("NATIVE_PLAN_GEOMETRY_MISSING");
     const result = applyNativePlan({
       project,
       documentId,
