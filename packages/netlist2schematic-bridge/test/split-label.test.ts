@@ -201,7 +201,13 @@ it("counts an authored local marker on the conductor of a formal global VDD", ()
   ).toThrow("NATIVE_SUPPLY_IDENTITY_CHANGED");
 });
 
-it.each(["marker", "declaration", "label", "free label"] as const)(
+it.each([
+  "marker",
+  "declaration",
+  "label",
+  "free label",
+  "local free label",
+] as const)(
   "names a separately placed ground marker with a %s claim",
   (owner) => {
     const { doc, plan } = commonSource();
@@ -225,10 +231,28 @@ it.each(["marker", "declaration", "label", "free label"] as const)(
       sourceNetId: netId,
       netId,
     });
-    if (owner === "label" || owner === "free label") {
-      const label = addLabel(doc, "Z-ground", netId, "0", "global");
-      if (owner === "free label")
-        label.anchor = { kind: "free", position: { x: 2000, y: 2000 } };
+    const free = owner === "free label" || owner === "local free label";
+    if (owner === "label" || free) {
+      const label = addLabel(
+        doc,
+        "Z-ground",
+        netId,
+        "0",
+        owner === "local free label" ? "local" : "global",
+      );
+      if (free) label.anchor = { kind: "free", position: { x: 2000, y: 2000 } };
+      // Matching global evidence joins the local label's Base Net to the
+      // global ground group.
+      if (owner === "local free label")
+        doc.connectivityEvidence.push({
+          id: "ground-declaration",
+          kind: "name-claim",
+          owner: { kind: "global-declaration", sourceNetId: netId },
+          name: "0",
+          scope: "global",
+          powerDomain: "ground",
+          netId,
+        });
     } else
       doc.connectivityEvidence.push({
         id: "ground-name",
@@ -256,7 +280,7 @@ it.each(["marker", "declaration", "label", "free label"] as const)(
       if (owner !== "declaration")
         expect(labels[0]!.id).toBe("authored-Z-ground");
       expect(labels[0]?.anchor).toMatchObject(
-        owner === "free label"
+        free
           ? { kind: "free", position: { x: 2000, y: 2000 } }
           : { kind: "object", objectId: "Z-ground" },
       );
@@ -264,7 +288,7 @@ it.each(["marker", "declaration", "label", "free label"] as const)(
         expect.objectContaining({
           netId,
           name: "0",
-          scope: "global",
+          scope: owner === "local free label" ? "local" : "global",
           owner: { kind: "net-label", annotationId: labels[0]!.id },
         }),
       );

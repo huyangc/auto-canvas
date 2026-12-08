@@ -1030,7 +1030,6 @@ function planOnGrid(
             resolver,
             netId,
             group.name,
-            effectiveScope(group),
             edits,
             placed,
             plannedDocument,

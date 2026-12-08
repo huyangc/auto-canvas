@@ -104,7 +104,6 @@ export function splitLabelFallback(
   resolver: SymbolResolver,
   netId: string,
   name: string,
-  scope: string,
   edits: SchematicEdit[],
   placed: ReadonlyMap<string, NonNullable<Instance["placement"]>>,
   plannedDocument: () => SchematicDocument | undefined,
@@ -116,12 +115,13 @@ export function splitLabelFallback(
     const instance = doc.instances.find((i) => i.id === id);
     const placement = placed.get(id) ?? instance?.placement;
     if (!instance || !placement) continue;
+    // A claim of either scope names this Base Net of the group; a local
+    // claim joins a global group with the same name, as the resolver does.
     if (
       doc.connectivityEvidence.some((claim) => {
         if (
           claim.kind !== "name-claim" ||
           claim.netId !== netId ||
-          claim.scope !== scope ||
           foldNetName(claim.name) !== foldNetName(name)
         )
           return false;
