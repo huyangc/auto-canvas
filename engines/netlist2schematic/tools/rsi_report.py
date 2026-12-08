@@ -8,15 +8,17 @@ from pathlib import Path
 import statistics
 
 from rsi_experiment import read, save, file_hash
+from rsi_measure import checked_audit
 
 
 def records(root, labels):
     result = {}
+    protocol = read(root/'protocol.json')
     for label in labels:
         for path in sorted((root/'runs'/label).glob('*/attempt-*/experiment-record.json')):
             row = read(path)
             audit = path.parent/'independent-audit.json'
-            row['audit'] = read(audit) if audit.is_file() else {'status':'pending'}
+            row['audit'] = checked_audit(path,row,read(audit),protocol) if audit.is_file() else {'status':'pending'}
             result.setdefault(row['tag'], row)
     return result
 
@@ -42,6 +44,8 @@ def main():
     p.add_argument('--cases', help='Optional fixed display roster; not an optimization input')
     args = p.parse_args()
     protocol = read(args.experiment/'protocol.json')
+    if file_hash(protocol['manifest']) != protocol['manifest_sha256']:
+        raise ValueError('Frozen report dataset manifest changed')
     manifest = read(protocol['manifest'])
     before = records(args.experiment, args.baseline.split(','))
     after = records(args.experiment, args.candidate.split(','))

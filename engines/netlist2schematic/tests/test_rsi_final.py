@@ -26,9 +26,10 @@ class FinalEvaluationTests(unittest.TestCase):
             source=self.root/(tag+'.cir')
             source.write_text('* source\n',encoding='utf-8')
             inputs[tag]={'size_bin':size,'sha256':final.file_hash(source),'source':str(source),'cell':None}
+        final.save(self.root/'split.json', {'pilot':['E001'], 'holdout':['E002'], 'development':['E001']})
         final.save(self.root/'protocol.json', {'seconds':120,'parameters':['--time-seconds','120'],
-                   'code_files':final.engine_files(self.base),'inputs':inputs})
-        final.save(self.root/'split.json', {'pilot':['E001'], 'holdout':['E002']})
+                   'code_files':final.engine_files(self.base),'inputs':inputs,
+                   'split_sha256':final.file_hash(self.root/'split.json')})
         final.save(self.root/'measurement-relations-v2/manifest.json', {'frozen':True})
         self.cached = self.root/'runs/baseline-pilot/E001/attempt-01/experiment-record.json'
         code=final.engine_files(self.base)
@@ -95,6 +96,19 @@ class FinalEvaluationTests(unittest.TestCase):
         plan['cases'][0]['baseline']['cache_sha256']=final.file_hash(self.cached)
         with self.assertRaisesRegex(ValueError,'command mismatch'):
             final.validate_record(plan,plan['cases'][0],'baseline',final.read(self.root/'protocol.json'),record)
+
+    def test_edited_roster_is_rejected_before_progress_can_be_rebound(self):
+        plan=final.prepare(self.root,self.engine,'commit')
+        final.save(self.root/'final-progress.json',{'plan_sha256':final.file_hash(self.root/'final-plan.json')})
+        plan['cases'].pop()
+        final.save(self.root/'final-plan.json',plan)
+        with patch.object(final.subprocess,'run') as run:
+            with self.assertRaisesRegex(ValueError,'Frozen final scope'):
+                final.execute(self.root)
+            run.assert_not_called()
+        (self.root/'final-progress.json').unlink()
+        with self.assertRaisesRegex(ValueError,'case roster'):
+            final.execute(self.root)
 
 
 if __name__ == '__main__':
