@@ -73,6 +73,7 @@ repository checker. An upstream update must reconcile these local additions.
 | File | Provenance |
 | --- | --- |
 | `docs/rsi-eval100/GOAL.txt` | Local addition |
+| `docs/rsi-eval100/continuation-freeze.json` | Local addition |
 | `docs/rsi-eval100/continuation-goal.txt` | Local addition |
 | `docs/rsi-eval100/continuation.md` | Local addition |
 | `docs/rsi-eval100/layout-extra-requests.json` | Local addition |
@@ -104,6 +105,7 @@ repository checker. An upstream update must reconcile these local additions.
 | `tests/test_candidate_pipeline.py` | Local override |
 | `tests/test_directional_power.py` | Local addition |
 | `tests/test_rsi_bridge_layout.py` | Local addition |
+| `tests/test_rsi_continuation_final.py` | Local addition |
 | `tests/test_rsi_deferred_layout.py` | Local addition |
 | `tests/test_rsi_endpoint_taps.py` | Local addition |
 | `tests/test_rsi_experiment.py` | Local addition |
@@ -115,6 +117,7 @@ repository checker. An upstream update must reconcile these local additions.
 | `tests/test_rsi_signal_islands.py` | Local addition |
 | `tests/test_rsi_summary.py` | Local addition |
 | `tools/rsi_bridge_supplement.py` | Local addition |
+| `tools/rsi_continuation_final.py` | Local addition |
 | `tools/rsi_continuation_samples.py` | Local addition |
 | `tools/rsi_experiment.py` | Local addition |
 | `tools/rsi_final.py` | Local addition |
