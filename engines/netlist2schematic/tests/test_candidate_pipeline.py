@@ -136,6 +136,36 @@ class IndependentCandidateTests(unittest.TestCase):
         self.assertEqual(outcome[4]['quality']['selected_candidate'], '3')
         self.assertFalse(outcome[4]['quality']['reference_fallback_used'])
 
+    def test_experiment_keeps_both_normal_attempts_and_skips_only_failed_secondary_recovery(self):
+        self.controls['2', 'normal'] = result(2, bends=3)
+        self.controls['3', 'primary_repair'] = result(3, bends=0)
+        outcome, _ = self.run_schedule(recovery_experiment='keep-normal-success')
+        self.assertEqual([(i, s) for i, s, _, _ in self.events], [('2', 'normal'), ('3', 'normal')])
+        self.assertEqual(outcome[4]['quality']['selected_candidate'], '2')
+        second = outcome[4]['candidate_pipeline']['candidates'][1]
+        self.assertEqual(second['status'], 'failed')
+        self.assertEqual([s['reason'] for s in second['stages'][1:]], ['verified_normal_incumbent']*3)
+        self.assertTrue(all(s['allocated_seconds'] == 0 for s in second['stages'][1:]))
+
+    def test_experiment_still_compares_two_valid_normal_candidates(self):
+        self.controls['2', 'normal'] = result(2, bends=3)
+        self.controls['3', 'normal'] = result(3, bends=2)
+        outcome, _ = self.run_schedule(recovery_experiment='keep-normal-success')
+        self.assertEqual(outcome[4]['quality']['selected_candidate'], '3')
+        self.assertEqual(len(self.events), 2)
+
+    def test_experiment_preserves_recovery_when_no_normal_incumbent_exists(self):
+        self.controls['2', 'primary_repair'] = result(2, bends=1)
+        self.controls['3', 'spacing_retry'] = result(3, bends=0)
+        outcome, _ = self.run_schedule(recovery_experiment='keep-normal-success')
+        self.assertIn(('3', 'spacing_retry'), [(i, s) for i, s, _, _ in self.events])
+        self.assertEqual(outcome[4]['quality']['selected_candidate'], '3')
+
+    def test_experiment_rejects_unknown_policy_before_any_candidate(self):
+        with self.assertRaisesRegex(ValueError, 'Unknown RSI recovery'):
+            self.run_schedule(recovery_experiment='typo')
+        self.assertEqual(self.events, [])
+
     def test_early_completion_does_not_change_the_next_candidates_120_second_cap(self):
         def quick(ident, seconds):
             self.events.append((ident, 'normal', seconds, self.clock.now))
