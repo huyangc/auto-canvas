@@ -75,6 +75,9 @@ repository checker. An upstream update must reconcile these local additions.
 | `docs/rsi-eval100/GOAL.txt` | Local addition |
 | `docs/rsi-eval100/plan.md` | Local addition |
 | `docs/rsi-eval100/report.md` | Local addition |
+| `docs/rsi-eval100/reproduce.md` | Local addition |
+| `docs/rsi-eval100/reproducibility-index.json` | Local addition |
+| `docs/rsi-eval100/results.json` | Local addition |
 | `netlist2schematic/flow/candidate_pipeline.py` | Local override |
 | `netlist2schematic/flow/run_flow.py` | Local override |
 | `netlist2schematic/plugins/power_rails/power_rails.py` | Local override |

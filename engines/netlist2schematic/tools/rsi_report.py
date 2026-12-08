@@ -69,9 +69,9 @@ def main():
             if metrics:
                 caption += f" · 线长 {metrics['wirelength']:g} / 交叉 {metrics['crossings']} / 折角 {metrics['bends']}"
             panels.append((escape(caption),picture(row['formal_svg']) if valid(row) else '<p class="missing">'+escape((row or {}).get('status','未运行'))+'</p>'))
-        html.append('<section><h2>'+escape(tag+' · '+case.get('title',case.get('source_id','')))+
+        html.append('<section id="'+escape(tag,quote=True)+'"><h2>'+escape(tag+' · '+case.get('title',case.get('source_id','')))+
             ('（独立补充集）' if supplement else '')+'</h2><p>'+escape(
-            f"{case['device_count']} 个器件 · "+('正式 SVG 字节完全一致；本图收益仅为时间' if same_svg else '未宣称审美优胜，需检查覆盖与实际图对'))+'</p><div class="grid">'+''.join(
+            f"{case['device_count']} 个器件 · "+('正式 SVG 字节完全一致；耗时单独比较' if same_svg else '未宣称审美优胜，需检查覆盖与实际图对'))+'</p><div class="grid">'+''.join(
             '<figure><figcaption>'+title+'</figcaption>'+image+'</figure>' for title,image in panels)+'</div></section>')
     paired = [c for c in cases if c['paired']]
     counts = {'paired_cases':len(paired), 'baseline_valid':sum(valid(c['baseline']) for c in paired),

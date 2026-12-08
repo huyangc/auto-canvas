@@ -48,6 +48,19 @@ def resources(root):
     return {p.relative_to(root).as_posix(): file_hash(p) for p in sorted(set(paths)) if p.is_file()}
 
 
+def first_legal_timing(record):
+    """A verified recovery may precede the first timestamped normal candidate."""
+    for candidate in (record.get('candidate_pipeline') or {}).get('candidates', []):
+        for stage in candidate.get('stages', []):
+            if stage.get('status') != 'valid':
+                continue
+            if stage['stage'] != 'normal':
+                return {'seconds':None, 'reason':'earlier verified recovery has no log timestamp'}
+            value = record.get('first_legal_observed_seconds')
+            return {'seconds':value, 'reason':'first verified normal candidate log' if value is not None else 'legacy record has no timestamp'}
+    return {'seconds':None, 'reason':'no timestamped verified candidate'}
+
+
 def typed_graph(devices, relaxed=False, omit=None):
     import networkx as nx
     from netlist2schematic.netlist.netlist_core import SRC_ALIASES, SNK_ALIASES
@@ -162,6 +175,12 @@ def execute_owned(command, cwd, log_path, seconds, experiment_env=None):
         except subprocess.TimeoutExpired:
             stop_tree(process)
             code = 124
+        except BaseException:
+            # Interrupting the driver must not leave its detached child tree
+            # running into the next serial timing measurement.
+            stop_tree(process)
+            reader.join(timeout=5)
+            raise
         reader.join(timeout=5)
         if reader.is_alive():
             raise RuntimeError('Owned process output did not close after process exit')
@@ -173,6 +192,8 @@ def execute_owned(command, cwd, log_path, seconds, experiment_env=None):
 
 
 def prepare(args):
+    for name in ('manifest', 'engine', 'output', 'standard'):
+        setattr(args, name, getattr(args, name).resolve())
     if (args.output / 'protocol.json').exists():
         raise ValueError('Protocol already exists; refusing to replace a frozen experiment')
     sys.path.insert(0, str(args.engine))
@@ -215,6 +236,9 @@ def prepare(args):
 
 
 def run_cases(args):
+    args.experiment, args.engine = args.experiment.resolve(), args.engine.resolve()
+    if args.supplement:
+        args.supplement = args.supplement.resolve()
     protocol = read(args.experiment / 'protocol.json')
     split = read(args.experiment / 'split.json')
     for path, expected in [(Path(protocol['manifest']), protocol['manifest_sha256']),
@@ -288,6 +312,10 @@ def run_cases(args):
                     record['status'] = 'complete_artifacts_pending_independent_audit'
         if (output / 'routing-diagnostics.json').is_file():
             record['failure'] = read(output / 'routing-diagnostics.json')
+        timing = first_legal_timing(record)
+        record['first_normal_candidate_observed_seconds'] = record.get('first_legal_observed_seconds')
+        record['first_legal_observed_seconds'] = timing['seconds']
+        record['first_legal_timing_basis'] = timing['reason']
         save(output / 'experiment-record.json', record)
         print('DONE', args.label, tag, record['status'], round(record['total_seconds'], 3), flush=True)
 
