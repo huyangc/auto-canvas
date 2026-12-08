@@ -20,10 +20,15 @@ import {
   ADDER_TARGET,
   IDEAL_COMPARATOR_BODIES,
   IDEAL_OPAMP_BODIES,
+  OPTIONAL_PORT_BEHAVIORAL_BODIES,
   adderBodySigns,
   builtInModelContract,
   deviceDescriptor,
   drawnMagneticNetwork,
+  callsOptionalPortBody,
+  isOptionalPortBody,
+  optionalPortBodyPorts,
+  callsIdealDifferentialOpampBody,
   callsIdealComparatorBody,
   callsIdealOpampBody,
   idealComparatorBodyPorts,
@@ -32,6 +37,7 @@ import {
   isIdealComparatorBody,
   isIdealOpampBody,
   instanceBuiltInSubcircuit,
+  isGenericBlockTarget,
   callOwner,
   subcircuitDescriptor,
 } from "@icm/devices";
@@ -56,7 +62,7 @@ import {
 } from "./extract-common.js";
 import { withNetlistPowerMarkerClaims } from "./extract-nets.js";
 import { bubblePhasePins } from "./extract-switch.js";
-import { IDEAL_CHOPPER_TARGET } from "./ideal-switch-model.js";
+import { CLOCKED_SWITCH_TARGETS } from "./ideal-switch-model.js";
 import { magneticSubcircuit } from "./extract-magnetic.js";
 import {
   authorSubcircuitNames,
@@ -70,7 +76,12 @@ import { projectCouplingReferences } from "./extract-coupling.js";
 /** A target with a shared generated recipe: logic, multiplier, converters, crystal. */
 function isBehaviouralTarget(target: string): boolean {
   const family = builtInModelContract(target)?.family;
-  return family === "logic" || family === "signal" || family === "passive";
+  return (
+    family === "logic" ||
+    family === "signal" ||
+    family === "passive" ||
+    family === "amplifier"
+  );
 }
 
 const MAX_CELLS = 1024;
@@ -256,6 +267,7 @@ function projectSpiceReferences(cell: DesignNetlistCell): void {
     inductor: "L",
     diode: "D",
     bjt: "Q",
+    jfet: "J",
     "voltage-source": "V",
     "current-source": "I",
     vcvs: "E",
@@ -531,9 +543,17 @@ function analyzeDesign(
         if (binding?.kind !== "subcircuit") continue;
         const child = cellsById.get(binding.childDocumentId);
         if (!child) continue;
-        const order = new Map(
-          child.ports.map((port, index) => [port.name, index]),
-        );
+        // A call names each node by the Pin's authored name (B<3>); the
+        // child's port carries the printed token (B_3_) plus optional
+        // authoredName when encoding changed it. Index by port identity rather
+        // than Net ID so two distinct formal ports sharing one Base Net keep
+        // their exact positional order (#2005).
+        const order = new Map<string, number>();
+        child.ports.forEach((port, index) => {
+          const authored = port.authoredName ?? port.name;
+          if (!order.has(authored)) order.set(authored, index);
+          if (!order.has(port.name)) order.set(port.name, index);
+        });
         instance.nodes.sort(
           (left, right) =>
             (order.get(left.pinName) ?? Infinity) -
@@ -548,7 +568,8 @@ function analyzeDesign(
   // Cell, an explicitly declared external master, or one of the generated
   // built-in models below.
   // Whose name each call reaches (callOwner): a Library part's, a magnetic
-  // device's or the chopper's never reaches the author's by name (#1928).
+  // device's, the chopper's or the SPDT's never reaches the author's by name
+  // (#1928).
   const sourceOf = (cellId: StableId, instanceId: StableId) =>
     documentsById
       .get(cellId)
@@ -575,6 +596,7 @@ function analyzeDesign(
     // the Project declares an external definition of that name.
     ...IDEAL_COMPARATOR_BODIES,
     ...IDEAL_OPAMP_BODIES,
+    ...OPTIONAL_PORT_BEHAVIORAL_BODIES,
   ]);
   for (const cell of cells) {
     for (const instance of cell.instances) {
@@ -594,12 +616,21 @@ function analyzeDesign(
         ? idealComparatorBodyContract(target).ports
         : isIdealOpampBody(target)
           ? idealOpampBodyContract(target).ports
-          : builtInModelContract(adderBodySigns(target) ? ADDER_TARGET : target)
-              ?.ports;
-      const callPorts =
+          : isOptionalPortBody(target)
+            ? optionalPortBodyPorts(target)
+            : builtInModelContract(
+                adderBodySigns(target) ? ADDER_TARGET : target,
+              )?.ports;
+      // An optional port is in the call only while its pin has a Net.
+      const callPorts = (
         descriptor && callsIdealComparatorBody(descriptor, target)
           ? idealComparatorBodyPorts(target, descriptor.ports)
-          : descriptor?.ports;
+          : descriptor?.ports
+      )?.filter(
+        (port) =>
+          !port.optional ||
+          instance.nodes.some((node) => node.pinName === port.name),
+      );
       // A generated body has a fixed positional interface. A User
       // Component's own subcircuit answers only to its own declared master,
       // not to the unrelated built-in body with the same target spelling.
@@ -665,14 +696,25 @@ function analyzeDesign(
       // A Library part's call-only name that no definition in this output
       // has is always left to the reader's libraries.
       if (callOnly && (generated || !availableSubcircuits.has(target))) {
-        diagnostic(
-          diagnostics,
-          cell.id,
-          "SPECTRE_MODEL_NOT_INCLUDED",
-          `${instance.reference} calls ${instance.target}, which this Spectre export does not define: bind it to a cell from your libraries, a PDK standard cell or a Verilog-A model for example. A SPICE export includes an ideal ${instance.target}`,
-          [instance.id],
-          "warning",
-        );
+        // A generic block has no body in any netlist (#2445).
+        if (isGenericBlockTarget(instance.target))
+          diagnostic(
+            diagnostics,
+            cell.id,
+            "GENERIC_BLOCK_UNDEFINED",
+            `${instance.reference} calls ${instance.target}, a generic block no netlist here defines: name the subcircuit it stands for with set-model, or bind it to a Cell`,
+            [instance.id],
+            "warning",
+          );
+        else
+          diagnostic(
+            diagnostics,
+            cell.id,
+            "SPECTRE_MODEL_NOT_INCLUDED",
+            `${instance.reference} calls ${instance.target}, which this Spectre export does not define: bind it to a cell from your libraries, a PDK standard cell or a Verilog-A model for example. A SPICE export includes an ideal ${instance.target}`,
+            [instance.id],
+            "warning",
+          );
         continue;
       }
       // An explicitly retargeted unresolved subcircuit is an intentional
@@ -740,7 +782,8 @@ function analyzeDesign(
   const ownBodies = [
     ...IDEAL_COMPARATOR_BODIES,
     ...IDEAL_OPAMP_BODIES,
-    IDEAL_CHOPPER_TARGET,
+    ...OPTIONAL_PORT_BEHAVIORAL_BODIES,
+    ...CLOCKED_SWITCH_TARGETS,
   ].filter((name) => generatedTargets.has(name));
   const writtenNames = new Map<string, string>();
   for (const body of [
@@ -823,6 +866,8 @@ function analyzeDesign(
     if (
       callOwner(project, instance) === "library" &&
       (callsIdealOpampBody(descriptor, target) ||
+        callsIdealDifferentialOpampBody(descriptor, target) ||
+        callsOptionalPortBody(descriptor, target) ||
         idealCells.some((model) => model.name === target) ||
         behaviouralBodies.includes(target))
     )

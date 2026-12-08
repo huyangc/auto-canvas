@@ -1,3 +1,4 @@
+import { rotateOrientation } from "@icm/model";
 import {
   createEmptyDocument,
   reflectOrientation,
@@ -262,6 +263,76 @@ describe("followAttachedAnnotations rigid fallback", () => {
   });
 });
 
+describe("a Named Ground's name as it turns", () => {
+  it("stays centred beyond its bars, away from its pin, and upright", () => {
+    const document = createEmptyDocument("vss", "VSS");
+    const instance = {
+      id: "VSS1",
+      symbolId: "named-ground",
+      placement: {
+        position: { x: 200, y: 100 },
+        rotation: 0 as const,
+        mirror: "none" as const,
+      },
+    };
+    document.instances.push(instance);
+    const resolved = resolver.resolve("named-ground")!;
+    const initial = defaultVddPowerLabelPlacement(instance, resolved, 10)!;
+    // Under the bars, as RNL's $NAMED_GROUND_SYMBOL draws its name.
+    expect(initial).toEqual({
+      position: { x: 200, y: 130 },
+      alignment: "middle",
+    });
+    const annotation: Annotation = {
+      id: "power-label-vss1",
+      kind: "power-label",
+      content: { runs: [{ kind: "text", value: "VSS" }] },
+      anchor: {
+        kind: "object",
+        objectId: "VSS1",
+        localOffset: { x: 0, y: 30 },
+        fallbackPosition: initial.position,
+      },
+      alignment: "middle",
+      rotation: 0,
+      locked: false,
+    };
+    document.annotations.push(annotation);
+    let orientation: Orientation = { rotation: 0, mirror: "none" };
+    const turn = (rotation: 90 | 180) => {
+      const next: Orientation = { rotation, mirror: "none" };
+      document.instances[0]!.placement = {
+        position: { x: 200, y: 100 },
+        ...next,
+      };
+      followAttachedAnnotations(
+        document,
+        "VSS1",
+        { x: 200, y: 100 },
+        orientation,
+        { x: 200, y: 100 },
+        next,
+        new Set(),
+        resolver,
+      );
+      orientation = next;
+      if (annotation.anchor.kind !== "object") throw new Error("anchor");
+      return { offset: annotation.anchor.localOffset, ...annotation };
+    };
+    // Upside down, the bars point up and the name stands above them.
+    expect(turn(180)).toMatchObject({
+      offset: { x: 0, y: -20 },
+      alignment: "middle",
+      rotation: 0,
+    });
+    // On its side, the name stands beyond the bars, level with them.
+    const side = turn(90);
+    expect(side.offset.y).toBe(0);
+    expect(Math.abs(side.offset.x)).toBeGreaterThanOrEqual(20);
+    expect(side.alignment).toBe(side.offset.x > 0 ? "start" : "end");
+  });
+});
+
 describe("attached text reflection", () => {
   const cases = [
     { symbolId: "nmos", kind: "instance-label" as const },
@@ -271,6 +342,7 @@ describe("attached text reflection", () => {
     { symbolId: "port", kind: "instance-label" as const },
     { symbolId: "port-filled", kind: "instance-label" as const },
     { symbolId: "vdd-port", kind: "power-label" as const },
+    { symbolId: "named-ground", kind: "power-label" as const },
     { symbolId: "xfmr", kind: "instance-value" as const, parameter: "k" },
     { symbolId: "tcoil", kind: "instance-value" as const, parameter: "l1" },
   ];
@@ -985,5 +1057,309 @@ describe("a part's name and value through a top-bottom flip (#1384)", () => {
       Math.abs(boxCenterBelow(document, value, position) + centerBefore),
     ).toBeLessThanOrEqual(0.5);
     expect(at(value)!.x).toBe(x);
+  });
+});
+
+function rectsIntersect(left: Rect, right: Rect): boolean {
+  return (
+    left.x < right.x + right.width &&
+    left.x + left.width > right.x &&
+    left.y < right.y + right.height &&
+    left.y + left.height > right.y
+  );
+}
+
+describe("rotating R/C instances with labels", () => {
+  it.each([
+    {
+      name: "resistor name+value seated on the left side",
+      symbolId: "resistor",
+      reference: "R1",
+      value: "10k",
+      initialOrientation: { rotation: 0 as const, mirror: "none" as const },
+      nameOffset: { x: -9, y: 5 },
+      valueOffset: { x: -9, y: 25 },
+      alignment: "end" as const,
+    },
+    {
+      name: "resistor name+value seated on top (horizontal)",
+      symbolId: "resistor",
+      reference: "R1",
+      value: "10k",
+      initialOrientation: { rotation: 90 as const, mirror: "none" as const },
+      nameOffset: { x: 0, y: -34 },
+      valueOffset: { x: 0, y: -14 },
+      alignment: "middle" as const,
+    },
+    {
+      name: "resistor name+value slid up 10 units on the left side",
+      symbolId: "resistor",
+      reference: "R1",
+      value: "10k",
+      initialOrientation: { rotation: 180 as const, mirror: "none" as const },
+      nameOffset: { x: -9, y: -5 },
+      valueOffset: { x: -9, y: 15 },
+      alignment: "end" as const,
+    },
+    {
+      name: "resistor name+value slid along top (horizontal)",
+      symbolId: "resistor",
+      reference: "R1",
+      value: "10k",
+      initialOrientation: { rotation: 90 as const, mirror: "none" as const },
+      nameOffset: { x: -10, y: -34 },
+      valueOffset: { x: -10, y: -14 },
+      alignment: "middle" as const,
+    },
+    {
+      name: "capacitor name+value snapped onto the 5-unit annotation grid",
+      symbolId: "capacitor",
+      reference: "C1",
+      value: "10p",
+      initialOrientation: { rotation: 0 as const, mirror: "none" as const },
+      nameOffset: { x: 15, y: 5 },
+      valueOffset: { x: 15, y: 25 },
+      alignment: "start" as const,
+    },
+    {
+      name: "mirrored capacitor name+value rotated clockwise through 360°",
+      symbolId: "capacitor",
+      reference: "C2",
+      value: "1p",
+      initialOrientation: {
+        rotation: 0 as const,
+        mirror: "horizontal" as const,
+      },
+      nameOffset: { x: -12, y: 5 },
+      valueOffset: { x: -12, y: 25 },
+      alignment: "end" as const,
+    },
+  ])(
+    "keeps name over value and clears the symbol through four 90° turns: $name",
+    ({
+      symbolId,
+      reference,
+      value,
+      initialOrientation,
+      nameOffset,
+      valueOffset,
+      alignment,
+    }) => {
+      const document = createEmptyDocument("rc-rot", "RC rotation");
+      const position = { x: 200, y: 200 };
+      document.instances.push({
+        id: reference,
+        symbolId,
+        reference,
+        placement: { position, ...initialOrientation },
+        netlist: { parameters: { value } },
+      });
+      const nameAnn: Annotation = {
+        id: `label-${reference}`,
+        kind: "instance-label",
+        binding: { kind: "instance-reference", instanceId: reference },
+        anchor: {
+          kind: "object",
+          objectId: reference,
+          localOffset: { ...nameOffset },
+          fallbackPosition: {
+            x: position.x + nameOffset.x,
+            y: position.y + nameOffset.y,
+          },
+        },
+        alignment,
+        rotation: 0,
+        locked: false,
+      };
+      const valueAnn: Annotation = {
+        id: `value-${reference}`,
+        kind: "instance-value",
+        binding: { kind: "instance-value", instanceId: reference },
+        anchor: {
+          kind: "object",
+          objectId: reference,
+          localOffset: { ...valueOffset },
+          fallbackPosition: {
+            x: position.x + valueOffset.x,
+            y: position.y + valueOffset.y,
+          },
+        },
+        alignment,
+        rotation: 0,
+        locked: false,
+      };
+      document.annotations.push(nameAnn, valueAnn);
+      const initialName = structuredClone(nameAnn);
+      const initialValue = structuredClone(valueAnn);
+      const resolved = resolver.resolve(symbolId)!;
+      const symbolInk = instanceLabelInkBounds(resolved);
+
+      let orientation: Orientation = initialOrientation;
+      for (let step = 0; step < 4; step += 1) {
+        const next = rotateOrientation(orientation, 90);
+        document.instances[0]!.placement = { position, ...next };
+        followAttachedAnnotations(
+          document,
+          reference,
+          position,
+          orientation,
+          position,
+          next,
+          new Set(),
+          resolver,
+        );
+        orientation = next;
+
+        const nameBox = labelBox(document, nameAnn);
+        const valueBox = labelBox(document, valueAnn);
+        const bodyBox = placedBounds(symbolInk, position, orientation);
+        // Name always reads above value, never side-by-side or overlapping.
+        expect(nameBox.y + nameBox.height).toBeLessThan(valueBox.y);
+        expect(rectsIntersect(nameBox, valueBox)).toBe(false);
+        expect(rectsIntersect(nameBox, bodyBox)).toBe(false);
+        expect(rectsIntersect(valueBox, bodyBox)).toBe(false);
+        expect(nameAnn.alignment).toBe(valueAnn.alignment);
+        expect(nameAnn.rotation).toBe(0);
+        expect(valueAnn.rotation).toBe(0);
+      }
+
+      expect(nameAnn).toEqual(initialName);
+      expect(valueAnn).toEqual(initialValue);
+    },
+  );
+
+  it.each([
+    {
+      symbolId: "resistor",
+      reference: "R1",
+      initialRotation: 0 as const,
+      mirror: "horizontal" as const,
+    },
+    {
+      symbolId: "capacitor",
+      reference: "C1",
+      initialRotation: 0 as const,
+      mirror: "none" as const,
+    },
+  ])(
+    "keeps a canonical single $symbolId label clear and restores it after 360°",
+    ({ symbolId, reference, initialRotation, mirror }) => {
+      const document = createEmptyDocument("rc-single", "RC single label");
+      const position = { x: 200, y: 200 };
+      const initialOrientation: Orientation = {
+        rotation: initialRotation,
+        mirror,
+      };
+      const instance = {
+        id: reference,
+        symbolId,
+        reference,
+        placement: { position, ...initialOrientation },
+      };
+      document.instances.push(instance);
+      const resolved = resolver.resolve(symbolId)!;
+      const profile = resolveDocumentStyleProfile(document.presentation);
+      const initialPlacement = defaultInstanceLabelPlacement(
+        instance,
+        resolved,
+        profile,
+        10,
+        "reference",
+      )!;
+      const label: Annotation = {
+        id: `label-${reference}`,
+        kind: "instance-label",
+        binding: { kind: "instance-reference", instanceId: reference },
+        anchor: {
+          kind: "object",
+          objectId: reference,
+          localOffset: {
+            x: initialPlacement.position.x - position.x,
+            y: initialPlacement.position.y - position.y,
+          },
+          fallbackPosition: initialPlacement.position,
+        },
+        alignment: initialPlacement.alignment,
+        rotation: 0,
+        locked: false,
+      };
+      document.annotations.push(label);
+      const before = structuredClone(label);
+      const symbolInk = instanceLabelInkBounds(resolved);
+
+      let orientation: Orientation = initialOrientation;
+      for (let step = 0; step < 4; step += 1) {
+        const next = rotateOrientation(orientation, 90);
+        document.instances[0]!.placement = { position, ...next };
+        followAttachedAnnotations(
+          document,
+          reference,
+          position,
+          orientation,
+          position,
+          next,
+          new Set(),
+          resolver,
+        );
+        orientation = next;
+
+        const ink = labelBox(document, label);
+        const body = placedBounds(symbolInk, position, orientation);
+        expect(rectsIntersect(ink, body)).toBe(false);
+        expect(label.rotation).toBe(0);
+      }
+
+      expect(label).toEqual(before);
+    },
+  );
+
+  it("rigidly rotates a far user-placed label instead of snapping it back onto the part side", () => {
+    const document = createEmptyDocument("far-label", "Far label");
+    const position = { x: 200, y: 200 };
+    document.instances.push({
+      id: "R1",
+      symbolId: "resistor",
+      reference: "R1",
+      placement: { position, rotation: 0, mirror: "none" },
+    });
+    const label: Annotation = {
+      id: "label-r1-far",
+      kind: "instance-label",
+      binding: { kind: "instance-reference", instanceId: "R1" },
+      anchor: {
+        kind: "object",
+        objectId: "R1",
+        localOffset: { x: 15, y: 70 },
+        fallbackPosition: { x: 215, y: 270 },
+      },
+      alignment: "start",
+      rotation: 0,
+      locked: false,
+    };
+    document.annotations.push(label);
+
+    document.instances[0]!.placement = {
+      position,
+      rotation: 90,
+      mirror: "none",
+    };
+    followAttachedAnnotations(
+      document,
+      "R1",
+      position,
+      { rotation: 0, mirror: "none" },
+      position,
+      { rotation: 90, mirror: "none" },
+      new Set(),
+      resolver,
+    );
+
+    // A label far along the symbol axis (shift = 70 > 3 * grid) must stay far
+    // away via rigid rotation rather than snapping into the side seat.
+    expect(label.anchor.kind).toBe("object");
+    if (label.anchor.kind !== "object") return;
+    expect(
+      Math.hypot(label.anchor.localOffset.x, label.anchor.localOffset.y),
+    ).toBeGreaterThan(50);
   });
 });

@@ -8,7 +8,7 @@ launcher_base_path
 launcher_port_free
 launcher_traps
 launcher_database
-pnpm --filter @icm/server... build
+pnpm --filter @icm/server... --filter @icm/netlist2schematic-bridge... build
 # Development serves the editor through Vite, including HTTP/WebSocket proxying.
 unset EDITOR_ROOT
 launcher_start_server .local/logs/server-dev.log

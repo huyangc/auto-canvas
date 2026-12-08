@@ -215,6 +215,8 @@ it("keeps the released migrations byte for byte", () => {
       ]),
   );
   expect(digests).toEqual({
+    "011-layout-engine-setting.sql":
+      "8eab453fa0aa20f948efcad7a8f433b32fee8d4a3b9dd3448c29c31a7bd94d8c",
     "010-circuit-library-search-ranking.sql":
       "4305ec91b6200eebf95eaa4a34ac90c6f7188553824224cda9453e73414266a3",
     "009-canvas-admins.sql":

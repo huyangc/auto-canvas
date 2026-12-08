@@ -1,3 +1,4 @@
+import { runRule, retainedRule } from "./rule-trace.js";
 import { compareRuns } from "./refine.js";
 import { diagnoseLabelClearance, isVisibleEndpoint } from "@icm/derived";
 import { MAX_SCHEMATIC_EDITS_PER_TRANSACTION } from "@icm/edit-engine";
@@ -88,6 +89,7 @@ export function localRailMarkers(
   const targets = [...crossingsByNet(document, resolver)]
     .filter(([net]) => roles.rails.has(net))
     .sort((a, b) => b[1] - a[1] || compareIds(a[0], b[0]));
+  if (targets.length && !runRule("R155")) return initial;
   const run = (final: SchematicDocument, r: AutoLayoutResult) => ({
     final,
     result: r,
@@ -343,5 +345,6 @@ export function localRailMarkers(
       });
     }
   }
+  retainedRule("R155", result.edits, initial.edits);
   return result;
 }

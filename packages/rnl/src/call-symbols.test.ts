@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { DesignNetlistInstance } from "@icm/netlist";
 
 import { callSymbolFromDefinition, symbolForCall } from "./call-symbols.js";
+import { builtInSymbols } from "@icm/symbols";
+
 import { inlineRnlDefinition } from "./inline-symbols.js";
+import { toRnlPoint } from "./place.js";
 import type { RnlSymbolRef } from "./rnl-import.js";
-import { rnlSymbolFor } from "./symbol-map.js";
+import { RNL_SYMBOLS, rnlSymbolFor } from "./symbol-map.js";
 
 const call = (
   nodes: { pinName: string; canvasPinName?: string }[],
@@ -55,6 +58,35 @@ describe("library artwork on a call", () => {
     const definition = inlineRnlDefinition(ordered);
     expect(definition.pins.map((pin) => pin.terminals)).toEqual([[3], [4]]);
     expect(definition.prims.length).toBeGreaterThan(0);
+  });
+
+  it("binds the diagonal MOS symbol to a call's reordered terminals", () => {
+    const nmos = RNL_SYMBOLS.find(
+      (symbol) => symbol.symbol === "$NMOS_4TERM_45",
+    )!;
+    const ordered = symbolForCall(
+      nmos,
+      call([
+        { pinName: "bulk", canvasPinName: "B" },
+        { pinName: "source", canvasPinName: "S" },
+        { pinName: "gate", canvasPinName: "G" },
+        { pinName: "drain", canvasPinName: "D" },
+      ]),
+    );
+    expect(ordered.symbol).toBe("$NMOS_4TERM_45");
+    expect(ordered.inline).toBeUndefined();
+    expect(ordered.terminals.map(({ n, name }) => [n, name])).toEqual([
+      [1, "b"],
+      [2, "s"],
+      [3, "g"],
+      [4, "d"],
+    ]);
+    expect(ordered.pins.map(({ terminal, at }) => [terminal, at])).toEqual([
+      [4, [2, 2]],
+      [3, [-2, 2]],
+      [2, [-2, -2]],
+      [1, [0, 0]],
+    ]);
   });
 
   it("places the pins of a gate whose Cell names its Pins otherwise", () => {
@@ -110,6 +142,8 @@ describe("library artwork on a call", () => {
   });
 });
 
+type RnlPrims = ReturnType<typeof inlineRnlDefinition>["prims"];
+
 describe("library artwork of a call read back", () => {
   const ordered = symbolForCall(rnlSymbolFor("inverter")!, call(supplyFirst));
   /** The symbol as the file defines it, as the runtime's snapshot reads it. */
@@ -117,6 +151,7 @@ describe("library artwork of a call read back", () => {
     of = ordered,
     name = of.symbol,
     edit = (pins: number[][]) => pins,
+    prims = (written: RnlPrims) => written,
   ) => {
     const definition = inlineRnlDefinition(of);
     const terminals = edit(definition.pins.map((pin) => pin.terminals));
@@ -133,7 +168,7 @@ describe("library artwork of a call read back", () => {
           at: pin.at,
           dir: of.pins[index]!.dir,
         })),
-        prims: definition.prims,
+        prims: prims(definition.prims),
       },
     } as unknown as RnlSymbolRef;
   };
@@ -153,6 +188,41 @@ describe("library artwork of a call read back", () => {
     expect(
       Object.fromEntries(row!.pins.map((pin) => [pin.acPin, pin.terminal])),
     ).toEqual({ A: 3, Y: 4 });
+  });
+
+  it("reads an op-amp back from its call symbol, and nothing from other artwork", () => {
+    const opamp = symbolForCall(
+      rnlSymbolFor("opamp")!,
+      call([
+        { pinName: "VDD" },
+        { pinName: "VSS" },
+        { pinName: "inp", canvasPinName: "IN+" },
+        { pinName: "inn", canvasPinName: "IN-" },
+        { pinName: "out", canvasPinName: "OUT" },
+      ]),
+    );
+    expect(opamp.symbol).toBe("$CANVAS_CALL_OPAMP__0_0_1_2_5");
+    expect(callSymbolFromDefinition(defined(opamp))?.ac).toBe("opamp");
+    // Exact artwork is the evidence: the supply leads the default variant
+    // hides are not ours.
+    const lead = builtInSymbols
+      .find((symbol) => symbol.id === "opamp")!
+      .primitives.find(
+        (primitive) =>
+          primitive.kind === "line" && primitive.part === "vdd-lead",
+      )!;
+    if (lead.kind !== "line") throw new Error("no lead");
+    expect(
+      callSymbolFromDefinition(
+        defined(opamp, undefined, undefined, (written: RnlPrims) => [
+          ...written,
+          {
+            ...written.find((prim) => prim.shape === "line")!,
+            points: [toRnlPoint(lead.from), toRnlPoint(lead.to)],
+          },
+        ]),
+      ),
+    ).toBeNull();
   });
 
   it("reads nothing back from a call symbol whose pins are moved", () => {

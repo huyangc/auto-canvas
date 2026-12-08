@@ -65,13 +65,14 @@ describe("CellInterfaceEditor", () => {
 
     expect(markup.match(/class="cell-interface-row"/gu)).toHaveLength(2);
     expect(markup).toContain("Vout");
+    expect(markup).not.toContain("Mixed");
     expect(markup).toContain("2 markers");
     expect(markup).toContain('aria-label="Formal port Vout direction"');
     expect(markup).not.toContain("Format all Port labels");
     expect(markup).not.toContain("Formal terminal");
   });
 
-  it("surfaces a direction conflict once on the projected Port", () => {
+  it("shows Mixed when declarations of one Port have different directions", () => {
     const cell = createEmptyDocument("cell", "Cell");
     cell.netlist!.terminals.push(
       {
@@ -102,7 +103,7 @@ describe("CellInterfaceEditor", () => {
     );
 
     expect(markup.match(/class="cell-interface-row"/gu)).toHaveLength(1);
-    expect(markup).toContain("Direction conflict");
+    expect(markup).not.toContain("Direction conflict");
     expect(markup).toContain(
       '<option value="" disabled="" selected="">Mixed</option>',
     );

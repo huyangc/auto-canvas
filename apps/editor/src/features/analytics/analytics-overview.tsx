@@ -10,9 +10,135 @@ import {
   type Overview,
 } from "./analytics-client";
 import { Resource } from "./analytics-resource";
+import {
+  SortableHeader,
+  TablePagination,
+  compareNullableNumbers,
+  compareStrings,
+  useClientTable,
+  type SortOrder,
+} from "./analytics-table-controls";
 
 export const percent = (rate: number | null) =>
   rate === null ? "—" : Math.round(rate * 1000) / 10 + "%";
+
+type CohortRow = Awaited<
+  ReturnType<typeof fetchAnalyticsRetention>
+>["cohorts"][number];
+type CohortSortKey = "weekStart" | "size" | "d1" | "d3" | "d7" | "d14" | "d30";
+
+const COHORT_COMPARATORS: Record<
+  CohortSortKey,
+  (a: CohortRow, b: CohortRow, order: SortOrder) => number
+> = {
+  weekStart: (a, b, order) => compareStrings(a.weekStart, b.weekStart, order),
+  size: (a, b, order) =>
+    compareNullableNumbers(a.size, b.size, order) ||
+    compareStrings(a.weekStart, b.weekStart, "desc"),
+  d1: (a, b, order) =>
+    compareNullableNumbers(a.d1.rate, b.d1.rate, order) ||
+    compareStrings(a.weekStart, b.weekStart, "desc"),
+  d3: (a, b, order) =>
+    compareNullableNumbers(a.d3.rate, b.d3.rate, order) ||
+    compareStrings(a.weekStart, b.weekStart, "desc"),
+  d7: (a, b, order) =>
+    compareNullableNumbers(a.d7.rate, b.d7.rate, order) ||
+    compareStrings(a.weekStart, b.weekStart, "desc"),
+  d14: (a, b, order) =>
+    compareNullableNumbers(a.d14.rate, b.d14.rate, order) ||
+    compareStrings(a.weekStart, b.weekStart, "desc"),
+  d30: (a, b, order) =>
+    compareNullableNumbers(a.d30.rate, b.d30.rate, order) ||
+    compareStrings(a.weekStart, b.weekStart, "desc"),
+};
+
+function RetentionCohortTable({
+  cohorts,
+  excludedUnknownFirstSeen,
+}: {
+  cohorts: CohortRow[];
+  excludedUnknownFirstSeen: number;
+}) {
+  const table = useClientTable({
+    rows: cohorts,
+    comparators: COHORT_COMPARATORS,
+    defaultSort: "weekStart",
+    defaultOrder: "desc",
+    defaultPageSize: 10,
+  });
+
+  return (
+    <>
+      {cohorts.length === 0 ? (
+        <p className="analytics-empty-note">
+          No retention cohorts in this window.
+        </p>
+      ) : (
+        <div className="analytics-scroll">
+          <table>
+            <thead>
+              <tr>
+                <SortableHeader
+                  label="Week (UTC)"
+                  columnKey="weekStart"
+                  activeSort={table.sort}
+                  order={table.order}
+                  onSort={table.toggleSort}
+                />
+                <SortableHeader
+                  label="Users"
+                  columnKey="size"
+                  activeSort={table.sort}
+                  order={table.order}
+                  onSort={table.toggleSort}
+                  align="right"
+                />
+                {(["d1", "d3", "d7", "d14", "d30"] as const).map((k) => (
+                  <SortableHeader
+                    key={k}
+                    label={k.toUpperCase()}
+                    columnKey={k}
+                    activeSort={table.sort}
+                    order={table.order}
+                    onSort={table.toggleSort}
+                    align="right"
+                  />
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {table.pagedRows.map((c) => (
+                <tr key={c.weekStart}>
+                  <th scope="row">{c.weekStart}</th>
+                  <td className="analytics-col-num">{c.size}</td>
+                  {(["d1", "d3", "d7", "d14", "d30"] as const).map((k) => (
+                    <td key={k} className="analytics-col-num">
+                      {percent(c[k].rate)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <TablePagination
+        total={table.total}
+        page={table.page}
+        pageSize={table.pageSize}
+        onPageChange={table.setPage}
+        onPageSizeChange={table.setPageSize}
+        label="cohorts"
+      />
+      {excludedUnknownFirstSeen > 0 && (
+        <p className="analytics-footnote">
+          {excludedUnknownFirstSeen} excluded with unknown first seen date.
+        </p>
+      )}
+    </>
+  );
+}
+
 function Metric({
   title,
   value,
@@ -30,6 +156,7 @@ function Metric({
     </article>
   );
 }
+
 export function OverviewPanel({
   overview,
   accounts,
@@ -94,42 +221,10 @@ export function OverviewPanel({
         <h2>Weekly retention cohorts</h2>
         <Resource load={retention} revision={revision}>
           {(data) => (
-            <>
-              <table>
-                <thead>
-                  <tr>
-                    {[
-                      "Week (UTC)",
-                      "Users",
-                      "D1",
-                      "D3",
-                      "D7",
-                      "D14",
-                      "D30",
-                    ].map((s) => (
-                      <th key={s}>{s}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.cohorts.map((c) => (
-                    <tr key={c.weekStart}>
-                      <th>{c.weekStart}</th>
-                      <td>{c.size}</td>
-                      {(["d1", "d3", "d7", "d14", "d30"] as const).map((k) => (
-                        <td key={k}>{percent(c[k].rate)}</td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {data.excludedUnknownFirstSeen > 0 && (
-                <p>
-                  {data.excludedUnknownFirstSeen} excluded with unknown first
-                  seen date.
-                </p>
-              )}
-            </>
+            <RetentionCohortTable
+              cohorts={data.cohorts}
+              excludedUnknownFirstSeen={data.excludedUnknownFirstSeen}
+            />
           )}
         </Resource>
       </section>

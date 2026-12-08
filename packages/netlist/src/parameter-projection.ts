@@ -7,7 +7,10 @@ import type { DesignNetlistInstance } from "./ir.js";
 
 /** Internal value projection, not an editable-policy or persisted contract. */
 export type PrintedParameterConversion =
-  "identity" | "sky130-micrometres" | "spectre-number";
+  | "identity"
+  | "sky130-micrometres"
+  | "spectre-number"
+  | "spectre-braced-expression";
 
 /** SPICE's scale suffixes, as Spectre spells them. */
 const SPECTRE_SCALE: Readonly<Record<string, string>> = {
@@ -78,6 +81,11 @@ export function restorePrintedParameter(
   allowSiLiteral = false,
 ): string {
   if (conversion === "identity") return value;
+  if (conversion === "spectre-braced-expression") {
+    const expression = value.trim();
+    if (expression.startsWith("{") && expression.endsWith("}")) return value;
+    return `{${spiceNumberFromSpectre(expression)}}`;
+  }
   if (conversion === "spectre-number") return spiceNumberFromSpectre(value);
   if (allowSiLiteral && /[a-z]$/iu.test(value.trim())) {
     // Use the same geometry grammar as forward export, including "250 n".

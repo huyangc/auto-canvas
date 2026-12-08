@@ -8,10 +8,18 @@ export * from "./contact.js";
 export * from "./cell-summary.js";
 export * from "./contact-target.js";
 export * from "./connectivity-index.js";
+export {
+  buildCommittedProjectConnectivityIndex,
+  buildProjectConnectivityIndex,
+  cachedDocumentConnectivityIndex,
+} from "./document-derived-context-index.js";
 export * from "./diagnostics/diagnostic.js";
 export * from "./diagnostics/erc.js";
 export * from "./document-derived-context.js";
 export * from "./drafting-geometry.js";
+export * from "./arc-geometry.js";
+export * from "./drawing-scene.js";
+export * from "./drawing-label-ownership.js";
 export * from "./endpoint.js";
 export * from "./endpoint-connectivity.js";
 export * from "./electrical-topology-projection.js";
@@ -58,3 +66,8 @@ export * from "./master-names.js";
 export { ConnectionGraph } from "./connection-graph.js";
 export { forgetDerivedDocument } from "./document-caches.js";
 export { overbarGlyphTopEm, overbarLine, overbarLineSvg } from "./overbar.js";
+export * from "./pin-name-presentation.js";
+export * from "./adaptive-symbol-artwork.js";
+export * from "./upright-primitive.js";
+export * from "./same-net-crossings.js";
+export * from "./document-text-faces.js";

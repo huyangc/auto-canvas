@@ -6,6 +6,9 @@ import {
   adderInputSigns,
   builtInModelContract,
   callsIdealComparatorBody,
+  DIFFERENTIAL_OPAMP_LEVEL,
+  DIFFERENTIAL_OPAMP_TARGET,
+  DIFFERENTIAL_OPAMP_VOCM_BODY,
   idealComparatorBodyFor,
   idealComparatorModelTarget,
   type BuiltInSubcircuitDescriptor,
@@ -14,6 +17,7 @@ import {
 
 import type { DesignNetlistCell, DesignNetlistInstance } from "./ir.js";
 import type { NetlistFormat } from "./net-name-codec.js";
+import { semiconductorDeviceCell } from "./semiconductor-device-models.js";
 
 /**
  * The master a built-in block's call names. An authored target wins: any
@@ -95,12 +99,18 @@ function controlledSource(
  * limit or power this model. The ground-referenced output can therefore
  * exceed those rails. The single-ended op-amp is limited and has bodies of
  * its own (generated-models.ts); the fully differential op-amp's outputs sit
- * about ground, with no common mode a limit could keep.
+ * about `vocm` (ground by default), held there as an ideal CMFB holds them.
+ * A unijunction, PUT or Shockley diode is a body of primitive cards the
+ * same way (semiconductor-device-models.ts).
  */
 export function idealAnalogBlockCell(
   target: string,
   format: NetlistFormat,
 ): DesignNetlistCell | null {
+  const device = semiconductorDeviceCell(target, format);
+  if (device) return device;
+  if (target === DIFFERENTIAL_OPAMP_VOCM_BODY)
+    return differentialOpampVocmCell(format);
   // Every adder body shares the adder's model entry; its signs choose the
   // body and are never a SPICE parameter of it.
   const adderSigns = adderBodySigns(target);
@@ -108,9 +118,13 @@ export function idealAnalogBlockCell(
   const model = builtInModelContract(name);
   if (model?.family !== "linear") return null;
   const ports = model.ports.map((port) => port.name);
-  const parameter = adderSigns ? undefined : model.parameters[0];
-  if (!adderSigns && !parameter)
+  const parameters = adderSigns ? [] : model.parameters;
+  if (!adderSigns && parameters.length === 0)
     throw new Error(`Ideal analog model has no parameter: ${name}`);
+  const differential =
+    model.implementation === "opamp_differential" ||
+    model.implementation === "single_to_diff_amplifier" ||
+    model.implementation === "differential_video_amplifier";
 
   const e = (
     reference: string,
@@ -126,8 +140,50 @@ export function idealAnalogBlockCell(
       expression,
       format,
     );
-  const g = (nodes: readonly [string, string, string, string]) =>
-    controlledSource(target, "GCORE", "vccs", nodes, "gm", "gm", format);
+  const g = (
+    nodes: readonly [string, string, string, string],
+    reference = "GCORE",
+    expression = "gm",
+  ) =>
+    controlledSource(
+      target,
+      reference,
+      "vccs",
+      nodes,
+      "gm",
+      expression,
+      format,
+    );
+  const resistor = (
+    reference: string,
+    nodes: readonly [string, string],
+    value: string,
+  ): DesignNetlistInstance => ({
+    id: deriveStableId("netlist-ideal-block-source", target, reference),
+    reference,
+    invocationKind: "primitive",
+    deviceClass: "resistor",
+    target: null,
+    nodes: nodes.map((netName, index) => ({
+      pinName: String(index + 1),
+      netName,
+    })),
+    parameters: [{ name: "value", rawValue: value }],
+  });
+  const vcmSource: DesignNetlistInstance = {
+    id: deriveStableId("netlist-ideal-block-source", target, "VCM"),
+    reference: "VCM",
+    invocationKind: "primitive",
+    deviceClass: "voltage-source",
+    target: null,
+    nodes: [
+      { pinName: "+", netName: "ncm" },
+      { pinName: "-", netName: "0" },
+    ],
+    parameters: [
+      { name: "dc", rawValue: format === "spice" ? "{vocm}" : "vocm" },
+    ],
+  };
   const gain = (sign: InputSign) => (sign === "-" ? "-1" : "1");
   const instances: DesignNetlistInstance[] = adderSigns
     ? // Two sources stacked through nsum: V(Y) = ±V(A) ± V(B).
@@ -135,16 +191,36 @@ export function idealAnalogBlockCell(
         e("ESUMA", ["Y", "nsum", "A", "0"], gain(adderSigns[0])),
         e("ESUMB", ["nsum", "0", "B", "0"], gain(adderSigns[1])),
       ]
-    : model.implementation === "opamp_differential"
+    : model.implementation === "single_to_diff_amplifier"
       ? [
-          e("EPLUS", ["VOP", "0", "VIP", "VIN"], "gain/2"),
-          e("EMINUS", ["VON", "0", "VIN", "VIP"], "gain/2"),
+          vcmSource,
+          e("EPLUS", ["VOP", "ncm", "VIN", "0"], "gain/2"),
+          e("EMINUS", ["VON", "ncm", "0", "VIN"], "gain/2"),
         ]
-      : model.implementation === "voltage_amplifier"
-        ? [e("ECORE", ["VOUT", "0", "VIN", "0"])]
-        : model.implementation === "transconductance"
-          ? [g(["0", "VOUT", "VIN", "0"])]
-          : [g(["0", "VOUT", "VIP", "VIN"])];
+      : model.implementation === "differential_video_amplifier"
+        ? [
+            vcmSource,
+            e("EPLUS", ["VOP", "ncm", "VIP", "VIN"], "gain/2"),
+            e("EMINUS", ["VON", "ncm", "VIN", "VIP"], "gain/2"),
+            resistor("RG1", ["G1", "0"], "1G"),
+            resistor("RG2", ["G2", "0"], "1G"),
+          ]
+        : differential
+          ? [
+              vcmSource,
+              e("EPLUS", ["VOP", "ncm", "VIP", "VIN"], "gain/2"),
+              e("EMINUS", ["VON", "ncm", "VIN", "VIP"], "gain/2"),
+            ]
+          : model.implementation === "voltage_amplifier"
+            ? [e("ECORE", ["VOUT", "0", "VIN", "0"])]
+            : model.implementation === "transconductance"
+              ? [g(["0", "VOUT", "VIN", "0"])]
+              : model.implementation === "fully_differential_transconductance"
+                ? [
+                    g(["0", "VOP", "VIP", "VIN"], "GPLUS", "gm/2"),
+                    g(["0", "VON", "VIN", "VIP"], "GMINUS", "gm/2"),
+                  ]
+                : [g(["0", "VOUT", "VIP", "VIN"])];
 
   return {
     origin: "generated-model",
@@ -161,26 +237,81 @@ export function idealAnalogBlockCell(
         name: port,
         scope: "local" as const,
       })),
-      ...(adderSigns
+      ...(adderSigns || differential
         ? [
             {
-              id: deriveStableId("netlist-ideal-block-net", target, "nsum"),
-              name: "nsum",
+              id: deriveStableId(
+                "netlist-ideal-block-net",
+                target,
+                adderSigns ? "nsum" : "ncm",
+              ),
+              name: adderSigns ? "nsum" : "ncm",
               scope: "local" as const,
             },
           ]
         : []),
     ],
-    formalParameters: parameter
-      ? [
-          {
-            name: parameter.name,
-            ...(parameter.defaultValue !== undefined
-              ? { defaultValue: parameter.defaultValue }
-              : {}),
-          },
-        ]
-      : [],
+    formalParameters: parameters.map((parameter) => ({
+      name: parameter.name,
+      ...(parameter.defaultValue !== undefined
+        ? { defaultValue: parameter.defaultValue }
+        : {}),
+    })),
     instances,
+  };
+}
+
+/**
+ * The fully differential op-amp whose VOCM pin has a Net: its outputs sit
+ * about V(VOCM) instead of the `vocm` parameter, which it does not declare
+ * (differential-opamp.ts). Ports: the op-amp's, then VOCM.
+ */
+function differentialOpampVocmCell(format: NetlistFormat): DesignNetlistCell {
+  const target = DIFFERENTIAL_OPAMP_VOCM_BODY;
+  const model = builtInModelContract(DIFFERENTIAL_OPAMP_TARGET)!;
+  const ports = [...model.ports.map((port) => port.name), "VOCM"];
+  const e = (
+    reference: string,
+    nodes: readonly [string, string, string, string],
+  ) =>
+    controlledSource(
+      target,
+      reference,
+      "vcvs",
+      nodes,
+      "gain",
+      "gain/2",
+      format,
+    );
+  return {
+    origin: "generated-model",
+    id: deriveStableId("netlist-ideal-block-cell", target),
+    name: target,
+    ports: ports.map((port, index) => ({
+      id: deriveStableId("netlist-ideal-block-port", target, String(index)),
+      name: port,
+      netName: port,
+    })),
+    nets: ports.map((port, index) => ({
+      id: deriveStableId("netlist-ideal-block-net", target, String(index)),
+      name: port,
+      scope: "local" as const,
+    })),
+    formalParameters: model.parameters.flatMap((parameter) =>
+      parameter.name === DIFFERENTIAL_OPAMP_LEVEL
+        ? []
+        : [
+            {
+              name: parameter.name,
+              ...(parameter.defaultValue !== undefined
+                ? { defaultValue: parameter.defaultValue }
+                : {}),
+            },
+          ],
+    ),
+    instances: [
+      e("EPLUS", ["VOP", "VOCM", "VIP", "VIN"]),
+      e("EMINUS", ["VON", "VOCM", "VIN", "VIP"]),
+    ],
   };
 }

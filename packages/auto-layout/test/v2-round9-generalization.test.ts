@@ -170,12 +170,12 @@ describe("v2 DC and signal compaction", () => {
         returnMarker: "ground",
         transistor: "nmos",
         load: "resistor",
-        observer: "voltage-amplifier",
+        observer: "integrator",
       },
       {
         vdd: ["supply.P", "load.1"],
         gnd: ["returnMarker.0", "transistor.S"],
-        sensed: ["transistor.D", "load.2", "observer.IN"],
+        sensed: ["transistor.D", "load.2", "observer.A"],
       },
     );
     const ir = compile(doc);

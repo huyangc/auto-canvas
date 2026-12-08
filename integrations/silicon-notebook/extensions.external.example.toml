@@ -5,7 +5,13 @@ enabled = true
 # The operator starts and stops the canvas: the same
 # integrations/silicon-notebook/serve.sh, with the same three required
 # variables (AUTO_CANVAS_DATABASE_URL, AUTO_CANVAS_NOTEBOOK_API,
-# AUTO_CANVAS_NOTEBOOK_ENV_FILE). silicon-notebook only checks its health.
+# AUTO_CANVAS_NOTEBOOK_ENV_FILE), and optional AUTO_CANVAS_PUBLIC_ORIGIN
+# (automatically derived from AUTO_CANVAS_PUBLIC_ORIGIN or PUBLIC_WEB_BASE_URL
+# in AUTO_CANVAS_NOTEBOOK_ENV_FILE when unset).
+# Optional: set this in the operator's environment before starting serve.sh
+# to enable Algorithm B with the notebook interpreter and networkx installed.
+# AUTO_CANVAS_N2S_PYTHON="/opt/silicon-notebook/.venv/bin/python"
+# silicon-notebook only checks its health.
 [extensions."auto_canvas.integration".services.canvas]
 mode = "external"
 healthcheck_url = "http://127.0.0.1:4310/@notebook/canvas/api/integration/ready.json"

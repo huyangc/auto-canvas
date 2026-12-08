@@ -1,3 +1,4 @@
+import { runRule, copyRuleEdits, retainedRule } from "./rule-trace.js";
 import { planningMemo } from "./planning-reuse.js";
 import {
   improvesReadability,
@@ -64,6 +65,15 @@ export function refinementMetrics(result: AutoLayoutResult) {
 /** Copy mutable finishing input without losing its refinement accounting. */
 export function copyRefinedResult(result: AutoLayoutResult): AutoLayoutResult {
   const copy = structuredClone(result);
+  copyRuleEdits(result.edits, copy.edits);
+  return copyRefinementMetrics(result, copy);
+}
+
+/** A derived result can update its score independently of its source. */
+export function copyRefinementMetrics(
+  result: AutoLayoutResult,
+  copy: AutoLayoutResult,
+) {
   const metrics = measurements.get(result);
   if (metrics) measurements.set(copy, { ...metrics });
   return copy;
@@ -202,7 +212,7 @@ export function refineLayout(
   instanceCount: number,
   initial?: LayoutRun,
 ): AutoLayoutResult {
-  const limit = instanceCount > 40 ? 0 : MAX_CANDIDATES;
+  const limit = instanceCount > 40 || !runRule("R22") ? 0 : MAX_CANDIDATES;
   let overrides = emptyOverrides();
   let current = initial ?? plan(overrides);
   let score = routedScore(current, resolver);
@@ -260,6 +270,7 @@ export function refineLayout(
     overrides = bestOverrides;
     score = bestScore;
   }
+  if (initial) retainedRule("R22", current.result.edits, initial.result.edits);
   measurements.set(current.result, { candidates, score });
   return current.result;
 }

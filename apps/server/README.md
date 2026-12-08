@@ -65,6 +65,9 @@ build the server and its workspace dependencies.
 | `EDITOR_ROOT`                   | unset                            | Built editor directory; enables static assets and SPA fallback    |
 | `AUTO_CANVAS_AUTH`              | `accounts`                       | `accounts`, legacy `local`, or `notebook` identity                |
 | `AUTO_CANVAS_NOTEBOOK_API`      | unset                            | Notebook mode only: loopback notebook origin for `GET /api/me`    |
+| `AUTO_CANVAS_N2S_PYTHON`        | unset                            | Python with networkx for layout jobs in a built checkout          |
+| `AUTO_CANVAS_N2S_JOBS_ROOT`     | `.local/netlist2schematic-jobs`  | Directory for private layout job inputs, logs and results         |
+| `AUTO_CANVAS_N2S_JOBS_MAX_BYTES` | `2147483648` (2 GiB)             | Job root byte budget checked before accepting each request        |
 | `AUTO_CANVAS_API_URL`           | `http://127.0.0.1:4310`          | Vite dev/preview proxy target; configured in the editor process   |
 | `AUTO_CANVAS_TEST_DATABASE_URL` | `postgresql:///auto_canvas_test` | Contract and browser test database                                |
 | `START_TIMEOUT`                 | `60`                             | Launcher health wait in seconds                                   |
@@ -84,6 +87,8 @@ pnpm exec playwright test apps/editor/e2e/cloud-projects-server.spec.ts apps/edi
 ```
 
 Run `AUTO_CANVAS_E2E_ACCOUNTS=1 pnpm exec playwright test` to exercise standalone registration, private drafts and cross-browser reopening against the test database.
+
+Administrators choose the server-wide [Auto Layout engine](../../docs/specs/server.md#layout-engine-setting) in the account menu. The default is Built-in.
 
 ### Administrators
 

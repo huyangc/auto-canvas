@@ -204,7 +204,7 @@ export function SymbolArtwork({
                       (primitive) =>
                         primitive.kind === "circle" ||
                         (primitive.kind === "polygon" &&
-                          primitive.fill === "none") ||
+                          primitive.fill !== "foreground") ||
                         (primitive.kind === "line" &&
                           symbol.pins.some(
                             (pin) =>

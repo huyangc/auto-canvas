@@ -26,6 +26,9 @@ export type ReviewedExternalBindingId =
   | "sky130-ind-03-90"
   | "sky130-ind-05-125"
   | "sky130-ind-05-220"
+  | "sky130-ind-03-90-two-pin"
+  | "sky130-ind-05-125-two-pin"
+  | "sky130-ind-05-220-two-pin"
   | "sky130-pnp-05v5-w0p68l0p68"
   | "sky130-pnp-05v5-w3p40l3p40"
   | "sky130-npn-05v5-w1p00l1p00"
@@ -42,6 +45,7 @@ export type ReviewedExternalBindingId =
   | "sg13g2-rhigh"
   | "sg13g2-cap-cmim"
   | "sg13g2-cap-rfcmim"
+  | "sg13g2-svaricap-hv"
   | `std-cell-${string}`;
 
 export interface ReviewedExternalTerminalBinding {
@@ -117,6 +121,8 @@ export interface ReviewedExternalDeviceBinding {
     | "resistor"
     | "capacitor"
     | "inductor"
+    | "center-tap-inductor"
+    | "mos-varactor"
     | "npn"
     | "pnp"
     | StandardCellGateSymbolId;
@@ -124,6 +130,12 @@ export interface ReviewedExternalDeviceBinding {
     "mos" | "resistor" | "capacitor" | "inductor" | "bjt" | "logic";
   readonly terminals: readonly ReviewedExternalTerminalBinding[];
   readonly parameters: readonly ReviewedExternalParameterBinding[];
+  /**
+   * An older drawing of a device another binding of the same master now
+   * draws: parts drawn this way keep working, and no new part is offered it
+   * (#1832).
+   */
+  readonly legacy?: true;
   /**
    * The MOS primitive's path inside the wrapper, for operating-point
    * vectors. A plain SKY130 MOS wrapper holds one `m<masterName>`; the
@@ -683,34 +695,62 @@ const sky130VaractorBinding = (): ReviewedExternalDeviceBinding => ({
   ],
 });
 
-const sky130InductorBinding = (
-  id: ReviewedExternalBindingId,
+/**
+ * A SKY130 inductor is drawn as the Centre-Tap Inductor: its ends A and B and
+ * its tap CT are pins to wire, and its substrate is set in Properties
+ * (#1832). A part drawn as the plain 2-pin inductor before then keeps its
+ * device, with the tap set in Properties.
+ */
+const sky130InductorBindings = (
+  id: "sky130-ind-03-90" | "sky130-ind-05-125" | "sky130-ind-05-220",
   masterName: string,
-): ReviewedExternalDeviceBinding => ({
-  id,
-  libraryId: "sky130_fd_pr",
-  masterName,
-  invocationKind: "external-subcircuit",
-  symbolId: "inductor",
-  deviceClass: "inductor",
-  terminals: [
+): readonly ReviewedExternalDeviceBinding[] => {
+  const common = {
+    libraryId: "sky130_fd_pr",
+    masterName,
+    invocationKind: "external-subcircuit",
+    deviceClass: "inductor",
+    parameters: [],
+  } as const;
+  const ends = [
     { targetName: "A", pinName: "1", interaction: "canvas" },
     { targetName: "B", pinName: "2", interaction: "canvas" },
+  ] as const;
+  const substrate = {
+    targetName: "SUB",
+    pinName: "SUB",
+    interaction: "property",
+    role: "substrate",
+  } as const;
+  return [
     {
-      targetName: "CT",
-      pinName: "CT",
-      interaction: "property",
-      role: "floating",
+      ...common,
+      id,
+      symbolId: "center-tap-inductor",
+      terminals: [
+        ...ends,
+        { targetName: "CT", pinName: "3", interaction: "canvas" },
+        substrate,
+      ],
     },
     {
-      targetName: "SUB",
-      pinName: "SUB",
-      interaction: "property",
-      role: "substrate",
+      ...common,
+      id: `${id}-two-pin`,
+      symbolId: "inductor",
+      legacy: true,
+      terminals: [
+        ...ends,
+        {
+          targetName: "CT",
+          pinName: "CT",
+          interaction: "property",
+          role: "floating",
+        },
+        substrate,
+      ],
     },
-  ],
-  parameters: [],
-});
+  ];
+};
 
 const bjtCanvasTerminals = (): readonly ReviewedExternalTerminalBinding[] =>
   ["C", "B", "E"].map((name) => ({
@@ -979,6 +1019,43 @@ const sg13MimBinding = (
   ],
 });
 
+/**
+ * `.subckt sg13_hv_svaricap G1 W G2 bn`, the MOS varactor: drawn as the MOS
+ * Varactor, its gates G1 and G2 and its n-well control W are pins to wire
+ * and its substrate is set in Properties. w l Nx follow the xschem template
+ * (`sg13_svaricap.sym`, which also writes `mm_ok`, a mismatch switch left at
+ * its model default); m is the X-line multiplier. The bounds are the model's
+ * own parameter checks.
+ */
+const sg13VaricapBinding = (): ReviewedExternalDeviceBinding => ({
+  id: "sg13g2-svaricap-hv",
+  libraryId: "sg13g2_pr",
+  masterName: "sg13_hv_svaricap",
+  invocationKind: "external-subcircuit",
+  symbolId: "mos-varactor",
+  deviceClass: "capacitor",
+  sizeLimits: { length: [300e-9, 800e-9], widthPerFinger: 3.74e-6 },
+  terminals: [
+    ...["G1", "W", "G2"].map((name) => ({
+      targetName: name,
+      pinName: name,
+      interaction: "canvas" as const,
+    })),
+    sg13Substrate("B"),
+  ],
+  parameters: [
+    {
+      ...sg13Length("w", "W", "3.74u", "Width in metres", "width", 0),
+      numericLimits: { maximum: 9.74e-6 },
+    },
+    sg13Length("l", "L", "300n", "Length in metres", "length", 1),
+    // Each of the Nx fingers is w wide, so W is not shared out among them
+    // as a MOS's W is among its ng fingers.
+    sg13Count("Nx", "NX", "Gate finger count, 1 to 10", 2, "none"),
+    sg13Count("m", "M", "Parallel varactor count", 3),
+  ],
+});
+
 export const reviewedExternalDeviceBindings: readonly ReviewedExternalDeviceBinding[] =
   [
     sky130MosBinding(
@@ -1109,9 +1186,9 @@ export const reviewedExternalDeviceBindings: readonly ReviewedExternalDeviceBind
     sky130MimCapBinding("sky130-cap-mim-m3-1", "sky130_fd_pr__cap_mim_m3_1"),
     sky130MimCapBinding("sky130-cap-mim-m3-2", "sky130_fd_pr__cap_mim_m3_2"),
     sky130VaractorBinding(),
-    sky130InductorBinding("sky130-ind-03-90", "sky130_fd_pr__ind_03_90"),
-    sky130InductorBinding("sky130-ind-05-125", "sky130_fd_pr__ind_05_125"),
-    sky130InductorBinding("sky130-ind-05-220", "sky130_fd_pr__ind_05_220"),
+    ...sky130InductorBindings("sky130-ind-03-90", "sky130_fd_pr__ind_03_90"),
+    ...sky130InductorBindings("sky130-ind-05-125", "sky130_fd_pr__ind_05_125"),
+    ...sky130InductorBindings("sky130-ind-05-220", "sky130_fd_pr__ind_05_220"),
     sky130VerticalPnpBinding(
       "sky130-pnp-05v5-w0p68l0p68",
       "sky130_fd_pr__pnp_05v5_W0p68L0p68",
@@ -1168,6 +1245,7 @@ export const reviewedExternalDeviceBindings: readonly ReviewedExternalDeviceBind
     sg13ResistorBinding("sg13g2-rhigh", "rhigh", "960n", true),
     sg13MimBinding("sg13g2-cap-cmim", "cap_cmim", "7u"),
     sg13MimBinding("sg13g2-cap-rfcmim", "cap_rfcmim", "10u", "5u"),
+    sg13VaricapBinding(),
   ];
 
 type GateFunction =
@@ -1438,20 +1516,31 @@ const reviewedById = new Map(
   ]),
 );
 
+/** Each master's bindings, the one new parts are drawn with first. */
+const reviewedByMaster = new Map<string, ReviewedExternalDeviceBinding[]>();
+for (const binding of reviewedExternalDeviceBindings) {
+  const master = binding.masterName.toLowerCase();
+  reviewedByMaster.set(master, [
+    ...(reviewedByMaster.get(master) ?? []),
+    binding,
+  ]);
+}
+
 /**
  * The reviewed device of a master name. `symbolId` is the symbol the part is
- * drawn with: a standard cell is reviewed only behind the Library gate of its
- * function (#1450). Without it, as when importing a netlist or drawing a
- * definition's block, a cell is an ordinary external subcircuit.
+ * drawn with: a device drawn two ways answers for that drawing (#1832), and a
+ * standard cell is reviewed only behind the Library gate of its function
+ * (#1450). Without it, as when importing a netlist or drawing a definition's
+ * block, a device is the way new parts draw it, and a cell is an ordinary
+ * external subcircuit.
  */
 export function reviewedExternalBindingForMaster(
   masterName: string,
   symbolId?: string,
 ): ReviewedExternalDeviceBinding | undefined {
-  const normalized = masterName.toLowerCase();
-  const device = reviewedExternalDeviceBindings.find(
-    (binding) => binding.masterName.toLowerCase() === normalized,
-  );
+  const devices = reviewedByMaster.get(masterName.toLowerCase());
+  const device =
+    devices?.find((binding) => binding.symbolId === symbolId) ?? devices?.[0];
   if (device || !symbolId || !GATE_OF_SYMBOL.has(symbolId)) return device;
   const cell = standardCellBindingForMaster(masterName);
   return cell?.symbolId === symbolId ? cell : undefined;
@@ -1558,23 +1647,31 @@ export function reviewedExternalModelSuggestions(
   return reviewedExternalDeviceBindings
     .filter(
       (binding) =>
-        reviewedExternalBindingSupportsSymbol(binding, symbolId) &&
+        binding.symbolId === symbolId &&
+        !binding.legacy &&
         sameProcess(binding.libraryId),
     )
     .map((binding) => binding.masterName);
 }
 
 /**
- * Whether a part drawn with this symbol may take the reviewed device. Only its
- * own symbol may: the binding's terminals name that symbol's pins, so on any
- * other drawing they are pins the part does not have, and it can be neither
- * wired nor exported.
+ * Whether a part drawn with this symbol may take the reviewed device: a
+ * binding of its master for that symbol does. The binding's terminals name
+ * its symbol's pins, so on any other drawing they are pins the part does not
+ * have, and it can be neither wired nor exported; resolve the master with the
+ * drawn symbol for the terminals that part has.
  */
 export function reviewedExternalBindingSupportsSymbol(
   binding: ReviewedExternalDeviceBinding,
   symbolId: string,
 ): boolean {
-  return binding.symbolId === symbolId;
+  return (
+    binding.symbolId === symbolId ||
+    (reviewedByMaster
+      .get(binding.masterName.toLowerCase())
+      ?.some((each) => each.symbolId === symbolId) ??
+      false)
+  );
 }
 
 /** Reviewed SKY130 plain-um input to the canonical Project length spelling. */

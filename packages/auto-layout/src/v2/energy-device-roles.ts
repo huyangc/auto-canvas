@@ -151,6 +151,7 @@ function conductingPairsV2(
   if (!descriptor) return [];
   switch (descriptor.deviceClass) {
     case "mos":
+    case "jfet":
       return [["D", "S"]];
     case "bjt":
       return [["C", "E"]];
@@ -674,6 +675,7 @@ function canonicalBuiltInProxySymbol(
     case "current-source":
     case "diode":
     case "inductor":
+    case "jfet":
     case "resistor":
     case "switch":
     case "vccs":

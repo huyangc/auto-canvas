@@ -1,0 +1,84 @@
+{
+  "status": "valid",
+  "complete": true,
+  "geometryValid": true,
+  "documentId": "document-8ee94dca21eca1f0",
+  "sourceSha256": "58e422d9b5c52218f26129ab4b6e8f4a4ff0a7b8c5af37776d3a019ab952f398",
+  "output": "packages/netlist2schematic-bridge/test/fixtures/native-rlc-filter/layout.icproj.json.golden",
+  "edits": 16,
+  "revision": 1,
+  "electricalEquivalent": true,
+  "originalInstancesPreserved": true,
+  "modelParametersPreserved": true,
+  "unselectedDocumentsPreserved": true,
+  "exactPinGeometry": true,
+  "roundtripVerified": true,
+  "nativeAudit": {
+    "draftingProblems": [],
+    "unsafeProblems": [],
+    "problems": [],
+    "crossings": 0,
+    "bends": 7,
+    "wireLength": 490
+  },
+  "visibleSignals": {
+    "status": "valid",
+    "checked": true,
+    "nets": [
+      {
+        "netId": "net-3cc118a1672a4767",
+        "connected": true,
+        "components": 1,
+        "coreCovered": true,
+        "cycles": 0,
+        "originalCycles": 0,
+        "terminals": 2
+      },
+      {
+        "netId": "net-1161719b3ecff90d",
+        "connected": true,
+        "components": 1,
+        "coreCovered": true,
+        "cycles": 0,
+        "originalCycles": 0,
+        "terminals": 2
+      },
+      {
+        "netId": "net-232eaf9b4907ccf7",
+        "connected": true,
+        "components": 1,
+        "coreCovered": true,
+        "cycles": 0,
+        "originalCycles": 0,
+        "terminals": 2
+      }
+    ],
+    "remainingConnections": 0
+  },
+  "visibleSupplies": {
+    "status": "valid",
+    "checked": true,
+    "nets": [
+      {
+        "netId": "net-89e480092dc336ed",
+        "name": "0",
+        "connected": true,
+        "physicalComponents": 2,
+        "namingOwners": 2
+      }
+    ],
+    "remainingSupplyGuides": 0,
+    "presentation": {
+      "status": "valid",
+      "checked": true,
+      "glyphs": 0,
+      "strokes": 0
+    }
+  },
+  "powerInterfacePresentationChanges": [],
+  "nativeMarkerSeats": {
+    "actions": [],
+    "attempts": 0,
+    "transactions": []
+  }
+}

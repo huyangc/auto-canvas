@@ -16,8 +16,9 @@ SchematicDocument + Symbol Resolver + optional bounds → validate
 
 ## Formal scene
 
-- Formal SVG has stable groups for routes, Junctions, symbols and
-  annotations; grid, selection, hit targets, previews, flightlines and
+- Formal SVG groups consecutive runs of route, Junction, symbol, annotation
+  and drafting ink. Object identifiers remain stable across reordering. Grid,
+  selection, hit targets, previews, flightlines and
   diagnostics stay outside it (an export containing `hit-target`,
   `selection`, `editor-overlay` or a grid pattern fails). SVG is derived,
   never connectivity or persistence truth.
@@ -33,9 +34,17 @@ SchematicDocument + Symbol Resolver + optional bounds → validate
   its run stays plain. Hops are ink only: hit geometry, selection and
   connectivity keep the straight centerline. Set in Canvas settings
   (`crossings`) or beside a selected wire.
-- Ordering is deterministic by stable ID and fixed layer order. Export bounds
-  are placed geometry plus an explicit integer margin; viewport bounds may
-  differ.
+- The shared scene applies the [Document's drawing order](schematic-model.md#presentation-authority).
+  The default order is background drafting, conductors and Junction dots,
+  Instances, circuit marks, Annotations, and foreground drafting. Instance
+  and Annotation defaults sort by ID. Within a drafting plane `zIndex` sorts
+  first and equal entries retain stored order. Export bounds are placed
+  geometry plus an explicit integer margin.
+- Opaque regions follow the transformed [Symbol body geometry](symbol-dsl.md#rules).
+  A symbol's declared body fills before its ink and upright text. The Document profile resolves
+  a background fill. Transparent page export preserves opaque object fills.
+  Point hits and inferred physical contacts use the scene's occlusion query.
+  Explicit endpoint edits retain their connectivity semantics.
 - Transforms: rotation, then independent screen-space mirrors, then
   translation; mirroring never rewrites rotation. Instance and pin text is
   emitted outside component transforms; text, formulas, fractions and
@@ -121,12 +130,19 @@ and [browser flow](../../apps/editor/e2e/drawing-style.spec.ts) cover this lifec
   the label findings ([names and labels](names-and-labels.md#batch-operations)).
   Diagnostics never mutate geometry.
 - Covered: unplaced/unresolved symbols, symbol/label overlap (free text by
-  word ink; polarity marks excluded), names or values on one row closer than
-  a figure, labels or free text struck by a wire (text over a part outline is
-  fine), Routes through symbols, collinear same-Net overlap, a Route leaving a
-  pin backward or a one-pin symbol from a side no other wire meets, terminals
+  word ink; polarity marks excluded), labels and a symbol's shown pin names
+  overlapping each other (a pin name reads `X1.VDD` and belongs to its part),
+  names or values on one row closer than a figure, labels or free text struck
+  by a wire (text over a part outline is fine), Routes through symbols,
+  collinear same-Net overlap, a Route leaving a pin backward or a one-pin
+  symbol from a side no other wire meets, terminals
   on another Net's Route (structural warning outside the gate), short
   segments, ambiguous Junction dots, unsatisfied constraints, optional page
   bounds. Unresolved symbols and ambiguous dots block; wire angles alone never
   warn. Overlap uses the active variant's visible geometry; a part's box ends
   at its visible pins, so pin-to-pin parts do not overlap.
+- Overlap findings name which object is in front and locate a rear object.
+  Occlusion findings identify the foreground fill and the rear object using
+  points in the shared closed regions. They check line segments along their
+  length through closed regions, including holes. Curved outlines and text
+  supply sampled evidence. The findings are independent of electrical rule checks.

@@ -39,6 +39,8 @@ export interface LayoutPartition {
   arrangement?: Record<string, { x: number; y: number }>;
 }
 export interface AutoLayoutOptions {
+  /** Evaluation-only optional planner units to omit. */
+  ablate?: ReadonlySet<string>;
   /** Spend an additional bounded budget optimizing pin positions and shared wire trees. */
   quality?: "optimized";
   /** Optional partition constraints for placement. */

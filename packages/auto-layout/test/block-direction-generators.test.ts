@@ -10,7 +10,6 @@ import {
 } from "../src/directed-blocks.js";
 import { placement } from "../src/geometry.js";
 import { emptyChoices, emptyOverrides } from "../src/layout-choices.js";
-import { placeLocalLoopAmplifiers } from "../src/local-loop-amplifier.js";
 import * as netRoles from "../src/net-roles.js";
 import { classifyNets, type NetRoles } from "../src/net-roles.js";
 import { placeDocument } from "../src/place.js";
@@ -67,34 +66,6 @@ describe("R164 generator guards", () => {
     const roles = classifyNets(d, resolver);
     expect(faces(d, "amp", run(roles))).toBe(false);
     expect(faces(d, "amp", run(unguarded(roles)))).toBe(true);
-  });
-
-  it("R156 local-loop seats skip poses facing the amplifier left", () => {
-    const d = circuit(
-      { m: "nmos", bottom: "nmos", a: "opamp", r: "resistor" },
-      {
-        vdd: ["r.1"],
-        out: ["r.2", "m.D"],
-        sense: ["m.S", "bottom.D", "a.IN-"],
-        gnd: ["bottom.S"],
-        input: ["bottom.G", "a.IN+"],
-        control: ["a.OUT", "m.G"],
-      },
-    );
-    const run = (roles: NetRoles) => {
-      // A transistor whose gate faces right needs a left-facing driver.
-      const targets = new Map([
-        ["m", placement(200, 200, "horizontal")],
-        ["bottom", placement(200, 300, "horizontal")],
-        ["a", placement(440, 200)],
-        ["r", placement(210, 100)],
-      ]);
-      placeLocalLoopAmplifiers(d, resolver, roles, targets, new Set());
-      return targets.get("a")!;
-    };
-    const roles = classifyNets(d, resolver);
-    expect(faces(d, "a", run(roles))).toBe(false);
-    expect(faces(d, "a", run(unguarded(roles)))).toBe(true);
   });
 
   it("R21 offers a free two-pin block only right-facing options", () => {

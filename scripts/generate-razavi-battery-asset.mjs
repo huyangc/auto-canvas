@@ -58,7 +58,7 @@ const nextEntry = {
   palette: true,
   automaticMappings: [],
   manualOnlyReason:
-    "The Razavi battery plate symbol records visual supply intent only; no voltage-source or physical-battery netlist model is inferred.",
+    "SPICE V cards do not distinguish battery plate artwork from a circular voltage source, so ordinary V imports keep the circular symbol.",
   assetPath: "battery.json",
   assetHash: hash(symbolSource),
   visualAuthority: {

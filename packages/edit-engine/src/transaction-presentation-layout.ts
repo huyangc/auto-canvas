@@ -3,6 +3,7 @@ import {
   draftingCoverColor,
   draftingCoverMessage,
   DraftingObjectSchema,
+  equalJsonValue,
   flattenRichText,
   LayoutConstraintSchema,
   LayoutGroupSchema,
@@ -11,6 +12,7 @@ import {
   annotationOwningInstanceId,
   displayableInstanceParameter,
   displayableInstanceValue,
+  draftingLabelOwnerId,
 } from "@icm/derived";
 import type { SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
@@ -229,8 +231,7 @@ export function applyPresentationLayoutEdit(
       const isPureUnlock =
         existing?.locked === true &&
         parsed.locked === false &&
-        JSON.stringify({ ...existing, locked: false }) ===
-          JSON.stringify(parsed);
+        equalJsonValue({ ...existing, locked: false }, parsed);
       // Nothing is drawn in the sheet's own color to cover the drawing; an
       // older object keeps the color it has, so it still moves.
       const cover = draftingCoverColor(parsed);
@@ -292,7 +293,53 @@ export function applyPresentationLayoutEdit(
         }
       }
       if (existingIndex >= 0) objects[existingIndex] = parsed;
-      else objects.push(parsed);
+      else {
+        objects.push(parsed);
+        const owner = draftingLabelOwnerId(parsed);
+        if (
+          owner &&
+          owner !== parsed.id &&
+          draft.drawingOrder &&
+          !draft.drawingOrder.some(
+            (entry) => entry.kind === "drafting" && entry.id === parsed.id,
+          )
+        ) {
+          const hostIndex = draft.drawingOrder.findIndex(
+            (entry) =>
+              (entry.kind === "drafting" || entry.kind === "instance") &&
+              entry.id === owner,
+          );
+          if (hostIndex >= 0) {
+            let insertAt = hostIndex + 1;
+            while (insertAt < draft.drawingOrder.length) {
+              const entry = draft.drawingOrder[insertAt]!;
+              if (entry.kind === "drafting") {
+                const candidate = objects.find((item) => item.id === entry.id);
+                if (candidate && draftingLabelOwnerId(candidate) === owner) {
+                  insertAt += 1;
+                  continue;
+                }
+              } else if (entry.kind === "annotation") {
+                const candidate = draft.annotations.find(
+                  (item) => item.id === entry.id,
+                );
+                if (
+                  candidate &&
+                  annotationOwningInstanceId(candidate) === owner
+                ) {
+                  insertAt += 1;
+                  continue;
+                }
+              }
+              break;
+            }
+            draft.drawingOrder.splice(insertAt, 0, {
+              kind: "drafting",
+              id: parsed.id,
+            });
+          }
+        }
+      }
       changedObjectIds.add(parsed.id);
       return { ok: true, connectivityChanged: false };
     }

@@ -1,5 +1,9 @@
 import type { SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
+import {
+  compareReadingTasks,
+  readingTaskMetrics,
+} from "./readability-tasks.js";
 import { planningMemo } from "./planning-reuse.js";
 import { readabilityMetrics, readabilityScore } from "./readability-metrics.js";
 
@@ -31,15 +35,31 @@ export function unboundedReadabilityTerm(
   );
 }
 
-/** Soft wire/compactness vetoes yield to a strictly better frozen composite. */
+/** A soft wire/compactness veto yields only when the composite improves and
+ * recognized pair-grouping and branch-tracing tasks do not regress. */
 export function improvesReadability(
   before: SchematicDocument,
   after: SchematicDocument,
   resolver: SymbolResolver,
 ): boolean {
+  if (
+    before.instances.length > 40 ||
+    after.instances.length > 40 ||
+    !(readabilityTerm(after, resolver) < readabilityTerm(before, resolver))
+  )
+    return false;
+  const baseline = readingTaskMetrics(before, resolver);
+  const candidate = readingTaskMetrics(after, resolver);
+  const change = compareReadingTasks(baseline, candidate);
+  // With no recognized task in either drawing, use the frozen composite.
+  // Lost opportunities or a harder reading task do not earn an exception.
   return (
-    before.instances.length <= 40 &&
-    after.instances.length <= 40 &&
-    readabilityTerm(after, resolver) < readabilityTerm(before, resolver)
+    change === "better" ||
+    change === "equal" ||
+    baseline.pairGrouping.opportunities +
+      baseline.branchTracing.opportunities +
+      candidate.pairGrouping.opportunities +
+      candidate.branchTracing.opportunities ===
+      0
   );
 }

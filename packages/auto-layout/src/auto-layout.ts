@@ -1,3 +1,9 @@
+import {
+  runRule,
+  retainedRule,
+  tracePlanning,
+  draftUnits,
+} from "./rule-trace.js";
 import { railCrossingMetrics } from "./readability-rail-crossings.js";
 import { planAutoLayoutV2 } from "./v2/plan-v2.js";
 import { preferPowerFlow } from "./netlist-power-flow.js";
@@ -21,7 +27,6 @@ import { netlistSymmetry } from "./readability-netlist-symmetry.js";
 import { symmetricHalfParts } from "./symmetric-half-order.js";
 import { amplifierGateRows } from "./amp-gate-row.js";
 import { nodeAttachments } from "./attachment-seat.js";
-import { localLoopAmplifiers } from "./local-loop-amplifier.js";
 import {
   selectFinishedLayout,
   distinctPlacements,
@@ -46,6 +51,26 @@ import { pitchBlocked } from "./pitch-fallback.js";
 import { netLevels } from "./layered.js";
 import { inferSeriesChannels } from "./series-levels.js";
 import { selectSeriesLayout } from "./series-fallback.js";
+import {
+  groupedBranchColumns,
+  preservesColumnAxes,
+} from "./grouped-branch-columns.js";
+import { compareReadingProfiles, readingProfile } from "./reading-profile.js";
+import { sourceRcGroupsUntouched } from "./series-rc-source.js";
+import { repairSeriesRcPortLead } from "./series-rc-port-lead.js";
+import { retainsRcBends, seriesRcReading } from "./series-rc-reading.js";
+import {
+  hasMatchedRcReference,
+  planSeriesRcPorts,
+  preservesReadableRcBranches,
+  preservesSeriesRcContext,
+  seriesRcAlignment,
+  seriesRcPlacements,
+} from "./series-rc-layout.js";
+import {
+  foldedBranchLayouts,
+  preservesFoldedBranchContext,
+} from "./folded-branch-layout.js";
 import { branchColumns } from "./branch-columns.js";
 import {
   calibratedScore,
@@ -122,6 +147,7 @@ import {
   transferPowerClaims,
 } from "./route.js";
 import {
+  equivalentTerminals,
   lostNameClaim,
   preview,
   reusePreviews,
@@ -227,6 +253,8 @@ export function defaultLayoutSearch(
 }
 
 interface LevelOptions extends AutoLayoutOptions {
+  planNetlistLeads?: boolean;
+  plannedCellPorts?: ReadonlySet<string>;
   passiveSkeletonAttempt?: { started: boolean };
   negotiated?: boolean;
   aprAttempt?: { started: boolean };
@@ -234,7 +262,6 @@ interface LevelOptions extends AutoLayoutOptions {
   seriesLevels?: boolean;
   reuseSeriesRoutes?: boolean;
   finalists?: FinalistPass;
-  localLoopDraft?: boolean;
   attachmentDraft?: boolean;
   gateRowDraft?: boolean;
   symmetricHalfOrder?: boolean;
@@ -388,8 +415,32 @@ export function planAutoLayout(
       ),
     );
   }
+  return tracePlanning(
+    options.ablate,
+    () => plan(document, resolver, options),
+    (result) => refinementMetrics(result)?.strategy,
+  );
+}
+
+function plan(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  options: AutoLayoutOptions,
+): AutoLayoutResult {
   const levelOptions: LevelOptions = {
     ...options,
+    planNetlistLeads:
+      (options.presentation === "netlist" ||
+        document.importReference !== undefined) &&
+      !document.routes.length &&
+      !document.constraints.length &&
+      !document.layoutGroups.length &&
+      !document.inductorCouplings?.length &&
+      !document.drafting?.objects.length &&
+      !options.partition &&
+      !options.fixedInstanceIds?.size &&
+      (options.search ?? defaultLayoutSearch(document, options)).evaluations >
+        0,
     aprAttempt: { started: false },
     ...(!options.partition &&
     (options.search?.evaluations ?? (options.quality === "optimized" ? 1 : 0)) >
@@ -416,6 +467,7 @@ function planNetlistPresentation(
   options: LevelOptions,
 ): AutoLayoutResult {
   const { presentation: _, ...rest } = options;
+  if (!runRule("R165")) return planDocument(document, resolver, rest);
   const presented = netlistPresentation(document, resolver);
   const plain = (reason?: string) => {
     const result = planDocument(document, resolver, rest);
@@ -439,6 +491,7 @@ function planNetlistPresentation(
   const edits = [...presented.edits, ...result.edits];
   if (edits.length > MAX_SCHEMATIC_EDITS_PER_TRANSACTION)
     return plain("transaction edit limit");
+  retainedRule("R165", presented.edits);
   result.edits = edits;
   result.diagnostics.push(...presented.diagnostics);
   return result;
@@ -464,6 +517,40 @@ function planDocument(
               options,
             ),
           );
+        const rcTrials = { ordinary: 3, mixed: 4 };
+        const searchMode =
+          (options.search?.evaluations ??
+            (options.quality === "optimized" ? 1 : 0)) > 0;
+        const authored =
+          input === "drawing" &&
+          searchMode &&
+          canTryLocalBranches(document, options) &&
+          document.routes.length > 0 &&
+          document.instances.every((i) => i.placement) &&
+          hasMatchedRcReference(document, resolver) &&
+          sourceRcGroupsUntouched(document, resolver) &&
+          !routeLockProblem(document, freedAnnotations(document)) &&
+          connectionsIntact(document, resolver) &&
+          auditRouting(document, resolver).unsafeProblems.length === 0;
+        const unchanged: AutoLayoutResult = {
+          edits: [],
+          groups: [],
+          diagnostics: [],
+        };
+        if (authored) {
+          if (foldingStopped(options)) return unchanged;
+          const repaired = finishLocalBranches(
+            document,
+            resolver,
+            options,
+            unchanged,
+            finish,
+            rcTrials,
+            true,
+          );
+          if (repaired.edits.length) return repaired;
+          if (foldingStopped(options)) return unchanged;
+        }
         const selected = finish(selectFinalLayout(document, resolver, options));
         const refined =
           input === "drawing"
@@ -488,13 +575,10 @@ function planDocument(
           refined,
           finish,
         );
-        const searchMode =
-          (options.search?.evaluations ??
-            (options.quality === "optimized" ? 1 : 0)) > 0;
         const compacted = searchMode
           ? compactFinalist2D(document, resolver, options, folded, finish)
           : folded;
-        return routeSelectedFinalist(
+        const routed = routeSelectedFinalist(
           document,
           resolver,
           options,
@@ -502,8 +586,311 @@ function planDocument(
           finish,
           searchMode,
         );
+        const result =
+          searchMode &&
+          canTryLocalBranches(document, options) &&
+          !foldingStopped(options) &&
+          !document.layoutGroups.length
+            ? finishLocalBranches(
+                document,
+                resolver,
+                options,
+                routed,
+                finish,
+                rcTrials,
+              )
+            : routed;
+        if (authored) {
+          // No anchored local repair won. A valid global plan may still help,
+          // provided its final wires retain the already readable branch.
+          const errors = result.diagnostics.filter(
+            (d) => d.severity === "error",
+          );
+          // Locked geometry and conflicting group ownership remain refusals.
+          if (errors.some((d) => d.rule === "R2" || d.rule === "R5"))
+            return result;
+          if (errors.length) return unchanged;
+          if (!result.edits.length) return result;
+          // Use the caller's full transaction checks, even if a trusted
+          // planning preview succeeded. The source has already passed R10.
+          const replay = replayEdits(document, resolver, result.edits);
+          if (!replay.ok) return unchanged;
+          const after = replay.document;
+          if (
+            !connectionsIntact(after, resolver) ||
+            !equivalentTerminals(document, after, resolver) ||
+            lostNameClaim(document, after) ||
+            lostDrawnBodyLead(
+              drawnBodyLeads(document, resolver),
+              after,
+              resolver,
+            ) ||
+            auditRouting(after, resolver).unsafeProblems.length ||
+            !preservesReadableRcBranches(document, after, resolver) ||
+            !retainsRcBends(
+              seriesRcReading(document, resolver),
+              seriesRcReading(after, resolver),
+            )
+          )
+            return unchanged;
+        }
+        return result;
       }),
     ),
+  );
+}
+
+const localBranchUnits = {
+  grouped: "R177",
+  seriesRC: "R178+R179",
+  folded: "R178-folded",
+} as const;
+type LocalBranchKind = "grouped" | "seriesRC" | "folded";
+
+function canTryLocalBranches(source: SchematicDocument, options: LevelOptions) {
+  return (
+    source.instances.length <= 40 &&
+    !options.partition &&
+    options.quality !== "optimized" &&
+    !source.constraints.length &&
+    !source.inductorCouplings?.length &&
+    !source.drafting?.objects.length &&
+    !options.fixedInstanceIds?.size
+  );
+}
+
+/** Compare local drafts after the same facing, label and routing passes as
+ * the drawing the editor would otherwise deliver. */
+function finishLocalBranches(
+  source: SchematicDocument,
+  resolver: SymbolResolver,
+  options: LevelOptions,
+  incumbent: AutoLayoutResult,
+  finish: (r: AutoLayoutResult) => AutoLayoutResult,
+  rcTrials: { ordinary: number; mixed: number },
+  sourceRepair = false,
+) {
+  const before = sourceRepair
+    ? source
+    : finishedDocument(source, resolver, incumbent);
+  if (
+    !before ||
+    before.instances.length !== source.instances.length ||
+    !connectionsIntact(before, resolver)
+  )
+    return incumbent;
+  let best = { result: incumbent, final: before, choices: emptyChoices() };
+  const trySeats = (
+    placements: ReadonlyMap<string, Placement>,
+    kind: LocalBranchKind,
+    portPlan?: ReturnType<typeof planSeriesRcPorts>,
+  ) => {
+    if (foldingStopped(options)) return;
+    const previous = best.final;
+    const trialOptions = portPlan
+      ? { ...options, plannedCellPorts: new Set(portPlan.ports.keys()) }
+      : options;
+    const trial = planLayoutOnce(
+      source,
+      resolver,
+      trialOptions,
+      emptyOverrides(),
+      refinementMetrics(incumbent)?.strategy,
+      true,
+      kind === "grouped" ? placements : undefined,
+      undefined,
+      kind === "grouped" ? undefined : placements,
+      true,
+      false,
+      contactPolicy(source, freezePinGroups(source, resolver), true),
+    );
+    if (!trial.final || foldingStopped(options)) return;
+    // A mixed matched repair may move only its poor RC. The complete seat
+    // already specifies every port pose, including its orientation.
+    const keepPortFacing =
+      !!portPlan ||
+      (kind === "seriesRC" && hasMatchedRcReference(previous, resolver));
+    const labeled = separateLabels(
+      source,
+      resolver,
+      keepPortFacing
+        ? trial.result
+        : finalizeFacing(source, resolver, trialOptions, trial.result),
+      trialOptions,
+    );
+    let candidate = routeSelectedFinalist(
+      source,
+      resolver,
+      trialOptions,
+      finish(labeled),
+      finish,
+      true,
+      keepPortFacing,
+    );
+    let after = finishedDocument(source, resolver, candidate);
+    if (!after || foldingStopped(options)) return;
+    if (
+      !portPlan &&
+      keepPortFacing &&
+      !routedGuards(previous, resolver).VISUAL_TERMINAL_DEPARTURE &&
+      routedGuards(after, resolver).VISUAL_TERMINAL_DEPARTURE === 1
+    ) {
+      const repaired = repairSeriesRcPortLead(after, resolver, candidate);
+      if (!repaired) return;
+      candidate = repaired;
+      after = finishedDocument(source, resolver, candidate);
+      if (!after || foldingStopped(options)) return;
+    }
+    if (portPlan && !portPlan.accepts(after)) return;
+    const proposed = { ...trial, result: candidate, final: after };
+    const keepContext = {
+      grouped: preservesColumnAxes,
+      seriesRC: preservesSeriesRcContext,
+      folded: preservesFoldedBranchContext,
+    }[kind];
+    if (
+      !connectionsIntact(after, resolver) ||
+      terminalPartition(previous, resolver) !==
+        terminalPartition(after, resolver) ||
+      lostNameClaim(previous, after) ||
+      lostDrawnBodyLead(drawnBodyLeads(previous, resolver), after, resolver) ||
+      auditRouting(after, resolver).unsafeProblems.length ||
+      auditRouting(after, resolver).crossings >
+        auditRouting(previous, resolver).crossings ||
+      !keepContext(previous, after, resolver, placements, portPlan?.ports) ||
+      netlistSymmetry(after, resolver).violations >
+        netlistSymmetry(previous, resolver).violations ||
+      !skeletonRoutingSafe(previous, after, resolver) ||
+      aprGuardsRegressed(previous, after, resolver) ||
+      compareRuns(proposed, best, resolver, calibratedScore) >= 0 ||
+      compactionRegresses(best, proposed, resolver, true)
+    )
+      return;
+    if (!improvesBranchReading(kind, previous, after, resolver)) return;
+    if (foldingStopped(options)) return;
+    return proposed;
+  };
+  // A port-aware candidate plans the two leads with their hosts. If it
+  // fails, the ordinary RC placement still receives its original trial.
+  let portTrials = 2;
+  const consider = (
+    seats: ReadonlyMap<string, Placement>,
+    kind: LocalBranchKind,
+  ) => {
+    if (!runRule(localBranchUnits[kind])) return;
+    const planPorts =
+      kind === "seriesRC" &&
+      options.planNetlistLeads &&
+      portTrials > 0 &&
+      runRule("R180-ports");
+    // With a time limit or cancellation the optional trial may be cut short.
+    // Keep the ordinary result while evaluating both against the same best.
+    const ordinaryFirst =
+      planPorts &&
+      (options.search?.deadline !== undefined ||
+        options.search?.signal !== undefined);
+    const ordinary = ordinaryFirst ? trySeats(seats, kind) : undefined;
+    if (planPorts && !foldingStopped(options)) {
+      const portPlan = planSeriesRcPorts(best.final, resolver, seats);
+      if (portPlan) {
+        portTrials--;
+        const joint = trySeats(portPlan.placements, kind, portPlan);
+        if (
+          joint &&
+          (!ordinary ||
+            (compareRuns(joint, ordinary, resolver, calibratedScore) < 0 &&
+              !compactionRegresses(ordinary, joint, resolver, true)))
+        ) {
+          retainedRule("R180-ports", joint.result.edits);
+          retainedRule("R178+R179", joint.result.edits);
+          best = joint;
+          return;
+        }
+      }
+    }
+    const trial = ordinaryFirst ? ordinary : trySeats(seats, kind);
+    if (trial) {
+      retainedRule(localBranchUnits[kind], trial.result.edits);
+      best = trial;
+    }
+  };
+  if (!sourceRepair && hasTransistor(source)) {
+    const grouped = groupedBranchColumns(before, resolver);
+    if (grouped) consider(grouped, "grouped");
+  }
+  if (!foldingStopped(options)) {
+    let rc = seriesRcAlignment(best.final, resolver);
+    // Charge the source and the global finalist to the same per-phase
+    // budgets. A global redraw may lose an alignment and revisit either phase.
+    while (rc.aligned < rc.opportunities && !foldingStopped(options)) {
+      const phase = rc.aligned > 0 ? "mixed" : "ordinary";
+      if (!rcTrials[phase]) break;
+      const start = best.final;
+      for (const placements of seriesRcPlacements(
+        start,
+        resolver,
+        rcTrials[phase],
+      )) {
+        if (!rcTrials[phase] || foldingStopped(options)) break;
+        rcTrials[phase]--;
+        consider(placements, "seriesRC");
+        if (best.final !== start) break;
+      }
+      if (best.final === start) break;
+      rc = seriesRcAlignment(best.final, resolver);
+    }
+  }
+  if (!sourceRepair && hasTransistor(source) && !foldingStopped(options)) {
+    for (const placements of foldedBranchLayouts(best.final, resolver)) {
+      if (foldingStopped(options)) break;
+      consider(placements, "folded");
+      if (readingProfile(best.final, resolver).branchTracing.violations === 0)
+        break;
+    }
+  }
+  if (best.result !== incumbent)
+    retainRefinementMetrics(best, incumbent, resolver);
+  return best.result;
+}
+
+function improvesBranchReading(
+  kind: LocalBranchKind,
+  before: SchematicDocument,
+  after: SchematicDocument,
+  resolver: SymbolResolver,
+) {
+  const baseline = readingProfile(before, resolver);
+  const next = readingProfile(after, resolver);
+  if (kind !== "seriesRC") {
+    if (compareReadingProfiles(baseline, next) !== "better") return false;
+    if (kind === "grouped") return true;
+    return (
+      next.branchTracing.violations < baseline.branchTracing.violations &&
+      preservesReadableRcBranches(before, after, resolver) &&
+      retainsRcBends(
+        seriesRcReading(before, resolver),
+        seriesRcReading(after, resolver),
+      )
+    );
+  }
+  // RC-only drawings may have no matched-transistor reading opportunities.
+  // Preserve every measured dimension and compare the physical RC traces.
+  const oldPairs = seriesRcAlignment(before, resolver);
+  const newPairs = seriesRcAlignment(after, resolver);
+  return (
+    newPairs.opportunities === oldPairs.opportunities &&
+    newPairs.aligned > oldPairs.aligned &&
+    retainsRcBends(
+      seriesRcReading(before, resolver),
+      seriesRcReading(after, resolver),
+    ) &&
+    baseline.signalCrossings !== null &&
+    next.signalCrossings !== null &&
+    next.signalCrossings <= baseline.signalCrossings &&
+    next.pairGrouping.opportunities === baseline.pairGrouping.opportunities &&
+    next.pairGrouping.violations <= baseline.pairGrouping.violations &&
+    next.branchTracing.opportunities === baseline.branchTracing.opportunities &&
+    next.branchTracing.violations <= baseline.branchTracing.violations
   );
 }
 
@@ -602,6 +989,8 @@ function reshapeFinalist(
     before.devices.aspectRatio <= 2.1
   )
     return incumbent;
+  const unit = mode === "fold" ? "R149-fold" : "R149-2D";
+  if (!runRule(unit)) return incumbent;
   const roles = classifyNets(final, resolver);
   const sourceContacts = () =>
     contactPolicy(source, freezePinGroups(source, resolver), true);
@@ -782,6 +1171,8 @@ function reshapeFinalist(
   carryPartitionDiagnostics(incumbent, best.run.result);
   retainRefinementMetrics(best.run, incumbent, resolver);
   if (stopped()) return incumbent;
+  if (best.run.result !== incumbent)
+    retainedRule(unit, best.run.result.edits, incumbent.edits);
   return best.run.result;
 }
 
@@ -793,6 +1184,7 @@ function routeSelectedFinalist(
   incumbent: AutoLayoutResult,
   finish: (result: AutoLayoutResult) => AutoLayoutResult,
   searchMode: boolean,
+  keepPortFacing = false,
 ): AutoLayoutResult {
   const fellBackFromPartition = incumbent.diagnostics.some(
     (d) => d.code === "AUTO_LAYOUT_PARTITION_FALLBACK",
@@ -895,6 +1287,7 @@ function routeSelectedFinalist(
     return keepIntactReroute(source, resolver, incumbent, finished);
   };
   const simplify = (before: AutoLayoutResult, doc: SchematicDocument) => {
+    if (!runRule("R175-simplify")) return before;
     const raw = simplifyRoutes(source, resolver, before, stopped, doc);
     if (raw === before) return before;
     const accepted = acceptFinishedSignals(raw, before, doc, true);
@@ -906,6 +1299,8 @@ function routeSelectedFinalist(
         before,
         resolver,
       );
+    if (accepted !== before)
+      retainedRule("R175-simplify", accepted.edits, before.edits);
     return accepted;
   };
   if (searchMode) {
@@ -937,24 +1332,23 @@ function routeSelectedFinalist(
     final,
     (result) => finish(finishLabels(result)),
     stopped,
+    keepPortFacing,
   );
   incumbent = negotiated.result;
   final = negotiated.final;
   if (stopped() || !auditRouting(final, resolver).crossings)
     return searchMode && !stopped() ? simplify(incumbent, final) : incumbent;
   const priorEdits = incumbent.edits;
-  const rawSignals = rerouteCrossings(
-    source,
-    resolver,
-    { ...incumbent },
-    stopped,
-    final,
-    { deep: true },
-  );
+  const rawSignals = runRule("R96-deep")
+    ? rerouteCrossings(source, resolver, { ...incumbent }, stopped, final, {
+        deep: true,
+      })
+    : incumbent;
   const signals =
     rawSignals.edits === priorEdits
       ? incumbent
       : acceptFinishedSignals(rawSignals, incumbent, final);
+  retainedRule("R96-deep", signals.edits, priorEdits);
   const routed = finishedDocument(source, resolver, signals);
   if (signals !== incumbent && routed)
     retainRefinementMetrics(
@@ -977,10 +1371,12 @@ function routeSelectedFinalist(
     current = candidate;
     doc = after;
   };
+  const beforeRail = current.edits;
   if (
     auditRouting(doc, resolver).crossings &&
     railCrossingMetrics(doc, resolver, classifyNets(doc, resolver).rails)
-      .violations
+      .violations &&
+    runRule("R148-reroute")
   )
     accept(
       keepIntactReroute(
@@ -990,8 +1386,9 @@ function routeSelectedFinalist(
         rerouteRailCrossings(source, resolver, current, stopped, finishReroute),
       ),
     );
+  retainedRule("R148-reroute", current.edits, beforeRail);
   if (!searchMode || stopped()) return current;
-  if (auditRouting(doc, resolver).crossings) {
+  if (auditRouting(doc, resolver).crossings && runRule("R175-hanan")) {
     const hanan = rerouteCrossings(
       source,
       resolver,
@@ -1000,8 +1397,11 @@ function routeSelectedFinalist(
       doc,
       { hanan: true },
     );
-    if (hanan.edits !== current.edits)
+    if (hanan.edits !== current.edits) {
+      const before = current.edits;
       accept(acceptFinishedSignals(hanan, current, doc));
+      retainedRule("R175-hanan", current.edits, before);
+    }
   }
   return stopped() ? current : simplify(current, doc);
 }
@@ -1014,6 +1414,7 @@ function negotiateFinalist(
   final: SchematicDocument,
   finishLabels: (result: AutoLayoutResult) => AutoLayoutResult,
   stopped: () => boolean,
+  keepPortFacing: boolean,
 ) {
   const before = { result, final, choices: emptyChoices() };
   // Rebuilding from source cannot reproduce a finalist's added rail markers
@@ -1027,6 +1428,7 @@ function negotiateFinalist(
     )
   )
     return before;
+  if (!runRule("R175-negotiate")) return before;
   const trial = planLayoutOnce(
     source,
     resolver,
@@ -1045,7 +1447,9 @@ function negotiateFinalist(
   );
   if (!trial.final || stopped()) return before;
   const candidate = finishLabels(
-    finalizeFacing(source, resolver, options, trial.result),
+    keepPortFacing
+      ? trial.result
+      : finalizeFacing(source, resolver, options, trial.result),
   );
   const after = finishedDocument(source, resolver, candidate);
   if (
@@ -1080,6 +1484,7 @@ function negotiateFinalist(
     keepIntactReroute(source, resolver, result, candidate) !== candidate
   )
     return before;
+  retainedRule("R175-negotiate", candidate.edits, result.edits);
   carryPartitionDiagnostics(result, candidate);
   retainRefinementMetrics(run, result, resolver);
   return run;
@@ -1107,7 +1512,7 @@ function refineNetlistPlacement(
   )
     return baseline;
   const initial = finishedDocument(document, resolver, baseline);
-  if (!initial) return baseline;
+  if (!initial || !runRule("R170")) return baseline;
   const contacts = contactPolicy(
     document,
     freezePinGroups(document, resolver),
@@ -1166,6 +1571,7 @@ function refineNetlistPlacement(
         routeSeats,
       )
     : baseline;
+  retainedRule("R170-mirror", mirrorBest.edits, baseline.edits);
   const final =
     mirrorBest === baseline
       ? initial
@@ -1194,6 +1600,8 @@ function refineNetlistPlacement(
     },
     placementProblem,
   );
+  if (ports !== mirrorBest)
+    retainedRule("R170-ports", ports.edits, mirrorBest.edits);
   if (stopped()) return ports;
   const traced = differentialBranches(document, resolver);
   const branches = traced ?? differentialBranches(document, resolver, true);
@@ -1211,16 +1619,21 @@ function refineNetlistPlacement(
           stopped,
         )
       : ports;
+  if (stage !== ports) retainedRule("R170-stage", stage.edits, ports.edits);
   const drawing =
     stage === ports ? placed : finishedDocument(document, resolver, stage);
-  return drawing && !stopped()
-    ? preferPowerFlow(
-        document,
-        resolver,
-        { candidate: stage, final: drawing },
-        branches,
-      ).candidate
-    : stage;
+  const winner =
+    drawing && !stopped()
+      ? preferPowerFlow(
+          document,
+          resolver,
+          { candidate: stage, final: drawing },
+          branches,
+        ).candidate
+      : stage;
+  retainedRule("R170-power", winner.edits, stage.edits);
+  retainedRule("R170", winner.edits, baseline.edits);
+  return winner;
 }
 function refineMirroredDevices(
   document: SchematicDocument,
@@ -1233,7 +1646,7 @@ function refineMirroredDevices(
   ) => { final: SchematicDocument; candidate: AutoLayoutResult } | undefined,
 ) {
   let symmetry = netlistSymmetry(initial, resolver);
-  if (!symmetry.opportunities) return baseline;
+  if (!symmetry.opportunities || !runRule("R170-mirror")) return baseline;
   let best = baseline;
   let before = auditRouting(initial, resolver);
   let placed = initial;
@@ -1377,6 +1790,7 @@ function preserveDrawnSymmetry(
   )
     return best;
 
+  if (!runRule("R170-drawing")) return best;
   const draft = planLayoutOnce(
     document,
     resolver,
@@ -1410,8 +1824,24 @@ function preserveDrawnSymmetry(
     after.wireLength > before.wireLength
   )
     return best;
-  return selectFinishedLayout(document, resolver, best, candidate);
+  const winner = selectFinishedLayout(document, resolver, best, candidate);
+  if (winner === candidate)
+    retainedRule("R170-drawing", candidate.edits, best.edits);
+  return winner;
 }
+
+const finalistUnits = {
+  runner: "R58-runner",
+  attachment: "R157",
+  gateRow: "R159",
+  halfOrder: "R160",
+  unsplitSymmetry: "R145",
+  mirrorSymmetry: "R145",
+  convention: null,
+  mcts: null,
+  skeletonSa: null,
+  passiveSkeleton: null,
+} as const;
 
 function selectFinalLayout(
   document: SchematicDocument,
@@ -1461,6 +1891,7 @@ function selectFinalLayout(
     finalists.alternate = kind;
     const candidate = finish();
     if (stopped()) return best;
+    const previous = best;
     const guarded = selectFinishedLayout(
       document,
       resolver,
@@ -1473,6 +1904,9 @@ function selectFinalLayout(
       kind === "skeletonSa" || kind === "passiveSkeleton"
         ? guarded
         : preferIntact(document, resolver, guarded, candidate);
+    const unit = finalistUnits[kind];
+    if (unit && best === candidate)
+      retainedRule(unit, candidate.edits, previous.edits);
   }
   return recover();
 }
@@ -1630,11 +2064,14 @@ function planPitchDispatch(
   const final = preview(document, resolver, candidate.edits);
   if (!pitchBlocked(candidate, final.ok ? final.document : document, resolver))
     return candidate;
+  if (!runRule("R154-pitch")) return candidate;
   const base = planSeriesDispatch(document, resolver, {
     ...sharedOptions,
     pitch: legacyPitch,
   });
-  return selectSeriesLayout(document, resolver, base, candidate);
+  const winner = selectSeriesLayout(document, resolver, base, candidate);
+  retainedRule("R154-pitch", winner.edits, candidate.edits);
+  return winner;
 }
 
 function planSeriesDispatch(
@@ -1648,7 +2085,7 @@ function planSeriesDispatch(
     !document.instances.length ||
     document.instances.length > 40
   )
-    return planWithSeriesLevels(document, resolver, options, true);
+    return planWithSeriesLevels(document, resolver, options, runRule("R151"));
   // Comparing both level variants doubles planning; above 20 instances (the
   // T064 search-budget threshold) keep main's levels so mid-size drawings
   // stay within their planning time.
@@ -1664,7 +2101,8 @@ function planSeriesDispatch(
     roles,
     channels,
   );
-  if (!eligible) return planWithSeriesLevels(document, resolver, options, true);
+  if (!eligible)
+    return planWithSeriesLevels(document, resolver, options, runRule("R151"));
   const sharedOptions = { ...options, reuseSeriesRoutes: true };
   return timePlanning(() => {
     const base = planWithSeriesLevels(document, resolver, sharedOptions, false);
@@ -1674,6 +2112,7 @@ function planSeriesDispatch(
         Date.now() >= options.search.deadline)
     )
       return base;
+    if (!runRule("R151")) return base;
     const candidate = planWithSeriesLevels(
       document,
       resolver,
@@ -1711,7 +2150,8 @@ function planWithBranches(
     !document.instances.length ||
     (document.instances.length > 40 &&
       !((options.search?.evaluations ?? 0) > 0)) ||
-    !document.drafting?.objects.some((o) => !o.locked)
+    !document.drafting?.objects.some((o) => !o.locked) ||
+    !runRule("R150")
   )
     return planWithFixedDrafting(document, resolver, options, allowBranches);
   return timePlanning(() => {
@@ -2112,7 +2552,12 @@ function planAutoLayoutMeasured(
     signalTrunks: boolean,
     finishOptions: LevelOptions,
   ) => {
-    if (!run.final || !Number.isFinite(routedScore(run, resolver))) return run;
+    if (
+      !run.final ||
+      !Number.isFinite(routedScore(run, resolver)) ||
+      !runRule("R96")
+    )
+      return run;
     const candidate = planFrom(
       draftingTranslation(run.result),
       document,
@@ -2131,7 +2576,9 @@ function planAutoLayoutMeasured(
       ),
       true,
     );
-    return compareRuns(candidate, run, resolver) < 0 ? candidate : run;
+    if (!(compareRuns(candidate, run, resolver) < 0)) return run;
+    retainedRule("R96", candidate.result.edits, run.result.edits);
+    return candidate;
   };
   // R97 compacts only the R44 winner, outside all candidate evaluations.
   const compact = (
@@ -2151,6 +2598,8 @@ function planAutoLayoutMeasured(
       !Number.isFinite(routedScore(run, resolver))
     )
       return run;
+    if (!runRule("R97")) return run;
+    const originalEdits = run.result.edits;
     const roles = {
       ...classifyNets(run.final, resolver),
       unsplitSymmetry: finishOptions.unsplitSymmetry ?? false,
@@ -2212,8 +2661,9 @@ function planAutoLayoutMeasured(
     const rows = compactRows(run.final!, resolver, rigid, roles, groups);
     if (rows) {
       const candidate = replan(rows);
-      if (accepts(candidate)) return { ...candidate, choices: run.choices };
+      if (accepts(candidate)) run = { ...candidate, choices: run.choices };
     }
+    retainedRule("R97", run.result.edits, originalEdits);
     return run;
   };
   // R144 is a single optional replan of the compacted R44 winner.
@@ -2233,7 +2683,11 @@ function planAutoLayoutMeasured(
       run.final,
       classifyNets(run.final, resolver),
     );
-    if (!structures.some((s) => s.kind === "cross-coupled-pair")) return run;
+    if (
+      !structures.some((s) => s.kind === "cross-coupled-pair") ||
+      !runRule("R144")
+    )
+      return run;
     const candidate = planFrom(
       draftingTranslation(run.result),
       document,
@@ -2253,13 +2707,15 @@ function planAutoLayoutMeasured(
       true,
       true,
     );
-    return compareRuns(candidate, run, resolver) <= 0
-      ? { ...candidate, choices: run.choices }
-      : run;
+    if (compareRuns(candidate, run, resolver) <= 0) {
+      retainedRule("R144", candidate.result.edits, run.result.edits);
+      return { ...candidate, choices: run.choices };
+    }
+    return run;
   };
   const finish = (
     run: LayoutRun,
-    alternative: LayoutRun,
+    alternative: LayoutRun | undefined,
     strategy: LayoutStrategy,
     signalTrunks: boolean,
     finishOptions: LevelOptions,
@@ -2274,17 +2730,18 @@ function planAutoLayoutMeasured(
       // Repair can try a different trunk policy for an R14 obstruction.
       // Only collapse routes when that policy cannot change the repair.
       if (
-        !run.partition &&
-        (!signalTrunks ||
-          !run.result.diagnostics.some((d) => d.rule === "R14")) &&
-        (alternative === run ||
-          (run.final &&
-            alternative.final &&
-            run.result.edits.length === alternative.result.edits.length &&
-            JSON.stringify(run.result.edits) ===
-              JSON.stringify(alternative.result.edits) &&
-            JSON.stringify(run.result.diagnostics) ===
-              JSON.stringify(alternative.result.diagnostics)))
+        !alternative ||
+        (!run.partition &&
+          (!signalTrunks ||
+            !run.result.diagnostics.some((d) => d.rule === "R14")) &&
+          (alternative === run ||
+            (run.final &&
+              alternative.final &&
+              run.result.edits.length === alternative.result.edits.length &&
+              JSON.stringify(run.result.edits) ===
+                JSON.stringify(alternative.result.edits) &&
+              JSON.stringify(run.result.diagnostics) ===
+                JSON.stringify(alternative.result.diagnostics))))
       ) {
         const polished = crossCoupled(
           compact(current, strategy, signalTrunks, finishOptions),
@@ -2294,7 +2751,10 @@ function planAutoLayoutMeasured(
         );
         // A changed polished route still competes with the raw alternative.
         // Explicit quick mode also records its R44 comparison for inspection.
-        if (polished !== run || finishOptions.search?.evaluations === 0)
+        if (
+          alternative &&
+          (polished !== run || finishOptions.search?.evaluations === 0)
+        )
           return selectRoutingAlternative(
             polished,
             alternative,
@@ -2350,8 +2810,23 @@ function planAutoLayoutMeasured(
         : []),
     ] as const
   ).filter(
-    (strategy) => document.instances.length <= 40 || strategy !== "template",
+    (strategy) =>
+      (document.instances.length <= 40 || strategy !== "template") &&
+      runRule(draftUnits[strategy]),
   );
+  if (!drafts.length)
+    return {
+      edits: [],
+      groups: [],
+      diagnostics: [
+        {
+          severity: "error",
+          code: "AUTO_LAYOUT_NO_ENABLED_DRAFT",
+          rule: "R63",
+          message: "Ablation removed every eligible R63 draft",
+        },
+      ],
+    };
   const rank = (candidates: Candidate[]) =>
     candidates.sort((a, b) => {
       const first = routedScore(a.run, resolver);
@@ -2417,7 +2892,8 @@ function planAutoLayoutMeasured(
       document.instances.filter((i) => !isMarker(i)),
       resolver,
       classifyNets(document, resolver),
-    ).length
+    ).length ||
+    !runRule("R166")
       ? []
       : drafts
           .flatMap((strategy) => {
@@ -2466,7 +2942,11 @@ function planAutoLayoutMeasured(
   // so it must win against that choice too); otherwise planning continues
   // exactly as without it. Both refinements are memoised.
   const solved = (() => {
-    if (!conventionDraftEligible(document, resolver, options)) return undefined;
+    if (
+      !conventionDraftEligible(document, resolver, options) ||
+      !runRule("R168")
+    )
+      return undefined;
     try {
       const candidate = runs.get(route("convention", emptyOverrides()).result)!;
       // A draft that cannot be built is not offered.
@@ -2492,7 +2972,8 @@ function planAutoLayoutMeasured(
       : chosen;
   const withMcts = (() => {
     try {
-      if (!mctsDraftEligible(document, resolver, options)) return undefined;
+      if (!mctsDraftEligible(document, resolver, options) || !runRule("R171"))
+        return undefined;
       const candidate = runs.get(route("mcts", emptyOverrides()).result)!;
       if (
         !Number.isFinite(routedScore(candidate.run, resolver)) ||
@@ -2547,7 +3028,8 @@ function planAutoLayoutMeasured(
     if (
       stopped() ||
       options.finalists?.alternate ||
-      !skeletonSaDraftEligible(document, resolver, options)
+      !skeletonSaDraftEligible(document, resolver, options) ||
+      !runRule("R174")
     )
       return;
     const run = route("skeleton-sa", emptyOverrides());
@@ -2601,10 +3083,11 @@ function planAutoLayoutMeasured(
         shouldFinishRunner(selected.run, candidate.run, resolver),
     )
     .sort((a, b) => compareRuns(a.run, b.run, resolver))[0];
-  const alternateFinalist = runner && {
-    ...runner,
-    run: { ...runner.run, result: copyResult(runner.run.result) },
-  };
+  const alternateFinalist = runner &&
+    runRule("R58-runner") && {
+      ...runner,
+      run: { ...runner.run, result: copyResult(runner.run.result) },
+    };
   const conventionFinalist = (() => {
     if (
       !options.finalists ||
@@ -2643,6 +3126,7 @@ function planAutoLayoutMeasured(
       ? rawSym
       : mirrorSymmetryTopology(document, resolver, roles).components;
     if (!unsplit && (rawSym.length || !candidateComponents.length)) return;
+    if (!runRule("R145")) return;
     const baseCandidateOptions = unsplit
       ? { ...options, unsplitSymmetry: true }
       : { ...options, mirrorSymmetry: true };
@@ -2728,34 +3212,12 @@ function planAutoLayoutMeasured(
       },
     };
   })();
-  // The local-loop placement never participates in provisional strategy
-  // selection. Keep it alongside T078's incumbent and runner-up, and apply
-  // the same distinct-placement/completeness/score-margin gate.
-  const localRun =
-    options.finalists &&
-    !options.finalists.alternate &&
-    localLoopAmplifiers(document, resolver, classifyNets(document, resolver))
-      .length
-      ? plan(
-          document,
-          resolver,
-          { ...options, localLoopDraft: true },
-          selected.overrides,
-          selected.strategy,
-        )
-      : undefined;
-  const localFinalist =
-    localRun && shouldFinishRunner(selected.run, localRun, resolver)
-      ? {
-          ...selected,
-          run: { ...localRun, result: copyResult(localRun.result) },
-        }
-      : undefined;
   const gateRowRun =
     options.finalists &&
     !options.finalists.alternate &&
     amplifierGateRows(document, resolver, classifyNets(document, resolver))
-      .length
+      .length &&
+    runRule("R159")
       ? plan(
           document,
           resolver,
@@ -2778,7 +3240,9 @@ function planAutoLayoutMeasured(
     // the corpus gains come from small drawings (≤ 24 instances), while a
     // 30-instance held-out case paid +79%. Larger documents skip the variant.
     document.instances.length <= ATTACHMENT_VARIANT_MAX_INSTANCES &&
-    nodeAttachments(document, resolver, classifyNets(document, resolver)).length
+    nodeAttachments(document, resolver, classifyNets(document, resolver))
+      .length &&
+    runRule("R157")
       ? plan(
           document,
           resolver,
@@ -2801,7 +3265,8 @@ function planAutoLayoutMeasured(
     !options.finalists.alternate &&
     !options.partition?.arrangement &&
     symmetricHalfParts(document, resolver, classifyNets(document, resolver))
-      .size
+      .size &&
+    runRule("R160")
       ? plan(
           document,
           resolver,
@@ -2828,17 +3293,19 @@ function planAutoLayoutMeasured(
     const symmetryDraft = options.unsplitSymmetry || options.mirrorSymmetry;
     repairBounds = undefined;
     // Reuse the selected placement and refinement choices; do not search again.
-    const alternative = plan(
-      document,
-      resolver,
-      options,
-      selected.overrides,
-      selected.strategy,
-      false,
-    );
+    const alternative = runRule("R44")
+      ? plan(
+          document,
+          resolver,
+          options,
+          selected.overrides,
+          selected.strategy,
+          false,
+        )
+      : undefined;
     const search = options.search ?? defaultLayoutSearch(document, options);
     const quickRun =
-      compareRuns(alternative, selected.run, resolver) < 0
+      alternative && compareRuns(alternative, selected.run, resolver) < 0
         ? alternative
         : selected.run;
     const best = !searchFinalist
@@ -2889,7 +3356,7 @@ function planAutoLayoutMeasured(
         options,
         finish(
           best.run,
-          best.alternative ?? best.run,
+          alternative ? (best.alternative ?? best.run) : undefined,
           best.strategy,
           best.run !== alternative,
           options,
@@ -2994,6 +3461,7 @@ function planAutoLayoutMeasured(
         return annealedBaseline;
 
       // Pitch, series-level and drafting variants share one attempt per plan.
+      if (!runRule("R173")) return annealedBaseline;
       if (options.aprAttempt) options.aprAttempt.started = true;
       const apr = timePhase("aprDetailPlace", () =>
         aprDetailPlace(document, basePreview.document, resolver, fixed, {
@@ -3161,9 +3629,11 @@ function planAutoLayoutMeasured(
         final: basePreview.document,
         choices: emptyChoices(),
       };
-      return compareRuns(candRunObj, baseRunObj, resolver) < 0
-        ? finished
-        : annealedBaseline;
+      if (compareRuns(candRunObj, baseRunObj, resolver) < 0) {
+        retainedRule("R173", finished.edits, annealedBaseline.edits);
+        return finished;
+      }
+      return annealedBaseline;
     })();
     if (options.partition) {
       // A fixed placement keeps every block and its relative floorplan intact.
@@ -3240,6 +3710,8 @@ function planAutoLayoutMeasured(
         false,
         policy,
       );
+    if (result !== baseline)
+      retainedRule("R96-portfolio", result.edits, baseline.edits);
     const contactResult = preferIntact(
       document,
       resolver,
@@ -3255,6 +3727,7 @@ function planAutoLayoutMeasured(
       ),
       result,
     );
+    retainedRule("R38-contacts", contactResult.edits, result.edits);
     if (
       !options.partition &&
       options.quality !== "optimized" &&
@@ -3381,8 +3854,12 @@ function planAutoLayoutMeasured(
         // and labels as the incumbent before R146 compares any score or guard.
         const first = routeSeat(true);
         // Even a clean routing can lose on bends, wire length or readability.
-        const second = canUseSignalTrunks ? routeSeat(false) : first;
-        if (!first.final && !second.final) {
+        const second = runRule("R44")
+          ? canUseSignalTrunks
+            ? routeSeat(false)
+            : first
+          : undefined;
+        if (!first.final && !second?.final) {
           cache.set(key, first);
           return first;
         }
@@ -3390,7 +3867,7 @@ function planAutoLayoutMeasured(
         const raw =
           selected === first.result
             ? first
-            : selected === second.result
+            : selected === second?.result
               ? second
               : undefined;
         const selectedEdits = selected.edits;
@@ -3631,6 +4108,7 @@ function planAutoLayoutMeasured(
         return repairLabels(closed);
       const columns = branchColumns(document, resolver);
       if (!columns || !closed.final) return repairLabels(closed);
+      if (!runRule("R152")) return repairLabels(closed);
       const placed = placeDocument(
         document,
         resolver,
@@ -3661,6 +4139,7 @@ function planAutoLayoutMeasured(
         )
       )
         return repairLabels(closed);
+      retainedRule("R152", candidate.result.edits, closed.result.edits);
       return repairLabels(candidate);
     }
     if (
@@ -3674,6 +4153,7 @@ function planAutoLayoutMeasured(
       stopped()
     )
       return contactResult;
+    if (!runRule("R67-optimize")) return contactResult;
     return optimizePins(
       document,
       resolver,
@@ -3699,6 +4179,7 @@ function planAutoLayoutMeasured(
       stopped()
     )
       return;
+    if (!runRule("R176")) return;
     options.passiveSkeletonAttempt.started = true;
     const previous = [...runs.values()];
     const run = route("passive-skeleton", emptyOverrides());
@@ -3741,7 +4222,6 @@ function planAutoLayoutMeasured(
           ? symmetryFinalist.candidate
           : undefined,
       ],
-      ["localLoop", localFinalist],
       ["attachment", attachmentFinalist],
       ["gateRow", gateRowFinalist],
       ["halfOrder", halfOrderFinalist],
@@ -3799,9 +4279,6 @@ function planAutoLayoutMeasured(
       attachment: attachmentFinalist
         ? () =>
             finishFinalist(attachmentFinalist, false, { attachmentDraft: true })
-        : () => copyResult(snapshot),
-      localLoop: localFinalist
-        ? () => finishFinalist(localFinalist, false, { localLoopDraft: true })
         : () => copyResult(snapshot),
     });
   } else {
@@ -4005,6 +4482,20 @@ function couplingDotWarnings(document: SchematicDocument) {
     });
 }
 
+function routeLockProblem(
+  document: SchematicDocument,
+  freed: ReturnType<typeof freedAnnotations>,
+) {
+  const lockedLabel = freed.find((a) => a.locked);
+  const lockedRoute = document.routes.find((r) =>
+    r.legs.some((leg) => leg.mode === "locked"),
+  );
+  if (lockedLabel)
+    return `R2: annotation ${lockedLabel.id} is locked to a Route`;
+  if (lockedRoute) return `R2: Route ${lockedRoute.id} has a locked leg`;
+  return undefined;
+}
+
 function buildPlan(
   document: SchematicDocument,
   resolver: SymbolResolver,
@@ -4060,17 +4551,9 @@ function buildPlan(
   const idConflict = groups.find((g) =>
     document.layoutGroups.some((existing) => existing.id === g.id),
   );
-  const lockedLabel = freed.find((a) => a.locked);
-  const lockedRoute = document.routes.find((r) =>
-    r.legs.some((leg) => leg.mode === "locked"),
-  );
   const conflict = idConflict
     ? `R5: layout group id ${idConflict.id} already exists`
-    : lockedLabel
-      ? `R2: annotation ${lockedLabel.id} is locked to a Route`
-      : lockedRoute
-        ? `R2: Route ${lockedRoute.id} has a locked leg`
-        : undefined;
+    : routeLockProblem(document, freed);
   const result = conflict
     ? { placements: new Map<string, Placement>(), problem: conflict }
     : exact
@@ -4129,7 +4612,6 @@ function buildPlan(
               return compareRuns(route(a), route(b), resolver);
             },
           },
-          options.localLoopDraft,
           options.attachmentDraft,
           options.gateRowDraft,
           contacts,
@@ -4375,6 +4857,7 @@ function buildPlan(
     signalTrunks,
     {
       ripUp,
+      ...(options.planNetlistLeads ? { planWireChannels: true } : {}),
       ...(options.negotiated ? { negotiated: true } : {}),
       ...(crossX ? { crossX } : {}),
       ...(contacts ? { sharedLandings: true } : {}),
@@ -4442,6 +4925,7 @@ function buildPlan(
     reanchored.document,
     resolver,
     new Set([...result.placements.keys()].filter((id) => !fixedLabels.has(id))),
+    options.plannedCellPorts,
   );
   edits.push(...labels);
   if (edits.length > MAX_SCHEMATIC_EDITS_PER_TRANSACTION)

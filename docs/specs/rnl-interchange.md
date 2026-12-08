@@ -28,10 +28,9 @@ the RNL language and its runtime belong to rnl.
   adapter preserves the caller's files, includes and search order. One fetch
   of each version serves the shared Worker; fetch failures identify the
   package and can be retried.
-- Every Canvas version the editor ships, 0.1 to 0.5, is locked by name,
-  version, URL and raw-byte SHA-256 against the public
-  [package catalog](https://rich-netlist.github.io/rnl-packages/catalog.json),
-  so a file written with any of them reads; the editor writes the newest.
+- The editor uses runtime 0.6.0 for RNL language 0.4. It ships
+  `analog-canvas-extensions` 0.7 with the package name, URL and SHA-256 pinned
+  to the [package catalog](https://rich-netlist.github.io/rnl-packages/catalog.json).
   Refreshing the vendored assets rejects changed catalog records or byte hashes.
   The web editor build verifies and ships those bytes as local Vite assets.
   Runtime loading verifies them before decoding, without contacting the catalog.
@@ -103,8 +102,7 @@ the RNL language and its runtime belong to rnl.
   `$VCVS`, `$VCCS`, `$CCVS` and `$CCCS` symbols. Default circle appearances
   export as `$CANVAS_*_CIRCLE` from `analog-canvas-extensions`. Both preserve
   their appearance, pin positions and control connections through import.
-- The crystal, which the standard series lacks, exports as `$CANVAS_CRYSTAL`
-  from `analog-canvas-extensions` 0.5 on the call of its body; import reads it
+- The crystal exports as the standard `$CRYSTAL` symbol on the call of its body; import reads it
   back as the crystal.
 - Fully differential comparators and Delay Cell define their exact artwork in the file
   using the runtime's `define-symbol` operation. Signals precede supplies;
@@ -127,16 +125,22 @@ the RNL language and its runtime belong to rnl.
   wire to a terminal with no pin (9.2.4), so a wire on a shown supply pin is
   left out with `RNL_PIN_NOT_DRAWN`; the netlist still joins it, and it reads
   back as that supply's Net.
-- The header pins the standard series, `rnl-std` 0.3, and declares with its
+- The header pins the standard series, `rnl-std` 0.4, and declares with its
   version each package the drawing uses that `rnl-std` does not bring in by
   itself, such as `rnl-std-functional` for an op-amp. A tool without that
   version then says so at the first statement.
+- The editor writes Canvas extensions 0.7. When an RNL 0.4 drawing names
+  extensions 0.1–0.5, the editor verifies the bundled package bytes and
+  translates their numbered pin declarations to named pins in memory.
+  Legacy controlled-source diamond aliases re-export as the standard
+  controlled voltage or current source. A drawing written in language 0.3
+  requires conversion to 0.4 with the RNL upgrade tool.
 - The header also uses `rnl-std-no-labels`, which clears the labels symbols
   bring with them (name, value, model), so the drawing shows only the labels
   the editor writes; formulas stay.
 - Ground, supply and Cell Pin markers are written as `$GROUND`, `$SUPPLY` and
-  `$IO_PORT`, and a `NoConnect` as the standard `$NO_CONNECT` on its pin's
-  terminal. Wires keep every bend. What the editor joins by contact (a wire
+  `$IO_PORT`. Named Ground uses `$GROUND` on its own net with
+  `$NAMED_GROUND_SYMBOL`. A `NoConnect` uses `$NO_CONNECT` on its pin's terminal. Wires keep every bend. What the editor joins by contact (a wire
   through a junction or pin, touching endpoints) is joined explicitly, since
   RNL never connects by position; the dots the editor draws are written.
   Every marker and wire is written on the net the netlist prints it on: the
@@ -286,9 +290,10 @@ the RNL language and its runtime belong to rnl.
   - a Cell's block as the symbol the file defines for it: each pin's side and
     place, and the body;
   - Cell Pins, the importer's own, moved where RNL draws `$IO_PORT` (or a
-    supply drawn on a port); ground glyphs on ground, supply glyphs claiming
-    their net by its own name; a glyph anywhere else is drawn as a floating
-    symbol, which the netlist does not read; a port on a net the Cell has
+    supply or Named Ground drawn on a port). A ground glyph on node 0 or a
+    reclaimed ground pin becomes Ground. On another net it becomes Named
+    Ground and takes that net's name. A supply glyph also claims its net's
+    name. A glyph without a matching net becomes a floating symbol. A port on a net the Cell has
     but not as a port (a flat file's inputs) as a label of its net, showing
     its own name text, else the net's name; the wires a floating glyph or
     such a port ends end at a junction at its pin;
@@ -305,7 +310,7 @@ the RNL language and its runtime belong to rnl.
     Pin and each power label it shows, so the hidden label was the port's
     only interface. Applied the same way, where the netlist stays the same;
   - the ground pin the export adds (`VSS`, or `GND`, `GND__n`, drawn as
-    ground rather than as a port) is ground again, and its callers stop
+    plain ground, without a port or `$NAMED_GROUND_SYMBOL`) is ground again, and its callers stop
     passing a node to it, as before the export; so is one a Cell drawing no
     ground prints because a Cell it calls, a switch it draws or a MOS body
     it leaves unwired meets ground, the VDD pin an unwired PMOS body gives

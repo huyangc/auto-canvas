@@ -1,3 +1,4 @@
+import { runRule, retainedRule } from "./rule-trace.js";
 import { MAX_SCHEMATIC_EDITS_PER_TRANSACTION } from "@icm/edit-engine";
 import type { SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
@@ -30,7 +31,7 @@ export function finalizeFacing(
   const original = preview(document, resolver, result.edits);
   if (!original.ok) return result;
   const facing = facePorts(original.document, resolver, fixed);
-  if (!facing.length) return result;
+  if (!facing.length || !runRule("R19-facing")) return result;
   const edits = [...result.edits, ...facing];
   const faced = preview(document, resolver, edits);
   if (!faced.ok) return result;
@@ -58,6 +59,7 @@ export function finalizeFacing(
     ) > 0
   )
     return result;
+  retainedRule("R19-facing", facing);
   result.edits = edits;
   const metrics = refinementMetrics(result);
   if (metrics)

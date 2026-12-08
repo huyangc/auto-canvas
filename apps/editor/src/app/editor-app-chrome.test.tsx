@@ -316,4 +316,87 @@ describe("EditorAppChrome top bar New button and inline project rename", () => {
       view.host.querySelector('[data-testid="notebook-home-link"]'),
     ).toBeNull();
   });
+
+  it("hides the project name and unsaved dots and disables undo/redo when no project is open in Auto landing", async () => {
+    const view = await mount(
+      chromeProps({
+        editorMode: "auto",
+        projectOpen: false,
+        hasUnsavedWork: true,
+        undo: { enabled: true, execute: vi.fn() },
+        redo: { enabled: true, execute: vi.fn() },
+      }),
+    );
+    expect(view.host.querySelector(".app-project-name")).toBeNull();
+    expect(
+      view.host.querySelector('[data-testid="project-unsaved-indicator"]'),
+    ).toBeNull();
+    expect(
+      view.host.querySelector(".project-unsaved-indicator--compact"),
+    ).toBeNull();
+    expect(
+      view.host.querySelector<HTMLButtonElement>(
+        '[data-testid="draw-tool-undo"]',
+      )!.disabled,
+    ).toBe(true);
+    expect(
+      view.host.querySelector<HTMLButtonElement>(
+        '[data-testid="draw-tool-redo"]',
+      )!.disabled,
+    ).toBe(true);
+    expect(
+      view.host.querySelector<HTMLButtonElement>(
+        '[data-testid="new-project-button"]',
+      )!.disabled,
+    ).toBe(false);
+    expect(
+      view.host.querySelector('[data-testid="import-netlist-button"]'),
+    ).not.toBeNull();
+  });
+
+  it("places the notebook MCP Agent icon button between Auto Layout and File only in notebook mode", async () => {
+    const standalone = await mount(chromeProps());
+    expect(
+      standalone.host.querySelector('[data-testid="open-notebook-mcp"]'),
+    ).toBeNull();
+
+    const execute = vi.fn();
+    await standalone.render(
+      chromeProps({
+        notebookUser: {
+          id: "u-1",
+          displayName: "Alice",
+          isAdmin: false,
+        },
+        notebookMcpAction: {
+          label: "Agent MCP 接入",
+          execute,
+        },
+      }),
+    );
+
+    const actions = standalone.host.querySelector(".app-chrome-actions")!;
+    const autoLayoutButton = actions.querySelector(
+      '[data-testid="auto-layout-button"]',
+    )!;
+    const mcpButton = actions.querySelector<HTMLButtonElement>(
+      '[data-testid="open-notebook-mcp"]',
+    )!;
+    const fileMenu = actions.querySelector('[data-testid="project-menu"]')!;
+
+    expect(mcpButton).not.toBeNull();
+    expect(
+      autoLayoutButton.compareDocumentPosition(mcpButton) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0);
+    expect(
+      mcpButton.compareDocumentPosition(fileMenu) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0);
+
+    await act(async () => {
+      mcpButton.click();
+    });
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
 });

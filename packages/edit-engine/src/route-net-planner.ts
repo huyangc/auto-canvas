@@ -28,6 +28,10 @@ import {
   type RouteClearance,
 } from "./route-clearance.js";
 import type { WireIntent } from "./wire-intent-planner.js";
+import {
+  assignChannelTrack,
+  type RouteNetChannel,
+} from "./route-net-channel.js";
 import { planWireBatch } from "./wire-batch-planner.js";
 
 type Unjoined = { endpoints: RouteEndpoint[]; reason: string };
@@ -77,6 +81,8 @@ export function planRouteNet(
   input: {
     target: RouteNetTarget;
     trunk?: { start: Point; end: Point } | undefined;
+    /** Optional clear track reserved by placement for a two-bend terminal edge. */
+    channel?: RouteNetChannel;
   },
   maxEdits: number,
   options: {
@@ -464,6 +470,7 @@ function planRouteNetOnce(
       unjoined,
       options.pathSearch === "hanan-fallback" &&
         (options.crossingCost ?? 0) > 0,
+      input.channel,
     );
   }
   if (components.length - unjoined.length < 2)
@@ -493,6 +500,7 @@ function planNetTree(
   partial: boolean | undefined,
   unjoined: Unjoined[],
   compareStraightTrunk: boolean,
+  channel: Parameters<typeof planRouteNet>[2]["channel"],
 ): WireIntent[] {
   const sorted = [...components].sort((a, b) => a.id.localeCompare(b.id, "en"));
   const nodes = sorted.flatMap((component) =>
@@ -555,6 +563,23 @@ function planNetTree(
     targets.set(key, path);
     return path;
   };
+  const assign = (
+    path: ClearPath,
+    from: RouteEndpoint,
+    to: RouteEndpoint | null,
+  ) =>
+    channel && to
+      ? assignChannelTrack(
+          path,
+          channel,
+          from,
+          to,
+          document.presentation.grid,
+          segments,
+          clearance,
+          overOtherPins,
+        )
+      : path;
 
   // The trunk: the longest straight run between two components' pins.
   let trunk: { a: (typeof nodes)[number]; b: (typeof nodes)[number] } | null =
@@ -620,16 +645,17 @@ function planNetTree(
       if (!seed || path.cost! < seed.path.cost!) seed = { a, b, path };
     }
     if (!seed) throw new Error(`route-net: ${reason ?? "no clear path"}`);
+    const path = assign(seed.path, seed.a.node.endpoint, seed.b.node.endpoint);
     wires.push({
       id: id(seed.a.component.id),
       from: { kind: "endpoint", endpoint: seed.a.node.endpoint },
       to: { kind: "endpoint", endpoint: seed.b.node.endpoint },
-      ...(seed.path.waypoints.length ? { waypoints: seed.path.waypoints } : {}),
+      ...(path.waypoints.length ? { waypoints: path.waypoints } : {}),
       // The clear path is orthogonal; its corners are the planner's (#1437).
       routingMode: "orthogonal",
-      cornerOrder: seed.path.cornerOrder,
+      cornerOrder: path.cornerOrder,
     });
-    join(seed.a.component, seed.path.points);
+    join(seed.a.component, path.points);
     join(seed.b.component);
   }
 
@@ -695,18 +721,19 @@ function planNetTree(
         });
       break;
     }
+    const path = assign(best.path, best.node.endpoint, best.endpoint);
     wires.push({
       id: id(best.component.id),
       from: { kind: "endpoint", endpoint: best.node.endpoint },
       to: best.endpoint
         ? { kind: "endpoint", endpoint: best.endpoint }
         : { kind: "wire-at", point: best.point },
-      ...(best.path.waypoints.length ? { waypoints: best.path.waypoints } : {}),
+      ...(path.waypoints.length ? { waypoints: path.waypoints } : {}),
       // The clear path is orthogonal; its corners are the planner's (#1437).
       routingMode: "orthogonal",
-      cornerOrder: best.path.cornerOrder,
+      cornerOrder: path.cornerOrder,
     });
-    join(best.component, best.path.points);
+    join(best.component, path.points);
   }
   return wires;
 }

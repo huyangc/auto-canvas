@@ -1,30 +1,70 @@
 import { describe, expect, it } from "vitest";
 
 import { deviceDescriptor, subcircuitDescriptor } from "@icm/devices";
-import { createEmptyProject, type CircuitProject } from "@icm/model";
+import {
+  createEmptyProject,
+  transformPoint,
+  type CircuitProject,
+} from "@icm/model";
 import { createDesignNetlistExport } from "@icm/netlist";
-import { builtInSymbols } from "@icm/symbols";
+import {
+  builtInSymbols,
+  variantHiddenPinNames,
+  variantPinAt,
+} from "@icm/symbols";
 
-import { orientPoint } from "./orientation.js";
-import { toRnlPoint } from "./place.js";
+import { inlineRnlDefinition } from "./inline-symbols.js";
+import { inverseOrient, orientPoint } from "./orientation.js";
+import { AC_UNITS_PER_RNL_UNIT, toRnlPoint } from "./place.js";
 import {
   RNL_SYMBOLS,
   rnlBodyPortOrder,
   rnlSymbolFor,
+  symbolModelType,
   terminalOfPin,
+  type RnlSymbol,
 } from "./symbol-map.js";
 
 const symbols = new Map(builtInSymbols.map((symbol) => [symbol.id, symbol]));
 const drawnFromCanvas = RNL_SYMBOLS.filter((entry) => entry.ac !== null);
+/** A pin the part may leave unwired, as a fully differential op-amp's VOCM. */
+const optionalPin = (symbolId: string, pinName: string) =>
+  subcircuitDescriptor(symbolId)?.ports.some(
+    (port) => port.optional && port.pinName === pinName,
+  ) ?? false;
+
+/**
+ * How far series 0.4 moved the origin of a standard symbol, in RNL units along
+ * x, to put it on the column of its supply pins (the UJT: of its b1 and b2),
+ * with the art moved by as much the other way (rich-netlist/rnl#683).
+ */
+const MOVED_ORIGIN = new Map<string, number>([
+  ["$UJT", -1],
+  ...[
+    "$DIFFERENTIAL_OPAMP_SUPPLY",
+    "$DIFFERENTIAL_OPAMP_INVERTED_SUPPLY",
+    "$DIFFERENTIAL_OPAMP_TWISTED_SUPPLY",
+    "$DIFFERENTIAL_OPAMP_TWISTED_INVERTED_SUPPLY",
+    "$BUFFER_SUPPLY",
+    "$INVERTER_SUPPLY",
+  ].map((symbol): [string, number] => [symbol, 1]),
+]);
 
 /**
  * Where RNL registers a symbol, by the rules settled for the standard
  * library: a transistor on its main current path level with its control
  * pin, a switch in the middle of its switched path, a one-pin glyph on its
  * pin, a two-terminal part midway between its pins, anything else at Analog
- * Canvas's own origin. In RNL units, Analog Canvas's frame, y up.
+ * Canvas's own origin; but a standard symbol whose origin series 0.4 moved
+ * is registered back by as much, so its pins stay where Analog Canvas has
+ * them. In RNL units, Analog Canvas's frame, y up.
  */
-function registration(symbolId: string): readonly [number, number] {
+function registration(entry: RnlSymbol): readonly [number, number] {
+  const moved = entry.package.startsWith("rnl-std")
+    ? MOVED_ORIGIN.get(entry.symbol)
+    : undefined;
+  if (moved !== undefined) return [-moved + 0, 0];
+  const symbolId = entry.ac!;
   const symbol = symbols.get(symbolId)!;
   const at = new Map(symbol.pins.map((pin) => [pin.name, pin.at]));
   const mid = (a: { x: number; y: number }, b: { x: number; y: number }) => ({
@@ -33,7 +73,7 @@ function registration(symbolId: string): readonly [number, number] {
   });
   const device = deviceDescriptor(symbolId);
   let point = { x: 0, y: 0 };
-  if (device?.deviceClass === "mos")
+  if (device?.deviceClass === "mos" || device?.deviceClass === "jfet")
     point = { x: at.get("D")!.x, y: at.get("G")!.y };
   else if (device?.deviceClass === "bjt")
     point = { x: at.get("C")!.x, y: at.get("B")!.y };
@@ -54,30 +94,169 @@ function registration(symbolId: string): readonly [number, number] {
 }
 
 describe("the RNL symbol list", () => {
+  it("reads the model type each symbol's card declares", () => {
+    expect(
+      [
+        "nmos",
+        "pdmos",
+        "diode",
+        "zener-diode",
+        "npn",
+        "pnp",
+        "njfet",
+        "pjfet",
+        "resistor",
+      ].map((symbolId) => symbolModelType(symbolId)),
+    ).toEqual([
+      "nmos",
+      "pmos",
+      "d",
+      "d",
+      "npn",
+      "pnp",
+      "njf",
+      "pjf",
+      undefined,
+    ]);
+  });
   it("draws every Analog Canvas symbol", () => {
     expect(
       builtInSymbols
         .map((symbol) => symbol.id)
-        .filter((id) => !rnlSymbolFor(id)),
-    ).toEqual([]);
+        .filter((id) => !rnlSymbolFor(id))
+        .sort(),
+      // No standard RNL symbol yet (#2441, #2443, #2444): RNL_NO_SYMBOL.
+    ).toEqual([
+      "antenna",
+      "buzzer",
+      "center-tap-xfmr",
+      "controlled-current-source",
+      "current-regulative-diode",
+      "dc-motor",
+      "differential-line-driver",
+      "differential-video-amplifier",
+      "differential-video-amplifier-inputs-swapped",
+      "fully-differential-transconductance",
+      "fully-differential-transconductance-inputs-swapped",
+      "fuse",
+      "igbt",
+      "mesfet",
+      "noise-voltage-source",
+      "opamp-bias",
+      "opamp-bias-inputs-swapped",
+      "opamp-compensated",
+      "opamp-compensated-inputs-swapped",
+      "opamp-enable",
+      "opamp-enable-inputs-swapped",
+      "photodiode",
+      "phototransistor",
+      "relay",
+      "schottky-npn",
+      "shunt-regulator",
+      "single-to-diff-amplifier",
+      "solar-cell",
+      "thermocouple",
+      "thyristor",
+      "varactor-diode",
+      "voltage-reference",
+      "voltage-regulator",
+      "voltmeter",
+    ]);
   });
 
-  it("takes the chopper and appearance variants from Analog Canvas's package", () => {
+  it("takes the standard series' symbols, and appearance variants from Analog Canvas's package", () => {
     expect(rnlSymbolFor("chopper")).toMatchObject({
-      symbol: "$CANVAS_CHOPPER",
-      package: "analog-canvas-extensions",
+      symbol: "$CHOPPER_SYMBOL",
+      package: "rnl-std-functional",
     });
     expect(rnlSymbolFor("opamp")).toMatchObject({
-      symbol: "$OPAMP_5TERM",
+      symbol: "$OPAMP",
       package: "rnl-std-functional",
+    });
+    expect(rnlSymbolFor("opamp-lettered")).toMatchObject({
+      symbol: "$CANVAS_OPAMP_LETTERED",
+      package: "analog-canvas-extensions",
     });
     expect(rnlSymbolFor("ground")?.package).toBe("rnl-std-basic");
   });
 
-  it("preserves controlled-source circles and diamonds and reads legacy aliases", () => {
+  it("draws with the standard series 0.4 each part it has a symbol for", () => {
+    for (const [symbolId, symbol, pkg] of [
+      ["crystal", "$CRYSTAL", "rnl-std-basic"],
+      ["transmission-line", "$TRANSMISSION_LINE", "rnl-std-basic"],
+      ["polarized-capacitor", "$POLARIZED_CAPACITOR", "rnl-std-basic"],
+      ["led", "$LED", "rnl-std-semiconductors"],
+      ["schottky-diode", "$SCHOTTKY_DIODE", "rnl-std-semiconductors"],
+      ["shockley-diode", "$SHOCKLEY_DIODE", "rnl-std-semiconductors"],
+      ["put", "$PUT", "rnl-std-semiconductors"],
+      ["ujt", "$UJT", "rnl-std-semiconductors"],
+      ["potentiometer", "$POTENTIOMETER", "rnl-std-basic"],
+      ["photoresistor", "$PHOTORESISTOR", "rnl-std-basic"],
+      ["speaker", "$SPEAKER", "rnl-std-basic"],
+      ["microphone", "$MICROPHONE", "rnl-std-basic"],
+      ["sine-voltage-source", "$SINE_VOLTAGE_SOURCE", "rnl-std-basic"],
+      ["ammeter", "$AMMETER", "rnl-std-basic"],
+      ["pulse-voltage-source", "$PULSE_VOLTAGE_SOURCE", "rnl-std-basic"],
+      [
+        "opamp-differential-crossed",
+        "$DIFFERENTIAL_OPAMP_TWISTED",
+        "rnl-std-functional",
+      ],
+    ] as const)
+      expect(rnlSymbolFor(symbolId), symbolId).toMatchObject({
+        symbol,
+        package: pkg,
+      });
+    // The transformer's terminals are the standard's p1 n1 p2 n2.
+    expect(
+      rnlSymbolFor("xfmr")!.terminals.map((terminal) => terminal.name),
+    ).toEqual(["p1", "n1", "p2", "n2"]);
+    // 4-terminal MOSFETs keep the body pin at (1, 0), where the standard
+    // series 0.4 has moved it; its own read back.
+    expect(rnlSymbolFor("nmos")).toMatchObject({
+      symbol: "$CANVAS_NMOS_4TERM",
+      package: "analog-canvas-extensions",
+    });
+    expect(
+      RNL_SYMBOLS.find((entry) => entry.symbol === "$NMOS_4TERM"),
+    ).toMatchObject({ ac: "nmos", importOnly: true });
+  });
+
+  it("draws the wide chopper with its own symbol, defined in the file (#2170)", () => {
+    const narrow = rnlSymbolFor("chopper")!;
+    const wide = rnlSymbolFor("chopper", "wide")!;
+    expect(wide).toMatchObject({
+      symbol: "$CANVAS_CHOPPER_WIDE",
+      inline: true,
+      package: "",
+      ac: "chopper",
+      variant: "wide",
+      terminals: narrow.terminals,
+      undrawnPins: narrow.undrawnPins,
+    });
+    // The pins keep their terminals and move to the box's corners.
+    expect(wide.pins.map((pin) => [pin.acPin, pin.terminal, pin.at])).toEqual([
+      ["INP", 1, [-2, 4]],
+      ["INN", 2, [-2, -4]],
+      ["OUTP", 3, [2, 4]],
+      ["OUTN", 4, [2, -4]],
+    ]);
+    const definition = inlineRnlDefinition(wide);
+    expect(definition.box).toEqual([-2.4, -4.4, 2.4, 4.4]);
+    // The narrow chopper still comes from the standard series.
+    expect(narrow).toMatchObject({
+      symbol: "$CHOPPER_SYMBOL",
+      package: "rnl-std-functional",
+    });
+    expect(narrow.inline).toBeUndefined();
+  });
+
+  it("draws controlled-source diamonds with the standard symbols and circles with Analog Canvas's", () => {
     for (const source of ["vcvs", "vccs", "ccvs", "cccs"]) {
       expect(rnlSymbolFor(source, "diamond")).toMatchObject({
-        symbol: `$${source.toUpperCase()}`,
+        symbol: source.endsWith("vs")
+          ? "$CONTROLLED_VOLTAGE_SOURCE"
+          : "$CONTROLLED_CURRENT_SOURCE",
         package: "rnl-std-basic",
         variant: "diamond",
         importOnly: false,
@@ -88,25 +267,23 @@ describe("the RNL symbol list", () => {
         variant: null,
         importOnly: false,
       });
-      expect(
-        RNL_SYMBOLS.find(
-          (entry) => entry.symbol === `$CANVAS_${source.toUpperCase()}_DIAMOND`,
-        ),
-      ).toMatchObject({
-        ac: source,
-        variant: "diamond",
-        importOnly: true,
-      });
     }
+    expect(
+      RNL_SYMBOLS.some(
+        (entry) =>
+          /^\$CANVAS_\w+_DIAMOND$/u.test(entry.symbol) &&
+          entry.ac !== "current-source",
+      ),
+    ).toBe(false);
   });
 
   it("draws the op-amp kinds with + on top, Analog Canvas's − on top ones flipped", () => {
     expect(rnlSymbolFor("opamp-inputs-swapped")).toMatchObject({
-      symbol: "$OPAMP_5TERM",
+      symbol: "$OPAMP",
       orient: "R0",
     });
     expect(rnlSymbolFor("opamp")).toMatchObject({
-      symbol: "$OPAMP_5TERM",
+      symbol: "$OPAMP",
       orient: "MX",
     });
     expect(rnlSymbolFor("opamp-differential")).toMatchObject({
@@ -114,7 +291,26 @@ describe("the RNL symbol list", () => {
       orient: "MX",
     });
     for (const entry of RNL_SYMBOLS)
-      expect(["R0", "MX"], entry.symbol).toContain(entry.orient);
+      expect(["R0", "MX", "R90", "R270"], entry.symbol).toContain(entry.orient);
+  });
+
+  it("lays the diodes and the transformer across, as Analog Canvas draws them, where RNL stands them upright", () => {
+    for (const symbolId of [
+      "diode",
+      "zener-diode",
+      "led",
+      "schottky-diode",
+      "shockley-diode",
+      "put",
+    ])
+      expect(rnlSymbolFor(symbolId)?.orient, symbolId).toBe("R90");
+    expect(
+      rnlSymbolFor("diode")?.pins.map((pin) => [pin.acPin, pin.at]),
+    ).toEqual([
+      ["A", [0, 2]],
+      ["K", [0, -2]],
+    ]);
+    expect(rnlSymbolFor("xfmr")?.orient).toBe("R270");
   });
 
   it("draws the 4-input gates as Analog Canvas does, and reads RNL's standard ones back", () => {
@@ -142,7 +338,6 @@ describe("the RNL symbol list", () => {
         [-3, -2],
       ]);
     }
-    expect(RNL_SYMBOLS.filter((entry) => entry.importOnly)).toHaveLength(11);
   });
 
   it("names the definition a glyph or a drawing-only part draws", () => {
@@ -159,8 +354,22 @@ describe("the RNL symbol list", () => {
   });
 
   it("registers each symbol by the agreed rules", () => {
-    for (const entry of drawnFromCanvas)
-      expect(entry.offset, entry.symbol).toEqual(registration(entry.ac!));
+    for (const entry of drawnFromCanvas) {
+      const [x, y] = registration(entry);
+      if (!entry.baseRotation) {
+        expect(entry.offset, entry.symbol).toEqual([x, y]);
+        continue;
+      }
+      const turned = toRnlPoint(
+        transformPoint(
+          { x: x * AC_UNITS_PER_RNL_UNIT, y: -y * AC_UNITS_PER_RNL_UNIT },
+          { x: 0, y: 0 },
+          { rotation: 45, mirror: "none" },
+        ),
+      );
+      expect(entry.offset[0], entry.symbol).toBeCloseTo(turned[0]!, 6);
+      expect(entry.offset[1], entry.symbol).toBeCloseTo(turned[1]!, 6);
+    }
   });
 
   it("draws a pin wherever Analog Canvas shows one, and only there", () => {
@@ -176,24 +385,27 @@ describe("the RNL symbol list", () => {
         )
           ? null
           : symbol.defaultVariantId);
-      const hidden = new Set(
-        symbol.variants?.find((variant) => variant.id === variantId)
-          ?.hiddenPinNames ?? [],
+      const variant = symbol.variants?.find(
+        (candidate) => candidate.id === variantId,
       );
-      const shown = symbol.pins.filter((pin) => !hidden.has(pin.name));
+      // A pin the variant moves is shown where it moves it (#2170).
+      const hidden = variantHiddenPinNames(variant);
+      const shown = symbol.pins
+        .filter((pin) => !hidden.has(pin.name))
+        .map((pin) => ({ ...pin, at: variantPinAt(variant, pin) }));
       expect(entry.pins.map((pin) => pin.acPin).sort(), entry.symbol).toEqual(
         shown.map((pin) => pin.name).sort(),
       );
       for (const pin of entry.pins) {
         expect(entry.terminals[pin.terminal - 1]!.drawn).toBe(true);
-        // A row that only reads files back has its pins where RNL's symbol does.
-        if (entry.importOnly) continue;
+        // A read-only row or a diagonal symbol uses the package's pin geometry.
+        if (entry.importOnly || entry.baseRotation) continue;
         const [x, y] = toRnlPoint(
           shown.find((item) => item.name === pin.acPin)!.at,
         );
-        // Analog Canvas draws the symbol turned by entry.orient (R0 or MX,
-        // each its own inverse) about the registration point.
-        const [sx, sy] = orientPoint(entry.orient, [
+        // Analog Canvas draws the symbol turned by entry.orient about the
+        // registration point.
+        const [sx, sy] = orientPoint(inverseOrient(entry.orient), [
           x - entry.offset[0],
           y - entry.offset[1],
         ]);
@@ -202,10 +414,17 @@ describe("the RNL symbol list", () => {
           Math.round(sy * 1e6) / 1e6 + 0,
         ]);
       }
+      // A drawing stencil with no undrawn terminal, as RNL's two-terminal
+      // Delay Cell, has none for a hidden supply to take (#1941).
       expect(
         entry.undrawnPins.map((pin) => pin.acPin).sort(),
         entry.symbol,
-      ).toEqual([...hidden].sort());
+      ).toEqual(
+        entry.terminals.some((terminal) => !terminal.drawn)
+          ? // RNL has no terminal for an optional pin, as VOCM (#2443).
+            [...hidden].filter((name) => !optionalPin(entry.ac!, name)).sort()
+          : [],
+      );
     }
   });
 
@@ -226,13 +445,15 @@ describe("the RNL symbol list", () => {
       const body = subcircuitDescriptor(entry.ac!);
       if (!body || entry.importOnly) continue;
       expect(
-        body.ports.map((port) =>
-          port.supply
-            ? port.supply === "VDD"
-              ? "vp"
-              : "vn"
-            : entry.terminals[terminalOfPin(entry, port.pinName)! - 1]!.name,
-        ),
+        body.ports
+          .filter((port) => !port.optional)
+          .map((port) =>
+            port.supply
+              ? port.supply === "VDD"
+                ? "vp"
+                : "vn"
+              : entry.terminals[terminalOfPin(entry, port.pinName)! - 1]!.name,
+          ),
         entry.symbol,
       ).toEqual(entry.acNetlistOrder);
     }

@@ -2,34 +2,55 @@
   {
     "id": "fd-two-stage",
     "file": "apps/editor/src/examples/fully-differential-two-stage-op-amp.icproj.json",
-    "documentId": "document-main"
+    "documentId": "document-main",
+    "crossingLimit": 9,
+    "editorCrossingLimit": 9,
+    "quickCrossingLimit": 12
   },
   {
     "id": "common-source-ac",
     "file": "apps/editor/src/examples/common-source-amplifier.icproj.json",
-    "documentId": "document-main"
+    "documentId": "document-main",
+    "crossingLimit": 2,
+    "editorCrossingLimit": 0,
+    "quickCrossingLimit": 2
   },
   {
     "id": "skew",
-    "file": "fixtures/gallery-redline/f22q5vhdb5.icproj.json"
+    "file": "fixtures/gallery-redline/f22q5vhdb5.icproj.json",
+    "crossingLimit": 4,
+    "editorCrossingLimit": null,
+    "quickCrossingLimit": 4
   },
   {
     "id": "deadtime",
-    "file": "fixtures/gallery-redline/3tfmrzevfe.icproj.json"
+    "file": "fixtures/gallery-redline/3tfmrzevfe.icproj.json",
+    "crossingLimit": 17,
+    "editorCrossingLimit": 5,
+    "quickCrossingLimit": 17
   },
   {
     "id": "ota-sky130",
     "file": "apps/editor/src/examples/five-transistor-ota-sky130.icproj.json",
-    "documentId": "document-ota-5t"
+    "documentId": "document-ota-5t",
+    "crossingLimit": 3,
+    "editorCrossingLimit": 0,
+    "quickCrossingLimit": 3
   },
   {
     "id": "widlar",
     "file": "fixtures/gallery-redline/b5cn37k3a9.icproj.json",
-    "documentId": "document-main"
+    "documentId": "document-main",
+    "crossingLimit": 5,
+    "editorCrossingLimit": 0,
+    "quickCrossingLimit": 5
   },
   {
     "id": "ltc3452",
     "file": "fixtures/gallery-redline/ycg43babwa.icproj.json",
-    "documentId": "document-main"
+    "documentId": "document-main",
+    "crossingLimit": 22,
+    "editorCrossingLimit": 11,
+    "quickCrossingLimit": 22
   }
 ]

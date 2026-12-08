@@ -4,12 +4,17 @@ import {
   shareEqualDocumentStructure,
   type SchematicDocument,
 } from "@icm/model";
-import { EditTransactionSchema, type EditTransaction } from "./edit-schema.js";
-import { executeTransaction } from "./transaction.js";
+import {
+  EditTransactionSchema,
+  type EditTransaction,
+  type SchematicEdit,
+} from "./edit-schema.js";
+import { rejectTransaction } from "./transaction-result.js";
+import { applyTransaction, type executeTransaction } from "./transaction.js";
 import type {
   AppliedTransaction,
   EditExecutionContext,
-  EditTransactionResult,
+  RejectedTransaction,
 } from "./transaction-result.js";
 
 /** An engine-owned calculation, never a persisted or Agent protocol value. */
@@ -19,7 +24,7 @@ export interface PreparedTransaction {
 }
 
 interface Preparation {
-  source: string;
+  source: string | SchematicDocument;
   edits: string;
   symbols: readonly (readonly [string, string | undefined])[];
   context: string;
@@ -77,16 +82,51 @@ function executionContextKey(
   });
 }
 
-/** Prepare through the same atomic executor used by GUI, Agent and Project edits. */
+interface PreparationRouting {
+  readMembership?: Parameters<typeof executeTransaction>[3];
+  changedNetIds: Set<string>;
+}
+
+/** Prepare a detachable preview through the ordinary atomic executor. */
 export function prepareTransaction(
   document: SchematicDocument,
   input: EditTransaction | unknown,
   context: EditExecutionContext = {},
-): {
-  result: EditTransactionResult;
-  prepared?: PreparedTransaction;
-} {
-  const result = executeTransaction(document, input, context);
+  routing?: PreparationRouting,
+) {
+  return prepare(document, input, context, routing, false);
+}
+
+/** The Wire gate keeps the candidate private until Canvas adoption. */
+export function prepareCanvasTransaction(
+  document: SchematicDocument,
+  input: EditTransaction | unknown,
+  context: EditExecutionContext = {},
+  routing?: PreparationRouting,
+) {
+  return prepare(document, input, context, routing, isFrozenSnapshot(document));
+}
+
+function prepare(
+  document: SchematicDocument,
+  input: EditTransaction | unknown,
+  context: EditExecutionContext,
+  routing: PreparationRouting | undefined,
+  keepOwned: boolean,
+):
+  | { result: RejectedTransaction; prepared?: undefined }
+  | {
+      result: AppliedTransaction;
+      membershipUnchanged: boolean;
+      prepared: PreparedTransaction;
+    } {
+  const result = applyTransaction(
+    document,
+    input,
+    context,
+    routing?.readMembership,
+    keepOwned,
+  );
   if (!result.ok) return { result };
   const transaction = EditTransactionSchema.parse(input);
   const symbols = symbolDependencies(transaction, document, result.document);
@@ -97,36 +137,98 @@ export function prepareTransaction(
   // Exposed previews cannot alter the validated result later adopted by a
   // commit. Keep the mutable Map private, and copy it for each consumer.
   const { coalescedEndpoints, ...content } = result;
-  const detached = structuredClone(content);
+  const detached = keepOwned ? content : structuredClone(content);
   if (isFrozenSnapshot(document))
     detached.document = shareEqualDocumentStructure(
       document,
       detached.document,
+      routing?.changedNetIds,
     );
-  const owned = freezeSnapshot(detached);
+  const owned = {
+    ...freezeSnapshot(detached),
+    ...(coalescedEndpoints
+      ? { coalescedEndpoints: new Map(coalescedEndpoints) }
+      : {}),
+  };
   preparations.set(prepared, {
-    source: JSON.stringify(document),
+    source: isFrozenSnapshot(document) ? document : JSON.stringify(document),
     edits: JSON.stringify(transaction.edits),
     symbols,
     context: executionContextKey(context, symbols),
-    result: {
-      ...owned,
-      ...(coalescedEndpoints
-        ? { coalescedEndpoints: new Map(coalescedEndpoints) }
-        : {}),
-    },
+    result: owned,
   });
   latestPreparation.set(document, prepared);
-  return { result, prepared };
+  return {
+    result: keepOwned ? owned : result,
+    prepared,
+    membershipUnchanged:
+      detached.document.nets === document.nets &&
+      detached.document.junctions === document.junctions,
+  };
 }
 
-/** Only registered, matching calculations can bypass repeated work. */
+function matchesPreparedContext(
+  preparation: Preparation,
+  context: EditExecutionContext,
+) {
+  return (
+    preparation.context === executionContextKey(context, preparation.symbols)
+  );
+}
+
+/** Adopt the privately owned result for one synchronous Canvas commit. */
+export function adoptPreparedCanvasTransaction(
+  document: SchematicDocument,
+  edits: readonly SchematicEdit[],
+  token: PreparedTransaction,
+  context: EditExecutionContext,
+): AppliedTransaction | RejectedTransaction {
+  if (document.id !== token.documentId || document.revision !== token.revision)
+    return rejectTransaction(
+      document,
+      "STALE_REVISION",
+      "The Cell changed before the wiring edit was committed",
+    );
+  const preparation = preparations.get(token);
+  const parsed = EditTransactionSchema.shape.edits.safeParse(edits);
+  if (
+    !preparation ||
+    preparation.source !== document ||
+    !parsed.success ||
+    preparation.edits !== JSON.stringify(parsed.data) ||
+    !matchesPreparedContext(preparation, context)
+  )
+    return rejectTransaction(
+      document,
+      "EDIT_PRECONDITION",
+      "The wiring edit or its electrical context changed before commit",
+    );
+
+  const result = preparation.result;
+  return {
+    ...result,
+    revision: result.proposedRevision,
+    applied: result.proposedRevision !== document.revision,
+    ...(result.coalescedEndpoints
+      ? { coalescedEndpoints: new Map(result.coalescedEndpoints) }
+      : {}),
+  };
+}
+
 export function reusePreparedTransaction(
   document: SchematicDocument,
   transaction: EditTransaction,
   context: EditExecutionContext,
 ): AppliedTransaction | undefined {
-  let source: string | undefined;
+  let sourceContent: string | undefined;
+  function matchesSource(source: Preparation["source"]): boolean {
+    // Only an engine-owned immutable source is stored by identity. Equivalent
+    // independently loaded documents and mutable inputs retain content checks.
+    if (source === document) return true;
+    const expected =
+      typeof source === "string" ? source : JSON.stringify(source);
+    return expected === (sourceContent ??= JSON.stringify(document));
+  }
   let edits: string | undefined;
   const latest = latestPreparation.get(document);
   const candidates = context.preparedTransactions ?? (latest ? [latest] : []);
@@ -139,9 +241,23 @@ export function reusePreparedTransaction(
     )
       continue;
     if (
+      context.resultOwnership === "owned" &&
+      transaction.dryRun !== true &&
+      preparation.source === document
+    ) {
+      const adopted = adoptPreparedCanvasTransaction(
+        document,
+        transaction.edits,
+        token,
+        context,
+      );
+      if (adopted.ok) return adopted;
+      continue;
+    }
+    if (
       preparation.edits !== (edits ??= JSON.stringify(transaction.edits)) ||
-      preparation.source !== (source ??= JSON.stringify(document)) ||
-      preparation.context !== executionContextKey(context, preparation.symbols)
+      !matchesSource(preparation.source) ||
+      !matchesPreparedContext(preparation, context)
     )
       continue;
     const result = preparation.result;

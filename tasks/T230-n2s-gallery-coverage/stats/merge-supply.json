@@ -1,0 +1,13 @@
+[
+  {
+    "stage": "native-apply-and-verify",
+    "reason": "valid",
+    "counts": {
+      "0-4": 29,
+      "5-10": 101,
+      "11-20": 1,
+      "21-plus": 1
+    },
+    "total": 132
+  }
+]

@@ -11,10 +11,21 @@ export const agentRazaviAuthoringCatalog = {
       symbolId: "and-gate",
       name: "AND Gate",
       category: "logic",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -30,
         y: -15.08,
@@ -52,8 +63,49 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 20,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -30,
+            y: -15.08,
+            width: 50,
+            height: 30.01,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -30,
+            y: -20,
+            width: 50,
+            height: 40,
+          },
+        },
+      ],
     },
     {
       symbolId: "battery",
@@ -63,6 +115,74 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "dc",
+          default: "1",
+        },
+        {
+          name: "waveform",
+          default: "dc",
+          choices: ["dc", "pulse", "sin", "pwl"],
+        },
+        {
+          name: "pwlPoints",
+        },
+        {
+          name: "acMagnitude",
+        },
+        {
+          name: "acPhase",
+        },
+        {
+          name: "low",
+          default: "0",
+        },
+        {
+          name: "high",
+          default: "1",
+        },
+        {
+          name: "delay",
+          default: "0",
+        },
+        {
+          name: "rise",
+          default: "1ps",
+        },
+        {
+          name: "fall",
+          default: "1ps",
+        },
+        {
+          name: "width",
+          default: "5ns",
+        },
+        {
+          name: "period",
+          default: "10ns",
+        },
+        {
+          name: "offset",
+          default: "0",
+        },
+        {
+          name: "amplitude",
+          default: "1",
+        },
+        {
+          name: "frequency",
+          default: "1k",
+        },
+        {
+          name: "damping",
+          default: "0",
+        },
+        {
+          name: "phase",
+          default: "0",
+        },
+      ],
       bounds: {
         x: -15.35,
         y: -20,
@@ -94,13 +214,175 @@ export const agentRazaviAuthoringCatalog = {
       variants: [],
     },
     {
-      symbolId: "buffer",
-      name: "Buffer",
-      category: "logic",
+      symbolId: "thermocouple",
+      name: "Thermocouple",
+      category: "source",
       defaultVariantId: null,
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "dc",
+          default: "1m",
+        },
+        {
+          name: "waveform",
+          default: "dc",
+          choices: ["dc", "pulse", "sin", "pwl"],
+        },
+        {
+          name: "pwlPoints",
+        },
+        {
+          name: "acMagnitude",
+        },
+        {
+          name: "acPhase",
+        },
+        {
+          name: "low",
+          default: "0",
+        },
+        {
+          name: "high",
+          default: "1",
+        },
+        {
+          name: "delay",
+          default: "0",
+        },
+        {
+          name: "rise",
+          default: "1ps",
+        },
+        {
+          name: "fall",
+          default: "1ps",
+        },
+        {
+          name: "width",
+          default: "5ns",
+        },
+        {
+          name: "period",
+          default: "10ns",
+        },
+        {
+          name: "offset",
+          default: "0",
+        },
+        {
+          name: "amplitude",
+          default: "1",
+        },
+        {
+          name: "frequency",
+          default: "1k",
+        },
+        {
+          name: "damping",
+          default: "0",
+        },
+        {
+          name: "phase",
+          default: "0",
+        },
+      ],
+      bounds: {
+        x: -8,
+        y: -20,
+        width: 20,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "+",
+          role: "positive",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "-",
+          role: "negative",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "solar-cell",
+      name: "Solar Cell",
+      category: "source",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "isc",
+          default: "10m",
+        },
+      ],
+      parametersOpen: true,
+      bounds: {
+        x: -22,
+        y: -20,
+        width: 37.99,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "+",
+          role: "positive",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "-",
+          role: "negative",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "buffer",
+      name: "Buffer",
+      category: "logic",
+      defaultVariantId: "signal-pins",
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -30,
         y: -13.75,
@@ -128,8 +410,49 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 20,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -30,
+            y: -13.75,
+            width: 40,
+            height: 28.75,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -30,
+            y: -20,
+            width: 40,
+            height: 40,
+          },
+        },
+      ],
     },
     {
       symbolId: "capacitor",
@@ -139,6 +462,12 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "value",
+          default: "1p",
+        },
+      ],
       bounds: {
         x: -8.06,
         y: -20,
@@ -170,6 +499,99 @@ export const agentRazaviAuthoringCatalog = {
       variants: [],
     },
     {
+      symbolId: "polarized-capacitor",
+      name: "Polarized Capacitor",
+      category: "passive",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "value",
+          default: "1p",
+        },
+      ],
+      bounds: {
+        x: -11,
+        y: -20,
+        width: 19.06,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "1",
+          role: "passive",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "2",
+          role: "passive",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "mos-varactor",
+      name: "MOS Varactor",
+      category: "passive",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [],
+      bounds: {
+        x: -40,
+        y: -30,
+        width: 80,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "G1",
+          role: "passive",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 40,
+            y: 0,
+          },
+        },
+        {
+          name: "W",
+          role: "passive",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -30,
+          },
+        },
+        {
+          name: "G2",
+          role: "passive",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: 0,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
       symbolId: "closed-switch",
       name: "Closed Switch",
       category: "switch",
@@ -177,6 +599,7 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [],
       bounds: {
         x: -20,
         y: -4.7,
@@ -211,7 +634,7 @@ export const agentRazaviAuthoringCatalog = {
       symbolId: "comparator",
       name: "Comparator",
       category: "analog-block",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
@@ -252,17 +675,72 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -30,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 30,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+      ],
     },
     {
       symbolId: "comparator-differential",
       name: "Fully Differential Comparator",
       category: "analog-block",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "vhigh",
+          default: "VDD",
+        },
+        {
+          name: "vlow",
+          default: "0",
+        },
+        {
+          name: "vtransition",
+          default: "1m",
+        },
+      ],
       bounds: {
         x: -40,
         y: -30,
@@ -310,8 +788,49 @@ export const agentRazaviAuthoringCatalog = {
             y: -10,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -30,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 30,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+      ],
     },
     {
       symbolId: "crystal",
@@ -321,6 +840,25 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "rm",
+          default: "25",
+        },
+        {
+          name: "lm",
+          default: "12.7m",
+        },
+        {
+          name: "cm",
+          default: "20f",
+        },
+        {
+          name: "c0",
+          default: "5p",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -8,
         y: -20,
@@ -359,6 +897,74 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "dc",
+          default: "1m",
+        },
+        {
+          name: "waveform",
+          default: "dc",
+          choices: ["dc", "pulse", "sin", "pwl"],
+        },
+        {
+          name: "pwlPoints",
+        },
+        {
+          name: "acMagnitude",
+        },
+        {
+          name: "acPhase",
+        },
+        {
+          name: "low",
+          default: "0",
+        },
+        {
+          name: "high",
+          default: "1m",
+        },
+        {
+          name: "delay",
+          default: "0",
+        },
+        {
+          name: "rise",
+          default: "1ps",
+        },
+        {
+          name: "fall",
+          default: "1ps",
+        },
+        {
+          name: "width",
+          default: "5ns",
+        },
+        {
+          name: "period",
+          default: "10ns",
+        },
+        {
+          name: "offset",
+          default: "0",
+        },
+        {
+          name: "amplitude",
+          default: "1m",
+        },
+        {
+          name: "frequency",
+          default: "1k",
+        },
+        {
+          name: "damping",
+          default: "0",
+        },
+        {
+          name: "phase",
+          default: "0",
+        },
+      ],
       bounds: {
         x: -10.76,
         y: -20,
@@ -401,6 +1007,61 @@ export const agentRazaviAuthoringCatalog = {
       ],
     },
     {
+      symbolId: "controlled-current-source",
+      name: "Controlled Current Source",
+      category: "source",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "gm",
+          default: "1m",
+        },
+      ],
+      parametersOpen: true,
+      bounds: {
+        x: -20,
+        y: -20,
+        width: 30.76,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "+",
+          role: "positive",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "-",
+          role: "negative",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
+        {
+          name: "CTRL",
+          role: "input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: 0,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
       symbolId: "vccs",
       name: "Voltage-Controlled Current Source",
       category: "source",
@@ -408,6 +1069,12 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "gm",
+          default: "1m",
+        },
+      ],
       bounds: {
         x: -10.76,
         y: -20,
@@ -457,6 +1124,12 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "gain",
+          default: "1",
+        },
+      ],
       bounds: {
         x: -10.76,
         y: -20,
@@ -502,10 +1175,21 @@ export const agentRazaviAuthoringCatalog = {
       symbolId: "d-flip-flop",
       name: "D Flip-Flop",
       category: "logic",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -42,
         y: -27,
@@ -553,17 +1237,69 @@ export const agentRazaviAuthoringCatalog = {
             y: 10,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -40,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 40,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -42,
+            y: -27,
+            width: 84,
+            height: 54,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -42,
+            y: -40,
+            width: 84,
+            height: 80,
+          },
+        },
+      ],
     },
     {
       symbolId: "d-flip-flop-reset",
       name: "D Flip-Flop (Reset)",
       category: "logic",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -42,
         y: -27,
@@ -621,17 +1357,69 @@ export const agentRazaviAuthoringCatalog = {
             y: 10,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -40,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: 50,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -42,
+            y: -27,
+            width: 84,
+            height: 79,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -42,
+            y: -40,
+            width: 84,
+            height: 92,
+          },
+        },
+      ],
     },
     {
       symbolId: "d-flip-flop-q",
       name: "D Flip-Flop (Q)",
       category: "logic",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -42,
         y: -27,
@@ -669,17 +1457,68 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -40,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 40,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -42,
+            y: -27,
+            width: 84,
+            height: 54,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -42,
+            y: -40,
+            width: 84,
+            height: 80,
+          },
+        },
+      ],
     },
     {
       symbolId: "delay-cell",
       name: "Delay Cell",
       category: "logic",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "tpd",
+          default: "10p",
+        },
+      ],
       bounds: {
         x: -44,
         y: -24,
@@ -707,17 +1546,71 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -44,
+            y: -24,
+            width: 88,
+            height: 48,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -44,
+            y: -24,
+            width: 88,
+            height: 48,
+          },
+        },
+      ],
     },
     {
       symbolId: "adder",
       name: "Adder",
       category: "signal-flow",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "hidden",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "signA",
+          default: "+",
+          choices: ["+", "-"],
+        },
+        {
+          name: "signB",
+          default: "+",
+          choices: ["+", "-"],
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -20,
         y: -12,
@@ -755,17 +1648,65 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 10,
+            y: 20,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -20,
+            y: -12,
+            width: 40,
+            height: 32,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -20,
+            y: -20,
+            width: 40,
+            height: 40,
+          },
+        },
+      ],
     },
     {
       symbolId: "multiplier",
       name: "Multiplier",
       category: "signal-flow",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "hidden",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "gain",
+          default: "1",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -20,
         y: -12,
@@ -803,17 +1744,65 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 10,
+            y: 20,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -20,
+            y: -12,
+            width: 40,
+            height: 32,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -20,
+            y: -20,
+            width: 40,
+            height: 40,
+          },
+        },
+      ],
     },
     {
       symbolId: "transconductance",
       name: "Transconductance (gₘ)",
       category: "analog-block",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "hidden",
       formula: true,
       coefficient: true,
+      parameters: [
+        {
+          name: "gm",
+          default: "1m",
+        },
+      ],
+      parametersOpen: true,
       bounds: null,
       pins: [
         {
@@ -836,17 +1825,55 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -40,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 40,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: null,
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: null,
+        },
+      ],
     },
     {
       symbolId: "differential-transconductance",
       name: "Differential Transconductance (gₘ)",
       category: "analog-block",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "hidden",
       formula: true,
       coefficient: true,
+      parameters: [
+        {
+          name: "gm",
+          default: "1m",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -30,
         y: -35,
@@ -884,8 +1911,49 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -40,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 40,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -30,
+            y: -35,
+            width: 60,
+            height: 70,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -30,
+            y: -40,
+            width: 60,
+            height: 80,
+          },
+        },
+      ],
     },
     {
       symbolId: "integrator",
@@ -995,10 +2063,10 @@ export const agentRazaviAuthoringCatalog = {
       formula: false,
       coefficient: false,
       bounds: {
-        x: -34,
-        y: -24,
-        width: 68,
-        height: 48,
+        x: -30,
+        y: -20,
+        width: 60,
+        height: 40,
       },
       pins: [
         {
@@ -1025,6 +2093,112 @@ export const agentRazaviAuthoringCatalog = {
       variants: [],
     },
     {
+      symbolId: "fully-differential-transconductance",
+      name: "Fully Differential Transconductance (gₘ)",
+      category: "analog-block",
+      defaultVariantId: "signal-pins",
+      labelVisibility: "shown",
+      formula: true,
+      coefficient: true,
+      parameters: [
+        {
+          name: "gm",
+          default: "1m",
+        },
+      ],
+      parametersOpen: true,
+      bounds: {
+        x: -30,
+        y: -35,
+        width: 60,
+        height: 70,
+      },
+      pins: [
+        {
+          name: "IN+",
+          role: "non-inverting-input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -30,
+            y: 10,
+          },
+        },
+        {
+          name: "IN-",
+          role: "inverting-input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -30,
+            y: -10,
+          },
+        },
+        {
+          name: "OUT+",
+          role: "output",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 30,
+            y: -10,
+          },
+        },
+        {
+          name: "OUT-",
+          role: "output",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 30,
+            y: 10,
+          },
+        },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -40,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 40,
+          },
+        },
+      ],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -30,
+            y: -35,
+            width: 60,
+            height: 70,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -30,
+            y: -40,
+            width: 60,
+            height: 80,
+          },
+        },
+      ],
+    },
+    {
       symbolId: "diode",
       name: "Diode",
       category: "passive",
@@ -1032,6 +2206,228 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "area",
+        },
+      ],
+      bounds: {
+        x: -20,
+        y: -7.34,
+        width: 40,
+        height: 14.68,
+      },
+      pins: [
+        {
+          name: "A",
+          role: "anode",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: 0,
+          },
+        },
+        {
+          name: "K",
+          role: "cathode",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 20,
+            y: 0,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "led",
+      name: "LED or Laser Diode",
+      category: "passive",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "area",
+        },
+      ],
+      bounds: {
+        x: -20,
+        y: -15,
+        width: 40,
+        height: 22.34,
+      },
+      pins: [
+        {
+          name: "A",
+          role: "anode",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: 0,
+          },
+        },
+        {
+          name: "K",
+          role: "cathode",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 20,
+            y: 0,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "photodiode",
+      name: "Photodiode",
+      category: "passive",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "area",
+        },
+      ],
+      bounds: {
+        x: -20,
+        y: -17,
+        width: 40,
+        height: 24.34,
+      },
+      pins: [
+        {
+          name: "A",
+          role: "anode",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: 0,
+          },
+        },
+        {
+          name: "K",
+          role: "cathode",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 20,
+            y: 0,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "varactor-diode",
+      name: "Varactor Diode",
+      category: "passive",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "area",
+        },
+      ],
+      bounds: {
+        x: -20,
+        y: -7.34,
+        width: 40,
+        height: 14.68,
+      },
+      pins: [
+        {
+          name: "A",
+          role: "anode",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: 0,
+          },
+        },
+        {
+          name: "K",
+          role: "cathode",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 20,
+            y: 0,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "current-regulative-diode",
+      name: "Current-Regulative Diode",
+      category: "passive",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "idss",
+          default: "5m",
+        },
+      ],
+      parametersOpen: true,
+      bounds: {
+        x: -20,
+        y: -7,
+        width: 40,
+        height: 14,
+      },
+      pins: [
+        {
+          name: "A",
+          role: "anode",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: 0,
+          },
+        },
+        {
+          name: "K",
+          role: "cathode",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 20,
+            y: 0,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "schottky-diode",
+      name: "Schottky Diode",
+      category: "passive",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "area",
+        },
+      ],
       bounds: {
         x: -20,
         y: -7.34,
@@ -1070,6 +2466,7 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [],
       bounds: {
         x: -20,
         y: -20,
@@ -1118,6 +2515,7 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "hidden",
       formula: false,
       coefficient: false,
+      parameters: [],
       bounds: {
         x: -6.4,
         y: -10,
@@ -1139,6 +2537,35 @@ export const agentRazaviAuthoringCatalog = {
       variants: [],
     },
     {
+      symbolId: "named-ground",
+      name: "Named Ground",
+      category: "power",
+      defaultVariantId: null,
+      labelVisibility: "hidden",
+      formula: false,
+      coefficient: false,
+      parameters: [],
+      bounds: {
+        x: -6.4,
+        y: -10,
+        width: 12.8,
+        height: 21.05,
+      },
+      pins: [
+        {
+          name: "P",
+          role: "power",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -10,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
       symbolId: "ideal-switch",
       name: "Open Switch",
       category: "switch",
@@ -1146,6 +2573,7 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [],
       bounds: {
         x: -20,
         y: -12.81,
@@ -1184,6 +2612,12 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "value",
+          default: "1n",
+        },
+      ],
       bounds: {
         x: -15,
         y: -32,
@@ -1222,6 +2656,12 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "value",
+          default: "1n",
+        },
+      ],
       bounds: {
         x: -10,
         y: -24,
@@ -1260,6 +2700,24 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "l1",
+          default: "1n",
+        },
+        {
+          name: "l2",
+          default: "1n",
+        },
+        {
+          name: "k",
+          default: "1",
+        },
+        {
+          name: "cb",
+          default: "1p",
+        },
+      ],
       bounds: {
         x: -94,
         y: -56,
@@ -1308,6 +2766,20 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "lp",
+          default: "1n",
+        },
+        {
+          name: "ls",
+          default: "1n",
+        },
+        {
+          name: "k",
+          default: "1",
+        },
+      ],
       bounds: {
         x: -24,
         y: -24,
@@ -1356,7 +2828,18 @@ export const agentRazaviAuthoringCatalog = {
           },
         },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "mirrored",
+          hiddenPinNames: [],
+          bounds: {
+            x: -24,
+            y: -24,
+            width: 48,
+            height: 48,
+          },
+        },
+      ],
     },
     {
       symbolId: "center-tap-inductor",
@@ -1366,6 +2849,20 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "l1",
+          default: "1n",
+        },
+        {
+          name: "l2",
+          default: "1n",
+        },
+        {
+          name: "k",
+          default: "0",
+        },
+      ],
       bounds: {
         x: -54,
         y: -16,
@@ -1407,13 +2904,307 @@ export const agentRazaviAuthoringCatalog = {
       variants: [],
     },
     {
-      symbolId: "inverter",
-      name: "Inverter",
-      category: "logic",
+      symbolId: "center-tap-xfmr",
+      name: "Center-Tap Transformer",
+      category: "passive",
+      defaultVariantId: "secondary-tap",
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "lp",
+          default: "1m",
+        },
+        {
+          name: "ls",
+          default: "1m",
+        },
+        {
+          name: "k",
+          default: "0.99",
+        },
+      ],
+      parametersOpen: true,
+      bounds: {
+        x: -20,
+        y: -20,
+        width: 40,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "P+",
+          role: "passive",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: -20,
+          },
+        },
+        {
+          name: "P-",
+          role: "passive",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: 20,
+          },
+        },
+        {
+          name: "S+",
+          role: "passive",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 20,
+            y: -20,
+          },
+        },
+        {
+          name: "SC",
+          role: "passive",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 20,
+            y: 0,
+          },
+        },
+        {
+          name: "S-",
+          role: "passive",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 20,
+            y: 20,
+          },
+        },
+        {
+          name: "PC",
+          role: "passive",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: 0,
+          },
+        },
+      ],
+      variants: [
+        {
+          id: "secondary-tap",
+          hiddenPinNames: ["PC"],
+          bounds: {
+            x: -20,
+            y: -20,
+            width: 40,
+            height: 40,
+          },
+        },
+        {
+          id: "dual-tap",
+          hiddenPinNames: [],
+          bounds: {
+            x: -20,
+            y: -20,
+            width: 40,
+            height: 40,
+          },
+        },
+      ],
+    },
+    {
+      symbolId: "transmission-line",
+      name: "Transmission Line",
+      category: "passive",
       defaultVariantId: null,
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "z0",
+          default: "50",
+        },
+        {
+          name: "td",
+          default: "1n",
+        },
+      ],
+      parametersOpen: true,
+      bounds: {
+        x: -40,
+        y: -10,
+        width: 80,
+        height: 30,
+      },
+      pins: [
+        {
+          name: "P1",
+          role: "passive",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: 0,
+          },
+        },
+        {
+          name: "N1",
+          role: "passive",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: 20,
+          },
+        },
+        {
+          name: "P2",
+          role: "passive",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 40,
+            y: 0,
+          },
+        },
+        {
+          name: "N2",
+          role: "passive",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 20,
+            y: 20,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "impedance",
+      name: "Impedance",
+      category: "passive",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [],
+      parametersOpen: true,
+      bounds: {
+        x: -5,
+        y: -20,
+        width: 10,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "1",
+          role: "passive",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "2",
+          role: "passive",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "two-port",
+      name: "Two-Port",
+      category: "analog-block",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [],
+      parametersOpen: true,
+      bounds: {
+        x: -30,
+        y: -20,
+        width: 60,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "P1",
+          role: "passive",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -30,
+            y: -10,
+          },
+        },
+        {
+          name: "N1",
+          role: "passive",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -30,
+            y: 10,
+          },
+        },
+        {
+          name: "P2",
+          role: "passive",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 30,
+            y: -10,
+          },
+        },
+        {
+          name: "N2",
+          role: "passive",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 30,
+            y: 10,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "inverter",
+      name: "Inverter",
+      category: "logic",
+      defaultVariantId: "signal-pins",
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -30,
         y: -15.01,
@@ -1441,6 +3232,266 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 20,
+          },
+        },
+      ],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -30,
+            y: -15.01,
+            width: 50,
+            height: 28.76,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -30,
+            y: -20,
+            width: 50,
+            height: 40,
+          },
+        },
+      ],
+    },
+    {
+      symbolId: "microphone",
+      name: "Microphone",
+      category: "source",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "dc",
+          default: "1",
+        },
+        {
+          name: "waveform",
+          default: "dc",
+          choices: ["dc", "pulse", "sin", "pwl"],
+        },
+        {
+          name: "pwlPoints",
+        },
+        {
+          name: "acMagnitude",
+        },
+        {
+          name: "acPhase",
+        },
+        {
+          name: "low",
+          default: "0",
+        },
+        {
+          name: "high",
+          default: "1",
+        },
+        {
+          name: "delay",
+          default: "0",
+        },
+        {
+          name: "rise",
+          default: "1ps",
+        },
+        {
+          name: "fall",
+          default: "1ps",
+        },
+        {
+          name: "width",
+          default: "5ns",
+        },
+        {
+          name: "period",
+          default: "10ns",
+        },
+        {
+          name: "offset",
+          default: "0",
+        },
+        {
+          name: "amplitude",
+          default: "1",
+        },
+        {
+          name: "frequency",
+          default: "1k",
+        },
+        {
+          name: "damping",
+          default: "0",
+        },
+        {
+          name: "phase",
+          default: "0",
+        },
+      ],
+      bounds: {
+        x: -20.06,
+        y: -20,
+        width: 36.06,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "+",
+          role: "positive",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "-",
+          role: "negative",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "antenna",
+      name: "Antenna",
+      category: "passive",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [],
+      parametersOpen: true,
+      bounds: {
+        x: -9,
+        y: -16,
+        width: 18,
+        height: 36,
+      },
+      pins: [
+        {
+          name: "P",
+          role: "passive",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "ammeter",
+      name: "Ammeter",
+      category: "source",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [],
+      bounds: {
+        x: -10.76,
+        y: -20,
+        width: 21.52,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "+",
+          role: "positive",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "-",
+          role: "negative",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "voltmeter",
+      name: "Voltmeter",
+      category: "source",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "value",
+          default: "10Meg",
+        },
+      ],
+      bounds: {
+        x: -10.76,
+        y: -20,
+        width: 21.52,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "+",
+          role: "positive",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "-",
+          role: "negative",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
       ],
       variants: [],
     },
@@ -1448,10 +3499,21 @@ export const agentRazaviAuthoringCatalog = {
       symbolId: "nand-gate",
       name: "NAND Gate",
       category: "logic",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -30,
         y: -14.93,
@@ -1489,6 +3551,104 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 20,
+          },
+        },
+      ],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -30,
+            y: -14.93,
+            width: 60,
+            height: 30.01,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -30,
+            y: -20,
+            width: 60,
+            height: 40,
+          },
+        },
+      ],
+    },
+    {
+      symbolId: "njfet",
+      name: "N-Channel JFET",
+      category: "transistor",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "m",
+          default: "1",
+        },
+        {
+          name: "area",
+        },
+      ],
+      bounds: {
+        x: -20,
+        y: -20,
+        width: 30,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "D",
+          role: "drain",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 10,
+            y: -20,
+          },
+        },
+        {
+          name: "G",
+          role: "gate",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: 0,
+          },
+        },
+        {
+          name: "S",
+          role: "source",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 10,
+            y: 20,
+          },
+        },
       ],
       variants: [],
     },
@@ -1500,6 +3660,24 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "w",
+          default: "1u",
+        },
+        {
+          name: "l",
+          default: "150n",
+        },
+        {
+          name: "nf",
+          default: "1",
+        },
+        {
+          name: "m",
+          default: "1",
+        },
+      ],
       bounds: {
         x: -20,
         y: -20,
@@ -1579,10 +3757,21 @@ export const agentRazaviAuthoringCatalog = {
       symbolId: "nor-gate",
       name: "NOR Gate",
       category: "logic",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -30,
         y: -17.74,
@@ -1620,8 +3809,49 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 20,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -30,
+            y: -17.74,
+            width: 60,
+            height: 35.63,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -30,
+            y: -20,
+            width: 60,
+            height: 40,
+          },
+        },
+      ],
     },
     {
       symbolId: "npn",
@@ -1631,6 +3861,15 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "m",
+          default: "1",
+        },
+        {
+          name: "area",
+        },
+      ],
       bounds: {
         x: -30,
         y: -20,
@@ -1672,6 +3911,163 @@ export const agentRazaviAuthoringCatalog = {
       variants: [],
     },
     {
+      symbolId: "phototransistor",
+      name: "NPN Phototransistor",
+      category: "transistor",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "m",
+          default: "1",
+        },
+        {
+          name: "area",
+        },
+      ],
+      bounds: {
+        x: -30,
+        y: -20,
+        width: 30,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "C",
+          role: "collector",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "B",
+          role: "base",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -30,
+            y: 0,
+          },
+        },
+        {
+          name: "E",
+          role: "emitter",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "schottky-npn",
+      name: "Schottky-Clamped NPN",
+      category: "transistor",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [],
+      parametersOpen: true,
+      bounds: {
+        x: -30,
+        y: -20,
+        width: 30,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "C",
+          role: "collector",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "B",
+          role: "base",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -30,
+            y: 0,
+          },
+        },
+        {
+          name: "E",
+          role: "emitter",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "igbt",
+      name: "IGBT",
+      category: "transistor",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [],
+      parametersOpen: true,
+      bounds: {
+        x: -30,
+        y: -20,
+        width: 30,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "C",
+          role: "collector",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "G",
+          role: "gate",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -30,
+            y: 0,
+          },
+        },
+        {
+          name: "E",
+          role: "emitter",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
       symbolId: "opamp",
       name: "Operational Amplifier",
       category: "analog-block",
@@ -1679,6 +4075,21 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "gain",
+          default: "1e6",
+        },
+        {
+          name: "vhigh",
+          default: "VDD",
+        },
+        {
+          name: "vlow",
+          default: "VSS",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -40,
         y: -30,
@@ -1768,6 +4179,21 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "gain",
+          default: "1e6",
+        },
+        {
+          name: "vhigh",
+          default: "VDD",
+        },
+        {
+          name: "vlow",
+          default: "VSS",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -40,
         y: -30,
@@ -1853,10 +4279,21 @@ export const agentRazaviAuthoringCatalog = {
       symbolId: "opamp-differential",
       name: "Differential Op Amp",
       category: "analog-block",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "gain",
+          default: "1e6",
+        },
+        {
+          name: "vocm",
+          default: "0",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -40,
         y: -30,
@@ -1904,17 +4341,99 @@ export const agentRazaviAuthoringCatalog = {
             y: -10,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -30,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 30,
+          },
+        },
+        {
+          name: "VOCM",
+          role: "common-mode-input",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 30,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS", "VOCM"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: ["VOCM"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "vocm-pin",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "supply-vocm-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+      ],
     },
     {
       symbolId: "opamp-differential-wide",
       name: "FD Amp Wide",
       category: "analog-block",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "gain",
+          default: "1e6",
+        },
+        {
+          name: "vocm",
+          default: "0",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -40,
         y: -30,
@@ -1962,17 +4481,99 @@ export const agentRazaviAuthoringCatalog = {
             y: -20,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: -30,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: 30,
+          },
+        },
+        {
+          name: "VOCM",
+          role: "common-mode-input",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 30,
+            y: 0,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS", "VOCM"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: ["VOCM"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "vocm-pin",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "supply-vocm-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+      ],
     },
     {
       symbolId: "opamp-differential-crossed",
       name: "Differential Op Amp (crossed outputs)",
       category: "analog-block",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "gain",
+          default: "1e6",
+        },
+        {
+          name: "vocm",
+          default: "0",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -40,
         y: -30,
@@ -2020,17 +4621,99 @@ export const agentRazaviAuthoringCatalog = {
             y: 10,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -30,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 30,
+          },
+        },
+        {
+          name: "VOCM",
+          role: "common-mode-input",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 30,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS", "VOCM"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: ["VOCM"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "vocm-pin",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "supply-vocm-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+      ],
     },
     {
       symbolId: "opamp-differential-wide-crossed",
       name: "FD Amp Wide (crossed outputs)",
       category: "analog-block",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "gain",
+          default: "1e6",
+        },
+        {
+          name: "vocm",
+          default: "0",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -40,
         y: -30,
@@ -2078,17 +4761,907 @@ export const agentRazaviAuthoringCatalog = {
             y: 20,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: -30,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: 30,
+          },
+        },
+        {
+          name: "VOCM",
+          role: "common-mode-input",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 30,
+            y: 0,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS", "VOCM"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: ["VOCM"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "vocm-pin",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "supply-vocm-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+      ],
+    },
+    {
+      symbolId: "opamp-compensated",
+      name: "Compensated Op Amp",
+      category: "analog-block",
+      defaultVariantId: "signal-pins",
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "gain",
+          default: "1e6",
+        },
+        {
+          name: "vhigh",
+          default: "5",
+        },
+        {
+          name: "vlow",
+          default: "-5",
+        },
+      ],
+      parametersOpen: true,
+      bounds: {
+        x: -40,
+        y: -30,
+        width: 70,
+        height: 60,
+      },
+      pins: [
+        {
+          name: "IN+",
+          role: "non-inverting-input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: 10,
+          },
+        },
+        {
+          name: "IN-",
+          role: "inverting-input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: -10,
+          },
+        },
+        {
+          name: "OUT",
+          role: "output",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 30,
+            y: 0,
+          },
+        },
+        {
+          name: "COMP1",
+          role: "compensation",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -30,
+          },
+        },
+        {
+          name: "COMP2",
+          role: "compensation",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 10,
+            y: -30,
+          },
+        },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -30,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 30,
+          },
+        },
+      ],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "single-comp",
+          hiddenPinNames: ["VDD", "VSS", "COMP2"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "supply-single-comp",
+          hiddenPinNames: ["COMP2"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+      ],
+    },
+    {
+      symbolId: "opamp-enable",
+      name: "Enable / Mute Op Amp",
+      category: "analog-block",
+      defaultVariantId: "signal-pins",
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "gain",
+          default: "1e6",
+        },
+        {
+          name: "vhigh",
+          default: "5",
+        },
+        {
+          name: "vlow",
+          default: "-5",
+        },
+        {
+          name: "vt",
+          default: "0.5",
+        },
+        {
+          name: "ron",
+          default: "10",
+        },
+        {
+          name: "roff",
+          default: "1e9",
+        },
+      ],
+      parametersOpen: true,
+      bounds: {
+        x: -40,
+        y: -30,
+        width: 70,
+        height: 60,
+      },
+      pins: [
+        {
+          name: "IN+",
+          role: "non-inverting-input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: 10,
+          },
+        },
+        {
+          name: "IN-",
+          role: "inverting-input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: -10,
+          },
+        },
+        {
+          name: "OUT",
+          role: "output",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 30,
+            y: 0,
+          },
+        },
+        {
+          name: "EN",
+          role: "input",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 10,
+            y: 30,
+          },
+        },
+        {
+          name: "GND",
+          role: "ground",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 30,
+          },
+        },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -30,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 30,
+          },
+        },
+      ],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS", "GND"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: ["GND"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "gnd-pin",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "supply-gnd-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+      ],
+    },
+    {
+      symbolId: "opamp-bias",
+      name: "Biased Op Amp",
+      category: "analog-block",
+      defaultVariantId: "signal-pins",
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "gain",
+          default: "1e6",
+        },
+        {
+          name: "vhigh",
+          default: "5",
+        },
+        {
+          name: "vlow",
+          default: "-5",
+        },
+        {
+          name: "vbias",
+          default: "0.7",
+        },
+        {
+          name: "vt",
+          default: "0.5",
+        },
+      ],
+      parametersOpen: true,
+      bounds: {
+        x: -40,
+        y: -30,
+        width: 70,
+        height: 60,
+      },
+      pins: [
+        {
+          name: "IN+",
+          role: "non-inverting-input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: 10,
+          },
+        },
+        {
+          name: "IN-",
+          role: "inverting-input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: -10,
+          },
+        },
+        {
+          name: "OUT",
+          role: "output",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 30,
+            y: 0,
+          },
+        },
+        {
+          name: "VBIAS",
+          role: "output",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -30,
+          },
+        },
+        {
+          name: "EN",
+          role: "input",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 30,
+          },
+        },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -30,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 30,
+          },
+        },
+      ],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS", "EN"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: ["EN"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "en-pin",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "supply-en-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+      ],
+    },
+    {
+      symbolId: "single-to-diff-amplifier",
+      name: "Single-to-Diff Amplifier",
+      category: "analog-block",
+      defaultVariantId: "signal-pins",
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "gain",
+          default: "10",
+        },
+        {
+          name: "vocm",
+          default: "0",
+        },
+      ],
+      parametersOpen: true,
+      bounds: {
+        x: -40,
+        y: -30,
+        width: 70,
+        height: 60,
+      },
+      pins: [
+        {
+          name: "IN",
+          role: "input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: 0,
+          },
+        },
+        {
+          name: "OUT+",
+          role: "output",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 30,
+            y: -10,
+          },
+        },
+        {
+          name: "OUT-",
+          role: "output",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 30,
+            y: 10,
+          },
+        },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -30,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 30,
+          },
+        },
+      ],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+      ],
+    },
+    {
+      symbolId: "differential-video-amplifier",
+      name: "Differential Video Amplifier",
+      category: "analog-block",
+      defaultVariantId: "signal-pins",
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "gain",
+          default: "100",
+        },
+        {
+          name: "vocm",
+          default: "0",
+        },
+      ],
+      parametersOpen: true,
+      bounds: {
+        x: -40,
+        y: -30,
+        width: 70,
+        height: 60,
+      },
+      pins: [
+        {
+          name: "IN+",
+          role: "non-inverting-input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: 10,
+          },
+        },
+        {
+          name: "IN-",
+          role: "inverting-input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: -10,
+          },
+        },
+        {
+          name: "OUT+",
+          role: "output",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 30,
+            y: -10,
+          },
+        },
+        {
+          name: "OUT-",
+          role: "output",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 30,
+            y: 10,
+          },
+        },
+        {
+          name: "G1",
+          role: "passive",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 30,
+          },
+        },
+        {
+          name: "G2",
+          role: "passive",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 30,
+          },
+        },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: -30,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: 30,
+          },
+        },
+      ],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+      ],
+    },
+    {
+      symbolId: "differential-line-driver",
+      name: "Differential Line Driver",
+      category: "analog-block",
+      defaultVariantId: "signal-pins",
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "vhigh",
+          default: "3.3",
+        },
+        {
+          name: "vlow",
+          default: "0",
+        },
+        {
+          name: "vt",
+          default: "1.5",
+        },
+        {
+          name: "ven",
+          default: "0.5",
+        },
+        {
+          name: "ron",
+          default: "50",
+        },
+        {
+          name: "roff",
+          default: "1e12",
+        },
+      ],
+      parametersOpen: true,
+      bounds: {
+        x: -40,
+        y: -30,
+        width: 70,
+        height: 60,
+      },
+      pins: [
+        {
+          name: "IN",
+          role: "input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: 0,
+          },
+        },
+        {
+          name: "OUT+",
+          role: "output",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 30,
+            y: -10,
+          },
+        },
+        {
+          name: "OUT-",
+          role: "output",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 30,
+            y: 10,
+          },
+        },
+        {
+          name: "EN",
+          role: "input",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 30,
+          },
+        },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -30,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 30,
+          },
+        },
+      ],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+      ],
     },
     {
       symbolId: "or-gate",
       name: "OR Gate",
       category: "logic",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -30,
         y: -17.74,
@@ -2126,6 +5699,161 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 20,
+          },
+        },
+      ],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -30,
+            y: -17.74,
+            width: 50,
+            height: 35.63,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -30,
+            y: -20,
+            width: 50,
+            height: 40,
+          },
+        },
+      ],
+    },
+    {
+      symbolId: "pjfet",
+      name: "P-Channel JFET",
+      category: "transistor",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "m",
+          default: "1",
+        },
+        {
+          name: "area",
+        },
+      ],
+      bounds: {
+        x: -20,
+        y: -20,
+        width: 30,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "D",
+          role: "drain",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 10,
+            y: 20,
+          },
+        },
+        {
+          name: "G",
+          role: "gate",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: 0,
+          },
+        },
+        {
+          name: "S",
+          role: "source",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 10,
+            y: -20,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "mesfet",
+      name: "N-Channel MESFET",
+      category: "transistor",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "m",
+          default: "1",
+        },
+        {
+          name: "area",
+        },
+      ],
+      bounds: {
+        x: -20,
+        y: -20,
+        width: 30,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "D",
+          role: "drain",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 10,
+            y: -20,
+          },
+        },
+        {
+          name: "G",
+          role: "gate",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: 0,
+          },
+        },
+        {
+          name: "S",
+          role: "source",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 10,
+            y: 20,
+          },
+        },
       ],
       variants: [],
     },
@@ -2137,6 +5865,24 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "w",
+          default: "1u",
+        },
+        {
+          name: "l",
+          default: "150n",
+        },
+        {
+          name: "nf",
+          default: "1",
+        },
+        {
+          name: "m",
+          default: "1",
+        },
+      ],
       bounds: {
         x: -20,
         y: -20,
@@ -2220,6 +5966,15 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "m",
+          default: "1",
+        },
+        {
+          name: "area",
+        },
+      ],
       bounds: {
         x: -30,
         y: -20,
@@ -2317,6 +6072,357 @@ export const agentRazaviAuthoringCatalog = {
       variants: [],
     },
     {
+      symbolId: "potentiometer",
+      name: "Potentiometer",
+      category: "passive",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "r",
+          default: "10k",
+        },
+        {
+          name: "pos",
+          default: "0.5",
+        },
+      ],
+      parametersOpen: true,
+      bounds: {
+        x: -4.99,
+        y: -20,
+        width: 24.99,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "1",
+          role: "passive",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "W",
+          role: "passive",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 20,
+            y: 0,
+          },
+        },
+        {
+          name: "2",
+          role: "passive",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "ujt",
+      name: "Unijunction Transistor",
+      category: "transistor",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "rbb",
+          default: "7k",
+        },
+        {
+          name: "eta",
+          default: "0.65",
+        },
+      ],
+      parametersOpen: true,
+      bounds: {
+        x: -20,
+        y: -20,
+        width: 30,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "E",
+          role: "emitter",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: 10,
+          },
+        },
+        {
+          name: "B1",
+          role: "base",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 10,
+            y: 20,
+          },
+        },
+        {
+          name: "B2",
+          role: "base",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 10,
+            y: -20,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "put",
+      name: "Programmable Unijunction Transistor",
+      category: "passive",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [],
+      parametersOpen: true,
+      bounds: {
+        x: -20,
+        y: -20,
+        width: 40,
+        height: 27.34,
+      },
+      pins: [
+        {
+          name: "A",
+          role: "anode",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: 0,
+          },
+        },
+        {
+          name: "G",
+          role: "gate",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -20,
+          },
+        },
+        {
+          name: "K",
+          role: "cathode",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 20,
+            y: 0,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "shockley-diode",
+      name: "Shockley Diode",
+      category: "passive",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "vbo",
+          default: "10",
+        },
+      ],
+      parametersOpen: true,
+      bounds: {
+        x: -20,
+        y: -7.34,
+        width: 40,
+        height: 14.68,
+      },
+      pins: [
+        {
+          name: "A",
+          role: "anode",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: 0,
+          },
+        },
+        {
+          name: "K",
+          role: "cathode",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 20,
+            y: 0,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "thyristor",
+      name: "Thyristor (SCR)",
+      category: "passive",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [],
+      parametersOpen: true,
+      bounds: {
+        x: -20,
+        y: -7.34,
+        width: 40,
+        height: 27.34,
+      },
+      pins: [
+        {
+          name: "A",
+          role: "anode",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: 0,
+          },
+        },
+        {
+          name: "G",
+          role: "gate",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 10,
+            y: 20,
+          },
+        },
+        {
+          name: "K",
+          role: "cathode",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 20,
+            y: 0,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "photoresistor",
+      name: "Photoresistor",
+      category: "passive",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "value",
+          default: "1k",
+        },
+      ],
+      bounds: {
+        x: -15,
+        y: -20,
+        width: 20.38,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "1",
+          role: "passive",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "2",
+          role: "passive",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "fuse",
+      name: "Fuse",
+      category: "passive",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "value",
+          default: "10m",
+        },
+      ],
+      bounds: {
+        x: -4,
+        y: -20,
+        width: 8,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "1",
+          role: "passive",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "2",
+          role: "passive",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
       symbolId: "resistor",
       name: "Resistor",
       category: "passive",
@@ -2324,6 +6430,12 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "value",
+          default: "1k",
+        },
+      ],
       bounds: {
         x: -4.99,
         y: -20,
@@ -2362,6 +6474,7 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [],
       bounds: {
         x: -20,
         y: -11,
@@ -2400,6 +6513,7 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [],
       bounds: {
         x: -20,
         y: -13,
@@ -2441,6 +6555,225 @@ export const agentRazaviAuthoringCatalog = {
       variants: [],
     },
     {
+      symbolId: "relay",
+      name: "Relay (SPDT)",
+      category: "switch",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "rcoil",
+          default: "150",
+        },
+        {
+          name: "von",
+          default: "5",
+        },
+        {
+          name: "ron",
+          default: "1",
+        },
+        {
+          name: "roff",
+          default: "1e12",
+        },
+      ],
+      parametersOpen: true,
+      bounds: {
+        x: -20,
+        y: -20,
+        width: 40,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "COIL+",
+          role: "input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: -20,
+          },
+        },
+        {
+          name: "COIL-",
+          role: "input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: 20,
+          },
+        },
+        {
+          name: "COM",
+          role: "passive",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 20,
+            y: 0,
+          },
+        },
+        {
+          name: "NO",
+          role: "passive",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 20,
+            y: 10,
+          },
+        },
+        {
+          name: "NC",
+          role: "passive",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 20,
+            y: -10,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "speaker",
+      name: "Speaker",
+      category: "passive",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "value",
+          default: "8",
+        },
+      ],
+      bounds: {
+        x: -3,
+        y: -20,
+        width: 14,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "1",
+          role: "passive",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "2",
+          role: "passive",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "dc-motor",
+      name: "DC Motor",
+      category: "passive",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "value",
+          default: "10",
+        },
+      ],
+      bounds: {
+        x: -10.76,
+        y: -20,
+        width: 21.52,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "1",
+          role: "passive",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "2",
+          role: "passive",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "buzzer",
+      name: "Piezo Buzzer",
+      category: "passive",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "value",
+          default: "20n",
+        },
+      ],
+      bounds: {
+        x: -8,
+        y: -20,
+        width: 16,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "1",
+          role: "passive",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "2",
+          role: "passive",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
       symbolId: "chopper",
       name: "Chopper",
       category: "switch",
@@ -2448,6 +6781,7 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [],
       bounds: {
         x: -20,
         y: -30,
@@ -2496,7 +6830,52 @@ export const agentRazaviAuthoringCatalog = {
           },
         },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "wide",
+          hiddenPinNames: ["INP", "INN", "OUTP", "OUTN"],
+          auxiliaryPins: [
+            {
+              name: "INP",
+              direction: "west",
+              at: {
+                x: -20,
+                y: -40,
+              },
+            },
+            {
+              name: "INN",
+              direction: "west",
+              at: {
+                x: -20,
+                y: 40,
+              },
+            },
+            {
+              name: "OUTP",
+              direction: "east",
+              at: {
+                x: 20,
+                y: -40,
+              },
+            },
+            {
+              name: "OUTN",
+              direction: "east",
+              at: {
+                x: 20,
+                y: 40,
+              },
+            },
+          ],
+          bounds: {
+            x: -20,
+            y: -40,
+            width: 40,
+            height: 80,
+          },
+        },
+      ],
     },
     {
       symbolId: "variable-capacitor",
@@ -2506,6 +6885,12 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "value",
+          default: "1p",
+        },
+      ],
       bounds: {
         x: -12,
         y: -20,
@@ -2544,6 +6929,12 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "value",
+          default: "1n",
+        },
+      ],
       bounds: {
         x: -16,
         y: -24,
@@ -2582,6 +6973,12 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "value",
+          default: "1k",
+        },
+      ],
       bounds: {
         x: -16,
         y: -24,
@@ -2620,6 +7017,7 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "hidden",
       formula: false,
       coefficient: false,
+      parameters: [],
       bounds: {
         x: -10,
         y: -0.88,
@@ -2644,10 +7042,17 @@ export const agentRazaviAuthoringCatalog = {
       symbolId: "voltage-amplifier",
       name: "Voltage Amplifier",
       category: "analog-block",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "gain",
+          default: "1",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -40,
         y: -30,
@@ -2675,8 +7080,49 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -30,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 30,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+      ],
     },
     {
       symbolId: "pulse-voltage-source",
@@ -2686,6 +7132,50 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "period",
+          default: "10ns",
+        },
+        {
+          name: "dutyCycle",
+          default: "50",
+        },
+        {
+          name: "initial",
+          default: "0",
+        },
+        {
+          name: "low",
+          default: "0",
+          compatibility: true,
+        },
+        {
+          name: "high",
+          default: "1",
+          compatibility: true,
+        },
+        {
+          name: "delay",
+          default: "5ns",
+          compatibility: true,
+        },
+        {
+          name: "rise",
+          default: "1ps",
+          compatibility: true,
+        },
+        {
+          name: "fall",
+          default: "1ps",
+          compatibility: true,
+        },
+        {
+          name: "width",
+          default: "5ns",
+          compatibility: true,
+        },
+      ],
       bounds: {
         x: -10.76,
         y: -20,
@@ -2724,6 +7214,7 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [],
       bounds: {
         x: -34,
         y: -27,
@@ -2782,10 +7273,291 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "dc",
+          default: "1",
+        },
+        {
+          name: "waveform",
+          default: "dc",
+          choices: ["dc", "pulse", "sin", "pwl"],
+        },
+        {
+          name: "pwlPoints",
+        },
+        {
+          name: "acMagnitude",
+        },
+        {
+          name: "acPhase",
+        },
+        {
+          name: "low",
+          default: "0",
+        },
+        {
+          name: "high",
+          default: "1",
+        },
+        {
+          name: "delay",
+          default: "0",
+        },
+        {
+          name: "rise",
+          default: "1ps",
+        },
+        {
+          name: "fall",
+          default: "1ps",
+        },
+        {
+          name: "width",
+          default: "5ns",
+        },
+        {
+          name: "period",
+          default: "10ns",
+        },
+        {
+          name: "offset",
+          default: "0",
+        },
+        {
+          name: "amplitude",
+          default: "1",
+        },
+        {
+          name: "frequency",
+          default: "1k",
+        },
+        {
+          name: "damping",
+          default: "0",
+        },
+        {
+          name: "phase",
+          default: "0",
+        },
+      ],
       bounds: {
         x: -20.06,
         y: -20,
         width: 30.82,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "+",
+          role: "positive",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "-",
+          role: "negative",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "noise-voltage-source",
+      name: "Noise Voltage Source",
+      category: "source",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "dc",
+          default: "0",
+        },
+        {
+          name: "waveform",
+          default: "dc",
+          choices: ["dc", "pulse", "sin", "pwl"],
+        },
+        {
+          name: "pwlPoints",
+        },
+        {
+          name: "acMagnitude",
+          default: "1",
+        },
+        {
+          name: "acPhase",
+        },
+        {
+          name: "low",
+          default: "0",
+        },
+        {
+          name: "high",
+          default: "1",
+        },
+        {
+          name: "delay",
+          default: "0",
+        },
+        {
+          name: "rise",
+          default: "1ps",
+        },
+        {
+          name: "fall",
+          default: "1ps",
+        },
+        {
+          name: "width",
+          default: "5ns",
+        },
+        {
+          name: "period",
+          default: "10ns",
+        },
+        {
+          name: "offset",
+          default: "0",
+        },
+        {
+          name: "amplitude",
+          default: "1",
+        },
+        {
+          name: "frequency",
+          default: "1k",
+        },
+        {
+          name: "damping",
+          default: "0",
+        },
+        {
+          name: "phase",
+          default: "0",
+        },
+      ],
+      bounds: {
+        x: -10.76,
+        y: -20,
+        width: 21.52,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "+",
+          role: "positive",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "-",
+          role: "negative",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "sine-voltage-source",
+      name: "Sine Voltage Source",
+      category: "source",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "dc",
+          default: "1",
+        },
+        {
+          name: "waveform",
+          default: "sin",
+          choices: ["dc", "pulse", "sin", "pwl"],
+        },
+        {
+          name: "pwlPoints",
+        },
+        {
+          name: "acMagnitude",
+        },
+        {
+          name: "acPhase",
+        },
+        {
+          name: "low",
+          default: "0",
+        },
+        {
+          name: "high",
+          default: "1",
+        },
+        {
+          name: "delay",
+          default: "0",
+        },
+        {
+          name: "rise",
+          default: "1ps",
+        },
+        {
+          name: "fall",
+          default: "1ps",
+        },
+        {
+          name: "width",
+          default: "5ns",
+        },
+        {
+          name: "period",
+          default: "10ns",
+        },
+        {
+          name: "offset",
+          default: "0",
+        },
+        {
+          name: "amplitude",
+          default: "1",
+        },
+        {
+          name: "frequency",
+          default: "1k",
+        },
+        {
+          name: "damping",
+          default: "0",
+        },
+        {
+          name: "phase",
+          default: "0",
+        },
+      ],
+      bounds: {
+        x: -10.76,
+        y: -20,
+        width: 21.52,
         height: 40,
       },
       pins: [
@@ -2820,6 +7592,12 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "gain",
+          default: "1",
+        },
+      ],
       bounds: {
         x: -20.06,
         y: -20,
@@ -2869,6 +7647,12 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "rm",
+          default: "1k",
+        },
+      ],
       bounds: {
         x: -20.06,
         y: -20,
@@ -2914,10 +7698,21 @@ export const agentRazaviAuthoringCatalog = {
       symbolId: "xnor-gate",
       name: "XNOR Gate",
       category: "logic",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -30,
         y: -17.74,
@@ -2955,17 +7750,69 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -30,
+            y: -17.74,
+            width: 70,
+            height: 35.71,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -30,
+            y: -20,
+            width: 70,
+            height: 40,
+          },
+        },
+      ],
     },
     {
       symbolId: "xor-gate",
       name: "XOR Gate",
       category: "logic",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -30,
         y: -17.74,
@@ -3003,8 +7850,49 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -30,
+            y: -17.74,
+            width: 60,
+            height: 35.71,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -30,
+            y: -20,
+            width: 60,
+            height: 40,
+          },
+        },
+      ],
     },
     {
       symbolId: "zener-diode",
@@ -3014,6 +7902,18 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "bv",
+          default: "5.1",
+        },
+        {
+          name: "ibv",
+        },
+        {
+          name: "area",
+        },
+      ],
       bounds: {
         x: -20,
         y: -8.51,
@@ -3045,13 +7945,180 @@ export const agentRazaviAuthoringCatalog = {
       variants: [],
     },
     {
-      symbolId: "adc",
-      name: "Analog-to-Digital Converter",
+      symbolId: "shunt-regulator",
+      name: "Shunt Regulator (TL431)",
+      category: "passive",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [],
+      parametersOpen: true,
+      bounds: {
+        x: -20,
+        y: -8.51,
+        width: 40,
+        height: 28.51,
+      },
+      pins: [
+        {
+          name: "K",
+          role: "cathode",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 20,
+            y: 0,
+          },
+        },
+        {
+          name: "A",
+          role: "anode",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -20,
+            y: 0,
+          },
+        },
+        {
+          name: "REF",
+          role: "reference",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "voltage-regulator",
+      name: "Voltage Regulator (78xx)",
       category: "analog-block",
       defaultVariantId: null,
       labelVisibility: "shown",
       formula: true,
       coefficient: false,
+      parameters: [
+        {
+          name: "vout",
+          default: "5",
+        },
+      ],
+      parametersOpen: true,
+      bounds: {
+        x: -30,
+        y: -10,
+        width: 60,
+        height: 30,
+      },
+      pins: [
+        {
+          name: "IN",
+          role: "input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -30,
+            y: 0,
+          },
+        },
+        {
+          name: "GND",
+          role: "ground",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
+        {
+          name: "OUT",
+          role: "output",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 30,
+            y: 0,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "voltage-reference",
+      name: "Voltage Reference",
+      category: "analog-block",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: true,
+      coefficient: false,
+      parameters: [
+        {
+          name: "vout",
+          default: "2.5",
+        },
+      ],
+      parametersOpen: true,
+      bounds: {
+        x: -30,
+        y: -10,
+        width: 60,
+        height: 30,
+      },
+      pins: [
+        {
+          name: "IN",
+          role: "input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -30,
+            y: 0,
+          },
+        },
+        {
+          name: "GND",
+          role: "ground",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
+        {
+          name: "OUT",
+          role: "output",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 30,
+            y: 0,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "adc",
+      name: "Analog-to-Digital Converter",
+      category: "analog-block",
+      defaultVariantId: "signal-pins",
+      labelVisibility: "shown",
+      formula: true,
+      coefficient: false,
+      parameters: [
+        {
+          name: "bits",
+          default: "8",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -50,
         y: -20,
@@ -3079,17 +8146,65 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -30,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 30,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -50,
+            y: -20,
+            width: 90,
+            height: 40,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -50,
+            y: -30,
+            width: 90,
+            height: 60,
+          },
+        },
+      ],
     },
     {
       symbolId: "dac",
       name: "Digital-to-Analog Converter",
       category: "analog-block",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: true,
       coefficient: false,
+      parameters: [
+        {
+          name: "bits",
+          default: "8",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -40,
         y: -20,
@@ -3117,6 +8232,157 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -30,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 30,
+          },
+        },
+      ],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -40,
+            y: -20,
+            width: 90,
+            height: 40,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 90,
+            height: 60,
+          },
+        },
+      ],
+    },
+    {
+      symbolId: "adc-differential",
+      name: "Differential Analog-to-Digital Converter",
+      category: "analog-block",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: true,
+      coefficient: false,
+      parameters: [
+        {
+          name: "bits",
+          default: "8",
+        },
+      ],
+      parametersOpen: true,
+      bounds: {
+        x: -50,
+        y: -20,
+        width: 90,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "IN+",
+          role: "non-inverting-input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -50,
+            y: 10,
+          },
+        },
+        {
+          name: "IN-",
+          role: "inverting-input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -50,
+            y: -10,
+          },
+        },
+        {
+          name: "OUT",
+          role: "output",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 40,
+            y: 0,
+          },
+        },
+      ],
+      variants: [],
+    },
+    {
+      symbolId: "dac-differential",
+      name: "Differential Digital-to-Analog Converter",
+      category: "analog-block",
+      defaultVariantId: null,
+      labelVisibility: "shown",
+      formula: true,
+      coefficient: false,
+      parameters: [
+        {
+          name: "bits",
+          default: "8",
+        },
+      ],
+      parametersOpen: true,
+      bounds: {
+        x: -40,
+        y: -20,
+        width: 90,
+        height: 40,
+      },
+      pins: [
+        {
+          name: "IN",
+          role: "input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: 0,
+          },
+        },
+        {
+          name: "OUT+",
+          role: "output",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 50,
+            y: 10,
+          },
+        },
+        {
+          name: "OUT-",
+          role: "output",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 50,
+            y: -10,
+          },
+        },
       ],
       variants: [],
     },
@@ -3124,10 +8390,21 @@ export const agentRazaviAuthoringCatalog = {
       symbolId: "and-gate-3",
       name: "AND Gate (3 inputs)",
       category: "logic",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -30,
         y: -15.08,
@@ -3175,17 +8452,69 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 20,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -30,
+            y: -15.08,
+            width: 50,
+            height: 30.01,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -30,
+            y: -20,
+            width: 50,
+            height: 40,
+          },
+        },
+      ],
     },
     {
       symbolId: "and-gate-4",
       name: "AND Gate (4 inputs)",
       category: "logic",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -30,
         y: -15.08,
@@ -3243,17 +8572,69 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 20,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -30,
+            y: -15.08,
+            width: 50,
+            height: 30.01,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -30,
+            y: -20,
+            width: 50,
+            height: 40,
+          },
+        },
+      ],
     },
     {
       symbolId: "nand-gate-3",
       name: "NAND Gate (3 inputs)",
       category: "logic",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -30,
         y: -14.93,
@@ -3301,17 +8682,69 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 20,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -30,
+            y: -14.93,
+            width: 60,
+            height: 30.01,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -30,
+            y: -20,
+            width: 60,
+            height: 40,
+          },
+        },
+      ],
     },
     {
       symbolId: "nand-gate-4",
       name: "NAND Gate (4 inputs)",
       category: "logic",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -30,
         y: -14.93,
@@ -3369,17 +8802,69 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 20,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -30,
+            y: -14.93,
+            width: 60,
+            height: 30.01,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -30,
+            y: -20,
+            width: 60,
+            height: 40,
+          },
+        },
+      ],
     },
     {
       symbolId: "nor-gate-3",
       name: "NOR Gate (3 inputs)",
       category: "logic",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -30,
         y: -17.74,
@@ -3427,17 +8912,69 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 20,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -30,
+            y: -17.74,
+            width: 60,
+            height: 35.63,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -30,
+            y: -20,
+            width: 60,
+            height: 40,
+          },
+        },
+      ],
     },
     {
       symbolId: "nor-gate-4",
       name: "NOR Gate (4 inputs)",
       category: "logic",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -30,
         y: -17.74,
@@ -3495,17 +9032,69 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 20,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -30,
+            y: -17.74,
+            width: 60,
+            height: 35.63,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -30,
+            y: -20,
+            width: 60,
+            height: 40,
+          },
+        },
+      ],
     },
     {
       symbolId: "or-gate-3",
       name: "OR Gate (3 inputs)",
       category: "logic",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -30,
         y: -17.74,
@@ -3553,17 +9142,69 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 20,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -30,
+            y: -17.74,
+            width: 50,
+            height: 35.63,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -30,
+            y: -20,
+            width: 50,
+            height: 40,
+          },
+        },
+      ],
     },
     {
       symbolId: "or-gate-4",
       name: "OR Gate (4 inputs)",
       category: "logic",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -30,
         y: -17.74,
@@ -3621,17 +9262,69 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: -10,
+            y: 20,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -30,
+            y: -17.74,
+            width: 50,
+            height: 35.63,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -30,
+            y: -20,
+            width: 50,
+            height: 40,
+          },
+        },
+      ],
     },
     {
       symbolId: "xnor-gate-3",
       name: "XNOR Gate (3 inputs)",
       category: "logic",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -30,
         y: -17.74,
@@ -3679,17 +9372,69 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -30,
+            y: -17.74,
+            width: 70,
+            height: 35.71,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -30,
+            y: -20,
+            width: 70,
+            height: 40,
+          },
+        },
+      ],
     },
     {
       symbolId: "xnor-gate-4",
       name: "XNOR Gate (4 inputs)",
       category: "logic",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -30,
         y: -17.74,
@@ -3747,17 +9492,69 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -30,
+            y: -17.74,
+            width: 70,
+            height: 35.71,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -30,
+            y: -20,
+            width: 70,
+            height: 40,
+          },
+        },
+      ],
     },
     {
       symbolId: "xor-gate-3",
       name: "XOR Gate (3 inputs)",
       category: "logic",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -30,
         y: -17.74,
@@ -3805,17 +9602,69 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -30,
+            y: -17.74,
+            width: 60,
+            height: 35.71,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -30,
+            y: -20,
+            width: 60,
+            height: 40,
+          },
+        },
+      ],
     },
     {
       symbolId: "xor-gate-4",
       name: "XOR Gate (4 inputs)",
       category: "logic",
-      defaultVariantId: null,
+      defaultVariantId: "signal-pins",
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "vt",
+          default: "10m",
+        },
+        {
+          name: "td",
+          default: "10p",
+        },
+      ],
+      parametersOpen: true,
       bounds: {
         x: -30,
         y: -17.74,
@@ -3873,8 +9722,257 @@ export const agentRazaviAuthoringCatalog = {
             y: 0,
           },
         },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -20,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 20,
+          },
+        },
       ],
-      variants: [],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -30,
+            y: -17.74,
+            width: 60,
+            height: 35.71,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -30,
+            y: -20,
+            width: 60,
+            height: 40,
+          },
+        },
+      ],
+    },
+    {
+      symbolId: "opamp-inputs-swapped",
+      name: "Operational Amplifier (swapped inputs)",
+      category: "analog-block",
+      defaultVariantId: "signal-pins",
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "gain",
+          default: "1e6",
+        },
+        {
+          name: "vhigh",
+          default: "VDD",
+        },
+        {
+          name: "vlow",
+          default: "VSS",
+        },
+      ],
+      parametersOpen: true,
+      bounds: {
+        x: -40,
+        y: -30,
+        width: 70,
+        height: 60,
+      },
+      pins: [
+        {
+          name: "IN+",
+          role: "non-inverting-input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: -10,
+          },
+        },
+        {
+          name: "IN-",
+          role: "inverting-input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: 10,
+          },
+        },
+        {
+          name: "OUT",
+          role: "output",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 30,
+            y: 0,
+          },
+        },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -30,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 30,
+          },
+        },
+      ],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+      ],
+    },
+    {
+      symbolId: "opamp-wide-inputs-swapped",
+      name: "Op Amp Wide (swapped inputs)",
+      category: "analog-block",
+      defaultVariantId: "signal-pins",
+      labelVisibility: "shown",
+      formula: false,
+      coefficient: false,
+      parameters: [
+        {
+          name: "gain",
+          default: "1e6",
+        },
+        {
+          name: "vhigh",
+          default: "VDD",
+        },
+        {
+          name: "vlow",
+          default: "VSS",
+        },
+      ],
+      parametersOpen: true,
+      bounds: {
+        x: -40,
+        y: -30,
+        width: 70,
+        height: 60,
+      },
+      pins: [
+        {
+          name: "IN+",
+          role: "non-inverting-input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: -20,
+          },
+        },
+        {
+          name: "IN-",
+          role: "inverting-input",
+          direction: "west",
+          visibility: "visible",
+          at: {
+            x: -40,
+            y: 20,
+          },
+        },
+        {
+          name: "OUT",
+          role: "output",
+          direction: "east",
+          visibility: "visible",
+          at: {
+            x: 30,
+            y: 0,
+          },
+        },
+        {
+          name: "VDD",
+          role: "positive-supply",
+          direction: "north",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: -30,
+          },
+        },
+        {
+          name: "VSS",
+          role: "negative-supply",
+          direction: "south",
+          visibility: "visible",
+          at: {
+            x: 0,
+            y: 30,
+          },
+        },
+      ],
+      variants: [
+        {
+          id: "signal-pins",
+          hiddenPinNames: ["VDD", "VSS"],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+        {
+          id: "supply-pins",
+          hiddenPinNames: [],
+          bounds: {
+            x: -40,
+            y: -30,
+            width: 70,
+            height: 60,
+          },
+        },
+      ],
     },
     {
       symbolId: "depletion-nmos",
@@ -3884,6 +9982,24 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "w",
+          default: "1u",
+        },
+        {
+          name: "l",
+          default: "150n",
+        },
+        {
+          name: "nf",
+          default: "1",
+        },
+        {
+          name: "m",
+          default: "1",
+        },
+      ],
       bounds: {
         x: -20,
         y: -20,
@@ -3967,6 +10083,24 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "w",
+          default: "1u",
+        },
+        {
+          name: "l",
+          default: "150n",
+        },
+        {
+          name: "nf",
+          default: "1",
+        },
+        {
+          name: "m",
+          default: "1",
+        },
+      ],
       bounds: {
         x: -20,
         y: -20,
@@ -4050,6 +10184,24 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "w",
+          default: "1u",
+        },
+        {
+          name: "l",
+          default: "150n",
+        },
+        {
+          name: "nf",
+          default: "1",
+        },
+        {
+          name: "m",
+          default: "1",
+        },
+      ],
       bounds: {
         x: -20,
         y: -20,
@@ -4133,6 +10285,24 @@ export const agentRazaviAuthoringCatalog = {
       labelVisibility: "shown",
       formula: false,
       coefficient: false,
+      parameters: [
+        {
+          name: "w",
+          default: "1u",
+        },
+        {
+          name: "l",
+          default: "150n",
+        },
+        {
+          name: "nf",
+          default: "1",
+        },
+        {
+          name: "m",
+          default: "1",
+        },
+      ],
       bounds: {
         x: -20,
         y: -20,

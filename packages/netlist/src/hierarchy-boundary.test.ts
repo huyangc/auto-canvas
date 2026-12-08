@@ -163,7 +163,7 @@ describe("hierarchy netlist boundaries", () => {
     },
   );
 
-  it("diagnoses effective Port direction conflicts", () => {
+  it("exports a Port whose declarations state different directions", () => {
     const { project, child } = fixture();
     child.instances.push({
       id: "alias-marker",
@@ -177,11 +177,89 @@ describe("hierarchy netlist boundaries", () => {
       direction: "output",
       interfaceInstanceIds: ["alias-marker"],
     });
-    expect(analyzeDesignNetlist(project).diagnostics).toContainEqual(
-      expect.objectContaining({
-        code: "CELL_PORT_DIRECTION_CONFLICT",
-        documentId: child.id,
-      }),
-    );
+    const result = analyzeDesignNetlist(project);
+    expect(
+      result.diagnostics.filter((item) => /DIRECTION/u.test(item.code)),
+    ).toEqual([]);
+    expect(result.ir).toBeDefined();
+  });
+
+  it("preserves subcircuit call port order when two formal ports share one Base Net", () => {
+    const { project, top, child } = fixture();
+    // Child interface: A, C, B where A and B share one Base Net (e.g. groundPin: "pin").
+    child.nets = [
+      {
+        id: "shared-net",
+        terminals: [
+          { instanceId: "R1", pinName: "1" },
+          { instanceId: "p-a", pinName: "P" },
+          { instanceId: "p-b", pinName: "P" },
+        ],
+      },
+      {
+        id: "c-net",
+        terminals: [
+          { instanceId: "R1", pinName: "2" },
+          { instanceId: "p-c", pinName: "P" },
+        ],
+      },
+    ];
+    child.instances = [
+      {
+        id: "R1",
+        symbolId: "resistor",
+        reference: "R1",
+        placement: null,
+        netlist: { parameters: { value: "1k" } },
+      },
+      { id: "p-a", symbolId: "port", placement: null },
+      { id: "p-c", symbolId: "port", placement: null },
+      { id: "p-b", symbolId: "port", placement: null },
+    ];
+    child.netlist!.terminals = [
+      {
+        id: "t-a",
+        name: "A",
+        netId: "shared-net",
+        direction: "passive",
+        interfaceInstanceIds: ["p-a"],
+      },
+      {
+        id: "t-c",
+        name: "C",
+        netId: "c-net",
+        direction: "passive",
+        interfaceInstanceIds: ["p-c"],
+      },
+      {
+        id: "t-b",
+        name: "B",
+        netId: "shared-net",
+        direction: "passive",
+        interfaceInstanceIds: ["p-b"],
+      },
+    ];
+    top.nets = [
+      {
+        id: "top-a",
+        terminals: [{ instanceId: "X1", pinName: "A" }],
+      },
+      {
+        id: "top-c",
+        terminals: [{ instanceId: "X1", pinName: "C" }],
+      },
+      {
+        id: "top-b",
+        terminals: [{ instanceId: "X1", pinName: "B" }],
+      },
+    ];
+    const result = analyzeDesignNetlistForAuthoring(project, {
+      groundPin: "pin",
+    });
+    const childCell = result.ir?.cells.find((cell) => cell.id === child.id);
+    const topCell = result.ir?.cells.find((cell) => cell.id === top.id);
+    const call = topCell?.instances.find((inst) => inst.id === "X1");
+    expect(childCell?.ports.map((port) => port.name)).toEqual(["A", "C", "B"]);
+    expect(call?.nodes.map((node) => node.pinName)).toEqual(["A", "C", "B"]);
   });
 });

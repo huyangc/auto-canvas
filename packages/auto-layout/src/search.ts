@@ -1,3 +1,4 @@
+import { runRule } from "./rule-trace.js";
 import type { PlacementPitch } from "./geometry.js";
 import type { SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
@@ -83,6 +84,7 @@ export function annealLayout(
   )
     return best;
   if (!quick.run.final) return best;
+  if (!runRule("R66")) return best;
   const bounds = searchBounds(quick.run.final, resolver);
   const fits = (start: Start) =>
     Number.isFinite(routedScore(start.run, resolver)) &&
@@ -277,7 +279,8 @@ export function annealLayout(
     search.signal?.aborted ||
     (search.deadline !== undefined &&
       Date.now() + slowest >= search.deadline) ||
-    evaluations >= search.evaluations
+    evaluations >= search.evaluations ||
+    !runRule("R44")
   )
     return best;
   const alternative = evaluate(stateOf(best), false, bounds);

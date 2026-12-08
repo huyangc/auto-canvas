@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "composite": true,
+    "outDir": "dist",
+    "rootDir": "src",
+    "tsBuildInfoFile": "dist/netlist2schematic-bridge.tsbuildinfo"
+  },
+  "include": ["src"],
+  "exclude": ["test/**/*.ts"]
+}

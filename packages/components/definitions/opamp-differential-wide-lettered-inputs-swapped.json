@@ -62,6 +62,45 @@
           "visibility": "visible",
           "leadLength": 10
         }
+      },
+      {
+        "name": "VDD",
+        "role": "positive-supply",
+        "at": {
+          "x": -20,
+          "y": -30
+        },
+        "direction": "north",
+        "presentation": {
+          "visibility": "visible",
+          "leadLength": 10
+        }
+      },
+      {
+        "name": "VSS",
+        "role": "negative-supply",
+        "at": {
+          "x": -20,
+          "y": 30
+        },
+        "direction": "south",
+        "presentation": {
+          "visibility": "visible",
+          "leadLength": 10
+        }
+      },
+      {
+        "name": "VOCM",
+        "role": "common-mode-input",
+        "at": {
+          "x": 30,
+          "y": 0
+        },
+        "direction": "east",
+        "presentation": {
+          "visibility": "visible",
+          "leadLength": 10
+        }
       }
     ],
     "primitives": [
@@ -142,6 +181,7 @@
           "width": 51.961524,
           "height": 60
         },
+        "fillableBody": true,
         "style": {
           "strokeRole": "emphasis",
           "lineCap": "butt",
@@ -250,9 +290,85 @@
           "lineCap": "round",
           "lineJoin": "round"
         }
+      },
+      {
+        "kind": "line",
+        "from": {
+          "x": -20,
+          "y": -24.226497
+        },
+        "to": {
+          "x": -20,
+          "y": -30
+        },
+        "style": {
+          "strokeRole": "normal",
+          "lineCap": "butt",
+          "lineJoin": "miter"
+        },
+        "part": "vdd-lead"
+      },
+      {
+        "kind": "line",
+        "from": {
+          "x": -20,
+          "y": 24.226497
+        },
+        "to": {
+          "x": -20,
+          "y": 30
+        },
+        "style": {
+          "strokeRole": "normal",
+          "lineCap": "butt",
+          "lineJoin": "miter"
+        },
+        "part": "vss-lead"
+      },
+      {
+        "kind": "line",
+        "from": {
+          "x": 21.961524,
+          "y": 0
+        },
+        "to": {
+          "x": 30,
+          "y": 0
+        },
+        "style": {
+          "strokeRole": "normal",
+          "lineCap": "butt",
+          "lineJoin": "miter"
+        },
+        "part": "vocm-lead"
       }
     ],
-    "variants": [],
+    "variants": [
+      {
+        "id": "signal-pins",
+        "hiddenPinNames": ["VDD", "VSS", "VOCM"],
+        "hiddenPrimitiveParts": ["vdd-lead", "vss-lead", "vocm-lead"],
+        "additionalPrimitives": []
+      },
+      {
+        "id": "supply-pins",
+        "hiddenPinNames": ["VOCM"],
+        "hiddenPrimitiveParts": ["vocm-lead"],
+        "additionalPrimitives": []
+      },
+      {
+        "id": "vocm-pin",
+        "hiddenPinNames": ["VDD", "VSS"],
+        "hiddenPrimitiveParts": ["vdd-lead", "vss-lead"],
+        "additionalPrimitives": []
+      },
+      {
+        "id": "supply-vocm-pins",
+        "hiddenPinNames": [],
+        "hiddenPrimitiveParts": [],
+        "additionalPrimitives": []
+      }
+    ],
     "formulaPresentation": {
       "defaultFormula": "A",
       "supportsCoefficient": false,
@@ -261,7 +377,8 @@
         "y": 0
       },
       "fontSize": 16
-    }
+    },
+    "defaultVariantId": "signal-pins"
   },
   "electrical": null,
   "subcircuit": {
@@ -298,6 +415,12 @@
         "name": "VON",
         "direction": "output",
         "pinName": "OUT-"
+      },
+      {
+        "name": "VOCM",
+        "direction": "input",
+        "pinName": "VOCM",
+        "optional": true
       }
     ]
   },
@@ -307,7 +430,7 @@
     "name": "FD Amp Wide (lettered) (swapped inputs)",
     "category": "analog-block",
     "reviewStatus": "reviewed",
-    "pinOrder": ["IN+", "IN-", "OUT+", "OUT-"],
+    "pinOrder": ["IN+", "IN-", "OUT+", "OUT-", "VDD", "VSS", "VOCM"],
     "palette": false,
     "automaticMappings": [],
     "manualOnlyReason": "Fully differential textbook body; SPICE subcircuit pin and supply contracts require an explicit PDK mapping.",
@@ -326,7 +449,7 @@
       "kind": "derived-wide-amplifier",
       "sourceSymbolId": "opamp-differential-lettered-inputs-swapped",
       "converterPath": "scripts/generate-component-library.mjs",
-      "converterVersion": 1
+      "converterVersion": 2
     }
   }
 }

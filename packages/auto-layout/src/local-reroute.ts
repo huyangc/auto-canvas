@@ -39,7 +39,11 @@ import {
   terminalPartition,
 } from "./transaction.js";
 import { emptyChoices } from "./layout-choices.js";
-import { refinementMetrics, routedScore } from "./refine.js";
+import {
+  copyRefinementMetrics,
+  refinementMetrics,
+  routedScore,
+} from "./refine.js";
 import { calibratedScore, routedGuards } from "./routed-search-score.js";
 import { improvesReadability } from "./readability-selection.js";
 import type { AutoLayoutResult, Placement } from "./types.js";
@@ -413,8 +417,9 @@ function rerouteNets(
         };
     }
     if (winner) {
-      if (rails) result = winner.result;
-      else result.edits = winner.result.edits;
+      if (finish)
+        withDraftingTranslation(winner.result, draftingTranslation(result));
+      result = copyRefinementMetrics(result, winner.result);
       doc = winner.final;
       bodyLeads = drawnBodyLeads(doc, resolver);
       remaining = crossingsByNet(doc, resolver);

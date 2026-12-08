@@ -6,7 +6,6 @@ import {
   controlledSourceExpressionDocument,
   controlledSourceExpressionSource,
   semanticTextDocument,
-  SUPPLY_PINS_VARIANT_ID,
   type SchematicDocument,
 } from "@icm/model";
 
@@ -19,10 +18,15 @@ import {
   logicGateSymbolId,
 } from "./logic-gate-input-count";
 import {
+  optionalPinsVariantId,
+  variantDrawsSupplyPins,
+  variantDrawsVocmPin,
   componentSourceShape,
   DIAMOND_SOURCE_VARIANT,
   NO_INTERNAL_MARK,
-  supplyPinsEdit,
+  windingsMirroredEdit,
+  chopperWideEdit,
+  chopperWideLabelEdits,
   symbolForInputPolarity,
   symbolForInputsSwapped,
   symbolForInternalMark,
@@ -325,19 +329,50 @@ export function planComponentPropertyCodeEdits(
       });
     }
   }
-  // An op-amp's supply pins stay as chosen across its forms (#1833); the
-  // choice alone changes only its variant, as a source's shape does.
+  // A block's supply pins stay as chosen across its forms (#1833): lettering,
+  // input swap, input count. The choice alone changes only its variant. So
+  // does a fully differential op-amp's VOCM pin (#2443).
   const supplyPins = value.appearance.supplyPins;
-  if (nextSymbolId !== instance.symbolId)
+  const vocmPin = value.appearance.vocmPin;
+  if (nextSymbolId !== instance.symbolId) {
+    const variant = optionalPinsVariantId(!!supplyPins, !!vocmPin);
     edits.push({
       kind: "set_instance_symbol",
       instanceId: instance.id,
       symbolId: nextSymbolId,
-      ...(supplyPins ? { symbolVariantId: SUPPLY_PINS_VARIANT_ID } : {}),
+      ...(variant ? { symbolVariantId: variant } : {}),
     });
-  else if (supplyPins !== undefined) {
-    const edit = supplyPinsEdit(instance, supplyPins);
+  } else if (supplyPins !== undefined || vocmPin !== undefined) {
+    const supplies =
+      supplyPins ?? variantDrawsSupplyPins(instance.symbolVariantId);
+    const vocm = vocmPin ?? variantDrawsVocmPin(instance.symbolVariantId);
+    if (
+      supplies !== variantDrawsSupplyPins(instance.symbolVariantId) ||
+      vocm !== variantDrawsVocmPin(instance.symbolVariantId)
+    )
+      edits.push({
+        kind: "set_instance_symbol",
+        instanceId: instance.id,
+        symbolId: instance.symbolId,
+        symbolVariantId: optionalPinsVariantId(supplies, vocm),
+      });
+  }
+  // So is a transformer's secondary, looping either way (#2170).
+  if (value.appearance.windingsMirrored !== undefined) {
+    const edit = windingsMirroredEdit(
+      instance,
+      value.appearance.windingsMirrored,
+    );
     if (edit) edits.push(edit);
+  }
+  // And a chopper's width: its pins move, its wires follow them (#2170).
+  if (value.appearance.wide !== undefined) {
+    const edit = chopperWideEdit(instance, value.appearance.wide);
+    if (edit)
+      edits.push(
+        edit,
+        ...chopperWideLabelEdits(document, instance, value.appearance.wide),
+      );
   }
   // A controlled source's outline is its variant; the part stays the same.
   if (value.appearance.shape !== undefined) {
@@ -449,6 +484,9 @@ export function planComponentPropertyCodeEdits(
 
   edits.push(...planInductorCouplingEdits(document, instance, value));
   const styleOverride = {
+    ...(instance.styleOverride?.background
+      ? { background: instance.styleOverride.background }
+      : {}),
     ...(value.appearance.color === "auto"
       ? {}
       : { foreground: value.appearance.color }),

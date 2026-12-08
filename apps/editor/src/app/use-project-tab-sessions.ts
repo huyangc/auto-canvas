@@ -38,6 +38,8 @@ import type { createProjectSnapshotSerializer } from "../document/project-snapsh
 import { nextUntitledProjectName } from "../document/project-name";
 import {
   browserWorkspaceStore,
+  clearClearedProjectWorkspaceJournal,
+  journalClearedProjectWorkspace,
   journalProjectWorkspace,
   openWorkspaceWindows,
   workspaceRoute,
@@ -427,6 +429,12 @@ interface ProjectTabSessionsOptions {
   cancelAllTransientInteraction: () => void;
   /** The editor mode now, read when a tab is captured, made or restored. */
   getEditorMode: () => EditorMode;
+  /** True while the editor is on Auto mode's no-project landing screen. */
+  isAutoLanding?: () => boolean;
+  /** Called when opening or adopting a real project transitions out of Auto landing. */
+  onProjectOpened?: () => void;
+  /** Called when closing the last open tab returns Auto mode to its landing screen. */
+  onReturnedToAutoLanding?: () => void;
   /**
    * The mode's own docks while the ones on screen were only carried over by
    * a switch for an unapplied code draft; null when they are the mode's own.
@@ -515,6 +523,9 @@ export function useProjectTabSessions({
   resetInteractionState,
   cancelAllTransientInteraction,
   getEditorMode,
+  isAutoLanding,
+  onProjectOpened,
+  onReturnedToAutoLanding,
   getCarriedOverDocks,
   endDocksCarryOver,
   synchronizeExternalCommit,
@@ -747,6 +758,7 @@ export function useProjectTabSessions({
       tabs: { id: string; session: TabSession }[];
     },
     final: boolean,
+    options?: { forcePersist?: boolean },
   ) {
     if (
       workspaceError ||
@@ -755,6 +767,25 @@ export function useProjectTabSessions({
       initialProject
     )
       return false;
+    if (
+      !options?.forcePersist &&
+      isAutoLanding?.() &&
+      workspace.tabs.length === 1 &&
+      !workspace.tabs[0]!.session.dirty &&
+      !workspace.tabs[0]!.session.unsafe
+    ) {
+      const id = workspaceWindowId();
+      const route = window.location.pathname + window.location.search;
+      journalClearedProjectWorkspace(id, route);
+      if (workspaceLastRecord.current !== null || final) {
+        workspaceLastSignature.current = "";
+        workspaceLastRecord.current = null;
+        workspaceSaveQueue.current = workspaceSaveQueue.current
+          .then(() => browserWorkspaceStore().remove(id))
+          .catch(() => {});
+      }
+      return true;
+    }
     try {
       snapshotSerializer.retain(
         workspace.tabs.map(({ session }) => session.controller.project),
@@ -822,6 +853,7 @@ export function useProjectTabSessions({
         };
         workspaceLastSignature.current = text;
         workspaceLastRecord.current = record;
+        clearClearedProjectWorkspaceJournal();
         workspaceSaveQueue.current = workspaceSaveQueue.current
           .then(() => browserWorkspaceStore().write(record))
           .then(
@@ -1062,6 +1094,7 @@ export function useProjectTabSessions({
       !hasUnsafeWork() &&
       !codeDraftDirty;
     if (!(await projectTabs.adopt(incoming, placeholder))) return;
+    onProjectOpened?.();
     reopenedWorkspace.current = {
       windowId: offer.record.windowId,
       workingCopyIds: incoming.map(
@@ -1101,10 +1134,16 @@ export function useProjectTabSessions({
             options.cloudBinding?.id,
           ),
         )
-      : projectTabs.open(
-          () => createTabSession(next, view, options),
-          options.cloudBinding?.id,
-        );
+      : projectTabs
+          .open(
+            () => createTabSession(next, view, options),
+            options.cloudBinding?.id,
+            { replaceActive: () => isAutoLanding?.() === true },
+          )
+          .then((opened) => {
+            if (opened) onProjectOpened?.();
+            return opened;
+          });
   async function manageCloud(
     action: (store: CloudProjectStore) => Promise<void>,
   ) {
@@ -1231,10 +1270,11 @@ export function useProjectTabSessions({
       activeId: projectTabs.currentId(),
       tabs: projectTabs.entries(),
     },
+    options?: { forcePersist?: boolean },
   ) {
     const restorationError = workspaceError || restoredTabs.error;
     if (restorationError) throw new Error(restorationError);
-    if (!persistTabs(workspace, false))
+    if (!persistTabs(workspace, false, options))
       throw new Error(
         workspaceWriteError.current ?? "Project tabs could not be captured",
       );
@@ -1247,7 +1287,7 @@ export function useProjectTabSessions({
       workspace?: Parameters<typeof flushWorkspace>[0],
     ) {
       try {
-        await flushWorkspace(workspace);
+        await flushWorkspace(workspace, { forcePersist: true });
         return isCurrent();
       } catch {
         if (isCurrent())
@@ -1272,30 +1312,41 @@ export function useProjectTabSessions({
             session.recovery.workingCopyId === pending.workingCopyId,
         )
     ) {
+      onProjectOpened?.();
       return keepImport();
     }
     return openProjectFile(file, {
       isCurrent,
       openIndependentCopy: (project, view, options) =>
-        projectTabs.open(() => createTabSession(project, view, options), null, {
-          isCurrent,
-          persistOpened(workspace) {
-            window.history.replaceState(
-              {
-                ...window.history.state,
-                projectImportTab: {
-                  href: window.location.href,
-                  id: workspace.activeId,
-                  workingCopyId: workspace.tabs.find(
-                    (tab) => tab.id === workspace.activeId,
-                  )!.session.recovery.workingCopyId,
+        projectTabs
+          .open(() => createTabSession(project, view, options), null, {
+            replaceActive: () => isAutoLanding?.() === true,
+            isCurrent,
+            persistOpened(workspace) {
+              // Mark the incoming session as an opened project before
+              // persisting so the workspace record stores it durably before
+              // the import link is cleared from the URL.
+              onProjectOpened?.();
+              window.history.replaceState(
+                {
+                  ...window.history.state,
+                  projectImportTab: {
+                    href: window.location.href,
+                    id: workspace.activeId,
+                    workingCopyId: workspace.tabs.find(
+                      (tab) => tab.id === workspace.activeId,
+                    )!.session.recovery.workingCopyId,
+                  },
                 },
-              },
-              "",
-            );
-            return keepImport(workspace);
-          },
-        }),
+                "",
+              );
+              return keepImport(workspace);
+            },
+          })
+          .then((opened) => {
+            if (opened) onProjectOpened?.();
+            return opened;
+          }),
     });
   }
   useBeforeAccountLogout(
@@ -1701,7 +1752,13 @@ export function useProjectTabSessions({
         setStatus(`Could not save before closing: ${message}`);
         return { closed: false, error: message };
       }
-      await projectTabs.closeMany(ids, () => createTabSession());
+      await projectTabs.closeMany(ids, () => createTabSession(), {
+        onLastTabClosed: () => {
+          if (getEditorMode() === "auto") {
+            onReturnedToAutoLanding?.();
+          }
+        },
+      });
       const gone = new Set(ids);
       if (projectTabs.entries().some((item) => gone.has(item.id))) {
         const reason = projectSwitchBlocker() ?? "Could not close tab yet.";
@@ -1731,6 +1788,7 @@ export function useProjectTabSessions({
   }
   return {
     openImportFile,
+    getActiveController: () => activeControllerRef.current,
     cloudManagementBusy,
     closingSaveBusy,
     saveAndCloseTabs,

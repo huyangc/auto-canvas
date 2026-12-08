@@ -7,9 +7,10 @@ import {
 } from "@icm/model";
 import {
   ConnectionGraph,
-  deriveDocumentContactEvidence,
+  readDocumentContactEndpointGroups,
   endpointKey,
-  netEndpoints,
+  contactNetEndpoints,
+  indexJunctionsByNet,
   resolveEndpointPoint,
 } from "@icm/derived";
 import { createProjectSymbolResolver, type SymbolResolver } from "@icm/symbols";
@@ -72,9 +73,14 @@ export function captureSourceConnectivity(
   const resolver = createProjectSymbolResolver(project, []);
   return project.documents.map((document) => {
     const graph = new ConnectionGraph();
+    const junctionsByNet = indexJunctionsByNet(document.junctions);
     const nodes = new Map<string, RouteEndpoint>();
     for (const net of document.nets)
-      for (const e of netEndpoints(document, net)) {
+      for (const e of contactNetEndpoints(
+        document,
+        net,
+        junctionsByNet.get(net.id) ?? [],
+      )) {
         nodes.set(endpointKey(e), e);
         graph.add(endpointKey(e));
       }
@@ -82,18 +88,23 @@ export function captureSourceConnectivity(
       for (const edge of routeElectricalConnections(route))
         graph.join(edge.endpoints.map(endpointKey));
     const contacts: Endpoint[][] = [];
-    for (const contact of deriveDocumentContactEvidence(document, resolver)
-      .contacts) {
-      const keys = contact.endpoints.map(endpointKey);
+    for (const endpoints of readDocumentContactEndpointGroups(
+      document,
+      resolver,
+      junctionsByNet,
+    )) {
+      const keys = endpoints.map(endpointKey);
       if (graph.groups(keys).length < 2) continue;
-      contacts.push(contact.endpoints.map(encode));
+      contacts.push(endpoints.map(encode));
       graph.join(keys);
     }
     const unrouted: Endpoint[][] = [];
     const nets = document.nets.map((net) => {
-      const endpoints = netEndpoints(document, net).sort((a, b) =>
-        endpointKey(a).localeCompare(endpointKey(b), "en"),
-      );
+      const endpoints = contactNetEndpoints(
+        document,
+        net,
+        junctionsByNet.get(net.id) ?? [],
+      ).sort((a, b) => endpointKey(a).localeCompare(endpointKey(b), "en"));
       const groups = graph.groups(endpoints.map(endpointKey));
       if (groups.length > 1) {
         const link = groups.map((g) => nodes.get(g[0]!)!);

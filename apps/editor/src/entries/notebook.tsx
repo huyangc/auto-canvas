@@ -140,6 +140,7 @@ export function mountNotebookEditor(overrides: NotebookEntryOverrides = {}) {
           <App
             services={services}
             publicAgentUiEnabled={false}
+            notebookPublicFetch={nativeFetch}
             notebookUser={{
               id: user.id,
               displayName: user.displayName,

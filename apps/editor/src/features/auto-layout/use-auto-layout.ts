@@ -25,6 +25,8 @@ import {
   type AutoLayoutStepResult,
   type AutoLayoutWorker,
 } from "./auto-layout-session";
+import { createEngineSelectionWorker } from "./engine-selection-worker";
+import type { Comparison, EngineChoice } from "./both-engines-worker";
 import { netlistOnly } from "./netlist-layout";
 
 /** One module worker per run; null where the platform has none. */
@@ -93,11 +95,34 @@ export function useAutoLayout(binding: AutoLayoutEditorBinding) {
   // when that tab is back.
   const abandonedRef = useRef(new WeakMap<object, AutoLayoutAbandonedRun>());
   const sessionRef = useRef<AutoLayoutSession | null>(null);
+  const [comparison, setComparison] = useState<Comparison | null>(null);
+  const [engineProgress, setEngineProgress] = useState("");
+  const pendingChoice = useRef<((choice: EngineChoice) => void) | null>(null);
+  const settleChoice = (choice: EngineChoice) => {
+    if (!pendingChoice.current) return;
+    pendingChoice.current(choice);
+    pendingChoice.current = null;
+    setComparison(null);
+  };
   sessionRef.current ??= createAutoLayoutSession({
     createWorker: () => {
-      const worker = (
-        bindingRef.current.createWorker ?? createAutoLayoutWorker
-      )();
+      setEngineProgress("");
+      const worker = bindingRef.current.createWorker
+        ? bindingRef.current.createWorker()
+        : createEngineSelectionWorker({
+            existing: createAutoLayoutWorker,
+            chooser: {
+              choose: (pair) =>
+                new Promise((resolve) => {
+                  pendingChoice.current = resolve;
+                  setComparison(pair);
+                }),
+              close: () => settleChoice(null),
+            },
+            onProgress: setEngineProgress,
+            onNote: (note) =>
+              bindingRef.current.setStatus((status) => status + " · " + note),
+          });
       if (!worker) bindingRef.current.recordUsage?.("layout.auto", "failed");
       return worker;
     },
@@ -190,6 +215,17 @@ export function useAutoLayout(binding: AutoLayoutEditorBinding) {
   // longer the controller's is dropped.
   useEffect(() => {
     if (!importRequest) return;
+    if (importRequest.projectSessionId !== binding.projectSessionId) {
+      // Wait for the newly activated tab's render when its controller has not
+      // reached this render yet; drop if the same controller moved on.
+      if (
+        binding.controller === importRequest.owner &&
+        binding.controller.projectSessionId !== importRequest.projectSessionId
+      ) {
+        setImportRequest(null);
+      }
+      return;
+    }
     const { controller } = bindingRef.current;
     if (
       importRequest.owner !== controller ||
@@ -198,7 +234,6 @@ export function useAutoLayout(binding: AutoLayoutEditorBinding) {
       setImportRequest(null);
       return;
     }
-    if (importRequest.projectSessionId !== binding.projectSessionId) return;
     setImportRequest(null);
     setDetailsOpen(false);
     const documents = importRequest.cells.map((cell) =>
@@ -218,9 +253,15 @@ export function useAutoLayout(binding: AutoLayoutEditorBinding) {
       ...(presentation ? { presentation } : {}),
       statusPrefix: importRequest.statusPrefix,
     });
-  }, [binding.projectSessionId, importRequest, session]);
+  }, [binding.projectSessionId, binding.controller, importRequest, session]);
 
   return {
+    comparison,
+    chooseEngine: (choice: EngineChoice) => {
+      if (choice === null) session.cancel();
+      else settleChoice(choice);
+    },
+    engineProgress: state.running ? engineProgress : "",
     running: state.running,
     progress: state.progress,
     report: state.report,
@@ -246,8 +287,11 @@ export function useAutoLayout(binding: AutoLayoutEditorBinding) {
      * the import, right after the controller installed the Project: records
      * the controller's new session and every Cell with a part, top first.
      */
-    requestAfterImport: (statusPrefix: string) => {
-      const { controller } = bindingRef.current;
+    requestAfterImport: (
+      statusPrefix: string,
+      ownerController?: EditorDocumentController,
+    ) => {
+      const controller = ownerController ?? bindingRef.current.controller;
       const { project } = controller;
       const top = project.documents.find((d) => d.id === project.topDocumentId);
       const cells = [

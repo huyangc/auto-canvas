@@ -1084,3 +1084,39 @@ describe("secrets", () => {
     }
   });
 });
+
+describe("notebook publicOrigin derivation", () => {
+  it("derives publicOrigin from silicon-notebook's .env and lets explicit AUTO_CANVAS_PUBLIC_ORIGIN win", async () => {
+    const db = await database();
+    const nbEnv = envFile(
+      "DATABASE_URL=sqlite:///.local/silicon_notebook.db\n" +
+        "PUBLIC_WEB_BASE_URL=http://10.10.1.5:3000/\n",
+    );
+    await start(initEnv(db.url, nbEnv), argv(INIT));
+
+    const derived = await start(servingEnv(db.url, nbEnv), argv(REQUIRE));
+    const derivedRes = await fetch(
+      origin(derived.server) + "/@notebook/canvas/api/mcp/onboarding",
+    );
+    expect(derivedRes.status).toBe(200);
+    const derivedBody = await derivedRes.text();
+    expect(derivedBody).toContain("http://10.10.1.5:3000/canvas/mcp");
+    expect(derivedBody).not.toContain("127.0.0.1");
+    await derived.server?.close();
+
+    const explicit = await start(
+      {
+        ...servingEnv(db.url, nbEnv),
+        AUTO_CANVAS_PUBLIC_ORIGIN: "http://canvas.internal:8080",
+      },
+      argv(REQUIRE),
+    );
+    const explicitRes = await fetch(
+      origin(explicit.server) + "/@notebook/canvas/api/mcp/onboarding",
+    );
+    expect(explicitRes.status).toBe(200);
+    const explicitBody = await explicitRes.text();
+    expect(explicitBody).toContain("http://canvas.internal:8080/canvas/mcp");
+    expect(explicitBody).not.toContain("http://10.10.1.5:3000");
+  });
+});

@@ -1,4 +1,8 @@
-import { type CircuitProject, type ComponentDefinition } from "@icm/model";
+import {
+  equalJsonKeyOrder,
+  type CircuitProject,
+  type ComponentDefinition,
+} from "@icm/model";
 import { deviceDescriptor, subcircuitDescriptor } from "@icm/devices";
 import { projectSymbolSources } from "./hierarchical-block.js";
 import { builtInSymbols } from "./builtins.js";
@@ -51,8 +55,7 @@ export function withProjectComponentDefinitions(
     if (
       previous &&
       (!previous.generatedFrom ||
-        JSON.stringify(previous.generatedFrom) ===
-          JSON.stringify(sources.get(id)))
+        equalJsonKeyOrder(previous.generatedFrom, sources.get(id)))
     )
       return previous;
     if (previous)
@@ -78,6 +81,8 @@ export function withProjectComponentDefinitions(
         definition === project.componentDefinitions?.[index],
     )
   )
+    return project;
+  if (!definitions.length && !Object.hasOwn(project, "componentDefinitions"))
     return project;
   const { componentDefinitions: _previous, ...content } = project;
   return definitions.length

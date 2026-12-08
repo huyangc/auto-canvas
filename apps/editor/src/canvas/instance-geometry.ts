@@ -1,4 +1,5 @@
 import { transformPoint } from "@icm/model";
+import { closedSymbolPathBounds, visibleSymbolInkBounds } from "@icm/derived";
 import type {
   DerivedRect,
   SymbolLocalPoint,
@@ -7,8 +8,11 @@ import type {
 } from "@icm/model";
 import {
   resolveAdaptiveSignalFlowBlockLayout,
+  withShownSupplies,
   type ResolvedSymbol,
   type SignalFlowLayoutParameters,
+  variantHidesPin,
+  variantPinAt,
 } from "@icm/symbols";
 
 function viewBoxCorners(viewBox: SymbolLocalRect): SymbolLocalPoint[] {
@@ -33,9 +37,9 @@ export function visibleSymbolLocalBounds(
     resolved.definition,
     signalFlowParameters,
   );
-  if (adaptive) return adaptive.bounds;
+  // Supply leads a variant draws reach past the grown body (#1941).
+  if (adaptive) return visibleSymbolInkBounds(resolved, signalFlowParameters);
   const hiddenParts = new Set(resolved.variant?.hiddenPrimitiveParts ?? []);
-  const hiddenPins = new Set(resolved.variant?.hiddenPinNames ?? []);
   const primitives = [
     ...resolved.definition.primitives,
     ...(resolved.variant?.additionalPrimitives ?? []),
@@ -63,17 +67,21 @@ export function visibleSymbolLocalBounds(
           },
         );
         break;
-      case "path":
-        if (!primitive.bounds) return resolved.definition.viewBox;
-        points.push(...viewBoxCorners(primitive.bounds));
+      case "path": {
+        // A shown supply's stub may stand past the viewBox (#1941).
+        const bounds = primitive.bounds ?? closedSymbolPathBounds(primitive);
+        if (!bounds)
+          return withShownSupplies(resolved.definition.viewBox, resolved);
+        points.push(...viewBoxCorners(bounds));
         break;
+      }
     }
   }
 
   points.push(
     ...resolved.definition.pins
-      .filter((pin) => !hiddenPins.has(pin.name))
-      .map((pin) => pin.at),
+      .filter((pin) => !variantHidesPin(resolved.variant, pin.name))
+      .map((pin) => variantPinAt(resolved.variant, pin)),
   );
   if (points.length === 0) return resolved.definition.viewBox;
 

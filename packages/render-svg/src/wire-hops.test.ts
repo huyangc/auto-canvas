@@ -127,6 +127,65 @@ describe("wire hops in the rendered drawing", () => {
     );
   });
 
+  it("draws one solid dot instead of a hop at a same-net crossing", () => {
+    const doc = crossing("hop");
+    doc.routes[1]!.netId = doc.routes[0]!.netId;
+    for (const junction of doc.junctions) junction.netId = doc.routes[0]!.netId;
+    const body = buildSvgScene(doc, new InMemorySymbolResolver([])).formalBody;
+    expect(ink(body)).not.toContain(" A ");
+    expect(
+      body.match(/data-node-kind="same-net-crossing" cx="50" cy="0"/gu),
+    ).toHaveLength(1);
+  });
+
+  it("draws a same-net crossing dot at an interior route bend that crosses to the opposite side, and omits same-side touches", () => {
+    const doc = createEmptyDocument("bend-cross", "Bend Cross");
+    doc.nets.push({ id: "n1", terminals: [] });
+    doc.junctions.push(
+      { id: "d1", netId: "n1", position: p(0, 0) },
+      { id: "d2", netId: "n1", position: p(100, 100) },
+      { id: "c1", netId: "n1", position: p(0, 50) },
+      { id: "c2", netId: "n1", position: p(50, 0) },
+      { id: "t1", netId: "n1", position: p(20, 70) },
+      { id: "t2", netId: "n1", position: p(70, 120) },
+    );
+    doc.routes.push(
+      createRoutePath({
+        id: "diag",
+        netId: "n1",
+        start: { kind: "junction", junctionId: "d1" },
+        end: { kind: "junction", junctionId: "d2" },
+        bends: [],
+        modes: ["manual"],
+      }),
+      // Interior bend at (50, 50) crosses from left-of-diag to right-of-diag.
+      createRoutePath({
+        id: "cross-bend",
+        netId: "n1",
+        start: { kind: "junction", junctionId: "c1" },
+        end: { kind: "junction", junctionId: "c2" },
+        bends: [p(50, 50)],
+        modes: ["manual", "manual"],
+      }),
+      // Interior bend at (70, 70) stays on one side of diag (touch, no crossing).
+      createRoutePath({
+        id: "touch-bend",
+        netId: "n1",
+        start: { kind: "junction", junctionId: "t1" },
+        end: { kind: "junction", junctionId: "t2" },
+        bends: [p(70, 70)],
+        modes: ["manual", "manual"],
+      }),
+    );
+    const body = buildSvgScene(doc, new InMemorySymbolResolver([])).formalBody;
+    expect(
+      body.match(/data-node-kind="same-net-crossing" cx="50" cy="50"/gu),
+    ).toHaveLength(1);
+    expect(body).not.toContain(
+      'data-node-kind="same-net-crossing" cx="70" cy="70"',
+    );
+  });
+
   it("hops only over wires the rendered selection includes", () => {
     const resolver = new InMemorySymbolResolver([]);
     const alone = buildSvgScene(crossing("hop"), resolver, {

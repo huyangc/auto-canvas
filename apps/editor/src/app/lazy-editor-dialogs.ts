@@ -1,5 +1,10 @@
 import { lazyChunk } from "../components/chunk-load-fallback";
 
+export const LazyCellSymbolAuthoringDialog = lazyChunk("dialog", () =>
+  import("../features/hierarchy/cell-symbol-authoring-dialog").then(
+    (module) => ({ default: module.CellSymbolAuthoringDialog }),
+  ),
+);
 export const LazyCellManagerDialog = lazyChunk("dialog", () =>
   import("../features/hierarchy/cell-manager-dialog").then((module) => ({
     default: module.CellManagerDialog,
@@ -67,6 +72,14 @@ export const LazyConnectAgentPanel = lazyChunk("dialog", () =>
     default: module.ConnectAgentPanel,
   })),
 );
+
+export const LazyNotebookMcpDialog = import.meta.env.ICM_NOTEBOOK
+  ? lazyChunk("dialog", () =>
+      import("../notebook/notebook-mcp-dialog").then((module) => ({
+        default: module.NotebookMcpDialog,
+      })),
+    )
+  : null;
 
 // Properties sections load with the first selection that shows them. A tab
 // that outlived a deploy found the chunk gone, and the whole editor fell to

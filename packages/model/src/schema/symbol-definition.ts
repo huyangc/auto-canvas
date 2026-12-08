@@ -4,6 +4,7 @@ import {
   SymbolLocalRectSchema,
 } from "./common.js";
 import { RichTextDocumentSchema } from "./rich-text.js";
+import { resolveClosedSymbolPath } from "../closed-symbol-path.js";
 import { z } from "zod";
 
 /** Smallest legal electrical pin pitch; ordinary placement still uses the Document grid. */
@@ -63,6 +64,12 @@ export const SymbolPinSchema = z.strictObject({
     nameContent: RichTextDocumentSchema.optional(),
     textStyle: z.enum(["plain", "math-symbol"]).optional(),
     textSizeScale: z.number().positive().optional(),
+    /**
+     * `along-pin` draws the name parallel to the placed pin's lead: vertical,
+     * reading bottom to top, on a pin that faces up or down. Absent is
+     * `horizontal`. Drawing only; the electrical pin is unchanged.
+     */
+    nameOrientation: z.enum(["horizontal", "along-pin"]).optional(),
   }),
 });
 export const SymbolStrokeRoleSchema = z.enum([
@@ -89,7 +96,17 @@ const SymbolPrimitiveStyleSchema = z
       });
     }
   });
-export const SymbolPrimitiveSchema = z.discriminatedUnion("kind", [
+const SymbolPolygonSchema = z.strictObject({
+  kind: z.literal("polygon"),
+  points: z.array(SymbolGeometryPointSchema).min(3),
+  role: z.literal("body").optional(),
+  fillableBody: z.literal(true).optional(),
+  fill: z.enum(["none", "foreground"]),
+  stroke: z.enum(["none", "foreground"]).optional(),
+  part: StableIdSchema.optional(),
+  style: SymbolPrimitiveStyleSchema.optional(),
+});
+const DrawablePrimitiveSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("line"),
     from: SymbolGeometryPointSchema,
@@ -107,31 +124,63 @@ export const SymbolPrimitiveSchema = z.discriminatedUnion("kind", [
     kind: z.literal("circle"),
     center: SymbolGeometryPointSchema,
     radius: z.number().positive(),
+    role: z.literal("body").optional(),
+    fillableBody: z.literal(true).optional(),
     fill: z.enum(["none", "foreground"]).optional(),
     stroke: z.enum(["none", "foreground"]).optional(),
     part: StableIdSchema.optional(),
     style: SymbolPrimitiveStyleSchema.optional(),
   }),
-  z.strictObject({
-    kind: z.literal("path"),
-    data: z.string().min(1),
-    /**
-     * Optional tight bounds of the authored path centerline. Path data is
-     * otherwise opaque to geometry consumers, which must conservatively fall
-     * back to the Symbol viewBox.
-     */
-    bounds: SymbolLocalRectSchema.optional(),
-    part: StableIdSchema.optional(),
-    style: SymbolPrimitiveStyleSchema.optional(),
-  }),
-  z.strictObject({
-    kind: z.literal("polygon"),
-    points: z.array(SymbolGeometryPointSchema).min(3),
-    fill: z.enum(["none", "foreground"]),
-    stroke: z.enum(["none", "foreground"]).optional(),
-    part: StableIdSchema.optional(),
-    style: SymbolPrimitiveStyleSchema.optional(),
-  }),
+  SymbolPolygonSchema,
+  z
+    .strictObject({
+      kind: z.literal("path"),
+      data: z.string().min(1),
+      role: z.literal("body").optional(),
+      fillableBody: z.literal(true).optional(),
+      /**
+       * Optional tight bounds of the authored path centerline. Path data is
+       * otherwise opaque to geometry consumers, which must conservatively fall
+       * back to the Symbol viewBox.
+       */
+      bounds: SymbolLocalRectSchema.optional(),
+      part: StableIdSchema.optional(),
+      style: SymbolPrimitiveStyleSchema.optional(),
+    })
+    .superRefine((primitive, context) => {
+      if (!primitive.fillableBody && primitive.role !== "body") return;
+      const result = resolveClosedSymbolPath(primitive.data);
+      if (!result.ok)
+        context.addIssue({
+          code: "custom",
+          path: ["data"],
+          message: result.message,
+        });
+    }),
+]);
+// The portable rectangle has the same ink and fill as this four-corner polygon.
+const RectanglePrimitiveSchema = SymbolPolygonSchema.omit({
+  points: true,
+}).extend({
+  kind: z.literal("rectangle"),
+  bounds: SymbolLocalRectSchema,
+  fill: SymbolPolygonSchema.shape.fill.optional(),
+});
+export const SymbolPrimitiveSchema = z.union([
+  DrawablePrimitiveSchema,
+  RectanglePrimitiveSchema.transform(
+    ({ bounds: { x, y, width, height }, ...rectangle }) => ({
+      ...rectangle,
+      kind: "polygon" as const,
+      fill: rectangle.fill ?? ("none" as const),
+      points: [
+        { x, y },
+        { x: x + width, y },
+        { x: x + width, y: y + height },
+        { x, y: y + height },
+      ],
+    }),
+  ).pipe(SymbolPolygonSchema),
 ]);
 export const SymbolFormulaPresentationSchema = z.strictObject({
   /** Canonical source text used when the instance has no formula override. */

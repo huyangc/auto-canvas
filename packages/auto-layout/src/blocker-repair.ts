@@ -1,3 +1,4 @@
+import { runRule } from "./rule-trace.js";
 import { deviceDescriptor } from "@icm/devices";
 import type { SymbolResolver } from "@icm/symbols";
 import { centerRepairedFanout } from "./fanout-repair.js";
@@ -19,6 +20,12 @@ export function repairBlockers(
   fixed: ReadonlySet<string>,
   replan: (placements: ReadonlyMap<string, Placement>) => LayoutRun,
 ): LayoutRun {
+  if (
+    !initial.final ||
+    !initial.result.diagnostics.some((d) => d.rule === "R14") ||
+    !runRule("R72")
+  )
+    return initial;
   let current = initial;
   const repairedPorts = new Set<string>();
   for (let pass = 0; pass < 2; pass++) {

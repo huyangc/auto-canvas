@@ -23,7 +23,7 @@ A disabled account has no session and signs in with the same 401 answer as a wro
 
 Every user changes their own password with `POST /api/auth/password`. It has sign-in's JSON, body size, concurrency and attempt limits (shared with sign-in), keeps the presented session and ends the user's other sessions and their pairings. A change whose presented session was signed out, revoked (by a disable, reset, deletion or a change from another session) or expired, or whose account was deleted, meanwhile answers 401 `unauthorized` with `X-Canvas-Session: expired` and changes nothing; one whose verified password was replaced meanwhile from the same session answers 401 `incorrect-password`. A wrong current password is reported as `incorrect-password` only while the presented session is still live; otherwise the expired answer is given. Session liveness inside these transactions, and in administrator mutations, is checked in its own statement after the row locks are held, against the current clock rather than the transaction's start. Its sign-ins verified earlier get no session.
 
-Administration routes live under `/api/admin`. They need a signed-in, account-bound (`X-Canvas-Account`) administrator: 401 otherwise, 403 `forbidden` for a plain user. Every mutation re-reads the acting administrator and its presented session under one advisory lock (403 `forbidden` when either no longer qualifies), so two administrators demoting each other leave exactly one; an administrator cannot disable, demote, reset or delete their own account (409 `own-account`), so at least one enabled administrator remains. Ids that name no account (including the legacy `local` user and notebook users) answer 404 `not-found`; an id, `q` or `cursor` containing NUL answers 400 `invalid-fields`. Local and notebook mode have no administration routes. All answers carry `Cache-Control: private, no-store`.
+Administration routes live under `/api/admin`. They need a signed-in, account-bound (`X-Canvas-Account`) administrator: 401 otherwise, 403 `forbidden` for a plain user. Every mutation re-reads the acting administrator and its presented session under one advisory lock (403 `forbidden` when either no longer qualifies), so two administrators demoting each other leave exactly one; an administrator cannot disable, demote, reset or delete their own account (409 `own-account`), so at least one enabled administrator remains. Ids that name no account (including the legacy `local` user and notebook users) answer 404 `not-found`; an id, `q` or `cursor` containing NUL answers 400 `invalid-fields`. Account administration is available in accounts mode. All answers carry `Cache-Control: private, no-store`.
 
 Sign-in, sign-out, password change, administration and Project create lock in one order, so none of them deadlocks another: the administration advisory lock (administration only), then `users` rows, then `standalone_accounts` rows, then every session row the transaction touches (the presented one included) in one statement ordered by token hash, then Agent pairings.
 
@@ -85,6 +85,12 @@ Timestamps are ISO strings from PostgreSQL `timestamptz`.
 | Endpoint                                          | Result                                                                            |
 | ------------------------------------------------- | --------------------------------------------------------------------------------- |
 | `GET /api/health`                                 | `{ok:true}` after a database query succeeds                                       |
+| `GET /api/layout-engine`                          | Server-wide engine setting and Netlist2schematic availability                     |
+| `PUT /api/admin/layout-engine`                    | Administrator updates the engine setting and receives the same view               |
+| `POST /api/netlist2schematic/jobs`                | Submit the editor's Project and Document ids → 202 job view                       |
+| `GET /api/netlist2schematic/jobs/:id`             | Owner's job view and lease renewal, or 404 `not-found`                            |
+| `DELETE /api/netlist2schematic/jobs/:id`          | Cancel the owner's job and return its view                                        |
+| `GET /api/netlist2schematic/health`               | Availability, queue occupancy and scheduling policy                               |
 | `GET /api/auth/me`                                | `{user}`, `cache-control: no-store`                                               |
 | `GET /api/auth/providers`                         | `{github:false, google:false, email:false}`                                       |
 | `POST /api/auth/profile`                          | `{displayName}` trimmed to 1–40 characters → `{user}`; 400 `invalid-display-name` |
@@ -116,19 +122,123 @@ All history responses use `private, no-store`. Current previews use
 revision, otherwise `private, no-cache`.
 
 Configuration and commands are in the [server README](../../apps/server/README.md).
-Vite dev and preview forward `/api/session`, `/api/auth`, `/api/projects`, `/api/components`,
+Vite dev and preview forward `/api/layout-engine`, `/api/admin`, `/api/netlist2schematic`, `/api/session`, `/api/auth`, `/api/projects`, `/api/components`,
 `/api/health` and `/api/agent/` (HTTP and WebSocket) while retaining the browser's
 Host/Origin. Gallery, simulation execution and self-service account deletion
 are deliberately unimplemented by this server; administrators delete accounts
 (see [Administrators and passwords](#administrators-and-passwords)).
 
+## Layout engine setting
+
+All three identity modes expose the PostgreSQL setting `layoutEngine`. A missing row
+selects `existing`. Signed-in users can read `{engine, netlist2schematic: {available, reason?}}`.
+The availability comes from the job manager. Administrators can PUT exactly
+`{engine}` with `existing`, `netlist2schematic` or `both`, including when the
+job service is unavailable. Invalid fields return 400 `invalid-fields`.
+Accounts mode requires the matching `X-Canvas-Account` on PUT. Missing identity
+or binding returns 401, and ordinary users receive 403 `forbidden` on PUT.
+Local mode uses the job service's loopback host restriction. Responses use
+`Cache-Control: private, no-store`.
+
+## Netlist2schematic jobs
+
+All three identity modes expose the same-origin job service. Each job belongs
+to the submitting user. Account clients send their session cookie and
+`X-Canvas-Account` for job operations. Responses use `private, no-store`.
+Local mode accepts only `localhost`, its subdomains, `127.0.0.1` and `[::1]`
+as request hosts, on any port. Other hosts receive 403 `forbidden` on all job
+routes, including health.
+
+Submit JSON `{type:"plan", runId, project, documentIds}` with the editor's
+in-memory Project and a nonnegative integer run id. Select 1–32 distinct,
+nonempty Document ids from that Project, each at most 200 characters. The
+optional field `presentation: "netlist"` requests rail symbols. The server
+forwards these fields to the worker. Invalid input returns 400 `invalid-request`
+with a message. The body limit is 8 MiB (413 `too-large`). Four jobs may be
+unfinished across all users, at most two per user (429 `queue-full`).
+
+The 202 view contains `jobId` (32 lowercase hex characters), `runId`,
+`status`, `stage`, `leaseSeconds`, `totalSeconds`, `executionSeconds` and
+`progress: {cell, cells, evaluations: 0, budget: 0}`. One queued job runs at
+a time. Its Documents share 300 seconds from execution start. Each receives
+its share of remaining time with up to 20 seconds (10% of the share) reserved
+for result verification. With less than 24 seconds of layout time left, a
+Cell requesting rail symbols goes straight to plain layout and reports
+`AUTO_LAYOUT_NETLIST_PRESENTATION_DROPPED` with the time constraint.
+Otherwise, when rail symbols add edits, the first layout uses at most half of
+the remaining layout budget. A refusal retries the original Cell with the
+remaining time and reports the same warning code.
+A verified rail-symbol draft also triggers a plain retry if layout time remains.
+A complete plain result replaces that draft and reports the warning. In every
+other case the worker returns the verified draft with its rail symbols.
+The bridge uses editable mode and adaptive budgeting.
+
+Poll the job within each eight-second lease, including while queued. Expiry,
+DELETE and server shutdown cancel the job. The worker aborts its subprocess
+groups on SIGTERM. The server gives the worker ten seconds to exit on DELETE
+or lease expiry, and two seconds on shutdown. When that grace expires or the
+hard deadline (30 seconds beyond the execution budget) arrives, the server
+kills the worker and its recorded live subprocess groups. Terminal states are
+`succeeded`, `failed` and `cancelled`. A failure or cancellation includes a
+message. Unknown ids and another owner's jobs return 404 `not-found`.
+
+On success, `results` contains a row per requested Document in request order
+with `documentId`, `milliseconds` and `result: {edits, groups, diagnostics}`.
+Verified rows include `resultKind` (`complete` or `editable_draft`). The stage is
+`draft_ready` if any row is a draft, otherwise `verified`. A refused Document
+has empty edits and one `NETLIST2SCHEMATIC_REFUSED` diagnostic. Other Documents
+can still succeed. A draft includes a `NETLIST2SCHEMATIC_EDITABLE_DRAFT`
+warning. The client can apply the verified edits in one transaction per Document.
+
+Set `AUTO_CANVAS_N2S_PYTHON` to an interpreter with networkx. In a repository
+checkout, build the workspace bridge. The offline notebook package includes
+the bridge workers, the engine and the networkx wheel. Startup checks that the
+job worker exists and the configured interpreter can import networkx. Unavailable
+operations return 503 `netlist2schematic-unavailable`. Health reports `available`,
+optional `reason`, `running`, `unfinished`, `leaseSeconds`, `totalSeconds` and
+`layoutBudgetPolicy: "adaptive"`, with HTTP 503 when unavailable.
+
+`AUTO_CANVAS_N2S_JOBS_ROOT` defaults to `.local/netlist2schematic-jobs` under
+the working directory. An enabled server holds an exclusive `server.lock`
+there until shutdown. Another server reports the owning process id in its
+health response. Startup reclaims a dead process's lock.
+
+Each job directory holds its request, source, progress, worker log,
+per-Document output and final `web-job.json`. All Documents use
+the same source file. The worker removes each Document's staged engine after
+success or refusal. A rail-symbol attempt writes one temporary compact Project
+copy and removes it after verification or refusal. On refusal, the worker also
+removes that attempt's output directory before starting the plain retry.
+When retrying a verified draft, it retains both output directories until it
+selects the result, then removes the unused output before the next Cell.
+Before writing a request, the server reserves
+`2 × workerRequestBytes + documents × outputBytes + extraBytes`, where
+`outputBytes = 2 × workerRequestBytes + perDocumentBytes`. Rail-symbol jobs
+use `extraBytes = max(presentationBytes, outputBytes)`: the temporary input
+is gone before a verified draft and its plain retry share the disk.
+For rail-symbol jobs, `presentationBytes` is three times the serialized size of
+the validated request, allowing for portable symbol definitions and added rails.
+The server passes that allowance in the private worker request. If the encoded
+copy exceeds it, the worker falls back before writing the copy. Plain jobs
+reserve zero extra bytes. `workerRequestBytes` counts the actual serialized
+worker request including any allowance. The per-Document allowance for
+staging and output is three times the size of the checkout's
+`engines/netlist2schematic` tree, measured once at startup, with a 16 MiB floor.
+The server measures root file sizes and counts each unfinished job's files
+toward its reservation. It prunes the oldest finished job directories first
+to keep at most 200 directories and
+fit `AUTO_CANVAS_N2S_JOBS_MAX_BYTES` (default 2 GiB). If running or queued
+jobs, other root files and the new reservation cannot fit, submission returns
+507 `storage-full`. The server retains the most recent 60
+finished jobs in memory.
+
 ## Notebook identity mode
 
 ### Browserless MCP
 
-Set `AUTO_CANVAS_PUBLIC_ORIGIN` to the browser-facing HTTP(S) origin when the proxy rewrites Host. Canvas uses it for setup commands, project links and the Streamable HTTP origin check, defaulting to the request origin.
+Set `AUTO_CANVAS_PUBLIC_ORIGIN` to the browser-facing HTTP(S) origin when the proxy rewrites Host (both trusted intranet HTTP and HTTPS origins are accepted). When unset in the process environment during a guarded start (`--require-canvas-database`), Canvas automatically derives a default from `AUTO_CANVAS_PUBLIC_ORIGIN` or `PUBLIC_WEB_BASE_URL` in `AUTO_CANVAS_NOTEBOOK_ENV_FILE` (ignoring loopback and wildcard hosts on `PUBLIC_WEB_BASE_URL`), falling back to the request origin. Canvas uses it for setup commands, project links and the Streamable HTTP origin check.
 
-In notebook mode, Streamable HTTP clients POST JSON-RPC to `<basePath>/mcp` (also `/mcp/`). Initialize with a Silicon-Notebook Agent MCP bearer token, then send the returned `Mcp-Session-Id` with each request. Sessions belong to the owner and token that initialized them, are bounded per owner (8) and server-wide (128), expire and release their editors after 30 idle minutes, and can be closed with DELETE. GET on `<basePath>/api/mcp/onboarding` returns public Markdown setup instructions and rejects credentials and query strings.
+In notebook mode, Streamable HTTP clients POST JSON-RPC to `<basePath>/mcp` (also `/mcp/`). Initialize with a Silicon-Notebook Agent MCP bearer token, then send the returned `Mcp-Session-Id` with each request. Sessions belong to the owner and token that initialized them, are bounded per owner (8) and server-wide (128), expire and release their editors after 30 idle minutes, and can be closed with DELETE. GET on `<basePath>/api/mcp/onboarding` returns public, machine-readable Markdown setup instructions (including the published MCP endpoint, Claude Code and Codex CLI setup, live cloud tool list, permission mapping, and verification steps) and rejects credentials and query strings; see [docs/agent/mcp/notebook-onboarding.md](../agent/mcp/notebook-onboarding.md).
 
 Both MCP paths reject cross-site fetches and any supplied `Origin` that differs from the expected origin with HTTP 403. CLI clients may omit `Origin`. After initialization, POST and DELETE accept an omitted `MCP-Protocol-Version` and reject unsupported values with HTTP 400. A session accepts up to eight active and queued requests in total. Additional requests receive HTTP 429 and can be retried after earlier requests finish.
 
@@ -658,14 +768,14 @@ Accounts and notebook administrators can read the following routes under
 role. Responses use `Cache-Control: private, no-store`. Local mode has no
 analytics API.
 
-| GET route            | Result                                                                                                                                                                                                                                                                                                                                                            |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/overview`          | User and registration counts, DAU/WAU/MAU, stickiness, hourly activity, D1/D7 retention, asset counts and editor/save funnel. Active sessions count distinct accounts and are null in notebook mode.                                                                                                                                                              |
-| `/trends`            | Daily new users, DAU, action, save, netlist and export counts, including zero-activity days.                                                                                                                                                                                                                                                                      |
-| `/features`          | Counts by action and category, successful and failed attempts, unique users and automatic/manual mode preference.                                                                                                                                                                                                                                                 |
-| `/retention?weeks=8` | Monday-aligned UTC registration cohorts (1–26 weeks), unknown registration count and exact-day D1/D3/D7/D14/D30 retention. Each denominator includes only users old enough to have reached that day.                                                                                                                                                              |
-| `/users`             | Search by id, display name or username with `q` (up to 100 characters). Filter by `all`, `active7d`, `dormant30d`, `admin` or `disabled`. Sort by `firstSeen`, `lastActive`, `projects`, `actions` or `name`, in `asc` or `desc` order. Defaults to most recently active first. Returns the matching total and a page (offset 0–100000, limit 1–200, default 50). |
-| `/users/:id`         | Account summary, daily successful and failed event totals and per-action breakdown. Unknown and cross-mode ids return 404.                                                                                                                                                                                                                                        |
+| GET route            | Result                                                                                                                                                                                                                                                                                                                                                                                                |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/overview`          | User and registration counts, DAU/WAU/MAU, stickiness, hourly activity, D1/D7 retention, asset counts and editor/save funnel. Active sessions count distinct accounts and are null in notebook mode.                                                                                                                                                                                                  |
+| `/trends`            | Daily new users, DAU, action, save, netlist and export counts, including zero-activity days.                                                                                                                                                                                                                                                                                                          |
+| `/features`          | Counts by action and category, successful and failed attempts, unique users and automatic/manual mode preference.                                                                                                                                                                                                                                                                                     |
+| `/retention?weeks=8` | Monday-aligned UTC registration cohorts (1–26 weeks), unknown registration count and exact-day D1/D3/D7/D14/D30 retention. Each denominator includes only users old enough to have reached that day.                                                                                                                                                                                                  |
+| `/users`             | Search by id, display name or username with `q` (up to 100 characters). Filter by `all`, `active7d`, `dormant30d`, `admin` or `disabled`. Sort by `firstSeen`, `lastActive`, `projects`, `components`, `activeDays`, `actions`, `name`, `role` or `status`, in `asc` or `desc` order. Defaults to most recently active first. Returns the matching total and a page (offset 0–100000, limit 1–200, default 50). |
+| `/users/:id`         | Account summary, daily successful and failed event totals and per-action breakdown. Unknown and cross-mode ids return 404.                                                                                                                                                                                                                                                                            |
 
 All routes except retention accept `days` (1–365, default 30). Windows include
 the current UTC calendar day. PostgreSQL stores per-user, per-mode daily

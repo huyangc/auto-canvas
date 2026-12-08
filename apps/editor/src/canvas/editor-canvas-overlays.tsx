@@ -1,3 +1,5 @@
+import type { PointerEvent as ReactPointerEvent } from "react";
+
 import {
   endpointKey,
   resolveEndpointConnection,
@@ -162,6 +164,7 @@ export function ConnectedNetGlow({
   document,
   resolver,
   routeGeometryRecords,
+  front = false,
 }: {
   highlights: readonly NetHighlight[];
   document: SchematicDocument;
@@ -170,6 +173,7 @@ export function ConnectedNetGlow({
     route: RouteBranch;
     geometry: ResolvedRouteGeometry;
   }[];
+  front?: boolean;
 }) {
   if (highlights.length === 0) return null;
   const routeIds = new Set(highlights.flatMap(({ routes }) => routes));
@@ -182,7 +186,7 @@ export function ConnectedNetGlow({
     <g
       data-testid="connected-net-glow"
       data-net-ids={highlights.map(({ netId }) => netId).join(" ")}
-      className="net-highlight-overlay connected-net-glow"
+      className={`net-highlight-overlay connected-net-glow${front ? " connected-net-glow-front" : ""}`}
       pointerEvents="none"
       aria-hidden="true"
     >
@@ -237,10 +241,12 @@ import type { WireUnderSymbolWarning } from "./wire-under-symbol";
 export function WireUnderSymbolOverlay({
   warnings,
   canSelectRoute,
+  visibleAtPointer,
   onSelectRoute,
 }: {
   warnings: readonly WireUnderSymbolWarning[];
   canSelectRoute: (routeId: string) => boolean;
+  visibleAtPointer?: (event: ReactPointerEvent<SVGLineElement>) => boolean;
   onSelectRoute: (routeId: string) => void;
 }) {
   if (warnings.length === 0) return null;
@@ -268,7 +274,11 @@ export function WireUnderSymbolOverlay({
             y2={warning.to.y}
             pointerEvents={canSelectRoute(warning.routeId) ? undefined : "none"}
             onPointerDown={(event) => {
-              if (!canSelectRoute(warning.routeId)) return;
+              if (
+                !canSelectRoute(warning.routeId) ||
+                visibleAtPointer?.(event) === false
+              )
+                return;
               event.stopPropagation();
               event.preventDefault();
               onSelectRoute(warning.routeId);

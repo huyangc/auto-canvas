@@ -2,6 +2,14 @@ import { z } from "zod";
 import { cellSymbolPinFitsBody } from "../cell-symbol-layout.js";
 
 import { StableIdSchema } from "./common.js";
+import {
+  SymbolDefinitionSchema,
+  type SymbolDefinition,
+} from "./symbol-definition.js";
+import {
+  SymbolTerminalMappingSchema,
+  type SymbolTerminalMapping,
+} from "./symbol-binding.js";
 
 /** Symbol-local grid used by derived hierarchical Cell block geometry. */
 const CELL_SYMBOL_CONNECTION_GRID = 10;
@@ -65,12 +73,30 @@ const CellSymbolBodyBoundsSchema = z
     },
   );
 
+/**
+ * A Cell's author-drawn block: raw Symbol JSON artwork and the map from each
+ * stable Cell Pin (terminalId) to one graphical pin or a `VDD`/`VSS`
+ * property supply, as source-backed `circuitBinding` maps native terminals.
+ * Present means Custom; the automatic layout fields beside it stay inactive.
+ */
+// Named, so schemas that embed Cell presentation (edits, Agent payloads)
+// reference the Symbol type instead of inlining its whole structure.
+export interface CellSymbolArtwork {
+  symbol: SymbolDefinition;
+  terminals: SymbolTerminalMapping[];
+}
+const CellSymbolArtworkSchema: z.ZodType<CellSymbolArtwork> = z.strictObject({
+  symbol: SymbolDefinitionSchema,
+  terminals: z.array(SymbolTerminalMappingSchema).max(256),
+});
+
 export const CellSymbolPresentationSchema = z
   .strictObject({
     minimumBodySize: CellSymbolBodySizeSchema.optional(),
     /** Explicit edited edges; never fitted to text or recentered. */
     bodyBounds: CellSymbolBodyBoundsSchema.optional(),
     pinPlacements: z.array(CellSymbolPinPlacementSchema).max(256).optional(),
+    artwork: CellSymbolArtworkSchema.optional(),
   })
   .superRefine((presentation, context) => {
     const terminals = new Set<string>(),
@@ -134,6 +160,14 @@ export const StyleOverridesSchema = z.strictObject({
  */
 export const ObjectDocumentStyleSchema = StyleOverridesSchema;
 
+/**
+ * The faces a Document may set all its text in instead of Metropolis
+ * (#1725): Times New Roman's metrics ("serif", Liberation Serif), Arial's
+ * ("sans", Liberation Sans) or LaTeX's ("latin-modern", Latin Modern Roman).
+ */
+export const DOCUMENT_TEXT_FACES = ["serif", "sans", "latin-modern"] as const;
+export type DocumentTextFace = (typeof DOCUMENT_TEXT_FACES)[number];
+
 export const PresentationIntentSchema = z.strictObject({
   styleProfileId: StableIdSchema,
   grid: z.number().int().positive(),
@@ -150,7 +184,7 @@ export const PresentationIntentSchema = z.strictObject({
   /** Slant of the leading character, independent of the subscript. */
   labelFirstLetterItalic: z.boolean().optional(),
   /** The one font of all the Document's text; absent means Metropolis. */
-  textFace: z.enum(["serif"]).optional(),
+  textFace: z.enum(DOCUMENT_TEXT_FACES).optional(),
   /**
    * How a wire crossing that is not a connection draws: "hop" arcs the
    * horizontal wire over the vertical one; absent means a plain cross.

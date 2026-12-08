@@ -1,15 +1,18 @@
+import { groupedBy, indexJunctionsByNet } from "./contact.js";
 import { registerDocumentCache } from "./document-caches.js";
 import {
   routeEnd,
   isFrozenSnapshot,
+  equalJsonKeyOrder,
   junctionElectricalEndpoints,
   routeElectricalConnections,
 } from "@icm/model";
-import type { SchematicDocument } from "@icm/model";
+import type { RouteEndpoint, SchematicDocument } from "@icm/model";
 import { InMemorySymbolResolver, type SymbolResolver } from "@icm/symbols";
 
 import {
-  deriveDocumentContactEvidence,
+  collectDocumentContactEvidence,
+  deriveContactEndpointGroups,
   type CoincidentContact,
   type DocumentContactEvidence,
 } from "./contact.js";
@@ -58,6 +61,7 @@ export interface DocumentDerivedContext {
   readonly routeDegreeByEndpointKey: ReadonlyMap<string, number>;
   readonly endpointConnections: ReadonlyMap<string, EndpointConnection>;
   readonly routingGeometry: ResolvedDocumentRoutingGeometry;
+  readonly directRoutingGeometry: ResolvedDocumentRoutingGeometry;
   readonly contactEvidence: DocumentContactEvidence;
   readonly contactsByNetId: ReadonlyMap<string, readonly CoincidentContact[]>;
   readonly netLabelBindingsByNetId: ReadonlyMap<
@@ -72,28 +76,28 @@ interface CachedDocumentDerivedContext {
   readonly revision: number;
   readonly symbols: string | ReturnType<typeof resolvedSymbols>;
   readonly stableResolver?: SymbolResolver;
+
   readonly context: DocumentDerivedContext;
+  readonly contactEndpointGroups?: readonly (readonly RouteEndpoint[])[];
 }
 
 const contextCache = registerDocumentCache(
   new WeakMap<SchematicDocument, CachedDocumentDerivedContext>(),
 );
 
-function groupedBy<T>(
-  values: readonly T[],
-  keyOf: (value: T) => string | readonly string[] | undefined,
-): ReadonlyMap<string, readonly T[]> {
-  const groups = new Map<string, T[]>();
-  for (const value of values) {
-    const key = keyOf(value);
-    if (!key) continue;
-    for (const entry of typeof key === "string" ? [key] : new Set(key)) {
-      const group = groups.get(entry) ?? [];
-      group.push(value);
-      groups.set(entry, group);
-    }
-  }
-  return groups;
+/** Canonical coincident endpoints for file writes, keyed by Cell and resolved symbols. */
+export function readDocumentContactEndpointGroups(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  junctionsByNetId: ReturnType<typeof indexJunctionsByNet>,
+) {
+  const cached = contextCache.get(document);
+  return cached?.contactEndpointGroups &&
+    InMemorySymbolResolver.hasStableDefinitions(resolver) &&
+    (cached.stableResolver === resolver ||
+      equalJsonKeyOrder(cached.symbols, resolvedSymbols(document, resolver)))
+    ? cached.contactEndpointGroups
+    : deriveContactEndpointGroups(document, resolver, junctionsByNetId);
 }
 
 export function buildDocumentDerivedContext(
@@ -124,45 +128,54 @@ export function buildDocumentDerivedContext(
   )
     return cached.context;
   const endpointLookup = buildEndpointObjectLookup(document);
-  const {
-    instancesById,
-    junctionsById,
-    logicalNets: logicalNetResolution,
-  } = endpointLookup;
+  const { instancesById, junctionsById, logicalNetResolution } = endpointLookup;
   const routesByNetId = groupedBy(
     document.routes,
     (item) => item.members?.map((member) => member.netId) ?? item.netId,
   );
   const routesById = new Map(document.routes.map((route) => [route.id, route]));
-  const junctionsByNetId = groupedBy(
-    document.junctions,
-    (item) => item.members?.map((member) => member.netId) ?? item.netId,
-  );
+  const junctionsByNetId = indexJunctionsByNet(document.junctions);
   const annotationsByNetId = groupedBy(
     document.annotations,
     (item) => item.netId,
   );
-  const endpoints = new Map(
-    [
-      ...document.nets.flatMap((net) =>
-        net.terminals.map((terminal) => ({
-          kind: "terminal" as const,
-          ...terminal,
-        })),
-      ),
-      ...document.junctions.map((junction) => ({
-        kind: "junction" as const,
-        junctionId: junction.id,
+  const endpoints = new Map<string, RouteEndpoint>();
+  let hasAliasedEndpoints = false;
+  const authoredEndpoints: RouteEndpoint[] = [
+    ...document.nets.flatMap((net) =>
+      net.terminals.map((terminal) => ({
+        kind: "terminal" as const,
+        ...terminal,
       })),
-      ...document.junctions
-        .flatMap(junctionElectricalEndpoints)
-        .map((item) => item.endpoint),
-      ...document.routes
-        .flatMap(routeElectricalConnections)
-        .flatMap((edge) => edge.endpoints),
-      ...document.routes.flatMap((route) => [route.start, routeEnd(route)]),
-    ].map((endpoint) => [endpointKey(endpoint), endpoint] as const),
-  );
+    ),
+    ...document.junctions.map((junction) => ({
+      kind: "junction" as const,
+      junctionId: junction.id,
+    })),
+    ...document.junctions
+      .flatMap(junctionElectricalEndpoints)
+      .map((item) => item.endpoint),
+    ...document.routes
+      .flatMap(routeElectricalConnections)
+      .flatMap((edge) => edge.endpoints),
+    ...document.routes.flatMap((route) => [route.start, routeEnd(route)]),
+  ];
+  for (const endpoint of authoredEndpoints) {
+    const key = endpointKey(endpoint);
+    const previous = endpoints.get(key);
+    if (previous && previous !== endpoint && !hasAliasedEndpoints) {
+      hasAliasedEndpoints =
+        previous.memberId !== endpoint.memberId ||
+        (previous.kind === "junction" &&
+          endpoint.kind === "junction" &&
+          previous.junctionId !== endpoint.junctionId) ||
+        (previous.kind === "terminal" &&
+          endpoint.kind === "terminal" &&
+          (previous.instanceId !== endpoint.instanceId ||
+            previous.pinName !== endpoint.pinName));
+    }
+    endpoints.set(key, endpoint);
+  }
   const endpointConnections = new Map<string, EndpointConnection>();
   for (const [key, endpoint] of endpoints) {
     const connection = resolveEndpointConnection(
@@ -179,18 +192,24 @@ export function buildDocumentDerivedContext(
     endpointConnections,
   );
   const spatialIndex = buildDocumentSpatialIndex(document, routingGeometry);
-  const contactEvidence = deriveDocumentContactEvidence(
+  const canReuseContacts =
+    symbols !== undefined &&
+    InMemorySymbolResolver.hasStableDefinitions(resolver);
+  const contactEvidence = collectDocumentContactEvidence(
     document,
     resolver,
     routingGeometry,
     {
+      junctionsByNetId,
       routesByNetId,
       routesById,
       spatialIndex,
       endpointConnections,
       endpointLookup,
     },
+    canReuseContacts,
   );
+  const netsById = new Map(document.nets.map((net) => [net.id, net]));
   const netLabelBindingsByNetId = new Map<string, ResolvedNetLabelBinding[]>();
   for (const annotation of document.annotations) {
     const binding = resolveNetLabelBinding(
@@ -231,7 +250,7 @@ export function buildDocumentDerivedContext(
     documentId: document.id,
     documentRevision: document.revision,
     instancesById,
-    netsById: new Map(document.nets.map((item) => [item.id, item])),
+    netsById,
     routesById,
     junctionsById,
     annotationsById: new Map(
@@ -243,6 +262,9 @@ export function buildDocumentDerivedContext(
     routeDegreeByEndpointKey,
     endpointConnections,
     routingGeometry,
+    directRoutingGeometry: hasAliasedEndpoints
+      ? resolveDocumentRoutingGeometry(document, resolver)
+      : routingGeometry,
     contactEvidence,
     contactsByNetId: groupedBy(contactEvidence.contacts, (item) => item.netId),
     netLabelBindingsByNetId,
@@ -255,6 +277,24 @@ export function buildDocumentDerivedContext(
       symbols,
       ...(stable ? { stableResolver: resolver } : {}),
       context,
+      // Direct endpoint resolution is the file authority when legacy keys alias.
+      ...(canReuseContacts && !hasAliasedEndpoints
+        ? {
+            contactEndpointGroups: Object.freeze(
+              contactEvidence.contacts.flatMap(({ endpoints }) =>
+                endpoints.length > 1
+                  ? [
+                      Object.freeze(
+                        endpoints.map((endpoint) =>
+                          Object.freeze({ ...endpoint }),
+                        ),
+                      ),
+                    ]
+                  : [],
+              ),
+            ),
+          }
+        : {}),
     });
   return context;
 }
@@ -276,4 +316,14 @@ function resolvedSymbols(
   return [...references.values()].map(
     ([id, variant]) => resolver.resolve(id, variant) ?? null,
   );
+}
+
+export function scalarEndpointFromKey(key: string): RouteEndpoint | undefined {
+  if (key.includes("\u0000")) return undefined;
+  const parts = key.split(":");
+  if (parts.length === 2 && parts[0] === "junction" && parts[1])
+    return { kind: "junction", junctionId: parts[1] };
+  if (parts.length === 3 && parts[0] === "terminal" && parts[1] && parts[2])
+    return { kind: "terminal", instanceId: parts[1], pinName: parts[2] };
+  return undefined;
 }

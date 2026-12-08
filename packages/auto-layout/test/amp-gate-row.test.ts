@@ -186,7 +186,6 @@ it("preserves a protected amplifier and rigid template in the shared placement p
       undefined,
       undefined,
       false,
-      false,
       draft,
     );
   expect(place(true)).toEqual(place(false));
@@ -202,7 +201,6 @@ it("preserves a protected amplifier and rigid template in the shared placement p
     undefined,
     undefined,
     undefined,
-    false,
     false,
     true,
   );
@@ -261,7 +259,6 @@ it("does not move members of an explicit floorplan or a given placement", () => 
       given,
       undefined,
       undefined,
-      false,
       false,
       draft,
     );

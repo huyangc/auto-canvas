@@ -33,7 +33,7 @@
     "@icm/spice": "workspace:*",
     "@icm/symbols": "workspace:*",
     "@lezer/json": "1.0.3",
-    "@rich-netlist/runtime": "0.5.2",
+    "@rich-netlist/runtime": "0.6.0",
     "mathlive": "0.110.0",
     "react": "19.2.8",
     "react-dom": "19.2.8",

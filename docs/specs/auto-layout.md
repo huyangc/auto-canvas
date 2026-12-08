@@ -797,26 +797,6 @@ pins }` lists, never Net ids. `planRouteNet` groups the frozen pins by physical
   stage. Apply the same finishing rule in template, layered and stages
   placement. A device overlap or fixed member leaves the stage in place.
 
-- **R156 — Local-loop amplifier attachment (T077).** In a document of at most
-  40 instances, a multi-pin signal block with one output and at least one input
-  forms a local-loop placement variant when its non-rail output Net reaches one
-  or more gate/base/control receivers, directly or through at most one two-pin
-  passive (direct receivers take precedence over passive output loads; an
-  indirect path must identify one unambiguous control Net), and at least one
-  input senses a non-rail conducting terminal of a receiver or of a device in
-  its rail-cut DC branch. Recognition uses only connectivity, pin roles and
-  device class (R50 conducting pairs; never through control terminals,
-  capacitor feedback or rails). Seat the block on the receiver group's
-  control-pin side, output facing the gate line, anchored on the nearest
-  receiver gate and clear of the whole receiver bank, with the optional series
-  passive between output and gate moving as one unit; keep R70's 60-unit
-  clearance and the grid; choose the input reflection nearest the sensed
-  terminals. Fixed, template, symmetry-block and layout-group members are not
-  moved; a protected member or a collision keeps the old placement. The
-  variant never replaces a strategy's draft: it is an additional finalist in
-  the finished selection (T078, same margin rule and comparator), so a variant
-  that finishes worse is never returned. Large documents are unchanged.
-
 - **R157 — Node attachments (T079).** In a document of at most 24 instances,
   two-pin parts and single-device stages whose non-rail connections reach one
   host node, or bridge two nodes of one host, form an attachment placement
@@ -826,8 +806,8 @@ pins }` lists, never Net ids. `planRouteNet` groups the frozen pins by physical
   face their rail side. Fixed, template, symmetry-block, layout-group members
   and explicit partition arrangements are not moved; a blocked seat keeps the
   old placement. The variant is an additional finished finalist, after the
-  T078 runner-up and the R156 local-loop finalist (which keep their own slots,
-  full budgets and gates). It is finished only when it is distinct, within
+  T078 runner-up, which keeps its full budget and admission gate.
+  It is finished only when it is distinct, within
   the T078 margin, and moves a device that takes part in a weighted readability
   violation of the incumbent, with half the incumbent's relocation, port-seat
   and rail-seat trial budgets (at least one each); the finished comparator
@@ -856,8 +836,8 @@ pins }` lists, never Net ids. `planRouteNet` groups the frozen pins by physical
   and offset; clearance-passing seat trials are capped at 128 per group and
   512 per document, scaled by `finishingTrialBudget`.
 - **R159 — Amplifier between its sensed branches (T084).** In documents that
-  run the finished-finalist pass (at most 40 instances), an R156 amplifier
-  without a series passive whose output drives the gate/base line of at least
+  run the finished-finalist pass (at most 40 instances), a local-loop amplifier
+  whose output directly drives the gate/base line of at least
   two MOS or BJT receivers, and whose two inputs directly sense conducting
   terminals of two distinct receivers in a straight row, forms a gate-row
   variant: the amplifier's output pin is seated midway between the two sensed
@@ -978,9 +958,8 @@ pins }` lists, never Net ids. `planRouteNet` groups the frozen pins by physical
   free block left-right (it reflects top-bottom instead, drawing the same
   random numbers); two-pin layered row placement and R21 turn it by 180
   degrees or reflect it top-bottom, never facing its output left; R147
-  relocations, R72 fanout turns, R156 local-loop amplifiers, R159 amplifier
-  seats and R157 attachment seats skip poses that face its output left (so
-  R156 offers no variant when its only seat would face the amplifier left). A
+  relocations, R72 fanout turns, R159 amplifier seats and R157 attachment seats
+  skip poses that face its output left. A
   mirror of a whole stage (R53, R57, R153) or of a stage block (the R66
   block-mirror move) reflects the free blocks in it too and then turns each
   back to face right in place: reflected left-right again and shifted to keep
@@ -1702,10 +1681,15 @@ pins }` lists, never Net ids. `planRouteNet` groups the frozen pins by physical
 - **R87 — Crossing-aware paths.** Auto-layout adds a cost of `20 × grid` for
   each proper crossing with another Base Net's wire. A proper crossing is a
   strict interior intersection; endpoint touches and collinear runs remain
-  clearance conflicts. R22 values one crossing at ten bends, and the bounded
-  router charges two grid steps per bend, giving the twenty-grid exchange
-  rate. Collect foreign segments once per clearance, indexed by orientation
-  and coordinate; only non-axis-aligned segments may be scanned. Clearance checks
+  clearance conflicts. Alongside collinear overlaps, the routing audit reports
+  a segment end touching another Base Net's segment as unsafe, except where
+  both Routes end at the same Junction or the same physical pin (coincident
+  Junctions are not a connection). A Route through a visible pin is
+  unsafe when they have no Base Net in common, including member Nets (T208).
+  R22 values one crossing at ten bends, and the bounded router charges two
+  grid steps per bend, giving the twenty-grid exchange rate. Collect foreign
+  segments once per clearance, indexed by orientation and coordinate; only
+  non-axis-aligned segments may be scanned. Clearance checks
   skip pins, parts and foreign Routes whose padded bounds miss the path; the result of
   every check is unchanged. The crossing cost is an optional path-length cost,
   zero by default, leaving Agent/editor routing
@@ -2060,6 +2044,7 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   `routingMode: "octilinear"`, the corner as the sole waypoint, and R98-reserved
   ids. Preview without orthogonal keep-clear replanning; retain a wire only if
   the preview succeeds and the routing audit's problem count does not grow.
+  An X wire that would touch another Net is therefore discarded (T208).
   R13 connects the remaining members of every Net. R95 retains Nets seeded with
   X wires, including any pieces reconciliation splits while routing the rest.
 
@@ -2218,8 +2203,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   is worth 60, less than one added bend. Add R74's frozen readability term.
   A strict improvement in physical completeness takes priority over soft
   crossing/bend vetoes. At equal completeness, a strict decrease in the frozen
-  composite also overrides these vetoes, including gap moves; all hard routed
-  guards still apply.
+  composite can override these vetoes, including gap moves. For bounded layouts
+  with recognized reading tasks, this exception also requires identical
+  opportunity counts and no increase in either pair-grouping or branch-tracing
+  violations. With zero opportunities on both drawings the original composite
+  exception applies. All hard routed guards still apply.
   Otherwise, independently of the weighted score,
   all three searches reject any increase in finished crossings or bends when
   the span term drives acceptance (the trial would not strictly improve T058's
@@ -2386,6 +2374,174 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   denominator. Split shares divide summed vertical counts by summed eligible
   connection counts on the same completed human/result pairs; an empty
   denominator is `null`.
+
+- **R177 — Grouped branch re-placement.** After selecting and routing the
+  finished incumbent, plain planning with a positive search budget may route
+  one new placement for a transistor document of at most 40 instances. R94
+  given-state finishing still freezes the internal poses of each protected
+  block. R152 still declines such blocks in its ungrouped DC draft. This
+  independent trial uses R145 stage pairs to align facing conducting pin
+  contacts. It may align the two drains of a recognized differential input
+  pair with the sources of its series partners, opening a row on their source
+  side if needed. This can change row spacing and the pair's width.
+  Alternatively, it may translate local pairs and existing unobstructed
+  conducting columns together. Fixed instances, authored groups, constraints,
+  couplings, drafting objects, partition or optimized mode, and a stopped
+  search exclude the trial.
+
+  In each R145 stage, every protected member retains its orientation. Each
+  pair retains its left/right order and vertical offset. Pair midpoints and
+  axis members share one horizontal displacement, preserving their relative
+  axes. Compare the completed drawings after facing, label placement and
+  routing. Require intact physical connections, equivalent terminal groups
+  and retained names and body leads, safe wires, no increase in routed guards,
+  total crossings or netlist-symmetry violations, a strictly better calibrated
+  score, and the R149 compaction guard. The reading-task profile must strictly
+  improve. The incumbent wins every tie or trade-off.
+
+- **R178 — Local series RC and folded branches.** In the same unconstrained,
+  positive-budget mode as R177, the planner may compare additional local
+  placements on drawings of at most 40 instances, including markers. The
+  series RC trial also applies to drawings composed of passive devices.
+  Given a private two-terminal scalar Net between a resistor and a capacitor
+  with distinct outer logical Nets, try up to three nearby horizontal seats.
+  Count a short aligned connection only if its facing pins have a legal
+  contact or the final wires cover the straight interval between their tips.
+  Exclude ambiguous ladders, aliased intermediate Nets and external terminals.
+  Nonparticipating devices keep their poses relative to one another. Matched
+  passive peers within a resolved R145 stage retain their left/right order and
+  their exact vertical offset. They may acquire a new common axis as the RC
+  branches are brought together.
+
+  A folded-branch trial may translate whole matched conducting columns and
+  their associated differential input stage when the lanes meet. Compare the
+  final routed geometry. Preserve electrical equivalence, meaningful names,
+  drawn body leads and protected connections. Reject increased routing
+  defects, total or signal crossings, netlist symmetry violations, or worse
+  measured pair grouping or branch tracing. Require a strictly improved
+  calibrated score and the R149 guard. RC selection requires more physically
+  straight RC connections. Folded selection requires fewer branch tracing
+  violations. Cancellation, fixed instances and the other R177 exclusions
+  apply throughout. The existing global weights remain in use.
+
+- **R179 — RC trace bends, spacing and matched branch repair.** For each
+  private scalar series RC eligible under R178, report the resistor and
+  capacitor IDs, their private Net, and two independent observations on the
+  final drawing. Count changes of direction along the physical route from
+  one inner pin to the other, including joins between route objects. Splitting
+  a collinear segment adds no turn. A confirmed facing direct contact has
+  zero bends, including when a loop leaves and returns to that contact
+  through different endpoint IDs. For two distinct pin positions, a dead-end
+  spur or loop attached at a single point does not change the trace. An
+  absent trace or multiple paths between those positions have an unknown
+  bend count. Measure
+  spacing between placed device origins as Manhattan distance in grid steps,
+  including when a unique wire cannot be measured. Counts of opportunities
+  and observable traces accompany the totals.
+
+  On a drawing with no aligned RC, the planner may try placing both branches
+  of a uniquely matched pair together. A netlist reflection must pair both resistors
+  and both capacitors. Other placed pairs in that reflection provide the axis.
+  The planner may seat the two RCs on a common row with their capacitors
+  outside the resistors, retaining the relative order of their peers. These
+  candidates share the three ordinary RC trials. Keep the original trial
+  sequence whenever any available ordinary placement can preserve the
+  incumbent's netlist reflection score. A reflected candidate still undergoes
+  the full finished-drawing connectivity, routing and readability checks.
+
+  A mixed incumbent has at least one R178 short straight RC and at least one
+  eligible RC still to repair. A local trial can seat the poor side while
+  keeping every previously successful RC's two pin identities, device
+  orientations and endpoints in place up to a common page translation. A
+  matched peer stays stationary. Match literal parameters by SPICE numeric
+  value (for example, `1k` and `1000`). Other parameter text must match
+  exactly. Match the corresponding inner pins on polarized, model-bound and
+  variant-specific parts. The two terminals of a plain primitive resistor or
+  nonpolar capacitor can be exchanged. Outside a shared R145 stage, unique
+  peers identified by identical
+  parallel branches or a verified netlist reflection
+  may bring corresponding devices closer in height, including onto the same
+  row. Each preserves its original left/right order and may neither cross its
+  peer's row nor move farther from it. Inside a shared R145 stage the original
+  vertical offset must survive exactly. After final routing, every previously
+  observable RC must still be traceable with at most its old bend count.
+  R178 connectivity, symmetry and routing checks still apply. When an accepted repair leaves another pair to fix, subsequent trials
+  use that accepted drawing as their reference. On a mixed matched trial, keep
+  port poses fixed. If a single cell port would leave sideways, the planner
+  may extend an orthogonal return by one grid step in a corridor clear of
+  other wires, including branches of the same Net, and
+  replay the same net's pending route edit through all finished-drawing checks.
+  Each matched placement trial moves at most one poor branch. Try a first seat
+  for each eligible branch before its alternatives. When unrelated unreadable
+  RCs also have feasible seats, reserve one of the
+  four mixed trials for an ordinary repair outside the matched pair, even
+  when an earlier successful repair causes the remaining seats to be regenerated.
+  A drawing with no aligned RC may try three ordinary placements. Once a
+  branch becomes aligned, it gets at most four mixed trials in total. The
+  authored and global phases of one layout request share both allowances.
+
+  A complete, physically intact drawing with a recognized matched reference
+  may use its authored positions before trying a fresh global layout. When a
+  poor branch already has suitable device poses, straightening its routed
+  connection alone can satisfy the same measured improvement and safety checks. The
+  local repair may operate outside existing unlocked groups only when their
+  IDs, kinds and complete memberships match freshly recognized groups and no
+  RC participant belongs to them. All other R178 eligibility limits apply.
+  If the local trial succeeds, return its verified edits. If it fails, a
+  subsequent valid global redraw must keep the authored straight connection
+  and measured bends or the original drawing is retained. A global redraw
+  that cannot be applied or leaves missing or floating connections also
+  falls back to the intact authored input. If the protected
+  RC moves on the page, every original instance outside the unreadable RCs
+  must share its translation and retain its symbol, variant, rotation and mirror.
+  An exhausted search
+  budget also retains the authored drawing when no verified result is available.
+
+- **R180 — Plan signal leads with their host devices.** On a routeless
+  import or an explicit netlist-presentation request, unconstrained search
+  can reserve space for ports and shared signal channels from the candidate
+  device placements. The imported terminal and net identities are authoritative.
+
+  When a series RC placement changes the hosts of two independent scalar
+  Cell Ports, inspect the pin positions and exits on the proposed devices.
+  If the nominal port leads would compete for the same row or column, try
+  placing each port one grid step from its own facing host in clear space.
+  Route the complete placement with these stations and score the visible
+  labels against their owners. Accept only if both original pin pairs have
+  direct physical connections, the names read with the corresponding ports,
+  and the ordinary RC trial passes its connectivity, geometry and reading
+  guards. Resolve a bound port name through its terminal ID, including for
+  a freely positioned caption. Keep the ordinary RC placement available
+  when a bounded search can end during the optional port trial.
+  Limit the extra port alternatives to two per fresh sheet.
+
+  A multi-terminal signal can use an outside channel when two outward-facing
+  pins bracket short, inward-facing connections on different signals along
+  the same row or column. Identify a unique bracketing pair on its row
+  or column using frozen net membership and placed pins. Off-row taps
+  can participate in other local connections. Measure the full row from
+  one outer signal pin to the other. Each occupied span extends from its
+  outer pin to the far end of its short local connection, including the
+  intervening device width. Reserve the channel when the sum of the two
+  occupied spans equals or exceeds the open interval between them. Account
+  for wire, symbol and caption clearance. The normal tree planner chooses the terminal pair.
+  When its two-bend edge runs too close, assign the reserved track before
+  attaching subsequent branches. Keep its ordinary path if the track is
+  obstructed or the row has a wider open middle. Complete the ordinary
+  routing first and keep it available if search is interrupted. Compare
+  a completed channel candidate at the same placement within the
+  remaining budget. Preserve connectivity and safe geometry, and rank
+  crossings, rail crossings and bends before parallel clearance. Compare
+  wire length when those readings tie.
+
+  Evaluate physical trace turns, component center spacing, and the clearance
+  between different nets separately. For parallel clearance measure positive
+  perpendicular gap and the length of the shared projection along each
+  conductor’s direction, including authored diagonal runs, after merging
+  adjoining or overlapping collinear fragments of the same logical net.
+  An absent shared projection has no measurable gap. For whole-sheet
+  comparison, report the sum of shared projection lengths at gaps under two
+  grid steps.
 
 - **R153 — Signal-series rows and evaluation.** Every layered row build for
   at most 40 instances (including markers) gives a resistor, capacitor or
@@ -2725,3 +2881,40 @@ exclude null ratios.
   to the selected library path, formatted as Prettier JSON. Sources contain only counts and
   roles; case ids, filenames, source titles and example members never enter sources.
   Real-cache mining and candidate review remain a separate Opus step.
+
+## Evaluation-only rule ablation
+
+`planAutoLayout` accepts an optional `ablate: ReadonlySet<string>`. Each ID
+in `ABLATABLE_UNITS` disables a draft or a finishing pass at its eligibility
+gate. An unknown ID raises a `RangeError` before planning. Disabling every
+eligible starting draft yields a refusal. Omitting the option or passing an
+empty set preserves the ordinary plan bytes. With R44 disabled, selected
+drafts, search finalists and seat trials finish only the incumbent route.
+
+`ruleTrace(result)` retrieves the per-call counts from a WeakMap. Repeated
+visits to a gate count separately. `eligible` counts visits that pass the
+eligibility check and `ran` counts those allowed to proceed. For observable
+passes, `adopted` counts candidate batches with surviving edits or the winning
+draft strategy. A pass that ran without observable provenance reports
+`adopted: null`. Replanning may erase edit identity. The offline audit
+replays the historical zero-adoption group checks and their cached bisection
+results separately from the current single-unit measurements. It records
+changed groups with missing checkpoints as unresolved.
+Both an individual zero-adoption effect and an interaction can change a
+group result.
+
+The audit classifies units from single-unit comparisons with the default.
+Default reports and single-unit checkpoints share a configuration key for
+the planner build, the evaluator and its transitive local script imports,
+and the compact measurement version. The audit checks that key and compares
+each default plan hash and status against the staged base. The audit measures
+cases with observed adoption or unknown adoption after a run. It uses a seeded
+sample to reach at least 30 eligible cases per input mode when available. Status
+and visible connection defects take precedence over geometry. The verdict
+combines missing connections and floating pins with introduced dangling
+wires, unconnected pins and touching-but-unconnected geometry before comparing
+crossings, bends, aspect ratio and area. The Pareto comparison considers each defect
+count individually alongside the geometry metrics. The audit reports measured
+coverage per split and classifies a unit as insufficient when fewer than
+10 eligible cases were measured in the reported scope. Trace data stays
+outside the returned plan and the persisted drawing.

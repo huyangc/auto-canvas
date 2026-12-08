@@ -1,0 +1,5 @@
+{
+  "test_actual_data14_chain_and_data15_shared_source (test_attachment_sources.SourceGroupModelTests.test_actual_data14_chain_and_data15_shared_source)": "The upstream repository omits the local test_data inputs.",
+  "test_legacy_bytes_remain_exact_for_both_styles (test_clean_presentation.CleanPresentationTests.test_legacy_bytes_remain_exact_for_both_styles)": "The macOS baseline produces a different legacy SVG hash.",
+  "test_scale_retries_share_both_ledgers_and_keep_the_core (test_layout_budget.PackingSupplementTests.test_scale_retries_share_both_ledgers_and_keep_the_core)": "Passes a fake-clock deadline (110) to the unpatched packing_search.resume_failed, which compares it with the real perf_counter (time since boot); fails on freshly booted CI runners."
+}

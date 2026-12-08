@@ -92,7 +92,11 @@ interface EditorShortcutDependencies {
   projectInfoOpen: boolean;
   /** The Auto Layout Details dialog is open and owns the keyboard. */
   autoLayoutReportOpen: boolean;
+  /** The Auto New Project chooser modal is open and owns the keyboard. */
+  autoNewProjectOpen?: boolean;
   setProjectInfoOpen: Dispatch<SetStateAction<boolean>>;
+  notebookMcpOpen?: boolean;
+  setNotebookMcpOpen?: Dispatch<SetStateAction<boolean>>;
   recoveryDialogOpen: ProjectFileLifecycle["recoveryDialogOpen"];
   setRecoveryDialogOpen: ProjectFileLifecycle["setRecoveryDialogOpen"];
   hasUnsafeWork: ProjectFileLifecycle["hasUnsafeWork"];
@@ -252,7 +256,10 @@ function createEditorShortcutHandler({
   setDocumentSettingsOpen,
   projectInfoOpen,
   autoLayoutReportOpen,
+  autoNewProjectOpen = false,
   setProjectInfoOpen,
+  notebookMcpOpen = false,
+  setNotebookMcpOpen,
   recoveryDialogOpen,
   setRecoveryDialogOpen,
   hasUnsafeWork,
@@ -306,16 +313,24 @@ function createEditorShortcutHandler({
   editorCommands,
 }: EditorShortcutDependencies) {
   function onKeyDown(event: KeyboardEvent): void {
-    // The Auto Layout report is a modal dialog, but this router captures at
-    // window level before it: Undo or Delete here would edit the drawing
-    // behind it. Escape reaches the dialog's own cancel, which closes it.
-    if (autoLayoutReportOpen) return;
+    // Modal dialogs own the keyboard, but this router captures at window level
+    // before them: Undo or Delete here would edit the drawing behind them.
+    // Escape reaches the dialog's own cancel, which closes it.
+    if (autoLayoutReportOpen || autoNewProjectOpen) return;
     // Project Info is modal: the canvas never handles its keys.
     // This router sees Escape first, so it closes the dialog here.
     if (projectInfoOpen) {
       if (event.key === "Escape") {
         event.preventDefault();
         setProjectInfoOpen(false);
+      }
+      return;
+    }
+    if (notebookMcpOpen) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        setNotebookMcpOpen?.(false);
       }
       return;
     }
@@ -348,7 +363,10 @@ function createEditorShortcutHandler({
           ].includes(event.key)) ||
         (event.target.closest(".project-tabs") &&
           ["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) ||
-        (event.target.closest(".notebook-home-link") && event.key === "Enter"))
+        (event.target.closest(
+          ".notebook-home-link, .app-action-notebook-mcp",
+        ) &&
+          event.key === "Enter"))
     )
       return;
     if (componentEditor) return;
@@ -487,7 +505,8 @@ function createEditorShortcutHandler({
           tool === "polyline" ||
           tool === "construction-line" ||
           tool === "rectangle" ||
-          tool === "circle") &&
+          tool === "circle" ||
+          tool === "arc") &&
         draftingSource !== null,
       hasRemovableWireWaypoint: Boolean(
         wireSource && wireDraftSteps.length > 0,

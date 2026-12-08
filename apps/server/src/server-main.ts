@@ -13,6 +13,7 @@ import {
   GuardedConfigurationError,
   guardedPostgresUrl,
   notebookDatabase,
+  notebookPublicOrigin,
 } from "./guarded-database.js";
 import { stripIntegrationMount } from "./integration-mount.js";
 import { migrate } from "./migrate.js";
@@ -56,15 +57,24 @@ export async function startServer({
   const basePath = normalizeBasePath(env.AUTO_CANVAS_BASE_PATH);
   const grantee = grantAdminTarget(auth.mode, argv);
   const guard = await guardedStart(env, argv);
+  const resolvedAuth: AuthConfig =
+    auth.mode === "notebook" &&
+    auth.publicOrigin === undefined &&
+    guard?.publicOrigin !== undefined
+      ? { ...auth, publicOrigin: guard.publicOrigin }
+      : auth;
   let db = createDb(env.DATABASE_URL);
   let agentRelay: AgentRelayHost | null = null;
-  const disposers: Array<() => void> = [];
+  const disposers: Array<() => void | Promise<void>> = [];
   let libraryMayNeedBackfill = true;
   let server: ServerType;
   let address: AddressInfo;
   try {
     if (guard) {
-      const schema = await migrate(db, guard);
+      const schema = await migrate(db, {
+        kind: guard.kind,
+        notDatabase: guard.notDatabase,
+      });
       if (guard.kind === "canvas") {
         // An empty guarded database has nothing to backfill. Check on the
         // migration pool so its schema-pinned serving pool stays lazy.
@@ -101,7 +111,8 @@ export async function startServer({
       db,
       basePath,
       log,
-      auth,
+      auth: resolvedAuth,
+      jobsEnv: env,
       onDispose: (dispose) => disposers.push(dispose),
       ...(agentRelay ? { agentRelay } : {}),
     });
@@ -176,7 +187,7 @@ export async function startServer({
     // A caller that catches a failed start gets no close() handle, so
     // whatever was acquired so far (the relay's alarms, the database pool) is
     // released here.
-    for (const dispose of disposers) dispose();
+    await Promise.all(disposers.map((dispose) => dispose()));
     await agentRelay?.close().catch(() => undefined);
     if (!db.ended) await db.end().catch(() => undefined);
     throw error;
@@ -194,7 +205,7 @@ export async function startServer({
     address,
     close() {
       closing ??= (async () => {
-        for (const dispose of disposers) dispose();
+        const jobsClosed = Promise.all(disposers.map((dispose) => dispose()));
         stop.abort();
         const relayClosed = agentRelay?.close().catch((error: unknown) => {
           console.error("Agent relay shutdown failed", error);
@@ -202,7 +213,7 @@ export async function startServer({
         const serverClosed = new Promise<void>((resolve) =>
           server.close(() => resolve()),
         );
-        await Promise.all([relayClosed, serverClosed, backfill]);
+        await Promise.all([jobsClosed, relayClosed, serverClosed, backfill]);
         await db.end();
       })();
       return closing;
@@ -304,7 +315,12 @@ async function guardedStart(
   } catch (error) {
     throw prefixed("AUTO_CANVAS_NOTEBOOK_ENV_FILE", error);
   }
-  return { kind: canvas ? "canvas" : "empty", notDatabase } as const;
+  const publicOrigin = notebookPublicOrigin(text);
+  return {
+    kind: canvas ? "canvas" : "empty",
+    notDatabase,
+    publicOrigin,
+  } as const;
 }
 
 function prefixed(variable: string, error: unknown): unknown {

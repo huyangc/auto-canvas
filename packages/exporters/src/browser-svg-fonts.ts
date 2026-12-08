@@ -1,3 +1,11 @@
+import sansBoldItalic from "../fonts/liberation-sans/LiberationSans-BoldItalic.ttf?url";
+import sansItalic from "../fonts/liberation-sans/LiberationSans-Italic.ttf?url";
+import sansBold from "../fonts/liberation-sans/LiberationSans-Bold.ttf?url";
+import sansRegular from "../fonts/liberation-sans/LiberationSans-Regular.ttf?url";
+import modernBoldItalic from "../fonts/ICMModern-BoldItalic.ttf?url";
+import modernItalic from "../fonts/ICMModern-Italic.ttf?url";
+import modernBold from "../fonts/ICMModern-Bold.ttf?url";
+import modernRegular from "../fonts/ICMModern-Regular.ttf?url";
 import serifRegular from "../fonts/ICMSerif-Regular.schematic.ttf?url";
 import serifBold from "../fonts/ICMSerif-Bold.schematic.ttf?url";
 import serifItalic from "../fonts/ICMSerif-Italic.schematic.ttf?url";
@@ -22,6 +30,14 @@ import {
  * are fetched only when an SVG is exported, once per page.
  */
 const URLS: Readonly<Record<string, string>> = {
+  "ICMModern-Regular.ttf": modernRegular,
+  "ICMModern-Bold.ttf": modernBold,
+  "ICMModern-Italic.ttf": modernItalic,
+  "ICMModern-BoldItalic.ttf": modernBoldItalic,
+  "liberation-sans/LiberationSans-Regular.ttf": sansRegular,
+  "liberation-sans/LiberationSans-Bold.ttf": sansBold,
+  "liberation-sans/LiberationSans-Italic.ttf": sansItalic,
+  "liberation-sans/LiberationSans-BoldItalic.ttf": sansBoldItalic,
   "ICMSchematic-Regular.ttf": regularUrl,
   "ICMSerif-Regular.schematic.ttf": serifRegular,
   "ICMSerif-Bold.schematic.ttf": serifBold,

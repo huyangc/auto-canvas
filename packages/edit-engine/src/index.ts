@@ -5,6 +5,7 @@ export * from "./document-structural-sharing.js";
 export * from "./route-geometry-edit.js";
 export * from "./angled-wire-repair.js";
 export * from "./route-operations.js";
+export { rebuildRoutePath } from "./route-leg-mutation.js";
 /** @internal Stateless routing contract seam; prepared GUI reads stay private. */
 export { proposeWireSegmentDrag } from "./wire-segment-drag.js";
 export * from "./group-rigid-transform.js";
@@ -44,7 +45,12 @@ export * from "./cell-selection-deletion.js";
 export * from "./net-name-operation-planner.js";
 export * from "./instance-lifecycle.js";
 export * from "./undrawn-instances.js";
-export * from "./transaction.js";
+export {
+  executeTransaction,
+  previewPlannerTransaction,
+} from "./transaction.js";
+export * from "./edit-schema.js";
+export * from "./transaction-result.js";
 export {
   prepareTransaction,
   type PreparedTransaction,
@@ -62,6 +68,7 @@ export * from "./project-copy-dependencies.js";
 export * from "./circuit-component-package.js";
 export * from "./legacy-circuit-repair.js";
 export * from "./hierarchy-planner.js";
+export * from "./cell-symbol-artwork.js";
 export * from "./cell-pin-planner.js";
 export * from "./signal-wire-planner.js";
 export * from "./signal-endpoint.js";

@@ -1,6 +1,6 @@
 // A Library part with a generated body (logic gate, D flip-flop, Delay Cell,
-// op-amp, comparator, signal or analog block, crystal, chopper, T-coil,
-// transformer, centre-tapped inductor) implemented by a Cell or an external
+// op-amp, comparator, signal or analog block, crystal, chopper, SPDT,
+// T-coil, transformer, centre-tapped inductor) implemented by a Cell or an external
 // definition of its Project: the part keeps its symbol, and its call goes to
 // that subcircuit, Pin by name.
 import {
@@ -13,7 +13,10 @@ import {
 
 import type { DeviceDescriptor } from "./contract.js";
 import { drawnMagneticNetwork } from "./drawn-magnetic.js";
-import { drawnSwitchControl } from "./drawn-switch-control.js";
+import {
+  callsClockedSwitchBody,
+  drawnSwitchControl,
+} from "./drawn-switch-control.js";
 import {
   DIFFERENTIAL_COMPARATOR_TARGET,
   callsIdealComparatorBody,
@@ -41,6 +44,13 @@ const CELL_FLIP_FLOPS: ReadonlySet<string> = new Set([
 const CELL_AMPLIFIERS: ReadonlyMap<string, string> = new Map([
   [OPAMP_TARGET, "op-amp"],
   ["opamp_differential", "op-amp"],
+  ["opamp_compensated", "op-amp"],
+  ["opamp_enable", "op-amp"],
+  ["opamp_bias", "op-amp"],
+  ["single_to_diff_amplifier", "amplifier"],
+  ["differential_video_amplifier", "amplifier"],
+  ["differential_line_driver", "line driver"],
+  ["fully_differential_transconductance", "transconductor"],
   ["comparator", "comparator"],
   [DIFFERENTIAL_COMPARATOR_TARGET, "comparator"],
 ]);
@@ -50,13 +60,14 @@ const amplifierKind = (symbolId: string) =>
 
 /**
  * A drawn device whose call goes to a generated body, as a Library part's
- * does: the chopper's four switches, or the coupled windings of a T-coil,
- * transformer or centre-tapped inductor (#1928).
+ * does: the switches of a chopper or SPDT, or the coupled windings of a
+ * T-coil, transformer or centre-tapped inductor (#1928).
  */
 function generatedBodyDevice(symbolId: string): DeviceDescriptor | undefined {
   const device = deviceDescriptor(symbolId);
   return device &&
-    (drawnSwitchControl(device) === "chopper" || drawnMagneticNetwork(device))
+    (callsClockedSwitchBody(drawnSwitchControl(device)) ||
+      drawnMagneticNetwork(device))
     ? device
     : undefined;
 }
@@ -177,7 +188,9 @@ function partKind(symbolId: string): string {
         ? "gate"
         : symbolId === "chopper"
           ? "chopper"
-          : (amplifierKind(symbolId) ?? "part");
+          : generatedBodyDevice(symbolId)?.deviceClass === "switch"
+            ? "SPDT"
+            : (amplifierKind(symbolId) ?? "part");
 }
 
 /**
@@ -188,6 +201,8 @@ export interface PartTerminal {
   readonly pinName: string;
   readonly supply?: "VDD" | "VSS";
   readonly clock?: true;
+  /** A pin the part may leave unwired, as a fully differential op-amp's VOCM. */
+  readonly optional?: true;
 }
 
 /** One Pin of the Cell a gate calls, and the gate terminal on it. */
@@ -217,8 +232,9 @@ export type GateCellPinMatch = {
 );
 
 /**
- * A Library part's pins, then its VDD and VSS terminals. A chopper's clock is
- * no pin of it: the phase its label names reaches its body's CK.
+ * A Library part's pins, then its VDD and VSS terminals. A chopper's or
+ * SPDT's clock is no pin of it: the phase its label names reaches its body's
+ * CK.
  */
 export function libraryGateTerminals(
   symbolId: string,
@@ -228,13 +244,16 @@ export function libraryGateTerminals(
     return subcircuit.ports.map((port) =>
       port.supply
         ? { pinName: port.supply, supply: port.supply }
-        : { pinName: port.pinName },
+        : {
+            pinName: port.pinName,
+            ...(port.optional ? { optional: true as const } : {}),
+          },
     );
   const device = generatedBodyDevice(symbolId);
   if (!device) return [];
   return [
     ...device.pinOrder.map((pinName) => ({ pinName })),
-    ...(drawnSwitchControl(device) === "chopper"
+    ...(callsClockedSwitchBody(drawnSwitchControl(device))
       ? [{ pinName: "CK", clock: true as const }]
       : []),
   ];
@@ -321,7 +340,8 @@ function matchPartPins(
     else pins.push({ portName, ...terminal });
   }
   const signals = terminals.filter(isPartPin);
-  const missing = signals
+  const required = signals.filter((terminal) => !terminal.optional);
+  const missing = required
     .filter((terminal) => !pins.some((pin) => pin.pinName === terminal.pinName))
     .map((terminal) => terminal.pinName);
   if (!missing.length && !extra.length) return { ok: true, pins };
@@ -343,6 +363,9 @@ function matchPartPins(
   ];
   // The terminals it may leave out, as the part has them.
   const optional = [
+    ...signals
+      .filter((terminal) => terminal.optional)
+      .map((terminal) => `${terminal.pinName} where the ${noun} has one`),
     ...(terminals.some((terminal) => terminal.supply)
       ? [`VDD and VSS unless the ${noun} takes its supplies globally`]
       : []),
@@ -358,7 +381,7 @@ function matchPartPins(
     missing,
     extra,
     message: `${title} ${cell.name} does not fit the ${symbolId}: ${problems.join(", and ")}. Its Pins must be ${spokenList(
-      signals.map((terminal) => terminal.pinName),
+      required.map((terminal) => terminal.pinName),
     )}, in any letter case${optional.map((clause) => `, and ${clause}`).join("")}`,
   };
 }

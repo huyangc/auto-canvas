@@ -1,8 +1,11 @@
 import {
   AnnotationSchema,
+  BodyFillSchema,
   CellSymbolPresentationSchema,
   CellNetlistTerminalSchema,
+  DOCUMENT_TEXT_FACES,
   DraftingObjectSchema,
+  DrawingOrderEntrySchema,
   ConnectivityEvidenceSchema,
   InductorCouplingSchema,
   InstanceNetlistDataSchema,
@@ -121,6 +124,33 @@ const SetInstanceStyleOverrideEditSchema = z.strictObject({
   kind: z.literal("set_instance_style_override"),
   instanceId: StableIdSchema,
   styleOverride: InstanceStyleOverrideSchema.nullable(),
+});
+const SetBodyFillEditSchema = z.strictObject({
+  kind: z.literal("set_body_fill"),
+  objectIds: z.array(StableIdSchema).min(1),
+  fill: BodyFillSchema.nullable(),
+});
+const ReorderDrawingObjectsEditSchema = z.strictObject({
+  kind: z.literal("reorder_drawing_objects"),
+  objectIds: z.array(StableIdSchema).min(1),
+  position: z.discriminatedUnion("kind", [
+    z.strictObject({ kind: z.literal("front") }),
+    z.strictObject({ kind: z.literal("back") }),
+    z.strictObject({ kind: z.literal("forward") }),
+    z.strictObject({ kind: z.literal("backward") }),
+    z.strictObject({
+      kind: z.literal("insert"),
+      beforePlane: z.enum(["electrical", "circuit-marks"]).optional(),
+    }),
+    z.strictObject({
+      kind: z.literal("before"),
+      target: DrawingOrderEntrySchema,
+    }),
+    z.strictObject({
+      kind: z.literal("after"),
+      target: DrawingOrderEntrySchema,
+    }),
+  ]),
 });
 /**
  * Replace or clear schematic-only Signal Flow parameters.
@@ -391,9 +421,10 @@ const SetPresentationStyleEditSchema = z.strictObject({
   styleOverrides: StyleOverridesSchema.nullable().optional(),
   /**
    * The one font of all the Document's text: omitted leaves it, `null`
-   * returns to Metropolis, "serif" sets the Times-style face.
+   * returns to Metropolis, "serif" sets Times New Roman's metrics, "sans"
+   * Arial's and "latin-modern" LaTeX's Latin Modern Roman.
    */
-  textFace: z.enum(["serif"]).nullable().optional(),
+  textFace: z.enum(DOCUMENT_TEXT_FACES).nullable().optional(),
   /**
    * How unconnected wire crossings draw: omitted leaves it, `null` returns
    * to plain crossings, "hop" arcs the horizontal wire over the vertical.
@@ -473,6 +504,8 @@ export const SchematicEditSchema = z.discriminatedUnion("kind", [
   PatchInstanceNetlistParametersEditSchema,
   SetInstanceReferenceEditSchema,
   SetInstanceStyleOverrideEditSchema,
+  SetBodyFillEditSchema,
+  ReorderDrawingObjectsEditSchema,
   SetInstanceSignalFlowParametersEditSchema,
   SetInstanceBindingEditSchema,
   SetInstanceNetlistEditSchema,

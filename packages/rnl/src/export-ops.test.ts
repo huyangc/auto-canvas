@@ -77,9 +77,11 @@ describe("RNL export of the simulation examples", () => {
       expect(
         of(ops, "use-package").map(({ name, version }) => `${name} ${version}`),
       ).toEqual([
-        "rnl-std 0.3",
-        "rnl-std-no-labels 0.3",
-        "analog-canvas-extensions 0.5",
+        "rnl-std-style 0.4",
+        "rnl-std-basic 0.4",
+        "rnl-std-semiconductors 0.4",
+        "rnl-std-no-labels 0.4",
+        "analog-canvas-extensions 0.7",
       ]);
       expect(
         of(ops, "add-usage").filter(
@@ -153,7 +155,7 @@ describe("RNL export of the simulation examples", () => {
           expect(levelOf.get(label.level)!.has(label.attach)).toBe(true);
           expect(label.offset).toBeDefined();
         } else expect(label.at).toBeDefined();
-        expect(label.lines.flat().length).toBeGreaterThan(0);
+        expect(label.lines!.flat().length).toBeGreaterThan(0);
       }
     },
   );
@@ -169,10 +171,10 @@ describe("RNL export of the simulation examples", () => {
     )!;
     expect(name.size).toBeGreaterThan(1);
     expect(
-      name.lines.flat().map((run) => run.kind === "text" && run.text),
+      name.lines!.flat().map((run) => run.kind === "text" && run.text),
     ).toEqual(["XM1"]);
     // W over L, as the value label draws it.
-    expect(value.lines[0]![0]!.kind).toBe("frac");
+    expect(value.lines![0]![0]!.kind).toBe("frac");
     expect(place).toEqual([35, -40]);
     expect(name.offset).toEqual([-4, -3]);
     expect(diagnostics).toContainEqual(
@@ -183,7 +185,7 @@ describe("RNL export of the simulation examples", () => {
     );
   });
 
-  it("hangs a net's label on the wire it hangs on at its place, and leaves hidden labels out", () => {
+  it("hangs a net's label on the wire it hangs on at its place, and writes hidden labels hidden", () => {
     const { ops, diagnostics } = exported(example("simulation-rlc"));
     // The label of out hangs on a wire of out: that wire is named, and the
     // label attached to it, placed where it stands (13.3).
@@ -194,13 +196,23 @@ describe("RNL export of the simulation examples", () => {
     expect(of(ops, "add-text")).toContainEqual(
       expect.objectContaining({ attach: wire.name, at: expect.any(Array) }),
     );
-    expect(diagnostics.map((item) => item.code)).toEqual(
-      expect.arrayContaining(["RNL_TEXT_HIDDEN", "RNL_TEXT_ALONG_WIRE"]),
+    expect(diagnostics.map((item) => item.code)).toContain(
+      "RNL_TEXT_ALONG_WIRE",
     );
     // One warning per kind and drawing, naming every object it covers.
-    const hidden = diagnostics.find((item) => item.code === "RNL_TEXT_HIDDEN")!;
-    expect(hidden.objectIds).toHaveLength(2);
-    expect(hidden.message).toMatch(/^2 /);
+    const along = diagnostics.find(
+      (item) => item.code === "RNL_TEXT_ALONG_WIRE",
+    )!;
+    expect(along.message).toMatch(new RegExp(`^${along.objectIds.length} `));
+    // Its two hidden labels are written hidden (9.3), with what they say.
+    expect(diagnostics.map((item) => item.code)).not.toContain(
+      "RNL_TEXT_HIDDEN",
+    );
+    expect(
+      of(ops, "add-text").filter(
+        (op) => op.style?.textvisible === false && op.markup !== "${p}",
+      ),
+    ).toHaveLength(2);
   });
 
   it("joins a wire that runs through a junction there, and dots it", () => {
@@ -212,12 +224,20 @@ describe("RNL export of the simulation examples", () => {
     expect(source.via).toEqual([
       { terminal: "#XM1:3" },
       { point: expect.stringMatching(/^%j/) },
-      { usage: expect.stringMatching(/^%gnd/), role: "p" },
+      {
+        owner: expect.stringMatching(/^%gnd/),
+        pin: 0,
+        reference: expect.stringMatching(/^%gnd\d+::pin$/),
+      },
     ]);
+    // Its dot is a usage on the point, placed there (12.1).
     const through = (source.via[1] as { point: string }).point;
-    expect(of(ops, "add-point").find((op) => op.name === through)).toEqual(
-      expect.objectContaining({ junction: true }),
-    );
+    const at = of(ops, "add-point").find((op) => op.name === through)!.at;
+    expect(
+      of(ops, "add-usage").find(
+        (op) => op.definition === "$JUNCTION" && op.attach.p === through,
+      ),
+    ).toEqual(expect.objectContaining({ at }));
   });
 
   it("dots exactly the contacts Analog Canvas dots", () => {
@@ -230,10 +250,9 @@ describe("RNL export of the simulation examples", () => {
           contactRequiresJunctionDot,
         ),
       );
-      const written =
-        of(ops, "add-point").filter((op) => op.junction).length +
-        of(ops, "add-usage").filter((op) => op.definition === "$JUNCTION")
-          .length;
+      const written = of(ops, "add-usage").filter(
+        (op) => op.definition === "$JUNCTION",
+      ).length;
       expect(written, name).toBe(dots.length);
     }
   });
@@ -245,24 +264,29 @@ describe("RNL export of the simulation examples", () => {
         nets: ["&VSS"],
         via: [
           { terminal: "#CL:2" },
-          { usage: expect.stringMatching(/^%gnd/), role: "p" },
+          {
+            owner: expect.stringMatching(/^%gnd/),
+            pin: 0,
+            reference: expect.stringMatching(/^%gnd\d+::pin$/),
+          },
         ],
       }),
     );
   });
 
-  it("draws ground on the Cell's ground pin and keeps a port tag off it", () => {
+  it("draws ground on the Cell's ground pin, and no port tag there", () => {
     const { ops } = exported(example("simulation-common-source"));
     for (const op of of(ops, "add-usage").filter(
       (item) => item.definition === "$GROUND",
     ))
       expect(op.attach).toEqual({ p: "&VSS" });
-    expect(of(ops, "remove-from")).toEqual([
-      expect.objectContaining({
-        items: ["&VSS"],
-        set: "$PORT_FILL_SET",
-      }),
-    ]);
+    // The standard fill, which would tag every port, is not used.
+    expect(
+      of(ops, "add-usage").filter(
+        (op) => op.definition === "$IO_PORT" && op.attach.p === "&VSS",
+      ),
+    ).toEqual([]);
+    expect(of(ops, "remove-from")).toEqual([]);
   });
 
   it("marks a pin left open with the standard no-connect on its terminal", () => {
@@ -303,6 +327,7 @@ describe("RNL export of the simulation examples", () => {
         op: "add-usage",
         definition: "$NO_CONNECT",
         attach: { t: "#R9:2" },
+        at: [40, -42],
       },
     ]);
     // A bus member has no terminal of its own in RNL.
@@ -377,16 +402,16 @@ describe("what RNL cannot write", () => {
       "RNL_HIDDEN_PIN_WIRED",
     );
     expect(of(ops, "set").find((op) => op.object === "#XM1")?.symbol).toBe(
-      "$NMOS_4TERM",
+      "$CANVAS_NMOS_4TERM",
     );
   });
 
   it.each([
-    ["opamp", "$OPAMP_5TERM", "rnl-std-functional 0.3", false],
+    ["opamp", "$OPAMP", "rnl-std-functional 0.4", false],
     [
       "opamp-lettered",
       "$CANVAS_OPAMP_LETTERED",
-      "analog-canvas-extensions 0.5",
+      "analog-canvas-extensions 0.7",
       true,
     ],
   ] as const)(
@@ -454,10 +479,12 @@ describe("what RNL cannot write", () => {
         of(ops, "use-package").map(({ name, version }) => `${name} ${version}`),
       ).toEqual([
         ...new Set([
-          "rnl-std 0.3",
-          "rnl-std-no-labels 0.3",
+          "rnl-std-style 0.4",
+          "rnl-std-basic 0.4",
+          "rnl-std-semiconductors 0.4",
+          "rnl-std-no-labels 0.4",
           // Every Cell says how it sets names ($CANVAS_TYPESETTING).
-          "analog-canvas-extensions 0.5",
+          "analog-canvas-extensions 0.7",
           pinned,
         ]),
       ]);
@@ -538,7 +565,7 @@ describe("an op-amp's shown supply pins (#1833)", () => {
         severity: "warning",
         code: "RNL_PIN_NOT_DRAWN",
         message:
-          "X1 (opamp) has a wire on VDD, which RNL's $OPAMP_5TERM draws no pin for; the wire is left out, and the netlist still joins it",
+          "X1 (opamp) has a wire on VDD, which RNL's $OPAMP draws no pin for; the wire is left out, and the netlist still joins it",
       }),
     );
     expect(
@@ -908,7 +935,7 @@ function drawings(): CircuitProject {
 }
 
 const firstText = (op: Op<"add-text">) => {
-  const run = op.lines[0]?.[0];
+  const run = op.lines?.[0]?.[0];
   return run?.kind === "text" ? run.text : undefined;
 };
 
@@ -985,7 +1012,7 @@ describe("drawing objects", () => {
     expect(of(ops, "add-usage")).toContainEqual(
       expect.objectContaining({
         definition: "$FIGURE",
-        attach: { p: [110, 30] },
+        attach: { at: [110, 30] },
         symbol: "$RESISTOR",
         orient: "R270",
       }),

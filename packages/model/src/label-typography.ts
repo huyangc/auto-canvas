@@ -1,3 +1,4 @@
+import { equalJsonValue } from "./json-equal.js";
 import type {
   Annotation,
   RichTextDocument,
@@ -85,7 +86,7 @@ export function formatLabelFirstLetter(
     if (
       run.kind === "text" &&
       previous?.run.kind === "text" &&
-      JSON.stringify(previous.styles) === JSON.stringify(styles)
+      equalJsonValue(previous.styles, styles)
     )
       previous.run.value += run.value;
     else groups.push({ run, styles });
@@ -257,8 +258,7 @@ export function isAutomaticPinLabelLook(
 ): boolean {
   return (
     !formatOverride ||
-    JSON.stringify(formatOverride) ===
-      JSON.stringify(semanticTextDocument(name, "formal-port"))
+    equalJsonValue(formatOverride, semanticTextDocument(name, "formal-port"))
   );
 }
 

@@ -3,36 +3,26 @@
  * transforms and visible pin names.
  */
 import {
+  adaptiveFrameRegion,
+  drawnAdaptiveBodyParts,
+  adaptiveSignalFlowSignalLeads,
+  screenUprightPrimitive,
+  uprightMarkPivots,
   razaviTextbookProfile,
+  resolvePinNamePresentations,
   resolvePrimitiveStrokeWidth,
 } from "@icm/derived";
-import type { SchematicStyleProfile } from "@icm/derived";
+import type { FilledRegion, SchematicStyleProfile } from "@icm/derived";
+import { isFrozenSnapshot, mirrorScale } from "@icm/model";
+import type { Orientation, Point, SchematicDocument } from "@icm/model";
 import {
-  formatLabelFirstLetter,
-  formatLabelIdentifier,
-  formatLabelSubscripts,
-  inverseTransformPoint,
-  labelTypography,
-  mirrorScale,
-  rewriteRichTextIdentifier,
-  richTextIdentifier,
-  semanticTextDocument,
-  transformPoint,
-} from "@icm/model";
-import type {
-  Orientation,
-  Point,
-  RichTextDocument,
-  RichTextRun,
-  SchematicDocument,
-} from "@icm/model";
-import {
+  adaptiveSignalFlowSupplyLeads,
   resolveAdaptiveSignalFlowBlockLayout,
   resolveInstanceSymbol,
-  resolveSignalFlowPinAt,
 } from "@icm/symbols";
 import type {
   AdaptiveSignalFlowBlockLayout,
+  ResolvedSymbol,
   SignalFlowLayoutParameters,
   SymbolDefinition,
   SymbolPrimitive,
@@ -72,10 +62,11 @@ function renderPrimitive(
   profile: SchematicStyleProfile,
   foregroundOverride?: string,
   orientation?: Pick<Orientation, "rotation" | "mirror">,
+  pivot?: Point,
 ): string {
   const fg = foregroundOverride ?? profile.foreground;
   const style = primitiveStyle(primitive, profile);
-  const rendered = screenUprightPrimitive(primitive, orientation);
+  const rendered = screenUprightPrimitive(primitive, orientation, pivot);
   const uprightPart = rendered.part?.startsWith("upright-")
     ? ` data-part="${escapeXml(rendered.part)}"`
     : "";
@@ -93,76 +84,29 @@ function renderPrimitive(
   }
 }
 
-/**
- * Polarity marks are notation, not device geometry: they move with a source,
- * but a minus sign remains horizontal on the page. Pre-apply the inverse of
- * the instance orientation around each marked line's centre; the parent SVG
- * transform then restores the centre while cancelling rotation and mirror.
- */
-function screenUprightLine<T extends { from: Point; to: Point }>(
-  line: T,
-  orientation: Pick<Orientation, "rotation" | "mirror">,
-): T {
-  const center = {
-    x: (line.from.x + line.to.x) / 2,
-    y: (line.from.y + line.to.y) / 2,
-  };
-  const canonicalCoordinate = (value: number): number => {
-    const rounded = Math.round(value * 1_000_000) / 1_000_000;
-    return Object.is(rounded, -0) ? 0 : rounded;
-  };
-  const inverseVector = (point: Point): Point => {
-    const unrotated = inverseTransformPoint(
-      { x: point.x - center.x, y: point.y - center.y },
-      { x: 0, y: 0 },
-      orientation,
-    );
-    return {
-      x: canonicalCoordinate(center.x + unrotated.x),
-      y: canonicalCoordinate(center.y + unrotated.y),
-    };
-  };
-  return {
-    ...line,
-    from: inverseVector(line.from),
-    to: inverseVector(line.to),
-  };
-}
-
-function screenUprightPrimitive(
-  primitive: SymbolPrimitive,
-  orientation?: Pick<Orientation, "rotation" | "mirror">,
-): SymbolPrimitive {
-  if (
-    primitive.kind !== "line" ||
-    !primitive.part?.startsWith("upright-") ||
-    orientation === undefined
-  ) {
-    return primitive;
+export function renderFilledRegion(
+  region: FilledRegion,
+  attributes: string,
+): string {
+  switch (region.kind) {
+    case "path":
+      return `<path ${attributes} d="${escapeXml(region.data)}" fill-rule="evenodd"/>`;
+    case "polygon":
+      return `<polygon ${attributes} points="${pointList(region.points)}"/>`;
+    case "circle":
+      return `<circle ${attributes} cx="${region.center.x}" cy="${region.center.y}" r="${region.radius}"/>`;
+    case "rectangle": {
+      const { x, y, width, height } = region.bounds;
+      return `<rect ${attributes} x="${x}" y="${y}" width="${width}" height="${height}"/>`;
+    }
   }
-  return screenUprightLine(primitive, orientation);
 }
 
-function signalFlowFramePoints(body: {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}): string {
-  const right = body.x + body.width;
-  const bottom = body.y + body.height;
-  const taper = body.height / 4;
-  return `${body.x},${body.y} ${right},${body.y + taper} ${right},${bottom - taper} ${body.x},${bottom}`;
-}
-
-export function renderAdaptiveSignalFlowFrame(
+function renderAdaptiveSignalFlowFrame(
   adaptive: AdaptiveSignalFlowBlockLayout,
   attributes: string,
 ): string {
-  const { body, shape } = adaptive;
-  return shape === "right-tapered-trapezoid"
-    ? `<polygon ${attributes} points="${signalFlowFramePoints(body)}"/>`
-    : `<rect ${attributes} x="${body.x}" y="${body.y}" width="${body.width}" height="${body.height}"/>`;
+  return renderFilledRegion(adaptiveFrameRegion(adaptive), attributes);
 }
 
 export function renderSymbolDefinitionBody(
@@ -179,29 +123,106 @@ export function renderSymbolDefinitionBody(
     signalFlowParameters,
   );
   if (adaptive) {
-    const { body, pinSpan } = adaptive;
-    const center = definition.formulaPresentation!.center;
-    const left = center.x - pinSpan;
-    const right = center.x + pinSpan;
-    const bodyLeft = body.x;
-    const bodyRight = body.x + body.width;
+    const parts = drawnAdaptiveBodyParts(
+      definition,
+      hiddenPrimitiveParts,
+      additionalPrimitives,
+    );
+    const { input, output } = adaptiveSignalFlowSignalLeads(
+      definition,
+      adaptive,
+      hiddenPrimitiveParts,
+    );
+    const lead = (stroke: typeof input): string =>
+      stroke
+        ? `<line data-part="${stroke.part}" x1="${stroke.from.x}" y1="${stroke.from.y}" x2="${stroke.to.x}" y2="${stroke.to.y}"/>`
+        : "";
     const frame = renderAdaptiveSignalFlowFrame(
       adaptive,
       `data-role="signal-flow-frame" data-part="body" fill="none" stroke-width="${profile.strokes.emphasis}" stroke-linecap="butt" stroke-linejoin="miter"`,
     );
     return [
-      `<line data-part="input-a-lead" x1="${left}" y1="${center.y}" x2="${bodyLeft}" y2="${center.y}"/>`,
-      frame,
-      `<line data-part="output-y-lead" x1="${bodyRight}" y1="${center.y}" x2="${right}" y2="${center.y}"/>`,
+      lead(input),
+      parts.frameVisible ? frame : "",
+      lead(output),
+      ...adaptiveSignalFlowSupplyLeads(
+        definition,
+        adaptive,
+        hiddenPrimitiveParts,
+      ).map(lead),
+      ...parts.extraBodies.map((primitive) =>
+        renderPrimitive(primitive, profile, foregroundOverride),
+      ),
     ].join("");
   }
   const hidden = new Set(hiddenPrimitiveParts);
-  return [...definition.primitives, ...additionalPrimitives]
-    .filter((primitive) => !primitive.part || !hidden.has(primitive.part))
+  const visible = [...definition.primitives, ...additionalPrimitives].filter(
+    (primitive) => !primitive.part || !hidden.has(primitive.part),
+  );
+  const pivots = uprightMarkPivots(visible);
+  return visible
     .map((primitive) =>
-      renderPrimitive(primitive, profile, foregroundOverride, orientation),
+      renderPrimitive(
+        primitive,
+        profile,
+        foregroundOverride,
+        orientation,
+        primitive.part ? pivots.get(primitive.part) : undefined,
+      ),
     )
     .join("");
+}
+
+/** Reuse only equivalent local artwork during this one scene build. */
+export function createInstanceArtworkRenderer(share: boolean) {
+  type Instance = SchematicDocument["instances"][number];
+  type Artwork = {
+    variant: ResolvedSymbol["variant"];
+    instance: Instance;
+    profile: SchematicStyleProfile;
+    body: string;
+  };
+  const previous = share ? new Map<SymbolDefinition, Artwork>() : undefined;
+  return (
+    symbol: ResolvedSymbol,
+    instance: Instance,
+    profile: SchematicStyleProfile,
+  ) => {
+    const last = previous?.get(symbol.definition);
+    const foreground = instance.styleOverride?.foreground;
+    const pose = instance.placement;
+    if (
+      last &&
+      last.variant === symbol.variant &&
+      last.profile === profile &&
+      last.instance.styleOverride?.foreground === foreground &&
+      last.instance.signalFlowParameters === instance.signalFlowParameters &&
+      last.instance.placement?.rotation === pose?.rotation &&
+      last.instance.placement?.mirror === pose?.mirror
+    )
+      return last.body;
+    const body = renderSymbolDefinitionBody(
+      symbol.definition,
+      symbol.variant?.hiddenPrimitiveParts,
+      symbol.variant?.additionalPrimitives,
+      profile,
+      foreground,
+      instance.signalFlowParameters,
+      pose ?? undefined,
+    );
+    if (
+      previous &&
+      isFrozenSnapshot(symbol.definition) &&
+      (!symbol.variant || isFrozenSnapshot(symbol.variant))
+    )
+      previous.set(symbol.definition, {
+        variant: symbol.variant,
+        instance,
+        profile,
+        body,
+      });
+    return body;
+  };
 }
 
 export function instanceTransform(
@@ -257,19 +278,6 @@ export function renderInstanceOutlineGeometry(
     .join("");
 }
 
-function transformedDirection(
-  direction: "north" | "east" | "south" | "west",
-  placement: NonNullable<SchematicDocument["instances"][number]["placement"]>,
-): { x: number; y: number } {
-  const vectors = {
-    north: { x: 0, y: -1 },
-    east: { x: 1, y: 0 },
-    south: { x: 0, y: 1 },
-    west: { x: -1, y: 0 },
-  } as const;
-  return transformPoint(vectors[direction], { x: 0, y: 0 }, placement);
-}
-
 export function renderVisiblePinNames(
   definition: SymbolDefinition,
   hiddenPinNames: readonly string[],
@@ -278,142 +286,37 @@ export function renderVisiblePinNames(
   foregroundOverride?: string,
   presentation?: SchematicDocument["presentation"],
 ): string {
-  const hierarchyVerticalPinNameInset = 10;
-  const placement = instance.placement;
-  if (!placement) return "";
-  const hidden = new Set(hiddenPinNames);
-  return definition.pins
-    .filter(
-      (pin) =>
-        pin.presentation.showName === true &&
-        pin.presentation.visibility === "visible" &&
-        !hidden.has(pin.name),
-    )
-    .map((pin) => {
-      const anchor = transformPoint(
-        resolveSignalFlowPinAt(definition, pin, instance.signalFlowParameters),
-        placement.position,
-        placement,
-      );
-      const outward = transformedDirection(pin.direction, placement);
-      const distance = (pin.presentation.leadLength ?? 0) + 4;
-      const x = anchor.x - outward.x * distance;
-      // A north/south label's baseline otherwise lands on, or nearly on, the
-      // Cell body border. Hierarchy labels are always automatic, so keep this
-      // as derived renderer geometry rather than a second persisted setting.
-      const hierarchyVerticalInset =
-        definition.hierarchicalBlock && outward.y !== 0
-          ? hierarchyVerticalPinNameInset
-          : 0;
-      // SVG text y is a baseline, not an ink edge. Keep the established
-      // baseline correction, then move non-hierarchical north/south labels
-      // inward by a font-relative cap-height margin. This keeps both rows of
-      // a quarter-turned DFF clear of the body without pretending symmetric
-      // baselines have symmetric glyph bounds.
-      const pinFontSize =
-        schematicTextFontSize("pin-name", profile) *
-        (pin.presentation.textSizeScale ?? 1);
-      const verticalInkInset =
-        !definition.hierarchicalBlock && outward.y !== 0
-          ? pinFontSize * 0.3
-          : 0;
-      // An overbar extends above the glyph box reported for the label. When a
-      // complemented output is on a north-facing edge, that decoration faces
-      // the body border, so reserve its own cap-height clearance instead of
-      // treating Q and Q-bar as having identical ink bounds.
-      const outwardOverbarInset =
-        pin.role === "output-complement" && outward.y < 0
-          ? pinFontSize * 0.16
-          : 0;
-      const y =
-        anchor.y -
-        outward.y * (distance + verticalInkInset + outwardOverbarInset) +
-        4 -
-        outward.y * hierarchyVerticalInset;
-      const alignment =
-        outward.x < 0 ? "start" : outward.x > 0 ? "end" : "middle";
+  return resolvePinNamePresentations(
+    definition,
+    hiddenPinNames,
+    instance,
+    profile,
+    presentation,
+  )
+    .map(({ pin, content, position, alignment, rotation, fontSize }) => {
+      const { x, y } = position;
       const sizeAttribute = schematicTextSizeAttribute(
         "pin-name",
         profile,
         pin.presentation.textSizeScale,
       );
-      const displayName = pin.presentation.displayName ?? pin.name;
-      const mathSymbolRuns: RichTextRun[] = [
-        {
-          kind: "span",
-          style: "italic",
-          children: [
-            {
-              kind: "span",
-              style: "bold",
-              children: [{ kind: "text", value: displayName }],
-            },
-          ],
-        },
-      ];
-      const content: RichTextDocument = definition.hierarchicalBlock
-        ? (pin.presentation.nameContent ??
-          semanticTextDocument(displayName, "formal-port"))
-        : pin.presentation.textStyle === "math-symbol"
-          ? {
-              runs:
-                pin.role === "output-complement"
-                  ? [
-                      {
-                        kind: "span",
-                        style: "overbar",
-                        children: mathSymbolRuns,
-                      },
-                    ]
-                  : mathSymbolRuns,
-            }
-          : { runs: [{ kind: "text" as const, value: displayName }] };
-      const typography = presentation && labelTypography(presentation);
-      // Pin names are fixed identifiers, not instance designators: the
-      // drawing's after-first-letter rule must not turn CK into C sub K or
-      // RST into R sub ST. Keep explicit underscores and complement bars.
-      const pinIdentifier = richTextIdentifier(content);
-      const scripted =
-        typography &&
-        ((displayName.includes("_") &&
-          (!pin.presentation.nameContent ||
-            presentation.labelUnderscoreSubscript === true)) ||
-          presentation.labelUnderscoreSubscript === false)
-          ? rewriteRichTextIdentifier(
-              content,
-              formatLabelIdentifier(pinIdentifier, {
-                ...typography,
-                subscriptAfterFirst: false,
-              }),
-              {
-                underscoreSubscript: typography.underscoreSubscript,
-              },
-            )
-          : content;
-      const formatted = pin.presentation.nameContent
-        ? content
-        : typography
-          ? formatLabelFirstLetter(
-              formatLabelSubscripts(scripted, {
-                case: presentation.labelSubscriptCase,
-                italic: presentation.labelSubscriptItalic,
-              }),
-              presentation.labelFirstLetterItalic ?? true,
-            )
-          : content;
       const colorStyle = foregroundOverride
         ? ` style="fill:${escapeXml(foregroundOverride)}"`
         : "";
-      const bars = richTextOverbars(formatted, profile, {
+      const bars = richTextOverbars(content, profile, {
         x,
         y,
-        fontSize: pinFontSize,
+        fontSize,
         alignment,
         lineOriginX: 0,
         // Painted as the name is: its override, else its group's fill.
         color: foregroundOverride ? escapeXml(foregroundOverride) : "inherit",
       });
-      return `<text data-pin-name="${escapeXml(pin.name)}" x="${x}" y="${y}" text-anchor="${alignment}"${sizeAttribute}${colorStyle}>${renderRichTextDocument(formatted, profile, { fontSize: schematicTextFontSize("pin-name", profile), overbarLines: bars !== null })}</text>${bars ?? ""}`;
+      const text = `<text data-pin-name="${escapeXml(pin.name)}" x="${x}" y="${y}" text-anchor="${alignment}"${sizeAttribute}${colorStyle}>${renderRichTextDocument(content, profile, { fontSize: schematicTextFontSize("pin-name", profile), overbarLines: bars !== null })}</text>${bars ?? ""}`;
+      // Turned as a whole, so a complement bar stays over its name.
+      return rotation === 0
+        ? text
+        : `<g transform="rotate(${rotation} ${x} ${y})">${text}</g>`;
     })
     .join("");
 }

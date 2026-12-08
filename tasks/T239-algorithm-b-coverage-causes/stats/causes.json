@@ -1,0 +1,3880 @@
+{
+  "244ym7g4ht": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "2adejzy693": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp-lettered",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "2bgg3pxz64": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "2c939t4e6m": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "2emytbfsfv": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "2hxyaemr8h": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "variable-capacitor",
+    "bindingKind": "primitive",
+    "drawnPinCount": 2,
+    "primaryCause": "passive-pin-names",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "passive": "complete"
+    }
+  },
+  "2rmm2vb45f": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "bindingKind": "external-subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "ready",
+    "probes": {
+      "device": "OFF_GRID_CONTACT"
+    }
+  },
+  "2sdassf7em": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "lost-ground-membership",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "formal": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "2sqrha67j7": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "386ggqhz53": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "simple-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "complete"
+    }
+  },
+  "38m8wdesbh": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "bindingKind": "model",
+    "drawnPinCount": 4,
+    "primaryCause": "drawn-mos-bulk",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "bulk": "OFF_GRID_CONTACT",
+      "bulk-landing": "HETEROGENEOUS_GEOMETRY",
+      "bulk-footprint": "complete"
+    }
+  },
+  "3brrjxvweb": {
+    "outcome": "refused",
+    "stage": "core-flow",
+    "detail": "no_safe_reservation",
+    "primaryCause": "passive-attachment-packing",
+    "reasonCode": "PASSIVE_MODULE_INSERTION_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "packing": "NO_SAFE_POSE_OR_ROUTES"
+    }
+  },
+  "3bwccvqje9": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "adder",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING",
+      "device": "complete"
+    }
+  },
+  "3ezzdzbghh": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pmos",
+    "bindingKind": "external-subcircuit",
+    "drawnPinCount": 4,
+    "primaryCause": "drawn-mos-bulk",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "bulk": "OFF_GRID_CONTACT",
+      "bulk-landing": "HETEROGENEOUS_GEOMETRY",
+      "bulk-footprint": "complete"
+    }
+  },
+  "3kdhdapd4a": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "duplicate-formal-vdd",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "formal": "complete"
+    }
+  },
+  "3m85qkkgkt": {
+    "outcome": "refused",
+    "stage": "core-flow",
+    "detail": "no_legal_slot",
+    "primaryCause": "passive-attachment-packing",
+    "reasonCode": "PASSIVE_MODULE_INSERTION_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "packing": "complete"
+    }
+  },
+  "3mbz43ms7c": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "multiplier",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING",
+      "device": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "3pdxhn7cd8": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "inverter",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING",
+      "device": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "3qr7ymvw7w": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "3tfmrzevfe": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pmos",
+    "primaryCause": "missing-device-metadata",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING"
+    }
+  },
+  "3ve59qnecc": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "3ykthcctg8": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pmos",
+    "bindingKind": "model",
+    "drawnPinCount": 4,
+    "primaryCause": "drawn-mos-bulk",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "bulk": "OFF_GRID_CONTACT",
+      "bulk-landing": "HETEROGENEOUS_GEOMETRY",
+      "bulk-footprint": "PASSIVE_MODULE_INSERTION_FAILED"
+    }
+  },
+  "3ze5gasahn": {
+    "outcome": "refused",
+    "stage": "native-plan",
+    "detail": "only-hidden-terminals",
+    "primaryCause": "split-label-host",
+    "reasonCode": "MISSING_SPLIT_LABEL_HOST",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "alternate": "MISSING_SPLIT_LABEL_HOST"
+    }
+  },
+  "3zwtdefs7v": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "duplicate-formal-vdd",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "formal": "complete",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "448wnt8mnz": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "465ye6znxc": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "duplicate-formal-vdd",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "formal": "complete",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "47n4karg2k": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "4as9q55bq4": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "chopper",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "DRAWN_PIN_INTERFACE"
+    }
+  },
+  "4dxg27vnjq": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "detail": "unexportable reference",
+    "primaryCause": "source-identifier",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "formal": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "4fb59zv76m": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "duplicate-formal-vdd",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "formal": "draft",
+      "alternate": "draft"
+    }
+  },
+  "4g3ypqwt4d": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp-differential",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING",
+      "device": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "4mrnbmegkb": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "4qk6efgw4z": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pmos",
+    "bindingKind": "external-subcircuit",
+    "drawnPinCount": 4,
+    "primaryCause": "drawn-mos-bulk",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "bulk": "OFF_GRID_CONTACT",
+      "bulk-landing": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+      "bulk-footprint": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "4sgvvq6dnc": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "duplicate-formal-vdd",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "formal": "complete",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "4vdb4hbfe3": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "tcoil",
+    "primaryCause": "multiwinding-magnetic",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "DRAWN_PIN_INTERFACE"
+    }
+  },
+  "4wce8zcf6c": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "closed-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "complete"
+    }
+  },
+  "52fcykxabp": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "54a79nkqef": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "55g7v28588": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "closed-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "complete"
+    }
+  },
+  "57zs7ayept": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "duplicate-formal-vdd",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "formal": "complete",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "59gjj8gczh": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pmos",
+    "bindingKind": "external-subcircuit",
+    "drawnPinCount": 4,
+    "primaryCause": "drawn-mos-bulk",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "bulk": "OFF_GRID_CONTACT",
+      "bulk-landing": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+      "bulk-footprint": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "5etmybq44s": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "duplicate-formal-vdd",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "formal": "complete",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "5jvc96bjrx": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "ideal-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "UNSUPPORTED_DEVICE_CLASS"
+    }
+  },
+  "5szk39hcj3": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pmos",
+    "bindingKind": "external-subcircuit",
+    "drawnPinCount": 4,
+    "primaryCause": "drawn-mos-bulk",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "bulk": "OFF_GRID_CONTACT",
+      "bulk-landing": "HETEROGENEOUS_GEOMETRY",
+      "bulk-footprint": "complete"
+    }
+  },
+  "5yj2bfc5gy": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp-differential",
+    "bindingKind": "unresolved-subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "device": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "64fy6zcx24": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp-lettered",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "MISSING_SPLIT_LABEL_HOST"
+    }
+  },
+  "66v23j7kaw": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "683wwkngmd": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nor-gate",
+    "bindingKind": "unresolved-subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "ready",
+    "probes": {
+      "device": "complete"
+    }
+  },
+  "69ksgcs72g": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "detail": "formal pins on one net",
+    "primaryCause": "source-joined-formals",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "formal": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "6c8e267vzp": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "duplicate-formal-vdd",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "formal": "complete",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "6c96e7eb-659e-48e9-b242-03719b64aeb5": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "native-conductors-merged",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "formal": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "6h64rkphmh": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "closed-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "complete"
+    }
+  },
+  "6hnztg5nty": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "MISSING_SPLIT_LABEL_HOST"
+    }
+  },
+  "6n2s63bxv4": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "vccs",
+    "bindingKind": "primitive",
+    "primaryCause": "controlled-current-source",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "device": "PASSIVE_MODULE_INSERTION_FAILED"
+    }
+  },
+  "6r2q6deeq9": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "externally-controlled-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "PASSIVE_MODULE_INSERTION_FAILED"
+    }
+  },
+  "6sp7wwcfkg": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "6xrx9wwkh9": {
+    "outcome": "refused",
+    "stage": "core-flow",
+    "detail": "no_legal_slot",
+    "primaryCause": "passive-attachment-packing",
+    "reasonCode": "PASSIVE_MODULE_INSERTION_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "packing": "NO_SAFE_POSE_OR_ROUTES"
+    }
+  },
+  "75k4jskamd": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "bindingKind": "unresolved-subcircuit",
+    "primaryCause": "mixed-opamp-footprints",
+    "reasonCode": "HETEROGENEOUS_GEOMETRY",
+    "sourceGraph": "uncheckable"
+  },
+  "7ary9f5v85": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "ideal-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "complete"
+    }
+  },
+  "7bd03708-9ca2-4ebf-ae56-c021b86d619f": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING"
+    }
+  },
+  "7c8zm2gr7e": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "closed-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "UNSUPPORTED_DEVICE_CLASS"
+    }
+  },
+  "7eamw7p47x": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "7g627z3ahz": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "adc",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING",
+      "device": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "7h6eqbghwc": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "7pysw4vqkv": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "7qezt94gkg": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "closed-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "PASSIVE_MODULE_INSERTION_FAILED"
+    }
+  },
+  "7sxpwb4am7": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "missing-device-metadata",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING"
+    }
+  },
+  "7wffppqsd7": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING"
+    }
+  },
+  "85c84m4tjv": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "bindingKind": "external-subcircuit",
+    "drawnPinCount": 4,
+    "primaryCause": "drawn-mos-bulk",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "bulk": "OFF_GRID_CONTACT",
+      "bulk-landing": "complete",
+      "bulk-footprint": "complete"
+    }
+  },
+  "886ww2h9yh": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "ideal-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "complete"
+    }
+  },
+  "8b2n3zf9vj": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "variable-capacitor",
+    "bindingKind": "primitive",
+    "drawnPinCount": 2,
+    "primaryCause": "passive-pin-names",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "passive": "HETEROGENEOUS_GEOMETRY"
+    }
+  },
+  "8nfxbjkaa5": {
+    "outcome": "refused",
+    "stage": "core-flow",
+    "detail": "no_legal_slot",
+    "primaryCause": "passive-attachment-packing",
+    "reasonCode": "PASSIVE_MODULE_INSERTION_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "packing": "NO_SAFE_POSE_OR_ROUTES"
+    }
+  },
+  "8pvqfhsxqr": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "ideal-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "PASSIVE_MODULE_INSERTION_FAILED"
+    }
+  },
+  "8szwjcnvxz": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pmos",
+    "bindingKind": "external-subcircuit",
+    "drawnPinCount": 4,
+    "primaryCause": "drawn-mos-bulk",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "bulk": "OFF_GRID_CONTACT",
+      "bulk-landing": "PASSIVE_MODULE_INSERTION_FAILED",
+      "bulk-footprint": "complete"
+    }
+  },
+  "8vm5s26vq3": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nand-gate",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING",
+      "device": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "8w2ra7hdrw": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "NATIVE_TRANSACTION_REJECTED"
+    }
+  },
+  "8ws52x9256": {
+    "outcome": "refused",
+    "stage": "core-flow",
+    "detail": "no_safe_reservation",
+    "primaryCause": "passive-attachment-packing",
+    "reasonCode": "PASSIVE_MODULE_INSERTION_FAILED",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "packing": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "9267mkznwd": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "95z435k8zx": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "detail": "different-net overlap",
+    "primaryCause": "port-marker-clearance",
+    "reasonCode": "NATIVE_ROUTE_AUDIT_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "alternate": "complete",
+      "seat": "NATIVE_ROUTE_AUDIT_FAILED"
+    }
+  },
+  "9cjefm8cgm": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp-differential",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING",
+      "device": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "9r4prxnen5": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "variable-resistor",
+    "bindingKind": "primitive",
+    "drawnPinCount": 2,
+    "primaryCause": "passive-pin-names",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "passive": "HETEROGENEOUS_GEOMETRY"
+    }
+  },
+  "a5tz83j7hp": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "a8fbcba9-e418-4a5e-9b42-ba979f911c5c": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "NATIVE_TRANSACTION_REJECTED"
+    }
+  },
+  "abyqfccm2x": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "closed-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "complete"
+    }
+  },
+  "ag6jww5e97": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "bindingKind": "external-subcircuit",
+    "drawnPinCount": 4,
+    "primaryCause": "drawn-mos-bulk",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "bulk": "OFF_GRID_CONTACT",
+      "bulk-landing": "HETEROGENEOUS_GEOMETRY",
+      "bulk-footprint": "complete"
+    }
+  },
+  "ah6ah47v7d": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "closed-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "UNSUPPORTED_DEVICE_CLASS"
+    }
+  },
+  "ajbq2gb8bc": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "ajwgak3wbv": {
+    "outcome": "draft",
+    "stage": "native-apply-and-verify",
+    "firstIncompleteStage": "core-flow",
+    "primaryCause": "incomplete-signal-routing",
+    "reasonCode": "ROUTING_SEARCH_BUDGET",
+    "sourceGraph": "ready",
+    "probes": {
+      "alternate": "draft"
+    }
+  },
+  "am2bbdtcq2": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "duplicate-formal-vdd",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "formal": "complete",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "asq5c6m96w": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "detail": "open required pin",
+    "primaryCause": "source-open-pin",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "formal": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "astd8h7a2w": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "inverter",
+    "bindingKind": "unresolved-subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "ready",
+    "probes": {
+      "device": "complete"
+    }
+  },
+  "at7pdcq4ea": {
+    "outcome": "refused",
+    "stage": "core-flow",
+    "detail": "no_legal_slot",
+    "primaryCause": "passive-attachment-packing",
+    "reasonCode": "PASSIVE_MODULE_INSERTION_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "packing": "NO_SAFE_POSE_OR_ROUTES"
+    }
+  },
+  "avqe2g6qrf": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "aw5m493vtr": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING"
+    }
+  },
+  "awrv3pe2ad": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "ax88crfm22": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "b23bz45g2q": {
+    "outcome": "refused",
+    "stage": "native-plan",
+    "detail": "only-hidden-terminals",
+    "primaryCause": "split-label-host",
+    "reasonCode": "MISSING_SPLIT_LABEL_HOST",
+    "sourceGraph": "ready",
+    "probes": {
+      "alternate": "MISSING_SPLIT_LABEL_HOST"
+    }
+  },
+  "b32a9skgpv": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "b45cdfxcfk": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "b49gjz5wem": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "voltage-amplifier-lettered",
+    "bindingKind": "unresolved-subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "device": "MISSING_SPLIT_LABEL_HOST"
+    }
+  },
+  "b5cn37k3a9": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "PASSIVE_MODULE_INSERTION_FAILED"
+    }
+  },
+  "b5dqwtrbn3": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "duplicate-formal-vdd",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "formal": "complete",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "b8q5tfkf2f": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "closed-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "complete"
+    }
+  },
+  "b9afqhsjzv": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "primaryCause": "positive-rail-alias-capacity",
+    "reasonCode": "SUPPLY_ALIAS_EXHAUSTED",
+    "sourceGraph": "ready"
+  },
+  "bbr8qbcane": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "diode",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "bcmat889t9": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "comparator",
+    "bindingKind": "unresolved-subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "device": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "bfb98pk8sw": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "diode",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "bqdpf9829a": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "ideal-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "complete"
+    }
+  },
+  "brwca2j9ad": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "detail": "unexportable net name",
+    "primaryCause": "source-identifier",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "formal": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "bsvsx7bmns": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "duplicate-formal-vdd",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "formal": "complete",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "btx8qnb5jd": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "bxafand9vg": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "closed-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "c36e9ch2ga": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "simple-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "UNSUPPORTED_INSTANCE_BINDING"
+    }
+  },
+  "c3qbntbj56": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp-lettered",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "caafz7vv6j": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "externally-controlled-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "UNSUPPORTED_INSTANCE_BINDING"
+    }
+  },
+  "ced3zr4rr6": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "closed-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "NATIVE_ROUTE_AUDIT_FAILED"
+    }
+  },
+  "chy424wh5v": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "ideal-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "cja5c23gyj": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "variable-resistor",
+    "bindingKind": "primitive",
+    "drawnPinCount": 2,
+    "primaryCause": "passive-pin-names",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "passive": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "cs5yz8ppc5": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "inverter",
+    "bindingKind": "subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "ready",
+    "probes": {
+      "device": "complete"
+    }
+  },
+  "cyn62hccxx": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "voltage-amplifier",
+    "bindingKind": "unresolved-subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "device": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "d2bpftaqyq": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "d8nv5m7cje": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "bindingKind": "external-subcircuit",
+    "drawnPinCount": 4,
+    "primaryCause": "drawn-mos-bulk",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "bulk": "OFF_GRID_CONTACT",
+      "bulk-landing": "complete",
+      "bulk-footprint": "complete"
+    }
+  },
+  "db4fyqav9a": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "dc4m5429tm": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "duplicate-formal-vdd",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "formal": "complete",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "dh2d736kxc": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "dkp3ehx5jt": {
+    "outcome": "refused",
+    "stage": "core-flow",
+    "detail": "no_legal_slot",
+    "primaryCause": "passive-attachment-packing",
+    "reasonCode": "PASSIVE_MODULE_INSERTION_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "packing": "complete"
+    }
+  },
+  "dmwa7gqwqr": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "duplicate-formal-vdd",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "formal": "complete",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "dr4e8zhyjg": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "capacitor",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "dwyz9ezgd7": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "detail": "wire through body",
+    "primaryCause": "port-marker-clearance",
+    "reasonCode": "NATIVE_ROUTE_AUDIT_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "alternate": "NATIVE_ROUTE_AUDIT_FAILED",
+      "seat": "NATIVE_ROUTE_AUDIT_FAILED"
+    }
+  },
+  "dxeky39qvp": {
+    "outcome": "refused",
+    "stage": "native-plan",
+    "detail": "only-hidden-terminals",
+    "primaryCause": "split-label-host",
+    "reasonCode": "MISSING_SPLIT_LABEL_HOST",
+    "sourceGraph": "ready",
+    "probes": {
+      "alternate": "MISSING_SPLIT_LABEL_HOST"
+    }
+  },
+  "dz689bvy2n": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "inverter",
+    "bindingKind": "subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "device": "PASSIVE_MODULE_INSERTION_FAILED"
+    }
+  },
+  "dzqmd25aaw": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "d-flip-flop-q",
+    "bindingKind": "unresolved-subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "ready",
+    "probes": {
+      "device": "complete"
+    }
+  },
+  "e5t32hnn2g": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "e6dgpfyw4h": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp-lettered",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "MISSING_SPLIT_LABEL_HOST"
+    }
+  },
+  "eafrm5c3q9": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "unrecognized-vdd-marker",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "formal": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "ean7z7acmp": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "vccs",
+    "bindingKind": "primitive",
+    "primaryCause": "controlled-current-source",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "device": "PASSIVE_MODULE_INSERTION_FAILED"
+    }
+  },
+  "eb25ea2c-790d-4e55-9453-4f78dcf0ba76": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "bound-rich-text",
+    "reasonCode": "NATIVE_TRANSACTION_REJECTED",
+    "sourceGraph": "ready",
+    "probes": {
+      "alternate": "NATIVE_TRANSACTION_REJECTED"
+    }
+  },
+  "ebe93ae5-943e-46cc-89e5-886c8c2b8a0e": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "native-conductors-merged",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "formal": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "ec4pqk2sbd": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "unrecognized-vdd-marker",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "formal": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "efk5q9tv3a": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "voltage-amplifier",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING",
+      "device": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "eh2gd4b5he": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "inverter",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING",
+      "device": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "ekyrd7cwpc": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "ideal-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "complete"
+    }
+  },
+  "en97w8v92y": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "esqdqvs3g7": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "detail": "different-net overlap",
+    "primaryCause": "port-marker-clearance",
+    "reasonCode": "NATIVE_ROUTE_AUDIT_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "alternate": "complete",
+      "seat": "NATIVE_ROUTE_AUDIT_FAILED"
+    }
+  },
+  "ewh674kmsv": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "ezm5g6bhyy": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "duplicate-formal-vdd",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "formal": "complete",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "f1a0b46a-180f-47cc-9bb2-815554aa7575": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "voltage-source",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "f22q5vhdb5": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "missing-device-metadata",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING"
+    }
+  },
+  "f7r5apxvfx": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "closed-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "UNSUPPORTED_DEVICE_CLASS"
+    }
+  },
+  "faf6sbq7bc": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "closed-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "NATIVE_ROUTE_AUDIT_FAILED"
+    }
+  },
+  "fbtd4f4s3g": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "closed-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "complete"
+    }
+  },
+  "ffp69j5mvg": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "variable-resistor",
+    "bindingKind": "primitive",
+    "drawnPinCount": 2,
+    "primaryCause": "passive-pin-names",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "passive": "HETEROGENEOUS_GEOMETRY"
+    }
+  },
+  "fp92gscg3m": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp-differential",
+    "bindingKind": "unresolved-subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "device": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "fteqwehmtf": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp-differential-wide",
+    "bindingKind": "unresolved-subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "device": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "fxpjxwtwgq": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "externally-controlled-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "UNSUPPORTED_DEVICE_CLASS"
+    }
+  },
+  "g37crxfgf7": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "simple-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "g47e465db5": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "externally-controlled-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "UNSUPPORTED_DEVICE_CLASS"
+    }
+  },
+  "g8xh7jm33z": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "inverter",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING",
+      "device": "complete"
+    }
+  },
+  "gaa8pa8vfh": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "gbvzf4h3fj": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "ideal-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "UNSUPPORTED_INSTANCE_BINDING"
+    }
+  },
+  "gfym3hxbpn": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "npn",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "gn3g4kzvjv": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "MISSING_SPLIT_LABEL_HOST"
+    }
+  },
+  "gwer4fr5c3": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "buffer",
+    "bindingKind": "subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "ready",
+    "probes": {
+      "device": "complete"
+    }
+  },
+  "gx36d3sre9": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING"
+    }
+  },
+  "h8m97x36dw": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "detail": "open required pin",
+    "primaryCause": "source-open-pin",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "formal": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "hatmn7acta": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "inverter",
+    "bindingKind": "unresolved-subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "ready",
+    "probes": {
+      "device": "complete"
+    }
+  },
+  "hdkd8txc8r": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "hh3qxxfrpg": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "PASSIVE_MODULE_INSERTION_FAILED"
+    }
+  },
+  "hhtf2hact6": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "bindingKind": "model",
+    "drawnPinCount": 4,
+    "primaryCause": "drawn-mos-bulk",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "bulk": "OFF_GRID_CONTACT",
+      "bulk-landing": "HETEROGENEOUS_GEOMETRY",
+      "bulk-footprint": "complete"
+    }
+  },
+  "hjtfydjx52": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "hn696gkbcc": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "variable-capacitor",
+    "bindingKind": "primitive",
+    "drawnPinCount": 2,
+    "primaryCause": "passive-pin-names",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "passive": "UNSUPPORTED_INSTANCE_BINDING"
+    }
+  },
+  "hn8ma6xaxq": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "closed-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "complete"
+    }
+  },
+  "hpfcqs6cjr": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "detail": "wire through body",
+    "primaryCause": "port-marker-clearance",
+    "reasonCode": "NATIVE_ROUTE_AUDIT_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "alternate": "draft",
+      "seat": "NATIVE_ROUTE_AUDIT_FAILED"
+    }
+  },
+  "hqnvsva2a4": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "native-conductors-merged",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "formal": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+      "alternate": "NATIVE_ROUTE_AUDIT_FAILED"
+    }
+  },
+  "hr85s6jbqz": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "hrn83wyyde": {
+    "outcome": "refused",
+    "stage": "native-plan",
+    "detail": "marker-present",
+    "primaryCause": "split-label-host",
+    "reasonCode": "MISSING_SPLIT_LABEL_HOST",
+    "sourceGraph": "ready",
+    "probes": {
+      "alternate": "MISSING_SPLIT_LABEL_HOST"
+    }
+  },
+  "hrya6nrqet": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "bindingKind": "external-subcircuit",
+    "drawnPinCount": 4,
+    "primaryCause": "drawn-mos-bulk",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "bulk": "OFF_GRID_CONTACT",
+      "bulk-landing": "PASSIVE_MODULE_INSERTION_FAILED",
+      "bulk-footprint": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "hskp76wcqz": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "hxtd3j2d3f": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "ideal-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "hzjdh4d9kn": {
+    "outcome": "refused",
+    "stage": "native-plan",
+    "detail": "marker-present",
+    "primaryCause": "split-label-host",
+    "reasonCode": "MISSING_SPLIT_LABEL_HOST",
+    "sourceGraph": "ready",
+    "probes": {
+      "alternate": "MISSING_SPLIT_LABEL_HOST"
+    }
+  },
+  "j528438392": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "closed-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "UNSUPPORTED_DEVICE_CLASS"
+    }
+  },
+  "j52s7sr73r": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING"
+    }
+  },
+  "j67zaehvjp": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "ideal-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "UNSUPPORTED_INSTANCE_BINDING"
+    }
+  },
+  "j8ap3bv7d6": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "jgpyrcegvt": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "closed-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "MISSING_SPLIT_LABEL_HOST"
+    }
+  },
+  "jhratny58g": {
+    "outcome": "refused",
+    "stage": "core-flow",
+    "detail": "no_legal_slot",
+    "primaryCause": "passive-attachment-packing",
+    "reasonCode": "PASSIVE_MODULE_INSERTION_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "packing": "NO_SAFE_POSE_OR_ROUTES"
+    }
+  },
+  "jkw9pk932h": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "ideal-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "UNSUPPORTED_INSTANCE_BINDING"
+    }
+  },
+  "jpvqnpxe42": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pnp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "jqzavktq25": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pmos",
+    "bindingKind": "external-subcircuit",
+    "drawnPinCount": 4,
+    "primaryCause": "drawn-mos-bulk",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "bulk": "OFF_GRID_CONTACT",
+      "bulk-landing": "HETEROGENEOUS_GEOMETRY",
+      "bulk-footprint": "complete"
+    }
+  },
+  "jv9yfs5gnx": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "closed-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "complete"
+    }
+  },
+  "jvkws955tv": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pmos",
+    "bindingKind": "external-subcircuit",
+    "drawnPinCount": 4,
+    "primaryCause": "drawn-mos-bulk",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "bulk": "OFF_GRID_CONTACT",
+      "bulk-landing": "HETEROGENEOUS_GEOMETRY",
+      "bulk-footprint": "complete"
+    }
+  },
+  "jxsdnr86f8": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "jz7rweg6gg": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pmos",
+    "bindingKind": "external-subcircuit",
+    "drawnPinCount": 4,
+    "primaryCause": "drawn-mos-bulk",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "bulk": "OFF_GRID_CONTACT",
+      "bulk-landing": "HETEROGENEOUS_GEOMETRY",
+      "bulk-footprint": "NATIVE_ROUTE_AUDIT_FAILED"
+    }
+  },
+  "jzq4wvkwmf": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pnp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "k234gfaas6": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "closed-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "PASSIVE_MODULE_INSERTION_FAILED"
+    }
+  },
+  "k4jm47e8p6": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "closed-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "complete"
+    }
+  },
+  "k62rb9a48j": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pmos",
+    "bindingKind": "external-subcircuit",
+    "drawnPinCount": 4,
+    "primaryCause": "drawn-mos-bulk",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "bulk": "OFF_GRID_CONTACT",
+      "bulk-landing": "HETEROGENEOUS_GEOMETRY",
+      "bulk-footprint": "complete"
+    }
+  },
+  "k6bybqnz4b": {
+    "outcome": "refused",
+    "stage": "core-flow",
+    "detail": "no_legal_slot",
+    "primaryCause": "passive-attachment-packing",
+    "reasonCode": "PASSIVE_MODULE_INSERTION_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "packing": "NO_SAFE_POSE_OR_ROUTES"
+    }
+  },
+  "kaxfrg2ass": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "diode",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "kggd45xdt5": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "kjs4xgzkba": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING"
+    }
+  },
+  "kr3ty682m7": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "detail": "wire through body",
+    "primaryCause": "port-marker-clearance",
+    "reasonCode": "NATIVE_ROUTE_AUDIT_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "alternate": "NATIVE_ROUTE_AUDIT_FAILED",
+      "seat": "NATIVE_ROUTE_AUDIT_FAILED"
+    }
+  },
+  "ksx7dv7cfw": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "closed-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "complete"
+    }
+  },
+  "kyxytts7gz": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp-lettered",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "m7jcwrpkex": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nand-gate",
+    "bindingKind": "unresolved-subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "ready",
+    "probes": {
+      "device": "NATIVE_ROUTE_AUDIT_FAILED"
+    }
+  },
+  "m9knq7tpsz": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "native-conductors-merged",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "formal": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+      "alternate": "complete"
+    }
+  },
+  "mbpnznx3p5": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "voltage-amplifier",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING",
+      "device": "MISSING_SPLIT_LABEL_HOST"
+    }
+  },
+  "mfeab85zqw": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "vccs",
+    "bindingKind": "primitive",
+    "primaryCause": "controlled-current-source",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "device": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "mk48adpv2c": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "inverter",
+    "bindingKind": "unresolved-subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "device": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "mrf6wvnxxe": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "NATIVE_ROUTE_AUDIT_FAILED"
+    }
+  },
+  "mthfqxzyk8": {
+    "outcome": "refused",
+    "stage": "core-flow",
+    "detail": "no_safe_reservation",
+    "primaryCause": "passive-attachment-packing",
+    "reasonCode": "PASSIVE_MODULE_INSERTION_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "packing": "NO_SAFE_POSE_OR_ROUTES"
+    }
+  },
+  "n6n4whp99k": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "n756yysrkx": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "closed-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "complete"
+    }
+  },
+  "n8bkenwpcd": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "ne46whs3fw": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "externally-controlled-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "complete"
+    }
+  },
+  "nfa75tcbqf": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "adder",
+    "bindingKind": "unresolved-subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "device": "UNSUPPORTED_INSTANCE_BINDING"
+    }
+  },
+  "nhanqgt56v": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "voltage-amplifier",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING",
+      "device": "MISSING_SPLIT_LABEL_HOST"
+    }
+  },
+  "nmcsrad5qg": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "ideal-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "UNSUPPORTED_INSTANCE_BINDING"
+    }
+  },
+  "npwtgsnajt": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "marker-reseat-cycle",
+    "reasonCode": "NATIVE_SIGNAL_LOOP_ADDED",
+    "sourceGraph": "ready",
+    "probes": {
+      "alternate": "NATIVE_SIGNAL_LOOP_ADDED",
+      "seat": "NATIVE_ROUTE_AUDIT_FAILED"
+    }
+  },
+  "nt27zbcbvw": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "nwarxxcwp7": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "d-flip-flop-reset",
+    "bindingKind": "unresolved-subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "device": "UNSUPPORTED_INSTANCE_BINDING"
+    }
+  },
+  "p3af2sg23j": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "vccs",
+    "bindingKind": "primitive",
+    "primaryCause": "controlled-current-source",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "ready",
+    "probes": {
+      "device": "complete"
+    }
+  },
+  "p7mrh78gjj": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "variable-resistor",
+    "bindingKind": "primitive",
+    "drawnPinCount": 2,
+    "primaryCause": "passive-pin-names",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "passive": "UNSUPPORTED_INSTANCE_BINDING"
+    }
+  },
+  "p8efzmbdd6": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "p8mbn2ej8c": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "externally-controlled-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "complete"
+    }
+  },
+  "p8mmb4c8xa": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "p9a6ba2x8n": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "inverter",
+    "bindingKind": "external-subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "ready",
+    "probes": {
+      "device": "complete"
+    }
+  },
+  "pa8jaxypze": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "pdp9ts9vkb": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "PASSIVE_MODULE_INSERTION_FAILED"
+    }
+  },
+  "pe5b3st6he": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "MISSING_SPLIT_LABEL_HOST"
+    }
+  },
+  "pfakspv4kx": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "detail": "open required pin",
+    "primaryCause": "source-open-pin",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "formal": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "pfb4wcvg2v": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "phw9hkynmn": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "pk53fpzksd": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "pke2x27f2e": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "detail": "wire through body",
+    "primaryCause": "port-marker-clearance",
+    "reasonCode": "NATIVE_ROUTE_AUDIT_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "alternate": "NATIVE_ROUTE_AUDIT_FAILED",
+      "seat": "NATIVE_ROUTE_AUDIT_FAILED"
+    }
+  },
+  "pskqwzjj2t": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "ideal-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "ptbzg5vr6a": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING"
+    }
+  },
+  "q44rkdkb5b": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "detail": "different-net overlap + wire through body",
+    "primaryCause": "port-marker-clearance",
+    "reasonCode": "NATIVE_ROUTE_AUDIT_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "alternate": "complete",
+      "seat": "NATIVE_ROUTE_AUDIT_FAILED"
+    }
+  },
+  "q5pwp63nfs": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "PASSIVE_MODULE_INSERTION_FAILED"
+    }
+  },
+  "q7zt3ydkyh": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "closed-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "complete"
+    }
+  },
+  "q9hvr9f7yj": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pmos",
+    "bindingKind": "external-subcircuit",
+    "drawnPinCount": 4,
+    "primaryCause": "drawn-mos-bulk",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "bulk": "OFF_GRID_CONTACT",
+      "bulk-landing": "HETEROGENEOUS_GEOMETRY",
+      "bulk-footprint": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "qb3ypmpy8v": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "qdpj73362b": {
+    "outcome": "refused",
+    "stage": "core-flow",
+    "detail": "no_legal_slot",
+    "primaryCause": "passive-attachment-packing",
+    "reasonCode": "PASSIVE_MODULE_INSERTION_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "packing": "NO_SAFE_POSE_OR_ROUTES"
+    }
+  },
+  "qegvy9c2f6": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "detail": "open required pin",
+    "primaryCause": "source-open-pin",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "formal": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "qj62dz4qvm": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "comparator",
+    "bindingKind": "unresolved-subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "device": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "qv83v5afdg": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "bindingKind": "external-subcircuit",
+    "drawnPinCount": 4,
+    "primaryCause": "drawn-mos-bulk",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "bulk": "OFF_GRID_CONTACT",
+      "bulk-landing": "DRAWN_PIN_INTERFACE",
+      "bulk-footprint": "DRAWN_PIN_INTERFACE"
+    }
+  },
+  "qxwk24thw8": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nor-gate",
+    "bindingKind": "external-subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "ready",
+    "probes": {
+      "device": "complete"
+    }
+  },
+  "qzsf6ba2ne": {
+    "outcome": "refused",
+    "stage": "core-flow",
+    "detail": "no_legal_slot",
+    "primaryCause": "passive-attachment-packing",
+    "reasonCode": "PASSIVE_MODULE_INSERTION_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "packing": "NO_SAFE_POSE_OR_ROUTES"
+    }
+  },
+  "qzszatannt": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "capacitor",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "DRAWN_PIN_INTERFACE"
+    }
+  },
+  "r462vjaatg": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "duplicate-formal-vdd",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "formal": "complete",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "ray97q5c2j": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "rdszbstcny": {
+    "outcome": "refused",
+    "stage": "native-plan",
+    "detail": "marker-present",
+    "primaryCause": "split-label-host",
+    "reasonCode": "MISSING_SPLIT_LABEL_HOST",
+    "sourceGraph": "ready",
+    "probes": {
+      "alternate": "MISSING_SPLIT_LABEL_HOST"
+    }
+  },
+  "rmhkjz7h8z": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "voltage-amplifier",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING",
+      "device": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "rryf923yjz": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "rxdzz3wdry": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "capacitor",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "DRAWN_PIN_INTERFACE"
+    }
+  },
+  "s78j9fyzha": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "ivanov-vss-reference-adapter",
+    "primaryCause": "custom-rail-marker",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS"
+    }
+  },
+  "s9w2762ebp": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pmos",
+    "bindingKind": "external-subcircuit",
+    "drawnPinCount": 4,
+    "primaryCause": "drawn-mos-bulk",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "bulk": "OFF_GRID_CONTACT",
+      "bulk-landing": "HETEROGENEOUS_GEOMETRY",
+      "bulk-footprint": "DRAWN_PIN_INTERFACE"
+    }
+  },
+  "sbdmdbt4wt": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "detail": "wire through body",
+    "primaryCause": "port-marker-clearance",
+    "reasonCode": "NATIVE_ROUTE_AUDIT_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "alternate": "complete",
+      "seat": "NATIVE_ROUTE_AUDIT_FAILED"
+    }
+  },
+  "sda9kxhddy": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "marker-reseat-cycle",
+    "reasonCode": "NATIVE_SIGNAL_LOOP_ADDED",
+    "sourceGraph": "ready",
+    "probes": {
+      "alternate": "NATIVE_SIGNAL_LOOP_ADDED",
+      "seat": "NATIVE_ROUTE_AUDIT_FAILED"
+    }
+  },
+  "sjwfsqd453": {
+    "outcome": "refused",
+    "stage": "core-flow",
+    "detail": "no_legal_slot",
+    "primaryCause": "passive-attachment-packing",
+    "reasonCode": "PASSIVE_MODULE_INSERTION_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "packing": "complete"
+    }
+  },
+  "sm663cbs8b": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "primaryCause": "positive-rail-alias-capacity",
+    "reasonCode": "SUPPLY_ALIAS_EXHAUSTED",
+    "sourceGraph": "uncheckable"
+  },
+  "stayz7tm4a": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "xor-gate",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING",
+      "device": "complete"
+    }
+  },
+  "sxc4y2gcbw": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "t3r2dvffgc": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "t6b97vkyjv": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "voltage-amplifier",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING",
+      "device": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "tc45yqjk5g": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "detail": "unexportable net name",
+    "primaryCause": "source-identifier",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "formal": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "tcb2mf7y5d": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "ideal-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "complete"
+    }
+  },
+  "tgz65cq5kt": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "unrecognized-vdd-marker",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "formal": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "tk5krsz2df": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "duplicate-formal-vdd",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "formal": "complete",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "tqgt3mcfbs": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING"
+    }
+  },
+  "tr828v3mrc": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "current-source",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "DRAWN_PIN_INTERFACE"
+    }
+  },
+  "tsvpdfd75s": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "v4s2nhgpw3": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nand-gate",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING",
+      "device": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "vbhxg297an": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pmos",
+    "bindingKind": "external-subcircuit",
+    "drawnPinCount": 4,
+    "primaryCause": "drawn-mos-bulk",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "bulk": "OFF_GRID_CONTACT",
+      "bulk-landing": "HETEROGENEOUS_GEOMETRY",
+      "bulk-footprint": "complete"
+    }
+  },
+  "vf8bt5jxya": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "ideal-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "complete"
+    }
+  },
+  "vfs7xjtcn3": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp-differential",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING",
+      "device": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "vg7qkzmk3t": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "voltage-amplifier",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING",
+      "device": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "vgk5a82dfc": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "vhg3q4gax7": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "vqdg9y347r": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "NATIVE_TRANSACTION_REJECTED"
+    }
+  },
+  "vrra9vwhb3": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "vrzwa72yfe": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pmos",
+    "bindingKind": "external-subcircuit",
+    "drawnPinCount": 4,
+    "primaryCause": "drawn-mos-bulk",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "bulk": "OFF_GRID_CONTACT",
+      "bulk-landing": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+      "bulk-footprint": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "vxcf848w5n": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "vyqjt4w5gv": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "capacitor",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "DRAWN_PIN_INTERFACE"
+    }
+  },
+  "w2nyfcn28e": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "ideal-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "complete"
+    }
+  },
+  "w3sn8wh2jn": {
+    "outcome": "refused",
+    "stage": "native-plan",
+    "detail": "only-hidden-terminals",
+    "primaryCause": "split-label-host",
+    "reasonCode": "MISSING_SPLIT_LABEL_HOST",
+    "sourceGraph": "ready",
+    "probes": {
+      "alternate": "MISSING_SPLIT_LABEL_HOST"
+    }
+  },
+  "w783xzjxwc": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "simple-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "complete"
+    }
+  },
+  "w7bdvc28hc": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "wjgycctqc2": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "voltage-amplifier",
+    "bindingKind": "unresolved-subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "device": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "wk9n5bgqwq": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "d-flip-flop-q",
+    "bindingKind": "unresolved-subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "ready",
+    "probes": {
+      "device": "complete"
+    }
+  },
+  "wkcb83t9pg": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "wrfpdjv2ph": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp-inputs-swapped",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "wsgc5ae43p": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nor-gate",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING",
+      "device": "complete"
+    }
+  },
+  "wx6egngfgf": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "voltage-amplifier-lettered",
+    "bindingKind": "unresolved-subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "device": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "wxe2jap3xa": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "simple-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "UNSUPPORTED_INSTANCE_BINDING"
+    }
+  },
+  "wyabv9t3jz": {
+    "outcome": "refused",
+    "stage": "core-flow",
+    "detail": "no_legal_slot",
+    "primaryCause": "passive-attachment-packing",
+    "reasonCode": "PASSIVE_MODULE_INSERTION_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "packing": "NO_SAFE_POSE_OR_ROUTES"
+    }
+  },
+  "wyq4sp8ycf": {
+    "outcome": "refused",
+    "stage": "native-plan",
+    "detail": "marker-present",
+    "primaryCause": "split-label-host",
+    "reasonCode": "MISSING_SPLIT_LABEL_HOST",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "alternate": "MISSING_SPLIT_LABEL_HOST"
+    }
+  },
+  "wz9txzf2qf": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "xfmr",
+    "primaryCause": "multiwinding-magnetic",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "DRAWN_PIN_INTERFACE"
+    }
+  },
+  "wzwekq8nh2": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "adder",
+    "bindingKind": "unresolved-subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "ready",
+    "probes": {
+      "device": "complete"
+    }
+  },
+  "x4ffy7hf34": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "x4p48f96bp": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pmos",
+    "bindingKind": "external-subcircuit",
+    "drawnPinCount": 4,
+    "primaryCause": "drawn-mos-bulk",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "bulk": "OFF_GRID_CONTACT",
+      "bulk-landing": "HETEROGENEOUS_GEOMETRY",
+      "bulk-footprint": "PASSIVE_MODULE_INSERTION_FAILED"
+    }
+  },
+  "x5v9g25v3b": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "pmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "x7evbngj49": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "xf9rc3sbtk": {
+    "outcome": "refused",
+    "stage": "native-plan",
+    "primaryCause": "unnamed-split-group",
+    "reasonCode": "UNNAMED_SPLIT_GROUP",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "alternate": "UNNAMED_SPLIT_GROUP"
+    }
+  },
+  "xhscvcg7m4": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "ideal-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "complete"
+    }
+  },
+  "xnjc69vr35": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "duplicate-formal-vdd",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "formal": "complete",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "xr99sm3w2n": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "closed-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "complete"
+    }
+  },
+  "xt4casmbc4": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "xtmvvp3efx": {
+    "outcome": "refused",
+    "stage": "native-plan",
+    "detail": "marker-present",
+    "primaryCause": "split-label-host",
+    "reasonCode": "MISSING_SPLIT_LABEL_HOST",
+    "sourceGraph": "ready"
+  },
+  "xtqkr89xy3": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "closed-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "NATIVE_ROUTE_AUDIT_FAILED"
+    }
+  },
+  "y25x7anmmh": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "y3ez763xm8": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp-differential-wide",
+    "bindingKind": "unresolved-subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "device": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "y6tj635phz": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "closed-switch",
+    "primaryCause": "switch-model",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS",
+      "switch": "UNSUPPORTED_DEVICE_CLASS"
+    }
+  },
+  "y7ybjh7pqg": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "y85mjncra8": {
+    "outcome": "refused",
+    "stage": "core-flow",
+    "detail": "no_legal_slot",
+    "primaryCause": "passive-attachment-packing",
+    "reasonCode": "PASSIVE_MODULE_INSERTION_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "packing": "NO_SAFE_POSE_OR_ROUTES"
+    }
+  },
+  "yb27wfgqkz": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "vccs",
+    "bindingKind": "primitive",
+    "primaryCause": "controlled-current-source",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "ready",
+    "probes": {
+      "device": "complete"
+    }
+  },
+  "ycg43babwa": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "yg9kafexrw": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "inverter",
+    "bindingKind": "unresolved-subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "ready",
+    "probes": {
+      "device": "complete"
+    }
+  },
+  "ygxdggdh8z": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "variable-capacitor",
+    "bindingKind": "primitive",
+    "drawnPinCount": 2,
+    "primaryCause": "passive-pin-names",
+    "reasonCode": "DRAWN_PIN_INTERFACE",
+    "sourceGraph": "ready",
+    "probes": {
+      "passive": "complete"
+    }
+  },
+  "yje2n6eva2": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "hierarchical-symbol-89f9981fdd19c264",
+    "bindingKind": "subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "device": "UNNAMED_SPLIT_GROUP"
+    }
+  },
+  "yjnmyn657x": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "comparator",
+    "bindingKind": "unresolved-subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "ready",
+    "probes": {
+      "device": "MISSING_SPLIT_LABEL_HOST"
+    }
+  },
+  "ymgvbwf9jv": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "detail": "open required pin",
+    "primaryCause": "source-open-pin",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "formal": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "yn2pjbpeby": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp-differential",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING",
+      "device": "PASSIVE_MODULE_INSERTION_FAILED"
+    }
+  },
+  "yryphmw2f2": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "nmos",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "yx945wjdj4": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "z9gtr4yznd": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_DEVICE_CLASS"
+    }
+  },
+  "z9mewmgkst": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "npn",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "zbq2cgqygw": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "inverter",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "UNSUPPORTED_INSTANCE_BINDING",
+      "device": "complete"
+    }
+  },
+  "zda3hfp2e5": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "detail": "open required pin",
+    "primaryCause": "source-open-pin",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "uncheckable",
+    "probes": {
+      "formal": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "zevf5z56bn": {
+    "outcome": "refused",
+    "stage": "native-plan",
+    "detail": "marker-present",
+    "primaryCause": "split-label-host",
+    "reasonCode": "MISSING_SPLIT_LABEL_HOST",
+    "sourceGraph": "ready",
+    "probes": {
+      "alternate": "MISSING_SPLIT_LABEL_HOST"
+    }
+  },
+  "zp8mp5jyyf": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "opamp",
+    "primaryCause": "implicit-library-binding",
+    "reasonCode": "UNSUPPORTED_INSTANCE_BINDING",
+    "sourceGraph": "ready",
+    "probes": {
+      "binding": "complete"
+    }
+  },
+  "zsgcm4w69n": {
+    "outcome": "refused",
+    "stage": "native-apply-and-verify",
+    "primaryCause": "native-conductors-merged",
+    "reasonCode": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+    "sourceGraph": "ready",
+    "probes": {
+      "formal": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
+      "alternate": "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+    }
+  },
+  "zv2a26bzbe": {
+    "outcome": "refused",
+    "stage": "profile-compile",
+    "firstSymbol": "inverter",
+    "bindingKind": "unresolved-subcircuit",
+    "primaryCause": "subcircuit-interface",
+    "reasonCode": "UNSUPPORTED_DEVICE_CLASS",
+    "sourceGraph": "ready",
+    "probes": {
+      "device": "complete"
+    }
+  }
+}

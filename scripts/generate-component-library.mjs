@@ -16,6 +16,11 @@ import { deriveWideAmplifier } from "./lib/wide-amplifier.mjs";
 import { deriveMultiInputAndGate } from "./lib/derived-and-gate.mjs";
 import { deriveMultiInputLogicGate } from "./lib/derived-logic-gate.mjs";
 
+import {
+  withSupplyPins,
+  withoutSupplyPins,
+  supplyPinsOf,
+} from "./generate-razavi-supply-pins.mjs";
 const { index, byId } = await loadComponentLibrary();
 const root = resolve(import.meta.dirname, "..");
 const check = process.argv.includes("--check");
@@ -27,13 +32,15 @@ for (const [id, component] of byId) {
   )
     continue;
   const source = byId.get(component.catalog.generation.sourceSymbolId);
-  const symbol =
+  const base = { ...source, symbol: withoutSupplyPins(source.symbol) };
+  const geometry =
     kind === "derived-multi-input-and-gate"
-      ? deriveMultiInputAndGate(source, component.catalog.generation.inputCount)
+      ? deriveMultiInputAndGate(base, component.catalog.generation.inputCount)
       : deriveMultiInputLogicGate(
-          source,
+          base,
           component.catalog.generation.inputCount,
         );
+  const symbol = withSupplyPins(geometry, supplyPinsOf(source.symbol));
   if (symbol.id !== id) throw new Error(`${id}: invalid logic source`);
   if (!isDeepStrictEqual(component.symbol, symbol)) {
     if (check)

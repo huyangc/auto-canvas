@@ -4,7 +4,6 @@ import {
   contactGeometryProblem,
   type contactPolicy,
 } from "./contact-placement.js";
-import { placeLocalLoopAmplifiers } from "./local-loop-amplifier.js";
 import { planningMemo } from "./planning-reuse.js";
 import { signalSeriesParts } from "./series-levels.js";
 import { recordDraftingTranslation } from "./drafting-search.js";
@@ -260,7 +259,6 @@ export function placeDocument(
       b: ReadonlyMap<string, Placement>,
     ) => number;
   },
-  localLoopDraft?: boolean,
   attachmentDraft?: boolean,
   gateRowDraft?: boolean,
   contacts?: ReturnType<typeof contactPolicy>,
@@ -286,7 +284,7 @@ export function placeDocument(
     const selected = planningMemo(
       document,
       resolver,
-      `row-drafts:${JSON.stringify([draftRouter.key, strategy, localLoopDraft, attachmentDraft, gateRowDraft, roles.symmetricHalfOrder, roles.unsplitSymmetry, roles.mirrorSymmetry, roles.seriesLevels, roles.pitch, options.fixedInstanceIds, [...overrides.sides], [...overrides.orientations]])}`,
+      `row-drafts:${JSON.stringify([draftRouter.key, strategy, attachmentDraft, gateRowDraft, roles.symmetricHalfOrder, roles.unsplitSymmetry, roles.mirrorSymmetry, roles.seriesLevels, roles.pitch, options.fixedInstanceIds, [...overrides.sides], [...overrides.orientations]])}`,
       () => {
         const draft = (signalSeries: boolean) => {
           const choices = emptyChoices();
@@ -302,7 +300,6 @@ export function placeDocument(
             undefined,
             searchLimit,
             draftRouter,
-            localLoopDraft,
             attachmentDraft,
             gateRowDraft,
             contacts,
@@ -810,28 +807,6 @@ export function placeDocument(
         templates,
         targets,
         new Set([...fixed, ...symmetryIds, ...coupledIds]),
-      );
-  if (!given && localLoopDraft)
-    for (const local of partitionDocuments(
-      { ...document, instances: devices },
-      partition,
-    ))
-      placeLocalLoopAmplifiers(
-        local,
-        resolver,
-        roles,
-        targets,
-        new Set([
-          ...fixed,
-          ...symmetryIds,
-          ...templates.flatMap((g) => [
-            ...g.members,
-            ...(g.extraMemberIds ?? []),
-            ...(g.tailInstanceId ? [g.tailInstanceId] : []),
-          ]),
-          ...document.layoutGroups.flatMap((g) => g.objectIds),
-        ]),
-        { ...document, instances: devices },
       );
   if (!given && gateRowDraft && !partition?.arrangement)
     for (const local of partitionDocuments(

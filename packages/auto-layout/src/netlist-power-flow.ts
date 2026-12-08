@@ -1,3 +1,4 @@
+import { runRule } from "./rule-trace.js";
 import { diagnoseLabelClearance, resolveRouteGeometry } from "@icm/derived";
 import { routeEndpoints, type Point, type SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
@@ -95,6 +96,7 @@ export function preferPowerFlow(
   initial: Trial,
   differential: DifferentialBranches | undefined,
 ) {
+  if (differential || !runRule("R170-power")) return initial;
   let best = initial;
   const flow = powerDirection(initial.final, r),
     overall = railOrder(initial.final, r);

@@ -172,6 +172,10 @@ pins.
   `ADDER_SIGN_NOT_EXPORTED` (a subtracting adder calling another master).
   [`adder.ts`](../../packages/devices/src/adder.ts) is the
   single table; drawing: [Razavi contract](razavi-visual-contract.md#signal-flow-adder-signs).
+- An optional signal port contributes a call node only when its pin has a Net.
+  A fully differential op-amp with unwired VOCM uses its `vocm` parameter.
+  Connecting VOCM selects `icm_opamp_differential_vocm` and removes the
+  parameter from the call. An explicit No Connect also omits the optional port.
 - Multiplier: `gain`·V(A)·V(B), `gain` default 1/V. ADC/DAC: 2^`bits` (default 8)
   levels between VSS and VDD, unclocked, output VSS + LSB·code clamped, so
   ADC→DAC reproduces the quantized input.
@@ -326,8 +330,9 @@ IR and no partial netlist for Copy or export.
   names, multiply assigned terminals, missing definition/pin/Reference/target/
   parameter (no netlist record reads as empty), wrong prefix, unresolved child,
   cycles, unsupported dialect/device and resource limits.
-- Warnings include Formal Port direction conflicts and `MILLI_SCALE_VALUE`
-  (upper-case `M` before a unit, exported as written). Nothing downgrades a
+- Warnings include `MILLI_SCALE_VALUE` (upper-case `M` before a unit,
+  exported as written). A Port's direction is never checked: no netlist
+  writes one, and declarations of one name may state different directions. Nothing downgrades a
   missing electrical fact.
 
 ### One electrical extraction authority
@@ -421,6 +426,8 @@ Nx`), `pnpMPA` (`c b e`; `a p m`), `rsil`/`rppd`/`rhigh` (`1 2 bn`;
   body lands on a supply other than its source's
   ([connectivity](connectivity-and-routing.md#mos-bulk)); wired bodies are never
   reported.
+- A hierarchical call expands each bus in its formal position. The scalar
+  and member nodes of the call follow the child Cell’s printed port order.
 - Ground: a `.subckt` meeting ground carries `VSS` after the author's
   `vdd`-domain ports (else first), with internal `0` read as `VSS`; an author's
   ground pin is kept instead. If `VSS` names another Pin or Net, the pin is `GND`
@@ -477,6 +484,12 @@ never invents an identifier.
 - The `SPICE+RNL` and `Spectre+RNL` formats add RNL records and reorder
   generated bodies' ports; they follow [RNL interchange](rnl-interchange.md),
   and the rules above stay those of `SPICE` and `SCS`.
+
+Built-in subcircuits can declare an optional pin. When that pin has no net,
+SPICE and Spectre omit its node and select the matching body signature.
+Connecting a differential amplifier’s VOCM pin selects
+`icm_opamp_differential_vocm` for the standard fully differential op-amp.
+With VOCM open, the amplifier uses its `vocm` parameter.
 
 ## Persistence boundary
 

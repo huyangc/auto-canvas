@@ -4,8 +4,13 @@ import {
   deriveElectricalTopologyProjection,
   endpointKey,
   isVisibleEndpoint,
+  pointOnSegment,
+  resolveEndpointConnection,
+  resolveEndpointPoint,
+  type ResolvedRouteGeometry,
   resolveRouteGeometry,
   resolveDocumentLogicalNets,
+  samePoint,
   visibleInstanceBounds,
 } from "@icm/derived";
 import { routeEndpoints, type Point, type SchematicDocument } from "@icm/model";
@@ -195,6 +200,183 @@ export function floatingPins(
 function cross(a: Point, b: Point, c: Point): number {
   return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
 }
+const contactTolerance = { epsilon: 1e-6 };
+
+type AuditRoute = {
+  route: SchematicDocument["routes"][number];
+  geometry: ResolvedRouteGeometry;
+};
+
+function visiblePinContacts(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  routes: AuditRoute[],
+) {
+  const problems = new Map<string, string[]>();
+  if (!routes.length) return problems;
+  // Ids may hold any character, so the key length-prefixes the instance id;
+  // no pair of (instance, pin) can then share a key.
+  const pinKey = (instanceId: string, pinName: string) =>
+    `${instanceId.length}:${instanceId}${pinName}`;
+  // Route endpoints already have their exact artwork contact points.
+  const points = new Map<string, Point>();
+  for (const { geometry } of routes) {
+    const { from, to } = geometry.endpointConnections;
+    for (const connection of [from, to])
+      if (connection.endpoint.kind === "terminal")
+        points.set(
+          pinKey(connection.endpoint.instanceId, connection.endpoint.pinName),
+          connection.contactPoint,
+        );
+  }
+  // One visible aggregate pin serves every member's Base Net.
+  const baseNets = new Map<string, Set<string>>();
+  for (const net of document.nets)
+    for (const { instanceId, pinName } of net.terminals) {
+      const key = pinKey(instanceId, pinName);
+      const ids = baseNets.get(key);
+      if (ids) ids.add(net.id);
+      else baseNets.set(key, new Set([net.id]));
+    }
+  const noConnects = new Set(
+    document.noConnects
+      .filter(({ endpoint }) => !endpoint.memberId)
+      .map(({ endpoint }) => pinKey(endpoint.instanceId, endpoint.pinName)),
+  );
+  // A lazily resolved pin point would scan every instance; large drawings have
+  // far more pins than clocked Route endpoints.
+  const lookup = {
+    instancesById: new Map(document.instances.map((i) => [i.id, i])),
+    junctionsById: new Map(document.junctions.map((j) => [j.id, j])),
+  };
+  type AuditPin = {
+    endpoint: {
+      readonly kind: "terminal";
+      readonly instanceId: string;
+      readonly pinName: string;
+    };
+    point: Point;
+    netIds: Set<string> | undefined;
+    order: number;
+  };
+  const pins: AuditPin[] = [];
+  for (const instance of document.instances) {
+    if (!instance.placement) continue;
+    const symbol = resolver.resolve(
+      instance.symbolId,
+      instance.symbolVariantId,
+    );
+    for (const pin of symbol?.definition.pins ?? []) {
+      const endpoint = {
+        kind: "terminal",
+        instanceId: instance.id,
+        pinName: pin.name,
+      } as const;
+      const key = pinKey(instance.id, pin.name);
+      if (noConnects.has(key)) continue;
+      const point =
+        points.get(key) ??
+        resolveEndpointPoint(document, resolver, endpoint, lookup);
+      if (point)
+        pins.push({
+          endpoint,
+          point,
+          netIds: baseNets.get(key),
+          order: pins.length,
+        });
+    }
+  }
+  // Equal coordinates are contiguous. Axis-aligned wires visit just their
+  // column or row, including the tolerance at fractional artwork contacts.
+  const byX = pins.sort((a, b) => a.point.x - b.point.x);
+  const byY = [...pins].sort((a, b) => a.point.y - b.point.y);
+  // Visibility is a property of the pin, so one check per pin is enough even
+  // when several Routes touch it; the indexed lookup keeps it cheap.
+  const visible = new Map<string, boolean>();
+  const isVisible = (endpoint: AuditPin["endpoint"]) => {
+    const key = pinKey(endpoint.instanceId, endpoint.pinName);
+    let value = visible.get(key);
+    if (value === undefined) {
+      value = isVisibleEndpoint(document, resolver, endpoint, lookup);
+      visible.set(key, value);
+    }
+    return value;
+  };
+  for (const { route, geometry } of routes) {
+    const touched = new Set<(typeof pins)[number]>();
+    for (const { from, to } of geometry.segments) {
+      const dx = Math.abs(to.x - from.x),
+        dy = Math.abs(to.y - from.y);
+      if (!dx && !dy) continue;
+      const axis = dx < dy ? "x" : "y";
+      const across = axis === "x" ? "y" : "x";
+      const sorted = axis === "x" ? byX : byY;
+      // pointOnSegment applies epsilon to the cross and dot products.
+      const pad = (2 * contactTolerance.epsilon) / Math.max(dx, dy);
+      const low = Math.min(from[axis], to[axis]) - pad;
+      const high = Math.max(from[axis], to[axis]) + pad;
+      const start = Math.min(from[across], to[across]) - pad;
+      const end = Math.max(from[across], to[across]) + pad;
+      let left = 0,
+        right = sorted.length;
+      while (left < right) {
+        const mid = (left + right) >>> 1;
+        if (sorted[mid]!.point[axis] < low) left = mid + 1;
+        else right = mid;
+      }
+      for (let i = left; i < sorted.length; i++) {
+        const pin = sorted[i]!;
+        if (pin.point[axis] > high) break;
+        if (pin.point[across] < start || pin.point[across] > end) continue;
+        if (
+          route.members
+            ? route.members.some((m) => pin.netIds?.has(m.netId))
+            : pin.netIds?.has(route.netId)
+        )
+          continue;
+        if (pointOnSegment(pin.point, from, to, contactTolerance))
+          touched.add(pin);
+      }
+    }
+    if (!touched.size) continue;
+    const messages = [...touched]
+      .sort((a, b) => a.order - b.order)
+      .filter(({ endpoint }) => isVisible(endpoint))
+      .map(
+        ({ endpoint }) =>
+          `Route ${route.id} touches pin ${endpoint.instanceId}.${endpoint.pinName} of another Net`,
+      );
+    if (messages.length) problems.set(route.id, messages);
+  }
+  return problems;
+}
+
+/** Enclose every segment and its closed-contact tolerance. */
+function routeBounds(geometry: ResolvedRouteGeometry) {
+  const first = geometry.centerline[0]!;
+  let left = first.x,
+    right = first.x,
+    top = first.y,
+    bottom = first.y;
+  let pad = 0;
+  for (const { from, to } of geometry.segments) {
+    left = Math.min(left, to.x);
+    right = Math.max(right, to.x);
+    top = Math.min(top, to.y);
+    bottom = Math.max(bottom, to.y);
+    const span = Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y));
+    if (span) pad = Math.max(pad, (2 * contactTolerance.epsilon) / span);
+  }
+  // Preserve each extreme directly: reconstructing the far edge from a
+  // fractional origin and a long width can round it inside the last endpoint.
+  return {
+    left: left - pad,
+    top: top - pad,
+    right: right + pad,
+    bottom: bottom + pad,
+  };
+}
+
 function collinearOverlap(a: Point, b: Point, c: Point, d: Point): boolean {
   if (Math.abs(cross(a, b, c)) > 1e-6 || Math.abs(cross(a, b, d)) > 1e-6)
     return false;
@@ -204,6 +386,54 @@ function collinearOverlap(a: Point, b: Point, c: Point, d: Point): boolean {
       Math.max(Math.min(a[axis], b[axis]), Math.min(c[axis], d[axis])) >
     1e-6
   );
+}
+
+/** Both Routes explicitly ending at one endpoint are joined there: the same
+ * Junction, one physical pin serving several member Nets, or a Junction
+ * anchored to that pin. Coincident geometry alone (two Junctions at one
+ * point) is not a connection. */
+function unsafeTouch(
+  point: Point,
+  a: ResolvedRouteGeometry,
+  b: ResolvedRouteGeometry,
+  pinIdentity: (terminal: { instanceId: string; pinName: string }) => string,
+  pinnedAt: (junctionId: string) => string | undefined,
+): boolean {
+  // A Junction anchored to a pin stands for that pin; an unanchored one is
+  // only itself.
+  const identity = (
+    endpoint: ResolvedRouteGeometry["endpointConnections"]["from"]["endpoint"],
+  ) =>
+    endpoint.kind === "terminal"
+      ? pinIdentity(endpoint)
+      : pinnedAt(endpoint.junctionId);
+  const shared = (
+    left: ResolvedRouteGeometry["endpointConnections"]["from"]["endpoint"],
+    right: ResolvedRouteGeometry["endpointConnections"]["from"]["endpoint"],
+  ) => {
+    if (
+      left.kind === "junction" &&
+      right.kind === "junction" &&
+      left.junctionId === right.junctionId
+    )
+      return true;
+    // Different Junctions can still both anchor the same physical pin.
+    const leftPin = identity(left),
+      rightPin = identity(right);
+    return leftPin !== undefined && leftPin === rightPin;
+  };
+  for (const ends of [
+    [a.endpointConnections.from, a.endpointConnections.to],
+    [a.endpointConnections.to, a.endpointConnections.from],
+  ] as const)
+    for (const other of [b.endpointConnections.from, b.endpointConnections.to])
+      if (
+        samePoint(point, ends[0].contactPoint) &&
+        samePoint(point, other.contactPoint) &&
+        shared(ends[0].endpoint, other.endpoint)
+      )
+        return false;
+  return true;
 }
 
 /** Open-rectangle intersection: touching a bound at a pin is allowed. */
@@ -230,6 +460,41 @@ function entersBox(
     }
   }
   return high > low;
+}
+
+/** An end of one segment on the other within the contact tolerance. A near
+ * touch from rotated-pin rounding must not be classified as a crossing. */
+function tolerantTouch(a: Point, b: Point, c: Point, d: Point): boolean {
+  return (
+    pointOnSegment(a, c, d, contactTolerance) ||
+    pointOnSegment(b, c, d, contactTolerance) ||
+    pointOnSegment(c, a, b, contactTolerance) ||
+    pointOnSegment(d, a, b, contactTolerance)
+  );
+}
+
+/** Tolerance-padded bounding boxes: distant segments cannot touch, so they pay
+ * nothing beyond this test in the audit's hot pair loop. `pointOnSegment`
+ * compares a cross and a dot product against `epsilon`, so the reachable
+ * distance grows as a segment shortens; the padding follows the same rule
+ * `routeBounds` uses, or a short segment could lose a contact the exact test
+ * would accept. */
+function segmentsNear(
+  p: { from: Point; to: Point },
+  q: { from: Point; to: Point },
+): boolean {
+  const span = (s: { from: Point; to: Point }) =>
+    Math.max(Math.abs(s.to.x - s.from.x), Math.abs(s.to.y - s.from.y));
+  const shortest = Math.min(span(p), span(q));
+  const pad = shortest
+    ? (2 * contactTolerance.epsilon) / shortest
+    : 2 * contactTolerance.epsilon;
+  return (
+    Math.min(p.from.x, p.to.x) - pad <= Math.max(q.from.x, q.to.x) &&
+    Math.max(p.from.x, p.to.x) + pad >= Math.min(q.from.x, q.to.x) &&
+    Math.min(p.from.y, p.to.y) - pad <= Math.max(q.from.y, q.to.y) &&
+    Math.max(p.from.y, p.to.y) + pad >= Math.min(q.from.y, q.to.y)
+  );
 }
 
 /** A proper crossing excludes endpoint touches, using the audit's point precision. */
@@ -268,8 +533,11 @@ export function crossingsByNet(
       if (a.route.netId === b.route.netId) continue;
       for (const p of a.geometry.segments)
         for (const q of b.geometry.segments) {
+          // The exact straddle test is cheap and rejects distant pairs; only a
+          // pair that would otherwise count as a crossing pays for the
+          // tolerance veto, which keeps `crossingsByNet` in step with the audit.
           const point = properCrossing(p.from, p.to, q.from, q.to);
-          if (!point) continue;
+          if (!point || tolerantTouch(p.from, p.to, q.from, q.to)) continue;
           for (const id of [a.route.netId, b.route.netId]) {
             const net = points.get(id) ?? new Set<string>();
             net.add(point);
@@ -301,32 +569,41 @@ function computeAuditRouting(
 ) {
   const routes = document.routes.flatMap((r) => {
     const geometry = resolveRouteGeometry(document, resolver, r);
-    return geometry ? [{ route: r, geometry }] : [];
+    return geometry
+      ? [{ route: r, geometry, bounds: routeBounds(geometry) }]
+      : [];
   });
   // Kept apart by origin: messages hold object ids, so text cannot classify.
   const draftingProblems: string[] = [];
   const unsafeProblems: string[] = [];
   const boxes = visibleInstanceBounds(document, resolver);
-  for (const object of draftingBounds(document, resolver)) {
+  const drafting = document.drafting?.objects.length
+    ? draftingBounds(document, resolver)
+    : [];
+  for (const { id, bounds } of drafting) {
     for (const box of boxes)
       if (
-        box.id !== preservedDraftingOwners.get(object.id) &&
-        boxesIntersect(box.bounds, object.bounds)
+        box.id !== preservedDraftingOwners.get(id) &&
+        boxesIntersect(box.bounds, bounds)
       )
-        draftingProblems.push(
-          `Instance ${box.id} intersects drafting ${object.id}`,
-        );
+        draftingProblems.push(`Instance ${box.id} intersects drafting ${id}`);
     for (const { route, geometry } of routes)
-      if (
-        geometry.segments.some((s) => entersBox(s.from, s.to, object.bounds, 0))
-      )
-        draftingProblems.push(
-          `Route ${route.id} intersects drafting ${object.id}`,
-        );
+      if (geometry.segments.some((s) => entersBox(s.from, s.to, bounds, 0)))
+        draftingProblems.push(`Route ${route.id} intersects drafting ${id}`);
   }
-  for (const { route, geometry } of routes) {
+  const pinContacts = visiblePinContacts(document, resolver, routes);
+  for (const { route, geometry, bounds } of routes) {
+    const contacts = pinContacts.get(route.id);
+    if (contacts) unsafeProblems.push(...contacts);
     const ends = routeEndpoints(route);
-    for (const box of boxes)
+    for (const box of boxes) {
+      if (
+        bounds.right < box.bounds.x ||
+        bounds.bottom < box.bounds.y ||
+        bounds.left > box.bounds.x + box.bounds.width ||
+        bounds.top > box.bounds.y + box.bounds.height
+      )
+        continue;
       for (const segment of geometry.segments) {
         if (!entersBox(segment.from, segment.to, box.bounds)) continue;
         // Some symbol envelopes extend beyond their pins (notably coils).
@@ -357,22 +634,188 @@ function computeAuditRouting(
         if (!escape)
           unsafeProblems.push(`Route ${route.id} crosses Instance ${box.id}`);
       }
+    }
   }
 
   const crossings = new Set<string>();
+  // Length-prefixed keys; ids may hold any character.
+  const pinIdentity = (terminal: { instanceId: string; pinName: string }) =>
+    `${terminal.instanceId.length}:${terminal.instanceId}${terminal.pinName}`;
+  // A Route's Base Nets interned to one small integer, built once. Set keys
+  // cover scalar wires and bus-versus-scalar contacts; ordered keys cover two
+  // buses, whose member mappings are ordered even when the same Nets appear.
+  const interned = new Map<string, number>();
+  const intern = (identity: string) => {
+    let token = interned.get(identity);
+    if (token === undefined) {
+      token = interned.size;
+      interned.set(identity, token);
+    }
+    return token;
+  };
+  const encoded = (net: string) => `${net.length}:${net}`;
+  const memoNets = new Map<AuditRoute["route"], number>();
+  const netToken = (route: AuditRoute["route"]) => {
+    let token = memoNets.get(route);
+    if (token !== undefined) return token;
+    const nets = [
+      ...new Set([route.netId, ...(route.members?.map((m) => m.netId) ?? [])]),
+    ]
+      .sort()
+      .map(encoded);
+    token = intern(`set|${nets.length}|${nets.join("")}`);
+    memoNets.set(route, token);
+    return token;
+  };
+  const memoOrdered = new Map<AuditRoute["route"], number>();
+  const orderedToken = (route: AuditRoute["route"]) => {
+    let token = memoOrdered.get(route);
+    if (token !== undefined) return token;
+    const nets = [route.netId, ...route.members!.map((m) => m.netId)].map(
+      encoded,
+    );
+    token = intern(`ord|${nets.length}|${nets.join("")}`);
+    memoOrdered.set(route, token);
+    return token;
+  };
+  // Two Routes are compared unless they join the same way there. Scalar pairs
+  // compare by Net id (allocates nothing); a bus against a scalar wire compares
+  // Net sets, so a single-Net bus matches that wire; two buses compare their
+  // ordered lanes, because [A, B] and [B, A] are different joins.
+  const sameNets = (a: AuditRoute["route"], b: AuditRoute["route"]) => {
+    const busA = !!a.members?.length,
+      busB = !!b.members?.length;
+    if (!busA && !busB) return a.netId === b.netId;
+    if (busA && busB) return orderedToken(a) === orderedToken(b);
+    return netToken(a) === netToken(b);
+  };
+  // A Junction anchored to a pin stands for that pin in the touch exemption —
+  // but only while the resolver draws it at the pin. A stored anchor left at
+  // another position is just that Junction's own endpoint. Resolution is
+  // deferred to the first touch that names the Junction, and then memoized, so
+  // an audit whose Routes never meet an anchored end pays nothing.
+  const junctionsById = new Map(document.junctions.map((j) => [j.id, j]));
+  const pinnedAt = new Map<string, string | undefined>();
+  let instanceLookup:
+    | {
+        instancesById: Map<string, SchematicDocument["instances"][number]>;
+        junctionsById: Map<string, SchematicDocument["junctions"][number]>;
+      }
+    | undefined;
+  const junctionPin = (junctionId: string) => {
+    if (!pinnedAt.has(junctionId)) {
+      const anchor = junctionsById.get(junctionId)?.contactAnchor;
+      let identity: string | undefined;
+      if (anchor) {
+        // An instance index keeps each resolution cheap; the resolver would
+        // otherwise scan every instance, once per anchor.
+        instanceLookup ??= {
+          instancesById: new Map(document.instances.map((i) => [i.id, i])),
+          junctionsById,
+        };
+        const resolved = resolveEndpointConnection(
+          document,
+          resolver,
+          {
+            kind: "terminal",
+            instanceId: anchor.instanceId,
+            pinName: anchor.pinName,
+            ...(anchor.memberId ? { memberId: anchor.memberId } : {}),
+          },
+          instanceLookup,
+        );
+        const junction = junctionsById.get(junctionId)!;
+        if (resolved && samePoint(junction.position, resolved.gridLanding))
+          identity = pinIdentity(anchor);
+      }
+      pinnedAt.set(junctionId, identity);
+    }
+    return pinnedAt.get(junctionId);
+  };
   for (let i = 0; i < routes.length; i++) {
     const a = routes[i]!;
     for (const b of routes.slice(i + 1)) {
-      if (a.route.netId === b.route.netId) continue;
+      if (
+        a.bounds.right < b.bounds.left ||
+        b.bounds.right < a.bounds.left ||
+        a.bounds.bottom < b.bounds.top ||
+        b.bounds.bottom < a.bounds.top
+      )
+        continue;
+      // `crossingsByNet`, the rerouter's candidate list, compares
+      // representative Net ids; keep the same rule for crossings or the two
+      // disagree about which Nets have something to reroute.
+      const countsCrossing = a.route.netId !== b.route.netId;
+      const comparesContacts = !sameNets(a.route, b.route);
+      if (!countsCrossing && !comparesContacts) continue;
+      type Segment = ResolvedRouteGeometry["segments"][number];
+      let overlaps: [Segment, Segment][] | undefined;
+      let touchPoints: Set<Point> | undefined;
       for (const p of a.geometry.segments)
         for (const q of b.geometry.segments) {
-          if (collinearOverlap(p.from, p.to, q.from, q.to))
+          // Padded bounds first: segments that miss cannot overlap, cross or
+          // touch, and long Routes with overlapping envelopes pay nothing more
+          // for their distant pairs.
+          if (!segmentsNear(p, q)) continue;
+          // Overlap uses the lane-aware comparison: buses that share a
+          // representative Net but carry different lanes still may not lie on
+          // top of each other. Crossing counts above keep the representative
+          // Net ids, as `crossingsByNet` does.
+          const overlap =
+            comparesContacts && collinearOverlap(p.from, p.to, q.from, q.to);
+          if (overlap) {
+            (overlaps ??= []).push([p, q]);
             unsafeProblems.push(
               `Routes ${a.route.id}/${b.route.id} of different Nets overlap`,
             );
-          const point = properCrossing(p.from, p.to, q.from, q.to);
-          if (point) crossings.add(point);
+          }
+          // A contact within the tolerance wins over a crossing: rounding near
+          // a 45-degree pin must not hide a different-Net touch.
+          const on = [
+            pointOnSegment(p.from, q.from, q.to, contactTolerance),
+            pointOnSegment(p.to, q.from, q.to, contactTolerance),
+            pointOnSegment(q.from, p.from, p.to, contactTolerance),
+            pointOnSegment(q.to, p.from, p.to, contactTolerance),
+          ];
+          const touching = on.some(Boolean);
+          const point = countsCrossing
+            ? properCrossing(p.from, p.to, q.from, q.to)
+            : undefined;
+          if (point && !(comparesContacts && touching)) crossings.add(point);
+          else if (comparesContacts && touching && !overlap) {
+            const endpoints = [p.from, p.to, q.from, q.to];
+            for (let k = 0; k < endpoints.length; k++) {
+              const endpoint = endpoints[k]!;
+              if (
+                on[k] &&
+                unsafeTouch(
+                  endpoint,
+                  a.geometry,
+                  b.geometry,
+                  pinIdentity,
+                  junctionPin,
+                )
+              )
+                (touchPoints ??= new Set()).add(endpoint);
+            }
+          }
         }
+      // An adjoining leg also meets the shared span at its boundary. Wait
+      // until every overlap is known so segment order cannot double-count it.
+      if (
+        touchPoints &&
+        [...touchPoints].some(
+          (point) =>
+            !overlaps?.some(
+              ([p, q]) =>
+                pointOnSegment(point, p.from, p.to, contactTolerance) &&
+                pointOnSegment(point, q.from, q.to, contactTolerance),
+            ),
+        )
+      )
+        unsafeProblems.push(
+          `Routes ${a.route.id}/${b.route.id} of different Nets touch`,
+        );
     }
   }
   return {

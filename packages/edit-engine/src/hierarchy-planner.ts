@@ -8,7 +8,12 @@ import type {
   ExternalSubcircuitDefinition,
   SchematicDocument,
 } from "@icm/model";
-import { cellSymbolPinFitsBody, foldNetName, routeEnd } from "@icm/model";
+import {
+  cellSymbolPinFitsBody,
+  equalJsonValue,
+  foldNetName,
+  routeEnd,
+} from "@icm/model";
 import {
   resolveReviewedExternalBinding,
   resolveReviewedLibraryInterface,
@@ -212,7 +217,7 @@ function firstPlacementSymbol(
   if (placedCellDocumentIds(project).has(child.id)) return [];
   const next = unplacedCellSymbol(child);
   const current = child.presentation.cellSymbol;
-  if (!next || JSON.stringify(next) === JSON.stringify(current)) return [];
+  if (!next || equalJsonValue(next, current)) return [];
   return [
     transactDocument(project, child.id, [
       { kind: "set_cell_symbol_presentation", presentation: next },
@@ -266,10 +271,8 @@ export function reviewedExternalDefinitionEditIssue(
     ) &&
     (definition.implementation ||
       definition.name !== previous.name ||
-      JSON.stringify(definition.terminals) !==
-        JSON.stringify(previous.terminals) ||
-      JSON.stringify(definition.formalParameters) !==
-        JSON.stringify(previous.formalParameters))
+      !equalJsonValue(definition.terminals, previous.terminals) ||
+      !equalJsonValue(definition.formalParameters, previous.formalParameters))
   )
     return "Reviewed PDK interfaces and implementations are fixed. Create a new definition for an explicit model fork.";
   return undefined;
@@ -382,6 +385,17 @@ export function planSetCellSymbolPresentation(
   ];
 }
 
+/**
+ * The automatic block's size and Pin sides do not move custom artwork; they
+ * stay as they were, for a reset to automatic.
+ */
+function refuseCustomArtworkLayout(document: SchematicDocument): void {
+  if (document.presentation.cellSymbol?.artwork)
+    throw new Error(
+      `${document.netlist!.name} is drawn with a custom symbol: edit its artwork, or reset it to automatic before arranging the block. Nothing was changed.`,
+    );
+}
+
 /** A Pin of a Cell's block, by name, and the side it is to stand on. */
 export interface CellSymbolPinRequest {
   readonly name: string;
@@ -410,6 +424,7 @@ export function planSetCellSymbolPins(
 ): ProjectStructureEdit[] {
   const document = requireDocument(project, documentId);
   if (!document.netlist) throw new Error(`Cell does not exist: ${documentId}`);
+  refuseCustomArtworkLayout(document);
   const terminals = projectCellSymbolTerminals(document);
   const now = new Map(
     cellSymbolPinSlots(project, document).map((slot) => [
@@ -540,6 +555,7 @@ export function planSetCellSymbolSize(
 ): ProjectStructureEdit[] {
   const document = requireDocument(project, documentId);
   if (!document.netlist) throw new Error(`Cell does not exist: ${documentId}`);
+  refuseCustomArtworkLayout(document);
   const cell = document.netlist.name;
   const layout = placedCellDocumentIds(project).has(document.id)
     ? document.presentation.cellSymbol
@@ -591,7 +607,6 @@ export function planSetCellSymbolSize(
       `${cell}'s Pins${bounds ? "" : " and their names"} need a body at least ${fits.width} wide and ${fits.height} high; ${size.width} x ${size.height} is too small. Nothing was changed.`,
     );
   const next = resizeCellSymbolPresentation(layout, size);
-  if (JSON.stringify(next) === JSON.stringify(document.presentation.cellSymbol))
-    return [];
+  if (equalJsonValue(next, document.presentation.cellSymbol)) return [];
   return planSetCellSymbolPresentation(project, documentId, next);
 }

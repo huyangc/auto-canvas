@@ -65,6 +65,9 @@ export function EditorDialogs({
   setSearchQuery,
   agentPanelOpen,
   setAgentPanelOpen,
+  notebookMcpOpen = false,
+  setNotebookMcpOpen,
+  notebookPublicFetch,
   closeSearch,
   recoveryFailureDismissed,
   setRecoveryFailureDismissed,
@@ -77,6 +80,7 @@ export function EditorDialogs({
   dispatchProjectTransaction,
   projectConnectivityIndex,
   setDocumentStack,
+  onCustomizeSymbol,
   cellManagerOpen,
   setCellManagerOpen,
   modelEditorDefinitionId,
@@ -180,6 +184,7 @@ export function EditorDialogs({
   dispatchProjectTransaction: DocumentControllerState["dispatchProjectTransaction"];
   projectConnectivityIndex: ProjectConnectivityIndex;
   setDocumentStack: Dispatch<SetStateAction<HierarchyFrame[]>>;
+  onCustomizeSymbol: (id: string) => void;
   cellManagerOpen: boolean;
   setCellManagerOpen: Dispatch<SetStateAction<boolean>>;
   modelEditorDefinitionId: string | null;
@@ -194,6 +199,9 @@ export function EditorDialogs({
   netlistRootDocumentId: string | undefined;
   projectInfoOpen: boolean;
   setProjectInfoOpen: Dispatch<SetStateAction<boolean>>;
+  notebookMcpOpen?: boolean;
+  setNotebookMcpOpen?: Dispatch<SetStateAction<boolean>>;
+  notebookPublicFetch?: typeof globalThis.fetch;
   cloudProjectsOpen: boolean;
   cloudProjectsInitialScope?: CloudProjectsScope;
   setCloudProjectsOpen: Dispatch<SetStateAction<boolean>>;
@@ -429,6 +437,7 @@ export function EditorDialogs({
         cellManagerOpen
           ? {
               open: cellManagerOpen,
+              onCustomizeSymbol,
               initialExternalId: modelEditorDefinitionId,
               initialModelLocation: modelEditorLocation,
               cells: cellManagerEntries,
@@ -653,6 +662,17 @@ export function EditorDialogs({
               onNewConnection: () => void agentSession.newConnection(),
               onRevoke: () => void agentSession.revoke(),
               onClose: () => setAgentPanelOpen(false),
+            }
+          : null
+      }
+      notebookMcp={
+        notebookMcpOpen && setNotebookMcpOpen
+          ? {
+              open: notebookMcpOpen,
+              onClose: () => setNotebookMcpOpen(false),
+              ...(notebookPublicFetch
+                ? { publicFetch: notebookPublicFetch }
+                : {}),
             }
           : null
       }

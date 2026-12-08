@@ -1,7 +1,7 @@
 {
   "format": "analog-canvas-agent-distribution-v1",
   "version": 1,
-  "registrySha256": "26c88aca8b7b33562d2425bca4abc0e1b0c25e914b631cf701ce1a7ae57c8c14",
+  "registrySha256": "e744a20dd0197fa4115160084420ba3a9e713e3154d7d64bb26c5af629fbaa0d",
   "sources": [
     {
       "source": "docs/agent/mcp-quickstart.md",
@@ -17,7 +17,7 @@
     },
     {
       "source": "docs/agent/shared/authoring.md",
-      "sha256": "4fd470c425f1baf0e202cc6ccc860c2f647a1792d1a0160ff8b421b224102b13"
+      "sha256": "49cfcecc3cd1bc03bccf513191105bc01c43fcaa7a8ee66de22a58954a67730e"
     },
     {
       "source": "docs/agent/workflow.md",
@@ -49,7 +49,7 @@
     },
     {
       "source": "fixtures/agent-api/agent-circuit-request.schema.json",
-      "sha256": "b67c4e5a8f50c766bf88e449e259bf22a9a33a74f63b565eca15c0f1cb3b389f"
+      "sha256": "1ae05242c7fe005a4dc63f12981ab32413261057802602af406bc9f5c2e70e31"
     },
     {
       "source": "docs/agent/http-kit/README.md",
@@ -65,7 +65,7 @@
     },
     {
       "source": "packages/agent-adapter/src/agent-authoring-catalog.generated.ts",
-      "sha256": "63d3431389f339e5242c2ed2fcc2102fe1fffe02490ecd7b49a38e9e1ed60a70"
+      "sha256": "e1f444dc223182fa9f5a749f7757226c3993e1624f1f578c056fddad22e4530d"
     },
     {
       "source": "docs/agent/knowledge/circuit-reading.md",
@@ -102,6 +102,10 @@
     {
       "source": "docs/agent/local-workspace.md",
       "sha256": "b0a0a5c260acf832ad8b082fae1e1998161c30ccc4f781d463aef4dc085f02ab"
+    },
+    {
+      "source": "docs/agent/mcp/notebook-onboarding.md",
+      "sha256": "3a4777181a1c20e397627a41a702e035eb7fdf0274f7112b224a162e543900b1"
     },
     {
       "source": "docs/agent/mcp/tool-help.json",
@@ -475,6 +479,16 @@
       "task": "Draw in a local workspace without a browser",
       "load": "on-demand",
       "requires": []
+    },
+    {
+      "id": "repo/notebook-mcp-onboarding",
+      "source": "docs/agent/mcp/notebook-onboarding.md",
+      "consumers": [
+        "maintainer"
+      ],
+      "task": "Configure external MCP clients for Notebook mode",
+      "load": "on-demand",
+      "requires": []
     }
   ],
   "templates": {
@@ -531,7 +545,7 @@
         "docs/agent/mcp/tools.md",
         "docs/agent/circuit-style-knowledge.md"
       ],
-      "sha256": "cfac3286cc528902a2b11de0d75538d81bbafc30091e759094bfdde81f6f0705"
+      "sha256": "bdaeb7a634ec6b5788c70ee4fe1dae88ab923de10153d1d3fffd157d4eec1714"
     },
     {
       "file": "packages/agent-adapter/src/agent-docs.generated.ts",
@@ -559,7 +573,7 @@
         "docs/agent/examples.md",
         "docs/agent/circuit-style-knowledge.md"
       ],
-      "sha256": "3e7807073344a9b03adb783b228471f08fb4db0ff1dc7762dd3962fafcc06d9c"
+      "sha256": "73e2212d8fee9cb9cdd84ae48cdceb2f02d005a049e213710d9d182d8d056c3a"
     },
     {
       "file": "packages/agent-adapter/src/agent-api-help.generated.ts",

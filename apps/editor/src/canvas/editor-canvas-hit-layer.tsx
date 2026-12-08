@@ -7,24 +7,28 @@ import type {
 } from "react";
 
 import {
+  adaptiveSignalFlowSignalLeads,
   derivePowerRailComponent,
+  drawnAdaptiveBodyParts,
   endpointKey,
+  instanceSupportsBodyFill,
   isSchematicAnnotationVisible,
   resolveDocumentLogicalNets,
   resolveDocumentRoutingGeometry,
   resolveDocumentStyleProfile,
+  type ResolvedDrawingScene,
   type ResolvedRouteGeometry,
 } from "@icm/derived";
 import type { WireSource } from "@icm/edit-engine";
 import {
   mirrorScale,
   routeEnd,
-  type Annotation,
   type RouteBranch,
   type SchematicDocument,
 } from "@icm/model";
 import {
   getRazaviCatalogEntry,
+  adaptiveSignalFlowSupplyLeads,
   resolveAdaptiveSignalFlowBlockLayout,
   type ResolvedSymbol,
   type SymbolPrimitive,
@@ -69,8 +73,17 @@ function analogBlockHitPrimitives(
     instance.signalFlowParameters,
   );
   if (adaptive) {
-    const { body, pinSpan, shape } = adaptive;
-    const center = resolved.definition.formulaPresentation!.center;
+    const parts = drawnAdaptiveBodyParts(
+      resolved.definition,
+      resolved.variant?.hiddenPrimitiveParts,
+      resolved.variant?.additionalPrimitives,
+    );
+    const { body, shape } = adaptive;
+    const { input, output } = adaptiveSignalFlowSignalLeads(
+      resolved.definition,
+      adaptive,
+      resolved.variant?.hiddenPrimitiveParts,
+    );
     const bodyRight = body.x + body.width;
     const bodyBottom = body.y + body.height;
     const frame: SymbolPrimitive =
@@ -97,18 +110,23 @@ function analogBlockHitPrimitives(
             fill: "none",
             stroke: "foreground",
           };
+    const leads = [
+      ...(input ? [input] : []),
+      ...(output ? [output] : []),
+      ...adaptiveSignalFlowSupplyLeads(
+        resolved.definition,
+        adaptive,
+        resolved.variant?.hiddenPrimitiveParts,
+      ),
+    ];
     return [
-      {
+      ...(parts.frameVisible ? [frame] : []),
+      ...leads.map(({ from, to }): SymbolPrimitive => ({
         kind: "line",
-        from: { x: center.x - pinSpan, y: center.y },
-        to: { x: body.x, y: center.y },
-      },
-      frame,
-      {
-        kind: "line",
-        from: { x: bodyRight, y: center.y },
-        to: { x: center.x + pinSpan, y: center.y },
-      },
+        from,
+        to,
+      })),
+      ...parts.extraBodies,
     ];
   }
 
@@ -137,6 +155,7 @@ function AnalogBlockHitGeometry({
     outline: boolean,
   ) => {
     const key = `${outline ? "outline" : "hit"}-${index}`;
+    const bodyPath = primitive.kind === "path" && primitive.fillableBody;
     const filled =
       primitive.kind === "polygon" ||
       primitive.kind === "circle" ||
@@ -147,7 +166,7 @@ function AnalogBlockHitGeometry({
           pointerEvents: "none" as const,
         }
       : {
-          className: `analog-block-hit-area${filled ? " filled" : ""}${selected ? " selected" : ""}`,
+          className: `analog-block-hit-area${filled ? " filled" : ""}${bodyPath ? " body-path" : ""}${selected ? " selected" : ""}`,
           pointerEvents,
         };
     switch (primitive.kind) {
@@ -182,7 +201,14 @@ function AnalogBlockHitGeometry({
           />
         );
       case "path":
-        return <path key={key} {...common} d={primitive.data} />;
+        return (
+          <path
+            key={key}
+            {...common}
+            d={primitive.data}
+            fillRule={primitive.fillableBody ? "evenodd" : undefined}
+          />
+        );
     }
   };
 
@@ -199,11 +225,13 @@ function AnalogBlockHitGeometry({
 }
 
 interface SelectionHitTargetProps {
+  visibleIds?: ReadonlySet<string> | null;
   controlSensorCandidate?: (instanceId: string, pinName?: string) => boolean;
   document: SchematicDocument;
   resolver: SymbolResolver;
   routeGeometryRecords: readonly RouteGeometryRecord[];
   styleProfile: StyleProfile;
+  formulaArtifactRevision?: number;
   tool: EditorTool;
   selectedInstanceIds: readonly string[];
   selectedRouteId: string | null;
@@ -220,12 +248,6 @@ interface SelectionHitTargetProps {
   wouldMoveIds: ReadonlySet<string>;
   selectionPolicy: SelectionPolicy;
   onInstanceClick: (instance: Instance, additive: boolean) => void;
-  onInstanceOpen: (instance: Instance) => void;
-  onInstanceContextMenu: (
-    instance: Instance,
-    clientX: number,
-    clientY: number,
-  ) => void;
   /**
    * Reached only while a drawing tool is up. The pointer tool's presses are
    * claimed and stopped by the capture-phase router, which is the one place
@@ -235,17 +257,13 @@ interface SelectionHitTargetProps {
     event: ReactPointerEvent<SVGPolylineElement>,
     routeId: string,
   ) => void;
-  onAnnotationContextMenu: (
-    annotation: Annotation,
-    clientX: number,
-    clientY: number,
-  ) => void;
-  onAnnotationEdit: (annotation: Annotation) => void;
   onNetPointerEnter?: (netId: string) => void;
   onNetPointerLeave?: () => void;
 }
 
 interface EndpointHitTargetProps {
+  visibleIds?: ReadonlySet<string> | null;
+  drawingScene?: ResolvedDrawingScene;
   controlCurrentPreview?: {
     instanceId?: string | undefined;
     pinName?: string | undefined;
@@ -293,22 +311,26 @@ interface EndpointHitTargetProps {
 export function EditorCanvasHitLayer({
   selection,
   endpoints,
+  visibleIds,
 }: {
   selection: SelectionHitTargetProps;
   endpoints: EndpointHitTargetProps;
+  visibleIds?: ReadonlySet<string> | null;
 }) {
   return (
-    <SelectionHitTargets {...selection}>
-      <EndpointHitTargets {...endpoints} />
+    <SelectionHitTargets {...selection} visibleIds={visibleIds ?? null}>
+      <EndpointHitTargets {...endpoints} visibleIds={visibleIds ?? null} />
     </SelectionHitTargets>
   );
 }
 
 function SelectionHitTargets({
+  visibleIds,
   document,
   resolver,
   routeGeometryRecords,
   styleProfile,
+  formulaArtifactRevision,
   tool,
   selectedInstanceIds,
   selectedRouteId,
@@ -320,11 +342,7 @@ function SelectionHitTargets({
   wouldMoveIds,
   selectionPolicy,
   onInstanceClick,
-  onInstanceOpen,
-  onInstanceContextMenu,
   onRoutePointerDown,
-  onAnnotationContextMenu,
-  onAnnotationEdit,
   onNetPointerEnter,
   onNetPointerLeave,
   children,
@@ -356,12 +374,21 @@ function SelectionHitTargets({
       ),
     [document, resolver],
   );
-  const annotationHitBoxes = useMemo(
+  const hitAnnotations = useMemo(
     () =>
-      new Map(
-        document.annotations.map((annotation) => [
-          annotation.id,
-          annotationHitBox(
+      document.annotations
+        .filter((annotation) =>
+          isSchematicAnnotationVisible(
+            document,
+            annotation,
+            logicalNets,
+            undefined,
+            resolver,
+          ),
+        )
+        .map((annotation) => ({
+          annotation,
+          hitBox: annotationHitBox(
             document,
             resolver,
             annotation,
@@ -370,8 +397,7 @@ function SelectionHitTargets({
             routingGeometry,
             logicalNets,
           ),
-        ]),
-      ),
+        })),
     [
       document,
       resolver,
@@ -379,12 +405,17 @@ function SelectionHitTargets({
       styleProfile,
       routingGeometry,
       logicalNets,
+      formulaArtifactRevision,
     ],
   );
   return (
     <>
       {document.instances
-        .filter((instance) => instance.placement !== null)
+        .filter(
+          (instance) =>
+            instance.placement !== null &&
+            (!visibleIds || visibleIds.has(instance.id)),
+        )
         .map((instance) => {
           const hitBox = instanceHitBoxes.get(instance.id);
           if (!hitBox || cellSymbolLayoutInstanceId === instance.id)
@@ -393,10 +424,12 @@ function SelectionHitTargets({
             instance.symbolId,
             instance.symbolVariantId,
           );
-          const analogBlock =
+          const outlineHit =
             resolved &&
-            getRazaviCatalogEntry(instance.symbolId)?.category ===
-              "analog-block";
+            (getRazaviCatalogEntry(instance.symbolId)?.category ===
+              "analog-block" ||
+              (!!instance.bodyFill &&
+                instanceSupportsBodyFill(instance, resolver)));
           const selected = selectedInstanceIds.includes(instance.id);
           const wouldMove = wouldMoveIds.has(instance.id);
           const className = selected
@@ -415,30 +448,7 @@ function SelectionHitTargets({
             event.stopPropagation();
             onInstanceClick(instance, event.shiftKey || event.ctrlKey);
           };
-          const onDoubleClick = (event: ReactMouseEvent<SVGElement>) => {
-            if (
-              !selectionPolicy.allowsCanvasHit(
-                { kind: "instance", id: instance.id },
-                "edit",
-              )
-            )
-              return;
-            event.stopPropagation();
-            onInstanceOpen(instance);
-          };
-          const onContextMenu = (event: ReactMouseEvent<SVGElement>) => {
-            if (
-              !selectionPolicy.allowsCanvasHit(
-                { kind: "instance", id: instance.id },
-                "context-menu",
-              )
-            )
-              return;
-            event.preventDefault();
-            event.stopPropagation();
-            onInstanceContextMenu(instance, event.clientX, event.clientY);
-          };
-          if (analogBlock) {
+          if (outlineHit) {
             return (
               <g
                 key={instance.id}
@@ -456,8 +466,6 @@ function SelectionHitTargets({
                 }
                 transform={instanceTransform(instance)}
                 onClick={onClick}
-                onDoubleClick={onDoubleClick}
-                onContextMenu={onContextMenu}
               >
                 <AnalogBlockHitGeometry
                   instance={instance}
@@ -479,71 +487,64 @@ function SelectionHitTargets({
               {...hitBox}
               className={className}
               onClick={onClick}
-              onDoubleClick={onDoubleClick}
-              onContextMenu={onContextMenu}
               pointerEvents={tool === "wire" ? "none" : undefined}
             />
           );
         })}
-      {routeGeometryRecords.map(({ route, geometry }) => (
-        <polyline
-          key={route.id}
-          data-testid={`route-hit-${route.id}`}
-          data-canvas-hit-kind="route"
-          data-canvas-hit-id={route.id}
-          data-drag-object-id={route.id}
-          className={
-            selectedRouteId === route.id ||
-            supplementalRouteIds.includes(route.id) ||
-            selectedInternalRouteIds.has(route.id)
-              ? "route-hit selected"
-              : wouldMoveIds.has(route.id)
-                ? "route-hit would-move"
-                : "route-hit"
-          }
-          points={serializePolylinePoints(geometry.centerline)}
-          // Drawing tools only: under the pointer tool the capture-phase
-          // router has already claimed this press and stopped it, so this
-          // handler runs for the wire gesture and for nothing else.
-          onPointerDown={(event) => {
-            if (
-              tool === "pointer" &&
-              !selectionPolicy.allowsCanvasHit(
-                { kind: "route", id: route.id },
-                "drag",
-              )
-            )
-              return;
-            onRoutePointerDown(event, route.id);
-          }}
-          onPointerEnter={() => onNetPointerEnter?.(route.netId)}
-          onPointerLeave={() => onNetPointerLeave?.()}
-          onClick={(event) => {
-            if (
-              tool !== "pointer" ||
-              selectionPolicy.allowsCanvasHit(
-                { kind: "route", id: route.id },
-                "select",
-              )
-            ) {
-              event.stopPropagation();
+      {routeGeometryRecords
+        .filter(({ route }) => !visibleIds || visibleIds.has(route.id))
+        .map(({ route, geometry }) => (
+          <polyline
+            key={route.id}
+            data-testid={`route-hit-${route.id}`}
+            data-canvas-hit-kind="route"
+            data-canvas-hit-id={route.id}
+            data-drag-object-id={route.id}
+            className={
+              selectedRouteId === route.id ||
+              supplementalRouteIds.includes(route.id) ||
+              selectedInternalRouteIds.has(route.id)
+                ? "route-hit selected"
+                : wouldMoveIds.has(route.id)
+                  ? "route-hit would-move"
+                  : "route-hit"
             }
-          }}
-        />
-      ))}
+            points={serializePolylinePoints(geometry.centerline)}
+            // Drawing tools only: under the pointer tool the capture-phase
+            // router has already claimed this press and stopped it, so this
+            // handler runs for the wire gesture and for nothing else.
+            onPointerDown={(event) => {
+              if (
+                tool === "pointer" &&
+                !selectionPolicy.allowsCanvasHit(
+                  { kind: "route", id: route.id },
+                  "drag",
+                )
+              )
+                return;
+              onRoutePointerDown(event, route.id);
+            }}
+            onPointerEnter={() => onNetPointerEnter?.(route.netId)}
+            onPointerLeave={() => onNetPointerLeave?.()}
+            onClick={(event) => {
+              if (
+                tool !== "pointer" ||
+                selectionPolicy.allowsCanvasHit(
+                  { kind: "route", id: route.id },
+                  "select",
+                )
+              ) {
+                event.stopPropagation();
+              }
+            }}
+          />
+        ))}
       {children}
-      {document.annotations
-        .filter((annotation) =>
-          isSchematicAnnotationVisible(
-            document,
-            annotation,
-            logicalNets,
-            undefined,
-            resolver,
-          ),
+      {hitAnnotations
+        .filter(
+          ({ annotation }) => !visibleIds || visibleIds.has(annotation.id),
         )
-        .map((annotation) => {
-          const hitBox = annotationHitBoxes.get(annotation.id)!;
+        .map(({ annotation, hitBox }) => {
           const selected =
             selectedAnnotationId === annotation.id ||
             supplementalAnnotationIds.includes(annotation.id);
@@ -587,34 +588,7 @@ function SelectionHitTargets({
                 annotation.netId && onNetPointerEnter?.(annotation.netId)
               }
               onPointerLeave={() => onNetPointerLeave?.()}
-              onContextMenu={(event) => {
-                if (
-                  !selectionPolicy.allowsCanvasHit(
-                    { kind: "annotation", id: annotation.id },
-                    "context-menu",
-                  )
-                )
-                  return;
-                event.preventDefault();
-                event.stopPropagation();
-                onAnnotationContextMenu(
-                  annotation,
-                  event.clientX,
-                  event.clientY,
-                );
-              }}
               pointerEvents={tool === "wire" ? "none" : undefined}
-              onDoubleClick={(event) => {
-                if (
-                  !selectionPolicy.allowsCanvasHit(
-                    { kind: "annotation", id: annotation.id },
-                    "edit",
-                  )
-                )
-                  return;
-                event.stopPropagation();
-                onAnnotationEdit(annotation);
-              }}
             />
           );
         })}
@@ -623,6 +597,8 @@ function SelectionHitTargets({
 }
 
 function EndpointHitTargets({
+  visibleIds,
+  drawingScene,
   document,
   endpoints,
   tool,
@@ -679,7 +655,8 @@ function EndpointHitTargets({
       controlHover.endpoint.pinName,
     )
       ? controlHover
-      : endpoints.find(
+      : controlCurrentPreview &&
+        endpoints.find(
           (item) =>
             item.endpoint.kind === "terminal" &&
             item.endpoint.instanceId === controlCurrentPreview?.instanceId &&
@@ -723,191 +700,215 @@ function EndpointHitTargets({
           )
           .sort((left, right) => left.position.x - right.position.x) ?? [])
       : [];
-  const pickEntries = endpoints.flatMap((candidate) => {
-    if (candidate.endpoint.kind !== "terminal" || !terminalPickState) return [];
-    return [
-      {
-        candidate,
-        state: terminalPickState(candidate.endpoint),
-      },
-    ];
-  });
+  const pickEntries = terminalPickState
+    ? endpoints.flatMap((candidate) => {
+        if (candidate.endpoint.kind !== "terminal") return [];
+        return [
+          {
+            candidate,
+            state: terminalPickState(candidate.endpoint),
+          },
+        ];
+      })
+    : [];
   const pickOrigin = pickEntries.find(({ state }) => state === "origin");
   const pickPartners = pickEntries.filter(({ state }) => state === "partner");
-  const hitTargets = endpoints.map((candidate) => {
-    const candidateJunctionId =
-      candidate.endpoint.kind === "junction"
-        ? candidate.endpoint.junctionId
-        : null;
-    const powerRailEndIndex =
-      candidateJunctionId !== null
-        ? powerRailEnds.findIndex(
-            (junction) => junction.id === candidateJunctionId,
-          )
-        : -1;
-    const candidateKey = endpointKey(candidate.endpoint);
-    const selectedRouteEndSide =
-      candidateKey === selectedRouteEndKeys.start
-        ? "start"
-        : candidateKey === selectedRouteEndKeys.end
-          ? "end"
+  const hitTargets = endpoints
+    .filter(
+      ({ endpoint }) =>
+        !visibleIds ||
+        visibleIds.has(
+          endpoint.kind === "terminal"
+            ? endpoint.instanceId
+            : endpoint.junctionId,
+        ),
+    )
+    .filter(
+      (candidate) =>
+        (selectedEndpoint &&
+          endpointKey(selectedEndpoint.endpoint) ===
+            endpointKey(candidate.endpoint)) ||
+        (drawingScene?.isEndpointVisibleAt(
+          candidate.endpoint,
+          candidate.connection.contactPoint,
+        ) ??
+          true),
+    )
+    .map((candidate) => {
+      const candidateJunctionId =
+        candidate.endpoint.kind === "junction"
+          ? candidate.endpoint.junctionId
           : null;
-    const label = endpointLabel(candidate.endpoint);
-    const terminal =
-      candidate.endpoint.kind === "terminal" ? candidate.endpoint : null;
-    const controlTitle =
-      terminal &&
-      controlSensorCandidate?.(terminal.instanceId, terminal.pinName)
-        ? `${document.instances.find((item) => item.id === terminal.instanceId)?.reference ?? "Device"}.${terminal.pinName}`
-        : null;
-    return (
-      <circle
-        key={`${candidate.netId}:${label}`}
-        data-testid={label}
-        data-endpoint-kind={candidate.endpoint.kind}
-        data-endpoint-key={candidateKey}
-        data-junction-dot={
-          candidate.endpoint.kind === "terminal" &&
-          junctionDotEndpointKeys?.has(candidateKey)
-            ? "true"
-            : undefined
-        }
-        data-control-hover={
-          controlSensorCandidate
-            ? Boolean(
-                controlHover &&
-                endpointKey(controlHover.endpoint) === candidateKey,
-              )
-            : undefined
-        }
-        data-control-sensor={
-          candidate.endpoint.kind === "terminal"
-            ? controlSensorCandidate?.(
-                candidate.endpoint.instanceId,
-                candidate.endpoint.pinName,
-              )
-            : undefined
-        }
-        data-canvas-hit-kind={
-          candidate.endpoint.kind === "junction" ? "junction" : undefined
-        }
-        data-canvas-hit-id={candidateJunctionId ?? undefined}
-        data-drag-object-id={candidateJunctionId ?? undefined}
-        className={
-          tool === "wire" ||
-          (candidateJunctionId !== null &&
-            supplementalJunctionIds.includes(candidateJunctionId)) ||
-          (selectedEndpoint?.endpoint.kind === "junction" &&
-            candidateJunctionId !== null &&
-            selectedEndpoint.endpoint.junctionId === candidateJunctionId)
-            ? "endpoint-hit active"
-            : "endpoint-hit"
-        }
-        cx={candidate.connection.contactPoint.x}
-        cy={candidate.connection.contactPoint.y}
-        r={endpointHitRadius}
-        onClick={(event) => {
-          if (
-            tool !== "pointer" ||
-            selectionPolicy.allowsEndpoint(candidate.endpoint.kind, "select")
-          ) {
-            event.stopPropagation();
-          }
-        }}
-        onContextMenu={(event) => {
-          if (
-            tool === "pointer" &&
-            !selectionPolicy.allowsEndpoint(
-              candidate.endpoint.kind,
-              "context-menu",
+      const powerRailEndIndex =
+        candidateJunctionId !== null
+          ? powerRailEnds.findIndex(
+              (junction) => junction.id === candidateJunctionId,
             )
-          )
-            return;
-          event.preventDefault();
-          event.stopPropagation();
-          onEndpointActions(candidate, event.clientX, event.clientY);
-        }}
-        onPointerDown={(event) => {
-          if (
-            controlSensorCandidate &&
+          : -1;
+      const candidateKey = endpointKey(candidate.endpoint);
+      const selectedRouteEndSide =
+        candidateKey === selectedRouteEndKeys.start
+          ? "start"
+          : candidateKey === selectedRouteEndKeys.end
+            ? "end"
+            : null;
+      const label = endpointLabel(candidate.endpoint);
+      const terminal =
+        candidate.endpoint.kind === "terminal" ? candidate.endpoint : null;
+      const controlTitle =
+        terminal &&
+        controlSensorCandidate?.(terminal.instanceId, terminal.pinName)
+          ? `${document.instances.find((item) => item.id === terminal.instanceId)?.reference ?? "Device"}.${terminal.pinName}`
+          : null;
+      return (
+        <circle
+          key={`${candidate.netId}:${label}`}
+          data-testid={label}
+          data-endpoint-kind={candidate.endpoint.kind}
+          data-endpoint-key={candidateKey}
+          data-terminal-owner={visibleIds ? terminal?.instanceId : undefined}
+          data-junction-dot={
+            candidate.endpoint.kind === "terminal" &&
+            junctionDotEndpointKeys?.has(candidateKey)
+              ? "true"
+              : undefined
+          }
+          data-control-hover={
+            controlSensorCandidate
+              ? Boolean(
+                  controlHover &&
+                  endpointKey(controlHover.endpoint) === candidateKey,
+                )
+              : undefined
+          }
+          data-control-sensor={
             candidate.endpoint.kind === "terminal"
-          ) {
+              ? controlSensorCandidate?.(
+                  candidate.endpoint.instanceId,
+                  candidate.endpoint.pinName,
+                )
+              : undefined
+          }
+          data-canvas-hit-kind={
+            candidate.endpoint.kind === "junction" ? "junction" : undefined
+          }
+          data-canvas-hit-id={candidateJunctionId ?? undefined}
+          data-drag-object-id={candidateJunctionId ?? undefined}
+          className={
+            tool === "wire" ||
+            (candidateJunctionId !== null &&
+              supplementalJunctionIds.includes(candidateJunctionId)) ||
+            (selectedEndpoint?.endpoint.kind === "junction" &&
+              candidateJunctionId !== null &&
+              selectedEndpoint.endpoint.junctionId === candidateJunctionId)
+              ? "endpoint-hit active"
+              : "endpoint-hit"
+          }
+          cx={candidate.connection.contactPoint.x}
+          cy={candidate.connection.contactPoint.y}
+          r={endpointHitRadius}
+          onClick={(event) => {
+            if (
+              tool !== "pointer" ||
+              selectionPolicy.allowsEndpoint(candidate.endpoint.kind, "select")
+            ) {
+              event.stopPropagation();
+            }
+          }}
+          onContextMenu={(event) => {
+            if (
+              tool === "pointer" &&
+              !selectionPolicy.allowsEndpoint(
+                candidate.endpoint.kind,
+                "context-menu",
+              )
+            )
+              return;
             event.preventDefault();
             event.stopPropagation();
-            if (event.button !== 0) return;
-            const snapped = snappedControlTarget(event);
-            if (snapped) onWireEndpoint(event, snapped);
-            return;
-          }
-          if (
-            tool === "pointer" &&
-            selectedRoute &&
-            (powerRailEndIndex >= 0 || selectedRouteEndSide !== null) &&
-            !selectionPolicy.allowsClass("route", "handle")
-          ) {
-            return;
-          }
-          if (tool === "pointer" && selectedRoute && powerRailEndIndex >= 0) {
-            onRouteStretch(
-              event,
-              selectedRoute.id,
-              selectedRouteSegmentIndex ?? 0,
-              powerRailEndIndex === 0
-                ? "resize-power-rail-start"
-                : "resize-power-rail-end",
-            );
-            return;
-          }
-          if (
-            tool === "pointer" &&
-            selectedRoute &&
-            selectedRouteEndSide !== null
-          ) {
-            onRouteStretch(
-              event,
-              selectedRoute.id,
-              selectedRouteEndSide === "start"
-                ? 0
-                : selectedRoute.legs.length - 1,
-              selectedRouteEndSide === "start"
-                ? "resize-route-start"
-                : "resize-route-end",
-            );
-            return;
-          }
-          if (
-            tool === "pointer" &&
-            !selectionPolicy.allowsEndpoint(candidate.endpoint.kind, "select")
-          ) {
-            return;
-          }
-          if (tool === "pointer" && candidate.endpoint.kind === "junction") {
-            event.stopPropagation();
-            onJunctionSelect(candidate);
-            return;
-          }
-          onWireEndpoint(event, candidate);
-        }}
-        onPointerMove={(event) => {
-          if (controlSensorCandidate)
-            setControlHover(snappedControlTarget(event));
-        }}
-        onPointerEnter={(event) => {
-          if (controlSensorCandidate) {
-            setControlHover(snappedControlTarget(event));
-            return;
-          }
-          if (candidate.netId) onNetPointerEnter?.(candidate.netId);
-        }}
-        onPointerLeave={() => {
-          onNetPointerLeave?.();
-          setControlHover(null);
-        }}
-      >
-        {controlTitle ? <title>{controlTitle}</title> : null}
-      </circle>
-    );
-  });
+            onEndpointActions(candidate, event.clientX, event.clientY);
+          }}
+          onPointerDown={(event) => {
+            if (
+              controlSensorCandidate &&
+              candidate.endpoint.kind === "terminal"
+            ) {
+              event.preventDefault();
+              event.stopPropagation();
+              if (event.button !== 0) return;
+              const snapped = snappedControlTarget(event);
+              if (snapped) onWireEndpoint(event, snapped);
+              return;
+            }
+            if (
+              tool === "pointer" &&
+              selectedRoute &&
+              (powerRailEndIndex >= 0 || selectedRouteEndSide !== null) &&
+              !selectionPolicy.allowsClass("route", "handle")
+            ) {
+              return;
+            }
+            if (tool === "pointer" && selectedRoute && powerRailEndIndex >= 0) {
+              onRouteStretch(
+                event,
+                selectedRoute.id,
+                selectedRouteSegmentIndex ?? 0,
+                powerRailEndIndex === 0
+                  ? "resize-power-rail-start"
+                  : "resize-power-rail-end",
+              );
+              return;
+            }
+            if (
+              tool === "pointer" &&
+              selectedRoute &&
+              selectedRouteEndSide !== null
+            ) {
+              onRouteStretch(
+                event,
+                selectedRoute.id,
+                selectedRouteEndSide === "start"
+                  ? 0
+                  : selectedRoute.legs.length - 1,
+                selectedRouteEndSide === "start"
+                  ? "resize-route-start"
+                  : "resize-route-end",
+              );
+              return;
+            }
+            if (
+              tool === "pointer" &&
+              !selectionPolicy.allowsEndpoint(candidate.endpoint.kind, "select")
+            ) {
+              return;
+            }
+            if (tool === "pointer" && candidate.endpoint.kind === "junction") {
+              event.stopPropagation();
+              onJunctionSelect(candidate);
+              return;
+            }
+            onWireEndpoint(event, candidate);
+          }}
+          onPointerMove={(event) => {
+            if (controlSensorCandidate)
+              setControlHover(snappedControlTarget(event));
+          }}
+          onPointerEnter={(event) => {
+            if (controlSensorCandidate) {
+              setControlHover(snappedControlTarget(event));
+              return;
+            }
+            if (candidate.netId) onNetPointerEnter?.(candidate.netId);
+          }}
+          onPointerLeave={() => {
+            onNetPointerLeave?.();
+            setControlHover(null);
+          }}
+        >
+          {controlTitle ? <title>{controlTitle}</title> : null}
+        </circle>
+      );
+    });
   return (
     <>
       {arrowOuter && arrowInner ? (

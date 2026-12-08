@@ -1475,6 +1475,91 @@ describe("current formal cell interface", () => {
     expect(printSpiceNetlist(result.ir!)).not.toContain(".global VDD");
   });
 
+  it("joins a VDD Power Pin and a plain VDD Port into one Pin, whatever their directions", () => {
+    // As drawn in the Gallery's Floating Charge-Transferer: VDD Power markers
+    // on a bias branch, and plain VDD Ports beside the switches.
+    const project = createEmptyProject("project", "Project");
+    const document = project.documents[0]!;
+    document.instances.push(
+      { id: "VDD1", symbolId: "vdd-port", placement: null },
+      { id: "P1", symbolId: "port", placement: null },
+      {
+        id: "M1",
+        symbolId: "pmos",
+        placement: null,
+        reference: "M1",
+        netlist: {
+          binding: { kind: "model", deviceClass: "mos", name: "PMOS_MODEL" },
+          parameters: { w: "1u", l: "150n", m: "1", nf: "1" },
+        },
+      },
+      {
+        id: "R1",
+        symbolId: "resistor",
+        placement: null,
+        reference: "R1",
+        netlist: {
+          binding: { kind: "primitive", deviceClass: "resistor" },
+          parameters: { value: "1k" },
+        },
+      },
+    );
+    document.nets.push(
+      {
+        id: "net-vdd-marker",
+        terminals: [
+          { instanceId: "VDD1", pinName: "P" },
+          { instanceId: "M1", pinName: "S" },
+          { instanceId: "M1", pinName: "B" },
+        ],
+      },
+      {
+        id: "net-vdd-port",
+        terminals: [
+          { instanceId: "P1", pinName: "P" },
+          { instanceId: "R1", pinName: "1" },
+        ],
+      },
+    );
+    document.netlist!.terminals.push(
+      {
+        id: "terminal-vdd1",
+        name: "VDD",
+        netId: "net-vdd-marker",
+        direction: "inout",
+        interfaceInstanceIds: ["VDD1"],
+      },
+      {
+        id: "terminal-p1",
+        name: "VDD",
+        netId: "net-vdd-port",
+        direction: "passive",
+        interfaceInstanceIds: ["P1"],
+      },
+    );
+    for (const [instanceId, pinName, name] of [
+      ["M1", "D", "OUT"],
+      ["M1", "G", "IN"],
+      ["R1", "2", "OUT"],
+    ] as const) {
+      const netId = `net-${instanceId}-${pinName}`.toLowerCase();
+      document.nets.push({ id: netId, terminals: [{ instanceId, pinName }] });
+      claimNet(document, netId, name);
+    }
+
+    const result = analyzeDesignNetlist(project);
+
+    expect(
+      result.diagnostics.filter((item) => item.severity === "error"),
+    ).toEqual([]);
+    expect(result.ir?.cells[0]?.ports).toEqual([
+      { id: "net-vdd-marker", name: "VDD", netName: "VDD" },
+    ]);
+    const spice = printSpiceNetlist(result.ir!);
+    expect(spice).toMatch(/^M1 OUT IN VDD VDD PMOS_MODEL /mu);
+    expect(spice).toMatch(/^R1 VDD OUT 1k$/mu);
+  });
+
   it("lets a Cell state its supply as its own Pin", () => {
     const project = createEmptyProject("project", "Project");
     const document = project.documents[0]!;
@@ -2237,6 +2322,75 @@ describe("drawn switches", () => {
     );
     expect(spectre.file.text).toMatch(/^subckt icm_ideal_chopper /mu);
   });
+
+  it.each(["spdt-switch", "simple-spdt-switch"])(
+    "throws a %s's COM to A while the phase its label names is high, to B while low (#2440)",
+    (symbolId) => {
+      const project = createEmptyProject("project", "Project");
+      const document = project.documents[0]!;
+      for (const reference of ["S1", "S2"]) {
+        document.instances.push({
+          id: reference,
+          symbolId,
+          placement: null,
+          reference,
+          netlist: { parameters: {} },
+        });
+        for (const pinName of ["COM", "A", "B"]) {
+          const name = `${reference}_${pinName}`.toLowerCase();
+          document.nets.push({
+            id: `net-${name}`,
+            terminals: [{ instanceId: reference, pinName }],
+          });
+          claimNet(document, `net-${name}`, name);
+        }
+      }
+      // S1 is clocked by Φ₁; S2's label shows its own name, its own phase.
+      document.annotations.push({
+        id: "label-S1",
+        kind: "instance-label",
+        anchor: {
+          kind: "object",
+          objectId: "S1",
+          localOffset: { x: 0, y: -20 },
+          fallbackPosition: { x: 0, y: -20 },
+        },
+        content: phi("1"),
+        alignment: "start",
+        rotation: 0,
+        locked: false,
+      });
+      const analysis = analyzeDesignNetlist(project);
+      expect(analysis.diagnostics).toEqual([]);
+      const text = printSpiceNetlist(analysis.ir!);
+      expect(text).toMatch(/^\.subckt dut PHI1 S2$/mu);
+      expect(text).toContain("XS1 s1_com s1_a s1_b PHI1 ideal_spdt");
+      expect(text).toContain("XS2 s2_com s2_a s2_b S2 ideal_spdt");
+      expect(text.match(/^\.subckt ideal_spdt /gmu)).toHaveLength(1);
+      expect(text).toContain(
+        [
+          ".subckt ideal_spdt COM A B CK",
+          "S1 COM A CK 0 spdt_a",
+          "S2 COM B 0 CK spdt_b",
+          ".model spdt_a SW(RON=1 ROFF=1e12 VT=0.5 VH=0)",
+          ".model spdt_b SW(RON=1 ROFF=1e12 VT=-0.5 VH=0)",
+          ".ends ideal_spdt",
+        ].join("\n"),
+      );
+      const spectre = createDesignNetlistExport(project, { format: "spectre" });
+      expect(spectre.status).toBe("ready");
+      if (spectre.status !== "ready") return;
+      expect(spectre.file.text).toContain(
+        "S1 (s1_com s1_a s1_b PHI1) ideal_spdt",
+      );
+      expect(spectre.file.text).toContain(
+        "s1 (COM A) bsource i=v(COM,A)/(v(CK)>vt ? ron : roff)",
+      );
+      expect(spectre.file.text).toContain(
+        "s2 (COM B) bsource i=v(COM,B)/(v(CK)>vt ? roff : ron)",
+      );
+    },
+  );
 
   it("closes a two-terminal switch on the phase its label names", () => {
     const analysis = analyzeDesignNetlist(switched("ideal-switch", phi("1")));

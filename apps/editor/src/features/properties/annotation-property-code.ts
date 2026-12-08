@@ -7,6 +7,7 @@ import {
   RotationSchema,
   MirrorSchema,
   ArrowEndStyleSchema,
+  resolveDrawingOrder,
   type Annotation,
   type DraftingObject,
   type SchematicDocument,
@@ -88,10 +89,35 @@ export interface DraftingPropertyContext {
   object: DraftingObject;
   grid: number;
 }
+export interface DraftingPropertyEdit {
+  object: DraftingObject;
+  layer?: "back" | "front";
+}
 const roundAngle = (angle: number) => Math.round(angle * 10) / 10;
+
+function draftingStackingLayer(
+  document: SchematicDocument,
+  object: DraftingObject,
+): "back" | "front" {
+  if (document.drawingOrder) {
+    const order = resolveDrawingOrder(document);
+    const rank = order.findIndex(
+      (entry) => entry.kind === "drafting" && entry.id === object.id,
+    );
+    if (rank >= 0)
+      return rank < order.findIndex((entry) => entry.kind === "electrical")
+        ? "back"
+        : "front";
+  }
+  return (object.kind === "rectangle" || object.kind === "circle") &&
+    object.layer === "background"
+    ? "back"
+    : "front";
+}
 
 export function draftingPropertyValue(
   context: DraftingPropertyContext,
+  layer?: "back" | "front",
 ): AnnotationPropertyValue {
   const { object, document, resolver } = context;
   const geometry = resolveDraftingObjectGeometry(document, resolver, object);
@@ -100,7 +126,10 @@ export function draftingPropertyValue(
     object.kind === "text" &&
     (object.polarity === "positive" || object.polarity === "negative");
   const closed = object.kind === "rectangle" || object.kind === "circle";
-  const line = object.kind === "arrow" || object.kind === "construction-line";
+  const line =
+    object.kind === "arrow" ||
+    object.kind === "construction-line" ||
+    object.kind === "arc";
   const style = object.styleOverride;
   const value: AnnotationPropertyValue = {
     placement: {
@@ -176,6 +205,16 @@ export function draftingPropertyValue(
     ...(object.kind === "circle"
       ? { geometry: { radius: object.radius } }
       : {}),
+    // An arc's start, the point it passes through, and its end.
+    ...(object.kind === "arc"
+      ? {
+          geometry: {
+            points: [object.start, object.through, object.end].map(
+              (point) => [point.x, point.y] as [number, number],
+            ),
+          },
+        }
+      : {}),
     ...(object.kind === "arrow" && object.outline
       ? { geometry: { width: object.outline.width } }
       : {}),
@@ -215,12 +254,7 @@ export function draftingPropertyValue(
       : {}),
     ...(closed
       ? {
-          stacking: {
-            layer:
-              object.layer === "background"
-                ? ("back" as const)
-                : ("front" as const),
-          },
+          stacking: { layer: layer ?? draftingStackingLayer(document, object) },
         }
       : {}),
     ...(text && !bare ? { content: object.content } : {}),
@@ -353,7 +387,7 @@ function propertyAnchor(value: AnnotationPropertyValue) {
 export function parseDraftingPropertyCode(
   source: string,
   context: DraftingPropertyContext,
-): PropertyResult<DraftingObject> {
+): PropertyResult<DraftingPropertyEdit> {
   return attempt(() => {
     const { object, document, resolver, grid } = context;
     const baseline = draftingPropertyValue(context);
@@ -361,7 +395,9 @@ export function parseDraftingPropertyCode(
     const anchor = propertyAnchor(value);
     let next = { ...object, anchor, locked: false } as DraftingObject;
     if (
-      (object.kind === "arrow" || object.kind === "construction-line") &&
+      (object.kind === "arrow" ||
+        object.kind === "construction-line" ||
+        object.kind === "arc") &&
       JSON.stringify(anchor) !== JSON.stringify(object.anchor)
     ) {
       if (
@@ -402,9 +438,6 @@ export function parseDraftingPropertyCode(
       if (anchor.kind !== "free")
         throw new Error("Closed shapes require a free placement anchor");
       next.center = anchor.position;
-      if (value.stacking!.layer !== baseline.stacking!.layer)
-        next.layer =
-          value.stacking!.layer === "back" ? "background" : "foreground";
       if (next.kind === "rectangle") {
         next.width = value.geometry!.width!;
         next.height = value.geometry!.height!;
@@ -489,6 +522,33 @@ export function parseDraftingPropertyCode(
           : {}),
       };
     }
+    if (
+      next.kind === "arc" &&
+      value.geometry?.points &&
+      JSON.stringify(value.geometry.points) !==
+        JSON.stringify(baseline.geometry?.points)
+    ) {
+      const [start, through, end, extra] = value.geometry.points.map(
+        ([x, y]) => ({ x, y }),
+      );
+      if (!start || !through || !end || extra)
+        throw new Error(
+          "geometry.points of an arc are its start, a point it passes and its end",
+        );
+      next = {
+        ...next,
+        anchor: { kind: "free", position: start },
+        start,
+        through,
+        end,
+      };
+    }
+    if (
+      next.kind === "arc" &&
+      (next.through.x - next.start.x) * (next.end.y - next.start.y) ===
+        (next.through.y - next.start.y) * (next.end.x - next.start.x)
+    )
+      throw new Error("An arc needs three points not on one line");
     if (next.kind === "floating-symbol") {
       next.transform = {
         rotation: RotationSchema.parse(value.placement.rotation),
@@ -555,7 +615,11 @@ export function parseDraftingPropertyCode(
       }
     }
     next.locked = value.locked;
-    return DraftingObjectSchema.parse(next);
+    const layer = value.stacking?.layer;
+    return {
+      object: DraftingObjectSchema.parse(next),
+      ...(layer && layer !== baseline.stacking?.layer ? { layer } : {}),
+    };
   });
 }
 

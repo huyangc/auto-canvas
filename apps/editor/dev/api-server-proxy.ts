@@ -15,6 +15,8 @@ export function apiServerProxy(): Plugin {
           "/api/usage",
           "/api/auth",
           "/api/projects",
+          "/api/netlist2schematic",
+          "/api/layout-engine",
           "/api/components",
           "/api/health",
         ].map((path) => [basePath + path, { target, changeOrigin: false }]),

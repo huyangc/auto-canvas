@@ -2,7 +2,8 @@ import type { NetlistDeviceClass, StableId } from "@icm/model";
 import type { ReviewedExternalBindingId } from "@icm/devices";
 import type { ObjectLocator } from "@icm/derived";
 
-export type DesignNetlistDeviceClass = NetlistDeviceClass | "hierarchical";
+export type DesignNetlistDeviceClass =
+  NetlistDeviceClass | "jfet" | "hierarchical";
 
 export interface DesignNetlistNode {
   pinName: string;
@@ -42,6 +43,7 @@ export interface DesignNetlistInstance {
     direction: "into" | "out";
   };
   /** Compiler-owned probe; never a canvas Instance. */
+  initiallyOff?: true;
   terminalCurrentSense?: { instanceId: StableId; pinName: string };
 }
 
@@ -69,7 +71,13 @@ export interface DesignNetlistCell {
    * another name: one of the author's definitions takes its own (#1928).
    */
   body?: string;
-  ports: Array<{ id: StableId; name: string; netName: string }>;
+  ports: Array<{
+    id: StableId;
+    name: string;
+    /** Authored Cell Pin name when dialect encoding changes the token (e.g. `B<3>` -> `B_3_`). */
+    authoredName?: string;
+    netName: string;
+  }>;
   nets: Array<{
     id: StableId;
     name: string;

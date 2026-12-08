@@ -220,7 +220,6 @@ it.each(["fixed", "template", "group", "symmetry"])(
         undefined,
         undefined,
         undefined,
-        false,
         variant,
       );
     const base = place(false),
@@ -317,7 +316,6 @@ it("preserves automatically recognized symmetric attachments", () => {
       undefined,
       undefined,
       undefined,
-      false,
       variant,
     );
   const base = place(false),

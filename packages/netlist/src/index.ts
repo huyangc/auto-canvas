@@ -1,8 +1,13 @@
 export * from "./extract.js";
 export {
   GENERIC_DIODE_MODEL,
+  GENERIC_NJF_MODEL,
+  GENERIC_NMOS_DEPLETION_MODEL,
   GENERIC_NPN_MODEL,
+  GENERIC_PJF_MODEL,
+  GENERIC_PMOS_DEPLETION_MODEL,
   GENERIC_PNP_MODEL,
+  GENERIC_SCHOTTKY_MODEL,
 } from "./extract-generic-models.js";
 export * from "./export.js";
 export type { BodyPortOrder } from "./body-port-order.js";
@@ -26,3 +31,8 @@ export * from "./source-waveform.js";
 export * from "./instance-source.js";
 export * from "./built-in-bodies.js";
 export type { SimulationSourceDiagnostic } from "./source-file-graph.js";
+
+export {
+  spectreSourceFieldName,
+  spectreSourceFromText,
+} from "./printed-card.js";

@@ -1,5 +1,7 @@
 export type ToolIconName =
   | "insert"
+  | "arc"
+  | "layers"
   | "library"
   | "examples"
   | "netlist"
@@ -42,6 +44,13 @@ export function ToolIcon({ name }: { name: ToolIconName }) {
           <rect x="4" y="4" width="12" height="12" rx="1.5" {...common} />
           <path d="M10 7v6M7 10h6" {...common} />
         </>
+      ) : null}
+      {name === "arc" && <path d="M3 16 Q12 -2 21 16" />}
+      {name === "layers" ? (
+        <path
+          d="M2.5 7 10 3l7.5 4-7.5 4zM2.5 10.5l7.5 4 7.5-4M2.5 14l7.5 4 7.5-4"
+          {...common}
+        />
       ) : null}
       {name === "library" ? (
         <>

@@ -1,3 +1,6 @@
+import { LazyCellSymbolAuthoringDialog } from "./lazy-editor-dialogs";
+import { rotateOrientation } from "@icm/model";
+import { instanceSupportsBodyFill } from "@icm/derived";
 import { terminalCurrentDirectionPartners } from "../features/properties/terminal-current-direction";
 import { createIndependentProject, parseProject } from "@icm/project-protocol";
 import { apiUrl } from "../lib/app-url";
@@ -37,6 +40,8 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -79,6 +84,7 @@ import {
   createId,
   defaultDraftTextDocument,
   flattenRichText,
+  isSupplyPortSymbol,
   LINEAR_CONTROLLED_SOURCE_KINDS,
   controlledSourceExpressionSource,
 } from "@icm/model";
@@ -97,10 +103,18 @@ import type {
   DerivedPoint,
   GridRect,
   Point,
-  Rotation,
   SchematicDocument,
 } from "@icm/model";
-import { buildSvgScene } from "@icm/render-svg";
+import { buildCommittedCanvasScene, buildSvgScene } from "@icm/render-svg";
+import {
+  drawingOrderActions,
+  selectedDrawingObjectIds,
+  type DrawingDragRevision,
+  type DrawingReorderPosition,
+} from "../features/selection/drawing-order-actions";
+import { ObjectsLayersPanel } from "../features/selection/objects-layers-panel";
+import type { DrawingInstanceLocation } from "../features/selection/drawing-location";
+import { useDrawingLayerInteraction } from "../features/selection/use-drawing-layer-interaction";
 import type { TextDraft } from "../features/text-editing/text-draft-overlay";
 import { renderCrashRequested, sceneCrashRequested } from "./crash-test-hooks";
 import { buildSceneSafely } from "./scene-safety";
@@ -120,6 +134,7 @@ import {
 import type { SchematicClipboard } from "../features/clipboard/clipboard";
 import {
   canvasInsetsFromOverlays,
+  focusCameraOnPoint,
   type CameraRectInput,
   type CanvasInsets,
 } from "../canvas/fit-view";
@@ -127,10 +142,11 @@ import {
   createCameraRuntime,
   type CameraRuntime,
 } from "../canvas/camera-runtime";
+import { usesCanvasViewport } from "../canvas/canvas-visible-objects";
 import type { CanvasDragSession } from "../canvas/canvas-drag-session";
 import { instanceVisibleHitBox } from "../canvas/instance-geometry";
 import type { SimulationSourceLocation } from "@icm/netlist";
-import { createCanvasHitController } from "../canvas/canvas-hit-controller";
+import { useCanvasHitController } from "../canvas/canvas-hit-controller";
 import { LazyCellInterfaceConfirmationDialog as CellInterfaceConfirmationDialog } from "./lazy-editor-dialogs";
 import type { CellInterfaceConfirmation } from "../features/hierarchy/project-structure-commands";
 import { applyConfirmedCellInterfaceEdit } from "../features/hierarchy/project-structure-commands";
@@ -169,6 +185,10 @@ import {
   type EditorServices,
 } from "../services/editor-services";
 import { normalizedStyleOverrides } from "../features/editor-shell/style-knobs";
+import {
+  DOCUMENT_FONT_LABELS,
+  documentTextFaceForFont,
+} from "../features/editor-shell/document-font";
 import {
   keptDocumentStyleOfSelection,
   releaseKeptDocumentStyleEdit,
@@ -227,6 +247,7 @@ import {
   useEditorMode,
   type EditorMode,
 } from "../features/editor-shell/editor-mode";
+import { AutoNewProjectDialog } from "../features/editor-shell/auto-new-project-dialog";
 import { EmptyStateCard } from "../features/editor-shell/empty-state-card";
 import { useFileDrop } from "../features/editor-shell/use-file-drop";
 import { libraryProjectExamples } from "../examples/library-examples";
@@ -237,6 +258,7 @@ import {
 } from "../features/hierarchy/project-structure-commands";
 import {
   EDITOR_PROJECT_TRANSACTION_OPTIONS,
+  type EditorDocumentController,
   useDocumentController,
 } from "../document/document-controller";
 import {
@@ -282,6 +304,7 @@ import type { EditorCommandResult } from "../commands/editor-command";
 import { useAutoLayout } from "../features/auto-layout/use-auto-layout";
 import { useCellLayoutOutcomes } from "../features/auto-layout/use-cell-layout-outcomes";
 import { CellsRail } from "../features/hierarchy/cells-rail";
+import { EngineComparisonDialog } from "../features/auto-layout/engine-comparison-dialog";
 import { AutoLayoutReport } from "../features/auto-layout/auto-layout-report";
 import { useEditorShortcuts } from "./use-editor-shortcuts";
 import { EditorCanvasContextMenu, EditorMenuBar } from "./editor-menus";
@@ -363,7 +386,7 @@ import {
 import { instanceDisplayEdits } from "../features/instance-display/instance-display-edits";
 import {
   batchAnnotationEdits,
-  batchDraftingEdits,
+  drawingPropertyEdits,
 } from "../features/properties/batch-property-apply";
 import type { ComponentPropertyCodeValue } from "../features/properties/component-property-code";
 import type { GroupPropertyCodeValue } from "../features/properties/group-property-code";
@@ -488,6 +511,8 @@ export interface AppProps {
   initialEditorMode?: EditorMode;
   /** Signed-in silicon-notebook user when mounted by the notebook entry. */
   notebookUser?: Omit<HeaderNotebookUser, "backHref" | "backLabel">;
+  /** Unauthenticated native fetch captured before notebook scoped-fetch installs. */
+  notebookPublicFetch?: typeof globalThis.fetch;
 }
 
 export function App(props: AppProps) {
@@ -583,6 +608,7 @@ function WorkspaceEditor({
   initialEditorMode,
   publicAgentUiEnabled: requestedAgentUi = PUBLIC_AGENT_UI_ENABLED,
   notebookUser,
+  notebookPublicFetch,
   restoredWorkspace,
   workspaceError,
   workspaceNotice,
@@ -688,6 +714,8 @@ function WorkspaceEditor({
     closeSearch,
     toggleLibraryPanel,
     openLibraryPanel,
+    toggleObjectsPanel,
+    leftPanelMode,
   } = useEditorPanels({
     initialCompact: compactLayoutMatches(COMPACT_LAYOUT_MEDIA_QUERY),
     compactMediaQuery: COMPACT_LAYOUT_MEDIA_QUERY,
@@ -710,6 +738,50 @@ function WorkspaceEditor({
   // mode the user is in by then.
   const editorModeRef = useRef(editorMode);
   editorModeRef.current = editorMode;
+  const [hasExplicitUrlBootTarget] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      (() => {
+        const search = new URLSearchParams(window.location.search);
+        return (
+          search.get("import") === "1" ||
+          search.has("project") ||
+          search.has("example") ||
+          search.get("new") === "1" ||
+          search.has("groupProject") ||
+          search.has("notebookProject")
+        );
+      })(),
+  );
+  // In Auto mode's default landing state, no project is opened until the user
+  // switches to Draw, imports a netlist, or opens/creates a project.
+  const [hasOpenedProject, setHasOpenedProject] = useState(
+    () =>
+      initialProject !== undefined ||
+      restoredWorkspace !== null ||
+      hasExplicitUrlBootTarget ||
+      editorMode === "draw",
+  );
+  const hasOpenedProjectRef = useRef(hasOpenedProject);
+  hasOpenedProjectRef.current = hasOpenedProject;
+  const markProjectOpened = useCallback(() => {
+    hasOpenedProjectRef.current = true;
+    setHasOpenedProject(true);
+  }, []);
+  const returnToAutoLanding = useCallback(() => {
+    hasOpenedProjectRef.current = false;
+    setHasOpenedProject(false);
+  }, []);
+  const isAutoLanding = useCallback(
+    () => editorModeRef.current === "auto" && !hasOpenedProjectRef.current,
+    [],
+  );
+  const [autoNewProjectOpen, setAutoNewProjectOpen] = useState(false);
+  const newTabNetlistInputRef = useRef<HTMLInputElement>(null);
+  const activeTabControllerRef = useRef<() => EditorDocumentController>(
+    () => editorDocumentController,
+  );
+  const projectOpenRef = useRef(hasOpenedProject);
   // Each mode keeps its own Netlist / Properties docks for the session, not
   // per tab: a tab remembers only the docks of the mode it was captured in
   // (tabDocksFor), and the other mode's memory here is the last one seen.
@@ -762,6 +834,11 @@ function WorkspaceEditor({
     restoredWorkspace,
     recoveryWorkingCopyId,
   });
+  useEffect(() => {
+    if (agentStartupRecovery !== null && !hasOpenedProjectRef.current) {
+      markProjectOpened();
+    }
+  }, [agentStartupRecovery, markProjectOpened]);
   const {
     project,
     document,
@@ -788,8 +865,9 @@ function WorkspaceEditor({
     canvasDragSessionRef.current?.cancel();
     stageRecovery(project, { cloudBinding });
   });
-  // The browser tab names the open Project.
-  usePageTitle(project.name, true);
+  const bootControllerProjectRef = useRef<CircuitProject>(
+    editorDocumentController.project,
+  );
   const definitionProjectRef = useRef({ project, projectSessionId });
   definitionProjectRef.current = { project, projectSessionId };
   /**
@@ -816,6 +894,11 @@ function WorkspaceEditor({
     flushRecovery,
   });
   const [documentStack, setDocumentStack] = useState<HierarchyFrame[]>([]);
+  const drawingLocationScopeFor = (documentId: string) =>
+    JSON.stringify([recoveryWorkingCopyId, projectSessionId, documentId]);
+  const drawingLocationScope = drawingLocationScopeFor(document.id);
+  const [locatedInstance, setLocatedInstance] =
+    useState<DrawingInstanceLocation | null>(null);
   const {
     selection: visualSelection,
     replace: replaceSelection,
@@ -930,6 +1013,9 @@ function WorkspaceEditor({
   // only with another import, a new Project, or a reload (a project tab
   // keeps it in memory while another tab is shown).
   const [importReviewSeen, setImportReviewSeen] = useState(true);
+  const [cellSymbolAuthoringId, setCellSymbolAuthoringId] = useState<
+    string | null
+  >(null);
   const [cellManagerOpen, setCellManagerOpen] = useState(false);
   const [modelEditorDefinitionId, setModelEditorDefinitionId] = useState<
     string | null
@@ -980,6 +1066,7 @@ function WorkspaceEditor({
       : undefined;
   const [documentSettingsOpen, setDocumentSettingsOpen] = useState(false);
   const [projectInfoOpen, setProjectInfoOpen] = useState(false);
+  const [notebookMcpOpen, setNotebookMcpOpen] = useState(false);
   const [cloudProjectsOpen, setCloudProjectsOpen] = useState(false);
   const [cloudProjectsInitialScope, setCloudProjectsInitialScope] = useState<
     HeaderCloudProjectsScope | undefined
@@ -1291,6 +1378,7 @@ function WorkspaceEditor({
       // Project Info belongs to the outgoing Project.
       setProjectInfoOpen(false);
       setCloudProjectsOpen(false);
+      markProjectOpened();
       const nextDocument = replaceProject(nextProject);
       if (options.agentEdited) editorDocumentController.noteAgentEdit();
       documentViewBoxes.current = new Map();
@@ -1312,20 +1400,16 @@ function WorkspaceEditor({
       return nextDocument;
     },
   });
-  const startupCloudRestoreAttemptedRef = useRef(false);
+  // Auto mode starts on a clean landing screen instead of auto-opening the
+  // last Cloud Project on startup.
+  const startupCloudRestoreAttemptedRef = useRef(
+    editorMode === "auto" && !hasOpenedProject,
+  );
   const [hasExplicitBootTarget] = useState(
     () =>
       restoredWorkspace !== null ||
       bootRequestsNewProject ||
-      (typeof window !== "undefined" &&
-        (() => {
-          const search = new URLSearchParams(window.location.search);
-          return (
-            search.get("import") === "1" ||
-            search.has("project") ||
-            search.has("example")
-          );
-        })()),
+      hasExplicitUrlBootTarget,
   );
   useEffect(() => {
     if (
@@ -1552,6 +1636,7 @@ function WorkspaceEditor({
     setCellSymbolBodySize,
     setCellSymbolPresentation,
     setCellSymbolPortPlacement,
+    setCellSymbolArtwork,
     editCellTerminalAnnotation,
     convertCellTerminalSignal,
     removeCellTerminalSelection,
@@ -1710,6 +1795,7 @@ function WorkspaceEditor({
       releaseFormulaArtifacts();
     };
   }, [renderedDocument]);
+  const canvasGeometryPrefix = useId();
   const committedSceneState = useMemo(() => {
     const outcome = buildSceneSafely(() => {
       if (sceneCrashRequested()) {
@@ -1719,21 +1805,22 @@ function WorkspaceEditor({
       // camera-independent; rebuilding it during pan/zoom repeats all route,
       // symbol, text, and drafting derivation without changing one visible
       // object.
-      const documentConnectivity = projectConnectivityIndex.documents.get(
-        document.id,
+      return buildCommittedCanvasScene(
+        document,
+        resolver,
+        documentConnectivity,
+        usesCanvasViewport(document) && canvasGeometryPrefix,
       );
-      return buildSvgScene(document, resolver, {
-        ...(documentConnectivity
-          ? {
-              routingGeometry: documentConnectivity.routingGeometry,
-              contactEvidence: documentConnectivity.contactEvidence,
-            }
-          : {}),
-      });
     }, lastGoodSceneRef.current);
     if (!outcome.degraded) lastGoodSceneRef.current = outcome.scene;
     return outcome;
-  }, [document, formulaArtifactRevision, projectConnectivityIndex, resolver]);
+  }, [
+    canvasGeometryPrefix,
+    document,
+    formulaArtifactRevision,
+    documentConnectivity,
+    resolver,
+  ]);
   const sceneState = useMemo(() => {
     if (renderedDocument === document) return committedSceneState;
     const outcome = buildSceneSafely(() => {
@@ -1746,6 +1833,7 @@ function WorkspaceEditor({
     return outcome;
   }, [committedSceneState, document, renderedDocument, resolver]);
   const scene = sceneState.scene;
+  const drawingScene = scene.drawingScene;
   useEffect(() => {
     if (sceneState.degraded) {
       setStatus(
@@ -1928,6 +2016,14 @@ function WorkspaceEditor({
     wireSource,
     bulkDrawInstanceId,
   });
+  const wireContactEndpoints = useMemo(() => {
+    const committed = committedSceneState.scene.drawingScene;
+    return committed.hasOcclusion
+      ? visibleEndpoints.filter(({ endpoint, connection }) =>
+          committed.isEndpointVisibleAt(endpoint, connection.contactPoint),
+        )
+      : visibleEndpoints;
+  }, [committedSceneState.scene.drawingScene, visibleEndpoints]);
   const netChoices = useMemo(() => logicalNetChoices(document), [document]);
   // A Net label showing a display alias still names its Net here.
   const selectedNetNameAnnotation =
@@ -1973,8 +2069,15 @@ function WorkspaceEditor({
         resolver,
         visibleEndpoints,
         documentConnectivity?.routingGeometry,
+        committedSceneState.scene.drawingScene,
       ),
-    [document, resolver, visibleEndpoints, documentConnectivity],
+    [
+      document,
+      resolver,
+      visibleEndpoints,
+      documentConnectivity,
+      committedSceneState,
+    ],
   );
   const draftingCreateSnapIndex = useMemo(
     () =>
@@ -2421,6 +2524,7 @@ function WorkspaceEditor({
     commitPendingNetLabelDraft,
     commitTextEditing,
     escapeTextEditing,
+    cancelTextEditing,
     clearTextEditing,
     deleteTextEditing,
     netLabelPlacement,
@@ -2733,6 +2837,7 @@ function WorkspaceEditor({
     handleFlightline,
     handleWireRoutePointerDown,
     handleWireEndpoint,
+    activateWireEndpoint,
     commitWire,
     selectRoute,
   } = useWireInteraction({
@@ -2740,7 +2845,7 @@ function WorkspaceEditor({
       document,
       resolver,
       externalSubcircuitDefinitions: project.externalSubcircuitDefinitions,
-      visibleEndpoints,
+      visibleEndpoints: wireContactEndpoints,
       routeGeometryRecords,
       contactComponents,
       netNameOf: (netId) =>
@@ -3000,12 +3105,12 @@ function WorkspaceEditor({
       return true;
     }
     if (armedVerb === "rotate") {
-      const next = (instance.placement.rotation + 90) % 360;
+      const next = rotateOrientation(instance.placement, 90).rotation;
       const applied = transact([
         {
           kind: "rotate_instance",
           instanceId,
-          rotation: next as Rotation,
+          rotation: next,
         },
       ]);
       if (applied.ok) {
@@ -3126,6 +3231,34 @@ function WorkspaceEditor({
     moveController: selectionMoveController,
     snapCoordinate,
     updateInstanceSelection,
+    toggleSelectionHit: ({ kind, id }) => {
+      if (kind === "instance" || kind === "instance-label") {
+        const removing = selectedIds.includes(id);
+        setSelectedEndpoint(null);
+        updateInstanceSelection(id, true);
+        setStatus(
+          removing
+            ? `Removed ${id} from the selection`
+            : `Added ${id} to the selection`,
+        );
+        return;
+      }
+      const toggleKinds = {
+        route: { ids: visualSelection.routeIds, label: "wire" },
+        junction: { ids: visualSelection.junctionIds, label: "junction" },
+        annotation: { ids: visualSelection.annotationIds, label: "label" },
+        drafting: { ids: visualSelection.draftingIds, label: "drawing" },
+      } as const;
+      if (kind in toggleKinds) {
+        const visualKind = kind as keyof typeof toggleKinds;
+        const { ids, label } = toggleKinds[visualKind];
+        const removing = ids.includes(id);
+        selectVisualObject(visualKind, id, true);
+        setStatus(
+          `${removing ? "Removed" : "Added"} ${label} ${id} ${removing ? "from" : "to"} the selection`,
+        );
+      }
+    },
     suppressInstanceClickRef: suppressInstanceClick,
     logicalRadiusForPixels,
     snapGuides: paintSnapGuides,
@@ -3207,7 +3340,7 @@ function WorkspaceEditor({
             steps: wireDraftSteps,
             routingMode: wireRoutingMode,
             cornerOrder: wireCornerOrder,
-            visibleEndpoints,
+            visibleEndpoints: wireContactEndpoints,
           })
         : EMPTY_WIRE_DRAFT_PREVIEW,
     [
@@ -3218,7 +3351,7 @@ function WorkspaceEditor({
       wireDraftSteps,
       wireRoutingMode,
       wireCornerOrder,
-      visibleEndpoints,
+      wireContactEndpoints,
     ],
   );
   const projectInstanceCount = project.documents.reduce(
@@ -3378,6 +3511,7 @@ function WorkspaceEditor({
     model: {
       document,
       resolver,
+      drawingScene,
       wiringEndpoints,
       routeGeometryRecords,
       contactComponents,
@@ -3437,9 +3571,11 @@ function WorkspaceEditor({
   const {
     compositeSelectionOwnsHit,
     handlePointerDown: handleCanvasHitPointerDown,
-  } = createCanvasHitController({
+  } = useCanvasHitController({
     model: {
       document,
+      drawingScene,
+      pointFromClient: (x, y, svg) => pointFromClient(x, y, svg, false),
       visibleEndpoints,
       selection: visualSelection,
       selectedInternalRouteIds,
@@ -3697,6 +3833,7 @@ function WorkspaceEditor({
     };
   }
 
+  const pendingFitDocument = useRef<string | null>(null);
   const {
     switchDocument,
     selectDocumentFromHierarchy,
@@ -3717,6 +3854,7 @@ function WorkspaceEditor({
   } = createEditorNavigationController({
     project,
     document,
+    currentCellBounds: contentSceneBounds,
     resolver,
     connectivityIndex: projectConnectivityIndex,
     documentStack,
@@ -3726,6 +3864,11 @@ function WorkspaceEditor({
     defaultViewBox: DEFAULT_VIEWBOX,
     setViewBox,
     measureCanvasView,
+    requestFitAfterLayout: (id) => {
+      pendingFitDocument.current = id;
+    },
+    locateInstanceOutline: (documentId, id) =>
+      setLocatedInstance({ scope: drawingLocationScopeFor(documentId), id }),
     openDocument,
     resetInteractionState,
     selectOnly,
@@ -3741,6 +3884,11 @@ function WorkspaceEditor({
     selectedInstance,
     setStatus,
   });
+  useLayoutEffect(() => {
+    const target = pendingFitDocument.current;
+    pendingFitDocument.current = null;
+    if (target === document.id) fitDocument(target);
+  }, [document.id, documentStack]);
   const { endpointSignalInspection, routeSignalInspection } =
     useSignalMemberInspection({
       model: {
@@ -3807,6 +3955,8 @@ function WorkspaceEditor({
     setProjectPanel(null);
     setDocumentSettingsOpen(false);
     releaseImportReview();
+    if (compactLayout && leftPanelMode === "objects")
+      setCompactLibraryPanelOpen(false);
     setSelectionOpen(true);
     // Focus the header, not the first field: Q stays a pure toggle and
     // editing starts only when the user clicks an input.
@@ -3985,6 +4135,7 @@ function WorkspaceEditor({
       }
     }
     setEditorMode(next, { persist: options.persist });
+    if (next === "draw") markProjectOpened();
     setStatus(options.status ?? (next === "auto" ? "Auto mode" : "Draw mode"));
   }
 
@@ -4080,9 +4231,11 @@ function WorkspaceEditor({
   // A design routinely carries VDDH and VDDL, or VDD1 and VDD2, at once, so
   // VDD artwork keeps its authored supply name in either Cell Pin or Global mode.
   const selectedSupplyMarker =
-    selectedInstance?.symbolId === "vdd-port" ? selectedInstance : undefined;
+    selectedInstance && isSupplyPortSymbol(selectedInstance.symbolId)
+      ? selectedInstance
+      : undefined;
   const selectedPortNet =
-    selectedInstance && selectedInstance.symbolId === "vdd-port"
+    selectedInstance && isSupplyPortSymbol(selectedInstance.symbolId)
       ? document.nets.find((net) =>
           net.terminals.some(
             (terminal) => terminal.instanceId === selectedInstance.id,
@@ -4230,15 +4383,17 @@ function WorkspaceEditor({
             ? "Rectangle: click the first corner"
             : nextTool === "circle"
               ? "Circle: click the center"
-              : nextTool === "arrow"
-                ? arrowPreset.family === "outline"
-                  ? "Outline arrow: click to place, or drag to size (Esc cancels)"
-                  : "Arrow: click the start point"
-                : nextTool === "polyline"
-                  ? "Polyline: click vertices; double-click or Enter to finish"
-                  : nextTool === "construction-line"
-                    ? "Construction line: click the start point"
-                    : "Pointer ready",
+              : nextTool === "arc"
+                ? "Arc: click one end"
+                : nextTool === "arrow"
+                  ? arrowPreset.family === "outline"
+                    ? "Outline arrow: click to place, or drag to size (Esc cancels)"
+                    : "Arrow: click the start point"
+                  : nextTool === "polyline"
+                    ? "Polyline: click vertices; double-click or Enter to finish"
+                    : nextTool === "construction-line"
+                      ? "Construction line: click the start point"
+                      : "Pointer ready",
     );
   }
 
@@ -4543,6 +4698,43 @@ function WorkspaceEditor({
     report: setStatus,
     onChunkLoadFailure: setChunkLoadFailure,
   });
+  function drawingDragRevision(): DrawingDragRevision {
+    return {
+      documentId: editorDocumentController.document.id,
+      revision: editorDocumentController.document.revision,
+      structureRevision: editorDocumentController.project.structureRevision,
+      sessionId: JSON.stringify([
+        recoveryWorkingCopyId,
+        editorDocumentController.projectSessionId,
+      ]),
+    };
+  }
+
+  function reorderDrawingSelection(
+    position: DrawingReorderPosition,
+    drag?: { objectIds: string[]; expected: DrawingDragRevision },
+  ): void {
+    if (drag) {
+      const current = drawingDragRevision();
+      const { expected } = drag;
+      if (
+        current.sessionId !== expected.sessionId ||
+        current.documentId !== expected.documentId ||
+        current.revision !== expected.revision ||
+        current.structureRevision !== expected.structureRevision
+      ) {
+        setStatus(
+          "The drawing changed while dragging. Drag the objects again.",
+        );
+        return;
+      }
+    }
+    const objectIds =
+      drag?.objectIds ?? selectedDrawingObjectIds(document, visualSelection);
+    if (objectIds.length)
+      transact([{ kind: "reorder_drawing_objects", objectIds, position }]);
+  }
+
   // The Cells rail's reasons: the planner's verdicts, recorded for the tab
   // each run belonged to; they outlive the report (Details close, tab
   // switch).
@@ -4603,6 +4795,11 @@ function WorkspaceEditor({
     mirrorSelected,
     alignSelection,
     alignmentParticipantCount,
+    hasDrawingSelection:
+      selectedDrawingObjectIds(document, visualSelection).length > 0,
+    drawingEditActive: textEditing !== null || netLabelPlacement !== null,
+    reorderSelection: ({ position, drag }) =>
+      reorderDrawingSelection(position, drag),
     armVerb,
     disarmVerb,
     beginKeyboardSelectionMoveFromSelection,
@@ -4647,6 +4844,8 @@ function WorkspaceEditor({
     guardDirtyReplacement,
     beginReplacementCommand,
     replaceActiveProject,
+    openImportedProjectInTab: (importedProject, nextViewBox, options) =>
+      openProjectInTabRef.current(importedProject, nextViewBox, options),
     showNetlist: (mode, namingProfile) => {
       netlistPreferences.selectMode(mode);
       setNetlistNamingProfile(namingProfile);
@@ -4665,7 +4864,11 @@ function WorkspaceEditor({
     getEditorMode: () => editorModeRef.current,
     setStatus,
     onChunkLoadFailure: setChunkLoadFailure,
-    onImported: autoLayout.requestAfterImport,
+    onImported: (statusPrefix, inTab) =>
+      autoLayout.requestAfterImport(
+        statusPrefix,
+        inTab ? activeTabControllerRef.current() : undefined,
+      ),
   });
   // A file dropped from outside does what its menu command does, in both
   // modes: a netlist imports (and lays itself out), a Project file opens.
@@ -4724,6 +4927,49 @@ function WorkspaceEditor({
     return group.objectIds.filter((objectId) => draftingIds.has(objectId));
   }
 
+  const drawingLayerInteraction = useDrawingLayerInteraction({
+    scope: drawingLocationScope,
+    locatedInstance,
+    setLocatedInstance,
+    geometry: {
+      document,
+      resolver,
+      styleProfile,
+      logicalNets,
+      routingGeometry: documentConnectivity?.routingGeometry,
+    },
+    scene: drawingScene,
+    policy: selectionPolicy,
+    selection: visualSelection,
+    replaceSelection,
+    getInteractionKind: () => getCurrentInteractionState().kind,
+    textEditActive: textEditing !== null || netLabelPlacement !== null,
+    prepareSelection: () => {
+      setSelectedEndpoint(null);
+      setSelectedRouteSegmentIndex(null);
+      setDraftingInspectorSegment(null);
+      setArmedVerb(null);
+    },
+    frame: (point) => {
+      const grid = document.presentation.grid;
+      setViewBox(focusCameraOnPoint(point, grid, measureCanvasView()), grid);
+    },
+    wire: {
+      selectedEndpoint,
+      select: (source) => {
+        setArmedVerb(null);
+        selectEndpoint(source);
+        setStatus(`Selected ${endpointTestId(source.endpoint)}`);
+      },
+      usePin: activateWireEndpoint,
+    },
+    edit: {
+      annotation: beginAnnotationTextEditing,
+      drafting: beginDraftingTextEditing,
+      formula: beginInstanceFormulaEditing,
+    },
+  });
+
   function selectDraftingObject(id: string, additive = false): void {
     selectVisualObjects("drafting", draftingSelectionIds(id), additive);
     setDraftingInspectorSegment(null);
@@ -4755,12 +5001,19 @@ function WorkspaceEditor({
       documentSettingsOpen,
       setDocumentSettingsOpen,
       projectInfoOpen,
-      autoLayoutReportOpen: autoLayout.detailsOpen,
+      autoLayoutReportOpen:
+        autoLayout.detailsOpen || autoLayout.comparison !== null,
+      autoNewProjectOpen,
       setProjectInfoOpen,
+      notebookMcpOpen,
+      setNotebookMcpOpen,
       recoveryDialogOpen,
       setRecoveryDialogOpen,
       hasUnsafeWork,
-      saveByHand,
+      saveByHand: () => {
+        if (!projectOpenRef.current) return Promise.resolve();
+        return saveByHand();
+      },
       setWireOptionsOpen,
       getCurrentInteractionState,
       handleCellLayoutKeyDown,
@@ -4837,9 +5090,27 @@ function WorkspaceEditor({
     },
     report: setStatus,
   });
+  function openCanvasInstance(
+    instance: SchematicDocument["instances"][number],
+  ) {
+    if (referencedDocumentId(project, instance)) {
+      enterHierarchy(instance.id);
+      return;
+    }
+    const presentation = resolver.resolve(
+      instance.symbolId,
+      instance.symbolVariantId,
+    )?.definition.formulaPresentation;
+    if (presentation) {
+      beginInstanceFormulaEditing(instance, presentation);
+      return;
+    }
+    inspectInstance(instance.id);
+  }
+
   const canvasEventHandlers = createEditorCanvasEventHandlers({
     noConnectPlacement,
-    model: { tool, document, resolver, selectionPolicy },
+    model: { tool, document, resolver, selectionPolicy, drawingScene },
     session: {
       interactionKind: () => getCurrentInteractionState().kind,
       cellSymbolLayoutEnabled,
@@ -4873,6 +5144,7 @@ function WorkspaceEditor({
         return false;
       },
       handleCanvasHitPointerDown,
+      openInstance: openCanvasInstance,
       openContextMenu: (target, clientX, clientY) => {
         if (
           canvasContextMenuSuppressed.current ||
@@ -4906,7 +5178,12 @@ function WorkspaceEditor({
             kind === "instance" ||
             kind === "annotation")
         ) {
-          openVisualContextMenu(kind, id, clientX, clientY);
+          openVisualContextMenu(
+            kind,
+            kind === "drafting" ? draftingSelectionIds(id) : id,
+            clientX,
+            clientY,
+          );
         } else if (hasVisualSelection(visualSelection)) {
           setCanvasContextMenu({ x: clientX, y: clientY });
         }
@@ -5003,6 +5280,7 @@ function WorkspaceEditor({
     createTabSession,
     createNewTabSession,
     openImportFile,
+    getActiveController,
     restoredTabs,
     workspaceRestoreOutcome,
     projectSwitchBlocker,
@@ -5102,6 +5380,9 @@ function WorkspaceEditor({
     resetInteractionState,
     cancelAllTransientInteraction,
     getEditorMode: () => editorModeRef.current,
+    isAutoLanding,
+    onProjectOpened: markProjectOpened,
+    onReturnedToAutoLanding: returnToAutoLanding,
     getCarriedOverDocks: () => {
       if (!docksCarriedRef.current) return null;
       const own = modePanelsRef.current[editorModeRef.current];
@@ -5113,6 +5394,7 @@ function WorkspaceEditor({
     synchronizeExternalCommit,
     noteExternalCommit,
   });
+  activeTabControllerRef.current = getActiveController;
   workspaceRestoreOutcomeRef.current = workspaceRestoreOutcome;
   noteAgentCommitRef.current = noteAgentCommit;
   // What defers a due auto-save: anything that holds the tabs, a switch or
@@ -5191,6 +5473,21 @@ function WorkspaceEditor({
       projectTabs,
     });
   useUnsavedWorkGuard(projectTabs.hasUnsafeTabs);
+  const isUntouchedBootPlaceholder = () => {
+    if (isAutoLanding()) return true;
+    const entries = projectTabs.entries();
+    if (entries.length !== 1) return false;
+    const activeController = getActiveController();
+    const activeEntry = entries[0]!;
+    return (
+      activeController.project === bootControllerProjectRef.current &&
+      !activeController.canUndo &&
+      !activeController.canRedo &&
+      activeEntry.session.file.cloudBinding === null &&
+      !isDirtyWork() &&
+      !codeDraftDirtyRef.current
+    );
+  };
   useEffect(() => {
     if (!pendingNotebookProject || !notebookUser) return;
     const { notebookId, projectId } = pendingNotebookProject;
@@ -5216,8 +5513,13 @@ function WorkspaceEditor({
           createId("project"),
           name,
         );
-        const opened = await projectTabs.open(() => createTabSession(copy));
+        const opened = await projectTabs.open(
+          () => createTabSession(copy),
+          null,
+          { replaceActive: isUntouchedBootPlaceholder },
+        );
         if (opened) {
+          markProjectOpened();
           setStatus(`Opened notebook circuit "${name}" as a working copy`);
         }
       })
@@ -5258,8 +5560,13 @@ function WorkspaceEditor({
           createId("project"),
           name,
         );
-        const opened = await projectTabs.open(() => createTabSession(copy));
+        const opened = await projectTabs.open(
+          () => createTabSession(copy),
+          null,
+          { replaceActive: isUntouchedBootPlaceholder },
+        );
         if (opened) {
+          markProjectOpened();
           setStatus(`Opened group circuit "${name}" as a working copy`);
         }
       })
@@ -5276,6 +5583,51 @@ function WorkspaceEditor({
     projectTabs,
     createTabSession,
   ]);
+
+  const projectOpen =
+    hasOpenedProject ||
+    editorMode === "draw" ||
+    projectInstanceCount > 0 ||
+    hasUnsavedChanges();
+  projectOpenRef.current = projectOpen;
+  useEffect(() => {
+    if (!hasOpenedProject && projectOpen) {
+      markProjectOpened();
+    }
+  }, [hasOpenedProject, projectOpen, markProjectOpened]);
+  // The browser tab names the open Project, or simply "Auto Canvas" on Auto's landing view.
+  usePageTitle(projectOpen ? project.name : null, true);
+  const handleNewProjectAction = () => {
+    if (editorMode === "auto") {
+      setAutoNewProjectOpen(true);
+      return;
+    }
+    markProjectOpened();
+    void projectTabs.open(() => createNewTabSession());
+  };
+  const handleAutoNewImportNetlist = () => {
+    setAutoNewProjectOpen(false);
+    newTabNetlistInputRef.current?.click();
+  };
+  const handleAutoNewDrawManually = () => {
+    setAutoNewProjectOpen(false);
+    if (!projectOpen) {
+      markProjectOpened();
+      changeEditorMode("draw", { persist: true });
+      return;
+    }
+    markProjectOpened();
+    void projectTabs
+      .open(() => createNewTabSession())
+      .then((opened) => {
+        if (opened) changeEditorMode("draw", { persist: true });
+      });
+  };
+  const handleLastTabClosed = () => {
+    if (editorModeRef.current === "auto") {
+      returnToAutoLanding();
+    }
+  };
 
   return (
     <main className="app-shell">
@@ -5313,6 +5665,8 @@ function WorkspaceEditor({
         publicAgentUiEnabled={publicAgentUiEnabled}
         setStatus={setStatus}
         setSelectionOpen={setSelectionOpen}
+        leftPanelMode={leftPanelMode}
+        toggleObjectsPanel={toggleObjectsPanel}
         toggleLibraryPanel={toggleLibraryPanel}
         visibleLibraryPanelOpen={visibleLibraryPanelOpen}
         recoverySessions={recoverySessions}
@@ -5374,6 +5728,9 @@ function WorkspaceEditor({
         createTabSession={createTabSession}
         createNewTabSession={createNewTabSession}
         projectTabs={projectTabs}
+        projectOpen={projectOpen}
+        onNewProjectAction={handleNewProjectAction}
+        onLastTabClosed={handleLastTabClosed}
         editorMode={editorMode}
         changeEditorMode={(next) => changeEditorMode(next, { persist: true })}
         bringUpDraw={bringUpDraw}
@@ -5384,6 +5741,7 @@ function WorkspaceEditor({
         importNetlistInputRef={importNetlistInputRef}
         {...(notebookUser
           ? {
+              onOpenNotebookMcp: () => setNotebookMcpOpen(true),
               notebookUser: {
                 ...notebookUser,
                 backHref: activeNotebookId
@@ -5402,7 +5760,41 @@ function WorkspaceEditor({
             }
           : {})}
       />
+      <AutoNewProjectDialog
+        open={autoNewProjectOpen}
+        onClose={() => setAutoNewProjectOpen(false)}
+        onImportNetlist={handleAutoNewImportNetlist}
+        onDrawManually={handleAutoNewDrawManually}
+      />
+      <input
+        ref={newTabNetlistInputRef}
+        hidden
+        type="file"
+        multiple
+        accept=".spi,.cir,.sp,.cdl,.scs,.inc,.lib"
+        data-testid="new-tab-import-netlist-file"
+        onChange={(event) => {
+          void importSpiceFiles(event.currentTarget.files, "native", {
+            inTab: projectOpenRef.current,
+          });
+          event.currentTarget.value = "";
+        }}
+      />
+      {cellSymbolAuthoringId && (
+        <Suspense fallback={null}>
+          <LazyCellSymbolAuthoringDialog
+            project={project}
+            cellId={cellSymbolAuthoringId}
+            onApply={setCellSymbolArtwork}
+            onClose={() => setCellSymbolAuthoringId(null)}
+          />
+        </Suspense>
+      )}
       <EditorDialogs
+        onCustomizeSymbol={(id) => {
+          setCellManagerOpen(false);
+          setCellSymbolAuthoringId(id);
+        }}
         projectStore={projectStore}
         exportDelivery={exportDelivery}
         publicAgentUiEnabled={publicAgentUiEnabled}
@@ -5412,6 +5804,9 @@ function WorkspaceEditor({
         setSearchQuery={setSearchQuery}
         agentPanelOpen={agentPanelOpen}
         setAgentPanelOpen={setAgentPanelOpen}
+        notebookMcpOpen={notebookMcpOpen}
+        setNotebookMcpOpen={setNotebookMcpOpen}
+        {...(notebookPublicFetch ? { notebookPublicFetch } : {})}
         closeSearch={closeSearch}
 
         recoveryFailureDismissed={recoveryFailureDismissed}
@@ -5460,10 +5855,13 @@ function WorkspaceEditor({
                     createId("project"),
                     name,
                   );
-                  const opened = await projectTabs.open(() =>
-                    createTabSession(copy),
+                  const opened = await projectTabs.open(
+                    () => createTabSession(copy),
+                    null,
+                    { replaceActive: () => isAutoLanding() },
                   );
                   if (opened) {
+                    markProjectOpened();
                     setStatus(
                       `Opened group circuit "${name}" as a working copy`,
                     );
@@ -5617,19 +6015,45 @@ function WorkspaceEditor({
         ) : null}
         {editorMode === "draw" ? (
           <>
-            <ShapesPanel
-              styleProfileId={document.presentation.styleProfileId}
-              open={visibleLibraryPanelOpen}
-              userComponentsEnabled={capabilities.userComponents}
-              userComponentsOpen={userComponentsOpen}
-              onOpenUserComponents={() => {
-                cancelAllTransientInteraction();
-                setUserComponentsOpen(true);
-              }}
-              onStartInsert={(launch) =>
-                editorCommands.execute({ id: "insert.start", launch })
-              }
-            />
+            {leftPanelMode === "objects" ? (
+              <ObjectsLayersPanel
+                key={drawingLocationScope}
+                document={document}
+                scene={committedSceneState.scene.drawingScene}
+                resolver={resolver}
+                logicalNets={logicalNets}
+                open={visibleLibraryPanelOpen}
+                selection={visualSelection}
+                selectionPolicy={selectionPolicy}
+                commands={editorCommands}
+                revision={drawingDragRevision()}
+                endpoints={visibleEndpoints}
+                wireActive={tool === "wire"}
+                wireHasSource={wireSource !== null}
+                objectActionsEnabled={
+                  drawingLayerInteraction.objectActionsEnabled
+                }
+                onSelect={drawingLayerInteraction.select}
+                onLocate={drawingLayerInteraction.locate}
+                onEditText={drawingLayerInteraction.editText}
+                onFormula={drawingLayerInteraction.editFormula}
+                onPin={drawingLayerInteraction.choosePin}
+              />
+            ) : (
+              <ShapesPanel
+                styleProfileId={document.presentation.styleProfileId}
+                open={visibleLibraryPanelOpen}
+                userComponentsEnabled={capabilities.userComponents}
+                userComponentsOpen={userComponentsOpen}
+                onOpenUserComponents={() => {
+                  cancelAllTransientInteraction();
+                  setUserComponentsOpen(true);
+                }}
+                onStartInsert={(launch) =>
+                  editorCommands.execute({ id: "insert.start", launch })
+                }
+              />
+            )}
             {visibleLibraryPanelOpen ? (
               <div
                 className="library-resize-handle"
@@ -5822,6 +6246,17 @@ function WorkspaceEditor({
           }
           properties={
             <EditorPropertiesDock
+              bodyFill={{
+                instances: document.instances.filter((instance) =>
+                  selectedIds.includes(instance.id),
+                ),
+                supportsBodyFill: (instance) =>
+                  instanceSupportsBodyFill(instance, resolver),
+                background: styleProfile.background,
+                onChange: (objectIds, fill) => {
+                  transact([{ kind: "set_body_fill", objectIds, fill }]);
+                },
+              }}
               onConvertSignal={
                 selectedFormalTerminal &&
                 !selectedFormalTerminal.signal &&
@@ -5894,8 +6329,7 @@ function WorkspaceEditor({
                               : {}),
                             ...(value.font !== current.font
                               ? {
-                                  textFace:
-                                    value.font === "serif" ? "serif" : null,
+                                  textFace: documentTextFaceForFont(value.font),
                                 }
                               : {}),
                             ...(value.crossings !== current.crossings
@@ -6508,6 +6942,21 @@ function WorkspaceEditor({
                                 side,
                                 offset,
                               ),
+                            ...(selectedBlockLayout.kind === "cell"
+                              ? {
+                                  onCustomizeSymbol: () =>
+                                    setCellSymbolAuthoringId(
+                                      selectedBlockLayout.ownerId,
+                                    ),
+                                  onResetSymbol: () => {
+                                    const refusal = setCellSymbolArtwork(
+                                      selectedBlockLayout.ownerId,
+                                      { symbolMode: "automatic" },
+                                    );
+                                    if (refusal) setStatus(refusal);
+                                  },
+                                }
+                              : {}),
                           }
                         : null,
                       identity: {
@@ -6743,25 +7192,16 @@ function WorkspaceEditor({
                       onApply: (object) => {
                         // An edit made for one of several selected drawing
                         // objects is made for every one that has the setting.
-                        const batch = batchDraftingEdits(
-                          document,
-                          resolver,
-                          annotationGrid,
-                          selectedDrafting,
-                          object,
-                          visualSelection.draftingIds,
+                        return transact(
+                          drawingPropertyEdits(
+                            document,
+                            resolver,
+                            annotationGrid,
+                            selectedDrafting,
+                            object,
+                            visualSelection,
+                          ),
                         );
-                        const result = transact([
-                          { kind: "upsert_drafting_object", object },
-                          ...batch,
-                        ]);
-                        if (result.ok)
-                          setStatus(
-                            batch.length > 0
-                              ? `Updated ${batch.length + 1} drawing objects`
-                              : "Updated drawing properties",
-                          );
-                        return result;
                       },
                       onStackingChange: setDraftingStacking,
                       onToggleLock: () => toggleDraftingLock(selectedDrafting),
@@ -6781,12 +7221,12 @@ function WorkspaceEditor({
                             kind: "set_presentation_style",
                             styleProfileId:
                               document.presentation.styleProfileId,
-                            textFace: font === "serif" ? "serif" : null,
+                            textFace: documentTextFaceForFont(font),
                           },
                         ]);
                         if (result.ok)
                           setStatus(
-                            `Canvas font: ${font === "serif" ? "Times (Liberation Serif)" : "Metropolis"}`,
+                            `Canvas font: ${DOCUMENT_FONT_LABELS[font]}`,
                           );
                       },
                     }
@@ -7001,7 +7441,8 @@ function WorkspaceEditor({
         <EditorCanvasSurface
           shortcutHintsVisible={shortcutHintsVisible}
           textFontFamily={
-            styleProfile.typography.face === "serif"
+            styleProfile.typography.face &&
+            styleProfile.typography.face !== "metropolis"
               ? styleProfile.typography.fontFamily
               : null
           }
@@ -7020,7 +7461,8 @@ function WorkspaceEditor({
             tool === "polyline" ||
             tool === "construction-line" ||
             tool === "rectangle" ||
-            tool === "circle"
+            tool === "circle" ||
+            tool === "arc"
               ? "drawing-mode"
               : "",
             projectedMovePreviewDocument ? "semantic-move-preview" : "",
@@ -7037,6 +7479,9 @@ function WorkspaceEditor({
           }
           grid={{ visible: gridDotsVisible, viewBox }}
           sceneInnerHtml={sceneInnerHtml}
+          canvasPaintRuns={
+            sceneState.degraded ? undefined : scene.canvasPaintRuns
+          }
           selectionHalo={{
             document: renderedDocument,
             resolver,
@@ -7053,6 +7498,11 @@ function WorkspaceEditor({
                 : selectedIds,
             wouldMoveIds,
             labelOwnerIds,
+          }}
+          drawingLocation={{
+            scene: drawingScene,
+            locatedInstanceId: drawingLayerInteraction.locatedInstanceId,
+            selectedDraftingIds: visualSelection.draftingIds,
           }}
           cellSymbolLayout={
             selectedCellSymbolLayout
@@ -7098,11 +7548,22 @@ function WorkspaceEditor({
             document,
             resolver,
             routeGeometryRecords,
+            front: drawingLayerInteraction.showConnectedNetsInFront,
           }}
           wireUnderSymbol={{
             warnings: wireUnderSymbolWarnings,
             canSelectRoute: () =>
               selectionPolicy.allowsClass("route", "select"),
+            visibleAtPointer: (event) =>
+              drawingScene.isVisibleAt(
+                { kind: "electrical" },
+                pointFromClient(
+                  event.clientX,
+                  event.clientY,
+                  event.currentTarget.ownerSVGElement!,
+                  false,
+                ),
+              ),
             onSelectRoute: (routeId) => {
               selectOnly("route", [routeId]);
               setStatus("Selected a wire buried under a symbol");
@@ -7202,7 +7663,14 @@ function WorkspaceEditor({
           routeHandles={{
             document,
             routeGeometryRecords,
-            selectedRouteId,
+            // Single-wire stretch/endpoint handles only apply to a lone wire
+            // selection; inside a composite region they would sit under
+            // route-hit and steal midpoint drags from the composite router.
+            selectedRouteId:
+              selectedRouteId &&
+              !compositeSelectionOwnsHit("route", selectedRouteId)
+                ? selectedRouteId
+                : null,
             selectedRouteSegmentIndex,
             routeStretchPreview,
             tool,
@@ -7225,6 +7693,7 @@ function WorkspaceEditor({
               resolver,
               routeGeometryRecords,
               styleProfile,
+              formulaArtifactRevision,
               tool,
               selectedInstanceIds: selectedIds,
               selectedRouteId,
@@ -7245,26 +7714,6 @@ function WorkspaceEditor({
                 }
                 selectInstanceFromSelection(instance.id, additive);
               },
-              onInstanceOpen: (instance) => {
-                if (referencedDocumentId(project, instance)) {
-                  enterHierarchy(instance.id);
-                  return;
-                }
-                // A Symbol that draws text inside its own body edits that text
-                // where it is drawn, like every other text on the canvas. It
-                // used to be reachable only from the Properties panel, which
-                // made the same gesture mean two different things depending on
-                // where the text happened to live.
-                const presentation = resolver.resolve(
-                  instance.symbolId,
-                  instance.symbolVariantId,
-                )?.definition.formulaPresentation;
-                if (presentation) {
-                  beginInstanceFormulaEditing(instance, presentation);
-                  return;
-                }
-                inspectInstance(instance.id);
-              },
               onRoutePointerDown: (event, routeId) => {
                 // Reached only while a drawing tool is up: the pointer tool's
                 // presses are claimed and stopped by the capture-phase router.
@@ -7284,26 +7733,6 @@ function WorkspaceEditor({
 
                 handleRoutePointerDown(event, routeId);
               },
-              onInstanceContextMenu: (instance, clientX, clientY) => {
-                // macOS fires contextmenu for Ctrl+left-press; while that
-                // press is driving a drag session (the Ctrl+drag detach
-                // move), the menu must not pop over it.
-                if (canvasDragSessionRef.current !== null) return;
-                openVisualContextMenu(
-                  "instance",
-                  instance.id,
-                  clientX,
-                  clientY,
-                );
-              },
-              onAnnotationContextMenu: (annotation, clientX, clientY) =>
-                openVisualContextMenu(
-                  "annotation",
-                  annotation.id,
-                  clientX,
-                  clientY,
-                ),
-              onAnnotationEdit: beginAnnotationTextEditing,
               onNetPointerEnter: (netId) => {
                 if (controlPickMode === "net") setControlHoverNetId(netId);
               },
@@ -7326,6 +7755,7 @@ function WorkspaceEditor({
                         }
                       : null,
               document,
+              drawingScene,
               endpoints:
                 controlPickMode === "sensor"
                   ? wiringEndpoints.filter(
@@ -7462,6 +7892,7 @@ function WorkspaceEditor({
           draftingHitTargets={{
             document,
             resolver,
+            drawingScene,
             tool,
             selectedDraftingId,
             supplementalDraftingIds: supplementalSelection.draftingIds,
@@ -7528,10 +7959,7 @@ function WorkspaceEditor({
             onTextUpdate: updateTextEditing,
             onTextCommit: commitTextEditing,
             onTextEscape: escapeTextEditing,
-            onTextCancel: () => {
-              clearTextEditing();
-              setStatus("Cancelled text changes");
-            },
+            onTextCancel: cancelTextEditing,
             onTextDelete: deleteTextEditing,
             onDisplayAliasChange: setTextDisplayAlias,
           }}
@@ -7560,6 +7988,7 @@ function WorkspaceEditor({
             openSelectedComponentDefinition={openSelectedComponentDefinition}
             hasDefinitionSelection={hasDefinitionSelection}
             editorCommands={editorCommands}
+            drawingOrderActions={drawingOrderActions(editorCommands)}
             coupleInductors={(() => {
               const edit = planCoupleInductors(document, selectedIds);
               if (!edit || edit.kind !== "set_inductor_coupling") return null;
@@ -7703,7 +8132,11 @@ function WorkspaceEditor({
       />
       <EditorStatusbar
         showChangeLog={capabilities.externalLinks}
-        status={status}
+        status={
+          autoLayout.engineProgress
+            ? status + " · " + autoLayout.engineProgress
+            : status
+        }
         tool={tool}
         vddRailMode={vddRailMode}
         pendingSymbolId={pendingSymbolId}
@@ -7771,6 +8204,12 @@ function WorkspaceEditor({
         onZoomIn={() => zoomViewAtCenter(0.84)}
         onFitView={() => editorCommands.execute({ id: "view.fit" })}
       />
+      {autoLayout.comparison && (
+        <EngineComparisonDialog
+          comparison={autoLayout.comparison}
+          onChoose={autoLayout.chooseEngine}
+        />
+      )}
       {autoLayout.detailsOpen && autoLayout.report ? (
         <AutoLayoutReport
           report={autoLayout.report}

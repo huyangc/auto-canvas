@@ -1,3 +1,4 @@
+import { cellPortLabelSeats } from "./cell-port-plan.js";
 import {
   createLabelClearanceContext,
   INSTANCE_LABEL_SIDES,
@@ -20,14 +21,18 @@ export function seatLabels(
   document: SchematicDocument,
   resolver: SymbolResolver,
   placed: ReadonlySet<string>,
+  plannedCellPorts?: ReadonlySet<string>,
 ): SchematicEdit[] {
-  return timePhase("seating", () => arrange(document, resolver, placed));
+  return timePhase("seating", () =>
+    arrange(document, resolver, placed, plannedCellPorts),
+  );
 }
 
 function arrange(
   document: SchematicDocument,
   resolver: SymbolResolver,
   placed: ReadonlySet<string>,
+  plannedCellPorts?: ReadonlySet<string>,
 ): SchematicEdit[] {
   const context = createLabelClearanceContext(document, resolver);
   const profile = resolveDocumentStyleProfile(document.presentation);
@@ -157,12 +162,14 @@ function arrange(
     for (const a of group) current.set(a.id, a);
   }
   const wires = new Set(document.routes.map((r) => r.id));
+  const portSeat = cellPortLabelSeats(document, resolver, plannedCellPorts);
   const score = (group: Annotation[]): number[] => {
     const own = new Set(group.map((a) => a.id));
-    const result = [0, 0, 0, 0];
+    const result = [0, 0, 0, 0, 0];
     for (const a of group) {
       const box = context.measure(a).inkBounds;
       const findings = context.findingsAt(a, box, own);
+      if (portSeat && !portSeat(a, box)) result[3]!++;
       result[0]! += findings.overlapped.length;
       result[1]! += findings.struck.filter((id) => wires.has(id)).length;
       result[2]! += findings.struck.filter((id) => !wires.has(id)).length;
@@ -171,7 +178,7 @@ function arrange(
         const origin = document.instances.find((i) => i.id === ownerId)!
           .placement!.position;
         const p = context.measure(a).position;
-        result[3]! += Math.hypot(p.x - origin.x, p.y - origin.y);
+        result[4]! += Math.hypot(p.x - origin.x, p.y - origin.y);
       }
     }
     // Count candidate members against each other, never their stale index entries.

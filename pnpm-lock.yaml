@@ -147,8 +147,8 @@ importers:
         specifier: 1.0.3
         version: 1.0.3
       "@rich-netlist/runtime":
-        specifier: 0.5.2
-        version: 0.5.2
+        specifier: 0.6.0
+        version: 0.6.0
       mathlive:
         specifier: 0.110.0
         version: 0.110.0
@@ -325,6 +325,9 @@ importers:
       "@icm/model":
         specifier: workspace:*
         version: link:../model
+      "@icm/spice":
+        specifier: workspace:*
+        version: link:../spice
       "@icm/symbols":
         specifier: workspace:*
         version: link:../symbols
@@ -449,6 +452,9 @@ importers:
       "@icm/math-typesetting":
         specifier: workspace:*
         version: link:../math-typesetting
+      svg-pathdata:
+        specifier: 8.0.0
+        version: 8.0.0
       zod:
         specifier: 4.4.3
         version: 4.4.3
@@ -467,6 +473,36 @@ importers:
       "@icm/spice":
         specifier: workspace:*
         version: link:../spice
+
+  packages/netlist2schematic-bridge:
+    dependencies:
+      "@icm/auto-layout":
+        specifier: workspace:*
+        version: link:../auto-layout
+      "@icm/derived":
+        specifier: workspace:*
+        version: link:../derived
+      "@icm/devices":
+        specifier: workspace:*
+        version: link:../devices
+      "@icm/edit-engine":
+        specifier: workspace:*
+        version: link:../edit-engine
+      "@icm/model":
+        specifier: workspace:*
+        version: link:../model
+      "@icm/netlist":
+        specifier: workspace:*
+        version: link:../netlist
+      "@icm/project-protocol":
+        specifier: workspace:*
+        version: link:../project-protocol
+      "@icm/render-svg":
+        specifier: workspace:*
+        version: link:../render-svg
+      "@icm/symbols":
+        specifier: workspace:*
+        version: link:../symbols
 
   packages/project-protocol:
     dependencies:
@@ -1726,10 +1762,10 @@ packages:
       }
     engines: { node: ">= 10" }
 
-  "@rich-netlist/runtime@0.5.2":
+  "@rich-netlist/runtime@0.6.0":
     resolution:
       {
-        integrity: sha512-79VNqrKtD0i/Aq/7ZkqaiDHiJZrJP19yrBT1YDGPEJab1qTAW/70PbhiiHnHsHf4sTtAMTtlEwKLXHK7YRaodg==,
+        integrity: sha512-bpJqcxPWBdFAeCvAicQGwOYlYw5xL48cxPW4OEvu0UA6WPRY46ocvrZ+SUt77R2dxsZEpsb7CGzfhCdyUGXDyA==,
       }
 
   "@rolldown/binding-android-arm64@1.2.3":
@@ -3178,6 +3214,13 @@ packages:
       }
     engines: { node: ">=12.0.0" }
 
+  svg-pathdata@8.0.0:
+    resolution:
+      {
+        integrity: sha512-2Zqf5zsrX44Ws9y52EdHYrzGGnzyQG0jgREw+S3nP7zdx7QeH3QJonnGPvjtxPmYzU5mJMJ2YM+q2hUWGENWFg==,
+      }
+    engines: { node: ">=22.16.0" }
+
   svg2pdf.js@2.8.0:
     resolution:
       {
@@ -4001,7 +4044,7 @@ snapshots:
       "@resvg/resvg-js-win32-ia32-msvc": 2.6.2
       "@resvg/resvg-js-win32-x64-msvc": 2.6.2
 
-  "@rich-netlist/runtime@0.5.2": {}
+  "@rich-netlist/runtime@0.6.0": {}
 
   "@rolldown/binding-android-arm64@1.2.3":
     optional: true
@@ -4806,6 +4849,8 @@ snapshots:
 
   svg-pathdata@6.0.3:
     optional: true
+
+  svg-pathdata@8.0.0: {}
 
   svg2pdf.js@2.8.0(jspdf@4.2.1):
     dependencies:

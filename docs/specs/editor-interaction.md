@@ -58,9 +58,19 @@ rendering and recovery.
 - Initial values: R/C/L `1k`, `1p`, `1n`; T-coil `L1=1n L2=1n K=1 CB=1p`; XFMR
   `Lp=1n Ls=1n K=1`. Their `display.parameters` switches each control one live
   label; clearing a value hides it.
+- **Objects & Layers** lists the Cell’s drawing order. Drag rows to reorder
+  eligible objects, or use the selection’s ordering commands. A rectangle’s
+  anchored label follows it when moved between layers.
+- In Draw mode, choose **Arc**, click its two ends, then click a third point
+  on the desired curve. Drag its handles to move any of the three points.
+- **Customize symbol…** opens the selected Cell’s artwork and Pin mappings
+  from Cell Manager or instance Properties.
 - Colors show as `[R, G, B]` but persist as hex; `"auto"` inherits foreground.
-  Components have no background/fill (historical overrides stay readable and
-  retire on the next Appearance edit); shapes use `appearance.fillColor`.
+  The **Body fill** control offers Transparent, Document background, and
+  Custom color for Symbols with a declared closed body. Differing modes or
+  colors display **Mixed**. One change applies to all selected eligible
+  Instances and replaces their legacy backgrounds. Shapes use
+  `appearance.fillColor`.
 - `symbol` offers only pin-compatible variants; `signalFlow` owns formula
   overrides. `placement: null` is refused for drawn devices.
 - Units, selectors and switch/rotate/mirror/color buttons are decorations, never
@@ -225,10 +235,14 @@ One canonical reducer owns the canvas: `Idle`, `SymbolPlacement`,
 - Snap targets exclude the moving closure; capture is bounded by half a grid
   step; exact contact may add connections at a retained landing but never move it.
 - `M` translates with internal conductors and stretches boundary Routes.
-  `Shift+M` (and Ctrl/Cmd-drag) leaves wires: each routed terminal becomes an
-  open Junction stub, then `disconnect_endpoint`, and a pin set directly on
-  something staying (a ground marker on a source) lets go of it; geometry stays
-  byte-identical.
+  `Shift+M` and Ctrl/Cmd-drag on a single part leave all wires: each routed
+  terminal becomes an open Junction stub, then `disconnect_endpoint`, and a pin
+  set directly on something staying (a ground marker on a source) lets go of it;
+  geometry stays byte-identical. Ctrl/Cmd-drag on a selected region carries
+  internal Routes, Junctions and their labels intact while detaching only
+  boundary connections onto stationary stubs and partitioning shared Nets; a
+  stationary Ctrl/Cmd-click still toggles the clicked member, and macOS
+  Control-drag never opens the canvas context menu.
 - Classification: selected Instances translate; a Route/Junction component with
   all terminal ends selected translates; a Route with one selected end stretches;
   a selected loose Route moves only with both loose Junctions; other connected
@@ -399,11 +413,21 @@ One canonical reducer owns the canvas: `Idle`, `SymbolPlacement`,
 ## Project sessions
 
 - The tab strip shows at the top with two or more project tabs. With one, the
-  row is hidden in both modes and the canvas takes its height. The top bar's
-  **+ New** button (beside the mode switch) and **File → New Project** always
+  row is hidden in both modes and the canvas takes its height. In **Auto**
+  mode, starting fresh with no restored workspace or explicit project link lands
+  on a no-project empty screen (no `Untitled` project is opened in the top bar
+  and project-bound File actions stay hidden) until the user switches to
+  **Draw**, imports a netlist, opens an existing project/example, or starts one
+  from **+ New** / **File → New Project** (which in Auto opens a chooser
+  between importing a netlist for Auto layout or starting a blank schematic in
+  **Draw**). Opening the first project from that landing screen replaces the
+  hidden placeholder cleanly without leaving a blank `Untitled` tab, and
+  closing the last open project in Auto returns to the landing screen. In
+  **Draw** mode, **+ New** (beside the mode switch) and **File → New Project**
   open a new blank project in a new tab while keeping existing tabs open.
   File's **Open file in new tab**, (with Cloud and no account) **Open Cloud
-  Project… ›** and **Close tab** are there with any number of tabs; an
+  Project… ›** and **Close tab** (when a project is open) are there with any
+  number of tabs; an
   accounts-mode editor lists the Cloud Projects in the account menu as **My
   Cloud Projects ›** instead of File; Close tab is the
   active tab's ×, with the same save-and-close behavior and the same
@@ -577,13 +601,17 @@ it does.
 - The first time a browser opens the editor in Auto, a one-time note under the
   switch says where drawing lives; **Got it** or any switch dismisses it for
   good.
-- **Top bar.** In both modes it reads: the brand, the project's name, Undo and
+- **Top bar.** In both modes it reads: the brand, the project's name (when a
+  project is open), Undo and
   Redo, the switch, **+ New**, **Import netlist…** (Auto only), **Auto Layout**, **File**
   and **Agent**; an accounts-mode editor ends the row with the signed-in
-  account (below). The name is cut with an ellipsis, with File's unsaved-work
-  dot; hovering shows an edit cue and clicking renames the project in place
+  account (below). The name is cut with an ellipsis, with a blue unsaved-work
+  dot beside the project name (never on **File**, and mirrored in blue on
+  dirty project tabs); hovering shows an edit cue and clicking renames the
+  project in place
   (**File → Project Info** remains available for renaming both the project and
-  active Cell). Below 720 px the name is hidden and the header stays one row;
+  active Cell). Below 720 px the name is hidden (a compact blue unsaved dot
+  stays visible when dirty) and the header stays one row;
   **+ New** collapses to its `+` icon on narrow windows and yields below 480 px
   where **File → New Project** remains. Only **File** (and, when signed in, the account
   menu) opens a header popover; only one is open at a time, and Escape returns
@@ -618,12 +646,31 @@ it does.
 
 - **Entry and scope.** The top bar's **Auto Layout** button, in both modes
   (command `layout.auto`, no shortcut),
-  plans the whole open Cell with the
-  [auto-layout planner](auto-layout.md) at its default bounded search. Selection,
+  plans the whole open Cell. Selection,
   locks and other Cells are ignored. It is unavailable while a run plans, while
   a tool, drag, component editor or interface confirmation is active, and on a
   Cell with no Instance; the button's tooltip gives the reason.
-- **Off the main thread.** Each run plans in its own module Web Worker on a copy
+- **Engine selection.** Each manual or import run reads the [server setting](server.md#layout-engine-setting).
+  **Algorithm A** is the built-in [auto-layout planner](auto-layout.md) and uses
+  its default bounded search. **Algorithm B** is the [server job engine](server.md#netlist2schematic-jobs).
+  It submits one job for all requested Cells, shows Cell progress and cancels by
+  deleting the job. It uses its own search. On netlist-only Cells it adds the same
+  Ground and supply symbols as Algorithm A when the Cell has time for both a
+  symbol attempt and a plain retry. Otherwise it runs the plain layout and
+  reports the time constraint. If it cannot place the symbols in a verified
+  layout, it retries that Cell without the symbols in the same job. If the
+  symbols yield an editable draft and time remains, it tries the plain layout
+  and replaces the draft only when that layout completes. The editor maps
+  the server's diagnostic codes to `AUTO_LAYOUT_REFUSED` and `AUTO_LAYOUT_EDITABLE_DRAFT`. **Compare A and B
+  (choose per run)** runs both algorithms concurrently and previews each Cell side
+  by side. One choice applies to the whole run. Dismissal cancels it. If an algorithm
+  fails or refuses every Cell, the other result applies with a status note. If both
+  fail, the status includes both reasons. An unreadable setting uses Algorithm A.
+  If Algorithm B is unavailable or returns a 503 on submit, the editor uses Algorithm A
+  and shows a note.
+  The editor also uses Algorithm A with a note when the job requests more than
+  32 Cells or its request body exceeds 8 MiB.
+- **Built-in worker.** Each built-in run plans in its own module Web Worker on a copy
   of the Project; without Web Workers the command refuses. The editor stays
   editable. While it plans, the top-bar control shows elapsed seconds (plus
   "Cell i of N" for several Cells and "evaluation n/N" while the search

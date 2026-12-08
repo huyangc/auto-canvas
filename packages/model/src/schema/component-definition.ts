@@ -5,6 +5,7 @@ import { NetlistDeviceClassSchema } from "./instance.js";
 import { SymbolDefinitionSchema } from "./symbol-definition.js";
 import { CellSymbolPresentationSchema } from "./presentation.js";
 import { RichTextDocumentSchema } from "./rich-text.js";
+import { SymbolTerminalMappingSchema } from "./symbol-binding.js";
 
 const ComponentDefinitionSourceSchema = z.strictObject({
   name: z.string(),
@@ -88,7 +89,13 @@ const ComponentSubcircuitSchema = z.strictObject({
   target: z.string().min(1),
   ports: z.array(
     z.union([
-      z.strictObject({ ...portBase, pinName: z.string().min(1) }),
+      z.strictObject({
+        ...portBase,
+        pinName: z.string().min(1),
+        // In the call only while its pin has a Net, as a fully differential
+        // op-amp's VOCM a figure may leave undrawn.
+        optional: z.boolean().optional(),
+      }),
       z.strictObject({ ...portBase, supply: z.enum(["VDD", "VSS"]) }),
     ]),
   ),
@@ -97,20 +104,7 @@ const ComponentSubcircuitSchema = z.strictObject({
 /** Artwork refers to native terminal identity; it does not redeclare port order. */
 const CircuitSymbolBindingSchema = z.strictObject({
   definitionId: StableIdSchema,
-  terminals: z
-    .array(
-      z.union([
-        z.strictObject({
-          terminalId: StableIdSchema,
-          pinName: z.string().min(1),
-        }),
-        z.strictObject({
-          terminalId: StableIdSchema,
-          supply: z.enum(["VDD", "VSS"]),
-        }),
-      ]),
-    )
-    .max(128),
+  terminals: z.array(SymbolTerminalMappingSchema).max(128),
 });
 
 /** One local class, referenced by Instance.symbolId and floating symbols. */

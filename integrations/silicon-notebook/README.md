@@ -135,6 +135,11 @@ the entry link in a browser by [stage L](../../docs/testing/README.md#stage-l-th
    silicon-notebook's environment in `env_from`. `healthcheck_url` is the
    readiness probe on the canvas port:
    `http://127.0.0.1:4310/@notebook/canvas/api/integration/ready.json`.
+   If the browser-facing address (trusted intranet HTTP or HTTPS) is not
+   already set via `PUBLIC_WEB_BASE_URL` in silicon-notebook's `.env`, set
+   `AUTO_CANVAS_PUBLIC_ORIGIN` in either the canvas service `env` or
+   silicon-notebook's `.env` so `/canvas/api/mcp/onboarding` and MCP tool
+   links publish that origin instead of the loopback proxy address.
 
 8. **Build silicon-notebook with `CANVAS_PROXY_TARGET`**, a bare loopback
    origin on the port `AUTO_CANVAS_PORT` names, for example
@@ -142,6 +147,41 @@ the entry link in a browser by [stage L](../../docs/testing/README.md#stage-l-th
    appends `/@notebook/canvas…` itself, and a value with a path fails its
    build). Then start silicon-notebook with its own start scripts; it starts
    the canvas.
+
+## Enabling Algorithm B
+
+For a source deployment, build the bridge and install networkx into
+silicon-notebook's Python environment. Substitute the site's notebook path.
+
+```bash
+pnpm --filter "@icm/netlist2schematic-bridge..." build
+/opt/silicon-notebook/.venv/bin/python -m pip install -r engines/netlist2schematic/requirements.txt
+```
+
+For an offline deployment, the [wheel install below](#at-the-offline-site)
+already installs networkx into that interpreter and the canvas package
+includes the bridge and engine.
+
+Set `AUTO_CANVAS_N2S_PYTHON = "/opt/silicon-notebook/.venv/bin/python"`
+in the managed canvas service's `env` table and restart the service. In
+external mode, export `AUTO_CANVAS_N2S_PYTHON` before starting `serve.sh`.
+Leaving it unset keeps only Algorithm A available.
+
+To check, sign in to silicon-notebook and open the canvas. A canvas admin's
+account menu shows the Auto Layout algorithm setting, and it notes when
+Algorithm B is unavailable. The health route
+`/canvas/api/netlist2schematic/health` needs the notebook bearer token, so
+opening it directly in the browser returns 401. Instead, run this in the
+developer console of the open canvas page:
+
+```js
+await fetch("/canvas/api/netlist2schematic/health", {
+  headers: { Authorization: `Bearer ${localStorage.silicon_notebook_token}` },
+}).then((r) => r.json());
+```
+
+`"available": true` confirms Algorithm B is available. Otherwise `reason`
+says what is missing.
 
 ## The entry link in a notebook
 
@@ -244,10 +284,13 @@ It runs `pnpm build` and `pnpm build:notebook-editor`, then
 `auto-canvas-notebook-<version>.tar.gz` of it (`<version>` is the root
 version and the commit, `-dirty` for a changed working tree; the tarball is
 deterministic: sorted entries, owner root, the commit time as every mtime).
-`AUTO_CANVAS_PACKAGE_PYTHON` names a Python 3.13+ interpreter with pip and setuptools 68+.
+`AUTO_CANVAS_PACKAGE_PYTHON` names a Python 3.13+ interpreter (not 3.14.1, which the bundled networkx 3.7 excludes) with pip and setuptools 68+.
 With setuptools below 70.1, also install the wheel package and its dependencies
 so setuptools can load `bdist_wheel`. This interpreter builds the plugin wheel
-offline (`pip wheel --no-index`).
+offline (`pip wheel --no-index`). The package build uses the same interpreter
+to download the pinned networkx 3.7 wheel. For a build without network access,
+set `AUTO_CANVAS_PACKAGE_NETWORKX_WHEEL` to the local path of
+`networkx-3.7-py3-none-any.whl`.
 `--out <dir>` (after the command) writes elsewhere.
 
 The package keeps this checkout's paths, so the launchers run unchanged:
@@ -261,9 +304,12 @@ The package keeps this checkout's paths, so the launchers run unchanged:
   and the two TOML examples and `ui/`;
 - `wheels/silicon_notebook_auto_canvas-<version>-py3-none-any.whl` — the
   plugin, installed instead of the `plugin/` directory of step 6;
+- `wheels/networkx-3.7-py3-none-any.whl`, the workers and Python helpers in
+  `packages/netlist2schematic-bridge/`, and the runtime files in
+  `engines/netlist2schematic/` — Algorithm B;
 - `env.example` — the `AUTO_CANVAS_DATABASE_URL` line for silicon-notebook's
   `.env`; `VERSION`; `THIRD-PARTY-NOTICES.txt` — the licences of the
-  packages bundled into the server.
+  bundled dependencies and engine resources.
 
 Node is not shipped: the site runs the package with silicon-notebook's own
 Node, named by `AUTO_CANVAS_NODE`. The [package check](../../docs/testing/README.md#local-validation)
@@ -274,7 +320,7 @@ in system Chrome through a proxy restricted to the package server.
 
 ### On the build machine
 
-1. Use the site's OS, CPU architecture and Python minor version (3.13 or newer).
+1. Use the site's OS, CPU architecture and Python minor version (3.13 or newer, but not 3.14.1, which networkx 3.7 excludes).
    Install the Node major in silicon-notebook's `.nvmrc`, npm, pnpm and a C++
    toolchain for its Python wheels. Use a full notebook clone. Choose the API,
    canvas and web ports before packing. The first two become frontend rewrite
@@ -324,6 +370,9 @@ in system Chrome through a proxy restricted to the package server.
    PIP_CONFIG_FILE=/dev/null "$NB/.venv/bin/python" -m pip --isolated install --no-index --find-links "$CANVAS/wheels" "$CANVAS"/wheels/*.whl
    ```
 
+   This installs the canvas plugin and networkx 3.7 into the notebook's Python
+   environment.
+
 2. Provision a separate empty PostgreSQL database as in source deployment step 2.
    Before the first start, replace the example value of
    `SILICON_NOTEBOOK_ADMIN_PASSWORD` in `$NB/.env` with a strong, unique
@@ -342,10 +391,12 @@ in system Chrome through a proxy restricted to the package server.
 
 3. Copy the example to the path named in `EXTENSIONS_CONFIG`. In the service
    table set `cwd` to the absolute canvas directory and the healthcheck URL's
-   port to 14310. In the service's `.env` table set `AUTO_CANVAS_PORT` to
+   port to 14310. In the service's `env` table set `AUTO_CANVAS_PORT` to
    `"14310"`, `AUTO_CANVAS_NOTEBOOK_API` to `"http://127.0.0.1:18100"`,
    `AUTO_CANVAS_NOTEBOOK_ENV_FILE` to the notebook's absolute `.env` path and
    add `AUTO_CANVAS_NODE = "/opt/silicon-notebook/node/bin/node"`.
+   To use Algorithm B, set `AUTO_CANVAS_N2S_PYTHON` to the absolute path of
+   `$NB/.venv/bin/python` in the same table.
    Keep the TOML under `.local/` and the canvas outside the notebook install
    directory. Notebook upgrades replace entire program directories.
 
@@ -561,6 +612,6 @@ permanent; see
 
 Set `AUTO_CANVAS_PUBLIC_ORIGIN` to the browser-facing HTTP(S) origin when the proxy rewrites Host. Canvas uses it for setup commands and project links, defaulting to the request origin.
 
-External MCP clients can connect to `/canvas/mcp` with an existing Silicon-Notebook Agent MCP token. The public setup page at `/canvas/api/mcp/onboarding` includes Claude Code and Codex CLI commands. Use `cloud_projects` to select a personal project, edit it with the circuit tools, and open the returned `viewUrl` to inspect the saved revision in the browser.
+External MCP clients can connect to `/canvas/mcp` with an existing Silicon-Notebook Agent MCP token. The public, machine-readable setup page at `/canvas/api/mcp/onboarding` prints the published `/canvas/mcp` URL, safe Claude Code and Codex CLI commands, live cloud tool names, permission mapping, and verification steps so a user can hand the URL and token separately to an Agent. See [docs/agent/mcp/notebook-onboarding.md](../../docs/agent/mcp/notebook-onboarding.md) for the operator and client setup guide. Use `cloud_projects` to select a personal project, edit it with the circuit tools, and open the returned `viewUrl` to inspect the saved revision in the browser.
 
 The paired Notebook backend must implement loopback `GET /api/agent-mcp/me`. Validate the `Authorization: Bearer snm_…` credential and return 401 for an invalid or revoked token. On success return the owner's `id`, `display_name` and `role`, plus `token_id`, `profile_id`, `profile_name` and a string array of `scopes`. Optional fields are `default_notebook_id` (string or null) and `notebook_ids` (string array). Canvas uses read, contribute/manage and delete for their respective operations. Web login sessions continue to use `/api/me`.

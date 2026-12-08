@@ -1,3 +1,4 @@
+import { runRule, retainedRun } from "./rule-trace.js";
 import { markerBlocksJoin, straightJoins } from "./straight-joins.js";
 import {
   createLabelClearanceContext,
@@ -82,7 +83,7 @@ export function repairStubLabels(
   )
     return initial;
   let problems = labelProblems(initial.final, resolver);
-  if (!problems.length) return initial;
+  if (!problems.length || !runRule("R154-labels")) return initial;
   const locked = new Set(fixed);
   for (const owner of [
     ...initial.final.layoutGroups,
@@ -242,7 +243,8 @@ export function repairStubLabels(
       [around, -step],
       [around, step],
     ]) {
-      if (evaluations >= 12 || stopped()) return current;
+      if (evaluations >= 12 || stopped())
+        return retainedRun("R154-labels", initial, current);
       const annotation = {
         ...label,
         anchor: {
@@ -336,7 +338,8 @@ export function repairStubLabels(
         // Retain marker facing; choose a host whose exit opposes it.
         const ownExit = pinExit(ownPin, pose);
         if (exit.x === -ownExit.x && exit.y === -ownExit.y) {
-          if (evaluations >= 12 || stopped()) return current;
+          if (evaluations >= 12 || stopped())
+            return retainedRun("R154-labels", initial, current);
           evaluations++;
           const placements = new Map(
             document.instances.map((i) => [i.id, i.placement!]),
@@ -397,7 +400,8 @@ export function repairStubLabels(
         compareIds(a.objectIds.join("/"), b.objectIds.join("/")) ||
         compareIds(a.code, b.code),
     );
-  if (!local.length || stopped()) return current;
+  if (!local.length || stopped())
+    return retainedRun("R154-labels", initial, current);
   const units = placementUnits(current.final!, resolver, locked).movable;
   const pitch = placementPitch({
     instanceCount: initial.final.instances.length,
@@ -479,7 +483,8 @@ export function repairStubLabels(
               )
             )
               continue;
-            if (evaluations >= 12 || stopped()) return current;
+            if (evaluations >= 12 || stopped())
+              return retainedRun("R154-labels", initial, current);
             evaluations++;
             if (accept(replanOpened(placements), names, codes)) {
               repaired = true;
@@ -493,5 +498,5 @@ export function repairStubLabels(
       if (repaired) break;
     }
   }
-  return current;
+  return retainedRun("R154-labels", initial, current);
 }

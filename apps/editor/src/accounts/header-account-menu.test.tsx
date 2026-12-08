@@ -338,3 +338,157 @@ describe("HeaderAccountMenu", () => {
     }
   });
 });
+
+it("reads the admin engine on open, saves changes immediately, and reports errors", async () => {
+  const setting = {
+    engine: "existing",
+    netlist2schematic: { available: true },
+  };
+  const save = Promise.withResolvers<Response>();
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json(setting))
+    .mockReturnValueOnce(save.promise)
+    .mockResolvedValueOnce(new Response(null, { status: 403 }))
+    .mockRejectedValueOnce(new Error("re-read failed"))
+    .mockResolvedValueOnce(
+      Response.json({
+        engine: "both",
+        netlist2schematic: {
+          available: false,
+          reason: "Netlist2schematic is unavailable because Python is unset",
+        },
+      }),
+    );
+  vi.stubGlobal("fetch", fetcher);
+  try {
+    const host = await mount(account(true));
+    const details = host.querySelector("details")!;
+    async function toggle(open: boolean) {
+      await act(async () => {
+        details.open = open;
+        details.dispatchEvent(new Event("toggle"));
+      });
+    }
+    const select = host.querySelector("select")!;
+    expect(fetcher).not.toHaveBeenCalled();
+    await toggle(true);
+    expect(select.labels?.[0]?.textContent).toContain("Auto Layout algorithm");
+    expect([...select.options].map((option) => option.text)).toEqual([
+      "Algorithm A",
+      "Algorithm B",
+      "Compare A and B (choose per run)",
+    ]);
+    expect(select.value).toBe("existing");
+    async function choose(value: string) {
+      await act(async () => {
+        select.value = value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    }
+    await choose("both");
+    expect(host.querySelector('[role="status"]')?.textContent).toBe("Saving…");
+    expect(select.disabled).toBe(true);
+    expect(fetcher).toHaveBeenLastCalledWith(
+      "/api/admin/layout-engine",
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({ engine: "both" }),
+      }),
+    );
+    await act(async () =>
+      save.resolve(Response.json({ ...setting, engine: "both" })),
+    );
+    expect(select.value).toBe("both");
+    await choose("netlist2schematic");
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("403");
+    expect(select.value).toBe("both");
+    expect(select.disabled).toBe(false);
+    await toggle(false);
+    await toggle(true);
+    expect([...select.options].map((o) => [o.disabled, o.title])).toEqual([
+      [false, ""],
+      [true, "Algorithm B is unavailable because Python is unset"],
+      [true, "Algorithm B is unavailable because Python is unset"],
+    ]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each([
+  {
+    failure: "a rejected PUT",
+    save: () => Promise.reject(new Error("Connection lost")),
+    message: "Connection lost",
+  },
+  {
+    failure: "a timed-out PUT body",
+    save: async () => {
+      const response = Response.json({});
+      vi.spyOn(response, "json").mockRejectedValueOnce(
+        new DOMException("Signal timed out", "TimeoutError"),
+      );
+      return response;
+    },
+    message: "Saving the Auto Layout algorithm timed out",
+  },
+])(
+  "re-reads the stored algorithm after $failure",
+  async ({ save, message }) => {
+    const status = { netlist2schematic: { available: true } };
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ ...status, engine: "existing" }))
+      .mockImplementationOnce(save)
+      .mockResolvedValueOnce(Response.json({ ...status, engine: "both" }));
+    vi.stubGlobal("fetch", fetcher);
+    try {
+      const host = await mount(account(true));
+      const details = host.querySelector("details")!;
+      await act(async () => {
+        details.open = true;
+        details.dispatchEvent(new Event("toggle"));
+      });
+      const select = host.querySelector("select")!;
+      expect(select.value).toBe("existing");
+      await act(async () => {
+        select.value = "netlist2schematic";
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+
+      expect(timeout).toHaveBeenNthCalledWith(2, 10_000);
+      expect(fetcher).toHaveBeenNthCalledWith(
+        2,
+        "/api/admin/layout-engine",
+        expect.objectContaining({
+          method: "PUT",
+          signal: timeout.mock.results[1]?.value,
+        }),
+      );
+      expect(fetcher).toHaveBeenCalledTimes(3);
+      expect(fetcher).toHaveBeenLastCalledWith(
+        "/api/layout-engine",
+        expect.objectContaining({ cache: "no-store" }),
+      );
+      expect(select.value).toBe("both");
+      expect(select.disabled).toBe(false);
+      expect(host.querySelector('[role="status"]')).toBeNull();
+      expect(host.querySelector('[role="alert"]')?.textContent).toBe(message);
+    } finally {
+      timeout.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  },
+);
+
+it("keeps the engine setting out of ordinary accounts' menus", () => {
+  expect(
+    renderToStaticMarkup(
+      <AccountContext.Provider value={account()}>
+        <HeaderAccountMenu />
+      </AccountContext.Provider>,
+    ),
+  ).not.toContain("Auto Layout algorithm");
+});

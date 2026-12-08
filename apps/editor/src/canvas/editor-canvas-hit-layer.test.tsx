@@ -51,13 +51,9 @@ function emptySelectionProps(document = createEmptyDocument("cell", "Cell")) {
     wouldMoveIds: new Set<string>(),
     selectionPolicy: createSelectionPolicy(document, DEFAULT_SELECTION_FILTER),
     onInstanceClick: vi.fn(),
-    onInstanceOpen: vi.fn(),
     onInstancePointerDown: vi.fn(),
-    onInstanceContextMenu: vi.fn(),
     onRoutePointerDown: vi.fn(),
     onAnnotationPointerDown: vi.fn(),
-    onAnnotationContextMenu: vi.fn(),
-    onAnnotationEdit: vi.fn(),
   };
 }
 
@@ -84,13 +80,53 @@ describe("editor canvas hit layer", () => {
       '<g data-testid="hit-U1" data-canvas-hit-kind="instance" data-canvas-hit-id="U1" data-drag-object-id="U1" class="analog-block-hit-target" transform="translate(100 200) rotate(0)">',
     );
     expect(markup).toContain(
-      'class="analog-block-hit-area filled" d="M -30 -30 L -30 30 L 21.961524 0 Z"',
+      'class="analog-block-hit-area filled body-path" d="M -30 -30 L -30 30 L 21.961524 0 Z" fill-rule="evenodd"',
     );
     expect(markup).toContain('class="analog-block-hit-area" x1="-40"');
     expect(markup).not.toContain(
       'class="analog-block-hit-area" data-canvas-hit-kind',
     );
     expect(markup).not.toContain('<rect data-testid="hit-U1"');
+  });
+
+  it("lets a block's shown supply stubs select it, past its viewBox, and not hidden ones (#1941)", () => {
+    const document = createEmptyDocument("cell", "Cell");
+    const placement = {
+      position: { x: 100, y: 200 },
+      rotation: 0 as const,
+      mirror: "none" as const,
+    };
+    document.instances.push(
+      { id: "A1", symbolId: "adc", symbolVariantId: "supply-pins", placement },
+      { id: "A2", symbolId: "adc", placement },
+      {
+        id: "G1",
+        symbolId: "transconductance",
+        symbolVariantId: "supply-pins",
+        placement,
+        signalFlowParameters: { bodyHeight: 100 },
+      },
+    );
+    const markup = renderToStaticMarkup(
+      <EditorCanvasHitLayer
+        selection={emptySelectionProps(document)}
+        endpoints={emptyEndpointProps(document)}
+      />,
+    );
+    const target = (id: string) =>
+      markup.slice(
+        markup.indexOf(`data-testid="hit-${id}"`),
+        markup.indexOf("</g>", markup.indexOf(`data-testid="hit-${id}"`)),
+      );
+    // The ADC's VDD stub runs from its flat top to y -30, past its viewBox.
+    expect(target("A1")).toContain(
+      'class="analog-block-hit-area" x1="0" y1="-20" x2="0" y2="-30"',
+    );
+    expect(target("A2")).not.toContain('y2="-30"');
+    // A grown transconductor's leave its grown body.
+    expect(target("G1")).toContain(
+      'class="analog-block-hit-area" x1="0" y1="-37.5" x2="0" y2="-50"',
+    );
   });
 
   it("renders a selected route from resolved geometry", () => {

@@ -48,3 +48,8 @@ tasks/*/logs/
 
 # Local launcher configuration; keep .env.example tracked.
 .env
+
+# Netlist2schematic runtime files
+engines/netlist2schematic/output/
+engines/netlist2schematic/**/__pycache__/
+engines/netlist2schematic/.venv/

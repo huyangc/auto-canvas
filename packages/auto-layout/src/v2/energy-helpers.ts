@@ -849,7 +849,6 @@ export function electricalDefinitionsEqual(
     ) => {
       const iface = projectScalarCellInterface(doc.netlist);
       return {
-        issues: iface.issues,
         ports: iface.ports.map((p) => ({
           key: p.key,
           name: p.name,

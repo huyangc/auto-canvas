@@ -84,6 +84,19 @@ describe("embedding ICM Schematic subsets", () => {
     expect(embedded).not.toContain('font-family:"ICM Schematic";');
   });
 
+  it.each([
+    ["sans", "ICM Sans"],
+    ["latin-modern", "ICM Modern"],
+  ])("embeds the chosen %s face", async (id, family) => {
+    const embedded = await embedSvgFontSubsets(
+      svg(label("R1"), ` data-text-face="${id}"`),
+      sources,
+    );
+    expect(embedded).toContain(
+      `font-family:"${family}";src:url(data:font/woff2;`,
+    );
+  });
+
   it("sizes text boxes as the editor's Metropolis does", async () => {
     const embedded = await embedSvgFontSubsets(svg(label("M1")), sources);
     const font = Buffer.from(

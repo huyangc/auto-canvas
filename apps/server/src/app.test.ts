@@ -109,6 +109,37 @@ afterAll(async () => {
 });
 
 describe("single-user identity", () => {
+  it("accepts only loopback hosts for local layout job routes", async () => {
+    const local = createApp({ db, auth: { mode: "local" }, jobsEnv: {} });
+    for (const host of [
+      "localhost:5173",
+      "editor.localhost",
+      "127.0.0.1:4310",
+      "[::1]:4321",
+      "evil.example:4310",
+    ]) {
+      const origin = "http://" + host;
+      for (const [method, path] of [
+        ["GET", "health"],
+        ["POST", "jobs"],
+        ["GET", "jobs/id"],
+        ["DELETE", "jobs/id"],
+      ] as const) {
+        const response = await local.request(
+          origin + "/api/netlist2schematic/" + path,
+          {
+            method,
+            headers: { Host: host, Origin: origin },
+          },
+        );
+        const forbidden = host === "evil.example:4310";
+        expect(response.status).toBe(forbidden ? 403 : 503);
+        expect(await response.json()).toMatchObject({
+          error: forbidden ? "forbidden" : "netlist2schematic-unavailable",
+        });
+      }
+    }
+  });
   it("checks health, returns local identity, disables providers and preserves profile after logout and restart", async () => {
     expect(await (await request("/api/health")).json()).toEqual({ ok: true });
     const me = await request("/api/auth/me");
@@ -634,6 +665,36 @@ describe("standalone accounts", () => {
     ).json();
     return { ...headers, "X-Canvas-Account": user.id as string };
   }
+  it("protects unavailable layout jobs with session and origin checks", async () => {
+    app = createApp({ db, auth: { mode: "accounts" }, jobsEnv: {} });
+    const path = "/api/netlist2schematic/jobs";
+    expect((await request(path, "POST", {})).status).toBe(401);
+    const headers = await boundCookie(
+      await credentials("register", "a23300001"),
+    );
+    expect(
+      (
+        await request(
+          path,
+          "POST",
+          {},
+          { ...headers, Origin: "https://outside.test" },
+        )
+      ).status,
+    ).toBe(403);
+    for (const [target, method] of [
+      [path, "POST"],
+      [path + "/" + "0".repeat(32), "GET"],
+      [path + "/" + "0".repeat(32), "DELETE"],
+    ] as const) {
+      const response = await request(target, method, undefined, headers);
+      expect(response.status).toBe(503);
+      expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(await response.json()).toEqual({
+        error: "netlist2schematic-unavailable",
+      });
+    }
+  });
   it("uses disjoint cookie slots on the same host across ports", async () => {
     app = createApp({ db, auth: { mode: "accounts" } });
     const ports = [4310, 4311];

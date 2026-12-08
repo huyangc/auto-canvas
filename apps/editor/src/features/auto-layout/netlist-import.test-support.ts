@@ -16,9 +16,10 @@ import { importSchematic } from "../netlist-export/import-schematic";
 export async function importNetlistProject(
   text: string,
   path = "netlist.sp",
+  choosePolarity?: Parameters<typeof importSchematic>[3],
 ): Promise<CircuitProject> {
   const inputs = [{ path, bytes: new TextEncoder().encode(text) }];
-  const result = await importSchematic(inputs, path, "native");
+  const result = await importSchematic(inputs, path, "native", choosePolarity);
   const errors = result.diagnostics.filter((d) => d.severity === "error");
   if (!result.project || !result.successful || errors.length > 0)
     throw new Error(`Import failed: ${JSON.stringify(errors)}`);

@@ -1,5 +1,6 @@
 import { findPython } from "./test-support/notebook-python.mjs";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   readFileSync,
   mkdirSync,
@@ -14,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
+import { packageAlgorithmB } from "./lib/notebook-algorithm-b.mjs";
 import {
   NO_LICENCE_TEXT,
   collectLicences,
@@ -36,6 +38,39 @@ it("bundles the notebook headless server as one offline module", async () => {
     const { outputs } = await bundleServer(file);
     expect(outputs).toEqual(["cli.js"]);
     expect(scanBundle(readFileSync(file, "utf8"))).toEqual([]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 60000);
+
+it("packages both workers, the stageable engine and the networkx wheel", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "canvas-algorithm-b-package-"));
+  try {
+    const pkg = join(dir, "package");
+    const wheelName = "networkx-3.7-py3-none-any.whl";
+    const wheel = join(dir, wheelName);
+    const wheelBytes = Buffer.from("stand-in wheel bytes");
+    writeFileSync(wheel, wheelBytes);
+    // The pinned PyPI digest refuses any other bytes before packaging.
+    await expect(packageAlgorithmB(pkg, wheel)).rejects.toThrow(/SHA-256/);
+    await packageAlgorithmB(
+      pkg,
+      wheel,
+      createHash("sha256").update(wheelBytes).digest("hex"),
+    );
+    for (const path of [
+      "packages/netlist2schematic-bridge/dist/notebook-web-job.js",
+      "packages/netlist2schematic-bridge/dist/apply-worker.js",
+      "packages/netlist2schematic-bridge/python/engine_runner.py",
+      "packages/netlist2schematic-bridge/python/candidate_schedule.py",
+      "engines/netlist2schematic/run_flow.py",
+      "engines/netlist2schematic/netlist2schematic/__init__.py",
+      "engines/netlist2schematic/symbol-geometry.json",
+      "engines/netlist2schematic/THIRD_PARTY_NOTICES.md",
+      "engines/netlist2schematic/analog-canvas-main/LICENSE.md",
+    ])
+      expect(readFileSync(join(pkg, path)).length, path).toBeGreaterThan(0);
+    expect(readFileSync(join(pkg, "wheels", wheelName))).toEqual(wheelBytes);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

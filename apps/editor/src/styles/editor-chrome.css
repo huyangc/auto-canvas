@@ -1276,8 +1276,13 @@
 }
 
 .project-unsaved-indicator {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
   color: var(--icm-accent);
-  font-size: 0.62rem;
+  font-size: 0.72rem;
+  line-height: 1;
   vertical-align: middle;
 }
 
@@ -1356,6 +1361,14 @@
   flex: 0 0 auto;
   width: 14px;
   height: 14px;
+}
+
+/* Compact square Agent MCP trigger placed between Auto Layout and File in
+   notebook mode; matches Undo/Redo (.app-history-action) proportions. */
+.app-action-notebook-mcp {
+  justify-content: center;
+  width: var(--icm-control-h);
+  padding: 0;
 }
 .app-action-primary {
   border-color: transparent;
@@ -2089,4 +2102,129 @@ button.app-project-name:focus-visible .app-project-name-edit-icon {
     display: inline-flex;
     align-items: center;
   }
+}
+
+.auto-new-project-dialog {
+  margin: auto;
+  padding: 0;
+  width: min(29rem, calc(100vw - 2.5rem));
+  border: 1px solid var(--icm-border-strong);
+  border-radius: var(--icm-radius-lg);
+  background: var(--icm-surface);
+  color: var(--icm-text);
+  box-shadow: var(--icm-shadow-lg);
+}
+
+.auto-new-project-dialog::backdrop {
+  background: rgb(15 23 42 / 32%);
+  backdrop-filter: blur(2px);
+}
+
+.auto-new-project-card {
+  display: grid;
+  gap: 1rem;
+  padding: 1.15rem 1.25rem 1.25rem;
+}
+
+.auto-new-project-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.auto-new-project-header h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.auto-new-project-header p {
+  margin: 4px 0 0;
+  color: var(--icm-text-muted);
+  font-size: var(--icm-font-sm);
+}
+
+.auto-new-project-close {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--icm-radius-sm);
+  background: transparent;
+  color: var(--icm-text-muted);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.auto-new-project-close:hover {
+  border-color: var(--icm-border);
+  background: var(--icm-surface-hover);
+  color: var(--icm-text);
+}
+
+.auto-new-project-options {
+  display: grid;
+  gap: 10px;
+}
+
+.auto-new-project-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--icm-border-strong);
+  border-radius: var(--icm-radius-md);
+  background: var(--icm-surface);
+  color: var(--icm-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.auto-new-project-option:hover,
+.auto-new-project-option:focus-visible {
+  border-color: var(--icm-accent);
+  background: var(--icm-surface-hover);
+}
+
+.auto-new-project-option--primary {
+  border-color: rgb(var(--icm-accent-rgb) / 40%);
+  background: var(--icm-accent-soft);
+}
+
+.auto-new-project-option--primary:hover,
+.auto-new-project-option--primary:focus-visible {
+  border-color: var(--icm-accent);
+  background: var(--icm-accent-tint);
+}
+
+.auto-new-project-option-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--icm-radius-sm);
+  background: var(--icm-surface);
+  border: 1px solid var(--icm-border);
+  color: var(--icm-accent);
+}
+
+.auto-new-project-option-copy {
+  display: grid;
+  gap: 3px;
+}
+
+.auto-new-project-option-copy strong {
+  font-size: var(--icm-font-md);
+  font-weight: 600;
+}
+
+.auto-new-project-option-copy small {
+  color: var(--icm-text-muted);
+  font-size: var(--icm-font-sm);
+  line-height: 1.4;
 }

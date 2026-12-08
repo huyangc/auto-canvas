@@ -6,7 +6,7 @@ import { freezePinGroups } from "./route.js";
 import { symmetricHalfParts } from "./symmetric-half-order.js";
 import { inferSeriesChannels, signalSeriesParts } from "./series-levels.js";
 import { transformPoint, pinExit, placementPitch } from "./geometry.js";
-import { visibleInstanceBounds } from "@icm/derived";
+import { buildEndpointObjectLookup, visibleInstanceBounds } from "@icm/derived";
 import { outputFacesLeft } from "./directed-blocks.js";
 import {
   reflectOrientation,
@@ -30,6 +30,7 @@ import {
   isMarker,
   isSource,
   signalDistances,
+  visibleDevicePins,
 } from "./placement-connectivity.js";
 import { placement, withPlacements } from "./geometry.js";
 import { mirroredNets, nonPolarPassive, symmetryTopology } from "./symmetry.js";
@@ -171,9 +172,10 @@ export function deviceRows(
   for (const component of topology.components)
     for (const id of [...component.pairs.flat(), ...component.axis])
       signalParts.delete(id);
+  const endpointLookup = buildEndpointObjectLookup(document);
   const rowById = new Map<string, number>();
   for (const i of devices) {
-    const pins = devicePins(i, resolver);
+    const pins = visibleDevicePins(document, i, resolver, endpointLookup);
     const channels = levels.channels.get(i.id) ?? [];
     const names = channels.length
       ? channels

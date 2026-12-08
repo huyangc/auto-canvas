@@ -30,7 +30,10 @@ import {
   resetLabelLookEdits,
 } from "../features/instance-display/reset-label-look";
 import type { useNetlistExportPreferences } from "../features/netlist-export/netlist-export-preferences";
-import { CanvasContextMenu } from "../features/selection/canvas-context-menu";
+import {
+  CanvasContextMenu,
+  type ContextMenuAction,
+} from "../features/selection/canvas-context-menu";
 import type { useSelectionController } from "../features/selection/selection-controller";
 import type { summarizeVisualDiagnostics } from "../features/selection/selection-inspector-details";
 import { hasVisualSelection } from "../features/selection/visual-selection";
@@ -74,6 +77,8 @@ export function EditorMenuBar({
   setStatus,
   setSelectionOpen,
   toggleLibraryPanel,
+  toggleObjectsPanel,
+  leftPanelMode,
   visibleLibraryPanelOpen,
   recoverySessions,
   project,
@@ -132,6 +137,9 @@ export function EditorMenuBar({
   createTabSession,
   createNewTabSession,
   projectTabs,
+  projectOpen = true,
+  onNewProjectAction,
+  onLastTabClosed,
   editorMode,
   changeEditorMode,
   bringUpDraw,
@@ -141,12 +149,15 @@ export function EditorMenuBar({
   autoLayoutRun,
   importNetlistInputRef,
   notebookUser,
+  onOpenNotebookMcp,
 }: {
   projectStore: EditorServices["projectStore"];
   publicAgentUiEnabled: boolean;
   setStatus: Dispatch<SetStateAction<string>>;
   setSelectionOpen: EditorPanels["setSelectionOpen"];
   toggleLibraryPanel: EditorPanels["toggleLibraryPanel"];
+  leftPanelMode: EditorPanels["leftPanelMode"];
+  toggleObjectsPanel: EditorPanels["toggleObjectsPanel"];
   visibleLibraryPanelOpen: boolean;
   recoverySessions: UseRecoveryCoordinatorResult["sessions"];
   project: CircuitProject;
@@ -205,6 +216,9 @@ export function EditorMenuBar({
   createTabSession: ProjectTabSessions["createTabSession"];
   createNewTabSession: ProjectTabSessions["createNewTabSession"];
   projectTabs: ProjectTabSessions["projectTabs"];
+  projectOpen?: boolean;
+  onNewProjectAction?: () => void;
+  onLastTabClosed?: () => void;
   editorMode: EditorMode;
   /** The switch: an explicit choice, remembered for the next open. */
   changeEditorMode: (mode: EditorMode) => void;
@@ -216,6 +230,7 @@ export function EditorMenuBar({
   autoLayoutRun: AutoLayoutRunView;
   importNetlistInputRef: RefObject<HTMLInputElement | null>;
   notebookUser?: HeaderNotebookUser;
+  onOpenNotebookMcp?: () => void;
 }) {
   const { exportDelivery } = useEditorServices();
   async function copyImportLink() {
@@ -248,14 +263,18 @@ export function EditorMenuBar({
   // the user menu's in accounts mode.
   const tabActions = {
     busy: projectTabs.busy || cloudManagementBusy || closingSaveBusy,
-    onNew: () => void projectTabs.open(() => createNewTabSession()),
+    onNew:
+      onNewProjectAction ??
+      (() => void projectTabs.open(() => createNewTabSession())),
     onOpenFile: () => tabProjectInputRef.current?.click(),
     onOpenCloudProjects: (scope?: HeaderCloudProjectsScope) =>
       openCloudProjects(scope),
     onClose: (trigger: HTMLElement | null) => closeActiveTab.current?.(trigger),
   };
+  const closeTabOptions = onLastTabClosed ? { onLastTabClosed } : undefined;
   return (
     <EditorAppChrome
+      projectOpen={projectOpen}
       projectTabs={
         <>
           <ProjectTabs
@@ -271,11 +290,19 @@ export function EditorMenuBar({
               projectNameEditing.current = editing;
             }}
             onClose={(id) => {
-              void projectTabs.close(id, () => createTabSession());
+              void projectTabs.close(
+                id,
+                () => createTabSession(),
+                closeTabOptions,
+              );
             }}
             closeActiveTab={closeActiveTab}
             onCloseMany={(ids) => {
-              void projectTabs.closeMany(ids, () => createTabSession());
+              void projectTabs.closeMany(
+                ids,
+                () => createTabSession(),
+                closeTabOptions,
+              );
             }}
             onSaveAndClose={saveAndCloseTabs}
             onNew={tabActions.onNew}
@@ -357,8 +384,10 @@ export function EditorMenuBar({
         const state = editorCommands.state({ id: "layout.auto" });
         return {
           start: {
-            enabled: state.enabled,
-            reason: state.reason,
+            enabled: projectOpen && state.enabled,
+            reason: projectOpen
+              ? state.reason
+              : "Import a netlist or open a project first",
             execute: () => editorCommands.execute({ id: "layout.auto" }),
           },
           cancel: editorCommands.state({ id: "layout.auto-cancel" }).enabled
@@ -398,8 +427,18 @@ export function EditorMenuBar({
             }
           : null
       }
+      notebookMcpAction={
+        notebookUser && onOpenNotebookMcp
+          ? {
+              label: "Agent MCP 接入",
+              execute: onOpenNotebookMcp,
+            }
+          : null
+      }
       drawingToolbar={{
         libraryPanelOpen: visibleLibraryPanelOpen,
+        leftPanelMode,
+        onToggleObjects: toggleObjectsPanel,
         projectPanel:
           projectPanel === "project-code"
             ? "project-code"
@@ -492,6 +531,7 @@ export function EditorCanvasContextMenu({
   hasDefinitionSelection,
   editorCommands,
   coupleInductors,
+  drawingOrderActions = [],
 }: {
   canvasContextMenu: { x: number; y: number };
   setCanvasContextMenu: Dispatch<
@@ -506,6 +546,7 @@ export function EditorCanvasContextMenu({
   editorCommands: ReturnType<typeof createEditorCommandRouter>;
   /** Offered only while two uncoupled inductors are the selection. */
   coupleInductors?: (() => void) | null;
+  drawingOrderActions?: readonly ContextMenuAction[];
 }) {
   return (
     <CanvasContextMenu
@@ -543,6 +584,7 @@ export function EditorCanvasContextMenu({
           enabled: editorCommands.state({ id: "properties.open" }).enabled,
           execute: () => editorCommands.execute({ id: "properties.open" }),
         },
+        ...drawingOrderActions,
         {
           label: "Copy (C)",
           enabled:

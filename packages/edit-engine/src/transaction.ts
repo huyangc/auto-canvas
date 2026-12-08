@@ -1,5 +1,22 @@
 import { z } from "zod";
-import { routeEnd, SchematicDocumentSchema } from "@icm/model";
+import { selectWireSubgraph } from "./wire-subgraph.js";
+import {
+  createTransactionDraft,
+  recordTransactionDraftWork,
+} from "./local-transaction-draft.js";
+import {
+  cellSymbolArtworkIssues,
+  equalJsonValue,
+  isValidatedCell,
+  parseOwnedDocument,
+  prepareOwnedDocument,
+  projectCellInterface,
+  routeEnd,
+  SchematicDocumentSchema,
+  parseRoutingDocument,
+  parseOwnedRoutingDocument,
+  resolveDrawingOrder,
+} from "@icm/model";
 import type { SchematicDocument } from "@icm/model";
 import { applyLabelSignalMigration } from "./label-signal-migration.js";
 import { diffDocumentObjectIds } from "./history.js";
@@ -55,6 +72,7 @@ import {
 import { applyPropertyTerminalEdit } from "./transaction-property-terminal.js";
 import { applyInstanceSignalFlowEdit } from "./transaction-instance-signal-flow.js";
 import { applyInstanceStyleOverrideEdit } from "./transaction-instance-style.js";
+import { applyDrawingPresentationEdit } from "./transaction-drawing-presentation.js";
 import { applyInstanceTransformEdit } from "./transaction-instance-transform.js";
 import { applyMosBulkEdit } from "./transaction-mos-bulk.js";
 import { applyNetPowerEdit } from "./transaction-net-power.js";
@@ -121,6 +139,24 @@ export function executeTransaction(
   document: SchematicDocument,
   input: EditTransaction | unknown,
   context: EditExecutionContext = {},
+  readMembership?: Parameters<typeof parseRoutingDocument>[1],
+): EditTransactionResult {
+  return applyTransaction(
+    document,
+    input,
+    context,
+    readMembership,
+    context.resultOwnership === "owned",
+  );
+}
+
+/** Owned candidates are consumed only by synchronous Canvas preparation. */
+export function applyTransaction(
+  document: SchematicDocument,
+  input: unknown,
+  context: EditExecutionContext,
+  readMembership: Parameters<typeof parseRoutingDocument>[1] | undefined,
+  keepOwned: boolean,
 ): EditTransactionResult {
   const parsed = EditTransactionSchema.safeParse(input);
   if (!parsed.success) {
@@ -132,10 +168,17 @@ export function executeTransaction(
     );
   }
 
-  return executeParsedTransaction(document, parsed.data, context, false);
+  return executeParsedTransaction(
+    document,
+    parsed.data,
+    context,
+    false,
+    readMembership,
+    keepOwned,
+  );
 }
 
-/** @internal Planner-generated JSON edits. The delivered list is validated by
+/** Planner-generated JSON edits. The delivered list is validated by
  * executeTransaction before it leaves the planner. Keep speculative results
  * outside the prepared-transaction mechanism used by commits. */
 export function previewPlannerTransaction(
@@ -172,6 +215,8 @@ function executeParsedTransaction(
   transaction: EditTransaction,
   context: EditExecutionContext,
   trustedPreview: boolean,
+  readMembership?: Parameters<typeof parseRoutingDocument>[1],
+  keepOwned = false,
 ): EditTransactionResult {
   if (transaction.documentId !== document.id) {
     return rejectTransaction(
@@ -199,8 +244,10 @@ function executeParsedTransaction(
     transaction.edits.every(
       (edit) =>
         edit.kind === "set_cell_symbol_presentation" &&
-        JSON.stringify(edit.presentation) ===
-          JSON.stringify(document.presentation.cellSymbol ?? null),
+        equalJsonValue(
+          edit.presentation,
+          document.presentation.cellSymbol ?? null,
+        ),
     )
   ) {
     return {
@@ -225,9 +272,12 @@ function executeParsedTransaction(
   if (prepared) return prepared;
 
   const proposedRevision = document.revision + 1;
-  const draft = trustedPreview
-    ? cloneModelValue(document)
-    : structuredClone(document);
+  const { document: draft, fallback } = trustedPreview
+    ? {
+        document: cloneModelValue(document),
+        fallback: "mutable-source" as const,
+      }
+    : createTransactionDraft(document, transaction.edits, context);
   const references = createReferenceValidationCache(draft);
   // Removing a Route's geometry states its geometry too: a Junction dragged
   // onto the pin at the far end of a stub collapses that stub.
@@ -286,54 +336,35 @@ function executeParsedTransaction(
       "mirror_instance",
       "align_instances",
       "set_instance_signal_flow_parameters",
+      "set_instance_style_override",
+      "set_route_style_override",
+      "set_object_document_style",
+      "patch_instance_netlist_parameters",
+      "set_instance_reference",
     ].includes(edit.kind),
   )
-    ? new Set([
-        ...document.routes.flatMap((route) =>
-          [route.start, routeEnd(route)].some(
-            (endpoint) =>
-              endpoint.kind === "terminal" &&
-              transformedInstanceIds.has(endpoint.instanceId),
-          )
-            ? [route.id]
-            : [],
-        ),
-        // Wiring that may travel with the moved parts, Junction to Junction
-        // included (carryTranslatedRouteComponents).
-        ...deriveInternalGroupSelection(document, [...transformedInstanceIds])
-          .routeIds,
-      ])
+    ? transformedInstanceIds.size === 0
+      ? new Set<string>()
+      : new Set([
+          ...document.routes.flatMap((route) =>
+            [route.start, routeEnd(route)].some(
+              (endpoint) =>
+                endpoint.kind === "terminal" &&
+                transformedInstanceIds.has(endpoint.instanceId),
+            )
+              ? [route.id]
+              : [],
+          ),
+          // Wiring that may travel with the moved parts, Junction to Junction
+          // included (carryTranslatedRouteComponents).
+          ...deriveInternalGroupSelection(document, [...transformedInstanceIds])
+            .routeIds,
+        ])
     : undefined;
-  const originalEndpointLookup = resolver
-    ? routingEndpointLookup(document)
-    : undefined;
-  const originalPathRead = resolver
-    ? prepareRoutePathRead(document, resolver, originalEndpointLookup)
-    : undefined;
-  // Only surviving routes can have a pre-existing geometry error to compare.
-  const originalRoutes = new Map(
-    document.routes
-      .filter(
-        (route) => !routeValidationIds || routeValidationIds.has(route.id),
-      )
-      .map((route) => [route.id, route]),
-  );
-  const originalNetLabelAnchors = resolver
-    ? captureNetLabelRouteAnchors(
-        document,
-        resolver,
-        routeValidationIds,
-        originalPathRead,
-      )
-    : [];
-  const originalRouteMarkerAnchors = resolver
-    ? captureRouteMarkerAnchors(
-        document,
-        resolver,
-        routeValidationIds,
-        originalPathRead,
-      )
-    : [];
+  let cachedOriginalEndpointLookup:
+    ReturnType<typeof routingEndpointLookup> | undefined;
+  const getOriginalEndpointLookup = () =>
+    (cachedOriginalEndpointLookup ??= routingEndpointLookup(document));
   const changedRouteIds = new Set<string>();
   let geometryChanged = false;
   let connectivityChanged = false;
@@ -388,6 +419,18 @@ function executeParsedTransaction(
       );
     }
     switch (edit.kind) {
+      case "set_body_fill":
+      case "reorder_drawing_objects": {
+        const outcome = applyDrawingPresentationEdit(edit, {
+          before: document,
+          draft,
+          resolver,
+          changedObjectIds,
+          reject: rejectAt,
+        });
+        if (!outcome.ok) return outcome.rejection;
+        continue;
+      }
       case "migrate_label_signal": {
         const beforeMigration = structuredClone(draft);
         try {
@@ -681,6 +724,31 @@ function executeParsedTransaction(
     geometryChanged = true;
   }
 
+  if (
+    changedObjectIds.size === 0 &&
+    transaction.edits.every(
+      (edit) =>
+        edit.kind === "set_body_fill" ||
+        edit.kind === "reorder_drawing_objects",
+    )
+  ) {
+    return {
+      ok: true,
+      applied: false,
+      revision: document.revision,
+      proposedRevision: document.revision,
+      document,
+      diff: {
+        documentId: document.id,
+        fromRevision: document.revision,
+        toRevision: document.revision,
+        editKinds: transaction.edits.map((edit) => edit.kind),
+        changedObjectIds: [],
+      },
+      diagnostics: [],
+    };
+  }
+
   if (resolver) {
     followStyledContactJunctions(
       document,
@@ -824,6 +892,13 @@ function executeParsedTransaction(
       transaction,
       resolver,
       changedObjectIds,
+      selectWireSubgraph(
+        document,
+        draft,
+        context,
+        transaction.edits,
+        changedObjectIds,
+      ),
     );
     if (!rebuilt.ok)
       return rejectTransaction(
@@ -1210,21 +1285,55 @@ function executeParsedTransaction(
     );
   }
 
-  if (resolver) {
-    const routesToValidate =
-      routeValidationIds === undefined
-        ? draft.routes
-        : draft.routes.filter(
-            (route) =>
-              routeValidationIds.has(route.id) || changedRouteIds.has(route.id),
+  if (
+    resolver &&
+    !(
+      routeValidationIds &&
+      routeValidationIds.size === 0 &&
+      changedRouteIds.size === 0 &&
+      !invalidatedBulkDefault &&
+      !reconciledBulkConnectivity
+    )
+  ) {
+    const originalEndpointLookup = getOriginalEndpointLookup();
+    const originalPathRead = prepareRoutePathRead(
+      document,
+      resolver,
+      originalEndpointLookup,
+    );
+    const inWireSubgraph =
+      invalidatedBulkDefault || reconciledBulkConnectivity
+        ? undefined
+        : selectWireSubgraph(
+            document,
+            draft,
+            context,
+            transaction.edits,
+            new Set([...changedObjectIds, ...changedRouteIds]),
           );
+    const originalRoutes = new Map(
+      document.routes
+        .filter(
+          (route) =>
+            (!inWireSubgraph || inWireSubgraph(route)) &&
+            (!routeValidationIds || routeValidationIds.has(route.id)),
+        )
+        .map((route) => [route.id, route]),
+    );
     const finalEndpointLookup = routingEndpointLookup(draft);
     const finalPathRead = prepareRoutePathRead(
       draft,
       resolver,
       finalEndpointLookup,
     );
-    for (const route of routesToValidate) {
+    for (const route of draft.routes) {
+      if (inWireSubgraph && !inWireSubgraph(route)) continue;
+      if (
+        routeValidationIds &&
+        !routeValidationIds.has(route.id) &&
+        !changedRouteIds.has(route.id)
+      )
+        continue;
       const original = originalRoutes.get(route.id);
       const originalPath = original && originalPathRead!(original);
       const resolvedPath = finalPathRead(route);
@@ -1268,20 +1377,37 @@ function executeParsedTransaction(
         changedRouteIds.add(route.id);
       }
     }
-    followNetLabelsOnChangedRoutes(
-      draft,
-      resolver,
-      originalNetLabelAnchors,
-      changedRouteIds,
-      changedObjectIds,
-    );
-    followRouteMarkersOnChangedRoutes(
-      draft,
-      resolver,
-      originalRouteMarkerAnchors,
-      changedRouteIds,
-      changedObjectIds,
-    );
+    // Original anchors are read from the untouched source Document. The
+    // follow operations consume only Routes whose geometry actually changed.
+    const anchorRouteIds = routeValidationIds
+      ? new Set([...changedRouteIds].filter((id) => routeValidationIds.has(id)))
+      : changedRouteIds;
+    if (anchorRouteIds.size) {
+      followNetLabelsOnChangedRoutes(
+        draft,
+        resolver,
+        captureNetLabelRouteAnchors(
+          document,
+          resolver,
+          anchorRouteIds,
+          originalPathRead,
+        ),
+        changedRouteIds,
+        changedObjectIds,
+      );
+      followRouteMarkersOnChangedRoutes(
+        draft,
+        resolver,
+        captureRouteMarkerAnchors(
+          document,
+          resolver,
+          anchorRouteIds,
+          originalPathRead,
+        ),
+        changedRouteIds,
+        changedObjectIds,
+      );
+    }
   }
 
   if (connectivityChanged) {
@@ -1298,9 +1424,44 @@ function executeParsedTransaction(
     context.externalSubcircuitDefinitions,
     changedObjectIds,
   );
-  const candidate = (
-    trustedPreview ? plannerDocumentChecks : SchematicDocumentSchema
-  ).safeParse(draft);
+  // A Cell drawn with its author's artwork keeps every Cell Pin mapped: a
+  // new Pin refuses here, by name, rather than as a schema path.
+  const artwork = draft.presentation.cellSymbol?.artwork;
+  const artworkIssue =
+    artwork &&
+    draft.netlist &&
+    cellSymbolArtworkIssues(
+      artwork,
+      projectCellInterface(draft.netlist).ports,
+    )[0];
+  if (artworkIssue)
+    return rejectTransaction(
+      document,
+      "EDIT_PRECONDITION",
+      `${draft.netlist!.name} is drawn with a custom symbol. ${artworkIssue.message}`,
+    );
+  if (draft.drawingOrder) draft.drawingOrder = resolveDrawingOrder(draft);
+  const canRetainValidatedRows = !fallback && isValidatedCell(document);
+  const ownedResult = keepOwned && transaction.dryRun !== true;
+  const candidate = trustedPreview
+    ? plannerDocumentChecks.safeParse(draft)
+    : keepOwned && readMembership
+      ? parseOwnedRoutingDocument(draft, document, readMembership)
+      : ownedResult && canRetainValidatedRows && !readMembership
+        ? prepareOwnedDocument(draft, document)
+        : readMembership
+          ? parseRoutingDocument(draft, readMembership)
+          : canRetainValidatedRows
+            ? (() => {
+                const parsed = parseOwnedDocument(draft, document);
+                return parsed.success
+                  ? {
+                      success: true as const,
+                      data: structuredClone(parsed.data),
+                    }
+                  : parsed;
+              })()
+            : SchematicDocumentSchema.safeParse(draft);
   if (!candidate.success) {
     return rejectTransaction(
       document,
@@ -1310,6 +1471,8 @@ function executeParsedTransaction(
     );
   }
 
+  if (!trustedPreview)
+    recordTransactionDraftWork(draft, candidate.data, fallback);
   const diff: EditDiff = {
     documentId: document.id,
     fromRevision: document.revision,

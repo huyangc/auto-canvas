@@ -102,3 +102,10 @@
   align-items: center;
   justify-content: center;
 }
+
+.project-tab-unsaved-dot {
+  color: var(--icm-accent);
+  font-size: 0.72rem;
+  line-height: 1;
+  vertical-align: middle;
+}

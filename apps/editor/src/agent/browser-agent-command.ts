@@ -46,13 +46,13 @@ import {
   resolveNetLabelOwnerRoute,
   planElectricalMarkerRename,
   proposedStandalonePowerConnection,
-  powerConnectionForSymbol,
   proposePowerRailSpan,
   type SchematicEdit,
   type TransformOperation,
   type RoutingOperationPlan,
 } from "@icm/edit-engine";
 import {
+  isSupplyPortSymbol,
   createCellDocument,
   deriveStableId,
   routeEnd,
@@ -113,7 +113,9 @@ import {
 import { instanceDisplayEdits } from "../features/instance-display/instance-display-edits";
 import {
   componentSupplyPins,
+  componentVocmPin,
   supplyPinsEdit,
+  vocmPinEdit,
 } from "../features/properties/component-visual-variants";
 import {
   planDisplayAlias,
@@ -142,12 +144,23 @@ import {
 import {
   planInitialMosBulkDefault,
   planMosBulkDefaultUpdate,
+  supplyMarkerBodyDomain,
 } from "../features/component-insert/mos-bulk-defaults";
+
 import {
   logicalNetChoiceForNet,
   logicalNetChoices,
 } from "../features/logical-net-choices";
 import { placedInstanceNetlist } from "../features/component-insert/placed-instance-netlist";
+
+/** A Cell Pin's own marker: a Port, or a supply port (VDD, Named Ground). */
+function isCellInterfaceMarker(symbolId: string): boolean {
+  return (
+    symbolId === "port" ||
+    symbolId === "port-filled" ||
+    isSupplyPortSymbol(symbolId)
+  );
+}
 
 /** What the live editor knows beyond the Project. */
 export interface BrowserAgentPlanningContext {
@@ -932,11 +945,7 @@ export function planBrowserAgentCommand(
           throw new Error(
             `Terminal direction targets an unknown new Instance: ${id}`,
           );
-        if (
-          !["port", "port-filled", "vdd-port"].includes(
-            command.instances[index]!.symbolId,
-          )
-        )
+        if (!isCellInterfaceMarker(command.instances[index]!.symbolId))
           throw new AgentCommandPlanningError(
             index,
             `Terminal direction requires a Cell interface marker: ${id}`,
@@ -947,9 +956,8 @@ export function planBrowserAgentCommand(
         if (index < 0)
           throw new Error(`Display targets an unknown new Instance: ${id}`);
         if (
-          ["port", "port-filled", "vdd-port", "ground"].includes(
-            command.instances[index]!.symbolId,
-          )
+          isCellInterfaceMarker(command.instances[index]!.symbolId) ||
+          command.instances[index]!.symbolId === "ground"
         )
           throw new AgentCommandPlanningError(
             index,
@@ -963,9 +971,7 @@ export function planBrowserAgentCommand(
       const placed: Instance[] = [];
       for (const [index, source] of command.instances.entries()) {
         starts.push(edits.length);
-        pins.push(
-          ["port", "port-filled", "vdd-port"].includes(source.symbolId),
-        );
+        pins.push(isCellInterfaceMarker(source.symbolId));
         const pinAnchor = command.pinAnchors?.[source.id];
         let instance = source;
         if (pinAnchor) {
@@ -1013,11 +1019,7 @@ export function planBrowserAgentCommand(
               },
             },
           };
-        if (
-          instance.symbolId === "port" ||
-          instance.symbolId === "port-filled" ||
-          instance.symbolId === "vdd-port"
-        ) {
+        if (isCellInterfaceMarker(instance.symbolId)) {
           // The compact action's reference names a Cell terminal, not a
           // device. Use the GUI's interface planner and bound name display.
           const { reference, netlist: _netlist, ...port } = instance;
@@ -1036,7 +1038,7 @@ export function planBrowserAgentCommand(
             netId,
             direction:
               command.terminalDirections?.[instance.id] ??
-              (instance.symbolId === "vdd-port" ? "inout" : "passive"),
+              (isSupplyPortSymbol(instance.symbolId) ? "inout" : "passive"),
             connectionEdits: [
               {
                 kind: "connect_endpoints",
@@ -1064,12 +1066,12 @@ export function planBrowserAgentCommand(
         const power = proposedStandalonePowerConnection(document, instance);
         if (power.rejected) throw new Error(power.rejected);
         edits.push({ kind: "add_instance", instance }, ...power.edits);
-        const supply = powerConnectionForSymbol(instance.symbolId);
-        if (supply && power.powerNetId)
+        const bodyDomain = supplyMarkerBodyDomain(instance.symbolId);
+        if (bodyDomain && power.powerNetId)
           edits.push(
             ...planInitialMosBulkDefault(
               document,
-              supply.domain,
+              bodyDomain,
               power.powerNetId,
               edits,
             ),
@@ -1240,17 +1242,42 @@ export function planBrowserAgentCommand(
           );
         }
       }
-      // An op-amp's VDD and VSS drawn as pins, as its Properties Supply pins
-      // switch draws them (#1833).
+      // A block's VDD and VSS drawn as pins, as its Properties Supply pins
+      // switch draws them (#1833, #1941).
       if (command.showSupplyPins !== undefined)
         for (const id of new Set(command.instanceIds)) {
           const instance = document.instances.find((item) => item.id === id);
           if (!instance) throw new Error(`Instance not found: ${id}`);
           if (componentSupplyPins(instance, resolver) === undefined)
             throw new Error(
-              `${instance.reference ?? instance.id} (${instance.symbolId}) has no supply pins to show; showSupplyPins is for an op-amp`,
+              `${instance.reference ?? instance.id} (${instance.symbolId}) has no supply pins to show; showSupplyPins is for a block that takes VDD and VSS, such as an op-amp, a gate or a flip-flop`,
             );
           const edit = supplyPinsEdit(instance, command.showSupplyPins);
+          if (edit) edits.push(edit);
+        }
+      // A fully differential op-amp's VOCM drawn as a pin (#2443), its
+      // supply pins as the call leaves them.
+      if (command.showVocmPin !== undefined)
+        for (const id of new Set(command.instanceIds)) {
+          const instance = document.instances.find((item) => item.id === id);
+          if (!instance) throw new Error(`Instance not found: ${id}`);
+          if (componentVocmPin(instance, resolver) === undefined)
+            throw new Error(
+              `${instance.reference ?? instance.id} (${instance.symbolId}) has no VOCM pin; showVocmPin is for a fully differential op-amp`,
+            );
+          const supplied = edits.findLast(
+            (edit) =>
+              edit.kind === "set_instance_symbol" && edit.instanceId === id,
+          );
+          const edit = vocmPinEdit(
+            supplied?.kind === "set_instance_symbol"
+              ? {
+                  ...instance,
+                  symbolVariantId: supplied.symbolVariantId ?? undefined,
+                }
+              : instance,
+            command.showVocmPin,
+          );
           if (edit) edits.push(edit);
         }
       return { edits };

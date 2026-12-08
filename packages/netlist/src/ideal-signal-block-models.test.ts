@@ -82,10 +82,54 @@ describe("generated block bodies", () => {
         !idealAnalogBlockCell(target, "spice") &&
         !IDEAL_LOGIC_TARGETS.includes(target) &&
         !IDEAL_SIGNAL_TARGETS.includes(target) &&
-        builtInModelContract(target)?.family !== "passive",
+        builtInModelContract(target)?.family !== "passive" &&
+        builtInModelContract(target)?.family !== "amplifier" &&
+        // A generic block is a call of the reader's own subcircuit.
+        builtInModelContract(target)?.family !== "generic",
     );
     expect(missing).toEqual([]);
   });
+
+  it.each([
+    ["impedance", "X1 n1 n2", "zs"],
+    ["two-port", "X1 p1 n1 p2 n2", "matching_network"],
+  ])(
+    "export a generic %s as a call of the subcircuit it stands for, defined by the reader (#2445)",
+    (symbolId, call, name) => {
+      const project = blockCell(symbolId);
+      const target = subcircuitDescriptor(symbolId)!.target;
+      for (const format of ["spice", "spectre"] as const) {
+        const result = createDesignNetlistExport(project, { format });
+        expect(result.status, JSON.stringify(result.diagnostics)).toBe("ready");
+        if (result.status !== "ready") return;
+        const line = format === "spice" ? call : call.replace(" ", " (") + ")";
+        expect(result.file.text).toMatch(
+          new RegExp(`^${line.replace(/[()]/gu, "\\$&")} ${target}$`, "mu"),
+        );
+        // No body: the reader's libraries define it.
+        expect(result.file.text).not.toMatch(
+          /^\.?subckt (impedance|two_port)/mu,
+        );
+        expect(result.diagnostics).toEqual([
+          expect.objectContaining({
+            code: "GENERIC_BLOCK_UNDEFINED",
+            severity: "warning",
+            objectIds: ["block"],
+          }),
+        ]);
+      }
+      // Named, it calls that subcircuit and says nothing.
+      project.documents[0]!.instances[0]!.netlist!.binding = {
+        kind: "unresolved-subcircuit",
+        name,
+      };
+      const named = createDesignNetlistExport(project);
+      expect(named.status).toBe("ready");
+      if (named.status !== "ready") return;
+      expect(named.file.text).toMatch(new RegExp(`^${call} ${name}$`, "mu"));
+      expect(named.diagnostics).toEqual([]);
+    },
+  );
 
   it("write the multiplier and the converters as single B-sources", () => {
     expect(spiceIdealSignalSubcircuit("multiplier")).toEqual([
@@ -100,6 +144,32 @@ describe("generated block bodies", () => {
       "BQ VOUT VSS V={max(V(VDD,VSS),1u)/pow(2,bits)*min(max(floor(V(VIN,VSS)*pow(2,bits)/max(V(VDD,VSS),1u)),0),pow(2,bits)-1)}",
       ".ends adc",
     ]);
+    const range = "max(V(VDD,VSS),1u)";
+    const level = (input: string) =>
+      `${range}/pow(2,bits)*min(max(floor(${input}*pow(2,bits)/${range}),0),pow(2,bits)-1)`;
+    expect(spiceIdealSignalSubcircuit("adc_differential")).toEqual([
+      "* Ideal differential ADC: V(VIP,VIN)+range/2 on 2^bits levels between VSS and VDD, no clock",
+      ".subckt adc_differential VDD VSS VIP VIN VOUT params: bits=8",
+      `BQ VOUT VSS V={${level(`(V(VIP,VIN)+${range}/2)`)}}`,
+      ".ends adc_differential",
+    ]);
+    const half = `(${level("V(VIN,VSS)")}-${range}/2)/2`;
+    expect(spiceIdealSignalSubcircuit("dac_differential")).toEqual([
+      "* Ideal differential DAC: 2^bits levels of V(VOP,VON) about mid-supply, no clock",
+      ".subckt dac_differential VDD VSS VIN VOP VON params: bits=8",
+      `BP VOP VSS V={${range}/2+${half}}`,
+      `BN VON VSS V={${range}/2-${half}}`,
+      ".ends dac_differential",
+    ]);
+  });
+
+  it.each([
+    ["adc-differential", "X1 VDD VSS VIP VIN VOUT adc_differential"],
+    ["dac-differential", "X1 VDD VSS VIN VOP VON dac_differential"],
+  ])("export the %s with each line of its pair on its own node", (id, call) => {
+    const spice = createDesignNetlistExport(blockCell(id));
+    if (spice.status !== "ready") throw new Error(`${id} blocked`);
+    expect(spice.file.text).toMatch(new RegExp(`^${call}$`, "mu"));
   });
 
   it("export the adder in SPICE and in Spectre from two unity sources", () => {
@@ -367,7 +437,187 @@ describe("generated block bodies", () => {
     );
   });
 
-  it.each(["multiplier", "adc", "dac"])(
+  it("export a transmission line as a call of its lossless T body (#2442)", () => {
+    const project = blockCell("transmission-line");
+    project.documents[0]!.instances[0]!.netlist!.parameters = {
+      z0: "75",
+      td: "{0.25/1G}",
+    };
+    const [spice, spectre] = (["spice", "spectre"] as const).map((format) => {
+      const result = createDesignNetlistExport(project, { format });
+      expect(result.status, JSON.stringify(result.diagnostics)).toBe("ready");
+      return result.status === "ready" ? result.file.text : "";
+    });
+    expect(spice).toContain(
+      [
+        ".subckt transmission_line p1 n1 p2 n2 params: z0=50 td=1n",
+        "T1 p1 n1 p2 n2 Z0={z0} TD={td}",
+        ".ends transmission_line",
+      ].join("\n"),
+    );
+    expect(spice).toMatch(
+      /^X1 p1 n1 p2 n2 transmission_line td=\{0\.25\/1G\} z0=75$/mu,
+    );
+    expect(spectre).toContain(
+      [
+        "subckt transmission_line (p1 n1 p2 n2)",
+        "parameters z0=50 td=1n",
+        "T1 (p1 n1 p2 n2) tline z0=z0 td=td",
+        "ends transmission_line",
+      ].join("\n"),
+    );
+    expect(spectre).toMatch(
+      /^X1 \(p1 n1 p2 n2\) transmission_line td=0\.25\/1G z0=75$/mu,
+    );
+  });
+
+  it("export a potentiometer as a call of its two-resistor body", () => {
+    const project = blockCell("potentiometer");
+    project.documents[0]!.instances[0]!.netlist!.parameters = {
+      r: "10k",
+      pos: "0.25",
+    };
+    const [spice, spectre] = (["spice", "spectre"] as const).map((format) => {
+      const result = createDesignNetlistExport(project, { format });
+      expect(result.status, JSON.stringify(result.diagnostics)).toBe("ready");
+      return result.status === "ready" ? result.file.text : "";
+    });
+    expect(spice).toContain(
+      [
+        ".subckt potentiometer n1 nw n2 params: r=10k pos=0.5",
+        "R1 n1 nw {max(r*pos,1m)}",
+        "R2 nw n2 {max(r*(1-pos),1m)}",
+        ".ends potentiometer",
+      ].join("\n"),
+    );
+    expect(spice).toMatch(/^X1 n1 nw n2 potentiometer pos=0.25 r=10k$/mu);
+    expect(spectre).toContain(
+      [
+        "subckt potentiometer (n1 nw n2)",
+        "parameters r=10k pos=0.5",
+        "R1 (n1 nw) resistor r=max(r*pos,1m)",
+        "R2 (nw n2) resistor r=max(r*(1-pos),1m)",
+        "ends potentiometer",
+      ].join("\n"),
+    );
+    expect(spectre).toMatch(/^X1 \(n1 nw n2\) potentiometer pos=0.25 r=10k$/mu);
+  });
+
+  it("export a unijunction as a call of its split base bar and emitter diode", () => {
+    const project = blockCell("ujt");
+    project.documents[0]!.instances[0]!.netlist!.parameters = {
+      rbb: "7k",
+      eta: "0.6",
+    };
+    const [spice, spectre] = (["spice", "spectre"] as const).map((format) => {
+      const result = createDesignNetlistExport(project, { format });
+      expect(result.status, JSON.stringify(result.diagnostics)).toBe("ready");
+      return result.status === "ready" ? result.file.text : "";
+    });
+    expect(spice).toContain(
+      [
+        ".subckt ujt e b1 b2 params: rbb=7k eta=0.65",
+        ".model de D(IS=1e-14 N=1)",
+        "RB1 nb b1 {rbb*eta}",
+        "RB2 b2 nb {rbb*(1-eta)}",
+        "DE e nb de",
+        ".ends ujt",
+      ].join("\n"),
+    );
+    expect(spice).toMatch(/^X1 e b1 b2 ujt eta=0.6 rbb=7k$/mu);
+    expect(spectre).toContain(
+      [
+        "subckt ujt (e b1 b2)",
+        "parameters rbb=7k eta=0.65",
+        "model de diode is=1e-14 n=1",
+        "RB1 (nb b1) resistor r=rbb*eta",
+        "RB2 (b2 nb) resistor r=rbb*(1-eta)",
+        "DE (e nb) de",
+        "ends ujt",
+      ].join("\n"),
+    );
+    expect(spectre).toMatch(/^X1 \(e b1 b2\) ujt eta=0.6 rbb=7k$/mu);
+  });
+
+  it("export a PUT as a call of its two-transistor body on the generic cards", () => {
+    const project = blockCell("put");
+    const [spice, spectre] = (["spice", "spectre"] as const).map((format) => {
+      const result = createDesignNetlistExport(project, { format });
+      expect(result.status, JSON.stringify(result.diagnostics)).toBe("ready");
+      return result.status === "ready" ? result.file.text : "";
+    });
+    expect(spice).toContain(
+      [
+        ".subckt put a g k",
+        ".model qn NPN(IS=1e-16 BF=100 VAF=100)",
+        ".model qp PNP(IS=1e-16 BF=50 VAF=50)",
+        "Q1 nk g a qp",
+        "Q2 g nk k qn",
+        "RGK nk k 1Meg",
+        "CGK nk k 10p",
+        ".ends put",
+      ].join("\n"),
+    );
+    expect(spice).toMatch(/^X1 a g k put$/mu);
+    expect(spectre).toContain(
+      [
+        "subckt put (a g k)",
+        "model qn bjt type=npn is=1e-16 bf=100 vaf=100",
+        "model qp bjt type=pnp is=1e-16 bf=50 vaf=50",
+        "Q1 (nk g a) qp",
+        "Q2 (g nk k) qn",
+        "RGK (nk k) resistor r=1M",
+        "CGK (nk k) capacitor c=10p",
+        "ends put",
+      ].join("\n"),
+    );
+    expect(spectre).toMatch(/^X1 \(a g k\) put$/mu);
+  });
+
+  it("export a Shockley diode as a call of its two-transistor body breaking over at vbo", () => {
+    const project = blockCell("shockley-diode");
+    project.documents[0]!.instances[0]!.netlist!.parameters = { vbo: "20" };
+    const [spice, spectre] = (["spice", "spectre"] as const).map((format) => {
+      const result = createDesignNetlistExport(project, { format });
+      expect(result.status, JSON.stringify(result.diagnostics)).toBe("ready");
+      return result.status === "ready" ? result.file.text : "";
+    });
+    expect(spice).toContain(
+      [
+        ".subckt shockley a k params: vbo=10",
+        ".model qn NPN(IS=1e-16 BF=100 VAF=100)",
+        ".model qp PNP(IS=1e-16 BF=50 VAF=50)",
+        ".model dj D(IS=1e-14 N=1)",
+        "Q1 p2 n1 a qp",
+        "Q2 n1 p2 k qn",
+        "VBO n1 nz DC {vbo-1.9}",
+        "DBO nz p2 dj",
+        "RGK p2 k 1k",
+        "CGK p2 k 10p",
+        ".ends shockley",
+      ].join("\n"),
+    );
+    expect(spice).toMatch(/^X1 a k shockley vbo=20$/mu);
+    expect(spectre).toContain(
+      [
+        "subckt shockley (a k)",
+        "parameters vbo=10",
+        "model qn bjt type=npn is=1e-16 bf=100 vaf=100",
+        "model qp bjt type=pnp is=1e-16 bf=50 vaf=50",
+        "model dj diode is=1e-14 n=1",
+        "Q1 (p2 n1 a) qp",
+        "Q2 (n1 p2 k) qn",
+        "VBO (n1 nz) vsource dc=vbo-1.9",
+        "DBO (nz p2) dj",
+        "RGK (p2 k) resistor r=1k",
+        "CGK (p2 k) capacitor c=10p",
+        "ends shockley",
+      ].join("\n"),
+    );
+    expect(spectre).toMatch(/^X1 \(a k\) shockley vbo=20$/mu);
+  });
+
+  it.each(["multiplier", "adc", "dac", "adc-differential", "dac-differential"])(
     "export the %s ready in SPICE, and to Spectre with a warning",
     (symbolId) => {
       const target = subcircuitDescriptor(symbolId)!.target;

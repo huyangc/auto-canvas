@@ -170,3 +170,96 @@ function unquote(value: string): string {
     ? value.slice(1, -1)
     : value;
 }
+
+const VALID_PUBLIC_HOSTNAME =
+  /^(?:[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.?|\[[0-9A-Fa-f:.]+\])$/u;
+
+function isLoopbackOrWildcardHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  const normalized = lower.replace(/\.+$/u, "");
+  return (
+    normalized === "" ||
+    normalized.includes("*") ||
+    normalized === "localhost" ||
+    normalized.endsWith(".localhost") ||
+    normalized === "0.0.0.0" ||
+    /^127(?:\.\d{1,3}){3}$/u.test(normalized) ||
+    lower === "[::1]" ||
+    lower === "[::]" ||
+    lower === "[::ffff:0:0]" ||
+    /^\[::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}\]$/u.test(lower)
+  );
+}
+
+function parseStrictOrigin(raw: string): string | undefined {
+  const trimmed = raw.trim();
+  if (trimmed === "") return undefined;
+  try {
+    const url = new URL(trimmed);
+    if (
+      (url.protocol !== "http:" && url.protocol !== "https:") ||
+      !VALID_PUBLIC_HOSTNAME.test(url.hostname) ||
+      (url.origin !== trimmed && `${url.origin}/` !== trimmed)
+    )
+      return undefined;
+    return url.origin;
+  } catch {
+    return undefined;
+  }
+}
+
+function parseExternalOrigin(raw: string): string | undefined {
+  const trimmed = raw.trim();
+  if (!/^https?:\/\/[^/?#@\\]+(?:[/?#]|$)/iu.test(trimmed)) return undefined;
+  try {
+    const url = new URL(trimmed);
+    if (
+      (url.protocol !== "http:" && url.protocol !== "https:") ||
+      url.username !== "" ||
+      url.password !== "" ||
+      !VALID_PUBLIC_HOSTNAME.test(url.hostname) ||
+      isLoopbackOrWildcardHost(url.hostname)
+    )
+      return undefined;
+    return url.origin;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Derives a default browser-facing HTTP(S) origin from silicon-notebook's
+ * `.env` when `AUTO_CANVAS_PUBLIC_ORIGIN` is unset in the process environment.
+ * Checks `AUTO_CANVAS_PUBLIC_ORIGIN` first (strict origin), then
+ * `PUBLIC_WEB_BASE_URL` (the browser-facing Web origin that hosts `/canvas`,
+ * ignoring loopback and wildcard hosts). Never infers from `MCP_PUBLIC_URL`,
+ * which may point to a separate Notebook API host without `/canvas`. Returns
+ * undefined when no usable URL is present; never throws.
+ */
+export function notebookPublicOrigin(envFileText: string): string | undefined {
+  if (CONTROL.test(envFileText)) return undefined;
+  const values = new Map<string, string>();
+  for (const text of envFileText.split("\n")) {
+    if (BLANK.test(text) || COMMENT.test(text)) continue;
+    const assignment = ASSIGNMENT.exec(text);
+    if (!assignment) continue;
+    const key = assignment[1]!;
+    if (key === "AUTO_CANVAS_PUBLIC_ORIGIN") {
+      values.set("AUTO_CANVAS_PUBLIC_ORIGIN", unquote(assignment[2]!));
+    } else if (key.toUpperCase() === "PUBLIC_WEB_BASE_URL") {
+      // silicon-notebook reads .env with Pydantic case_sensitive=False.
+      values.set("PUBLIC_WEB_BASE_URL", unquote(assignment[2]!));
+    }
+  }
+  const explicit = values.get("AUTO_CANVAS_PUBLIC_ORIGIN");
+  if (explicit !== undefined) {
+    const parsed = parseStrictOrigin(explicit);
+    if (parsed !== undefined) return parsed;
+  }
+  const webBase = values.get("PUBLIC_WEB_BASE_URL");
+  if (webBase !== undefined) {
+    const parsed = parseExternalOrigin(webBase);
+    if (parsed !== undefined) return parsed;
+  }
+  return undefined;
+}

@@ -200,7 +200,7 @@ it("caps extra finishing for high-score runs even inside the relative margin", (
   expect(selection.shouldFinishRunner(base, candidate, resolver)).toBe(false);
 });
 
-it("finishes the runner and local-loop finalists as on main, then attachment, gate-row and half-order variants", () => {
+it("finishes the runner, attachment, gate-row and half-order finalists in order", () => {
   const cheap = run(route([]));
   const expensive = run(detour);
   const pass: selection.FinalistPass = {
@@ -209,7 +209,6 @@ it("finishes the runner and local-loop finalists as on main, then attachment, ga
       ["halfOrder", structuredClone(cheap)],
       ["gateRow", structuredClone(cheap)],
       ["attachment", structuredClone(cheap)],
-      ["localLoop", cheap],
       ["runner", expensive],
     ]),
     pending: new WeakMap(),
@@ -217,29 +216,25 @@ it("finishes the runner and local-loop finalists as on main, then attachment, ga
   // Fixed order regardless of provisional scores or insertion order.
   expect(selection.rankedFinalists(pass, resolver)).toEqual([
     "runner",
-    "localLoop",
     "attachment",
     "gateRow",
     "halfOrder",
   ]);
-  pass.available.set("localLoop", expensive);
+  pass.available.set("attachment", expensive);
   expect(selection.rankedFinalists(pass, resolver)).toEqual([
     "runner",
-    "localLoop",
     "attachment",
     "gateRow",
     "halfOrder",
   ]);
   pass.available.delete("runner");
   expect(selection.rankedFinalists(pass, resolver)).toEqual([
-    "localLoop",
     "attachment",
     "gateRow",
     "halfOrder",
   ]);
-  pass.available.delete("localLoop");
+  pass.available.delete("attachment");
   expect(selection.rankedFinalists(pass, resolver)).toEqual([
-    "attachment",
     "gateRow",
     "halfOrder",
   ]);

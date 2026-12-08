@@ -253,3 +253,59 @@ it("keeps a Cell symbol layout's W from a dialog in Auto mode", async () => {
   expect(handleCellLayoutKeyDown).toHaveBeenCalledOnce();
   dialog.remove();
 });
+
+it("blocks window-level editor shortcuts while the Auto New Project chooser is open", async () => {
+  const { editorCommands, dependencies, render } = mountModeRouter("auto");
+  Object.assign(dependencies, { autoNewProjectOpen: true });
+  await act(async () => render());
+  press({ key: "z", ctrlKey: true });
+  press({ key: "Delete" });
+  expect(editorCommands.execute).not.toHaveBeenCalled();
+});
+
+it("blocks window-level editor shortcuts and handles Escape while the Notebook MCP modal is open", async () => {
+  const { editorCommands, dependencies, render } = mountModeRouter("auto");
+  const setNotebookMcpOpen = vi.fn();
+  Object.assign(dependencies, { notebookMcpOpen: true, setNotebookMcpOpen });
+  await act(async () => render());
+  press({ key: "z", ctrlKey: true });
+  press({ key: "Delete" });
+  expect(editorCommands.execute).not.toHaveBeenCalled();
+  const laterCaptureListener = vi.fn();
+  window.addEventListener("keydown", laterCaptureListener, true);
+  try {
+    press({ key: "Escape" });
+  } finally {
+    window.removeEventListener("keydown", laterCaptureListener, true);
+  }
+  expect(setNotebookMcpOpen).toHaveBeenCalledWith(false);
+  expect(laterCaptureListener).not.toHaveBeenCalled();
+});
+
+it("lets Enter activate the Notebook MCP toolbar trigger without finishing a canvas wire", async () => {
+  const { dependencies, render } = mountModeRouter("draw");
+  const finishWireAtPoint = vi.fn();
+  Object.assign(dependencies, {
+    tool: "wire",
+    wireSource: { x: 0, y: 0 },
+    wirePreviewPoint: { x: 40, y: 0 },
+    wireDraftSteps: [],
+    finishWireAtPoint,
+  });
+  await act(async () => render());
+  const trigger = document.createElement("button");
+  trigger.className = "app-action app-action-notebook-mcp";
+  document.body.append(trigger);
+  const event = new KeyboardEvent("keydown", {
+    key: "Enter",
+    bubbles: true,
+    cancelable: true,
+  });
+  trigger.dispatchEvent(event);
+  expect(event.defaultPrevented).toBe(false);
+  expect(finishWireAtPoint).not.toHaveBeenCalled();
+  // On the canvas, Enter still finishes the active wire preview.
+  press({ key: "Enter" });
+  expect(finishWireAtPoint).toHaveBeenCalledOnce();
+  trigger.remove();
+});

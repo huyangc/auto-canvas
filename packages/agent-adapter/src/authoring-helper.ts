@@ -22,8 +22,10 @@ import {
   couplableInductorPins,
   couplesInstances,
   nextInductorCouplingName,
+  supplyMarkerForSymbol,
 } from "@icm/derived";
 import {
+  isSupplyPortSymbol,
   InstancePlacementRequestSchema,
   reflectOrientation,
   SignalFlowParametersSchema,
@@ -561,6 +563,13 @@ export function nativeForm(
     default:
       return action;
   }
+}
+
+/** The Cell Pin name a supply port takes when given none: VDD, or VSS. */
+function supplyPortDefaultName(symbol: string): string | undefined {
+  return isSupplyPortSymbol(symbol)
+    ? supplyMarkerForSymbol(symbol)?.name
+    : undefined;
 }
 
 export function compileActions(
@@ -1330,7 +1339,9 @@ function compilePlaceComponent(
     );
   }
   const powerMarker = action.symbol === "ground";
-  const cellPin = ["port", "port-filled", "vdd-port"].includes(action.symbol);
+  const cellPin =
+    ["port", "port-filled"].includes(action.symbol) ||
+    isSupplyPortSymbol(action.symbol);
   if (action.direction && !cellPin)
     throw new ActionCompileError(
       index,
@@ -1407,8 +1418,7 @@ function compilePlaceComponent(
     action.parameters,
   );
   const variant = action.variant ?? catalogSymbol.defaultVariantId ?? undefined;
-  const reference =
-    action.reference ?? (action.symbol === "vdd-port" ? "VDD" : undefined);
+  const reference = action.reference ?? supplyPortDefaultName(action.symbol);
   const mirrored = action.mirrorOf
     ? mirroredPlacement(index, action, document)
     : undefined;

@@ -8,6 +8,7 @@ import type {
 } from "@icm/model";
 import { foldNetName, routeEnd, isFrozenSnapshot } from "@icm/model";
 import { registerDocumentCache } from "./document-caches.js";
+import { groupedBy } from "./contact.js";
 import {
   resolveCommittedDocumentLogicalNets,
   type ResolvedDocumentLogicalNets,
@@ -56,6 +57,47 @@ interface BulkRouteIndex {
 const bulkRouteIndexes = registerDocumentCache(
   new WeakMap<SchematicDocument, BulkRouteIndex>(),
 );
+
+const bodyNetsByMembership = new WeakMap<readonly Net[], Map<string, Net>>();
+const supplyMarkerInstances = new WeakMap<readonly Instance[], Instance[]>();
+
+function supplyMarkerCandidates(instances: Instance[]): readonly Instance[] {
+  if (!isFrozenSnapshot(instances)) return instances;
+  let markers = supplyMarkerInstances.get(instances);
+  if (!markers) {
+    markers = instances.filter((instance) =>
+      supplyMarkerForSymbol(instance.symbolId),
+    );
+    supplyMarkerInstances.set(instances, markers);
+  }
+  return markers;
+}
+
+/** First physical B membership in document order, including legacy duplicates. */
+function indexMosBodyNets(nets: readonly Net[]): Map<string, Net> {
+  const cached = bodyNetsByMembership.get(nets);
+  if (cached) return cached;
+  const bodies = new Map<string, Net>();
+  for (const net of nets) {
+    for (const terminal of net.terminals) {
+      if (terminal.pinName === "B" && !bodies.has(terminal.instanceId))
+        bodies.set(terminal.instanceId, net);
+    }
+  }
+  if (isFrozenSnapshot(nets)) bodyNetsByMembership.set(nets, bodies);
+  return bodies;
+}
+
+function connectedMosBodyNet(document: SchematicDocument, instanceId: string) {
+  if (isFrozenSnapshot(document.nets))
+    return indexMosBodyNets(document.nets).get(instanceId);
+  return document.nets.find((net) =>
+    net.terminals.some(
+      (terminal) =>
+        terminal.instanceId === instanceId && terminal.pinName === "B",
+    ),
+  );
+}
 
 function bulkContactKeys(index: BulkRouteIndex, route: RouteBranch): string[] {
   return [route.start, routeEnd(route)].flatMap((endpoint) => {
@@ -272,10 +314,10 @@ export function drawnSupplyLogicalNetIds(
 }
 
 /** A supply named as a negative rail: VEE, VSS or VNEG, any case and suffix. */
-const NEGATIVE_SUPPLY_NAME = /^[ad]?(?:vee|vss|vneg)[a-z0-9_]*$/iu;
+const NEGATIVE_SUPPLY_NAME = /^[adp]?(?:vee|vss|vneg)[a-z0-9_]*$/iu;
 
 /**
- * Whether a Net name reads as a negative rail (VEE, VSS, VNEG; an a/d
+ * Whether a Net name reads as a negative rail (VEE, VSS, VNEG; an a/d/p
  * prefix, any suffix). The one rule {@link drawnNegativeSupplyNet} and the
  * export's lowest-supply check share, so a substrate the Process puts on that
  * rail is never also reported off the lowest supply (#1530).
@@ -297,7 +339,7 @@ export function drawnNegativeSupplyNet(
   logicalNets?: ResolvedDocumentLogicalNets,
 ): Net | undefined {
   const resolved = logicalNets ?? resolveCommittedDocumentLogicalNets(document);
-  const drawn = drawnSupplyNets(document, "vdd", resolved);
+  const drawn = drawnSupplyNets(document, "vdd", resolved, "all-vdd-role");
   const negative = drawn.nets.filter((_net, index) =>
     namesNegativeSupply(
       resolved.byId.get(drawn.logicalNetIds[index]!)?.name ?? "",
@@ -342,19 +384,67 @@ export function pdkSubstrateDefaultNet(
   return document.nets.find((net) => net.id === groundId);
 }
 
+type DrawnSupplyMode = "domain" | "all-vdd-role";
+
 function drawnSupplyNets(
   document: SchematicDocument,
   domain: SupplyDomain,
   logicalNets?: ResolvedDocumentLogicalNets,
+  mode: DrawnSupplyMode = "domain",
 ): { nets: Net[]; logicalNetIds: string[]; contradictory: boolean } {
   const resolved = logicalNets ?? resolveCommittedDocumentLogicalNets(document);
+  const vddMarkersByGroup = new Map<
+    string,
+    { positive: boolean; negative: boolean }
+  >();
+  const markerNetByInstanceId = new Map<string, Net>();
+  for (const instance of supplyMarkerCandidates(document.instances)) {
+    const marker = supplyMarkerForSymbol(instance.symbolId);
+    if (!marker) continue;
+    const net = document.nets.find((candidate) =>
+      candidate.terminals.some(
+        (terminal) =>
+          terminal.instanceId === instance.id &&
+          terminal.pinName === marker.pinName,
+      ),
+    );
+    if (!net) continue;
+    markerNetByInstanceId.set(instance.id, net);
+    if (marker.domain !== "vdd") continue;
+    const groupId = resolved.byBaseNetId.get(net.id)?.id ?? net.id;
+    const flags = vddMarkersByGroup.get(groupId) ?? {
+      positive: false,
+      negative: false,
+    };
+    if (marker.polarity === "negative") flags.negative = true;
+    else flags.positive = true;
+    vddMarkersByGroup.set(groupId, flags);
+  }
+  const isNegativeOrReturnSupply = (netId: string) => {
+    const group = resolved.byBaseNetId.get(netId);
+    if (group?.name && namesNegativeSupply(group.name)) return true;
+    const flags = vddMarkersByGroup.get(group?.id ?? netId);
+    return Boolean(flags?.negative && !flags.positive);
+  };
   const candidates = new Map<string, Net>();
   let contradictory = false;
   const addCandidate = (netId: string) => {
     const group = resolved.byBaseNetId.get(netId);
-    if (group && group.powerDomain !== "none" && group.powerDomain !== domain) {
-      contradictory = true;
+    if (
+      domain === "vdd" &&
+      mode === "domain" &&
+      isNegativeOrReturnSupply(netId)
+    )
       return;
+    if (group && group.powerDomain !== "none" && group.powerDomain !== domain) {
+      if (!(
+        domain === "ground" &&
+        group.powerDomain === "vdd" &&
+        isNegativeOrReturnSupply(netId)
+      )) {
+        contradictory = true;
+        return;
+      }
     }
     const [first] = [...(group?.baseNetIds ?? [netId])].sort((left, right) =>
       left.localeCompare(right, "en"),
@@ -374,16 +464,10 @@ function drawnSupplyNets(
     if (foldNetName(terminal.name) === formalName) addCandidate(terminal.netId);
   // A wired marker remains an independent declaration when another Port or
   // claim exists; a disagreement must not silently select either supply.
-  for (const instance of document.instances) {
+  for (const instance of supplyMarkerCandidates(document.instances)) {
     const marker = supplyMarkerForSymbol(instance.symbolId);
     if (marker?.domain !== domain) continue;
-    const net = document.nets.find((candidate) =>
-      candidate.terminals.some(
-        (terminal) =>
-          terminal.instanceId === instance.id &&
-          terminal.pinName === marker.pinName,
-      ),
-    );
+    const net = markerNetByInstanceId.get(instance.id);
     if (net) addCandidate(net.id);
   }
   return {
@@ -410,6 +494,151 @@ export function supplyDefaultMosBulkNet(
   );
 }
 
+function configuredBulkNetId(document: SchematicDocument, kind: MosBulkKind) {
+  return kind === "nmos"
+    ? document.mosBulkDefaults?.nmosNetId
+    : document.mosBulkDefaults?.pmosNetId;
+}
+
+function createMosBulkRead(
+  document: SchematicDocument,
+  logicalNets?: ResolvedDocumentLogicalNets,
+) {
+  const supplies = new Map<MosBulkKind, Net | undefined>();
+  const defaults = new Map<MosBulkKind, Net | undefined>();
+  const sourceIdsByNet = new Map<string, ReadonlySet<string>>();
+  let routes: BulkRouteIndex | undefined;
+  let wiredNets: Set<string> | undefined;
+  let evidenceByNet:
+    | ReadonlyMap<
+        string,
+        readonly SchematicDocument["connectivityEvidence"][number][]
+      >
+    | undefined;
+  const evidenceFor = (netId: string) => {
+    evidenceByNet ??= groupedBy(
+      document.connectivityEvidence,
+      (item) => item.netId,
+    );
+    return evidenceByNet.get(netId) ?? [];
+  };
+  return {
+    bodyNets: indexMosBodyNets(document.nets),
+    unconnectedBodies: new Set(
+      document.noConnects.flatMap(({ endpoint }) =>
+        endpoint.kind === "terminal" && endpoint.pinName === "B"
+          ? [endpoint.instanceId]
+          : [],
+      ),
+    ),
+    defaultSupply(kind: MosBulkKind) {
+      if (!supplies.has(kind))
+        supplies.set(
+          kind,
+          supplyDefaultMosBulkNet(document, kind, logicalNets),
+        );
+      return supplies.get(kind);
+    },
+    configuredNet(kind: MosBulkKind) {
+      if (!defaults.has(kind)) {
+        const id = configuredBulkNetId(document, kind);
+        defaults.set(
+          kind,
+          id ? document.nets.find((net) => net.id === id) : undefined,
+        );
+      }
+      return defaults.get(kind);
+    },
+    hasExplicitRoute(instanceId: string) {
+      return (routes ??= bulkRouteIndex(document)).explicit.has(instanceId);
+    },
+    instance(instanceId: string) {
+      return (routes ??= bulkRouteIndex(document)).instances.get(instanceId);
+    },
+    hasGeometryOrCellTerminal(netId: string) {
+      wiredNets ??= new Set([
+        ...document.routes.map((route) => route.netId),
+        ...document.junctions.map((junction) => junction.netId),
+        ...(document.netlist?.terminals ?? []).map(
+          (terminal) => terminal.netId,
+        ),
+      ]);
+      return wiredNets.has(netId);
+    },
+    evidence: evidenceFor,
+    sourceIds(netId: string) {
+      let ids = sourceIdsByNet.get(netId);
+      if (!ids) {
+        ids = spiceSourceIds(evidenceFor(netId));
+        sourceIdsByNet.set(netId, ids);
+      }
+      return ids;
+    },
+  };
+}
+
+type MosBulkRead = ReturnType<typeof createMosBulkRead>;
+
+/** Resolve a series of bodies against one synchronous view of the Cell. */
+function readMosBulkConnections(
+  document: SchematicDocument,
+  logicalNets: ResolvedDocumentLogicalNets,
+) {
+  const read = createMosBulkRead(document, logicalNets);
+  return (instance: Instance) =>
+    resolveInstanceBody(document, instance, logicalNets, read);
+}
+
+/** Identify the bodies the Edit Engine may reconcile on this insertion snapshot. */
+export function mosBulkReconciliationCandidates(
+  document: SchematicDocument,
+  instances: readonly Instance[],
+  logicalNets?: ResolvedDocumentLogicalNets,
+): string[] {
+  let read: MosBulkRead | undefined;
+  const detachedByKind = {
+    nmos: new Map<Net, boolean>(),
+    pmos: new Map<Net, boolean>(),
+  };
+  return instances.flatMap((instance) => {
+    const kind = mosBulkKind(instance);
+    if (!kind) return [];
+    const configuredId = configuredBulkNetId(document, kind);
+    if (!configuredId && !instance.mosBulkBinding) return [];
+    const current = (read ??= createMosBulkRead(document, logicalNets));
+    if (current.hasExplicitRoute(instance.id))
+      return instance.mosBulkBinding ? [instance.id] : [];
+    if (!configuredId) return [];
+
+    const resolution = resolveInstanceBody(
+      document,
+      instance,
+      logicalNets,
+      current,
+    );
+    if (resolution?.status === "cell-default" && !resolution.materialized)
+      return [instance.id];
+    if (resolution?.status !== "explicit" || !resolution.materialized)
+      return [];
+    if (resolution.net.id === configuredId) return [instance.id];
+    const detached = detachedByKind[kind];
+    if (!detached.has(resolution.net)) {
+      detached.set(
+        resolution.net,
+        Boolean(
+          detachedBulkDefault(
+            document,
+            resolution.net,
+            current.configuredNet(kind),
+            current,
+          ),
+        ),
+      );
+    }
+    return detached.get(resolution.net) ? [instance.id] : [];
+  });
+}
+
 /**
  * Single authority for MOS body intent. Net membership remains the electrical
  * truth; this function only explains where that truth came from: explicit B
@@ -426,25 +655,32 @@ export function resolveMosBulkConnection(
     typeof instanceOrId === "string"
       ? document.instances.find((candidate) => candidate.id === instanceOrId)
       : instanceOrId;
-  if (!instance || !mosBulkKind(instance)) return undefined;
+  return instance && resolveInstanceBody(document, instance, logicalNets);
+}
 
-  const connectedNet = document.nets.find((net) =>
-    net.terminals.some(
-      (terminal) =>
-        terminal.instanceId === instance.id && terminal.pinName === "B",
-    ),
-  );
+function resolveInstanceBody(
+  document: SchematicDocument,
+  instance: Instance,
+  logicalNets?: ResolvedDocumentLogicalNets,
+  read?: MosBulkRead,
+): MosBulkResolution | undefined {
+  const kind = mosBulkKind(instance);
+  if (!kind) return undefined;
+
+  const connectedNet = read
+    ? read.bodyNets.get(instance.id)
+    : connectedMosBodyNet(document, instance.id);
   // A body alone on the Net its own policy binding named, with no geometry,
   // no name and no Cell terminal, is what a paste or a deleted supply marker
   // left behind — not a connection anybody drew. Reading it as one strands
   // the body on a node nothing else reaches: the netlist writes that node
   // once and a matched pair ends up with one body on ground and the other on
   // nothing. Reclaim it here the way reconciliation does on an edit.
-  const residue = strandedMosBulkNet(document, instance);
-  if (connectedNet && !residue) {
-    const origin = hasExplicitMosBulkRoute(document, instance.id)
-      ? undefined
-      : instance.mosBulkBinding;
+  if (connectedNet && !isStrandedBulk(document, instance, connectedNet, read)) {
+    const explicit = read
+      ? read.hasExplicitRoute(instance.id)
+      : hasExplicitMosBulkRoute(document, instance.id);
+    const origin = explicit ? undefined : instance.mosBulkBinding;
     return {
       status: origin?.netId === connectedNet.id ? origin.origin : "explicit",
       instance,
@@ -454,12 +690,14 @@ export function resolveMosBulkConnection(
   }
 
   if (
-    document.noConnects.some(
-      (item) =>
-        item.endpoint.kind === "terminal" &&
-        item.endpoint.instanceId === instance.id &&
-        item.endpoint.pinName === "B",
-    )
+    read
+      ? read.unconnectedBodies.has(instance.id)
+      : document.noConnects.some(
+          (item) =>
+            item.endpoint.kind === "terminal" &&
+            item.endpoint.instanceId === instance.id &&
+            item.endpoint.pinName === "B",
+        )
   ) {
     return {
       status: "no-connect",
@@ -480,14 +718,12 @@ export function resolveMosBulkConnection(
     };
   }
 
-  const kind = mosBulkKind(instance)!;
-  const configuredId =
-    kind === "nmos"
-      ? document.mosBulkDefaults?.nmosNetId
-      : document.mosBulkDefaults?.pmosNetId;
-  const configured = configuredId
-    ? document.nets.find((net) => net.id === configuredId)
-    : undefined;
+  const configuredId = configuredBulkNetId(document, kind);
+  const configured = read
+    ? read.configuredNet(kind)
+    : configuredId
+      ? document.nets.find((net) => net.id === configuredId)
+      : undefined;
   if (configured) {
     return {
       status: "cell-default",
@@ -497,7 +733,9 @@ export function resolveMosBulkConnection(
     };
   }
 
-  const supply = supplyDefaultMosBulkNet(document, kind, logicalNets);
+  const supply = read
+    ? read.defaultSupply(kind)
+    : supplyDefaultMosBulkNet(document, kind, logicalNets);
   if (supply) {
     return {
       status: "supply-default",
@@ -599,6 +837,7 @@ export function mosBodiesOffSourceSupply(
     }
     return undefined;
   };
+  let resolveBody: ReturnType<typeof readMosBulkConnections> | undefined;
   return document.instances.flatMap((instance) => {
     const kind = mosBulkKind(instance);
     if (!kind) return [];
@@ -606,7 +845,10 @@ export function mosBodiesOffSourceSupply(
     // most Cells have one, and then no body is looked up at all.
     const domain = suppliesOf(kind === "nmos" ? "ground" : "vdd");
     if (domain.size < 2) return [];
-    const resolution = resolveMosBulkConnection(document, instance, resolved);
+    const resolution = (resolveBody ??= readMosBulkConnections(
+      document,
+      resolved,
+    ))(instance);
     if (!resolution?.net) return [];
     const status = placedBodies?.get(instance.id) ?? resolution.status;
     if (status === "explicit") return [];
@@ -651,33 +893,67 @@ export function strandedMosBulkNet(
       ? document.instances.find((candidate) => candidate.id === instanceOrId)
       : instanceOrId;
   if (!instance?.mosBulkBinding || !mosBulkKind(instance)) return undefined;
-  // A legacy `supply-default` binding is the old materialized supply
-  // connection, readable compatibility data rather than something a paste or
-  // a deleted marker left behind. Residue is what this editor writes for a
-  // Cell's policy or for one instance.
-  if (instance.mosBulkBinding.origin === "supply-default") return undefined;
-  const net = document.nets.find((candidate) =>
-    candidate.terminals.some(
-      (terminal) =>
-        terminal.instanceId === instance.id && terminal.pinName === "B",
+  const net = connectedMosBodyNet(document, instance.id);
+  return net && isStrandedBulk(document, instance, net) ? net : undefined;
+}
+
+function hasBulkNetGeometryOrCellTerminal(
+  document: SchematicDocument,
+  netId: string,
+  read?: MosBulkRead,
+): boolean {
+  return read
+    ? read.hasGeometryOrCellTerminal(netId)
+    : document.routes.some((route) => route.netId === netId) ||
+        document.junctions.some((junction) => junction.netId === netId) ||
+        (document.netlist?.terminals ?? []).some(
+          (terminal) => terminal.netId === netId,
+        );
+}
+
+function bulkNetEvidence(
+  document: SchematicDocument,
+  netId: string,
+  read?: MosBulkRead,
+) {
+  return read
+    ? read.evidence(netId)
+    : document.connectivityEvidence.filter(
+        (evidence) => evidence.netId === netId,
+      );
+}
+
+function spiceSourceIds(
+  evidence: readonly SchematicDocument["connectivityEvidence"][number][],
+) {
+  return new Set(
+    evidence.flatMap((item) =>
+      item.kind === "spice-source" ? [item.sourceNetId] : [],
     ),
   );
-  if (!net || instance.mosBulkBinding.netId !== net.id) return undefined;
-  const sole =
+}
+
+function isStrandedBulk(
+  document: SchematicDocument,
+  instance: Instance,
+  net: Net,
+  read?: MosBulkRead,
+): boolean {
+  const binding = instance.mosBulkBinding;
+  const [terminal] = net.terminals;
+  // Older supply-default bindings preserve their explicit membership.
+  return Boolean(
+    binding &&
+    binding.origin !== "supply-default" &&
+    binding.netId === net.id &&
     net.terminals.length === 1 &&
-    net.terminals[0]!.instanceId === instance.id &&
-    net.terminals[0]!.pinName === "B";
-  return sole &&
-    !document.routes.some((route) => route.netId === net.id) &&
-    !document.junctions.some((junction) => junction.netId === net.id) &&
-    !document.connectivityEvidence.some(
-      (evidence) => evidence.netId === net.id,
-    ) &&
-    !(document.netlist?.terminals ?? []).some(
-      (terminal) => terminal.netId === net.id,
-    )
-    ? net
-    : undefined;
+    terminal?.instanceId === instance.id &&
+    terminal.pinName === "B" &&
+    !hasBulkNetGeometryOrCellTerminal(document, net.id, read) &&
+    (read
+      ? read.evidence(net.id).length === 0
+      : !document.connectivityEvidence.some((item) => item.netId === net.id)),
+  );
 }
 
 /**
@@ -696,57 +972,51 @@ export function resolveDetachedMosBulkDefault(
       : instanceOrId;
   const kind = instance ? mosBulkKind(instance) : undefined;
   if (!instance || !kind) return undefined;
-  const configuredNetId =
-    kind === "nmos"
-      ? document.mosBulkDefaults?.nmosNetId
-      : document.mosBulkDefaults?.pmosNetId;
-  const configuredNet = configuredNetId
-    ? document.nets.find((net) => net.id === configuredNetId)
+  const configuredId = configuredBulkNetId(document, kind);
+  const configured = configuredId
+    ? document.nets.find((net) => net.id === configuredId)
     : undefined;
-  const connectedNet = document.nets.find((net) =>
-    net.terminals.some(
-      (terminal) =>
-        terminal.instanceId === instance.id && terminal.pinName === "B",
-    ),
+  return detachedBulkDefault(
+    document,
+    connectedMosBodyNet(document, instance.id),
+    configured,
   );
+}
+
+function detachedBulkDefault(
+  document: SchematicDocument,
+  connected: Net | undefined,
+  configured: Net | undefined,
+  read?: MosBulkRead,
+): Net | undefined {
   if (
-    !configuredNet ||
-    !connectedNet ||
-    connectedNet.id === configuredNet.id ||
-    connectedNet.terminals.length === 0 ||
-    connectedNet.terminals.some((terminal) => {
+    !configured ||
+    !connected ||
+    connected.id === configured.id ||
+    connected.terminals.length === 0 ||
+    connected.terminals.some((terminal) => {
       if (terminal.pinName !== "B") return true;
-      const peer = document.instances.find(
-        (candidate) => candidate.id === terminal.instanceId,
-      );
+      const peer = read
+        ? read.instance(terminal.instanceId)
+        : document.instances.find(
+            (instance) => instance.id === terminal.instanceId,
+          );
       return !peer || !mosBulkKind(peer);
     }) ||
-    document.routes.some((route) => route.netId === connectedNet.id) ||
-    document.junctions.some((junction) => junction.netId === connectedNet.id) ||
-    document.connectivityEvidence.some(
-      (evidence) =>
-        evidence.netId === connectedNet.id && evidence.kind === "name-claim",
-    ) ||
-    document.netlist?.terminals.some(
-      (terminal) => terminal.netId === connectedNet.id,
-    )
+    hasBulkNetGeometryOrCellTerminal(document, connected.id, read)
   ) {
     return undefined;
   }
-  const sourceIds = (netId: string) =>
-    new Set(
-      document.connectivityEvidence.flatMap((evidence) =>
-        evidence.kind === "spice-source" && evidence.netId === netId
-          ? [evidence.sourceNetId]
-          : [],
-      ),
-    );
-  const connectedSourceIds = sourceIds(connectedNet.id);
-  const configuredSourceIds = sourceIds(configuredNet.id);
-  return [...connectedSourceIds].some((sourceId) =>
-    configuredSourceIds.has(sourceId),
+  const evidence = bulkNetEvidence(document, connected.id, read);
+  if (evidence.some((item) => item.kind === "name-claim")) return undefined;
+  const configuredSources = read
+    ? read.sourceIds(configured.id)
+    : spiceSourceIds(bulkNetEvidence(document, configured.id));
+  return evidence.some(
+    (item) =>
+      item.kind === "spice-source" && configuredSources.has(item.sourceNetId),
   )
-    ? configuredNet
+    ? configured
     : undefined;
 }
 
