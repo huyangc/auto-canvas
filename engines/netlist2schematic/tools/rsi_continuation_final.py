@@ -18,6 +18,8 @@ LABEL = 'layout-continuation-final'
 FOLDER = 'layout-continuation'
 FREEZE = Path(__file__).resolve().parents[1]/'docs/rsi-eval100/continuation-freeze.json'
 FREEZE_SHA = '58ce6ae6ea4b5c7973b48f6125347bf976675ea399f441220b4b25c99deaa398'
+RUNTIME = FREEZE.with_name('continuation-runtime.json')
+RUNTIME_SHA = '61009352bf1485dc4f7506ab73867e78913fa8c3894e78d5770c94c4f38f5ddb'
 ENV = {**previous.ENV, 'NETLIST2SCHEMATIC_RSI_INLINE': 'capacitive-taps',
        'NETLIST2SCHEMATIC_RSI_DEFERRED': 'flexible-core',
        'NETLIST2SCHEMATIC_RSI_ISLANDS': 'separate'}
@@ -72,6 +74,11 @@ def verify(exp):
     plan = read(path)
     if plan['commit'] != pin['runtime_commit'] or digest(plan['code_files']) != pin['runtime_identity']:
         raise ValueError('Frozen runtime identity changed')
+    if file_hash(RUNTIME) != RUNTIME_SHA:
+        raise ValueError('Independent Git runtime snapshot changed')
+    snapshot = read(RUNTIME)
+    if plan['code_files'] != snapshot['code_files'] or not snapshot['commit'].startswith(plan['commit']):
+        raise ValueError('Plan does not match the frozen Git runtime')
     _, protocol, decision = previous.verify(exp, read(exp/'layout-followup/final-plan.json'))
     for file, key in [('protocol.json','protocol_sha256'), ('layout-followup/final-plan.json','previous_plan_sha256'),
                       ('measurement-relations-v2/manifest.json','measurement_sha256')]:
@@ -167,14 +174,40 @@ def summarize(exp):
         result['comparisons'][name] = dict(overall=stats(rows),by_size={key:stats([r for r in rows if r['size_bin']==key])
             for key in sorted({r['size_bin'] for r in rows})},
             readability=dict(Counter(r['comparisons'][name]['classification'] for r in result['cases'])))
+        aggregate = [dict(id=r['tag'],baseline_success=valid(r['anchors'][name]) and r['anchors'][name].get('routing_stage')!='bus_fallback',
+            candidate_success=valid(r['current']) and r['current'].get('routing_stage')!='bus_fallback',
+            baseline_bus=valid(r['anchors'][name]) and r['anchors'][name].get('routing_stage')=='bus_fallback',
+            candidate_bus=valid(r['current']) and r['current'].get('routing_stage')=='bus_fallback',
+            comparison=r['comparisons'][name]) for r in result['cases']]
+        result['comparisons'][name]['frozen_quality_gate'] = decision.aggregate(aggregate,[r['tag'] for r in result['cases']])
     result['metric_coverage'] = {side:{metric:dict(Counter((r['current'] if side=='current' else r['anchors'][side])
         ['audit'].get('readability',{}).get('metrics',{}).get(metric,{}).get('state','unknown') for r in result['cases']))
         for metric in decision.POLICY['active_metrics']} for side in ('current','previous','original')}
     result['additional_requests'] = [dict(path=r['record'],**{k:read(r['record'])[k]
         for k in ('tag','label','status','total_seconds')}) for r in plan['additional_requests']]
     result['additional_request_seconds'] = sum(r['total_seconds'] for r in result['additional_requests'])
+    result['counterexamples'] = []
+    frozen_extras = {r['record']:r for r in plan['additional_requests']}
+    for path in plan['supplemental_manifests']:
+        manifest = read(path)
+        prefix = 'continuation-controls' if manifest['problem']=='inline' else 'continuation-island-controls'
+        for case in manifest['cases']:
+            item = dict(tag=case['tag'],source=case['source'],source_url=case['source_url'],
+                        role=case['role'],problem=manifest['problem'])
+            for side in ('off','on'):
+                record = str(exp/'runs'/(prefix+'-'+side)/case['tag']/'attempt-01/experiment-record.json')
+                if record not in frozen_extras: raise ValueError('Unfrozen counterexample request')
+                item[side] = load_item(dict(record=record,cached=True),protocol)
+            item['svg_identical'] = bool(valid(item['off']) and valid(item['on'])
+                and file_hash(item['off']['formal_svg'])==file_hash(item['on']['formal_svg']))
+            result['counterexamples'].append(item)
     result['complete'] = all(r['current']['status'] not in ('not_run','running') and
         r['current']['audit'].get('status')!='pending' for r in result['cases'])
+    result['complete'] = result['complete'] and all(r[side]['audit'].get('status')!='pending'
+        for r in result['counterexamples'] for side in ('off','on'))
+    if not result['complete']:
+        for comparison in result['comparisons'].values():
+            comparison['frozen_quality_gate'] = dict(eligible_against_this_reference=False,reasons=['incomplete_evaluation'])
     folder = exp/FOLDER/'final-report'; save(folder/'summary.json',result)
     render(folder,result,protocol)
     return result
@@ -188,6 +221,7 @@ def render(folder,result,protocol):
         m = r['audit']['metrics']
         return f"线长 {m['wirelength']:.0f} · 交叉 {m['crossings']} · 折角 {m['bends']} · {r['total_seconds']:.2f}秒"
     body = ['<!doctype html><html lang="zh"><meta charset="utf-8"><title>布局续轮：100例最终对照</title><style>body{font:15px Arial,"Microsoft YaHei",sans-serif;color:#243346;margin:24px}h1{font-size:25px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}article{border-top:2px solid #aebfcf;margin-top:28px}section{border:1px solid #cbd5e1;padding:12px}img{width:100%;height:470px;object-fit:contain}pre{white-space:pre-wrap;font-size:12px}p{line-height:1.6}</style><h1>布局续轮：GT／上一轮／新版</h1><p>同一100例回归，固定网表、符号、种子、20,000次请求迭代和120秒端到端上限。每例只运行一次最终请求；旧图不输入生成器。三项实验策略默认关闭，不合入main。指标未知不记零，数值变化不自动证明更美观。</p>']
+    body.append('<p>整体评估完成：'+str(result['complete'])+'。未完成时的数字仅为进度，不能作为最终结论。</p>')
     for name, title in [('previous','相对3acd9b87上一轮'),('original','相对原生产版本')]:
         stats_ = result['comparisons'][name]; a,b = stats_['overall']['baseline'],stats_['overall']['current']
         body.append('<h2>'+title+'</h2><p>完整普通成功 '+str(a['ordinary_success'])+' → '+str(b['ordinary_success'])+
@@ -202,6 +236,13 @@ def render(folder,result,protocol):
         for title,item in [('上一轮3acd9b87',r['anchors']['previous']),('本轮实验',r['current'])]:
             body.append('<section><b>'+title+'</b><p>'+caption(item)+'</p>'+(pic(item['formal_svg']) if valid(item) else '')+'</section>')
         body.append('</div><details><summary>原生产版与输入网表</summary>'+ (pic(r['anchors']['original']['formal_svg']) if valid(r['anchors']['original']) else '<p>原生产版未完整成功</p>')+'<pre>'+escape(source.read_text(encoding='utf-8-sig'))+'</pre></details></article>')
+    body.append('<h2>预先选定的独立反例</h2><p>inline组验证前两轮开关，islands组验证三轮组合；代码版本与完整请求已分别冻结。不是独立正例，不能证明收益泛化。</p>')
+    for r in result['counterexamples']:
+        body.append('<article><h2>'+r['tag']+'</h2><p>开关前后SVG相同：'+str(r['svg_identical'])+'</p><div class="grid"><section><b>GT</b>'+pic(Path(r['source']).with_name('gt.svg'))+'</section>')
+        for side in ('off','on'):
+            item=r[side]
+            body.append('<section><b>'+side+'</b><p>'+caption(item)+'</p>'+(pic(item['formal_svg']) if valid(item) else '')+'</section>')
+        body.append('</div></article>')
     body.append('<h2>范围与成本</h2><p>本轮只取得4份新反例，没有取得独立真实正例；不声称已证明正例泛化。P-ar-1722上一轮已见，本轮只作回归。探索请求额外成本 '+f"{result['additional_request_seconds']:.2f}"+'秒，不计入100例最终请求均值。所有失败与退步保留，完整记录见summary.json。</p></html>')
     (folder/'index.html').write_text(''.join(body),encoding='utf-8')
 

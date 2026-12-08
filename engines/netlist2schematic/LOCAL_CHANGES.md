@@ -75,6 +75,7 @@ repository checker. An upstream update must reconcile these local additions.
 | `docs/rsi-eval100/GOAL.txt` | Local addition |
 | `docs/rsi-eval100/continuation-freeze.json` | Local addition |
 | `docs/rsi-eval100/continuation-goal.txt` | Local addition |
+| `docs/rsi-eval100/continuation-runtime.json` | Local addition |
 | `docs/rsi-eval100/continuation.md` | Local addition |
 | `docs/rsi-eval100/layout-extra-requests.json` | Local addition |
 | `docs/rsi-eval100/layout-followup.md` | Local addition |
