@@ -14,6 +14,8 @@ import {
 import {
   circuitComponentTerminals,
   foldNetName,
+  scalarCellTerminals,
+  scalarConnectivityEvidence,
   type CircuitProject,
   type Net,
   type Instance,
@@ -132,18 +134,21 @@ export function conductorHasNamingLabel(
   doc: SchematicDocument,
   resolver: SymbolResolver,
   netId: string,
-  name: string,
+  target: {
+    name: string;
+    scope: "local" | "global";
+    formalSupplyId: string | undefined;
+  },
   endpoint: RouteEndpoint,
   plannedDocument: () => SchematicDocument | undefined,
   claims: SchematicDocument["connectivityEvidence"],
 ) {
-  // Either scope names this conductor. A label's binding can move when
-  // the transaction replaces routes and partitions the source Base Net.
+  const name = foldNetName(target.name);
   return claims.some((claim) => {
     if (
       claim.kind !== "name-claim" ||
       claim.netId !== netId ||
-      foldNetName(claim.name) !== foldNetName(name)
+      foldNetName(claim.name) !== name
     )
       return false;
     const owner = claim.owner;
@@ -165,16 +170,34 @@ export function conductorHasNamingLabel(
       name,
     );
     if (!binding) return false;
-    const { endpointToPhysicalComponent } = deriveElectricalTopologyProjection(
-      planned,
-      resolver,
-    );
+    const { endpointToPhysicalComponent, logicalNetByBaseNet } =
+      deriveElectricalTopologyProjection(planned, resolver);
     const component = endpointToPhysicalComponent.get(
       endpointKey(binding.endpoint),
     );
+    if (
+      component === undefined ||
+      component !== endpointToPhysicalComponent.get(endpointKey(endpoint))
+    )
+      return false;
+    if (savedClaim.scope === target.scope) return true;
+    // An opposite-scope label can be the visible owner if its saved group
+    // already joins the target through another claim or a formal supply Pin.
+    const group = logicalNetByBaseNet.get(binding.netId);
     return (
-      component !== undefined &&
-      component === endpointToPhysicalComponent.get(endpointKey(endpoint))
+      group !== undefined &&
+      (scalarConnectivityEvidence(planned).some(
+        (e) =>
+          e.kind === "name-claim" &&
+          e.scope === target.scope &&
+          foldNetName(e.name) === name &&
+          logicalNetByBaseNet.get(e.netId) === group,
+      ) ||
+        scalarCellTerminals(planned.netlist).some(
+          (pin) =>
+            pin.id === target.formalSupplyId &&
+            logicalNetByBaseNet.get(pin.netId) === group,
+        ))
     );
   });
 }
