@@ -1,9 +1,14 @@
 import type { SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
+import { draftingBounds } from "../geometry.js";
 import { reusePlanning } from "../planning-reuse.js";
 import { timePlanning } from "../timing.js";
-import { reusePreviews } from "../transaction.js";
-import type { AutoLayoutOptions, AutoLayoutResult } from "../types.js";
+import { replayEdits, reusePreviews } from "../transaction.js";
+import type {
+  AutoLayoutOptions,
+  AutoLayoutResult,
+  Placement,
+} from "../types.js";
 import {
   checkGate0Integrity,
   compareEnergyV2,
@@ -12,13 +17,18 @@ import {
 import { emitAndPolishLayoutV2, type EmitOutcomeV2 } from "./label-and-emit.js";
 import { captureMarkerAnchorsV2 } from "./marker-anchors.js";
 import { compileCircuitV2 } from "./motif-compiler.js";
-import { generatePlacementCandidatesV2 } from "./parametric-placer.js";
+import {
+  draftingClearanceConflictV2,
+  generatePlacementCandidatesV2,
+} from "./parametric-placer.js";
 import { routeLayoutV2 } from "./pathfinder-router.js";
 import { coreDeviceCountV2 } from "./component-semantics.js";
 import { focusedRoutingBudgetV2 } from "./placer-search.js";
+import { placementLabelBoundsV2, poseOf } from "./placer-scoring.js";
 import { refineRoutedLayoutV2 } from "./post-route-refine.js";
 import { routeVisualCostV2 } from "./router-rails.js";
 import type {
+  CompiledCircuitIR,
   EnergyBreakdownV2,
   PlacementCandidateV2,
   RoutedLayoutV2,
@@ -90,6 +100,78 @@ export function selectBestEmittedCandidateV2(
     : selected;
 }
 
+function validateFallback(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  fallback: AutoLayoutResult,
+  reason: string,
+): AutoLayoutResult {
+  if (fallback.diagnostics.some(({ severity }) => severity === "error")) {
+    return { ...fallback, edits: [] };
+  }
+  const replay = fallback.edits.length
+    ? replayEdits(document, resolver, fallback.edits)
+    : { ok: true as const, document };
+  const failures = replay.ok
+    ? checkGate0Integrity(document, replay.document, resolver).reasons
+    : [
+        `transaction rejected: ${replay.diagnostics
+          .map(({ code, message }) => `${code}: ${message}`)
+          .join("; ")}`,
+      ];
+  if (failures.length) {
+    return {
+      edits: [],
+      groups: [],
+      diagnostics: [
+        ...fallback.diagnostics,
+        {
+          severity: "error",
+          code: "AUTO_LAYOUT_RULE_UNSATISFIED",
+          rule: "v2",
+          message: `v2 fallback failed Gate 0: ${failures.join("; ")}`,
+        },
+      ],
+    };
+  }
+  return {
+    ...fallback,
+    diagnostics: [
+      ...fallback.diagnostics,
+      {
+        severity: "warning",
+        code: "AUTO_LAYOUT_V2_FALLBACK",
+        rule: "v2",
+        message: `v2 fell back to v1: ${reason}`,
+      },
+    ],
+  };
+}
+
+function fixedPlacementCandidate(
+  document: SchematicDocument,
+  ir: CompiledCircuitIR,
+): PlacementCandidateV2 {
+  const placements = new Map<string, Placement>();
+  const reservedLabelBoxes: PlacementCandidateV2["reservedLabelBoxes"] = [];
+  for (const { id, placement } of document.instances) {
+    if (!placement) continue;
+    placements.set(id, placement);
+    const instance = ir.instances.get(id);
+    const pose = instance && poseOf(instance, placement);
+    if (!pose) continue;
+    const label = placementLabelBoundsV2(instance, pose, placement.position);
+    if (label) reservedLabelBoxes.push(label);
+  }
+  return {
+    placements,
+    reservedLabelBoxes,
+    addedMarkers: [],
+    proxyEnergy: 0,
+    tag: "fixed",
+  };
+}
+
 /**
  * Clean-room 4-stage first-principles auto-layout engine (`v2`).
  *
@@ -111,10 +193,6 @@ export function planAutoLayoutV2(
   return reusePlanning(() =>
     reusePreviews(() =>
       timePlanning(() => {
-        if (!document.instances.length) {
-          return { edits: [], groups: [], diagnostics: [] };
-        }
-
         const fixed = new Set(options.fixedInstanceIds ?? []);
         for (const owner of [
           ...document.layoutGroups,
@@ -124,52 +202,40 @@ export function planAutoLayoutV2(
             for (const id of owner.objectIds) fixed.add(id);
           }
         }
-        const movableCount = document.instances.filter(
-          (i) => !fixed.has(i.id),
-        ).length;
-        if (movableCount < 2 && options.presentation !== "netlist") {
-          const allPlaced = document.instances.every((i) =>
-            Boolean(i.placement),
-          );
-          const selfGate0 = allPlaced
-            ? checkGate0Integrity(document, document, resolver)
-            : undefined;
-          if (allPlaced && selfGate0?.ok) {
-            return { edits: [], groups: [], diagnostics: [] };
-          }
-          if (movableCount === 0) {
-            return {
-              edits: [],
-              groups: [],
-              diagnostics: [
-                {
-                  severity: "error",
-                  code: "AUTO_LAYOUT_RULE_UNSATISFIED",
-                  rule: "v2",
-                  message: `v2 layout failed Gate 0: ${selfGate0?.reasons.join("; ") || "unplaced instances"}`,
-                },
-              ],
-            };
-          }
+        const fixedUnplaced = document.instances.find(
+          (instance) => fixed.has(instance.id) && !instance.placement,
+        );
+        if (fixedUnplaced) {
+          return {
+            edits: [],
+            groups: [],
+            diagnostics: [
+              {
+                severity: "error",
+                code: "AUTO_LAYOUT_FIXED_UNPLACED",
+                rule: "R1",
+                message: `R1: fixed instance ${fixedUnplaced.id} is unplaced`,
+              },
+            ],
+          };
+        }
+        if (
+          document.instances.length < 2 &&
+          (options.presentation !== "netlist" || !document.instances.length) &&
+          checkGate0Integrity(document, document, resolver).ok
+        ) {
+          return { edits: [], groups: [], diagnostics: [] };
         }
 
         // Partition mode delegates cleanly until native v2 partition constraints land
         if (options.partition) {
           if (fallbackFn) {
-            const fb = fallbackFn();
-            return {
-              ...fb,
-              diagnostics: [
-                ...fb.diagnostics,
-                {
-                  severity: "warning",
-                  code: "AUTO_LAYOUT_V2_FALLBACK",
-                  rule: "v2",
-                  message:
-                    "v2 fell back to v1: partition mode delegated to legacy engine",
-                },
-              ],
-            };
+            return validateFallback(
+              document,
+              resolver,
+              fallbackFn(),
+              "partition mode delegated to legacy engine",
+            );
           }
           throw new Error(
             "autoLayoutV2 partition mode requires legacy fallback engine",
@@ -187,8 +253,43 @@ export function planAutoLayoutV2(
         }
 
         const probes = captureMarkerAnchorsV2(document, resolver);
+        const lockedDraftingIds = new Set(
+          (compiled.cleaned.drafting?.objects ?? [])
+            .filter((object) => object.locked || fixed.has(object.id))
+            .map(({ id }) => id),
+        );
+        const lockedDrafting = lockedDraftingIds.size
+          ? draftingBounds(compiled.cleaned, resolver).filter(({ id }) =>
+              lockedDraftingIds.has(id),
+            )
+          : [];
+        const allFixed = [...compiled.instances.values()].every((i) => i.fixed);
 
         // Stage 2: Generate diverse pure-memory placement candidates
+        const draftingConflict = (
+          placements: PlacementCandidateV2["placements"],
+        ) => draftingClearanceConflictV2(compiled, placements, lockedDrafting);
+        const finalDraftingConflict = ({ finalDocument }: EmitOutcomeV2) =>
+          lockedDrafting.length
+            ? draftingConflict(
+                new Map(
+                  finalDocument.instances.flatMap(({ id, placement }) =>
+                    placement ? [[id, placement] as const] : [],
+                  ),
+                ),
+              )
+            : undefined;
+        let clearanceFailure: string | undefined;
+        const generateCandidates = (
+          searchOptions: AutoLayoutOptions,
+          align = true,
+        ) =>
+          generatePlacementCandidatesV2(
+            compiled,
+            searchOptions,
+            align,
+            lockedDrafting,
+          );
         const routedList: RoutedLayoutV2[] = [];
         const routeCandidates = (candidates: PlacementCandidateV2[]) => {
           const best = Math.min(
@@ -199,6 +300,11 @@ export function planAutoLayoutV2(
             (r) => r.unroutedNets.length === 0 && r.envelopeBreaches === 0,
           ).length;
           for (const candidate of candidates) {
+            const conflict = draftingConflict(candidate.placements);
+            if (conflict) {
+              clearanceFailure = conflict;
+              continue;
+            }
             if (
               !candidate.requiredSeed &&
               !candidate.compactSpacing &&
@@ -225,7 +331,11 @@ export function planAutoLayoutV2(
               cleanCount++;
           }
         };
-        routeCandidates(generatePlacementCandidatesV2(compiled, options));
+        routeCandidates(
+          allFixed
+            ? [fixedPlacementCandidate(document, compiled)]
+            : generateCandidates(options),
+        );
 
         // When every finalist crosses a rail, a second placement start can
         // open tracks unavailable to any reroute of the first placement.
@@ -237,6 +347,7 @@ export function planAutoLayoutV2(
           (focusedBudget ?? Infinity) - routedList.length,
         );
         if (
+          !allFixed &&
           retryLimit > 0 &&
           (options.search?.evaluations ?? 24) > 0 &&
           compiled.instances.size <= 35 &&
@@ -254,9 +365,7 @@ export function planAutoLayoutV2(
               evaluations: options.search?.evaluations ?? 24,
             },
           };
-          routeCandidates(
-            generatePlacementCandidatesV2(compiled, retry).slice(0, retryLimit),
-          );
+          routeCandidates(generateCandidates(retry).slice(0, retryLimit));
         }
 
         const selectLayouts = (layouts: RoutedLayoutV2[]) => {
@@ -270,11 +379,31 @@ export function planAutoLayoutV2(
           );
 
           // Stage 4: Emit transaction edits, polish labels, and score with Energy v2 + Gate 0
-          const emittedOutcomes = layouts.map((routed) =>
-            emitAndPolishLayoutV2(compiled, routed, resolver, options, probes),
-          );
+          const emitClearLayout = (routed: RoutedLayoutV2) => {
+            const emitted = emitAndPolishLayoutV2(
+              compiled,
+              routed,
+              resolver,
+              options,
+              probes,
+            );
+            const conflict = emitted && finalDraftingConflict(emitted);
+            if (emitted && conflict) {
+              emitted.gate0.ok = false;
+              emitted.gate0.reasons.push(conflict);
+            }
+            return emitted;
+          };
+          const emittedOutcomes = layouts.map(emitClearLayout);
           const selected = rankEmittedCandidatesV2(emittedOutcomes, resolver);
-          if (selected.kind !== "passed") return selected;
+          if (selected.kind !== "passed") {
+            if (selected.kind === "failed" && clearanceFailure) {
+              selected.reasons.push(clearanceFailure);
+            }
+            return selected;
+          }
+          if (allFixed)
+            return { kind: "passed" as const, result: selected.outcome.result };
           const refined = refineRoutedLayoutV2(
             compiled,
             {
@@ -286,7 +415,12 @@ export function planAutoLayoutV2(
             options,
             probes,
           );
-          return { kind: "passed" as const, result: refined.outcome.result };
+          return {
+            kind: "passed" as const,
+            result: finalDraftingConflict(refined.outcome)
+              ? selected.outcome.result
+              : refined.outcome.result,
+          };
         };
         let selected = selectLayouts(routedList);
         if (
@@ -299,9 +433,7 @@ export function planAutoLayoutV2(
             Date.now() < options.search.deadline)
         ) {
           const previousCount = routedList.length;
-          routeCandidates(
-            generatePlacementCandidatesV2(compiled, options, false),
-          );
+          routeCandidates(generateCandidates(options, false));
           const fallback = routedList.slice(previousCount);
           if (fallback.length) selected = selectLayouts(fallback);
         }
@@ -311,19 +443,12 @@ export function planAutoLayoutV2(
         const lastFailureReasons = selected.reasons;
 
         if (fallbackFn) {
-          const fb = fallbackFn();
-          return {
-            ...fb,
-            diagnostics: [
-              ...fb.diagnostics,
-              {
-                severity: "warning",
-                code: "AUTO_LAYOUT_V2_FALLBACK",
-                rule: "v2",
-                message: `v2 fell back to v1: ${lastFailureReasons.join("; ") || "preview rejected"}`,
-              },
-            ],
-          };
+          return validateFallback(
+            document,
+            resolver,
+            fallbackFn(),
+            lastFailureReasons.join("; ") || "preview rejected",
+          );
         }
 
         return {

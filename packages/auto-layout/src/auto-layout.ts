@@ -407,6 +407,9 @@ export function planAutoLayout(
   options: AutoLayoutOptions = {},
 ): AutoLayoutResult {
   if (options.engine === "v2") {
+    if (options.ablate?.size) {
+      throw new RangeError('Rule ablation is not supported for engine: "v2"');
+    }
     return refuseUnconnected(
       document,
       resolver,
