@@ -209,6 +209,7 @@ export interface CompiledCircuitIR {
   nets: ReadonlyMap<string, CompiledNetV2>;
   stages: StageNodeV2[];
   sharedStageAxes: ReadonlyMap<string, string>;
+  closedBridges?: readonly import("./motif-bridge.js").ClosedBridgeV2[];
   feedbackModules: PassiveModuleV2[];
   bridgeModules: PassiveModuleV2[];
   attachmentModules: PassiveModuleV2[];

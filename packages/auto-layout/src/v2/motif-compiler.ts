@@ -1,3 +1,5 @@
+import { includeFeedbackMirrorV2 } from "./placer-stages.js";
+import { closedBridgesV2 } from "./motif-bridge.js";
 import { classifyPassSwitchesV2 } from "./energy-conventions.js";
 import { deviceClassV2 } from "./energy-net-conventions.js";
 import {
@@ -247,6 +249,8 @@ export function compileCircuitV2(
       effectiveRails,
       passSwitches.ids.has(inst.id) || lateralChannels.has(inst.id),
     );
+    if (kind === "block" && !fixed.has(inst.id))
+      includeFeedbackMirrorV2(inst, poses, resolver, grid);
     const room = labelRooms.get(inst.id) ?? { width: 0, height: 0 };
     const preferredLabelSide: CompiledInstanceV2["preferredLabelSide"] =
       kind === "port" ? "left" : "right";
@@ -267,6 +271,16 @@ export function compileCircuitV2(
     });
   }
 
+  const closedBridges = closedBridgesV2({
+    instances,
+    logicalRoles,
+    effectiveRails,
+  });
+  const bridgeIds = new Set(
+    closedBridges.flatMap(({ stage }) => stage.memberIds),
+  );
+  const inBridge = ({ a, b }: ReturnType<typeof v2StackPairs>[number]) =>
+    bridgeIds.has(a.id) || bridgeIds.has(b.id);
   const rawSymResult = symmetryTopology(
     proxy.doc,
     proxy.resolver,
@@ -339,11 +353,12 @@ export function compileCircuitV2(
     augmentedRawSym,
     nonStackChannels,
   ).filter(
-    ({ a, b, net }) =>
+    (stack) =>
+      !inBridge(stack) &&
       !isFoldedChannelJunctionV2(
-        channelById.get(a.id),
-        channelById.get(b.id),
-        net,
+        channelById.get(stack.a.id),
+        channelById.get(stack.b.id),
+        stack.net,
       ),
   );
   const tappedStacks = findTappedRailStacksV2(
@@ -354,7 +369,10 @@ export function compileCircuitV2(
     effectiveRails,
     symComps,
   ).filter(
-    ({ a, b }) => !nonStackChannels.has(a.id) && !nonStackChannels.has(b.id),
+    (stack) =>
+      !inBridge(stack) &&
+      !nonStackChannels.has(stack.a.id) &&
+      !nonStackChannels.has(stack.b.id),
   );
   const sides = new Map(
     symComps.flatMap(({ pairs }) => [
@@ -390,7 +408,10 @@ export function compileCircuitV2(
       sides,
       members,
       currentSourcePeers,
-    ).filter(({ a, b }) => !fixed.has(a.id) && !fixed.has(b.id));
+    ).filter(
+      (stack) =>
+        !inBridge(stack) && !fixed.has(stack.a.id) && !fixed.has(stack.b.id),
+    );
   const railBranchStacks = railStacksFor(sides);
   const columnAlignmentStacks = [...allStacks, ...tappedStacks];
   const columnStackPassiveIds = new Set<string>();
@@ -412,6 +433,7 @@ export function compileCircuitV2(
   );
   const lockAndStackIds = new Set([
     ...fixed,
+    ...bridgeIds,
     ...columnStackPassiveIds,
     ...currentSourcePeers.keys(),
     ...railBranches
@@ -512,7 +534,7 @@ export function compileCircuitV2(
       ).length < 2,
   );
   const rawStages = findStages(
-    coreOnlyDevices,
+    coreOnlyDevices.filter(({ id }) => !bridgeIds.has(id)),
     proxy.resolver,
     stageRoles,
     stageGroups,
@@ -675,6 +697,15 @@ export function compileCircuitV2(
     columnAlignmentStacks,
   );
 
+  for (const { stage } of closedBridges) {
+    stage.rank = Math.min(
+      999,
+      ...stage.memberIds.map((id) => coreSigDist.devices.get(id) ?? Infinity),
+    );
+    stages.push(stage);
+  }
+  if (closedBridges.length)
+    stages.sort((a, b) => a.rank - b.rank || compareIds(a.id, b.id));
   const sharedStageAxes = new Map<string, string>();
   if (stageRoles.rails.size > effectiveRails.size) {
     for (const component of augmentedRawSym) {
@@ -928,6 +959,7 @@ export function compileCircuitV2(
     nets,
     stages,
     sharedStageAxes,
+    ...(closedBridges.length ? { closedBridges } : {}),
     feedbackModules,
     bridgeModules,
     attachmentModules,

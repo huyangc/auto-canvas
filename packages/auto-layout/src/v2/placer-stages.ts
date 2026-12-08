@@ -1,3 +1,4 @@
+import { bridgeRowOriginsV2, crossHalfBridgeNetsV2 } from "./motif-bridge.js";
 import { prefersOutwardGatesV2 } from "./symmetry-chirality.js";
 import {
   flowEdgesBetweenNodesV2,
@@ -8,7 +9,9 @@ import {
   isTrueRailV2,
   railCurrentSourcePoseIndexV2,
 } from "./placement-rails.js";
-import { reflectOrientation, type Point } from "@icm/model";
+import { reflectOrientation, type Instance, type Point } from "@icm/model";
+import type { SymbolResolver } from "@icm/symbols";
+import { filterLegalPosesV2 } from "./motif-poses.js";
 import { orderColumnVertical } from "./placer-column-order.js";
 import { hasLocalGroundTerminalV2 } from "./motif-columns.js";
 import { compareIds } from "../recognize.js";
@@ -29,7 +32,6 @@ import type {
   CompiledCircuitIR,
   CompiledInstanceV2,
   PoseOptionV2,
-  StageNodeV2,
   VerticalColumnV2,
 } from "./types.js";
 
@@ -150,6 +152,112 @@ function gateOutwardSign(inst: CompiledInstanceV2, pose: PoseOptionV2): number {
     return Math.sign(g.contact.x - d.contact.x);
   }
   return g?.outward.x ?? 0;
+}
+
+function feedbackPinNames(pose: PoseOptionV2 | undefined) {
+  const pins = pose?.pinOffsets;
+  const positive = pins?.has("IN+") ? "IN+" : "INP";
+  const negative = pins?.has("IN-") ? "IN-" : "INN";
+  const output = pins?.has("OUT") ? "OUT" : "OUTP";
+  return [positive, negative, output].every((name) => pins?.get(name)?.visible)
+    ? { positive, negative, output }
+    : undefined;
+}
+
+/** Resolve the explicit mirror with the same geometry builder as authored poses. */
+export function includeFeedbackMirrorV2(
+  instance: Instance,
+  poses: PoseOptionV2[],
+  resolver: SymbolResolver,
+  grid: number,
+) {
+  if (!feedbackPinNames(poses[0])) return;
+  const orientation = { rotation: 0, mirror: "vertical" } as const;
+  if (
+    poses.some(
+      (p) =>
+        p.rotation === orientation.rotation && p.mirror === orientation.mirror,
+    )
+  )
+    return;
+  const [mirror] = filterLegalPosesV2(
+    { ...instance, placement: { position: { x: 0, y: 0 }, ...orientation } },
+    "block",
+    resolver,
+    new Set([instance.id]),
+    false,
+    grid,
+  );
+  if (mirror) poses.push(mirror);
+}
+
+function orientFeedbackInputsV2(
+  ir: CompiledCircuitIR,
+  poseIndex: Map<string, number>,
+  feedbackAbove: Map<string, boolean>,
+) {
+  const pinNet = ir.logicalRoles.pinNet;
+  for (const inst of ir.instances.values()) {
+    if (inst.kind !== "block" || inst.fixed || inst.poses.length < 2) continue;
+    const names = feedbackPinNames(inst.poses[0]);
+    if (!names) continue;
+    const { positive, negative, output } = names;
+    const out = pinNet(inst.id, output);
+    const outPeers = out
+      ? [...ir.nets.values()]
+          .filter((net) => net.logicalNetId === out)
+          .flatMap((net) => net.terminals)
+      : [];
+    const preferences = [positive, negative].map((name, index, inputs) => {
+      const net = pinNet(inst.id, name);
+      if (!net) return 0;
+      const rail = isTrueRailV2(ir, net);
+      if (rail) return rail === "ground" ? 1 : -1;
+      const module = ir.feedbackModules.find(
+        ({ netA, netB }) =>
+          (netA === net && netB === out) || (netA === out && netB === net),
+      );
+      if (module) {
+        const peer = pinNet(inst.id, inputs[1 - index]!);
+        const peerRail = isTrueRailV2(ir, peer);
+        const externalDriver = [...ir.nets.values()].some(
+          (n) =>
+            n.logicalNetId === net &&
+            n.terminals.some(
+              (t) => t.instanceId !== inst.id && t.role.includes("output"),
+            ),
+        );
+        if (peerRail || externalDriver)
+          feedbackAbove.set(module.id, peerRail !== "supply");
+        return (feedbackAbove.get(module.id) ?? true) ? -2 : 2;
+      }
+      const passive = outPeers.some(({ instanceId, pinName }) => {
+        const other = ir.instances.get(instanceId);
+        const offsets = other?.poses[0]?.pinOffsets;
+        return (
+          other?.kind === "passive" &&
+          offsets?.size === 2 &&
+          [...offsets.keys()].some(
+            (pin) => pin !== pinName && pinNet(instanceId, pin) === net,
+          )
+        );
+      });
+      return net === out || passive ? -2 : 0;
+    });
+    const direction = preferences[0]! - preferences[1]!;
+    if (!direction) continue;
+    const index = inst.poses.findIndex(
+      (pose) =>
+        pose.rotation === 0 &&
+        (pose.mirror === "none" || pose.mirror === "vertical") &&
+        pose.pinOffsets.get(output)?.outward.x === 1 &&
+        (pose.pinOffsets.get(positive)!.contact.y -
+          pose.pinOffsets.get(negative)!.contact.y) *
+          direction >
+          0,
+    );
+    if (index >= 0) poseIndex.set(inst.id, index);
+  }
 }
 
 export function buildInitialState(
@@ -517,6 +625,11 @@ export function buildInitialState(
     feedbackAbove.set(m.id, variant === "compact" ? idx % 2 === 1 : true);
   });
 
+  orientFeedbackInputsV2(ir, poseIndex, feedbackAbove);
+  for (const bridge of ir.closedBridges ?? []) {
+    for (const [id, index] of bridge.poses) poseIndex.set(id, index);
+  }
+
   const portEdgeSide = new Map<string, PortSideV2>();
   for (const inst of ir.instances.values()) {
     if (inst.kind === "port")
@@ -547,47 +660,7 @@ export function buildInitialState(
   };
 }
 
-const bridgeNetsByStage = new WeakMap<StageNodeV2, string[]>();
-
-export function crossHalfBridgeNetsV2(
-  ir: CompiledCircuitIR,
-  stage: StageNodeV2,
-): string[] {
-  if (!stage.symmetry) return [];
-  const cached = bridgeNetsByStage.get(stage);
-  if (cached) return cached;
-  const rows = new Map(
-    stage.columns
-      .filter((c) => c.members.length > 1)
-      .flatMap((c) =>
-        orderColumnVertical(ir, c.members).map((id, row) => [id, row] as const),
-      ),
-  );
-  if (!rows.size) {
-    bridgeNetsByStage.set(stage, []);
-    return [];
-  }
-  const left = new Set(stage.symmetry.pairs.map(([l]) => l));
-  const right = new Set(stage.symmetry.pairs.map(([, r]) => r));
-  const bridges: string[] = [];
-  for (const net of ir.nets.values()) {
-    if (net.isRail || ir.stacks.some((stack) => stack.net === net.netId))
-      continue;
-    const owners = net.terminals
-      .map((t) => t.instanceId)
-      .filter((id) => rows.has(id));
-    if (
-      owners.some(
-        (l) =>
-          left.has(l) &&
-          owners.some((r) => right.has(r) && rows.get(l) !== rows.get(r)),
-      )
-    )
-      bridges.push(net.netId);
-  }
-  bridgeNetsByStage.set(stage, bridges);
-  return bridges;
-}
+export { crossHalfBridgeNetsV2 } from "./motif-bridge.js";
 
 export function estimateCorridorTracksX(
   ir: CompiledCircuitIR,
@@ -613,8 +686,10 @@ export function buildColumnBox(
   tight = false,
 ): PlacedCol {
   const grid = ir.grid;
-  const vIds = orderColumnVertical(ir, col.members);
   const stage = ir.stages.find((s) => s.columns.includes(col));
+  const bridge = ir.closedBridges?.find((entry) => entry.stage === stage);
+  const rows = bridge && bridgeRowOriginsV2(ir, bridge);
+  const vIds = bridge ? col.members : orderColumnVertical(ir, col.members);
   const tracks =
     stage && vIds.length > 1 && !col.parallelPassives
       ? crossHalfBridgeNetsV2(ir, stage).length
@@ -630,6 +705,10 @@ export function buildColumnBox(
   for (let rIdx = 0; rIdx < vIds.length; rIdx++) {
     const id = vIds[rIdx]!;
     const inst = ir.instances.get(id)!;
+    if (rows) {
+      localPos.set(id, { x: 0, y: rows[rIdx]! });
+      continue;
+    }
     if (inst.fixed && fixedPlacements.has(id)) {
       localPos.set(id, fixedPlacements.get(id)!.position);
       continue;
@@ -850,6 +929,7 @@ export function mutateTopology(
     const movable = [...ir.instances.values()].filter(
       (i) =>
         !i.fixed &&
+        !ir.closedBridges?.some(({ poses }) => poses.has(i.id)) &&
         i.poses.length > 1 &&
         !ir.instances.get(symMap.get(i.id) ?? "")?.fixed &&
         i.kind !== "port" &&
@@ -910,5 +990,6 @@ export function mutateTopology(
       next.stageOrder[i]!,
     ];
   }
+  orientFeedbackInputsV2(ir, next.poseIndex, next.feedbackAbove);
   return next;
 }

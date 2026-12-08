@@ -1,3 +1,4 @@
+import { outerCorridorV2, type OuterCorridorV2 } from "./router-corridors.js";
 import {
   hasRoutingSearchTimeV2,
   routeVisualCostV2,
@@ -66,6 +67,7 @@ type RouteNetFn = (
   polish?: boolean,
   exempt?: CrossingExemptionV2,
   canContinue?: () => boolean,
+  corridor?: OuterCorridorV2,
 ) => { polylines: Point[][]; failed: boolean };
 
 type StraightenNetFn = (
@@ -574,6 +576,7 @@ export function runNegotiatedRoutingPass(
     maxExpOverride?: number,
     polish = false,
     canContinue?: () => boolean,
+    corridor?: OuterCorridorV2,
   ) => {
     const terms = termsOf(net);
     if (!polish && mode === "outer-trunk" && net.isRail && !net.baseNetId) {
@@ -608,6 +611,7 @@ export function runNegotiatedRoutingPass(
       polish,
       crossCoupledVertexV2(zones.get(net.netId), gridGraph, congestion),
       canContinue,
+      corridor,
     );
   };
 
@@ -766,7 +770,21 @@ export function runNegotiatedRoutingPass(
     if (!hasRoutingSearchTimeV2(options)) break;
     if (!unroutedNets.has(net.netId)) continue;
     removeNetFromCongestion(net.netId, congestion);
-    const res = routeSingle(net, 4, true, 30_000, false, optionalBudget);
+    let res = routeSingle(net, 4, true, 30_000, false, optionalBudget);
+    if (res.failed && hasRoutingSearchTimeV2(options)) {
+      const corridor = outerCorridorV2(
+        ir,
+        candidate,
+        obstacles,
+        gridGraph,
+        net,
+        termsOf(net),
+        limitsFor(net),
+        false,
+      );
+      if (corridor)
+        res = routeSingle(net, 4, true, 30_000, false, canContinue, corridor);
+    }
     if (!res.failed && res.polylines.length) {
       unroutedNets.delete(net.netId);
       netRoutes.set(net.netId, res.polylines);
@@ -870,32 +888,56 @@ export function runNegotiatedRoutingPass(
         callerDeadline !== undefined
           ? Math.min(callerDeadline, Date.now() + 40)
           : undefined;
+      const guides = new Map(
+        crossingNetIds().flatMap((id) => {
+          const net = netById.get(id)!;
+          const guide = outerCorridorV2(
+            ir,
+            candidate,
+            obstacles,
+            gridGraph,
+            net,
+            termsOf(net),
+            limitsFor(net),
+            true,
+          );
+          return guide ? [[id, guide] as const] : [];
+        }),
+      );
       let attempts = 0;
       const maxAttempts = 4;
       const withinBudget = () =>
         attempts < maxAttempts &&
         (deadline === undefined || Date.now() < deadline) &&
         canContinue();
-      return reduceCrossingsV2(
-        initial,
-        netRoutes,
-        gridGraph,
-        congestion,
-        crossingNetIds,
-        (id) => {
-          attempts++;
-          return routeSingle(
-            netById.get(id)!,
-            1,
-            true,
-            4_000,
-            true,
-            withinBudget,
-          );
-        },
-        summarize,
-        withinBudget,
-      );
+      const reduce = (layout: RoutedLayoutV2, guided: boolean) =>
+        reduceCrossingsV2(
+          layout,
+          netRoutes,
+          gridGraph,
+          congestion,
+          guided
+            ? () => crossingNetIds().filter((id) => guides.has(id))
+            : crossingNetIds,
+          (id) => {
+            attempts++;
+            return routeSingle(
+              netById.get(id)!,
+              1,
+              true,
+              4_000,
+              true,
+              withinBudget,
+              guided ? guides.get(id) : undefined,
+            );
+          },
+          summarize,
+          withinBudget,
+        );
+      const ordinary = reduce(initial, false);
+      if (!ordinary.crossings || !guides.size) return ordinary;
+      attempts = 0;
+      return reduce(ordinary, true);
     },
     polish: () => {
       if (

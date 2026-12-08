@@ -220,6 +220,107 @@ function perturbation(
   };
 }
 
+function* relocationSeats(
+  ir: CompiledCircuitIR,
+  candidate: PlacementCandidateV2,
+  id: string,
+  nets: readonly CompiledNetV2["terminals"][],
+) {
+  const current = candidate.placements.get(id)!;
+  const inst = ir.instances.get(id)!;
+  const peers = nets.flatMap((pins) => {
+    const own = pins.filter(({ instanceId }) => instanceId === id);
+    return own.flatMap(({ pinName }) =>
+      pins.flatMap((peer) => {
+        if (peer.instanceId === id) return [];
+        const pin = worldPin(ir, candidate, peer.instanceId, peer.pinName);
+        return pin ? [{ pinName, point: pin.contact }] : [];
+      }),
+    );
+  });
+  if (!peers.length) return;
+  const median = (values: number[]) => {
+    values.sort((a, b) => a - b);
+    return (
+      (values[Math.floor((values.length - 1) / 2)]! +
+        values[Math.floor(values.length / 2)]!) /
+      2
+    );
+  };
+  const seatsByAxis = new Map<
+    boolean,
+    { placement: Placement; distance: number }[]
+  >();
+  for (const pose of inst.poses) {
+    const pins = [...pose.pinOffsets.values()].filter(({ visible }) => visible);
+    if (pins.length !== 2) continue;
+    const [a, b] = pins;
+    const horizontal =
+      Math.abs(a!.contact.x - b!.contact.x) >
+      Math.abs(a!.contact.y - b!.contact.y);
+    const targets = peers.map(({ pinName, point }) => {
+      const pin = pose.pinOffsets.get(pinName)!.contact;
+      return { x: point.x - pin.x, y: point.y - pin.y };
+    });
+    const center = {
+      x: snapToGrid(median(targets.map(({ x }) => x)), ir.grid),
+      y: snapToGrid(median(targets.map(({ y }) => y)), ir.grid),
+    };
+    const box = placementEscapeBoundsV2(pose, { x: 0, y: 0 });
+    const dx = Math.ceil(box.width / ir.grid) + 1;
+    const dy = Math.ceil(box.height / ir.grid) + 1;
+    const seats = seatsByAxis.get(horizontal) ?? [];
+    seatsByAxis.set(horizontal, seats);
+    for (const [x, y] of [
+      [0, 0],
+      [-dx, 0],
+      [dx, 0],
+      [0, -dy],
+      [0, dy],
+      [-2 * dx, 0],
+      [2 * dx, 0],
+      [0, -2 * dy],
+      [0, 2 * dy],
+    ] as const) {
+      const position = { x: center.x + x * ir.grid, y: center.y + y * ir.grid };
+      if (
+        position.x === current.position.x &&
+        position.y === current.position.y
+      )
+        continue;
+      const distance = targets.reduce(
+        (sum, target) =>
+          sum +
+          Math.abs(target.x - position.x) +
+          Math.abs(target.y - position.y),
+        0,
+      );
+      seats.push({
+        placement: { position, rotation: pose.rotation, mirror: pose.mirror },
+        distance,
+      });
+    }
+  }
+  const groups = [...seatsByAxis.values()].map((seats) =>
+    seats.sort((a, b) => a.distance - b.distance),
+  );
+  groups.sort(
+    (a, b) => (a[0]?.distance ?? Infinity) - (b[0]?.distance ?? Infinity),
+  );
+  const clearSeats = groups.map(function* (seats) {
+    for (const { placement } of seats) {
+      const trial = perturbation(ir, candidate, new Map([[id, placement]]));
+      if (trial) yield trial;
+    }
+  });
+  for (let round = 0; round < (groups.length === 1 ? 4 : 2); round++) {
+    for (const seats of clearSeats) {
+      const trial = seats.next();
+      if (!trial.done) yield trial.value;
+    }
+  }
+}
+
 function crossedColumnPairs(
   ir: CompiledCircuitIR,
   candidate: PlacementCandidateV2,
@@ -349,20 +450,30 @@ export function refineRoutedLayoutV2(
   );
   const deviceCount = ir.instances.size - markers.size;
   let trials = Math.min(6, options.search?.evaluations ?? 6);
+  let relocationTrials = Math.min(12, options.search?.evaluations ?? 12);
   // Leave time for a complete route and edit preview near a caller deadline.
-  const hasTime = () =>
-    trials > 0 &&
+  const canContinue = () =>
     !options.search?.signal?.aborted &&
     (options.search?.deadline === undefined ||
       Date.now() + 40 < options.search.deadline);
+  const hasTime = () => trials > 0 && canContinue();
   if (!initial.outcome.gate0.ok || !hasTime()) return initial;
 
   const fixed = (id: string) =>
     ir.instances.get(id)?.fixed || options.fixedInstanceIds?.has(id);
   let best = initial;
-  const tryMove = (candidate: PlacementCandidateV2 | undefined) => {
-    if (!candidate || !hasTime()) return false;
-    trials--;
+  const tryMove = (
+    candidate: PlacementCandidateV2 | undefined,
+    relocation = false,
+  ) => {
+    if (
+      !candidate ||
+      !canContinue() ||
+      (relocation ? relocationTrials : trials) <= 0
+    )
+      return false;
+    if (relocation) relocationTrials--;
+    else trials--;
     const routed = routeLayoutV2(ir, candidate, resolver, options);
     if (
       options.search?.signal?.aborted ||
@@ -377,7 +488,13 @@ export function refineRoutedLayoutV2(
       options,
       probes,
     );
-    if (!outcome?.gate0.ok) return false;
+    if (
+      !outcome?.gate0.ok ||
+      options.search?.signal?.aborted ||
+      (options.search?.deadline !== undefined &&
+        Date.now() >= options.search.deadline)
+    )
+      return false;
     const energy = computeEnergyV2(outcome.finalDocument, resolver);
     if (compareEnergyV2(energy, best.energy) >= 0) return false;
     best = { routed, outcome, energy };
@@ -407,11 +524,7 @@ export function refineRoutedLayoutV2(
   }
 
   const { crossings, visibleCorners } = best.energy.details;
-  if (
-    ir.instances.size > 24 ||
-    (crossings === 0 && visibleCorners <= 2 * deviceCount) ||
-    !hasTime()
-  )
+  if ((crossings === 0 && visibleCorners <= 2 * deviceCount) || !hasTime())
     return best;
 
   const parallelPassives = new Set([
@@ -442,6 +555,68 @@ export function refineRoutedLayoutV2(
     !markers.has(id) &&
     !rigid.has(id) &&
     !hasAlignedBlockFlowV2(ir, best.routed.candidate.placements, id);
+  const relocate = () => {
+    if (
+      best.energy.details.crossings < 2 ||
+      relocationTrials <= 0 ||
+      !canContinue()
+    )
+      return;
+    const congestion = measureTrouble(
+      best.outcome.finalDocument,
+      resolver,
+      true,
+    );
+    const netsByDevice = new Map<
+      string,
+      Map<string, CompiledNetV2["terminals"]>
+    >();
+    const scores = new Map<string, number>();
+    for (const net of ir.nets.values()) {
+      if (net.isRail) continue;
+      const count = congestion.get(net.logicalNetId)?.crossings.size ?? 0;
+      for (const id of new Set(
+        net.terminals.map(({ instanceId }) => instanceId),
+      )) {
+        const kind = ir.instances.get(id)?.kind;
+        if (
+          (kind !== "passive" && kind !== "diode" && kind !== "other") ||
+          !canTranslate(id)
+        )
+          continue;
+        const nets = netsByDevice.get(id) ?? new Map();
+        netsByDevice.set(id, nets);
+        const pins = nets.get(net.logicalNetId) ?? [];
+        pins.push(...net.terminals);
+        if (!nets.has(net.logicalNetId) && count >= 2)
+          scores.set(id, (scores.get(id) ?? 0) + count);
+        nets.set(net.logicalNetId, pins);
+      }
+    }
+    const targets = [...scores]
+      .sort(([a, x], [b, y]) => y - x || compareIds(a, b))
+      .slice(0, 3);
+    for (const [id] of targets) {
+      if (
+        best.energy.details.crossings < 2 ||
+        relocationTrials <= 0 ||
+        !canContinue()
+      )
+        break;
+      const candidate = best.routed.candidate;
+      if (!candidate.placements.has(id)) continue;
+      for (const seat of relocationSeats(ir, candidate, id, [
+        ...netsByDevice.get(id)!.values(),
+      ])) {
+        if (relocationTrials <= 0 || !canContinue() || tryMove(seat, true))
+          break;
+      }
+    }
+  };
+  if (ir.instances.size > 24) {
+    relocate();
+    return best;
+  }
   const logicalTerminals = new Map<string, CompiledNetV2["terminals"]>();
   for (const net of ir.nets.values()) {
     const pins = logicalTerminals.get(net.logicalNetId) ?? [];
@@ -528,6 +703,16 @@ export function refineRoutedLayoutV2(
       attempted.set(pair.a.members, peers);
       tryTroubledMove(swapColumns(ir, candidate, pair));
     }
+  }
+
+  const beforeRelocation = best;
+  relocate();
+  if (best !== beforeRelocation) {
+    trouble = measureTrouble(
+      best.outcome.finalDocument,
+      resolver,
+      best.energy.details.crossings > 0,
+    );
   }
 
   if (best.energy.details.railCrossings > 0 && hasTime()) {

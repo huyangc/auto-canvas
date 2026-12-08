@@ -55,6 +55,7 @@ function columnUnits(ir: CompiledCircuitIR, base: TopologyState): Unit[] {
     const order = base.colOrders[stageIndex]!;
     const columns = base.stageMirror[stageIndex] ? [...order].reverse() : order;
     const cohort = ir.sharedStageAxes.get(stage.id);
+    // The symmetry unit also keeps the two arms of a closed bridge in one band.
     for (const group of stage.symmetry || cohort
       ? [columns]
       : columns.map((i) => [i])) {

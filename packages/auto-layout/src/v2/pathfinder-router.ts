@@ -1,3 +1,4 @@
+import type { OuterCorridorV2 } from "./router-corridors.js";
 import { hasRoutingSearchTimeV2 } from "./router-pass-selection.js";
 import type { Point } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
@@ -54,6 +55,7 @@ export function routeNetOnGraph(
   polish = false,
   exempt?: CrossingExemptionV2,
   canContinue?: () => boolean,
+  corridor?: OuterCorridorV2,
 ): { polylines: Point[][]; failed: boolean } {
   const { xs, ys, xIdx, yIdx } = gridGraph;
   const W = xs.length;
@@ -374,11 +376,21 @@ export function routeNetOnGraph(
             0,
             termBox.minX - mx,
             mx - termBox.maxX,
-            termBox.minY - my,
-            my - termBox.maxY,
+            Math.min(termBox.minY, corridor?.y ?? Infinity) - my,
+            my - Math.max(termBox.maxY, corridor?.y ?? -Infinity),
           );
           if (exc > 5 * gridSize) cost += 45 * nb.len;
           else if (exc > 2 * gridSize) cost += 7 * nb.len;
+        }
+        if (
+          corridor &&
+          nb.horiz &&
+          (corridor.y - p0y) * corridor.direction > 0
+        ) {
+          const interior =
+            Math.min(Math.max(p0x, p1x), corridor.maxX) -
+            Math.max(Math.min(p0x, p1x), corridor.minX);
+          cost += 2 * Math.max(0, interior);
         }
         if (isBend) cost += bendCost;
         if (sidewaysStart) {
