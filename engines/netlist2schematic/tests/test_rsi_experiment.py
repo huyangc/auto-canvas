@@ -15,6 +15,13 @@ spec.loader.exec_module(rsi)
 
 
 class ExperimentContractTests(unittest.TestCase):
+    def test_unrecorded_experimental_flags_do_not_leak_into_a_request(self):
+        with patch.dict(os.environ, {'NETLIST2SCHEMATIC_RSI_BRIDGE':'two-ended'}):
+            env = rsi.request_environment(ROOT)
+            explicit = rsi.request_environment(ROOT, {'NETLIST2SCHEMATIC_RSI_BRIDGE':'off'})
+        self.assertNotIn('NETLIST2SCHEMATIC_RSI_BRIDGE', env)
+        self.assertEqual(explicit['NETLIST2SCHEMATIC_RSI_BRIDGE'], 'off')
+
     def test_caller_cannot_redirect_frozen_symbol_resources(self):
         with patch.dict(os.environ, {'ANALOG_CANVAS_ROOT':'unrelated-tree'}):
             env=rsi.request_environment(ROOT,{'ANALOG_CANVAS_ROOT':'also-unrelated'})
