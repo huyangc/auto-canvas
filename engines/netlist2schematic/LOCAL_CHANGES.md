@@ -97,6 +97,7 @@ repository checker. An upstream update must reconcile these local additions.
 | `tests/test_rsi_bridge_layout.py` | Local addition |
 | `tests/test_rsi_experiment.py` | Local addition |
 | `tests/test_rsi_final.py` | Local addition |
+| `tests/test_rsi_layout_final.py` | Local addition |
 | `tests/test_rsi_measure.py` | Local addition |
 | `tests/test_rsi_partial_modules.py` | Local addition |
 | `tests/test_rsi_relations.py` | Local addition |
@@ -104,6 +105,7 @@ repository checker. An upstream update must reconcile these local additions.
 | `tools/rsi_bridge_supplement.py` | Local addition |
 | `tools/rsi_experiment.py` | Local addition |
 | `tools/rsi_final.py` | Local addition |
+| `tools/rsi_layout_final.py` | Local addition |
 | `tools/rsi_measure.py` | Local addition |
 | `tools/rsi_relations.py` | Local addition |
 | `tools/rsi_report.py` | Local addition |
