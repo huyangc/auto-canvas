@@ -508,7 +508,7 @@ export function refineRoutedLayoutV2(
       tryTroubledMove(perturbation(ir, candidate, moves));
     }
   }
-  if (ir.instances.size > 24 || !hasTime()) return best;
+  if (ir.instances.size > 60 || !hasTime()) return best;
 
   const parallelPassives = new Set([
     ...parallelPassiveGroupsV2(ir).flat(),
@@ -693,6 +693,41 @@ export function refineRoutedLayoutV2(
         ))
     ) {
       tryTroubledMove(perturbation(ir, candidate, new Map([[id, flipped]])));
+    }
+    if (
+      hasTime() &&
+      inst.kind === "passive" &&
+      !rigid.has(id) &&
+      !symmetryPairs.some((pair) => pair.includes(id)) &&
+      [...pose.pinOffsets.values()].filter((p) => p.visible).length === 2
+    ) {
+      const currentAfterFlip = best.routed.candidate;
+      const curAt = currentAfterFlip.placements.get(id);
+      if (curAt) {
+        const altRot = (curAt.rotation + 90) % 180;
+        const rotatedPose = inst.poses.find(
+          ({ rotation, mirror }) =>
+            rotation === altRot && mirror === "none",
+        );
+        if (rotatedPose) {
+          tryTroubledMove(
+            perturbation(
+              ir,
+              currentAfterFlip,
+              new Map([
+                [
+                  id,
+                  {
+                    ...curAt,
+                    rotation: rotatedPose.rotation,
+                    mirror: rotatedPose.mirror,
+                  },
+                ],
+              ]),
+            ),
+          );
+        }
+      }
     }
     if (!canTranslate(id) || !hasTime()) continue;
 
