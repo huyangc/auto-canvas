@@ -102,6 +102,7 @@ repository checker. An upstream update must reconcile these local additions.
 | `tests/test_candidate_pipeline.py` | Local override |
 | `tests/test_directional_power.py` | Local addition |
 | `tests/test_rsi_bridge_layout.py` | Local addition |
+| `tests/test_rsi_deferred_layout.py` | Local addition |
 | `tests/test_rsi_endpoint_taps.py` | Local addition |
 | `tests/test_rsi_experiment.py` | Local addition |
 | `tests/test_rsi_final.py` | Local addition |

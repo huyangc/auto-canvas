@@ -664,7 +664,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "4682e679ab9085012c4795a6686f810aa2179e9a3fe69d40e3bff782fa863741",
+        "sha256": "651051fccf651d91916d494e3ac7f6d63ed5f47d3fb6c50d9ac9980d8a9c163e",
         "task": "RSI-eval100",
         "added": true
       }
@@ -1291,7 +1291,7 @@
       "sha256": "62785bfe4cac0b1960083ec4b490a098456b1ed89e3def7c8c01c400041b6d1a",
       "upstreamBlob": "3f46f67ec0321adc55ca6f828b2fd65f99327ea7",
       "local": {
-        "sha256": "beb0b8aec7f23cea64a6fe77d88415bac71db5c907861bbf8fc6d4571c411b09",
+        "sha256": "8b89f3d4d7d3a0cc94b6d6dcfc7a59963dc4c31fea09fa1844bb6e07b6528add",
         "task": "T244; RSI-eval100"
       }
     },
@@ -2504,6 +2504,15 @@
         "added": true
       }
     },
+    "tests/test_rsi_deferred_layout.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "e63c36e38e80288ca4a0554c352378f53b37f74a2d35783ff701d8dc779b594e",
+        "task": "RSI-eval100",
+        "added": true
+      }
+    },
     "tests/test_rsi_endpoint_taps.py": {
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
@@ -2834,7 +2843,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "27b758fc406f753c3c8eae2173bfc10c53e1d151f31f0d2416e3b13a551a5e4f",
+        "sha256": "6c0877143cec2be45a715e86b1affcd00edcefd6170c66703a7751058d8bbe63",
         "task": "RSI-eval100",
         "added": true
       }
@@ -2920,5 +2929,5 @@
       "upstreamBlob": "0bba9d16d032e5245e59278f0b7c7ed6617cfff8"
     }
   },
-  "localChangesSha256": "f416b72c3a265b0e7c38b8a35b5fcd5ebbd8d2ad7ad053da04b04ea3567ac92f"
+  "localChangesSha256": "1e33607adfa7f6e3a6eceabb273c2aaaf670a5691e9ac1515e0245b10af02091"
 }

@@ -3,6 +3,7 @@ from netlist2schematic.recognition.transistor_topology import CONTROLS
 from copy import deepcopy
 from bisect import bisect_left
 from time import perf_counter
+import os
 
 from netlist2schematic.plugins.passive_skeleton.plan import ACTIVE, PASSIVE, INLINE_ROLES, measure
 from netlist2schematic.plugins.passive_skeleton.placement import pack
@@ -162,8 +163,10 @@ def create_candidate(devices, comps, nets, index, levels, att, structs, seed, va
             seed,variant,modules=dict(comps=comps,nets=nets,index=index,plan=plan),options=options)
         core_rows,branch_rows=plan_branch_correspondence(sp.par,core_devices,cc,cn,ci,core_rows,
             core_structs,bridges=rows['rl_bridges'],deadline=deadline,estimate_rows=estimate_rows)
+    flexible_deferred = (bool(plan.get('partial_modules'))
+        and os.environ.get('NETLIST2SCHEMATIC_RSI_DEFERRED','off')=='flexible-core')
     core,alignment,pairs=sp._initial_placement(core_devices,cc,cn,ci,levels,core_att,
-        core_structs,seed,variant,passive_layout='fixed',row_override=core_rows)
+        core_structs,seed,variant,passive_layout='flexible' if flexible_deferred else 'fixed',row_override=core_rows)
     estimate_nets=deepcopy(cn);aux=[]
     for k,g in enumerate(plan['groups']):
         terminals=[tuple(t) for ts in g['anchors'].values() for t in ts if t[0] in ci]
@@ -248,6 +251,10 @@ def create_candidate(devices, comps, nets, index, levels, att, structs, seed, va
         active_column_actions=rl_actions,source_attachment_actions=source_actions,core_preflight=preflight,
         core_finalizers={k:deepcopy(context[k]) for k in ('layout_columns','series_alignment','layout_pin_alignment') if k in context},
         generation_seconds=round(perf_counter()-started,6))
+    if flexible_deferred:
+        from netlist2schematic.layout.passive_placement import passive_diagnostics
+        report['deferred_layout']=passive_diagnostics(core)
+        report['deferred_layout']['evidence']='unresolved_real_devices_in_existing_flexible_core'
     if branch_rows is not None:
         report['layout_branch_rows']=deepcopy(branch_rows)
     if branch_report is not None:report['layout_branches']=deepcopy(branch_report)
