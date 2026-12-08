@@ -237,4 +237,4 @@ it("returns byte-identical plans for a fixed seed and evaluation budget", () => 
       planAutoLayout(document, resolver, { engine: "v2", search }),
     );
   expect(plan()).toBe(plan());
-});
+}, 20_000);

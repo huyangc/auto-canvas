@@ -356,8 +356,10 @@ export function refineRoutedLayoutV2(
   }
 
   const legacyTrials = 6 - (trialBudget - trials);
-  if (best.energy.details.visibleCorners >= 2 && hasTime()) {
-    let microTrials = Math.min(18, Math.max(1, trials - legacyTrials));
+  const microReserve =
+    best.energy.details.crossings > 0 ? Math.max(0, legacyTrials) : 0;
+  let microTrials = Math.min(6, Math.max(0, trials - microReserve));
+  if (best.energy.details.visibleCorners >= 2 && microTrials > 0 && hasTime()) {
     runPinAlignmentMicroShiftV2(
       ir,
       best.routed.candidate,
