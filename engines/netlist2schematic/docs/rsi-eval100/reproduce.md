@@ -77,3 +77,29 @@ foreach ($rsiLabel in @('baseline-pilot', 'final-baseline', 'final-current')) {
 ```
 
 原生产基线比较仍须用冻结基线引擎；只关闭本轮两个布局开关，对应的是上一阶段策略，不等于关闭此前恢复及供电实验。
+
+## 从3acd9b87开始的布局续轮
+
+[续轮记录](continuation.md)保留原有四个实验配置，再增加三个独立环境开关，缺省全部关闭：
+
+| 环境变量 | 开启值 | 作用 |
+| --- | --- | --- |
+| `NETLIST2SCHEMATIC_RSI_INLINE` | `capacitive-taps` | 唯一R/L主支路的两个导通端存在电容旁挂时，保留有证据的显示顺序 |
+| `NETLIST2SCHEMATIC_RSI_DEFERRED` | `flexible-core` | 已识别模块照常插入；核心里未识别的多端无源器件复用已有flexible动作 |
+| `NETLIST2SCHEMATIC_RSI_ISLANDS` | `separate` | 纯无源／源器件的独立信号连通组混排时，最多试两种静态分区事务 |
+
+不重新运行算法，仅复验和重新生成续轮报告：
+
+```powershell
+& $rsiPython -X utf8 -B tools\rsi_continuation_final.py summary --experiment $rsiExperiment
+```
+
+页面位于`layout-continuation/final-report/index.html`。报告始终绑定独立冻结计划、Git运行时快照、100例首次请求、原生产版和3acd9b87参照；原100例全部已见，只作回归。四份独立反例另列，未找到独立真实正例的事实也记录在报告中。
+
+另行明确标记的定向复跑（不会替换本轮最终100例）：
+
+```powershell
+& $rsiPython -X utf8 -B tools\rsi_experiment.py run --experiment $rsiExperiment --engine . --label manual-continuation-repeat --cases E029 --final --recovery-experiment keep-normal-success --power-experiment directional --bridge-experiment two-ended --partial-experiment known-modules --inline-experiment capacitive-taps --deferred-experiment flexible-core --islands-experiment separate
+```
+
+每个请求仍为120秒端到端上限。一般用户启动`run_flow.py`不会读取实验数据或自动启用这些环境变量；固定布局重布和独立重绘不会重新组织器件。
