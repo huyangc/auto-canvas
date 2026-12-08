@@ -355,7 +355,13 @@ export function refineRoutedLayoutV2(
     if (seat) tryMove(perturbation(ir, candidate, new Map([[port.id, seat]])));
   }
 
-  const legacyTrials = 6 - (trialBudget - trials);
+  const legacyLimit =
+    ir.instances.size >= 16 &&
+    (best.energy.details.crossings >= 2 ||
+      best.energy.details.visibleCorners >= 24)
+      ? 10
+      : 6;
+  const legacyTrials = legacyLimit - (trialBudget - trials);
   const microReserve =
     best.energy.details.crossings > 0 ? Math.max(0, legacyTrials) : 0;
   let microTrials = Math.min(4, Math.max(0, trials - microReserve));
@@ -729,7 +735,75 @@ export function refineRoutedLayoutV2(
         }
       }
     }
-    if (!canTranslate(id) || !hasTime()) continue;
+    if (!canTranslate(id)) {
+      if (hasTime() && ir.instances.size >= 16) {
+        const currentCol = best.routed.candidate;
+        const stage = ir.stages.find(
+          (s) => !s.symmetry && s.memberIds.includes(id),
+        );
+        const col = stage?.columns.find((c) => c.members.includes(id));
+        const colIds = col?.members.filter((m) => currentCol.placements.has(m));
+        if (
+          colIds &&
+          colIds.length >= 2 &&
+          colIds.every(
+            (m) =>
+              !fixed(m) &&
+              !markers.has(m) &&
+              !parallelPassives.has(m) &&
+              !hasAlignedBlockFlowV2(ir, currentCol.placements, m),
+          )
+        ) {
+          const colSet = new Set(colIds);
+          const colDeltas: { delta: number; weight: number }[] = [];
+          for (const [netId, pins] of logicalTerminals) {
+            const net = trouble.get(netId);
+            if (!net || net.corners < 2) continue;
+            const inside = pins.filter((p) => colSet.has(p.instanceId));
+            const outside = pins.filter((p) => !colSet.has(p.instanceId));
+            if (!inside.length || !outside.length) continue;
+            for (const a of inside) {
+              const pa = worldPin(ir, currentCol, a.instanceId, a.pinName);
+              if (!pa) continue;
+              for (const b of outside) {
+                const pb = worldPin(ir, currentCol, b.instanceId, b.pinName);
+                if (!pb) continue;
+                const dy = snapToGrid(pb.contact.y - pa.contact.y, ir.grid);
+                if (dy !== 0 && Math.abs(dy) <= 8 * ir.grid) {
+                  colDeltas.push({ delta: dy, weight: net.corners });
+                }
+              }
+            }
+          }
+          if (colDeltas.length) {
+            const byDelta = new Map<number, number>();
+            for (const { delta, weight } of colDeltas) {
+              byDelta.set(delta, (byDelta.get(delta) ?? 0) + weight);
+            }
+            const topDelta = [...byDelta.entries()].sort(
+              (a, b) => b[1] - a[1] || Math.abs(a[0]) - Math.abs(b[0]),
+            )[0]?.[0];
+            if (topDelta) {
+              const colMoves = new Map(
+                colIds.map((m) => {
+                  const p = currentCol.placements.get(m)!;
+                  return [
+                    m,
+                    {
+                      ...p,
+                      position: { ...p.position, y: p.position.y + topDelta },
+                    },
+                  ] as const;
+                }),
+              );
+              tryTroubledMove(perturbation(ir, currentCol, colMoves, [colIds]));
+            }
+          }
+        }
+      }
+      continue;
+    }
+    if (!hasTime()) continue;
 
     const current = best.routed.candidate;
     const position = current.placements.get(id)!;
