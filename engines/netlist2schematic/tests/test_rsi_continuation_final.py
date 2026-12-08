@@ -89,5 +89,32 @@ class ContinuationIdentityTests(unittest.TestCase):
         cases[0]['anchors']['original']=dict(status='failed',audit=dict(status='failed'))
         self.assertTrue(final.evaluation_complete(cases,controls))
 
+    def test_reauditing_same_artifacts_cannot_overwrite_published_summary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);published=root/'published.json'
+            archive=root/final.FOLDER/'final-report/summary.json'
+            result=dict(complete=True,audit=dict(verification_seconds=12))
+            save(archive,result);original=archive.read_bytes()
+            save(published,dict(summary_sha256=file_hash(archive)))
+            with patch.object(final,'PUBLISHED',published),patch.object(final,'PUBLISHED_SHA',file_hash(published)):
+                self.assertEqual(final.write_summary_archive(root,result),archive.parent)
+                self.assertEqual(archive.read_bytes(),original)
+                result['audit']['verification_seconds']=9
+                with self.assertRaisesRegex(ValueError,'differs from the published archive'):
+                    final.write_summary_archive(root,result)
+                self.assertEqual(archive.read_bytes(),original)
+
+    def test_incomplete_reverification_writes_a_separate_report(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);published=root/'published.json'
+            archive=root/final.FOLDER/'final-report/summary.json'
+            save(archive,dict(complete=True));original=archive.read_bytes()
+            save(published,dict(summary_sha256=file_hash(archive)))
+            with patch.object(final,'PUBLISHED',published),patch.object(final,'PUBLISHED_SHA',file_hash(published)):
+                result=dict(complete=False,reference=dict(audit=dict(status='pending')))
+                folder=final.write_summary_archive(root,result)
+                self.assertEqual(folder,root/final.FOLDER/'final-report-incomplete')
+                self.assertEqual(final.read(folder/'summary.json'),result)
+                self.assertEqual(archive.read_bytes(),original)
 
 if __name__ == '__main__': unittest.main()
