@@ -18,6 +18,7 @@ import {
   type Net,
   type Instance,
   type Point,
+  type RouteEndpoint,
   type SchematicDocument,
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
@@ -88,8 +89,7 @@ export function hasOnlyBoundHiddenTerminals(
 }
 
 export type SplitLabelHost = {
-  objectId: string;
-  pinName?: string;
+  endpoint: RouteEndpoint;
   origin: Point;
   tip: Point;
 };
@@ -112,14 +112,30 @@ export function visibleNamingLabelBinding(
   return resolveNetLabelBinding(doc, resolver, label);
 }
 
-export function markerHasNamingOwner(
+export function markerNameClaim(
+  doc: SchematicDocument,
+  netId: string,
+  name: string,
+  instanceId: string,
+) {
+  return doc.connectivityEvidence.find(
+    (claim) =>
+      claim.kind === "name-claim" &&
+      claim.netId === netId &&
+      foldNetName(claim.name) === foldNetName(name) &&
+      claim.owner.kind === "power-marker" &&
+      claim.owner.objectId === instanceId,
+  );
+}
+
+export function conductorHasNamingLabel(
   doc: SchematicDocument,
   resolver: SymbolResolver,
   netId: string,
   name: string,
-  marker: Net["terminals"][number],
+  endpoint: RouteEndpoint,
   plannedDocument: () => SchematicDocument | undefined,
-  claims = doc.connectivityEvidence,
+  claims: SchematicDocument["connectivityEvidence"],
 ) {
   // Either scope names this conductor. A label's binding can move when
   // the transaction replaces routes and partitions the source Base Net.
@@ -131,8 +147,6 @@ export function markerHasNamingOwner(
     )
       return false;
     const owner = claim.owner;
-    if (owner.kind === "power-marker" && owner.objectId === marker.instanceId)
-      return true;
     if (owner.kind !== "power-marker" && owner.kind !== "net-label")
       return false;
     const labelId =
@@ -160,10 +174,7 @@ export function markerHasNamingOwner(
     );
     return (
       component !== undefined &&
-      component ===
-        endpointToPhysicalComponent.get(
-          endpointKey({ kind: "terminal", ...marker }),
-        )
+      component === endpointToPhysicalComponent.get(endpointKey(endpoint))
     );
   });
 }
@@ -179,7 +190,6 @@ export function splitLabelFallback(
   name: string,
   edits: SchematicEdit[],
   placed: ReadonlyMap<string, NonNullable<Instance["placement"]>>,
-  plannedDocument: () => SchematicDocument | undefined,
 ): SplitLabelHost | undefined {
   let host: SplitLabelHost | undefined;
   for (const marker of [...profile.markers, ...profile.ports]) {
@@ -188,26 +198,20 @@ export function splitLabelFallback(
     const instance = doc.instances.find((i) => i.id === id);
     const placement = placed.get(id) ?? instance?.placement;
     if (!instance || !placement) continue;
-    if (
-      markerHasNamingOwner(
-        doc,
-        resolver,
-        netId,
-        name,
-        { instanceId: id, pinName: marker.pin },
-        plannedDocument,
-      )
-    )
-      return;
+    if (markerNameClaim(doc, netId, name, id)) return;
+    const endpoint = {
+      kind: "terminal",
+      instanceId: id,
+      pinName: marker.pin,
+    } as const;
     const point = resolveEndpointConnection(
       { ...doc, instances: [{ ...instance, placement }] },
       resolver,
-      { kind: "terminal", instanceId: id, pinName: marker.pin },
+      endpoint,
     );
     if (point)
       host ??= {
-        objectId: id,
-        pinName: marker.pin,
+        endpoint,
         origin: placement.position,
         tip: point.contactPoint,
       };
@@ -216,7 +220,7 @@ export function splitLabelFallback(
   for (const edit of edits)
     if (edit.kind === "add_junction" && edit.netId === netId)
       return {
-        objectId: edit.junctionId,
+        endpoint: { kind: "junction", junctionId: edit.junctionId },
         origin: edit.position,
         tip: edit.position,
       };
