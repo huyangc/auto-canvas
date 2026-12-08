@@ -158,17 +158,32 @@ export function searchPlacementsV2(
     : undefined;
   const macroSeeds: PlacementCandidateV2[] = [];
   if (macro) {
-    macroSeeds.push({
+    const oneRowBase: PlacementCandidateV2 = {
       ...realize(macro.oneRow, true),
       tag: "macro-1row",
       compactSpacing: true,
-    });
+    };
+    macroSeeds.push(oneRowBase);
+    if (canSearch()) {
+      const refinedOne = polishPlacementV2(ir, oneRowBase, options.search);
+      if (
+        refinedOne.proxyEnergy < oneRowBase.proxyEnergy &&
+        signature(refinedOne) !== signature(oneRowBase)
+      ) {
+        macroSeeds.push({
+          ...refinedOne,
+          tag: "macro-1row-polished",
+          compactSpacing: true,
+        });
+      }
+    }
     if (macro.twoRow && canSearch()) {
-      macroSeeds.push({
+      const twoRowBase: PlacementCandidateV2 = {
         ...realize(macro.twoRow, true),
         tag: "macro-2row",
         compactSpacing: true,
-      });
+      };
+      macroSeeds.push(twoRowBase);
     }
   }
 
