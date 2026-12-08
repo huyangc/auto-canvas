@@ -364,10 +364,13 @@ export function refineRoutedLayoutV2(
   const legacyTrials = legacyLimit - (trialBudget - trials);
   const microReserve =
     best.energy.details.crossings > 0 ? Math.max(0, legacyTrials) : 0;
+  const deferMicroShift =
+    ir.instances.size >= 16 && best.energy.details.crossings >= 2;
   const microCap =
     ir.instances.size >= 16 && best.energy.details.visibleCorners >= 24 ? 6 : 4;
   let microTrials = Math.min(microCap, Math.max(0, trials - microReserve));
   if (
+    !deferMicroShift &&
     ((deviceCount <= 24 && best.energy.details.visibleCorners >= 4) ||
       (deviceCount <= 40 && best.energy.details.visibleCorners >= 12)) &&
     microTrials > 0 &&
@@ -386,6 +389,7 @@ export function refineRoutedLayoutV2(
       },
     );
   }
+  const savedMicroTrials = deferMicroShift ? microTrials : 0;
   trials = Math.min(trials, legacyTrials);
 
   const { crossings, visibleCorners } = best.energy.details;
@@ -958,6 +962,28 @@ export function refineRoutedLayoutV2(
         }
       }
     }
+  }
+  if (
+    deferMicroShift &&
+    savedMicroTrials > 0 &&
+    ((deviceCount <= 24 && best.energy.details.visibleCorners >= 4) ||
+      (deviceCount <= 40 && best.energy.details.visibleCorners >= 12)) &&
+    !stopped()
+  ) {
+    let postMicro = savedMicroTrials;
+    trials = Math.max(trials, postMicro);
+    runPinAlignmentMicroShiftV2(
+      ir,
+      best.routed.candidate,
+      resolver,
+      options,
+      measureTrouble(best.outcome.finalDocument, resolver, false),
+      () => postMicro > 0 && hasTime(),
+      (candidate) => {
+        postMicro--;
+        return tryMove(candidate);
+      },
+    );
   }
   return best;
 }
