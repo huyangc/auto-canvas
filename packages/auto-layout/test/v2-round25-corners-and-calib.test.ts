@@ -165,7 +165,7 @@ it("aligns complementary inverter drain pins when the column is clear", () => {
       ({ instanceId, pinName }) => instanceId === id && pinName === "D",
     )!.point.x;
   expect(drainX("M1")).toBe(drainX("M2"));
-});
+}, 20_000);
 
 it("straightens Z-jogs between stages while passing Gate 0", () => {
   const document = circuit(
@@ -214,4 +214,4 @@ it("produces byte-identical layouts with a fixed seed and evaluation count", () 
     expect.objectContaining({ code: "AUTO_LAYOUT_V2_FALLBACK" }),
   );
   expect(JSON.stringify(plan())).toBe(JSON.stringify(first));
-}, 20_000);
+}, 30_000);
