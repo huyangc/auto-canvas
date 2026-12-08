@@ -28,6 +28,7 @@ import {
 import type {
   CompiledCircuitIR,
   CompiledInstanceV2,
+  CompiledNetV2,
   PoseOptionV2,
   StageNodeV2,
   VerticalColumnV2,
@@ -152,6 +153,42 @@ function gateOutwardSign(inst: CompiledInstanceV2, pose: PoseOptionV2): number {
   return g?.outward.x ?? 0;
 }
 
+function chainHeadsV2(
+  ir: CompiledCircuitIR,
+  nodeOf: ReadonlyMap<string, number>,
+): Map<number, number> {
+  const byNet = new Map<string, CompiledNetV2["terminals"]>();
+  for (const { logicalNetId, isRail, terminals } of ir.nets.values()) {
+    if (isRail) continue;
+    const pins = byNet.get(logicalNetId) ?? [];
+    pins.push(...terminals);
+    byNet.set(logicalNetId, pins);
+  }
+  const previous = new Map<number, number>();
+  for (const pins of byNet.values()) {
+    if (pins.length !== 2) continue;
+    const driver = pins.find(({ role }) => role.includes("output"));
+    const load = pins.find(({ role }) => role.includes("input"));
+    if (!driver || !load) continue;
+    const from = nodeOf.get(driver.instanceId);
+    const to = nodeOf.get(load.instanceId);
+    const rank = ir.forwardRanks.get(driver.instanceId) ?? Infinity;
+    if (
+      from !== undefined &&
+      to !== undefined &&
+      ir.forwardRanks.get(load.instanceId) === rank + 1
+    )
+      previous.set(to, from);
+  }
+  const heads = new Map<number, number>();
+  for (const [node, parent] of previous) {
+    let head = parent;
+    while (previous.has(head)) head = previous.get(head)!;
+    heads.set(node, head);
+  }
+  return heads;
+}
+
 export function buildInitialState(
   ir: CompiledCircuitIR,
   variant: "flow" | "compact" | "folded",
@@ -161,13 +198,23 @@ export function buildInitialState(
       stage.memberIds.map((id) => [id, i] as const),
     ),
   );
+  const blockStages = new Map(
+    [...stageOf].filter(
+      ([id, i]) =>
+        ir.stages[i]!.memberIds.length === 1 &&
+        ir.instances.get(id)?.kind === "block",
+    ),
+  );
+  const stageHeads = chainHeadsV2(ir, blockStages);
   const stageOrder = topologicalOrderNodesV2(
     ir.stages.map((_, i) => i),
     flowEdgesBetweenNodesV2(ir, stageOf),
     (i) => {
-      const stage = ir.stages[i]!;
+      const stage = ir.stages[stageHeads.get(i) ?? i]!;
       return (
-        stage.rank + (stage.rank >= 0 && stage.role === "output" ? 0.1 : 0)
+        stage.rank +
+        (stage.rank >= 0 && stage.role === "output" ? 0.1 : 0) +
+        (stageHeads.get(i) ?? i) / (100 * ir.stages.length)
       );
     },
   );
@@ -491,6 +538,44 @@ export function buildInitialState(
       }
     });
   });
+
+  const unpairedGate = (id: string) => {
+    const inst = ir.instances.get(id)!;
+    return inst.channel && !inst.fixed && !ir.passSwitches.ids.has(id)
+      ? ir.logicalRoles.pinNet(id, inst.channel.gate)
+      : undefined;
+  };
+  const columns = stageOrder.flatMap((i) => {
+    const stage = ir.stages[i]!;
+    return stage.symmetry
+      ? [[]]
+      : colOrders[i]!.map((c) => stage.columns[c]!.members);
+  });
+  const paired = new Set<string>();
+  for (const [i, right] of columns.slice(1).entries()) {
+    const left = columns[i]!;
+    for (const id of left) {
+      const gate = unpairedGate(id);
+      if (!gate || paired.has(id) || isTrueRailV2(ir, gate)) continue;
+      const inst = ir.instances.get(id)!;
+      const inward = inst.poses.findIndex(
+        (pose) => gateOutwardSign(inst, pose) > 0,
+      );
+      if (inward < 0) continue;
+      for (const other of right) {
+        if (paired.has(other) || unpairedGate(other) !== gate) continue;
+        const peer = ir.instances.get(other)!;
+        const opposite = peer.poses.findIndex(
+          (pose) => gateOutwardSign(peer, pose) < 0,
+        );
+        if (opposite < 0) continue;
+        poseIndex.set(id, inward);
+        poseIndex.set(other, opposite);
+        paired.add(other);
+        break;
+      }
+    }
+  }
 
   for (const id of ir.passSwitches.ids) {
     const device = ir.instances.get(id);

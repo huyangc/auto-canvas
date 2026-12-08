@@ -1,3 +1,4 @@
+import { signalFlowGraphV2 } from "./energy-signal-flow.js";
 import { classifyPassSwitchesV2 } from "./energy-conventions.js";
 import { deviceClassV2 } from "./energy-net-conventions.js";
 import {
@@ -462,6 +463,61 @@ export function compileCircuitV2(
     effectiveRails,
   );
 
+  const fullSigDist = signalDistancesV2(
+    cleaned,
+    nonMarkerDevices,
+    resolver,
+    logicalRoles,
+    undefined,
+    effectiveRails,
+  );
+  const forwardRanks = new Map(
+    [...coreSigDist.devices, ...fullSigDist.devices].filter(([, rank]) =>
+      Number.isFinite(rank),
+    ),
+  );
+  for (const id of fullSigDist.stimulusNets.keys()) forwardRanks.set(id, -1);
+
+  const correctedInputs = new Map<string, string[]>();
+  if ([...instances.values()].some(({ kind }) => kind === "block")) {
+    const { topologyEdges } = signalFlowGraphV2(
+      cleaned,
+      nonMarkerDevices,
+      resolver,
+      logicalRoles,
+      stageRoles.rails,
+    );
+    const portNets = new Set(
+      [...instances.values()]
+        .filter(({ kind }) => kind === "port")
+        .flatMap(({ id }) => logicalRoles.pinNet(id, "P") ?? []),
+    );
+    for (const { from, to, net } of topologyEdges) {
+      const target = instances.get(to)!;
+      if (target.kind !== "block" || feedbackDevices.has(to)) continue;
+      const auxiliary = [...target.poses[0]!.pinOffsets].some(
+        ([pin, info]) =>
+          info.role.includes("input") &&
+          logicalRoles.pinNet(to, pin) !== net &&
+          portNets.has(logicalRoles.pinNet(to, pin) ?? ""),
+      );
+      if (!auxiliary && instances.get(from)?.kind !== "block") continue;
+      const drivers = correctedInputs.get(to) ?? [];
+      drivers.push(from);
+      correctedInputs.set(to, drivers);
+    }
+    const pending = new Set(correctedInputs.keys());
+    const rankOf = (id: string): number => {
+      if (pending.delete(id))
+        forwardRanks.set(
+          id,
+          1 + Math.max(...correctedInputs.get(id)!.map(rankOf)),
+        );
+      return forwardRanks.get(id) ?? 0;
+    };
+    for (const id of pending) rankOf(id);
+  }
+
   const { groups: mirrorGroups, biasNets } = collectMirrorGroups(
     nonMarkerDevices,
     resolver,
@@ -603,7 +659,12 @@ export function compileCircuitV2(
           }
         : undefined;
       const dists = s.devices
-        .map((d) => coreSigDist.devices.get(d.id) ?? Infinity)
+        .map(
+          ({ id }) =>
+            (correctedInputs.has(id) ? forwardRanks : coreSigDist.devices).get(
+              id,
+            ) ?? Infinity,
+        )
         .filter(Number.isFinite);
       const minDist = dists.length ? Math.min(...dists) : 999;
       const touchesInput = s.devices.some((d) =>
@@ -793,13 +854,9 @@ export function compileCircuitV2(
   const localRailEligible = new Set<string>();
   const crossCoupledPairs: [string, string][] = [];
   for (const s of substructures.structures) {
-    if (s.kind === "cross-coupled-pair") {
-      const pairIds = s.members
-        .flatMap((m) => m.instanceIds.slice(0, 1))
-        .slice(0, 2);
-      if (pairIds.length === 2)
-        crossCoupledPairs.push([pairIds[0]!, pairIds[1]!]);
-    }
+    if (s.kind !== "cross-coupled-pair") continue;
+    const [a, b] = s.members.flatMap((m) => m.instanceIds.slice(0, 1));
+    if (a !== undefined && b !== undefined) crossCoupledPairs.push([a, b]);
   }
 
   const allPins = cleaned.instances.flatMap((inst) =>
@@ -889,32 +946,15 @@ export function compileCircuitV2(
     });
   }
 
-  const box = enclosingBox(sourceInput, resolver);
-  const fullSigDist = signalDistancesV2(
-    cleaned,
-    nonMarkerDevices,
-    resolver,
-    logicalRoles,
-    undefined,
-    effectiveRails,
+  const nonPolarPassiveIds = new Set(
+    nonMarkerDevices
+      .filter((inst) =>
+        nonPolarPassiveV2(inst, devicePins(inst, resolver).length, resolver),
+      )
+      .map(({ id }) => id),
   );
-  const forwardRanks = new Map<string, number>();
-  for (const [id, d] of fullSigDist.devices) {
-    if (Number.isFinite(d)) forwardRanks.set(id, d);
-  }
-  for (const [id, d] of coreSigDist.devices) {
-    if (!forwardRanks.has(id) && Number.isFinite(d)) forwardRanks.set(id, d);
-  }
-  for (const id of fullSigDist.stimulusNets.keys()) forwardRanks.set(id, -1);
 
-  const nonPolarPassiveIds = new Set<string>();
-  for (const inst of nonMarkerDevices) {
-    const pins = devicePins(inst, resolver);
-    if (nonPolarPassiveV2(inst, pins.length, resolver)) {
-      nonPolarPassiveIds.add(inst.id);
-    }
-  }
-
+  const box = enclosingBox(sourceInput, resolver);
   return {
     source: sourceInput,
     presentedSource: source,
@@ -939,7 +979,13 @@ export function compileCircuitV2(
     crossCoupledPairs,
     potentialRanks,
     forwardRanks,
-    flowPairs,
+    flowPairs: flowPairs.map((pair) =>
+      correctedInputs.get(pair.aId)?.includes(pair.bId)
+        ? { ...pair, sign: -1 }
+        : correctedInputs.get(pair.bId)?.includes(pair.aId)
+          ? { ...pair, sign: 1 }
+          : pair,
+    ),
     feedbackDevices,
     passSwitches,
     nonPolarPassiveIds,
