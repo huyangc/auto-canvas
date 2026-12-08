@@ -277,6 +277,8 @@ def run_cases(args):
                       'NETLIST2SCHEMATIC_RSI_POWER': args.power_experiment}
     if getattr(args, 'bridge_experiment', None) is not None:
         experiment_env['NETLIST2SCHEMATIC_RSI_BRIDGE'] = args.bridge_experiment
+    if getattr(args, 'partial_experiment', None) is not None:
+        experiment_env['NETLIST2SCHEMATIC_RSI_PARTIAL'] = args.partial_experiment
     signature = digest({'code': codes, 'protocol': file_hash(args.experiment / 'protocol.json'),
                         'environment': experiment_env})
     for tag in tags:
@@ -350,6 +352,7 @@ def main():
     p.add_argument('--recovery-experiment', choices=('off', 'keep-normal-success'), default='off')
     p.add_argument('--power-experiment', choices=('off', 'directional'), default='off')
     p.add_argument('--bridge-experiment', choices=('off', 'two-ended'))
+    p.add_argument('--partial-experiment', choices=('off', 'known-modules'))
     args = parser.parse_args()
     (prepare if args.mode == 'prepare' else run_cases)(args)
 

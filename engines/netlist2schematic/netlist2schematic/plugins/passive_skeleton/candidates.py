@@ -113,7 +113,8 @@ def create_candidate(devices, comps, nets, index, levels, att, structs, seed, va
     budget_policy=resolve_budget(layout_budget)
     budget_limits=budget_policy.for_plan(plan) if budget_policy.adaptive else None
     started=perf_counter()
-    guest_ids=set(plan.get('guest_ids', (n for n,d in devices.items() if d['cls']=='PASSIVE')))
+    guest_ids=set(plan.get('embedded_guest_ids', plan.get('guest_ids',
+        (n for n,d in devices.items() if d['cls']=='PASSIVE'))))
     core_devices={n:deepcopy(d) for n,d in devices.items() if n not in guest_ids}
     document=to_document(core_devices);cc,cn=document['components'],document['nets']
     ci={c['id']:i for i,c in enumerate(cc)}
@@ -240,7 +241,7 @@ def create_candidate(devices, comps, nets, index, levels, att, structs, seed, va
         report['shared_local_budget'].update(recovery_packing_trials=recovery['retry_trials'],
             recovery_seconds=recovery['retry_seconds'],
             total_completed_trials=used+recovery['total_trials'])
-    report.update(core_only_sa=True,core_ids=list(ci),auxiliary_estimator_edges=aux,
+    report.update(core_only_sa=not bool(plan.get('partial_modules')),core_ids=list(ci),auxiliary_estimator_edges=aux,
         original_electrical_levels=deepcopy(levels['device_levels']),
         display_rows={n:core.cell_of[i][0] for n,i in ci.items()},
         rl_row_evidence=deepcopy(rows['rl_bridges']),rl_skipped=deepcopy(rows['skipped_bridges']),
@@ -259,7 +260,7 @@ def create_candidate(devices, comps, nets, index, levels, att, structs, seed, va
             role_adjustments=role_actions,alignment_relations=context['alignment_relations'],
             layout_hierarchy=hierarchy_report(core),passive_skeleton=report,
             passive_layout_policy='skeleton',passive_layout=dict(version=plan['version'],policy='skeleton',
-                core_only_sa=True,post_sa_local_coordinates=True))
+                core_only_sa=not bool(plan.get('partial_modules')),post_sa_local_coordinates=True))
         if 'layout_pin_alignment' in context:
             metadata['layout_pin_alignment']=deepcopy(context['layout_pin_alignment'])
         if budget_policy.adaptive:

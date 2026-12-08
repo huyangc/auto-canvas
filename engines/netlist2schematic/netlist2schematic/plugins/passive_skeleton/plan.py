@@ -185,7 +185,8 @@ def compile_plan(par, devices, comps, nets, structs, *, include_sources=True):
         applicable=any(c['symbol'] in ACTIVE for c in comps) and result['guest_count'] > 0
             and result['covered_count'] == result['guest_count'],
         electrical_node_merges=[], projection_only=True)
-    return result
+    from .partial_plan import preserve_known_modules
+    return preserve_known_modules(result, comps)
 
 
 def host_pairs(pl, comps, index, group):
