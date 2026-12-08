@@ -330,17 +330,21 @@ function splitFormalRail(symbolId: string) {
   return { doc, rail, second, plan: () => plan(wire) };
 }
 
-it.each(["instance", "power label"] as const)(
-  "reuses a relocated local VDD marker named by its %s on a split formal rail",
-  (owner) => {
+it.each([
+  // The marker's own claim names its conductor, as on b37e9e71.
+  ["instance", "local", ["Z2"]],
+  // A Power Label with the generated claim's scope is reused.
+  ["power label", "global", ["Z2"]],
+  // A local Power Label cannot carry the formal supply's global scope: the
+  // split label still writes the global claim, as on b37e9e71.
+  ["power label", "local", ["Z2", "RD"]],
+] as const)(
+  "names the relocated VDD marker's conductor by its %s (%s) on a split formal rail",
+  (owner, scope, anchors) => {
     const { doc, rail, second, plan } = splitFormalRail("vdd-port");
     claimMarker(doc, rail.id, "Z1");
     if (owner === "power label")
-      powerLabelOwner(
-        doc,
-        addLabel(doc, "Z2", second.id, "VDD", "local"),
-        "vdd",
-      );
+      powerLabelOwner(doc, addLabel(doc, "Z2", second.id, "VDD", scope), "vdd");
     else claimMarker(doc, second.id, "Z2");
     const result = applyNativePlan(plan());
     expect(result.report.electricalEquivalent).toBe(true);
@@ -351,13 +355,13 @@ it.each(["instance", "power label"] as const)(
       name: "VDD",
       baseNetIds: [rail.id, second.id],
       formalTerminalIds: ["formal-vdd"],
+      ...(owner === "power label" && { scope: "global" }),
     });
-    // Z2's local claim still names its conductor: no extra device-pin label.
     expect(
       saved.annotations
         .filter((a) => a.netId === second.id)
         .map((a) => a.anchor.kind === "object" && a.anchor.objectId),
-    ).toEqual(["Z2"]);
+    ).toEqual(anchors);
   },
 );
 
