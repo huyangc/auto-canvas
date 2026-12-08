@@ -359,7 +359,7 @@ export function refineRoutedLayoutV2(
     ir.instances.size >= 16 &&
     (best.energy.details.crossings >= 2 ||
       best.energy.details.visibleCorners >= 24)
-      ? 10
+      ? 12
       : 6;
   const legacyTrials = legacyLimit - (trialBudget - trials);
   const microReserve =
@@ -564,7 +564,7 @@ export function refineRoutedLayoutV2(
   const devices = [...severity]
     .filter(([id, score]) => score > 0 && !fixed(id) && !markers.has(id))
     .sort(([a, scoreA], [b, scoreB]) => scoreB - scoreA || compareIds(a, b))
-    .slice(0, 4);
+    .slice(0, ir.instances.size >= 16 ? 8 : 4);
 
   if (crossings > 0) {
     const ports = [...ir.instances.values()]
@@ -899,7 +899,63 @@ export function refineRoutedLayoutV2(
         if (trial) break;
       }
     }
+    const beforeMove = best;
     tryTroubledMove(trial);
+    if (best === beforeMove && hasTime() && ir.instances.size >= 16) {
+      const curX = best.routed.candidate;
+      const posX = curX.placements.get(id);
+      if (posX) {
+        const xTargets: { delta: number; weight: number }[] = [];
+        for (const [netId, pins] of logicalTerminals) {
+          const net = trouble.get(netId);
+          if (!net || !pins.some(({ instanceId }) => instanceId === id))
+            continue;
+          const ownPins = pins
+            .filter(({ instanceId }) => instanceId === id)
+            .flatMap(({ pinName }) => worldPin(ir, curX, id, pinName) ?? []);
+          const peerPins = pins
+            .filter(({ instanceId }) => instanceId !== id)
+            .flatMap(
+              ({ instanceId, pinName }) =>
+                worldPin(ir, curX, instanceId, pinName) ?? [],
+            );
+          for (const own of ownPins) {
+            for (const peer of peerPins) {
+              const dx = snapToGrid(peer.contact.x - own.contact.x, ir.grid);
+              if (dx !== 0 && Math.abs(dx) <= 12 * ir.grid) {
+                xTargets.push({
+                  delta: dx,
+                  weight: 4 * net.crossings.size + net.corners,
+                });
+              }
+            }
+          }
+        }
+        xTargets.sort(
+          (a, b) => b.weight - a.weight || Math.abs(a.delta) - Math.abs(b.delta),
+        );
+        for (const { delta } of xTargets.slice(0, 2)) {
+          if (!hasTime()) break;
+          const xTrial = perturbation(
+            ir,
+            curX,
+            new Map([
+              [
+                id,
+                {
+                  ...posX,
+                  position: { ...posX.position, x: posX.position.x + delta },
+                },
+              ],
+            ]),
+          );
+          if (xTrial) {
+            tryTroubledMove(xTrial);
+            if (best !== beforeMove) break;
+          }
+        }
+      }
+    }
   }
   return best;
 }
