@@ -216,15 +216,46 @@ def delivery_binding(record):
     return formal
 
 
+def negative_evidence(path, record):
+    """Track absent as well as present artifacts; a restored file is new evidence."""
+    files = {str(Path(path).resolve()), str(Path(record['output'])/'flow-result.json')}
+    for key in ('source', 'placement', 'formal_svg'):
+        if record.get(key):
+            files.add(str(Path(record[key]).resolve()))
+    flows = [record.get('flow_result', {})]
+    try:
+        flows.append(read(Path(record['output'])/'flow-result.json'))
+    except (OSError, ValueError):
+        pass
+    for flow in flows:
+        if not isinstance(flow, dict):
+            continue
+        display = flow.get('display', {})
+        for value in (flow.get('native_placement'), display.get('primary_svg'), display.get('record')):
+            if value:
+                files.add(str(Path(value).resolve()))
+    result = {}
+    for name in sorted(files):
+        try:
+            result[name] = file_hash(name)
+        except FileNotFoundError:
+            result[name] = 'missing'
+    return result
+
+
 def checked_audit(path, record, audit_record, protocol):
-    """A saved success remains usable only while its measured files are intact."""
-    if audit_record.get('status') != 'valid':
-        return audit_record
+    """Saved measurements remain usable only while their evidence is intact."""
     try:
         if (audit_record.get('audit_version') != AUDIT_VERSION or
                 audit_record.get('validator_identity') != validator_identity(protocol) or
                 audit_record.get('record_sha256') != file_hash(path)):
             raise ValueError('audit/validator/request identity changed')
+        if audit_record.get('status') in ('invalid', 'not_generated'):
+            if audit_record.get('negative_evidence') != negative_evidence(path, record):
+                raise ValueError('failed/missing artifact evidence changed')
+            return audit_record
+        if audit_record.get('status') != 'valid':
+            raise ValueError('audit has no completed verdict')
         formal = delivery_binding(record)
         if formal is None:
             raise ValueError('request did not complete')
@@ -236,6 +267,19 @@ def checked_audit(path, record, audit_record, protocol):
         return audit_record
     except (KeyError, ValueError, OSError) as error:
         return {'status':'pending','reason':'requires independent re-audit: '+str(error)}
+
+
+def verify_measurement(experiment, evaluator):
+    """Verify every frozen formula before imports, also for supplemental inputs."""
+    protocol = read(experiment/'protocol.json')
+    manifest = read(experiment/'measurement-relations-v2/manifest.json')
+    if (Path(protocol['evaluator']).resolve() != evaluator.resolve() or
+            file_hash(evaluator) != protocol['evaluator_sha256'] or
+            file_hash(experiment/'protocol.json') != manifest['source_protocol_sha256']):
+        raise ValueError('Frozen measurement protocol/standard changed')
+    for name, expected in manifest['evaluator_files'].items():
+        if file_hash(name) != expected:
+            raise ValueError('Frozen measurement implementation changed: ' + name)
 
 
 def verify_saved_request(data, record, protocol):
@@ -257,6 +301,7 @@ def verify_saved_request(data, record, protocol):
 
 
 def audit(path, experiment, evaluator):
+    verify_measurement(experiment, evaluator)
     from netlist2schematic.common.sa_saved import load_placement, saved_routing_options
     from netlist2schematic.routing.sa_routing import validate_final_routes
     from netlist2schematic.routing.routing_rules import build_scene
@@ -349,6 +394,11 @@ def main():
             result = audit(record, args.experiment, evaluator)
         except (ValueError, KeyError, OSError, TypeError) as error:
             result = {'status':'invalid', 'reason':str(error)}
+        if result['status'] in ('invalid', 'not_generated'):
+            result.update(audit_version=AUDIT_VERSION,
+                          validator_identity=validator_identity(protocol),
+                          record_sha256=file_hash(record),
+                          negative_evidence=negative_evidence(record, read(record)))
         save_audit(record.parent / 'independent-audit.json', result)
         print(record.parent.parent.name, result['status'], result.get('research_scene_validation', {}).get('state'),
               result.get('reason', '')[:160], flush=True)

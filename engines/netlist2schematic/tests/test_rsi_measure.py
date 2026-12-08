@@ -4,6 +4,7 @@ import sys
 import tempfile
 from copy import deepcopy
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'tools'))
@@ -11,6 +12,7 @@ from rsi_measure import (AUDIT_VERSION, canonical_dependencies, checked_audit, d
                          first_legal_timing, save_audit, validator_identity, verify_saved_request, verify_validator)
 from rsi_experiment import engine_files, resources
 from rsi_experiment import file_hash, save
+from rsi_measure import audit, negative_evidence, verify_measurement
 
 
 class ResourceRelocationTests(unittest.TestCase):
@@ -94,6 +96,49 @@ class DeliveryEvidenceTests(unittest.TestCase):
         code.write_text('raise AssertionError("must not import")',encoding='utf-8')
         with self.assertRaisesRegex(ValueError,'validator differs'):
             verify_validator(self.root,protocol)
+
+    def test_restoring_missing_artifact_requires_fresh_negative_audit(self):
+        path = self.root/'experiment-record.json'
+        save(path, self.record)
+        protocol = {'code_files':{}, 'resources':{}}
+        svg = Path(self.record['formal_svg'])
+        content = svg.read_bytes()
+        svg.unlink()
+        evidence = {'status':'invalid', 'audit_version':AUDIT_VERSION,
+            'record_sha256':file_hash(path), 'validator_identity':validator_identity(protocol),
+            'negative_evidence':negative_evidence(path, self.record)}
+        self.assertEqual(checked_audit(path, self.record, evidence, protocol)['status'], 'invalid')
+        svg.write_bytes(content)
+        self.assertEqual(checked_audit(path, self.record, evidence, protocol)['status'], 'pending')
+
+    def test_changed_failed_request_and_unbound_negative_audit_are_not_counted(self):
+        path = self.root/'experiment-record.json'
+        record = dict(self.record, status='failed', exit_code=1)
+        save(path, record)
+        protocol = {'code_files':{}, 'resources':{}}
+        evidence = {'status':'not_generated', 'audit_version':AUDIT_VERSION,
+            'record_sha256':file_hash(path), 'validator_identity':validator_identity(protocol),
+            'negative_evidence':negative_evidence(path, record)}
+        self.assertEqual(checked_audit(path, record, evidence, protocol)['status'], 'not_generated')
+        self.assertEqual(checked_audit(path, record, {'status':'invalid'}, protocol)['status'], 'pending')
+        record['exit_code'] = 0
+        save(path, record)
+        self.assertEqual(checked_audit(path, record, evidence, protocol)['status'], 'pending')
+
+    def test_changed_wire_formula_is_refused_before_any_import_or_supplement_audit(self):
+        standard, formula = self.root/'standard.json', self.root/'measure_wires.py'
+        standard.write_text('{}', encoding='utf-8')
+        formula.write_text('raise AssertionError("do not import")', encoding='utf-8')
+        save(self.root/'protocol.json', {'evaluator':str(standard), 'evaluator_sha256':file_hash(standard)})
+        save(self.root/'measurement-relations-v2/manifest.json', {
+            'source_protocol_sha256':file_hash(self.root/'protocol.json'),
+            'evaluator_files':{str(formula):file_hash(formula)}})
+        verify_measurement(self.root, standard)
+        formula.write_text('changed_formula = True', encoding='utf-8')
+        with patch('rsi_measure.load_module') as load:
+            with self.assertRaisesRegex(ValueError, 'measurement implementation changed'):
+                audit(self.root/'supplement-record.json', self.root, standard)
+            load.assert_not_called()
 
     def test_wrong_cell_cannot_borrow_the_same_netlist_file(self):
         record={'tag':'E','supplement':None}
