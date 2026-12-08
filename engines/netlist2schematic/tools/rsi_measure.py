@@ -239,6 +239,7 @@ def main():
     p.add_argument('--experiment', required=True, type=Path)
     p.add_argument('--validator-engine', required=True, type=Path)
     p.add_argument('--label', required=True)
+    p.add_argument('--record', type=Path, help='Audit one explicit record from this label')
     args = p.parse_args()
     sys.path.insert(0, str(args.validator_engine))
     # Import the explicitly frozen package before the historical research
@@ -248,7 +249,11 @@ def main():
     evaluator = Path(protocol['evaluator'])
     if file_hash(evaluator) != protocol['evaluator_sha256']:
         raise ValueError('Evaluation standard changed')
-    for record in sorted((args.experiment/'runs'/args.label).glob('*/attempt-*/experiment-record.json')):
+    label_root = (args.experiment/'runs'/args.label).resolve()
+    if args.record and not args.record.resolve().is_relative_to(label_root):
+        raise ValueError('Record must belong to the requested label')
+    paths = [args.record] if args.record else sorted(label_root.glob('*/attempt-*/experiment-record.json'))
+    for record in paths:
         try:
             result = audit(record, args.experiment, evaluator)
         except (ValueError, KeyError, OSError, TypeError) as error:
