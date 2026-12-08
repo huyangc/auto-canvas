@@ -15,7 +15,19 @@ import time
 from statistics import median
 import xml.etree.ElementTree as ET
 
-from rsi_experiment import digest, file_hash, read, save, first_legal_timing
+from rsi_experiment import digest, engine_files, file_hash, read, resources, save, first_legal_timing
+
+AUDIT_VERSION = 'delivery-bound-v3'
+
+
+def validator_identity(protocol):
+    return digest({'code':protocol['code_files'], 'resources':protocol['resources']})
+
+
+def verify_validator(engine, protocol):
+    if engine_files(engine) != protocol['code_files'] or resources(engine) != protocol['resources']:
+        raise ValueError('Independent validator differs from frozen baseline')
+    return validator_identity(protocol)
 
 
 def load_module(name, path):
@@ -204,6 +216,46 @@ def delivery_binding(record):
     return formal
 
 
+def checked_audit(path, record, audit_record, protocol):
+    """A saved success remains usable only while its measured files are intact."""
+    if audit_record.get('status') != 'valid':
+        return audit_record
+    try:
+        if (audit_record.get('audit_version') != AUDIT_VERSION or
+                audit_record.get('validator_identity') != validator_identity(protocol) or
+                audit_record.get('record_sha256') != file_hash(path)):
+            raise ValueError('audit/validator/request identity changed')
+        formal = delivery_binding(record)
+        if formal is None:
+            raise ValueError('request did not complete')
+        files = {'delivery_sha256':Path(record['output'])/'flow-result.json',
+                 'native_sha256':record['placement'], 'formal_svg_sha256':record['formal_svg'],
+                 'formal_record_sha256':record['flow_result']['display']['record']}
+        if any(audit_record.get(key) != file_hash(file) for key,file in files.items()):
+            raise ValueError('measured artifact changed')
+        return audit_record
+    except (KeyError, ValueError, OSError) as error:
+        return {'status':'pending','reason':'requires independent re-audit: '+str(error)}
+
+
+def verify_saved_request(data, record, protocol):
+    if record.get('supplement'):
+        if file_hash(record['supplement']) != record['supplement_sha256']:
+            raise ValueError('Supplement roster changed')
+        info = next(c for c in read(record['supplement'])['cases'] if c['tag'] == record['tag'])
+    else:
+        info = protocol['inputs'][record['tag']]
+    if data.get('source_cell') != info['cell']:
+        raise ValueError('Delivered cell differs from frozen request')
+    if (Path(data['source_netlist']).resolve() != Path(info['source']).resolve() or
+            file_hash(info['source']) != info['sha256']):
+        raise ValueError('Source differs from frozen roster')
+    engine = Path(record['command'][5]).parent
+    if (Path(data['analog_canvas_root']).resolve() != (engine/'analog-canvas-main').resolve() or
+            resources(engine) != protocol['resources']):
+        raise ValueError('Delivered symbol resources differ from frozen request')
+
+
 def audit(path, experiment, evaluator):
     from netlist2schematic.common.sa_saved import load_placement, saved_routing_options
     from netlist2schematic.routing.sa_routing import validate_final_routes
@@ -214,13 +266,9 @@ def audit(path, experiment, evaluator):
     if formal is None:
         return {'status': 'not_generated', 'reason': record['status']}
     started = time.perf_counter()
-    data, source, par, placement, comps, nets, index = load_placement(record['placement'])
     protocol = read(experiment / 'protocol.json')
-    source_hash = protocol['inputs'][record['tag']]['sha256'] if not record.get('supplement') else record['source_sha256']
-    if record.get('supplement') and file_hash(record['supplement']) != record['supplement_sha256']:
-        raise ValueError('Supplement roster changed')
-    if file_hash(source) != source_hash:
-        raise ValueError('Source differs from frozen roster')
+    verify_saved_request(read(record['placement']), record, protocol)
+    data, source, par, placement, comps, nets, index = load_placement(record['placement'])
     options = saved_routing_options(data)
     routed, metrics, validation = validate_final_routes(par, nets, placement, index,
                                                   list(data['routes'].items()), options=options)
@@ -242,7 +290,9 @@ def audit(path, experiment, evaluator):
     if sorted(components) != sorted(c['id'] for c in comps):
         raise ValueError('Formal SVG does not display every device exactly once')
     bounds = [float(n) for n in xml.attrib['viewBox'].split()]
-    result = {'status': 'valid', 'audit_version':'delivery-bound-v2',
+    result = {'status': 'valid', 'audit_version':AUDIT_VERSION,
+              'validator_identity':validator_identity(protocol), 'record_sha256':file_hash(path),
+              'formal_record_sha256':file_hash(record['flow_result']['display']['record']),
               'delivery_sha256':file_hash(Path(record['output'])/'flow-result.json'),
               'native_sha256':file_hash(record['placement']), 'formal_svg_sha256':file_hash(record['formal_svg']),
               'first_legal_timing':first_legal_timing(record), 'validation': validation, 'metrics': metrics,
@@ -280,11 +330,13 @@ def main():
     p.add_argument('--label', required=True)
     p.add_argument('--record', type=Path, help='Audit one explicit record from this label')
     args = p.parse_args()
+    args.experiment, args.validator_engine = args.experiment.resolve(), args.validator_engine.resolve()
+    protocol = read(args.experiment / 'protocol.json')
+    verify_validator(args.validator_engine, protocol)
     sys.path.insert(0, str(args.validator_engine))
     # Import the explicitly frozen package before the historical research
     # evaluator adds its own search paths. Never substitute optimizer code.
     import netlist2schematic.routing.routing_rules
-    protocol = read(args.experiment / 'protocol.json')
     evaluator = Path(protocol['evaluator'])
     if file_hash(evaluator) != protocol['evaluator_sha256']:
         raise ValueError('Evaluation standard changed')

@@ -15,6 +15,11 @@ spec.loader.exec_module(rsi)
 
 
 class ExperimentContractTests(unittest.TestCase):
+    def test_caller_cannot_redirect_frozen_symbol_resources(self):
+        with patch.dict(os.environ, {'ANALOG_CANVAS_ROOT':'unrelated-tree'}):
+            env=rsi.request_environment(ROOT,{'ANALOG_CANVAS_ROOT':'also-unrelated'})
+        self.assertEqual(env['ANALOG_CANVAS_ROOT'],str(ROOT.resolve()/'analog-canvas-main'))
+
     def test_split_preserves_whole_families_and_balances(self):
         cases = [{'tag': f'{b}-{n}', 'size_bin': str(b)} for b in range(4) for n in range(25)]
         groups = [[f'{b}-{n}', f'{b}-{n+1}'] for b in range(4) for n in range(0, 24, 2)]

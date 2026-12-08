@@ -8,7 +8,8 @@ import math
 from pathlib import Path
 
 from rsi_experiment import file_hash, read, save
-from rsi_final import validate_record
+from rsi_final import validate_plan, validate_record
+from rsi_measure import checked_audit, verify_validator
 
 
 def percentile(values, fraction):
@@ -20,15 +21,14 @@ def percentile(values, fraction):
     return values[low] + (values[high]-values[low]) * (x-low)
 
 
-def load_item(item):
+def load_item(item, protocol):
     path = Path(item['record'])
     if not path.is_file():
         return {'status':'not_run', 'audit':{'status':'pending'}}
     row = read(path)
     audit_path = path.parent/'independent-audit.json'
     row['audit'] = read(audit_path) if audit_path.exists() else {'status':'pending'}
-    if row['audit'].get('status') == 'valid' and row['audit'].get('audit_version') != 'delivery-bound-v2':
-        row['audit'] = {'status':'pending', 'reason':'requires delivery-bound re-audit'}
+    row['audit'] = checked_audit(path, row, row['audit'], protocol)
     row['record_sha256'] = file_hash(path)
     row['cached'] = item['cached']
     return row
@@ -91,6 +91,8 @@ def verified_scope(experiment):
     experiment = Path(experiment)
     plan = read(experiment/'final-plan.json')
     protocol = read(experiment/'protocol.json')
+    validate_plan(experiment, plan, protocol)
+    verify_validator(plan['baseline_engine'], protocol)
     manifest_path = experiment/'measurement-relations-v2/manifest.json'
     if (file_hash(experiment/'protocol.json') != plan['protocol_sha256'] or
             file_hash(manifest_path) != plan['measurement_manifest_sha256']):
@@ -116,7 +118,7 @@ def summarize(experiment):
     spec.loader.exec_module(decision)
     rows, aggregate_inputs = [], []
     for entry in plan['cases']:
-        a, b = load_item(entry['baseline']), load_item(entry['current'])
+        a, b = load_item(entry['baseline'], protocol), load_item(entry['current'], protocol)
         for side, item in [('baseline',a),('current',b)]:
             if item['status'] not in ('not_run','running'):
                 validate_record(plan,entry,side,protocol,item)

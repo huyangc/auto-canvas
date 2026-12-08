@@ -49,11 +49,14 @@ class SummaryTests(unittest.TestCase):
             standard,decision=root/'standard.json',root/'decision.py'
             standard.write_text('{}',encoding='utf-8')
             decision.write_text('# frozen',encoding='utf-8')
-            save(root/'protocol.json',{'evaluator':str(standard)})
+            save(root/'split.json',{'development':[],'holdout':[]})
+            save(root/'protocol.json',{'evaluator':str(standard),'inputs':{},'code_files':{},'resources':{},
+                                      'split_sha256':file_hash(root/'split.json')})
             manifest=root/'measurement-relations-v2/manifest.json'
             save(manifest,{'evaluator_files':{str(p):file_hash(p) for p in (standard,decision)}})
             save(root/'final-plan.json',{'protocol_sha256':file_hash(root/'protocol.json'),
-                                        'measurement_manifest_sha256':file_hash(manifest)})
+                                        'measurement_manifest_sha256':file_hash(manifest),
+                                        'cases':[],'baseline_engine':str(root/'baseline')})
             verified_scope(root)
             decision.write_text('raise Exception("must never execute")',encoding='utf-8')
             with self.assertRaisesRegex(ValueError,'Frozen evaluator changed'):

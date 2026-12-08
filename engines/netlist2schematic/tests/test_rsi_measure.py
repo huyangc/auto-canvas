@@ -7,7 +7,9 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'tools'))
-from rsi_measure import canonical_dependencies, delivery_binding, first_legal_timing, save_audit
+from rsi_measure import (AUDIT_VERSION, canonical_dependencies, checked_audit, delivery_binding,
+                         first_legal_timing, save_audit, validator_identity, verify_saved_request, verify_validator)
+from rsi_experiment import engine_files, resources
 from rsi_experiment import file_hash, save
 
 
@@ -69,6 +71,34 @@ class DeliveryEvidenceTests(unittest.TestCase):
         old_hash=file_hash(target)
         save_audit(target,{'status':'new'})
         self.assertEqual((self.root/'audit-history'/(old_hash+'.json')).read_bytes(),old)
+
+    def test_stale_audit_cannot_count_replaced_svg_as_success(self):
+        path=self.root/'experiment-record.json'
+        save(path,self.record)
+        protocol={'code_files':{},'resources':{}}
+        audit={'status':'valid','audit_version':AUDIT_VERSION,'record_sha256':file_hash(path),
+               'validator_identity':validator_identity(protocol),
+               'delivery_sha256':file_hash(self.root/'flow-result.json'),
+               'native_sha256':file_hash(self.record['placement']),
+               'formal_svg_sha256':file_hash(self.record['formal_svg']),
+               'formal_record_sha256':file_hash(self.root/'formal.json')}
+        self.assertEqual(checked_audit(path,self.record,audit,protocol)['status'],'valid')
+        Path(self.record['formal_svg']).write_text('<svg changed="true"/>',encoding='utf-8')
+        self.assertEqual(checked_audit(path,self.record,audit,protocol)['status'],'pending')
+
+    def test_validator_change_rejected_before_import(self):
+        code=self.root/'run_flow.py'
+        code.write_text('# frozen',encoding='utf-8')
+        protocol={'code_files':engine_files(self.root),'resources':resources(self.root)}
+        verify_validator(self.root,protocol)
+        code.write_text('raise AssertionError("must not import")',encoding='utf-8')
+        with self.assertRaisesRegex(ValueError,'validator differs'):
+            verify_validator(self.root,protocol)
+
+    def test_wrong_cell_cannot_borrow_the_same_netlist_file(self):
+        record={'tag':'E','supplement':None}
+        with self.assertRaisesRegex(ValueError,'Delivered cell'):
+            verify_saved_request({'source_cell':'other'},record,{'inputs':{'E':{'cell':'dut'}}})
 
     def test_earlier_recovery_makes_later_normal_time_unknown(self):
         record={'first_legal_observed_seconds':40,'candidate_pipeline':{'candidates':[

@@ -14,6 +14,28 @@ import time
 from rsi_experiment import digest, engine_files, file_hash, read, save
 
 
+def validate_plan(experiment, plan, protocol):
+    """Pin the roster before a resume can overwrite its progress evidence."""
+    experiment = Path(experiment)
+    split = read(experiment/'split.json')
+    progress = experiment/'final-progress.json'
+    if (file_hash(experiment/'protocol.json') != plan['protocol_sha256'] or
+            file_hash(experiment/'split.json') != protocol['split_sha256'] or
+            file_hash(experiment/'measurement-relations-v2/manifest.json') != plan['measurement_manifest_sha256'] or
+            progress.exists() and read(progress)['plan_sha256'] != file_hash(experiment/'final-plan.json')):
+        raise ValueError('Frozen final scope changed')
+    rows = plan['cases']
+    if (sorted(row['tag'] for row in rows) != sorted(protocol['inputs']) or
+            set(split['development']) & set(split['holdout']) or
+            set(split['development']) | set(split['holdout']) != set(protocol['inputs'])):
+        raise ValueError('Final case roster differs from frozen protocol/split')
+    for row in rows:
+        tag = row['tag']
+        expected_subset = 'holdout' if tag in split['holdout'] else 'development'
+        if row['size_bin'] != protocol['inputs'][tag]['size_bin'] or row['subset'] != expected_subset:
+            raise ValueError('Final subset/size assignment changed: ' + tag)
+
+
 def validate_record(plan, entry, side, protocol, record):
     """Reject wrong flags, budgets, source, case, output directory and lineage."""
     item, tag = entry[side], entry['tag']
@@ -92,9 +114,7 @@ def execute(experiment):
     experiment = Path(experiment).resolve()
     plan = read(experiment/'final-plan.json')
     protocol = read(experiment/'protocol.json')
-    if (file_hash(experiment/'protocol.json') != plan['protocol_sha256'] or
-            file_hash(experiment/'measurement-relations-v2/manifest.json') != plan['measurement_manifest_sha256']):
-        raise ValueError('Frozen final scope changed')
+    validate_plan(experiment, plan, protocol)
     here = Path(__file__).resolve().parent
     for i, entry in enumerate(plan['cases']):
         for side in (('baseline', 'current') if i % 2 == 0 else ('current', 'baseline')):

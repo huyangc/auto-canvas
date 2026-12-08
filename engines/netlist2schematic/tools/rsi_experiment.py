@@ -48,6 +48,13 @@ def resources(root):
     return {p.relative_to(root).as_posix(): file_hash(p) for p in sorted(set(paths)) if p.is_file()}
 
 
+def request_environment(cwd, experiment_env=None):
+    environment = {**os.environ, 'PYTHONUNBUFFERED': '1', 'PYTHONDONTWRITEBYTECODE': '1', **(experiment_env or {})}
+    # Never let a caller's unrelated project redirect the frozen symbol tree.
+    environment['ANALOG_CANVAS_ROOT'] = str(Path(cwd).resolve()/'analog-canvas-main')
+    return environment
+
+
 def first_legal_timing(record):
     """A verified recovery may precede the first timestamped normal candidate."""
     for candidate in (record.get('candidate_pipeline') or {}).get('candidates', []):
@@ -157,7 +164,7 @@ def execute_owned(command, cwd, log_path, seconds, experiment_env=None):
     with log_path.open('w', encoding='utf-8') as log:
         process = subprocess.Popen(command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, encoding='utf-8', errors='replace', **options,
-            env={**os.environ, 'PYTHONUNBUFFERED': '1', 'PYTHONDONTWRITEBYTECODE': '1', **(experiment_env or {})})
+            env=request_environment(cwd, experiment_env))
         def consume():
             for line in process.stdout:
                 log.write(line)
