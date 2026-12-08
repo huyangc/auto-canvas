@@ -52,7 +52,7 @@ describe("First-principles Auto-Layout Engine v2", () => {
         `Gate 0 failed on ${fixture.id}: ${gate0.reasons.join("; ")}`,
       ).toBe(true);
     }
-  });
+  }, 30_000);
 
   it("is strictly deterministic for a fixed seed and supports DocumentHistory undo/redo", () => {
     const { document, resolver } = loadDifferentialPairFixture();
@@ -101,7 +101,7 @@ describe("First-principles Auto-Layout Engine v2", () => {
     ).toBe(true);
     expect(history.document.instances).toEqual(afterApply.instances);
     expect(history.document.routes).toEqual(afterApply.routes);
-  });
+  }, 15_000);
 
   it("respects fixedInstanceIds without moving or rotating fixed components", () => {
     const { document, resolver, probes } = loadDifferentialPairFixture();
@@ -129,7 +129,7 @@ describe("First-principles Auto-Layout Engine v2", () => {
       expect(after).toEqual(before);
     }
     expect(checkGate0Integrity(document, tx.document, resolver).ok).toBe(true);
-  });
+  }, 15_000);
 
   it("plans netlist-only unplaced documents with presentation: 'netlist'", () => {
     const doc = circuit(

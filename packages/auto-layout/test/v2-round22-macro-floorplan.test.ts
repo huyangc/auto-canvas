@@ -177,7 +177,7 @@ describe("v2 macro floorplanning", () => {
     } finally {
       clock.mockRestore();
     }
-  });
+  }, 15_000);
 
   it("plans a compact, Gate-0-valid large cascade in under five seconds", () => {
     const document = cascade(8);

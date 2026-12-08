@@ -870,16 +870,29 @@ export function runNegotiatedRoutingPass(
         callerDeadline !== undefined
           ? Math.min(callerDeadline, Date.now() + 40)
           : undefined;
+      let attempts = 0;
+      const maxAttempts = 4;
       const withinBudget = () =>
-        (deadline === undefined || Date.now() < deadline) && canContinue();
+        attempts < maxAttempts &&
+        (deadline === undefined || Date.now() < deadline) &&
+        canContinue();
       return reduceCrossingsV2(
         initial,
         netRoutes,
         gridGraph,
         congestion,
         crossingNetIds,
-        (id) =>
-          routeSingle(netById.get(id)!, 1, true, 8_000, true, withinBudget),
+        (id) => {
+          attempts++;
+          return routeSingle(
+            netById.get(id)!,
+            1,
+            true,
+            4_000,
+            true,
+            withinBudget,
+          );
+        },
         summarize,
         withinBudget,
       );

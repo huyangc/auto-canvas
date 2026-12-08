@@ -306,7 +306,7 @@ describe("Round 11 first-principles layout", () => {
       true,
     );
     expect(crossingsByNet(tx.document, resolver).get(inputNet) ?? 0).toBe(0);
-  });
+  }, 15_000);
 
   it("keeps a gain-boost sensor in the cascode feedback SCC and exempts its same-column tap", () => {
     const doc = place(

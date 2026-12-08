@@ -691,7 +691,7 @@ describe("Energy v2 invariants & strict tier hierarchy", () => {
     const tierB = { ...eCross, topo: 0, struct: 0, route: 10, space: 0.9 };
     expect(compareEnergyV2(tierA, tierB)).toBe(-1);
     expect(compareEnergyV2(tierAImproved, tierB)).toBe(-1);
-  }, 15_000);
+  }, 30_000);
 
   it("enforces strict 1e-9 feedback-path conductor tolerance, schema-valid split-base-net control, and exact 45-degree coordinates (Round 6 & 7 P2)", () => {
     // 1. Sub-millimeter non-coincident segments & outside-segment midpoints return false

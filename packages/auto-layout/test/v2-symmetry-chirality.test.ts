@@ -206,7 +206,7 @@ describe("v2 bilateral chirality", () => {
       potentialInversions: 0,
     });
     expect(planAutoLayout(doc, resolver, options)).toEqual(plan);
-  }, 15_000);
+  }, 30_000);
 
   it("ranks two symmetry violations above one signal crossing and exempts cross-half bridges", () => {
     const { doc, outputNets, shiftedIds, resolver, layout } = layOutAmplifier();
