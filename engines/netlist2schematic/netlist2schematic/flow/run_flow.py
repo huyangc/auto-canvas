@@ -994,6 +994,17 @@ def _finish(data, par, placement, comps, nets, comp_index, base, destination,
             raise ValueError('Source placement JSON changed while the flow was running')
     data = dict(data, routes={net: segments for net, segments in routed},
                 metrics=metrics, validation=validation)
+    if 'power_connections' not in data and getattr(placement, 'power_connections', None) is None:
+        from netlist2schematic.routing.directional_power import experimental_connections
+        from netlist2schematic.routing.routing_rules import RoutingOptions
+        power_records = experimental_connections(par, nets, placement, comp_index,
+            RoutingOptions(**validation.get('parameters', {})))
+        if power_records is not None:
+            # Existing replay schema: the saved geometry works with the frozen
+            # validator and without any experimental environment on redraw.
+            data['power_connections'] = power_records
+            data['directional_power'] = {'version':'opposed-supply-exit-v1',
+                'reason':'legacy_supply_lead_opposes_real_pin', 'symbol_geometry_unchanged':True}
     placement.routing_stage = data.get('routing_stage', 'normal')
     destination.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.sa-stage-', dir=destination) as directory:

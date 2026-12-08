@@ -80,7 +80,7 @@ def _drawing_environment(context, view):
     for identity, port in ports.items():
         if identity in hidden:
             continue
-        tip = port['stub'][1]
+        tip = port.get('marker_origin', port['stub'][1])
         b = par.GEO_DOC[port['symbol']]['orientations'][0]['viewBoxAABB']
         box = tip[0]+b['x'], tip[1]+b['y'], tip[0]+b['x']+b['width'], tip[1]+b['y']+b['height']
         boxes.append(box)
@@ -205,7 +205,7 @@ def _label_records(root, context, component_boxes, supplies):
                 terminal=next((p for p in context['terminals']
                     if (p['component_id'],p['pin'])==identity),None)
             if terminal is not None:
-                tip=terminal['stub'][1]
+                tip=terminal.get('marker_origin', terminal['stub'][1])
                 b=context['par'].GEO_DOC[terminal['symbol']]['orientations'][0]['viewBoxAABB']
                 box=(tip[0]+b['x'],tip[1]+b['y'],tip[0]+b['x']+b['width'],tip[1]+b['y']+b['height'])
             else:

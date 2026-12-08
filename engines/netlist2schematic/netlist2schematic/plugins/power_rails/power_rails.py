@@ -83,7 +83,8 @@ def _load_context(path):
     routed, metrics, validation = validate_final_routes(
         par, nets, placement, index, list(data['routes'].items()), options=options)
     scene = build_scene(par, nets, placement, index, options=options)
-    if scene.power_connections is not None:
+    custom = scene.power_connections is not None
+    if custom and data.get('directional_power', {}).get('version') != 'opposed-supply-exit-v1':
         raise ValueError('First-version shared VDD preserves custom power_connections; no merging is attempted')
     configure_presentation(placement, source, data.get('source_cell'), comps, nets, 'clean')
     hints = net_label_render_hints(par, placement, comps, nets, index, routed, validation)
@@ -97,6 +98,16 @@ def _load_context(path):
             component = index[cid]
             point = tuple(placement.pin_world(component, pin))
             direction = tuple(par.DIR_VEC[placement.pin_dir(component, pin)])
+            if custom:
+                record = next(r for r in scene.power_connections
+                              if (r['component_id'], r['pin']) == (cid, pin))
+                marker = next(m for m in scene.power_markers if m['identity'] == (cid, pin))
+                terminals.append(dict(component_id=cid, component=component, pin=pin,
+                    net=net, symbol=symbol, point=point, direction=direction,
+                    escape=scene.power_corridors[(cid, pin)].escape,
+                    stub=(point, record['anchor']), segments=record['segments'],
+                    marker_rect=marker['rect'], marker_origin=marker['origin']))
+                continue
             tip = (point[0], point[1]+(-par.STUB_LEN if symbol == 'vdd-port' else par.STUB_LEN))
             segments = None
             if symbol == 'vee-port':
@@ -124,6 +135,8 @@ def _load_context(path):
 
 
 def _validate(context, view):
+    if context['scene'].power_connections is not None and view.get('groups'):
+        raise ValueError('Relocated supply connections must be preserved without merging')
     return validate_view(context['scene'], context['routed'], context['terminals'],
         context['geometry'], view, context['hints'], scale=context['scale'])
 
@@ -214,8 +227,13 @@ def generate(placement_json, out_dir=None, *, seconds=5):
     before=_file_hash(path);started=perf_counter()
     context=_load_context(path)
     dependencies=_dependencies(context['source'],context['par'],context['comps'])
-    view=build_view(context['scene'],context['routed'],context['terminals'],context['geometry'],
-                    context['hints'],scale=context['scale'],seconds=seconds)
+    if context['scene'].power_connections is not None:
+        view = dict(version=VERSION, scale=context['scale'], groups=[], status='unchanged',
+                    diagnostics=dict(attempted=0, rejected={},
+                        stop_reason='preserve_verified_relocated_supplies', elapsed_seconds=0))
+    else:
+        view=build_view(context['scene'],context['routed'],context['terminals'],context['geometry'],
+                        context['hints'],scale=context['scale'],seconds=seconds)
     view['validation']=_validate(context,view)
     original=deepcopy(context['data'])
     # Also bind geometry and labels themselves: redraw never reselects rails.

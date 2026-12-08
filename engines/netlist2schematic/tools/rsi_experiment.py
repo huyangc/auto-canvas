@@ -240,7 +240,8 @@ def run_cases(args):
         raise ValueError('Holdout is reserved for --final evaluation')
     sys.path.insert(0, str(args.engine))
     codes = engine_files(args.engine)
-    experiment_env = {'NETLIST2SCHEMATIC_RSI_RECOVERY': args.recovery_experiment}
+    experiment_env = {'NETLIST2SCHEMATIC_RSI_RECOVERY': args.recovery_experiment,
+                      'NETLIST2SCHEMATIC_RSI_POWER': args.power_experiment}
     signature = digest({'code': codes, 'protocol': file_hash(args.experiment / 'protocol.json'),
                         'environment': experiment_env})
     for tag in tags:
@@ -308,6 +309,7 @@ def main():
     p.add_argument('--final', action='store_true')
     p.add_argument('--supplement', type=Path)
     p.add_argument('--recovery-experiment', choices=('off', 'keep-normal-success'), default='off')
+    p.add_argument('--power-experiment', choices=('off', 'directional'), default='off')
     args = parser.parse_args()
     (prepare if args.mode == 'prepare' else run_cases)(args)
 

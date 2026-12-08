@@ -38,23 +38,30 @@ def main():
     p.add_argument('--baseline', required=True)
     p.add_argument('--candidate', required=True)
     p.add_argument('--out-dir', required=True, type=Path)
+    p.add_argument('--supplement', type=Path)
+    p.add_argument('--cases', help='Optional fixed display roster; not an optimization input')
     args = p.parse_args()
     protocol = read(args.experiment/'protocol.json')
     manifest = read(protocol['manifest'])
     before = records(args.experiment, args.baseline.split(','))
     after = records(args.experiment, args.candidate.split(','))
     cases, html = [], []
-    for case in manifest['cases']:
+    roster=[(c,Path(protocol['manifest']).parent,False) for c in manifest['cases']]
+    if args.supplement:
+        roster.extend((c,args.supplement.parent,True) for c in read(args.supplement)['cases'])
+    selected=set(args.cases.split(',')) if args.cases else None
+    for case,source_root,supplement in roster:
         tag = case['tag']
+        if selected is not None and tag not in selected:continue
         a, b = before.get(tag), after.get(tag)
         if not a and not b:
             continue
         same_svg = bool(valid(a) and valid(b) and file_hash(a['formal_svg']) == file_hash(b['formal_svg']))
-        info = {'tag':tag, 'size_bin':case['size_bin'], 'baseline':a, 'candidate':b,
+        info = {'tag':tag, 'size_bin':case['size_bin'], 'supplement':supplement, 'baseline':a, 'candidate':b,
                 'svg_identical':same_svg, 'paired': bool(a and b),
                 'quality_note':'identical verified formal SVG' if same_svg else 'requires metric coverage / visual review'}
         cases.append(info)
-        gt = Path(protocol['manifest']).parent/case['folder']/'gt.svg'
+        gt = source_root/case['folder']/'gt.svg'
         panels = [('<span>人工参考 GT</span>', picture(gt))]
         for name, row in [('冻结基线',a), ('实验版',b)]:
             metrics = (row or {}).get('audit',{}).get('metrics', {})
@@ -62,7 +69,8 @@ def main():
             if metrics:
                 caption += f" · 线长 {metrics['wirelength']:g} / 交叉 {metrics['crossings']} / 折角 {metrics['bends']}"
             panels.append((escape(caption),picture(row['formal_svg']) if valid(row) else '<p class="missing">'+escape((row or {}).get('status','未运行'))+'</p>'))
-        html.append('<section><h2>'+escape(tag+' · '+case['title'])+'</h2><p>'+escape(
+        html.append('<section><h2>'+escape(tag+' · '+case.get('title',case.get('source_id','')))+
+            ('（独立补充集）' if supplement else '')+'</h2><p>'+escape(
             f"{case['device_count']} 个器件 · "+('正式 SVG 字节完全一致；本图收益仅为时间' if same_svg else '未宣称审美优胜，需检查覆盖与实际图对'))+'</p><div class="grid">'+''.join(
             '<figure><figcaption>'+title+'</figcaption>'+image+'</figure>' for title,image in panels)+'</div></section>')
     paired = [c for c in cases if c['paired']]

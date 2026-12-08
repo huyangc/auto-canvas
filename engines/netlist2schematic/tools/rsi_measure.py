@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 import sys
 import time
+from statistics import median
 import xml.etree.ElementTree as ET
 
 from rsi_experiment import digest, file_hash, read, save
@@ -54,9 +55,45 @@ def verify_formal_power(power, context, roots, module):
                     dependencies=power['dependencies'], seconds=power['policy']['seconds'])
     if module.supply._digest(identity) != power['fingerprint']:
         raise ValueError('Formal supply snapshot fingerprint differs')
+    if context['scene'].power_connections is not None and power['view'].get('groups'):
+        raise ValueError('Custom supply leads cannot be silently merged')
     checked = module.supply._validate(context, power['view'])
     if checked != power['view']['validation'] or context['metrics'] != power['verified_full_metrics']:
         raise ValueError('Formal independent route/supply validation differs')
+
+
+def relocated_supply_context(data, source, par, placement, comps, nets, index,
+                             routed, metrics, validation, scene):
+    """Adapter for the already-existing explicit power schema, not a waiver.
+
+    The frozen native validator has checked every recorded lead and true marker
+    entry. Reconstruct the untouched display terminals for the frozen rail
+    validator, without importing the experimental generator or changing rules.
+    """
+    from netlist2schematic.rendering.presentation import configure_presentation
+    from netlist2schematic.rendering.sa_render import net_label_render_hints
+    if data.get('directional_power', {}).get('version') != 'opposed-supply-exit-v1':
+        raise ValueError('Unsupported explicit-power presentation')
+    configure_presentation(placement, source, data.get('source_cell'), comps, nets, 'clean')
+    hints = net_label_render_hints(par, placement, comps, nets, index, routed, validation)
+    terminals = []
+    markers = {m['identity']: m for m in scene.power_markers}
+    for record in scene.power_connections:
+        identity = record['component_id'], record['pin']
+        pin, marker = scene.power_corridors[identity], markers[identity]
+        terminals.append(dict(component_id=identity[0], component=index[identity[0]],
+            pin=identity[1], net=record['net'], symbol=record['symbol'], point=pin.point,
+            direction=pin.direction, escape=pin.escape, segments=record['segments'],
+            stub=(pin.point, record['anchor']), marker_rect=marker['rect'], marker_origin=marker['origin']))
+    geometry = par.GEO_DOC['vdd-port']['orientations'][0]
+    pin, box = geometry['pins'][0], geometry['viewBoxAABB']
+    gaps = [b-a for key in ('column_x', 'row_y') for a,b in
+            zip(getattr(placement,key,()), getattr(placement,key,())[1:]) if b>a]
+    return dict(data=data, source=source, par=par, placement=placement, comps=comps,
+        nets=nets, index=index, routed=routed, metrics=metrics, validation=validation,
+        scene=scene, terminals=terminals, hints=hints, scale=median(gaps) if gaps else par.CELL,
+        geometry=dict(pin=(pin['at']['x'],pin['at']['y']),
+                      box=(box['x'],box['y'],box['x']+box['width'],box['y']+box['height'])))
 
 
 def normalized_scene(data, par, placement, comps, nets, index, original_scene):
@@ -102,6 +139,35 @@ def normalized_scene(data, par, placement, comps, nets, index, original_scene):
     return scene
 
 
+def frozen_readability(scene, experiment, record, evaluator, research, area):
+    root=experiment/'measurement-relations-v2'
+    manifest=read(root/'manifest.json')
+    if file_hash(experiment/'protocol.json')!=manifest['source_protocol_sha256']:
+        raise ValueError('Measurement protocol changed')
+    for path,expected in manifest['evaluator_files'].items():
+        if file_hash(path)!=expected:raise ValueError('Frozen measurement implementation changed: '+path)
+    name=record['tag']+'.json';path=root/name
+    if file_hash(path)!=manifest['relations'][name]:raise ValueError('Frozen measurement relations changed')
+    relations=read(path)
+    report=research.evaluate(scene,relations)
+    extension=load_module('frozen_core',evaluator.parent.parent/'step15-supplement-analysis/core_interference.py')
+    core=extension.measure_shared_control_intrusion(scene,relations['regions'])
+    report['metrics']['shared_control_intrusion']=core
+    values={}
+    for metric,rows in [('structure_intrusion',report['metrics']['structure_intrusion']['details']),
+                        ('leaf_intrusion',report['metrics']['leaf_intrusion']['details']),
+                        ('branch_order',report['metrics']['branch_order']['details']),
+                        ('shared_control_intrusion',core['regions'])]:
+        values[metric]={row['id']:float(row.get('value',row.get('violated')))
+                        for row in rows if row.get('value',row.get('violated')) is not None}
+    report['decision_record']=dict(validated=True,
+        scope_hash=digest(dict(protocol=file_hash(experiment/'protocol.json'),
+            measurement_manifest=file_hash(root/'manifest.json'),relations=file_hash(path),unit_h=40)),
+        metrics=report['metrics'],relation_values=values,canvas_area=area)
+    report['coverage_audit']=relations['audit']
+    return report
+
+
 def audit(path, experiment, evaluator):
     from netlist2schematic.common.sa_saved import load_placement, saved_routing_options
     from netlist2schematic.routing.sa_routing import validate_final_routes
@@ -119,14 +185,18 @@ def audit(path, experiment, evaluator):
     if file_hash(source) != source_hash:
         raise ValueError('Source differs from frozen roster')
     options = saved_routing_options(data)
-    _, metrics, validation = validate_final_routes(par, nets, placement, index,
+    routed, metrics, validation = validate_final_routes(par, nets, placement, index,
                                                   list(data['routes'].items()), options=options)
     if metrics != data['metrics']:
         raise ValueError('Saved metrics disagree with independently checked routes')
     formal = read(record['flow_result']['display']['record'])
     if formal_output._digest(formal_output._snapshot(formal)) != formal['snapshot_sha256']:
         raise ValueError('Formal snapshot mismatch')
-    context = formal_output.supply._load_context(Path(record['placement']))
+    native_scene = build_scene(par, nets, placement, index, options=options)
+    context = (relocated_supply_context(data, source, par, placement, comps, nets, index,
+                                       routed, metrics, validation, native_scene)
+               if native_scene.power_connections is not None else
+               formal_output.supply._load_context(Path(record['placement'])))
     verify_formal_power(formal['power_snapshot'], context,
         [Path(protocol['baseline_engine']), Path(record['command'][5]).parent], formal_output)
     if file_hash(record['formal_svg']) != formal['svg_sha256']:
@@ -136,7 +206,6 @@ def audit(path, experiment, evaluator):
     if sorted(components) != sorted(c['id'] for c in comps):
         raise ValueError('Formal SVG does not display every device exactly once')
     bounds = [float(n) for n in xml.attrib['viewBox'].split()]
-    native_scene = build_scene(par, nets, placement, index, options=options)
     result = {'status': 'valid', 'validation': validation, 'metrics': metrics,
               'width': bounds[2], 'height': bounds[3], 'canvas_area': bounds[2]*bounds[3],
               'device_count': len(comps), 'visible_pin_count': sum(len(c['nodes']) for c in comps),
@@ -154,6 +223,11 @@ def audit(path, experiment, evaluator):
         scene = normalized_scene(data, par, placement, comps, nets, index, native_scene)
         result['research_scene_validation'] = research.validate_scene(scene)
         save(path.parent / 'research-scene.json', scene)
+        if not record.get('supplement') and (experiment/'measurement-relations-v2/manifest.json').is_file():
+            measured=frozen_readability(scene,experiment,record,evaluator,research,result['canvas_area'])
+            save(path.parent/'readability-metrics.json',measured)
+            result['readability']=measured['decision_record']
+            result['coverage_audit']=measured['coverage_audit']
     except (ValueError, KeyError, AttributeError) as error:
         result['research_scene_validation'] = {'state': 'unknown', 'reason': str(error)}
     result['verification_seconds'] = time.perf_counter() - started
