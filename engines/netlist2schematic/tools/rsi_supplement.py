@@ -15,8 +15,9 @@ def main():
     p.add_argument('--experiment', required=True, type=Path)
     p.add_argument('--dataset', required=True, type=Path)
     p.add_argument('--engine', required=True, type=Path)
+    p.add_argument('--problem', choices=('recovery-cost', 'power-exit'), default='recovery-cost')
     args = p.parse_args()
-    destination = args.experiment / 'supplement-round1'
+    destination = args.experiment / ('supplement-round1' if args.problem == 'recovery-cost' else 'supplement-round2')
     if (destination / 'manifest.json').exists():
         raise ValueError('Supplement already frozen')
     sys.path[:0] = [str(args.engine), str(args.dataset / 'tools')]
@@ -28,7 +29,7 @@ def main():
     exact = {c['topology_hash'] for c in manifest['cases']}
     inventories = {p.stem: read(p)['devices'] for p in (args.experiment / 'relations').glob('*.json')}
     candidates, excluded = [], []
-    cache = destination / 'download-cache'
+    cache = args.experiment / 'supplement-round1' / 'download-cache'
     cache.mkdir(parents=True, exist_ok=True)
     entries = {e['id']:e for p in (args.dataset/'provenance').glob('catalog-*.json') for e in read(p)['entries']}
     command = [r'D:\auto-canvas-huyangc\.local\preview\runtime\node.exe',
@@ -36,12 +37,15 @@ def main():
         str(args.dataset/'runtime'), str(args.dataset/'runtime/abstract-api.mjs')]
     # Download before any optimizer trial. A few spare inputs permit family
     # exclusions without selecting on generation outcomes.
+    destination.mkdir(parents=True, exist_ok=True)
     with (destination/'export.log').open('w', encoding='utf-8') as log:
         node = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log,
                                 text=True, encoding='utf-8', creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         try:
             eligible_counts = Counter()
             for entry in sorted(entries.values(), key=lambda e:digest(['recovery-cost-v1', e['id']])):
+                if args.problem == 'power-exit':
+                    break
                 identifier, count = entry['id'], entry.get('componentCount', 0)
                 bucket = 'small' if 1 <= count <= 5 else 'medium' if 8 <= count <= 20 else None
                 if identifier in sources or bucket is None or eligible_counts[bucket] >= 6:
@@ -72,8 +76,13 @@ def main():
         finally:
             node.stdin.close()
             node.wait(timeout=15)
-    for folder in sorted(cache.iterdir(), key=lambda f: digest(['recovery-cost-v1', f.name])):
+    previous = ({c['source_id'] for c in read(args.experiment/'supplement-round1/manifest.json')['cases']}
+                if args.problem == 'power-exit' else set())
+    for folder in sorted(cache.iterdir(), key=lambda f: digest([args.problem+'-v1', f.name])):
         if folder.name in sources:
+            continue
+        if folder.name in previous:
+            excluded.append({'id':folder.name, 'reason':'already_in_round1_supplement'})
             continue
         try:
             export = read(folder / 'abstract-export.json')
@@ -86,9 +95,12 @@ def main():
             role = ('small_counterexample' if count <= 5 else
                     'mixed_candidate_recovery_cost' if passive and count >= 8 else
                     'active_only_transfer' if not passive and count >= 8 else None)
+            if args.problem == 'power-exit':
+                role = ('source_counterexample' if any(d['cls'] in ('ISRC','VSRC') for d in devs.values()) else
+                        'passive_counterexample' if passive else 'active_counterexample')
             if role is None:
                 raise ValueError('outside_frozen_problem_strata')
-            tag = 'S-' + folder.name
+            tag = ('S-' if args.problem == 'recovery-cost' else 'T-') + folder.name
             inventories[tag] = devs
             candidates.append({'tag': tag, 'source_id': folder.name, 'role': role,
                 'device_count': count, 'cell': export['cell'], 'audit': audit,
@@ -98,7 +110,9 @@ def main():
     groups, _ = family_groups([*manifest['cases'], *candidates], inventories)
     leaked = {t for group in groups if set(group) & set(split['holdout']) for t in group}
     chosen, counts = [], Counter()
-    quotas = {'small_counterexample': 1, 'mixed_candidate_recovery_cost': 2}
+    quotas = ({'small_counterexample': 1, 'mixed_candidate_recovery_cost': 2}
+              if args.problem == 'recovery-cost' else
+              {'source_counterexample':1, 'passive_counterexample':1, 'active_counterexample':1})
     for row in candidates:
         if row['tag'] in leaked:
             excluded.append({'id': row['source_id'], 'reason': 'near_family_overlaps_holdout'})
@@ -126,8 +140,9 @@ def main():
             sha256=file_hash(folder / 'input.cir'))
         row['files'] = {f.name: file_hash(f) for f in sorted(folder.iterdir()) if f.is_file()}
     save(destination / 'manifest.json', {'format': 'n2s-rsi-supplement-v1',
-        'mechanism': 'A verified normal drawing can be delayed by fruitless recovery of another candidate',
-        'selection': 'SHA256 recovery-cost-v1 ranking in archived public screening catalog; size/type strata, no layout or routing outcomes',
+        'mechanism': ('A verified normal drawing can be delayed by fruitless recovery of another candidate' if args.problem == 'recovery-cost'
+                      else 'Fixed vertical supply lead can oppose a real pin; supplementary active/passive/source counterexamples protect existing valid lead geometry'),
+        'selection': 'SHA256 '+args.problem+'-v1 ranking in archived public screening catalog; size/type strata, no layout or routing outcomes',
         'role_note': 'Mixed cases exercise routing risk; small/active-only cases are counterexamples and transfer checks, not known failures',
         'main_manifest_sha256': file_hash(args.dataset / 'manifest.json'),
         'split_sha256': file_hash(args.experiment / 'split.json'), 'cases': chosen, 'excluded': excluded})

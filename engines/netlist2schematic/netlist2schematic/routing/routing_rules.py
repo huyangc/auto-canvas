@@ -389,6 +389,9 @@ def _in_corridor(a, b, rect, corridor):
 def _normalize_power_connections(par, nets, placement, comp_index, scene, bodies, deadline):
     raw = getattr(placement, 'power_connections', None)
     if raw is None:
+        from netlist2schematic.routing.directional_power import experimental_connections
+        raw = experimental_connections(par, nets, placement, comp_index, scene.options)
+    if raw is None:
         return None
     if not isinstance(raw, list):
         _power_error('expected a list')

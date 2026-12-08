@@ -266,6 +266,11 @@ def render_svg(par, placement, comps, nets, comp_index, routed, metrics, out,
     supply_markers = []
     custom_power = getattr(placement, 'power_connections', None)
     if custom_power is None:
+        from netlist2schematic.routing.directional_power import experimental_connections
+        from netlist2schematic.routing.routing_rules import RoutingOptions
+        custom_power = experimental_connections(par, nets, placement, comp_index,
+            RoutingOptions(**(validation or {}).get('parameters', {})))
+    if custom_power is None:
         for net, members in nets.items():
             symbol = par.power_marker_sym(net)
             if not symbol:

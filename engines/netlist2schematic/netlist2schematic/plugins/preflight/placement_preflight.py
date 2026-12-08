@@ -99,6 +99,13 @@ def _static_faults(par, pl, nets, index, options, deadline):
                                 deadline=deadline)['violations'])
     hard = {('power_stub_body', f['component'], f['pin']) for f in faults
             if f['kind'] == 'power_stub_body'}
+    if scene.power_connections is not None:
+        # Explicit leads can have several segments. analyze_routes has already
+        # checked the actual owner, first exit and final marker-entry corridor;
+        # a segment need not itself contain the original device pin.
+        hard.update((f['kind'], tuple(f.get('connection', ())), str(f.get('marker')),
+                     f.get('component'), str(f.get('markers'))) for f in faults
+                    if f['kind'].startswith('power_'))
     added = set()
 
     def extra(identity, kind, **detail):
@@ -120,6 +127,8 @@ def _static_faults(par, pl, nets, index, options, deadline):
                     if not scene.body_allowed(net, a, b, component, body):
                         hard.add(('signal_body', net, component))
                 continue
+            if scene.power_connections is not None:
+                continue  # The complete explicit-power audit above is stricter.
             owners = {index[name] for name, pin in nets[net]
                       if tuple(pl.pin_world(index[name], pin)) in (a, b)}
             for component, body in scene.body_rects:
