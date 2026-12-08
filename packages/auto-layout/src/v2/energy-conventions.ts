@@ -92,7 +92,11 @@ function isPassSwitchTransistorV2(
   if (!channel || deviceClassV2(instance, resolver, project) !== "mos")
     return false;
   const { drain, source, gate } = channel;
-  if (!drain || !source || drain === source) return false;
+  if (!drain || !source) return false;
+  // A MOS capacitor (drain and source shorted together) has no vertical DC
+  // conduction channel and is legitimately drawn horizontally in charge pumps
+  // and decoupling cells.
+  if (drain === source) return Boolean(gate && gate !== drain);
   const horizontal =
     instance.placement?.rotation === 90 || instance.placement?.rotation === 270;
   if (
@@ -217,9 +221,22 @@ function isPassSwitchTransistorV2(
       highImpedance(signal)
     );
   }
+  const hasRailResistorLoad = (net: string) =>
+    (owners.get(net) ?? []).some(({ instance: load, pin }) => {
+      if (deviceClassV2(load, resolver, project) !== "resistor") return false;
+      const otherPins = devicePins(load, resolver).filter(
+        (p) => p.name !== pin.name,
+      );
+      return otherPins.some((p) => {
+        const otherNet = roles.pinNet(load.id, p.name);
+        return Boolean(otherNet && rails.has(otherNet));
+      });
+    });
   const filteredControl =
     !diodeTied &&
     !currentBiased &&
+    !hasRailResistorLoad(drain) &&
+    !hasRailResistorLoad(source) &&
     (rails.has(gate) || portControl || controlled) &&
     (filterNode(drain) || filterNode(source));
   if (!rails.size)
