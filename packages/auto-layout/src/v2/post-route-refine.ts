@@ -26,7 +26,11 @@ import { emitAndPolishLayoutV2, type EmitOutcomeV2 } from "./label-and-emit.js";
 import type { MarkerAnchorV2 } from "./marker-anchors.js";
 import { routeLayoutV2 } from "./pathfinder-router.js";
 import { oppositePortSeatV2 } from "./port-perimeter.js";
-import { pushedOutPortSeatV2 } from "./port-seats.js";
+import {
+  findLocalBiasPortSeatV2,
+  isLocalBiasOrRepeatedPortV2,
+} from "./port-local-bias.js";
+import { portPeersV2, pushedOutPortSeatV2 } from "./port-seats.js";
 import { portNet } from "./port-topology.js";
 import { hasAlignedBlockFlowV2 } from "./placer-pin-alignment.js";
 import {
@@ -407,12 +411,134 @@ export function refineRoutedLayoutV2(
   }
 
   const { crossings, visibleCorners } = best.energy.details;
-  if (
-    ir.instances.size > 24 ||
-    (crossings === 0 && visibleCorners <= 2 * deviceCount) ||
-    !hasTime()
-  )
+  if (!hasTime() || (crossings === 0 && visibleCorners <= 2 * deviceCount))
     return best;
+
+  let trouble = measureTrouble(
+    best.outcome.finalDocument,
+    resolver,
+    crossings > 0,
+  );
+  const tryTroubledMove = (candidate: PlacementCandidateV2 | undefined) => {
+    if (tryMove(candidate))
+      trouble = measureTrouble(
+        best.outcome.finalDocument,
+        resolver,
+        best.energy.details.crossings > 0,
+      );
+  };
+  const crossingCount = (net: string) => trouble.get(net)?.crossings.size ?? 0;
+  const symmetryPairs = ir.stages.flatMap(
+    ({ symmetry }) => symmetry?.pairs ?? [],
+  );
+  const symmetryAxis = new Set(
+    ir.stages.flatMap(({ symmetry }) => symmetry?.axis ?? []),
+  );
+  const stacked = [...ir.stacks, ...ir.columnAlignmentStacks].flatMap(
+    ({ a, b }) => [a.id, b.id],
+  );
+  const mirrored = new Set<string>();
+  if (crossings >= 2) {
+    const devices = [...ir.instances.values()].filter(({ id }) => !fixed(id));
+    const ports = devices.flatMap((port) => {
+      if (port.kind !== "port") return [];
+      const net = portNet(ir, port);
+      return net &&
+        crossingCount(net.logicalNetId) >= 2 &&
+        isLocalBiasOrRepeatedPortV2(ir, port, net)
+        ? [{ port, net, count: crossingCount(net.logicalNetId) }]
+        : [];
+    });
+    ports.sort((a, b) => b.count - a.count || compareIds(a.port.id, b.port.id));
+    for (const { port, net } of ports.slice(0, 6)) {
+      if (!hasTime()) break;
+      if (crossingCount(net.logicalNetId) < 2) continue;
+      const candidate = best.routed.candidate;
+      const peers = portPeersV2(ir, net, candidate.placements);
+      const local = findLocalBiasPortSeatV2(
+        ir,
+        port,
+        net,
+        peers,
+        candidate.placements,
+        () => true,
+      );
+      if (local)
+        tryTroubledMove(
+          perturbation(
+            ir,
+            candidate,
+            new Map([
+              [
+                port.id,
+                {
+                  position: local.pos,
+                  rotation: local.pose.rotation,
+                  mirror: local.pose.mirror,
+                },
+              ],
+            ]),
+          ),
+        );
+      if (!hasTime() || crossingCount(net.logicalNetId) < 2) continue;
+      const current = best.routed.candidate;
+      const nearer = oppositePortSeatV2(ir, current.placements, port, true);
+      const at = current.placements.get(port.id);
+      if (
+        nearer &&
+        at &&
+        (nearer.position.x !== at.position.x ||
+          nearer.position.y !== at.position.y ||
+          nearer.rotation !== at.rotation ||
+          nearer.mirror !== at.mirror)
+      )
+        tryTroubledMove(
+          perturbation(ir, current, new Map([[port.id, nearer]])),
+        );
+    }
+
+    const transistors = devices.flatMap(({ id, channel }) => {
+      const net = channel && ir.logicalRoles.pinNet(id, channel.gate);
+      const count = net ? crossingCount(net) : 0;
+      return net && count >= 2 ? [{ id, net, count }] : [];
+    });
+    transistors.sort((a, b) => b.count - a.count || compareIds(a.id, b.id));
+    for (const { id, net } of transistors.slice(0, 6)) {
+      if (!hasTime()) break;
+      if (crossingCount(net) < 2 || mirrored.has(id) || symmetryAxis.has(id))
+        continue;
+      const ids = symmetryPairs.find((pair) => pair.includes(id)) ?? [id];
+      if (ids.some(fixed)) continue;
+      const candidate = best.routed.candidate;
+      const moves = new Map<string, Placement>();
+      for (const member of ids) {
+        const inst = ir.instances.get(member)!;
+        const at = candidate.placements.get(member);
+        if (!at) break;
+        const orientation = reflectOrientation(at, "left-right");
+        const pose = inst.poses.find(
+          ({ rotation, mirror }) =>
+            rotation === orientation.rotation && mirror === orientation.mirror,
+        );
+        const oldPose = poseOf(inst, at);
+        if (
+          !pose ||
+          (stacked.includes(member) &&
+            inst.conductingChannel?.some(
+              (pin) =>
+                pose.pinOffsets.get(pin)?.contact.x !==
+                oldPose?.pinOffsets.get(pin)?.contact.x,
+            ))
+        )
+          break;
+        moves.set(member, { ...at, ...orientation });
+      }
+      if (moves.size !== ids.length) continue;
+      ids.forEach((member) => mirrored.add(member));
+      tryTroubledMove(perturbation(ir, candidate, moves));
+    }
+  }
+  if (ir.instances.size > 24 || !hasTime()) return best;
 
   const parallelPassives = new Set([
     ...parallelPassiveGroupsV2(ir).flat(),
@@ -424,10 +550,7 @@ export function refineRoutedLayoutV2(
   ]);
   const rigid = new Set([
     ...parallelPassives,
-    ...[...ir.stacks, ...ir.columnAlignmentStacks].flatMap(({ a, b }) => [
-      a.id,
-      b.id,
-    ]),
+    ...stacked,
     ...ir.stages.flatMap(({ symmetry }) =>
       symmetry ? [...symmetry.pairs.flat(), ...symmetry.axis] : [],
     ),
@@ -448,11 +571,6 @@ export function refineRoutedLayoutV2(
     pins.push(...net.terminals);
     logicalTerminals.set(net.logicalNetId, pins);
   }
-  let trouble = measureTrouble(
-    best.outcome.finalDocument,
-    resolver,
-    crossings > 0,
-  );
   const severity = new Map<string, number>();
   for (const [netId, pins] of logicalTerminals) {
     const net = trouble.get(netId);
@@ -468,16 +586,6 @@ export function refineRoutedLayoutV2(
     .filter(([id, score]) => score > 0 && !fixed(id) && !markers.has(id))
     .sort(([a, scoreA], [b, scoreB]) => scoreB - scoreA || compareIds(a, b))
     .slice(0, 4);
-
-  const tryTroubledMove = (candidate: PlacementCandidateV2 | undefined) => {
-    if (tryMove(candidate)) {
-      trouble = measureTrouble(
-        best.outcome.finalDocument,
-        resolver,
-        best.energy.details.crossings > 0,
-      );
-    }
-  };
 
   if (crossings > 0) {
     const ports = [...ir.instances.values()]
@@ -599,12 +707,10 @@ export function refineRoutedLayoutV2(
     );
     if (
       mirror &&
+      !mirrored.has(id) &&
+      !symmetryPairs.some((pair) => pair.includes(id)) &&
       !parallelPassives.has(id) &&
-      (inst.channel ||
-        pose.pinOffsets.size === 2 ||
-        ir.stages.some(({ symmetry }) =>
-          symmetry?.pairs.some((pair) => pair.includes(id)),
-        )) &&
+      (inst.channel || pose.pinOffsets.size === 2) &&
       (!rigid.has(id) ||
         !inst.conductingChannel ||
         inst.conductingChannel.every(

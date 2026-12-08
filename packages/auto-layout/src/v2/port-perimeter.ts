@@ -1,3 +1,8 @@
+import {
+  findLocalBiasPortSeatV2,
+  isLocalBiasOrRepeatedPortV2,
+  isRepeatedPortV2,
+} from "./port-local-bias.js";
 import { portNet, portSymmetrySideV2 } from "./port-topology.js";
 import { railPortSideV2 } from "./placement-rails.js";
 import type { DerivedRect, Point } from "@icm/model";
@@ -48,6 +53,7 @@ export function oppositePortSeatV2(
   ir: CompiledCircuitIR,
   placements: ReadonlyMap<string, Placement>,
   port: CompiledInstanceV2,
+  nearer = false,
 ): Placement | undefined {
   const net = portNet(ir, port);
   const at = placements.get(port.id);
@@ -80,9 +86,9 @@ export function oppositePortSeatV2(
   const maxX = Math.max(...core.map(({ box }) => box.x + box.width));
   const outward = poseOf(port, at)?.pinOffsets.get("P")?.outward.x;
   const side =
-    outward === 1 && at.position.x <= minX
+    !nearer && outward === 1 && at.position.x <= minX
       ? "right"
-      : outward === -1 && at.position.x >= maxX
+      : !nearer && outward === -1 && at.position.x >= maxX
         ? "left"
         : hostX <= (minX + maxX) / 2
           ? "left"
@@ -221,6 +227,29 @@ export function placePerimeterPortsV2(
       if (corridorSeat) {
         recordDevice(inst.id, corridorSeat.pos, corridorSeat.pose);
         continue;
+      }
+    }
+    if (net && !isRail && isLocalBiasOrRepeatedPortV2(ir, inst, net)) {
+      const inset = ({ pt }: PortPeerV2) =>
+        Math.min(pt.x - core.minX, core.maxX - pt.x);
+      const interiorPeers = peerPts.every((peer) => inset(peer) > 2 * grid)
+        ? peerPts
+        : isRepeatedPortV2(ir, inst, net)
+          ? peerPts.filter((peer) => inset(peer) > 4 * grid)
+          : [];
+      if (interiorPeers.length) {
+        const seat = findLocalBiasPortSeatV2(
+          ir,
+          inst,
+          net,
+          interiorPeers,
+          placements,
+          isSeatClear,
+        );
+        if (seat) {
+          recordDevice(inst.id, seat.pos, seat.pose);
+          continue;
+        }
       }
     }
     const hostX = effectivePortHostCoordV2(

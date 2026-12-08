@@ -392,6 +392,7 @@ export function isIntermediateTapPortV2(
 
 export interface PortPeerV2 {
   instanceId: string;
+  pinName: string;
   pt: Point;
   outward?: Point;
 }
@@ -420,6 +421,7 @@ export function portPeersV2(
     return [
       {
         instanceId,
+        pinName,
         outward: pin.outward,
         pt: {
           x: placed.position.x + pin.contact.x,
