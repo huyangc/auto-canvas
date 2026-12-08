@@ -18,6 +18,33 @@ ENV={'NETLIST2SCHEMATIC_RSI_RECOVERY':'keep-normal-success',
      'NETLIST2SCHEMATIC_RSI_BRIDGE':'two-ended',
      'NETLIST2SCHEMATIC_RSI_PARTIAL':'known-modules'}
 LABEL='layout-followup-final'
+SNAPSHOT_PATH=Path(__file__).resolve().parents[1]/'docs/rsi-eval100/layout-runtime-snapshots.json'
+SNAPSHOT_SHA256='30e367e259e5a9ce4bffe8988777348541345f1410e90f7702dcf3f3394df235'
+
+
+def runtime_snapshots():
+    if file_hash(SNAPSHOT_PATH)!=SNAPSHOT_SHA256:
+        raise ValueError('Pinned runtime snapshots changed')
+    return read(SNAPSHOT_PATH)['snapshots']
+
+
+def verify_progress(exp):
+    path=exp/'layout-followup/final-progress.json'
+    if path.exists() and read(path)['plan_sha256']!=file_hash(exp/'layout-followup/final-plan.json'):
+        raise ValueError('Follow-up frozen plan changed')
+
+
+def verify_gt(protocol,rows):
+    manifest_path=Path(protocol['manifest'])
+    if file_hash(manifest_path)!=protocol['manifest_sha256']:
+        raise ValueError('Frozen dataset manifest changed')
+    cases={r['tag']:r for r in read(manifest_path)['cases']}
+    for row in rows:
+        tag=row['tag'];case=cases[tag]
+        gt=Path(protocol['inputs'][tag]['source']).with_name('gt.svg')
+        if (gt.resolve()!=(manifest_path.parent/case['folder']/'gt.svg').resolve()
+                or file_hash(gt)!=case['files']['gt.svg']):
+            raise ValueError('Frozen GT changed: '+tag)
 
 
 def prepare(exp, engine, commit):
@@ -44,7 +71,12 @@ def prepare(exp, engine, commit):
 
 
 def verify(exp,plan):
+    verify_progress(exp)
     old,protocol,decision=verified_scope(exp)
+    snapshot=runtime_snapshots()['followup']
+    if plan['code_files']!=snapshot['code_files'] or plan['commit'] not in (snapshot['commit'],snapshot['commit'][:8]):
+        raise ValueError('Frozen follow-up runtime changed')
+    verify_gt(protocol,plan['cases'])
     if (file_hash(exp/'protocol.json')!=plan['protocol_sha256']
             or file_hash(exp/'final-plan.json')!=plan['old_final_plan_sha256']
             or file_hash(exp/'measurement-relations-v2/manifest.json')!=plan['measurement_sha256']
@@ -77,8 +109,6 @@ def execute(exp):
     plan_path=exp/'layout-followup/final-plan.json';plan=read(plan_path)
     _,protocol,_=verify(exp,plan);engine=Path(plan['engine']);here=Path(__file__).parent
     progress_path=exp/'layout-followup/final-progress.json'
-    if progress_path.exists() and read(progress_path)['plan_sha256']!=file_hash(plan_path):
-        raise ValueError('Progress belongs to a different plan')
     for number,row in enumerate(plan['cases']):
         if engine_files(engine)!=plan['code_files']: raise ValueError('Frozen runtime changed')
         path=Path(row['current']['record'])
@@ -167,7 +197,7 @@ def summarize(exp):
 
 def supplements(exp,protocol):
     """Separate pre-frozen development/counterexamples from unseen transfers."""
-    rows=[]
+    rows=[];snapshots=runtime_snapshots()
     for family in ('bridge','partial'):
         manifest_path=exp/f'layout-followup/{family}-supplement/manifest.json'
         manifest=read(manifest_path)
@@ -182,6 +212,7 @@ def supplements(exp,protocol):
                      source_url=case['source_url'],manifest_sha256=file_hash(manifest_path))
             prefix='layout-transfer' if case['use']=='unseen_transfer' else f'layout-{family}-supp'
             row['comparison_scope']='combined-transfer' if case['use']=='unseen_transfer' else family+'-only'
+            snapshot=snapshots['bridge-development' if row['comparison_scope']=='bridge-only' else 'followup']
             for side in ('off','on'):
                 path=exp/'runs'/f'{prefix}-{side}'/case['tag']/'attempt-01/experiment-record.json'
                 item=load_item(dict(record=str(path),cached=True),protocol)
@@ -196,6 +227,7 @@ def supplements(exp,protocol):
                     if (item['source_sha256']!=case['sha256'] or item['attempt']!=1
                             or item['tag']!=case['tag'] or item['supplement_sha256']!=file_hash(runner)
                             or item['command']!=command or item['experiment_env']!=flags
+                            or item['code_files']!=snapshot['code_files']
                             or item['label']!=prefix+'-'+side or Path(item['output']).resolve()!=path.parent.resolve()
                             or item['signature']!=digest(dict(code=item['code_files'],protocol=file_hash(exp/'protocol.json'),environment=flags))):
                         raise ValueError('Supplement request identity changed')

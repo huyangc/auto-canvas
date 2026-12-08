@@ -655,7 +655,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "d39e14c441314fd923568f7ab3dc621b05d981bd7005dcb5ee657bcfe25db0ad",
+        "sha256": "abe3b6dd4bc9b68f94c19a9b362aeae1d5eb4788256c842b59e97b1b47b18f4f",
         "task": "RSI-eval100",
         "added": true
       }
@@ -674,6 +674,15 @@
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
         "sha256": "3f2f60f5dfb877d3454d4fb22ec8b9e84a93edc16bc584226b539e91fe8a2178",
+        "task": "RSI-eval100",
+        "added": true
+      }
+    },
+    "docs/rsi-eval100/layout-runtime-snapshots.json": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "30e367e259e5a9ce4bffe8988777348541345f1410e90f7702dcf3f3394df235",
         "task": "RSI-eval100",
         "added": true
       }
@@ -2481,7 +2490,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "a03f2885f750657939cae614746049624524679dd28d9e25df2e10691125930c",
+        "sha256": "9a4a8a16cc144144ad9d0b2e18d1d14fa018b42067e40ee65c85f840fa12d01d",
         "task": "RSI-eval100",
         "added": true
       }
@@ -2789,7 +2798,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "831a3dcabfee6be387908e002563912ed52b700c67778aa5efe719ee66fd9bd6",
+        "sha256": "0505d65997a15b118a214a860c6bd266701c7ea9767f8a351709fbbe95bc154e",
         "task": "RSI-eval100",
         "added": true
       }
@@ -2857,5 +2866,5 @@
       "upstreamBlob": "0bba9d16d032e5245e59278f0b7c7ed6617cfff8"
     }
   },
-  "localChangesSha256": "7e46c3e50048a6e16ea0550a4d61bca057f95b7a9f70aab6414225484340df3a"
+  "localChangesSha256": "d69cc7cc94fe139d991d17957807a10055a316b99254fa1d0b75a6e82a116aee"
 }
