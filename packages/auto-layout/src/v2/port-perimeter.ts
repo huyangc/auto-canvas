@@ -308,6 +308,39 @@ export function placePerimeterPortsV2(
     const queue = edgeQueues[side];
     if (!queue.length) continue;
     const horiz = side === "left" || side === "right";
+    if (!horiz) {
+      // Spread repeated rail ports on the same rail net across their host columns
+      // instead of clumping every duplicate VDD/VSS port at the global centroid.
+      const byRailNet = new Map<string, typeof queue>();
+      for (const item of queue) {
+        const net = item.netId ? ir.nets.get(item.netId) : undefined;
+        const isRail =
+          !!railPortSideV2(ir, net) ||
+          (net?.isRail ?? (item.netId ? ir.roles.rails.has(item.netId) : false));
+        if (!isRail || !item.netId || item.peerPts.length < 2) continue;
+        const list = byRailNet.get(item.netId) ?? [];
+        list.push(item);
+        byRailNet.set(item.netId, list);
+      }
+      for (const group of byRailNet.values()) {
+        if (group.length < 2) continue;
+        const hostXs = [
+          ...new Set(
+            group[0]!.peerPts.map(({ pt }) => Math.round(pt.x / grid) * grid),
+          ),
+        ].sort((a, b) => a - b);
+        if (hostXs.length < 2) continue;
+        group.sort((a, b) => compareIds(a.inst.id, b.inst.id));
+        const k = group.length;
+        for (let i = 0; i < k; i++) {
+          const lo = Math.floor((i * hostXs.length) / k);
+          const hi = Math.max(lo + 1, Math.floor(((i + 1) * hostXs.length) / k));
+          const slice = hostXs.slice(lo, hi);
+          const targetX = slice[Math.floor(slice.length / 2)]!;
+          group[i]!.hostX = targetX;
+        }
+      }
+    }
     queue.sort((a, b) =>
       horiz
         ? a.hostY - b.hostY || compareIds(a.inst.id, b.inst.id)
