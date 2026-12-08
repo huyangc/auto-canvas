@@ -1,0 +1,185 @@
+import type { RoutedLayoutV2 } from "./types.js";
+import { compareIds } from "../recognize.js";
+import type { Point } from "@icm/model";
+import { canTurnAtTip, type RoutingPin } from "./router-pin-exits.js";
+import {
+  addNetToCongestion,
+  removeNetFromCongestion,
+  type CongestionMap,
+  type RoutingGrid,
+} from "./router-grid.js";
+
+export function hasRouteConflictV2(id: string, congestion: CongestionMap) {
+  const footprint = congestion.footprints.get(id);
+  if (!footprint) return false;
+  const foreign = (owners: ReadonlySet<string> | undefined) =>
+    owners && owners.size > Number(owners.has(id));
+  return (
+    footprint.edges.some((edge) => foreign(congestion.edges[edge])) ||
+    footprint.horiz.some((vertex) =>
+      foreign(congestion.nodeTouch.get(vertex)),
+    ) ||
+    footprint.vert.some((vertex) =>
+      foreign(congestion.nodeTouch.get(vertex)),
+    ) ||
+    footprint.touch.some(
+      (vertex) =>
+        foreign(congestion.nodeTouch.get(vertex)) ||
+        foreign(congestion.horizPass.get(vertex)) ||
+        foreign(congestion.vertPass.get(vertex)),
+    )
+  );
+}
+
+function measureNet(
+  id: string,
+  paths: Point[][],
+  congestion: CongestionMap,
+  terminals: readonly RoutingPin[],
+) {
+  const footprint = congestion.footprints.get(id)!;
+  const crosses = new Set<number>();
+  for (const [vertices, other] of [
+    [footprint.horiz, congestion.vertPass],
+    [footprint.vert, congestion.horizPass],
+  ] as const) {
+    for (const vertex of vertices) {
+      const owners = other.get(vertex);
+      if (owners && owners.size > Number(owners.has(id))) crosses.add(vertex);
+    }
+  }
+  let bends = 0;
+  let length = 0;
+  for (const path of paths) {
+    if (path.length < 2) continue;
+    bends += path.length - 2;
+    for (const [end, next] of [
+      [path[0]!, path[1]!],
+      [path.at(-1)!, path.at(-2)!],
+    ] as const) {
+      const terminal = terminals.find(
+        ({ landing }) => landing.x === end.x && landing.y === end.y,
+      );
+      if (
+        terminal &&
+        canTurnAtTip(
+          terminal,
+          Math.sign(next.x - end.x),
+          Math.sign(next.y - end.y),
+        )
+      )
+        bends++;
+    }
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1]!;
+      const b = path[i]!;
+      length += Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+    }
+  }
+  return { crossings: crosses.size, bends, length };
+}
+
+/** Re-rank the worst signal nets after each improving sweep. */
+export function polishSettledRoutesV2(
+  routes: Map<string, Point[][]>,
+  graph: RoutingGrid,
+  congestion: CongestionMap,
+  grid: number,
+  terminalsOf: (id: string) => readonly RoutingPin[],
+  reroute: (id: string) => { polylines: Point[][]; failed: boolean },
+  canContinue: () => boolean = () => true,
+) {
+  if ([...routes.keys()].some((id) => hasRouteConflictV2(id, congestion)))
+    return false;
+  const cost = ({ crossings, bends, length }: ReturnType<typeof measureNet>) =>
+    crossings * 960 + bends * 210 + (length / grid) * 2.5;
+  const worst = () =>
+    [...routes]
+      .filter(([id]) => !congestion.railNets.has(id))
+      .map(([id, paths]) => {
+        const terminals = terminalsOf(id);
+        const { crossings, bends } = measureNet(
+          id,
+          paths,
+          congestion,
+          terminals,
+        );
+        return { id, terminals, severity: crossings * 4 + bends };
+      })
+      .filter(({ severity }) => severity > 0)
+      .sort((a, b) => b.severity - a.severity || compareIds(a.id, b.id))
+      .slice(0, 10);
+
+  let changed = false;
+  for (let pass = 0; pass < 2 && canContinue(); pass++) {
+    let improved = false;
+    for (const { id, terminals } of worst()) {
+      if (!canContinue()) return changed;
+      const before = routes.get(id)!;
+      const previousCost = cost(measureNet(id, before, congestion, terminals));
+      removeNetFromCongestion(id, congestion);
+      const { failed, polylines } = reroute(id);
+      if (!failed && polylines.length) {
+        addNetToCongestion(id, polylines, graph, congestion);
+        if (
+          !hasRouteConflictV2(id, congestion) &&
+          cost(measureNet(id, polylines, congestion, terminals)) < previousCost
+        ) {
+          improved = changed = true;
+          routes.set(id, polylines);
+          continue;
+        }
+        removeNetFromCongestion(id, congestion);
+      }
+      addNetToCongestion(id, before, graph, congestion);
+    }
+    if (!improved) break;
+  }
+  return changed;
+}
+
+/** Preserve the incumbent route and congestion footprint until a trial wins. */
+export function reduceCrossingsV2(
+  initial: RoutedLayoutV2,
+  routes: Map<string, Point[][]>,
+  graph: RoutingGrid,
+  congestion: CongestionMap,
+  crossingNetIds: () => string[],
+  reroute: (id: string) => { polylines: Point[][]; failed: boolean },
+  summarize: () => RoutedLayoutV2,
+  canContinue: () => boolean,
+): RoutedLayoutV2 {
+  let best = initial;
+  for (let pass = 0; pass < 2 && best.crossings > 0 && canContinue(); pass++) {
+    const before = best;
+    for (const id of crossingNetIds()) {
+      if (!best.crossings || !canContinue()) return best;
+      const previous = routes.get(id)!;
+      removeNetFromCongestion(id, congestion);
+      const { failed, polylines } = reroute(id);
+      if (!failed && polylines.length && canContinue()) {
+        addNetToCongestion(id, polylines, graph, congestion);
+        if (!hasRouteConflictV2(id, congestion)) {
+          routes.set(id, polylines);
+          const next = summarize();
+          if (
+            next.envelopeBreaches === 0 &&
+            (next.crossings < best.crossings ||
+              (next.crossings === best.crossings &&
+                (next.bends < best.bends ||
+                  (next.bends === best.bends &&
+                    next.wireLength < best.wireLength))))
+          ) {
+            best = next;
+            continue;
+          }
+        }
+        removeNetFromCongestion(id, congestion);
+      }
+      routes.set(id, previous);
+      addNetToCongestion(id, previous, graph, congestion);
+    }
+    if (best === before) break;
+  }
+  return best;
+}

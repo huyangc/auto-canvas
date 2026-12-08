@@ -1,0 +1,204 @@
+import {
+  createLabelClearanceContext,
+  objectStyleProfile,
+  portLabelCandidates,
+  resolveDocumentStyleProfile,
+  type InstanceLabelPlacement,
+} from "@icm/derived";
+import {
+  MAX_SCHEMATIC_EDITS_PER_TRANSACTION,
+  type SchematicEdit,
+} from "@icm/edit-engine";
+import type { Annotation, SchematicDocument } from "@icm/model";
+import { resolveInstanceSymbol, type SymbolResolver } from "@icm/symbols";
+import { integerPoint } from "../geometry.js";
+import { createLabelOwnership } from "../label-ownership.js";
+import { uprightLabelRotationV2 } from "./energy-envelope.js";
+import { preview } from "../transaction.js";
+import type { AutoLayoutResult } from "../types.js";
+
+/** Keep labels clear and repair newly introduced object-label ownership flags. */
+export function repairObjectNetLabelOwnershipV2(
+  presentedSource: SchematicDocument,
+  source: SchematicDocument,
+  resolver: SymbolResolver,
+  result: AutoLayoutResult,
+  stubNets: ReadonlySet<string>,
+): AutoLayoutResult {
+  const replayed = preview(source, resolver, result.edits);
+  if (!replayed.ok) return result;
+  const beforeOwnership = createLabelOwnership(presentedSource, resolver);
+  const ctx = createLabelClearanceContext(replayed.document, resolver);
+  const afterOwnership = createLabelOwnership(replayed.document, resolver, ctx);
+  const profile = resolveDocumentStyleProfile(replayed.document.presentation);
+  const grid = replayed.document.presentation.grid;
+  const repairEdits: SchematicEdit[] = [];
+
+  const visibleIds = new Set(ctx.visible.map((a) => a.id));
+  const locked = new Set(
+    [...replayed.document.layoutGroups, ...replayed.document.constraints]
+      .filter((owner) => owner.locked)
+      .flatMap((owner) => owner.objectIds),
+  );
+  for (const original of replayed.document.annotations) {
+    if (original.locked || locked.has(original.id)) continue;
+    const rotation = uprightLabelRotationV2(original);
+    const a = rotation === undefined ? original : { ...original, rotation };
+    if (
+      a.kind === "power-label" &&
+      a.anchor.kind === "free" &&
+      a.netId &&
+      stubNets.has(a.netId) &&
+      visibleIds.has(a.id) &&
+      !locked.has(a.id) &&
+      ctx.struckAt(ctx.measure(a).inkBounds, a.id).length
+    ) {
+      // The stub retains the label's Net. Move its text away from the
+      // conducting lead, within one grid step of the existing seat.
+      const { position } = a.anchor;
+      const candidate = [-grid, grid]
+        .map((offset): Annotation => ({
+          ...a,
+          anchor: {
+            kind: "free",
+            position: integerPoint({ x: position.x, y: position.y + offset }),
+          },
+        }))
+        .find((seat) => ctx.clearAt(seat));
+      if (candidate) {
+        repairEdits.push({
+          kind: "upsert_schematic_annotation",
+          annotation: candidate,
+        });
+        ctx.accept(candidate);
+        continue;
+      }
+    }
+    const objectId = a.anchor.kind === "object" ? a.anchor.objectId : undefined;
+    const inst =
+      objectId !== undefined
+        ? replayed.document.instances.find((i) => i.id === objectId)
+        : undefined;
+    const port =
+      inst !== undefined && ["port", "port-filled"].includes(inst.symbolId);
+    const reseat =
+      visibleIds.has(a.id) &&
+      ((port &&
+        !locked.has(inst.id) &&
+        (rotation !== undefined || !ctx.clearAt(a))) ||
+        (a.kind === "net-label" &&
+          inst !== undefined &&
+          afterOwnership.flagAt(a)));
+    if (!reseat || !inst?.placement) {
+      if (a !== original)
+        repairEdits.push({
+          kind: "upsert_schematic_annotation",
+          annotation: a,
+        });
+      continue;
+    }
+
+    const beforeAnn = presentedSource.annotations.find((x) => x.id === a.id);
+    if (
+      !port &&
+      rotation === undefined &&
+      beforeAnn &&
+      beforeOwnership.flagAt(beforeAnn)
+    )
+      continue;
+    const resolved = resolveInstanceSymbol(resolver, inst);
+    if (!resolved) {
+      if (a !== original)
+        repairEdits.push({
+          kind: "upsert_schematic_annotation",
+          annotation: a,
+        });
+      continue;
+    }
+    const origin = inst.placement.position;
+    const portSlots = port
+      ? portLabelCandidates(
+          inst,
+          resolved,
+          objectStyleProfile(profile, inst),
+          grid,
+        )
+      : [];
+    const rawSlots: InstanceLabelPlacement[] = [
+      ...portSlots,
+      ...[1, 2, 3].flatMap((step) =>
+        portSlots.flatMap((slot) =>
+          [-1, 1].map((sign) => ({
+            ...slot,
+            position: {
+              x: slot.position.x,
+              y: slot.position.y + sign * step * grid,
+            },
+          })),
+        ),
+      ),
+      ...[
+        [-5, -12],
+        [5, -12],
+        [0, -12],
+        [-5, 12],
+        [5, 12],
+        [0, 12],
+      ].map(([dx, dy]) => ({
+        position: { x: origin.x + dx!, y: origin.y + dy! },
+        alignment: "middle" as const,
+      })),
+    ];
+    let chosen: Annotation | undefined;
+    for (const allowStruck of port ? [false] : [false, true]) {
+      for (const p of rawSlots) {
+        const cand: Annotation = {
+          ...a,
+          alignment: p.alignment,
+          anchor: {
+            kind: "object",
+            objectId: inst.id,
+            localOffset: integerPoint({
+              x: p.position.x - origin.x,
+              y: p.position.y - origin.y,
+            }),
+            fallbackPosition: integerPoint(p.position),
+          },
+        };
+        const box = ctx.measure(cand).inkBounds;
+        if (afterOwnership.flagAt(cand, box)) continue;
+        if (port) {
+          if (!ctx.clearAt(cand, box)) continue;
+        } else {
+          const findings = ctx.findingsAt(cand, box, new Set([a.id]));
+          if (
+            findings.overlapped.length ||
+            (!allowStruck && findings.struck.length)
+          )
+            continue;
+        }
+        chosen = cand;
+        break;
+      }
+      if (chosen) break;
+    }
+    chosen ??= a !== original && (!port || ctx.clearAt(a)) ? a : undefined;
+    if (!chosen) continue;
+    repairEdits.push({
+      kind: "upsert_schematic_annotation",
+      annotation: chosen,
+    });
+    ctx.accept(chosen);
+  }
+  if (
+    !repairEdits.length ||
+    result.edits.length + repairEdits.length >
+      MAX_SCHEMATIC_EDITS_PER_TRANSACTION
+  ) {
+    return result;
+  }
+  const checked = preview(source, resolver, [...result.edits, ...repairEdits]);
+  return checked.ok
+    ? { ...result, edits: [...result.edits, ...repairEdits] }
+    : result;
+}

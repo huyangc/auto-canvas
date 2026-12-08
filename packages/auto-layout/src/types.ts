@@ -46,6 +46,8 @@ export interface AutoLayoutOptions {
   fixedInstanceIds?: ReadonlySet<string>;
   /** R165: the input carries only its netlist; decide its rail symbols first. */
   presentation?: "netlist";
+  /** Layout engine version; defaults to "v1". */
+  engine?: "v1" | "v2";
   /** Omit for bounded deterministic search; zero evaluations selects quick mode. */
   search?: {
     seed: number;

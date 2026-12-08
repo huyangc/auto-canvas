@@ -130,11 +130,12 @@ for (let i = 0; i < args.length; i += 2) {
       "--reference",
       "--out",
       "--presentation",
+      "--engine",
     ].includes(args[i]) ||
     args[i + 1] === undefined
   )
     throw new Error(
-      "Usage: auto-layout-eval.mjs <folder> [--baseline <report.json>] [--baseline-planner <built-index.js>] [--quick | --search <seconds>] [--seed <n>] [--jobs <n>] [--partition human|loadbench|llm --variant v1|v2] [--fixed-human] [--optimized] [--threshold <n>] [--split dev|val] [--samples k] [--anonymize] [--block-boxes on|off] [--reference <folder>] [--out <dir>] [--presentation netlist]",
+      "Usage: auto-layout-eval.mjs <folder> [--baseline <report.json>] [--baseline-planner <built-index.js>] [--quick | --search <seconds>] [--seed <n>] [--jobs <n>] [--partition human|loadbench|llm --variant v1|v2] [--fixed-human] [--optimized] [--threshold <n>] [--split dev|val] [--samples k] [--anonymize] [--block-boxes on|off] [--reference <folder>] [--out <dir>] [--presentation netlist] [--engine v1|v2]",
     );
   flags.set(args[i], args[i + 1]);
 }
@@ -163,6 +164,9 @@ const fixedHuman = flags.has("--fixed-human");
 const referenceFolder = flags.get("--reference");
 // R165: the planner decides the rail symbols a netlist does not carry.
 const presentation = flags.get("--presentation");
+const engine = flags.get("--engine");
+if (engine !== undefined && !["v1", "v2"].includes(engine))
+  throw new Error(`Invalid --engine ${engine}; expected v1 or v2`);
 if (
   !Number.isSafeInteger(samples) ||
   samples < 0 ||
@@ -638,6 +642,7 @@ async function evaluateFile(file) {
     const quickPlan = planAutoLayout(document, resolver, {
       search: { seed, evaluations: 0 },
       ...(presentation ? { presentation } : {}),
+      ...(engine ? { engine } : {}),
     });
     const quickTransaction = apply(quickPlan);
     measurement.quick =
@@ -689,6 +694,7 @@ async function evaluateFile(file) {
         ...layoutOptions,
         ...(flags.has("--optimized") ? { quality: "optimized" } : {}),
         ...(presentation ? { presentation } : {}),
+        ...(engine ? { engine } : {}),
         search: {
           seed,
           evaluations: budget,

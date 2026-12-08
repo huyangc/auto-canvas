@@ -25,14 +25,20 @@ import {
 const args = process.argv.slice(2);
 const flags = new Map();
 for (let i = 0; i < args.length; i += 2) {
-  if (!["--search", "--seed"].includes(args[i]) || args[i + 1] === undefined)
+  if (
+    !["--search", "--seed", "--engine"].includes(args[i]) ||
+    args[i + 1] === undefined
+  )
     throw new Error(
-      "Usage: auto-layout-review.mjs [--search <seconds>] [--seed <n>]",
+      "Usage: auto-layout-review.mjs [--search <seconds>] [--seed <n>] [--engine <v1|v2>]",
     );
   flags.set(args[i], args[i + 1]);
 }
 const seconds = Number(flags.get("--search") ?? 0);
 const seed = Number(flags.get("--seed") ?? 1);
+const engine = flags.get("--engine");
+if (engine !== undefined && !["v1", "v2"].includes(engine))
+  throw new Error(`Invalid --engine ${engine}; expected v1 or v2`);
 if (!Number.isFinite(seconds) || seconds < 0 || !Number.isFinite(seed))
   throw new Error("Invalid search duration or seed");
 const cases = JSON.parse(
@@ -73,6 +79,7 @@ for (const fixture of [...cases, ...heldOut]) {
     resolver,
     seconds
       ? {
+          ...(engine ? { engine } : {}),
           search: {
             seed,
             evaluations: 1_000_000_000,
@@ -87,7 +94,7 @@ for (const fixture of [...cases, ...heldOut]) {
             },
           },
         }
-      : {},
+      : { ...(engine ? { engine } : {}) },
   );
   const milliseconds = performance.now() - start;
   const strategy = refinementMetrics(plan)?.strategy;

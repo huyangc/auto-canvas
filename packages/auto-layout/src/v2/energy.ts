@@ -1,0 +1,968 @@
+import { classifyPassSwitchesV2 } from "./energy-conventions.js";
+import {
+  buildProjectConnectivityIndex,
+  deriveElectricalTopologyProjection,
+  diagnoseLabelClearance,
+  diagnoseVisualQuality,
+  endpointKey,
+  runErcChecks,
+  visibleInstanceBounds,
+} from "@icm/derived";
+import {
+  createEmptyProject,
+  type CircuitProject,
+  type Point,
+  type SchematicDocument,
+} from "@icm/model";
+import type { SymbolResolver } from "@icm/symbols";
+import { pinPoints } from "../geometry.js";
+import { labelOwnership } from "../label-ownership.js";
+import { devicePins } from "../placement-connectivity.js";
+import { readabilityCounts } from "../readability.js";
+import {
+  compareIds,
+  recognizeStructures,
+  recognizeSubstructures,
+} from "../recognize.js";
+import {
+  auditRouting,
+  floatingPins,
+  missingConnections,
+} from "../routing-audit.js";
+import { symmetryTopology } from "../symmetry.js";
+import { equivalentTerminals, lostNameClaim } from "../transaction.js";
+import {
+  channelPinsV2,
+  conductingPinsV2,
+  deriveEffectiveRails,
+  deriveLogicalNetRolesV2,
+  isMarkerV2,
+  toRecognizerProxyDoc,
+} from "./energy-device-roles.js";
+import {
+  countEnclosedSignalPortsV2,
+  countInteriorMarkersV2,
+  countSignalEnvelopeBreachesV2,
+  countUpsideDownLabelsV2,
+  countTrueLabelClearanceV2,
+} from "./energy-envelope.js";
+import {
+  computeForwardFlowV2,
+  countMotifIntrusionsV2,
+  countSymmetryViolationsV2,
+  deriveRailAwareChannels,
+  electricalDefinitionsEqual,
+  isSymmetryPairOrientationMirrored,
+  v2StackHolds,
+  v2StackPairs,
+} from "./energy-helpers.js";
+import {
+  classifyCrossingsV2,
+  countCollinearAbutmentsV2,
+  countGeometricBendsV2,
+  enclosingBoxWithRoutes,
+  extractRouteGeometryPairs,
+} from "./energy-routing.js";
+import {
+  addOpenLeadPointsV2,
+  countPinDeparturesV2,
+  normalizedWireDetourV2,
+  outOfCorridorGridsV2,
+} from "./energy-wire-cost.js";
+import {
+  countDifferentialPassiveAsymmetryV2,
+  detectHorizontalMirrorSymmetryV2,
+} from "./energy-symmetry.js";
+import { measureWireIntegrityV2 } from "./energy-symbol-ink.js";
+import {
+  countBrokenStackSlotsV2,
+  stackSlotCandidatesV2,
+} from "./energy-stack-slots.js";
+import { countDcConventionsV2 } from "./energy-dc-conventions.js";
+import { isDirectionalSignalPairOnNet } from "./energy-signal-flow.js";
+import { signalDistancesV2 } from "./energy-device-roles.js";
+import type {
+  EnergyBreakdownV2,
+  Gate0Report,
+  HumanComparisonMetricsV2,
+} from "./types.js";
+
+const CRITICAL_VISUAL_CODES = [
+  "VISUAL_SYMBOL_OVERLAP",
+  "VISUAL_WIRE_THROUGH_SYMBOL",
+  "VISUAL_ROUTE_OVERLAP",
+  "VISUAL_TERMINAL_ON_FOREIGN_ROUTE",
+  "VISUAL_AMBIGUOUS_JUNCTION",
+  "VISUAL_LABEL_OVERLAP",
+  "VISUAL_UNPLACED_INSTANCE",
+] as const;
+
+function logicalPartitionsEqual(
+  source: SchematicDocument,
+  after: SchematicDocument,
+  resolver: SymbolResolver,
+): boolean {
+  const projBefore = deriveElectricalTopologyProjection(source, resolver);
+  const projAfter = deriveElectricalTopologyProjection(after, resolver);
+  const keys = source.instances.flatMap((i) =>
+    (
+      resolver.resolve(i.symbolId, i.symbolVariantId)?.definition.pins ?? []
+    ).map((pin) =>
+      endpointKey({ kind: "terminal", instanceId: i.id, pinName: pin.name }),
+    ),
+  );
+  const partition = (proj: typeof projBefore) => {
+    const groups = new Map<string, string[]>();
+    for (const key of keys) {
+      const base = proj.endpointToBaseNet.get(key);
+      const logical = base ? (proj.logicalNetByBaseNet.get(base) ?? base) : key;
+      const list = groups.get(logical) ?? [];
+      list.push(key);
+      groups.set(logical, list);
+    }
+    return JSON.stringify([...groups.values()].map((g) => g.sort()).sort());
+  };
+  return partition(projBefore) === partition(projAfter);
+}
+
+function ercSignatures(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+): { sigs: Set<string>; list: { code: string; sig: string }[] } {
+  const project = {
+    ...createEmptyProject("gate0", document.name || document.id, document.id),
+    documents: [document],
+  };
+  const index = buildProjectConnectivityIndex(project, resolver);
+  const junctionPos = new Map(
+    document.junctions.map((j) => [j.id, j.position]),
+  );
+  const sigs = new Set<string>();
+  const list: { code: string; sig: string }[] = [];
+  for (const d of runErcChecks(project, index, resolver)) {
+    const primaryKey = `${d.primary.kind}:${d.primary.objectId}`;
+    const relatedKey = [...d.related]
+      .map((r) => `${r.kind}:${r.objectId}`)
+      .sort()
+      .join("|");
+    let geomSuffix = "";
+    if (d.primary.kind === "junction") {
+      const jp = junctionPos.get(d.primary.objectId);
+      if (jp) geomSuffix = `@${Math.round(jp.x)},${Math.round(jp.y)}`;
+    } else if (d.code === "ERC_OVERLAPPING_NETS") {
+      geomSuffix = `@${String(d.parameters.fromX)},${String(d.parameters.fromY)}->${String(d.parameters.toX)},${String(d.parameters.toY)}`;
+    }
+    const sig = `${d.code}\u0000${primaryKey}\u0000${relatedKey}${geomSuffix}`;
+    sigs.add(sig);
+    list.push({ code: d.code, sig });
+  }
+  return { sigs, list };
+}
+
+/**
+ * Gate 0 hard validity invariants: electrical equivalence (physical base-net
+ * AND logical-net partitions), completeness, DRC-safe routing, placement
+ * completeness, and zero newly introduced ERC/label-ownership defects.
+ */
+export function checkGate0Integrity(
+  source: SchematicDocument,
+  after: SchematicDocument,
+  resolver: SymbolResolver,
+  project?: Pick<CircuitProject, "componentDefinitions">,
+): Gate0Report {
+  const missing = missingConnections(after, resolver);
+  const floating = floatingPins(after, resolver).length;
+  const visual = diagnoseVisualQuality(after, resolver);
+  const { wireThroughSymbol, unsafeProblems } = measureWireIntegrityV2(
+    after,
+    resolver,
+    visual,
+  );
+  const baseEquivalent = equivalentTerminals(source, after, resolver);
+  const logicalEquivalent = logicalPartitionsEqual(source, after, resolver);
+  const terminalEquivalent = baseEquivalent && logicalEquivalent;
+  const electricalDefEq = electricalDefinitionsEqual(
+    source,
+    after,
+    resolver,
+    project,
+  );
+  const lostClaim = lostNameClaim(source, after);
+  const criticalVisualViolations: Record<string, number> = {};
+  for (const code of CRITICAL_VISUAL_CODES) {
+    criticalVisualViolations[code] =
+      code === "VISUAL_WIRE_THROUGH_SYMBOL"
+        ? wireThroughSymbol
+        : visual.filter((d) => d.code === code).length;
+  }
+  const unplaced = after.instances.filter((i) => !i.placement).length;
+  const labelSig = (l: ReturnType<typeof labelOwnership>[number]) =>
+    l.reason === "foreign-closer"
+      ? `${l.annotationId}\u0000foreign-closer\u0000${l.foreignNetId ?? ""}`
+      : `${l.annotationId}\u0000${l.reason}`;
+  const sourceLabels = new Set(labelOwnership(source, resolver).map(labelSig));
+  const introducedLabelOwnership = labelOwnership(after, resolver).filter(
+    (l) => !sourceLabels.has(labelSig(l)),
+  ).length;
+
+  const sourceErc = ercSignatures(source, resolver);
+  const afterErc = ercSignatures(after, resolver);
+  const introducedByCode = new Map<string, number>();
+  let introducedErcCount = 0;
+  for (const item of afterErc.list) {
+    if (!sourceErc.sigs.has(item.sig)) {
+      introducedByCode.set(
+        item.code,
+        (introducedByCode.get(item.code) ?? 0) + 1,
+      );
+      introducedErcCount++;
+    }
+  }
+  const introducedErcReasons: string[] = [];
+  for (const [code, count] of [...introducedByCode.entries()].sort(([a], [b]) =>
+    compareIds(a, b),
+  )) {
+    introducedErcReasons.push(`ERC:${code}=${count}`);
+  }
+
+  const reasons: string[] = [];
+  if (missing > 0) reasons.push(`missingConnections=${missing}`);
+  if (floating > 0) reasons.push(`floatingPins=${floating}`);
+  if (unplaced > 0) reasons.push(`unplacedInstances=${unplaced}`);
+  if (unsafeProblems > 0) {
+    reasons.push(`unsafeProblems=${unsafeProblems}`);
+  }
+  if (!baseEquivalent) reasons.push("terminalEquivalent=false");
+  if (!logicalEquivalent) reasons.push("logicalTerminalEquivalent=false");
+  if (!electricalDefEq) reasons.push("electricalDefinitionChanged=true");
+  if (lostClaim) reasons.push(`lostNameClaim=${lostClaim}`);
+  for (const code of CRITICAL_VISUAL_CODES) {
+    const count = criticalVisualViolations[code] ?? 0;
+    if (count > 0) reasons.push(`${code}=${count}`);
+  }
+  if (introducedLabelOwnership > 0) {
+    reasons.push(`introducedLabelOwnership=${introducedLabelOwnership}`);
+  }
+  reasons.push(...introducedErcReasons);
+  return {
+    ok: reasons.length === 0,
+    missingConnections: missing,
+    floatingPins: floating,
+    unplacedInstances: unplaced,
+    unsafeProblems,
+    terminalEquivalent,
+    logicalTerminalEquivalent: logicalEquivalent,
+    electricalDefinitionEquivalent: electricalDefEq,
+    lostNameClaim: lostClaim,
+    criticalVisualViolations,
+    introducedLabelOwnership,
+    introducedErcCount,
+    reasons,
+  };
+}
+
+/**
+ * Non-saturating intensive per-device 4-tier layout energy over a routed SchematicDocument.
+ * Strict tier precedence (`topo > struct > route > space`) is enforced lexicographically
+ * via `compareEnergyV2`, with `total` providing the weighted additive summary.
+ */
+export function computeEnergyV2(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  project?: Pick<CircuitProject, "componentDefinitions">,
+): EnergyBreakdownV2 {
+  const { logicalRoles, baseRoles } = deriveLogicalNetRolesV2(
+    document,
+    resolver,
+    project,
+  );
+  const effectiveRails = deriveEffectiveRails(document, resolver, logicalRoles);
+  const proxy = toRecognizerProxyDoc(document, resolver, project);
+  const grid = document.presentation.grid;
+  const devices = document.instances.filter(
+    (i) => !isMarkerV2(i, resolver, project) && i.placement,
+  );
+  const byId = new Map(document.instances.map((i) => [i.id, i]));
+  const centres = new Map(devices.map((i) => [i.id, i.placement!.position]));
+  const pins = pinPoints(document, resolver);
+  const boxes = visibleInstanceBounds(document, resolver);
+  const { ids: passSwitchIds } = classifyPassSwitchesV2(
+    document,
+    devices,
+    resolver,
+    logicalRoles,
+    effectiveRails,
+    project,
+  );
+  const channels = deriveRailAwareChannels(
+    devices,
+    resolver,
+    logicalRoles,
+    effectiveRails,
+    passSwitchIds,
+    project,
+  );
+  const audit = auditRouting(document, resolver);
+  const routePairs = extractRouteGeometryPairs(document, resolver);
+
+  // Tier 1 reserves precedence for physical and legibility invariants.
+  const scale = Math.max(
+    1,
+    document.instances.filter((i) => !isMarkerV2(i, resolver, project)).length,
+  );
+  const crossingStats = classifyCrossingsV2(
+    document,
+    resolver,
+    logicalRoles,
+    effectiveRails,
+    routePairs,
+    project,
+  );
+  const baseNetPinPoints = new Map<string, Point[]>();
+  const baseNetPinOwners = new Map<string, string[]>();
+  for (const p of pins) {
+    const baseNet = baseRoles.pinNet(p.instanceId, p.pinName);
+    if (!baseNet) continue;
+    const points = baseNetPinPoints.get(baseNet) ?? [];
+    points.push(p.point);
+    baseNetPinPoints.set(baseNet, points);
+    const owners = baseNetPinOwners.get(baseNet) ?? [];
+    owners.push(p.instanceId);
+    baseNetPinOwners.set(baseNet, owners);
+  }
+  addOpenLeadPointsV2(document, baseNetPinPoints, routePairs);
+
+  const horizontalMirror = detectHorizontalMirrorSymmetryV2(
+    document,
+    resolver,
+    logicalRoles,
+    effectiveRails,
+    project,
+  );
+  const symCompsForFlow = symmetryTopology(
+    proxy.doc,
+    proxy.resolver,
+    logicalRoles,
+  ).components;
+  const symCompOf = new Map<string, number>();
+  symCompsForFlow.forEach((comp, idx) => {
+    for (const [l, r] of comp.pairs) {
+      symCompOf.set(l, idx);
+      symCompOf.set(r, idx);
+    }
+    for (const ax of comp.axis) symCompOf.set(ax, idx);
+  });
+
+  const stacks = v2StackPairs(
+    devices,
+    resolver,
+    logicalRoles,
+    effectiveRails,
+    symCompsForFlow,
+    passSwitchIds,
+    project,
+  );
+  const flow = computeForwardFlowV2(
+    document,
+    devices,
+    resolver,
+    logicalRoles,
+    effectiveRails,
+    symCompsForFlow,
+    symCompOf,
+    centres,
+    stacks,
+    project,
+  );
+  const { potentialInversions, transistorOrientationViolations } =
+    countDcConventionsV2(
+      document,
+      resolver,
+      logicalRoles,
+      effectiveRails,
+      channels,
+      devices,
+      pins,
+      boxes,
+      routePairs,
+      horizontalMirror.lowerIds,
+      flow.feedbackNets,
+      project,
+    );
+
+  const symmetryViolations = countSymmetryViolationsV2(
+    document,
+    resolver,
+    logicalRoles,
+    effectiveRails,
+    channels,
+    stacks,
+    passSwitchIds,
+    project,
+  );
+  const envelopeBreaches = countSignalEnvelopeBreachesV2(
+    document,
+    resolver,
+    effectiveRails,
+    routePairs,
+    project,
+    flow.feedbackNets,
+  );
+  const upsideDownLabels = countUpsideDownLabelsV2(
+    document,
+    resolver,
+    horizontalMirror,
+  );
+  const topo = (upsideDownLabels * 20_000_000) / scale;
+
+  // Structural diagnostics contribute to the crossing-equivalent route cost.
+  const placementMap = new Map(devices.map((d) => [d.id, d.placement!]));
+  const deviceIds = new Set(
+    document.instances
+      .filter((i) => !isMarkerV2(i, resolver, project))
+      .map(({ id }) => id),
+  );
+  const { ordinary, branches } = stackSlotCandidatesV2(
+    proxy.doc.instances.filter(({ id }) => deviceIds.has(id)),
+    proxy.resolver,
+    logicalRoles,
+    effectiveRails,
+  );
+  const brokenStacks = countBrokenStackSlotsV2(
+    stacks,
+    [...ordinary, ...branches],
+    placementMap,
+  );
+
+  let unalignedMirrorGates = 0;
+  const { structures } = recognizeSubstructures(proxy.doc, logicalRoles);
+  const heights = new Map(boxes.map(({ id, bounds }) => [id, bounds.height]));
+  for (const s of structures) {
+    if (s.kind !== "current-mirror") continue;
+    const members = new Set(s.members.flatMap((m) => m.instanceIds));
+    const contacts = [...members].flatMap((id) => {
+      const inst = byId.get(id);
+      if (!inst?.placement) return [];
+      const gate = channelPinsV2(inst, resolver, project)?.gate;
+      const contact = pins.find(
+        (p) => p.instanceId === id && p.pinName === gate,
+      );
+      return contact
+        ? [
+            {
+              gateY: contact.point.y,
+              bodyY: inst.placement.position.y,
+              height: heights.get(id) ?? 0,
+            },
+          ]
+        : [];
+    });
+    contacts.sort((a, b) => a.bodyY - b.bodyY);
+    for (let start = 0; start < contacts.length;) {
+      const first = contacts[start]!;
+      let end = start + 1;
+      // Nearby bodies share a row; separated tiers have their own gate tracks.
+      while (end < contacts.length) {
+        const next = contacts[end]!;
+        const band = Math.max(
+          2 * grid,
+          Math.min(first.height, next.height) / 2,
+        );
+        if (next.bodyY - first.bodyY > band) break;
+        end++;
+      }
+      const gateYs = contacts
+        .slice(start, end)
+        .map(({ gateY }) => gateY)
+        .sort((a, b) => a - b);
+      let refY = gateYs[0]!;
+      for (const y of gateYs) {
+        if (Math.abs(y - refY) <= grid) continue;
+        unalignedMirrorGates++;
+        refY = y;
+      }
+      start = end;
+    }
+  }
+
+  const motifIntrusions = countMotifIntrusionsV2(
+    document,
+    logicalRoles,
+    boxes,
+    byId,
+    symCompOf,
+    resolver,
+    effectiveRails,
+    project,
+  );
+
+  const struct = 0;
+  const { buriedSupplyMarkers, interiorSignalPorts } = countInteriorMarkersV2(
+    document,
+    logicalRoles,
+    boxes.filter(({ id }) => centres.has(id)),
+    horizontalMirror,
+  );
+  const diffPassiveAsymmetry = countDifferentialPassiveAsymmetryV2(
+    devices,
+    resolver,
+    logicalRoles,
+    grid,
+    project,
+  );
+
+  const { sideways: sidewaysDepartures, tangential } = countPinDeparturesV2(
+    document,
+    resolver,
+  );
+  const geometricBends =
+    countGeometricBendsV2(document, resolver, routePairs) + tangential;
+  const visibleCorners = geometricBends + sidewaysDepartures;
+  const normalizedDetour = normalizedWireDetourV2(
+    routePairs,
+    baseNetPinPoints,
+    grid,
+  );
+  const totalWireLength = audit.wireLength;
+  const normalizedWireSpan = totalWireLength / Math.max(1, grid);
+  const outOfCorridorGrids = outOfCorridorGridsV2(
+    routePairs,
+    baseNetPinPoints,
+    effectiveRails,
+    grid,
+    baseNetPinOwners,
+    boxes.filter(({ id }) => centres.has(id)),
+    flow.feedbackNets,
+  );
+  const trueLabelClearance = countTrueLabelClearanceV2(document, resolver);
+  const labels = readabilityCounts(document, resolver);
+  const labelOwnerDistance = diagnoseLabelClearance(document, resolver).filter(
+    (d) => d.code === "VISUAL_LABEL_OWNER_DISTANCE",
+  ).length;
+  const collinearAbutments = countCollinearAbutmentsV2(
+    document,
+    resolver,
+    boxes,
+    routePairs,
+    grid * 2.5,
+    project,
+  );
+  const env = enclosingBoxWithRoutes(document, resolver, routePairs);
+  const aspectRatio =
+    env.width > 0 && env.height > 0 ? env.width / env.height : 1;
+  let aspectPenalty = 0;
+  if (env.width > 0 && env.height > 0) {
+    if (aspectRatio < 0.65) {
+      aspectPenalty = 300 * Math.log(0.65 / Math.max(0.2, aspectRatio));
+    } else if (aspectRatio > 2.4) {
+      aspectPenalty = 300 * Math.log(Math.min(8.0, aspectRatio) / 2.4);
+    }
+  }
+  const enclosedSignalPorts = countEnclosedSignalPortsV2(
+    document,
+    resolver,
+    effectiveRails,
+    routePairs,
+    project,
+  );
+  const route =
+    (crossingStats.signalCrossings * 960 +
+      crossingStats.railCrossings * 1_440 +
+      geometricBends * 210 +
+      sidewaysDepartures * 245 +
+      normalizedDetour * 350 +
+      normalizedWireSpan * 2.5 +
+      outOfCorridorGrids * 18 +
+      collinearAbutments * 360 +
+      trueLabelClearance * 220 +
+      labels.labelOverlaps * 800 +
+      labelOwnerDistance * 180 +
+      potentialInversions * 1_800 +
+      transistorOrientationViolations * 1_800 +
+      flow.violations * 480 +
+      symmetryViolations * 1_000 +
+      envelopeBreaches * 720 +
+      enclosedSignalPorts * 600 +
+      brokenStacks * 480 +
+      unalignedMirrorGates * 360 +
+      motifIntrusions * 480 +
+      (buriedSupplyMarkers + diffPassiveAsymmetry) * 1_000) /
+    scale;
+
+  // 4. Tier 4: Spatial economy (route-inclusive envelope aspect ratio band & void ratio; strictly < 1)
+  const inkRefArea = boxes.reduce(
+    (sum, b) => sum + (b.bounds.width + 60) * (b.bounds.height + 60),
+    0,
+  );
+  const voidRatio = inkRefArea > 0 ? (env.width * env.height) / inkRefArea : 1;
+  const compactnessPenalty = 180 * Math.max(0, voidRatio - 1.8);
+  const rawSpace = aspectPenalty + compactnessPenalty;
+  const space = rawSpace > 0 ? rawSpace / (rawSpace + 300) : 0;
+
+  return {
+    total: topo + struct + route + space,
+    topo,
+    struct,
+    route,
+    space,
+    details: {
+      envelopeBreaches,
+      upsideDownLabels,
+      crossings: crossingStats.totalCrossings,
+      signalCrossings: crossingStats.signalCrossings,
+      railCrossings: crossingStats.railCrossings,
+      crossCoupledExemptCrossings: crossingStats.crossCoupledExemptCrossings,
+      potentialInversions,
+      transistorOrientationViolations,
+      forwardFlowInversions: flow.violations,
+      forwardFlowOpportunities: flow.opportunities,
+      symmetryViolations,
+      brokenStacks,
+      unalignedMirrorGates,
+      motifIntrusions,
+      buriedSupplyMarkers,
+      interiorSignalPorts,
+      enclosedSignalPorts,
+      diffPassiveAsymmetry,
+      bends: geometricBends,
+      sidewaysDepartures,
+      visibleCorners,
+      wireLength: totalWireLength,
+      normalizedDetour,
+      outOfCorridorGrids,
+      collinearAbutments,
+      labelClearance: trueLabelClearance,
+      labelOverlaps: labels.labelOverlaps,
+      labelOwnerDistance,
+      aspectRatio,
+      voidRatio,
+    },
+  };
+}
+
+/**
+ * Compare a layout result directly against its Human Reference schematic,
+ * computing Gate-0-first rank, Energy v2 deltas, and order-independent Structural Fidelity.
+ */
+export function compareWithHumanReference(
+  humanDoc: SchematicDocument,
+  resultDoc: SchematicDocument,
+  resolver: SymbolResolver,
+  project?: Pick<CircuitProject, "componentDefinitions">,
+): HumanComparisonMetricsV2 {
+  const humanGate0 = checkGate0Integrity(humanDoc, humanDoc, resolver, project);
+  const resultGate0 = checkGate0Integrity(
+    humanDoc,
+    resultDoc,
+    resolver,
+    project,
+  );
+  const humanEnergy = computeEnergyV2(humanDoc, resolver, project);
+  const resultEnergy = computeEnergyV2(resultDoc, resolver, project);
+
+  const grid = humanDoc.presentation.grid;
+  const { logicalRoles: hRoles } = deriveLogicalNetRolesV2(
+    humanDoc,
+    resolver,
+    project,
+  );
+  const hEffectiveRails = deriveEffectiveRails(humanDoc, resolver, hRoles);
+  const hProxy = toRecognizerProxyDoc(humanDoc, resolver, project);
+  const hDevices = humanDoc.instances
+    .filter((i) => !isMarkerV2(i, resolver, project) && i.placement)
+    .sort((a, b) => compareIds(a.id, b.id));
+  const hById = new Map(hDevices.map((i) => [i.id, i]));
+  const rById = new Map(
+    resultDoc.instances.filter((i) => i.placement).map((i) => [i.id, i]),
+  );
+  const hPlaced = new Map(hDevices.map((i) => [i.id, i.placement!]));
+  const rPlaced = new Map(
+    resultDoc.instances
+      .filter((i) => i.placement)
+      .map((i) => [i.id, i.placement!]),
+  );
+  const hPos = new Map(hDevices.map((i) => [i.id, i.placement!.position]));
+  const rPos = new Map(
+    resultDoc.instances
+      .filter((i) => i.placement)
+      .map((i) => [i.id, i.placement!.position]),
+  );
+
+  // Collect intra-motif pairs so bias/mirror/differential internals do not enter signal flow
+  const hSymComps = symmetryTopology(
+    hProxy.doc,
+    hProxy.resolver,
+    hRoles,
+  ).components;
+  const hMotifSets: Set<string>[] = [
+    ...hSymComps.map((c) => new Set([...c.pairs.flat(), ...c.axis])),
+    ...recognizeStructures(hProxy.doc, hRoles).map(
+      (g) =>
+        new Set([
+          ...g.members,
+          ...(g.extraMemberIds ?? []),
+          ...(g.tailInstanceId ? [g.tailInstanceId] : []),
+        ]),
+    ),
+    ...recognizeSubstructures(hProxy.doc, hRoles).structures.map(
+      (s) => new Set(s.members.flatMap((m) => m.instanceIds)),
+    ),
+  ];
+  const sameHumanMotif = (a: string, b: string) =>
+    hMotifSets.some((s) => s.has(a) && s.has(b));
+
+  const { stimulusNets } = signalDistancesV2(
+    humanDoc,
+    hDevices,
+    resolver,
+    hRoles,
+    project,
+  );
+  const netDevs = new Map<string, string[]>();
+  for (const d of hDevices) {
+    for (const p of devicePins(d, resolver)) {
+      const net = hRoles.pinNet(d.id, p.name);
+      if (!net || hEffectiveRails.has(net)) continue;
+      const list = netDevs.get(net) ?? [];
+      if (!list.includes(d.id)) list.push(d.id);
+      netDevs.set(net, list);
+    }
+  }
+
+  let potOk = 0;
+  let potTotal = 0;
+  let flowOk = 0;
+  let flowTotal = 0;
+  const seenPotPairs = new Set<string>();
+  const seenFlowPairs = new Set<string>();
+  const conductingSet = new Set(
+    hDevices.flatMap((d) =>
+      conductingPinsV2(d, resolver, project).map((p) => `${d.id}:${p.name}`),
+    ),
+  );
+
+  for (const net of [...netDevs.keys()].sort(compareIds)) {
+    const devs = [...netDevs.get(net)!].sort(compareIds);
+    for (let i = 0; i < devs.length; i++) {
+      for (const b of devs.slice(i + 1)) {
+        const a = devs[i]!;
+        const pairKey = `${a}\u0000${b}`;
+        const ha = hPos.get(a);
+        const hb = hPos.get(b);
+        const ra = rPos.get(a);
+        const rb = rPos.get(b);
+        if (!ha || !hb || !ra || !rb) continue;
+
+        const devA = hById.get(a)!;
+        const devB = hById.get(b)!;
+        const aCond = devicePins(devA, resolver).some(
+          (p) =>
+            hRoles.pinNet(a, p.name) === net &&
+            conductingSet.has(`${a}:${p.name}`),
+        );
+        const bCond = devicePins(devB, resolver).some(
+          (p) =>
+            hRoles.pinNet(b, p.name) === net &&
+            conductingSet.has(`${b}:${p.name}`),
+        );
+        if (
+          !seenPotPairs.has(pairKey) &&
+          aCond &&
+          bCond &&
+          Math.abs(ha.y - hb.y) >= grid
+        ) {
+          seenPotPairs.add(pairKey);
+          potTotal++;
+          if (Math.sign(ha.y - hb.y) === Math.sign(ra.y - rb.y)) potOk++;
+        }
+
+        if (
+          !seenFlowPairs.has(pairKey) &&
+          !sameHumanMotif(a, b) &&
+          isDirectionalSignalPairOnNet(
+            devA,
+            devB,
+            net,
+            hRoles,
+            resolver,
+            stimulusNets,
+            project,
+          ) &&
+          Math.abs(ha.x - hb.x) >= 2 * grid
+        ) {
+          seenFlowPairs.add(pairKey);
+          flowTotal++;
+          if (Math.sign(ha.x - hb.x) === Math.sign(ra.x - rb.x)) flowOk++;
+        }
+      }
+    }
+  }
+
+  // Symmetry retention on pairs that are genuinely mirrored in human reference
+  let symRetained = 0;
+  let humanSymPairs = 0;
+  for (const comp of hSymComps) {
+    const hSymPairs: [string, string][] = [];
+    const mids: number[] = [];
+    for (const [a, b] of comp.pairs) {
+      const ha = hPos.get(a);
+      const hb = hPos.get(b);
+      const haInst = hById.get(a);
+      const hbInst = hById.get(b);
+      if (
+        !ha ||
+        !hb ||
+        !haInst ||
+        !hbInst ||
+        Math.abs(ha.y - hb.y) > grid ||
+        !isSymmetryPairOrientationMirrored(haInst, hbInst, resolver, project)
+      ) {
+        continue;
+      }
+      hSymPairs.push([a, b]);
+      mids.push((ha.x + hb.x) / 2);
+    }
+    if (!hSymPairs.length) continue;
+    const hAxis = mids.sort((a, b) => a - b)[Math.floor(mids.length / 2)]!;
+    const rMids: number[] = [];
+    for (const [a, b] of hSymPairs) {
+      const ra = rPos.get(a);
+      const rb = rPos.get(b);
+      if (ra && rb) rMids.push((ra.x + rb.x) / 2);
+    }
+    const rAxis = rMids.length
+      ? rMids.sort((a, b) => a - b)[Math.floor(rMids.length / 2)]!
+      : 0;
+    for (const [a, b] of hSymPairs) {
+      const ha = hPos.get(a)!;
+      const hb = hPos.get(b)!;
+      if (Math.abs(ha.x + hb.x - 2 * hAxis) > 4 * grid) continue;
+      humanSymPairs++;
+      const ra = rPos.get(a);
+      const rb = rPos.get(b);
+      const raInst = rById.get(a);
+      const rbInst = rById.get(b);
+      if (
+        ra &&
+        rb &&
+        raInst &&
+        rbInst &&
+        Math.abs(ra.y - rb.y) <= grid &&
+        Math.abs(ra.x + rb.x - 2 * rAxis) <= 4 * grid &&
+        isSymmetryPairOrientationMirrored(raInst, rbInst, resolver, project)
+      ) {
+        symRetained++;
+      }
+    }
+  }
+
+  // DC column alignment retention via full v2StackHolds validity on both drawings
+  const { ids: hPassSwitchIds } = classifyPassSwitchesV2(
+    humanDoc,
+    hDevices,
+    resolver,
+    hRoles,
+    hEffectiveRails,
+    project,
+  );
+  const hStacks = v2StackPairs(
+    hDevices,
+    resolver,
+    hRoles,
+    hEffectiveRails,
+    hSymComps,
+    hPassSwitchIds,
+    project,
+  );
+  let humanDcColumns = 0;
+  let dcColumnRetained = 0;
+  for (const st of hStacks) {
+    if (!v2StackHolds(st, hPlaced)) continue;
+    humanDcColumns++;
+    if (v2StackHolds(st, rPlaced)) dcColumnRetained++;
+  }
+
+  const crossingsDelta =
+    resultEnergy.details.crossings - humanEnergy.details.crossings;
+  const visibleCornersDelta =
+    resultEnergy.details.visibleCorners - humanEnergy.details.visibleCorners;
+  const brokenStacksDelta =
+    resultEnergy.details.brokenStacks - humanEnergy.details.brokenStacks;
+  const symmetryViolationsDelta =
+    resultEnergy.details.symmetryViolations -
+    humanEnergy.details.symmetryViolations;
+  const potentialInversionsDelta =
+    resultEnergy.details.potentialInversions -
+    humanEnergy.details.potentialInversions;
+  const energyDelta = resultEnergy.total - humanEnergy.total;
+  const cmp = compareEnergyV2(resultEnergy, humanEnergy);
+
+  let outcome: "better" | "tie" | "worse";
+  if (!resultGate0.ok && humanGate0.ok) {
+    outcome = "worse";
+  } else if (!resultGate0.ok) {
+    const visualNoWorse = CRITICAL_VISUAL_CODES.every(
+      (code) =>
+        (resultGate0.criticalVisualViolations[code] ?? 0) <=
+        (humanGate0.criticalVisualViolations[code] ?? 0),
+    );
+    const noRegression =
+      resultGate0.missingConnections <= humanGate0.missingConnections &&
+      resultGate0.floatingPins <= humanGate0.floatingPins &&
+      resultGate0.unplacedInstances <= humanGate0.unplacedInstances &&
+      resultGate0.unsafeProblems <= humanGate0.unsafeProblems &&
+      resultGate0.terminalEquivalent &&
+      resultGate0.logicalTerminalEquivalent &&
+      resultGate0.electricalDefinitionEquivalent &&
+      !resultGate0.lostNameClaim &&
+      resultGate0.introducedLabelOwnership === 0 &&
+      resultGate0.introducedErcCount === 0 &&
+      visualNoWorse;
+    outcome =
+      noRegression && cmp === 0 && crossingsDelta === 0 ? "tie" : "worse";
+  } else {
+    outcome = cmp === 0 ? "tie" : cmp < 0 ? "better" : "worse";
+  }
+
+  return {
+    outcome,
+    humanEnergy,
+    resultEnergy,
+    deltas: {
+      energy: energyDelta,
+      crossings: crossingsDelta,
+      visibleCorners: visibleCornersDelta,
+      brokenStacks: brokenStacksDelta,
+      symmetryViolations: symmetryViolationsDelta,
+      potentialInversions: potentialInversionsDelta,
+    },
+    fidelity: {
+      potentialOrderAgreement: potTotal ? potOk / potTotal : null,
+      potentialPairs: potTotal,
+      signalFlowAgreement: flowTotal ? flowOk / flowTotal : null,
+      signalPairs: flowTotal,
+      symmetryRetention: humanSymPairs ? symRetained / humanSymPairs : null,
+      humanSymmetricPairs: humanSymPairs,
+      dcColumnRetention: humanDcColumns
+        ? dcColumnRetained / humanDcColumns
+        : null,
+      humanDcColumns,
+    },
+  };
+}
+
+/**
+ * Lexicographically compares two Energy v2 breakdowns across strict tiers
+ * (`topo`, `struct`, `route`, `space`), returning `-1` if `a < b`, `1` if
+ * `a > b`, or `0` if tied within floating precision.
+ */
+export function compareEnergyV2(
+  a: EnergyBreakdownV2,
+  b: EnergyBreakdownV2,
+): -1 | 0 | 1 {
+  if (a.topo !== b.topo) return a.topo < b.topo ? -1 : 1;
+  if (a.struct !== b.struct) return a.struct < b.struct ? -1 : 1;
+  if (a.route !== b.route) return a.route < b.route ? -1 : 1;
+  if (a.space !== b.space) return a.space < b.space ? -1 : 1;
+  return 0;
+}
