@@ -3,6 +3,7 @@ import argparse
 import base64
 from collections import Counter
 from html import escape
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -187,6 +188,31 @@ def evaluation_complete(cases, counterexamples):
                and item['audit'].get('status') != 'pending' for item in evidence)
 
 
+def write_summary_archive(exp, result):
+    """Do not replace a published report with changed or incomplete evidence."""
+    if file_hash(PUBLISHED) != PUBLISHED_SHA:
+        raise ValueError('Published continuation results changed')
+    text = json.dumps(result,ensure_ascii=False,indent=2)+'\n'
+    payload = text.encode('utf-8')
+    if result['complete']:
+        expected = read(PUBLISHED)['summary_sha256']
+        # The published Windows run used CRLF. Check bytes explicitly so a
+        # rebuild on another platform cannot silently change the archive.
+        encodings = (payload,text.replace('\n','\r\n').encode('utf-8'))
+        payload = next((value for value in encodings
+                        if hashlib.sha256(value).hexdigest()==expected),None)
+        if payload is None:
+            raise ValueError('Rebuilt summary differs from the published archive')
+        folder = exp/FOLDER/'final-report'
+    else:
+        folder = exp/FOLDER/'final-report-incomplete'
+    path = folder/'summary.json'
+    folder.mkdir(parents=True,exist_ok=True)
+    if not path.is_file() or path.read_bytes()!=payload:
+        path.write_bytes(payload)
+    return folder
+
+
 def summarize(exp):
     plan, protocol, decision_path = verify(exp)
     published = published_cases(plan)
@@ -245,7 +271,7 @@ def summarize(exp):
     if not result['complete']:
         for comparison in result['comparisons'].values():
             comparison['frozen_quality_gate'] = dict(eligible_against_this_reference=False,reasons=['incomplete_evaluation'])
-    folder = exp/FOLDER/'final-report'; save(folder/'summary.json',result)
+    folder = write_summary_archive(exp,result)
     render(folder,result,protocol)
     return result
 
