@@ -341,6 +341,7 @@ describe("Round 13 objective evaluation", () => {
       buriedSupplyMarkers: 0,
       interiorSignalPorts: 0,
     });
+    doc.instances[2]!.placement!.position.x = 0;
     doc.instances[2]!.placement!.position.y = 50;
     doc.instances[3]!.placement!.position.x = 50;
     const interior = energy(doc);

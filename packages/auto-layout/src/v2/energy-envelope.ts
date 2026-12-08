@@ -681,7 +681,13 @@ export function countInteriorMarkersV2(
     if (
       instance.symbolId === "vdd-port" &&
       !stackedSupply &&
-      y > minY + 2 * grid
+      y > minY + 2 * grid &&
+      core.some(
+        ({ bounds }) =>
+          bounds.y + bounds.height < y &&
+          bounds.x - grid <= x &&
+          x <= bounds.x + bounds.width + grid,
+      )
     )
       buriedSupplyMarkers++;
     if (
