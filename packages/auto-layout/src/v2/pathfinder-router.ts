@@ -736,6 +736,7 @@ function straightenNetPolylines(
           isOrthoClearNoCross(flipped, sameNetVerts, sameNetEdges)
         ) {
           updated[pIdx] = flipped;
+          cur = flipped;
         }
       }
     }
@@ -870,10 +871,14 @@ export function routeLayoutV2(
               seed: 1,
               evaluations: 24,
               ...options.search,
-              deadline: Math.min(
-                options.search?.deadline ?? Infinity,
-                Date.now() + 40,
-              ),
+              ...(options.search?.deadline !== undefined
+                ? {
+                    deadline: Math.min(
+                      options.search.deadline,
+                      Date.now() + 40,
+                    ),
+                  }
+                : {}),
             },
           }
         : options,

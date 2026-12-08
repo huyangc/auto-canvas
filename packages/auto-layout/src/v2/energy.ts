@@ -496,6 +496,11 @@ export function computeEnergyV2(
     project,
   );
 
+  // Structural penalties (potential inversions, symmetry, stacks, motif intrusions)
+  // and routing penalties are intentionally calibrated together inside `route`
+  // rather than lexicographically separated, so severe wire tangles cannot win
+  // over a minor structural concession (pinned by v2-energy-invariants.test.ts).
+  // `struct` is retained as 0 on EnergyV2 for schema stability.
   const struct = 0;
   const { buriedSupplyMarkers, interiorSignalPorts } = countInteriorMarkersV2(
     document,
@@ -921,6 +926,10 @@ export function compareWithHumanReference(
     outcome =
       noRegression && cmp === 0 && crossingsDelta === 0 ? "tie" : "worse";
   } else {
+    // When the candidate passes Gate 0, still compare by energy even if the
+    // human reference has textbook shorthand that fails strict Gate 0, so the
+    // candidate never gets a free win over a cleaner human layout (pinned by
+    // v2-round13-objective-eval.test.ts).
     outcome = cmp === 0 ? "tie" : cmp < 0 ? "better" : "worse";
   }
 

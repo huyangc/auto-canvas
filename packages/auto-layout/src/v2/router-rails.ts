@@ -865,11 +865,13 @@ export function runNegotiatedRoutingPass(
       if (!settled || !initial.crossings || !hasRoutingSearchTimeV2(options))
         return initial;
       const netById = new Map(netList.map((net) => [net.netId, net]));
-      const deadline = Math.min(
-        options.search?.deadline ?? Infinity,
-        Date.now() + 40,
-      );
-      const withinBudget = () => Date.now() < deadline && canContinue();
+      const callerDeadline = options.search?.deadline;
+      const deadline =
+        callerDeadline !== undefined
+          ? Math.min(callerDeadline, Date.now() + 40)
+          : undefined;
+      const withinBudget = () =>
+        (deadline === undefined || Date.now() < deadline) && canContinue();
       return reduceCrossingsV2(
         initial,
         netRoutes,
