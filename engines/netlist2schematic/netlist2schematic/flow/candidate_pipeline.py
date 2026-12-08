@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import os
 from time import perf_counter
 
 from netlist2schematic.routing.orthogonal_router import RoutingFailure
@@ -36,7 +37,7 @@ def _failed(exc):
 
 def _run_one(identifier, normal, *, budget, stages, check_source, normal_seconds,
              repair_seconds, rescue_seconds, spacing_seconds, spacing_scale,
-             rescue_policy, fallback_policy, finishing_reserve):
+             rescue_policy, fallback_policy, finishing_reserve, allow_recovery=True):
     from netlist2schematic.flow import run_flow
     from netlist2schematic.recovery import primary_recovery
     from netlist2schematic.recovery.spacing_retry import retry_spacing
@@ -79,6 +80,19 @@ def _run_one(identifier, normal, *, budget, stages, check_source, normal_seconds
         details = dict(status='skipped', reason='time_budget')
     append('normal', normal_seconds, seconds, began, details)
     check_source()
+
+    if result is None and not allow_recovery:
+        # An earlier candidate has a fully validated normal drawing. Keep this
+        # candidate's normal attempt and diagnostic, but do not spend another
+        # repair/rescue/spacing budget trying to compete with that incumbent.
+        # The caller alone knows whether such an incumbent actually exists.
+        for stage, requested in (('primary_repair', repair_seconds),
+                                 ('local_rescue', rescue_seconds), ('spacing_retry', spacing_seconds)):
+            append(stage, requested, 0., perf_counter(),
+                   dict(status='skipped', reason='verified_normal_incumbent'))
+        record['elapsed_seconds'] = round(perf_counter()-started, 6)
+        record['recovery_skipped_for'] = 'verified_normal_incumbent'
+        return None, record
 
     if result is None:
         began = perf_counter()
@@ -161,28 +175,42 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
                    rescue_seconds=RESCUE_SECONDS, spacing_seconds=SPACING_SECONDS,
                    spacing_scale=1.5, fallback_seconds=60, fallback_policy='auto',
                    rescue_policy='auto', finishing_reserve=10, simplify_policy='safe',
-                   simplify_seconds=5, route_tradeoff='strict', branch_layout='off'):
+                   simplify_seconds=5, route_tradeoff='strict', branch_layout='off',
+                   recovery_experiment=None):
     """Finish both primary pipelines; candidate 1 is failure-only.
 
     Exhaustion preserves diagnostics instead of replacing the active framework
     with a bus drawing. Explicit legacy bus construction is a separate entry.
     """
     started = perf_counter()
+    # Explicit research opt-in; ordinary CLI/API calls retain the established
+    # independent-candidate behavior and all original caps and default values.
+    if recovery_experiment is None:
+        recovery_experiment = os.environ.get('NETLIST2SCHEMATIC_RSI_RECOVERY', 'off')
+    if recovery_experiment not in ('off', 'keep-normal-success'):
+        raise ValueError('Unknown RSI recovery experiment')
     records, results = [], []
     report = dict(version=POLICY, primary_candidates=['2', '3'],
                   candidate_order=[], reference_fallback_only=True, automatic_bus=False,
                   stage_caps=dict(normal=normal_seconds, primary_repair=repair_seconds,
                                   local_rescue=rescue_seconds, spacing_retry=spacing_seconds),
                   candidates=records)
+    if recovery_experiment != 'off':
+        report['recovery_experiment'] = dict(version='keep-normal-success-v1',
+            scope='skip_failed_secondary_recovery_only_after_verified_normal_success',
+            normal_candidates_unchanged=True)
     for identifier in ('2', '3', '1'):
         if identifier == '1' and (results or fallback_policy != 'auto'):
             break
         report['candidate_order'].append(identifier)
+        normal_incumbent = any(r['status'] == 'valid' and r['stages'][0]['status'] == 'valid'
+                               for r in records)
         result, record = _run_one(identifier, normal, budget=budget, stages=stages,
             check_source=check_source, normal_seconds=normal_seconds, repair_seconds=repair_seconds,
             rescue_seconds=rescue_seconds, spacing_seconds=spacing_seconds, spacing_scale=spacing_scale,
             rescue_policy=rescue_policy, fallback_policy=fallback_policy,
-            finishing_reserve=finishing_reserve)
+            finishing_reserve=finishing_reserve,
+            allow_recovery=not (recovery_experiment == 'keep-normal-success' and normal_incumbent))
         records.append(record)
         if result is not None:
             metadata = result[4]

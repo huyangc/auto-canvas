@@ -25,6 +25,40 @@ def load_module(name, path):
     return module
 
 
+def canonical_dependencies(dependencies, engine_roots):
+    """Relocate only known engine roots; preserve names AND content hashes."""
+    result = deepcopy(dependencies)
+    files = {}
+    for name, checksum in dependencies['resource_files'].items():
+        path = Path(name).resolve()
+        key = next(('engine/' + path.relative_to(root.resolve()).as_posix() for root in engine_roots
+                    if path.is_relative_to(root.resolve())), str(path))
+        if key in files:
+            raise ValueError('Duplicate canonical resource')
+        files[key] = checksum
+    result['resource_files'] = files
+    return result
+
+
+def verify_formal_power(power, context, roots, module):
+    # The original plugin binds cache paths to its executing checkout. A frozen
+    # independent validator has another cache path. Compare a strict relocation
+    # of known roots, then call the unchanged geometry/power validator.
+    module.supply._check_dependencies(power['dependencies'])
+    expected = module.supply._dependencies(context['source'], context['par'], context['comps'])
+    if canonical_dependencies(expected, roots) != canonical_dependencies(power['dependencies'], roots):
+        raise ValueError('Formal source/resource identity differs across checkouts')
+    if module.supply._digest(power['view']) != power['view_sha256']:
+        raise ValueError('Formal view fingerprint differs')
+    identity = dict(version=module.supply.VERSION, original=power['original'],
+                    dependencies=power['dependencies'], seconds=power['policy']['seconds'])
+    if module.supply._digest(identity) != power['fingerprint']:
+        raise ValueError('Formal supply snapshot fingerprint differs')
+    checked = module.supply._validate(context, power['view'])
+    if checked != power['view']['validation'] or context['metrics'] != power['verified_full_metrics']:
+        raise ValueError('Formal independent route/supply validation differs')
+
+
 def normalized_scene(data, par, placement, comps, nets, index, original_scene):
     from netlist2schematic.common.sa_geometry import geometry_symbol
     from netlist2schematic.routing.routing_rules import on_segment
@@ -93,7 +127,8 @@ def audit(path, experiment, evaluator):
     if formal_output._digest(formal_output._snapshot(formal)) != formal['snapshot_sha256']:
         raise ValueError('Formal snapshot mismatch')
     context = formal_output.supply._load_context(Path(record['placement']))
-    formal_output._check_power(formal['power_snapshot'], context)
+    verify_formal_power(formal['power_snapshot'], context,
+        [Path(protocol['baseline_engine']), Path(record['command'][5]).parent], formal_output)
     if file_hash(record['formal_svg']) != formal['svg_sha256']:
         raise ValueError('Formal drawing hash mismatch')
     xml = ET.parse(record['formal_svg']).getroot()
