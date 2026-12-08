@@ -2,7 +2,7 @@ import { deviceDescriptor, drawnMagneticNetwork } from "@icm/devices";
 import type { Instance } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import type { NetRoles } from "../net-roles.js";
-import { devicePins } from "../placement-connectivity.js";
+import { devicePins, isSignalBlock } from "../placement-connectivity.js";
 import type { Stack } from "../stack-snap.js";
 import type {
   CompiledCircuitIR,
@@ -106,29 +106,77 @@ export function filterComponentPosesV2(
     });
   }
   const magnetic = descriptor && drawnMagneticNetwork(descriptor);
-  if (!magnetic) return poses;
-  const pins = new Map(
-    magnetic.ports.map(({ port, pinName }) => [port, pinName]),
-  );
-  return poses.filter((pose) => {
-    const contact = (port: string) =>
-      pose.pinOffsets.get(pins.get(port)!)!.contact;
-    const [primary, secondary] = magnetic.windings;
-    const p = contact(primary.dotted);
-    const pEnd = contact(primary.undotted);
-    const s = contact(secondary.dotted);
-    const sEnd = contact(secondary.undotted);
-    if (primary.undotted === secondary.dotted) {
-      return p.y === sEnd.y && p.x < s.x && s.x < sEnd.x && p.y < s.y;
-    }
-    return (
-      p.x === pEnd.x &&
-      s.x === sEnd.x &&
-      p.x < s.x &&
-      p.y < pEnd.y &&
-      s.y < sEnd.y
+  if (magnetic) {
+    const pins = new Map(
+      magnetic.ports.map(({ port, pinName }) => [port, pinName]),
     );
-  });
+    return poses.filter((pose) => {
+      const contact = (port: string) =>
+        pose.pinOffsets.get(pins.get(port)!)!.contact;
+      const [primary, secondary] = magnetic.windings;
+      const p = contact(primary.dotted);
+      const pEnd = contact(primary.undotted);
+      const s = contact(secondary.dotted);
+      const sEnd = contact(secondary.undotted);
+      if (primary.undotted === secondary.dotted) {
+        return p.y === sEnd.y && p.x < s.x && s.x < sEnd.x && p.y < s.y;
+      }
+      return (
+        p.x === pEnd.x &&
+        s.x === sEnd.x &&
+        p.x < s.x &&
+        p.y < pEnd.y &&
+        s.y < sEnd.y
+      );
+    });
+  }
+  if (isSignalBlock(instance, resolver)) {
+    const supplyPinName = /^(?:[ad]?vdd|[ad]?vcc|vpwr|v\+)$/iu;
+    const groundPinName = /^(?:[ad]?vss|[ad]?gnd|ground)$/iu;
+    const visiblePins = [...poses[0]!.pinOffsets]
+      .filter(([, pin]) => pin.visible)
+      .map(([name]) => name);
+    const supplyPins = visiblePins.filter(
+      (name) =>
+        rails?.get(roles?.pinNet(instance.id, name) ?? "") === "supply" ||
+        supplyPinName.test(name),
+    );
+    const groundPins = visiblePins.filter(
+      (name) =>
+        rails?.get(roles?.pinNet(instance.id, name) ?? "") === "ground" ||
+        groundPinName.test(name),
+    );
+    const avgY = (pose: PoseOptionV2, names: readonly string[]) =>
+      names.reduce(
+        (sum, name) => sum + (pose.pinOffsets.get(name)?.contact.y ?? 0),
+        0,
+      ) / names.length;
+    if (supplyPins.length && groundPins.length) {
+      const aligned = poses.filter(
+        (pose) => avgY(pose, supplyPins) < avgY(pose, groundPins),
+      );
+      if (aligned.length) return aligned;
+    } else if (supplyPins.length) {
+      const aligned = poses.filter((pose) => {
+        const ys = visiblePins.map(
+          (name) => pose.pinOffsets.get(name)?.contact.y ?? 0,
+        );
+        return avgY(pose, supplyPins) <= Math.min(...ys) + 1e-6;
+      });
+      if (aligned.length) return aligned;
+    } else if (groundPins.length) {
+      const aligned = poses.filter((pose) => {
+        const ys = visiblePins.map(
+          (name) => pose.pinOffsets.get(name)?.contact.y ?? 0,
+        );
+        return avgY(pose, groundPins) >= Math.max(...ys) - 1e-6;
+      });
+      if (aligned.length) return aligned;
+    }
+    const upright = poses.filter((pose) => pose.rotation === 0);
+    if (upright.length) return upright;
+  }
+  return poses;
 }
 
 export function findTappedRailStacksV2(

@@ -88,6 +88,7 @@ export function polishSettledRoutesV2(
   terminalsOf: (id: string) => readonly RoutingPin[],
   reroute: (id: string) => { polylines: Point[][]; failed: boolean },
   canContinue: () => boolean = () => true,
+  maxNets = 10,
 ) {
   if ([...routes.keys()].some((id) => hasRouteConflictV2(id, congestion)))
     return false;
@@ -108,7 +109,7 @@ export function polishSettledRoutesV2(
       })
       .filter(({ severity }) => severity > 0)
       .sort((a, b) => b.severity - a.severity || compareIds(a.id, b.id))
-      .slice(0, 10);
+      .slice(0, maxNets);
 
   let changed = false;
   for (let pass = 0; pass < 2 && canContinue(); pass++) {

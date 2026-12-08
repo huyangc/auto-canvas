@@ -915,6 +915,7 @@ export function runNegotiatedRoutingPass(
         (id) => terminalMap.get(id)!,
         (id) => routeSingle(netById.get(id)!, 1, true, undefined, true),
         () => hasRoutingSearchTimeV2(options),
+        netRoutes.size > 16 ? 24 : 10,
       );
       return changed ? summarize() : layout;
     },
