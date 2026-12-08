@@ -519,7 +519,12 @@ function planOnGrid(
     ),
   );
   // A formal Pin on a supply symbol or power label groups globally even
-  // when the group's only authored claims are local.
+  // when the group's only authored claims are local. A plain Pin on a VDD
+  // group is redrawn as a supply marker, so it counts with that symbol;
+  // on any other group it stays a protected formal Pin.
+  const plannedSymbols = new Map(
+    profile.markers.map((m) => [m.instance_id, m.symbol_id]),
+  );
   const formalSupplies = new Set(
     scalarCellTerminals(doc.netlist).flatMap((terminal) => {
       const group = groups.get(terminal.netId);
@@ -530,7 +535,13 @@ function planOnGrid(
         return [];
       const onSupply =
         terminal.interfaceInstanceIds.some((id) =>
-          isSupplyPortSymbol(instances.get(id)?.symbolId ?? ""),
+          isSupplyPortSymbol(
+            (group.powerDomain === "vdd"
+              ? plannedSymbols.get(id)
+              : undefined) ??
+              instances.get(id)?.symbolId ??
+              "",
+          ),
         ) ||
         doc.annotations.some(
           (a) =>

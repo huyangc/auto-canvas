@@ -28,7 +28,7 @@ function commonSource() {
       plan: buildNativePlan(snapshot, compileSnapshot(snapshot), wire),
     };
   }
-  return { project, doc, plan };
+  return { project, doc, plan, read };
 }
 
 function addLabel(
@@ -140,6 +140,86 @@ it.each([false, true])(
           n.terminals.some((t) => t.instanceId === marker.id),
         )?.id,
       );
+  },
+);
+
+it.each([
+  // A local VDD claim makes the plan redraw the plain Pin as a VDD marker,
+  // which carries the supply's global identity.
+  ["vdd-port", "global", true],
+  // Without a power domain the plain Pin stays a protected formal Pin.
+  ["port", "local", false],
+] as const)(
+  "scopes a plain formal VDD Pin by its planned symbol (%s)",
+  (symbolId, scope, claim) => {
+    const { doc, project, read } = commonSource();
+    const rail = doc.nets.find((n) =>
+      n.terminals.some((t) => t.instanceId === "VDD" && t.pinName === "+"),
+    )!;
+    doc.instances.push({
+      id: "Z-port",
+      symbolId: "port",
+      placement: { position: { x: 400, y: 100 }, rotation: 0, mirror: "none" },
+    });
+    rail.terminals.push({ instanceId: "Z-port", pinName: "P" });
+    doc.netlist!.terminals.push({
+      id: "formal-vdd",
+      name: "VDD",
+      direction: "inout",
+      netId: rail.id,
+      interfaceInstanceIds: ["Z-port"],
+    });
+    doc.junctions.push({
+      id: "rail-junction",
+      netId: rail.id,
+      position: { x: 400, y: 200 },
+    });
+    for (const t of rail.terminals)
+      doc.routes.push(
+        createRoutePath({
+          id: "lead-" + t.instanceId,
+          netId: rail.id,
+          start: { kind: "terminal", ...t },
+          end: { kind: "junction", junctionId: "rail-junction" },
+          bends: [],
+          modes: ["auto"],
+        }),
+      );
+    if (claim)
+      doc.connectivityEvidence.push({
+        id: "local-z",
+        kind: "name-claim",
+        netId: rail.id,
+        scope: "local",
+        name: "VDD",
+        powerDomain: "vdd",
+        owner: { kind: "power-marker", objectId: "Z-port" },
+      });
+    const bytes = Buffer.from(serializeProject(project));
+    const snapshot = snapshotDocument(project, doc.id, bytes);
+    // Engine wire plan generated for this source.
+    const wire = parseWirePlan(read("plain-vdd-pin-wire-plan.json"));
+    const result = applyNativePlan({
+      bytes,
+      project,
+      documentId: doc.id,
+      svg: false,
+      plan: buildNativePlan(snapshot, compileSnapshot(snapshot), wire),
+    });
+    expect(result.report.electricalEquivalent).toBe(true);
+    const saved = parseProject(result.serialized).documents[0]!;
+    expect(saved.instances.find((i) => i.id === "Z-port")?.symbolId).toBe(
+      symbolId,
+    );
+    const rails = resolveDocumentLogicalNets(saved).groups.filter(
+      (g) => g.name === "VDD",
+    );
+    expect(rails).toHaveLength(1);
+    expect(rails[0]).toMatchObject({
+      scope,
+      formalTerminalIds: ["formal-vdd"],
+    });
+    expect(rails[0]!.baseNetIds.length).toBeGreaterThan(1);
   },
 );
 

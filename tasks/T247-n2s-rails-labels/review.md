@@ -63,3 +63,11 @@ Codex PR review: one P2 and one P3, both regressions against `5b0903d9`; CI gree
 2. **P3: an existing marker claim compared against the scope for new claims.** In `planOnGrid` an existing supply marker whose claim still names its conductor was recognized only if the claim's scope equalled `effectiveScope(group)`, so on a formal VDD rail joined by local claims a relocated marker's local claim was ignored and a redundant split label was added to a device pin. The check now ignores scope; `effectiveScope` still applies to newly generated claims. Test: a pre-split VDD rail (two Base Nets with local `VDD` marker claims, formal Pin on the first) saves one net label on the second conductor, at its marker. The test uses `split-rail-wire-plan.json`, the engine wire plan generated once for that source (`planDocument`, 2000 iterations).
 
 Both tests fail without their fix.
+
+## Third lead fix (PR #234 review of `2bff40e6`)
+
+Codex PR review: one P2; CI green. The owner chose another lead fix (2026-12-08, "再小修一次"). `formalSupplies` looked only at the source symbol, but the plan redraws a plain formal `port` on a VDD group as `vdd-port`; the saved Pin then sits on a supply marker (global identity per docs/specs/connectivity-and-routing.md) while generated claims kept the group's local scope. `formalSupplies` now uses the profile marker's planned symbol for that Pin, but only when the group's power domain is `vdd`; on any other group the Pin stays a protected formal Pin and keeps its source symbol (an earlier draft without that condition made such a group global and failed electrical equivalence).
+
+The reviewer's exact `NATIVE_ELECTRICAL_EQUIVALENCE_FAILED` did not reproduce here: on the base of this fix the redrawn case saved a local VDD group, which the new test rejects. A variant with an authored local label on the VDD source fails with conflicting Logical Net names both before and after this fix (the label binds to another pin after layout); it is unrelated and not changed.
+
+Test: `scopes a plain formal VDD Pin by its planned symbol` in `split-label.test.ts`, with `plain-vdd-pin-wire-plan.json` (engine wire plan generated once for that source): with a local VDD marker claim the Pin is redrawn as `vdd-port` and the VDD group is global (fails without the fix: local); without a power domain the Pin stays `port` and the group local.
