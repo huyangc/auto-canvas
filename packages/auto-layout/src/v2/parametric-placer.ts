@@ -120,10 +120,33 @@ function placementBands(ir: CompiledCircuitIR, state: TopologyState) {
   return [first, second];
 }
 
+type DraftingObstacle = { id: string; bounds: DerivedRect };
+
+export function draftingClearanceConflictV2(
+  ir: CompiledCircuitIR,
+  placements: ReadonlyMap<string, Placement>,
+  obstacles: readonly DraftingObstacle[],
+): string | undefined {
+  if (!obstacles.length) return;
+  for (const [id, placement] of placements) {
+    const instance = ir.instances.get(id);
+    if (!instance || instance.fixed) continue;
+    const pose = poseOf(instance, placement);
+    if (!pose) continue;
+    const body = rectAt(pose.hitBounds, placement.position);
+    const conflict = obstacles.find(({ bounds }) =>
+      rectsOverlap(body, bounds, ir.grid),
+    );
+    if (conflict)
+      return `R10: instance ${id} overlaps locked drafting object ${conflict.id}`;
+  }
+}
+
 function realizeCoordinatesV2(
   ir: CompiledCircuitIR,
   state: TopologyState,
   gainStages: ReturnType<typeof findGainStagesV2>,
+  lockedDrafting: readonly DraftingObstacle[],
   tight = false,
 ): PlacementCandidateV2 {
   const grid = ir.grid;
@@ -163,7 +186,10 @@ function realizeCoordinatesV2(
 
   const isSeatClear = (pose: PoseOptionV2, pt: Point, pad = grid): boolean => {
     const hb = rectAt(pose.hitBounds, pt);
-    if (placedDeviceBounds.some((d) => rectsOverlap(hb, d.box, pad))) {
+    if (
+      placedDeviceBounds.some((d) => rectsOverlap(hb, d.box, pad)) ||
+      lockedDrafting.some(({ bounds }) => rectsOverlap(hb, bounds, grid))
+    ) {
       return false;
     }
     for (const pin of pose.pinOffsets.values()) {
@@ -811,7 +837,14 @@ function realizeCoordinatesV2(
     const curMinY = Math.min(...placedDeviceBounds.map((b) => b.box.y));
     const dx = snapToGrid(ir.sourceAnchor.x - curMinX, grid);
     const dy = snapToGrid(ir.sourceAnchor.y - curMinY, grid);
-    if (dx !== 0 || dy !== 0) {
+    if (
+      (dx !== 0 || dy !== 0) &&
+      !placedDeviceBounds.some(({ box }) =>
+        lockedDrafting.some(({ bounds }) =>
+          rectsOverlap({ ...box, x: box.x + dx, y: box.y + dy }, bounds, grid),
+        ),
+      )
+    ) {
       for (const [id, p] of placements) {
         placements.set(id, {
           ...p,
@@ -850,9 +883,10 @@ export function generatePlacementCandidatesV2(
   ir: CompiledCircuitIR,
   options: AutoLayoutOptions,
   alignRepeatedStages = true,
+  lockedDrafting: readonly DraftingObstacle[] = [],
 ): PlacementCandidateV2[] {
   const gainStages = alignRepeatedStages ? findGainStagesV2(ir) : [];
   return searchPlacementsV2(ir, options, (state, tight) =>
-    realizeCoordinatesV2(ir, state, gainStages, tight),
+    realizeCoordinatesV2(ir, state, gainStages, lockedDrafting, tight),
   );
 }

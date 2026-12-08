@@ -340,8 +340,9 @@ for (const fixture of [...corpus, ...heldOut]) {
           outcomeVsHuman: "worse",
           energyVsHuman: null,
         },
-    v2VsV1:
-      rV2.gate0?.ok && rV1.gate0?.ok
+    v2VsV1: rV2.fallbackUsed
+      ? "n/a"
+      : rV2.gate0?.ok && rV1.gate0?.ok
         ? (() => {
             const cmp = compareEnergyV2(rV2.energy, rV1.energy);
             return cmp < 0 ? "better" : cmp > 0 ? "worse" : "tie";
@@ -477,8 +478,9 @@ for (const fixture of [...corpus, ...heldOut]) {
           fallbackUsed: rV2.fallbackUsed,
           ms: rV2.ms,
         },
-    v2VsV1:
-      rV2.gate0?.ok && rV1.gate0?.ok
+    v2VsV1: rV2.fallbackUsed
+      ? "n/a"
+      : rV2.gate0?.ok && rV1.gate0?.ok
         ? (() => {
             const cmp = compareEnergyV2(rV2.energy, rV1.energy);
             return cmp < 0 ? "better" : cmp > 0 ? "worse" : "tie";
@@ -605,11 +607,15 @@ for (const r of modeBRows) {
 console.log("\n=== Scale Stress (>40 instances) ===");
 console.log(JSON.stringify(scaleStress, null, 2));
 
-const pairedEngineRows = modeARows.filter((r) => r.v1.gate0 && r.v2.gate0);
-const threeWayValidRows = pairedEngineRows.filter((r) => r.human.gate0);
-const pairedModeBRows = modeBRows.filter(
-  (r) => r.converted && r.v1.gate0 && r.v2.gate0,
+const nativeModeARows = modeARows.filter(
+  (r) => r.v2.gate0 && !r.v2.fallbackUsed,
 );
+const nativeModeBRows = modeBRows.filter(
+  (r) => r.converted && r.v2.gate0 && !r.v2.fallbackUsed,
+);
+const pairedEngineRows = nativeModeARows.filter((r) => r.v1.gate0);
+const threeWayValidRows = pairedEngineRows.filter((r) => r.human.gate0);
+const pairedModeBRows = nativeModeBRows.filter((r) => r.v1.gate0);
 
 const summary = {
   modeA: {
@@ -619,7 +625,7 @@ const summary = {
       (r) => !r.v1.gate0 && !r.v2.gate0 && !(r.v1.refused && r.v2.refused),
     ).length,
     v1Gate0Pass: modeARows.filter((r) => r.v1.gate0).length,
-    v2Gate0Pass: modeARows.filter((r) => r.v2.gate0).length,
+    v2NativeGate0Pass: nativeModeARows.length,
     v2Fallbacks: modeARows.filter((r) => r.v2.fallbackUsed).length,
     pairedEngineValid: {
       count: pairedEngineRows.length,
@@ -656,7 +662,7 @@ const summary = {
   modeB: {
     converted: modeBRows.filter((r) => r.converted).length,
     v1Gate0Pass: modeBRows.filter((r) => r.converted && r.v1.gate0).length,
-    v2Gate0Pass: modeBRows.filter((r) => r.converted && r.v2.gate0).length,
+    v2NativeGate0Pass: nativeModeBRows.length,
     v2Fallbacks: modeBRows.filter((r) => r.converted && r.v2.fallbackUsed)
       .length,
     v1MedianEnergy: median(pairedModeBRows.map((r) => r.v1.energy)),

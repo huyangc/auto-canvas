@@ -260,7 +260,8 @@ export function filterLegalPosesV2(
   rails?: CompiledCircuitIR["effectiveRails"],
   horizontalChannelAllowed = false,
 ): PoseOptionV2[] {
-  if (fixed.has(instance.id) && instance.placement) {
+  if (fixed.has(instance.id)) {
+    if (!instance.placement) return [];
     const opt = buildPoseOption(instance, instance.placement, resolver, grid);
     return opt ? [opt] : [];
   }
