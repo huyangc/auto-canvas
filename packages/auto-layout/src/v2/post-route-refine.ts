@@ -718,8 +718,7 @@ export function refineRoutedLayoutV2(
       if (curAt) {
         const altRot = (curAt.rotation + 90) % 180;
         const rotatedPose = inst.poses.find(
-          ({ rotation, mirror }) =>
-            rotation === altRot && mirror === "none",
+          ({ rotation, mirror }) => rotation === altRot && mirror === "none",
         );
         if (rotatedPose) {
           tryTroubledMove(
@@ -938,7 +937,8 @@ export function refineRoutedLayoutV2(
           }
         }
         xTargets.sort(
-          (a, b) => b.weight - a.weight || Math.abs(a.delta) - Math.abs(b.delta),
+          (a, b) =>
+            b.weight - a.weight || Math.abs(a.delta) - Math.abs(b.delta),
         );
         for (const { delta } of xTargets.slice(0, 2)) {
           if (!hasTime()) break;
