@@ -651,6 +651,15 @@
         "added": true
       }
     },
+    "docs/rsi-eval100/continuation-freeze.json": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "58ce6ae6ea4b5c7973b48f6125347bf976675ea399f441220b4b25c99deaa398",
+        "task": "RSI-eval100",
+        "added": true
+      }
+    },
     "docs/rsi-eval100/continuation-goal.txt": {
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
@@ -2513,6 +2522,15 @@
         "added": true
       }
     },
+    "tests/test_rsi_continuation_final.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "e452b0d70f96f55633fac1fdde35c3ae7952392bb919d857114b7bc9957afb1c",
+        "task": "RSI-eval100",
+        "added": true
+      }
+    },
     "tests/test_rsi_deferred_layout.py": {
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
@@ -2848,6 +2866,15 @@
         "added": true
       }
     },
+    "tools/rsi_continuation_final.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "36308fa9bc6ddf1193c162b2921524d32b776bd521f7a7167c8368a6839e6d09",
+        "task": "RSI-eval100",
+        "added": true
+      }
+    },
     "tools/rsi_continuation_samples.py": {
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
@@ -2947,5 +2974,5 @@
       "upstreamBlob": "0bba9d16d032e5245e59278f0b7c7ed6617cfff8"
     }
   },
-  "localChangesSha256": "74de870e55088e512b0877616d99d46b1b8211275997bd3979bc79e9f541ce7b"
+  "localChangesSha256": "86287ea8752683f33497404d4663f7f0f9e609b7d4bf56b8265feaa7ae3d3eda"
 }
