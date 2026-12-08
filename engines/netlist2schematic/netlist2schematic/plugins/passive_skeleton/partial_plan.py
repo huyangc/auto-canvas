@@ -15,7 +15,8 @@ def preserve_known_modules(plan, comps):
             or not any(c['symbol'] in ('nmos','pmos','npn','pnp') for c in comps)):
         return plan
     # A completely unanchored island is not made placeable by this fallback.
-    if any(g['role']=='unanchored' for g in plan['groups']):
+    if (any(g['role']=='unanchored' for g in plan['groups'])
+            or any(not island.get('ports') for island in plan.get('skipped', ()))):
         return plan
     embedded={n for group in plan['groups'] for n in group['members']}
     deferred=set(plan['guest_ids'])-embedded

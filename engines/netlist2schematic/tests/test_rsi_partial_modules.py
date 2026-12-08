@@ -64,6 +64,37 @@ class PartialModuleTests(unittest.TestCase):
         self.assertEqual({mapped[n] for n in a['embedded_guest_ids']},set(b['embedded_guest_ids']))
         self.assertEqual({mapped[n] for n in a['core_ids']},set(b['core_ids']))
 
+    def test_closed_island_keeps_original_candidate_path_and_all_ports(self):
+        source='''Mcore out gate 0 0 NMOS
+Rload out vdd 1k
+Ra xa xb 1k
+Rb xb xc 2k
+Rc xc xa 3k
+.end
+'''
+        with tempfile.TemporaryDirectory() as temporary:
+            path=Path(temporary)/'closed-island.cir';path.write_text(source,encoding='utf-8')
+            results=[]
+            for mode in ('off','known-modules'):
+                with patch.dict(os.environ,{FLAG:mode}),contextlib.redirect_stdout(io.StringIO()),patch(
+                        'netlist2schematic.routing.orthogonal_router._find_path',side_effect=AssertionError('No A* in layout')):
+                    results.append(list(create_candidates(path,iterations=0,seed=17,
+                        passive_skeleton='auto',candidate_ids=[2]))[0])
+            self.assertEqual(path.read_text(encoding='utf-8'),source)
+        old,new=results
+        self.assertIsNotNone(old[0],old[-1]);self.assertIsNotNone(new[0],new[-1])
+        self.assertEqual(old[0].cell_of,new[0].cell_of)
+        self.assertEqual(old[0].orient,new[0].orient)
+        self.assertEqual(old[1:4],new[1:4])
+        self.assertEqual(set(new[3]),{'Mcore','Rload','Ra','Rb','Rc'})
+        self.assertEqual(set(new[2]['xa']),{('Ra','1'),('Rc','2')})
+        devices=dict(core=mos('out','gate'),load=resistor('out','vdd'),
+            a=resistor('xa','xb'),b=resistor('xb','xc'),c=resistor('xc','xa'))
+        for parts in (devices,dict(reversed(list(devices.items())))):
+            before=planned(parts,'off');after=planned(parts,'known-modules')
+            self.assertFalse(after['applicable']);self.assertEqual(before,after)
+            self.assertTrue(any(not row['ports'] for row in after['skipped']))
+
     def test_public_candidate_preserves_all_original_devices_and_nodes(self):
         source='''Mupper out g1 mid 0 NMOS
 Mlower below g2 0 0 NMOS
