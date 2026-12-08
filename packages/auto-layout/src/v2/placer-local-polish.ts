@@ -113,8 +113,8 @@ export function polishPlacementV2(
     0,
   );
   const budget = Math.max(
-    6,
-    Math.min(80, Math.floor(3200 / Math.max(1, terminalCount))),
+    32,
+    Math.min(96, Math.floor(4800 / Math.max(1, terminalCount))),
   );
   let evaluations = 0;
   const canTry = () =>
@@ -435,6 +435,47 @@ export function polishPlacementV2(
       ) {
         const delta = targetX - placements.get(id)!.position.x;
         if (delta) tryMove(new Map(translated([id], "x", delta)));
+      }
+    }
+
+    // Rigidly align movable multi-device columns vertically to eliminate
+    // inter-stage Z-jogs while keeping internal stacks intact.
+    for (const col of orderedColumns) {
+      if (evaluations >= sweepEnd - 2 || !canTry()) break;
+      if (col.ids.length < 2 || !canShiftColumn(col)) continue;
+      const colSet = new Set(col.ids);
+      const deltas: number[] = [];
+      for (const net of nets) {
+        const inside = net.terminals.filter(
+          (t) => colSet.has(t.instanceId) && placements.has(t.instanceId),
+        );
+        const outside = net.terminals.filter(
+          (t) => !colSet.has(t.instanceId) && placements.has(t.instanceId),
+        );
+        if (!inside.length || !outside.length) continue;
+        for (const a of inside) {
+          const pa = pose(a.instanceId).pinOffsets.get(a.pinName);
+          if (!pa?.visible) continue;
+          const ay = placements.get(a.instanceId)!.position.y + pa.contact.y;
+          for (const b of outside) {
+            const pb = pose(b.instanceId).pinOffsets.get(b.pinName);
+            if (!pb?.visible) continue;
+            const by = placements.get(b.instanceId)!.position.y + pb.contact.y;
+            const dy = snapToGrid(by - ay, grid);
+            if (dy !== 0 && Math.abs(dy) <= 12 * grid) deltas.push(dy);
+          }
+        }
+      }
+      if (!deltas.length) continue;
+      const freq = new Map<number, number>();
+      for (const dy of deltas) freq.set(dy, (freq.get(dy) ?? 0) + 1);
+      const topDeltas = [...freq.entries()]
+        .sort((a, b) => b[1] - a[1] || Math.abs(a[0]) - Math.abs(b[0]))
+        .slice(0, 2)
+        .map(([dy]) => dy);
+      for (const dy of topDeltas) {
+        if (evaluations >= sweepEnd - 2 || !canTry()) break;
+        tryMove(new Map(translated(col.ids, "y", dy)));
       }
     }
 

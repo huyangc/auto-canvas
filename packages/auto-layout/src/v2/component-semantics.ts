@@ -1,6 +1,6 @@
 import { deviceDescriptor, drawnMagneticNetwork } from "@icm/devices";
 import type { Instance } from "@icm/model";
-import type { SymbolResolver } from "@icm/symbols";
+import { resolveInstanceSymbol, type SymbolResolver } from "@icm/symbols";
 import type { NetRoles } from "../net-roles.js";
 import { devicePins, isSignalBlock } from "../placement-connectivity.js";
 import type { Stack } from "../stack-snap.js";
@@ -130,7 +130,11 @@ export function filterComponentPosesV2(
       );
     });
   }
-  if (isSignalBlock(instance, resolver)) {
+  const isHierarchicalBlock =
+    resolveInstanceSymbol(resolver, instance)?.definition.pins.some(
+      (pin) => pin.role === "hierarchical-port",
+    ) ?? false;
+  if (isSignalBlock(instance, resolver) || isHierarchicalBlock) {
     const supplyPinName = /^(?:[ad]?vdd|[ad]?vcc|vpwr|v\+)$/iu;
     const groundPinName = /^(?:[ad]?vss|[ad]?gnd|ground)$/iu;
     const visiblePins = [...poses[0]!.pinOffsets]
