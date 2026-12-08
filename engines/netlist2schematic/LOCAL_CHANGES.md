@@ -54,3 +54,47 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 | T244 | `netlist2schematic/routing/routing_rules.py` | Build routing obstacles from each oriented instance geometry. |
 | T244 | `netlist2schematic/routing/sa_routing.py` | Validate clearance against each selected oriented body. |
 | T244 | `tests/test_netlist.py` | Exercise mixed body visibility, stable electrical recognition and independent geometry selection. |
+
+## RSI-eval100 local experiment
+
+Task branch: `N2Simprove-by-zsh`; defaults remain off. Scope and evidence:
+`docs/rsi-eval100/plan.md` and `docs/rsi-eval100/report.md`.
+
+Existing upstream commit/blob/hash pins are preserved. New paths use the null
+Git OID and empty-content SHA-256 as **absence sentinels**, with `local.added=true`;
+they were not imported from the pinned upstream commit. Every actual payload
+has a local SHA-256. The unchanged repository checker verifies these hashes and
+this ledger, and refuses an upstream sync over recorded local edits.
+
+Refresh only this task's diff with `tools/rsi_vendor.py --git <git> --base <base>`.
+This command does not change runtime code, symbols, the upstream commit, or the
+repository checker. An upstream update must reconcile these local additions.
+
+| File | Provenance |
+| --- | --- |
+| `docs/rsi-eval100/GOAL.txt` | Local addition |
+| `docs/rsi-eval100/plan.md` | Local addition |
+| `docs/rsi-eval100/report.md` | Local addition |
+| `netlist2schematic/flow/candidate_pipeline.py` | Local override |
+| `netlist2schematic/flow/run_flow.py` | Local override |
+| `netlist2schematic/plugins/power_rails/power_rails.py` | Local override |
+| `netlist2schematic/plugins/preflight/placement_preflight.py` | Local override |
+| `netlist2schematic/rendering/formal_svg.py` | Local override |
+| `netlist2schematic/rendering/sa_render.py` | Local override |
+| `netlist2schematic/routing/directional_power.py` | Local addition |
+| `netlist2schematic/routing/routing_rules.py` | Local override |
+| `tests/test_candidate_pipeline.py` | Local override |
+| `tests/test_directional_power.py` | Local addition |
+| `tests/test_rsi_experiment.py` | Local addition |
+| `tests/test_rsi_final.py` | Local addition |
+| `tests/test_rsi_measure.py` | Local addition |
+| `tests/test_rsi_relations.py` | Local addition |
+| `tests/test_rsi_summary.py` | Local addition |
+| `tools/rsi_experiment.py` | Local addition |
+| `tools/rsi_final.py` | Local addition |
+| `tools/rsi_measure.py` | Local addition |
+| `tools/rsi_relations.py` | Local addition |
+| `tools/rsi_report.py` | Local addition |
+| `tools/rsi_summary.py` | Local addition |
+| `tools/rsi_supplement.py` | Local addition |
+| `tools/rsi_vendor.py` | Local addition |
