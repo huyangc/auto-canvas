@@ -42,6 +42,8 @@ def validate_record(plan, entry, side, protocol, record):
     info = protocol['inputs'][tag]
     engine = Path(plan['baseline_engine' if side == 'baseline' else 'engine'])
     path = Path(item['record'])
+    if item['cached'] and file_hash(path) != item['cache_sha256']:
+        raise ValueError('Cached record changed: ' + tag)
     codes = plan['code_files'][side]
     env = {'NETLIST2SCHEMATIC_RSI_RECOVERY':'keep-normal-success' if side == 'current' else 'off',
            'NETLIST2SCHEMATIC_RSI_POWER':'directional' if side == 'current' else 'off'}
@@ -135,6 +137,8 @@ def execute(experiment):
             else:
                 if item['cached']:
                     raise ValueError('Frozen cache missing')
+                if record_path.parent.exists():
+                    raise ValueError('Reserved first attempt needs explicit failure accounting: ' + str(record_path))
                 command = [sys.executable, '-X', 'utf8', '-B', str(here/'rsi_experiment.py'), 'run',
                     '--experiment', str(experiment), '--engine', str(engine), '--label', item['label'],
                     '--cases', tag, '--final']

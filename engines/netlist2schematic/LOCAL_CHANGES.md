@@ -73,6 +73,7 @@ repository checker. An upstream update must reconcile these local additions.
 | File | Provenance |
 | --- | --- |
 | `docs/rsi-eval100/GOAL.txt` | Local addition |
+| `docs/rsi-eval100/layout-followup.md` | Local addition |
 | `docs/rsi-eval100/plan.md` | Local addition |
 | `docs/rsi-eval100/report.md` | Local addition |
 | `docs/rsi-eval100/reproduce.md` | Local addition |

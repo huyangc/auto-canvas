@@ -86,6 +86,29 @@ class FinalEvaluationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'configuration mismatch'):
             final.validate_record(plan,entry,'current',final.read(self.root/'protocol.json'),record)
 
+    def test_modern_cached_record_is_hash_bound_during_direct_summary_validation(self):
+        record = final.read(self.cached)
+        env = {'NETLIST2SCHEMATIC_RSI_RECOVERY':'off', 'NETLIST2SCHEMATIC_RSI_POWER':'off'}
+        record['experiment_env'] = env
+        record['signature'] = final.digest({'code':record['code_files'],
+            'protocol':final.file_hash(self.root/'protocol.json'), 'environment':env})
+        final.save(self.cached, record)
+        plan = final.prepare(self.root, self.engine, 'commit')
+        final.validate_record(plan, plan['cases'][0], 'baseline', final.read(self.root/'protocol.json'), record)
+        record['total_seconds'] = .001
+        final.save(self.cached, record)
+        with self.assertRaisesRegex(ValueError, 'Cached record changed'):
+            final.validate_record(plan, plan['cases'][0], 'baseline', final.read(self.root/'protocol.json'), record)
+
+    def test_reserved_first_attempt_without_record_does_not_launch_attempt_two(self):
+        plan = final.prepare(self.root, self.engine, 'commit')
+        Path(plan['cases'][0]['current']['record']).parent.mkdir(parents=True)
+        with patch.object(final.subprocess, 'run') as run:
+            with self.assertRaisesRegex(ValueError, 'Reserved first attempt'):
+                final.execute(self.root)
+            self.assertEqual(run.call_count, 1)  # Only the cached baseline audit.
+            self.assertNotIn('run', run.call_args.args[0])
+
     def test_changed_budget_is_rejected_even_with_valid_signature(self):
         plan=final.prepare(self.root,self.engine,'commit')
         record=final.read(self.cached)
