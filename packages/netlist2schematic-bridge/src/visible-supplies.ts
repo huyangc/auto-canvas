@@ -21,7 +21,10 @@ import {
   resolveEndpointConnection,
   resolveNetLabelBinding,
 } from "@icm/derived";
-import { hasOnlyBoundHiddenTerminals } from "./split-label.js";
+import {
+  hasOnlyBoundHiddenTerminals,
+  visibleNamingLabelBinding,
+} from "./split-label.js";
 import type { NativePlan } from "./native-plan.js";
 
 export function verifySupplyConductors(
@@ -334,8 +337,18 @@ export function verifyVisibleSupplies(
       } else if (claim.owner.kind === "power-marker") {
         const { objectId } = claim.owner;
         const instance = document.instances.find((i) => i.id === objectId);
-        if (!instance || !["ground", "vdd-port"].includes(instance.symbolId))
+        if (!instance) {
+          const binding = visibleNamingLabelBinding(
+            document,
+            resolver,
+            objectId,
+            netId,
+            expected.name,
+          );
+          if (binding) owners.push(resolve(binding.endpoint));
           continue;
+        }
+        if (!["ground", "vdd-port"].includes(instance.symbolId)) continue;
         for (const pin of net.terminals.filter(
           (t) => t.instanceId === instance.id,
         ))

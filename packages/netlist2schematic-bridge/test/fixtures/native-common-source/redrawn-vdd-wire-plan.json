@@ -1,0 +1,2793 @@
+{
+  "protocolVersion": 1,
+  "components": [
+    {
+      "engine_id": "C1",
+      "instance_id": "CL",
+      "position": {
+        "x": 114,
+        "y": 152
+      },
+      "rotation": 90,
+      "mirror": "none",
+      "pins": [
+        {
+          "name": "1",
+          "net": "out",
+          "at": [134, 152],
+          "direction": "east",
+          "escape": [152, 152]
+        },
+        {
+          "name": "2",
+          "net": "0",
+          "at": [94, 152],
+          "direction": "west"
+        }
+      ]
+    },
+    {
+      "engine_id": "R2",
+      "instance_id": "RD",
+      "position": {
+        "x": 262,
+        "y": 152
+      },
+      "rotation": 90,
+      "mirror": "none",
+      "pins": [
+        {
+          "name": "1",
+          "net": "vdd",
+          "at": [282, 152],
+          "direction": "east"
+        },
+        {
+          "name": "2",
+          "net": "out",
+          "at": [242, 152],
+          "direction": "west",
+          "escape": [224, 152]
+        }
+      ]
+    },
+    {
+      "engine_id": "V3",
+      "instance_id": "VDD",
+      "position": {
+        "x": 188,
+        "y": 64
+      },
+      "rotation": 0,
+      "mirror": "none",
+      "pins": [
+        {
+          "name": "+",
+          "net": "vdd",
+          "at": [188, 44],
+          "direction": "north"
+        },
+        {
+          "name": "-",
+          "net": "0",
+          "at": [188, 84],
+          "direction": "south"
+        }
+      ]
+    },
+    {
+      "engine_id": "V4",
+      "instance_id": "VIN",
+      "position": {
+        "x": 124,
+        "y": 244
+      },
+      "rotation": 0,
+      "mirror": "none",
+      "pins": [
+        {
+          "name": "+",
+          "net": "in",
+          "at": [124, 224],
+          "direction": "north",
+          "escape": [124, 206]
+        },
+        {
+          "name": "-",
+          "net": "0",
+          "at": [124, 264],
+          "direction": "south"
+        }
+      ]
+    },
+    {
+      "engine_id": "M5",
+      "instance_id": "XM1",
+      "position": {
+        "x": 188,
+        "y": 190
+      },
+      "rotation": 0,
+      "mirror": "none",
+      "pins": [
+        {
+          "name": "D",
+          "net": "out",
+          "at": [198, 170],
+          "direction": "north",
+          "escape": [198, 152]
+        },
+        {
+          "name": "G",
+          "net": "in",
+          "at": [168, 190],
+          "direction": "west",
+          "escape": [150, 190]
+        },
+        {
+          "name": "S",
+          "net": "0",
+          "at": [198, 210],
+          "direction": "south"
+        }
+      ]
+    }
+  ],
+  "routes": {
+    "in": [
+      [
+        [124, 190],
+        [124, 224]
+      ],
+      [
+        [124, 190],
+        [168, 190]
+      ]
+    ],
+    "out": [
+      [
+        [134, 152],
+        [198, 152]
+      ],
+      [
+        [198, 152],
+        [198, 170]
+      ],
+      [
+        [198, 152],
+        [242, 152]
+      ]
+    ]
+  },
+  "power": [
+    {
+      "component_id": "C1",
+      "pin": "2",
+      "net": "0",
+      "symbol": "ground",
+      "anchor": [94, 166],
+      "origin": [94, 176],
+      "segments": [
+        [
+          [94, 152],
+          [94, 166]
+        ]
+      ]
+    },
+    {
+      "component_id": "V3",
+      "pin": "-",
+      "net": "0",
+      "symbol": "ground",
+      "anchor": [188, 98],
+      "origin": [188, 108],
+      "segments": [
+        [
+          [188, 84],
+          [188, 98]
+        ]
+      ]
+    },
+    {
+      "component_id": "V4",
+      "pin": "-",
+      "net": "0",
+      "symbol": "ground",
+      "anchor": [124, 278],
+      "origin": [124, 288],
+      "segments": [
+        [
+          [124, 264],
+          [124, 278]
+        ]
+      ]
+    },
+    {
+      "component_id": "M5",
+      "pin": "S",
+      "net": "0",
+      "symbol": "ground",
+      "anchor": [198, 224],
+      "origin": [198, 234],
+      "segments": [
+        [
+          [198, 210],
+          [198, 224]
+        ]
+      ]
+    },
+    {
+      "component_id": "R2",
+      "pin": "1",
+      "net": "vdd",
+      "symbol": "vdd-port",
+      "anchor": [282, 148],
+      "origin": [282, 128],
+      "segments": [
+        [
+          [282, 152],
+          [282, 148]
+        ]
+      ]
+    },
+    {
+      "component_id": "V3",
+      "pin": "+",
+      "net": "vdd",
+      "symbol": "vdd-port",
+      "anchor": [188, 40],
+      "origin": [188, 20],
+      "segments": [
+        [
+          [188, 44],
+          [188, 40]
+        ]
+      ]
+    }
+  ],
+  "metrics": {
+    "wirelength": 204,
+    "crossings": 0,
+    "bends": 1,
+    "body_pen": 0,
+    "overlap": 0,
+    "proximity": 0
+  },
+  "validation": {
+    "valid": true,
+    "router": "orthogonal-a-star-v1",
+    "parameters": {
+      "wire_width": 2.5,
+      "edge_clearance": 6,
+      "grid_step": 2,
+      "halo": 12,
+      "cross_clearance": 12,
+      "crossing_cost": 150,
+      "bend_cost": 15,
+      "max_nodes": 100000,
+      "max_expansions": 200000,
+      "max_rounds": 4,
+      "margins": [150, 300, 600]
+    },
+    "signal_nets": 2,
+    "power_connections_checked": 0,
+    "violations": [],
+    "pushed_tracks": 0,
+    "postprocess_rejections": []
+  },
+  "negativeSymbol": {
+    "id": "vee-port",
+    "name": "Negative supply",
+    "viewBox": {
+      "x": -12,
+      "y": -2,
+      "width": 24,
+      "height": 24
+    },
+    "pins": [
+      {
+        "name": "P",
+        "at": {
+          "x": 0,
+          "y": 0
+        },
+        "direction": "north",
+        "leadLength": 10
+      }
+    ],
+    "primitives": [
+      {
+        "kind": "line",
+        "from": {
+          "x": 0,
+          "y": 0
+        },
+        "to": {
+          "x": 0,
+          "y": 18.5
+        },
+        "stroke": "foreground",
+        "strokeWidth": 2.5
+      },
+      {
+        "kind": "polygon",
+        "points": [
+          {
+            "x": -10,
+            "y": 17.64
+          },
+          {
+            "x": 10,
+            "y": 17.64
+          },
+          {
+            "x": 10,
+            "y": 20.88
+          },
+          {
+            "x": -10,
+            "y": 20.88
+          }
+        ],
+        "fill": "foreground",
+        "stroke": "none"
+      }
+    ],
+    "variants": [],
+    "defaultVariantId": null,
+    "labelVisibility": "hidden"
+  },
+  "selected_candidate": "2",
+  "routing_stage": "normal",
+  "candidate_pipeline": {
+    "version": "independent-candidates-2-3-then-1-v1",
+    "primary_candidates": ["2", "3"],
+    "candidate_order": ["2", "3"],
+    "reference_fallback_only": true,
+    "automatic_bus": false,
+    "stage_caps": {
+      "normal": 120,
+      "primary_repair": 30,
+      "local_rescue": 30,
+      "spacing_retry": 30
+    },
+    "candidates": [
+      {
+        "candidate_id": "2",
+        "status": "valid",
+        "stages": [
+          {
+            "stage": "normal",
+            "candidate_id": "2",
+            "requested_seconds": 120,
+            "allocated_seconds": 120,
+            "elapsed_seconds": 0.218372,
+            "status": "valid",
+            "metrics": {
+              "wirelength": 204,
+              "crossings": 0,
+              "bends": 1,
+              "body_pen": 0,
+              "overlap": 0,
+              "proximity": 0
+            }
+          }
+        ],
+        "elapsed_seconds": 0.21852,
+        "routing_stage": "normal",
+        "metrics": {
+          "wirelength": 204,
+          "crossings": 0,
+          "bends": 1,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "score": 2.19,
+        "seed": 20470487,
+        "annealing": {
+          "initial_temperature": 1,
+          "target_initial_uphill_acceptance": 0.7,
+          "sampled_positive_deltas": 0,
+          "steps_completed": 666,
+          "steps_budget": 666,
+          "proposed": 435,
+          "accepted": 435,
+          "acceptance_rate": 1,
+          "uphill_acceptance_rate": 0,
+          "reheats": 2,
+          "stop_reason": "iterations"
+        },
+        "routing_metrics": {
+          "wirelength": 204,
+          "crossings": 0,
+          "bends": 1,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "routing_score": 2.19,
+        "quality": {
+          "score": 2.19,
+          "wirelength": 204,
+          "crossings": 0,
+          "bends": 1,
+          "alignment": 0,
+          "dispersion": 0,
+          "detour": 0,
+          "outside_length": 0,
+          "per_net": {
+            "in": {
+              "terminals": 2,
+              "wirelength": 78,
+              "hpwl": 78,
+              "detour_factor": 1,
+              "excess_detour": 0,
+              "outside_length": 0,
+              "crossings": 0,
+              "bends": 1
+            },
+            "out": {
+              "terminals": 3,
+              "wirelength": 126,
+              "hpwl": 126,
+              "detour_factor": 1,
+              "excess_detour": 0,
+              "outside_length": 0,
+              "crossings": 0,
+              "bends": 0
+            }
+          },
+          "score_terms": {
+            "wirelength": 2.04,
+            "crossings": 0,
+            "bends": 0.15,
+            "detour": 0,
+            "alignment": 0,
+            "dispersion": 0
+          },
+          "structures": [],
+          "detour_reference": "terminal_half_perimeter_bounding_box"
+        },
+        "route_simplification": {
+          "version": "orthogonal-shortcuts-v10",
+          "budget_seconds": 2.499948937445879,
+          "parameters": {
+            "max_rounds": 4,
+            "max_candidates": 256,
+            "max_targets_per_branch": 12,
+            "max_tracks_per_axis": 12,
+            "max_track_candidates_per_chain": 24
+          },
+          "operation_order": [
+            "chain_shortcut",
+            "leaf_reattachment",
+            "three_segment_shortcut",
+            "track_compaction"
+          ],
+          "phase_order": [
+            "chain_warmup",
+            "coordinated_refinement",
+            "three_segment_refinement",
+            "track_compaction_refinement"
+          ],
+          "scheduling": "reserved_stages_v6",
+          "junction_generation": {
+            "version": "aligned-three-terminal-junctions-v1",
+            "pattern": "aligned_three_terminal_T",
+            "max_candidates_per_net": 3,
+            "operation": "chain_shortcut",
+            "stage": "chain_warmup",
+            "ordering": "alternate_T_and_ordinary_chain"
+          },
+          "track_generation": {
+            "version": "chain_round_robin_v1",
+            "prefilter": "scene.edge_check",
+            "max_candidates_per_chain": 24,
+            "occupancy": "immutable_shared_prepared"
+          },
+          "warmup_completed": true,
+          "v3_completed": true,
+          "v4_completed": true,
+          "before_metrics": {
+            "wirelength": 204,
+            "crossings": 0,
+            "bends": 1,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "after_metrics": {
+            "wirelength": 204,
+            "crossings": 0,
+            "bends": 1,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "changed_nets": [],
+          "changed_net_count": 0,
+          "rounds": 4,
+          "candidate_counts": {
+            "considered": 1,
+            "validated": 0,
+            "accepted": 0,
+            "geometry_rejected": 0,
+            "objective_rejected": 1,
+            "coverage_rejected": 0,
+            "cycle_rejected": 0,
+            "crossing_rejected": 0
+          },
+          "candidate_precheck": {
+            "version": "canonical_crossing_clearance_v1",
+            "scope": "all_operations",
+            "position": "post_trim_before_full_validation",
+            "attempted": 0,
+            "passed": 0,
+            "rejected": 0,
+            "examples": []
+          },
+          "original_revalidated": true,
+          "converged": true,
+          "stop_reason": "no_improvement",
+          "operations": {
+            "chain_shortcut": {
+              "considered": 1,
+              "validated": 0,
+              "accepted": 0,
+              "geometry_rejected": 0,
+              "objective_rejected": 1,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            },
+            "leaf_reattachment": {
+              "considered": 0,
+              "validated": 0,
+              "accepted": 0,
+              "geometry_rejected": 0,
+              "objective_rejected": 0,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            },
+            "three_segment_shortcut": {
+              "considered": 0,
+              "validated": 0,
+              "accepted": 0,
+              "geometry_rejected": 0,
+              "objective_rejected": 0,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            },
+            "track_compaction": {
+              "considered": 0,
+              "validated": 0,
+              "accepted": 0,
+              "geometry_rejected": 0,
+              "objective_rejected": 0,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            }
+          },
+          "patterns": {
+            "aligned_three_terminal_T": {
+              "considered": 0,
+              "validated": 0,
+              "accepted": 0,
+              "geometry_rejected": 0,
+              "objective_rejected": 0,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            }
+          },
+          "stages": [
+            {
+              "phase": "chain_warmup",
+              "activated_operation": "chain_shortcut",
+              "time_fraction": 0.25,
+              "candidate_limit": 64,
+              "deadline_seconds": 0.6253223281819373,
+              "status": "converged",
+              "elapsed_seconds": 0.000299,
+              "candidate_counts": {
+                "considered": 1,
+                "validated": 0,
+                "accepted": 0,
+                "geometry_rejected": 0,
+                "objective_rejected": 1,
+                "coverage_rejected": 0,
+                "cycle_rejected": 0,
+                "crossing_rejected": 0
+              },
+              "generation_calls": 2,
+              "generation_timeout": 0,
+              "validation_timeout": 0,
+              "screening_timeout": 0,
+              "generation_by_operation": {
+                "chain_shortcut": 2
+              },
+              "exhausted_operations": ["chain_shortcut"],
+              "duplicate_candidates": 0,
+              "before_metrics": {
+                "wirelength": 204,
+                "crossings": 0,
+                "bends": 1,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              },
+              "last_operation": "chain_shortcut",
+              "after_metrics": {
+                "wirelength": 204,
+                "crossings": 0,
+                "bends": 1,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              }
+            },
+            {
+              "phase": "coordinated_refinement",
+              "activated_operation": "leaf_reattachment",
+              "time_fraction": 0.5,
+              "candidate_limit": 128,
+              "deadline_seconds": 1.2501978646032512,
+              "status": "converged",
+              "elapsed_seconds": 0.000282,
+              "candidate_counts": {
+                "considered": 0,
+                "validated": 0,
+                "accepted": 0,
+                "geometry_rejected": 0,
+                "objective_rejected": 0,
+                "coverage_rejected": 0,
+                "cycle_rejected": 0,
+                "crossing_rejected": 0
+              },
+              "generation_calls": 3,
+              "generation_timeout": 0,
+              "validation_timeout": 0,
+              "screening_timeout": 0,
+              "generation_by_operation": {
+                "chain_shortcut": 2,
+                "leaf_reattachment": 1
+              },
+              "exhausted_operations": ["leaf_reattachment", "chain_shortcut"],
+              "duplicate_candidates": 1,
+              "before_metrics": {
+                "wirelength": 204,
+                "crossings": 0,
+                "bends": 1,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              },
+              "last_operation": "chain_shortcut",
+              "after_metrics": {
+                "wirelength": 204,
+                "crossings": 0,
+                "bends": 1,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              }
+            },
+            {
+              "phase": "three_segment_refinement",
+              "activated_operation": "three_segment_shortcut",
+              "time_fraction": 0.75,
+              "candidate_limit": 192,
+              "deadline_seconds": 1.875073401024565,
+              "status": "converged",
+              "elapsed_seconds": 0.000299,
+              "candidate_counts": {
+                "considered": 0,
+                "validated": 0,
+                "accepted": 0,
+                "geometry_rejected": 0,
+                "objective_rejected": 0,
+                "coverage_rejected": 0,
+                "cycle_rejected": 0,
+                "crossing_rejected": 0
+              },
+              "generation_calls": 4,
+              "generation_timeout": 0,
+              "validation_timeout": 0,
+              "screening_timeout": 0,
+              "generation_by_operation": {
+                "chain_shortcut": 2,
+                "leaf_reattachment": 1,
+                "three_segment_shortcut": 1
+              },
+              "exhausted_operations": [
+                "three_segment_shortcut",
+                "leaf_reattachment",
+                "chain_shortcut"
+              ],
+              "duplicate_candidates": 1,
+              "before_metrics": {
+                "wirelength": 204,
+                "crossings": 0,
+                "bends": 1,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              },
+              "last_operation": "chain_shortcut",
+              "after_metrics": {
+                "wirelength": 204,
+                "crossings": 0,
+                "bends": 1,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              }
+            },
+            {
+              "phase": "track_compaction_refinement",
+              "activated_operation": "track_compaction",
+              "time_fraction": 1,
+              "candidate_limit": 256,
+              "deadline_seconds": 2.499948937445879,
+              "status": "converged",
+              "elapsed_seconds": 0.000357,
+              "candidate_counts": {
+                "considered": 0,
+                "validated": 0,
+                "accepted": 0,
+                "geometry_rejected": 0,
+                "objective_rejected": 0,
+                "coverage_rejected": 0,
+                "cycle_rejected": 0,
+                "crossing_rejected": 0
+              },
+              "generation_calls": 5,
+              "generation_timeout": 0,
+              "validation_timeout": 0,
+              "screening_timeout": 0,
+              "generation_by_operation": {
+                "chain_shortcut": 2,
+                "leaf_reattachment": 1,
+                "three_segment_shortcut": 1,
+                "track_compaction": 1
+              },
+              "exhausted_operations": [
+                "track_compaction",
+                "leaf_reattachment",
+                "three_segment_shortcut",
+                "chain_shortcut"
+              ],
+              "duplicate_candidates": 1,
+              "before_metrics": {
+                "wirelength": 204,
+                "crossings": 0,
+                "bends": 1,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              },
+              "last_operation": "chain_shortcut",
+              "after_metrics": {
+                "wirelength": 204,
+                "crossings": 0,
+                "bends": 1,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              }
+            }
+          ],
+          "duplicate_candidates": 3,
+          "accepted_changes": [],
+          "topology_rebuilds": 0,
+          "tradeoff": {
+            "policy": "strict",
+            "version": "sparse_crossing_tradeoff_v1",
+            "baseline_crossings": 0,
+            "maximum_crossings": 0,
+            "maximum_net_increase": 0,
+            "baseline_revalidated": true,
+            "pitch": null,
+            "crossing_spacing": null,
+            "assessed": 0,
+            "accepted": 0,
+            "accepted_with_extra_crossings": 0,
+            "final_crossings": 0,
+            "net_crossing_increase": 0,
+            "remaining_crossings": 0,
+            "rejected_by_reason": {},
+            "candidates": []
+          },
+          "warmup_metrics": {
+            "wirelength": 204,
+            "crossings": 0,
+            "bends": 1,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "v3_metrics": {
+            "wirelength": 204,
+            "crossings": 0,
+            "bends": 1,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "v4_metrics": {
+            "wirelength": 204,
+            "crossings": 0,
+            "bends": 1,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "elapsed_seconds": 0.001705,
+          "mode": "safe",
+          "routing_parameters": {
+            "wire_width": 2.5,
+            "edge_clearance": 6,
+            "grid_step": 2,
+            "halo": 12,
+            "cross_clearance": 12,
+            "crossing_cost": 150,
+            "bend_cost": 15,
+            "max_nodes": 100000,
+            "max_expansions": 200000,
+            "max_rounds": 4,
+            "margins": [150, 300, 600]
+          },
+          "budget_selection": {
+            "mode": "fixed",
+            "selected_seconds": 2.499948937445879,
+            "requested_seconds": 2.499948937445879,
+            "input_routes_sha256": "cd826d6fc995c384c144ede46ca77f51c0cd74fe762e69266d46ff1296fc3453"
+          },
+          "context_sha256": "e9462efa2e93bde175e0b19ca9aa65b5d76a8de6ef84b00da0a80d74fe4ac9d1",
+          "output_routes_sha256": "cd826d6fc995c384c144ede46ca77f51c0cd74fe762e69266d46ff1296fc3453",
+          "quality_before": {
+            "score": 2.19,
+            "details": {
+              "score": 2.19,
+              "wirelength": 204,
+              "crossings": 0,
+              "bends": 1,
+              "alignment": 0,
+              "dispersion": 0,
+              "detour": 0,
+              "outside_length": 0,
+              "per_net": {
+                "in": {
+                  "terminals": 2,
+                  "wirelength": 78,
+                  "hpwl": 78,
+                  "detour_factor": 1,
+                  "excess_detour": 0,
+                  "outside_length": 0,
+                  "crossings": 0,
+                  "bends": 1
+                },
+                "out": {
+                  "terminals": 3,
+                  "wirelength": 126,
+                  "hpwl": 126,
+                  "detour_factor": 1,
+                  "excess_detour": 0,
+                  "outside_length": 0,
+                  "crossings": 0,
+                  "bends": 0
+                }
+              },
+              "score_terms": {
+                "wirelength": 2.04,
+                "crossings": 0,
+                "bends": 0.15,
+                "detour": 0,
+                "alignment": 0,
+                "dispersion": 0
+              },
+              "structures": [],
+              "detour_reference": "terminal_half_perimeter_bounding_box"
+            }
+          },
+          "quality_after": {
+            "score": 2.19,
+            "wirelength": 204,
+            "crossings": 0,
+            "bends": 1,
+            "alignment": 0,
+            "dispersion": 0,
+            "detour": 0,
+            "outside_length": 0,
+            "per_net": {
+              "in": {
+                "terminals": 2,
+                "wirelength": 78,
+                "hpwl": 78,
+                "detour_factor": 1,
+                "excess_detour": 0,
+                "outside_length": 0,
+                "crossings": 0,
+                "bends": 1
+              },
+              "out": {
+                "terminals": 3,
+                "wirelength": 126,
+                "hpwl": 126,
+                "detour_factor": 1,
+                "excess_detour": 0,
+                "outside_length": 0,
+                "crossings": 0,
+                "bends": 0
+              }
+            },
+            "score_terms": {
+              "wirelength": 2.04,
+              "crossings": 0,
+              "bends": 0.15,
+              "detour": 0,
+              "alignment": 0,
+              "dispersion": 0
+            },
+            "structures": [],
+            "detour_reference": "terminal_half_perimeter_bounding_box"
+          }
+        },
+        "metrics_stage": "after_shared_route_simplification"
+      },
+      {
+        "candidate_id": "3",
+        "status": "valid",
+        "stages": [
+          {
+            "stage": "normal",
+            "candidate_id": "3",
+            "requested_seconds": 120,
+            "allocated_seconds": 120,
+            "elapsed_seconds": 0.044623,
+            "status": "failed",
+            "message": "No verified layout candidate completed within the quality budget",
+            "diagnostics": {
+              "reason": "replay_complete",
+              "candidates": [
+                {
+                  "candidate_id": "3",
+                  "seed": 20575216,
+                  "status": "skipped",
+                  "reason": "passive_module_insertion_failed",
+                  "passive_skeleton": {
+                    "version": "active-first-two-terminal-modules-v4",
+                    "applied": false,
+                    "trials": 48,
+                    "actions": [],
+                    "plan": {
+                      "version": "active-first-two-terminal-modules-v4",
+                      "groups": [
+                        {
+                          "id": "abda7130c4044aa3",
+                          "kind": "series_parallel",
+                          "members": ["V4"],
+                          "paths": [],
+                          "ends": ["0", "in"],
+                          "evidence": "two_port_series_parallel_reduction_without_external_tap",
+                          "anchors": {
+                            "0": [],
+                            "in": [["M5", "G"]]
+                          },
+                          "module": {
+                            "kind": "part",
+                            "device": "V4",
+                            "symbol": "voltage-source",
+                            "ends": ["0", "in"],
+                            "pins": {
+                              "+": "in",
+                              "-": "0"
+                            }
+                          },
+                          "module_signature": ["part", "voltage-source"],
+                          "boundary_ports": {
+                            "0": [["V4", "-"]],
+                            "in": [["V4", "+"]]
+                          },
+                          "internal_nets": [],
+                          "electrical_edges": [
+                            {
+                              "kind": "part",
+                              "device": "V4",
+                              "symbol": "voltage-source",
+                              "ends": ["in", "0"],
+                              "pins": {
+                                "+": "in",
+                                "-": "0"
+                              }
+                            }
+                          ],
+                          "role": "rail_attachment",
+                          "signature": ["part", "voltage-source"],
+                          "spacing_policy": "standard"
+                        },
+                        {
+                          "id": "fc929b1695e068d1",
+                          "kind": "single",
+                          "members": ["C1"],
+                          "paths": [
+                            {
+                              "members": ["C1"],
+                              "nodes": ["0", "out"]
+                            }
+                          ],
+                          "ends": ["0", "out"],
+                          "anchors": {
+                            "0": [],
+                            "out": [["M5", "D"]]
+                          },
+                          "evidence": "exact_endpoint_paths_with_unbranched_interiors",
+                          "module": {
+                            "kind": "part",
+                            "device": "C1",
+                            "symbol": "capacitor",
+                            "ends": ["0", "out"],
+                            "pins": {
+                              "1": "out",
+                              "2": "0"
+                            }
+                          },
+                          "module_signature": ["part", "capacitor"],
+                          "boundary_ports": {
+                            "0": [["C1", "2"]],
+                            "out": [["C1", "1"]]
+                          },
+                          "internal_nets": [],
+                          "electrical_edges": [
+                            {
+                              "kind": "part",
+                              "device": "C1",
+                              "symbol": "capacitor",
+                              "ends": ["out", "0"],
+                              "pins": {
+                                "1": "out",
+                                "2": "0"
+                              }
+                            }
+                          ],
+                          "role": "rail_attachment",
+                          "signature": ["part", "capacitor"],
+                          "owner_port": {
+                            "net": "out",
+                            "terminal": ["M5", "D"],
+                            "evidence": "unique_conduction_port"
+                          },
+                          "spacing_policy": "standard"
+                        },
+                        {
+                          "id": "4e1cc49fa0626eef",
+                          "kind": "single",
+                          "members": ["R2"],
+                          "paths": [
+                            {
+                              "members": ["R2"],
+                              "nodes": ["out", "vdd"]
+                            }
+                          ],
+                          "ends": ["out", "vdd"],
+                          "anchors": {
+                            "out": [["M5", "D"]],
+                            "vdd": []
+                          },
+                          "evidence": "exact_endpoint_paths_with_unbranched_interiors",
+                          "module": {
+                            "kind": "part",
+                            "device": "R2",
+                            "symbol": "resistor",
+                            "ends": ["out", "vdd"],
+                            "pins": {
+                              "1": "vdd",
+                              "2": "out"
+                            }
+                          },
+                          "module_signature": ["part", "resistor"],
+                          "boundary_ports": {
+                            "out": [["R2", "2"]],
+                            "vdd": [["R2", "1"]]
+                          },
+                          "internal_nets": [],
+                          "electrical_edges": [
+                            {
+                              "kind": "part",
+                              "device": "R2",
+                              "symbol": "resistor",
+                              "ends": ["vdd", "out"],
+                              "pins": {
+                                "1": "vdd",
+                                "2": "out"
+                              }
+                            }
+                          ],
+                          "role": "rail_attachment",
+                          "signature": ["part", "resistor"],
+                          "owner_port": {
+                            "net": "out",
+                            "terminal": ["M5", "D"],
+                            "evidence": "unique_conduction_port"
+                          },
+                          "spacing_policy": "standard"
+                        }
+                      ],
+                      "skipped": [],
+                      "passive_count": 2,
+                      "source_count": 1,
+                      "guest_count": 3,
+                      "guest_ids": ["C1", "R2", "V4"],
+                      "covered_count": 3,
+                      "terminals": {
+                        "C1": {
+                          "symbol": "capacitor",
+                          "nodes": {
+                            "1": "out",
+                            "2": "0"
+                          }
+                        },
+                        "R2": {
+                          "symbol": "resistor",
+                          "nodes": {
+                            "1": "vdd",
+                            "2": "out"
+                          }
+                        },
+                        "V3": {
+                          "symbol": "voltage-source",
+                          "nodes": {
+                            "+": "vdd",
+                            "-": "0"
+                          }
+                        },
+                        "V4": {
+                          "symbol": "voltage-source",
+                          "nodes": {
+                            "+": "in",
+                            "-": "0"
+                          }
+                        },
+                        "M5": {
+                          "symbol": "nmos",
+                          "nodes": {
+                            "D": "out",
+                            "G": "in",
+                            "S": "0"
+                          }
+                        }
+                      },
+                      "electrical_node_merges": [],
+                      "source_layout": {
+                        "version": "independent-source-modules-v1",
+                        "guests": ["V4"],
+                        "retained_in_core": ["V3"],
+                        "skipped": [
+                          {
+                            "device": "V3",
+                            "reason": "no_unambiguous_two_port_active_attachment",
+                            "retained_in_core": true
+                          }
+                        ],
+                        "polarity_preserved": true,
+                        "electrical_node_merges": []
+                      },
+                      "families": [],
+                      "ambiguous_families": [],
+                      "rl_skipped": [
+                        {
+                          "id": "rl:R2",
+                          "members": ["R2"],
+                          "path": ["out", "vdd"],
+                          "reason": "endpoint_has_nonconduction_terminal"
+                        },
+                        {
+                          "id": "rlc:C1",
+                          "members": ["C1"],
+                          "path": ["0", "out"],
+                          "layout_only": true,
+                          "dc_path": false,
+                          "passive_kinds": ["C"],
+                          "reason": "endpoint_has_nonconduction_terminal"
+                        }
+                      ],
+                      "source_bridges": [],
+                      "source_skipped": [
+                        {
+                          "members": ["V4"],
+                          "reason": "source_has_no_unique_opposite_channel_hosts"
+                        }
+                      ],
+                      "core_ids": ["V3", "M5"],
+                      "applicable": true,
+                      "projection_only": true,
+                      "spacing_policy": "standard",
+                      "geometry_parameters": {
+                        "wire_width": 2.5,
+                        "edge_clearance": 6,
+                        "grid_step": 2,
+                        "halo": 12,
+                        "cross_clearance": 12,
+                        "crossing_cost": 150,
+                        "bend_cost": 15,
+                        "max_nodes": 100000,
+                        "max_expansions": 200000,
+                        "max_rounds": 4,
+                        "margins": [150, 300, 600]
+                      }
+                    },
+                    "seconds_limit": 5.999998792074621,
+                    "max_trials": 1536,
+                    "active_grid_before": {
+                      "column_x": [64, 164, 264, 364],
+                      "row_y": [64, 170]
+                    },
+                    "core_checkpoint": {
+                      "V3": {
+                        "cell": [0, 1],
+                        "orient": 0,
+                        "point": [164, 64]
+                      },
+                      "M5": {
+                        "cell": [1, 1],
+                        "orient": 0,
+                        "point": [164, 170]
+                      }
+                    },
+                    "fallback_policy": "retain_verified_incumbent_no_mixed_restart",
+                    "expansions": [],
+                    "core_positions": {
+                      "V3": {
+                        "point": [164, 64],
+                        "cell": [0, 1],
+                        "orient": 0
+                      },
+                      "M5": {
+                        "point": [164, 170],
+                        "cell": [1, 1],
+                        "orient": 0
+                      }
+                    },
+                    "insertion_search": {
+                      "version": "failed-module-2d-v2",
+                      "applied": false,
+                      "transactions": [],
+                      "trials": 48,
+                      "max_blockers": 2,
+                      "max_transactions": 4,
+                      "max_light_states": 512,
+                      "max_targets_per_profile": 32,
+                      "failed_batch": ["abda7130c4044aa3"],
+                      "last_violations": [
+                        {
+                          "kind": "marker_body_halo",
+                          "point": null,
+                          "nets": ["0"],
+                          "marker": 1,
+                          "component": 4
+                        }
+                      ],
+                      "requested_seconds": 6,
+                      "allocated_seconds": 6,
+                      "elapsed_seconds": 0.02765695797279477,
+                      "max_trials": 1536,
+                      "remaining_seconds": 5.97234283387661,
+                      "remaining_trials": 1488,
+                      "stop_reason": "search_exhausted",
+                      "attempts": [],
+                      "budget_reset": false,
+                      "checkpoint_resumed": true,
+                      "previous_stop_reason": "no_legal_slot"
+                    },
+                    "repeated_static_rejections_skipped": 0,
+                    "stop_reason": "no_legal_slot",
+                    "elapsed_seconds": 0.027002,
+                    "previous_packing": {
+                      "version": "active-first-two-terminal-modules-v4",
+                      "applied": false,
+                      "trials": 16,
+                      "actions": [],
+                      "plan": {
+                        "version": "active-first-two-terminal-modules-v4",
+                        "groups": [
+                          {
+                            "id": "abda7130c4044aa3",
+                            "kind": "series_parallel",
+                            "members": ["V4"],
+                            "paths": [],
+                            "ends": ["0", "in"],
+                            "evidence": "two_port_series_parallel_reduction_without_external_tap",
+                            "anchors": {
+                              "0": [],
+                              "in": [["M5", "G"]]
+                            },
+                            "module": {
+                              "kind": "part",
+                              "device": "V4",
+                              "symbol": "voltage-source",
+                              "ends": ["0", "in"],
+                              "pins": {
+                                "+": "in",
+                                "-": "0"
+                              }
+                            },
+                            "module_signature": ["part", "voltage-source"],
+                            "boundary_ports": {
+                              "0": [["V4", "-"]],
+                              "in": [["V4", "+"]]
+                            },
+                            "internal_nets": [],
+                            "electrical_edges": [
+                              {
+                                "kind": "part",
+                                "device": "V4",
+                                "symbol": "voltage-source",
+                                "ends": ["in", "0"],
+                                "pins": {
+                                  "+": "in",
+                                  "-": "0"
+                                }
+                              }
+                            ],
+                            "role": "rail_attachment",
+                            "signature": ["part", "voltage-source"],
+                            "spacing_policy": "standard"
+                          },
+                          {
+                            "id": "fc929b1695e068d1",
+                            "kind": "single",
+                            "members": ["C1"],
+                            "paths": [
+                              {
+                                "members": ["C1"],
+                                "nodes": ["0", "out"]
+                              }
+                            ],
+                            "ends": ["0", "out"],
+                            "anchors": {
+                              "0": [],
+                              "out": [["M5", "D"]]
+                            },
+                            "evidence": "exact_endpoint_paths_with_unbranched_interiors",
+                            "module": {
+                              "kind": "part",
+                              "device": "C1",
+                              "symbol": "capacitor",
+                              "ends": ["0", "out"],
+                              "pins": {
+                                "1": "out",
+                                "2": "0"
+                              }
+                            },
+                            "module_signature": ["part", "capacitor"],
+                            "boundary_ports": {
+                              "0": [["C1", "2"]],
+                              "out": [["C1", "1"]]
+                            },
+                            "internal_nets": [],
+                            "electrical_edges": [
+                              {
+                                "kind": "part",
+                                "device": "C1",
+                                "symbol": "capacitor",
+                                "ends": ["out", "0"],
+                                "pins": {
+                                  "1": "out",
+                                  "2": "0"
+                                }
+                              }
+                            ],
+                            "role": "rail_attachment",
+                            "signature": ["part", "capacitor"],
+                            "owner_port": {
+                              "net": "out",
+                              "terminal": ["M5", "D"],
+                              "evidence": "unique_conduction_port"
+                            },
+                            "spacing_policy": "standard"
+                          },
+                          {
+                            "id": "4e1cc49fa0626eef",
+                            "kind": "single",
+                            "members": ["R2"],
+                            "paths": [
+                              {
+                                "members": ["R2"],
+                                "nodes": ["out", "vdd"]
+                              }
+                            ],
+                            "ends": ["out", "vdd"],
+                            "anchors": {
+                              "out": [["M5", "D"]],
+                              "vdd": []
+                            },
+                            "evidence": "exact_endpoint_paths_with_unbranched_interiors",
+                            "module": {
+                              "kind": "part",
+                              "device": "R2",
+                              "symbol": "resistor",
+                              "ends": ["out", "vdd"],
+                              "pins": {
+                                "1": "vdd",
+                                "2": "out"
+                              }
+                            },
+                            "module_signature": ["part", "resistor"],
+                            "boundary_ports": {
+                              "out": [["R2", "2"]],
+                              "vdd": [["R2", "1"]]
+                            },
+                            "internal_nets": [],
+                            "electrical_edges": [
+                              {
+                                "kind": "part",
+                                "device": "R2",
+                                "symbol": "resistor",
+                                "ends": ["vdd", "out"],
+                                "pins": {
+                                  "1": "vdd",
+                                  "2": "out"
+                                }
+                              }
+                            ],
+                            "role": "rail_attachment",
+                            "signature": ["part", "resistor"],
+                            "owner_port": {
+                              "net": "out",
+                              "terminal": ["M5", "D"],
+                              "evidence": "unique_conduction_port"
+                            },
+                            "spacing_policy": "standard"
+                          }
+                        ],
+                        "skipped": [],
+                        "passive_count": 2,
+                        "source_count": 1,
+                        "guest_count": 3,
+                        "guest_ids": ["C1", "R2", "V4"],
+                        "covered_count": 3,
+                        "terminals": {
+                          "C1": {
+                            "symbol": "capacitor",
+                            "nodes": {
+                              "1": "out",
+                              "2": "0"
+                            }
+                          },
+                          "R2": {
+                            "symbol": "resistor",
+                            "nodes": {
+                              "1": "vdd",
+                              "2": "out"
+                            }
+                          },
+                          "V3": {
+                            "symbol": "voltage-source",
+                            "nodes": {
+                              "+": "vdd",
+                              "-": "0"
+                            }
+                          },
+                          "V4": {
+                            "symbol": "voltage-source",
+                            "nodes": {
+                              "+": "in",
+                              "-": "0"
+                            }
+                          },
+                          "M5": {
+                            "symbol": "nmos",
+                            "nodes": {
+                              "D": "out",
+                              "G": "in",
+                              "S": "0"
+                            }
+                          }
+                        },
+                        "electrical_node_merges": [],
+                        "source_layout": {
+                          "version": "independent-source-modules-v1",
+                          "guests": ["V4"],
+                          "retained_in_core": ["V3"],
+                          "skipped": [
+                            {
+                              "device": "V3",
+                              "reason": "no_unambiguous_two_port_active_attachment",
+                              "retained_in_core": true
+                            }
+                          ],
+                          "polarity_preserved": true,
+                          "electrical_node_merges": []
+                        },
+                        "families": [],
+                        "ambiguous_families": [],
+                        "rl_skipped": [
+                          {
+                            "id": "rl:R2",
+                            "members": ["R2"],
+                            "path": ["out", "vdd"],
+                            "reason": "endpoint_has_nonconduction_terminal"
+                          },
+                          {
+                            "id": "rlc:C1",
+                            "members": ["C1"],
+                            "path": ["0", "out"],
+                            "layout_only": true,
+                            "dc_path": false,
+                            "passive_kinds": ["C"],
+                            "reason": "endpoint_has_nonconduction_terminal"
+                          }
+                        ],
+                        "source_bridges": [],
+                        "source_skipped": [
+                          {
+                            "members": ["V4"],
+                            "reason": "source_has_no_unique_opposite_channel_hosts"
+                          }
+                        ],
+                        "core_ids": ["V3", "M5"],
+                        "applicable": true,
+                        "projection_only": true,
+                        "spacing_policy": "standard",
+                        "geometry_parameters": {
+                          "wire_width": 2.5,
+                          "edge_clearance": 6,
+                          "grid_step": 2,
+                          "halo": 12,
+                          "cross_clearance": 12,
+                          "crossing_cost": 150,
+                          "bend_cost": 15,
+                          "max_nodes": 100000,
+                          "max_expansions": 200000,
+                          "max_rounds": 4,
+                          "margins": [150, 300, 600]
+                        }
+                      },
+                      "seconds_limit": 0.9990426660515368,
+                      "max_trials": 128,
+                      "active_grid_before": {
+                        "column_x": [64, 164, 264, 364],
+                        "row_y": [64, 170]
+                      },
+                      "core_checkpoint": {
+                        "V3": {
+                          "cell": [0, 1],
+                          "orient": 0,
+                          "point": [164, 64]
+                        },
+                        "M5": {
+                          "cell": [1, 1],
+                          "orient": 0,
+                          "point": [164, 170]
+                        }
+                      },
+                      "fallback_policy": "retain_verified_incumbent_no_mixed_restart",
+                      "expansions": [],
+                      "core_positions": {
+                        "V3": {
+                          "point": [164, 64],
+                          "cell": [0, 1],
+                          "orient": 0
+                        },
+                        "M5": {
+                          "point": [164, 170],
+                          "cell": [1, 1],
+                          "orient": 0
+                        }
+                      },
+                      "repeated_static_rejections_skipped": 0,
+                      "last_rejection": {
+                        "count": 1,
+                        "violations": [
+                          {
+                            "kind": "marker_body_halo",
+                            "point": null,
+                            "nets": ["0"],
+                            "marker": 1,
+                            "component": 4
+                          }
+                        ],
+                        "groups": ["abda7130c4044aa3"],
+                        "proposed_positions": {
+                          "V4": {
+                            "point": [236, 236],
+                            "orient": 0
+                          }
+                        }
+                      },
+                      "trial_rejections": [
+                        {
+                          "count": 1,
+                          "violations": [
+                            {
+                              "kind": "marker_body_halo",
+                              "point": null,
+                              "nets": ["0"],
+                              "marker": 1,
+                              "component": 4
+                            }
+                          ],
+                          "groups": ["abda7130c4044aa3"],
+                          "proposed_positions": {
+                            "V4": {
+                              "point": [100, 236],
+                              "orient": 0
+                            }
+                          }
+                        },
+                        {
+                          "count": 1,
+                          "violations": [
+                            {
+                              "kind": "marker_body_halo",
+                              "point": null,
+                              "nets": ["0"],
+                              "marker": 1,
+                              "component": 4
+                            }
+                          ],
+                          "groups": ["abda7130c4044aa3"],
+                          "proposed_positions": {
+                            "V4": {
+                              "point": [100, 236],
+                              "orient": 0
+                            }
+                          }
+                        },
+                        {
+                          "count": 1,
+                          "violations": [
+                            {
+                              "kind": "marker_body_halo",
+                              "point": null,
+                              "nets": ["0"],
+                              "marker": 1,
+                              "component": 4
+                            }
+                          ],
+                          "groups": ["abda7130c4044aa3"],
+                          "proposed_positions": {
+                            "V4": {
+                              "point": [80, 236],
+                              "orient": 0
+                            }
+                          }
+                        },
+                        {
+                          "count": 1,
+                          "violations": [
+                            {
+                              "kind": "marker_body_halo",
+                              "point": null,
+                              "nets": ["0"],
+                              "marker": 1,
+                              "component": 4
+                            }
+                          ],
+                          "groups": ["abda7130c4044aa3"],
+                          "proposed_positions": {
+                            "V4": {
+                              "point": [80, 236],
+                              "orient": 0
+                            }
+                          }
+                        },
+                        {
+                          "count": 2,
+                          "violations": [
+                            {
+                              "kind": "body_overlap",
+                              "point": null,
+                              "components": [3, 4]
+                            },
+                            {
+                              "kind": "marker_body_halo",
+                              "point": null,
+                              "nets": ["0"],
+                              "marker": 1,
+                              "component": 4
+                            }
+                          ],
+                          "groups": ["abda7130c4044aa3"],
+                          "proposed_positions": {
+                            "V4": {
+                              "point": [120, 236],
+                              "orient": 0
+                            }
+                          }
+                        },
+                        {
+                          "count": 2,
+                          "violations": [
+                            {
+                              "kind": "body_overlap",
+                              "point": null,
+                              "components": [3, 4]
+                            },
+                            {
+                              "kind": "marker_body_halo",
+                              "point": null,
+                              "nets": ["0"],
+                              "marker": 1,
+                              "component": 4
+                            }
+                          ],
+                          "groups": ["abda7130c4044aa3"],
+                          "proposed_positions": {
+                            "V4": {
+                              "point": [120, 236],
+                              "orient": 0
+                            }
+                          }
+                        },
+                        {
+                          "count": 2,
+                          "violations": [
+                            {
+                              "kind": "body_overlap",
+                              "point": null,
+                              "components": [3, 4]
+                            },
+                            {
+                              "kind": "marker_body_halo",
+                              "point": null,
+                              "nets": ["0"],
+                              "marker": 1,
+                              "component": 4
+                            }
+                          ],
+                          "groups": ["abda7130c4044aa3"],
+                          "proposed_positions": {
+                            "V4": {
+                              "point": [104, 236],
+                              "orient": 0
+                            }
+                          }
+                        },
+                        {
+                          "count": 2,
+                          "violations": [
+                            {
+                              "kind": "body_overlap",
+                              "point": null,
+                              "components": [3, 4]
+                            },
+                            {
+                              "kind": "marker_body_halo",
+                              "point": null,
+                              "nets": ["0"],
+                              "marker": 1,
+                              "component": 4
+                            }
+                          ],
+                          "groups": ["abda7130c4044aa3"],
+                          "proposed_positions": {
+                            "V4": {
+                              "point": [104, 236],
+                              "orient": 0
+                            }
+                          }
+                        }
+                      ],
+                      "stop_reason": "no_legal_slot",
+                      "elapsed_seconds": 0.008157,
+                      "module_spacing": {
+                        "version": "passive-module-spacing-v1",
+                        "policy": "auto",
+                        "selected": null,
+                        "attempts": [
+                          {
+                            "profile": "standard",
+                            "status": "failed",
+                            "trials": 16,
+                            "seconds": 0.00774,
+                            "stop_reason": "no_legal_slot",
+                            "allocated_trials": 128,
+                            "allocated_seconds": 0.9990375409834087,
+                            "repeated_static_rejections_skipped": 0
+                          }
+                        ],
+                        "shared_time_and_trials": true
+                      }
+                    },
+                    "shared_local_budget": {
+                      "seconds_limit": 1,
+                      "max_trials": 128,
+                      "active_trials": 0,
+                      "row_estimate_seconds": 0,
+                      "row_estimate_trials": 0,
+                      "packing_trials": 16,
+                      "completed_trials": 16
+                    },
+                    "core_only_sa": true,
+                    "core_ids": ["V3", "M5"],
+                    "auxiliary_estimator_edges": [],
+                    "original_electrical_levels": {
+                      "M5": 1
+                    },
+                    "display_rows": {
+                      "V3": 0,
+                      "M5": 1
+                    },
+                    "rl_row_evidence": [],
+                    "rl_skipped": [
+                      {
+                        "id": "rl:R2",
+                        "members": ["R2"],
+                        "path": ["out", "vdd"],
+                        "reason": "endpoint_has_nonconduction_terminal"
+                      }
+                    ],
+                    "active_column_actions": [],
+                    "source_attachment_actions": [],
+                    "core_preflight": {
+                      "version": "fixed-port-preflight-v4",
+                      "applied": false,
+                      "trials": 0,
+                      "proposals": 0,
+                      "actions": [],
+                      "budget_seconds": 1,
+                      "max_trials": 64,
+                      "hpwl_ratio_limit": 1.15,
+                      "state_rejections": 0,
+                      "hpwl_rejections": 0,
+                      "partial_improvements": 0,
+                      "partial_shape_rejections": 0,
+                      "stop_reason": "no_safe_local_repair",
+                      "original_static_invalid": true,
+                      "original_violations": [
+                        {
+                          "kind": "marker_body_halo",
+                          "point": null,
+                          "nets": ["0"],
+                          "marker": 1,
+                          "component": 1
+                        }
+                      ],
+                      "original_static_fault_count": 1,
+                      "estimated_hpwl_before": 0,
+                      "estimated_hpwl_limit": 0,
+                      "elapsed_seconds": 0.00022808322682976723,
+                      "final_static_fault_count": 1,
+                      "static_verification": {
+                        "complete": true,
+                        "valid": false,
+                        "fault_count": 1,
+                        "violations": [
+                          {
+                            "kind": "marker_body_halo",
+                            "point": null,
+                            "nets": ["0"],
+                            "marker": 1,
+                            "component": 1
+                          }
+                        ],
+                        "scope": "fixed_port_body_and_marker_geometry",
+                        "basis": "original_restored"
+                      }
+                    },
+                    "core_finalizers": {
+                      "layout_columns": {
+                        "version": "conduction-column-plan-v2",
+                        "policy": "auto",
+                        "reference_candidate": false,
+                        "plan": {
+                          "version": "conduction-column-plan-v2",
+                          "columns": [
+                            {
+                              "id": "column:594c40f9b9bf0aed",
+                              "members": ["M5"]
+                            }
+                          ],
+                          "edges": [],
+                          "side_accesses": [],
+                          "corresponding_paths": [],
+                          "skipped": [],
+                          "shared_junction_anchors": [],
+                          "active_count": 1,
+                          "covered_active_count": 0,
+                          "supported": false,
+                          "terminal_contract": {
+                            "V3": {
+                              "symbol": "voltage-source",
+                              "nodes": {
+                                "+": "vdd",
+                                "-": "0"
+                              }
+                            },
+                            "M5": {
+                              "symbol": "nmos",
+                              "nodes": {
+                                "D": "out",
+                                "G": "in",
+                                "S": "0"
+                              }
+                            }
+                          },
+                          "active_rows": {
+                            "M5": 1
+                          },
+                          "local_groups": [],
+                          "junction_handoffs": []
+                        },
+                        "applied": false,
+                        "trials": 0,
+                        "actions": [],
+                        "seconds_limit": 0.9993390408344567,
+                        "max_trials": 128,
+                        "local_child_protection": {
+                          "version": "local-children-before-columns-v1",
+                          "before": [],
+                          "rejected_expansions": 0,
+                          "current": []
+                        },
+                        "before": {
+                          "column_breaks": 0,
+                          "order_reversals": 0,
+                          "side_intrusions": 0,
+                          "pin_error": 0,
+                          "column_spread": 0,
+                          "side_distance": 0,
+                          "covered_active_count": 0,
+                          "active_count": 1
+                        },
+                        "stop_reason": "no_supported_columns",
+                        "elapsed_seconds": 0.000022,
+                        "current": {
+                          "column_breaks": 0,
+                          "order_reversals": 0,
+                          "side_intrusions": 0,
+                          "pin_error": 0,
+                          "column_spread": 0,
+                          "side_distance": 0,
+                          "covered_active_count": 0,
+                          "active_count": 1
+                        }
+                      },
+                      "series_alignment": {
+                        "version": "unique-series-alignment-v1",
+                        "applied": false,
+                        "trials": 0,
+                        "actions": [],
+                        "seconds_limit": 0.9992909580469131,
+                        "max_trials": 128,
+                        "phase": "after_preflight_before_final_routing",
+                        "rejections": {},
+                        "relations": [],
+                        "skipped": [],
+                        "before": {
+                          "relation_count": 0,
+                          "misaligned": 0,
+                          "horizontal_error": 0,
+                          "relations": []
+                        },
+                        "stop_reason": "no_unambiguous_series",
+                        "elapsed_seconds": 0.000029,
+                        "current": {
+                          "relation_count": 0,
+                          "misaligned": 0,
+                          "horizontal_error": 0,
+                          "relations": []
+                        }
+                      },
+                      "layout_pin_alignment": {
+                        "version": "column-real-pin-alignment-v1",
+                        "applied": false,
+                        "trials": 0,
+                        "actions": [],
+                        "rejections": {},
+                        "phase": "after_column_and_orientation_before_passive_insertion",
+                        "seconds_limit": 0.9990911246277392,
+                        "max_trials": 128,
+                        "relations": [],
+                        "skipped": [],
+                        "before": {
+                          "relation_count": 0,
+                          "misaligned": 0,
+                          "horizontal_error": 0,
+                          "relations": []
+                        },
+                        "stop_reason": "no_resolved_column_connections",
+                        "elapsed_seconds": 0.000037,
+                        "current": {
+                          "relation_count": 0,
+                          "misaligned": 0,
+                          "horizontal_error": 0,
+                          "relations": []
+                        }
+                      }
+                    },
+                    "generation_seconds": 0.040354,
+                    "layout_branch_rows": {
+                      "version": "corresponding-branch-rows-v3",
+                      "policy": "auto",
+                      "phase": "before_sa",
+                      "applied": false,
+                      "rows_before": {
+                        "V3": 0,
+                        "M5": 1
+                      },
+                      "rows_after": {
+                        "V3": 0,
+                        "M5": 1
+                      },
+                      "actions": [],
+                      "skipped": [],
+                      "relations": [],
+                      "electrical_edges_added": [],
+                      "columns": [],
+                      "strict_orders": [],
+                      "preserved_same_rows": [],
+                      "target_search": {
+                        "policy": "minimum_existing_SA_estimate",
+                        "enabled": true,
+                        "activated": false,
+                        "seconds_limit": 0.5,
+                        "max_estimates": 32,
+                        "evaluated_states": 0,
+                        "elapsed_seconds": 0,
+                        "evaluations": [],
+                        "trials": [],
+                        "rounds": 0
+                      },
+                      "stop_reason": "no_active_correspondence",
+                      "active_rows_after": {
+                        "M5": 1
+                      },
+                      "elapsed_seconds": 0.000006,
+                      "before_error": 0,
+                      "after_error": 0
+                    },
+                    "layout_branches": {
+                      "version": "branch-organization-v1",
+                      "policy": "auto",
+                      "plan": {
+                        "version": "branch-organization-v1",
+                        "supported": false,
+                        "lanes": [
+                          {
+                            "id": "column:594c40f9b9bf0aed",
+                            "members": ["M5"]
+                          }
+                        ],
+                        "regions": [
+                          {
+                            "id": "region:M5",
+                            "kind": "unassigned_branch",
+                            "members": ["M5"],
+                            "lanes": ["column:594c40f9b9bf0aed"],
+                            "evidence": {
+                              "kind": "singleton_no_function_claim"
+                            }
+                          }
+                        ],
+                        "ownership": {
+                          "M5": "region:M5"
+                        },
+                        "continuation_edges": [],
+                        "interfaces": [],
+                        "region_edges": [],
+                        "order_hints": [],
+                        "skipped": [],
+                        "original_rows": {
+                          "M5": 1
+                        },
+                        "terminal_contract": {
+                          "V3": {
+                            "symbol": "voltage-source",
+                            "nodes": {
+                              "+": "vdd",
+                              "-": "0"
+                            }
+                          },
+                          "M5": {
+                            "symbol": "nmos",
+                            "nodes": {
+                              "D": "out",
+                              "G": "in",
+                              "S": "0"
+                            }
+                          }
+                        },
+                        "coverage": {
+                          "active_devices": 1,
+                          "column_devices": 0,
+                          "local_regions": 0,
+                          "unassigned_devices": ["M5"]
+                        },
+                        "scope": "all_circuit_sizes_topology_only",
+                        "signature": "2c2cacf5721c9335ad6d780d646b96afbd9dcc7717580828acc4e5efe7d7ac50"
+                      },
+                      "applied": false,
+                      "trials": 0,
+                      "actions": [],
+                      "seconds_limit": 0.5,
+                      "max_trials": 64,
+                      "before": {
+                        "column_breaks": 0,
+                        "region_interleaving": 0,
+                        "order_reversals": 0,
+                        "cyclic_region_order": 0,
+                        "region_holes": 0,
+                        "true_pin_error": 0,
+                        "active_devices": 1,
+                        "covered_column_devices": 0
+                      },
+                      "stop_reason": "no_supported_relations",
+                      "current": {
+                        "column_breaks": 0,
+                        "region_interleaving": 0,
+                        "order_reversals": 0,
+                        "cyclic_region_order": 0,
+                        "region_holes": 0,
+                        "true_pin_error": 0,
+                        "active_devices": 1,
+                        "covered_column_devices": 0
+                      },
+                      "estimated_wire_before": 0,
+                      "estimated_wire_after": 0,
+                      "elapsed_seconds": 0.000624
+                    }
+                  },
+                  "fallback": "retain_verified_incumbent_no_mixed_restart"
+                }
+              ],
+              "requested_candidate": "3",
+              "quality_seconds": 120,
+              "candidate_policy": "structured_only",
+              "candidate_limit": 3,
+              "legacy_reference_enabled": false,
+              "candidate_budget_policy": "sequential",
+              "requested_candidate_budget": "sequential",
+              "requested_symmetry_layout": "off"
+            }
+          },
+          {
+            "stage": "primary_repair",
+            "candidate_id": "3",
+            "requested_seconds": 30,
+            "allocated_seconds": 30,
+            "elapsed_seconds": 0.062799,
+            "status": "valid",
+            "primary_repair": {
+              "version": "primary-failure-recovery-v1",
+              "status": "valid",
+              "budget_seconds": 29.999991707969457,
+              "candidate_order": ["3"],
+              "attempts": [
+                {
+                  "candidate_id": "3",
+                  "action": "resume_module_insertion",
+                  "status": "prepared"
+                },
+                {
+                  "candidate_id": "3",
+                  "action": "route_saved_primary_pose",
+                  "status": "valid"
+                }
+              ],
+              "source": "independent_candidate_stage",
+              "reference_enabled": false,
+              "selected_candidate": "3",
+              "stop_reason": "first_verified_result",
+              "elapsed_seconds": 0.062732
+            }
+          }
+        ],
+        "elapsed_seconds": 0.108438,
+        "routing_stage": "primary_repair",
+        "metrics": {
+          "wirelength": 370,
+          "crossings": 0,
+          "bends": 3,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "score": 4.24,
+        "seed": 20575216,
+        "annealing": {
+          "initial_temperature": 1,
+          "target_initial_uphill_acceptance": 0.7,
+          "sampled_positive_deltas": 0,
+          "steps_completed": 666,
+          "steps_budget": 666,
+          "proposed": 431,
+          "accepted": 431,
+          "acceptance_rate": 1,
+          "uphill_acceptance_rate": 0,
+          "reheats": 2,
+          "stop_reason": "iterations"
+        },
+        "routing_metrics": {
+          "wirelength": 370,
+          "crossings": 0,
+          "bends": 3,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "routing_score": 4.24,
+        "quality": {
+          "score": 4.24,
+          "wirelength": 370,
+          "crossings": 0,
+          "bends": 3,
+          "alignment": 0,
+          "dispersion": 0,
+          "detour": 18,
+          "outside_length": 0,
+          "per_net": {
+            "in": {
+              "terminals": 2,
+              "wirelength": 90,
+              "hpwl": 90,
+              "detour_factor": 1,
+              "excess_detour": 0,
+              "outside_length": 0,
+              "crossings": 0,
+              "bends": 1
+            },
+            "out": {
+              "terminals": 3,
+              "wirelength": 280,
+              "hpwl": 262,
+              "detour_factor": 1.0687022900763359,
+              "excess_detour": 18,
+              "outside_length": 0,
+              "crossings": 0,
+              "bends": 2
+            }
+          },
+          "score_terms": {
+            "wirelength": 3.7,
+            "crossings": 0,
+            "bends": 0.44999999999999996,
+            "detour": 0.09,
+            "alignment": 0,
+            "dispersion": 0
+          },
+          "structures": [],
+          "detour_reference": "terminal_half_perimeter_bounding_box"
+        },
+        "route_simplification": {
+          "version": "orthogonal-shortcuts-v10",
+          "budget_seconds": 4.988356333691627,
+          "parameters": {
+            "max_rounds": 4,
+            "max_candidates": 511,
+            "max_targets_per_branch": 12,
+            "max_tracks_per_axis": 12,
+            "max_track_candidates_per_chain": 24
+          },
+          "operation_order": [
+            "chain_shortcut",
+            "leaf_reattachment",
+            "three_segment_shortcut",
+            "track_compaction"
+          ],
+          "phase_order": [
+            "chain_warmup",
+            "coordinated_refinement",
+            "three_segment_refinement",
+            "track_compaction_refinement"
+          ],
+          "scheduling": "reserved_stages_v6",
+          "junction_generation": {
+            "version": "aligned-three-terminal-junctions-v1",
+            "pattern": "aligned_three_terminal_T",
+            "max_candidates_per_net": 3,
+            "operation": "chain_shortcut",
+            "stage": "chain_warmup",
+            "ordering": "alternate_T_and_ordinary_chain"
+          },
+          "track_generation": {
+            "version": "chain_round_robin_v1",
+            "prefilter": "scene.edge_check",
+            "max_candidates_per_chain": 24,
+            "occupancy": "immutable_shared_prepared"
+          },
+          "warmup_completed": true,
+          "v3_completed": true,
+          "v4_completed": true,
+          "before_metrics": {
+            "wirelength": 370,
+            "crossings": 0,
+            "bends": 3,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "after_metrics": {
+            "wirelength": 370,
+            "crossings": 0,
+            "bends": 3,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "changed_nets": [],
+          "changed_net_count": 0,
+          "rounds": 4,
+          "candidate_counts": {
+            "considered": 4,
+            "validated": 0,
+            "accepted": 0,
+            "geometry_rejected": 0,
+            "objective_rejected": 4,
+            "coverage_rejected": 0,
+            "cycle_rejected": 0,
+            "crossing_rejected": 0
+          },
+          "candidate_precheck": {
+            "version": "canonical_crossing_clearance_v1",
+            "scope": "all_operations",
+            "position": "post_trim_before_full_validation",
+            "attempted": 0,
+            "passed": 0,
+            "rejected": 0,
+            "examples": []
+          },
+          "original_revalidated": true,
+          "converged": true,
+          "stop_reason": "no_improvement",
+          "operations": {
+            "chain_shortcut": {
+              "considered": 3,
+              "validated": 0,
+              "accepted": 0,
+              "geometry_rejected": 0,
+              "objective_rejected": 3,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            },
+            "leaf_reattachment": {
+              "considered": 1,
+              "validated": 0,
+              "accepted": 0,
+              "geometry_rejected": 0,
+              "objective_rejected": 1,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            },
+            "three_segment_shortcut": {
+              "considered": 0,
+              "validated": 0,
+              "accepted": 0,
+              "geometry_rejected": 0,
+              "objective_rejected": 0,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            },
+            "track_compaction": {
+              "considered": 0,
+              "validated": 0,
+              "accepted": 0,
+              "geometry_rejected": 0,
+              "objective_rejected": 0,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            }
+          },
+          "patterns": {
+            "aligned_three_terminal_T": {
+              "considered": 0,
+              "validated": 0,
+              "accepted": 0,
+              "geometry_rejected": 0,
+              "objective_rejected": 0,
+              "coverage_rejected": 0,
+              "cycle_rejected": 0,
+              "crossing_rejected": 0
+            }
+          },
+          "stages": [
+            {
+              "phase": "chain_warmup",
+              "activated_operation": "chain_shortcut",
+              "time_fraction": 0.25,
+              "candidate_limit": 128,
+              "deadline_seconds": 1.2474503022385761,
+              "status": "converged",
+              "elapsed_seconds": 0.000613,
+              "candidate_counts": {
+                "considered": 3,
+                "validated": 0,
+                "accepted": 0,
+                "geometry_rejected": 0,
+                "objective_rejected": 3,
+                "coverage_rejected": 0,
+                "cycle_rejected": 0,
+                "crossing_rejected": 0
+              },
+              "generation_calls": 4,
+              "generation_timeout": 0,
+              "validation_timeout": 0,
+              "screening_timeout": 0,
+              "generation_by_operation": {
+                "chain_shortcut": 4
+              },
+              "exhausted_operations": ["chain_shortcut"],
+              "duplicate_candidates": 0,
+              "before_metrics": {
+                "wirelength": 370,
+                "crossings": 0,
+                "bends": 3,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              },
+              "last_operation": "chain_shortcut",
+              "after_metrics": {
+                "wirelength": 370,
+                "crossings": 0,
+                "bends": 3,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              }
+            },
+            {
+              "phase": "coordinated_refinement",
+              "activated_operation": "leaf_reattachment",
+              "time_fraction": 0.5,
+              "candidate_limit": 256,
+              "deadline_seconds": 2.494418979389593,
+              "status": "converged",
+              "elapsed_seconds": 0.000745,
+              "candidate_counts": {
+                "considered": 1,
+                "validated": 0,
+                "accepted": 0,
+                "geometry_rejected": 0,
+                "objective_rejected": 1,
+                "coverage_rejected": 0,
+                "cycle_rejected": 0,
+                "crossing_rejected": 0
+              },
+              "generation_calls": 7,
+              "generation_timeout": 0,
+              "validation_timeout": 0,
+              "screening_timeout": 0,
+              "generation_by_operation": {
+                "chain_shortcut": 4,
+                "leaf_reattachment": 3
+              },
+              "exhausted_operations": ["leaf_reattachment", "chain_shortcut"],
+              "duplicate_candidates": 4,
+              "before_metrics": {
+                "wirelength": 370,
+                "crossings": 0,
+                "bends": 3,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              },
+              "last_operation": "chain_shortcut",
+              "after_metrics": {
+                "wirelength": 370,
+                "crossings": 0,
+                "bends": 3,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              }
+            },
+            {
+              "phase": "three_segment_refinement",
+              "activated_operation": "three_segment_shortcut",
+              "time_fraction": 0.75,
+              "candidate_limit": 384,
+              "deadline_seconds": 3.74138765654061,
+              "status": "converged",
+              "elapsed_seconds": 0.000718,
+              "candidate_counts": {
+                "considered": 0,
+                "validated": 0,
+                "accepted": 0,
+                "geometry_rejected": 0,
+                "objective_rejected": 0,
+                "coverage_rejected": 0,
+                "cycle_rejected": 0,
+                "crossing_rejected": 0
+              },
+              "generation_calls": 8,
+              "generation_timeout": 0,
+              "validation_timeout": 0,
+              "screening_timeout": 0,
+              "generation_by_operation": {
+                "chain_shortcut": 4,
+                "leaf_reattachment": 3,
+                "three_segment_shortcut": 1
+              },
+              "exhausted_operations": [
+                "three_segment_shortcut",
+                "leaf_reattachment",
+                "chain_shortcut"
+              ],
+              "duplicate_candidates": 5,
+              "before_metrics": {
+                "wirelength": 370,
+                "crossings": 0,
+                "bends": 3,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              },
+              "last_operation": "chain_shortcut",
+              "after_metrics": {
+                "wirelength": 370,
+                "crossings": 0,
+                "bends": 3,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              }
+            },
+            {
+              "phase": "track_compaction_refinement",
+              "activated_operation": "track_compaction",
+              "time_fraction": 1,
+              "candidate_limit": 511,
+              "deadline_seconds": 4.988356333691627,
+              "status": "converged",
+              "elapsed_seconds": 0.000867,
+              "candidate_counts": {
+                "considered": 0,
+                "validated": 0,
+                "accepted": 0,
+                "geometry_rejected": 0,
+                "objective_rejected": 0,
+                "coverage_rejected": 0,
+                "cycle_rejected": 0,
+                "crossing_rejected": 0
+              },
+              "generation_calls": 9,
+              "generation_timeout": 0,
+              "validation_timeout": 0,
+              "screening_timeout": 0,
+              "generation_by_operation": {
+                "chain_shortcut": 4,
+                "leaf_reattachment": 3,
+                "three_segment_shortcut": 1,
+                "track_compaction": 1
+              },
+              "exhausted_operations": [
+                "track_compaction",
+                "three_segment_shortcut",
+                "leaf_reattachment",
+                "chain_shortcut"
+              ],
+              "duplicate_candidates": 5,
+              "before_metrics": {
+                "wirelength": 370,
+                "crossings": 0,
+                "bends": 3,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              },
+              "last_operation": "chain_shortcut",
+              "after_metrics": {
+                "wirelength": 370,
+                "crossings": 0,
+                "bends": 3,
+                "body_pen": 0,
+                "overlap": 0,
+                "proximity": 0
+              }
+            }
+          ],
+          "duplicate_candidates": 14,
+          "accepted_changes": [],
+          "topology_rebuilds": 0,
+          "tradeoff": {
+            "policy": "strict",
+            "version": "sparse_crossing_tradeoff_v1",
+            "baseline_crossings": 0,
+            "maximum_crossings": 0,
+            "maximum_net_increase": 0,
+            "baseline_revalidated": true,
+            "pitch": null,
+            "crossing_spacing": null,
+            "assessed": 0,
+            "accepted": 0,
+            "accepted_with_extra_crossings": 0,
+            "final_crossings": 0,
+            "net_crossing_increase": 0,
+            "remaining_crossings": 0,
+            "rejected_by_reason": {},
+            "candidates": []
+          },
+          "warmup_metrics": {
+            "wirelength": 370,
+            "crossings": 0,
+            "bends": 3,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "v3_metrics": {
+            "wirelength": 370,
+            "crossings": 0,
+            "bends": 3,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "v4_metrics": {
+            "wirelength": 370,
+            "crossings": 0,
+            "bends": 3,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "elapsed_seconds": 0.003445,
+          "mode": "safe",
+          "routing_parameters": {
+            "wire_width": 2.5,
+            "edge_clearance": 6,
+            "grid_step": 2,
+            "halo": 12,
+            "cross_clearance": 12,
+            "crossing_cost": 150,
+            "bend_cost": 15,
+            "max_nodes": 100000,
+            "max_expansions": 200000,
+            "max_rounds": 4,
+            "margins": [150, 300, 600]
+          },
+          "budget_selection": {
+            "mode": "fixed",
+            "selected_seconds": 4.988356333691627,
+            "requested_seconds": 4.988356333691627,
+            "input_routes_sha256": "c5d9859e940626d51fb44e515c02680bce12de2e5e7c1347641b8d3c2b87fd56"
+          },
+          "context_sha256": "c55e1d37180413835690185e2fe75685ff2ffe75b8b37ffa7699ad7863cd2386",
+          "output_routes_sha256": "c5d9859e940626d51fb44e515c02680bce12de2e5e7c1347641b8d3c2b87fd56",
+          "quality_before": {
+            "score": 4.24,
+            "details": {
+              "score": 4.24,
+              "wirelength": 370,
+              "crossings": 0,
+              "bends": 3,
+              "alignment": 0,
+              "dispersion": 0,
+              "detour": 18,
+              "outside_length": 0,
+              "per_net": {
+                "in": {
+                  "terminals": 2,
+                  "wirelength": 90,
+                  "hpwl": 90,
+                  "detour_factor": 1,
+                  "excess_detour": 0,
+                  "outside_length": 0,
+                  "crossings": 0,
+                  "bends": 1
+                },
+                "out": {
+                  "terminals": 3,
+                  "wirelength": 280,
+                  "hpwl": 262,
+                  "detour_factor": 1.0687022900763359,
+                  "excess_detour": 18,
+                  "outside_length": 0,
+                  "crossings": 0,
+                  "bends": 2
+                }
+              },
+              "score_terms": {
+                "wirelength": 3.7,
+                "crossings": 0,
+                "bends": 0.44999999999999996,
+                "detour": 0.09,
+                "alignment": 0,
+                "dispersion": 0
+              },
+              "structures": [],
+              "detour_reference": "terminal_half_perimeter_bounding_box"
+            }
+          },
+          "quality_after": {
+            "score": 4.24,
+            "wirelength": 370,
+            "crossings": 0,
+            "bends": 3,
+            "alignment": 0,
+            "dispersion": 0,
+            "detour": 18,
+            "outside_length": 0,
+            "per_net": {
+              "in": {
+                "terminals": 2,
+                "wirelength": 90,
+                "hpwl": 90,
+                "detour_factor": 1,
+                "excess_detour": 0,
+                "outside_length": 0,
+                "crossings": 0,
+                "bends": 1
+              },
+              "out": {
+                "terminals": 3,
+                "wirelength": 280,
+                "hpwl": 262,
+                "detour_factor": 1.0687022900763359,
+                "excess_detour": 18,
+                "outside_length": 0,
+                "crossings": 0,
+                "bends": 2
+              }
+            },
+            "score_terms": {
+              "wirelength": 3.7,
+              "crossings": 0,
+              "bends": 0.44999999999999996,
+              "detour": 0.09,
+              "alignment": 0,
+              "dispersion": 0
+            },
+            "structures": [],
+            "detour_reference": "terminal_half_perimeter_bounding_box"
+          }
+        },
+        "metrics_stage": "after_shared_route_simplification"
+      }
+    ],
+    "selected_candidate": "2",
+    "selected_stage": "normal",
+    "reference_fallback_used": false,
+    "selection": {
+      "policy": "bends-crossings-wirelength-v1",
+      "ranking": ["bends", "crossings", "wirelength"],
+      "tie_breaker": "candidate_id",
+      "comparison_stage": "after_branch_organization_and_cleanup",
+      "selected_candidate": "2",
+      "selected_metrics": {
+        "bends": 1,
+        "crossings": 0,
+        "wirelength": 204
+      },
+      "candidates": [
+        {
+          "candidate_id": "2",
+          "metrics": {
+            "bends": 1,
+            "crossings": 0,
+            "wirelength": 204
+          },
+          "original_quality_score": 2.19
+        },
+        {
+          "candidate_id": "3",
+          "metrics": {
+            "bends": 3,
+            "crossings": 0,
+            "wirelength": 370
+          },
+          "original_quality_score": 4.24
+        }
+      ],
+      "excluded_candidates": [],
+      "quality_score_used_for_selection": false,
+      "layout_preferences_used_for_selection": false,
+      "relative_wirelength_or_crossing_caps_applied": false,
+      "branch_organization": "branch-organization-v1",
+      "structure_excluded_candidates": [],
+      "no_device_count_threshold": true
+    },
+    "stop_reason": "verified_candidates_compared",
+    "elapsed_seconds": 0.350652
+  }
+}

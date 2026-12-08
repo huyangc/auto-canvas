@@ -45,7 +45,11 @@ import {
   type Terminal,
   type Segment,
 } from "./native-geometry.js";
-import { splitLabelFallback, type SplitLabelHost } from "./split-label.js";
+import {
+  markerHasNamingOwner,
+  splitLabelFallback,
+  type SplitLabelHost,
+} from "./split-label.js";
 import { SupplyGlyphs, supplySymbol } from "./supply-glyphs.js";
 import {
   continuation,
@@ -518,39 +522,6 @@ function planOnGrid(
       g.baseNetIds.map((id) => [id, g] as const),
     ),
   );
-  // A formal Pin on a supply symbol or power label groups globally even
-  // when the group's only authored claims are local.
-  const formalSupplies = new Set(
-    scalarCellTerminals(doc.netlist).flatMap((terminal) => {
-      const group = groups.get(terminal.netId);
-      if (
-        !group?.name ||
-        foldNetName(group.name) !== foldNetName(terminal.name)
-      )
-        return [];
-      const onSupply =
-        terminal.interfaceInstanceIds.some((id) =>
-          isSupplyPortSymbol(instances.get(id)?.symbolId ?? ""),
-        ) ||
-        doc.annotations.some(
-          (a) =>
-            a.id === terminal.interfaceAnnotationId && a.kind === "power-label",
-        );
-      return onSupply ? [group.id] : [];
-    }),
-  );
-  function effectiveScope(group: Snapshot["logicalNets"][number] | undefined) {
-    return group && formalSupplies.has(group.id)
-      ? "global"
-      : (group?.scope ?? "local");
-  }
-  // A group with no generated claims retains its reported scope on save.
-  const generatedScopes = new Map<string, "local" | "global">();
-  function claimScope(group: Snapshot["logicalNets"][number] | undefined) {
-    const scope = effectiveScope(group);
-    if (group) generatedScopes.set(group.id, scope);
-    return scope;
-  }
   const protectedFormals = new Set(
     (doc.netlist?.terminals ?? [])
       .filter((t) => groups.get(t.netId)?.powerDomain !== "vdd")
@@ -592,6 +563,7 @@ function planOnGrid(
     snapshot.project,
     builtInSymbols,
   );
+  const reusedMarkers = new Map<string, Terminal[]>();
   for (const item of power) {
     const netId = nativeNet(item.net),
       p = integerPoint(readPoint(item.anchor)),
@@ -707,7 +679,7 @@ function planOnGrid(
             netId,
             name,
             owner: { kind: "net-label", annotationId: id },
-            scope: claimScope(group),
+            scope: group?.scope ?? "local",
           },
         });
       }
@@ -735,6 +707,7 @@ function planOnGrid(
           "Existing native supply marker geometry differs from the selected profile",
         );
       id = marker.instance_id;
+      append(reusedMarkers, netId, terminal(id, marker.pin));
       if (instances.get(id)?.symbolId === symbolId) {
         const selected = snapshot.symbols[id]?.pins.find(
           (p) => p.name === marker.pin,
@@ -743,19 +716,6 @@ function planOnGrid(
           throw new Error("Missing native supply marker pin: " + id);
         pin = selected;
       }
-      // An existing marker claim of either scope still names its conductor;
-      // the scope only applies to newly generated claims.
-      if (
-        doc.connectivityEvidence.some(
-          (claim) =>
-            claim.kind === "name-claim" &&
-            claim.netId === netId &&
-            claim.owner.kind === "power-marker" &&
-            claim.owner.objectId === id &&
-            foldNetName(claim.name) === foldNetName(group?.name ?? ""),
-        )
-      )
-        namedNets.add(netId);
       if (marker.original_symbol_id && marker.original_symbol_id !== symbolId) {
         edits.push({ kind: "set_instance_symbol", instanceId: id, symbolId });
         symbolOverrides.push({
@@ -782,7 +742,7 @@ function planOnGrid(
           name,
           netId,
           owner: { kind: "power-marker", objectId: id },
-          scope: claimScope(group),
+          scope: group?.scope ?? "local",
           powerDomain: ground ? "ground" : "vdd",
         },
       });
@@ -823,6 +783,54 @@ function planOnGrid(
       netId,
       style: ground ? "ground" : negative ? "negative-cap" : "positive-cap",
     });
+  }
+
+  const savedSymbols = new Map(
+    symbolOverrides.map((o) => [o.instanceId, o.symbolId]),
+  );
+  // A formal Pin on a supply symbol or power label groups globally even
+  // when the group's only authored claims are local.
+  const formalSupplies = new Set(
+    scalarCellTerminals(doc.netlist).flatMap((terminal) => {
+      const group = groups.get(terminal.netId);
+      if (
+        !group?.name ||
+        foldNetName(group.name) !== foldNetName(terminal.name)
+      )
+        return [];
+      const onSupply =
+        terminal.interfaceInstanceIds.some((id) =>
+          isSupplyPortSymbol(
+            savedSymbols.get(id) ?? instances.get(id)?.symbolId ?? "",
+          ),
+        ) ||
+        doc.annotations.some(
+          (a) =>
+            a.id === terminal.interfaceAnnotationId && a.kind === "power-label",
+        );
+      return onSupply ? [group.id] : [];
+    }),
+  );
+  function effectiveScope(group: Snapshot["logicalNets"][number] | undefined) {
+    return group && formalSupplies.has(group.id)
+      ? "global"
+      : (group?.scope ?? "local");
+  }
+  // A group with no generated claims retains its reported scope on save.
+  const generatedScopes = new Map<string, "local" | "global">();
+  function claimScope(group: Snapshot["logicalNets"][number] | undefined) {
+    const scope = effectiveScope(group);
+    if (group) generatedScopes.set(group.id, scope);
+    return scope;
+  }
+  // Both the direct marker claims and the deferred formal labels precede
+  // the last possible redraw. Finalize them before previewing the transaction.
+  for (const edit of [...edits, ...deferred]) {
+    if (
+      edit.kind === "upsert_connectivity_evidence" &&
+      edit.evidence.kind === "name-claim"
+    )
+      edit.evidence.scope = claimScope(groups.get(edit.evidence.netId));
   }
 
   const counts = new Map<string, number>();
@@ -1010,12 +1018,32 @@ function planOnGrid(
     );
     return preview.ok ? preview.document : undefined;
   };
+  const powerClaims = doc.connectivityEvidence.filter(
+    (claim) =>
+      claim.kind === "name-claim" && claim.owner.kind === "power-marker",
+  );
   for (const group of snapshot.logicalNets) {
     if (group.baseNetIds.length < 2) continue;
-    if (!group.name)
-      throw new Error("Separate Base Nets require a Logical Net name");
+    const name = group.name;
+    if (!name) throw new Error("Separate Base Nets require a Logical Net name");
     for (const netId of group.baseNetIds) {
       if (namedNets.has(netId)) continue;
+      if (
+        reusedMarkers
+          .get(netId)
+          ?.some((marker) =>
+            markerHasNamingOwner(
+              doc,
+              resolver,
+              netId,
+              name,
+              marker,
+              plannedDocument,
+              powerClaims,
+            ),
+          )
+      )
+        continue;
       const host = hosts.get(profile.net_names[netId]!)?.[0];
       const anchor: SplitLabelHost | undefined = host
         ? {
@@ -1030,7 +1058,7 @@ function planOnGrid(
             profile,
             resolver,
             netId,
-            group.name,
+            name,
             edits,
             placed,
             plannedDocument,
@@ -1057,7 +1085,7 @@ function planOnGrid(
           kind: "name-claim",
           netId,
           owner: { kind: "net-label", annotationId: id },
-          name: group.name,
+          name,
           scope: claimScope(group),
         },
       });

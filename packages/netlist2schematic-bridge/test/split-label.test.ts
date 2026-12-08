@@ -28,7 +28,7 @@ function commonSource() {
       plan: buildNativePlan(snapshot, compileSnapshot(snapshot), wire),
     };
   }
-  return { project, doc, plan };
+  return { project, doc, plan, read };
 }
 
 function addLabel(
@@ -65,14 +65,35 @@ function addLabel(
   return doc.annotations.at(-1)!;
 }
 
-function scatteredVdd(localLabel: boolean) {
-  const { doc, plan } = commonSource();
-  const rail = doc.nets.find((n) =>
+function powerLabelOwner(
+  doc: SchematicDocument,
+  label: SchematicDocument["annotations"][number],
+  domain: "ground" | "vdd",
+) {
+  const claim = doc.connectivityEvidence.find(
+    (e) => e.id === "claim-" + label.id,
+  );
+  if (claim?.kind !== "name-claim")
+    throw new Error("Missing authored label claim");
+  label.kind = "power-label";
+  claim.owner = { kind: "power-marker", objectId: label.id };
+  claim.powerDomain = domain;
+}
+
+function vddRail(doc: SchematicDocument) {
+  return doc.nets.find((n) =>
     n.terminals.some((t) => t.instanceId === "VDD" && t.pinName === "+"),
   )!;
+}
+
+function addFormalVdd(
+  doc: SchematicDocument,
+  rail: SchematicDocument["nets"][number],
+  symbolId: string,
+) {
   doc.instances.push({
     id: "Z-port",
-    symbolId: "vdd-port",
+    symbolId,
     placement: { position: { x: 400, y: 100 }, rotation: 0, mirror: "none" },
   });
   rail.terminals.push({ instanceId: "Z-port", pinName: "P" });
@@ -83,6 +104,12 @@ function scatteredVdd(localLabel: boolean) {
     netId: rail.id,
     interfaceInstanceIds: ["Z-port"],
   });
+}
+
+function routeRail(
+  doc: SchematicDocument,
+  rail: SchematicDocument["nets"][number],
+) {
   doc.junctions.push({
     id: "rail-junction",
     netId: rail.id,
@@ -99,6 +126,13 @@ function scatteredVdd(localLabel: boolean) {
         modes: ["auto"],
       }),
     );
+}
+
+function scatteredVdd(localLabel: boolean) {
+  const { doc, plan } = commonSource();
+  const rail = vddRail(doc);
+  addFormalVdd(doc, rail, "vdd-port");
+  routeRail(doc, rail);
   if (localLabel) addLabel(doc, "VDD", rail.id, "VDD", "local");
   const input = plan();
   const result = applyNativePlan(input);
@@ -143,100 +177,177 @@ it.each([false, true])(
   },
 );
 
-it("does not count a hidden label as the visible owner of a split VDD conductor", () => {
-  const { doc, input, saved } = scatteredVdd(true);
-  const label = saved.annotations.find((a) => a.id === "authored-VDD")!;
-  const netId = saved.connectivityEvidence.find(
-    (e) => e.id === "claim-authored-VDD",
-  )!.netId;
-  // Leave the authored label as the only naming owner of its conductor.
-  for (const e of saved.connectivityEvidence)
-    if (
-      e.kind === "name-claim" &&
-      e.netId === netId &&
-      e.owner.kind === "power-marker"
-    )
-      e.owner = { kind: "power-marker", objectId: "missing" };
-  const verify = () =>
-    verifyVisibleSupplies(
-      saved,
-      createProjectSymbolResolver(input.project, builtInSymbols),
-      input.plan,
-      doc,
-      input.project,
+it.each([
+  ["redrawn", "vdd-port", "global"],
+  ["protected", "port", "local"],
+  ["standalone", "port", "local"],
+] as const)(
+  "scopes the %s formal VDD Pin from its saved symbol",
+  (mode, symbolId, scope) => {
+    const { project, doc, read } = commonSource();
+    const rail = vddRail(doc);
+    if (mode === "standalone") {
+      const formalNet = { id: "standalone-vdd", terminals: [] };
+      doc.nets.push(formalNet);
+      addFormalVdd(doc, formalNet, "port");
+      doc.instances.push({
+        id: "Z-marker",
+        symbolId: "vdd-port",
+        placement: {
+          position: { x: 100, y: 100 },
+          rotation: 0,
+          mirror: "none",
+        },
+      });
+      rail.terminals.push({ instanceId: "Z-marker", pinName: "P" });
+    } else addFormalVdd(doc, rail, "port");
+    routeRail(doc, rail);
+    if (mode !== "protected")
+      doc.connectivityEvidence.push({
+        id: "local-vdd",
+        kind: "name-claim",
+        netId: rail.id,
+        scope: "local",
+        name: "VDD",
+        powerDomain: "vdd",
+        owner: {
+          kind: "power-marker",
+          objectId: mode === "standalone" ? "Z-marker" : "Z-port",
+        },
+      });
+    const bytes = Buffer.from(serializeProject(project));
+    const snapshot = snapshotDocument(project, doc.id, bytes);
+    const wire = parseWirePlan(read(mode + "-vdd-wire-plan.json"));
+    const plan = buildNativePlan(snapshot, compileSnapshot(snapshot), wire);
+    expect(plan.powerGeometry[rail.id]?.scope).toBe(scope);
+    const result = applyNativePlan({
+      bytes,
+      project,
+      documentId: doc.id,
+      svg: false,
+      plan,
+    });
+    expect(result.report.electricalEquivalent).toBe(true);
+    const saved = parseProject(result.serialized).documents[0]!;
+    expect(saved.instances.find((i) => i.id === "Z-port")?.symbolId).toBe(
+      symbolId,
     );
-  expect(verify).not.toThrow();
-  label.visible = false;
-  expect(verify).toThrow("NATIVE_SUPPLY_CONNECTION_OPEN");
-});
+    const rails = resolveDocumentLogicalNets(saved).groups.filter(
+      (g) => g.name === "VDD",
+    );
+    expect(rails).toHaveLength(1);
+    expect(rails[0]).toMatchObject({
+      scope,
+      formalTerminalIds: ["formal-vdd"],
+    });
+    expect(rails[0]!.baseNetIds.length).toBeGreaterThan(1);
+  },
+);
 
-it("reuses a relocated local VDD marker on a formal rail that is already split", () => {
-  const { read } = fixture("native-common-source");
-  const project = parseProject(read("project.icproj.json"));
-  const doc = project.documents[0]!;
-  const rail = doc.nets.find((n) =>
-    n.terminals.some((t) => t.instanceId === "VDD" && t.pinName === "+"),
-  )!;
-  const second: typeof rail = {
-    id: "net-rail-2",
-    terminals: rail.terminals.filter((t) => t.instanceId !== "VDD"),
-  };
-  rail.terminals = rail.terminals.filter((t) => t.instanceId === "VDD");
-  doc.nets.push(second);
-  for (const [id, net, x] of [
-    ["Z1", rail, 100],
-    ["Z2", second, 400],
-  ] as const) {
-    doc.instances.push({
-      id,
-      symbolId: "vdd-port",
-      placement: { position: { x, y: 100 }, rotation: 0, mirror: "none" },
-    });
-    net.terminals.push({ instanceId: id, pinName: "P" });
-    doc.connectivityEvidence.push({
-      id: "claim-" + id,
-      kind: "name-claim",
-      netId: net.id,
-      scope: "local",
+it.each(["net-label", "power-label"] as const)(
+  "counts a visible %s as the sole owner of a split VDD conductor",
+  (kind) => {
+    const { doc, input, saved } = scatteredVdd(true);
+    const label = saved.annotations.find((a) => a.id === "authored-VDD")!;
+    const netId = saved.connectivityEvidence.find(
+      (e) => e.id === "claim-authored-VDD",
+    )!.netId;
+    // Leave the authored label as the only naming owner of its conductor.
+    for (const e of saved.connectivityEvidence)
+      if (
+        e.kind === "name-claim" &&
+        e.netId === netId &&
+        e.owner.kind === "power-marker"
+      )
+        e.owner = { kind: "power-marker", objectId: "missing" };
+    if (kind === "power-label") powerLabelOwner(saved, label, "vdd");
+    const verify = () =>
+      verifyVisibleSupplies(
+        saved,
+        createProjectSymbolResolver(input.project, builtInSymbols),
+        input.plan,
+        doc,
+        input.project,
+      );
+    expect(verify).not.toThrow();
+    label.visible = false;
+    expect(verify).toThrow("NATIVE_SUPPLY_CONNECTION_OPEN");
+  },
+);
+
+it.each(["instance", "power label"] as const)(
+  "reuses a relocated local VDD marker named by its %s on a split formal rail",
+  (owner) => {
+    const { read } = fixture("native-common-source");
+    const project = parseProject(read("project.icproj.json"));
+    const doc = project.documents[0]!;
+    const rail = doc.nets.find((n) =>
+      n.terminals.some((t) => t.instanceId === "VDD" && t.pinName === "+"),
+    )!;
+    const second: typeof rail = {
+      id: "net-rail-2",
+      terminals: rail.terminals.filter((t) => t.instanceId !== "VDD"),
+    };
+    rail.terminals = rail.terminals.filter((t) => t.instanceId === "VDD");
+    doc.nets.push(second);
+    for (const [id, net, x] of [
+      ["Z1", rail, 100],
+      ["Z2", second, 400],
+    ] as const) {
+      doc.instances.push({
+        id,
+        symbolId: "vdd-port",
+        placement: { position: { x, y: 100 }, rotation: 0, mirror: "none" },
+      });
+      net.terminals.push({ instanceId: id, pinName: "P" });
+      if (id === "Z2" && owner === "power label")
+        powerLabelOwner(doc, addLabel(doc, id, net.id, "VDD", "local"), "vdd");
+      else
+        doc.connectivityEvidence.push({
+          id: "claim-" + id,
+          kind: "name-claim",
+          netId: net.id,
+          scope: "local",
+          name: "VDD",
+          powerDomain: "vdd",
+          owner: { kind: "power-marker", objectId: id },
+        });
+    }
+    doc.netlist!.terminals.push({
+      id: "formal-vdd",
       name: "VDD",
-      powerDomain: "vdd",
-      owner: { kind: "power-marker", objectId: id },
+      direction: "inout",
+      netId: rail.id,
+      interfaceInstanceIds: ["Z1"],
     });
-  }
-  doc.netlist!.terminals.push({
-    id: "formal-vdd",
-    name: "VDD",
-    direction: "inout",
-    netId: rail.id,
-    interfaceInstanceIds: ["Z1"],
-  });
-  const bytes = Buffer.from(serializeProject(project));
-  const snapshot = snapshotDocument(project, doc.id, bytes);
-  // Engine wire plan generated for this split source.
-  const wire = parseWirePlan(read("split-rail-wire-plan.json"));
-  const result = applyNativePlan({
-    bytes,
-    project,
-    documentId: doc.id,
-    svg: false,
-    plan: buildNativePlan(snapshot, compileSnapshot(snapshot), wire),
-  });
-  expect(result.report.electricalEquivalent).toBe(true);
-  const saved = parseProject(result.serialized).documents[0]!;
-  expect(
-    resolveDocumentLogicalNets(saved).byBaseNetId.get(second.id),
-  ).toMatchObject({
-    name: "VDD",
-    baseNetIds: [rail.id, second.id],
-    formalTerminalIds: ["formal-vdd"],
-  });
-  // Z2's local claim still names its conductor: no extra device-pin label.
-  expect(
-    saved.annotations
-      .filter((a) => a.kind === "net-label" && a.netId === second.id)
-      .map((a) => a.anchor.kind === "object" && a.anchor.objectId),
-  ).toEqual(["Z2"]);
-});
+    const bytes = Buffer.from(serializeProject(project));
+    const snapshot = snapshotDocument(project, doc.id, bytes);
+    // Engine wire plan generated for this split source.
+    const wire = parseWirePlan(read("split-rail-wire-plan.json"));
+    const result = applyNativePlan({
+      bytes,
+      project,
+      documentId: doc.id,
+      svg: false,
+      plan: buildNativePlan(snapshot, compileSnapshot(snapshot), wire),
+    });
+    expect(result.report.electricalEquivalent).toBe(true);
+    const saved = parseProject(result.serialized).documents[0]!;
+    expect(
+      resolveDocumentLogicalNets(saved).byBaseNetId.get(second.id),
+    ).toMatchObject({
+      name: "VDD",
+      baseNetIds: [rail.id, second.id],
+      formalTerminalIds: ["formal-vdd"],
+    });
+    // Z2's local claim still names its conductor: no extra device-pin label.
+    expect(
+      saved.annotations
+        .filter((a) => a.netId === second.id)
+        .map((a) => a.anchor.kind === "object" && a.anchor.objectId),
+    ).toEqual(["Z2"]);
+  },
+);
 
 it("counts an authored local marker on the conductor of a formal global VDD", () => {
   const { doc, plan, project } = commonSource();
@@ -251,12 +362,7 @@ it("counts an authored local marker on the conductor of a formal global VDD", ()
   doc.instances.push(marker);
   net.terminals.push({ instanceId: marker.id, pinName: "P" });
   const label = addLabel(doc, "VDD", net.id, "VDD", "local");
-  label.kind = "power-label";
-  const formalClaim = doc.connectivityEvidence.at(-1)!;
-  if (formalClaim.kind !== "name-claim")
-    throw new Error("Missing formal claim");
-  formalClaim.owner = { kind: "power-marker", objectId: label.id };
-  formalClaim.powerDomain = "vdd";
+  powerLabelOwner(doc, label, "vdd");
   label.binding = { kind: "cell-terminal-name", terminalId: "formal-vdd" };
   doc.netlist!.terminals.push({
     id: "formal-vdd",
@@ -308,6 +414,7 @@ it.each([
   "label",
   "free label",
   "local free label",
+  "power label",
 ] as const)(
   "names a separately placed ground marker with a %s claim",
   (owner) => {
@@ -333,7 +440,7 @@ it.each([
       netId,
     });
     const free = owner === "free label" || owner === "local free label";
-    if (owner === "label" || free) {
+    if (owner === "label" || owner === "power label" || free) {
       const label = addLabel(
         doc,
         "Z-ground",
@@ -341,6 +448,7 @@ it.each([
         "0",
         owner === "local free label" ? "local" : "global",
       );
+      if (owner === "power label") powerLabelOwner(doc, label, "ground");
       if (free) label.anchor = { kind: "free", position: { x: 2000, y: 2000 } };
       // Matching global evidence joins the local label's Base Net to the
       // global ground group.
@@ -390,7 +498,10 @@ it.each([
           netId,
           name: "0",
           scope: owner === "local free label" ? "local" : "global",
-          owner: { kind: "net-label", annotationId: labels[0]!.id },
+          owner:
+            owner === "power label"
+              ? { kind: "power-marker", objectId: labels[0]!.id }
+              : { kind: "net-label", annotationId: labels[0]!.id },
         }),
       );
     }
