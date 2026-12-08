@@ -110,7 +110,8 @@ function alignmentShifts(
               const along = axis === "x" ? "y" : "x";
               const distance = peer.contact[along] - own.contact[along];
               const delta = peer.contact[axis] - own.contact[axis];
-              const maxShift = ir.instances.size >= 16 ? 6 * ir.grid : 4 * ir.grid;
+              const maxShift =
+                ir.instances.size >= 16 ? 6 * ir.grid : 4 * ir.grid;
               const facing =
                 distance * own.outward[along] > 0 &&
                 own.outward[along] === -peer.outward[along];
@@ -232,10 +233,7 @@ export function runPinAlignmentMicroShiftV2(
   ranked.sort((a, b) => b.corners - a.corners || compareIds(a.id, b.id));
 
   const indirectLocked = new Set<string>(options.fixedInstanceIds ?? []);
-  for (const owner of [
-    ...ir.cleaned.layoutGroups,
-    ...ir.cleaned.constraints,
-  ]) {
+  for (const owner of [...ir.cleaned.layoutGroups, ...ir.cleaned.constraints]) {
     if (owner.locked) {
       for (const id of owner.objectIds) indirectLocked.add(id);
     }
