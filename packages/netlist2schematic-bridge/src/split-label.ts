@@ -3,7 +3,6 @@ import {
   endpointKey,
   isMosBulkTerminal,
   isVisibleEndpoint,
-  netLabelNameClaim,
   resolveAnnotationName,
   resolveEndpointConnection,
   resolveNetLabelBinding,
@@ -95,6 +94,80 @@ export type SplitLabelHost = {
   tip: Point;
 };
 
+export function visibleNamingLabelBinding(
+  doc: SchematicDocument,
+  resolver: SymbolResolver,
+  id: string,
+  netId: string,
+  name: string,
+) {
+  const label = doc.annotations.find((a) => a.id === id);
+  if (
+    !label ||
+    label.visible === false ||
+    label.netId !== netId ||
+    foldNetName(resolveAnnotationName(doc, label)) !== foldNetName(name)
+  )
+    return;
+  return resolveNetLabelBinding(doc, resolver, label);
+}
+
+export function markerHasNamingOwner(
+  doc: SchematicDocument,
+  resolver: SymbolResolver,
+  netId: string,
+  name: string,
+  marker: Net["terminals"][number],
+  plannedDocument: () => SchematicDocument | undefined,
+  claims = doc.connectivityEvidence,
+) {
+  // Either scope names this conductor. A label's binding can move when
+  // the transaction replaces routes and partitions the source Base Net.
+  return claims.some((claim) => {
+    if (
+      claim.kind !== "name-claim" ||
+      claim.netId !== netId ||
+      foldNetName(claim.name) !== foldNetName(name)
+    )
+      return false;
+    const owner = claim.owner;
+    if (owner.kind === "power-marker" && owner.objectId === marker.instanceId)
+      return true;
+    if (owner.kind !== "power-marker" && owner.kind !== "net-label")
+      return false;
+    const labelId =
+      owner.kind === "net-label" ? owner.annotationId : owner.objectId;
+    if (!doc.annotations.some((a) => a.id === labelId)) return false;
+    const planned = plannedDocument();
+    const savedClaim = planned?.connectivityEvidence.find(
+      (e) => e.id === claim.id,
+    );
+    if (!planned || savedClaim?.kind !== "name-claim") return false;
+    const binding = visibleNamingLabelBinding(
+      planned,
+      resolver,
+      labelId,
+      savedClaim.netId,
+      name,
+    );
+    if (!binding) return false;
+    const { endpointToPhysicalComponent } = deriveElectricalTopologyProjection(
+      planned,
+      resolver,
+    );
+    const component = endpointToPhysicalComponent.get(
+      endpointKey(binding.endpoint),
+    );
+    return (
+      component !== undefined &&
+      component ===
+        endpointToPhysicalComponent.get(
+          endpointKey({ kind: "terminal", ...marker }),
+        )
+    );
+  });
+}
+
 // Called only for pieces without a staged device contact. The source routes
 // and junctions are removed, so only the replacement stubs can carry a label.
 export function splitLabelFallback(
@@ -115,54 +188,15 @@ export function splitLabelFallback(
     const instance = doc.instances.find((i) => i.id === id);
     const placement = placed.get(id) ?? instance?.placement;
     if (!instance || !placement) continue;
-    // A claim of either scope names this Base Net of the group; a local
-    // claim joins a global group with the same name, as the resolver does.
     if (
-      doc.connectivityEvidence.some((claim) => {
-        if (
-          claim.kind !== "name-claim" ||
-          claim.netId !== netId ||
-          foldNetName(claim.name) !== foldNetName(name)
-        )
-          return false;
-        const owner = claim.owner;
-        if (owner.kind === "power-marker") return owner.objectId === id;
-        if (owner.kind !== "net-label") return false;
-        const planned = plannedDocument();
-        if (!planned) return false;
-        const label = planned.annotations.find(
-          (a) => a.id === owner.annotationId,
-        );
-        if (
-          !label ||
-          label.visible === false ||
-          foldNetName(resolveAnnotationName(planned, label)) !==
-            foldNetName(name)
-        )
-          return false;
-        const binding = resolveNetLabelBinding(planned, resolver, label);
-        if (
-          !binding ||
-          netLabelNameClaim(planned, label.id)?.netId !== binding.netId
-        )
-          return false;
-        const { endpointToPhysicalComponent } =
-          deriveElectricalTopologyProjection(planned, resolver);
-        const component = endpointToPhysicalComponent.get(
-          endpointKey(binding.endpoint),
-        );
-        return (
-          component !== undefined &&
-          component ===
-            endpointToPhysicalComponent.get(
-              endpointKey({
-                kind: "terminal",
-                instanceId: id,
-                pinName: marker.pin,
-              }),
-            )
-        );
-      })
+      markerHasNamingOwner(
+        doc,
+        resolver,
+        netId,
+        name,
+        { instanceId: id, pinName: marker.pin },
+        plannedDocument,
+      )
     )
       return;
     const point = resolveEndpointConnection(
