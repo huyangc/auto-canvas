@@ -664,7 +664,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "651051fccf651d91916d494e3ac7f6d63ed5f47d3fb6c50d9ac9980d8a9c163e",
+        "sha256": "4765fbefc676e566878a9e4430269beb296b97abf8736a26f08932df1bede61e",
         "task": "RSI-eval100",
         "added": true
       }
@@ -943,8 +943,8 @@
       "sha256": "67a0c2403dc3e339eaf52cd72debc46da071eefcd332f21557e31b250dbc62f9",
       "upstreamBlob": "32d9986ad85537e32e0cf439b8a54d90d6965992",
       "local": {
-        "sha256": "b3d1369c256cbe24658bfd6ba59b7ef08ae2d1eae7ca51482470caa1d241482f",
-        "task": "T244"
+        "sha256": "1b62dad1ece1f6784438f2b87570d00526bdad39ab63749f3fd3ffe1f6bac985",
+        "task": "T244; RSI-eval100"
       }
     },
     "netlist2schematic/netlist/__init__.py": {
@@ -1392,6 +1392,15 @@
     "netlist2schematic/plugins/passive_skeleton/selection.py": {
       "sha256": "67b69ec05d280f73771a97e2e8fde012037db5813632b59ef001c800edae3250",
       "upstreamBlob": "5abe7dacb1cffa108b1c6068289b040e29b27470"
+    },
+    "netlist2schematic/plugins/passive_skeleton/signal_islands.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "f4ea376c238a8b9726c1184dff5978b01eb64a168ce93fc2ce0ee593de06e15b",
+        "task": "RSI-eval100",
+        "added": true
+      }
     },
     "netlist2schematic/plugins/passive_skeleton/source_modules.py": {
       "sha256": "b019aaf3f0721a748ca153a1d9a39559ead48f68d8799127d33eb8b628aa5396",
@@ -2576,6 +2585,15 @@
         "added": true
       }
     },
+    "tests/test_rsi_signal_islands.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "37644d39d16ca574aca2458161c18c0668192437396c8e4b5b9fd2afb132ca71",
+        "task": "RSI-eval100",
+        "added": true
+      }
+    },
     "tests/test_rsi_summary.py": {
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
@@ -2843,7 +2861,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "6c0877143cec2be45a715e86b1affcd00edcefd6170c66703a7751058d8bbe63",
+        "sha256": "22ef20d84dd10a7326185c2597c28cee31e7fcb8cc6c39ff6194d447444b373d",
         "task": "RSI-eval100",
         "added": true
       }
@@ -2929,5 +2947,5 @@
       "upstreamBlob": "0bba9d16d032e5245e59278f0b7c7ed6617cfff8"
     }
   },
-  "localChangesSha256": "1e33607adfa7f6e3a6eceabb273c2aaaf670a5691e9ac1515e0245b10af02091"
+  "localChangesSha256": "74de870e55088e512b0877616d99d46b1b8211275997bd3979bc79e9f541ce7b"
 }
