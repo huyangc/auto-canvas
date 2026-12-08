@@ -222,9 +222,18 @@ export function runPinAlignmentMicroShiftV2(
   });
   ranked.sort((a, b) => b.corners - a.corners || compareIds(a.id, b.id));
 
+  const indirectLocked = new Set<string>(options.fixedInstanceIds ?? []);
+  for (const owner of [
+    ...ir.cleaned.layoutGroups,
+    ...ir.cleaned.constraints,
+  ]) {
+    if (owner.locked) {
+      for (const id of owner.objectIds) indirectLocked.add(id);
+    }
+  }
   const lockedDrafting = new Set(
     (ir.cleaned.drafting?.objects ?? [])
-      .filter(({ id, locked }) => locked || options.fixedInstanceIds?.has(id))
+      .filter(({ id, locked }) => locked || indirectLocked.has(id))
       .map(({ id }) => id),
   );
   const obstacles = lockedDrafting.size
