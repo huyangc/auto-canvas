@@ -1196,6 +1196,11 @@ def create_candidates(path, *, cell=None, iterations=20000, seed=20261029, deadl
             if attachment_postprocess.get('reverted'):
                 attachment_postprocess['rejected_role_adjustments'] = role_adjustments
                 role_adjustments = []
+        from netlist2schematic.plugins.passive_skeleton.signal_islands import separate
+        island_report = None
+        if variant:
+            placement, island_report = separate(par, placement, comps, nets, index,
+                options=routing_options, deadline=deadline)
         energy, metrics = _estimate(placement, nets, index, alignment, pairs)
         metadata = {'source_note': levels['source_note'], 'levels': levels['device_levels'],
                     'attach': copy.deepcopy(att), 'structs': copy.deepcopy(structs),
@@ -1211,6 +1216,8 @@ def create_candidates(path, *, cell=None, iterations=20000, seed=20261029, deadl
                                              for a, b, weight in alignment]}
         from netlist2schematic.layout.structure_hierarchy import hierarchy_report
         metadata['layout_hierarchy'] = hierarchy_report(placement)
+        if island_report is not None:
+            metadata['signal_islands'] = island_report
         if branch_report is not None:
             from netlist2schematic.plugins.organization.branch_layout import refresh
             metadata['layout_branches'] = copy.deepcopy(branch_report)

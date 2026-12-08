@@ -87,12 +87,14 @@ repository checker. An upstream update must reconcile these local additions.
 | `docs/rsi-eval100/results.json` | Local addition |
 | `netlist2schematic/flow/candidate_pipeline.py` | Local override |
 | `netlist2schematic/flow/run_flow.py` | Local override |
+| `netlist2schematic/layout/structured_placement.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/candidates.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/endpoint_taps.py` | Local addition |
 | `netlist2schematic/plugins/passive_skeleton/module_alternatives.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/packing_search.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/partial_plan.py` | Local addition |
 | `netlist2schematic/plugins/passive_skeleton/plan.py` | Local override |
+| `netlist2schematic/plugins/passive_skeleton/signal_islands.py` | Local addition |
 | `netlist2schematic/plugins/power_rails/power_rails.py` | Local override |
 | `netlist2schematic/plugins/preflight/placement_preflight.py` | Local override |
 | `netlist2schematic/rendering/formal_svg.py` | Local override |
@@ -110,6 +112,7 @@ repository checker. An upstream update must reconcile these local additions.
 | `tests/test_rsi_measure.py` | Local addition |
 | `tests/test_rsi_partial_modules.py` | Local addition |
 | `tests/test_rsi_relations.py` | Local addition |
+| `tests/test_rsi_signal_islands.py` | Local addition |
 | `tests/test_rsi_summary.py` | Local addition |
 | `tools/rsi_bridge_supplement.py` | Local addition |
 | `tools/rsi_continuation_samples.py` | Local addition |
