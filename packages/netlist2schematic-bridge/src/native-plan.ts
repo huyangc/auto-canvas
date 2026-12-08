@@ -794,7 +794,7 @@ function planOnGrid(
   );
   // A formal Pin on a supply symbol or power label groups globally even
   // when the group's only authored claims are local.
-  const formalSupplies = new Set<string>();
+  const formalSupplies = new Map<string, string>();
   const redrawnGroups = new Set<string>();
   for (const pin of scalarCellTerminals(doc.netlist)) {
     const group = groups.get(pin.netId);
@@ -805,12 +805,12 @@ function planOnGrid(
         (a) => a.id === pin.interfaceAnnotationId && a.kind === "power-label",
       )
     )
-      formalSupplies.add(group.id);
+      formalSupplies.set(group.id, pin.id);
     for (const id of pin.interfaceInstanceIds) {
       const saved = savedSymbols.get(id);
       if (!isSupplyPortSymbol(saved ?? instances.get(id)?.symbolId ?? ""))
         continue;
-      formalSupplies.add(group.id);
+      formalSupplies.set(group.id, pin.id);
       if (!saved || group.scope === "global") continue;
       redrawnGroups.add(group.id);
       if (!markerNameClaim(doc, pin.netId, pin.name, id))
@@ -830,16 +830,21 @@ function planOnGrid(
   }
   // Local names may be the only connection between separate Base Nets.
   // Move those owners together when the redraw changes their scoped name.
+  const removedOwners = new Set([...removed, ...glyphs.removedLabels]);
   for (const claim of doc.connectivityEvidence) {
     if (claim.kind !== "name-claim" || claim.scope !== "local") continue;
+    const owner = claim.owner;
+    if (
+      (owner.kind === "net-label" &&
+        glyphs.removedLabels.has(owner.annotationId)) ||
+      (owner.kind === "power-marker" && removedOwners.has(owner.objectId))
+    )
+      continue;
     const group = groups.get(claim.netId);
     if (
       group &&
       redrawnGroups.has(group.id) &&
-      foldNetName(group.name ?? "") === foldNetName(claim.name) &&
-      !(
-        claim.owner.kind === "power-marker" && removed.has(claim.owner.objectId)
-      )
+      foldNetName(group.name ?? "") === foldNetName(claim.name)
     )
       edits.push({
         kind: "upsert_connectivity_evidence",
@@ -1088,7 +1093,11 @@ function planOnGrid(
           doc,
           resolver,
           netId,
-          name,
+          {
+            name,
+            scope: effectiveScope(group),
+            formalSupplyId: formalSupplies.get(group.id),
+          },
           anchor.endpoint,
           plannedDocument,
           host ? powerClaims : doc.connectivityEvidence,

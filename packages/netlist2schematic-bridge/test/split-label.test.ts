@@ -37,8 +37,8 @@ function addLabel(
   netId: string,
   name: string,
   scope: "local" | "global",
+  id = "authored-" + objectId,
 ) {
-  const id = "authored-" + objectId;
   doc.annotations.push({
     id,
     kind: "net-label",
@@ -109,9 +109,10 @@ function addFormalVdd(
 function routeRail(
   doc: SchematicDocument,
   rail: SchematicDocument["nets"][number],
+  junctionId = "rail-junction",
 ) {
   doc.junctions.push({
-    id: "rail-junction",
+    id: junctionId,
     netId: rail.id,
     position: { x: 400, y: 200 },
   });
@@ -121,7 +122,7 @@ function routeRail(
         id: "lead-" + t.instanceId,
         netId: rail.id,
         start: { kind: "terminal", ...t },
-        end: { kind: "junction", junctionId: "rail-junction" },
+        end: { kind: "junction", junctionId },
         bends: [],
         modes: ["auto"],
       }),
@@ -290,12 +291,17 @@ function addRailMarker(
   rail.terminals.push({ instanceId: id, pinName: "P" });
 }
 
-function claimMarker(doc: SchematicDocument, netId: string, id: string) {
+function claimMarker(
+  doc: SchematicDocument,
+  netId: string,
+  id: string,
+  scope: "local" | "global" = "local",
+) {
   doc.connectivityEvidence.push({
     id: "claim-" + id,
     kind: "name-claim",
     netId,
-    scope: "local",
+    scope,
     name: "VDD",
     powerDomain: "vdd",
     owner: { kind: "power-marker", objectId: id },
@@ -355,7 +361,7 @@ it.each(["instance", "power label"] as const)(
   },
 );
 
-it("labels the other saved VDD stub when both Power Labels bind to the same stub", () => {
+function twoStubRail() {
   const { doc, plan } = commonSource();
   const rail = vddRail(doc);
   const separate = { id: "net-rail-2", terminals: [] };
@@ -364,6 +370,11 @@ it("labels the other saved VDD stub when both Power Labels bind to the same stub
   addRailMarker(doc, rail, "Z2", "vdd-port", 400);
   addRailMarker(doc, separate, "Z3", "vdd-port", 700);
   routeRail(doc, rail);
+  return { doc, plan, rail, separate };
+}
+
+it("labels the other saved VDD stub when both Power Labels bind to the same stub", () => {
+  const { doc, plan, rail, separate } = twoStubRail();
   claimMarker(doc, separate.id, "Z3");
   powerLabelOwner(doc, addLabel(doc, "Z2", rail.id, "VDD", "local"), "vdd");
   addLabel(doc, "VDD", rail.id, "VDD", "local").kind = "power-label";
@@ -387,6 +398,78 @@ it("labels the other saved VDD stub when both Power Labels bind to the same stub
     { netId: hostStub.id, anchor: { kind: "object", objectId: "RD" } },
   ]);
 });
+
+it("keeps the resistor stub in global VDD when its Power Label is local", () => {
+  const { doc, plan, rail, separate } = twoStubRail();
+  powerLabelOwner(doc, addLabel(doc, "Z1", rail.id, "VDD", "local"), "vdd");
+  addLabel(doc, "VDD", rail.id, "VDD", "global");
+  claimMarker(doc, separate.id, "Z3", "global");
+  const result = applyNativePlan(plan());
+  expect(result.report.electricalEquivalent).toBe(true);
+  const saved = parseProject(result.serialized).documents[0]!;
+  const resistorStub = saved.nets.find((n) =>
+    n.terminals.some((t) => t.instanceId === "RD" && t.pinName === "1"),
+  )!;
+  const sourceStub = vddRail(saved);
+  expect(resistorStub.id).not.toBe(sourceStub.id);
+  expect(
+    resolveDocumentLogicalNets(saved).byBaseNetId.get(resistorStub.id),
+  ).toMatchObject({
+    name: "VDD",
+    scope: "global",
+    baseNetIds: expect.arrayContaining([sourceStub.id, separate.id]),
+  });
+  expect(saved.connectivityEvidence).toContainEqual(
+    expect.objectContaining({
+      id: "claim-authored-Z1",
+      netId: resistorStub.id,
+      scope: "local",
+    }),
+  );
+  expect(
+    saved.annotations.filter((a) => a.id.startsWith("n2s-split-label-")),
+  ).toMatchObject([{ netId: resistorStub.id }]);
+});
+
+it.each(["net-label", "power-marker"] as const)(
+  "retires a generated junction label and its %s claim when redrawing formal VDD",
+  (owner) => {
+    const { doc, plan, read } = commonSource();
+    const rail = vddRail(doc);
+    addFormalVdd(doc, rail, "port");
+    claimMarker(doc, rail.id, "Z-port");
+    const junctionId = "n2s-junction-old";
+    routeRail(doc, rail, junctionId);
+    const label = addLabel(
+      doc,
+      junctionId,
+      rail.id,
+      "VDD",
+      "local",
+      "n2s-label-old",
+    );
+    const claim = doc.connectivityEvidence.at(-1)!;
+    if (owner === "power-marker" && claim.kind === "name-claim")
+      claim.owner = { kind: "power-marker", objectId: label.id };
+
+    const result = applyNativePlan(
+      plan(parseWirePlan(read("redrawn-vdd-wire-plan.json"))),
+    );
+    expect(result.report.electricalEquivalent).toBe(true);
+    const saved = parseProject(result.serialized).documents[0]!;
+    expect(saved.annotations.some((a) => a.id === label.id)).toBe(false);
+    expect(saved.connectivityEvidence.some((e) => e.id === claim.id)).toBe(
+      false,
+    );
+    expect(
+      resolveDocumentLogicalNets(saved).byBaseNetId.get(vddRail(saved).id),
+    ).toMatchObject({
+      name: "VDD",
+      scope: "global",
+      formalTerminalIds: ["formal-vdd"],
+    });
+  },
+);
 
 it.each([true, false])(
   "saves global VDD across two reused markers after redrawing the formal Pin (existing Pin claim %s)",
