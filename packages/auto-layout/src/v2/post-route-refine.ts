@@ -32,13 +32,18 @@ import {
 } from "./port-local-bias.js";
 import { portPeersV2, pushedOutPortSeatV2 } from "./port-seats.js";
 import { portNet } from "./port-topology.js";
-import { hasAlignedBlockFlowV2 } from "./placer-pin-alignment.js";
+import {
+  complementaryInverterPairsV2,
+  hasAlignedBlockFlowV2,
+} from "./placer-pin-alignment.js";
+import {
+  perturbation,
+  runPinAlignmentMicroShiftV2,
+  worldPin,
+} from "./post-route-micro-shift.js";
 import {
   placementEscapeBoundsV2,
-  placementLabelBoundsV2,
   poseOf,
-  rectsOverlap,
-  scorePlacementProxyV2,
   snapToGrid,
 } from "./placer-scoring.js";
 import type {
@@ -162,68 +167,6 @@ function branchBends(
   return bends;
 }
 
-function worldPin(
-  ir: CompiledCircuitIR,
-  candidate: PlacementCandidateV2,
-  id: string,
-  name: string,
-) {
-  const at = candidate.placements.get(id);
-  const pin = at && poseOf(ir.instances.get(id)!, at)?.pinOffsets.get(name);
-  if (!at || !pin?.visible) return;
-  return {
-    contact: {
-      x: at.position.x + pin.contact.x,
-      y: at.position.y + pin.contact.y,
-    },
-    outward: pin.outward,
-  };
-}
-
-function perturbation(
-  ir: CompiledCircuitIR,
-  candidate: PlacementCandidateV2,
-  moves: ReadonlyMap<string, Placement>,
-  rigidGroups: readonly (readonly string[])[] = [],
-): PlacementCandidateV2 | undefined {
-  const placements = new Map(candidate.placements);
-  for (const [id, at] of moves) placements.set(id, at);
-  const boxes = [...placements].flatMap(([id, at]) => {
-    const pose = poseOf(ir.instances.get(id)!, at);
-    return pose
-      ? [{ id, box: placementEscapeBoundsV2(pose, at.position) }]
-      : [];
-  });
-  for (const a of boxes) {
-    if (!moves.has(a.id)) continue;
-    if (
-      boxes.some(
-        (b) =>
-          b.id !== a.id &&
-          !rigidGroups.some(
-            (group) => group.includes(a.id) && group.includes(b.id),
-          ) &&
-          rectsOverlap(a.box, b.box, ir.grid),
-      )
-    )
-      return;
-  }
-  return {
-    ...candidate,
-    placements,
-    reservedLabelBoxes: [...placements].flatMap(([id, at]) => {
-      const inst = ir.instances.get(id)!;
-      const pose = poseOf(inst, at);
-      return (pose && placementLabelBoundsV2(inst, pose, at.position)) ?? [];
-    }),
-    proxyEnergy: scorePlacementProxyV2(
-      ir,
-      placements,
-      candidate.localRailClusters,
-    ),
-  };
-}
-
 function crossedColumnPairs(
   ir: CompiledCircuitIR,
   candidate: PlacementCandidateV2,
@@ -247,6 +190,7 @@ function crossedColumnPairs(
   }
 
   const links = [...ir.stacks, ...ir.columnAlignmentStacks];
+  const inverters = complementaryInverterPairsV2(ir);
   const clusters = [...(candidate.localRailClusters?.values() ?? [])].flat();
   const pairs = ir.stages.flatMap(({ symmetry, columns }) => {
     const symmetric = new Set(
@@ -276,6 +220,9 @@ function crossedColumnPairs(
           members.every((id) => !symmetric.has(id) && !locked(id)) &&
           links.every(
             ({ a, b }) => members.includes(a.id) === members.includes(b.id),
+          ) &&
+          inverters.every(
+            ([a, b]) => members.includes(a.id) === members.includes(b.id),
           ) &&
           clusters.every((pins) => {
             const inside = pins.filter(({ instanceId }) =>
@@ -352,13 +299,16 @@ export function refineRoutedLayoutV2(
       .map(({ id }) => id),
   );
   const deviceCount = ir.instances.size - markers.size;
-  let trials = Math.min(6, options.search?.evaluations ?? 6);
+  const trialBudget = Math.min(24, options.search?.evaluations ?? 24);
+  let trials = trialBudget;
+  const { deadline, signal } = options.search ?? {};
+  const stopped = () =>
+    signal?.aborted || (deadline !== undefined && Date.now() >= deadline);
   // Leave time for a complete route and edit preview near a caller deadline.
   const hasTime = () =>
     trials > 0 &&
-    !options.search?.signal?.aborted &&
-    (options.search?.deadline === undefined ||
-      Date.now() + 40 < options.search.deadline);
+    !signal?.aborted &&
+    (deadline === undefined || Date.now() + 40 < deadline);
   if (!initial.outcome.gate0.ok || !hasTime()) return initial;
 
   const fixed = (id: string) =>
@@ -368,12 +318,7 @@ export function refineRoutedLayoutV2(
     if (!candidate || !hasTime()) return false;
     trials--;
     const routed = routeLayoutV2(ir, candidate, resolver, options);
-    if (
-      options.search?.signal?.aborted ||
-      (options.search?.deadline !== undefined &&
-        Date.now() >= options.search.deadline)
-    )
-      return false;
+    if (stopped()) return false;
     const outcome = emitAndPolishLayoutV2(
       ir,
       routed,
@@ -381,9 +326,9 @@ export function refineRoutedLayoutV2(
       options,
       probes,
     );
-    if (!outcome?.gate0.ok) return false;
+    if (!outcome?.gate0.ok || stopped()) return false;
     const energy = computeEnergyV2(outcome.finalDocument, resolver);
-    if (compareEnergyV2(energy, best.energy) >= 0) return false;
+    if (stopped() || compareEnergyV2(energy, best.energy) >= 0) return false;
     best = { routed, outcome, energy };
     return true;
   };
@@ -409,6 +354,24 @@ export function refineRoutedLayoutV2(
     const seat = pushedOutPortSeatV2(ir, candidate.placements, port);
     if (seat) tryMove(perturbation(ir, candidate, new Map([[port.id, seat]])));
   }
+
+  const legacyTrials = 6 - (trialBudget - trials);
+  if (best.energy.details.visibleCorners >= 2 && hasTime()) {
+    let microTrials = Math.min(18, Math.max(1, trials - legacyTrials));
+    runPinAlignmentMicroShiftV2(
+      ir,
+      best.routed.candidate,
+      resolver,
+      options,
+      measureTrouble(best.outcome.finalDocument, resolver, false),
+      () => microTrials > 0 && hasTime(),
+      (candidate) => {
+        microTrials--;
+        return tryMove(candidate);
+      },
+    );
+  }
+  trials = Math.min(trials, legacyTrials);
 
   const { crossings, visibleCorners } = best.energy.details;
   if (!hasTime() || (crossings === 0 && visibleCorners <= 2 * deviceCount))
@@ -551,6 +514,9 @@ export function refineRoutedLayoutV2(
   const rigid = new Set([
     ...parallelPassives,
     ...stacked,
+    ...complementaryInverterPairsV2(ir).flatMap((pair) =>
+      pair.map(({ id }) => id),
+    ),
     ...ir.stages.flatMap(({ symmetry }) =>
       symmetry ? [...symmetry.pairs.flat(), ...symmetry.axis] : [],
     ),

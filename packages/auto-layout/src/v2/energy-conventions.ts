@@ -217,14 +217,20 @@ function isPassSwitchTransistorV2(
       highImpedance(signal)
     );
   }
+  const filteredControl =
+    !diodeTied &&
+    !currentBiased &&
+    (rails.has(gate) || portControl || controlled) &&
+    (filterNode(drain) || filterNode(source));
   if (!rails.size)
     return (
-      horizontal &&
-      (diodeTied ||
-        digitalControl ||
-        portControl ||
-        filterNode(drain) ||
-        filterNode(source))
+      filteredControl ||
+      (horizontal &&
+        (diodeTied ||
+          digitalControl ||
+          portControl ||
+          filterNode(drain) ||
+          filterNode(source)))
     );
 
   const bootstrap = gatePins.some(({ instance: load, pin }) =>
@@ -301,6 +307,7 @@ function isPassSwitchTransistorV2(
   // is just one rail and its gate is driven from an external signal port.
   return (
     digitalControl ||
+    filteredControl ||
     (horizontal &&
       !currentBiased &&
       (portControl || (drainRails.size < 2 && sourceRails.size < 2)))

@@ -3,6 +3,8 @@ import type { AutoLayoutOptions, Placement } from "../types.js";
 import { parallelPassiveGroupsV2 } from "./motif-passives.js";
 import { isTrueRailV2 } from "./placement-rails.js";
 import {
+  placementEscapeBoundsV2,
+  placementLabelBoundsV2,
   poseOf,
   rectAt,
   rectsOverlap,
@@ -12,9 +14,38 @@ import {
 import { ensureTapPortFinalistDiversityV2 } from "./port-seats.js";
 import type {
   CompiledCircuitIR,
+  CompiledInstanceV2,
   PlacementCandidateV2,
   PoseOptionV2,
 } from "./types.js";
+
+export function complementaryInverterPairsV2(ir: CompiledCircuitIR) {
+  const byNets = new Map<
+    string,
+    { p: CompiledInstanceV2[]; n: CompiledInstanceV2[] }
+  >();
+  for (const inst of ir.instances.values()) {
+    const { id, channel, polarity } = inst;
+    if (!channel || !polarity || inst.kind !== "mos") continue;
+    const gate = ir.logicalRoles.pinNet(id, channel.gate);
+    const drain = ir.logicalRoles.pinNet(id, channel.drain);
+    const source = ir.logicalRoles.pinNet(id, channel.source);
+    if (
+      !gate ||
+      !drain ||
+      gate === drain ||
+      isTrueRailV2(ir, source) !== (polarity === "p" ? "supply" : "ground")
+    )
+      continue;
+    const key = JSON.stringify([gate, drain]);
+    const group = byNets.get(key) ?? { p: [], n: [] };
+    group[polarity].push(inst);
+    byNets.set(key, group);
+  }
+  return [...byNets.values()].flatMap(({ p, n }) =>
+    p.length === 1 && n.length === 1 ? [[p[0]!, n[0]!] as const] : [],
+  );
+}
 
 /** Whether moving this block vertically would break a straight stage connection. */
 export function hasAlignedBlockFlowV2(
@@ -88,9 +119,6 @@ function polishPinAlignmentV2(
   const pls = new Map(cand.placements);
   const scorePlacement = () =>
     scorePlacementProxyV2(ir, pls, cand.localRailClusters);
-  const initialScore = cand.proxyEnergy;
-  let bestScore = initialScore;
-
   const boxMap = new Map<string, DerivedRect>();
   for (const [id, p] of pls) {
     const inst = ir.instances.get(id);
@@ -98,6 +126,70 @@ function polishPinAlignmentV2(
     const pose = poseOf(inst, p);
     if (pose) boxMap.set(id, rectAt(pose.hitBounds, p.position));
   }
+
+  const columnX = (inst: CompiledInstanceV2) => {
+    const at = pls.get(inst.id);
+    const pose = at && poseOf(inst, at);
+    const drain = pose?.pinOffsets.get(inst.channel!.drain);
+    const source = pose?.pinOffsets.get(inst.channel!.source);
+    if (
+      at &&
+      drain?.visible &&
+      source?.visible &&
+      drain.contact.x === source.contact.x
+    )
+      return at.position.x + drain.contact.x;
+  };
+  let aligned = false;
+  for (const [pmos, nmos] of complementaryInverterPairsV2(ir)) {
+    if (pmos.fixed || nmos.fixed) continue;
+    for (const [moving, peer] of [
+      [nmos, pmos],
+      [pmos, nmos],
+    ] as const) {
+      if (symIds.has(moving.id) || cand.alignedStageRowIds?.has(moving.id))
+        continue;
+      const from = columnX(moving);
+      const to = columnX(peer);
+      if (from === undefined || to === undefined || from === to) break;
+      const dx = to - from;
+      if (dx % grid !== 0) continue;
+      const ids = [moving.id, ...(companionMarkers.get(moving.id) ?? [])];
+      if (!ids.every((id) => boxMap.has(id))) continue;
+      const moved = ids.map((id) => {
+        const placement = pls.get(id)!;
+        const bounds = boxMap.get(id)!;
+        const position = {
+          ...placement.position,
+          x: placement.position.x + dx,
+        };
+        const pose = poseOf(ir.instances.get(id)!, placement)!;
+        return {
+          id,
+          placement: { ...placement, position },
+          bounds: { ...bounds, x: bounds.x + dx },
+          clearance: placementEscapeBoundsV2(pose, position),
+        };
+      });
+      if (
+        moved.some(({ clearance }) =>
+          [...boxMap].some(
+            ([id, other]) =>
+              !ids.includes(id) && rectsOverlap(clearance, other, grid),
+          ),
+        )
+      )
+        continue;
+      for (const { id, placement, bounds } of moved) {
+        pls.set(id, placement);
+        boxMap.set(id, bounds);
+      }
+      aligned = true;
+      break;
+    }
+  }
+  const initialScore = aligned ? scorePlacement() : cand.proxyEnergy;
+  let bestScore = initialScore;
 
   for (const inst of ir.instances.values()) {
     if (
@@ -238,9 +330,19 @@ function polishPinAlignmentV2(
     }
   }
 
-  return bestScore < initialScore - 1e-3
-    ? { ...cand, placements: pls, proxyEnergy: bestScore }
-    : cand;
+  if (!aligned && bestScore >= initialScore - 1e-3) return cand;
+  return {
+    ...cand,
+    placements: pls,
+    proxyEnergy: bestScore,
+    ...(aligned && {
+      reservedLabelBoxes: [...pls].flatMap(([id, at]) => {
+        const inst = ir.instances.get(id)!;
+        const pose = poseOf(inst, at);
+        return (pose && placementLabelBoundsV2(inst, pose, at.position)) ?? [];
+      }),
+    }),
+  };
 }
 
 /** Seat an unbranched passive path between local rail taps on one signal row.
