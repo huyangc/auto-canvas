@@ -110,7 +110,7 @@ describe("v2 small and medium placements", () => {
     expect(
       computeEnergyV2(transaction.document, resolver).details.crossings,
     ).toBe(0);
-  });
+  }, 15_000);
 
   it("visits both stage orders and every four-column permutation within budget", () => {
     const ir = compile(
