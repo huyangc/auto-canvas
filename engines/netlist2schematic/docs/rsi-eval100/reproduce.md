@@ -1,6 +1,6 @@
 # 100 例实验复核与复现
 
-本任务只修改 Netlist2Schematic 引擎。实验分支为 `N2Simprove-by-zsh`，生产默认行为未改变；PR 保持未合并。运行代码冻结在 `cb404033`，后续提交只加固评测工具、测试及文档。
+本任务只修改 Netlist2Schematic 引擎。实验分支为 `N2Simprove-by-zsh`，生产默认行为未改变；PR 保持未合并。第一阶段运行代码冻结在 `cb404033`；用户随后授权的布局阶段冻结在 `6abbe864`，详见[布局阶段记录](layout-followup.md)。两阶段报告分别保留，不覆盖首次结果。以下先列第一阶段复核方法，再列新布局方法。
 
 ## 实验改动怎样触发
 
@@ -50,3 +50,30 @@ foreach ($rsiLabel in @('baseline-pilot', 'final-baseline', 'final-current')) {
 - `final-report/pictures/index.html`：GT、冻结基线、实验版；只有完整验收通过的成品展示为成功。
 
 多目标标准和工程容差保持冻结。局部关系的测量不等于完整功能识别准确率，复杂区域、歧义附件及标注清晰度仍有未知项。图像字节相同只证明没有视觉变化；新出图成功与计时下降分别报告，不冒称整体审美提高。
+
+## 新布局阶段
+
+新增两个独立环境开关，生产缺省仍是 `off`：
+
+| 环境变量 | 开启值 | 触发范围 |
+| --- | --- | --- |
+| `NETLIST2SCHEMATIC_RSI_BRIDGE` | `two-ended` | 双端模块原插入失败时，在原试案额度内试用端点感知姿态；不移动有源框架 |
+| `NETLIST2SCHEMATIC_RSI_PARTIAL` | `known-modules` | 有源框架中只有部分无源模块识别成功时，保留这些模块；未识别器件仍参与原核心布局 |
+
+普通 flow 不读取实验目录、历史图或 GT；这些开关只看当前拓扑、原始端口和几何。没有命中条件就保留原路径。第二项不把未识别器件算进识别覆盖率，也不新增电气连接。
+
+完整复算已保存的本阶段统计（不运行 SA/A*）：
+
+```powershell
+& $rsiPython -X utf8 -B tools\rsi_layout_final.py summary --experiment $rsiExperiment
+```
+
+本阶段清单为 `layout-followup/final-plan.json`，同时绑定原始基线和上一阶段记录。页面输出到 `layout-followup/final-report/index.html`，100例均称为回归集；独立补充集及冻结后迁移例单列。阶段尚未跑完或验收记录过期时，汇总明确显示未完成。
+
+需自行新增明确标记的定向复跑时，可用下列命令；该请求不会替换已冻结的最终结果：
+
+```powershell
+& $rsiPython -X utf8 -B tools\rsi_experiment.py run --experiment $rsiExperiment --engine . --label manual-layout-repeat --cases E029 --recovery-experiment keep-normal-success --power-experiment directional --bridge-experiment two-ended --partial-experiment known-modules
+```
+
+原生产基线比较仍须用冻结基线引擎；只关闭本轮两个布局开关，对应的是上一阶段策略，不等于关闭此前恢复及供电实验。
