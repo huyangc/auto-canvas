@@ -7,6 +7,7 @@ All proposals share the caller's deadline and full-check count.
 from collections import Counter
 from copy import deepcopy
 from itertools import zip_longest
+import os
 from time import perf_counter
 
 from netlist2schematic.routing.routing_rules import EPS, build_scene, check_deadline, segment_distance
@@ -14,6 +15,11 @@ from .terminal_slots import is_terminal, _targets, _channels, _score
 from .module_connections import check_guides
 
 VERSION = 'failed-module-2d-v2'
+
+
+def bridge_poses_enabled():
+    """Opt-in RSI experiment; ordinary successful packing never enters here."""
+    return os.environ.get('NETLIST2SCHEMATIC_RSI_BRIDGE', 'off') == 'two-ended'
 
 
 def anchor_profiles(par, frame, comps, index, group, options):
@@ -91,7 +97,21 @@ def placement_trials(par, frame, comps, nets, index, group, options, *, deadline
 
     def proposals(profile):
         if not is_terminal(profile):
-            yield from slot_trials(par, frame, comps, index, profile, options)
+            original_trials = slot_trials(par, frame, comps, index, profile, options)
+            if bridge_poses_enabled() and profile['role'] == 'bridge':
+                from .module_alternatives import alternatives
+                poses = alternatives(par, frame, comps, nets, index, profile,
+                                     options, scene, channels, deadline, prefilter_bridge=True)
+                # Use the same endpoint-aware poses as the normal finishing
+                # step, but before insertion succeeds. Preserve old trials
+                # and the existing 48-check branch quota; no extra A* or time.
+                for new, old in zip_longest(poses, original_trials):
+                    if new is not None:
+                        yield new
+                    if old is not None:
+                        yield old
+            else:
+                yield from original_trials
             return
         vector, anchor, _, live = _anchor_geometry(par, frame, comps, index, profile, options)
         geometry = _geometry(par, frame, comps, index, profile, vector, options)
@@ -134,6 +154,8 @@ class LocalPackingSearch:
         self.details = dict(version=VERSION, applied=False, transactions=[], trials=0,
                             max_blockers=2, max_transactions=4, max_light_states=512,
                             max_targets_per_profile=32)
+        if bridge_poses_enabled():
+            self.details['bridge_pose_policy'] = 'two-ended-v1'
         report['insertion_search'] = self.details
 
     def available(self):

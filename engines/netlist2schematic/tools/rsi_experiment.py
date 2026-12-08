@@ -49,7 +49,9 @@ def resources(root):
 
 
 def request_environment(cwd, experiment_env=None):
-    environment = {**os.environ, 'PYTHONUNBUFFERED': '1', 'PYTHONDONTWRITEBYTECODE': '1', **(experiment_env or {})}
+    inherited = {key:value for key,value in os.environ.items()
+                 if not key.startswith('NETLIST2SCHEMATIC_RSI_')}
+    environment = {**inherited, 'PYTHONUNBUFFERED': '1', 'PYTHONDONTWRITEBYTECODE': '1', **(experiment_env or {})}
     # Never let a caller's unrelated project redirect the frozen symbol tree.
     environment['ANALOG_CANVAS_ROOT'] = str(Path(cwd).resolve()/'analog-canvas-main')
     return environment
@@ -273,6 +275,8 @@ def run_cases(args):
     codes = engine_files(args.engine)
     experiment_env = {'NETLIST2SCHEMATIC_RSI_RECOVERY': args.recovery_experiment,
                       'NETLIST2SCHEMATIC_RSI_POWER': args.power_experiment}
+    if getattr(args, 'bridge_experiment', None) is not None:
+        experiment_env['NETLIST2SCHEMATIC_RSI_BRIDGE'] = args.bridge_experiment
     signature = digest({'code': codes, 'protocol': file_hash(args.experiment / 'protocol.json'),
                         'environment': experiment_env})
     for tag in tags:
@@ -345,6 +349,7 @@ def main():
     p.add_argument('--supplement', type=Path)
     p.add_argument('--recovery-experiment', choices=('off', 'keep-normal-success'), default='off')
     p.add_argument('--power-experiment', choices=('off', 'directional'), default='off')
+    p.add_argument('--bridge-experiment', choices=('off', 'two-ended'))
     args = parser.parse_args()
     (prepare if args.mode == 'prepare' else run_cases)(args)
 

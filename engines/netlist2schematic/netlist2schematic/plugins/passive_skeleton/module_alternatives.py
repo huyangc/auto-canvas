@@ -8,10 +8,10 @@ from copy import deepcopy
 from itertools import product
 from statistics import median
 
-from ...routing.routing_rules import check_deadline
+from ...routing.routing_rules import check_deadline, segment_hits_rect
 from .placement import (_anchor_geometry, _geometry, _translated, _point_exit,
                         _approach_paths, _guest_forbidden_strips, snap)
-from .terminal_slots import is_terminal, _targets
+from .terminal_slots import is_terminal, _targets, _local_shapes, _shift_rect, _overlap
 
 
 def frame_preserved(before, after, own):
@@ -21,7 +21,8 @@ def frame_preserved(before, after, own):
                 for i in range(len(before.comps)) if i not in own))
 
 
-def _bridge_targets(frame, index, group, geometry, anchors, scene, options):
+def _bridge_targets(frame, index, group, geometry, anchors, scene, options, *,
+                    local_bodies=(), deadline=None):
     own = {index[n] for n in group['members']}
     points = anchors
     ports, box = geometry[6]['ports'], geometry[5]
@@ -44,21 +45,30 @@ def _bridge_targets(frame, index, group, geometry, anchors, scene, options):
                            rect[cross+2]+options.halo-box[cross]+step))
     candidates = []
     for a,b in product(along,transverse):
+        check_deadline(deadline, 'module_pose_targets')
         raw = [0.,0.];raw[axis]=a;raw[cross]=b
         raw = tuple(snap(v,step) for v in raw)
         if any(abs(raw[k]-target[k]) > radius for k in (0,1)):
             continue
+        if local_bodies:
+            moved = [_shift_rect(body, raw) for body in local_bodies]
+            if any(_overlap(body, obstacle) for body in moved for obstacle in obstacles):
+                continue
+            if any(segment_hits_rect(a, b, body) for segments in scene.fixed_segments.values()
+                   for a, b in segments for body in moved):
+                continue
         distance = sum(abs(raw[k]+ports[j][k]-points[j][k]) for j in (0,1) for k in (0,1))
         candidates.append((distance,raw))
     return list(dict.fromkeys(raw for _,raw in sorted(candidates)))[:12]
 
 
-def alternatives(par, frame, comps, nets, index, group, options, scene, channels, deadline):
+def alternatives(par, frame, comps, nets, index, group, options, scene, channels, deadline, *,
+                 prefilter_bridge=False):
     """Try a few complete poses with endpoint-aware ordering, without A*."""
     group = deepcopy(group)
-    saved = frame.passive_module_guides[group['id']].get('spacing', {})
-    group['spacing_policy'] = saved.get('policy', 'compact')
-    group['extra_keepout'] = saved.get('extra_keepout', 0)
+    saved = getattr(frame, 'passive_module_guides', {}).get(group['id'], {}).get('spacing', {})
+    group['spacing_policy'] = saved.get('policy', group.get('spacing_policy', 'compact'))
+    group['extra_keepout'] = saved.get('extra_keepout', group.get('extra_keepout', 0))
     vector, anchor, other, live = _anchor_geometry(par,frame,comps,index,group,options)
     terminal = is_terminal(group)
     if not terminal and (group['role'] != 'bridge' or other is None):
@@ -86,7 +96,9 @@ def alternatives(par, frame, comps, nets, index, group, options, scene, channels
             targets = _targets(par,frame,comps,index,group,geometry,anchor,live,scene,channels,options,deadline,
                 forbidden=_guest_forbidden_strips(par,frame,comps,index,group), max_states=32)[:4]
         else:
-            targets = _bridge_targets(frame,index,group,geometry,points,scene,options)
+            bodies = _local_shapes(par, comps, geometry, options)[0] if prefilter_bridge else ()
+            targets = _bridge_targets(frame,index,group,geometry,points,scene,options,
+                                      local_bodies=bodies, deadline=deadline)
         for target in targets:
             trial = _translated(frame,geometry,target,options.grid_step)
             if tuple((trial.pos_of(i),trial.orient[i]) for i in sorted(own)) == existing:
@@ -111,6 +123,10 @@ def alternatives(par, frame, comps, nets, index, group, options, scene, channels
             choices = [old+[(group['ends'][1],path)] for old,path in product(choices,
                 _approach_paths(par,trial,index,other,guide['ports'][1],options))]
         for paths in choices:
+            if prefilter_bridge and any(not scene.body_allowed(net, a, b, i, rect)
+                    for net, path in paths for a, b in path
+                    for i, rect in scene.body_rects if i not in own):
+                continue
             candidate = deepcopy(trial)
             for net,path in paths:
                 candidate.passive_module_guides[group['id']]['routes'].setdefault(net,[]).extend(
