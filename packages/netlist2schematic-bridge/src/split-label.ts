@@ -14,7 +14,6 @@ import {
 import {
   circuitComponentTerminals,
   foldNetName,
-  scalarCellTerminals,
   scalarConnectivityEvidence,
   type CircuitProject,
   type Net,
@@ -134,11 +133,7 @@ export function conductorHasNamingLabel(
   doc: SchematicDocument,
   resolver: SymbolResolver,
   netId: string,
-  target: {
-    name: string;
-    scope: "local" | "global";
-    formalSupplyId: string | undefined;
-  },
+  target: { name: string; scope: "local" | "global" },
   endpoint: RouteEndpoint,
   plannedDocument: () => SchematicDocument | undefined,
   claims: SchematicDocument["connectivityEvidence"],
@@ -181,23 +176,19 @@ export function conductorHasNamingLabel(
     )
       return false;
     if (savedClaim.scope === target.scope) return true;
-    // An opposite-scope label can be the visible owner if its saved group
-    // already joins the target through another claim or a formal supply Pin.
+    // An opposite-scope label can be the visible owner only if its saved
+    // group already carries the target scope through another claim. A formal
+    // supply Pin joins the conductors but does not make the group global.
     const group = logicalNetByBaseNet.get(binding.netId);
     return (
       group !== undefined &&
-      (scalarConnectivityEvidence(planned).some(
+      scalarConnectivityEvidence(planned).some(
         (e) =>
           e.kind === "name-claim" &&
           e.scope === target.scope &&
           foldNetName(e.name) === name &&
           logicalNetByBaseNet.get(e.netId) === group,
-      ) ||
-        scalarCellTerminals(planned.netlist).some(
-          (pin) =>
-            pin.id === target.formalSupplyId &&
-            logicalNetByBaseNet.get(pin.netId) === group,
-        ))
+      )
     );
   });
 }

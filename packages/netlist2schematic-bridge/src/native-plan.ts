@@ -794,7 +794,7 @@ function planOnGrid(
   );
   // A formal Pin on a supply symbol or power label groups globally even
   // when the group's only authored claims are local.
-  const formalSupplies = new Map<string, string>();
+  const formalSupplies = new Set<string>();
   const redrawnGroups = new Set<string>();
   for (const pin of scalarCellTerminals(doc.netlist)) {
     const group = groups.get(pin.netId);
@@ -805,12 +805,12 @@ function planOnGrid(
         (a) => a.id === pin.interfaceAnnotationId && a.kind === "power-label",
       )
     )
-      formalSupplies.set(group.id, pin.id);
+      formalSupplies.add(group.id);
     for (const id of pin.interfaceInstanceIds) {
       const saved = savedSymbols.get(id);
       if (!isSupplyPortSymbol(saved ?? instances.get(id)?.symbolId ?? ""))
         continue;
-      formalSupplies.set(group.id, pin.id);
+      formalSupplies.add(group.id);
       if (!saved || group.scope === "global") continue;
       redrawnGroups.add(group.id);
       if (!markerNameClaim(doc, pin.netId, pin.name, id))
@@ -1093,11 +1093,7 @@ function planOnGrid(
           doc,
           resolver,
           netId,
-          {
-            name,
-            scope: effectiveScope(group),
-            formalSupplyId: formalSupplies.get(group.id),
-          },
+          { name, scope: effectiveScope(group) },
           anchor.endpoint,
           plannedDocument,
           host ? powerClaims : doc.connectivityEvidence,
