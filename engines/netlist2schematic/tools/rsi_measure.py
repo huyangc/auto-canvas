@@ -15,7 +15,7 @@ import time
 from statistics import median
 import xml.etree.ElementTree as ET
 
-from rsi_experiment import digest, file_hash, read, save
+from rsi_experiment import digest, file_hash, read, save, first_legal_timing
 
 
 def load_module(name, path):
@@ -24,6 +24,17 @@ def load_module(name, path):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
+
+
+def save_audit(path, result):
+    """Keep previous measurement evidence when an audit adapter is tightened."""
+    path = Path(path)
+    if path.exists():
+        archive = path.parent/'audit-history'/(file_hash(path)+'.json')
+        archive.parent.mkdir(exist_ok=True)
+        if not archive.exists():
+            archive.write_bytes(path.read_bytes())
+    save(path, result)
 
 
 def canonical_dependencies(dependencies, engine_roots):
@@ -168,13 +179,39 @@ def frozen_readability(scene, experiment, record, evaluator, research, area):
     return report
 
 
+def delivery_binding(record):
+    """Bind measurements to one successfully delivered native/formal artifact set."""
+    if (record.get('status') != 'complete_artifacts_pending_independent_audit'
+            or record.get('exit_code') != 0):
+        return None
+    flow = read(Path(record['output'])/'flow-result.json')
+    if flow != record.get('flow_result'):
+        raise ValueError('Delivery record changed after the request')
+    display = flow['display']
+    if flow.get('native_valid') is not True or display.get('status') != 'valid':
+        raise ValueError('Delivery did not complete valid native and formal artifacts')
+    native, svg = Path(record['placement']), Path(record['formal_svg'])
+    if (native.resolve() != Path(flow['native_placement']).resolve() or
+            svg.resolve() != Path(display['primary_svg']).resolve()):
+        raise ValueError('Artifact paths disagree with the delivery record')
+    formal = read(display['record'])
+    if (file_hash(native) != flow['native_sha256'] or
+            flow['native_sha256'] != formal['original_file_sha256'] or
+            Path(formal['original_placement']).resolve() != native.resolve()):
+        raise ValueError('Native placement is not the one used to draw the formal SVG')
+    if file_hash(svg) != display['svg_sha256'] or display['svg_sha256'] != formal['svg_sha256']:
+        raise ValueError('Formal SVG does not match the delivered snapshot')
+    return formal
+
+
 def audit(path, experiment, evaluator):
     from netlist2schematic.common.sa_saved import load_placement, saved_routing_options
     from netlist2schematic.routing.sa_routing import validate_final_routes
     from netlist2schematic.routing.routing_rules import build_scene
     from netlist2schematic.plugins.formal_output import formal_output
     record = read(path)
-    if not record.get('placement'):
+    formal = delivery_binding(record)
+    if formal is None:
         return {'status': 'not_generated', 'reason': record['status']}
     started = time.perf_counter()
     data, source, par, placement, comps, nets, index = load_placement(record['placement'])
@@ -189,7 +226,6 @@ def audit(path, experiment, evaluator):
                                                   list(data['routes'].items()), options=options)
     if metrics != data['metrics']:
         raise ValueError('Saved metrics disagree with independently checked routes')
-    formal = read(record['flow_result']['display']['record'])
     if formal_output._digest(formal_output._snapshot(formal)) != formal['snapshot_sha256']:
         raise ValueError('Formal snapshot mismatch')
     native_scene = build_scene(par, nets, placement, index, options=options)
@@ -206,7 +242,10 @@ def audit(path, experiment, evaluator):
     if sorted(components) != sorted(c['id'] for c in comps):
         raise ValueError('Formal SVG does not display every device exactly once')
     bounds = [float(n) for n in xml.attrib['viewBox'].split()]
-    result = {'status': 'valid', 'validation': validation, 'metrics': metrics,
+    result = {'status': 'valid', 'audit_version':'delivery-bound-v2',
+              'delivery_sha256':file_hash(Path(record['output'])/'flow-result.json'),
+              'native_sha256':file_hash(record['placement']), 'formal_svg_sha256':file_hash(record['formal_svg']),
+              'first_legal_timing':first_legal_timing(record), 'validation': validation, 'metrics': metrics,
               'width': bounds[2], 'height': bounds[3], 'canvas_area': bounds[2]*bounds[3],
               'device_count': len(comps), 'visible_pin_count': sum(len(c['nodes']) for c in comps),
               'geometry_identity': digest({'placement': data['placement'], 'grid': data.get('layout_grid'),
@@ -258,7 +297,7 @@ def main():
             result = audit(record, args.experiment, evaluator)
         except (ValueError, KeyError, OSError, TypeError) as error:
             result = {'status':'invalid', 'reason':str(error)}
-        save(record.parent / 'independent-audit.json', result)
+        save_audit(record.parent / 'independent-audit.json', result)
         print(record.parent.parent.name, result['status'], result.get('research_scene_validation', {}).get('state'),
               result.get('reason', '')[:160], flush=True)
 

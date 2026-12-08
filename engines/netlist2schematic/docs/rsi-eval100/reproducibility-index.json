@@ -1,0 +1,2351 @@
+{
+  "format": "rsi-eval100-reproducibility-index-v1",
+  "baseline_commit": "e38cd332544c9cef00be5a4c546043c00dd2e4b9",
+  "frozen_runtime_commit": "cb404033",
+  "task_branch": "N2Simprove-by-zsh",
+  "main_manifest_sha256": "734c67dbaae856977c6cc717275d5bf62275d6e5a28c0ce24bcefc09d2851f16",
+  "protocol_sha256": "2b4e5d342b2a898e5fcadbe1eaf745b659ea8f96042f6868b32aec4b7e7c927d",
+  "split_sha256": "e710d72d5d16459b4c41b35e62d00e4f077463c6396d437eb30236d983242f45",
+  "measurement_manifest_sha256": "d089b3b75045ac8dc6bb1b609331dd5652aa4f9376e2f0258fd392743db67bd0",
+  "final_plan_sha256": "18f77fc87349336819fab8d13096f34ea3321f9fb9f6522c9ad1f445ab76a260",
+  "parameters": [
+    "--time-seconds",
+    "120",
+    "--seed",
+    "20261029",
+    "--iterations",
+    "20000",
+    "--formal-output",
+    "auto",
+    "--formal-power-rails",
+    "auto",
+    "--net-labels",
+    "off"
+  ],
+  "end_to_end_seconds": 120,
+  "parallelism": 1,
+  "main_cases": [
+    {
+      "tag": "E001",
+      "source_id": "ar-446",
+      "size_bin": "16-20",
+      "device_count": 18,
+      "cell": "dut",
+      "device_types": {
+        "I": 2,
+        "NMOS": 8,
+        "PMOS": 8
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ar-446",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ar-446/preview.svg?v=c4df2d8dc2123cbf22610085d079ab17c3b251f62e559322f7f17e7a679a10e2&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "7de9a4e3cf21178790641c9706297dc278d1db3f0d1a7154098963b36d37e071",
+        "gt.svg": "0ba247eabe234ba9e428f11e6970c6d150a9c5260904acc4468303b49ded8197",
+        "project.json": "aa0308b512cffc7c095c3daa381ef78ea28c7503eb28c7d3306566c28b44f628",
+        "abstract-export.json": "3fbe72828e2e049b6e4335357c06ab9be4b5284211447fdd72a5859c3cadef92",
+        "input-audit.json": "a51f6e8c2ae28aefbfd900bdafb84dbb744a1a2172c70e0c1992af4d3b899901"
+      }
+    },
+    {
+      "tag": "E002",
+      "source_id": "ag-647",
+      "size_bin": "06-10",
+      "device_count": 10,
+      "cell": "dut",
+      "device_types": {
+        "C": 1,
+        "I": 1,
+        "NMOS": 6,
+        "R": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-647",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-647/preview.svg?v=8891b9c57b23806a896d7861e22ce5999fbb6033a666e82ca565468c4ed30055&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "b0b17ea99f936976ddb00309a11219c6dce998ca5c6791d7fa2f7d7ef1f1bcec",
+        "gt.svg": "a326f4e553f770ce18a34e9f3fc8471c9485822fc109217352e3bd9e7c68debe",
+        "project.json": "1766d292168ea5826fb3d9a7301be218233a0eddd745dd519ddea88c875a8169",
+        "abstract-export.json": "006a2fc4cc76ddbe06aa9a218ad9d4ee61112f8496bbcda65920c6c586852e85",
+        "input-audit.json": "12cc7d898c40ed87e1f2242e8a50bf1e6d9ec7f3498ed8a7073c740c8c98487b"
+      }
+    },
+    {
+      "tag": "E003",
+      "source_id": "amsnet-458",
+      "size_bin": "01-05",
+      "device_count": 2,
+      "cell": "dut",
+      "device_types": {
+        "NMOS": 1,
+        "PMOS": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=amsnet-458",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/amsnet-458/preview.svg?v=8257a817569d93c1d54943130bb0bff6d912a66fd1afa5352ec2a3c53cd10e21&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "33764dac7ac59ba17a00b1ccd4e5210b59b818e98216a8d6a7b098182b3636b4",
+        "gt.svg": "517ce86d4b579025e9693ddc19df49759e5ce62d4d6a4e47054e945d95a5d230",
+        "project.json": "b1768eb5d43261489ef14c83fff04a82676af442b4438f90c2c2d1ea6c31ff4b",
+        "abstract-export.json": "fc57292fd91961b017ce21aa0b1a29d2a199a767f11cb1b47b0776c17468c799",
+        "input-audit.json": "5fc308fe57fea8d4e17ce520bad6089e77ee5ac88173d1d56b6190e55d82a863"
+      }
+    },
+    {
+      "tag": "E004",
+      "source_id": "ar-4569",
+      "size_bin": "01-05",
+      "device_count": 4,
+      "cell": "dut",
+      "device_types": {
+        "NMOS": 4
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ar-4569",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ar-4569/preview.svg?v=f3c0cf3d7309d3783c6e5ad76456ec8786f05f2abbcb68c37b30ebec5eea6e9e&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "1ce1a893017dc9c5d3db216e39a7a12a1434f0e11e4f31de5fa96905d8315b69",
+        "gt.svg": "2b5cd9c9e8f448f09afcce857ed3102b23a16d0eb4fabc9cd1e6d2040dd63bb0",
+        "project.json": "730bf03b50f4abd9a7c515943fe9ee1dd564df9edcf184bdaa962d9ea0563d2d",
+        "abstract-export.json": "a8641ff81d911c063110354e6a19305150d5ee84b42a6c67dfa14b61c2405f7f",
+        "input-audit.json": "6b60bf6c0c1b1e39adca6a909177596858539c960f6bdaece581140a85028cde"
+      }
+    },
+    {
+      "tag": "E005",
+      "source_id": "ag-309",
+      "size_bin": "11-15",
+      "device_count": 13,
+      "cell": "dut",
+      "device_types": {
+        "NMOS": 9,
+        "PMOS": 4
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-309",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-309/preview.svg?v=13b5d7d53492f4791c95ba80bf4e70c7274b654ee89104296f90f7cb14aeae37&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "96e6bc16d2e1294e51f1b8d5b633cefb343163ad32b73937db266f50dfe4254a",
+        "gt.svg": "39acd3fa8c1f4c76c89fa29e29fc144a1204ac69cb6e572fea09271daad35b11",
+        "project.json": "93d854ad3a157df656cc1f15543ca3daa5876092271b96fe62983c5e4a285cef",
+        "abstract-export.json": "e68b90118e1a943214ac3af2062b4724ca0bd4becd148f27ce1c39f3ca2bea83",
+        "input-audit.json": "e23d4cc0843134846f79f072fa6571b677a980df31b605b65c848b4b7ab89333"
+      }
+    },
+    {
+      "tag": "E006",
+      "source_id": "ar-5862",
+      "size_bin": "06-10",
+      "device_count": 6,
+      "cell": "dut",
+      "device_types": {
+        "C": 2,
+        "I": 1,
+        "NMOS": 1,
+        "R": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ar-5862",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ar-5862/preview.svg?v=48bc3f757f4c30e160aab7592572d1a0dc31b702c579573db97452b3391e017c&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "938a1be053159c73efb26f6f4ad4c11fc8aa7a6dbf1a120f26b50defb8865fa4",
+        "gt.svg": "e583b8584d35de0c122f6944fbece110f689b4b99265dcc5f2d16b186f8d15d7",
+        "project.json": "d5925ed6a6f8bc31c7c20e404c6282350ba010c82e6a7df4c7cc763f50442e98",
+        "abstract-export.json": "653e5a9138dcbda00d79eecfa418232c589c670776a2013e835a573c82745a84",
+        "input-audit.json": "fdd523ad13445377c8a09ea13880b15eb495c5af1211b995db454e1c80de278a"
+      }
+    },
+    {
+      "tag": "E007",
+      "source_id": "i2n-2146",
+      "size_bin": "06-10",
+      "device_count": 9,
+      "cell": "dut",
+      "device_types": {
+        "NMOS": 7,
+        "PMOS": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=i2n-2146",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/i2n-2146/preview.svg?v=5f8dda2277bc4e112899b6c4dedcc32db286dc1f1b4a80ede1e9fad001cd4b6a&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "c0b3f76a8217c492289f71153963417ccafa41816190c53c11f21893601e2ff3",
+        "gt.svg": "5212c29e51fa83246517fbb1b599549ec8a8f2f4d15b8729da7e00695722c679",
+        "project.json": "926a41b0a9a38024c1a6aa3e1835d50017fd73a47067057c679102ff2236b87f",
+        "abstract-export.json": "278f2c0845e691e8890a76065e43502428bbed96c60856beccb23f4bb51bddd2",
+        "input-audit.json": "2a1a5d028842cb28a1437bbda0e551016e7328b877e4918a6a2b4e2821466065"
+      }
+    },
+    {
+      "tag": "E008",
+      "source_id": "amsnet-726",
+      "size_bin": "06-10",
+      "device_count": 9,
+      "cell": "dut",
+      "device_types": {
+        "C": 3,
+        "I": 1,
+        "NMOS": 1,
+        "PMOS": 4
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=amsnet-726",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/amsnet-726/preview.svg?v=b13d80d07734f16b2198b36bb70785a53187ab611e5bff4b3b3bc7dfd8130018&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "f8e169fe52e8e8e1801960bc42eda9474c8965fcdc34cbcdffb7e06f45b9c460",
+        "gt.svg": "45273c109632fd73294f064f61d284f03b4af17547aca3a511e440be393fd62d",
+        "project.json": "61c8d5b6e55d6cb863ba03f859c0768c207d9d09a1986ce586162639dc2a56f1",
+        "abstract-export.json": "9ed28501e629875f1aa0ab8d5095b8c8e57d1492ba49a26ffc2f7c843cf440a5",
+        "input-audit.json": "3076d37f13f12337e8c70a31268acd459fac726cc4fc187cfce6bfe2eba0cc70"
+      }
+    },
+    {
+      "tag": "E009",
+      "source_id": "ag-1280-ea",
+      "size_bin": "16-20",
+      "device_count": 18,
+      "cell": "EA",
+      "device_types": {
+        "NMOS": 9,
+        "PMOS": 8,
+        "R": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-1280-ea",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-1280-ea/preview.svg?v=51e33dcd1042178a2953ca6a3825287e9854ed4c82720ef3e0b0c3cc22bcbc6d&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "2fbdbb5b90a205168b38d4fafe865b17acb4db69eb26c12fb421ce673d0ab616",
+        "gt.svg": "e2a41c72a1483774e41a29776f5b31a7940efce5575c9eccfc27c680f4318641",
+        "project.json": "d6030684669caa65fc69ae4ee0f8284c445aace0dfe1383ba4db42506e2b7a2f",
+        "abstract-export.json": "9a86617e3c9ea53b34c9f80379d0db95b61418d7b44eee95ccdb6a6334836a79",
+        "input-audit.json": "da3ee0f668c9979742eb503a3119abdef93da922b41162eb0caf61ff24d6f8e2"
+      }
+    },
+    {
+      "tag": "E010",
+      "source_id": "i2n-709",
+      "size_bin": "16-20",
+      "device_count": 20,
+      "cell": "dut",
+      "device_types": {
+        "C": 2,
+        "PMOS": 8,
+        "NMOS": 8,
+        "R": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=i2n-709",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/i2n-709/preview.svg?v=2d1377c2a8851f8a526cf1b6f3afd7b6341d6511513e8d8c1f50b78f6f3eec68&render=formula-label-v5",
+      "subset": "holdout",
+      "files": {
+        "input.cir": "75aaa3feccb7a1a87b059b049ab300829ae59181b7cfc34168a41e82dccf0aa8",
+        "gt.svg": "474f9789e555c7bf5cf09aeedb150b5a8a6d2e63ef0faddac694e2814cca8a81",
+        "project.json": "18f916ebc3c659ba289250f34e9e0484cd341ea8dbb25c4eaeda65c70ccb55d0",
+        "abstract-export.json": "860594005af90e1ed8546f8ebcd92668894edb679a1f2319bb1e444c887088e1",
+        "input-audit.json": "8eaa4f7a70e50fa7eaf0000384ce950a723110f8ba3b7cb900978d1126e2da58"
+      }
+    },
+    {
+      "tag": "E011",
+      "source_id": "i2n-1116",
+      "size_bin": "16-20",
+      "device_count": 16,
+      "cell": "dut",
+      "device_types": {
+        "I": 2,
+        "PMOS": 8,
+        "NMOS": 6
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=i2n-1116",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/i2n-1116/preview.svg?v=9aa0a87a33df1ebe510c69ca981eae23dfcbe1c358fdcbd922c5e5075fd45a31&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "dcca20877e707073565c7577bff1bbb3a7ae41beb2d6b269ac009816f24af4d6",
+        "gt.svg": "19355fea0dd0aad2d4d9d0c7013fb93faa218a9f2d6b7ba582d4b1f7c11b247d",
+        "project.json": "af39b95b971247b25b5ce19fb87745be6563520ab990371bb8432625ace76e97",
+        "abstract-export.json": "28557857585a1ea97576089554cfff9c3d7761f629a338c0a35bc3d474d9f3a2",
+        "input-audit.json": "a3ff907b0414ecebd546432ab92f34789d198f2de4892c01345ffbaaa0290c70"
+      }
+    },
+    {
+      "tag": "E012",
+      "source_id": "ag-553",
+      "size_bin": "11-15",
+      "device_count": 11,
+      "cell": "dut",
+      "device_types": {
+        "C": 2,
+        "I": 1,
+        "PMOS": 3,
+        "NMOS": 4,
+        "R": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-553",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-553/preview.svg?v=0b0d8ddcd21b6ba090ae54ba695af2af5b658a7db0781622b5e3d2745d03c523&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "6ba7bd1c817b77e74843a918739cb3777f133a709d76a74757d730a69ccc6d53",
+        "gt.svg": "a91730d30fc7f1121d62eda8ebf29d9788137c4604cb10e0610b1cb1506c718f",
+        "project.json": "225e9ef42b24eced1cea9bbf63c2044c9bb35efa3848841b849b1e6b45f63e34",
+        "abstract-export.json": "fa883a7faadff7fc8d9b4e2f280ce1fb4eedb9a8dde8ab1ac65ba29a09a354d7",
+        "input-audit.json": "11c5a6fc84e6d9b79a364a1de4bc896963189863a47dbed6d1215ce7cf700858"
+      }
+    },
+    {
+      "tag": "E013",
+      "source_id": "i2n-1926",
+      "size_bin": "01-05",
+      "device_count": 5,
+      "cell": "dut",
+      "device_types": {
+        "PMOS": 3,
+        "NMOS": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=i2n-1926",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/i2n-1926/preview.svg?v=d6d7e1881ab2bd9f1249f9b944746d03f320309607b05a876a050d3c954cf2fd&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "efe29123330f8bfef120a635025ef52314016e498f7fe75e3afcfa7db93e8acb",
+        "gt.svg": "7f0c69c2b3a09e70729fc083cfe57a7c97274c4380048f156bd8182c6e841302",
+        "project.json": "a9c4ae24e018e312b43f8fb73e6e9e1c3ad59776b476ff4418705a7ec8f38dac",
+        "abstract-export.json": "a14bd86bf317fe1738d7f57e9a03c61779fb420633d4d5f7e54643ac2e71aee2",
+        "input-audit.json": "27ead6e9ca2c586c4365a2e532ffd9273fb9600ba8e256a1497842b4439aa8eb"
+      }
+    },
+    {
+      "tag": "E014",
+      "source_id": "i2n-156",
+      "size_bin": "06-10",
+      "device_count": 8,
+      "cell": "dut",
+      "device_types": {
+        "I": 4,
+        "R": 4
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=i2n-156",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/i2n-156/preview.svg?v=d7885371e1f05e7c61b70b6632c33412235deed50ede0aa4092da9a46e874c87&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "36f15fb68e0a9bcbc2269706745ea9a789b7627befccd5204f6d8a5791ab9c04",
+        "gt.svg": "af4a21e2af87817b60534b39884e9efd6fe3cd11f2008123bc6626e4aee9943b",
+        "project.json": "3ad183a9d7d4924580d982d9148036017458fa1be1b73022ca3fab2e52b1d554",
+        "abstract-export.json": "0fafef431d31f684bb7716c5755c894d60e712d51ac0ad20e035d4eeb3426ae9",
+        "input-audit.json": "520e5962a292b8837a265875704018c97ba4389e23e9a774604e38194516e766"
+      }
+    },
+    {
+      "tag": "E015",
+      "source_id": "ag-1579-a1",
+      "size_bin": "16-20",
+      "device_count": 19,
+      "cell": "A1",
+      "device_types": {
+        "NMOS": 11,
+        "PMOS": 7,
+        "R": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-1579-a1",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-1579-a1/preview.svg?v=0c0b2ce256d4af5ddea9ed6535cd431dc3ab57c55287ad437b20983ef22fab25&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "167bab4eaac7e1213f39c6764ab2ad35dc7c796354b01b0c441348983abb9073",
+        "gt.svg": "d58e2026c701f57989833785ab368adea37f6365f47b9788eefd08294d5e031c",
+        "project.json": "2902d8b0a666dde496859b33a339303fadddc416a50faf18bcb62b07afc75f3f",
+        "abstract-export.json": "6cf1357886df02a695b40e1bb55c16840888f7b5c17adf72aba5df5166405336",
+        "input-audit.json": "791bfc4b966aee074175ad684eef357b4945175170be6c0f0e42c64b81035889"
+      }
+    },
+    {
+      "tag": "E016",
+      "source_id": "ag-679",
+      "size_bin": "01-05",
+      "device_count": 2,
+      "cell": "dut",
+      "device_types": {
+        "NMOS": 1,
+        "PMOS": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-679",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-679/preview.svg?v=8a7acdd43f0a6a749b28cb12c7f30d27909177f0f129c16cdb73473250acd289&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "25a81101f49992a2a428d9d41e529cf87570d53c48a6512376e90ff078181fcd",
+        "gt.svg": "6159654068749adbd5484c24774faeb8b97f3f082962c97346859dc0fd64f61d",
+        "project.json": "dc76e084558e572fb2de1c0e751e268ce585104aa36f232b1eafb4bd51fed3ba",
+        "abstract-export.json": "6b713b1c69e13ff72e29ce60cba6ead537f2b63326d6c1f6620e6166cb97b015",
+        "input-audit.json": "23fd739a11aa45aa8f443cd30a9667f44ff496f4b7f55ae63de23241989e7ff4"
+      }
+    },
+    {
+      "tag": "E017",
+      "source_id": "ct-041",
+      "size_bin": "11-15",
+      "device_count": 12,
+      "cell": "dut",
+      "device_types": {
+        "C": 3,
+        "I": 2,
+        "NMOS": 1,
+        "PMOS": 2,
+        "R": 3,
+        "V": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ct-041",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ct-041/preview.svg?v=b113136886ced82512eb7a4cba275ea60c5cc1bfdc379056af2b2561eeea2b17&render=formula-label-v5",
+      "subset": "holdout",
+      "files": {
+        "input.cir": "8979083a15ffbcf409595b04bffd897d9ed48095c0d3e0bbd1bc404e04fcb78b",
+        "gt.svg": "c9715ac069f974c4c00bb5416a1a3a54677e27c0dbca99a351848f8cd42f87f9",
+        "project.json": "72137f5b06a7c5f9ab3b31e5d20063dd1ada0a302eaa11d52ed942c3bfda5ba5",
+        "abstract-export.json": "9bab5fee415d6a28dcbb42f5cfc38005a69c023dc1439b2d952e6bbe61a7ec00",
+        "input-audit.json": "5cffc9146820d4381b586ad65405fc52e9f4f96c4a606bcee1be8431b65521d6"
+      }
+    },
+    {
+      "tag": "E018",
+      "source_id": "i2n-1996",
+      "size_bin": "11-15",
+      "device_count": 14,
+      "cell": "dut",
+      "device_types": {
+        "C": 1,
+        "NMOS": 8,
+        "PMOS": 4,
+        "R": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=i2n-1996",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/i2n-1996/preview.svg?v=64626ff89c7abe7e8f7b84be1cb5d3442e8991454222b72353b96f0d1a50edc6&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "24eec861b2c0477623304363d9581fe67bf6b6b31adff68a502a0c4a957ae157",
+        "gt.svg": "1ea6b8b37106c5e918e25a967fbb99237af13f1c26dcd68c396a3917eb253fef",
+        "project.json": "b9cc69d06535493e1080b55209313914917e99261f8a76bf2e3abf19f592f11f",
+        "abstract-export.json": "0cec877a74baf93b5daf86e9ff08490a1a3a9bc8041289dce641d2e63e3bf863",
+        "input-audit.json": "fff5fbba9ba12a729ba48c3d30a005ab554835a703ffec9be2c729ac26526929"
+      }
+    },
+    {
+      "tag": "E019",
+      "source_id": "ag-17",
+      "size_bin": "01-05",
+      "device_count": 4,
+      "cell": "dut",
+      "device_types": {
+        "NMOS": 2,
+        "R": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-17",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-17/preview.svg?v=5e704f70e3813409eef8e78ccdca2b35ff945ac0a0f25a898dfc24cade7f4d25&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "48b7185c4dfadab62d4c5e9a40791ac3ac6a896126d4820fb8cc6b707fd0303f",
+        "gt.svg": "65b643f6e2d7eae33abce922d2aea4d9631727b26bb5046a0527970933c864ed",
+        "project.json": "032a26eba13b5608fc2e29579fdf58a7bb860052396fcbe17741a1e28b866eb8",
+        "abstract-export.json": "1b7291b607868fd6b5cd15b46a20698b16ee4cb69f6fe84756727202b15532ba",
+        "input-audit.json": "cf43b3d921cf9a517175f64bc80fc54a26e6271cbe22d6cbc8021e203aee62a9"
+      }
+    },
+    {
+      "tag": "E020",
+      "source_id": "i2n-117",
+      "size_bin": "11-15",
+      "device_count": 11,
+      "cell": "dut",
+      "device_types": {
+        "C": 2,
+        "I": 1,
+        "NMOS": 5,
+        "PMOS": 3
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=i2n-117",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/i2n-117/preview.svg?v=878a39c9bba9fa9337d766fdac2ba32ed9713397afc10e5e1f5d6c5abee562cc&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "019592cdea9b2b4290c42c5325e012df143e1f54d45306c96774c25035da0b67",
+        "gt.svg": "3924c8d8a5a3611f6e14e192e176a83b9924cfc19983f864aac5dcf363eee99d",
+        "project.json": "fbad8851c84feaa326b152797287843678d2edc4fc53b72d0cfbcba0c598e032",
+        "abstract-export.json": "9455228831b25a55ae566975be13355c88dfe9cf306210cf38098658ed6b1e08",
+        "input-audit.json": "3d4be408ac2a2a868d9e0c73f65c167a1c1e1299c9e4a3b0089c8848d30a68e5"
+      }
+    },
+    {
+      "tag": "E021",
+      "source_id": "amsnet-540",
+      "size_bin": "01-05",
+      "device_count": 4,
+      "cell": "dut",
+      "device_types": {
+        "C": 2,
+        "I": 1,
+        "NMOS": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=amsnet-540",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/amsnet-540/preview.svg?v=7497d9b213dcbcbb1895baf09a1602bd19d8de3103c390cc854f891c1c4e99c8&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "b762f638cbc89fa0a71c27f708eeacf0f04f208ab58100bc6b760613a8b18ebc",
+        "gt.svg": "bd698a4212e7060e2b0a5f9e7c26dbfecf648e14944d550ff0ae972192de6ad3",
+        "project.json": "5ffa9c0a4e69b5c7a49a96dca688bd062b27a2c9f63a4b40c7a99b93d20aa6e5",
+        "abstract-export.json": "9d235b324b7d7e2b8dd74b6917272e89a58b71aac0bee3c6e0c9598678af0e6c",
+        "input-audit.json": "b4345e4c900480205ab08b4928f6620aa5da3d8c6764709003c1e63a2265278e"
+      }
+    },
+    {
+      "tag": "E022",
+      "source_id": "ct-072",
+      "size_bin": "06-10",
+      "device_count": 8,
+      "cell": "dut",
+      "device_types": {
+        "I": 1,
+        "NMOS": 4,
+        "PMOS": 3
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ct-072",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ct-072/preview.svg?v=6b10b8eee2929d9b9abfd90edcf8a752ff255d67f7440968e2a4bada5e518ce6&render=formula-label-v5",
+      "subset": "holdout",
+      "files": {
+        "input.cir": "89147a5abd12c0dfa3ec1e0dc84a0a34a31655e245d4d0063de7e2266d3829a2",
+        "gt.svg": "6b9f14631c9c88d9ef5407cacef763fc54db5c52d324cd86a884a1e0b6d3662d",
+        "project.json": "2c2277b7a7cd3ecc60df505cfaeb746657256fd1628ef473214084c9e110acef",
+        "abstract-export.json": "99f7974ec11cca9699ab12a0183ec0b0d775c88661895511debf58b93a8cd427",
+        "input-audit.json": "36938d51e33e2ab1a0396191eb05a757485210233417c524a67a2aaa11232d7a"
+      }
+    },
+    {
+      "tag": "E023",
+      "source_id": "ag-532",
+      "size_bin": "06-10",
+      "device_count": 8,
+      "cell": "dut",
+      "device_types": {
+        "I": 1,
+        "L": 1,
+        "NMOS": 4,
+        "PMOS": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-532",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-532/preview.svg?v=a7be80e62ef946611a3daa307f3b029d6b98e88482a8a8dd615fae4cd3570b6b&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "fc000552ebc5e501f42fe80b5a54601d6f42fa20336ca828f0a7c6f357dea3c4",
+        "gt.svg": "ef04e576e9d2eb03a2ed58dc0bdda83a09cb700e11750e223bcdbc96401b26c9",
+        "project.json": "b8e62293b4b182169f453ed0f8598e40c4bf6117f027c8711cb29f976970f21a",
+        "abstract-export.json": "76d9a2c3bd2fc1c89f0bbc3442750042a00d0c3c12811bc7dcd76af46a9c6644",
+        "input-audit.json": "a21796934182687e5289336ad2f61dbd2c79ccfffb49512269e18f84b21dbaa0"
+      }
+    },
+    {
+      "tag": "E024",
+      "source_id": "ar-1885",
+      "size_bin": "06-10",
+      "device_count": 6,
+      "cell": "dut",
+      "device_types": {
+        "I": 2,
+        "NMOS": 1,
+        "PMOS": 2,
+        "R": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ar-1885",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ar-1885/preview.svg?v=ec1324d3d98d00c8b9b22fe5e152ba8c5a7fc14b2a4d41855220041288c66b11&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "195334d27f27696b1f5c06cb5b15067d15d9c873e9fe9cf4310e88aff52cf651",
+        "gt.svg": "727a40857e106d40162dbfad6b1fec96c6226ec538b1a0833a85db51496c047a",
+        "project.json": "68fe8d94577719c51c63cdabe10b93247610db80fd12a54f46a4c0a8ebf4a6cc",
+        "abstract-export.json": "0171e25b7956144e0a5b46d8af619d269eeafe0af563671aae93c26ed61b54a8",
+        "input-audit.json": "daf6b6a15e27990156e473af3f6e6026ea361507f78e7bca35f494e787027aa8"
+      }
+    },
+    {
+      "tag": "E025",
+      "source_id": "amsnet-639",
+      "size_bin": "01-05",
+      "device_count": 5,
+      "cell": "dut",
+      "device_types": {
+        "PMOS": 3,
+        "NMOS": 1,
+        "R": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=amsnet-639",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/amsnet-639/preview.svg?v=076ade38eead4180a8b6cb02e8d632e3977d89d113f6e32ef582f883882f362b&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "76017416407325030da1d94e52af2367afdbb69ce6b76a8a0c0037de2cdb9e06",
+        "gt.svg": "c5e9fd81b5f3e098bdfc7f5d3e39a80a7a72126b0e099041b64925966352d749",
+        "project.json": "0c4bdf6b9997d3682b11ae6b557f49fc217d07e02bd8f7f17aa1306602740e26",
+        "abstract-export.json": "f06b1cab1e09cc5ced2cf7c01b420be6a0376e2a385108d5b710fc19201d250b",
+        "input-audit.json": "c0c03b131ec55ab6abb7a632473e562217f2d2793c09c12323f9c524b4f79209"
+      }
+    },
+    {
+      "tag": "E026",
+      "source_id": "i2n-1884",
+      "size_bin": "11-15",
+      "device_count": 15,
+      "cell": "dut",
+      "device_types": {
+        "I": 1,
+        "NMOS": 8,
+        "PMOS": 3,
+        "R": 3
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=i2n-1884",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/i2n-1884/preview.svg?v=7aae25807085d24f94d3dd0c3865c517ff3cb2443d908bcc603a850a4c8d0a83&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "a96e98e7151a5205dc27df7b26071490648cab3fbfaa917a2223d98d29cfa249",
+        "gt.svg": "1ef05e2ea2be9ed709defe127663f8996a024b52ce64f6211d9337c15d58f3ea",
+        "project.json": "f20c92e14eba5d6473ce8c2025f6dde9218727de1c27b385ce3e6afa95d2eb85",
+        "abstract-export.json": "a0099ea3194e427956c116e8d2f99e7ebaaa49eae0caa9c21ffc835dcf7e2abb",
+        "input-audit.json": "d84f0883de3944319af868e51fcb9e19b1a7b2b200806d97429f33fe902034e2"
+      }
+    },
+    {
+      "tag": "E027",
+      "source_id": "amsnet-385",
+      "size_bin": "01-05",
+      "device_count": 5,
+      "cell": "dut",
+      "device_types": {
+        "C": 3,
+        "NMOS": 1,
+        "R": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=amsnet-385",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/amsnet-385/preview.svg?v=07bfa7611f77a690502a912f2dd9908f1183bdda6e483da33caea74593116bee&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "b9aa4645b052b2db0d9ba8fa3561f5b72b14540d66f08676b000e69a1652e63f",
+        "gt.svg": "f0a2ef3d1fb722fc6a7b4eef6cf93b8fbfdd992c08f3ec7a4d067d270c168b43",
+        "project.json": "251f738f686f16814b6ac14c7c84ebfd22f7e513d78469cc756746b825d23149",
+        "abstract-export.json": "d207192e3abd6f6961dae75d17640c197d217d7e45d3d9541f2d18bbe351297e",
+        "input-audit.json": "a355c01717d71a5f87f13cf4f2b15e3917952e0530a46cbbd09c4e24134b1f99"
+      }
+    },
+    {
+      "tag": "E028",
+      "source_id": "amsnet-5",
+      "size_bin": "01-05",
+      "device_count": 1,
+      "cell": "dut",
+      "device_types": {
+        "NMOS": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=amsnet-5",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/amsnet-5/preview.svg?v=e1abfcc8ae575b5be8dbe3c4be3acc82680bd51c23b18a1eda3add8867b003a0&render=formula-label-v5",
+      "subset": "holdout",
+      "files": {
+        "input.cir": "ac7f7a51992f67c0461167ce098b4b7c243d92d7df6bc7635bf19e3059968f95",
+        "gt.svg": "a158471d6cfc082ecb467ca8de038eefd57e9694848dd83be265a827f836da50",
+        "project.json": "9f96a5237f759d5448f5acc68812e4c156ecc34fd9fccd97c4deb25b722dbaaa",
+        "abstract-export.json": "1f9baeecd04de79e74d3c85727f98f01bb2cc083a3caf7e0263a02f5bd0f6613",
+        "input-audit.json": "308f8f1d6af8da9ea5a46795543db563d75fc1fe5763e0731ccf4f00456c6032"
+      }
+    },
+    {
+      "tag": "E029",
+      "source_id": "i2n-1850",
+      "size_bin": "11-15",
+      "device_count": 14,
+      "cell": "dut",
+      "device_types": {
+        "C": 3,
+        "L": 5,
+        "NMOS": 2,
+        "R": 4
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=i2n-1850",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/i2n-1850/preview.svg?v=49e0aaf7cb2e8c929c3945feacff738d925e4b8e353e404a36d113c4ec1dd5d9&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "ece964e413e10c26ec121be62478e335d7a926891ea9da6e3f375a529f696842",
+        "gt.svg": "c7d1ee3fc4e3d62a21ed7704a5ae50ce7f89d7a2049adfbf02449f44cbba5ac5",
+        "project.json": "9e39304a5122a1d85c4ab66c185b63bcfe3a041b0ec00aec07fbb6a6b6d9ffcd",
+        "abstract-export.json": "f19c83229c41b89e44a518ba734f22ebfc35fa911b1bc2361ff35f094b2e3e33",
+        "input-audit.json": "323a8be2ca157f5e5a2ad8390ef3e9740bcef4f9e8070959e0eac73de66dc575"
+      }
+    },
+    {
+      "tag": "E030",
+      "source_id": "ag-535",
+      "size_bin": "06-10",
+      "device_count": 7,
+      "cell": "dut",
+      "device_types": {
+        "I": 1,
+        "L": 2,
+        "PMOS": 2,
+        "NMOS": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-535",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-535/preview.svg?v=b0b4d83d93a46751dc9034fed0872826c945177c3d2728cacdd20c7f4df18531&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "b41c5efef2f64e0f3799f31ad1650b301a39fc461eda3f5f1072b179ead1fc3d",
+        "gt.svg": "7e1164146e38b6936a46d77b79921988af0d615d674bdf9537ca04c04930841b",
+        "project.json": "f3d40535489993baa1f538ba60f5d03cf677e562f2e2754d9640f689c2917f53",
+        "abstract-export.json": "4adca3a1e9bcb0bcfd5aa63b3759c4e2c9de79e2ff14eb9a74f90a321b920e1e",
+        "input-audit.json": "295f6496d8469970ed483911907feec7ea0b2d354affeb93e2801b27a81fdfd6"
+      }
+    },
+    {
+      "tag": "E031",
+      "source_id": "ar-3760",
+      "size_bin": "06-10",
+      "device_count": 7,
+      "cell": "dut",
+      "device_types": {
+        "C": 2,
+        "PMOS": 1,
+        "R": 3,
+        "V": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ar-3760",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ar-3760/preview.svg?v=c4d6874fb2195117cb776dbf7b647b8d4cce41bcafd46af5a271504ef9351a22&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "731d33540e5f5f726fcc0d7dbcddbf4e640bafb406ed766fb1dc504a3434dc87",
+        "gt.svg": "ce03e19601ff9a67508feebec5dba4ed54f21f62c1801469ecbfa907003bb24d",
+        "project.json": "a63ea3a719e5073199f3f162ded99b76a7d0513a391f9957e155f4895a8506ce",
+        "abstract-export.json": "412c51f1ad182c42b82a6bef3abe5f8791b4ae49b90d93102bf015b6c9c762e7",
+        "input-audit.json": "9925bbfb66b479ac982d691f28b28e97436b0040d3402cc692980ae451cf2a6f"
+      }
+    },
+    {
+      "tag": "E032",
+      "source_id": "i2n-798",
+      "size_bin": "01-05",
+      "device_count": 5,
+      "cell": "dut",
+      "device_types": {
+        "C": 3,
+        "L": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=i2n-798",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/i2n-798/preview.svg?v=1c8e02292c2210f542aa8ee412c34218a4fd9a2ba09c2ea2fd0d9156bae6bdac&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "a1d25b0a42c103cfbf69b12268636f894ded89b68f390a1dba7bd7f8ac122b59",
+        "gt.svg": "6f439087c3826820eaa1a29944623cc6fd7c8cf1663eb37eb8f0218dba83e536",
+        "project.json": "b5296d40a476afd0d8ab0c9530002f7a96552ab35d8cf44d1a30b2d036436979",
+        "abstract-export.json": "aed01f76e3a71cb904fec4a18d7d6db0d4c5f6181a2f8a06ea65080639e1a1fa",
+        "input-audit.json": "09b15750614aae51a48cbba7f258f36743c87758be4a02a9d859004a6f26d80d"
+      }
+    },
+    {
+      "tag": "E033",
+      "source_id": "amsnet-627",
+      "size_bin": "01-05",
+      "device_count": 5,
+      "cell": "dut",
+      "device_types": {
+        "I": 1,
+        "NMOS": 2,
+        "PMOS": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=amsnet-627",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/amsnet-627/preview.svg?v=565e969994e0903cc965253c1a4f8f7aa33ab9b7cdad11c7782757d9820091f3&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "b35b7af2e70399a8130b2d69a6384028b1722388108a7cad9e073de8030dcfad",
+        "gt.svg": "86728035cf03c85ad83896a226be53bf8ff7bc0067f5f2e7107239127b92f7b9",
+        "project.json": "7ce70b878f8ae8285ecf48d551935c5beed1e2694284c06cedee9e8eff43bf49",
+        "abstract-export.json": "f14946450df5c955a4bec28a6b2528a390282171f18bff491c340df75d40f65b",
+        "input-audit.json": "6d9258da3b941153e5767c7ec9f8625f35573668fdc4a8bad00535b8f72d641f"
+      }
+    },
+    {
+      "tag": "E034",
+      "source_id": "amsnet-471",
+      "size_bin": "06-10",
+      "device_count": 7,
+      "cell": "dut",
+      "device_types": {
+        "C": 1,
+        "I": 2,
+        "NMOS": 3,
+        "R": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=amsnet-471",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/amsnet-471/preview.svg?v=4d2f89e8b66399488df3fe11b6a7100c8957ac4d0a89da0da27624069c346a4f&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "533a4f9f39aaff5584640cda7a3b4482be8bccb00078c13a3d13a1d64d57be7c",
+        "gt.svg": "5ccb75e0ee9dadd895e1cb08750eb04041da3c53da13ad1d905d1e7b48a2bbfb",
+        "project.json": "ab56311872a48b4db75927ce49c8516c83c7d95243b89bd2403ab44b34a72294",
+        "abstract-export.json": "5bf8f70cdbf05b02b495ec01b5ade99ed95b07eddcfe8e50d8223a0565120f03",
+        "input-audit.json": "06a0fa37d596a715d0098c49d58007d2684b29b699f00e0e9f688467795e426f"
+      }
+    },
+    {
+      "tag": "E035",
+      "source_id": "amsnet-689",
+      "size_bin": "06-10",
+      "device_count": 7,
+      "cell": "dut",
+      "device_types": {
+        "C": 2,
+        "I": 1,
+        "NMOS": 2,
+        "PMOS": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=amsnet-689",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/amsnet-689/preview.svg?v=26edbb1e0d7df774f2ff9ff1b28cb409b0a0a13a6062f409d54737bf2373c6d5&render=formula-label-v5",
+      "subset": "holdout",
+      "files": {
+        "input.cir": "00e643a72b779015125c8eed3b0fdb21e35885b3cf63b1dcbfd2a413a4eedbe1",
+        "gt.svg": "0b414c8067ce3dba4c81b71a1354b6ef015d110069cf5953c19014baad91503d",
+        "project.json": "ee8e1b134cac80398c5455250dc5ba752c98af732a09f46e2fc467bb50f554d7",
+        "abstract-export.json": "74cc124f0d7758b5f38f7b15c7b15abad3349f44dd98860e67bc71a613b645a6",
+        "input-audit.json": "b9d7d3e8cde7fbf6e77265430963e491c4f2ed7c10bec5fbc9ec34093e351569"
+      }
+    },
+    {
+      "tag": "E036",
+      "source_id": "ar-3675",
+      "size_bin": "06-10",
+      "device_count": 6,
+      "cell": "dut",
+      "device_types": {
+        "C": 1,
+        "NMOS": 1,
+        "R": 3,
+        "V": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ar-3675",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ar-3675/preview.svg?v=53c9770aa665416e060ee608598b23c7e5c4152a2527e49c4ac5d9813fdae463&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "8c9d3d5d676d802fc546e71284b88b49d8dad2838338ddfd0aaeca157d7f6336",
+        "gt.svg": "b35a4ff6ea8b9987fb68928696d4fad59ceed3dbdc4922975d818c01575c4963",
+        "project.json": "a3282e32b03d5355c66af955da53c5032d5789bd730034c10ffc6efbccc49714",
+        "abstract-export.json": "72d5bf2828aabdcea6f3292889bdfab52ea8d4f03c78e55fef5c39e7eb52f88f",
+        "input-audit.json": "f87046784666263026b129c4d373a8842abfa5f71d68a66af231f8a163252182"
+      }
+    },
+    {
+      "tag": "E037",
+      "source_id": "ag-1078",
+      "size_bin": "16-20",
+      "device_count": 19,
+      "cell": "dut",
+      "device_types": {
+        "NMOS": 12,
+        "PMOS": 7
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-1078",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-1078/preview.svg?v=30c4d1d89ed2cd61e0d4818ccf96812d53ee4830debff162234487c2e296ec83&render=formula-label-v5",
+      "subset": "holdout",
+      "files": {
+        "input.cir": "8168732a8995e22fccc51dcf64e8d89cfa91a765127d69b7dd97dec084e94b87",
+        "gt.svg": "36b3ae79cd03f2de198ebd0dfbd179abaf8d73363a218316a37e67a874537347",
+        "project.json": "4588fad60dcdb75009848efc6317f49f5c16745ab2017b64ace173c5162913c3",
+        "abstract-export.json": "4990725cfc3e1ed572248fe06cf6caf7fa2e040270e36acd67e094ffbcac0702",
+        "input-audit.json": "f70a97780efa69e583950deb9b004b687c803ad9d8e22384330d4ed727091d45"
+      }
+    },
+    {
+      "tag": "E038",
+      "source_id": "ag-557",
+      "size_bin": "06-10",
+      "device_count": 9,
+      "cell": "dut",
+      "device_types": {
+        "I": 1,
+        "NMOS": 6,
+        "R": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-557",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-557/preview.svg?v=13ae8984ed0bbd549dd4fa474f13e17de1224252071cbeae1b61e9a16495e8e8&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "b4db349644e8f8f21161128fab0874cc92defbca61b34f2fa721260029698861",
+        "gt.svg": "5b3c27338025437c1ac077428c26c2cce675fb4d1ca0d4a535745675b3e9cd4a",
+        "project.json": "07cd98f56ecad0cd6af9eb7fd2173ecf09c47b770ef271592dcc221e52441827",
+        "abstract-export.json": "78ad6193975281d3641acaae14b54be5674b98723c5473566749058df2c91f22",
+        "input-audit.json": "3c5a5e76ceaa01b6e4765008bfa5bd9c6ec23cbaa882512d7b590ec6a4cbeb0d"
+      }
+    },
+    {
+      "tag": "E039",
+      "source_id": "amsnet-178",
+      "size_bin": "01-05",
+      "device_count": 3,
+      "cell": "dut",
+      "device_types": {
+        "NMOS": 2,
+        "PMOS": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=amsnet-178",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/amsnet-178/preview.svg?v=40c4ef4060a063a69f550c788aed6eddbce33613e34b0104459ff56886755c32&render=formula-label-v5",
+      "subset": "holdout",
+      "files": {
+        "input.cir": "ae6fcae5d2cd64349e0dad15298e8019f2908fe4ee7065fa877ed28aefb2531c",
+        "gt.svg": "6bdbea18af56a8b062b408d75ff3d1499d8b02473120099ea22a216c8d865155",
+        "project.json": "90f38a1cc7c63d68de38294a376cbfdb01d49055cdbdef667a8ad254e9ed4a71",
+        "abstract-export.json": "ea58fad2e0f2bdde7c2352399364783565ee3e81438dceaa7863c9fb3c96703b",
+        "input-audit.json": "a0eb27690e585596e21fc403ced9e9fedc0a7862639fb909aecc8a432fa3ade3"
+      }
+    },
+    {
+      "tag": "E040",
+      "source_id": "amsnet-650",
+      "size_bin": "01-05",
+      "device_count": 3,
+      "cell": "dut",
+      "device_types": {
+        "R": 2,
+        "V": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=amsnet-650",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/amsnet-650/preview.svg?v=0449112fb72a2d734277dff17d9dea178bfd97c4257ebfb6a1c6b54419910037&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "a4fa2000fdb4ab1d7b10659cabe7fb094d7e3eea1ecdd896cbbf2c13a54c0ec0",
+        "gt.svg": "45b90b79335d3bd4d7f2b5537060543eb5abd7554a3fd1005d0ed6ba18c92193",
+        "project.json": "b16c9ce55427abe96e4e687061d062f3643ec5d64dcd54ea48266060d1394c24",
+        "abstract-export.json": "f73230b3115d1fe430ae944a5a7283b1cf6e0fdfcfbfa2ff04c4a1277e846138",
+        "input-audit.json": "6b9a13fddebe9a7646bec54325157b49bbe7ea25314a7df351bf3ebfcd0e279e"
+      }
+    },
+    {
+      "tag": "E041",
+      "source_id": "ag-404",
+      "size_bin": "06-10",
+      "device_count": 6,
+      "cell": "dut",
+      "device_types": {
+        "C": 2,
+        "NMOS": 2,
+        "R": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-404",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-404/preview.svg?v=c25237a864140c47f5ab9ce1240ccb6f0585b76d7985f834a70bd61312384df1&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "f1f5105e6941e9a9dcd2864de828be3189595cc2ac32aab673fb442e4fc5d601",
+        "gt.svg": "efdd69abbcc0d6e4754c3d0c144712e6aad7367fb03664fce098d716944325d5",
+        "project.json": "8cd95904715db8766073eec86bc1554b27dfd2ad0baaac7315350acecbd24b75",
+        "abstract-export.json": "e5af15c57fa7f8f6279788b4dce3789dd2cc91a6113a142fa8160af6f222bbc8",
+        "input-audit.json": "04471822bd06c37855e356c014e849091facc8f2aaacf4421cd68466fcda9cca"
+      }
+    },
+    {
+      "tag": "E042",
+      "source_id": "amsnet-401",
+      "size_bin": "06-10",
+      "device_count": 6,
+      "cell": "dut",
+      "device_types": {
+        "C": 1,
+        "NMOS": 1,
+        "R": 2,
+        "V": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=amsnet-401",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/amsnet-401/preview.svg?v=0bcc4c40653091af6b71c9dde434e8de05a8ca547833e950b65890227e725376&render=formula-label-v5",
+      "subset": "holdout",
+      "files": {
+        "input.cir": "8f3f17553ce748fa99bcb57086467f20004bf1234dce4f8faaf641dd422a3f56",
+        "gt.svg": "9d7dd61d7259cbbc372b91a2a190c8d6155731fc5b8afb651d6d4099e88aa4ab",
+        "project.json": "f0fbd6d06e08722811a5ff9d081a12df280aae63b514e1bdfcd43124cf0eec80",
+        "abstract-export.json": "1e06d4faaee4aa024058ce49adeeae86802ebac40e2e95759465675d80684b34",
+        "input-audit.json": "464723aaef105b3a65612ad03c850ee02b77601d44e75e0ff26258208a4f6947"
+      }
+    },
+    {
+      "tag": "E043",
+      "source_id": "ag-218",
+      "size_bin": "01-05",
+      "device_count": 3,
+      "cell": "dut",
+      "device_types": {
+        "C": 1,
+        "NMOS": 1,
+        "R": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-218",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-218/preview.svg?v=ef2ab659639786577cc2976baad0a7ec03bac666a4b0cd31247af67cdfe406fc&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "a1cfd53ebf3d466e45ab48088fa868cc39abd172de9fcb3e6b0c5060d7ecb5ed",
+        "gt.svg": "f06c5425f70d7f7d569868cbe7f17a212b368ded08fd35f8ebdf5f66707ebd9c",
+        "project.json": "2464c1d51e284879c55f5b3a201a2bd71494f27f647608f7855fa10a3941030c",
+        "abstract-export.json": "96df6188642f379bc009a5f6fa1a43f93bd2523553510935674ace4e9c35f5d5",
+        "input-audit.json": "8a221a6669a311b220044c556482eedef33d18a65cfa69be7cc231735c99b35a"
+      }
+    },
+    {
+      "tag": "E044",
+      "source_id": "ag-931",
+      "size_bin": "11-15",
+      "device_count": 12,
+      "cell": "dut",
+      "device_types": {
+        "NMOS": 8,
+        "PMOS": 4
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-931",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-931/preview.svg?v=f328425c32f0c1a8a48285cece69689f6977f77eb477c390c532ed4044a8a768&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "9e779373352f9ffc21128647a906ca729fa01cf197f36356fdf4816d241c4d1f",
+        "gt.svg": "905dcdcb49c61a26e8f6a523105e490293a3c61deaefd11118b014839ab803a0",
+        "project.json": "85d3595afe7123df8d7bc42b4be46d9765128cab7e34aeb0fe3196be1909fc49",
+        "abstract-export.json": "a51d1db512caf9980325d0e13428fdd8eaaf8fdff1805b7b44312e58ae8bacf9",
+        "input-audit.json": "9d4c8d2af83de08fd5c31c07ea51874a29f1bfc9c2834ef1a64660a7959535ff"
+      }
+    },
+    {
+      "tag": "E045",
+      "source_id": "amsnet-94",
+      "size_bin": "01-05",
+      "device_count": 3,
+      "cell": "dut",
+      "device_types": {
+        "R": 3
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=amsnet-94",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/amsnet-94/preview.svg?v=b3be009835cee9894589c1e0265bc01ab856c26b42f00af6d4c2d27cd2eea8ce&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "e6c17644c790ba839d3858bf8471f61148232a23011e8ee274ebd100a890c44c",
+        "gt.svg": "e10dbc396d349205633273b0786ed57a0849039311b62aa89d57c21350f706eb",
+        "project.json": "e527a92ee7d287dcee99b820168c85618485de32c3bc629bbb0fed8810c9c1fc",
+        "abstract-export.json": "2575d97c0e15e5f51744014e5fa726bdd6a3b130837ba7cf21e527b8738ce2d3",
+        "input-audit.json": "8603007f412a698094609f6b3dd01fd5ec050f2113aa857d9c096f49bb6abc6f"
+      }
+    },
+    {
+      "tag": "E046",
+      "source_id": "amsnet-159",
+      "size_bin": "01-05",
+      "device_count": 3,
+      "cell": "dut",
+      "device_types": {
+        "NMOS": 1,
+        "R": 1,
+        "V": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=amsnet-159",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/amsnet-159/preview.svg?v=d232328741f33365336362f5d9f27cac0bd7b6651fee15ba175fb2b756e9ae60&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "4484bf0b95470d4b9fbe9ec48ae46d8fc0cdd391d12bdd758dfff593983a0b05",
+        "gt.svg": "c903b28d9ea6c1a8809f928c8ea1208e025ff03050700f1e0e62d186bf124add",
+        "project.json": "728333de2828c81c1d47d6d6a022aee70fe9f3f69b1db4ec112af7bf332a3122",
+        "abstract-export.json": "012c0ef831c0ec31e38ca93dfbe9ee6423f0af94b24cdd1075c2b1190bff6f75",
+        "input-audit.json": "8de62050dcee7379ca19cd6f5b01c47d3d44f94ee11a5e85de2ef5634a15d2b8"
+      }
+    },
+    {
+      "tag": "E047",
+      "source_id": "ag-337",
+      "size_bin": "06-10",
+      "device_count": 9,
+      "cell": "dut",
+      "device_types": {
+        "C": 2,
+        "I": 2,
+        "NMOS": 3,
+        "PMOS": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-337",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-337/preview.svg?v=f329ed1c97acdd3da6f198aa79b5e1bdcae3c0f66b7cf75e0b353e518c55b46a&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "3d9424f64112f2ba3c71dd57532f56cc5fd9104e939d6b9443dc06e852befebd",
+        "gt.svg": "ea4e685374ccf9087dc7bf006bb59db650144dc2cd3c7d0658cfd369b036fd49",
+        "project.json": "48c308fb11bb1e659733fda3eeaaa914272e4b39dd37cecc18ddac72ec185914",
+        "abstract-export.json": "47ec4d89ad0d2aa03d18a79879644bc0e8948cf938edca871a1af449b608aed8",
+        "input-audit.json": "7e6969e0c91130226431bccd1ef734dd704c766815681a930a61225ab94b1305"
+      }
+    },
+    {
+      "tag": "E048",
+      "source_id": "amsnet-311",
+      "size_bin": "06-10",
+      "device_count": 6,
+      "cell": "dut",
+      "device_types": {
+        "C": 2,
+        "I": 1,
+        "NMOS": 1,
+        "PMOS": 1,
+        "R": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=amsnet-311",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/amsnet-311/preview.svg?v=81da84fc9c3c2c5b6cb8fd8e0bb29ad50b75412dea2b3fde2d487d18f55c5470&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "6ccdc6f3e9806b937e7e9196209c1b192cbdf5c4acbcc8552f5f88b39dd6610b",
+        "gt.svg": "6563ad2cf98b62b54610c62e426673341ff953c382c2f426d4f34c9e8316f940",
+        "project.json": "8c960bcbaa838ccc7c2f830f73be847287eba397ce89222a21d71a028f6e305e",
+        "abstract-export.json": "4db2db43e881af43352790bef1c555baba55d4c7300dffc97c6902e558587ff8",
+        "input-audit.json": "7ccb23c85d62ab4fa105c502ba2cd245848bbd9e945fbe3f3fdecd1cd729e056"
+      }
+    },
+    {
+      "tag": "E049",
+      "source_id": "ar-6014",
+      "size_bin": "01-05",
+      "device_count": 5,
+      "cell": "dut",
+      "device_types": {
+        "PNP": 2,
+        "R": 3
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ar-6014",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ar-6014/preview.svg?v=295486fe6cee941861555f38055538bf6714b05d5ef022250ece777db02ed540&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "330baf43cd16cf4e6a055054513b9ca9c8c6ab6dca2668850cdf1bb104bba9b8",
+        "gt.svg": "9db052cb8994fa62f29a2608463e0c7138f0e1c1538a068f5ddd5c48b3f97d0a",
+        "project.json": "ca16a7d1b3946347b7ba8e3f8794151a682aea0002528aea01fc347cd62eb65a",
+        "abstract-export.json": "d2a58a3467733771188a68c33aa00fd37f67563926d79f319316837cff489d5f",
+        "input-audit.json": "806bb7660af36f3d0d5a94ce8e02de301e3b8736549bba307907250f5cdb238f"
+      }
+    },
+    {
+      "tag": "E050",
+      "source_id": "ag-379",
+      "size_bin": "11-15",
+      "device_count": 11,
+      "cell": "dut",
+      "device_types": {
+        "NMOS": 2,
+        "PMOS": 4,
+        "PNP": 4,
+        "R": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-379",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-379/preview.svg?v=bb624d0c44048776cba2f3d87444ee00125f4e46cb78688d92f619cff4bf039b&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "894275e7ae0c1061a19f3d3101e70534f300c3707c2b254dfc2c6bfba1607d74",
+        "gt.svg": "ec47116d9771e25dec83144a82835156fe494f7585e7e61980b9dfd45288be33",
+        "project.json": "3c6dbea3dc30b910156870394fa8d1e0e343531ccb93c993ce3d0b05862a70ba",
+        "abstract-export.json": "0bfe91f74542851b3cba80a3225b262e94a1c1a826c49656f346148ac546d23c",
+        "input-audit.json": "71369430db1461170ccb52b2f9347427cc5307457b073814bc35825e1a2b2f27"
+      }
+    },
+    {
+      "tag": "E051",
+      "source_id": "ar-241",
+      "size_bin": "01-05",
+      "device_count": 5,
+      "cell": "dut",
+      "device_types": {
+        "I": 1,
+        "PMOS": 1,
+        "NMOS": 1,
+        "R": 1,
+        "V": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ar-241",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ar-241/preview.svg?v=3cd401693f583aab46f598479a2567f2c741bc08c6cb8923be05db9c6baa0e7b&render=formula-label-v5",
+      "subset": "holdout",
+      "files": {
+        "input.cir": "96f516ff7e6993f49ae275714eb29d28130930952a7f99a5bb07fcfe5ae762d9",
+        "gt.svg": "7ffa1b35468daa48080e75fe91212820674a3b9e3e6fbdaefe5d103ef9b60e44",
+        "project.json": "e1401ee8b1c0969d67f862edd08bfcf387a3e17aa1773600e22950c2b9dd0e37",
+        "abstract-export.json": "ef4a6719ff629992302f8e2efaa8949caab198af0eb344179cc0f102ba5a56bc",
+        "input-audit.json": "9a0693fa30ba0fefca9618550829e0078c7af2634769fbe18fb33a243e9fae9d"
+      }
+    },
+    {
+      "tag": "E052",
+      "source_id": "ar-4772",
+      "size_bin": "01-05",
+      "device_count": 5,
+      "cell": "dut",
+      "device_types": {
+        "PNP": 1,
+        "R": 4
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ar-4772",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ar-4772/preview.svg?v=b7d604e802c54b5f6a321b490359c48bc02ea13a4b0ab3c564611591d78cb064&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "ebf096ccb1659a310f767aaaac237e935e4e9d72b8aab365baecb02e9c60a970",
+        "gt.svg": "62939b7aa0dc11afd20c5b05b8cb166e92327ebc3176efa24f11a96a1aacd881",
+        "project.json": "d308d8713253ec7a5b30c687460032e43e919755fb4c845b1fe2ab71f4f7ee77",
+        "abstract-export.json": "6a913bc59a565f0200ab2d1e6941a30dbbe75f190f2edfde340956defcb7cffd",
+        "input-audit.json": "ea1242ceb4a362bc56d75f0ec6997480507e14f51e305a9496a9b42bdabee311"
+      }
+    },
+    {
+      "tag": "E053",
+      "source_id": "i2n-174",
+      "size_bin": "06-10",
+      "device_count": 6,
+      "cell": "dut",
+      "device_types": {
+        "I": 2,
+        "PMOS": 4
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=i2n-174",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/i2n-174/preview.svg?v=534f43e4cf2b4a00afcb77c93f6ba344e16a5b8e375117ea93d0302189a186f7&render=formula-label-v5",
+      "subset": "holdout",
+      "files": {
+        "input.cir": "65c1e2e4a5e7cdc1913e41308ec2a7c109096e67ef5f659a0e1e68042f8c70bc",
+        "gt.svg": "dd9d7b181a5030e6d49616bf190217c9d6514440e290c28431936e34e522ff97",
+        "project.json": "d887ed0708e8059fb6216c369692fbeeff5aec92bb53a89c4bf253c464b3b874",
+        "abstract-export.json": "d9084e78cd788d719c04bc3521867d4f751a1bbd45b2b8c0fd52d0c1dd74fe76",
+        "input-audit.json": "f3b618c4e37f39ae2eb10fb7ffef5d0e259ff9d3e2aa06f9c3961dce4167c825"
+      }
+    },
+    {
+      "tag": "E054",
+      "source_id": "ag-560",
+      "size_bin": "06-10",
+      "device_count": 10,
+      "cell": "dut",
+      "device_types": {
+        "I": 1,
+        "NMOS": 7,
+        "R": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-560",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-560/preview.svg?v=4aeeeee722ee4d65878bcb18084a30367510d63b726d0488082246ca3a729b6d&render=formula-label-v5",
+      "subset": "holdout",
+      "files": {
+        "input.cir": "c43def765f8e5d0ca86dfbc83c446b62972da40d296da0873003844510888df4",
+        "gt.svg": "32bfa0459b63aec4c3ffbe3f7435f8de4f383d64918cc48db794cd9e1acb5a00",
+        "project.json": "f7bab4c124a45347597405064b10dddabcf4b7a5c4ce7890b62295190f187653",
+        "abstract-export.json": "4b68b9453247f6eb661677a8dfe3153ddbb962fd3cb6538ebed27681059e8722",
+        "input-audit.json": "1406b144ec8840aa72e849d47417088bcc35b7f1527da83b14518853502668e9"
+      }
+    },
+    {
+      "tag": "E055",
+      "source_id": "amsnet-682",
+      "size_bin": "16-20",
+      "device_count": 17,
+      "cell": "dut",
+      "device_types": {
+        "I": 1,
+        "PMOS": 6,
+        "NMOS": 8,
+        "R": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=amsnet-682",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/amsnet-682/preview.svg?v=7a6ac78947c82b4e8a234b33045f7ae3290ef5216d4ca60b8840eabeef11804d&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "1319d1bf50fa6b72acb60a6398fb8963ef417b087ddda873b999401af19db4ed",
+        "gt.svg": "0b9a495a63a11f5e7436deddbe9c128d4afa7c0726378669ffe0e2d9cba8c66b",
+        "project.json": "0f131f4a67ba6a8dbd9c522a7307bbb6a296522a313d0a3392d7eb13fa9ffe3f",
+        "abstract-export.json": "f6d4eda4bbf5e7c5fe1db9849b340f4c1e8597e3c997580a8de659b852cb8793",
+        "input-audit.json": "b84e9d11f290dc1affd78efaabca0cc652d88ce0a6e5b794e39b406b0b541fa9"
+      }
+    },
+    {
+      "tag": "E056",
+      "source_id": "ct-098",
+      "size_bin": "06-10",
+      "device_count": 9,
+      "cell": "dut",
+      "device_types": {
+        "PMOS": 5,
+        "NMOS": 4
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ct-098",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ct-098/preview.svg?v=b2c02678e184c672282b1544452983711769b3bcd5f5d3ccb7501066db51ccb4&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "7494da996e5402edc61cd67c08e16ef05d8ed3ecbebee3f09f0a3719ba6fa2c4",
+        "gt.svg": "13ac4b5e3a5c142c9cddc62ca74d9b697966e459da348777ace896ba0ea36c39",
+        "project.json": "54f7a938eb0b08bc8553e8e4632ef4f7a5fe1543918a8c8adc98a94dd9834305",
+        "abstract-export.json": "e93f83a87e0e2403e49a30e7f4bb1a621bb784a5b684a37e0179fe1657a3c578",
+        "input-audit.json": "4b1975dce0869fed7e63ec78a4c52641005fc06fd4cd83ab353796351868c11b"
+      }
+    },
+    {
+      "tag": "E057",
+      "source_id": "ag-1150",
+      "size_bin": "11-15",
+      "device_count": 11,
+      "cell": "dut",
+      "device_types": {
+        "L": 3,
+        "PMOS": 2,
+        "NMOS": 6
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-1150",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-1150/preview.svg?v=df9603446143a8587bd57fd1680cd916d0851e81b95c0733d3830ec3b2e22346&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "9bfb8561329ca13d0fc78401cda973b663852e1ba6157a35428d22fc1fb6f8b2",
+        "gt.svg": "8ecf9a75ed924c3ebb1e9b5593b70e401aa595ee9b1d45973dd079f5ee5a9e2c",
+        "project.json": "a821f7a529e208cc91a606a704f28dad8d52fa44488481fc5307a92a4407de4d",
+        "abstract-export.json": "22071d6660147b5dcf6948ccf7148cdc85f6d6415e95508f3d87094dda7860d9",
+        "input-audit.json": "240ba0d53cfda952d8d8a5ed79d281d6d43902d9a1234f0e56a4eb5971937794"
+      }
+    },
+    {
+      "tag": "E058",
+      "source_id": "ar-1712",
+      "size_bin": "06-10",
+      "device_count": 6,
+      "cell": "dut",
+      "device_types": {
+        "NMOS": 2,
+        "R": 4
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ar-1712",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ar-1712/preview.svg?v=17a1a1e970a6c61e1792a3bee91bcc4e3f67d21bcbb169085449e5b16216eb43&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "43f5f277c68effc51a338f71193e669691a8920c320cec3038645a816e9fa4ab",
+        "gt.svg": "80ac6571a7fad26842dfb36b51b79e2bf0be7552e2bba07c37b7fb9c5bec2b22",
+        "project.json": "dd82632ef0fbc15f5fa9a34530eee0073d24329129151f06b7d8b124cc26299c",
+        "abstract-export.json": "49d785b19dd1e33b4343a79a6e07f912d8f1e61638023474b008be9ba007bba6",
+        "input-audit.json": "3feb2941719eed437b139890205efb5cdb074814e7d35d90c6dede911a824e40"
+      }
+    },
+    {
+      "tag": "E059",
+      "source_id": "ar-707",
+      "size_bin": "01-05",
+      "device_count": 4,
+      "cell": "dut",
+      "device_types": {
+        "D": 2,
+        "R": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ar-707",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ar-707/preview.svg?v=a1080fd9764bed4d223bd0d1e0d82cc66536543ad000cf4dcd6cb5096779cfb5&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "825188c5b4dd10d6a97880a69f76ac63c71062a52edfc2143c0196f4591bf439",
+        "gt.svg": "50776427daf83bf301546b294ceae87f72a6890e2ccac4c3a4035f99b9782334",
+        "project.json": "101dca32fafb2cd8b8eb98462fdbffb2e04d5f685c2e170913ce3bebfb41fb45",
+        "abstract-export.json": "33728b9c3ce2fa4ce941d5086191ce43e335409a97c55c64f747f7b346219f49",
+        "input-audit.json": "75105d2b1496a80cf44affd8f1754cb3f53f97f45fbd4b219edf7e1c745fcda9"
+      }
+    },
+    {
+      "tag": "E060",
+      "source_id": "ag-2297-bias",
+      "size_bin": "06-10",
+      "device_count": 10,
+      "cell": "bias",
+      "device_types": {
+        "NMOS": 6,
+        "PMOS": 4
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-2297-bias",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-2297-bias/preview.svg?v=d1d07f68891ceb60a003d9c9c0f792a132927f9cce877a4b719cf45f2fc92644&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "f7511f5402bb04b9bd0e59007f35c0eb89d8c22c08486f56d8ae603117e803b9",
+        "gt.svg": "8687a704a82f8259b16e8d67a7cc6c6162ed1faaed05d049e1cc87a75192aea1",
+        "project.json": "1e42c54d99ed41fd10ab00fc8b56b88a2b2810ad1af31b677a2cd6e7de7ce36a",
+        "abstract-export.json": "6eb12a89e81421a6778894220867bb31b04d87a9946901ff31f6e074086296b8",
+        "input-audit.json": "e595e0e5e5a0158f20859f42e16705781563d2e2c8068a0a71a6865a75bab304"
+      }
+    },
+    {
+      "tag": "E061",
+      "source_id": "amsnet-714",
+      "size_bin": "06-10",
+      "device_count": 7,
+      "cell": "dut",
+      "device_types": {
+        "PMOS": 4,
+        "NMOS": 3
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=amsnet-714",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/amsnet-714/preview.svg?v=f643ecbfcbcd19af49cfa5acf5f48458107eafbacd99301a26c82998759e9a3f&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "271dd5d08243bbb3295bb675d5ce673c07218365bc2b4c8483e3993a85d2d94e",
+        "gt.svg": "042787dfb490fd222cdab1e8854c1ee891ca65d30f7d88a5283e336b75e16706",
+        "project.json": "498827c90897812a0f65e8a9a9a0f5556b483d7fd4cd74d5b68038bfc4ebb43b",
+        "abstract-export.json": "244260b946836579f5a631c253ee6b802fa6b7862eb550558440449f6057fca0",
+        "input-audit.json": "3ba9a7520866860cd419f8ceb9a5287698b70355d42d188e65ea035c6d3398f2"
+      }
+    },
+    {
+      "tag": "E062",
+      "source_id": "ct-032",
+      "size_bin": "06-10",
+      "device_count": 7,
+      "cell": "dut",
+      "device_types": {
+        "I": 1,
+        "NMOS": 2,
+        "PMOS": 4
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ct-032",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ct-032/preview.svg?v=98228278579b5019305478b878e9a0aec7718769cb43aa9e8e2f838e0a2b5208&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "22826a593d59c6dd617b3987b101cdb736a1d0493b67a8a311c3aeb7e918bb65",
+        "gt.svg": "54fa304b2b5943dc3897244b3e1f5ad4c33e3f7191063538768a03fd181e8b32",
+        "project.json": "c6fbe7010edddc5bf1abfa684bea105c328db93b8a2fdcd5bca0fd727b54997c",
+        "abstract-export.json": "0f4551e6d4131abc7e94c3055beb60332a6e4408507929d8cfff9cf823d4f89f",
+        "input-audit.json": "0dabbbe96746554f42dcb913f461d53afbcff035ee4bd7984d6e2e4891cafa75"
+      }
+    },
+    {
+      "tag": "E063",
+      "source_id": "amsnet-187",
+      "size_bin": "01-05",
+      "device_count": 2,
+      "cell": "dut",
+      "device_types": {
+        "NMOS": 1,
+        "R": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=amsnet-187",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/amsnet-187/preview.svg?v=590b14e95f1a47ba86c44013eb69d984501af6e386d1e449978ca51a0ae6e82f&render=formula-label-v5",
+      "subset": "holdout",
+      "files": {
+        "input.cir": "cae3dbd057994e0b0b72e92f300e309a322317d0fb1831112620c7fb6a887e8b",
+        "gt.svg": "f9344fe587d074507214f6f634147184b5ea1895fdc9766a72829308aaaf2cd9",
+        "project.json": "f6e740fad4c3e45f77267774a478c1343391a1337e8b0b8883d037e10420cff8",
+        "abstract-export.json": "d237766e046153acd7866de9340a0d2971a139c1cfa07202653d8269b16d64bf",
+        "input-audit.json": "0e223d0773aaca0e1118a8b4b727ad689f61f9d83cd04339188e8a5446bb2576"
+      }
+    },
+    {
+      "tag": "E064",
+      "source_id": "i2n-1759",
+      "size_bin": "16-20",
+      "device_count": 17,
+      "cell": "dut",
+      "device_types": {
+        "C": 2,
+        "PMOS": 7,
+        "NMOS": 6,
+        "R": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=i2n-1759",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/i2n-1759/preview.svg?v=48526c2553855fa7fdbd36ebdb10ef62a365914b7be320399eb2b09abdf1fdc9&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "864f6e7fbbc1136650ede683bfb0db074d3bf5db5d001a897917cac3302a6522",
+        "gt.svg": "05c48ee634792bf0dcbedce6b35980a0207ed2aac8bc09f3e3890f0039aed665",
+        "project.json": "9cf09eb4d6390b7c05f1db377f9daffbd9b9f3db9785ac30f7ec2b371d2dcfed",
+        "abstract-export.json": "c8478fcd2d9d92c50ad023ecc5c75f31374b0b2832cb155c77f0f133ff8cd9cb",
+        "input-audit.json": "1c65407d77484d1ae86f58a1e2a15a9d166ae6673562bd85134bbff2340743b2"
+      }
+    },
+    {
+      "tag": "E065",
+      "source_id": "ar-704",
+      "size_bin": "01-05",
+      "device_count": 4,
+      "cell": "dut",
+      "device_types": {
+        "D": 2,
+        "R": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ar-704",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ar-704/preview.svg?v=433b8dabff4e94aaf79c72134c2b165eb114a1d003403b959f968de9cb00a730&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "06ac000fa44d639433ee3a57531251d9769f7da01ca7b478f94911a6c98649e2",
+        "gt.svg": "dffaa025a6bb01aed93b52d8d915985f57f8a11b1c8cbdb2b46c91108ce3d701",
+        "project.json": "68377f4ae7b537f0a6d0bf55a38d57ecff166bb88ab4d09064666408fdcb76da",
+        "abstract-export.json": "5d183bb50cdf71493bf4a311b3f2621f912b672629eb5a15d373f77002b1b50a",
+        "input-audit.json": "af6f7d3792e7fe67ceb4468ae3a0bffa02648cd3540543434ddaf18dba5d570f"
+      }
+    },
+    {
+      "tag": "E066",
+      "source_id": "amsnet-510",
+      "size_bin": "01-05",
+      "device_count": 4,
+      "cell": "dut",
+      "device_types": {
+        "NMOS": 2,
+        "R": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=amsnet-510",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/amsnet-510/preview.svg?v=9b78f9f25caaaaf848922da0c2fdd35ae4cd989ff5d58de87eba5372af52d23c&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "fd49024c5b85374497236df7ebd1ab7945071c820deb22b1a631e27ef9285b9c",
+        "gt.svg": "43b8e090b850d582acc10e4138abbf7cc8ba77f10f2af4c515bbe1f60ee03793",
+        "project.json": "9ad18776acd300b0611ce8ef675f128d7580e07ba6d8190325c50cd06739de23",
+        "abstract-export.json": "5662c92576cca243719f13a10214c7ce5b9a96180bf92873b13f861a6f503a84",
+        "input-audit.json": "5f3d2b2e07f9294a90e0806665cd687e69a652490452783195856a4c0d5bbe58"
+      }
+    },
+    {
+      "tag": "E067",
+      "source_id": "ag-1144",
+      "size_bin": "11-15",
+      "device_count": 12,
+      "cell": "dut",
+      "device_types": {
+        "C": 1,
+        "I": 3,
+        "L": 2,
+        "NMOS": 6
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-1144",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-1144/preview.svg?v=fcb1ac174a8b5f88d4428fc240e312cd5a737e99d3aaf1b1070b3bd61f949d32&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "2fd8b9378ef848bd13679524b14adfab47844009b7e07f7aed2245ebc81dc537",
+        "gt.svg": "0fa71b2ee840093b583a30841779a7da75c5700dda7cff6ecb2de650bf2b17f5",
+        "project.json": "c7b7c9daa7a77d2a2a59c9dbcc7ee67be200c46d7c1605033f4a6b63d7b4b413",
+        "abstract-export.json": "2f8f83b8059dc24a0f05cc4969d484c0d5b8c4a3f4c0a9f6c78a98ac47ba2ae4",
+        "input-audit.json": "d5ddf3de4db4a5dc2739dc5eaa26ebf61b6ebe2ef32ba85dabf30fefef5f68f0"
+      }
+    },
+    {
+      "tag": "E068",
+      "source_id": "ar-3628",
+      "size_bin": "01-05",
+      "device_count": 4,
+      "cell": "dut",
+      "device_types": {
+        "D": 2,
+        "R": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ar-3628",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ar-3628/preview.svg?v=c1745e1d1b899e34370b4932316abbbaaa5c464696155c0af9d42ea0f12e9d0c&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "ef511de0b0c58069a773627528e7575c9256d0416ebf4a75d9afdac4af7b4580",
+        "gt.svg": "9b92f1c1405c682c9bc22bd790b1eaba26c349922994dedefdd0a0af4ab43143",
+        "project.json": "9a0e52173d684f85ce8e7c045ca70f400d7659709f4ed77d1fce47542796a2e5",
+        "abstract-export.json": "9fdc475f2dd0bd7befff5ad1e41d20b3552279bdd5b956729d867dc5094d835b",
+        "input-audit.json": "4cebbe020dba5c9353dc5d54cd506e9f469ade0d1e4465edd6b5fbc926c37265"
+      }
+    },
+    {
+      "tag": "E069",
+      "source_id": "ar-6299",
+      "size_bin": "01-05",
+      "device_count": 5,
+      "cell": "dut",
+      "device_types": {
+        "NMOS": 4,
+        "PMOS": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ar-6299",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ar-6299/preview.svg?v=8d856e97f907b3c9dcc9352ec105753c7f72670ba3a09601342430645c0968df&render=formula-label-v5",
+      "subset": "holdout",
+      "files": {
+        "input.cir": "db07dec4c2dfa86db567411bac87e1fb5339e3d397752e253e0aa232a924b290",
+        "gt.svg": "4313e0289bebd772f93e69604c3a8453d7496d3b67b7a826e689cc758a74887b",
+        "project.json": "1aa0dc00ce4d269a2e9d4ebdc1f50807871af56e5287d6cf3dac2c636b09d87d",
+        "abstract-export.json": "144e3a724f16f5d5c96aafeff85bf7bfdc3b50787f57707add225b8b88f46e6f",
+        "input-audit.json": "a416da6a1b9013d09ea73f5c2514050123897d5ec351147d25e7b8fd1d842a84"
+      }
+    },
+    {
+      "tag": "E070",
+      "source_id": "ar-2351",
+      "size_bin": "11-15",
+      "device_count": 15,
+      "cell": "dut",
+      "device_types": {
+        "NMOS": 9,
+        "PMOS": 6
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ar-2351",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ar-2351/preview.svg?v=e479f898dc1b41f67631ded18e75a7c6dfb4c34ca2da9ac700ae1b011571ad42&render=formula-label-v5",
+      "subset": "holdout",
+      "files": {
+        "input.cir": "5e7840a9ef1fe806a7e4dc78662deb9030e1772224123e7b0b8c5b023b73da42",
+        "gt.svg": "ab0ab6cf6b3ab919f9bdb617048bcc7bc02a8df68f1adc4c79b338458e35111f",
+        "project.json": "120e3bdaadae22b29c97bbd37a7da3ea8fad7d9d6f4f52e9c8d9510ba432caae",
+        "abstract-export.json": "6745c88c84496b5af2e6f8e544cb5008a2cec8e0b3ad0f47493b9aeada381e36",
+        "input-audit.json": "5d227dc5f7b68d0421d753b5105ea83f5dc2ea2f42409eb2be7fb8a2a6a0a85b"
+      }
+    },
+    {
+      "tag": "E071",
+      "source_id": "ag-1629-a1",
+      "size_bin": "16-20",
+      "device_count": 17,
+      "cell": "A1",
+      "device_types": {
+        "NMOS": 9,
+        "PMOS": 7,
+        "R": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-1629-a1",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-1629-a1/preview.svg?v=9cdf18d790f70a19ae418b4ff05455fd96985dd7b90971abeb2ebde5e5ad521f&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "cfe619aec1da0b78d7f81f0b79eab5104cf6146c748fe7ec5161f0a70f197677",
+        "gt.svg": "b0566785ea162b3f1a20afe18ffcf9ba4e01cda5aaa90c401bb8aa21619fb069",
+        "project.json": "2ff9437b776c9b72c1b953731a1264eec392d2a0beb7f1f94d38b51a5f8cd4ae",
+        "abstract-export.json": "2582506414af37fec56a84f5933872c7b1ff36b0cd0f7eab44df6c44b39993af",
+        "input-audit.json": "bd13a66247647eea10d95ce1894b31a29c1dfad56781dd14d1985c715cecda98"
+      }
+    },
+    {
+      "tag": "E072",
+      "source_id": "i2n-655",
+      "size_bin": "11-15",
+      "device_count": 11,
+      "cell": "dut",
+      "device_types": {
+        "C": 1,
+        "I": 1,
+        "PMOS": 3,
+        "NMOS": 4,
+        "R": 1,
+        "V": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=i2n-655",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/i2n-655/preview.svg?v=69a10bac1c3436e2dcad652d7770e6772a30e13eb16ce6ed61df9def6342b148&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "e5bf99a4869a07ca55e30988220c04e82bc3bacda048490340c02b5204583259",
+        "gt.svg": "b25d98e3217cb9c138a7a69d9be2c2cfbea088908d62496a80945e7c7ae5e0fd",
+        "project.json": "ba5f05647faa91da3d90337cfb116bc8496df34dde1e28cef2b4643a1ad75840",
+        "abstract-export.json": "51f07d09b259ca98140867425933c8811ec8f50034bf87c40df18be78c2b63e6",
+        "input-audit.json": "10abb4afd5b523da993277fcf7bec5bdfa5ef9c7b6e8d1dc3be7028da2c31071"
+      }
+    },
+    {
+      "tag": "E073",
+      "source_id": "ag-3427-opamp",
+      "size_bin": "16-20",
+      "device_count": 16,
+      "cell": "opamp",
+      "device_types": {
+        "NMOS": 8,
+        "PMOS": 6,
+        "R": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-3427-opamp",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-3427-opamp/preview.svg?v=7a8f9626f314f714dfedab7a8ecc4edb0cb75c861d5f4bc85b0be1fd031b8a25&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "9d92c0e0beea81d97837b2b20a4ccc3d4b7209127bc9ec2bb7b6ab92367e5c7c",
+        "gt.svg": "9604c8654ad337e02a1937f78e4e54e8134331101b36e26395c70df284303952",
+        "project.json": "f19a36256abc75470f3705d2bee7b1a2d2af698506c34620da08420754387770",
+        "abstract-export.json": "26c42dcd5c8692de9a6370383fd0a4b8905d9ed049dce1eb61e898aa7b8c0682",
+        "input-audit.json": "9c578fbd3e9383175512f9666878433d11b3fe10110c8629ae92294dbe430cb1"
+      }
+    },
+    {
+      "tag": "E074",
+      "source_id": "ag-543",
+      "size_bin": "16-20",
+      "device_count": 16,
+      "cell": "dut",
+      "device_types": {
+        "I": 4,
+        "L": 4,
+        "NMOS": 8
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-543",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-543/preview.svg?v=b62e75986bebf35f90b23b2ef2438db3d64cd8438ff2954775d8fc4c411c52f8&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "88a7bcb5073215d05ba4a3ff6225945cb0b625a03cc33e11a0cd48e525710093",
+        "gt.svg": "1cf61fd07ed05a408e8666bccab7c4674ca11523f4048244f52d588a8b59235f",
+        "project.json": "55d87f918ee3497342ebd0c5c9684844da0026d3f2edbeffdbac9af91f3abde5",
+        "abstract-export.json": "f6a64aad747ab73263e1d5fe53507b62be1cb0a78645dd327fc3c0ef774d769f",
+        "input-audit.json": "d615fb882977468bd5e9e56b9922710940f0e98e896ac0bf1968f0a0f7006635"
+      }
+    },
+    {
+      "tag": "E075",
+      "source_id": "ag-2975-opamp",
+      "size_bin": "16-20",
+      "device_count": 17,
+      "cell": "opamp",
+      "device_types": {
+        "C": 1,
+        "PMOS": 7,
+        "NMOS": 7,
+        "R": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-2975-opamp",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-2975-opamp/preview.svg?v=c536aa826c791c5fa86bdb4debd0c360780e6b05162939cb1b67fa02c1ad4cf9&render=formula-label-v5",
+      "subset": "holdout",
+      "files": {
+        "input.cir": "f0ba0cb27850f94996dff51bdd21f36dad2683469d5907f97e0b5492d432fc3c",
+        "gt.svg": "a551d4846ac5eb2c9f102defc60c6232c65276eb48b01d15589b5a3380dcdfc0",
+        "project.json": "054dfcd996cf9ab38175fe9ba1b8d43c9d979f63c6f234367006f7fc195a6b58",
+        "abstract-export.json": "8f2b1404b82afa1a865a4d94001f1dee1217838024b831a842597b1d6b4ffe97",
+        "input-audit.json": "91e8c4424c1f4b99cef87f101e8b69bb8ffdd2d726bb40e43500e8a73afa4dfe"
+      }
+    },
+    {
+      "tag": "E076",
+      "source_id": "ag-1408-comparator",
+      "size_bin": "11-15",
+      "device_count": 15,
+      "cell": "comparator",
+      "device_types": {
+        "PMOS": 7,
+        "NMOS": 8
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-1408-comparator",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-1408-comparator/preview.svg?v=4bccb0067def19cc729687538edab628e675c6cfe711289413989c8182af60a3&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "ef0b0deb2579cc849ef59888158569d9cdbe55d646d0717eb91c1b205a613e76",
+        "gt.svg": "cbeb37996e91d5782af7b6cd6aea209946a3f57865ccf8aede4d20de365c406e",
+        "project.json": "cb165a0d2e130bcf8bcb0b0abb8b884b9372406890c7e3b06224650465cc3cf2",
+        "abstract-export.json": "957c16ab1aee8926cfd94007ff50742cc98861545947da7ecf3a4f090f0b6654",
+        "input-audit.json": "7ffa7082b785c6091096926be79e9dfdb37f04212fbefec6bc17280c3633b3b8"
+      }
+    },
+    {
+      "tag": "E077",
+      "source_id": "ag-1582-opamp",
+      "size_bin": "16-20",
+      "device_count": 19,
+      "cell": "opamp",
+      "device_types": {
+        "PMOS": 7,
+        "NMOS": 11,
+        "R": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-1582-opamp",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-1582-opamp/preview.svg?v=214e0186e51e7e38a3677708b7a0d88ebd795c3c1534d832046eac5a5def6943&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "c2c51f892161294964a3a0047997a1c692184b8ff7cd8ce88e12b3a05a45fe23",
+        "gt.svg": "a140a411e09e906f0009fdfd45acd708f111421283e98d6a2740317084a26c3e",
+        "project.json": "88ae205c1ceaddbb55e2ad37b13f52106eb954fee2c94cd35613038c92a0c083",
+        "abstract-export.json": "8f82adda4e479ca0fa579c7400a89ac8a2654d7b506099a729bd101763b1a981",
+        "input-audit.json": "6330da0358aa81c13637fc6e8edddd3d52e49d678b775fb885e34c92a4bcd51f"
+      }
+    },
+    {
+      "tag": "E078",
+      "source_id": "ag-1770-opamp",
+      "size_bin": "16-20",
+      "device_count": 17,
+      "cell": "opamp",
+      "device_types": {
+        "PMOS": 9,
+        "NMOS": 6,
+        "R": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-1770-opamp",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-1770-opamp/preview.svg?v=0aa3c0695dbce73fe654ec05917ce42f40fd9eeb83abfa95f285e9870ea19c00&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "1633a5cd050d4cb3c4872c3ce093350e410153ff359a47609f869caf068d94c9",
+        "gt.svg": "0df7ac225a0727e26d4fa1a880e3b5fc64c2c235a3285f851d99258e8ac80455",
+        "project.json": "98f7f4749d7b2ea5a2abf8f3d4c5ed1a9000e72cc11421b00fc89671daf4bda7",
+        "abstract-export.json": "7b6da487da139773427f7ca49fd885b40ae406ef6180278725edb8ea43c7fe98",
+        "input-audit.json": "acfa6f2f3b633788d81abc926b5b4304c5e184b28041910a471bacf0e3d1da9d"
+      }
+    },
+    {
+      "tag": "E079",
+      "source_id": "i2n-740",
+      "size_bin": "11-15",
+      "device_count": 12,
+      "cell": "dut",
+      "device_types": {
+        "C": 4,
+        "D": 2,
+        "L": 2,
+        "NMOS": 4
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=i2n-740",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/i2n-740/preview.svg?v=bf8616bf213e0ec89ceb0bf562fb5867c628887732e07b25b4cc11dfe08b4c7b&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "73a48e8326ef233ffcd93d3d7de389ba93ed50e8e0ee393391159fb09a101dab",
+        "gt.svg": "3ff67461028042e10b6d2113834100ded18eb98796a935f62c4dc3bf2230f3d2",
+        "project.json": "8738a1af23cae5a00b9b0861957231c3f92ae201d2e02f187a4236e9c1fb34e2",
+        "abstract-export.json": "c07eee3ca4db639b09eab1503bf6df3ad36a670dbf648bd66369d70c97a87112",
+        "input-audit.json": "9809b68ee6e6c073eac698a138ab16d5e180a3aac4bb57f197300b99a661d8fa"
+      }
+    },
+    {
+      "tag": "E080",
+      "source_id": "i2n-1325",
+      "size_bin": "11-15",
+      "device_count": 14,
+      "cell": "dut",
+      "device_types": {
+        "NMOS": 6,
+        "PMOS": 8
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=i2n-1325",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/i2n-1325/preview.svg?v=5efb819ac15ce678ae1186619d39d1101d08030acbceb6e80afbc3dad630948e&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "ba664a39c95833711482490f89769f4552161c083407c5eb89aa20814055ed19",
+        "gt.svg": "3a7568f940b777a22123f74dc5f3b6f92adf6c0909a3252f13b827c532a466d3",
+        "project.json": "ad81e7825f6fcf5fd8c6049336f76d2d8807805d8ca354a85c76a5d6b73ad5ea",
+        "abstract-export.json": "0fea2431e501efbbb3e58ea235e6cd599238cb8f2af7d102439484143aec9a73",
+        "input-audit.json": "853efc80584cc8a51b8c78fb6a4191de4213e4823386bf36117ebe99ed989b61"
+      }
+    },
+    {
+      "tag": "E081",
+      "source_id": "ag-632",
+      "size_bin": "11-15",
+      "device_count": 11,
+      "cell": "dut",
+      "device_types": {
+        "I": 1,
+        "NMOS": 6,
+        "PMOS": 4
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-632",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-632/preview.svg?v=5f42996b5b9e64e0572eebdb1b946dd6ac8bce91c464903e96bc849734e963e8&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "ea8fc35c4ab7c4393e66552178de81ae237a1d668fbb973b55965c7587d719ff",
+        "gt.svg": "cb0da15327d8ed896f13f84ef6f8bb7fead646fd3aff5732bc7f89f38a464ae0",
+        "project.json": "1edc30faeadfea2f72a7e74394014083abde52172f48b9bc0f246ead1f7259e4",
+        "abstract-export.json": "d897f67d0ce08a67d50577755937be293f4e86140dd549971dc6f6cc31ae1e41",
+        "input-audit.json": "26a79f4022cc84ad31bf145cbc3de0ea11868598558d1887ae4ba521c5bd3458"
+      }
+    },
+    {
+      "tag": "E082",
+      "source_id": "ag-1733-opamp",
+      "size_bin": "16-20",
+      "device_count": 20,
+      "cell": "opamp",
+      "device_types": {
+        "PMOS": 10,
+        "NMOS": 9,
+        "R": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-1733-opamp",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-1733-opamp/preview.svg?v=4b9d3b1831d3d142453cd7060feae28c257dde693cc6deb9783c91c0c09c1766&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "3754fe9397b9e8db87dd64ddb3e6495a18e6867cf29c5419f298c6295f7c05e1",
+        "gt.svg": "5788f8c6662710e10962acd4e52ab8cfd3cae5626e9d085e697c97c83fdd5063",
+        "project.json": "dc48ce236555149e332482f18c819d51168ca7981ef73d43f05765d9f0082b18",
+        "abstract-export.json": "34951ccf29b296bf11212ca620dd45c4c92bc42eb6a78bd69d35aff67c11bc27",
+        "input-audit.json": "d56b4b9add009d1ad83036d897aa64d4616b2313aec81d8be62b7a9b4b406f22"
+      }
+    },
+    {
+      "tag": "E083",
+      "source_id": "ar-4583",
+      "size_bin": "11-15",
+      "device_count": 12,
+      "cell": "dut",
+      "device_types": {
+        "PMOS": 4,
+        "NMOS": 8
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ar-4583",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ar-4583/preview.svg?v=c9cf3d3b577cd0200b879c898a17d5cad81198e1972ec2f7a94d3702c72b6d6d&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "095778e4d83545fe64e70dfbe84b4c149c7fd30db3ec1a6a468dcfc247db06d6",
+        "gt.svg": "012f93fe4a8fb7ac839e56365b53ee1729a513f7257a84b4862f9a80693af87f",
+        "project.json": "87768ec7179c76830691b8bc8938c6aa042e4a9298b754b98f8b85a09d80af3d",
+        "abstract-export.json": "ee7ad36bc6774581fb42d1389916e326cbcfe8e03990517dcf85ea33f87fd6a1",
+        "input-audit.json": "847f6663b64e948ac5fc1cf21f990c543d308c85d856cac8f2a6f7b098cf34e9"
+      }
+    },
+    {
+      "tag": "E084",
+      "source_id": "ag-1288-ea",
+      "size_bin": "16-20",
+      "device_count": 18,
+      "cell": "EA",
+      "device_types": {
+        "PMOS": 8,
+        "NMOS": 8,
+        "R": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-1288-ea",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-1288-ea/preview.svg?v=b6d6e28a87a74379d197a3f6fcc6bee464fe3cda9d450a82fea502842ddaded5&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "d21f863ce053408d8b9df69b15b183b00c4c3cf0fad22a24536b0782a7fa996a",
+        "gt.svg": "09fcd3325ed05015cd6b957f35b095dc336d1efeec12951ab69f4dcf885d8a7d",
+        "project.json": "f9a31c7efe60cc96e8586f2b6de6f3a3e803f53a96062f34697244a6ff039ed9",
+        "abstract-export.json": "767c8afb6eab597d189667b6fe8edfa26747c3a395bf3ca795445d6e140d3489",
+        "input-audit.json": "1e54b2dc9b124eb23176c182a6ebd17a1dafd781426aa34a81a345019c794aea"
+      }
+    },
+    {
+      "tag": "E085",
+      "source_id": "i2n-1804",
+      "size_bin": "11-15",
+      "device_count": 12,
+      "cell": "dut",
+      "device_types": {
+        "I": 1,
+        "NMOS": 5,
+        "PMOS": 4,
+        "R": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=i2n-1804",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/i2n-1804/preview.svg?v=987abfd1d8a61ba4f097226ca733b6bcc12c2a57679338c770c9592c3331f20a&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "dbaf0458e438b6450ce231698b1eaba74c5bd6967bb4e2de697acce1f0591d86",
+        "gt.svg": "9214398fad7de6c8937b29b118eba159166178d2b20c4320f531a79e389e975a",
+        "project.json": "ab52757d92f2680332ff110e7ae02faf54b5be13d008455a443c639200cd974a",
+        "abstract-export.json": "377b20fd2a23447e5150bb109030ddbd9fb582438151574c46ae392d9b4074c1",
+        "input-audit.json": "c8859e84821405e46e719fb8c19dd22dfc3502aeacbb1485a9b977dac2032f5b"
+      }
+    },
+    {
+      "tag": "E086",
+      "source_id": "i2n-656",
+      "size_bin": "11-15",
+      "device_count": 12,
+      "cell": "dut",
+      "device_types": {
+        "C": 2,
+        "I": 1,
+        "NMOS": 5,
+        "PMOS": 3,
+        "R": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=i2n-656",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/i2n-656/preview.svg?v=19a9b408bc5d8ca39aa0dcd258f9d12f772ea5dfcc47b989069aaca46031ebb3&render=formula-label-v5",
+      "subset": "holdout",
+      "files": {
+        "input.cir": "7f2ca600f2b7dc2afbf0f14f9e4ffcad8e7370d633487f5b79b7d718c1e9e44e",
+        "gt.svg": "20fa7c4ba2006ac4299aec6bb36220ee8ffc3fa90f809bf0bebeff7422d1bddc",
+        "project.json": "503d09b1b59edf532470263d2734ec85052245f4579e51a8b29bdfc16cee7f01",
+        "abstract-export.json": "705344c36fbee2b110d87123624bc823dabe9f29b97ac758b764efcc1342cd86",
+        "input-audit.json": "2aed22868dd37c11025ead797fc44bd8eef822c40d5853413d9408aa5d60cccf"
+      }
+    },
+    {
+      "tag": "E087",
+      "source_id": "ar-1929",
+      "size_bin": "11-15",
+      "device_count": 12,
+      "cell": "dut",
+      "device_types": {
+        "C": 3,
+        "I": 3,
+        "NMOS": 4,
+        "R": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ar-1929",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ar-1929/preview.svg?v=b951df8869497946ed887763c0eef22dbe12510cb4a639875ea06b332463b7b2&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "82bbd9fdb7eda868f553f267d9f549c98c3af4644119d8aa7e70cd11ab752028",
+        "gt.svg": "ab341dcb2558727377ecbcd0987eaae02e7f8c2263de042e1be42633573defff",
+        "project.json": "095d60015549a532d7e3f5bd8ed8fe04502a917252e666b8adbbe984a2f95199",
+        "abstract-export.json": "d449370ffef2e766a930c24ef6dc757b1ab058926fd2f1e5b896abd2514dd2cf",
+        "input-audit.json": "da87901c0201e86909c1ba29fc2084d5370efb73ff4745ca0b620983a226108b"
+      }
+    },
+    {
+      "tag": "E088",
+      "source_id": "ag-306",
+      "size_bin": "11-15",
+      "device_count": 14,
+      "cell": "dut",
+      "device_types": {
+        "I": 2,
+        "PMOS": 4,
+        "NMOS": 6,
+        "R": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-306",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-306/preview.svg?v=3573bee79f3682eb845051dcfac049038c64bfd5151bcc53e0fb32faf8436fcc&render=formula-label-v5",
+      "subset": "holdout",
+      "files": {
+        "input.cir": "6212174b00f6070626db2f45812a64b8b0e07fd13b148c824fa73c429b771524",
+        "gt.svg": "bd3a0f5dffbaf1a9fdb8570df20ee69bdeb6417819afdb0bc101449625ba1831",
+        "project.json": "e4c63b5a3df791f777eb2ac9f599ae26e96f964eeb9cb6f065d278bb22fa8b61",
+        "abstract-export.json": "daeb592cc6d51ea685aab16919e4d8025ff216f657e48169100c82277b52ed53",
+        "input-audit.json": "823ac9b03ec9325ec6f91de88148ffb8fa625b1d559a100cf1d73fce4443f867"
+      }
+    },
+    {
+      "tag": "E089",
+      "source_id": "ag-1625-opamp",
+      "size_bin": "16-20",
+      "device_count": 20,
+      "cell": "opamp",
+      "device_types": {
+        "NMOS": 10,
+        "PMOS": 9,
+        "R": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-1625-opamp",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-1625-opamp/preview.svg?v=caa44e500b0ec2e0e9d30f9f79fd58514fe002f1be9429b6968d84bd1ec59ef6&render=formula-label-v5",
+      "subset": "holdout",
+      "files": {
+        "input.cir": "47ac3ed128b0a05d2c7b498a6b1e3f141dd07a7c0895c63163279ea8cc66e3e7",
+        "gt.svg": "2de7bcb9c149f9882e9d55208a5d032ef4d6d3a55e784186d33e5e9074feca5b",
+        "project.json": "0580d69a5236a13031b88457aee352c11a95348e087bf895afc4fa3f147409c9",
+        "abstract-export.json": "8d1b6b215d48dbcb6ad1ab2de35576f121131e725865aaf4c50dbf0d1a703066",
+        "input-audit.json": "e8bd1ce700f07cb9bd434bd2bbc13e31e2138489843561675f8d199173aac7da"
+      }
+    },
+    {
+      "tag": "E090",
+      "source_id": "ag-1376-cmp",
+      "size_bin": "16-20",
+      "device_count": 19,
+      "cell": "cmp",
+      "device_types": {
+        "NMOS": 11,
+        "PMOS": 7,
+        "R": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-1376-cmp",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-1376-cmp/preview.svg?v=7e27e6375d3efe2b29792537901d93d77716af2c74d8fe3d1a75604e25b9a7aa&render=formula-label-v5",
+      "subset": "holdout",
+      "files": {
+        "input.cir": "3ae36312ed64dfe048edb878e16ec5e8e0ac57d66e1a3e802e775b050eb6e010",
+        "gt.svg": "e852cd5c64e63e02efb297fc831f1fbee3a21de976ab2ed7887bec2fdcb88797",
+        "project.json": "47b3a14de25ca179fe53e473925d0579128db8d868369174d7cfcbed611b18b1",
+        "abstract-export.json": "05cb9d262713a2817c0237b937f3f2e940bf1a7d70d8d5ada88928907e38a705",
+        "input-audit.json": "34e1c99b4401d7e6e5d3c8dd61a17e3d7392abe72c54553b72a9593b48c781ac"
+      }
+    },
+    {
+      "tag": "E091",
+      "source_id": "ag-2354-bias",
+      "size_bin": "11-15",
+      "device_count": 11,
+      "cell": "bias",
+      "device_types": {
+        "NMOS": 5,
+        "PMOS": 3,
+        "R": 3
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-2354-bias",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-2354-bias/preview.svg?v=b9e68fed95f1915e52b1f058482e0ce41ccae08882548ae1b42bfbc89702f360&render=formula-label-v5",
+      "subset": "holdout",
+      "files": {
+        "input.cir": "96d3e3163b541815544bce5abb78c00c3f20007e06d138b8e603be3b4e3fece3",
+        "gt.svg": "e2faa69952dca30ee1eb6f8c1b03bf13ed9cb97e891265a4174ae4a1c73aa3e1",
+        "project.json": "d046080980b2e5e6e8750b71eb8cb7eed78ac60c721f381cd0147d530624bbfe",
+        "abstract-export.json": "9552b2ed77afe39009cf3e8b7b3a5ad435636edcf71d63f0dffcb4c844927cb2",
+        "input-audit.json": "0a4d685752557b78c710389e7bd2e9bbde67716bbddc6b5f0ac4a5100dd18fb9"
+      }
+    },
+    {
+      "tag": "E092",
+      "source_id": "ag-2235",
+      "size_bin": "16-20",
+      "device_count": 20,
+      "cell": "dut",
+      "device_types": {
+        "C": 1,
+        "NMOS": 9,
+        "PMOS": 7,
+        "R": 3
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-2235",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-2235/preview.svg?v=5bd8d5bed851af39df432bc64b6ab5ea647ebd3af6522a788672bf2feec54177&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "05cf4fca7399124d7277d8651621565df37828275d9f54403cd4923b4adb5d85",
+        "gt.svg": "a175e98346217c3f74ff8a26ecbfa16ef1dcce410ed381028e6ae1a0932912d7",
+        "project.json": "94bc2ea6e0add9a8912ca6e829d4c0a9009b3a96b580d7561c8431797dc997fd",
+        "abstract-export.json": "3e91685ccc99c6f5085203b5e61a42013b447c8fa6c2964030b7b19b32e9281b",
+        "input-audit.json": "a36be552863a59a56bde1dfcda8c60c1d088370d8e7b1ca98b8519f36656ff99"
+      }
+    },
+    {
+      "tag": "E093",
+      "source_id": "ag-1092",
+      "size_bin": "11-15",
+      "device_count": 13,
+      "cell": "dut",
+      "device_types": {
+        "I": 1,
+        "NMOS": 6,
+        "R": 6
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-1092",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-1092/preview.svg?v=b3e5bb364404116194673cacb9f7d55654b5d237e6c3989c41fc0c25ff88688c&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "781c0549da94c1cc9ee4fdd27da7ab95176298ba99bd33b93dfd39df25a8a78e",
+        "gt.svg": "2e7030ad19bd87a1e58fdb339977ffe5149aa5728ffd23e8d329629c80826de3",
+        "project.json": "06ad8930b79b8b3d09cb46cbb8386babc617e6a4e1d3047a67580e793d0e0ef8",
+        "abstract-export.json": "d871d6b6ec1a440fad0b87a54b65fe0530ec0f840a20f96f99a371f252046286",
+        "input-audit.json": "550e56df98943bf6941d62c8715d7ea244d58594b51add2c74ee11fc5b4314f7"
+      }
+    },
+    {
+      "tag": "E094",
+      "source_id": "i2n-820",
+      "size_bin": "16-20",
+      "device_count": 18,
+      "cell": "dut",
+      "device_types": {
+        "C": 8,
+        "I": 2,
+        "L": 4,
+        "R": 4
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=i2n-820",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/i2n-820/preview.svg?v=c76fd946a3fda6dea7ac0ebd1d720eb0d9c25d25136484e2adaff5253f9ace54&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "f3155379b8de8f47ab8b359ccc8a80510c21448974c08c44e4abceb3e7dcaf6b",
+        "gt.svg": "c4c1feabd9936f27a7d1f311e32cfd07e084e66824ebc2dbe0a038f2d4a78b1b",
+        "project.json": "a55d086cc3611baa9d280ecf510106431e26550b1a9a07c3469fa1b7aaf82e7e",
+        "abstract-export.json": "8eb99ae78c505d0e3ea06126bb65ffda522b09d6baafae7d6af30b6c26c5ab71",
+        "input-audit.json": "501ce9849bf7285834a54da707568bbf012c785a5521c1a66b96e5bbe9ad1af8"
+      }
+    },
+    {
+      "tag": "E095",
+      "source_id": "ag-2212-opamp",
+      "size_bin": "16-20",
+      "device_count": 19,
+      "cell": "opamp",
+      "device_types": {
+        "NMOS": 11,
+        "PMOS": 7,
+        "R": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-2212-opamp",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-2212-opamp/preview.svg?v=e13737edaf4405d1606e6ec3fe1f24e05908f82cc65ac6cb53f2868ad5faaaf1&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "0de7143dd5c5c153216d43e6d0b8dad0c080608b72448f800fb0b7d78ad9a2b2",
+        "gt.svg": "ad25237c5db1759601d5bd728d7830bc753a31bd0188759c3dd875b830d287c4",
+        "project.json": "7e90f95827afc0af01c837babf3d2ea5129fc0874c3a939a2ea7e29c27322f27",
+        "abstract-export.json": "84ae0b4133774794ee0299b44531f6e6911c7e6b9406135a46696156eb1b2f05",
+        "input-audit.json": "4fad471aa2e8ab74d2af99e85479265963374e80464799f47e132085140739bc"
+      }
+    },
+    {
+      "tag": "E096",
+      "source_id": "ct-079",
+      "size_bin": "11-15",
+      "device_count": 11,
+      "cell": "dut",
+      "device_types": {
+        "C": 2,
+        "I": 1,
+        "L": 2,
+        "NMOS": 4,
+        "R": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ct-079",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ct-079/preview.svg?v=7a7ce9ee20c9fbcaba393a4911102e09285557c6a5909e886c2b5f19faccd9cb&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "32b2c0361e34430e458daf89b5de91417fd918bb86bd207d7dee4ca1c40a7c0e",
+        "gt.svg": "d02b24c5db49829f7ed8c4b76e80b41c2843427beaa195bb5c6bd47d93068559",
+        "project.json": "61fc7a8c8d7e817f6481c31e160ef9349296e61a44af0bb27b99e770e587731d",
+        "abstract-export.json": "0da7adfee6db7351f280653b13c720de5b3cf25a1b522fbb5db439e69356532b",
+        "input-audit.json": "01fc8898cd4027ff12a07067199614f1e0901b51d339801c76f30c16a74dc81c"
+      }
+    },
+    {
+      "tag": "E097",
+      "source_id": "ag-1460-comparator",
+      "size_bin": "16-20",
+      "device_count": 18,
+      "cell": "comparator",
+      "device_types": {
+        "NMOS": 8,
+        "PMOS": 9,
+        "R": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-1460-comparator",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-1460-comparator/preview.svg?v=4cbfea9c6e7fd399a35cc53c7622af50f1bb2952063db4f0d536d5d83e513720&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "9361c8e3f0bad0cba0be509d441443bfcf64e5d9883cee8a5e29f879d14f9ed2",
+        "gt.svg": "c292bdc78ab276c2513d4a4a78bc2d481dbe33e553bebc97b30a6e7d37802818",
+        "project.json": "164226d47c9023c90ef984fcaafa8b48c22cc34b6fe6152dca364d3e24183e53",
+        "abstract-export.json": "1f5d517282fa4c208ac9ceee363cfdd6c55b630558ad30511ea987c971ca6c72",
+        "input-audit.json": "12c826dcdc289d2680e35361eb22ea4b8d81745657e26e49c7e07b630484de18"
+      }
+    },
+    {
+      "tag": "E098",
+      "source_id": "ag-1677-opamp",
+      "size_bin": "16-20",
+      "device_count": 18,
+      "cell": "opamp",
+      "device_types": {
+        "PMOS": 10,
+        "NMOS": 8
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-1677-opamp",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-1677-opamp/preview.svg?v=f87e4824db9b4887a34ed5d70990c60c7c0a400984117c35e7c469c7e907a5d2&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "f6bbdc7c0ecc6438077fc448ddc3fb6d2ccf5e1fbc1c30c9d37e2b3cd973b49f",
+        "gt.svg": "6deff9db02168b623a33a405427193e71907dc44646a2586d993c08549426102",
+        "project.json": "cae1296ab142536cce0a9288c825e67ffaaa5dce96a41281836d314b17e75580",
+        "abstract-export.json": "f039189b03066edd43b8e3cef0b8b3e49b19325ff8f5fb6be4f40091d053cab6",
+        "input-audit.json": "dc21aca2b2d1ab248ca869c4ef7c111d191fa2e5368d9be9dbc8759b1f52edb5"
+      }
+    },
+    {
+      "tag": "E099",
+      "source_id": "ar-545",
+      "size_bin": "16-20",
+      "device_count": 16,
+      "cell": "dut",
+      "device_types": {
+        "C": 2,
+        "I": 6,
+        "PMOS": 4,
+        "NMOS": 2,
+        "R": 2
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ar-545",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ar-545/preview.svg?v=cc7c430233affc5c31ef0885a024cc1e5220d571d47f3a2eaa6f82978e505cfb&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "479b51592411205aa02d120ce8bd5f96616f5f5cdd7eedc5a5f9355d6216be52",
+        "gt.svg": "138b11413783caf35a205c91dddc342ee4b4f96bf30a5a1391a776f8132a78cc",
+        "project.json": "fdc800924fdf80b2da92c6fbd2804a0130690d680a27378ed84d0b6f48c9b435",
+        "abstract-export.json": "1e709dff42a0a3e21ac86446f32b400cedd7d10983de7d2290a64292f10feefb",
+        "input-audit.json": "1f8f4637d1e90dc5da427381a511ce73d9e2239849a00499eabd7147993b9686"
+      }
+    },
+    {
+      "tag": "E100",
+      "source_id": "ag-3295-opamp",
+      "size_bin": "16-20",
+      "device_count": 18,
+      "cell": "opamp",
+      "device_types": {
+        "NMOS": 8,
+        "PMOS": 9,
+        "R": 1
+      },
+      "source_url": "https://analog-canvas.tokenzhang.com/?entry=ag-3295-opamp",
+      "preview_url": "https://analog-canvas.tokenzhang.com/api/gallery/ag-3295-opamp/preview.svg?v=1965c95de4627b28fdbcf69a09f6b8e7976111dc98fa814eaa7360b7fef2db87&render=formula-label-v5",
+      "subset": "development",
+      "files": {
+        "input.cir": "ddccb8819e553219a6781da35a6f6b7012b6fcab414c562307d142b5f4d33742",
+        "gt.svg": "4c59e2ad4554a237cb72355fff974eb557ffa2ca282b6dd8239c018c99f6c0a8",
+        "project.json": "2a2f9e88ecae30c3e8b4feef86b899765314ff09892376a371102707c1e46f20",
+        "abstract-export.json": "0e7906d962725fe25149e7ec285d3b6e66cfb4957cba43d35abae4c99f3ef872",
+        "input-audit.json": "8f49dec77790070c1cd77e22540043c6d6dbba2500ace7eaa16a52cb5ed48dcf"
+      }
+    }
+  ],
+  "supplements": [
+    {
+      "manifest_sha256": "a73df4c4d833ed3a0b8abe80fcb39ac8030788e0b3e4c3ce7aacf62ad4677f95",
+      "mechanism": "A verified normal drawing can be delayed by fruitless recovery of another candidate",
+      "selection": "SHA256 recovery-cost-v1 ranking in archived public screening catalog; size/type strata, no layout or routing outcomes",
+      "cases": [
+        {
+          "tag": "S-ar-4011",
+          "source_id": "ar-4011",
+          "role": "small_counterexample",
+          "device_count": 5,
+          "cell": "dut",
+          "files": {
+            "abstract-export.json": "aee24bffc2a448e81a68fc04b8d672a97966203d62e4669c176901a1967adafd",
+            "download.json": "ddafc11f39f324eaedb2aea7b02b1ed61400532f5612d8f333c0ff859cf01e83",
+            "gt.svg": "91875b1d991b45ec2c3edd4cbad503736c35826fb95a7e0d59e3ea92608baa30",
+            "input.cir": "3f03c92e966c31eb380ceebbbf2a060fbd9e0075e65e816d2943768c7257b6fe",
+            "project.json": "66e478cfe22382cd20ec1bc4732f27cbc9c1613eb60157c83dd22f612a072ccf"
+          }
+        },
+        {
+          "tag": "S-i2n-2154",
+          "source_id": "i2n-2154",
+          "role": "mixed_candidate_recovery_cost",
+          "device_count": 10,
+          "cell": "dut",
+          "files": {
+            "abstract-export.json": "0b33f62241ba23265f2260c4365da57c933cdf70a556f73ceea953996581af0a",
+            "download.json": "a9f261ad1c89d88134744d4d70edd82516ad5147f7741c9703dfebe9bb0f70e3",
+            "gt.svg": "3515d7e2fc248ca3263c3575768f1e0a6f98fdcb5cbc8e00d026bcec4499e2ae",
+            "input.cir": "a8f3873939557b3446cc29404da933889caa3e4e25b4dd49fb44fd0143a0882c",
+            "project.json": "e99874ce728e8890175d962415d5e216e771e7b9570cbd3640c7ddffab83ca43"
+          }
+        },
+        {
+          "tag": "S-ar-428",
+          "source_id": "ar-428",
+          "role": "mixed_candidate_recovery_cost",
+          "device_count": 11,
+          "cell": "dut",
+          "files": {
+            "abstract-export.json": "34bcc7a116c1555cbf49eb0d7683bcf946550e53d69e50019fb86ee62abb667a",
+            "download.json": "8aafa555368fc8895ab454da4703007bff93cfeed4cd385c1eeddc673c869f4a",
+            "gt.svg": "b54e978c11952f2e6228b21cc64b3c3da94f2078e0919f170aa84e8150d1352a",
+            "input.cir": "54f9d66b2dc8c14116199f5a55fdcb7c2de8ef5a75a986a9a999680de4e80a3a",
+            "project.json": "1ab0cdfbba8d3d942fec5903c2cae12e18c9e2135cda9d547e64886bab601b8f"
+          }
+        }
+      ]
+    },
+    {
+      "manifest_sha256": "9f6db8fcbdf92a6ff10ece985ad9aa215c6140fed1d4fe090334f79e4ca7de9f",
+      "mechanism": "Fixed vertical supply lead can oppose a real pin; supplementary active/passive/source counterexamples protect existing valid lead geometry",
+      "selection": "SHA256 power-exit-v1 ranking in archived public screening catalog; size/type strata, no layout or routing outcomes",
+      "cases": [
+        {
+          "tag": "T-amsnet-180",
+          "source_id": "amsnet-180",
+          "role": "source_counterexample",
+          "device_count": 4,
+          "cell": "dut",
+          "files": {
+            "abstract-export.json": "3ac145bef6acff43e88c52910835df0f8ac529a7eb9bc276ec8ca8f9e1467943",
+            "download.json": "06fb99afc9794f130d2f610e23721aeb03dd39f635ad488b3701338488c197d8",
+            "gt.svg": "58e9b08735e417a4910b9242785d958f1d1e304d1a3f72426fa52879fea89927",
+            "input.cir": "4ae6f1cc6c46e214ba3153de86176204567ebb68f2619ab6c9af0076cc87cb59",
+            "project.json": "13e62f24aa6764fd91a6e4e839a601f6f4028eeaa5dfae81af78ed19b970aba9"
+          }
+        },
+        {
+          "tag": "T-ag-3079",
+          "source_id": "ag-3079",
+          "role": "passive_counterexample",
+          "device_count": 20,
+          "cell": "dut",
+          "files": {
+            "abstract-export.json": "f14e4d3d79f6015eef7c139e720be41be480918016e6d46e87e683abf5ff4d24",
+            "download.json": "0b42fac1c33adcaf3136593fc2e07c58be4905ea7d2aa94639ae504ca5c35333",
+            "gt.svg": "4473a4be2bf8e2b0d2b8b6dcef35e4b57ae8cd236ebfdeace1307dcaf61c9cf7",
+            "input.cir": "5473612298e7c58e67accd3856110858f71807452346fefd174c3c725a747d5c",
+            "project.json": "68824b0d90f8fb96517693c15d5477395bbd0d7d5170cc8d7b471ede8f45e45e"
+          }
+        },
+        {
+          "tag": "T-ag-1256-ea",
+          "source_id": "ag-1256-ea",
+          "role": "active_counterexample",
+          "device_count": 17,
+          "cell": "EA",
+          "files": {
+            "abstract-export.json": "04bb7e17ce3835712452ec0f3aea7e2f5298b646e4f3cd90faf0f7a84003f257",
+            "download.json": "8e3065c0630f1f9255499919eb54027f2aa46c75c96efcd55ec2dde5bd16099d",
+            "gt.svg": "ad3ccd0388ae7a9eec74cd78f3d86ebf50bbaa75de1bb2d4bac5aa90b05b3f85",
+            "input.cir": "ed69e0f393e3a317ba643b1a7627c5980f08657c73ad57f9cbdf8efc95bd2790",
+            "project.json": "3ba79828052a9d819f87247d1a1bc34ee41a9bfe81fe7672dc92010aa721d5ef"
+          }
+        }
+      ]
+    }
+  ],
+  "labels": {
+    "baseline": [
+      "baseline-pilot",
+      "final-baseline"
+    ],
+    "current": [
+      "final-current"
+    ]
+  },
+  "raw_artifacts_directory": ".local/readability-rsi-eval100-20261208",
+  "dataset_directory": ".local/datasets/analog-canvas-eval-100-20261208",
+  "measurement_status": "conservative partial; unknown dimensions not zero; no automatic aesthetic promotion"
+}

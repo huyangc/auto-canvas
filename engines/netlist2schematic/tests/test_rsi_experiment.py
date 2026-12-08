@@ -3,6 +3,9 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import MagicMock, patch
+from types import SimpleNamespace
+import os
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -55,6 +58,45 @@ class ExperimentContractTests(unittest.TestCase):
         self.assertEqual(result['exit_code'], 0)
         self.assertLess(result['total_seconds'], 5)
         self.assertGreaterEqual(result['first_legal_observed_seconds'], 0)
+
+    def test_interrupt_reaps_owned_tree_before_propagating(self):
+        process=MagicMock()
+        process.stdout.__iter__.return_value=iter(())
+        process.wait.side_effect=KeyboardInterrupt
+        with tempfile.TemporaryDirectory() as tmp, patch.object(rsi.subprocess,'Popen',return_value=process), \
+                patch('netlist2schematic.flow.process_budget.stop_tree') as stop:
+            with self.assertRaises(KeyboardInterrupt):
+                rsi.execute_owned(['owned-child'],ROOT,Path(tmp)/'log',10)
+            stop.assert_called_once_with(process)
+            process.stdout.close.assert_called_once()
+
+    def test_relative_paths_are_resolved_before_child_cwd_changes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);engine=root/'engine';experiment=root/'experiment'
+            engine.mkdir();experiment.mkdir()
+            (engine/'run_flow.py').write_text('# frozen',encoding='utf-8')
+            source=root/'input.cir';source.write_text('* source',encoding='utf-8')
+            manifest,standard=root/'manifest.json',root/'standard.json'
+            rsi.save(manifest,{});rsi.save(standard,{})
+            rsi.save(experiment/'split.json',{'pilot':['T'],'holdout':[]})
+            rsi.save(experiment/'protocol.json',{'manifest':str(manifest),'manifest_sha256':rsi.file_hash(manifest),
+                'evaluator':str(standard),'evaluator_sha256':rsi.file_hash(standard),
+                'split_sha256':rsi.file_hash(experiment/'split.json'),'resources':{},'parameters':[], 'seconds':120,
+                'inputs':{'T':{'source':str(source),'sha256':rsi.file_hash(source),'size_bin':'small','cell':None}}})
+            args=SimpleNamespace(experiment=Path('experiment'),engine=Path('engine'),supplement=None,cases='T',
+                final=False,label='test',subset='pilot',recovery_experiment='off',power_experiment='off')
+            cwd=Path.cwd()
+            try:
+                os.chdir(root)
+                with patch.object(rsi,'execute_owned',return_value={'exit_code':1,'status':'failed','total_seconds':0}) as run, \
+                        patch.object(rsi.sys,'path',list(sys.path)):
+                    rsi.run_cases(args)
+                command,child_cwd=run.call_args.args[:2]
+                self.assertEqual(Path(command[5]),engine/'run_flow.py')
+                self.assertEqual(child_cwd,engine)
+                self.assertEqual(Path(command[-1]),experiment/'runs/test/T/attempt-01')
+            finally:
+                os.chdir(cwd)
 
 
 if __name__ == '__main__':

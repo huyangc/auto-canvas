@@ -21,14 +21,22 @@ class FinalEvaluationTests(unittest.TestCase):
         for engine in (self.engine, self.base):
             engine.mkdir(parents=True)
             (engine/'run_flow.py').write_text('# frozen\n', encoding='utf-8')
-        final.save(self.root/'protocol.json', {'seconds':120, 'inputs':{
-            'E001':{'size_bin':'small','sha256':'input1'},
-            'E002':{'size_bin':'large','sha256':'input2'}}})
+        inputs={}
+        for tag, size in [('E001','small'),('E002','large')]:
+            source=self.root/(tag+'.cir')
+            source.write_text('* source\n',encoding='utf-8')
+            inputs[tag]={'size_bin':size,'sha256':final.file_hash(source),'source':str(source),'cell':None}
+        final.save(self.root/'protocol.json', {'seconds':120,'parameters':['--time-seconds','120'],
+                   'code_files':final.engine_files(self.base),'inputs':inputs})
         final.save(self.root/'split.json', {'pilot':['E001'], 'holdout':['E002']})
         final.save(self.root/'measurement-relations-v2/manifest.json', {'frozen':True})
         self.cached = self.root/'runs/baseline-pilot/E001/attempt-01/experiment-record.json'
-        final.save(self.cached, {'code_files':final.engine_files(self.base),
-                                'source_sha256':'input1', 'status':'failed'})
+        code=final.engine_files(self.base)
+        final.save(self.cached, {'code_files':code,'tag':'E001','label':'baseline-pilot','attempt':1,
+                    'source_sha256':inputs['E001']['sha256'], 'status':'failed', 'output':str(self.cached.parent),
+                    'signature':final.digest({'code':code,'protocol':final.file_hash(self.root/'protocol.json')}),
+                    'command':[sys.executable,'-X','utf8','-B','-u',str(self.base/'run_flow.py'),inputs['E001']['source'],
+                               '--time-seconds','120','--out-dir',str(self.cached.parent)]})
 
     def test_freezes_failed_cache_and_unseen_holdout_without_replacement(self):
         plan = final.prepare(self.root, self.engine, 'commit')
@@ -66,6 +74,27 @@ class FinalEvaluationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Cached record changed'):
                 final.execute(self.root)
             run.assert_not_called()
+
+    def test_wrong_current_flags_cannot_be_reused_with_same_code(self):
+        plan=final.prepare(self.root,self.engine,'commit')
+        entry=plan['cases'][0]
+        record=final.read(self.cached)
+        record.update(code_files=final.engine_files(self.engine), label='final-current',
+                      output=str(Path(entry['current']['record']).parent),
+                      experiment_env={'NETLIST2SCHEMATIC_RSI_RECOVERY':'off','NETLIST2SCHEMATIC_RSI_POWER':'off'})
+        with self.assertRaisesRegex(ValueError,'configuration mismatch'):
+            final.validate_record(plan,entry,'current',final.read(self.root/'protocol.json'),record)
+
+    def test_changed_budget_is_rejected_even_with_valid_signature(self):
+        plan=final.prepare(self.root,self.engine,'commit')
+        record=final.read(self.cached)
+        record['command'][-3]='999'
+        # Legacy cache hash is intentionally updated here to reach command
+        # validation; a real frozen cache also fails its earlier hash guard.
+        final.save(self.cached,record)
+        plan['cases'][0]['baseline']['cache_sha256']=final.file_hash(self.cached)
+        with self.assertRaisesRegex(ValueError,'command mismatch'):
+            final.validate_record(plan,plan['cases'][0],'baseline',final.read(self.root/'protocol.json'),record)
 
 
 if __name__ == '__main__':
