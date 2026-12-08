@@ -73,6 +73,9 @@ repository checker. An upstream update must reconcile these local additions.
 | File | Provenance |
 | --- | --- |
 | `docs/rsi-eval100/GOAL.txt` | Local addition |
+| `docs/rsi-eval100/continuation-goal.txt` | Local addition |
+| `docs/rsi-eval100/continuation.md` | Local addition |
+| `docs/rsi-eval100/layout-extra-requests.json` | Local addition |
 | `docs/rsi-eval100/layout-followup.md` | Local addition |
 | `docs/rsi-eval100/layout-provenance.json` | Local addition |
 | `docs/rsi-eval100/layout-results.json` | Local addition |

@@ -20,6 +20,9 @@ ENV={'NETLIST2SCHEMATIC_RSI_RECOVERY':'keep-normal-success',
 LABEL='layout-followup-final'
 SNAPSHOT_PATH=Path(__file__).resolve().parents[1]/'docs/rsi-eval100/layout-runtime-snapshots.json'
 SNAPSHOT_SHA256='30e367e259e5a9ce4bffe8988777348541345f1410e90f7702dcf3f3394df235'
+PLAN_SHA256='6b1f48f5bd02b86e520eef4f15a54605c214e1ffd7f3ca9be2c84b99e6f053c1'
+EXTRA_PATH=SNAPSHOT_PATH.with_name('layout-extra-requests.json')
+EXTRA_SHA256='7da53e0be2df69a9c7c844b76776030c56af421249afc235096701980bb118c4'
 
 
 def runtime_snapshots():
@@ -29,9 +32,30 @@ def runtime_snapshots():
 
 
 def verify_progress(exp):
+    if file_hash(exp/'layout-followup/final-plan.json')!=PLAN_SHA256:
+        raise ValueError('Follow-up frozen plan changed')
     path=exp/'layout-followup/final-progress.json'
     if path.exists() and read(path)['plan_sha256']!=file_hash(exp/'layout-followup/final-plan.json'):
         raise ValueError('Follow-up frozen plan changed')
+
+
+def additional_requests(exp):
+    """Historical cost is bound to explicit records, not future local runs."""
+    import math
+    if file_hash(EXTRA_PATH)!=EXTRA_SHA256:
+        raise ValueError('Frozen additional-request inventory changed')
+    rows=[]
+    for item in read(EXTRA_PATH)['requests']:
+        path=exp/item['path']
+        if file_hash(path)!=item['sha256']:
+            raise ValueError('Frozen additional request changed: '+item['tag'])
+        record=read(path);seconds=record.get('total_seconds')
+        if (record['status'] in ('running','not_run') or not isinstance(seconds,(int,float))
+                or not math.isfinite(seconds) or seconds<0):
+            raise ValueError('Incomplete additional request: '+item['tag'])
+        rows.append(dict(path=str(path),tag=record['tag'],label=record['label'],
+                         status=record['status'],seconds=seconds))
+    return rows
 
 
 def verify_gt(protocol,rows):
@@ -167,11 +191,7 @@ def summarize(exp):
         result['comparisons'][name]=dict(overall=stats(rows),by_size={key:stats([r for r in rows if r['size_bin']==key])
             for key in sorted({r['size_bin'] for r in rows})},
             frozen_quality_gate=decision.aggregate(aggregate,[r['tag'] for r in result['cases']]))
-    extra=[]
-    for path in (exp/'runs').glob('layout-*/*/attempt-*/experiment-record.json'):
-        record=read(path)
-        if record['label']!=LABEL:
-            extra.append(dict(path=str(path),tag=record['tag'],label=record['label'],status=record['status'],seconds=record.get('total_seconds',0)))
+    extra=additional_requests(exp)
     result['additional_requests']=extra
     result['additional_request_seconds']=sum(r['seconds'] for r in extra)
     result['metric_coverage']={side:{name:dict(Counter(

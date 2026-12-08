@@ -57,10 +57,40 @@ class LayoutFinalIdentityTests(unittest.TestCase):
             root=Path(directory);plan=root/'layout-followup/final-plan.json'
             save(plan,dict(commit='before'))
             save(plan.with_name('final-progress.json'),dict(plan_sha256=file_hash(plan)))
-            final.verify_progress(root)
-            save(plan,dict(commit='after'))
-            with self.assertRaisesRegex(ValueError,'frozen plan changed'):
-                final.verify(root,dict(commit='after'))
+            with patch.object(final,'PLAN_SHA256',file_hash(plan)):
+                final.verify_progress(root)
+                save(plan,dict(commit='after'))
+                with self.assertRaisesRegex(ValueError,'frozen plan changed'):
+                    final.verify(root,dict(commit='after'))
+
+    def test_frozen_plan_is_checked_even_without_progress(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);plan=root/'layout-followup/final-plan.json'
+            save(plan,dict(experiment_env=dict(final.ENV)))
+            with patch.object(final,'PLAN_SHA256',file_hash(plan)):
+                final.verify_progress(root)
+                save(plan,dict(experiment_env={}))
+                with self.assertRaisesRegex(ValueError,'frozen plan changed'):
+                    final.verify_progress(root)
+
+    def test_extra_request_cost_is_frozen_and_incomplete_records_are_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);record=root/'runs/layout-trial/T/attempt-01/experiment-record.json'
+            inventory=root/'inventory.json'
+            save(record,dict(tag='T',label='layout-trial',status='failed',total_seconds=12.5))
+            save(inventory,dict(requests=[dict(path=str(record.relative_to(root)),sha256=file_hash(record),tag='T')]))
+            with patch.object(final,'EXTRA_PATH',inventory),patch.object(final,'EXTRA_SHA256',file_hash(inventory)):
+                before=final.additional_requests(root)
+                save(root/'runs/layout-future/X/attempt-01/experiment-record.json',dict(status='running'))
+                self.assertEqual(before,final.additional_requests(root))
+                self.assertEqual(before[0]['seconds'],12.5)
+                save(record,dict(tag='T',label='layout-trial',status='running'))
+                with self.assertRaisesRegex(ValueError,'request changed'):
+                    final.additional_requests(root)
+            save(inventory,dict(requests=[dict(path=str(record.relative_to(root)),sha256=file_hash(record),tag='T')]))
+            with patch.object(final,'EXTRA_PATH',inventory),patch.object(final,'EXTRA_SHA256',file_hash(inventory)):
+                with self.assertRaisesRegex(ValueError,'Incomplete additional request'):
+                    final.additional_requests(root)
 
     def test_replaced_gt_is_not_displayed_as_the_frozen_reference(self):
         with tempfile.TemporaryDirectory() as directory:
