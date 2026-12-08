@@ -110,11 +110,20 @@ function alignmentShifts(
               const along = axis === "x" ? "y" : "x";
               const distance = peer.contact[along] - own.contact[along];
               const delta = peer.contact[axis] - own.contact[axis];
+              const maxShift = ir.instances.size >= 16 ? 6 * ir.grid : 4 * ir.grid;
+              const facing =
+                distance * own.outward[along] > 0 &&
+                own.outward[along] === -peer.outward[along];
+              const perpAlign =
+                corners >= 3 &&
+                ir.instances.size >= 16 &&
+                own.outward[along] !== 0 &&
+                peer.outward[axis] !== 0 &&
+                distance * own.outward[along] > 0;
               if (
-                distance * own.outward[along] <= 0 ||
-                own.outward[along] !== -peer.outward[along] ||
+                (!facing && !perpAlign) ||
                 Math.abs(delta) < ir.grid ||
-                Math.abs(delta) > 4 * ir.grid ||
+                Math.abs(delta) > maxShift ||
                 delta % ir.grid !== 0
               )
                 return [];
@@ -243,7 +252,8 @@ export function runPinAlignmentMicroShiftV2(
     : [];
   let current = initial;
   const moved = new Set<string>();
-  for (const { id, nets, devices, axes } of ranked.slice(0, 6)) {
+  const maxRanked = ir.instances.size >= 16 ? 10 : 6;
+  for (const { id, nets, devices, axes } of ranked.slice(0, maxRanked)) {
     if (!hasTime()) break;
     if (devices.some((member) => moved.has(member))) continue;
     for (const { axis, delta } of alignmentShifts(

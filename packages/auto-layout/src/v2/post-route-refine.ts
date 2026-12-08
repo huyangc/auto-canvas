@@ -364,7 +364,9 @@ export function refineRoutedLayoutV2(
   const legacyTrials = legacyLimit - (trialBudget - trials);
   const microReserve =
     best.energy.details.crossings > 0 ? Math.max(0, legacyTrials) : 0;
-  let microTrials = Math.min(4, Math.max(0, trials - microReserve));
+  const microCap =
+    ir.instances.size >= 16 && best.energy.details.visibleCorners >= 24 ? 6 : 4;
+  let microTrials = Math.min(microCap, Math.max(0, trials - microReserve));
   if (
     ((deviceCount <= 24 && best.energy.details.visibleCorners >= 4) ||
       (deviceCount <= 40 && best.energy.details.visibleCorners >= 12)) &&
