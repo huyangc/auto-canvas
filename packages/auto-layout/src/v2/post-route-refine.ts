@@ -360,8 +360,8 @@ export function refineRoutedLayoutV2(
     best.energy.details.crossings > 0 ? Math.max(0, legacyTrials) : 0;
   let microTrials = Math.min(4, Math.max(0, trials - microReserve));
   if (
-    deviceCount <= 24 &&
-    best.energy.details.visibleCorners >= 4 &&
+    ((deviceCount <= 24 && best.energy.details.visibleCorners >= 4) ||
+      (deviceCount <= 40 && best.energy.details.visibleCorners >= 12)) &&
     microTrials > 0 &&
     hasTime()
   ) {
