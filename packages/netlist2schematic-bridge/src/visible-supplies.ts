@@ -328,7 +328,9 @@ export function verifyVisibleSupplies(
         const binding = resolveNetLabelBinding(document, resolver, annotation);
         if (binding?.netId !== netId)
           throw new Error("NATIVE_SUPPLY_LABEL_UNBOUND");
-        owners.push(resolve(binding.endpoint));
+        // A hidden label does not make the conductor visibly named.
+        if (annotation.visible !== false)
+          owners.push(resolve(binding.endpoint));
       } else if (claim.owner.kind === "power-marker") {
         const { objectId } = claim.owner;
         const instance = document.instances.find((i) => i.id === objectId);
