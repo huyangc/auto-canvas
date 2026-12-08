@@ -743,6 +743,8 @@ function planOnGrid(
           throw new Error("Missing native supply marker pin: " + id);
         pin = selected;
       }
+      // An existing marker claim of either scope still names its conductor;
+      // the scope only applies to newly generated claims.
       if (
         doc.connectivityEvidence.some(
           (claim) =>
@@ -750,7 +752,6 @@ function planOnGrid(
             claim.netId === netId &&
             claim.owner.kind === "power-marker" &&
             claim.owner.objectId === id &&
-            claim.scope === effectiveScope(group) &&
             foldNetName(claim.name) === foldNetName(group?.name ?? ""),
         )
       )
