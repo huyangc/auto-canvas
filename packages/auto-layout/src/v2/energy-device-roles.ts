@@ -247,7 +247,15 @@ export function deriveEffectiveRails(
       if (net) explicitGround.add(logicalOf(net));
     } else if (inst.symbolId === "vdd-port") {
       const net = roles.pinNet(inst.id, "P");
-      if (net) explicitSupply.add(logicalOf(net));
+      if (net) {
+        const logical = logicalOf(net);
+        const ownerClaim = projection.nameClaimsByOwner.get(inst.id);
+        const isGroundBar =
+          ownerClaim?.powerDomain === "ground" ||
+          (ownerClaim !== undefined && GROUND_NAME.test(ownerClaim.name));
+        if (isGroundBar) explicitGround.add(logical);
+        else explicitSupply.add(logical);
+      }
     }
   }
 
