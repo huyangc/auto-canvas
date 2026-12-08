@@ -50,5 +50,44 @@ class ContinuationIdentityTests(unittest.TestCase):
             source.write_text('R1 a 0 2k\n')
             with self.assertRaises(ValueError): final.check_current(root,plan,row,record)
 
+    def test_same_request_repeat_cannot_replace_published_first_attempt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory); path=root/'attempt-01/experiment-record.json'
+            svg=root/'formal.svg';svg.write_text('<svg/>',encoding='utf-8')
+            save(path,dict(attempt=1,total_seconds=12))
+            row=dict(tag='T',current=dict(record=str(path)))
+            current=dict(formal_svg=str(svg))
+            published=dict(record_sha256=file_hash(path),formal_svg_sha256=file_hash(svg))
+            final.check_published_current(row,current,published)
+            original=path.read_bytes();save(path,dict(attempt=1,total_seconds=9))
+            with self.assertRaisesRegex(ValueError,'first attempt changed'):
+                final.check_published_current(row,current,published)
+            path.write_bytes(original);svg.write_text('<svg>repeat</svg>',encoding='utf-8')
+            with self.assertRaisesRegex(ValueError,'first-attempt SVG changed'):
+                final.check_published_current(row,current,published)
+
+    def test_published_manifest_has_an_independent_pin(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/'published.json'
+            save(path,dict(runtime_commit='frozen',cases=[dict(tag='T',current={})]))
+            plan=dict(commit='frozen',cases=[dict(tag='T')])
+            with patch.object(final,'PUBLISHED',path),patch.object(final,'PUBLISHED_SHA',file_hash(path)):
+                self.assertEqual(final.published_cases(plan),{'T':{}})
+                save(path,dict(runtime_commit='frozen',cases=[dict(tag='T',current={'record_sha256':'repeat'})]))
+                with self.assertRaisesRegex(ValueError,'Published continuation results changed'):
+                    final.published_cases(plan)
+
+    def test_pending_reference_or_control_audit_makes_report_incomplete(self):
+        verified=dict(status='complete',audit=dict(status='valid'))
+        cases=[dict(current=deepcopy(verified),anchors=dict(original=deepcopy(verified),previous=deepcopy(verified)))]
+        controls=[dict(off=deepcopy(verified),on=deepcopy(verified))]
+        self.assertTrue(final.evaluation_complete(cases,controls))
+        for target in (cases[0]['current'],*cases[0]['anchors'].values(),controls[0]['off'],controls[0]['on']):
+            target['audit']['status']='pending'
+            self.assertFalse(final.evaluation_complete(cases,controls))
+            target['audit']['status']='valid'
+        cases[0]['anchors']['original']=dict(status='failed',audit=dict(status='failed'))
+        self.assertTrue(final.evaluation_complete(cases,controls))
+
 
 if __name__ == '__main__': unittest.main()

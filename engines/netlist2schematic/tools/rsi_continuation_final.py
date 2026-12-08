@@ -20,6 +20,8 @@ FREEZE = Path(__file__).resolve().parents[1]/'docs/rsi-eval100/continuation-free
 FREEZE_SHA = '58ce6ae6ea4b5c7973b48f6125347bf976675ea399f441220b4b25c99deaa398'
 RUNTIME = FREEZE.with_name('continuation-runtime.json')
 RUNTIME_SHA = '61009352bf1485dc4f7506ab73867e78913fa8c3894e78d5770c94c4f38f5ddb'
+PUBLISHED = FREEZE.with_name('continuation-results.json')
+PUBLISHED_SHA = '513d536d6d6582f175d99dedc7f42ba3412840a5d96dfb23c33ee93d7707078f'
 ENV = {**previous.ENV, 'NETLIST2SCHEMATIC_RSI_INLINE': 'capacitive-taps',
        'NETLIST2SCHEMATIC_RSI_DEFERRED': 'flexible-core',
        'NETLIST2SCHEMATIC_RSI_ISLANDS': 'separate'}
@@ -149,14 +151,52 @@ def execute(exp):
              completed=number+1,total=len(plan['cases']),last=row['tag']))
 
 
+def published_cases(plan):
+    """Historical summaries must retain the already delivered first attempts.
+
+    Request identity alone cannot distinguish a repeat of the same command.
+    Progress remains in final-progress.json; this report rebuild is archival.
+    """
+    if file_hash(PUBLISHED) != PUBLISHED_SHA:
+        raise ValueError('Published continuation results changed')
+    document = read(PUBLISHED)
+    rows = {r['tag']:r['current'] for r in document['cases']}
+    if (document['runtime_commit'] != plan['commit']
+            or len(rows) != len(document['cases'])
+            or set(rows) != {r['tag'] for r in plan['cases']}):
+        raise ValueError('Published continuation scope changed')
+    return rows
+
+
+def check_published_current(row, current, published):
+    path = Path(row['current']['record'])
+    if not path.is_file() or file_hash(path) != published['record_sha256']:
+        raise ValueError('Published first attempt changed: '+row['tag'])
+    expected = published['formal_svg_sha256']
+    if expected is not None:
+        svg = Path(current.get('formal_svg', ''))
+        if not svg.is_file() or file_hash(svg) != expected:
+            raise ValueError('Published first-attempt SVG changed: '+row['tag'])
+
+
+def evaluation_complete(cases, counterexamples):
+    evidence = [item for row in cases for item in
+                (row['current'], *row['anchors'].values())]
+    evidence += [row[side] for row in counterexamples for side in ('off','on')]
+    return all(item['status'] not in ('not_run','running')
+               and item['audit'].get('status') != 'pending' for item in evidence)
+
+
 def summarize(exp):
     plan, protocol, decision_path = verify(exp)
+    published = published_cases(plan)
     spec = importlib.util.spec_from_file_location('frozen_continuation_decision', decision_path)
     decision = importlib.util.module_from_spec(spec); spec.loader.exec_module(decision)
     result = dict(version='continuation-summary-v1',runtime_commit=plan['commit'],
                   plan_sha256=file_hash(exp/FOLDER/'final-plan.json'),cases=[],comparisons={})
     for row in plan['cases']:
         current = load_item(row['current'], protocol)
+        check_published_current(row, current, published[row['tag']])
         if current['status'] not in ('not_run', 'running'): check_current(exp, plan, row, current)
         item = dict(tag=row['tag'],size_bin=row['size_bin'],current=current,anchors={},comparisons={})
         for name, source in row['anchors'].items():
@@ -201,10 +241,7 @@ def summarize(exp):
             item['svg_identical'] = bool(valid(item['off']) and valid(item['on'])
                 and file_hash(item['off']['formal_svg'])==file_hash(item['on']['formal_svg']))
             result['counterexamples'].append(item)
-    result['complete'] = all(r['current']['status'] not in ('not_run','running') and
-        r['current']['audit'].get('status')!='pending' for r in result['cases'])
-    result['complete'] = result['complete'] and all(r[side]['audit'].get('status')!='pending'
-        for r in result['counterexamples'] for side in ('off','on'))
+    result['complete'] = evaluation_complete(result['cases'], result['counterexamples'])
     if not result['complete']:
         for comparison in result['comparisons'].values():
             comparison['frozen_quality_gate'] = dict(eligible_against_this_reference=False,reasons=['incomplete_evaluation'])
