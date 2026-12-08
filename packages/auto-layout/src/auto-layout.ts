@@ -5,6 +5,7 @@ import {
   draftUnits,
 } from "./rule-trace.js";
 import { railCrossingMetrics } from "./readability-rail-crossings.js";
+import { planAutoLayoutV2 } from "./v2/plan-v2.js";
 import { preferPowerFlow } from "./netlist-power-flow.js";
 import { selectDifferentialStageColumns } from "./differential-stage-columns.js";
 import { selectNetlistPortSides } from "./netlist-port-sides.js";
@@ -405,6 +406,15 @@ export function planAutoLayout(
   resolver: SymbolResolver,
   options: AutoLayoutOptions = {},
 ): AutoLayoutResult {
+  if (options.engine === "v2") {
+    return refuseUnconnected(
+      document,
+      resolver,
+      planAutoLayoutV2(document, resolver, options, () =>
+        planAutoLayout(document, resolver, { ...options, engine: "v1" }),
+      ),
+    );
+  }
   return tracePlanning(
     options.ablate,
     () => plan(document, resolver, options),

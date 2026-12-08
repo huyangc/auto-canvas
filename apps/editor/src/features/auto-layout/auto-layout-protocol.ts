@@ -24,6 +24,8 @@ export interface AutoLayoutWorkerRequest {
   documentIds: string[];
   /** Plan with the netlist presentation (planner rule R165). */
   presentation?: "netlist";
+  /** Select layout engine version; defaults to "v1". */
+  engine?: "v1" | "v2";
   /**
    * Omitted: the planner's default bounded search for each Document, computed
    * in the worker so the editor's main bundle imports planner types only.

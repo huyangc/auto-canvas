@@ -36,11 +36,11 @@ const args = process.argv.slice(2);
 const flags = new Map();
 for (let i = 0; i < args.length; i += 2) {
   if (
-    !["--search", "--seed", "--mode"].includes(args[i]) ||
+    !["--search", "--seed", "--mode", "--engine"].includes(args[i]) ||
     args[i + 1] === undefined
   )
     throw new Error(
-      "Usage: auto-layout-review.mjs [--search <seconds> | --mode <editor|quick>] [--seed <n>]",
+      "Usage: auto-layout-review.mjs [--search <seconds> | --mode <editor|quick>] [--seed <n>] [--engine <v1|v2>]",
     );
   flags.set(args[i], args[i + 1]);
 }
@@ -51,6 +51,9 @@ if (mode && (!["editor", "quick"].includes(mode) || flags.has("--search")))
   );
 const seconds = Number(flags.get("--search") ?? 0);
 const seed = Number(flags.get("--seed") ?? 1);
+const engine = flags.get("--engine");
+if (engine !== undefined && !["v1", "v2"].includes(engine))
+  throw new Error(`Invalid --engine ${engine}; expected v1 or v2`);
 if (!Number.isFinite(seconds) || seconds < 0 || !Number.isFinite(seed))
   throw new Error("Invalid search duration or seed");
 const cases = JSON.parse(
@@ -109,7 +112,10 @@ for (const fixture of [...cases, ...heldOut]) {
               });
           },
         };
-  const plan = planAutoLayout(document, resolver, search ? { search } : {});
+  const plan = planAutoLayout(document, resolver, {
+    ...(engine ? { engine } : {}),
+    ...(search ? { search } : {}),
+  });
   const milliseconds = performance.now() - start;
   const strategy = refinementMetrics(plan)?.strategy;
   const result = plan.diagnostics.some((d) => d.severity === "error")

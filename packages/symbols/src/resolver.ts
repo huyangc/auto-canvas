@@ -5,11 +5,20 @@ import {
   isFrozenSnapshot,
   isOptionalSupplyPin,
   projectCircuitSymbol,
+  projectScalarCellInterface,
   type CircuitProject,
 } from "@icm/model";
 import { builtInSymbols } from "./builtins.js";
 import {
+  bindsExternalByPartPins,
+  bindsProjectCell,
+  deviceDescriptor,
+  drawnSwitchControl,
+  instanceBuiltInSubcircuit,
   instanceParameterContract,
+  matchGateCellPins,
+  matchGateExternalPins,
+  resolveReviewedExternalBinding,
   type InstanceParameterResolver,
   type ParameterOwner,
 } from "@icm/devices";
@@ -23,8 +32,22 @@ export interface ResolvedSymbol {
   variant?: SymbolVariant;
 }
 
+export type SymbolResolverProjectContext = Pick<
+  CircuitProject,
+  "documents" | "topDocumentId"
+> &
+  Partial<
+    Pick<
+      CircuitProject,
+      "externalSubcircuitDefinitions" | "componentDefinitions"
+    >
+  >;
+
 export interface SymbolResolver extends InstanceParameterResolver {
   resolve(symbolId: string, variantId?: string): ResolvedSymbol | undefined;
+  readonly resolvePhaseControl?:
+    ((instance: ParameterOwner) => boolean) | undefined;
+  readonly projectContext?: SymbolResolverProjectContext | undefined;
 }
 
 /**
@@ -138,6 +161,8 @@ const validatedSymbols = new WeakMap<SymbolDefinition, SymbolDefinition>();
 
 export class InMemorySymbolResolver implements SymbolResolver {
   readonly resolveParameters?: InstanceParameterResolver["resolveParameters"];
+  readonly resolvePhaseControl?: SymbolResolver["resolvePhaseControl"];
+  readonly projectContext?: SymbolResolver["projectContext"];
   readonly #symbols = new Map<string, SymbolDefinition>();
   readonly #variants = new Map<string, ReadonlyMap<string, SymbolVariant>>();
   readonly #base: InMemorySymbolResolver | undefined;
@@ -146,9 +171,13 @@ export class InMemorySymbolResolver implements SymbolResolver {
     definitions: readonly SymbolDefinition[],
     base?: InMemorySymbolResolver,
     resolveParameters?: InstanceParameterResolver["resolveParameters"],
+    resolvePhaseControl?: SymbolResolver["resolvePhaseControl"],
+    projectContext?: SymbolResolver["projectContext"],
   ) {
     this.#base = base;
     this.resolveParameters = resolveParameters ?? base?.resolveParameters;
+    this.resolvePhaseControl = resolvePhaseControl ?? base?.resolvePhaseControl;
+    this.projectContext = projectContext ?? base?.projectContext;
     for (const input of definitions) {
       const reusable = isFrozenSnapshot(input)
         ? validatedSymbols.get(input)
@@ -209,6 +238,75 @@ export function createSymbolCatalog(
   if (definitions === builtInSymbols)
     return (builtInCatalog ??= new InMemorySymbolResolver(definitions));
   return new InMemorySymbolResolver(definitions);
+}
+
+function projectInstanceUsesDrawnPhase(
+  project: Pick<CircuitProject, "documents" | "topDocumentId"> &
+    Partial<
+      Pick<
+        CircuitProject,
+        "externalSubcircuitDefinitions" | "componentDefinitions"
+      >
+    >,
+  instance: ParameterOwner,
+): boolean {
+  if (instanceBuiltInSubcircuit(project, instance)) {
+    return false;
+  }
+  const binding = instance.netlist?.binding;
+  if (binding?.kind === "subcircuit") {
+    const child = project.documents.find(
+      (d) => d.id === binding.childDocumentId,
+    );
+    if (!child?.netlist || !bindsProjectCell(instance.symbolId)) {
+      return false;
+    }
+    return Boolean(
+      matchGateCellPins(instance.symbolId, {
+        name: child.netlist.name,
+        portNames: projectScalarCellInterface(child.netlist).ports.map(
+          (p) => p.name,
+        ),
+      })?.pins.some((p) => Boolean(p.clock)),
+    );
+  }
+  if (binding?.kind === "external-subcircuit") {
+    const definition = project.externalSubcircuitDefinitions?.find(
+      (d) => d.id === binding.definitionId,
+    );
+    const component = project.componentDefinitions?.find(
+      (c) => c.symbol.id === instance.symbolId,
+    );
+    if (!definition || component?.circuitBinding) {
+      return false;
+    }
+    const reviewed = definition.implementation
+      ? undefined
+      : resolveReviewedExternalBinding(
+          definition.name,
+          definition.terminals.map((t) => t.name),
+          instance.symbolId,
+        );
+    if (reviewed) {
+      return false;
+    }
+    if (
+      bindsExternalByPartPins(
+        { componentDefinitions: component ? [component] : [] },
+        instance.symbolId,
+      )
+    ) {
+      return Boolean(
+        matchGateExternalPins(instance.symbolId, definition)?.pins.some((p) =>
+          Boolean(p.clock),
+        ),
+      );
+    }
+    return false;
+  }
+  const descriptor = deviceDescriptor(instance.symbolId, project);
+  const ctrl = descriptor ? drawnSwitchControl(descriptor) : null;
+  return ctrl === "phase" || ctrl === "chopper";
 }
 
 export function createProjectSymbolResolver(
@@ -288,6 +386,9 @@ export function createProjectSymbolResolver(
         return undefined;
       return instanceParameterContract(project, instance);
     },
+    (instance: ParameterOwner) =>
+      projectInstanceUsesDrawnPhase(project, instance),
+    project,
   );
 }
 

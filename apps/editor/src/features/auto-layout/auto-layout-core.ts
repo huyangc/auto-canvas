@@ -25,7 +25,7 @@ export function runAutoLayout(
   post: (message: AutoLayoutWorkerMessage) => void,
   plan: typeof planAutoLayout = planAutoLayout,
 ): void {
-  const { runId, project, documentIds, presentation } = request;
+  const { runId, project, documentIds, presentation, engine } = request;
   try {
     const documents = documentIds.map((id) =>
       project.documents.find((item) => item.id === id),
@@ -62,6 +62,7 @@ export function runAutoLayout(
       const planOne = () =>
         plan(document!, resolver, {
           ...(presentation ? { presentation } : {}),
+          ...(engine ? { engine } : {}),
           search: {
             ...search,
             onProgress: ({ evaluations }) => progress(evaluations),

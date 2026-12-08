@@ -374,5 +374,55 @@ XM6 net1 vb2 0 0 sky130_fd_pr__nfet_01v8 l=0.15 w=1 nf=1 m=1
         refused!.result.diagnostics.filter((d) => d.severity === "error"),
       ).toEqual([expect.objectContaining({ code: "AUTO_LAYOUT_TOO_LARGE" })]);
     }, 60_000);
+
+    it("forwards engine selection when requested by caller", () => {
+      const project = example("two-stage-op-amp");
+      const seenEngines: (string | undefined)[] = [];
+      const messages: AutoLayoutWorkerMessage[] = [];
+      runAutoLayout(
+        {
+          type: "plan",
+          runId: 12,
+          project,
+          documentIds: [project.topDocumentId],
+          engine: "v2",
+          search: QUICK,
+        },
+        (message) => messages.push(message),
+        (_doc, _resolver, options) => {
+          seenEngines.push(options?.engine);
+          return { edits: [], groups: [], diagnostics: [] };
+        },
+      );
+      expect(messages.at(-1)?.type).toBe("result");
+      expect(seenEngines).toEqual(["v2"]);
+    });
+
+    it("lays out >120 instance netlist cleanly when engine is v2 (no v1 size cliff)", async () => {
+      const project = await importNetlistProject(resistorChainNetlist(121));
+      const chain = project.documents.find(
+        (d) => d.id !== project.topDocumentId,
+      )!;
+      expect(chain.instances.length).toBeGreaterThan(120);
+      const msgs = run({
+        type: "plan",
+        runId: 13,
+        project,
+        documentIds: [chain.id],
+        presentation: "netlist",
+        engine: "v2",
+        search: QUICK,
+      });
+      const last = msgs.at(-1);
+      expect(last?.type).toBe("result");
+      if (last?.type === "result") {
+        expect(
+          last.results[0]!.result.diagnostics.filter(
+            (d) => d.severity === "error",
+          ),
+        ).toEqual([]);
+        expect(last.results[0]!.result.edits.length).toBeGreaterThan(0);
+      }
+    }, 60_000);
   });
 });
