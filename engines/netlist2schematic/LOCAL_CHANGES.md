@@ -184,6 +184,7 @@ repository checker. An upstream update must reconcile these local additions.
 | `docs/README.md` | Local override |
 | `docs/rsi-eval100/round3-clearance.md` | Local addition |
 | `docs/rsi-eval100/round3-design.md` | Local addition |
+| `docs/rsi-eval100/round3-final-evidence.json` | Local addition |
 | `docs/rsi-eval100/round3-first-sweep.json` | Local addition |
 | `docs/rsi-eval100/round3-goal.txt` | Local addition |
 | `docs/rsi-eval100/round3-label-regression.md` | Local addition |
