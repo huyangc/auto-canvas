@@ -92,5 +92,33 @@ class LabelSlotCompletionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'finite search'):
             assign(record,boxes,max_states=0)
 
+    def test_boundary_collection_stops_without_materializing_all_wires(self):
+        record,_=fixture()
+        consumed=[]
+        def wires():
+            for i in range(10000):
+                consumed.append(i)
+                yield ((i,70),(i+1,70))
+        with patch.object(labels,'perf_counter',side_effect=lambda: 2. if len(consumed)>=3 else 0.):
+            candidates=list(labels.boundary_candidates(record,[],wires(),bounds,15,deadline=1.))
+        self.assertEqual([],candidates)
+        self.assertEqual(3,len(consumed))
+
+    def test_expired_boundary_search_does_not_read_obstacles(self):
+        record,_=fixture()
+        def forbidden():
+            raise AssertionError('Expired search must not read geometry')
+            yield
+        with patch.object(labels,'perf_counter',return_value=2.):
+            self.assertEqual([],list(labels.boundary_candidates(
+                record,forbidden(),forbidden(),bounds,15,deadline=1.)))
+
+    def test_boundary_candidate_order_is_unchanged_with_an_available_budget(self):
+        record,boxes=fixture()
+        expected=list(labels.boundary_candidates(record,boxes,(),bounds,15))
+        with patch.object(labels,'perf_counter',return_value=0.):
+            actual=list(labels.boundary_candidates(record,boxes,(),bounds,15,deadline=1.))
+        self.assertEqual(expected,actual)
+
 
 if __name__=='__main__':unittest.main()
