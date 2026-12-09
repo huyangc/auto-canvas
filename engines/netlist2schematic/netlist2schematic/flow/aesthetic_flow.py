@@ -308,16 +308,24 @@ def select_layout(path, *, cell=None, iterations=20000, seed=20261029,
                             proposal[4].get('branch_row_plan', {}).get('rows') ==
                             metadata.get('branch_row_plan', {}).get('rows')):
                         placement, comps, nets, index, metadata = proposal
-                        if (feedback_best[5].get('opamp_attachments', {}).get('applied')
+                        if ((feedback_best[5].get('opamp_attachments', {}).get('applied')
+                                or feedback_best[5].get('pure_node_modules', {}).get('applied'))
                                 and getattr(placement, 'passive_module_guides', None)):
                             # Guest logical rows are bookkeeping. Keep an
                             # already organized loop rigid when feedback
                             # expands an axis, then route from fresh occupancy.
                             from netlist2schematic.plugins.passive_skeleton.module_connections import rebase_after_axis_expansion
-                            metadata['feedback']['opamp_module_rebase'] = rebase_after_axis_expansion(
+                            pure = metadata.get('pure_node_modules', {}).get('applied')
+                            module_record = metadata['pure_node_modules'] if pure else metadata['passive_skeleton']
+                            metadata['feedback']['pure_module_rebase' if pure else 'opamp_module_rebase'] = rebase_after_axis_expansion(
                                 feedback_best[1], placement, index,
-                                metadata['passive_skeleton']['plan'], grid_step=effective_options.grid_step)
-                            metadata['passive_skeleton'].pop('module_connections', None)
+                                module_record['plan'], grid_step=effective_options.grid_step)
+                            module_record.pop('module_connections', None)
+                            if pure:
+                                from netlist2schematic.plugins.passive_skeleton.pure_node_modules import rebuild_guides
+                                metadata['feedback']['pure_module_guides'] = rebuild_guides(
+                                    par, placement, comps, index, module_record,
+                                    effective_options, candidate_deadline)
                         if branch_rows and branch_rows.get('applied'):
                             metadata['layout_branch_rows'] = deepcopy(branch_rows)
                         metadata['candidate_id'] = int(identifier)

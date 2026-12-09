@@ -110,16 +110,18 @@ def retry_spacing(context, *, routing_options=None, scale=1.5, seconds=60, deadl
     }
     if getattr(placement,'passive_module_guides',None):
         from netlist2schematic.plugins.passive_skeleton.module_connections import rebase_after_axis_expansion
-        module_plan=metadata.get('passive_skeleton',{}).get('plan')
+        module_record=(metadata['pure_node_modules'] if metadata.get('pure_node_modules',{}).get('applied')
+                       else metadata.get('passive_skeleton',{}))
+        module_plan=module_record.get('plan')
         if not module_plan:
             raise ValueError('Inserted passive modules are missing their recovery plan')
         report['passive_modules']=rebase_after_axis_expansion(context[0],placement,index,module_plan,
                                                             grid_step=options.grid_step)
         report['geometry_change']='axis_gaps_and_rigid_module_translation'
         report['module_route_cache_cleared']=True
-        previous=metadata['passive_skeleton'].pop('module_connections',None)
+        previous=module_record.pop('module_connections',None)
         if previous is not None:
-            metadata['passive_skeleton']['module_connections_before_spacing']=previous
+            module_record['module_connections_before_spacing']=previous
     source_optimization = {key: metadata.pop(key) for key in
                            ('energy', 'optimization_metrics') if key in metadata}
     if source_optimization:
@@ -133,6 +135,10 @@ def retry_spacing(context, *, routing_options=None, scale=1.5, seconds=60, deadl
     metadata['spacing_retry'] = report
     par = load_local('place_and_route', 'place-and-route.py')
     deadline = min(deadline,perf_counter()+seconds) if deadline is not None else perf_counter()+seconds
+    if metadata.get('pure_node_modules',{}).get('applied'):
+        from netlist2schematic.plugins.passive_skeleton.pure_node_modules import rebuild_guides
+        report['source_node_guides']=rebuild_guides(par,placement,comps,index,
+            metadata['pure_node_modules'],options,deadline)
     try:
         routed, metrics, validation = final_route(par, nets, placement, index,
                                                   options=options, deadline=deadline)
