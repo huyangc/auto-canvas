@@ -176,7 +176,7 @@ def report(args):
                 metrics=record.get('metrics'), formal_svg=record.get('formal_svg')))
         rows.append(dict(tag=tag, baseline=sides[0], current=sides[1]))
         html.append('<section><h2>'+escape(tag)+'</h2><main><article>GT'+image(Path(inputs[tag]['source']).with_name('gt.svg'))+'</article>')
-        for title, side in zip(('850f672a默认参照', '新策略'), sides):
+        for title, side in zip(('冻结参照', '新策略'), sides):
             description=dict(status=side['audit']['status'],seconds=round(side['seconds'],2),
                              stage=side['stage'],metrics=side['metrics'])
             html.append('<article><b>'+title+'</b><pre>'+escape(json.dumps(description,ensure_ascii=False,indent=2))+'</pre>')
