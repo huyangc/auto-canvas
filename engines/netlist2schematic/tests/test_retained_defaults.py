@@ -26,7 +26,20 @@ class RetainedDefaultTests(unittest.TestCase):
 
     def test_default_configuration_matches_the_retained_final_run(self):
         self.assertEqual({key: strategy_mode(key) for key in RETAINED}, dict(RETAINED))
-        self.assertEqual(len(RETAINED), 8)
+        self.assertEqual(len(RETAINED), 9)
+
+    def test_normal_module_prefilter_is_default_with_independent_opt_out(self):
+        from tests.test_rsi_module_access import bridge, PAR, OPTIONS
+        from netlist2schematic.plugins.passive_skeleton.normal_choice import refine_modules
+        args = bridge()
+        with patch('netlist2schematic.routing.orthogonal_router._find_path',
+                   side_effect=AssertionError('No A* in placement')):
+            _, report = refine_modules(PAR, *args, OPTIONS)
+        self.assertEqual(report['pose_filter'], 'body-and-fixed-exit-v1')
+        with patch.dict(os.environ, {'NETLIST2SCHEMATIC_RSI_MODULE_ACCESS': 'off'}):
+            _, report = refine_modules(PAR, *args, OPTIONS)
+        self.assertNotIn('pose_filter', report)
+        self.assertEqual(strategy_mode('NETLIST2SCHEMATIC_RSI_PURE'), 'source-nodes')
 
     def test_group_rollback_and_explicit_single_strategy_override(self):
         with patch.dict(os.environ, {DEFAULTS_FLAG: 'off'}):

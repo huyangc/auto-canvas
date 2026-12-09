@@ -7,11 +7,11 @@ guests and the active frame are never reorganized here.
 No annealing or path search is called by this module.
 """
 from copy import deepcopy
-import os
 from math import isfinite
 from statistics import median
 from time import perf_counter
 
+from netlist2schematic.common.retained_strategies import strategy_mode
 from netlist2schematic.routing.routing_rules import EPS, build_scene, check_deadline
 from netlist2schematic.routing.orthogonal_router import RoutingFailure
 from .terminal_slots import is_terminal, _targets, _channels, _score
@@ -121,7 +121,7 @@ def refine_modules(par, frame, comps, nets, index, plan, options, *, deadline=No
         seconds_limit=seconds, max_trials=max_trials, max_legal_alternatives=4,
         max_trials_per_module=16, incumbent_validated=True, active_frame_preserved=True,
         budget='bounded_window_within_candidate_deadline', stop_reason='no_improvement')
-    prefilter = os.environ.get('NETLIST2SCHEMATIC_RSI_MODULE_ACCESS', 'off') == 'prefilter'
+    prefilter = strategy_mode('NETLIST2SCHEMATIC_RSI_MODULE_ACCESS') == 'prefilter'
     if prefilter:
         report['pose_filter'] = 'body-and-fixed-exit-v1'
     current = frame
