@@ -182,6 +182,9 @@ repository checker. An upstream update must reconcile these local additions.
 | File | Provenance |
 | --- | --- |
 | `docs/README.md` | Local override |
+| `docs/rsi-eval100/round3-clearance.md` | Local addition |
+| `docs/rsi-eval100/round3-design.md` | Local addition |
+| `docs/rsi-eval100/round3-first-sweep.json` | Local addition |
 | `docs/rsi-eval100/round3-goal.txt` | Local addition |
 | `docs/rsi-eval100/round3-plan.md` | Local addition |
 | `docs/rsi-eval100/round3-results.md` | Local addition |
@@ -192,7 +195,12 @@ repository checker. An upstream update must reconcile these local additions.
 | `netlist2schematic/plugins/passive_skeleton/candidates.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/network_rows.py` | Local addition |
 | `netlist2schematic/plugins/passive_skeleton/plan.py` | Local override |
+| `netlist2schematic/routing/clearance_math.py` | Local addition |
+| `netlist2schematic/routing/orthogonal_router.py` | Local override |
+| `netlist2schematic/routing/routing_rules.py` | Local override |
 | `tests/test_bay_channels.py` | Local addition |
+| `tests/test_clearance_math.py` | Local addition |
 | `tests/test_passive_network_rows.py` | Local addition |
 | `tests/test_retained_defaults.py` | Local addition |
+| `tools/rsi_layout_routing.py` | Local addition |
 | `tools/rsi_vendor.py` | Local addition |
