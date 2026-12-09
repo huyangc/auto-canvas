@@ -13,7 +13,8 @@ from pathlib import Path
 import subprocess
 
 
-def refresh(engine, git, base):
+def refresh(engine, git, base, *, task='RSI-eval100', branch='N2Simprove-by-zsh',
+            report='docs/rsi-eval100/default-promotion.md'):
     engine = Path(engine).resolve()
     root = engine.parents[1]
     prefix = 'engines/netlist2schematic/'
@@ -27,7 +28,11 @@ def refresh(engine, git, base):
     manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
     ledger_path = engine/'LOCAL_CHANGES.md'
     ledger = ledger_path.read_text(encoding='utf-8')
-    heading = '\n## RSI-eval100 local experiment\n'
+    if not task or any(c in task for c in '\n\r;`'):
+        raise ValueError('Use a single plain task identifier')
+    if any(c in branch + report for c in '\n\r`'):
+        raise ValueError('Branch and report must be single-line identifiers')
+    heading = '\n## ' + task + ' local experiment\n'
     ledger = ledger.split(heading)[0].rstrip() + '\n'
     notes = []
     for path in sorted(set(changed)):
@@ -42,17 +47,16 @@ def refresh(engine, git, base):
         entry = manifest['files'].setdefault(relative, {
             'sha256': hashlib.sha256(b'').hexdigest(), 'upstreamBlob': '0' * 40})
         prior_task = entry.get('local', {}).get('task', '')
-        tasks = [t for t in prior_task.split('; ') if t and t != 'RSI-eval100']
+        tasks = [t for t in prior_task.split('; ') if t and t != task]
         entry['local'] = {'sha256': hashlib.sha256(content).hexdigest(),
-                          'task': '; '.join([*tasks, 'RSI-eval100'])}
+                          'task': '; '.join([*tasks, task])}
         if added:
             entry['local']['added'] = True
         notes.append(f"| `{relative}` | {'Local addition' if added else 'Local override'} |")
-    ledger += heading + '''
-Task branch: `N2Simprove-by-zsh`. The retained strategies were promoted by
-explicit user request; scope, opt-outs and evidence are in
-`docs/rsi-eval100/default-promotion.md`. Original experiment reports preserve
-the defaults of their own frozen versions.
+    ledger += heading + f'''
+Task branch: `{branch}`. Scope, actual promotion status, opt-outs and evidence
+are in `{report}`. Recording provenance does not itself enable a strategy.
+Original experiment reports preserve the defaults of their own frozen versions.
 
 Existing upstream commit/blob/hash pins are preserved. New paths use the null
 Git OID and empty-content SHA-256 as **absence sentinels**, with `local.added=true`;
@@ -78,5 +82,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(__doc__)
     parser.add_argument('--git', default='git')
     parser.add_argument('--base', required=True)
+    parser.add_argument('--task', default='RSI-eval100')
+    parser.add_argument('--branch', default='N2Simprove-by-zsh')
+    parser.add_argument('--report', default='docs/rsi-eval100/default-promotion.md')
     args = parser.parse_args()
-    refresh(Path(__file__).resolve().parents[1], args.git, args.base)
+    refresh(Path(__file__).resolve().parents[1], args.git, args.base,
+            task=args.task, branch=args.branch, report=args.report)
