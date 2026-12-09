@@ -26,7 +26,7 @@ class RetainedDefaultTests(unittest.TestCase):
 
     def test_default_configuration_matches_the_retained_final_run(self):
         self.assertEqual({key: strategy_mode(key) for key in RETAINED}, dict(RETAINED))
-        self.assertEqual(len(RETAINED), 11)
+        self.assertEqual(len(RETAINED), 12)
 
     def test_real_host_local_arms_are_default_and_group_rollback_preserves_hub(self):
         from tests.test_junction_modules import fixture, run

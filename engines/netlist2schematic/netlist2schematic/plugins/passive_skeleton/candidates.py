@@ -352,8 +352,19 @@ def create_candidate(devices, comps, nets, index, levels, att, structs, seed, va
     # window on nearby alternatives. Recovery closures above retain their own
     # quotas; saved-layout operations never enter candidate generation.
     from netlist2schematic.plugins.passive_skeleton.normal_choice import refine_modules
-    packed,report['normal_choice']=refine_modules(sp.par,packed,comps,nets,index,
-        report['plan'],options,deadline=deadline)
+    channel_enabled = variant == 2 and strategy_mode('NETLIST2SCHEMATIC_RSI_BAY_CHANNEL') == 'reserve'
+    if channel_enabled:
+        from netlist2schematic.plugins.passive_skeleton.bay_channels import refine_with_channel
+        packed, report['normal_choice'], channel = refine_with_channel(
+            sp.par, packed, comps, nets, index, report['plan'], options, deadline=deadline)
+        report['bay_channel'] = channel
+        if channel['applied']:
+            report['active_core_preserved'] = False
+            report['active_cells_and_orientations_preserved'] = True
+            report['active_grid_after'] = dict(column_x=list(packed.column_x), row_y=list(packed.row_y))
+    else:
+        packed,report['normal_choice']=refine_modules(sp.par,packed,comps,nets,index,
+            report['plan'],options,deadline=deadline)
     report['generation_seconds']=round(perf_counter()-started,6)
     for action in report['actions']:
         action['positions']={n:dict(point=list(packed.pos_of(index[n])),orientation=packed.orient[index[n]])
