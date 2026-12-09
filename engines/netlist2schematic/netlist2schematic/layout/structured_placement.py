@@ -1201,6 +1201,11 @@ def create_candidates(path, *, cell=None, iterations=20000, seed=20261029, deadl
         if variant:
             placement, island_report = separate(par, placement, comps, nets, index,
                 options=routing_options, deadline=deadline)
+        from netlist2schematic.plugins.passive_skeleton.pure_node_modules import refine as refine_pure_nodes
+        pure_report = None
+        if variant:
+            placement, pure_report = refine_pure_nodes(par, placement, comps, nets, index,
+                options=routing_options, deadline=deadline)
         energy, metrics = _estimate(placement, nets, index, alignment, pairs)
         metadata = {'source_note': levels['source_note'], 'levels': levels['device_levels'],
                     'attach': copy.deepcopy(att), 'structs': copy.deepcopy(structs),
@@ -1218,6 +1223,8 @@ def create_candidates(path, *, cell=None, iterations=20000, seed=20261029, deadl
         metadata['layout_hierarchy'] = hierarchy_report(placement)
         if island_report is not None:
             metadata['signal_islands'] = island_report
+        if pure_report is not None:
+            metadata['pure_node_modules'] = pure_report
         if branch_report is not None:
             from netlist2schematic.plugins.organization.branch_layout import refresh
             metadata['layout_branches'] = copy.deepcopy(branch_report)
