@@ -142,7 +142,7 @@ export function draftingClearanceConflictV2(
   }
 }
 
-function realizeCoordinatesV2(
+export function realizeCoordinatesV2(
   ir: CompiledCircuitIR,
   state: TopologyState,
   gainStages: ReturnType<typeof findGainStagesV2>,

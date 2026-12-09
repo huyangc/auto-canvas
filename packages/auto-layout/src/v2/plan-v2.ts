@@ -148,6 +148,49 @@ function validateFallback(
   };
 }
 
+export function draftingClearanceV2(
+  ir: CompiledCircuitIR,
+  resolver: SymbolResolver,
+  fixed: ReadonlySet<string>,
+) {
+  const lockedDraftingIds = new Set(
+    (ir.cleaned.drafting?.objects ?? [])
+      .filter((object) => object.locked || fixed.has(object.id))
+      .map(({ id }) => id),
+  );
+  const lockedDrafting = lockedDraftingIds.size
+    ? draftingBounds(ir.cleaned, resolver).filter(({ id }) =>
+        lockedDraftingIds.has(id),
+      )
+    : [];
+  const draftingConflict = (placements: PlacementCandidateV2["placements"]) =>
+    draftingClearanceConflictV2(ir, placements, lockedDrafting);
+  const finalDraftingConflict = ({ finalDocument }: EmitOutcomeV2) =>
+    lockedDrafting.length
+      ? draftingConflict(
+          new Map(
+            finalDocument.instances.flatMap(({ id, placement }) =>
+              placement ? [[id, placement] as const] : [],
+            ),
+          ),
+        )
+      : undefined;
+  return { lockedDrafting, draftingConflict, finalDraftingConflict };
+}
+
+export function fixedLayoutObjectIdsV2(
+  document: SchematicDocument,
+  options: AutoLayoutOptions,
+): ReadonlySet<string> {
+  const fixed = new Set(options.fixedInstanceIds ?? []);
+  for (const owner of [...document.layoutGroups, ...document.constraints]) {
+    if (owner.locked) {
+      for (const id of owner.objectIds) fixed.add(id);
+    }
+  }
+  return fixed;
+}
+
 function fixedPlacementCandidate(
   document: SchematicDocument,
   ir: CompiledCircuitIR,
@@ -193,15 +236,7 @@ export function planAutoLayoutV2(
   return reusePlanning(() =>
     reusePreviews(() =>
       timePlanning(() => {
-        const fixed = new Set(options.fixedInstanceIds ?? []);
-        for (const owner of [
-          ...document.layoutGroups,
-          ...document.constraints,
-        ]) {
-          if (owner.locked) {
-            for (const id of owner.objectIds) fixed.add(id);
-          }
-        }
+        const fixed = fixedLayoutObjectIdsV2(document, options);
         const fixedUnplaced = document.instances.find(
           (instance) => fixed.has(instance.id) && !instance.placement,
         );
@@ -253,32 +288,11 @@ export function planAutoLayoutV2(
         }
 
         const probes = captureMarkerAnchorsV2(document, resolver);
-        const lockedDraftingIds = new Set(
-          (compiled.cleaned.drafting?.objects ?? [])
-            .filter((object) => object.locked || fixed.has(object.id))
-            .map(({ id }) => id),
-        );
-        const lockedDrafting = lockedDraftingIds.size
-          ? draftingBounds(compiled.cleaned, resolver).filter(({ id }) =>
-              lockedDraftingIds.has(id),
-            )
-          : [];
+        const { lockedDrafting, draftingConflict, finalDraftingConflict } =
+          draftingClearanceV2(compiled, resolver, fixed);
         const allFixed = [...compiled.instances.values()].every((i) => i.fixed);
 
         // Stage 2: Generate diverse pure-memory placement candidates
-        const draftingConflict = (
-          placements: PlacementCandidateV2["placements"],
-        ) => draftingClearanceConflictV2(compiled, placements, lockedDrafting);
-        const finalDraftingConflict = ({ finalDocument }: EmitOutcomeV2) =>
-          lockedDrafting.length
-            ? draftingConflict(
-                new Map(
-                  finalDocument.instances.flatMap(({ id, placement }) =>
-                    placement ? [[id, placement] as const] : [],
-                  ),
-                ),
-              )
-            : undefined;
         let clearanceFailure: string | undefined;
         const generateCandidates = (
           searchOptions: AutoLayoutOptions,
