@@ -5,11 +5,11 @@ control hosts and each arm's own conduction endpoint supply the evidence;
 common power, model names or mere proximity never establish a relation.
 """
 from netlist2schematic.recognition.transistor_topology import CONTROLS
+from netlist2schematic.common.retained_strategies import strategy_mode
 from collections import defaultdict
 from copy import deepcopy
 from itertools import product
 from time import perf_counter
-import os
 
 from .plan import ACTIVE, CHANNELS
 from .placement import _geometry, _translated, _point_exit, _approach_paths, snap
@@ -168,7 +168,7 @@ def refine_junctions(par, frame, comps, nets, index, plan, options, *, deadline,
     from .module_connections import check_guides
     from ..preflight.placement_preflight import _static_faults
     started = perf_counter()
-    local = os.environ.get('NETLIST2SCHEMATIC_RSI_JOINT_ACCESS', 'off') == 'host-local'
+    local = strategy_mode('NETLIST2SCHEMATIC_RSI_JOINT_ACCESS') == 'host-local'
     if local:
         from . import junction_local
     relations, skipped = discover(plan, comps)

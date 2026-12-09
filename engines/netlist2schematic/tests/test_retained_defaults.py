@@ -26,7 +26,25 @@ class RetainedDefaultTests(unittest.TestCase):
 
     def test_default_configuration_matches_the_retained_final_run(self):
         self.assertEqual({key: strategy_mode(key) for key in RETAINED}, dict(RETAINED))
-        self.assertEqual(len(RETAINED), 9)
+        self.assertEqual(len(RETAINED), 10)
+
+    def test_real_host_local_arms_are_default_and_group_rollback_preserves_hub(self):
+        from tests.test_junction_modules import fixture, run
+        args, _ = fixture()
+        with patch('netlist2schematic.routing.orthogonal_router._find_path',
+                   side_effect=AssertionError('No A* in placement')):
+            after, report = run(args)
+        self.assertTrue(report['applied'])
+        self.assertEqual(report['policy'], 'host-local-arms-v1')
+        action = report['actions'][0]
+        self.assertLess(action['organization_after']['host_access_distance'],
+                        action['organization_before']['host_access_distance'])
+        self.assertEqual(after.cell_of, args[0].cell_of)
+        with patch.dict(os.environ, {DEFAULTS_FLAG: 'off'}):
+            _, old_report = run(args)
+        self.assertTrue(old_report['applied'])
+        self.assertNotIn('policy', old_report)
+        self.assertEqual(old_report['actions'][0]['after_error'], 0)
 
     def test_normal_module_prefilter_is_default_with_independent_opt_out(self):
         from tests.test_rsi_module_access import bridge, PAR, OPTIONS
