@@ -4,6 +4,9 @@
 - Base: `main` at `a12dbb0f`
 - Status: approved
 - Plan review: self-checked against the code
+- Scope change (2026-12-09, owner): step 1 (P2, marker display label) is
+  withdrawn after three PR review rounds; only P3 ships. A reused marker
+  keeps its own display label. See review.md, round 3.
 
 ## Goal
 

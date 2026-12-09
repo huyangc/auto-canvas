@@ -60,3 +60,30 @@ Acceptance rerun (round 2): vendor check, static checks, bridge (433), slow
 (25), `engines:n2s:test` (known failures only), and `test:local` (10983) all
 pass. The gallery is still byte-identical to `tmp/t251-main`: 506/3/152, all
 1,012 files.
+
+## Round 3 — scope change by the owner: P3 only
+
+The PR #245 review of `91bfa6e7` raised another P2. An authored label
+attached to `RD` but with a `localOffset` of (2000, 2000) still removed
+`Z2`'s display label. This is the third constructed case of one root cause:
+the net-label binding has no distance limit, so electrical binding does not
+show that the text is drawn near the marker. Losing a visible name is worse
+than showing a redundant one.
+
+Owner decision (2026-12-09): drop the P2 marker dedupe and keep only P3.
+A reused marker always keeps its own display label. The plan's P2 step is
+withdrawn; a nearness rule, if ever wanted, is new work.
+
+Change: `native-plan.ts` is back to the base except the P3 line that clears
+`preview` after each pushed split-label claim. `split-label.ts` is back to
+the base (no `attached` flag). The P2 test becomes "keeps the relocated VDD
+marker's label next to a global Power Label", which asserts that `Z2` keeps
+its label. The P3 test is unchanged and still fails without the fix
+(1 failed, 28 passed); with it, 29 pass.
+
+Acceptance rerun (round 3): vendor check, static checks, bridge (432), slow
+(25), `engines:n2s:test` (the 2 known failures only), and `test:local`
+(10982 passed, 7 skipped) all pass. The gallery is byte-identical to both
+`tmp/t251-main` and the `91bfa6e7` run: 506/3/152, all 1,012 files.
+
+Verdict: accepted, P3 only.

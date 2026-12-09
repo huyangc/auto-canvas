@@ -137,9 +137,6 @@ export function conductorHasNamingLabel(
   endpoint: RouteEndpoint,
   plannedDocument: () => SchematicDocument | undefined,
   claims: SchematicDocument["connectivityEvidence"],
-  // Require the label to hang on a route or object of the planned drawing.
-  // A free or detached label binds to the nearest wire however far away.
-  attached = false,
 ) {
   const name = foldNetName(target.name);
   return claims.some((claim) => {
@@ -168,16 +165,6 @@ export function conductorHasNamingLabel(
       name,
     );
     if (!binding) return false;
-    if (attached) {
-      const anchor = planned.annotations.find((a) => a.id === labelId)!.anchor;
-      const onDrawing =
-        anchor.kind === "route"
-          ? planned.routes.some((r) => r.id === anchor.routeId)
-          : anchor.kind === "object" &&
-            (planned.instances.some((i) => i.id === anchor.objectId) ||
-              planned.junctions.some((j) => j.id === anchor.objectId));
-      if (!onDrawing) return false;
-    }
     const { endpointToPhysicalComponent, logicalNetByBaseNet } =
       deriveElectricalTopologyProjection(planned, resolver);
     const component = endpointToPhysicalComponent.get(
