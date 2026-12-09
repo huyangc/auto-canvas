@@ -133,7 +133,7 @@ class PassiveNetworkRowTests(unittest.TestCase):
         wanted = {(id_map[r['upper']], id_map[r['lower']]) for r in evidence(devices)['orders']}
         self.assertEqual({(r['upper'], r['lower']) for r in evidence(changed)['orders']}, wanted)
 
-    def test_polarity_dual_reverses_display_order_instead_of_using_device_names(self):
+    def test_polarity_dual_with_two_feeds_is_conservatively_skipped(self):
         devices = fixture(cycle=False)
         # The dual domain has two feeds and therefore no unique feeder. It
         # must not reuse a nominal 'feed' ID to choose one of the two sides.
