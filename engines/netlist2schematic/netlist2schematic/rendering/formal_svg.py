@@ -224,7 +224,8 @@ def _label_records(root, context, component_boxes, supplies):
         r['anchor'][1], r['anchor'][0], r['text']))
 
 
-def formalize_svg(source_svg, destination, context, view, *, title='Circuit schematic'):
+def formalize_svg(source_svg, destination, context, view, *, title='Circuit schematic',
+                  slot_completion=None):
     """Restyle and repack labels around the unchanged verified electrical drawing."""
     source, destination = Path(source_svg).resolve(), Path(destination).resolve()
     if source == destination or destination.suffix.casefold() != '.svg':
@@ -240,8 +241,11 @@ def formalize_svg(source_svg, destination, context, view, *, title='Circuit sche
     occupied, labels, faults = [], [], Counter()
     records=_label_records(root, context, component_boxes, supplies)
     from netlist2schematic.rendering.nearby_labels import assign
+    if slot_completion is None:
+        from netlist2schematic.common.retained_strategies import strategy_mode
+        slot_completion=strategy_mode('NETLIST2SCHEMATIC_RSI_LABEL_SLOTS')
     choices,label_assignment=assign(records,component_boxes,boxes,wires,text_bounds,
-        _extended_candidates,font_size=FONT_SIZE)
+        _extended_candidates,font_size=FONT_SIZE,slot_completion=slot_completion)
     for record,best in zip(records,choices):
         _, x, y, align, bounds, body_hits, text_hits, wire_hits = best
         occupied.append(bounds)

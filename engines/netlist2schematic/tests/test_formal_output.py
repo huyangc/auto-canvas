@@ -5,6 +5,7 @@ from copy import deepcopy
 from hashlib import sha256
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -85,6 +86,24 @@ class FormalOutputTests(unittest.TestCase):
         self.assertEqual(before,Path(replay['artifacts']['svg']).read_bytes())
         self.assertEqual(result['native_metrics'],replay['native_metrics'])
         self.assertEqual(result['power_snapshot']['view'],replay['power_snapshot']['view'])
+
+    def test_old_redraw_does_not_inherit_new_label_search_setting(self):
+        result=self.generate()
+        with patch.dict(os.environ,{'NETLIST2SCHEMATIC_RSI_LABEL_SLOTS':'boundary'}), \
+             patch.object(plugin,'formalize_svg',wraps=plugin.formalize_svg) as renderer:
+            replay=plugin.redraw(result['artifacts']['json'],self.folder/'replay')
+        self.assertEqual('off',renderer.call_args.kwargs['slot_completion'])
+        self.assertEqual(result['svg_sha256'],replay['svg_sha256'])
+
+    def test_unknown_saved_label_search_version_is_rejected(self):
+        result=self.generate()
+        path=Path(result['artifacts']['json'])
+        altered=read_json(path)
+        altered['style']['label_assignment']['slot_completion']={'version':'future-unknown'}
+        altered['snapshot_sha256']=plugin._digest(plugin._snapshot(altered))
+        write_json(path,altered)
+        with self.assertRaisesRegex(ValueError,'Unsupported nearby label completion'):
+            plugin.redraw(path,self.folder/'replay')
 
     def test_redraw_does_not_require_historical_native_json(self):
         copy=self.folder/'copy-placement.json';copy.write_bytes(self.original)
