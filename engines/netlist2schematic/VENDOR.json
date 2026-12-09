@@ -789,7 +789,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "0b35222ab035ee35e18aaa3571e2ab62d25192fbf285d24e9ce138c66e7a6d38",
+        "sha256": "0e5326794c08ab05e984b7fe2acfe268eb60ac8d85f0fcbbf087dfc0773f36ae",
         "task": "RSI-eval100",
         "added": true
       }
