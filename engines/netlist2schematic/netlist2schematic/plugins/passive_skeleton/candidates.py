@@ -127,6 +127,9 @@ def create_candidate(devices, comps, nets, index, levels, att, structs, seed, va
     original_rows,_=sp.legacy._allocate_rows(devices,comps,index,levels['net_levels'],levels['device_levels'],att)
     row_options = ({'bridges': [g['conduction'] for g in plan['groups']
                                if g.get('conduction')]} if inline_bridges else {})
+    network_rows = plan.get('network_display_rows')
+    if network_rows and network_rows['orders']:
+        row_options['display_orders'] = network_rows['orders']
     planning_rows = original_rows
     terminal_rows = []
     if inline_bridges:
@@ -162,7 +165,8 @@ def create_candidate(devices, comps, nets, index, levels, att, structs, seed, va
         estimate_rows=make_row_estimator(core_devices,cc,cn,ci,levels,core_att,core_structs,
             seed,variant,modules=dict(comps=comps,nets=nets,index=index,plan=plan),options=options)
         core_rows,branch_rows=plan_branch_correspondence(sp.par,core_devices,cc,cn,ci,core_rows,
-            core_structs,bridges=rows['rl_bridges'],deadline=deadline,estimate_rows=estimate_rows)
+            core_structs,bridges=rows['rl_bridges'],deadline=deadline,estimate_rows=estimate_rows,
+            **({'display_orders': rows.get('network_display_orders', ())} if network_rows else {}))
     flexible_deferred = (bool(plan.get('partial_modules'))
         and strategy_mode('NETLIST2SCHEMATIC_RSI_DEFERRED')=='flexible-core')
     core,alignment,pairs=sp._initial_placement(core_devices,cc,cn,ci,levels,core_att,
@@ -257,6 +261,10 @@ def create_candidate(devices, comps, nets, index, levels, att, structs, seed, va
         report['deferred_layout']['evidence']='unresolved_real_devices_in_existing_flexible_core'
     if branch_rows is not None:
         report['layout_branch_rows']=deepcopy(branch_rows)
+    if network_rows:
+        report['network_display_rows'] = dict(deepcopy(network_rows),
+            accepted_orders=deepcopy(rows.get('network_display_orders', [])),
+            skipped_orders=deepcopy(rows.get('skipped_network_display_orders', [])))
     if branch_report is not None:report['layout_branches']=deepcopy(branch_report)
     def finish(packed,report,core=core,comps=comps,nets=nets,index=index):
         metadata=dict(source_note=levels['source_note'],levels=deepcopy(levels['device_levels']),attach=deepcopy(att),

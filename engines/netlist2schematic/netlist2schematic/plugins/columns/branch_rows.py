@@ -78,7 +78,7 @@ def _relations(comps, structures, columns):
 
 def plan_branch_correspondence(par, devices, comps, nets, index, row_of, structures=(), *,
                                bridges=(), fixed=(), deadline=None, estimate_rows=None,
-                               max_estimates=32, estimate_seconds=.5):
+                               max_estimates=32, estimate_seconds=.5, display_orders=()):
     """Return new row preferences and auditable transactions; inputs stay intact.
 
     Preserve the longer column, supply-connected heads and fixed members.
@@ -130,6 +130,11 @@ def plan_branch_correspondence(par, devices, comps, nets, index, row_of, structu
     columns = plan['columns']
     owner = {n: k for k, column in enumerate(columns) for n in column['members']}
     orders, accepted, rejected, sccs = _conduction_orders(devices, bridges)
+    if display_orders:
+        from netlist2schematic.plugins.passive_skeleton.network_rows import compatible_orders
+        added, skipped_orders = compatible_orders(devices, orders, display_orders)
+        orders += added
+        report['skipped_network_display_orders'] = skipped_orders
     report['strict_orders'] = deepcopy(orders)
     report['skipped_bridges'] = deepcopy(rejected)
     relations, skipped = _relations(comps, structures, plan)
