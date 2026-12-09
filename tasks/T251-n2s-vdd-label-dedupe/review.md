@@ -37,3 +37,26 @@ Fail-first: with only `src/native-plan.ts` reverted, both new tests fail and
 the 27 existing tests pass.
 
 Verdict: accepted with the lead fix.
+
+## Round 2 — PR review fix by the lead
+
+The PR #245 review of `5165ab4f` raised one P2. A reused marker still lost
+its display label when the authored label was drawn far away, for example
+with a free anchor at (2000, 2000). `resolveNetLabelBinding` falls back to
+the nearest wire with no distance limit. Round 1 had the same root cause on
+new markers.
+
+Lead fix: `conductorHasNamingLabel` takes an `attached` flag, and only the
+marker display check sets it. With the flag set, the label's planned anchor
+must be a route, instance or junction that exists in the planned drawing.
+Free and detached labels no longer count. The split-label checks are
+unchanged.
+
+Test: the P2 test now has two rows. With the label attached to `RD`, the
+label is dropped. With the label free and far away, `Z2` keeps its label.
+The free row fails when the flag is not passed.
+
+Acceptance rerun (round 2): vendor check, static checks, bridge (433), slow
+(25), `engines:n2s:test` (known failures only), and `test:local` (10983) all
+pass. The gallery is still byte-identical to `tmp/t251-main`: 506/3/152, all
+1,012 files.

@@ -378,27 +378,42 @@ function expectAuthoredClaimScopes(
       });
 }
 
-it("reuses the global Power Label on RD for the relocated VDD marker", () => {
-  const { doc, rail, second, plan } = splitFormalRail("vdd-port");
-  claimMarker(doc, rail.id, "Z1");
-  const label = addLabel(doc, "RD", second.id, "VDD", "global");
-  powerLabelOwner(doc, label, "vdd");
+it.each([
+  ["attached to RD", false],
+  // A free label binds to the nearest wire however far away it is drawn,
+  // so the relocated marker keeps its own label.
+  ["free and far away", true],
+] as const)(
+  "handles a global Power Label %s for the relocated VDD marker",
+  (_, free) => {
+    const { doc, rail, second, plan } = splitFormalRail("vdd-port");
+    claimMarker(doc, rail.id, "Z1");
+    const label = addLabel(doc, "RD", second.id, "VDD", "global");
+    powerLabelOwner(doc, label, "vdd");
+    if (free) label.anchor = { kind: "free", position: { x: 2000, y: 2000 } };
 
-  const result = applyNativePlan(plan());
-  expect(result.report.electricalEquivalent).toBe(true);
-  const saved = parseProject(result.serialized).documents[0]!;
-  expect(
-    resolveDocumentLogicalNets(saved).byBaseNetId.get(second.id),
-  ).toMatchObject({
-    name: "VDD",
-    scope: "global",
-    baseNetIds: [rail.id, second.id],
-  });
-  expectAuthoredClaimScopes(doc, saved);
-  expect(
-    saved.annotations.filter((a) => a.netId === second.id).map((a) => a.id),
-  ).toEqual([label.id]);
-});
+    const result = applyNativePlan(plan());
+    expect(result.report.electricalEquivalent).toBe(true);
+    const saved = parseProject(result.serialized).documents[0]!;
+    expect(
+      resolveDocumentLogicalNets(saved).byBaseNetId.get(second.id),
+    ).toMatchObject({
+      name: "VDD",
+      scope: "global",
+      baseNetIds: [rail.id, second.id],
+    });
+    expectAuthoredClaimScopes(doc, saved);
+    expect(
+      saved.annotations
+        .filter((a) => a.netId === second.id)
+        .map((a) =>
+          a.id === label.id
+            ? "authored"
+            : a.anchor.kind === "object" && a.anchor.objectId,
+        ),
+    ).toEqual(free ? ["authored", "Z2"] : ["authored"]);
+  },
+);
 
 it("reuses the local Power Label on the third VDD piece after naming the second globally", () => {
   const { doc, rail, second, plan } = splitFormalRail("vdd-port");
