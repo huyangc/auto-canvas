@@ -30,7 +30,7 @@ ENV = {**previous.ENV, 'NETLIST2SCHEMATIC_RSI_INLINE': 'capacitive-taps',
 
 def prepare(exp, engine, commit):
     target = exp/FOLDER/'final-plan.json'
-    if target.exists() or FREEZE.exists():
+    if target.exists() or FREEZE.exists() or PUBLISHED_SHA is not None:
         raise ValueError('Continuation scope already frozen')
     old_plan = read(exp/'layout-followup/final-plan.json')
     _, protocol, _ = previous.verify(exp, old_plan)
@@ -127,7 +127,9 @@ def check_current(exp, plan, row, record):
 
 def execute(exp):
     plan, protocol, _ = verify(exp)
-    if PUBLISHED.exists():
+    # Delivery is established by the independent digest, not file existence.
+    # A missing manifest is damaged evidence, never a new request slot.
+    if PUBLISHED_SHA is not None or PUBLISHED.exists():
         # Delivery closes the original request slots. Missing evidence is not
         # permission to create a repeat under an immutable first-attempt label.
         published = published_cases(plan)
@@ -169,7 +171,7 @@ def published_cases(plan):
     Request identity alone cannot distinguish a repeat of the same command.
     Progress remains in final-progress.json; this report rebuild is archival.
     """
-    if file_hash(PUBLISHED) != PUBLISHED_SHA:
+    if not PUBLISHED.is_file() or file_hash(PUBLISHED) != PUBLISHED_SHA:
         raise ValueError('Published continuation results changed')
     document = read(PUBLISHED)
     rows = {r['tag']:r['current'] for r in document['cases']}

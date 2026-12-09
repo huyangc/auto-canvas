@@ -100,6 +100,14 @@ class ContinuationIdentityTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,'Published continuation results changed'):
                     final.published_cases(plan)
 
+    def test_missing_publication_manifest_never_launches_a_repeat(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            with patch.object(final,'PUBLISHED',root/'missing'),patch.object(final,'PUBLISHED_SHA','known-delivery'),patch.object(
+                    final,'verify',return_value=({}, {}, None)),patch.object(final.subprocess,'run') as launch,patch.object(final,'save') as write:
+                with self.assertRaisesRegex(ValueError,'Published continuation results changed'):final.execute(root)
+                launch.assert_not_called();write.assert_not_called()
+
     def test_pending_reference_or_control_audit_makes_report_incomplete(self):
         verified=dict(status='complete',audit=dict(status='valid'))
         cases=[dict(current=deepcopy(verified),anchors=dict(original=deepcopy(verified),previous=deepcopy(verified)))]
