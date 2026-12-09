@@ -72,8 +72,11 @@ repository checker. An upstream update must reconcile these local additions.
 
 | File | Provenance |
 | --- | --- |
+| `docs/README.md` | Local override |
 | `docs/rsi-eval100/GOAL.txt` | Local addition |
 | `docs/rsi-eval100/attachment-coordination.md` | Local addition |
+| `docs/rsi-eval100/attachment-freeze.json` | Local addition |
+| `docs/rsi-eval100/attachment-results.json` | Local addition |
 | `docs/rsi-eval100/continuation-freeze.json` | Local addition |
 | `docs/rsi-eval100/continuation-goal.txt` | Local addition |
 | `docs/rsi-eval100/continuation-results.json` | Local addition |

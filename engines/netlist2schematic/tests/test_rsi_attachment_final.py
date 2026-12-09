@@ -66,5 +66,15 @@ class AttachmentFinalTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,'incomplete'):final.publish(root)
                 write.assert_not_called()
 
+    def test_published_manifest_requires_independent_digest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);published=root/'published.json';plan_path=root/final.FOLDER/'final-plan.json'
+            save(plan_path,dict(cases=[]))
+            save(published,dict(plan_sha256=file_hash(plan_path),runtime_commit='frozen',cases={}))
+            with patch.object(final,'PUBLISHED',published),patch.object(final,'PUBLISHED_SHA',file_hash(published)):
+                final.check_published(root,dict(commit='frozen',cases=[]),{})
+                save(published,dict(plan_sha256=file_hash(plan_path),runtime_commit='frozen',cases={},changed=True))
+                with self.assertRaisesRegex(ValueError,'Independent published'):final.check_published(root,dict(commit='frozen',cases=[]),{})
+
 
 if __name__=='__main__':unittest.main()
