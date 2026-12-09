@@ -103,10 +103,6 @@ def compile_plan(par, devices, comps, nets, structs, *, include_sources=True):
     parts = {c['id']: c for c in comps}
     bridges, skipped = _conduction_bridges(devices, comps)
     _, bridges, cycles, _ = _conduction_orders(devices, bridges)
-    from .endpoint_taps import capacitive_endpoint_bridges
-    extra, rejected = capacitive_endpoint_bridges(devices, comps, result['groups'], bridges)
-    bridges += extra
-    skipped += rejected
     if any(d['cls'] == 'PASSIVE' and d['type'] == 'C' for d in devices.values()):
         expanded, rejected = _conduction_bridges(devices, comps, include_capacitors=True)
         capacitive = [b for b in expanded if b.get('layout_only')]
@@ -122,6 +118,12 @@ def compile_plan(par, devices, comps, nets, structs, *, include_sources=True):
         # Adding a source relation cannot remove an existing R/L/C contract.
         bridges += [b for b in accepted if b.get('source_layout')]
         source_skipped += [b for b in rejected if b.get('source_layout')]
+    # Resolve the complete flag-off partial order first. Optional endpoint-tap
+    # evidence must not displace an already accepted capacitor/source edge.
+    from .endpoint_taps import capacitive_endpoint_bridges
+    extra, rejected = capacitive_endpoint_bridges(devices, comps, result['groups'], bridges)
+    bridges += extra
+    skipped += rejected
     inline_by_members = {frozenset(b['members']): b for b in bridges}
     for group in result['groups']:
         group['role'] = 'bridge'

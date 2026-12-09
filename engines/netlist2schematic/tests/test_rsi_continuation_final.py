@@ -66,6 +66,29 @@ class ContinuationIdentityTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'first-attempt SVG changed'):
                 final.check_published_current(row,current,published)
 
+    def test_published_run_is_read_only_and_missing_attempt_never_launches(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);published=root/'published.json'
+            path=root/'attempt-01/experiment-record.json';svg=root/'formal.svg'
+            svg.write_text('<svg/>',encoding='utf-8');save(path,dict(status='done'))
+            row=dict(tag='T',current=dict(record=str(path)))
+            current=dict(formal_svg=str(svg),audit=dict(status='valid'))
+            save(published,dict(runtime_commit='frozen',cases=[dict(tag='T',current=dict(
+                record_sha256=file_hash(path),formal_svg_sha256=file_hash(svg)))]))
+            plan=dict(commit='frozen',cases=[row])
+            with patch.object(final,'PUBLISHED',published),patch.object(final,'PUBLISHED_SHA',file_hash(published)),patch.object(
+                    final,'verify',return_value=(plan,{},None)),patch.object(final,'load_item',return_value=current),patch.object(
+                    final,'check_current') as identity,patch.object(final.subprocess,'run') as launch,patch.object(final,'save') as write:
+                final.execute(root)
+                identity.assert_called_once();launch.assert_not_called();write.assert_not_called()
+                current['audit']['status']='pending'
+                with self.assertRaisesRegex(ValueError,'audit missing or stale'): final.execute(root)
+                current['audit']['status']='valid'
+                path.unlink();path.parent.rmdir()
+                with self.assertRaisesRegex(ValueError,'first attempt changed'): final.execute(root)
+                self.assertFalse(path.parent.exists())
+                launch.assert_not_called();write.assert_not_called()
+
     def test_published_manifest_has_an_independent_pin(self):
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)/'published.json'

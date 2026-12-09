@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tests.test_passive_placement import mos,resistor
+from tests.test_passive_placement import mos,resistor,source
 from tests.test_rsi_partial_modules import planned
 from netlist2schematic.layout.structured_placement import create_candidates
 
@@ -79,6 +79,28 @@ class EndpointTapTests(unittest.TestCase):
             devices[name]=dict(cls='BJT',type='NPN',c=d['d'],b=d['g'],e=d['s'],model='NPN')
         self.assertEqual(new_bridges(plan(devices,True))[0]['conduction_ports'],
             {'mid':['upper','E'],'below':['lower','C']})
+
+    def test_existing_capacitor_and_source_order_precedes_optional_tap_evidence(self):
+        for kind in ('C','ISRC','VSRC'):
+            for bipolar in (False,True):
+                with self.subTest(kind=kind,bipolar=bipolar):
+                    devices=circuit();devices['lower']['s']='return'
+                    devices['feedback']=(resistor('return','out','C') if kind=='C'
+                                         else source(kind,'return','out'))
+                    if bipolar:
+                        for name in ('upper','lower'):
+                            d=devices[name]
+                            devices[name]=dict(cls='BJT',type='NPN',c=d['d'],b=d['g'],e=d['s'],model='NPN')
+                    before=deepcopy(devices);old=plan(devices,False);new=plan(devices,True)
+                    expected='capacitive_inline' if kind=='C' else 'source_inline'
+                    roles={tuple(g['members']):g['role'] for g in old['groups']}
+                    self.assertEqual(roles[('feedback',)],expected)
+                    self.assertEqual(roles,{tuple(g['members']):g['role'] for g in new['groups']})
+                    self.assertEqual(new_bridges(new),[])
+                    self.assertTrue(any(r.get('capacitive_taps') and 'cycle' in r['reason']
+                                        for r in new['rl_skipped']))
+                    self.assertEqual(devices,before)
+                    self.assertEqual(old['groups'],new['groups'])
 
     def test_public_candidate_orders_hosts_without_losing_taps_or_calling_astar(self):
         source='''Mu out g1 mid 0 NMOS

@@ -73,6 +73,7 @@ repository checker. An upstream update must reconcile these local additions.
 | File | Provenance |
 | --- | --- |
 | `docs/rsi-eval100/GOAL.txt` | Local addition |
+| `docs/rsi-eval100/attachment-coordination.md` | Local addition |
 | `docs/rsi-eval100/continuation-freeze.json` | Local addition |
 | `docs/rsi-eval100/continuation-goal.txt` | Local addition |
 | `docs/rsi-eval100/continuation-results.json` | Local addition |
@@ -118,6 +119,7 @@ repository checker. An upstream update must reconcile these local additions.
 | `tests/test_rsi_relations.py` | Local addition |
 | `tests/test_rsi_signal_islands.py` | Local addition |
 | `tests/test_rsi_summary.py` | Local addition |
+| `tools/rsi_attachment_survey.py` | Local addition |
 | `tools/rsi_bridge_supplement.py` | Local addition |
 | `tools/rsi_continuation_final.py` | Local addition |
 | `tools/rsi_continuation_samples.py` | Local addition |
