@@ -1,6 +1,7 @@
 """Coordinated passive arms preserve every real active port and safety rule."""
 from copy import deepcopy
 from time import perf_counter
+import os
 import unittest
 from unittest.mock import patch
 
@@ -53,6 +54,13 @@ def run(args,**kwargs):
 
 
 class JunctionModuleTests(unittest.TestCase):
+    def setUp(self):
+        # These tests preserve the original shared-hub contract. The retained
+        # host-local alternative has independent real-geometry regressions.
+        context = patch.dict(os.environ, {'NETLIST2SCHEMATIC_RSI_JOINT_ACCESS': 'off'})
+        context.start()
+        self.addCleanup(context.stop)
+
     def assert_frame(self,args,after):
         before,comps,nets,index,plan=args
         self.assertEqual(before.cell_of,after.cell_of)

@@ -125,6 +125,7 @@ repository checker. An upstream update must reconcile these local additions.
 | `netlist2schematic/routing/routing_rules.py` | Local override |
 | `tests/test_candidate_pipeline.py` | Local override |
 | `tests/test_directional_power.py` | Local addition |
+| `tests/test_junction_modules.py` | Local override |
 | `tests/test_power_stub_direction.py` | Local override |
 | `tests/test_retained_defaults.py` | Local addition |
 | `tests/test_rsi_attachment_final.py` | Local addition |
