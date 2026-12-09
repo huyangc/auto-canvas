@@ -365,6 +365,71 @@ it.each([
   },
 );
 
+function expectAuthoredClaimScopes(
+  original: SchematicDocument,
+  saved: SchematicDocument,
+) {
+  for (const claim of original.connectivityEvidence)
+    if (claim.kind === "name-claim")
+      expect(
+        saved.connectivityEvidence.find((e) => e.id === claim.id),
+      ).toMatchObject({
+        scope: claim.scope,
+      });
+}
+
+it("reuses the global Power Label on RD for the relocated VDD marker", () => {
+  const { doc, rail, second, plan } = splitFormalRail("vdd-port");
+  claimMarker(doc, rail.id, "Z1");
+  const label = addLabel(doc, "RD", second.id, "VDD", "global");
+  powerLabelOwner(doc, label, "vdd");
+
+  const result = applyNativePlan(plan());
+  expect(result.report.electricalEquivalent).toBe(true);
+  const saved = parseProject(result.serialized).documents[0]!;
+  expect(
+    resolveDocumentLogicalNets(saved).byBaseNetId.get(second.id),
+  ).toMatchObject({
+    name: "VDD",
+    scope: "global",
+    baseNetIds: [rail.id, second.id],
+  });
+  expectAuthoredClaimScopes(doc, saved);
+  expect(
+    saved.annotations.filter((a) => a.netId === second.id).map((a) => a.id),
+  ).toEqual([label.id]);
+});
+
+it("reuses the local Power Label on the third VDD piece after naming the second globally", () => {
+  const { doc, rail, second, plan } = splitFormalRail("vdd-port");
+  const third = { id: "net-rail-3", terminals: [] };
+  doc.nets.push(third);
+  addRailMarker(doc, third, "Z3", "vdd-port", 700);
+  // The first piece already shows the formal Pin's name.
+  addLabel(doc, "Z1", rail.id, "VDD", "local");
+  powerLabelOwner(doc, addLabel(doc, "Z2", second.id, "VDD", "local"), "vdd");
+  powerLabelOwner(doc, addLabel(doc, "Z3", third.id, "VDD", "local"), "vdd");
+
+  const result = applyNativePlan(plan());
+  expect(result.report.electricalEquivalent).toBe(true);
+  const saved = parseProject(result.serialized).documents[0]!;
+  expect(
+    resolveDocumentLogicalNets(saved).byBaseNetId.get(third.id),
+  ).toMatchObject({
+    name: "VDD",
+    scope: "global",
+    baseNetIds: [rail.id, second.id, third.id],
+  });
+  expectAuthoredClaimScopes(doc, saved);
+  expect(
+    saved.annotations.filter(
+      (a) => a.kind === "net-label" && a.id.startsWith("n2s-"),
+    ),
+  ).toMatchObject([
+    { netId: second.id, anchor: { kind: "object", objectId: "RD" } },
+  ]);
+});
+
 function twoStubRail() {
   const { doc, plan } = commonSource();
   const rail = vddRail(doc);
