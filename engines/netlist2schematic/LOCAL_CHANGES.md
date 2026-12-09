@@ -175,7 +175,12 @@ they were not imported from the pinned upstream commit. Every actual payload
 has a local SHA-256. The unchanged repository checker verifies these hashes and
 this ledger, and refuses an upstream sync over recorded local edits.
 
-Refresh only this task's diff with `tools/rsi_vendor.py --git <git> --base <base>`.
+Refresh only this task's diff from the engine directory with:
+
+```text
+python tools/rsi_vendor.py --git "<git>" --base "b315b2cb07bd20e999ef75cd3c7b222098ece00d" --task "RSI-eval100-round3" --branch "N2Simprove-by-zsh-20261209-round3" --report "docs/rsi-eval100/round3-results.md"
+```
+
 This command does not change runtime code, symbols, the upstream commit, or the
 repository checker. An upstream update must reconcile these local additions.
 
@@ -210,5 +215,6 @@ repository checker. An upstream update must reconcile these local additions.
 | `tests/test_label_slot_completion.py` | Local addition |
 | `tests/test_passive_network_rows.py` | Local addition |
 | `tests/test_retained_defaults.py` | Local addition |
+| `tests/test_rsi_vendor.py` | Local addition |
 | `tools/rsi_layout_routing.py` | Local addition |
 | `tools/rsi_vendor.py` | Local addition |
