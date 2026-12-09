@@ -735,7 +735,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "91a7ed4da3d89cd0c1a171c65b22b178e958886693c6cd95b307ec666af90d92",
+        "sha256": "c2206bf5d5276465de6d6eb23ab2d5afd3aeaa1bf1fd943b66bc9e0122e0ae37",
         "task": "RSI-eval100",
         "added": true
       }
@@ -776,6 +776,15 @@
         "added": true
       }
     },
+    "docs/rsi-eval100/layout-routing-evidence.json": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "a06e798a3178085efb7946cda7f834c64e3617ac3d15ce0aaf1257ca33cf186d",
+        "task": "RSI-eval100",
+        "added": true
+      }
+    },
     "docs/rsi-eval100/layout-routing-goal.txt": {
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
@@ -785,11 +794,20 @@
         "added": true
       }
     },
+    "docs/rsi-eval100/layout-routing-results.md": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "b50382b345183f894c75b56058e078fe30ca7147bc2714a8475d8139fdd3d988",
+        "task": "RSI-eval100",
+        "added": true
+      }
+    },
     "docs/rsi-eval100/layout-routing.md": {
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "0e5326794c08ab05e984b7fe2acfe268eb60ac8d85f0fcbbf087dfc0773f36ae",
+        "sha256": "324c5ebd1c3316e741eccf7b256fc3b02ff17b991adf85cf84fa2a2580601d11",
         "task": "RSI-eval100",
         "added": true
       }
@@ -3186,5 +3204,5 @@
       "upstreamBlob": "0bba9d16d032e5245e59278f0b7c7ed6617cfff8"
     }
   },
-  "localChangesSha256": "06c1feb11823a5c438b8d79cc4e3fefb3d66b8cffd2a970135e45e6da91174ec"
+  "localChangesSha256": "f094af9b7ae19a1f908c759c4f608587d238adb249b19577556fcdf988c44535"
 }
