@@ -191,6 +191,10 @@ def compile_plan(par, devices, comps, nets, structs, *, include_sources=True):
         applicable=any(c['symbol'] in ACTIVE for c in comps) and result['guest_count'] > 0
             and result['covered_count'] == result['guest_count'],
         electrical_node_merges=[], projection_only=True)
+    from netlist2schematic.common.retained_strategies import strategy_mode
+    from .network_rows import FLAG, MODE, discover
+    if strategy_mode(FLAG) == MODE:
+        result['network_display_rows'] = discover(devices, comps)
     from .partial_plan import preserve_known_modules
     return preserve_known_modules(result, comps)
 

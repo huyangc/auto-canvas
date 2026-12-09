@@ -529,7 +529,8 @@ def _plan_attachments(devices, comps, bridges, base_rows, union):
     return rows, attachment_rows, alignment, skipped, axis, insertions
 
 
-def plan_branch_rows(devices, levels, row_of, relations, comps, index, *, bridges=None):
+def plan_branch_rows(devices, levels, row_of, relations, comps, index, *, bridges=None,
+                     display_orders=()):
     """Return a new row list and JSON-safe display-order evidence.
 
     ``levels`` is the unchanged result of ``device_leveling.compute_levels``.
@@ -569,6 +570,12 @@ def plan_branch_rows(devices, levels, row_of, relations, comps, index, *, bridge
     else:
         bridges, rejected = list(bridges), []
     orders, bridges, cycle_rejected, sccs = _conduction_orders(devices, bridges)
+    if display_orders:
+        from netlist2schematic.plugins.passive_skeleton.network_rows import compatible_orders
+        added, rejected_orders = compatible_orders(devices, orders, display_orders)
+        orders += added
+        report['network_display_orders'] = added
+        report['skipped_network_display_orders'] = rejected_orders
     union, same_row, skipped = _same_rows(relations, names, devices,
         {comp['id']: comp for comp in comps}, orders)
     tails, tail_skipped = _tail_orders(relations, devices, names, union, orders, sccs)
