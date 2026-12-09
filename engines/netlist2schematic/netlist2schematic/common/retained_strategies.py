@@ -1,4 +1,4 @@
-"""Defaults promoted after the bounded eval100 experiments and user review.
+"""Evaluated production defaults with independent per-strategy rollback.
 
 Names retain their RSI prefix for backwards-compatible per-strategy opt-outs.
 Historical experiment drivers explicitly turn defaults off before selecting
@@ -22,7 +22,7 @@ RETAINED = MappingProxyType({
     'NETLIST2SCHEMATIC_RSI_NETWORK_ROWS': 'off',
     'NETLIST2SCHEMATIC_RSI_BAY_CHANNEL': 'off',
     'NETLIST2SCHEMATIC_RSI_CLEARANCE': 'off',
-    'NETLIST2SCHEMATIC_RSI_LABEL_SLOTS': 'off',
+    'NETLIST2SCHEMATIC_RSI_LABEL_SLOTS': 'boundary',
 })
 
 

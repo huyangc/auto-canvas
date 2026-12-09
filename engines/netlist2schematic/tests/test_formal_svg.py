@@ -2,6 +2,7 @@
 from contextlib import ExitStack, redirect_stdout
 from hashlib import sha256
 import io
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -112,6 +113,20 @@ class FormalSvgTests(unittest.TestCase):
         expected = self.output.read_bytes()
         self.render()
         self.assertEqual(expected, self.output.read_bytes())
+
+    def test_production_label_completion_has_an_independent_opt_out(self):
+        from netlist2schematic.rendering import nearby_labels
+        environment = {k: v for k, v in os.environ.items()
+                       if not k.startswith('NETLIST2SCHEMATIC_RSI_')}
+        with patch.dict(os.environ, environment, clear=True), patch.object(
+                nearby_labels, 'assign', wraps=nearby_labels.assign) as assigned:
+            self.render()
+            self.assertEqual(assigned.call_args.kwargs['slot_completion'], 'boundary')
+            expected = self.output.read_bytes()
+            with patch.dict(os.environ, {'NETLIST2SCHEMATIC_RSI_LABEL_SLOTS': 'off'}):
+                self.render()
+            self.assertEqual(assigned.call_args.kwargs['slot_completion'], 'off')
+            self.assertEqual(expected, self.output.read_bytes())
 
     def test_original_svg_cannot_be_overwritten(self):
         with self.assertRaisesRegex(ValueError, 'separate'):
