@@ -91,9 +91,9 @@ class NormalModuleAccessTests(unittest.TestCase):
         self.assertIs(after,args[0])
         self.assertIn('fixed_guest',[r['reason'] for r in report['skipped']])
 
-    def test_explicit_off_keeps_the_default_baseline_and_does_not_annotate_new_policy(self):
+    def test_explicit_off_keeps_the_historical_baseline_and_does_not_annotate_new_policy(self):
         args=bridge()
-        with patch.dict(os.environ,{},clear=True):
+        with patch.dict(os.environ,{'NETLIST2SCHEMATIC_RSI_DEFAULTS':'off'},clear=True):
             before,_=refine_modules(PAR,*args,OPTIONS)
         after,report=refine(args,mode='off')
         self.assertNotIn('pose_filter',report)
