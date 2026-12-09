@@ -566,6 +566,8 @@ function planOnGrid(
     builtInSymbols,
   );
   const reusedMarkerNets = new Set<string>();
+  const markerLabels: { index: number; netId: string; endpoint: Terminal }[] =
+    [];
   for (const item of power) {
     const netId = nativeNet(item.net),
       p = integerPoint(readPoint(item.anchor)),
@@ -756,6 +758,7 @@ function planOnGrid(
         ? readPoint(item.origin)
         : translate(readPoint(item.anchor), pin.landing, negative ? 1 : -1);
     place(id, origin, negative ? 180 : 0, "none", symbolId);
+    const endpoint = terminal(id, pin.name);
     if (
       !ground &&
       !doc.annotations.some(
@@ -764,7 +767,11 @@ function planOnGrid(
           a.anchor.objectId === id &&
           a.binding?.kind === "net-name",
       )
-    )
+    ) {
+      // Only a reused marker can sit on a stub an authored label already
+      // names nearby. A new marker's conductor may be named only by a
+      // detached label far away, so it keeps its own display label.
+      if (marker) markerLabels.push({ index: edits.length, netId, endpoint });
       label(
         id,
         "net-label",
@@ -773,7 +780,7 @@ function planOnGrid(
         { x: 14, y: negative ? 4 : -4 },
         netId,
       );
-    const endpoint = terminal(id, pin.name);
+    }
     const artwork = same(pin.at, pin.landing)
       ? p
       : transformPoint(pin.at, origin, {
@@ -1032,7 +1039,10 @@ function planOnGrid(
     return planOnGrid(snapshot, profile, wire, allowDraft, onSubgrid, grid);
   if (grid !== originalGrid) {
     if (edits[0]?.kind === "set_document_grid") edits[0].grid = grid;
-    else edits.unshift({ kind: "set_document_grid", grid });
+    else {
+      edits.unshift({ kind: "set_document_grid", grid });
+      for (const marker of markerLabels) marker.index++;
+    }
   }
   // Resolve authored labels against the same moved objects, replacement
   // wires and detached anchors that the edit engine will save.
@@ -1057,6 +1067,25 @@ function planOnGrid(
     );
     return preview.ok ? preview.document : undefined;
   };
+  // Remove from the end so the remaining label indices stay valid.
+  for (const { index, netId, endpoint } of markerLabels.reverse()) {
+    const group = groups.get(netId);
+    if (
+      group?.name &&
+      conductorHasNamingLabel(
+        doc,
+        resolver,
+        netId,
+        { name: group.name, scope: effectiveScope(group) },
+        endpoint,
+        plannedDocument,
+        doc.connectivityEvidence,
+      )
+    ) {
+      edits.splice(index, 1);
+      preview = undefined;
+    }
+  }
   const powerClaims = doc.connectivityEvidence.filter(
     (claim) =>
       claim.kind === "name-claim" && claim.owner.kind === "power-marker",
@@ -1132,6 +1161,7 @@ function planOnGrid(
           scope: claimScope(group),
         },
       });
+      preview = undefined;
     }
   }
   const { joins } = draft
