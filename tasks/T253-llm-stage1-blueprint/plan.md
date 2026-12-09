@@ -66,8 +66,8 @@ pnpm typecheck
 pnpm lint
 pnpm deadcode
 pnpm --filter @icm/auto-layout... build
-pnpm --filter @icm/auto-layout exec vitest run test/v2-stage1-blueprint.test.ts
-pnpm --filter @icm/auto-layout exec vitest run test/v2-*.test.ts
+pnpm exec vitest run packages/auto-layout/test/v2-stage1-blueprint.test.ts
+pnpm exec vitest run packages/auto-layout/test/v2-*.test.ts
 ```
 
 Behavioral checks:
