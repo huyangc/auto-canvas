@@ -127,6 +127,17 @@ def check_current(exp, plan, row, record):
 
 def execute(exp):
     plan, protocol, _ = verify(exp)
+    if PUBLISHED.exists():
+        # Delivery closes the original request slots. Missing evidence is not
+        # permission to create a repeat under an immutable first-attempt label.
+        published = published_cases(plan)
+        for row in plan['cases']:
+            current = load_item(row['current'], protocol)
+            check_published_current(row, current, published[row['tag']])
+            check_current(exp, plan, row, current)
+            if current['audit'].get('status') == 'pending':
+                raise ValueError('Published audit missing or stale; use separate explicit reverification')
+        return
     engine = Path(plan['engine']); here = Path(__file__).parent
     flags = []
     for name, value in ENV.items():
