@@ -15,7 +15,7 @@ class AttachmentFinalTests(unittest.TestCase):
     def test_published_run_only_verifies_even_if_runtime_changed(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);published=root/'published.json';published.write_text('{}')
-            with patch.object(final,'PUBLISHED',published),patch.object(final,'verify',return_value=({}, {}, None)),patch.object(
+            with patch.object(final,'PUBLISHED',published),patch.object(final,'PUBLISHED_SHA',file_hash(published)),patch.object(final,'verify',return_value=({}, {}, None)),patch.object(
                     final,'check_published') as check,patch.object(final.subprocess,'run') as run,patch.object(final,'save') as write:
                 final.execute(root)
                 check.assert_called_once();run.assert_not_called();write.assert_not_called()
@@ -34,7 +34,7 @@ class AttachmentFinalTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);path=root/'attempt-01/experiment-record.json';path.parent.mkdir()
             plan=dict(engine=directory,code_files={},cases=[dict(tag='T',current=dict(record=str(path)))])
-            with patch.object(final,'PUBLISHED',root/'absent'),patch.object(final,'verify',return_value=(plan,{},None)),patch.object(
+            with patch.object(final,'PUBLISHED',root/'absent'),patch.object(final,'PUBLISHED_SHA',None),patch.object(final,'verify',return_value=(plan,{},None)),patch.object(
                     final,'engine_files',return_value={}),patch.object(final.subprocess,'run') as run:
                 with self.assertRaisesRegex(ValueError,'already reserved'):final.execute(root)
                 run.assert_not_called()
@@ -61,7 +61,7 @@ class AttachmentFinalTests(unittest.TestCase):
     def test_incomplete_report_never_publishes(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)
-            with patch.object(final,'PUBLISHED',root/'absent'),patch.object(final,'summarize',return_value=dict(complete=False)),patch.object(
+            with patch.object(final,'PUBLISHED',root/'absent'),patch.object(final,'PUBLISHED_SHA',None),patch.object(final,'summarize',return_value=dict(complete=False)),patch.object(
                     final,'save') as write:
                 with self.assertRaisesRegex(ValueError,'incomplete'):final.publish(root)
                 write.assert_not_called()
@@ -75,6 +75,18 @@ class AttachmentFinalTests(unittest.TestCase):
                 final.check_published(root,dict(commit='frozen',cases=[]),{})
                 save(published,dict(plan_sha256=file_hash(plan_path),runtime_commit='frozen',cases={},changed=True))
                 with self.assertRaisesRegex(ValueError,'Independent published'):final.check_published(root,dict(commit='frozen',cases=[]),{})
+
+    def test_missing_manifest_never_reopens_any_published_entry_point(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            with patch.object(final,'PUBLISHED',root/'missing'),patch.object(final,'PUBLISHED_SHA','known-delivery'),patch.object(
+                    final,'verify',return_value=({}, {}, None)),patch.object(final.subprocess,'run') as run,patch.object(final,'save') as write:
+                for action in (final.execute,final.summarize,final.publish):
+                    with self.assertRaisesRegex(ValueError,'manifest changed or missing'):action(root)
+                with patch.object(sys,'argv',['tool','verify','--experiment',str(root)]):
+                    with self.assertRaisesRegex(ValueError,'manifest changed or missing'):final.main()
+                with self.assertRaisesRegex(ValueError,'already frozen'):final.prepare(root,root,'commit')
+                run.assert_not_called();write.assert_not_called()
 
 
 if __name__=='__main__':unittest.main()

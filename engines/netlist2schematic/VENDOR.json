@@ -659,7 +659,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "345f10c69e294cb62657467556b9f5f43ebe046fde194573320e8a5317e0bca1",
+        "sha256": "5f61ccf2eb2f9d73c305a1843994b2a856c120a6c12197699be84aed29cc6c4a",
         "task": "RSI-eval100",
         "added": true
       }
@@ -2583,7 +2583,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "dd80f10a2ed2b886abcee2b7777baeadfc876a8ab8572a2627f001041cd5f237",
+        "sha256": "8301b76d375e687ca7ccc68862317fd841da3e64f863be55d77ae735ce01f24e",
         "task": "RSI-eval100",
         "added": true
       }
@@ -2601,7 +2601,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "4e1cbb716ebcc00e81ba589ab60469711222929fc93b9e6e7edb67706d574e85",
+        "sha256": "93f61f8d433279476c3ff86d722e228a3d5f0f3f88ba8a32ac9b05ab0d79ab3d",
         "task": "RSI-eval100",
         "added": true
       }
@@ -2945,7 +2945,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "c11869e6f43e5c805fbedfa3c1d8265474eb1aef9010614869d45ea672cc7de5",
+        "sha256": "0ba00ad88931a3d7e3c9f9f2e245c36d25153156bd7dee874dba65176faa7a5a",
         "task": "RSI-eval100",
         "added": true
       }
@@ -2972,7 +2972,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "48f890475eec7a35c51ae47f487f2fc3be312293d1886bfb813ede622cf8e106",
+        "sha256": "f82414f82a3452b7ec20d8cf4c9e51ecaad7553dbeb88dc65bf10c86d90c278e",
         "task": "RSI-eval100",
         "added": true
       }

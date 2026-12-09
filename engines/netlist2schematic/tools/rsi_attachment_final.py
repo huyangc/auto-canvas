@@ -30,6 +30,16 @@ EXPLORATORY = ('attachment-round1', 'attachment-round2', 'attachment-round3',
                'attachment-round3-tap-fix')
 
 
+def published_release():
+    # The independently pinned release cannot become a fresh experiment merely
+    # because its evidence file has disappeared from a checkout.
+    if PUBLISHED_SHA is not None:
+        if not PUBLISHED.is_file() or file_hash(PUBLISHED) != PUBLISHED_SHA:
+            raise ValueError('Published attachment manifest changed or missing')
+        return True
+    return PUBLISHED.exists()
+
+
 def artifact_pins(path):
     """Pin completed request evidence, including failed requests, without edits."""
     row = read(path)
@@ -48,7 +58,7 @@ def assert_pins(pins):
 
 def prepare(exp, engine, commit):
     target = exp/FOLDER/'final-plan.json'
-    if target.exists() or FREEZE.exists() or PUBLISHED.exists():
+    if target.exists() or FREEZE.exists() or PUBLISHED_SHA is not None or PUBLISHED.exists():
         raise ValueError('Attachment final scope already frozen')
     old, protocol, _ = previous.verify(exp)
     published = previous.published_cases(old)
@@ -119,7 +129,7 @@ def check_current(exp,plan,row,record):
 
 
 def check_published(exp,plan,protocol):
-    if PUBLISHED_SHA is None or file_hash(PUBLISHED) != PUBLISHED_SHA:
+    if PUBLISHED_SHA is None or not PUBLISHED.is_file() or file_hash(PUBLISHED) != PUBLISHED_SHA:
         raise ValueError('Independent published attachment record changed or not pinned')
     published=read(PUBLISHED)
     if (published['plan_sha256'] != file_hash(exp/FOLDER/'final-plan.json')
@@ -136,7 +146,7 @@ def check_published(exp,plan,protocol):
 
 def execute(exp):
     plan,protocol,_=verify(exp)
-    if PUBLISHED.exists():
+    if published_release():
         check_published(exp,plan,protocol)
         return
     engine=Path(plan['engine']); here=Path(__file__).parent
@@ -166,7 +176,7 @@ def execute(exp):
 
 def summarize(exp):
     plan,protocol,decision_path=verify(exp)
-    if PUBLISHED.exists():check_published(exp,plan,protocol)
+    if published_release():check_published(exp,plan,protocol)
     spec=importlib.util.spec_from_file_location('frozen_attachment_decision',decision_path)
     decision=importlib.util.module_from_spec(spec);spec.loader.exec_module(decision)
     rows=[]
@@ -198,7 +208,7 @@ def summarize(exp):
     result['additional_request_seconds']=sum(r['total_seconds'] for r in result['additional_requests'])
     folder=exp/FOLDER/'final-report';folder.mkdir(parents=True,exist_ok=True)
     summary_path=folder/'summary.json'
-    if PUBLISHED.exists():
+    if published_release():
         # No post-delivery tool/audit update may silently replace the archive.
         expected=read(PUBLISHED)['summary_sha256']
         if not summary_path.is_file() or file_hash(summary_path)!=expected or read(summary_path)!=result:
@@ -209,7 +219,7 @@ def summarize(exp):
 
 
 def publish(exp):
-    if PUBLISHED.exists():
+    if published_release():
         plan,protocol,_=verify(exp);check_published(exp,plan,protocol)
         return
     result=summarize(exp)
@@ -267,7 +277,7 @@ def main():
     elif args.mode=='publish':publish(exp)
     else:
         plan,protocol,_=verify(exp)
-        if PUBLISHED.exists():check_published(exp,plan,protocol)
+        if published_release():check_published(exp,plan,protocol)
         print('Verified frozen inputs, runtime and first-attempt evidence')
 
 
