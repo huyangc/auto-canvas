@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
-import os
+from netlist2schematic.common.retained_strategies import strategy_mode
 from time import perf_counter
 
 from netlist2schematic.routing.orthogonal_router import RoutingFailure
@@ -183,10 +183,10 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
     with a bus drawing. Explicit legacy bus construction is a separate entry.
     """
     started = perf_counter()
-    # Explicit research opt-in; ordinary CLI/API calls retain the established
-    # independent-candidate behavior and all original caps and default values.
+    # Keep both normal candidates. Once either has a verified normal result,
+    # avoid spending recovery budgets on a failed secondary candidate.
     if recovery_experiment is None:
-        recovery_experiment = os.environ.get('NETLIST2SCHEMATIC_RSI_RECOVERY', 'off')
+        recovery_experiment = strategy_mode('NETLIST2SCHEMATIC_RSI_RECOVERY')
     if recovery_experiment not in ('off', 'keep-normal-success'):
         raise ValueError('Unknown RSI recovery experiment')
     records, results = [], []

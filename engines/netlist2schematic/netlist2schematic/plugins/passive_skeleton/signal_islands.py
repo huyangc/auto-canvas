@@ -5,7 +5,7 @@ remains in the final routing scene. This is a bounded post-SA transaction.
 """
 from copy import deepcopy
 from math import ceil
-import os
+from netlist2schematic.common.retained_strategies import strategy_mode
 from statistics import median
 from time import perf_counter
 
@@ -18,8 +18,9 @@ SYMBOLS = frozenset(('resistor', 'capacitor', 'inductor', 'diode',
                      'voltage-source', 'current-source'))
 
 
-def signal_groups(par, comps, nets, index):
+def signal_groups(par, comps, nets, index, *, deadline=None):
     """Connected components after excluding only the existing marked supplies."""
+    check_deadline(deadline, 'signal group discovery')
     if not comps or any(c['symbol'] not in SYMBOLS for c in comps):
         return []
     parent = list(range(len(comps)))
@@ -29,6 +30,7 @@ def signal_groups(par, comps, nets, index):
             i = parent[i]
         return i
     for net, members in nets.items():
+        check_deadline(deadline, 'signal group traversal')
         if par.power_marker_sym(net) or not members:
             continue
         first = index[members[0][0]]
@@ -41,7 +43,7 @@ def signal_groups(par, comps, nets, index):
 
 
 def separate(par, placement, comps, nets, index, *, options=None, deadline=None):
-    if os.environ.get('NETLIST2SCHEMATIC_RSI_ISLANDS', 'off') != 'separate':
+    if strategy_mode('NETLIST2SCHEMATIC_RSI_ISLANDS') != 'separate':
         return placement, None
     groups = signal_groups(par, comps, nets, index)
     if len(groups) < 2:

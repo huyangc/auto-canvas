@@ -63,7 +63,8 @@ class PowerStubDirectionTests(unittest.TestCase):
                     self.assertEqual(violations((repaired,comps,nets,index)),[])
                     self.assertEqual(pl.__dict__,old)
 
-    def test_fixed_or_orientation_locked_source_stays_invalid_without_a_partial_commit(self):
+    @patch.dict('os.environ', {'NETLIST2SCHEMATIC_RSI_POWER': 'off'})
+    def test_legacy_fixed_or_orientation_locked_source_stays_invalid_without_a_partial_commit(self):
         for lock in ('fixed','fixed_cells','allowed'):
             with self.subTest(lock=lock):
                 case=source_case();pl=case[0]

@@ -3,7 +3,7 @@ from netlist2schematic.recognition.transistor_topology import CONTROLS
 from copy import deepcopy
 from bisect import bisect_left
 from time import perf_counter
-import os
+from netlist2schematic.common.retained_strategies import strategy_mode
 
 from netlist2schematic.plugins.passive_skeleton.plan import ACTIVE, PASSIVE, INLINE_ROLES, measure
 from netlist2schematic.plugins.passive_skeleton.placement import pack
@@ -164,7 +164,7 @@ def create_candidate(devices, comps, nets, index, levels, att, structs, seed, va
         core_rows,branch_rows=plan_branch_correspondence(sp.par,core_devices,cc,cn,ci,core_rows,
             core_structs,bridges=rows['rl_bridges'],deadline=deadline,estimate_rows=estimate_rows)
     flexible_deferred = (bool(plan.get('partial_modules'))
-        and os.environ.get('NETLIST2SCHEMATIC_RSI_DEFERRED','off')=='flexible-core')
+        and strategy_mode('NETLIST2SCHEMATIC_RSI_DEFERRED')=='flexible-core')
     core,alignment,pairs=sp._initial_placement(core_devices,cc,cn,ci,levels,core_att,
         core_structs,seed,variant,passive_layout='flexible' if flexible_deferred else 'fixed',row_override=core_rows)
     estimate_nets=deepcopy(cn);aux=[]

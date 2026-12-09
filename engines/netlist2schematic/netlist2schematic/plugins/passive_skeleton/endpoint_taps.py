@@ -1,6 +1,6 @@
 """Display-only evidence for unique R/L continuations with capacitive taps."""
 from copy import deepcopy
-import os
+from netlist2schematic.common.retained_strategies import strategy_mode
 
 
 def capacitive_endpoint_bridges(devices, comps, groups, established):
@@ -10,7 +10,7 @@ def capacitive_endpoint_bridges(devices, comps, groups, established):
     parallel module gains a new ordering rule. The original ports/anchors
     still drive packing, routing and independent validation.
     """
-    if os.environ.get('NETLIST2SCHEMATIC_RSI_INLINE','off')!='capacitive-taps':
+    if strategy_mode('NETLIST2SCHEMATIC_RSI_INLINE')!='capacitive-taps':
         return [],[]
     from .plan import _conduction_bridges
     from netlist2schematic.plugins.layout_shared.branch_levels import _conduction_orders, _visible_incidence, _rail

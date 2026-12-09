@@ -51,7 +51,10 @@ def resources(root):
 def request_environment(cwd, experiment_env=None):
     inherited = {key:value for key,value in os.environ.items()
                  if not key.startswith('NETLIST2SCHEMATIC_RSI_')}
-    environment = {**inherited, 'PYTHONUNBUFFERED': '1', 'PYTHONDONTWRITEBYTECODE': '1', **(experiment_env or {})}
+    # Published experiments specify their own strategies; a later production
+    # promotion must not silently change an explicit off/baseline replay.
+    environment = {**inherited, 'PYTHONUNBUFFERED': '1', 'PYTHONDONTWRITEBYTECODE': '1',
+                   'NETLIST2SCHEMATIC_RSI_DEFAULTS': 'off', **(experiment_env or {})}
     # Never let a caller's unrelated project redirect the frozen symbol tree.
     environment['ANALOG_CANVAS_ROOT'] = str(Path(cwd).resolve()/'analog-canvas-main')
     return environment

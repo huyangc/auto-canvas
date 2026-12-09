@@ -1,6 +1,6 @@
 """Opt-in projection of verified modules when another island is unresolved."""
 from copy import deepcopy
-import os
+from netlist2schematic.common.retained_strategies import strategy_mode
 
 
 def preserve_known_modules(plan, comps):
@@ -9,7 +9,7 @@ def preserve_known_modules(plan, comps):
     Coverage retains its original denominator. This changes the placement
     partition only, and never claims to recognize the unresolved island.
     """
-    if os.environ.get('NETLIST2SCHEMATIC_RSI_PARTIAL', 'off') != 'known-modules':
+    if strategy_mode('NETLIST2SCHEMATIC_RSI_PARTIAL') != 'known-modules':
         return plan
     if (plan['applicable'] or not 0 < plan['covered_count'] < plan['guest_count']
             or not any(c['symbol'] in ('nmos','pmos','npn','pnp') for c in comps)):
