@@ -1,5 +1,7 @@
 """Bounded label assignment around real owners; no electrical geometry moves."""
 from math import hypot
+from heapq import nsmallest
+from itertools import chain
 from time import perf_counter
 
 from netlist2schematic.rendering.sa_render import _overlap, _wire_in_box
@@ -28,13 +30,17 @@ def local_candidates(box,size):
         yield x1+gap+2,y1+gap+size*1.12,'start'
 
 
-def boundary_candidates(record, boxes, wires, bounds_of, font_size):
+def boundary_candidates(record, boxes, wires, bounds_of, font_size, *, deadline=None):
     """Finite near-owner slots at obstacle boundaries, without moving geometry.
 
     The regular templates remain the first choice. This completion is used only
     for an empty pool; the caller reapplies exactly the same ownership, distance
     and collision predicates. At most 32 coordinates per axis are combined.
     """
+    def expired():
+        return deadline is not None and perf_counter() >= deadline
+    if expired():
+        return
     own = record['owner_box']
     left, top, right, bottom = bounds_of(0, 0, record['text'], 'start', record['kind'])
     limit = (4.25 if record['kind'] in ('supply', 'shared-supply') else 2.5)*font_size
@@ -45,20 +51,39 @@ def boundary_candidates(record, boxes, wires, bounds_of, font_size):
     # Wire contact is closed in _wire_in_box. Keep a small positive margin
     # beyond the existing two-unit guard, not a smaller guard.
     margin = 2.02
-    obstacles = list(boxes) + [(min(a[0], b[0]), min(a[1], b[1]),
-                               max(a[0], b[0]), max(a[1], b[1])) for a, b in wires]
+    obstacles = chain(boxes, ((min(a[0], b[0]), min(a[1], b[1]),
+                               max(a[0], b[0]), max(a[1], b[1])) for a, b in wires))
     for x0, y0, x1, y1 in obstacles:
+        if expired():
+            return
         if x1+margin < xmin+left or x0-margin > xmax+right or \
                 y1+margin < ymin+top or y0-margin > ymax+bottom:
             continue
         xs.update((x0-margin-right, x1+margin-left))
         ys.update((y0-margin-bottom, y1+margin-top))
-    xs = sorted((x for x in xs if xmin <= x <= xmax), key=lambda x: (abs(x-cx), x))[:32]
-    ys = sorted((y for y in ys if ymin <= y <= ymax), key=lambda y: (abs(y-cy), y))[:32]
-    candidates = [(x, y, 'start') for x in xs for y in ys]
-    candidates.sort(key=lambda p: (box_distance(bounds_of(*p[:2], record['text'],
-        p[2], record['kind']), own), abs(p[0]-cx)+abs(p[1]-cy), p[1], p[0]))
-    yield from candidates
+    def admissible(values, low, high):
+        for value in values:
+            if expired():
+                return
+            if low <= value <= high:
+                yield value
+    xs = nsmallest(32, admissible(xs, xmin, xmax), key=lambda x: (abs(x-cx), x))
+    if expired():
+        return
+    ys = nsmallest(32, admissible(ys, ymin, ymax), key=lambda y: (abs(y-cy), y))
+    candidates = []
+    for x in xs:
+        for y in ys:
+            if expired():
+                return
+            point = (x, y, 'start')
+            key = (box_distance(bounds_of(x, y, record['text'], 'start', record['kind']), own),
+                   abs(x-cx)+abs(y-cy), y, x)
+            candidates.append((key, point))
+    candidates.sort(key=lambda item: item[0])  # At most 1024 already-checked keys.
+    if expired():
+        return
+    yield from (point for _, point in candidates)
 
 
 def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
@@ -94,7 +119,7 @@ def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
             add_candidate(order,x,y,align)
         if not pool and own is not None and slot_completion=='boundary' and perf_counter()<deadline:
             for order,(x,y,align) in enumerate(boundary_candidates(
-                    record,boxes,wires,bounds_of,font_size),len(candidates)):
+                    record,boxes,wires,bounds_of,font_size,deadline=deadline),len(candidates)):
                 if perf_counter()>=deadline:break
                 completion_attempts+=1
                 # The SVG writes group-local text coordinates to two decimal
