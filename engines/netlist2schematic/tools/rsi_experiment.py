@@ -48,13 +48,16 @@ def resources(root):
     return {p.relative_to(root).as_posix(): file_hash(p) for p in sorted(set(paths)) if p.is_file()}
 
 
-def request_environment(cwd, experiment_env=None):
+def request_environment(cwd, experiment_env=None, *, production_defaults=False):
     inherited = {key:value for key,value in os.environ.items()
                  if not key.startswith('NETLIST2SCHEMATIC_RSI_')}
     # Published experiments specify their own strategies; a later production
     # promotion must not silently change an explicit off/baseline replay.
+    if production_defaults and experiment_env:
+        raise ValueError('Default-entry evidence cannot use experiment overrides')
+    defaults = {} if production_defaults else {'NETLIST2SCHEMATIC_RSI_DEFAULTS': 'off'}
     environment = {**inherited, 'PYTHONUNBUFFERED': '1', 'PYTHONDONTWRITEBYTECODE': '1',
-                   'NETLIST2SCHEMATIC_RSI_DEFAULTS': 'off', **(experiment_env or {})}
+                   **defaults, **(experiment_env or {})}
     # Never let a caller's unrelated project redirect the frozen symbol tree.
     environment['ANALOG_CANVAS_ROOT'] = str(Path(cwd).resolve()/'analog-canvas-main')
     return environment
@@ -159,7 +162,7 @@ def split_groups(cases, groups, seed):
             'holdout_by_bin': dict(zip(bins, chosen)), 'exact_balance': chosen == target}
 
 
-def execute_owned(command, cwd, log_path, seconds, experiment_env=None):
+def execute_owned(command, cwd, log_path, seconds, experiment_env=None, *, production_defaults=False):
     from netlist2schematic.flow.process_budget import stop_tree
     options = ({'creationflags': getattr(subprocess, 'CREATE_NO_WINDOW', 0)} if os.name == 'nt'
                else {'start_new_session': True})
@@ -169,7 +172,7 @@ def execute_owned(command, cwd, log_path, seconds, experiment_env=None):
     with log_path.open('w', encoding='utf-8') as log:
         process = subprocess.Popen(command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, encoding='utf-8', errors='replace', **options,
-            env=request_environment(cwd, experiment_env))
+            env=request_environment(cwd, experiment_env, production_defaults=production_defaults))
         def consume():
             for line in process.stdout:
                 log.write(line)

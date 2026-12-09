@@ -36,7 +36,9 @@ def run(args):
         raise ValueError('Cases must be a unique subset of the fixed 100')
     if not args.label.startswith('layout-routing-') or Path(args.label).name != args.label:
         raise ValueError('Use a new layout-routing- label')
-    flags = {'NETLIST2SCHEMATIC_RSI_DEFAULTS': 'on'}
+    if args.production_defaults and args.env:
+        raise ValueError('Default-entry proof must not explicitly select a strategy')
+    flags = {} if args.production_defaults else {'NETLIST2SCHEMATIC_RSI_DEFAULTS': 'on'}
     for value in args.env:
         key, mode = value.split('=', 1)
         if not key.startswith('NETLIST2SCHEMATIC_RSI_'):
@@ -46,7 +48,8 @@ def run(args):
     root = exp / 'runs' / args.label
     root.mkdir(parents=True, exist_ok=False)
     plan = dict(version='layout-routing-requests-v1', engine=str(engine), code_files=code,
-                environment=flags, cases=tags, protocol_sha256=file_hash(exp/'protocol.json'),
+                environment=flags, production_defaults=args.production_defaults,
+                cases=tags, protocol_sha256=file_hash(exp/'protocol.json'),
                 interpretation='Previously seen regression; explicit strategy overrides are not default-entry proof')
     save(root / 'request-plan.json', plan)
     sys.path.insert(0, str(engine))
@@ -63,11 +66,14 @@ def run(args):
         record = dict(tag=tag, size_bin=info['size_bin'], label=args.label, attempt=1,
                       code_files=code, command=command, status='running', source=info['source'],
                       source_sha256=info['sha256'], output=str(output), started_unix=time.time(),
-                      experiment_env=flags, supplement=None, supplement_sha256=None,
-                      signature=digest(dict(code=code, protocol=plan['protocol_sha256'], environment=flags)))
+                      experiment_env=flags, production_defaults=args.production_defaults,
+                      supplement=None, supplement_sha256=None,
+                      signature=digest(dict(code=code, protocol=plan['protocol_sha256'], environment=flags,
+                                            production_defaults=args.production_defaults)))
         save(output/'experiment-record.json', record)
         print('START', args.label, tag, flush=True)
-        record.update(execute_owned(command, engine, output/'flow.log', protocol['seconds'], flags))
+        record.update(execute_owned(command, engine, output/'flow.log', protocol['seconds'], flags,
+                                    production_defaults=args.production_defaults))
         if engine_files(engine) != code or file_hash(info['source']) != info['sha256']:
             record['status'] = 'invalidated_by_input_or_code_change'
         elif record['exit_code'] == 0 and (output/'flow-result.json').is_file():
@@ -159,6 +165,8 @@ def main():
     p.add_argument('--label',required=True)
     p.add_argument('--cases',required=True)
     p.add_argument('--env',action='append',default=[])
+    p.add_argument('--production-defaults',action='store_true',
+                   help='Run the ordinary entry with no RSI environment flags at all')
     p=sub.add_parser('report')
     p.add_argument('--experiment',type=Path,required=True)
     p.add_argument('--labels',required=True)

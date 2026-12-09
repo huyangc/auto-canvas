@@ -15,6 +15,22 @@ spec.loader.exec_module(rsi)
 
 
 class ExperimentContractTests(unittest.TestCase):
+    def test_default_entry_child_has_no_experiment_flags_and_refuses_overrides(self):
+        with patch.dict(os.environ, {'NETLIST2SCHEMATIC_RSI_DEFAULTS':'off',
+                                     'NETLIST2SCHEMATIC_RSI_MODULE_ACCESS':'prefilter'}):
+            env = rsi.request_environment(ROOT, production_defaults=True)
+            self.assertFalse(any(k.startswith('NETLIST2SCHEMATIC_RSI_') for k in env))
+            with self.assertRaises(ValueError):
+                rsi.request_environment(ROOT, {'NETLIST2SCHEMATIC_RSI_DEFAULTS':'on'},
+                                        production_defaults=True)
+            with tempfile.TemporaryDirectory() as tmp:
+                log = Path(tmp)/'log'
+                result = rsi.execute_owned([sys.executable, '-c',
+                    "import os; print([k for k in os.environ if k.startswith('NETLIST2SCHEMATIC_RSI_')])"],
+                    ROOT, log, 5, production_defaults=True)
+                self.assertEqual(result['exit_code'], 0)
+                self.assertEqual(log.read_text(encoding='utf8').strip(), '[]')
+
     def test_unrecorded_experimental_flags_do_not_leak_into_a_request(self):
         with patch.dict(os.environ, {'NETLIST2SCHEMATIC_RSI_BRIDGE':'two-ended'}):
             env = rsi.request_environment(ROOT)
