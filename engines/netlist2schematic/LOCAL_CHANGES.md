@@ -90,6 +90,8 @@ repository checker. An upstream update must reconcile these local additions.
 | `docs/rsi-eval100/layout-followup.md` | Local addition |
 | `docs/rsi-eval100/layout-provenance.json` | Local addition |
 | `docs/rsi-eval100/layout-results.json` | Local addition |
+| `docs/rsi-eval100/layout-routing-goal.txt` | Local addition |
+| `docs/rsi-eval100/layout-routing.md` | Local addition |
 | `docs/rsi-eval100/layout-runtime-snapshots.json` | Local addition |
 | `docs/rsi-eval100/plan.md` | Local addition |
 | `docs/rsi-eval100/report.md` | Local addition |
@@ -106,6 +108,7 @@ repository checker. An upstream update must reconcile these local additions.
 | `netlist2schematic/plugins/passive_skeleton/endpoint_taps.py` | Local addition |
 | `netlist2schematic/plugins/passive_skeleton/module_alternatives.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/modules.py` | Local override |
+| `netlist2schematic/plugins/passive_skeleton/normal_choice.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/packing_search.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/partial_plan.py` | Local addition |
 | `netlist2schematic/plugins/passive_skeleton/plan.py` | Local override |
@@ -131,6 +134,7 @@ repository checker. An upstream update must reconcile these local additions.
 | `tests/test_rsi_final.py` | Local addition |
 | `tests/test_rsi_layout_final.py` | Local addition |
 | `tests/test_rsi_measure.py` | Local addition |
+| `tests/test_rsi_module_access.py` | Local addition |
 | `tests/test_rsi_partial_modules.py` | Local addition |
 | `tests/test_rsi_pure_node_modules.py` | Local addition |
 | `tests/test_rsi_relations.py` | Local addition |
@@ -144,6 +148,7 @@ repository checker. An upstream update must reconcile these local additions.
 | `tools/rsi_experiment.py` | Local addition |
 | `tools/rsi_final.py` | Local addition |
 | `tools/rsi_layout_final.py` | Local addition |
+| `tools/rsi_layout_routing.py` | Local addition |
 | `tools/rsi_measure.py` | Local addition |
 | `tools/rsi_relations.py` | Local addition |
 | `tools/rsi_report.py` | Local addition |

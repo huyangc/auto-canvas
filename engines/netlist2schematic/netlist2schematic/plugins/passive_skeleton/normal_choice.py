@@ -7,6 +7,7 @@ guests and the active frame are never reorganized here.
 No annealing or path search is called by this module.
 """
 from copy import deepcopy
+import os
 from math import isfinite
 from statistics import median
 from time import perf_counter
@@ -120,6 +121,9 @@ def refine_modules(par, frame, comps, nets, index, plan, options, *, deadline=No
         seconds_limit=seconds, max_trials=max_trials, max_legal_alternatives=4,
         max_trials_per_module=16, incumbent_validated=True, active_frame_preserved=True,
         budget='bounded_window_within_candidate_deadline', stop_reason='no_improvement')
+    prefilter = os.environ.get('NETLIST2SCHEMATIC_RSI_MODULE_ACCESS', 'off') == 'prefilter'
+    if prefilter:
+        report['pose_filter'] = 'body-and-fixed-exit-v1'
     current = frame
     # A proven two-arm node must be considered together before independent
     # translations can separate it again. This shares the existing window
@@ -177,7 +181,8 @@ def refine_modules(par, frame, comps, nets, index, plan, options, *, deadline=No
                 old = _proposals(par, current, comps, nets, index, group,
                                  options, scene, channels, stop)
                 poses = (alternatives(par, current, comps, nets, index, group,
-                                      options, scene, channels, stop)
+                                      options, scene, channels, stop,
+                                      **({'prefilter_bridge': True} if prefilter else {}))
                          if before['bends'] or before['access_conflicts'] else iter(()))
                 for trial in _pose_stream(old, poses):
                     check_deadline(stop, 'normal_module_choice')
