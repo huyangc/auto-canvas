@@ -88,8 +88,16 @@ def _commit(power, context, stage, destination, policy, title, *, inputs, starte
         from netlist2schematic.rendering.formal_svg_v1 import formalize_svg as renderer
     elif style_version!=STYLE_VERSION:
         raise ValueError('Unsupported formal typography version')
+    replay_options = {}
+    if expected is not None and style_version == STYLE_VERSION:
+        completion = expected['style'].get('label_assignment', {}).get('slot_completion')
+        if completion is not None:
+            from netlist2schematic.rendering.nearby_labels import COMPLETION_VERSION
+            if completion.get('version') != COMPLETION_VERSION:
+                raise ValueError('Unsupported nearby label completion version')
+        replay_options['slot_completion'] = 'boundary' if completion else 'off'
     style = renderer(power['artifacts']['clean_svg'], stage/names['svg'],
-                          context, power['view'], title=title)
+                          context, power['view'], title=title, **replay_options)
     svg_sha256 = _hash(stage/names['svg'])
     if expected is not None and (svg_sha256 != expected['svg_sha256'] or
                                   _digest(style) != _digest(expected['style'])):
