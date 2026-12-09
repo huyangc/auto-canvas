@@ -655,7 +655,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "6a4b0647cf76b7f67565fb6c07bacf182731dce6d0002f9206372e69f3f2b8df",
+        "sha256": "7f6d90d3c5cb8fecbfb62d5bb66c73fe25924c0237f85d4e6e03d32c0abe4510",
         "task": "RSI-eval100",
         "added": true
       }
@@ -901,7 +901,11 @@
     },
     "netlist2schematic/flow/aesthetic_flow.py": {
       "sha256": "4349b2e3a6c87ece4c1b383dfbd353df1b0a0f098628f378b6cd146187f0a680",
-      "upstreamBlob": "936d01804dc381436eaedd3416bb37b5d3b324ad"
+      "upstreamBlob": "936d01804dc381436eaedd3416bb37b5d3b324ad",
+      "local": {
+        "sha256": "bd7c7dd94b82e67bbffbe7dbd7362c091aa09460ceddb1006444eb0c8ff318fd",
+        "task": "RSI-eval100"
+      }
     },
     "netlist2schematic/flow/candidate_budget.py": {
       "sha256": "7576cb0fc31a3a087b267bb616dcc42977986059ecbb75f0d1263457581bf2ab",
@@ -979,7 +983,7 @@
       "sha256": "67a0c2403dc3e339eaf52cd72debc46da071eefcd332f21557e31b250dbc62f9",
       "upstreamBlob": "32d9986ad85537e32e0cf439b8a54d90d6965992",
       "local": {
-        "sha256": "1b62dad1ece1f6784438f2b87570d00526bdad39ab63749f3fd3ffe1f6bac985",
+        "sha256": "5b646b75a0318330c351391a4adc924b6f737732bbd3e449459f032bc6449e73",
         "task": "T244; RSI-eval100"
       }
     },
@@ -1425,6 +1429,15 @@
         "task": "T244; RSI-eval100"
       }
     },
+    "netlist2schematic/plugins/passive_skeleton/pure_node_modules.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "aec908171078e9e92ec8d393847325be932b7b7da397c22027df7c1c757dd512",
+        "task": "RSI-eval100",
+        "added": true
+      }
+    },
     "netlist2schematic/plugins/passive_skeleton/selection.py": {
       "sha256": "67b69ec05d280f73771a97e2e8fde012037db5813632b59ef001c800edae3250",
       "upstreamBlob": "5abe7dacb1cffa108b1c6068289b040e29b27470"
@@ -1664,7 +1677,11 @@
     },
     "netlist2schematic/recovery/spacing_retry.py": {
       "sha256": "9802debcfa363815745d9e6c0d4df1fe3e9f01a85438b4ef662e5e475256c1d0",
-      "upstreamBlob": "a77ef796ac045ac02a619316294f3284932c8f49"
+      "upstreamBlob": "a77ef796ac045ac02a619316294f3284932c8f49",
+      "local": {
+        "sha256": "6bd4cc53bd65f1b8f158c9be16e4f927b9e533755046c9aea2ec2a15e8a2c946",
+        "task": "RSI-eval100"
+      }
     },
     "netlist2schematic/rendering/__init__.py": {
       "sha256": "f717ac008b391dad030ff846f49dbfa479f47b2c8f7b316e31a8775cbf5eea12",
@@ -2540,6 +2557,15 @@
       "sha256": "bab45d18143a8c66d2a6f2ebbd25034944e38d9a3fae8c5c1a9d095223076a09",
       "upstreamBlob": "895164b8dec76cd54b03fbde59d14a54a139fd86"
     },
+    "tests/test_rsi_attachment_final.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "0d1f988317fdc876641b0d2281887895d878d9e484b01aead4a72ea96b17b764",
+        "task": "RSI-eval100",
+        "added": true
+      }
+    },
     "tests/test_rsi_bridge_layout.py": {
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
@@ -2617,6 +2643,15 @@
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
         "sha256": "9055ba96b797e1cc24efa199b56890ce0cd29199216a91fb4a9deaf1433d219f",
+        "task": "RSI-eval100",
+        "added": true
+      }
+    },
+    "tests/test_rsi_pure_node_modules.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "18cc4264f3aa9fdbc5d4039ae94ff498e3ae297afb8ea179ef37283b1ad884dd",
         "task": "RSI-eval100",
         "added": true
       }
@@ -2884,6 +2919,15 @@
       "sha256": "fbe77bb02a1f033ef47f4c62590550a9e70c5ae8d0c89f86c68dbd67251f2cf8",
       "upstreamBlob": "5da6fc7c1fc2b832d9cc321c187101c48d11b7a7"
     },
+    "tools/rsi_attachment_final.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "86461ecc0d44a859f9d1b6252799a33e6fa582c19ea44c96d0d4918a63bc6ebc",
+        "task": "RSI-eval100",
+        "added": true
+      }
+    },
     "tools/rsi_attachment_survey.py": {
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
@@ -2924,7 +2968,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "22ef20d84dd10a7326185c2597c28cee31e7fcb8cc6c39ff6194d447444b373d",
+        "sha256": "8572f8a5edcf730a85b63930d18ccbed52aeede3934049feca361a6d21992f46",
         "task": "RSI-eval100",
         "added": true
       }
@@ -3010,5 +3054,5 @@
       "upstreamBlob": "0bba9d16d032e5245e59278f0b7c7ed6617cfff8"
     }
   },
-  "localChangesSha256": "4bcc0ab88d242e8b11cfc2128bd187b3666caecaeea4f7df10e1e923f5ce3941"
+  "localChangesSha256": "380545a10e0360ed28c2af8463573fa33d3762db7b068c08810c0376b9e06cfd"
 }

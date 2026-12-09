@@ -121,17 +121,6 @@ def refine_modules(par, frame, comps, nets, index, plan, options, *, deadline=No
         max_trials_per_module=16, incumbent_validated=True, active_frame_preserved=True,
         budget='bounded_window_within_candidate_deadline', stop_reason='no_improvement')
     current = frame
-    from .multiport_arms import refine as refine_arms
-    current, arms = refine_arms(par, current, comps, nets, index, plan, options,
-        deadline=min(stop, started+seconds*.35), max_trials=min(24, max_trials))
-    if arms is None:
-        from .passive_junctions import refine as refine_junction_arms
-        current, arms = refine_junction_arms(par, current, comps, nets, index, plan, options,
-            deadline=min(stop, started+seconds*.35), max_trials=min(24, max_trials))
-    if arms is not None:
-        report['multiport_arms'] = arms
-        report['trials'] += arms['trials']
-        report['applied'] = arms['applied']
     # A proven two-arm node must be considered together before independent
     # translations can separate it again. This shares the existing window
     # and trial ledger; circuits without such evidence keep the old stream.
@@ -141,10 +130,10 @@ def refine_modules(par, frame, comps, nets, index, plan, options, *, deadline=No
     if junctions and max_trials and perf_counter() < stop:
         current, joint = refine_junctions(par, current, comps, nets, index, plan, options,
             deadline=min(stop, perf_counter()+max(0., stop-started)*.35),
-            max_trials=min(16, max_trials-report['trials']))
+            max_trials=min(16, max_trials))
         report['joint_nodes'] = joint
         report['trials'] += joint['trials']
-        report['applied'] = report['applied'] or joint['applied']
+        report['applied'] = joint['applied']
         protected = set(joint['protected_groups'])
     coupled = {gid for family in plan['families'] for gid in family['groups']}
     fixed = set(getattr(frame, 'fixed', ())) | set(getattr(frame, 'fixed_cells', {}))

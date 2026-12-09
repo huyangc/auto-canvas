@@ -285,8 +285,6 @@ def run_cases(args):
         experiment_env['NETLIST2SCHEMATIC_RSI_DEFERRED'] = args.deferred_experiment
     if getattr(args, 'islands_experiment', None) is not None:
         experiment_env['NETLIST2SCHEMATIC_RSI_ISLANDS'] = args.islands_experiment
-    if getattr(args, 'attachments_experiment', None) is not None:
-        experiment_env['NETLIST2SCHEMATIC_RSI_ATTACHMENTS'] = args.attachments_experiment
     if getattr(args, 'pure_experiment', None) is not None:
         experiment_env['NETLIST2SCHEMATIC_RSI_PURE'] = args.pure_experiment
     signature = digest({'code': codes, 'protocol': file_hash(args.experiment / 'protocol.json'),
@@ -366,7 +364,6 @@ def main():
     p.add_argument('--inline-experiment', choices=('off', 'capacitive-taps'))
     p.add_argument('--deferred-experiment', choices=('off', 'flexible-core'))
     p.add_argument('--islands-experiment', choices=('off', 'separate'))
-    p.add_argument('--attachments-experiment', choices=('off', 'port-arms', 'junction-arms'))
     p.add_argument('--pure-experiment', choices=('off', 'source-nodes'))
     args = parser.parse_args()
     (prepare if args.mode == 'prepare' else run_cases)(args)
