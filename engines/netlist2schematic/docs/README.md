@@ -25,6 +25,7 @@
 | 电压源、电流源参与模块 | [源器件布局](source-module-layout.md) |
 | 已经布通后去掉多余绕线 | [安全缩线](route-simplification.md)、[可选自动预算](auto-simplify-budget.md) |
 | 已验证 RSI 策略默认启用及逐项关闭 | [默认晋级记录](rsi-eval100/default-promotion.md) |
+| 第三轮跨无源网络分层与局部通道研究 | [计划](rsi-eval100/round3-plan.md)、[实际结果与启用状态](rsi-eval100/round3-results.md) |
 | 给别人讲解设计点 | [小电路前后对照](design-points-examples.md)、[子结构图鉴](structure-gallery.md) |
 
 `plugins/` 是代码分类，不代表其中功能都默认关闭。主列、支路、无源骨架、端口预检和正式出图已经用于默认新布局；下方的独立实验开关则继续关闭。

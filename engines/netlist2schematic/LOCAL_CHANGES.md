@@ -162,3 +162,37 @@ repository checker. An upstream update must reconcile these local additions.
 | `tools/rsi_summary.py` | Local addition |
 | `tools/rsi_supplement.py` | Local addition |
 | `tools/rsi_vendor.py` | Local addition |
+
+## RSI-eval100-round3 local experiment
+
+Task branch: `N2Simprove-by-zsh-20261209-round3`. Scope, actual promotion status, opt-outs and evidence
+are in `docs/rsi-eval100/round3-results.md`. Recording provenance does not itself enable a strategy.
+Original experiment reports preserve the defaults of their own frozen versions.
+
+Existing upstream commit/blob/hash pins are preserved. New paths use the null
+Git OID and empty-content SHA-256 as **absence sentinels**, with `local.added=true`;
+they were not imported from the pinned upstream commit. Every actual payload
+has a local SHA-256. The unchanged repository checker verifies these hashes and
+this ledger, and refuses an upstream sync over recorded local edits.
+
+Refresh only this task's diff with `tools/rsi_vendor.py --git <git> --base <base>`.
+This command does not change runtime code, symbols, the upstream commit, or the
+repository checker. An upstream update must reconcile these local additions.
+
+| File | Provenance |
+| --- | --- |
+| `docs/README.md` | Local override |
+| `docs/rsi-eval100/round3-goal.txt` | Local addition |
+| `docs/rsi-eval100/round3-plan.md` | Local addition |
+| `docs/rsi-eval100/round3-results.md` | Local addition |
+| `netlist2schematic/common/retained_strategies.py` | Local addition |
+| `netlist2schematic/plugins/columns/branch_rows.py` | Local override |
+| `netlist2schematic/plugins/layout_shared/branch_levels.py` | Local override |
+| `netlist2schematic/plugins/passive_skeleton/bay_channels.py` | Local addition |
+| `netlist2schematic/plugins/passive_skeleton/candidates.py` | Local override |
+| `netlist2schematic/plugins/passive_skeleton/network_rows.py` | Local addition |
+| `netlist2schematic/plugins/passive_skeleton/plan.py` | Local override |
+| `tests/test_bay_channels.py` | Local addition |
+| `tests/test_passive_network_rows.py` | Local addition |
+| `tests/test_retained_defaults.py` | Local addition |
+| `tools/rsi_vendor.py` | Local addition |
