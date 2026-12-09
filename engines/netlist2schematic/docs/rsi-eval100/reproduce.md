@@ -103,3 +103,24 @@ foreach ($rsiLabel in @('baseline-pilot', 'final-baseline', 'final-current')) {
 ```
 
 每个请求仍为120秒端到端上限。一般用户启动`run_flow.py`不会读取实验数据或自动启用这些环境变量；固定布局重布和独立重绘不会重新组织器件。
+
+## 从7f5b4be7开始的无源组内协调
+
+[本轮记录](attachment-coordination.md)保留上一轮实验设置，再增加一个缺省关闭的环境变量：`NETLIST2SCHEMATIC_RSI_PURE=source-nodes`。它仅在纯无源／独立源电路中，依据同一真实源节点及完整串并联树调整组内无源的位置、朝向；源和其他独立组不移动。有源混合电路、多源或浮动源歧义继续走原路径。
+
+对已交付的最终100例，只复验和汇总，不重新生成算法图：
+
+```powershell
+& $rsiPython -X utf8 -B tools\rsi_attachment_final.py verify --experiment $rsiExperiment
+& $rsiPython -X utf8 -B tools\rsi_attachment_final.py report --experiment $rsiExperiment
+```
+
+页面为`attachment-coordination-20261209/final-report/index.html`；计划和源码指纹由[独立冻结记录](attachment-freeze.json)绑定。已发布结果的`run`入口也只复验：证据丢失或变化时拒绝，不自动重跑或重新审计。确需重复实验时必须使用独立标签，不能替换第一次请求。
+
+另行定向运行的示例（每张120秒，使用新标签）：
+
+```powershell
+& $rsiPython -X utf8 -B tools\rsi_experiment.py run --experiment $rsiExperiment --engine . --label manual-passive-group-repeat --cases E094 --final --recovery-experiment keep-normal-success --power-experiment directional --bridge-experiment two-ended --partial-experiment known-modules --inline-experiment capacitive-taps --deferred-experiment flexible-core --islands-experiment separate --pure-experiment source-nodes
+```
+
+E094仅是复现命令的样例编号；运行时代码不读取该编号、GT或旧图。若只对比本轮组内策略，上一轮一侧保留其余七个开关、去掉`--pure-experiment`。全部关闭才是普通生产默认行为。

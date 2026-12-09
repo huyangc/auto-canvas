@@ -22,7 +22,9 @@ LABEL = 'attachment-coordination-final'
 FOLDER = 'attachment-coordination-20261209'
 DOCS = Path(__file__).resolve().parents[1]/'docs/rsi-eval100'
 FREEZE = DOCS/'attachment-freeze.json'
+FREEZE_SHA = '8afb0eb20fb01dfaf2accfb707f6936e9ea0ceba316ed4e9655586b769fbf53f'
 PUBLISHED = DOCS/'attachment-results.json'
+PUBLISHED_SHA = '305bdfe48ee37606a66e97f119dfbae8767c53ed39f3a3d9dc2fa976cb28988e'
 ENV = {**previous.ENV, 'NETLIST2SCHEMATIC_RSI_PURE':'source-nodes'}
 EXPLORATORY = ('attachment-round1', 'attachment-round2', 'attachment-round3',
                'attachment-round3-tap-fix')
@@ -69,11 +71,14 @@ def prepare(exp, engine, commit):
         interpretation='All 100 previously seen; one final request per case, no unseen-test claim',
         created_unix=time.time())
     save(target,plan)
-    save(FREEZE,dict(plan_sha256=file_hash(target),runtime_commit=commit,
-        runtime_identity=digest(plan['code_files']),code_files=plan['code_files']))
+    FREEZE.write_text(json.dumps(dict(plan_sha256=file_hash(target),runtime_commit=commit,
+        runtime_identity=digest(plan['code_files']),code_files=plan['code_files']),indent=2)+'\n',
+        encoding='utf-8',newline='\n')
 
 
 def verify(exp):
+    if file_hash(FREEZE) != FREEZE_SHA:
+        raise ValueError('Independent attachment freeze changed')
     pin = read(FREEZE)
     path = exp/FOLDER/'final-plan.json'
     if file_hash(path) != pin['plan_sha256']:
@@ -114,6 +119,8 @@ def check_current(exp,plan,row,record):
 
 
 def check_published(exp,plan,protocol):
+    if PUBLISHED_SHA is None or file_hash(PUBLISHED) != PUBLISHED_SHA:
+        raise ValueError('Independent published attachment record changed or not pinned')
     published=read(PUBLISHED)
     if (published['plan_sha256'] != file_hash(exp/FOLDER/'final-plan.json')
             or published['runtime_commit'] != plan['commit']
@@ -190,7 +197,13 @@ def summarize(exp):
         additional_requests=[read(r['record']) for r in plan['additional_requests']],cases=rows)
     result['additional_request_seconds']=sum(r['total_seconds'] for r in result['additional_requests'])
     folder=exp/FOLDER/'final-report';folder.mkdir(parents=True,exist_ok=True)
-    save(folder/'summary.json',result)
+    summary_path=folder/'summary.json'
+    if PUBLISHED.exists():
+        # No post-delivery tool/audit update may silently replace the archive.
+        expected=read(PUBLISHED)['summary_sha256']
+        if not summary_path.is_file() or file_hash(summary_path)!=expected or read(summary_path)!=result:
+            raise ValueError('Rebuilt summary differs from the published archive')
+    else:save(summary_path,result)
     render(folder,result,protocol)
     return result
 
@@ -202,8 +215,16 @@ def publish(exp):
     result=summarize(exp)
     if not result['complete']:raise ValueError('Cannot publish incomplete regression')
     plan,_,_=verify(exp)
-    save(PUBLISHED,dict(runtime_commit=plan['commit'],plan_sha256=result['plan_sha256'],
-        cases={r['tag']:artifact_pins(r['current']['record']) for r in plan['cases']}))
+    PUBLISHED.write_text(json.dumps(dict(runtime_commit=plan['commit'],plan_sha256=result['plan_sha256'],
+        summary_sha256=file_hash(exp/FOLDER/'final-report/summary.json'),
+        summary=result['summary'],by_size=result['by_size'],readability=result['readability'],
+        frozen_quality_gate=result['frozen_quality_gate'],production_enabled=False,
+        case_metrics=[dict(tag=r['tag'],svg_identical=r['svg_identical'],comparison=r['comparison'],
+            **{side:dict(status=r[side]['status'],audit_status=r[side]['audit']['status'],
+                metrics=r[side]['audit'].get('metrics'),seconds=r[side].get('total_seconds'),
+                stage=r[side].get('routing_stage')) for side in ('baseline','current')}) for r in result['cases']],
+        cases={r['tag']:artifact_pins(r['current']['record']) for r in plan['cases']}),indent=2)+'\n',
+        encoding='utf-8',newline='\n')
 
 
 def render(folder,result,protocol):
