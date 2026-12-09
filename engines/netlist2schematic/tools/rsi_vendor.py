@@ -10,7 +10,20 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
+
+
+def replace_task_section(ledger, task, section):
+    """Replace only this top-level task section, preserving every other task."""
+    heading = re.compile(r'^## ' + re.escape(task) + r' local experiment\n', re.M)
+    match = heading.search(ledger)
+    if match is None:
+        return ledger.rstrip() + '\n\n' + section.rstrip() + '\n'
+    next_heading = re.search(r'^## ', ledger[match.end():], re.M)
+    end = match.end() + next_heading.start() if next_heading else len(ledger)
+    replacement = section.rstrip() + ('\n\n' if next_heading else '\n')
+    return ledger[:match.start()] + replacement + ledger[end:]
 
 
 def refresh(engine, git, base, *, task='RSI-eval100', branch='N2Simprove-by-zsh',
@@ -32,8 +45,6 @@ def refresh(engine, git, base, *, task='RSI-eval100', branch='N2Simprove-by-zsh'
         raise ValueError('Use a single plain task identifier')
     if any(c in branch + report for c in '\n\r`'):
         raise ValueError('Branch and report must be single-line identifiers')
-    heading = '\n## ' + task + ' local experiment\n'
-    ledger = ledger.split(heading)[0].rstrip() + '\n'
     notes = []
     for path in sorted(set(changed)):
         relative = path[len(prefix):]
@@ -53,7 +64,7 @@ def refresh(engine, git, base, *, task='RSI-eval100', branch='N2Simprove-by-zsh'
         if added:
             entry['local']['added'] = True
         notes.append(f"| `{relative}` | {'Local addition' if added else 'Local override'} |")
-    ledger += heading + f'''
+    section = '## ' + task + ' local experiment\n' + f'''
 Task branch: `{branch}`. Scope, actual promotion status, opt-outs and evidence
 are in `{report}`. Recording provenance does not itself enable a strategy.
 Original experiment reports preserve the defaults of their own frozen versions.
@@ -64,13 +75,19 @@ they were not imported from the pinned upstream commit. Every actual payload
 has a local SHA-256. The unchanged repository checker verifies these hashes and
 this ledger, and refuses an upstream sync over recorded local edits.
 
-Refresh only this task's diff with `tools/rsi_vendor.py --git <git> --base <base>`.
+Refresh only this task's diff from the engine directory with:
+
+```text
+python tools/rsi_vendor.py --git "<git>" --base "{base}" --task "{task}" --branch "{branch}" --report "{report}"
+```
+
 This command does not change runtime code, symbols, the upstream commit, or the
 repository checker. An upstream update must reconcile these local additions.
 
 | File | Provenance |
 | --- | --- |
 ''' + '\n'.join(notes) + '\n'
+    ledger = replace_task_section(ledger, task, section)
     ledger_path.write_text(ledger, encoding='utf-8', newline='\n')
     manifest['localChangesSha256'] = hashlib.sha256(ledger.encode()).hexdigest()
     manifest['files'] = dict(sorted(manifest['files'].items()))
