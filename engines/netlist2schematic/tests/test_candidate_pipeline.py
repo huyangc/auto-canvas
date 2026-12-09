@@ -136,10 +136,10 @@ class IndependentCandidateTests(unittest.TestCase):
         self.assertEqual(outcome[4]['quality']['selected_candidate'], '3')
         self.assertFalse(outcome[4]['quality']['reference_fallback_used'])
 
-    def test_experiment_keeps_both_normal_attempts_and_skips_only_failed_secondary_recovery(self):
+    def test_default_keeps_both_normal_attempts_and_skips_only_failed_secondary_recovery(self):
         self.controls['2', 'normal'] = result(2, bends=3)
         self.controls['3', 'primary_repair'] = result(3, bends=0)
-        outcome, _ = self.run_schedule(recovery_experiment='keep-normal-success')
+        outcome, _ = self.run_schedule()
         self.assertEqual([(i, s) for i, s, _, _ in self.events], [('2', 'normal'), ('3', 'normal')])
         self.assertEqual(outcome[4]['quality']['selected_candidate'], '2')
         second = outcome[4]['candidate_pipeline']['candidates'][1]

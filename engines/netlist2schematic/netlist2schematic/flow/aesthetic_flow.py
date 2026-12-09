@@ -60,6 +60,36 @@ def _select_symmetric_result(results):
     return selected, report
 
 
+def _prepare_module_feedback(par, previous, previous_metadata, proposal, options, deadline):
+    """Validate template reconstruction on a disposable feedback proposal.
+
+    A timed-out proposal must not replace either the incumbent or candidate 3's
+    own layout. Only this proposal is mutated; the caller commits on success.
+    """
+    from netlist2schematic.routing.orthogonal_router import RoutingFailure
+    placement, comps, _, index, metadata = proposal
+    if not ((previous_metadata.get('opamp_attachments', {}).get('applied')
+             or previous_metadata.get('pure_node_modules', {}).get('applied'))
+            and getattr(placement, 'passive_module_guides', None)):
+        return True
+    from netlist2schematic.plugins.passive_skeleton.module_connections import rebase_after_axis_expansion
+    pure = metadata.get('pure_node_modules', {}).get('applied')
+    record = metadata['pure_node_modules'] if pure else metadata['passive_skeleton']
+    try:
+        metadata['feedback']['pure_module_rebase' if pure else 'opamp_module_rebase'] = rebase_after_axis_expansion(
+            previous, placement, index, record['plan'], grid_step=options.grid_step)
+        record.pop('module_connections', None)
+        if pure:
+            from netlist2schematic.plugins.passive_skeleton.pure_node_modules import rebuild_guides
+            metadata['feedback']['pure_module_guides'] = rebuild_guides(
+                par, placement, comps, index, record, options, deadline)
+    except RoutingFailure as error:
+        if error.diagnostics.get('reason') != 'quality_time_budget':
+            raise
+        return False
+    return True
+
+
 def select_layout(path, *, cell=None, iterations=20000, seed=20261029,
                   quality_seconds=300, routing_options=None, candidate_id=None,
                   passive_layout='flexible', symmetry_layout='off', structure_layout='off',
@@ -150,9 +180,7 @@ def select_layout(path, *, cell=None, iterations=20000, seed=20261029,
                                         **({'attachment_layout': attachment_layout} if attachment_layout != 'off' else {}),
                                        **({'passive_skeleton':passive_skeleton,'skeleton_columns':column_layout=='auto'}
                                           if passive_skeleton=='auto' else {}),
-                                       **({'routing_options': effective_options}
-                                          if (readability_layout == 'auto' and readability_phase >= 5)
-                                             or attachment_layout != 'off' or passive_skeleton=='auto' else {}),
+                                       routing_options=effective_options,
                                        **({'candidate_ids': (2, 3), 'packing_failures': packing_failures,
                                            'candidate_deadlines': {i: primary_deadline(started, quality_seconds, i)
                                                                    for i in candidate_order}}
@@ -307,30 +335,16 @@ def select_layout(path, *, cell=None, iterations=20000, seed=20261029,
                     if proposal is not None and (structure_layout == 'off' or
                             proposal[4].get('branch_row_plan', {}).get('rows') ==
                             metadata.get('branch_row_plan', {}).get('rows')):
-                        placement, comps, nets, index, metadata = proposal
-                        if ((feedback_best[5].get('opamp_attachments', {}).get('applied')
-                                or feedback_best[5].get('pure_node_modules', {}).get('applied'))
-                                and getattr(placement, 'passive_module_guides', None)):
-                            # Guest logical rows are bookkeeping. Keep an
-                            # already organized loop rigid when feedback
-                            # expands an axis, then route from fresh occupancy.
-                            from netlist2schematic.plugins.passive_skeleton.module_connections import rebase_after_axis_expansion
-                            pure = metadata.get('pure_node_modules', {}).get('applied')
-                            module_record = metadata['pure_node_modules'] if pure else metadata['passive_skeleton']
-                            metadata['feedback']['pure_module_rebase' if pure else 'opamp_module_rebase'] = rebase_after_axis_expansion(
-                                feedback_best[1], placement, index,
-                                module_record['plan'], grid_step=effective_options.grid_step)
-                            module_record.pop('module_connections', None)
-                            if pure:
-                                from netlist2schematic.plugins.passive_skeleton.pure_node_modules import rebuild_guides
-                                metadata['feedback']['pure_module_guides'] = rebuild_guides(
-                                    par, placement, comps, index, module_record,
-                                    effective_options, candidate_deadline)
-                        if branch_rows and branch_rows.get('applied'):
-                            metadata['layout_branch_rows'] = deepcopy(branch_rows)
-                        metadata['candidate_id'] = int(identifier)
-                        metadata['candidate_seed'] = feedback_best[5].get('candidate_seed', seed)
-                        feedback_replaced = True
+                        if _prepare_module_feedback(par, feedback_best[1], feedback_best[5],
+                                proposal, effective_options, candidate_deadline):
+                            placement, comps, nets, index, metadata = proposal
+                            if branch_rows and branch_rows.get('applied'):
+                                metadata['layout_branch_rows'] = deepcopy(branch_rows)
+                            metadata['candidate_id'] = int(identifier)
+                            metadata['candidate_seed'] = feedback_best[5].get('candidate_seed', seed)
+                            feedback_replaced = True
+                        else:
+                            metadata['feedback_skipped'] = 'module_reconstruction_time_budget'
             if readability_layout == 'auto' and identifier in ('2', '3') and readability_phase >= 3:
                 from netlist2schematic.plugins.readability.readability_refinement import refine_readability
                 placement, metadata = refine_readability(

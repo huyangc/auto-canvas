@@ -7,7 +7,7 @@ All proposals share the caller's deadline and full-check count.
 from collections import Counter
 from copy import deepcopy
 from itertools import zip_longest
-import os
+from netlist2schematic.common.retained_strategies import strategy_mode
 from time import perf_counter
 
 from netlist2schematic.routing.routing_rules import EPS, build_scene, check_deadline, segment_distance
@@ -18,8 +18,8 @@ VERSION = 'failed-module-2d-v2'
 
 
 def bridge_poses_enabled():
-    """Opt-in RSI experiment; ordinary successful packing never enters here."""
-    return os.environ.get('NETLIST2SCHEMATIC_RSI_BRIDGE', 'off') == 'two-ended'
+    """Retained failure-only strategy; successful packing never enters here."""
+    return strategy_mode('NETLIST2SCHEMATIC_RSI_BRIDGE') == 'two-ended'
 
 
 def anchor_profiles(par, frame, comps, index, group, options):

@@ -19,7 +19,9 @@ VECTORS = {'north': (0,-1), 'south': (0,1), 'east': (1,0), 'west': (-1,0)}
 EPS = 1e-8
 
 
-def build_plan(par, comps, nets):
+def build_plan(par, comps, nets, *, deadline=None):
+    from netlist2schematic.routing.routing_rules import check_deadline
+    check_deadline(deadline, 'passive path discovery')
     parts = {c['id']: c for c in comps}
     passive = {n for n,c in parts.items() if c['symbol'] in PASSIVE
                and len(c['nodes']) == len(set(c['nodes'].values())) == 2}
@@ -28,8 +30,10 @@ def build_plan(par, comps, nets):
         return not par.power_marker_sym(net) and len(nets[net]) == 2 and all(n in passive for n,p in nets[net])
     unseen = set(passive); paths=[]; skipped=[]
     while unseen:
+        check_deadline(deadline, 'passive island discovery')
         seed = min(unseen); connected={seed}; todo=[seed]
         while todo:
+            check_deadline(deadline, 'passive island traversal')
             here=todo.pop()
             for net in endpoint[here]:
                 if internal(net):
@@ -43,6 +47,7 @@ def build_plan(par, comps, nets):
         # about amplification. Both physical directions are later considered.
         first,net=min(ends); ordered=[]; nodes=[net]; here=first
         while True:
+            check_deadline(deadline, 'passive chain traversal')
             ordered.append(here)
             net=next(v for v in endpoint[here] if v!=net);nodes.append(net)
             if not internal(net):break
@@ -55,6 +60,7 @@ def build_plan(par, comps, nets):
         banks[tuple(sorted((path['nodes'][0],path['nodes'][-1])))].append(path)
     groups=[]
     for ends,bank in sorted(banks.items()):
+        check_deadline(deadline, 'passive path bank')
         normalized=[]
         for path in bank:
             if path['nodes'][0]!=ends[0]:

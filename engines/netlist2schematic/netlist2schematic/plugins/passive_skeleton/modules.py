@@ -51,9 +51,12 @@ def _node(kind, ends, children):
     return dict(kind=kind, ends=list(ends), children=flattened)
 
 
-def _reduce(edges, ends):
+def _reduce(edges, ends, *, deadline=None):
+    from netlist2schematic.routing.routing_rules import check_deadline
+    check_deadline(deadline, 'passive module reduction')
     edges = deepcopy(edges)
     while len(edges) > 1:
+        check_deadline(deadline, 'passive module reduction')
         pairs = defaultdict(list)
         for edge in edges:
             pairs[tuple(sorted(edge['ends']))].append(edge)
@@ -83,13 +86,15 @@ def _reduce(edges, ends):
     return face(edges[0], ends[0])
 
 
-def build_modules(par, comps, nets, *, source_ids=()):
+def build_modules(par, comps, nets, *, source_ids=(), deadline=None):
     """Maximal unambiguous two-port modules, cut at *all* external taps.
 
     Equal boundary pairs may form a parallel bank. Sharing just one supply,
     bias node or signal junction cannot glue unrelated modules together.
     """
-    legacy = build_plan(par, comps, nets)
+    from netlist2schematic.routing.routing_rules import check_deadline
+    check_deadline(deadline, 'passive module discovery')
+    legacy = build_plan(par, comps, nets, deadline=deadline)
     parts = {c['id']: c for c in comps}
     from netlist2schematic.common.passive_coordinates import SOURCES
     sources = {n for n in source_ids if n in parts and parts[n]['symbol'] in SOURCES}
@@ -104,8 +109,10 @@ def build_modules(par, comps, nets, *, source_ids=()):
     skipped = [dict(members=[n], reason='not_a_distinct_two_terminal_part')
                for n in sorted(all_passives-eligible)]
     while unseen:
+        check_deadline(deadline, 'passive module island')
         todo = [min(unseen)]; found = set()
         while todo:
+            check_deadline(deadline, 'passive module traversal')
             name = todo.pop()
             if name in found:
                 continue
@@ -123,10 +130,11 @@ def build_modules(par, comps, nets, *, source_ids=()):
     old_groups = {frozenset(g['members']): g for g in legacy['groups']}
     groups = []
     for ends, names in sorted(pieces.items()):
+        check_deadline(deadline, 'passive module tree')
         leaves = [dict(kind='part', device=name, symbol=parts[name]['symbol'],
                        ends=list(parts[name]['nodes'].values()), pins=deepcopy(parts[name]['nodes']))
                   for name in names]
-        tree = _reduce(leaves, ends)
+        tree = _reduce(leaves, ends, deadline=deadline)
         if tree is None:
             skipped.append(dict(members=sorted(names), ports=list(ends), reason='not_series_parallel'))
             continue

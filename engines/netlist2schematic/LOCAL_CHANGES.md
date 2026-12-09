@@ -57,8 +57,10 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 
 ## RSI-eval100 local experiment
 
-Task branch: `N2Simprove-by-zsh`; defaults remain off. Scope and evidence:
-`docs/rsi-eval100/plan.md` and `docs/rsi-eval100/report.md`.
+Task branch: `N2Simprove-by-zsh`. The retained strategies were promoted by
+explicit user request; scope, opt-outs and evidence are in
+`docs/rsi-eval100/default-promotion.md`. Original experiment reports preserve
+the defaults of their own frozen versions.
 
 Existing upstream commit/blob/hash pins are preserved. New paths use the null
 Git OID and empty-content SHA-256 as **absence sentinels**, with `local.added=true`;
@@ -73,6 +75,7 @@ repository checker. An upstream update must reconcile these local additions.
 | File | Provenance |
 | --- | --- |
 | `docs/README.md` | Local override |
+| `docs/candidate-pipeline.md` | Local override |
 | `docs/rsi-eval100/GOAL.txt` | Local addition |
 | `docs/rsi-eval100/attachment-coordination.md` | Local addition |
 | `docs/rsi-eval100/attachment-freeze.json` | Local addition |
@@ -82,6 +85,7 @@ repository checker. An upstream update must reconcile these local additions.
 | `docs/rsi-eval100/continuation-results.json` | Local addition |
 | `docs/rsi-eval100/continuation-runtime.json` | Local addition |
 | `docs/rsi-eval100/continuation.md` | Local addition |
+| `docs/rsi-eval100/default-promotion.md` | Local addition |
 | `docs/rsi-eval100/layout-extra-requests.json` | Local addition |
 | `docs/rsi-eval100/layout-followup.md` | Local addition |
 | `docs/rsi-eval100/layout-provenance.json` | Local addition |
@@ -92,13 +96,16 @@ repository checker. An upstream update must reconcile these local additions.
 | `docs/rsi-eval100/reproduce.md` | Local addition |
 | `docs/rsi-eval100/reproducibility-index.json` | Local addition |
 | `docs/rsi-eval100/results.json` | Local addition |
+| `netlist2schematic/common/retained_strategies.py` | Local addition |
 | `netlist2schematic/flow/aesthetic_flow.py` | Local override |
 | `netlist2schematic/flow/candidate_pipeline.py` | Local override |
 | `netlist2schematic/flow/run_flow.py` | Local override |
 | `netlist2schematic/layout/structured_placement.py` | Local override |
+| `netlist2schematic/plugins/passive_embedding/passive_embedding.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/candidates.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/endpoint_taps.py` | Local addition |
 | `netlist2schematic/plugins/passive_skeleton/module_alternatives.py` | Local override |
+| `netlist2schematic/plugins/passive_skeleton/modules.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/packing_search.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/partial_plan.py` | Local addition |
 | `netlist2schematic/plugins/passive_skeleton/plan.py` | Local override |
@@ -113,6 +120,8 @@ repository checker. An upstream update must reconcile these local additions.
 | `netlist2schematic/routing/routing_rules.py` | Local override |
 | `tests/test_candidate_pipeline.py` | Local override |
 | `tests/test_directional_power.py` | Local addition |
+| `tests/test_power_stub_direction.py` | Local override |
+| `tests/test_retained_defaults.py` | Local addition |
 | `tests/test_rsi_attachment_final.py` | Local addition |
 | `tests/test_rsi_bridge_layout.py` | Local addition |
 | `tests/test_rsi_continuation_final.py` | Local addition |

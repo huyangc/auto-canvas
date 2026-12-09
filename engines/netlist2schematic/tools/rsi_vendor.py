@@ -49,8 +49,10 @@ def refresh(engine, git, base):
             entry['local']['added'] = True
         notes.append(f"| `{relative}` | {'Local addition' if added else 'Local override'} |")
     ledger += heading + '''
-Task branch: `N2Simprove-by-zsh`; defaults remain off. Scope and evidence:
-`docs/rsi-eval100/plan.md` and `docs/rsi-eval100/report.md`.
+Task branch: `N2Simprove-by-zsh`. The retained strategies were promoted by
+explicit user request; scope, opt-outs and evidence are in
+`docs/rsi-eval100/default-promotion.md`. Original experiment reports preserve
+the defaults of their own frozen versions.
 
 Existing upstream commit/blob/hash pins are preserved. New paths use the null
 Git OID and empty-content SHA-256 as **absence sentinels**, with `local.added=true`;

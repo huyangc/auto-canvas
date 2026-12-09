@@ -7,16 +7,18 @@ so placement transactions and spacing retries cannot inherit stale endpoints.
 from __future__ import annotations
 
 from math import ceil, floor
-import os
+from netlist2schematic.common.retained_strategies import strategy_mode
 
 from netlist2schematic.common.sa_geometry import geometry_symbol
 
 
-def experimental_connections(par, nets, placement, comp_index, options, *, enabled=None):
+def experimental_connections(par, nets, placement, comp_index, options, *, enabled=None, deadline=None):
     if enabled is None:
-        enabled = os.environ.get('NETLIST2SCHEMATIC_RSI_POWER', 'off') == 'directional'
+        enabled = strategy_mode('NETLIST2SCHEMATIC_RSI_POWER') == 'directional'
     if not enabled or getattr(placement, 'power_connections', None) is not None:
         return None
+    from netlist2schematic.routing.routing_rules import check_deadline
+    check_deadline(deadline, 'directional supply discovery')
     # Free two-terminal devices can rotate under the existing preflight. Do not
     # change their trial scene merely because SA temporarily points a rail pin
     # inwards. Activate for vertically constrained transistors or explicitly
@@ -25,6 +27,7 @@ def experimental_connections(par, nets, placement, comp_index, options, *, enabl
     constrained = {'nmos', 'pmos', 'npn', 'pnp'}
     opposing = []
     for net, members in nets.items():
+        check_deadline(deadline, 'directional supply ports')
         symbol = par.power_marker_sym(net)
         if symbol not in ('vdd-port', 'ground'):
             continue
@@ -48,6 +51,7 @@ def experimental_connections(par, nets, placement, comp_index, options, *, enabl
     step = options.grid_step
     bodies = []
     for i, comp in enumerate(placement.comps):
+        check_deadline(deadline, 'directional supply bodies')
         x, y = placement.pos_of(i)
         b = par.GEO_DOC[geometry_symbol(comp)]['orientations'][placement.orient[i]]['viewBoxAABB']
         bodies.append(_inflate((x+b['x'], y+b['y'], x+b['x']+b['width'], y+b['y']+b['height']), options.halo))
@@ -55,6 +59,7 @@ def experimental_connections(par, nets, placement, comp_index, options, *, enabl
             for net, members in nets.items() for cid, pin in members]
     records, markers = [], []
     for net, cid, pin, symbol, i, direction in sorted(terminals):
+        check_deadline(deadline, 'directional supply connections')
         point = tuple(placement.pin_world(i, pin))
         body = bodies[i]
         escape = _escape(point, direction, body, step)
@@ -80,6 +85,7 @@ def experimental_connections(par, nets, placement, comp_index, options, *, enabl
             candidates = [[point, escape, (lane, escape[1]), (lane, target_y)] for lane in lanes]
 
         def rank(points):
+            check_deadline(deadline, 'directional supply candidate')
             segments = list(zip(points, points[1:]))
             anchor = points[-1]
             rect = (anchor[0]+relative[0], anchor[1]+relative[1],
