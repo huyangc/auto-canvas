@@ -9,6 +9,7 @@ from collections import defaultdict
 from copy import deepcopy
 from itertools import product
 from time import perf_counter
+import os
 
 from .plan import ACTIVE, CHANNELS
 from .placement import _geometry, _translated, _point_exit, _approach_paths, snap
@@ -167,11 +168,16 @@ def refine_junctions(par, frame, comps, nets, index, plan, options, *, deadline,
     from .module_connections import check_guides
     from ..preflight.placement_preflight import _static_faults
     started = perf_counter()
+    local = os.environ.get('NETLIST2SCHEMATIC_RSI_JOINT_ACCESS', 'off') == 'host-local'
+    if local:
+        from . import junction_local
     relations, skipped = discover(plan, comps)
     report = dict(version=VERSION, relations=relations, skipped=skipped, trials=0,
                   applied=False, actions=[], rejections={}, examples=[],
                   repeated_static_rejections_skipped=0,
                   preserved_active_frame=True, stop_reason='no_improvement')
+    if local:
+        report['policy'] = 'host-local-arms-v1'
     current = frame
     groups = {g['id']: g for g in plan['groups']}
     coupled = {gid for f in plan['families'] for gid in f['groups']}
@@ -184,6 +190,11 @@ def refine_junctions(par, frame, comps, nets, index, plan, options, *, deadline,
         report['actions'].append(dict(net=relation['net'], groups=sorted(ids),
             before_error=before_error, after_error=best_key[0], before=before, after=best_metrics,
             positions={comps[i]['id']: list(best.pos_of(i)) for i in sorted(own)}))
+        if local:
+            report['actions'][-1]['organization_before'] = junction_local.organization(
+                par, current, index, groups, relation, options)
+            report['actions'][-1]['organization_after'] = junction_local.organization(
+                par, best, index, groups, relation, options)
         current = best
         report['applied'] = True
         accepted.update(ids)
@@ -200,7 +211,9 @@ def refine_junctions(par, frame, comps, nets, index, plan, options, *, deadline,
             if ids & coupled or any(i in fixed or comps[i]['id'] in fixed for i in own):
                 report['skipped'].append(dict(net=relation['net'], reason='fixed_or_coupled_module'))
                 continue
-            before_error = _junction_error(current, groups, relation)
+            before_organization = (junction_local.organization(par, current, index, groups, relation, options)
+                                   if local else None)
+            before_error = sum(before_organization.values()) if local else _junction_error(current, groups, relation)
             if before_error <= EPS:
                 continue
             scene = build_scene(par, nets, current, index, options=options, deadline=deadline)
@@ -211,7 +224,11 @@ def refine_junctions(par, frame, comps, nets, index, plan, options, *, deadline,
             best, best_key, best_metrics = current, None, before
             seen = set()
             rejected_positions = set()
-            for trial in proposals(par, current, comps, index, groups, relation, options, deadline):
+            def candidates():
+                if local:
+                    yield from junction_local.proposals(par, current, comps, index, groups, relation, options, deadline)
+                yield from proposals(par, current, comps, index, groups, relation, options, deadline)
+            for trial in candidates():
                 check_deadline(deadline, 'junction_module_refinement')
                 if report['trials'] >= max_trials:
                     report['stop_reason'] = 'trial_budget'
@@ -244,7 +261,13 @@ def refine_junctions(par, frame, comps, nets, index, plan, options, *, deadline,
                 if any(after[k] > before[k]+EPS for k in before):
                     reject('estimated_quality', dict(before=before, after=after))
                     continue
-                key = (_junction_error(trial, groups, relation), after['estimated_cost'])
+                if local:
+                    organization = junction_local.organization(par, trial, index, groups, relation, options)
+                    if any(organization[k] > before_organization[k]+EPS for k in before_organization):
+                        reject('attachment_organization', dict(before=before_organization, after=organization))
+                        continue
+                error = sum(organization.values()) if local else _junction_error(trial, groups, relation)
+                key = (error, after['estimated_cost'])
                 if key[0] < before_error-EPS and (best_key is None or key < best_key):
                     best, best_key, best_metrics = trial, key, after
                     pending = (relation, ids, own, before_error, before, best, best_key, best_metrics)

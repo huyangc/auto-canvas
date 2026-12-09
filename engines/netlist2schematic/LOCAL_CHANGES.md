@@ -106,6 +106,8 @@ repository checker. An upstream update must reconcile these local additions.
 | `netlist2schematic/plugins/passive_embedding/passive_embedding.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/candidates.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/endpoint_taps.py` | Local addition |
+| `netlist2schematic/plugins/passive_skeleton/junction_local.py` | Local addition |
+| `netlist2schematic/plugins/passive_skeleton/junction_modules.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/module_alternatives.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/modules.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/normal_choice.py` | Local override |
@@ -132,7 +134,9 @@ repository checker. An upstream update must reconcile these local additions.
 | `tests/test_rsi_endpoint_taps.py` | Local addition |
 | `tests/test_rsi_experiment.py` | Local addition |
 | `tests/test_rsi_final.py` | Local addition |
+| `tests/test_rsi_junction_access.py` | Local addition |
 | `tests/test_rsi_layout_final.py` | Local addition |
+| `tests/test_rsi_layout_roster.py` | Local addition |
 | `tests/test_rsi_measure.py` | Local addition |
 | `tests/test_rsi_module_access.py` | Local addition |
 | `tests/test_rsi_partial_modules.py` | Local addition |

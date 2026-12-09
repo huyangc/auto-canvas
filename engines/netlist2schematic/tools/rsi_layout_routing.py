@@ -26,14 +26,38 @@ def protocol_at(experiment):
     return protocol
 
 
+def frozen_inputs(protocol, supplement=None):
+    if not supplement:
+        return protocol['inputs']
+    supplement = Path(supplement)
+    data = read(supplement)
+    if (data['main_manifest_sha256'] != protocol['manifest_sha256']
+            or data['split_sha256'] != protocol['split_sha256']):
+        raise ValueError('Supplement belongs to a different frozen regression')
+    inputs = {}
+    for case in data['cases']:
+        if case['tag'] in inputs or case['tag'] in protocol['inputs']:
+            raise ValueError('Supplement tags must be unique and distinct from the main set')
+        for name, expected in case['files'].items():
+            if file_hash(supplement.parent/case['folder']/name) != expected:
+                raise ValueError('Frozen supplement changed: ' + name)
+        if file_hash(case['source']) != case['sha256']:
+            raise ValueError('Supplement source changed')
+        inputs[case['tag']] = case
+    return inputs
+
+
 def run(args):
     exp, engine = args.experiment.resolve(), args.engine.resolve()
     protocol = protocol_at(exp)
     if resources(engine) != protocol['resources']:
         raise ValueError('Frozen symbols changed')
-    tags = list(protocol['inputs']) if args.cases == 'all' else args.cases.split(',')
-    if len(tags) != len(set(tags)) or any(t not in protocol['inputs'] for t in tags):
-        raise ValueError('Cases must be a unique subset of the fixed 100')
+    supplement = args.supplement.resolve() if getattr(args, 'supplement', None) else None
+    inputs = frozen_inputs(protocol, supplement)
+    supplement_hash = file_hash(supplement) if supplement else None
+    tags = list(inputs) if args.cases == 'all' else args.cases.split(',')
+    if len(tags) != len(set(tags)) or any(t not in inputs for t in tags):
+        raise ValueError('Cases must be a unique subset of the frozen roster')
     if not args.label.startswith('layout-routing-') or Path(args.label).name != args.label:
         raise ValueError('Use a new layout-routing- label')
     if args.production_defaults and args.env:
@@ -50,11 +74,14 @@ def run(args):
     plan = dict(version='layout-routing-requests-v1', engine=str(engine), code_files=code,
                 environment=flags, production_defaults=args.production_defaults,
                 cases=tags, protocol_sha256=file_hash(exp/'protocol.json'),
+                supplement=str(supplement) if supplement else None, supplement_sha256=supplement_hash,
                 interpretation='Previously seen regression; explicit strategy overrides are not default-entry proof')
     save(root / 'request-plan.json', plan)
     sys.path.insert(0, str(engine))
     for tag in tags:
-        info = protocol['inputs'][tag]
+        info = inputs[tag]
+        if supplement and file_hash(supplement) != supplement_hash:
+            raise ValueError('Frozen supplement roster changed')
         if engine_files(engine) != code or file_hash(info['source']) != info['sha256']:
             raise ValueError('Runtime or source changed before request')
         output = root / tag / 'attempt-01'
@@ -67,9 +94,9 @@ def run(args):
                       code_files=code, command=command, status='running', source=info['source'],
                       source_sha256=info['sha256'], output=str(output), started_unix=time.time(),
                       experiment_env=flags, production_defaults=args.production_defaults,
-                      supplement=None, supplement_sha256=None,
+                      supplement=str(supplement) if supplement else None, supplement_sha256=supplement_hash,
                       signature=digest(dict(code=code, protocol=plan['protocol_sha256'], environment=flags,
-                                            production_defaults=args.production_defaults)))
+                                            production_defaults=args.production_defaults, supplement=supplement_hash)))
         save(output/'experiment-record.json', record)
         print('START', args.label, tag, flush=True)
         record.update(execute_owned(command, engine, output/'flow.log', protocol['seconds'], flags,
@@ -121,6 +148,12 @@ def report(args):
     plans = [read(exp/'runs'/label/'request-plan.json') for label in (first, second)]
     if plans[0]['cases'] != plans[1]['cases']:
         raise ValueError('Comparison needs the same ordered case list')
+    if plans[0].get('supplement_sha256') != plans[1].get('supplement_sha256'):
+        raise ValueError('Comparison needs the same supplement roster')
+    supplement = plans[0].get('supplement')
+    if supplement and file_hash(supplement) != plans[0]['supplement_sha256']:
+        raise ValueError('Frozen supplement changed')
+    inputs = frozen_inputs(protocol, supplement)
     target = exp/FOLDER/args.name
     target.mkdir(parents=True, exist_ok=False)
     rows, html = [], ['<!doctype html><meta charset="utf-8"><title>布局与布线对照</title>',
@@ -142,7 +175,7 @@ def report(args):
                 seconds=record['total_seconds'], stage=record.get('routing_stage'),
                 metrics=record.get('metrics'), formal_svg=record.get('formal_svg')))
         rows.append(dict(tag=tag, baseline=sides[0], current=sides[1]))
-        html.append('<section><h2>'+escape(tag)+'</h2><main><article>GT'+image(Path(protocol['inputs'][tag]['source']).with_name('gt.svg'))+'</article>')
+        html.append('<section><h2>'+escape(tag)+'</h2><main><article>GT'+image(Path(inputs[tag]['source']).with_name('gt.svg'))+'</article>')
         for title, side in zip(('850f672a默认参照', '新策略'), sides):
             description=dict(status=side['audit']['status'],seconds=round(side['seconds'],2),
                              stage=side['stage'],metrics=side['metrics'])
@@ -164,6 +197,7 @@ def main():
     p.add_argument('--engine',type=Path,required=True)
     p.add_argument('--label',required=True)
     p.add_argument('--cases',required=True)
+    p.add_argument('--supplement',type=Path)
     p.add_argument('--env',action='append',default=[])
     p.add_argument('--production-defaults',action='store_true',
                    help='Run the ordinary entry with no RSI environment flags at all')
