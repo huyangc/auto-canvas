@@ -10,6 +10,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from math import ceil, isfinite
 from time import perf_counter
+from netlist2schematic.routing import clearance_math
 
 EPS = 1e-8
 Point = tuple[float, float]
@@ -220,6 +221,12 @@ class Scene:
     negative_connections: list = field(default_factory=list)
     marker_components: list = field(default_factory=list)
 
+    def __post_init__(self):
+        from netlist2schematic.common.retained_strategies import strategy_mode
+        # Snapshot once per scene, rather than reading the environment at every
+        # A* edge. A copied scene retains the same numerical implementation.
+        self._direct_clearance = strategy_mode(clearance_math.FLAG) == clearance_math.MODE
+
     def prepare_occupied(self, occupied):
         if isinstance(occupied, PreparedOccupancy):
             return occupied
@@ -240,6 +247,8 @@ class Scene:
                    and on_segment(clipped[1], *pin.stub) for pin in self.pins.get(net, ()))
 
     def edge_check(self, net, a, b, occupied):
+        segment_gap = clearance_math.segment_distance if self._direct_clearance else segment_distance
+        point_gap = clearance_math.point_segment_distance if self._direct_clearance else point_segment_distance
         a, b = tuple(a), tuple(b)
         blockers, crossings = set(), 0
         if a == b:
@@ -256,11 +265,11 @@ class Scene:
                 if segment_hits_rect(a, b, rect):
                     blockers.add(owner)
         for owner, segments in self.fixed_segments.items():
-            if owner != net and any(segment_distance(a, b, c, d) < self.options.center_spacing - EPS
+            if owner != net and any(segment_gap(a, b, c, d) < self.options.center_spacing - EPS
                                     for c, d in segments):
                 blockers.add(owner)
         for owner, points in self.all_pins.items():
-            if owner != net and any(point_segment_distance(point, a, b) < self.options.cross_clearance - EPS
+            if owner != net and any(point_gap(point, a, b) < self.options.cross_clearance - EPS
                                     for point in points):
                 blockers.add(owner)
         prepared = self.prepare_occupied(occupied)
@@ -269,11 +278,11 @@ class Scene:
                 continue
             # Final validation protects branches more than parallel tracks.
             # Enforce the same keepout before the track-spacing early exit.
-            if any(point_segment_distance(point, a, b) < self.options.cross_clearance - EPS
+            if any(point_gap(point, a, b) < self.options.cross_clearance - EPS
                    for point in topology['junction_points']):
                 blockers.add(owner)
             for c, d in topology['runs']:
-                if segment_distance(a, b, c, d) >= self.options.center_spacing - EPS:
+                if segment_gap(a, b, c, d) >= self.options.center_spacing - EPS:
                     continue
                 if (a[0] == b[0]) == (c[0] == d[0]):
                     blockers.add(owner)
@@ -293,10 +302,11 @@ class Scene:
         return not blockers, crossings, blockers
 
     def vertex_check(self, net, point, occupied):
+        point_gap = clearance_math.point_segment_distance if self._direct_clearance else point_segment_distance
         point = tuple(point)
         blockers = set()
         for owner, topology in self.prepare_occupied(occupied).topologies.items():
-            if owner != net and any(point_segment_distance(point, a, b) < self.options.cross_clearance - EPS
+            if owner != net and any(point_gap(point, a, b) < self.options.cross_clearance - EPS
                                     for a, b in topology['runs']):
                 blockers.add(owner)
         for owner, points in self.all_pins.items():

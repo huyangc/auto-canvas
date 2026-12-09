@@ -310,6 +310,9 @@ def route_scene(scene, deadline=None, *, initial_routes=None):
     started=perf_counter()
     diagnostics={'router':'orthogonal-a-star-v1','expanded_states':0,'graph_nodes':0,
                  'reroute_rounds':0,'attempts':0,'elapsed_seconds':0.0}
+    if getattr(scene, '_direct_clearance', False):
+        from netlist2schematic.routing.clearance_math import VERSION
+        diagnostics['clearance_kernel'] = VERSION
     initial_routes=deepcopy(initial_routes) if initial_routes else {}
     initial_order=sorted((n for n in scene.pins if n not in initial_routes),key=lambda net:_priority(scene,net))
     if initial_routes:
