@@ -1080,6 +1080,7 @@ function planOnGrid(
         endpoint,
         plannedDocument,
         doc.connectivityEvidence,
+        true,
       )
     ) {
       edits.splice(index, 1);
