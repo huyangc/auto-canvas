@@ -5,6 +5,7 @@ from time import perf_counter
 from netlist2schematic.rendering.sa_render import _overlap, _wire_in_box
 
 VERSION='nearby-owner-labels-v1'
+COMPLETION_VERSION='nearby-boundary-slots-v1'
 
 
 def box_distance(a,b):
@@ -27,11 +28,44 @@ def local_candidates(box,size):
         yield x1+gap+2,y1+gap+size*1.12,'start'
 
 
+def boundary_candidates(record, boxes, wires, bounds_of, font_size):
+    """Finite near-owner slots at obstacle boundaries, without moving geometry.
+
+    The regular templates remain the first choice. This completion is used only
+    for an empty pool; the caller reapplies exactly the same ownership, distance
+    and collision predicates. At most 32 coordinates per axis are combined.
+    """
+    own = record['owner_box']
+    left, top, right, bottom = bounds_of(0, 0, record['text'], 'start', record['kind'])
+    limit = (4.25 if record['kind'] in ('supply', 'shared-supply') else 2.5)*font_size
+    xmin, xmax = own[0]-limit-right, own[2]+limit-left
+    ymin, ymax = own[1]-limit-bottom, own[3]+limit-top
+    cx, cy = (own[0]+own[2]-left-right)/2, (own[1]+own[3]-top-bottom)/2
+    xs, ys = {cx, xmin, xmax}, {cy, ymin, ymax}
+    # Wire contact is closed in _wire_in_box. Keep a small positive margin
+    # beyond the existing two-unit guard, not a smaller guard.
+    margin = 2.02
+    obstacles = list(boxes) + [(min(a[0], b[0]), min(a[1], b[1]),
+                               max(a[0], b[0]), max(a[1], b[1])) for a, b in wires]
+    for x0, y0, x1, y1 in obstacles:
+        if x1+margin < xmin+left or x0-margin > xmax+right or \
+                y1+margin < ymin+top or y0-margin > ymax+bottom:
+            continue
+        xs.update((x0-margin-right, x1+margin-left))
+        ys.update((y0-margin-bottom, y1+margin-top))
+    xs = sorted((x for x in xs if xmin <= x <= xmax), key=lambda x: (abs(x-cx), x))[:32]
+    ys = sorted((y for y in ys if ymin <= y <= ymax), key=lambda y: (abs(y-cy), y))[:32]
+    candidates = [(x, y, 'start') for x in xs for y in ys]
+    candidates.sort(key=lambda p: (box_distance(bounds_of(*p[:2], record['text'],
+        p[2], record['kind']), own), abs(p[0]-cx)+abs(p[1]-cy), p[1], p[0]))
+    yield from candidates
+
+
 def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
-           seconds=1.,max_states=20000):
+           seconds=1.,max_states=20000,slot_completion='off'):
     """Joint finite assignment, prioritizing the labels with the fewest slots."""
     started=perf_counter();deadline=started+seconds
-    pools=[]
+    pools=[];completed=[];completion_attempts=0
     for record in records:
         own=record.get('owner_box')
         component=record.get('component') if record['kind']=='component' else None
@@ -43,19 +77,32 @@ def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
         elif record['kind']=='port':
             candidates+=list(extended(record['anchor']))
         seen=set();pool=[]
-        for order,(x,y,align) in enumerate(candidates):
+        def add_candidate(order, x, y, align):
             key=(x,y,align)
-            if key in seen:continue
+            if key in seen:return
             seen.add(key)
             bounds=bounds_of(x,y,record['text'],align,record['kind'])
             gap=box_distance(bounds,own) if own is not None else hypot(x-record['anchor'][0],y-record['anchor'][1])
             limit=(4.25 if record['kind'] in ('supply','shared-supply') else 2.5)*font_size
-            if own is not None and gap>limit:continue
+            if own is not None and gap>limit:return
             if component is not None and any(box_distance(bounds,b)<gap-1e-8
-                    for name,b in component_boxes.items() if name!=component):continue
-            if any(_overlap(bounds,b,2) for b in boxes):continue
-            if any(_wire_in_box(a,b,bounds,margin=2) for a,b in wires):continue
+                    for name,b in component_boxes.items() if name!=component):return
+            if any(_overlap(bounds,b,2) for b in boxes):return
+            if any(_wire_in_box(a,b,bounds,margin=2) for a,b in wires):return
             pool.append(((0,0,gap,order),x,y,align,bounds,0,0,0))
+        for order,(x,y,align) in enumerate(candidates):
+            add_candidate(order,x,y,align)
+        if not pool and own is not None and slot_completion=='boundary' and perf_counter()<deadline:
+            for order,(x,y,align) in enumerate(boundary_candidates(
+                    record,boxes,wires,bounds_of,font_size),len(candidates)):
+                if perf_counter()>=deadline:break
+                completion_attempts+=1
+                # The SVG writes group-local text coordinates to two decimal
+                # places. Validate those actual coordinates before accepting.
+                ox,oy=record.get('origin',(0.,0.))
+                x,y=round(x-ox,2)+ox,round(y-oy,2)+oy
+                add_candidate(order,x,y,align)
+            if pool:completed.append(len(pools))
         pool.sort(key=lambda item:item[0])
         # Keep several directions available instead of letting one row of
         # almost identical nearby slots consume all options.
@@ -87,6 +134,11 @@ def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
 
     if not solve(list(range(len(records)))):
         raise ValueError('Nearby label assignment exhausted its finite search; labels were not detached from owners')
-    return [selected[i] for i in range(len(records))],dict(version=VERSION,
+    report=dict(version=VERSION,
         states=states,max_component_gap=2.5*font_size,max_supply_gap=4.25*font_size,
         ownership_violations=0,component_names_global_search=False)
+    if completed:
+        report['slot_completion']=dict(version=COMPLETION_VERSION,
+            record_indices=completed,attempts=completion_attempts,
+            maximum_per_record=1024,policy_unchanged=True)
+    return [selected[i] for i in range(len(records))],report
