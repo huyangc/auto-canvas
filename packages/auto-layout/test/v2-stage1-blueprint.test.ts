@@ -429,3 +429,136 @@ it("falls back at the search deadline even when the generator never settles", as
     vi.useRealTimers();
   }
 });
+
+it("times out a stalled provider even when no search deadline or signal is supplied", async () => {
+  vi.useFakeTimers();
+  try {
+    const { document } = cycleFixture();
+    const baseline = planAutoLayoutV2(document, resolver, quick);
+    const signals: AbortSignal[] = [];
+    const result = planAutoLayoutV2WithLlm(document, resolver, {
+      ...quick,
+      llmBlueprint: {
+        styles: ["hierarchical", "flat"],
+        requestTimeoutMs: 500,
+        generator({ style, signal }) {
+          signals.push(signal);
+          if (style === "hierarchical") return new Promise(() => {});
+          return Promise.resolve({
+            stages: ["r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7"].map(
+              (id) => ({ kind: "column" as const, members: [id] }),
+            ),
+            bandCount: 1,
+          });
+        },
+      },
+    });
+    await vi.advanceTimersByTimeAsync(500);
+    const selected = await result;
+    expect(signals).toHaveLength(2);
+    expect(signals[0]?.aborted).toBe(true);
+    expect(selected.edits.length).toBeGreaterThan(0);
+    expect(selected.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "AUTO_LAYOUT_LLM_BLUEPRINT_SKIPPED",
+        message: "hierarchical: Blueprint request timed out",
+      }),
+    );
+    expect(baseline.edits.length).toBeGreaterThan(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("rejects two-band or symmetric responses for flat style and unpaired columns in symmetric stages", () => {
+  const ids = ["r0", "r1", "r2", "r3"];
+  expect(() =>
+    parseAndValidateStage1BlueprintV2(
+      {
+        stages: [
+          {
+            kind: "symmetric",
+            leftColumns: [["r0"]],
+            rightColumns: [["r1"]],
+            axis: [],
+            pairs: [["r0", "r1"]],
+          },
+          { kind: "column", members: ["r2", "r3"] },
+        ],
+        bandCount: 2,
+        bandSplitIndex: 1,
+      },
+      ids,
+      "flat",
+    ),
+  ).toThrow(/Flat blueprints/);
+  expect(() =>
+    parseAndValidateStage1BlueprintV2(
+      {
+        stages: [
+          { kind: "column", members: ["r0", "r1"] },
+          { kind: "column", members: ["r2", "r3"] },
+        ],
+        bandCount: 2,
+        bandSplitIndex: 1,
+      },
+      ids,
+      "flat",
+    ),
+  ).toThrow(/single band/);
+  expect(() =>
+    parseAndValidateStage1BlueprintV2(
+      {
+        stages: [
+          {
+            kind: "symmetric",
+            leftColumns: [["r0"], ["r1"]],
+            rightColumns: [["r2"]],
+            axis: ["r3"],
+            pairs: [["r1", "r2"]],
+          },
+        ],
+      },
+      ids,
+      "hierarchical",
+    ),
+  ).toThrow(/must be paired/);
+
+  // Frozen reference responses for both flat and hierarchical styles
+  const flatRef = parseAndValidateStage1BlueprintV2(
+    JSON.stringify({
+      stages: [
+        { kind: "column", members: ["r0", "r1"] },
+        { kind: "column", members: ["r2", "r3"] },
+      ],
+      bandCount: 1,
+      preferredAxis: { r0: "vertical" },
+      rationale: "Two left-to-right columns.",
+    }),
+    ids,
+    "flat",
+  );
+  expect(flatRef.stages).toHaveLength(2);
+  const hierRef = parseAndValidateStage1BlueprintV2(
+    JSON.stringify({
+      stages: [
+        {
+          kind: "symmetric",
+          leftColumns: [["r0"]],
+          rightColumns: [["r1"]],
+          axis: ["r2"],
+          pairs: [["r0", "r1"]],
+        },
+        { kind: "column", members: ["r3"] },
+      ],
+      bandCount: 2,
+      bandSplitIndex: 1,
+      preferredAxis: { r3: "horizontal" },
+      rationale: "Mirrored core in upper band with output bridge below.",
+    }),
+    ids,
+    "hierarchical",
+  );
+  expect(hierRef.stages[0]?.kind).toBe("symmetric");
+  expect(hierRef.bandCount).toBe(2);
+});

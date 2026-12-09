@@ -59,6 +59,8 @@ export interface AutoLayoutV2LlmOptions {
   minCoreDevices?: number;
   /** Number of placement-search finalists to route per style. Defaults to 4. */
   maxSaCandidates?: number;
+  /** Per-request timeout in ms when no earlier search deadline is set. Defaults to 30000. */
+  requestTimeoutMs?: number;
   title?: string;
 }
 
@@ -80,10 +82,13 @@ function stopped(search: AutoLayoutOptions["search"]): boolean {
   );
 }
 
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+
 async function requestBlueprint(
   generator: Stage1BlueprintGeneratorV2,
   request: Omit<Parameters<Stage1BlueprintGeneratorV2>[0], "signal">,
   search: AutoLayoutOptions["search"],
+  requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
 ): Promise<unknown> {
   const { signal, deadline } = search ?? {};
   if (stopped(search)) throw new Error("Search cancelled or deadline expired");
@@ -91,13 +96,22 @@ async function requestBlueprint(
   const controller = new AbortController();
   const abort = () => controller.abort(new Error("Search cancelled"));
   signal?.addEventListener("abort", abort, { once: true });
-  const timer =
-    deadline === undefined
-      ? undefined
-      : setTimeout(
-          () => controller.abort(new Error("Search deadline expired")),
-          Math.min(2_147_483_647, Math.max(0, deadline - Date.now())),
-        );
+  const now = Date.now();
+  const timeoutDeadline = now + Math.max(0, requestTimeoutMs);
+  const useSearchDeadline =
+    deadline !== undefined && deadline <= timeoutDeadline;
+  const effectiveDeadline = useSearchDeadline ? deadline : timeoutDeadline;
+  const timer = setTimeout(
+    () =>
+      controller.abort(
+        new Error(
+          useSearchDeadline
+            ? "Search deadline expired"
+            : "Blueprint request timed out",
+        ),
+      ),
+    Math.min(2_147_483_647, Math.max(0, effectiveDeadline - now)),
+  );
   try {
     const cancelled = new Promise<never>((_, reject) => {
       controller.signal.addEventListener(
@@ -219,6 +233,7 @@ export async function planAutoLayoutV2WithLlm(
     styles = ["hierarchical", "flat"],
     minCoreDevices = 8,
     maxSaCandidates = 4,
+    requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
     title,
   } = llm;
   const fixed = fixedLayoutObjectIdsV2(document, options);
@@ -247,10 +262,11 @@ export async function planAutoLayoutV2WithLlm(
           generator,
           { style, ...prompt },
           options.search,
+          requestTimeoutMs,
         );
         return {
           style,
-          blueprint: parseAndValidateStage1BlueprintV2(raw, expectedIds),
+          blueprint: parseAndValidateStage1BlueprintV2(raw, expectedIds, style),
         };
       } catch (error) {
         return {

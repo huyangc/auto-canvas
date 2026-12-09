@@ -87,7 +87,7 @@ export function extractStage1NetlistV2(
 
 const COMMON_PROMPT = `You plan analog schematic placement from a netlist. Return one JSON object.
 Use exactly the supplied device IDs, each in one placement column or on a symmetry axis. Place signal flow left to right and conducting stacks from supply to ground. Ports and detached passives are placed separately.
-A column stage is {"kind":"column","members":["deviceId"]}. List its members from top to bottom.
+A column stage is {"kind":"column","members":["deviceId"]}. List its members in supply-to-ground conducting stack order (vertical rank ordering is normalized during placement).
 Use optional "preferredAxis": {"deviceId":"horizontal"} or "vertical" for rotatable two-pin devices in column stages. Optional "rationale" is a short string.`;
 
 const STYLE_PROMPTS: Record<Stage1BlueprintStyleV2, string> = {
@@ -187,6 +187,14 @@ function parseStage(value: unknown): Stage1BlueprintV2["stages"][number] {
         paired.add(r);
         validPairs.push([l, r]);
       }
+      if (
+        !leftColumns.every((column) => columnPeers.has(column)) ||
+        !rightColumns.every((column) => columnPeers.has(column))
+      ) {
+        throw new Error(
+          "Every leftColumn and rightColumn in a symmetric stage must be paired",
+        );
+      }
       return {
         kind: "symmetric",
         leftColumns: leftColumns.map((ids) => [...ids]),
@@ -213,6 +221,7 @@ function stageColumns(stage: Stage1BlueprintV2["stages"][number]): string[][] {
 export function parseAndValidateStage1BlueprintV2(
   raw: unknown,
   expectedDeviceIds: Iterable<string>,
+  style?: Stage1BlueprintStyleV2,
 ): Stage1BlueprintV2 {
   let value = raw;
   if (typeof raw === "string") {
@@ -256,6 +265,14 @@ export function parseAndValidateStage1BlueprintV2(
     );
   if (bandCount === 2 && stages.length < 2)
     throw new Error("Two bands require at least two stages");
+  if (style === "flat") {
+    if (stages.some((stage) => stage.kind !== "column")) {
+      throw new Error("Flat blueprints must contain only column stages");
+    }
+    if (bandCount === 2 || bandSplitIndex !== undefined) {
+      throw new Error("Flat blueprints must use a single band");
+    }
+  }
   if (rationale !== undefined && typeof rationale !== "string")
     throw new Error("rationale must be a string");
   const axes: [string, PinAxis][] = [];
