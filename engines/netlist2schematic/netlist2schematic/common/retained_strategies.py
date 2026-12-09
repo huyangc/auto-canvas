@@ -19,6 +19,7 @@ RETAINED = MappingProxyType({
     'NETLIST2SCHEMATIC_RSI_PURE': 'source-nodes',
     'NETLIST2SCHEMATIC_RSI_MODULE_ACCESS': 'prefilter',
     'NETLIST2SCHEMATIC_RSI_JOINT_ACCESS': 'host-local',
+    'NETLIST2SCHEMATIC_RSI_NETWORK_ROWS': 'off',
 })
 
 
