@@ -205,6 +205,7 @@ repository checker. An upstream update must reconcile these local additions.
 | `tests/test_bay_channels.py` | Local addition |
 | `tests/test_clearance_math.py` | Local addition |
 | `tests/test_formal_output.py` | Local override |
+| `tests/test_formal_svg.py` | Local override |
 | `tests/test_label_slot_completion.py` | Local addition |
 | `tests/test_passive_network_rows.py` | Local addition |
 | `tests/test_retained_defaults.py` | Local addition |
