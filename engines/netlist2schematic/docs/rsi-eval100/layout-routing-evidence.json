@@ -1,0 +1,1745 @@
+{
+  "version": "layout-routing-phase-evidence-v1",
+  "baseline_commit": "850f672a54fe57886ec3584df41b4376df66a31d",
+  "runtime_commit": "2a1330e8",
+  "default_commits": [
+    "2841e7bb",
+    "8ef3cedf"
+  ],
+  "main_manifest_sha256": "734c67dbaae856977c6cc717275d5bf62275d6e5a28c0ce24bcefc09d2851f16",
+  "evaluator_sha256": "c6fbf7eec85ff66b7862fe245a9dbf3f9fe0ce6c845c3bfc9fe530c57c2dd256",
+  "main_count": 100,
+  "parameters": [
+    "--time-seconds",
+    "120",
+    "--seed",
+    "20261029",
+    "--iterations",
+    "20000",
+    "--formal-output",
+    "auto",
+    "--formal-power-rails",
+    "auto",
+    "--net-labels",
+    "off"
+  ],
+  "summary": {
+    "layout-routing-final-base": {
+      "completed": 100,
+      "valid": 100,
+      "stages": {
+        "normal": 100
+      },
+      "request_seconds": 1454.5858165004756,
+      "independent_audit_seconds": 20.733909201226197,
+      "common_success_p50": 5.804113999940455,
+      "common_success_p90": 27.7969719999237,
+      "wire_totals": {
+        "wirelength": 175188.0,
+        "crossings": 202,
+        "bends": 1103
+      }
+    },
+    "layout-routing-final-current": {
+      "completed": 100,
+      "valid": 100,
+      "stages": {
+        "normal": 100
+      },
+      "request_seconds": 1430.1580538001144,
+      "independent_audit_seconds": 20.134190200362355,
+      "common_success_p50": 5.7033048999728635,
+      "common_success_p90": 26.882462200010195,
+      "wire_totals": {
+        "wirelength": 172688.0,
+        "crossings": 201,
+        "bends": 1088
+      }
+    }
+  },
+  "size_bins": {
+    "01-05": {
+      "count": 25,
+      "sides": [
+        {
+          "valid": 25,
+          "seconds": 51.7922431002371,
+          "p50": 1.988910499960184,
+          "p90": 2.540307700051926,
+          "metrics": {
+            "wirelength": 7968.0,
+            "crossings": 0,
+            "bends": 57
+          }
+        },
+        {
+          "valid": 25,
+          "seconds": 48.38962419994641,
+          "p50": 1.9009922000113875,
+          "p90": 2.421005200012587,
+          "metrics": {
+            "wirelength": 7570.0,
+            "crossings": 0,
+            "bends": 52
+          }
+        }
+      ]
+    },
+    "06-10": {
+      "count": 25,
+      "sides": [
+        {
+          "valid": 25,
+          "seconds": 122.71840330015402,
+          "p50": 3.9702880999539047,
+          "p90": 8.583475099992938,
+          "metrics": {
+            "wirelength": 28390.0,
+            "crossings": 38,
+            "bends": 196
+          }
+        },
+        {
+          "valid": 25,
+          "seconds": 120.74375260004308,
+          "p50": 3.7329057999886572,
+          "p90": 8.644014299963601,
+          "metrics": {
+            "wirelength": 28474.0,
+            "crossings": 40,
+            "bends": 194
+          }
+        }
+      ]
+    },
+    "11-15": {
+      "count": 25,
+      "sides": [
+        {
+          "valid": 25,
+          "seconds": 273.3583289999515,
+          "p50": 8.998741199960932,
+          "p90": 19.025978600024246,
+          "metrics": {
+            "wirelength": 51756.0,
+            "crossings": 45,
+            "bends": 326
+          }
+        },
+        {
+          "valid": 25,
+          "seconds": 267.3192132000113,
+          "p50": 8.630324900033884,
+          "p90": 19.36432920000516,
+          "metrics": {
+            "wirelength": 50926.0,
+            "crossings": 43,
+            "bends": 326
+          }
+        }
+      ]
+    },
+    "16-20": {
+      "count": 25,
+      "sides": [
+        {
+          "valid": 25,
+          "seconds": 1006.716841100133,
+          "p50": 24.27527069998905,
+          "p90": 109.00877369998489,
+          "metrics": {
+            "wirelength": 87074.0,
+            "crossings": 119,
+            "bends": 524
+          }
+        },
+        {
+          "valid": 25,
+          "seconds": 993.7054638001136,
+          "p50": 23.878209999995306,
+          "p90": 109.98619219998363,
+          "metrics": {
+            "wirelength": 85718.0,
+            "crossings": 118,
+            "bends": 516
+          }
+        }
+      ]
+    }
+  },
+  "raw_classifications": {
+    "identical_svg": 82,
+    "measured_win_visual_pending": 9,
+    "measured_loss": 4,
+    "mixed_visual_pending": 3,
+    "measured_tie_visual_pending": 2
+  },
+  "engineering_classifications": {
+    "identical_svg": 82,
+    "supported_win": 9,
+    "supported_equivalent": 4,
+    "supported_tradeoff": 3,
+    "supported_loss": 2
+  },
+  "interpretation": "Known vector with original frozen tolerances. Unknown research domains remain unknown; not a complete automatic aesthetic pass. Human acceptance does not turn E058 into a win or resolve E023/E057.",
+  "changed_cases": [
+    {
+      "tag": "E006",
+      "status": [
+        "valid",
+        "valid"
+      ],
+      "seconds": [
+        2.8037169999442995,
+        2.7045925999991596
+      ],
+      "stages": [
+        "normal",
+        "normal"
+      ],
+      "measurement_scope": "native_wire_only",
+      "research_limitations": [
+        {
+          "state": "unknown",
+          "reason": "Research scene cannot represent a perpendicular/zero supply exit: I.+"
+        },
+        {
+          "state": "unknown",
+          "reason": "Research scene cannot represent a perpendicular/zero supply exit: I.+"
+        }
+      ],
+      "classification": "measured_win_visual_pending",
+      "changes": [
+        {
+          "metric": "wirelength",
+          "before": 592.0,
+          "after": 544.0,
+          "delta": -48.0
+        }
+      ],
+      "unknown_metrics": [
+        "research_readability_unavailable"
+      ],
+      "identical_geometry": false,
+      "svg_sha256": [
+        "5d7011164f006eabc892889e4f7e1aa20ddaf64970214fe729e591d59d9ea6b4",
+        "790f9f1a612726de4bc4ea6582b952ee433069f36338b9fc2e7b9988684c642c"
+      ],
+      "metrics": [
+        {
+          "wirelength": 592.0,
+          "crossings": 1,
+          "bends": 3,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        {
+          "wirelength": 544.0,
+          "crossings": 1,
+          "bends": 3,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        }
+      ],
+      "hard_structure_regressions": [],
+      "engineering_decision": "supported_win",
+      "material_changes": [
+        {
+          "metric": "wire_length_h",
+          "before": 592.0,
+          "after": 544.0,
+          "threshold": 29.6
+        }
+      ]
+    },
+    {
+      "tag": "E010",
+      "status": [
+        "valid",
+        "valid"
+      ],
+      "seconds": [
+        118.7703822000185,
+        118.12033140007406
+      ],
+      "stages": [
+        "normal",
+        "normal"
+      ],
+      "classification": "measured_win_visual_pending",
+      "changes": [
+        {
+          "metric": "wire_bends",
+          "before": 42.0,
+          "after": 41.0,
+          "delta": -1.0
+        },
+        {
+          "metric": "wire_length_h",
+          "before": 171.95000000000002,
+          "after": 170.25,
+          "delta": -1.700000000000017
+        }
+      ],
+      "unknown_metrics": [
+        "label_distance_h",
+        "label_other_owner_closer",
+        "series_lateral",
+        "series_reversal",
+        "shared_control_intrusion",
+        "structure_intrusion"
+      ],
+      "identical_geometry": false,
+      "svg_sha256": [
+        "1eb79571096f7aa807fa08ffbb86785eca58f4c6a281d9347d909a65c153c4fd",
+        "3e87df3f15a31694c4f3ba8474bee3c77313b23634e6449787e562b4d39e3747"
+      ],
+      "metrics": [
+        {
+          "wirelength": 6878.0,
+          "crossings": 14,
+          "bends": 42,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        {
+          "wirelength": 6810.0,
+          "crossings": 14,
+          "bends": 41,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        }
+      ],
+      "hard_structure_regressions": [],
+      "engineering_decision": "supported_win",
+      "material_changes": [
+        {
+          "metric": "wire_bends",
+          "before": 42.0,
+          "after": 41.0,
+          "threshold": 0
+        }
+      ]
+    },
+    {
+      "tag": "E017",
+      "status": [
+        "valid",
+        "valid"
+      ],
+      "seconds": [
+        6.6452151000266895,
+        6.406434699892998
+      ],
+      "stages": [
+        "normal",
+        "normal"
+      ],
+      "measurement_scope": "native_wire_only",
+      "research_limitations": [
+        {
+          "state": "unknown",
+          "reason": "Research scene cannot represent a perpendicular/zero supply exit: C1.2"
+        },
+        {
+          "state": "unknown",
+          "reason": "Research scene cannot represent a perpendicular/zero supply exit: C1.2"
+        }
+      ],
+      "classification": "measured_loss",
+      "changes": [
+        {
+          "metric": "wirelength",
+          "before": 1010.0,
+          "after": 1022.0,
+          "delta": 12.0
+        }
+      ],
+      "unknown_metrics": [
+        "research_readability_unavailable"
+      ],
+      "identical_geometry": false,
+      "svg_sha256": [
+        "b53a72b202c08c0db5d507e4faf26aed41fc97384a10ee977536ff4bf49cf4cb",
+        "09a3a8f26cbdba59d88edbf207264d30627a0916720e7f99253a633358935846"
+      ],
+      "metrics": [
+        {
+          "wirelength": 1010.0,
+          "crossings": 1,
+          "bends": 4,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        {
+          "wirelength": 1022.0,
+          "crossings": 1,
+          "bends": 4,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        }
+      ],
+      "hard_structure_regressions": [],
+      "engineering_decision": "supported_equivalent",
+      "material_changes": []
+    },
+    {
+      "tag": "E021",
+      "status": [
+        "valid",
+        "valid"
+      ],
+      "seconds": [
+        2.3076938000740483,
+        2.3590837999945506
+      ],
+      "stages": [
+        "normal",
+        "normal"
+      ],
+      "measurement_scope": "native_wire_only",
+      "research_limitations": [
+        {
+          "state": "unknown",
+          "reason": "Research scene cannot represent a perpendicular/zero supply exit: C2.2"
+        },
+        {
+          "state": "unknown",
+          "reason": "Research scene cannot represent a perpendicular/zero supply exit: C2.2"
+        }
+      ],
+      "classification": "mixed_visual_pending",
+      "changes": [
+        {
+          "metric": "bends",
+          "before": 3,
+          "after": 4,
+          "delta": 1
+        },
+        {
+          "metric": "wirelength",
+          "before": 298.0,
+          "after": 252.0,
+          "delta": -46.0
+        }
+      ],
+      "unknown_metrics": [
+        "research_readability_unavailable"
+      ],
+      "identical_geometry": false,
+      "svg_sha256": [
+        "51b974baf155cb3caaae2c69ac83071ee37acd815424330870ff3f596878b1e6",
+        "997cd6f89b27ac0a64207177f9cc36e2369d642f1eb20309728af022fe0148b0"
+      ],
+      "metrics": [
+        {
+          "wirelength": 298.0,
+          "crossings": 0,
+          "bends": 3,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        {
+          "wirelength": 252.0,
+          "crossings": 0,
+          "bends": 4,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        }
+      ],
+      "hard_structure_regressions": [],
+      "engineering_decision": "supported_tradeoff",
+      "material_changes": [
+        {
+          "metric": "wire_length_h",
+          "before": 298.0,
+          "after": 252.0,
+          "threshold": 14.9
+        },
+        {
+          "metric": "wire_bends",
+          "before": 3,
+          "after": 4,
+          "threshold": 0
+        }
+      ]
+    },
+    {
+      "tag": "E023",
+      "status": [
+        "valid",
+        "valid"
+      ],
+      "seconds": [
+        14.054690800025128,
+        14.791915700072423
+      ],
+      "stages": [
+        "normal",
+        "normal"
+      ],
+      "classification": "measured_loss",
+      "changes": [
+        {
+          "metric": "wire_crossings",
+          "before": 3.0,
+          "after": 5.0,
+          "delta": 2.0
+        },
+        {
+          "metric": "wire_length_h",
+          "before": 63.449999999999996,
+          "after": 70.8,
+          "delta": 7.350000000000001
+        }
+      ],
+      "unknown_metrics": [
+        "label_distance_h",
+        "label_other_owner_closer",
+        "series_lateral",
+        "series_reversal",
+        "shared_control_intrusion",
+        "structure_intrusion"
+      ],
+      "identical_geometry": false,
+      "svg_sha256": [
+        "262a8000ea87c842e3b3c7a679f4a7405533b244d244ad94a46e5046f360b63a",
+        "9326242ffe19d190bf8bb38faf101c683575b721e55c19e68dd5de088dc2102f"
+      ],
+      "metrics": [
+        {
+          "wirelength": 2538.0,
+          "crossings": 3,
+          "bends": 23,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        {
+          "wirelength": 2832.0,
+          "crossings": 5,
+          "bends": 23,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        }
+      ],
+      "hard_structure_regressions": [],
+      "engineering_decision": "supported_loss",
+      "material_changes": [
+        {
+          "metric": "wire_length_h",
+          "before": 63.449999999999996,
+          "after": 70.8,
+          "threshold": 3.1725
+        },
+        {
+          "metric": "wire_crossings",
+          "before": 3.0,
+          "after": 5.0,
+          "threshold": 0
+        }
+      ]
+    },
+    {
+      "tag": "E027",
+      "status": [
+        "valid",
+        "valid"
+      ],
+      "seconds": [
+        2.7269598999992013,
+        2.5360746999504045
+      ],
+      "stages": [
+        "normal",
+        "normal"
+      ],
+      "measurement_scope": "native_wire_only",
+      "research_limitations": [
+        {
+          "state": "unknown",
+          "reason": "Research scene cannot represent a perpendicular/zero supply exit: CGS.2"
+        },
+        {
+          "state": "unknown",
+          "reason": "Research scene cannot represent a perpendicular/zero supply exit: CGS.2"
+        }
+      ],
+      "classification": "measured_win_visual_pending",
+      "changes": [
+        {
+          "metric": "bends",
+          "before": 7,
+          "after": 5,
+          "delta": -2
+        },
+        {
+          "metric": "wirelength",
+          "before": 506.0,
+          "after": 320.0,
+          "delta": -186.0
+        }
+      ],
+      "unknown_metrics": [
+        "research_readability_unavailable"
+      ],
+      "identical_geometry": false,
+      "svg_sha256": [
+        "74e3a666f52c9ed0cb1519e500abbb554bebe97d9f221956438c193031d088b4",
+        "b779111ea6d7e72cfb72101a373a7692eee4faaf2eee3473207d16f13224ef8c"
+      ],
+      "metrics": [
+        {
+          "wirelength": 506.0,
+          "crossings": 0,
+          "bends": 7,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        {
+          "wirelength": 320.0,
+          "crossings": 0,
+          "bends": 5,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        }
+      ],
+      "hard_structure_regressions": [],
+      "engineering_decision": "supported_win",
+      "material_changes": [
+        {
+          "metric": "wire_length_h",
+          "before": 506.0,
+          "after": 320.0,
+          "threshold": 25.3
+        },
+        {
+          "metric": "wire_bends",
+          "before": 7,
+          "after": 5,
+          "threshold": 0
+        }
+      ]
+    },
+    {
+      "tag": "E042",
+      "status": [
+        "valid",
+        "valid"
+      ],
+      "seconds": [
+        2.8490951999556273,
+        2.486931899911724
+      ],
+      "stages": [
+        "normal",
+        "normal"
+      ],
+      "measurement_scope": "native_wire_only",
+      "research_limitations": [
+        {
+          "state": "unknown",
+          "reason": "Research scene cannot represent a perpendicular/zero supply exit: RD.1"
+        },
+        {
+          "valid": true,
+          "method": "real-pin geometry + physical or explicit same-name connectivity",
+          "simulation": false,
+          "physical_groups": {
+            "b": 1,
+            "a": 1,
+            "vss": 3,
+            "vdd": 1,
+            "net0": 1
+          }
+        }
+      ],
+      "classification": "measured_win_visual_pending",
+      "changes": [
+        {
+          "metric": "bends",
+          "before": 7,
+          "after": 4,
+          "delta": -3
+        },
+        {
+          "metric": "wirelength",
+          "before": 534.0,
+          "after": 364.0,
+          "delta": -170.0
+        }
+      ],
+      "unknown_metrics": [
+        "research_readability_unavailable"
+      ],
+      "identical_geometry": false,
+      "svg_sha256": [
+        "1da7125674de9a6cc4237212733a94f2582c223a0defa36738fc08e36437e170",
+        "afbfaf347bb917c8812852149dcdef386869382c7e959e1bd30edc368ba04c72"
+      ],
+      "metrics": [
+        {
+          "wirelength": 534.0,
+          "crossings": 0,
+          "bends": 7,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        {
+          "wirelength": 364.0,
+          "crossings": 0,
+          "bends": 4,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        }
+      ],
+      "hard_structure_regressions": [],
+      "engineering_decision": "supported_win",
+      "material_changes": [
+        {
+          "metric": "wire_length_h",
+          "before": 534.0,
+          "after": 364.0,
+          "threshold": 26.700000000000003
+        },
+        {
+          "metric": "wire_bends",
+          "before": 7,
+          "after": 4,
+          "threshold": 0
+        }
+      ]
+    },
+    {
+      "tag": "E055",
+      "status": [
+        "valid",
+        "valid"
+      ],
+      "seconds": [
+        40.22446750011295,
+        36.76591670000926
+      ],
+      "stages": [
+        "normal",
+        "normal"
+      ],
+      "classification": "measured_win_visual_pending",
+      "changes": [
+        {
+          "metric": "wire_bends",
+          "before": 17.0,
+          "after": 10.0,
+          "delta": -7.0
+        },
+        {
+          "metric": "wire_crossings",
+          "before": 5.0,
+          "after": 4.0,
+          "delta": -1.0
+        },
+        {
+          "metric": "wire_length_h",
+          "before": 100.3,
+          "after": 74.75,
+          "delta": -25.549999999999997
+        }
+      ],
+      "unknown_metrics": [
+        "label_distance_h",
+        "label_other_owner_closer",
+        "series_lateral",
+        "series_reversal",
+        "shared_control_intrusion",
+        "structure_intrusion"
+      ],
+      "identical_geometry": false,
+      "svg_sha256": [
+        "ddc725180cb74fc5c525a483876b961cdc2d4e7d1b54d09959de18f6ef3c6c66",
+        "7bdee4c95e006e6a77b8651267a4fe4b9ef11c1a0375b61c6249e021c29f33ac"
+      ],
+      "metrics": [
+        {
+          "wirelength": 4012.0,
+          "crossings": 5,
+          "bends": 17,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        {
+          "wirelength": 2990.0,
+          "crossings": 4,
+          "bends": 10,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        }
+      ],
+      "hard_structure_regressions": [],
+      "engineering_decision": "supported_win",
+      "material_changes": [
+        {
+          "metric": "wire_length_h",
+          "before": 100.3,
+          "after": 74.75,
+          "threshold": 5.015000000000001
+        },
+        {
+          "metric": "wire_bends",
+          "before": 17.0,
+          "after": 10.0,
+          "threshold": 0
+        },
+        {
+          "metric": "wire_crossings",
+          "before": 5.0,
+          "after": 4.0,
+          "threshold": 0
+        }
+      ]
+    },
+    {
+      "tag": "E057",
+      "status": [
+        "valid",
+        "valid"
+      ],
+      "seconds": [
+        18.20494199998211,
+        16.147088299971074
+      ],
+      "stages": [
+        "normal",
+        "normal"
+      ],
+      "classification": "mixed_visual_pending",
+      "changes": [
+        {
+          "metric": "wire_bends",
+          "before": 31.0,
+          "after": 28.0,
+          "delta": -3.0
+        },
+        {
+          "metric": "wire_length_h",
+          "before": 68.725,
+          "after": 73.8,
+          "delta": 5.075000000000003
+        }
+      ],
+      "unknown_metrics": [
+        "label_distance_h",
+        "label_other_owner_closer",
+        "series_lateral",
+        "series_reversal",
+        "shared_control_intrusion",
+        "structure_intrusion"
+      ],
+      "identical_geometry": false,
+      "svg_sha256": [
+        "59ab06315e3f44414563cc0db44e2da005714f4f37b23fcb78d03889f3997ab1",
+        "d6ed9b2a02666f1b292f6e74c6d681329532d0ea62e3c01b0290f019d7245f73"
+      ],
+      "metrics": [
+        {
+          "wirelength": 2749.0,
+          "crossings": 2,
+          "bends": 31,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        {
+          "wirelength": 2952.0,
+          "crossings": 2,
+          "bends": 28,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        }
+      ],
+      "hard_structure_regressions": [],
+      "engineering_decision": "supported_tradeoff",
+      "material_changes": [
+        {
+          "metric": "wire_length_h",
+          "before": 68.725,
+          "after": 73.8,
+          "threshold": 3.43625
+        },
+        {
+          "metric": "wire_bends",
+          "before": 31.0,
+          "after": 28.0,
+          "threshold": 0
+        }
+      ]
+    },
+    {
+      "tag": "E058",
+      "status": [
+        "valid",
+        "valid"
+      ],
+      "seconds": [
+        3.0341063000960276,
+        2.8255620000418276
+      ],
+      "stages": [
+        "normal",
+        "normal"
+      ],
+      "measurement_scope": "native_wire_only",
+      "research_limitations": [
+        {
+          "state": "unknown",
+          "reason": "Research scene cannot represent a perpendicular/zero supply exit: RD1.1"
+        },
+        {
+          "state": "unknown",
+          "reason": "Research scene cannot represent a perpendicular/zero supply exit: RD1.1"
+        }
+      ],
+      "classification": "measured_loss",
+      "changes": [
+        {
+          "metric": "bends",
+          "before": 2,
+          "after": 3,
+          "delta": 1
+        },
+        {
+          "metric": "wirelength",
+          "before": 456.0,
+          "after": 464.0,
+          "delta": 8.0
+        }
+      ],
+      "unknown_metrics": [
+        "research_readability_unavailable"
+      ],
+      "identical_geometry": false,
+      "svg_sha256": [
+        "e4e530a5b1e981875bc2d681e8302e0d89d98218487da65d309f3d9b4afc9d6d",
+        "49b8a92145c910dc8a68cf951caaeb74ba648bd658d538a0ae3e0f06a1d40cbb"
+      ],
+      "metrics": [
+        {
+          "wirelength": 456.0,
+          "crossings": 0,
+          "bends": 2,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        {
+          "wirelength": 464.0,
+          "crossings": 0,
+          "bends": 3,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        }
+      ],
+      "hard_structure_regressions": [],
+      "engineering_decision": "supported_loss",
+      "material_changes": [
+        {
+          "metric": "wire_bends",
+          "before": 2,
+          "after": 3,
+          "threshold": 0
+        }
+      ]
+    },
+    {
+      "tag": "E066",
+      "status": [
+        "valid",
+        "valid"
+      ],
+      "seconds": [
+        2.5603940000291914,
+        2.1208847999805585
+      ],
+      "stages": [
+        "normal",
+        "normal"
+      ],
+      "measurement_scope": "native_wire_only",
+      "research_limitations": [
+        {
+          "state": "unknown",
+          "reason": "Research scene cannot represent a perpendicular/zero supply exit: RD.1"
+        },
+        {
+          "valid": true,
+          "method": "real-pin geometry + physical or explicit same-name connectivity",
+          "simulation": false,
+          "physical_groups": {
+            "net0": 1,
+            "vin": 1,
+            "vss": 1,
+            "vout": 1,
+            "vb": 1,
+            "vdd": 1
+          }
+        }
+      ],
+      "classification": "measured_win_visual_pending",
+      "changes": [
+        {
+          "metric": "bends",
+          "before": 6,
+          "after": 2,
+          "delta": -4
+        },
+        {
+          "metric": "wirelength",
+          "before": 462.0,
+          "after": 296.0,
+          "delta": -166.0
+        }
+      ],
+      "unknown_metrics": [
+        "research_readability_unavailable"
+      ],
+      "identical_geometry": false,
+      "svg_sha256": [
+        "0e909f9d2e1cdc0e0955e4e50a70dc1d83ca773abc35308fb182ff2520854c94",
+        "3431f6b87340ed03659148f68ada1eab7b872ab6604d5b6cd7b7a9c166f9eeb5"
+      ],
+      "metrics": [
+        {
+          "wirelength": 462.0,
+          "crossings": 0,
+          "bends": 6,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        {
+          "wirelength": 296.0,
+          "crossings": 0,
+          "bends": 2,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        }
+      ],
+      "hard_structure_regressions": [],
+      "engineering_decision": "supported_win",
+      "material_changes": [
+        {
+          "metric": "wire_length_h",
+          "before": 462.0,
+          "after": 296.0,
+          "threshold": 23.1
+        },
+        {
+          "metric": "wire_bends",
+          "before": 6,
+          "after": 2,
+          "threshold": 0
+        }
+      ]
+    },
+    {
+      "tag": "E079",
+      "status": [
+        "valid",
+        "valid"
+      ],
+      "seconds": [
+        18.442299899994396,
+        18.759600799996406
+      ],
+      "stages": [
+        "normal",
+        "normal"
+      ],
+      "measurement_scope": "native_wire_only",
+      "research_limitations": [
+        {
+          "state": "unknown",
+          "reason": "Research scene cannot represent a perpendicular/zero supply exit: C3.2"
+        },
+        {
+          "state": "unknown",
+          "reason": "Research scene cannot represent a perpendicular/zero supply exit: C3.2"
+        }
+      ],
+      "classification": "measured_win_visual_pending",
+      "changes": [
+        {
+          "metric": "bends",
+          "before": 19,
+          "after": 16,
+          "delta": -3
+        },
+        {
+          "metric": "crossings",
+          "before": 3,
+          "after": 1,
+          "delta": -2
+        },
+        {
+          "metric": "wirelength",
+          "before": 2662.0,
+          "after": 2292.0,
+          "delta": -370.0
+        }
+      ],
+      "unknown_metrics": [
+        "research_readability_unavailable"
+      ],
+      "identical_geometry": false,
+      "svg_sha256": [
+        "c70594b981dc8c620a6b79499b7c6a8fe0c8f71e68758f595a97cee0a8d24e90",
+        "80dc7e7b25fe5ab65e7a1de62b2d50fb6a325b83fc0bd7529f49062e52f76760"
+      ],
+      "metrics": [
+        {
+          "wirelength": 2662.0,
+          "crossings": 3,
+          "bends": 19,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        {
+          "wirelength": 2292.0,
+          "crossings": 1,
+          "bends": 16,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        }
+      ],
+      "hard_structure_regressions": [],
+      "engineering_decision": "supported_win",
+      "material_changes": [
+        {
+          "metric": "wire_length_h",
+          "before": 2662.0,
+          "after": 2292.0,
+          "threshold": 133.1
+        },
+        {
+          "metric": "wire_bends",
+          "before": 19,
+          "after": 16,
+          "threshold": 0
+        },
+        {
+          "metric": "wire_crossings",
+          "before": 3,
+          "after": 1,
+          "threshold": 0
+        }
+      ]
+    },
+    {
+      "tag": "E085",
+      "status": [
+        "valid",
+        "valid"
+      ],
+      "seconds": [
+        14.619702900061384,
+        19.36432920000516
+      ],
+      "stages": [
+        "normal",
+        "normal"
+      ],
+      "classification": "measured_loss",
+      "changes": [
+        {
+          "metric": "wire_length_h",
+          "before": 71.6,
+          "after": 71.8,
+          "delta": 0.20000000000000284
+        }
+      ],
+      "unknown_metrics": [
+        "label_distance_h",
+        "label_other_owner_closer",
+        "leaf_intrusion",
+        "pair_level",
+        "series_lateral",
+        "series_reversal",
+        "shared_control_intrusion",
+        "structure_intrusion"
+      ],
+      "identical_geometry": false,
+      "svg_sha256": [
+        "e181b5dd21be24d58a7593f520e376adbe6dc9eb620bcb44bf6df7f90dcb1129",
+        "eb2d1aa66c04c859ad44e71a81d43de7d739dd6beb8b97009d96328ac20b9af6"
+      ],
+      "metrics": [
+        {
+          "wirelength": 2864.0,
+          "crossings": 3,
+          "bends": 22,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        {
+          "wirelength": 2872.0,
+          "crossings": 3,
+          "bends": 22,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        }
+      ],
+      "hard_structure_regressions": [],
+      "engineering_decision": "supported_equivalent",
+      "material_changes": []
+    },
+    {
+      "tag": "E087",
+      "status": [
+        "valid",
+        "valid"
+      ],
+      "seconds": [
+        6.071181899984367,
+        6.0219164999434724
+      ],
+      "stages": [
+        "normal",
+        "normal"
+      ],
+      "classification": "measured_tie_visual_pending",
+      "changes": [],
+      "unknown_metrics": [
+        "label_distance_h",
+        "label_other_owner_closer",
+        "parallel_endpoint_spread",
+        "series_lateral",
+        "series_reversal",
+        "shared_control_intrusion",
+        "structure_intrusion"
+      ],
+      "identical_geometry": false,
+      "svg_sha256": [
+        "86e07ac01a30afb7c8ace86590e8f10c22edca4edc27c5d4ac9801a7cc144869",
+        "e4cb3cc359abac4de97b609840f82b784bc6596330612572a4c890f4373f3c7d"
+      ],
+      "metrics": [
+        {
+          "wirelength": 1174.0,
+          "crossings": 0,
+          "bends": 12,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        {
+          "wirelength": 1174.0,
+          "crossings": 0,
+          "bends": 12,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        }
+      ],
+      "hard_structure_regressions": [],
+      "engineering_decision": "supported_equivalent",
+      "material_changes": []
+    },
+    {
+      "tag": "E091",
+      "status": [
+        "valid",
+        "valid"
+      ],
+      "seconds": [
+        5.065102700027637,
+        4.64471419993788
+      ],
+      "stages": [
+        "normal",
+        "normal"
+      ],
+      "classification": "measured_tie_visual_pending",
+      "changes": [],
+      "unknown_metrics": [
+        "label_distance_h",
+        "label_other_owner_closer",
+        "leaf_intrusion",
+        "pair_level",
+        "series_lateral",
+        "series_reversal",
+        "shared_control_intrusion",
+        "structure_intrusion"
+      ],
+      "identical_geometry": false,
+      "svg_sha256": [
+        "2af77d88dac4d8ce492afededaca541830e8868a4d6a5e6001225af7c3c48846",
+        "5ac1f63a3672191727a96e8ac40d909868660f70e17b650bcec7a6a06d647237"
+      ],
+      "metrics": [
+        {
+          "wirelength": 1266.0,
+          "crossings": 0,
+          "bends": 7,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        {
+          "wirelength": 1266.0,
+          "crossings": 0,
+          "bends": 7,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        }
+      ],
+      "hard_structure_regressions": [],
+      "engineering_decision": "supported_equivalent",
+      "material_changes": []
+    },
+    {
+      "tag": "E093",
+      "status": [
+        "valid",
+        "valid"
+      ],
+      "seconds": [
+        18.264096200000495,
+        17.331396299996413
+      ],
+      "stages": [
+        "normal",
+        "normal"
+      ],
+      "classification": "mixed_visual_pending",
+      "changes": [
+        {
+          "metric": "wire_bends",
+          "before": 11.0,
+          "after": 18.0,
+          "delta": 7.0
+        },
+        {
+          "metric": "wire_crossings",
+          "before": 6.0,
+          "after": 7.0,
+          "delta": 1.0
+        },
+        {
+          "metric": "wire_length_h",
+          "before": 90.2,
+          "after": 76.35,
+          "delta": -13.850000000000009
+        }
+      ],
+      "unknown_metrics": [
+        "label_distance_h",
+        "label_other_owner_closer",
+        "leaf_intrusion",
+        "series_lateral",
+        "series_reversal",
+        "shared_control_intrusion",
+        "structure_intrusion"
+      ],
+      "identical_geometry": false,
+      "svg_sha256": [
+        "d88345de0febfd6100abb9d59f802c3943c5094a93daa3f0bb7b0e8b9ae069be",
+        "dc2507a8df064936b378f868a501cd1b84e7bb918dcb42ab540541fce16f6bf8"
+      ],
+      "metrics": [
+        {
+          "wirelength": 3608.0,
+          "crossings": 6,
+          "bends": 11,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        {
+          "wirelength": 3054.0,
+          "crossings": 7,
+          "bends": 18,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        }
+      ],
+      "hard_structure_regressions": [],
+      "engineering_decision": "supported_tradeoff",
+      "material_changes": [
+        {
+          "metric": "wire_length_h",
+          "before": 90.2,
+          "after": 76.35,
+          "threshold": 4.510000000000001
+        },
+        {
+          "metric": "wire_bends",
+          "before": 11.0,
+          "after": 18.0,
+          "threshold": 0
+        },
+        {
+          "metric": "wire_crossings",
+          "before": 6.0,
+          "after": 7.0,
+          "threshold": 0
+        }
+      ]
+    },
+    {
+      "tag": "E096",
+      "status": [
+        "valid",
+        "valid"
+      ],
+      "seconds": [
+        20.998877600068226,
+        20.485387499909848
+      ],
+      "stages": [
+        "normal",
+        "normal"
+      ],
+      "classification": "measured_win_visual_pending",
+      "changes": [
+        {
+          "metric": "wire_bends",
+          "before": 21.0,
+          "after": 20.0,
+          "delta": -1.0
+        },
+        {
+          "metric": "wire_crossings",
+          "before": 5.0,
+          "after": 4.0,
+          "delta": -1.0
+        },
+        {
+          "metric": "wire_length_h",
+          "before": 62.925,
+          "after": 59.7,
+          "delta": -3.2249999999999943
+        }
+      ],
+      "unknown_metrics": [
+        "label_distance_h",
+        "label_other_owner_closer",
+        "series_lateral",
+        "series_reversal",
+        "shared_control_intrusion",
+        "structure_intrusion"
+      ],
+      "identical_geometry": false,
+      "svg_sha256": [
+        "a021147ba05f96db14ad81583ccb1a454ae0466b87f7466e4f6800f25648e162",
+        "c7116a9d111fe63a184e68b7b1ecc44a5bea10d189713c746e59db18b75a17fa"
+      ],
+      "metrics": [
+        {
+          "wirelength": 2517.0,
+          "crossings": 5,
+          "bends": 21,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        {
+          "wirelength": 2388.0,
+          "crossings": 4,
+          "bends": 20,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        }
+      ],
+      "hard_structure_regressions": [],
+      "engineering_decision": "supported_win",
+      "material_changes": [
+        {
+          "metric": "wire_length_h",
+          "before": 62.925,
+          "after": 59.7,
+          "threshold": 3.14625
+        },
+        {
+          "metric": "wire_bends",
+          "before": 21.0,
+          "after": 20.0,
+          "threshold": 0
+        },
+        {
+          "metric": "wire_crossings",
+          "before": 5.0,
+          "after": 4.0,
+          "threshold": 0
+        }
+      ]
+    },
+    {
+      "tag": "E099",
+      "status": [
+        "valid",
+        "valid"
+      ],
+      "seconds": [
+        19.26308260008227,
+        17.302063699928112
+      ],
+      "stages": [
+        "normal",
+        "normal"
+      ],
+      "classification": "measured_win_visual_pending",
+      "changes": [
+        {
+          "metric": "wire_length_h",
+          "before": 62.8,
+          "after": 56.15,
+          "delta": -6.649999999999999
+        }
+      ],
+      "unknown_metrics": [
+        "label_distance_h",
+        "label_other_owner_closer",
+        "series_lateral",
+        "series_reversal",
+        "shared_control_intrusion",
+        "structure_intrusion"
+      ],
+      "identical_geometry": false,
+      "svg_sha256": [
+        "66a45c13fb9294fce4751dfd78b21d90601ee4c8c5c02bc6ff6417788d0bff0f",
+        "a52d578d04b883462cbd91e0c76f9e2988a84f90cb23f0307a643764bc9c79e7"
+      ],
+      "metrics": [
+        {
+          "wirelength": 2512.0,
+          "crossings": 2,
+          "bends": 17,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        {
+          "wirelength": 2246.0,
+          "crossings": 2,
+          "bends": 17,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        }
+      ],
+      "hard_structure_regressions": [],
+      "engineering_decision": "supported_win",
+      "material_changes": [
+        {
+          "metric": "wire_length_h",
+          "before": 62.8,
+          "after": 56.15,
+          "threshold": 3.14
+        }
+      ]
+    }
+  ],
+  "expert_evidence": [
+    {
+      "file": "D:\\auto-canvas-huyangc\\.local\\readability-rsi-eval100-20261208\\layout-routing-20261209\\round1\\expert-review-E093.json",
+      "sha256": "7feba748b23c5b0334d720bc8ac15417180b3627255ec43b3b6f1457bccaab66",
+      "answer": "新版可接受，附件组织更清楚"
+    },
+    {
+      "file": "D:\\auto-canvas-huyangc\\.local\\readability-rsi-eval100-20261208\\layout-routing-20261209\\round2\\expert-review-E055-utf8.json",
+      "sha256": "d701c038a89242dc33ef470933e251927b9fae8abe2ec31a42c4aa54d620ce08",
+      "answer": "认可，附件接入更清楚"
+    },
+    {
+      "file": "D:\\auto-canvas-huyangc\\.local\\readability-rsi-eval100-20261208\\layout-routing-20261209\\round2-transfer\\expert-review-J-ag-725-utf8.json",
+      "sha256": "4cccf4af635a430005e20a279f3d9f1cd750fafa0526c24b72dd7eae534758ca",
+      "answer": "J-ag-725   layout-routing-r2-supp-local  两个电阻链接方法不够对称"
+    },
+    {
+      "file": "D:\\auto-canvas-huyangc\\.local\\readability-rsi-eval100-20261208\\layout-routing-20261209\\round2-transfer\\expert-review-J-ag-725-clarification-utf8.json",
+      "sha256": "ea3c2540752015d4e9de0bedceff63b1d044f46b3b0171d53a4dbb687ccb57c7",
+      "answer": "J-ag-725也不算明确退步，如果其他的图提升很大，J-ag-725可以忍受"
+    },
+    {
+      "file": "D:\\auto-canvas-huyangc\\.local\\readability-rsi-eval100-20261208\\layout-routing-20261209\\full-progress-review\\expert-review-E023-E057-utf8.json",
+      "sha256": "2394322ac26091fb3519a231589fa9ed5a95e2b36bb3e64db49fe11e41fa8678",
+      "answer": "E023有长绕线，其实多点合理的交叉，少长绕线没问题。E057感觉整体没有组织起结构，没有做到按电位分层"
+    },
+    {
+      "file": "D:\\auto-canvas-huyangc\\.local\\readability-rsi-eval100-20261208\\layout-routing-20261209\\final-five-review\\expert-review.json",
+      "sha256": "66f4f0b3bb5bc29f70547caba792f685a0e07b244496f3cb29555422255df914",
+      "answer": "总体认可，保留收益并记录退步"
+    }
+  ],
+  "formal_identity_cases": [
+    "E001",
+    "E002",
+    "E003",
+    "E004",
+    "E005",
+    "E007",
+    "E008",
+    "E009",
+    "E011",
+    "E012",
+    "E013",
+    "E014",
+    "E015",
+    "E016",
+    "E018",
+    "E019",
+    "E020",
+    "E022",
+    "E024",
+    "E025",
+    "E026",
+    "E028",
+    "E029",
+    "E030",
+    "E031",
+    "E032",
+    "E033",
+    "E034",
+    "E035",
+    "E036",
+    "E037",
+    "E038",
+    "E039",
+    "E040",
+    "E041",
+    "E043",
+    "E044",
+    "E045",
+    "E046",
+    "E047",
+    "E048",
+    "E049",
+    "E050",
+    "E051",
+    "E052",
+    "E053",
+    "E054",
+    "E056",
+    "E059",
+    "E060",
+    "E061",
+    "E062",
+    "E063",
+    "E064",
+    "E065",
+    "E067",
+    "E068",
+    "E069",
+    "E070",
+    "E071",
+    "E072",
+    "E073",
+    "E074",
+    "E075",
+    "E076",
+    "E077",
+    "E078",
+    "E080",
+    "E081",
+    "E082",
+    "E083",
+    "E084",
+    "E086",
+    "E088",
+    "E089",
+    "E090",
+    "E092",
+    "E094",
+    "E095",
+    "E097",
+    "E098",
+    "E100"
+  ],
+  "individual_structural_regressions": [],
+  "default_entry": {
+    "actual_env": {},
+    "cases": [
+      "E029",
+      "E055",
+      "E079",
+      "E093",
+      "E094"
+    ],
+    "byte_identical": 5,
+    "seconds": 95.60095400025602
+  },
+  "costs_by_label": {
+    "layout-routing-default-smoke": {
+      "requests": 5,
+      "seconds": 95.60095400025602
+    },
+    "layout-routing-final-base": {
+      "requests": 100,
+      "seconds": 1454.5858165004756
+    },
+    "layout-routing-final-current": {
+      "requests": 100,
+      "seconds": 1430.1580538001144
+    },
+    "layout-routing-r1-baseline": {
+      "requests": 4,
+      "seconds": 78.13363960001152
+    },
+    "layout-routing-r1-extended-base": {
+      "requests": 4,
+      "seconds": 94.22484590008389
+    },
+    "layout-routing-r1-extended-prefilter": {
+      "requests": 4,
+      "seconds": 92.50506270001642
+    },
+    "layout-routing-r1-prefilter": {
+      "requests": 4,
+      "seconds": 77.07853920012712
+    },
+    "layout-routing-r2-local": {
+      "requests": 5,
+      "seconds": 110.9594409998972
+    },
+    "layout-routing-r2-supp-base": {
+      "requests": 3,
+      "seconds": 48.79634180001449
+    },
+    "layout-routing-r2-supp-local": {
+      "requests": 3,
+      "seconds": 36.90534629987087
+    },
+    "layout-routing-r2-supp-prefilter": {
+      "requests": 3,
+      "seconds": 37.695561299915425
+    }
+  },
+  "total_requests": 235,
+  "total_request_seconds": 3556.643602100783,
+  "diagnostic_probe_seconds": 17.41,
+  "additional_costs": "Independent auditing, unit tests, required slow suite and review reported separately; diagnostic probe is not a fresh request or a benchmark success."
+}

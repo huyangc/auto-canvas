@@ -90,7 +90,9 @@ repository checker. An upstream update must reconcile these local additions.
 | `docs/rsi-eval100/layout-followup.md` | Local addition |
 | `docs/rsi-eval100/layout-provenance.json` | Local addition |
 | `docs/rsi-eval100/layout-results.json` | Local addition |
+| `docs/rsi-eval100/layout-routing-evidence.json` | Local addition |
 | `docs/rsi-eval100/layout-routing-goal.txt` | Local addition |
+| `docs/rsi-eval100/layout-routing-results.md` | Local addition |
 | `docs/rsi-eval100/layout-routing.md` | Local addition |
 | `docs/rsi-eval100/layout-runtime-snapshots.json` | Local addition |
 | `docs/rsi-eval100/plan.md` | Local addition |

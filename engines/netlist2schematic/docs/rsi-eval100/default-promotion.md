@@ -24,6 +24,8 @@
 
 ## 开关
 
+2026-12-09后续布局阶段又保留两项默认策略：正常模块几何预筛和成对附件就近接入，分别提交`2841e7bb`、`8ef3cedf`。两版100例均成功，5例无实验变量的普通入口与已验收成品字节一致；本轮收益、退步和未知项见[第二阶段结果](layout-routing-results.md)。上文八项及后文原2834项测试描述的是第一次默认启用，不能混为本轮验证。
+
 默认启用范围见 `netlist2schematic/common/retained_strategies.py`。原 `NETLIST2SCHEMATIC_RSI_*` 单项变量继续支持精确模式及 `off`。`NETLIST2SCHEMATIC_RSI_DEFAULTS=off` 关闭全部未被显式指定的保留策略；单项显式值优先。旧结构增强、实验对称、区域布局等其他开关不改变。
 
 这里的默认只属于本任务分支；未合入 main，不表示已部署到主管网页。原发表报告的“默认关闭”描述的是当时版本，保留不改写。
@@ -54,6 +56,8 @@ Remove-Item Env:NETLIST2SCHEMATIC_RSI_PURE
 | DEFERRED | flexible-core | 部分模块保留后，未分解无源件留在核心内 |
 | ISLANDS | separate | 纯无源／源电路存在多个独立信号组且尚未分开 |
 | PURE | source-nodes | 单个真实源节点上的完整二端串并联组，保留源和其他组 |
+| MODULE_ACCESS | prefilter | 正常跨支路模块试摆，原有限额度内提前排除主体及固定出线碰撞 |
+| JOINT_ACCESS | host-local | 两臂有明确各自宿主导通端和共同控制端证据，按原通道检查就近接入 |
 
 所有单项均可设为 `off`；启用表示检查通用证据，证据不满足时不改变布局。纯无源规整不作用于有源框架，既有固定位置、全部可见端子和完整布线验收保持。
 
