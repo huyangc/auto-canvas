@@ -16,6 +16,16 @@ def relation(a,b,kind='current_mirror'):
 
 
 class DisplayDomainTests(unittest.TestCase):
+    def test_supply_lock_does_not_hide_an_original_self_cycle(self):
+        devices = dict(reference=mos('vdd', 'vdd', 'vdd', 'PMOS'),
+                       output=mos('out', 'vdd', 'vdd', 'PMOS'))
+        rows = dict(reference=0, output=1)
+        with patch.dict(os.environ, {FLAG: 'coordinate'}):
+            result, report = run_plan(devices, rows)
+        self.assertEqual(result, rows)
+        self.assertTrue(any(c['locked_reason'] == 'supply_connected_column' for c in report['columns']))
+        self.assertEqual(report['display_domains']['stop_reason'], 'fixed_or_cyclic_member')
+
     def test_real_planner_keeps_fixed_member_but_supply_is_not_a_fixed_row(self):
         from tests.test_corresponding_branch_rows import mirror
         devices, rows = mirror()
