@@ -15,7 +15,7 @@ from netlist2schematic.routing.orthogonal_router import RoutingFailure
 from netlist2schematic.routing.sa_routing import RoutingValidationError
 from netlist2schematic.routing.routing_rules import EPS, build_scene, check_deadline
 
-VERSION = 'passive-bay-channel-v1'
+VERSION = 'passive-bay-channel-v2'
 FLAG = 'NETLIST2SCHEMATIC_RSI_BAY_CHANNEL'
 MODE = 'reserve'
 
@@ -106,6 +106,46 @@ def _hpwl(par, frame, nets, index):
     return result
 
 
+def _open_channel(scene, group_box, controls, deadline):
+    """Verify the proposed strip against the whole scene, not only its hosts.
+
+    Two free horizontal tracks are evidence of available space, not a route or
+    a promise that A* will use it. Fixed leads/pins retain the ordinary rules.
+    """
+    bodies = dict(scene.body_rects)
+    left, right = sorted(controls, key=lambda p: p.escape)
+    bottom = min(bodies[p.component][1] for p in controls)
+    strip = (left.escape[0], group_box[3], right.escape[0], bottom)
+    blockers = []
+    for kind, rectangles in (('body', scene.body_rects), ('marker', scene.marker_rects)):
+        for owner, rect in rectangles:
+            check_deadline(deadline, 'bay_channel_clearance')
+            if (min(strip[2], rect[2]) > max(strip[0], rect[0]) + EPS
+                    and min(strip[3], rect[3]) > max(strip[1], rect[1]) + EPS):
+                blockers.append(dict(kind=kind, owner=owner, rect=list(rect)))
+    if blockers:
+        return dict(clear=False, strip=list(strip), blockers=blockers)
+    step = scene.options.grid_step
+    lanes = [ceil((strip[1]+step)/step)*step,
+             -ceil((-strip[3]+step)/step)*step]
+    if lanes[1]-lanes[0] < scene.options.center_spacing-EPS:
+        return dict(clear=False, strip=list(strip), blockers=[dict(kind='track_spacing')])
+    failed = set()
+    for nets in ((left.net, right.net), (right.net, left.net)):
+        usable = True
+        for net, y in zip(nets, lanes):
+            check_deadline(deadline, 'bay_channel_tracks')
+            good, _, owners = scene.edge_check(net, (strip[0], y), (strip[2], y), {})
+            usable = usable and good
+            failed.update(owners)
+        if usable:
+            return dict(clear=True, strip=list(strip), tracks=[
+                dict(net=net, segment=[[strip[0], y], [strip[2], y]])
+                for net, y in zip(nets, lanes)], blockers=[])
+    return dict(clear=False, strip=list(strip), blockers=[
+        dict(kind='fixed_access', owner=owner) for owner in sorted(failed)])
+
+
 def _translate_guides(before, after, index, plan, translations):
     guides = {}
     groups = {g['id']: g for g in plan['groups']}
@@ -172,6 +212,17 @@ def reserve_channel(par, frame, comps, nets, index, plan, options, *, deadline):
         new_gap = (min(new_boxes[p['component']][1] for p in proposal['controls'])
                    - max(new_boxes[index[n]][3] for n in group['members']))
         if new_gap < proposal['required_gap']-EPS:
+            report['stop_reason'] = 'channel_still_obstructed'
+            return frame, report
+        controls = [next(p for p in after_scene.pins[item['net']]
+                         if p.component == item['component'] and p.pin == item['pin'])
+                    for item in proposal['controls']]
+        boxes = [new_boxes[index[n]] for n in group['members']]
+        group_box = (min(b[0] for b in boxes), min(b[1] for b in boxes),
+                     max(b[2] for b in boxes), max(b[3] for b in boxes))
+        clearance = _open_channel(after_scene, group_box, controls, deadline)
+        report['channel_clearance'] = clearance
+        if not clearance['clear']:
             report['stop_reason'] = 'channel_still_obstructed'
             return frame, report
         complete_routes(par, trial, nets, index, after_scene, deadline)
