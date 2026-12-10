@@ -4,6 +4,7 @@ import {
   fittedBounds,
   panBy,
   resizeView,
+  svgViewBox,
   zoomAt,
 } from "./zoomable-preview";
 
@@ -59,4 +60,18 @@ it("keeps the centred drawing point when the viewport resizes", () => {
   expect(next.x + (after.left + 30) * 4).toBeCloseTo(75);
   expect(next.y).toBeCloseTo(-150);
   expect(next.scale).toBe(4);
+});
+
+it("reads the drawing's aspect from the SVG viewBox", () => {
+  const url = (svg: string) =>
+    "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  expect(
+    svgViewBox(
+      url(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 5 100 400"><title>x</title></svg>',
+      ),
+    ),
+  ).toEqual([100, 400]);
+  expect(svgViewBox(url("<svg></svg>"))).toBeUndefined();
+  expect(svgViewBox("data:image/png;base64,AAAA")).toBeUndefined();
 });
