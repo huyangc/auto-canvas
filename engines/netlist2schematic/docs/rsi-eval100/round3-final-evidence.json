@@ -16973,6 +16973,24 @@
       "status": "complete_artifacts_pending_independent_audit",
       "seconds": 54.21978840010706,
       "supplement": null
+    },
+    {
+      "record": "runs/layout-routing-r3-review-default-e006/E006/attempt-01/experiment-record.json",
+      "sha256": "d7c8706cec8fff83425a2190919a202b6aa3641f0819b97e299b4ade1435fd1d",
+      "tag": "E006",
+      "label": "layout-routing-r3-review-default-e006",
+      "status": "complete_artifacts_pending_independent_audit",
+      "seconds": 2.5975517999613658,
+      "supplement": null
+    },
+    {
+      "record": "runs/layout-routing-r3-review-label-e070/E070/attempt-01/experiment-record.json",
+      "sha256": "c13f124c491723d5ee2250acd0ed6457517f7dfe52ef3153008d935ba415613d",
+      "tag": "E070",
+      "label": "layout-routing-r3-review-label-e070",
+      "status": "complete_artifacts_pending_independent_audit",
+      "seconds": 14.78688280005008,
+      "supplement": null
     }
   ],
   "failed_or_incomplete_requests": [
@@ -17066,11 +17084,13 @@
     "layout-routing-r3-recheck-2-new-e010": 1,
     "layout-routing-r3-recheck-2-new-e023": 1,
     "layout-routing-r3-recheck-2-new-e057": 1,
-    "layout-routing-r3-repaired-full": 100
+    "layout-routing-r3-repaired-full": 100,
+    "layout-routing-r3-review-default-e006": 1,
+    "layout-routing-r3-review-label-e070": 1
   },
-  "all_generated_request_seconds": 7172.235455500078,
+  "all_generated_request_seconds": 7189.61989010009,
   "unknown_request_costs": [],
-  "final_default_runtime": "ac2b10b9",
+  "final_default_runtime": "714acd5d",
   "default_entry_proof": {
     "default_controls": [
       {
@@ -17404,5 +17424,82 @@
         "log_sha256": "3e97bf40cbb6e94beaeca60278bad2a8dd5af8e4b52e28608cbde64a23cc15b7"
       }
     ]
+  },
+  "post_review_targeted_tests": {
+    "command": [
+      "D:\\gongzuo\\.venv\\Scripts\\python.exe",
+      "-X",
+      "utf8",
+      "-B",
+      "-m",
+      "unittest",
+      "-v",
+      "tests.test_label_slot_completion",
+      "tests.test_formal_output",
+      "tests.test_formal_svg",
+      "tests.test_retained_defaults",
+      "tests.test_clearance_math",
+      "tests.test_rsi_vendor"
+    ],
+    "exit_code": 0,
+    "seconds": 3.488124132156372,
+    "log_sha256": "5158aa94e07d73a4f9df6135d153ad2f34b127ebcc91cf06f9a60835a690595c"
+  },
+  "post_review_requests": {
+    "runtime": "714acd5d",
+    "requests": [
+      {
+        "label": "layout-routing-r3-review-default-e006",
+        "tag": "E006",
+        "seconds": 2.5975517999613658,
+        "audit": "valid",
+        "svg_identical": true,
+        "environment": {},
+        "record": "runs/layout-routing-r3-review-default-e006/E006/attempt-01/experiment-record.json",
+        "record_sha256": "d7c8706cec8fff83425a2190919a202b6aa3641f0819b97e299b4ade1435fd1d"
+      },
+      {
+        "label": "layout-routing-r3-review-label-e070",
+        "tag": "E070",
+        "seconds": 14.78688280005008,
+        "audit": "valid",
+        "svg_identical": true,
+        "environment": {
+          "NETLIST2SCHEMATIC_RSI_DEFAULTS": "on",
+          "NETLIST2SCHEMATIC_RSI_CLEARANCE": "direct"
+        },
+        "record": "runs/layout-routing-r3-review-label-e070/E070/attempt-01/experiment-record.json",
+        "record_sha256": "c13f124c491723d5ee2250acd0ed6457517f7dfe52ef3153008d935ba415613d"
+      }
+    ]
+  },
+  "reviewed_head_ci": {
+    "head": "b8564fa9172431d9183c695da054668c10b266f7",
+    "job": "https://github.com/huyangc/auto-canvas/actions/runs/48305602361/job/148309082484",
+    "status": "failed",
+    "failed_step": "pnpm test:local",
+    "excerpt": "2026-12-09T13:02:09.5623954Z ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n2026-12-09T13:02:09.5624283Z \n2026-12-09T13:02:09.5627137Z  FAIL   modules  packages/auto-layout/test/v2-symmetry-chirality.test.ts > v2 bilateral chirality > lays out mirrored loads, two differential pairs and shunt capacitors deterministically\n2026-12-09T13:02:09.5632873Z Error: Test timed out in 30000ms.\n2026-12-09T13:02:09.5633794Z If this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\n2026-12-09T13:02:09.5635069Z  ❯ packages/auto-layout/test/v2-symmetry-chirality.test.ts:197:3\n2026-12-09T13:02:09.5713026Z     195|\n2026-12-09T13:02:09.5714359Z     196| describe(\"v2 bilateral chirality\", () => {\n2026-12-09T13:02:09.5715933Z     197|   it(\"lays out mirrored loads, two differential pairs and shunt capaci…\n2026-12-09T13:02:09.5717192Z        |   ^\n2026-12-09T13:02:09.5718645Z     198|     const { doc, resolver, options, plan, layout } = layOutAmplifier();\n2026-12-09T13:02:09.5728510Z     199|     expect(checkGate0Integrity(doc, layout, resolver)).toMatchObject({\n2026-12-09T13:02:09.5729287Z \n2026-12-09T13:02:09.5733027Z \n2026-12-09T13:02:09.5733561Z ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n2026-12-09T13:02:09.5734031Z \n2026-12-09T13:02:09.5798140Z  Test Files  1 failed | 966 passed | 2 skipped (969)\n2026-12-09T13:02:09.5910578Z       Tests  1 failed | 10985 passed | 7 skipped (10993)\n2026-12-09T13:02:09.5911562Z    Start at  12:52:02\n2026-12-09T13:02:09.5926008Z    Duration  606.91s (transform 81.09s, setup 0ms, import 192.56s, tests 2094.54s, environment 24.26s)\n2026-12-09T13:02:09.5927821Z \n2026-12-09T13:02:09.6078532Z ",
+    "log_sha256": "91b5300de4cfb1aa5d5a9a9f7a32e2b5d74a404bf49843040404ea8c90fad3db",
+    "engine_ci": "success",
+    "full_build": "success",
+    "failure_scope": "unchanged packages/auto-layout",
+    "cause_proven": false
+  },
+  "deadline_handoff": {
+    "deadline_utc": "2026-12-09T22:00:00Z",
+    "checked_at": "2026-12-10T01:09:36.262610+00:00",
+    "local_task_processes_running": false,
+    "no_generation_or_tests_started_after_resume": true,
+    "last_runtime_commit": "714acd5d",
+    "last_independently_reviewed_head": "b8564fa9172431d9183c695da054668c10b266f7",
+    "review_findings_fixed": true,
+    "new_head_independent_review": "incomplete_at_deadline",
+    "final_ci": "not_yet_verified",
+    "experiment_ended": true,
+    "goal_all_requirements_complete": false,
+    "worktree_retained_reason": "Final-head independent review and CI remain unfinished; preserve clean task checkout for follow-up.",
+    "human_visual_decisions": "pending",
+    "main_merged": false,
+    "services_deployed": false
   }
 }
