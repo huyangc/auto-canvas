@@ -79,3 +79,22 @@ it("zooms on Safari pinch gestures", async () => {
   expect(await gesture("gesturechange", 2)).toBe(true);
   expect(readout()).toBe("200%");
 });
+
+it("keeps unavailable zoom buttons focusable", async () => {
+  const { viewport, readout } = await mount();
+  const tools = viewport.parentElement!.querySelectorAll("button");
+  const [zoomOut, zoomIn, fit] = [...tools];
+  expect(zoomOut!.getAttribute("aria-disabled")).toBe("true");
+  expect(fit!.getAttribute("aria-disabled")).toBe("true");
+  await act(async () => zoomIn!.click());
+  expect(readout()).toBe("150%");
+  fit!.focus();
+  await act(async () => fit!.click());
+  expect(readout()).toBe("100%");
+  // The button now reads as unavailable but keeps focus, and does nothing.
+  expect(fit!.getAttribute("aria-disabled")).toBe("true");
+  expect([...tools].every((b) => !b.disabled)).toBe(true);
+  expect(document.activeElement).toBe(fit);
+  await act(async () => zoomOut!.click());
+  expect(readout()).toBe("100%");
+});

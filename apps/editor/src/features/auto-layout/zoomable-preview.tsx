@@ -214,8 +214,8 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
       const rect = el.getBoundingClientRect();
       zoomRef.current(
         factor,
-        event.clientX - rect.left,
-        event.clientY - rect.top,
+        event.clientX - rect.left - el.clientLeft,
+        event.clientY - rect.top - el.clientTop,
       );
     }
     // Safari reports trackpad pinches as gesture events instead of
@@ -239,8 +239,8 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
       const rect = el.getBoundingClientRect();
       zoomRef.current(
         factor,
-        gesture.clientX - rect.left,
-        gesture.clientY - rect.top,
+        gesture.clientX - rect.left - el.clientLeft,
+        gesture.clientY - rect.top - el.clientTop,
       );
     }
     const gestureEnd = (event: Event) => event.preventDefault();
@@ -262,6 +262,8 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
     zoom(factor, b.width / 2, b.height / 2);
   }
 
+  const atMin = view.scale <= MIN_SCALE;
+  const atMax = view.scale >= MAX_SCALE;
   return (
     <div className="zoomable-preview">
       <div
@@ -324,11 +326,13 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
         role="group"
         aria-label={`${alt} zoom`}
       >
+        {/* aria-disabled rather than disabled: a control that becomes
+            unavailable keeps keyboard focus. */}
         <button
           type="button"
           aria-label="Zoom out"
-          disabled={view.scale <= MIN_SCALE}
-          onClick={() => zoomCenter(1 / STEP)}
+          aria-disabled={atMin}
+          onClick={() => !atMin && zoomCenter(1 / STEP)}
         >
           −
         </button>
@@ -336,14 +340,14 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
         <button
           type="button"
           aria-label="Zoom in"
-          disabled={view.scale >= MAX_SCALE}
-          onClick={() => zoomCenter(STEP)}
+          aria-disabled={atMax}
+          onClick={() => !atMax && zoomCenter(STEP)}
         >
           +
         </button>
         <button
           type="button"
-          disabled={view === FIT}
+          aria-disabled={atMin}
           onClick={() => setView(FIT)}
         >
           Fit

@@ -53,6 +53,10 @@
   min-height: 26px;
   padding: 0 8px;
 }
+.zoomable-preview-tools button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
 .zoomable-preview-tools output {
   min-width: 3.5rem;
   color: var(--icm-text-muted);
