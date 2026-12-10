@@ -12,6 +12,12 @@ import {
   compareEnergyV2,
   computeEnergyV2,
 } from "./energy.js";
+import {
+  buildHierarchicalBlocksPromptV2,
+  parseAndValidateHierarchicalBlocksBlueprintV2,
+  realizeHierarchicalBlocksCandidateV2,
+  type HierarchicalBlocksBlueprintV2,
+} from "./hierarchical-blueprint.js";
 import { emitAndPolishLayoutV2, type EmitOutcomeV2 } from "./label-and-emit.js";
 import { captureMarkerAnchorsV2 } from "./marker-anchors.js";
 import { compileCircuitV2 } from "./motif-compiler.js";
@@ -42,22 +48,29 @@ import type {
   PlacementCandidateV2,
 } from "./types.js";
 
+export type AutoLayoutV2LlmStyleV2 =
+  Stage1BlueprintStyleV2 | "hierarchical-blocks";
+
 /** Return a blueprint object or JSON text for the requested style. */
 export type Stage1BlueprintGeneratorV2 = (request: {
-  style: Stage1BlueprintStyleV2;
+  style: AutoLayoutV2LlmStyleV2;
   system: string;
   user: string;
-  /** Aborts on cancellation or expiry of the caller's search deadline. */
+  /** Aborts on cancellation, the search deadline, or the request timeout. */
   signal: AbortSignal;
 }) => Promise<unknown>;
 
 export interface AutoLayoutV2LlmOptions {
   generator: Stage1BlueprintGeneratorV2;
-  /** Defaults to both styles, with hierarchical first for ties between styles. */
-  styles?: readonly Stage1BlueprintStyleV2[];
+  /** Overrides the default style list. Earlier styles win ties with later styles. */
+  styles?: readonly AutoLayoutV2LlmStyleV2[];
   /** Minimum number of stage members needed to request blueprints. Defaults to 8. */
   minCoreDevices?: number;
-  /** Number of placement-search finalists to route per style. Defaults to 4. */
+  /** Include hierarchical-blocks in the default styles at or above the device threshold. Defaults to true. */
+  enableHierarchicalBlocks?: boolean;
+  /** Minimum number of stage members for automatic hierarchical-blocks requests. Defaults to 20. */
+  minHierarchicalBlockDevices?: number;
+  /** Number of placement-search finalists to route per Stage-1 style. Defaults to 4. */
   maxSaCandidates?: number;
   /** Per-request timeout in ms when no earlier search deadline is set. Defaults to 30000. */
   requestTimeoutMs?: number;
@@ -65,7 +78,7 @@ export interface AutoLayoutV2LlmOptions {
 }
 
 export interface BlueprintSelectionV2 {
-  winner: "deterministic" | Stage1BlueprintStyleV2;
+  winner: "deterministic" | AutoLayoutV2LlmStyleV2;
   candidate: "direct" | "sa" | null;
   baselineEnergy: EnergyBreakdownV2 | null;
   selectedEnergy: EnergyBreakdownV2 | null;
@@ -101,15 +114,16 @@ async function requestBlueprint(
   const useSearchDeadline =
     deadline !== undefined && deadline <= timeoutDeadline;
   const effectiveDeadline = useSearchDeadline ? deadline : timeoutDeadline;
-  const timer = setTimeout(
-    () =>
-      controller.abort(
-        new Error(
-          useSearchDeadline
-            ? "Search deadline expired"
-            : "Blueprint request timed out",
-        ),
+  const expire = () =>
+    controller.abort(
+      new Error(
+        useSearchDeadline
+          ? "Search deadline expired"
+          : "Blueprint request timed out",
       ),
+    );
+  const timer = setTimeout(
+    expire,
     Math.min(2_147_483_647, Math.max(0, effectiveDeadline - now)),
   );
   try {
@@ -123,7 +137,10 @@ async function requestBlueprint(
     const response = Promise.resolve().then(() =>
       generator({ ...request, signal: controller.signal }),
     );
-    return await Promise.race([response, cancelled]);
+    const raw = await Promise.race([response, cancelled]);
+    if (Date.now() >= effectiveDeadline) expire();
+    controller.signal.throwIfAborted();
+    return raw;
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", abort);
@@ -131,7 +148,7 @@ async function requestBlueprint(
 }
 
 function skipped(
-  style: Stage1BlueprintStyleV2,
+  style: AutoLayoutV2LlmStyleV2,
   reason: string,
 ): AutoLayoutDiagnostic {
   return {
@@ -142,17 +159,34 @@ function skipped(
   };
 }
 
+type ValidatedBlueprint =
+  | { style: Stage1BlueprintStyleV2; blueprint: Stage1BlueprintV2 }
+  | { style: "hierarchical-blocks"; blueprint: HierarchicalBlocksBlueprintV2 };
+
 function evaluateBlueprint(
   ir: CompiledCircuitIR,
-  blueprint: Stage1BlueprintV2,
+  answer: ValidatedBlueprint,
   resolver: SymbolResolver,
   options: AutoLayoutOptions,
   fixed: ReadonlySet<string>,
   maxSaCandidates: number,
 ) {
-  const irLlm = applyStage1BlueprintV2(ir, blueprint);
   const { lockedDrafting, draftingConflict, finalDraftingConflict } =
-    draftingClearanceV2(irLlm, resolver, fixed);
+    draftingClearanceV2(ir, resolver, fixed);
+  const prepared =
+    answer.style === "hierarchical-blocks"
+      ? realizeHierarchicalBlocksCandidateV2(
+          ir,
+          answer.blueprint,
+          lockedDrafting,
+          true,
+          options.search,
+        )
+      : {
+          circuit: applyStage1BlueprintV2(ir, answer.blueprint),
+          blueprint: answer.blueprint,
+        };
+  const { circuit: irLlm } = prepared;
   const probes = captureMarkerAnchorsV2(ir.source, resolver);
   const isValid = (outcome: EmitOutcomeV2 | null): outcome is EmitOutcomeV2 =>
     Boolean(
@@ -172,6 +206,7 @@ function evaluateBlueprint(
     if (stopped(options.search) || draftingConflict(placement.placements))
       return;
     const routed = routeLayoutV2(irLlm, placement, resolver, options);
+    if (stopped(options.search)) return;
     const outcome = emitAndPolishLayoutV2(
       irLlm,
       routed,
@@ -197,6 +232,13 @@ function evaluateBlueprint(
       best = { kind, result: valid.outcome.result, energy: valid.energy };
   };
 
+  if ("tight" in prepared) {
+    consider("direct", prepared.tight);
+    if (prepared.polished !== prepared.tight)
+      consider("direct", prepared.polished);
+    return best;
+  }
+  const { blueprint } = prepared;
   const direct = realizeCoordinatesV2(
     irLlm,
     buildDirectBlueprintStateV2(irLlm, blueprint),
@@ -230,15 +272,17 @@ export async function planAutoLayoutV2WithLlm(
   if (!llm) return baseline;
   const {
     generator,
-    styles = ["hierarchical", "flat"],
+    styles: requestedStyles,
     minCoreDevices = 8,
+    enableHierarchicalBlocks = true,
+    minHierarchicalBlockDevices = 20,
     maxSaCandidates = 4,
     requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
     title,
   } = llm;
   const fixed = fixedLayoutObjectIdsV2(document, options);
   if (
-    !styles.length ||
+    requestedStyles?.length === 0 ||
     document.instances.every(({ id }) => fixed.has(id)) ||
     document.instances.some(({ id, placement }) => fixed.has(id) && !placement)
   )
@@ -253,31 +297,59 @@ export async function planAutoLayoutV2WithLlm(
   if (!netlist.devices.length || netlist.devices.length < minCoreDevices)
     return baseline;
   const expectedIds = netlist.devices.map(({ id }) => id);
+  const styles: readonly AutoLayoutV2LlmStyleV2[] =
+    requestedStyles ??
+    (enableHierarchicalBlocks &&
+    expectedIds.length >= minHierarchicalBlockDevices
+      ? ["hierarchical", "flat", "hierarchical-blocks"]
+      : ["hierarchical", "flat"]);
 
   const answers = await Promise.all(
-    styles.map(async (style) => {
-      try {
-        const prompt = buildStage1BlueprintPromptV2(netlist, style);
-        const raw = await requestBlueprint(
-          generator,
-          { style, ...prompt },
-          options.search,
-          requestTimeoutMs,
-        );
-        return {
-          style,
-          blueprint: parseAndValidateStage1BlueprintV2(raw, expectedIds, style),
-        };
-      } catch (error) {
-        return {
-          style,
-          warning: skipped(
+    styles.map(
+      async (
+        style,
+      ): Promise<
+        | ValidatedBlueprint
+        | { style: AutoLayoutV2LlmStyleV2; warning: AutoLayoutDiagnostic }
+      > => {
+        try {
+          const prompt =
+            style === "hierarchical-blocks"
+              ? buildHierarchicalBlocksPromptV2(netlist)
+              : buildStage1BlueprintPromptV2(netlist, style);
+          const raw = await requestBlueprint(
+            generator,
+            { style, ...prompt },
+            options.search,
+            requestTimeoutMs,
+          );
+          return style === "hierarchical-blocks"
+            ? {
+                style,
+                blueprint: parseAndValidateHierarchicalBlocksBlueprintV2(
+                  raw,
+                  expectedIds,
+                ),
+              }
+            : {
+                style,
+                blueprint: parseAndValidateStage1BlueprintV2(
+                  raw,
+                  expectedIds,
+                  style,
+                ),
+              };
+        } catch (error) {
+          return {
             style,
-            error instanceof Error ? error.message : String(error),
-          ),
-        };
-      }
-    }),
+            warning: skipped(
+              style,
+              error instanceof Error ? error.message : String(error),
+            ),
+          };
+        }
+      },
+    ),
   );
 
   return reusePlanning(() =>
@@ -299,7 +371,7 @@ export async function planAutoLayoutV2WithLlm(
       const warnings: AutoLayoutDiagnostic[] = [];
       for (const answer of answers) {
         const { style } = answer;
-        if (!answer.blueprint) {
+        if ("warning" in answer) {
           warnings.push(answer.warning);
           continue;
         }
@@ -308,12 +380,14 @@ export async function planAutoLayoutV2WithLlm(
             throw new Error("Search cancelled or deadline expired");
           const best = evaluateBlueprint(
             ir,
-            answer.blueprint,
+            answer,
             resolver,
             options,
             fixed,
             maxSaCandidates,
           );
+          if (stopped(options.search))
+            throw new Error("Search cancelled or deadline expired");
           if (!best)
             throw new Error(
               "No candidate passed Gate 0 and drafting clearance",
