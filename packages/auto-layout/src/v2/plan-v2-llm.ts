@@ -71,7 +71,7 @@ export interface AutoLayoutV2LlmOptions<
   /** Minimum number of stage members needed to request blueprints. Defaults to 8. */
   minCoreDevices?: number;
   /** Opt in to automatic hierarchical-blocks requests at or above minHierarchicalBlockDevices. Defaults to false. */
-  enableHierarchicalBlocks?: "hierarchical-blocks" extends S ? boolean : false;
+  enableHierarchicalBlocks?: AutoLayoutV2LlmStyleV2 extends S ? boolean : false;
   /** Minimum number of stage members for automatic hierarchical-blocks requests when enabled. Defaults to 20. */
   minHierarchicalBlockDevices?: number;
   /** Number of placement-search finalists to route per Stage-1 style. Defaults to 4. */
@@ -271,28 +271,8 @@ export async function planAutoLayoutV2WithLlm<
 >(
   document: SchematicDocument,
   resolver: SymbolResolver,
-  options?: AutoLayoutOptions & {
+  options: AutoLayoutOptions & {
     llmBlueprint?: AutoLayoutV2LlmOptions<S>;
-  },
-): Promise<AutoLayoutV2LlmResult>;
-export async function planAutoLayoutV2WithLlm(
-  document: SchematicDocument,
-  resolver: SymbolResolver,
-  options: AutoLayoutOptions & {
-    llmBlueprint: AutoLayoutV2LlmOptions<AutoLayoutV2LlmStyleV2> & {
-      enableHierarchicalBlocks: true;
-    };
-  },
-): Promise<AutoLayoutV2LlmResult>;
-export async function planAutoLayoutV2WithLlm<
-  S extends AutoLayoutV2LlmStyleV2 = Stage1BlueprintStyleV2,
->(
-  document: SchematicDocument,
-  resolver: SymbolResolver,
-  options: AutoLayoutOptions & {
-    llmBlueprint?:
-      | AutoLayoutV2LlmOptions<S>
-      | AutoLayoutV2LlmOptions<AutoLayoutV2LlmStyleV2>;
   } = {},
 ): Promise<AutoLayoutV2LlmResult> {
   const baseline = planAutoLayoutV2(document, resolver, options);
