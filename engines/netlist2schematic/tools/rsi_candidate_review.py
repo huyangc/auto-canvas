@@ -21,6 +21,16 @@ def geometry(data):
     return {key: data.get(key) for key in ('placement', 'layout_grid', 'routes', 'power_connections')}
 
 
+def failure_label(record):
+    status = record.get('status', 'not_run')
+    if status == 'failed':
+        timed = any(stage.get('status') == 'failed'
+            and (stage.get('diagnostics') or {}).get('reason') in ('time_budget', 'quality_time_budget')
+            for stage in record.get('stages', []))
+        return '预算耗尽，未完成合法布线' if timed else '未取得合法路线'
+    return {'not_run': '未执行', 'running': '中断或未完成'}.get(status, status)
+
+
 def build_case(archive_path, out_dir, *, gt=None, flow_result=None, title='候选对照'):
     from netlist2schematic.common.sa_saved import load_placement, saved_routing_options
     from netlist2schematic.routing.sa_routing import validate_final_routes
@@ -77,7 +87,7 @@ def build_case(archive_path, out_dir, *, gt=None, flow_result=None, title='候�
             part += '<p>生成阶段：' + escape(str(item['generation_seconds'])) + ' 秒；' + escape(item['stage']) + '</p>'
             part += image(item['formal_svg'])
         else:
-            status = {'not_run': '未执行', 'running': '中断或未完成', 'failed': '未取得合法路线'}.get(record['status'], record['status'])
+            status = failure_label(record)
             item['reason'] = status
             part += '<p>' + escape(status) + '；无成功图，不另跑候选补图。</p>'
         panels.append(part + '</article>')
@@ -94,11 +104,22 @@ def build_case(archive_path, out_dir, *, gt=None, flow_result=None, title='候�
             selected = str((native.get('candidate_pipeline') or {}).get('selected_candidate'))
             if selected != archive.get('selected_candidate'):
                 raise ValueError('Delivered winner differs from the archived selection')
-            same = selected in snapshots and geometry(native) == geometry(snapshots[selected])
+            if selected not in snapshots and selected in archive['snapshots']:
+                # Candidate 1 is a genuine failure-only fallback, not a new
+                # candidate 2/3 image. Check its saved identity for the winner.
+                saved = archive['snapshots'][selected]
+                path = Path(saved['path']).resolve()
+                if not path.is_relative_to(archive_path.parent) or file_hash(path) != saved['sha256']:
+                    raise ValueError('Fallback candidate snapshot moved or changed')
+                snapshots[selected] = read(path)
+                if str(snapshots[selected]['candidate_archive']['candidate_id']) != selected:
+                    raise ValueError('Fallback candidate ID differs from its snapshot')
+            same = geometry(native) == geometry(snapshots[selected]) if selected in snapshots else None
             report['delivery'] = dict(path=str(flow_result), sha256=file_hash(flow_result),
                 svg_sha256=display['svg_sha256'], same_native_geometry_as_selected=same,
-                metrics=native['metrics'])
-            winner += '<p>候选' + escape(selected) + '；' + ('与候选快照线路一致' if same else '最终后处理有差异，单独记录') + '</p>'
+                selected_candidate=selected, metrics=native['metrics'])
+            match = ('与候选快照线路一致' if same else '最终后处理有差异，单独记录') if same is not None else '缺少选中候选快照，无法比较'
+            winner += '<p>候选' + escape(selected) + ('（失败后备）' if selected == '1' else '') + '；' + match + '</p>'
             winner += image(display['primary_svg'])
         else:
             winner += '<p>正式交付未完成，保留实际候选及失败记录。</p>'
