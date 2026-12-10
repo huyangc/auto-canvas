@@ -21,6 +21,7 @@ class ContinuationTests(unittest.TestCase):
             path = root/'runs'/label/tag/'attempt-01/experiment-record.json'
             record = dict(tag=tag, code_files=plan['code_files'],
                           experiment_env=plan['environment'], production_defaults=False,
+                          started_unix=1. if label == 'first' else 2.,
                           status=status, exit_code=None if status == INTERRUPTED else 0)
             save(path, record)
             if status == INTERRUPTED:
@@ -33,6 +34,21 @@ class ContinuationTests(unittest.TestCase):
         request('continuation', 'E001', 'valid')
         request('continuation', 'E002', 'valid')
         return interrupted
+
+    def test_reversing_request_order_cannot_hide_a_completed_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); self.fixture(root)
+            with self.assertRaisesRegex(ValueError, 'chronological'):
+                assemble(root, ['continuation', 'first'])
+
+    def test_unverifiable_or_tied_timestamps_are_rejected(self):
+        for started in (None, True, float('nan'), float('inf'), 1.):
+            with self.subTest(started=started), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp); self.fixture(root)
+                path = root/'runs/continuation/E001/attempt-01/experiment-record.json'
+                record = read(path); record['started_unix'] = started; save(path, record)
+                with self.assertRaisesRegex(ValueError, 'chronological'):
+                    assemble(root, ['first', 'continuation'])
 
     def test_keeps_completed_failure_and_resumes_only_interrupted_case(self):
         with tempfile.TemporaryDirectory() as tmp:

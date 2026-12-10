@@ -71,29 +71,27 @@ def checker(source, cell, par, seed, budget, power_rails, source_hash):
         try:
             temporary_root = Path(tempfile.gettempdir()).resolve()
             directory_context = tempfile.TemporaryDirectory(prefix='n2s-present-', dir=temporary_root)
+            with directory_context as directory:
+                stage = Path(directory).resolve()
+                assert stage.is_relative_to(temporary_root)
+                path = stage/'candidate-placement.json'
+                write_json(path, data)
+                available = budget.remaining(reserve=3.)
+                if available <= 0:
+                    return dict(status='not_checked', reason='final_publication_reserve',
+                                elapsed_seconds=perf_counter()-started)
+                try:
+                    generate(path, stage/'formal', power_rails=power_rails,
+                             rail_seconds=min(5., available), title=source.stem)
+                except ValueError as error:
+                    outcome = dict(status='failed', reason=str(error))
+                else:
+                    outcome = dict(status='valid')
         except OSError as error:
+            # Temporary creation, export and cleanup are all optional I/O.
+            # Their failure must not prevent independent native publication.
             return dict(status='not_checked', reason='temporary_snapshot_unavailable',
                         detail=str(error), elapsed_seconds=perf_counter()-started)
-        with directory_context as directory:
-            stage = Path(directory).resolve()
-            assert stage.is_relative_to(temporary_root)
-            path = stage/'candidate-placement.json'
-            try:
-                write_json(path, data)
-            except OSError as error:
-                return dict(status='not_checked', reason='temporary_snapshot_unavailable',
-                            detail=str(error), elapsed_seconds=perf_counter()-started)
-            available = budget.remaining(reserve=3.)
-            if available <= 0:
-                return dict(status='not_checked', reason='final_publication_reserve',
-                            elapsed_seconds=perf_counter()-started)
-            try:
-                generate(path, stage/'formal', power_rails=power_rails,
-                         rail_seconds=min(5., available), title=source.stem)
-            except ValueError as error:
-                outcome = dict(status='failed', reason=str(error))
-            else:
-                outcome = dict(status='valid')
         outcome['elapsed_seconds'] = perf_counter()-started
         return outcome
 

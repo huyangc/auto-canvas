@@ -49,6 +49,19 @@ def verify_plan_record(record, plan, tag):
         raise ValueError('Panel request differs from its batch plan: ' + tag)
 
 
+def presentation_selection_note(eligibility):
+    """Describe only the certification actually recorded by the selector."""
+    if not eligibility:
+        return ''
+    rejected = [str(c['candidate_id']) for c in eligibility['checks'] if c['status'] == 'failed']
+    prefix = '候选'+','.join(rejected)+'的正式展示预检失败。' if rejected else ''
+    if eligibility.get('stop_reason') == 'valid':
+        return prefix+'最终选中候选的正式展示预检通过；仍需最终独立出图复验。'
+    if eligibility.get('stop_reason') == 'no_verified_presentation':
+        return prefix+'没有候选通过预检，保留原生首选及失败诊断；不代表正式交付成功。'
+    return prefix+'最终选中候选的展示预检未完成，资格仍未知；以最终独立出图复验为准。'
+
+
 def build(experiment, before, after, output, *, round_zero=None, baseline_roster=None,
           after_roster=None):
     started = perf_counter()
@@ -183,13 +196,7 @@ def build(experiment, before, after, output, *, round_zero=None, baseline_roster
         choice = review.get('selected_candidate')
         reason = ('先比较折角，再比较交叉，最后比较线长；并列时按候选编号。'
                   if selection.get('policy') == 'bends-crossings-wirelength-v1' else '详见实际选择记录。')
-        eligibility = selection.get('presentation_eligibility')
-        if eligibility:
-            rejected = [str(c['candidate_id']) for c in eligibility['checks'] if c['status'] == 'failed']
-            if rejected:
-                reason += '候选'+','.join(rejected)+'的正式展示复验失败，已从实际可交付候选中重新选择。'
-            elif eligibility['stop_reason'] == 'not_checked':
-                reason += '候选展示预检未执行；以最终独立出图复验为准。'
+        reason += presentation_selection_note(selection.get('presentation_eligibility'))
         html.append('<p>程序选中候选 '+escape(str(choice))+'：'+reason+'</p>')
         html.append('<details><summary>完整选图与耗时记录</summary><pre>'+escape(str(dict(selection=selection,
             timing={key:side['timing'] for key,side in zip(('before','after'),sides)})))+'</pre></details><main>')
