@@ -73,7 +73,7 @@ const PAN_KEYS: Record<string, [number, number]> = {
 };
 
 /**
- * A fitted image the user can inspect: Ctrl/Cmd + wheel, a pinch or the
+ * A fitted image the user can inspect: Ctrl/Cmd + wheel, a trackpad pinch or the
  * buttons zoom, dragging
  * or the arrow keys pan a zoomed view, a double-click or Fit returns to the
  * whole drawing.
@@ -201,7 +201,7 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
         data-zoomed={view.scale > 1 || undefined}
         tabIndex={0}
         aria-label={`${alt}: arrow keys pan when zoomed`}
-        title="Ctrl/⌘ + scroll or pinch to zoom, drag to pan, double-click to fit"
+        title="Ctrl/⌘ + scroll or a trackpad pinch zooms (on a touch screen use + and −); drag to pan, double-click to fit"
         onKeyDown={(event) => {
           const step = PAN_KEYS[event.key];
           if (!step || view.scale <= MIN_SCALE) return;

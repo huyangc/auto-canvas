@@ -424,7 +424,11 @@ it("reads the admin engine on open, saves changes immediately, and reports error
     await segments.choose("Algorithm B");
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("403");
     expect(segments.pressed()).toEqual(["Compare A and B (choose per run)"]);
-    expect(segments.buttons.some((b) => b.disabled)).toBe(false);
+    expect(segments.buttons.map((b) => b.disabled)).toEqual([
+      false,
+      false,
+      false,
+    ]);
     await toggle(false);
     await toggle(true);
     expect(segments.buttons.map((b) => [b.disabled, b.title])).toEqual([
@@ -491,7 +495,11 @@ it.each([
         expect.objectContaining({ cache: "no-store" }),
       );
       expect(segments.pressed()).toEqual(["Compare A and B (choose per run)"]);
-      expect(segments.buttons.some((b) => b.disabled)).toBe(false);
+      expect(segments.buttons.map((b) => b.disabled)).toEqual([
+        false,
+        false,
+        false,
+      ]);
       expect(host.querySelector('[role="status"]')).toBeNull();
       expect(host.querySelector('[role="alert"]')?.textContent).toBe(message);
     } finally {
