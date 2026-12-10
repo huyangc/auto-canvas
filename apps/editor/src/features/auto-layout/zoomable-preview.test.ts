@@ -46,14 +46,17 @@ it("keeps the drawing, not its letterbox, in view", () => {
   expect(clampView({ scale: 1.5, x: -500, y: 0 }, b).x).toBe(-75);
 });
 
-it("keeps the centred image point when the viewport resizes", () => {
-  // At 4x in a 200 px wide view, x = -300 centres image-box x = 400 of 800.
-  const view = { scale: 4, x: -300, y: 0 };
-  const next = resizeView(
-    view,
-    { width: 200, height: 100 },
-    { width: 100, height: 100 },
-  );
-  // The image box is now 400 px wide; its middle (200) is again centred.
-  expect(next).toEqual({ scale: 4, x: -150, y: 0 });
+it("keeps the centred drawing point when the viewport resizes", () => {
+  // A square drawing, height-fitted: 100 px wide, centred in 200 x 100.
+  const before = fittedBounds(200, 100, 50, 50);
+  // At 4x, panned so drawing x = 30% (of 100 px) sits at the view centre:
+  // x + (50 + 30) * 4 = 100.
+  const view = { scale: 4, x: 100 - 80 * 4, y: -150 };
+  // Narrowing to 150 px keeps the drawing 100 px (still height-fitted).
+  const after = fittedBounds(150, 100, 50, 50);
+  const next = resizeView(view, before, after);
+  // The same drawing point stays at the new centre: x + (25 + 30) * 4 = 75.
+  expect(next.x + (after.left + 30) * 4).toBeCloseTo(75);
+  expect(next.y).toBeCloseTo(-150);
+  expect(next.scale).toBe(4);
 });
