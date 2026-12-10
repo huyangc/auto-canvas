@@ -2,6 +2,7 @@ import type { RoutedLayoutV2 } from "./types.js";
 import { compareIds } from "../recognize.js";
 import type { Point } from "@icm/model";
 import { canTurnAtTip, type RoutingPin } from "./router-pin-exits.js";
+import { routeVisualCostV2 } from "./router-pass-selection.js";
 import {
   addNetToCongestion,
   removeNetFromCongestion,
@@ -61,7 +62,8 @@ function measureNet(
     }
   }
   let bends = 0;
-  let length = 0;
+  let sidewaysDepartures = 0;
+  let wireLength = 0;
   for (const path of paths) {
     if (path.length < 2) continue;
     bends += path.length - 2;
@@ -72,27 +74,28 @@ function measureNet(
       const terminal = terminals.find(
         ({ landing }) => landing.x === end.x && landing.y === end.y,
       );
-      if (
-        terminal &&
-        canTurnAtTip(
-          terminal,
-          Math.sign(next.x - end.x),
-          Math.sign(next.y - end.y),
-        )
-      )
-        bends++;
+      if (terminal) {
+        const dx = Math.sign(next.x - end.x);
+        const dy = Math.sign(next.y - end.y);
+        if (dx !== terminal.outward.x || dy !== terminal.outward.y) {
+          if (canTurnAtTip(terminal, dx, dy)) bends++;
+          else sidewaysDepartures++;
+        }
+      }
     }
     for (let i = 1; i < path.length; i++) {
       const a = path[i - 1]!;
       const b = path[i]!;
-      length += Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+      wireLength += Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
     }
   }
   return {
+    envelopeBreaches: 0,
     crossings: crosses.size,
     railCrossings: railCrosses.size,
     bends,
-    length,
+    sidewaysDepartures,
+    wireLength,
   };
 }
 
@@ -109,28 +112,24 @@ export function polishSettledRoutesV2(
 ) {
   if ([...routes.keys()].some((id) => hasRouteConflictV2(id, congestion)))
     return false;
-  const cost = ({
-    crossings,
-    railCrossings,
-    bends,
-    length,
-  }: ReturnType<typeof measureNet>) =>
-    (crossings - railCrossings) * 840 +
-    railCrossings * 1_440 +
-    bends * 300 +
-    (length / grid) * 2.5;
+  const cost = (metrics: ReturnType<typeof measureNet>) =>
+    routeVisualCostV2(metrics, grid);
   const worst = () =>
     [...routes]
       .filter(([id]) => !congestion.railNets.has(id))
       .map(([id, paths]) => {
         const terminals = terminalsOf(id);
-        const { crossings, bends } = measureNet(
+        const { crossings, bends, sidewaysDepartures } = measureNet(
           id,
           paths,
           congestion,
           terminals,
         );
-        return { id, terminals, severity: crossings * 3 + bends };
+        return {
+          id,
+          terminals,
+          severity: crossings * 3 + bends + sidewaysDepartures,
+        };
       })
       .filter(({ severity }) => severity > 0)
       .sort((a, b) => b.severity - a.severity || compareIds(a.id, b.id))
@@ -149,13 +148,9 @@ export function polishSettledRoutesV2(
       if (!failed && polylines.length) {
         addNetToCongestion(id, polylines, graph, congestion);
         const afterMetrics = measureNet(id, polylines, congestion, terminals);
-        const crossingTradeAllowed =
-          afterMetrics.railCrossings <= beforeMetrics.railCrossings &&
-          (afterMetrics.crossings <= beforeMetrics.crossings ||
-            afterMetrics.bends === 0);
         if (
           !hasRouteConflictV2(id, congestion) &&
-          crossingTradeAllowed &&
+          afterMetrics.railCrossings <= beforeMetrics.railCrossings &&
           cost(afterMetrics) < previousCost
         ) {
           improved = changed = true;

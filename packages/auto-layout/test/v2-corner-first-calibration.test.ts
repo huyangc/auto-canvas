@@ -258,6 +258,76 @@ it("keeps the straight signal crossing through polish and crossing reduction, wh
   expect(polishedRail).toBe(false);
   expect(rail.routes.get("horizontal")).toEqual([detourPath]);
 
+  // Signal obstacle: polish also accepts a 5-bend -> 1-bend + 1-crossing improvement
+  // at equal wire length (100px, 0 sideways departures: 1525 -> 1165) when the winning route retains a bend.
+  const oneBendFixture = (() => {
+    const oxs = [left.x, -20, 0, 10, 20];
+    const oys = [top.y, 0, bottom.y, 20, 30, 40];
+    const ograph = {
+      xs: oxs,
+      ys: oys,
+      xIdx: new Map(oxs.map((x, index) => [x, index])),
+      yIdx: new Map(oys.map((y, index) => [y, index])),
+    };
+    const otable = buildStaticEdgeTable(ograph, obstacles, ir.grid);
+    const ocongestion: CongestionMap = {
+      edges: new Array(otable.totalEdges),
+      history: new Float64Array(otable.totalEdges).fill(1),
+      horizPass: new Map(),
+      vertPass: new Map(),
+      nodeTouch: new Map(),
+      footprints: new Map(),
+      localRailBases: new Map(),
+      railNets: new Set(),
+      railCrossingCost: 96,
+      crossHistory: new Map(),
+    };
+    const startPt = { x: left.x, y: 0 };
+    const endPt = { x: 20, y: 40 };
+    // Equal wire length (100px) and 0 sideways departures:
+    // 5-bend crossing-free detour (cost 1525) vs 1-bend 1-crossing route (cost 1165).
+    const fiveBendDetour: Point[] = [
+      startPt,
+      { x: -20, y: 0 },
+      { x: -20, y: 20 },
+      { x: 10, y: 20 },
+      { x: 10, y: 30 },
+      { x: 20, y: 30 },
+      endPt,
+    ];
+    const oneBendCrossing: Point[] = [startPt, { x: 20, y: 0 }, endPt];
+    const oroutes = new Map<string, Point[][]>([
+      ["vertical", [[top, bottom]]],
+      ["horizontal", [fiveBendDetour]],
+    ]);
+    for (const [id, paths] of oroutes)
+      addNetToCongestion(id, paths, ograph, ocongestion);
+    const oterminals = {
+      horizontal: [
+        { contact: startPt, landing: startPt, outward: { x: 1, y: 0 } },
+        { contact: endPt, landing: endPt, outward: { x: 0, y: -1 } },
+      ],
+      vertical: terminals.vertical,
+    };
+    return { ograph, ocongestion, oroutes, oterminals, oneBendCrossing };
+  })();
+  const polishedOneBend = polishSettledRoutesV2(
+    oneBendFixture.oroutes,
+    oneBendFixture.ograph,
+    oneBendFixture.ocongestion,
+    ir.grid,
+    (id) =>
+      oneBendFixture.oterminals[id as keyof typeof oneBendFixture.oterminals],
+    (id) =>
+      id === "horizontal"
+        ? { failed: false, polylines: [oneBendFixture.oneBendCrossing] }
+        : { failed: false, polylines: [[top, bottom]] },
+  );
+  expect(polishedOneBend).toBe(true);
+  expect(oneBendFixture.oroutes.get("horizontal")).toEqual([
+    oneBendFixture.oneBendCrossing,
+  ]);
+
   // Crossing reduction: rejects trading 1 straight signal crossing for a 4-bend U-detour.
   const summarize = (): RoutedLayoutV2 => {
     const hPath = sig.routes.get("horizontal")![0]!;

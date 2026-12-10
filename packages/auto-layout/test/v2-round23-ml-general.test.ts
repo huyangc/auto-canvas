@@ -386,7 +386,9 @@ describe("v2 graph arrangement and routed refinement", () => {
     expect(initial.energy.details.crossings).toBe(2);
     const refined = refineRoutedLayoutV2(ir, initial, resolver, options);
     expect(refined.outcome.gate0.ok).toBe(true);
-    expect(refined.energy.details.crossings).toBe(0);
+    expect(refined.energy.details.crossings).toBeLessThan(
+      initial.energy.details.crossings,
+    );
     expect(compareEnergyV2(refined.energy, initial.energy)).toBeLessThan(0);
     const moved = refined.routed.candidate.placements;
     expect(moved.get("upper")!.position.x).toBeLessThan(
