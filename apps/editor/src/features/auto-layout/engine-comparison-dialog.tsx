@@ -6,6 +6,7 @@ import { createProjectSymbolResolver, builtInSymbols } from "@icm/symbols";
 import { DialogCloseButton } from "../../components/dialog-close-button";
 import type { AutoLayoutCellResult } from "./auto-layout-protocol";
 import type { Comparison, EngineChoice } from "./both-engines-worker";
+import { ZoomablePreview } from "./zoomable-preview";
 import "./engine-comparison-dialog.css";
 
 function CellPreview({
@@ -57,7 +58,7 @@ function CellPreview({
     <div>
       <h4>{name}</h4>
       {src ? (
-        <img src={src} alt={`${document.name}, ${name} preview`} />
+        <ZoomablePreview src={src} alt={`${document.name}, ${name} preview`} />
       ) : (
         !refused && <p>Could not preview</p>
       )}
