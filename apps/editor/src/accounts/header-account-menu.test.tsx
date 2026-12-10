@@ -339,6 +339,10 @@ describe("HeaderAccountMenu", () => {
   });
 });
 
+function fullName(button: HTMLButtonElement) {
+  return button.getAttribute("aria-label")?.replace(/^[^:]*: /u, "");
+}
+
 function engineSegments(host: HTMLElement) {
   const group = host.querySelector<HTMLElement>(
     '[role="group"][aria-label="Auto Layout algorithm"]',
@@ -349,10 +353,10 @@ function engineSegments(host: HTMLElement) {
     pressed: () =>
       buttons
         .filter((b) => b.getAttribute("aria-pressed") === "true")
-        .map((b) => b.getAttribute("aria-label")),
+        .map((b) => fullName(b)),
     async choose(name: string) {
       await act(async () => {
-        buttons.find((b) => b.getAttribute("aria-label") === name)!.click();
+        buttons.find((b) => fullName(b) === name)!.click();
       });
     },
   };
@@ -398,9 +402,9 @@ it("reads the admin engine on open, saves changes immediately, and reports error
       "A/B",
     ]);
     expect(segments.buttons.map((b) => b.getAttribute("aria-label"))).toEqual([
-      "Algorithm A",
-      "Algorithm B",
-      "Compare A and B (choose per run)",
+      "A: Algorithm A",
+      "B: Algorithm B",
+      "A/B: Compare A and B (choose per run)",
     ]);
     expect(segments.pressed()).toEqual(["Algorithm A"]);
     await segments.choose("Compare A and B (choose per run)");

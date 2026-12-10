@@ -20,9 +20,12 @@
   border: 1px solid var(--icm-border);
   border-radius: 6px;
   background: white;
-  cursor: zoom-in;
   touch-action: none;
   user-select: none;
+}
+.zoomable-preview-viewport:focus-visible {
+  outline: 2px solid var(--icm-accent);
+  outline-offset: 1px;
 }
 .zoomable-preview-viewport[data-zoomed] {
   cursor: grab;
@@ -39,6 +42,7 @@
 .zoomable-preview-tools {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 4px;
   margin-top: 4px;
