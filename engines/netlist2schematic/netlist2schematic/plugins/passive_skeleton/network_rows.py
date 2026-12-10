@@ -8,7 +8,6 @@ conduction edges. This evidence never assigns voltages or a common column.
 from collections import defaultdict
 
 from netlist2schematic.recognition import device_leveling as dl
-from netlist2schematic.plugins.layout_shared.branch_levels import _rail
 
 VERSION = 'single-feed-passive-network-rows-v1'
 FLAG = 'NETLIST2SCHEMATIC_RSI_NETWORK_ROWS'
@@ -17,6 +16,7 @@ MODE = 'single-feed'
 
 def discover(devices, comps):
     """Return auditable domain evidence; ambiguous boundaries remain unknown."""
+    from netlist2schematic.layout.place_and_route import power_marker_sym
     passive = {name: d for name, d in devices.items()
                if d['cls'] == 'PASSIVE' and d['type'] in ('R', 'L')}
     adjacent, members_at, visible = defaultdict(set), defaultdict(set), defaultdict(list)
@@ -47,7 +47,7 @@ def discover(devices, comps):
         record = dict(id='rl-domain:' + '|'.join(sorted(members)),
                       members=sorted(members), nets=sorted(nodes),
                       upstream=[], downstream=[], control_taps=[], ignored_short_ports=[])
-        reason = 'power_boundary' if any(_rail(net) for net in nodes) else None
+        reason = 'power_boundary' if any(power_marker_sym(net) for net in nodes) else None
         for net in sorted(nodes):
             for name, pin in sorted(visible[net]):
                 if name in members:

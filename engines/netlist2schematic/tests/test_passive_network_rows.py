@@ -80,6 +80,21 @@ class PassiveNetworkRowTests(unittest.TestCase):
         self.assertEqual(len(report['orders']), 2)
         self.assertEqual(len(report['domains'][0]['control_taps']), 3)
 
+    def test_all_rendered_supply_boundaries_skip_fork_orders(self):
+        from netlist2schematic.layout.place_and_route import power_marker_sym
+        for rail in ('vee', 'VEE!', 'vdd', 'VDD!', 'vcc', 'VCC!', 'vpwr!',
+                     'avdd!', 'dvdd!', '0', 'gnd!', 'VSS', 'gnds!', 'agnd!', 'dgnd!'):
+            for bipolar in (False, True):
+                with self.subTest(rail=rail, bipolar=bipolar):
+                    self.assertIsNotNone(power_marker_sym(rail))
+                    devices = fixture(bipolar=bipolar)
+                    devices = {n: {k: rail if v == 'junction' else v for k, v in d.items()}
+                               for n, d in devices.items()}
+                    report = evidence(devices)
+                    self.assertFalse(report['orders'])
+                    self.assertEqual(report['skipped'][0]['reason'], 'power_boundary')
+                    self.assertEqual(report['electrical_node_merges'], [])
+
     def test_orders_cannot_reverse_existing_precedence_and_reject_whole_domain(self):
         devices = fixture()
         proposed = evidence(devices)['orders']
