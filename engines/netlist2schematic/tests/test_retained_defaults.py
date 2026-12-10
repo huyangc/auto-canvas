@@ -26,7 +26,16 @@ class RetainedDefaultTests(unittest.TestCase):
 
     def test_default_configuration_matches_the_retained_final_run(self):
         self.assertEqual({key: strategy_mode(key) for key in RETAINED}, dict(RETAINED))
-        self.assertEqual(len(RETAINED), 14)
+        experiments = {
+            'NETLIST2SCHEMATIC_RSI_PORT_SHAPES',
+            'NETLIST2SCHEMATIC_RSI_FORK_DOMAINS',
+            'NETLIST2SCHEMATIC_RSI_DISPLAY_DOMAINS',
+            'NETLIST2SCHEMATIC_RSI_REGION_ORDER',
+            'NETLIST2SCHEMATIC_RSI_PRESENTATION_ELIGIBILITY',
+        }
+        self.assertEqual(len(set(RETAINED) - experiments), 14)
+        self.assertEqual({key: strategy_mode(key) for key in experiments},
+                         {key: 'off' for key in experiments})
 
     def test_single_feed_display_evidence_is_default_with_independent_rollback(self):
         from tests.test_passive_network_rows import fixture, to_document

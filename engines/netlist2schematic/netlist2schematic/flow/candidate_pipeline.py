@@ -176,7 +176,7 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
                    spacing_scale=1.5, fallback_seconds=60, fallback_policy='auto',
                    rescue_policy='auto', finishing_reserve=10, simplify_policy='safe',
                    simplify_seconds=5, route_tradeoff='strict', branch_layout='off',
-                   recovery_experiment=None, candidate_archive=None):
+                   recovery_experiment=None, candidate_archive=None, presentation_check=None):
     """Finish both primary pipelines; candidate 1 is failure-only.
 
     Exhaustion preserves diagnostics instead of replacing the active framework
@@ -245,9 +245,18 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
         budget_limit=budget.remaining(reserve=5.))
     if branch_layout == 'auto':
         from netlist2schematic.plugins.organization.branch_layout import select_results
-        selected, selection = select_results(results)
+        selector = select_results
     else:
-        selected, selection = select_result(results, stage='after_shared_route_simplification')
+        selector = lambda values: select_result(values, stage='after_shared_route_simplification')
+    if presentation_check is None:
+        selected, selection = selector(results)
+    else:
+        from netlist2schematic.flow.presentation_eligibility import choose
+        selected, selection = choose(results, selector, presentation_check)
+        for check in selection['presentation_eligibility']['checks']:
+            for record in records:
+                if record['candidate_id'] == check['candidate_id']:
+                    record['presentation_validation'] = deepcopy(check)
     _, placement, comps, nets, index, metadata, routed, quality, identifier = selected
     report.update(selected_candidate=identifier, selected_stage=metadata.get('routing_stage', 'normal'),
                   reference_fallback_used=identifier == '1', selection=deepcopy(selection),
