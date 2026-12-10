@@ -10,6 +10,7 @@ import type {
 import {
   endpointKey,
   hasExplicitMosBulkRoute,
+  isVisibleEndpoint,
   mosBulkKind,
   resolveDetachedMosBulkDefault,
   resolveEndpointPoint,
@@ -455,18 +456,26 @@ function partFragmentNetId(
     const endpoint = { kind: "terminal" as const, ...pin };
     const netId = byEndpoint.get(endpointKey(endpoint));
     if (!netId) continue;
+    // Only a visible contact is drawn near the label. Hidden or unresolved
+    // contacts still identify a fragment when no visible one resolves.
     const point =
-      position && resolver && resolveEndpointPoint(draft, resolver, endpoint);
-    // Hidden or unresolved contacts still identify fragments when none has geometry.
+      position &&
+      resolver &&
+      isVisibleEndpoint(draft, resolver, endpoint) &&
+      resolveEndpointPoint(draft, resolver, endpoint);
     const distance =
       point && position
         ? Math.hypot(point.x - position.x, point.y - position.y)
         : Infinity;
+    // Rotated contacts that are equally far can differ by rounding error.
+    const tie =
+      nearest !== undefined &&
+      (distance === nearest.distance ||
+        Math.abs(distance - nearest.distance) <= 1e-6);
     if (
       !nearest ||
-      distance < nearest.distance ||
-      (distance === nearest.distance &&
-        netId.localeCompare(nearest.netId, "en") < 0)
+      (!tie && distance < nearest.distance) ||
+      (tie && netId.localeCompare(nearest.netId, "en") < 0)
     )
       nearest = { netId, distance };
   }
