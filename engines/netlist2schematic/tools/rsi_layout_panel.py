@@ -14,10 +14,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from rsi_candidate_review import build_case
 from rsi_experiment import file_hash, read, save
 from rsi_measure import checked_audit
-from rsi_replay import request_timing, verify_request_parameters
+from rsi_replay import request_timing, verify_request_parameters, load_verified_side
+from rsi_comparison import compare_audits, frozen_case_scope, load_frozen_anchor, load_frozen_decision
 
 
-def build(experiment, before, after, output):
+def build(experiment, before, after, output, *, round_zero=None):
     started = perf_counter()
     experiment, output = Path(experiment), Path(output)
     if output.exists():
@@ -32,6 +33,9 @@ def build(experiment, before, after, output):
         raise ValueError('Dataset manifest changed')
     manifest = read(protocol['manifest'])
     cases = {c['tag']: c for c in manifest['cases']}
+    decision = load_frozen_decision(experiment) if round_zero else None
+    zero = ({row['tag']: row['base'] for row in load_frozen_anchor(experiment, round_zero)['cases']}
+            if round_zero else {})
     output.mkdir(parents=True)
     html = ['<!doctype html><html lang="zh"><meta charset="utf-8"><title>布局对照</title>',
         '<style>body{font:16px/1.5 system-ui;margin:20px}main{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}',
@@ -67,6 +71,20 @@ def build(experiment, before, after, output):
                   if archive.exists() else dict(candidates={}, selected_candidate=None,
                                                selection=None, export_seconds=0))
         old, current = (s['record'] for s in sides)
+        measured = None
+        if decision is not None:
+            zero_record, zero_audit = load_verified_side(zero[tag], protocol, tag)
+            scope = frozen_case_scope(experiment, tag, 40)
+            measured = dict(
+                before=compare_audits(decision, sides[0]['audit'], sides[1]['audit'], zero_audit,
+                                      scope_hash=scope, unit_h=40),
+                round_zero=compare_audits(decision, zero_audit, sides[1]['audit'], zero_audit,
+                                          scope_hash=scope, unit_h=40))
+            for view, records in ((measured['before'], (old, current, zero_record)),
+                                  (measured['round_zero'], (zero_record, current))):
+                if any(r.get('routing_stage') == 'bus_fallback' for r in records):
+                    view['formal'] = dict(classification='invalid', reason='Bus is not an ordinary layout')
+                    view['supported'] = dict(classification='unavailable', automatic_promotion=False)
         panels = [('GT', str(gt), None), ('基线', old.get('formal_svg') if sides[0]['audit']['status']=='valid' else None,
                                        old.get('metrics', old['status']))]
         for cid in ('2', '3'):
@@ -76,6 +94,12 @@ def build(experiment, before, after, output):
                        current.get('formal_svg') if sides[1]['audit']['status']=='valid' else None,
                        current.get('metrics', current['status'])))
         html.append('<section><h2>'+escape(tag+' · '+cases[tag]['title'])+'</h2>')
+        if measured:
+            view = measured['before']
+            html.append('<p>冻结标准完整判定：'+escape(view['formal']['classification'])
+                        +'；可计算部分：'+escape(view['supported']['classification'])
+                        +'。未知项不能由局部指标或人工观察替代。</p><details><summary>双参照指标、覆盖缺口</summary><pre>'
+                        +escape(str(measured))+'</pre></details>')
         timings = [side['timing'].get('generation_seconds') for side in sides]
         html.append('<p>生成时间：'+ ' → '.join('未知' if t is None else f'{t:.2f}秒' for t in timings)
                     +f'；本页候选复验与绘制：{review["export_seconds"]:.2f}秒。</p>')
@@ -92,13 +116,16 @@ def build(experiment, before, after, output):
             html.append('<article><b>'+escape(label)+'</b><p>'+escape(description)+'</p>'+picture(image)+'</article>')
         html.append('</main></section>')
         rows.append(dict(tag=tag, before=sides[0], after=sides[1], candidate_review=review,
+                         frozen_comparison=measured,
                          visual_acceptance='pending', counts_as_layout_improvement=False))
     html.append('<dialog id="zoom"><button onclick="this.parentElement.close()">关闭</button><img></dialog>'
                 '<script>document.querySelectorAll("article img").forEach(i=>i.onclick=()=>{'
                 'let d=document.getElementById("zoom");d.querySelector("img").src=i.src;d.showModal();});</script></html>')
     (output/'index.html').write_text(''.join(html), encoding='utf8')
-    report = dict(version='layout-round-panel-v1', protocol_sha256=file_hash(experiment/'protocol.json'),
+    report = dict(version='layout-round-panel-v2', protocol_sha256=file_hash(experiment/'protocol.json'),
                   before=before, after=after, cases=rows, export_seconds=perf_counter()-started,
+                  round_zero=str(round_zero) if round_zero else None,
+                  round_zero_sha256=file_hash(round_zero) if round_zero else None,
                   no_generation=True, no_automatic_promotion=True)
     save(output/'comparison.json', report)
     print(output/'index.html')
@@ -109,5 +136,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(__doc__)
     for name in ('experiment', 'before', 'after', 'output'):
         parser.add_argument('--'+name, required=True)
+    parser.add_argument('--round-zero')
     args = parser.parse_args()
-    build(args.experiment, args.before, args.after, args.output)
+    build(args.experiment, args.before, args.after, args.output, round_zero=args.round_zero)

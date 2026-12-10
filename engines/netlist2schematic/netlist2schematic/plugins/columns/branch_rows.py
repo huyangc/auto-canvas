@@ -111,6 +111,16 @@ def plan_branch_correspondence(par, devices, comps, nets, index, row_of, structu
     cost_started = cost_deadline = None
 
     def finish(reason):
+        nonlocal current
+        from netlist2schematic.common.retained_strategies import strategy_mode
+        from .display_domains import FLAG, coordinate
+        if strategy_mode(FLAG) == 'coordinate' and reason not in ('deadline', 'original_order_inconsistent'):
+            protected = {comps[n]['id'] if isinstance(n, int) else n for n in fixed}
+            protected.update(n for col in report['columns']
+                             if col['locked_reason'] == 'original_conduction_cycle' for n in col['members'])
+            current, domain = coordinate(current, active, report['relations'], report['strict_orders'],
+                report['preserved_same_rows'], fixed=protected, deadline=deadline)
+            report['display_domains'] = domain
         report.update(stop_reason=reason, rows_after=dict(current),
                       active_rows_after={n: current[n] for n in active},
                       elapsed_seconds=round(perf_counter()-started, 6))
