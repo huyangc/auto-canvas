@@ -1,0 +1,29 @@
+# T256 review
+
+## Round 1 — codex gpt-6.2-astra
+
+Verdict: accepted.
+
+The diff stays in the owned paths. `label-nearness.ts` holds the single rule
+(text box within 80 document units of the bound physical component's wires or
+contact points), and both `conductorHasNamingLabel` and
+`verifyVisibleSupplies` use it. The verifier refactor keeps
+`NATIVE_SUPPLY_LABEL_UNBOUND` for a net-label owner that names the wrong net
+or none, keeps the `hiddenOnly` exemption and the marker contacts, and now
+skips `global-declaration` owners explicitly (they were skipped before by
+falling through both branches).
+
+Lead checks:
+
+- The slow test "writes a verified editable RC drawing and preserves its
+  source" also fails with only `split-label.ts` and `visible-supplies.ts`
+  reverted to the base (1 failed, 24 passed). It is pre-existing and not
+  caused by this task.
+- The three gallery byte differences (`9r4prxnen5`, `m7jcwrpkex`,
+  `8pvqfhsxqr`) are all on the known adaptive-search variance list. In each
+  one the far label is not a claim owner on the changed piece, and replaying
+  the baseline wire plans reproduces the baseline files.
+
+Renumbering: another task merged as T254 on main while this one was planned,
+so this task is T256 (branch `task/T256-n2s-label-nearness`; the worktree
+directory keeps its old name).

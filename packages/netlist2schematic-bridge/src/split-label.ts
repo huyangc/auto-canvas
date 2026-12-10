@@ -1,9 +1,7 @@
 import {
-  deriveElectricalTopologyProjection,
   endpointKey,
   isMosBulkTerminal,
   isVisibleEndpoint,
-  resolveAnnotationName,
   resolveEndpointConnection,
   resolveNetLabelBinding,
 } from "@icm/derived";
@@ -24,6 +22,11 @@ import {
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import type { SchematicEdit } from "@icm/edit-engine";
+import {
+  matchingNamingLabel,
+  namingLabelGeometry,
+  labelNearBoundConductor,
+} from "./label-nearness.js";
 import type { Profile } from "./profile.js";
 
 function hasHiddenBinding(
@@ -95,24 +98,6 @@ export type SplitLabelHost = {
   tip: Point;
 };
 
-export function visibleNamingLabelBinding(
-  doc: SchematicDocument,
-  resolver: SymbolResolver,
-  id: string,
-  netId: string,
-  name: string,
-) {
-  const label = doc.annotations.find((a) => a.id === id);
-  if (
-    !label ||
-    label.visible === false ||
-    label.netId !== netId ||
-    foldNetName(resolveAnnotationName(doc, label)) !== foldNetName(name)
-  )
-    return;
-  return resolveNetLabelBinding(doc, resolver, label);
-}
-
 export function markerNameClaim(
   doc: SchematicDocument,
   netId: string,
@@ -157,16 +142,22 @@ export function conductorHasNamingLabel(
       (e) => e.id === claim.id,
     );
     if (!planned || savedClaim?.kind !== "name-claim") return false;
-    const binding = visibleNamingLabelBinding(
+    const label = matchingNamingLabel(planned, labelId, savedClaim.netId, name);
+    if (!label || label.visible === false) return false;
+    const geometry = namingLabelGeometry(planned, resolver);
+    const binding = resolveNetLabelBinding(
       planned,
       resolver,
-      labelId,
-      savedClaim.netId,
-      name,
+      label,
+      geometry.routing,
     );
-    if (!binding) return false;
+    if (
+      !binding ||
+      !labelNearBoundConductor(planned, resolver, label, binding, geometry)
+    )
+      return false;
     const { endpointToPhysicalComponent, logicalNetByBaseNet } =
-      deriveElectricalTopologyProjection(planned, resolver);
+      geometry.topology;
     const component = endpointToPhysicalComponent.get(
       endpointKey(binding.endpoint),
     );
