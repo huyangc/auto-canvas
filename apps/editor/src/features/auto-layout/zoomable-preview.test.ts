@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { zoomAt } from "./zoomable-preview";
+import { panBy, zoomAt } from "./zoomable-preview";
 
 it("keeps the point under the cursor fixed while zooming", () => {
   const start = { scale: 2, x: -50, y: -20 };
@@ -18,5 +18,20 @@ it("clamps the scale and returns to the fitted view at 100%", () => {
     scale: 1,
     x: 0,
     y: 0,
+  });
+});
+
+it("keeps the fitted view still and a zoomed image covering the viewport", () => {
+  expect(panBy({ scale: 1, x: 0, y: 0 }, 30, -20, 200, 100)).toEqual({
+    scale: 1,
+    x: 0,
+    y: 0,
+  });
+  const zoomed = { scale: 2, x: -50, y: -20 };
+  expect(panBy(zoomed, 10, 5, 200, 100)).toEqual({ scale: 2, x: -40, y: -15 });
+  expect(panBy(zoomed, 500, -500, 200, 100)).toEqual({
+    scale: 2,
+    x: 0,
+    y: -100,
   });
 });

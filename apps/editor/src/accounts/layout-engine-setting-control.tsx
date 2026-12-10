@@ -91,7 +91,7 @@ export function LayoutEngineSettingControl({ open }: { open: boolean }) {
                 key={choice.engine}
                 type="button"
                 className="layout-engine-segment"
-                aria-label={choice.name}
+                aria-label={`${choice.short}: ${choice.name}`}
                 aria-pressed={setting?.engine === choice.engine}
                 title={blocked ? reason : choice.name}
                 disabled={!setting || saving || blocked}

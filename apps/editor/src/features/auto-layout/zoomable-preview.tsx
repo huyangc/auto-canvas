@@ -16,25 +16,76 @@ export function zoomAt(view: View, factor: number, px: number, py: number) {
 }
 
 /**
+ * Moves `view` by (dx, dy), keeping the scaled image covering the
+ * `width` x `height` viewport: the fitted view never moves.
+ */
+export function panBy(
+  view: View,
+  dx: number,
+  dy: number,
+  width: number,
+  height: number,
+) {
+  const clamp = (value: number, size: number) =>
+    Math.min(0, Math.max(size - size * view.scale, value));
+  return {
+    ...view,
+    x: clamp(view.x + dx, width),
+    y: clamp(view.y + dy, height),
+  };
+}
+
+const PAN_KEYS: Record<string, [number, number]> = {
+  ArrowLeft: [1, 0],
+  ArrowRight: [-1, 0],
+  ArrowUp: [0, 1],
+  ArrowDown: [0, -1],
+};
+
+/**
  * A fitted image the user can inspect: wheel or the buttons zoom, dragging
- * pans, a double-click or Fit returns to the whole drawing.
+ * or the arrow keys pan a zoomed view, a double-click or Fit returns to the
+ * whole drawing.
  */
 export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>(FIT);
+  const current = useRef(view);
+  current.current = view;
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
 
   useEffect(() => setView(FIT), [src]);
 
-  // React's wheel listener is passive, so it cannot keep the dialog from
-  // scrolling while the preview zooms.
-  useEffect(() => {
+  function pan(dx: number, dy: number) {
     const el = box.current;
     if (!el) return;
+    setView((v) => panBy(v, dx, dy, el.clientWidth, el.clientHeight));
+  }
+
+  // React's wheel listener is passive, so it cannot keep the dialog from
+  // scrolling while the preview zooms. At a zoom limit the wheel scrolls the
+  // dialog instead, so a fitted preview does not trap scrolling.
+  useEffect(() => {
+    const target = box.current;
+    if (!target) return;
+    const el: HTMLDivElement = target;
     function onWheel(event: WheelEvent) {
+      const unit =
+        event.deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? 16
+          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? el.clientHeight
+            : 1;
+      const factor = Math.exp(-event.deltaY * unit * 0.0015);
+      const { scale } = current.current;
+      if (
+        factor === 1 ||
+        (factor < 1 && scale <= MIN_SCALE) ||
+        (factor > 1 && scale >= MAX_SCALE)
+      )
+        return;
       event.preventDefault();
-      const rect = el!.getBoundingClientRect();
-      const factor = Math.exp(-event.deltaY * 0.0015);
+      const rect = el.getBoundingClientRect();
       setView((v) =>
         zoomAt(v, factor, event.clientX - rect.left, event.clientY - rect.top),
       );
@@ -61,8 +112,16 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
         ref={box}
         className="zoomable-preview-viewport"
         data-zoomed={view.scale > 1 || undefined}
+        tabIndex={0}
+        aria-label={`${alt}: arrow keys pan when zoomed`}
+        onKeyDown={(event) => {
+          const step = PAN_KEYS[event.key];
+          if (!step || view.scale <= MIN_SCALE) return;
+          event.preventDefault();
+          pan(step[0] * 40, step[1] * 40);
+        }}
         onPointerDown={(event) => {
-          if (event.button !== 0) return;
+          if (event.button !== 0 || view.scale <= MIN_SCALE) return;
           event.currentTarget.setPointerCapture(event.pointerId);
           drag.current = {
             id: event.pointerId,
@@ -77,7 +136,7 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
           const dy = event.clientY - d.y;
           d.x = event.clientX;
           d.y = event.clientY;
-          setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
+          pan(dx, dy);
         }}
         onPointerUp={() => (drag.current = null)}
         onPointerCancel={() => (drag.current = null)}
