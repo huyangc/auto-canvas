@@ -9,7 +9,8 @@ from tests.test_branch_levels import mos
 from tests.test_series_alignment import PAR
 from netlist2schematic.recognition.circuit_structures import analyze_structures
 from netlist2schematic.plugins.passive_skeleton.plan import compile_plan
-from netlist2schematic.plugins.passive_skeleton.bay_channels import reserve_channel, refine_with_channel
+from netlist2schematic.plugins.passive_skeleton.bay_channels import (
+    _open_channel, reserve_channel, refine_with_channel)
 from netlist2schematic.plugins.passive_skeleton.module_connections import check_guides
 from netlist2schematic.plugins.preflight.placement_preflight import _static_faults
 from netlist2schematic.routing.routing_rules import build_scene, RoutingOptions
@@ -75,6 +76,59 @@ def reserve(args, **kwargs):
 
 
 class BayChannelTests(unittest.TestCase):
+    def test_free_strip_checks_other_bodies_markers_and_fixed_leads(self):
+        args = fixture()
+        frame, report = reserve(args)
+        self.assertTrue(report['applied'])
+        scene = build_scene(PAR, args[2], frame, args[3], options=OPTIONS)
+        controls = [p for pins in scene.pins.values() for p in pins
+                    if p.component in (args[3]['low_l'], args[3]['low_r']) and p.pin == 'G']
+        body = dict(scene.body_rects)[args[3]['bridge']]
+        strip = report['channel_clearance']['strip']
+        x, y = (strip[0]+strip[2])/2, (strip[1]+strip[3])/2
+        for obstruction in ('body', 'marker', 'fixed_lead', 'pin'):
+            with self.subTest(obstruction=obstruction):
+                changed = deepcopy(scene)
+                if obstruction == 'body':
+                    changed.body_rects.append((999, (x-2, y-2, x+2, y+2)))
+                elif obstruction == 'marker':
+                    changed.marker_rects.append(('supply', (x-2, y-2, x+2, y+2)))
+                elif obstruction == 'fixed_lead':
+                    changed.fixed_segments['foreign'] = [((x, strip[1]-20), (x, strip[3]+20))]
+                else:
+                    changed.all_pins['foreign'] = [(x, strip[1]+2), (x, strip[3]-2)]
+                result = _open_channel(changed, body, controls, None)
+                self.assertFalse(result['clear'], result)
+                self.assertTrue(result['blockers'])
+        scene.body_rects.append((999, (strip[2]+5, y-2, strip[2]+9, y+2)))
+        self.assertTrue(_open_channel(scene, body, controls, None)['clear'])
+
+    def test_other_geometry_inside_new_gap_rolls_back_the_entire_proposal(self):
+        args = fixture()
+        original = deepcopy(args[0].__dict__)
+        calls = 0
+
+        def scene_with_obstruction(*values, **kwargs):
+            nonlocal calls
+            calls += 1
+            scene = build_scene(*values, **kwargs)
+            if calls == 2:
+                boxes = dict(scene.body_rects)
+                top = boxes[args[3]['bridge']][3]
+                bottom = boxes[args[3]['low_l']][1]
+                scene.body_rects.append((999, (460, top+2, 468, bottom-2)))
+            return scene
+
+        with patch('netlist2schematic.plugins.passive_skeleton.bay_channels.build_scene',
+                   side_effect=scene_with_obstruction):
+            after, report = reserve(args)
+        self.assertIs(after, args[0])
+        self.assertEqual(report['stop_reason'], 'channel_still_obstructed')
+        self.assertFalse(report['channel_clearance']['clear'])
+        for field in ('cell_of', 'orient', 'row_y', 'column_x', 'passive_local_offsets',
+                      'passive_module_guides', 'row_of', 'comp_at'):
+            self.assertEqual(getattr(after, field), original[field])
+
     def test_normal_refinement_keeps_its_quota_and_latest_result(self):
         args = fixture()
         current = deepcopy(args[0])
