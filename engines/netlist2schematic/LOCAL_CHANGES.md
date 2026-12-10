@@ -221,7 +221,8 @@ repository checker. An upstream update must reconcile these local additions.
 
 ## RSI-round4 local experiment
 
-Task branch: `N2Simprove-by-zsh-20261210`. Scope, actual promotion status, opt-outs and evidence
+Task branch: `N2Simprove-by-zsh-20261210`. Task base: `3cc6b6b78352df06047cd45b9cf85f13bf7e2e37`.
+Scope, actual promotion status, opt-outs and evidence
 are in `docs/rsi-eval100/round4-results.md`. Recording provenance does not itself enable a strategy.
 Original experiment reports preserve the defaults of their own frozen versions.
 
@@ -256,7 +257,9 @@ repository checker. An upstream update must reconcile these local additions.
 | `tests/test_candidate_archive.py` | Local addition |
 | `tests/test_passive_network_rows.py` | Local addition |
 | `tests/test_rsi_comparison.py` | Local addition |
+| `tests/test_rsi_vendor.py` | Local addition |
 | `tools/rsi_candidate_review.py` | Local addition |
 | `tools/rsi_comparison.py` | Local addition |
 | `tools/rsi_layout_routing.py` | Local addition |
 | `tools/rsi_replay.py` | Local addition |
+| `tools/rsi_vendor.py` | Local addition |

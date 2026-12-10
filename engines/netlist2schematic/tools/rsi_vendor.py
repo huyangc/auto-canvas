@@ -33,10 +33,6 @@ def refresh(engine, git, base, *, task='RSI-eval100', branch='N2Simprove-by-zsh'
     prefix = 'engines/netlist2schematic/'
     def paths(*arguments):
         return subprocess.check_output([git, '-C', str(root), *arguments], text=True).splitlines()
-    changed = paths('diff', '--name-only', base, '--', prefix)
-    changed += paths('ls-files', '--others', '--exclude-standard', '--', prefix)
-    if any(not path.startswith(prefix) for path in changed):
-        raise ValueError('Change outside engine')
     manifest_path = engine/'VENDOR.json'
     manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
     ledger_path = engine/'LOCAL_CHANGES.md'
@@ -45,6 +41,33 @@ def refresh(engine, git, base, *, task='RSI-eval100', branch='N2Simprove-by-zsh'
         raise ValueError('Use a single plain task identifier')
     if any(c in branch + report for c in '\n\r`'):
         raise ValueError('Branch and report must be single-line identifiers')
+    try:
+        actual = paths('symbolic-ref', '--quiet', '--short', 'HEAD')
+    except subprocess.CalledProcessError as exc:
+        raise ValueError('Refresh needs the named task branch, not detached HEAD') from exc
+    if actual != [branch]:
+        raise ValueError('Task branch differs from the actual checkout')
+    base_commit = paths('rev-parse', '--verify', base + '^{commit}')[0]
+    ancestry = subprocess.run([git, '-C', str(root), 'merge-base', '--is-ancestor',
+                               base_commit, 'HEAD'], check=False, capture_output=True)
+    if ancestry.returncode != 0:
+        raise ValueError('Task base must be an ancestor of this checkout')
+    heading = re.search(r'^## ' + re.escape(task) + r' local experiment\n(.*?)(?=^## |\Z)',
+                        ledger, flags=re.M | re.S)
+    if heading:
+        old_branch = re.search(r'Task branch: `([^`]+)`', heading[1])
+        old_base = re.search(r'Task base: `([^`]+)`', heading[1])
+        # Read the explicit replay command in older ledgers before adding the
+        # canonical base field. Do not silently reattribute a later task diff.
+        old_base = old_base or re.search(r'--base "([^"\n]+)"', heading[1])
+        if old_branch and old_branch[1] != branch:
+            raise ValueError('Existing task belongs to another branch; use a new task')
+        if old_base and paths('rev-parse', '--verify', old_base[1] + '^{commit}')[0] != base_commit:
+            raise ValueError('Existing task base differs; its diff scope is frozen')
+    changed = paths('diff', '--name-only', base_commit, '--', prefix)
+    changed += paths('ls-files', '--others', '--exclude-standard', '--', prefix)
+    if any(not path.startswith(prefix) for path in changed):
+        raise ValueError('Change outside engine')
     notes = []
     for path in sorted(set(changed)):
         relative = path[len(prefix):]
@@ -65,7 +88,8 @@ def refresh(engine, git, base, *, task='RSI-eval100', branch='N2Simprove-by-zsh'
             entry['local']['added'] = True
         notes.append(f"| `{relative}` | {'Local addition' if added else 'Local override'} |")
     section = '## ' + task + ' local experiment\n' + f'''
-Task branch: `{branch}`. Scope, actual promotion status, opt-outs and evidence
+Task branch: `{branch}`. Task base: `{base_commit}`.
+Scope, actual promotion status, opt-outs and evidence
 are in `{report}`. Recording provenance does not itself enable a strategy.
 Original experiment reports preserve the defaults of their own frozen versions.
 
@@ -78,7 +102,7 @@ this ledger, and refuses an upstream sync over recorded local edits.
 Refresh only this task's diff from the engine directory with:
 
 ```text
-python tools/rsi_vendor.py --git "<git>" --base "{base}" --task "{task}" --branch "{branch}" --report "{report}"
+python tools/rsi_vendor.py --git "<git>" --base "{base_commit}" --task "{task}" --branch "{branch}" --report "{report}"
 ```
 
 This command does not change runtime code, symbols, the upstream commit, or the
