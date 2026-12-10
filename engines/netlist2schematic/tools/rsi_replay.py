@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from html import escape
+from math import isfinite
 from pathlib import Path
 
 from rsi_comparison import compare_audits, load_frozen_anchor, load_frozen_decision
@@ -42,6 +43,23 @@ def reference_gates(decision, incumbent_cases, zero_cases, tags):
     return dict(references=gates,
                 both_numeric_gates_pass=all(g['eligible_against_this_reference'] for g in gates.values()),
                 automatic_promotion=False, reason='Phase-end visual review is independently required')
+
+
+def ordinary_success(record, audit):
+    return audit['status'] == 'valid' and record.get('routing_stage') != 'bus_fallback'
+
+
+def request_timing(record):
+    total = record.get('total_seconds')
+    if '--capture-candidates' not in record.get('command', []):
+        return dict(generation_seconds=total, request_total_seconds=total,
+                    archive_seconds=None, basis='no candidate capture requested')
+    completed = record.get('delivery_completed_seconds')
+    if type(completed) not in (int, float) or not isfinite(completed) or completed < 0:
+        completed = None
+    return dict(generation_seconds=completed, request_total_seconds=total,
+        archive_seconds=(record.get('capture_finalization') or {}).get('seconds'),
+        basis='verified delivery timestamp' if completed is not None else 'legacy capture; generation duration unknown')
 
 
 def load_verified_side(side, protocol, tag):
@@ -98,20 +116,25 @@ def replay(experiment, summary_path, anchor_path):
         zero_comparison = compare_audits(decision, sides[2][1], sides[1][1], sides[2][1],
                                         scope_hash=scope, unit_h=LIBRARY_H)
         records, audits = zip(*sides)
+        for view, indexes in ((comparison, (0,1,2)), (zero_comparison, (2,1,2))):
+            if any(records[i].get('routing_stage') == 'bus_fallback' for i in indexes):
+                view['formal'] = dict(classification='invalid', review_flags=[],
+                    reason='Bus fallback is excluded from ordinary drawing evaluation')
+                view['supported'] = dict(classification='unavailable', automatic_promotion=False)
+        timings = dict(before=request_timing(records[0]), after=request_timing(records[1]))
         rows.append(dict(tag=tag, comparison=comparison, round_zero_comparison=zero_comparison,
             source_sha256=protocol['inputs'][tag]['sha256'],
             independent_audit_sha256=[file_hash(Path(s['record']).with_name('independent-audit.json'))
                                      for s in (row['base'], row['new'], zeros[tag])],
             native_metrics=dict(before=audits[0].get('metrics'), after=audits[1].get('metrics')),
-            generation_seconds=dict(before=records[0].get('total_seconds'),
-                                    after=records[1].get('total_seconds'))))
-        aggregate.append(dict(id=tag, baseline_success=audits[0]['status'] == 'valid',
-            candidate_success=audits[1]['status'] == 'valid',
+            timing=timings, generation_seconds={key:value['generation_seconds'] for key,value in timings.items()}))
+        aggregate.append(dict(id=tag, baseline_success=ordinary_success(records[0], audits[0]),
+            candidate_success=ordinary_success(records[1], audits[1]),
             baseline_bus=records[0].get('routing_stage') == 'bus_fallback',
             candidate_bus=records[1].get('routing_stage') == 'bus_fallback',
             comparison=comparison['formal']))
-        zero_aggregate.append(dict(id=tag, baseline_success=audits[2]['status'] == 'valid',
-            candidate_success=audits[1]['status'] == 'valid',
+        zero_aggregate.append(dict(id=tag, baseline_success=ordinary_success(records[2], audits[2]),
+            candidate_success=ordinary_success(records[1], audits[1]),
             baseline_bus=records[2].get('routing_stage') == 'bus_fallback',
             candidate_bus=records[1].get('routing_stage') == 'bus_fallback',
             comparison=zero_comparison['formal']))
@@ -129,7 +152,7 @@ def replay(experiment, summary_path, anchor_path):
 
 def render(report):
     titles = dict(unknown='未知（覆盖不足）', equivalent='相当', win='改善', loss='退步',
-                  tradeoff='取舍', invalid='未通过验收', improvement_only='已测项改善',
+                  tradeoff='取舍', invalid='未满足普通成品比较条件', improvement_only='已测项改善',
                   regression_only='已测项退步', within_resolution='已测项变化在容差内',
                   unavailable='无可靠比较')
     body = ['<!doctype html><html lang="zh"><meta charset="utf-8"><title>冻结评价复算</title>',

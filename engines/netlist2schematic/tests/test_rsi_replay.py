@@ -7,7 +7,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'tools'))
-from rsi_replay import reference_gates, verify_request_parameters
+from rsi_replay import ordinary_success, reference_gates, request_timing, verify_request_parameters
 from tests.test_rsi_comparison import audit, compare, decision
 
 
@@ -54,6 +54,24 @@ class ReplayScopeTests(unittest.TestCase):
         result=reference_gates(decision,cases(old),cases(zero),tags)
         self.assertTrue(result['both_numeric_gates_pass'])
         self.assertFalse(result['automatic_promotion'])
+
+    def test_bus_is_not_an_ordinary_success_for_either_reference(self):
+        self.assertTrue(ordinary_success({'routing_stage':'normal'},audit()))
+        self.assertFalse(ordinary_success({'routing_stage':'bus_fallback'},audit()))
+        self.assertFalse(ordinary_success({'routing_stage':'normal'},{'status':'invalid'}))
+
+    def test_archive_cost_is_never_reported_as_generation(self):
+        r=dict(command=['--capture-candidates'],total_seconds=125,delivery_completed_seconds=119,
+               capture_finalization={'seconds':5})
+        timing=request_timing(r)
+        self.assertEqual(timing['generation_seconds'],119)
+        self.assertEqual(timing['archive_seconds'],5)
+        self.assertEqual(timing['request_total_seconds'],125)
+        r.pop('delivery_completed_seconds');r.pop('capture_finalization')
+        self.assertIsNone(request_timing(r)['generation_seconds'])
+        self.assertIsNone(request_timing(r)['archive_seconds'])
+        r['command']=[]
+        self.assertEqual(request_timing(r)['generation_seconds'],125)
 
 
 if __name__ == '__main__':
