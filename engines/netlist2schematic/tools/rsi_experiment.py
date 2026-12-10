@@ -261,6 +261,18 @@ def execute_owned(command, cwd, log_path, seconds, experiment_env=None, *, produ
                         raise subprocess.TimeoutExpired(command, seconds)
                     try:
                         code = process.wait(timeout=min(.1, seconds-elapsed))
+                        # Publication and a failed archive write can both occur
+                        # between polls. Keep the real process code and inspect
+                        # the finished delivery once more before classifying it.
+                        delivery = confirmed_delivery(delivery_path)
+                        if delivery is not None:
+                            delivered_at = time.perf_counter()-start
+                            completed_at = delivery['written_unix']-started_unix
+                            if 0 <= completed_at <= seconds:
+                                capture = dict(status='complete' if code == 0 else 'failed',
+                                    budget_seconds=capture_seconds, seconds=None,
+                                    timing_basis='child exited between polls; archive duration unknown',
+                                    verified_delivery=delivery)
                         break
                     except subprocess.TimeoutExpired:
                         pass

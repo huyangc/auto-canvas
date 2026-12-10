@@ -154,6 +154,25 @@ class ExperimentContractTests(unittest.TestCase):
         self.assertEqual(result['capture_finalization']['status'], 'not_observed')
         self.assertLess(result['total_seconds'], 5)
 
+    def test_delivery_and_archive_failure_between_polls_keep_the_proof(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            clock=[0.0];process=MagicMock();process.stdout.__iter__.return_value=iter(())
+            def wait(timeout):
+                clock[0]=.05
+                return 1
+            process.wait.side_effect=wait
+            proof=dict(written_unix=100.02,delivery_sha256='d',native_sha256='n',svg_sha256='s')
+            with patch.object(rsi.subprocess,'Popen',return_value=process), \
+                    patch.object(rsi.time,'perf_counter',side_effect=lambda:clock[0]), \
+                    patch.object(rsi.time,'time',return_value=100), \
+                    patch.object(rsi,'confirmed_delivery',side_effect=lambda _:proof if clock[0] else None):
+                result=rsi.execute_owned(['owned'],ROOT,Path(tmp)/'log',2,
+                    delivery_path=Path(tmp)/'flow-result.json')
+            self.assertEqual(result['exit_code'],1)
+            self.assertEqual(result['capture_finalization']['status'],'failed')
+            self.assertEqual(result['capture_finalization']['verified_delivery'],proof)
+            self.assertIsNone(result['capture_finalization']['seconds'])
+
     def test_relative_paths_are_resolved_before_child_cwd_changes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);engine=root/'engine';experiment=root/'experiment'

@@ -119,12 +119,14 @@ class ComparisonLockTests(unittest.TestCase):
         save(root/'standard.json', {'policy':'unchanged'})
         save(root/'measurement-relations-v2/manifest.json', {'evaluator_files':{}})
         anchor = dict(cases=[dict(tag='case', base=dict(record_sha256='record-a',
-                      audit_status='valid', native_sha256='native-a', svg_sha256='svg-a'))])
+                      record=str(root/'record.json'),audit_status='valid', native_sha256='native-a', svg_sha256='svg-a'))])
+        save(root/'independent-audit.json', {'metrics':{'wire_length_h':100}})
         save(root/'anchor.json', anchor)
         save(root/'evaluation-lock.json', dict(version='rsi-comparison-lock-v1',
             protocol_sha256=file_hash(root/'protocol.json'),
             measurement_manifest_sha256=file_hash(root/'measurement-relations-v2/manifest.json'),
-            round_zero_records_sha256=anchor_identity(anchor)))
+            round_zero_records_sha256=anchor_identity(anchor),
+            round_zero_audits_sha256={'case':file_hash(root/'independent-audit.json')}))
         return anchor
 
     def test_missing_lock_does_not_freeze_current_data_implicitly(self):
@@ -152,6 +154,22 @@ class ComparisonLockTests(unittest.TestCase):
                 str(root/'decision.py'):file_hash(root/'decision.py')}}), encoding='utf-8')
             with self.assertRaisesRegex(ValueError, 'measurement manifest changed'):
                 load_frozen_decision(root)
+
+    def test_same_artifacts_cannot_replace_frozen_measurements(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);self.fixture(root)
+            load_frozen_anchor(root,root/'anchor.json')
+            (root/'independent-audit.json').write_text('{"metrics":{"wire_length_h":999}}',encoding='utf8')
+            with self.assertRaisesRegex(ValueError,'audit measurements changed'):
+                load_frozen_anchor(root,root/'anchor.json')
+
+    def test_missing_measurement_pin_is_not_derived_from_current_audit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);self.fixture(root)
+            path=root/'evaluation-lock.json';data=json.loads(path.read_text(encoding='utf8'))
+            data.pop('round_zero_audits_sha256');path.write_text(json.dumps(data),encoding='utf8')
+            with self.assertRaisesRegex(ValueError,'audit hashes are required'):
+                load_frozen_anchor(root,root/'anchor.json')
 
 
 if __name__ == '__main__':

@@ -24,7 +24,7 @@ def load_comparison_lock(experiment, lock_path=None):
     if not path.is_file():
         raise ValueError('A frozen evaluation-lock.json is required before comparison')
     lock = read(path)
-    if lock.get('version') != 'rsi-comparison-lock-v1':
+    if lock.get('version') not in ('rsi-comparison-lock-v1', 'rsi-comparison-lock-v2'):
         raise ValueError('Unsupported frozen comparison lock')
     if lock['protocol_sha256'] != file_hash(experiment / 'protocol.json'):
         raise ValueError('Frozen comparison protocol changed')
@@ -53,6 +53,13 @@ def load_frozen_anchor(experiment, anchor_path, lock_path=None):
     anchor = read(anchor_path)
     if anchor_identity(anchor) != lock['round_zero_records_sha256']:
         raise ValueError('Round-zero baseline records differ from the frozen lock')
+    audits = lock.get('round_zero_audits_sha256')
+    if not isinstance(audits, dict) or set(audits) != {row['tag'] for row in anchor['cases']}:
+        raise ValueError('Immutable round-zero audit hashes are required')
+    for row in anchor['cases']:
+        path = Path(row['base']['record']).with_name('independent-audit.json')
+        if file_hash(path) != audits[row['tag']]:
+            raise ValueError('Round-zero audit measurements changed: ' + row['tag'])
     return anchor
 
 
