@@ -65,10 +65,10 @@ export function routeVisualCostV2(
 ): number {
   return Math.round(
     envelopeBreaches * 720 +
-      (crossings - railCrossings) * 960 +
+      (crossings - railCrossings) * 840 +
       railCrossings * 1_440 +
-      bends * 210 +
-      sidewaysDepartures * 245 +
+      bends * 300 +
+      sidewaysDepartures * 340 +
       (wireLength / Math.max(1, grid)) * 2.5,
   );
 }

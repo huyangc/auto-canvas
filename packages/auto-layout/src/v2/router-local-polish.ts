@@ -38,14 +38,26 @@ function measureNet(
   terminals: readonly RoutingPin[],
 ) {
   const footprint = congestion.footprints.get(id)!;
+  const selfIsRail = congestion.railNets.has(id);
   const crosses = new Set<number>();
+  const railCrosses = new Set<number>();
   for (const [vertices, other] of [
     [footprint.horiz, congestion.vertPass],
     [footprint.vert, congestion.horizPass],
   ] as const) {
     for (const vertex of vertices) {
       const owners = other.get(vertex);
-      if (owners && owners.size > Number(owners.has(id))) crosses.add(vertex);
+      if (owners && owners.size > Number(owners.has(id))) {
+        crosses.add(vertex);
+        if (
+          selfIsRail ||
+          [...owners].some(
+            (owner) => owner !== id && congestion.railNets.has(owner),
+          )
+        ) {
+          railCrosses.add(vertex);
+        }
+      }
     }
   }
   let bends = 0;
@@ -76,7 +88,12 @@ function measureNet(
       length += Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
     }
   }
-  return { crossings: crosses.size, bends, length };
+  return {
+    crossings: crosses.size,
+    railCrossings: railCrosses.size,
+    bends,
+    length,
+  };
 }
 
 /** Re-rank the worst signal nets after each improving sweep. */
@@ -92,8 +109,16 @@ export function polishSettledRoutesV2(
 ) {
   if ([...routes.keys()].some((id) => hasRouteConflictV2(id, congestion)))
     return false;
-  const cost = ({ crossings, bends, length }: ReturnType<typeof measureNet>) =>
-    crossings * 960 + bends * 210 + (length / grid) * 2.5;
+  const cost = ({
+    crossings,
+    railCrossings,
+    bends,
+    length,
+  }: ReturnType<typeof measureNet>) =>
+    (crossings - railCrossings) * 840 +
+    railCrossings * 1_440 +
+    bends * 300 +
+    (length / grid) * 2.5;
   const worst = () =>
     [...routes]
       .filter(([id]) => !congestion.railNets.has(id))
@@ -105,7 +130,7 @@ export function polishSettledRoutesV2(
           congestion,
           terminals,
         );
-        return { id, terminals, severity: crossings * 4 + bends };
+        return { id, terminals, severity: crossings * 3 + bends };
       })
       .filter(({ severity }) => severity > 0)
       .sort((a, b) => b.severity - a.severity || compareIds(a.id, b.id))
@@ -117,14 +142,21 @@ export function polishSettledRoutesV2(
     for (const { id, terminals } of worst()) {
       if (!canContinue()) return changed;
       const before = routes.get(id)!;
-      const previousCost = cost(measureNet(id, before, congestion, terminals));
+      const beforeMetrics = measureNet(id, before, congestion, terminals);
+      const previousCost = cost(beforeMetrics);
       removeNetFromCongestion(id, congestion);
       const { failed, polylines } = reroute(id);
       if (!failed && polylines.length) {
         addNetToCongestion(id, polylines, graph, congestion);
+        const afterMetrics = measureNet(id, polylines, congestion, terminals);
+        const crossingTradeAllowed =
+          afterMetrics.railCrossings <= beforeMetrics.railCrossings &&
+          (afterMetrics.crossings <= beforeMetrics.crossings ||
+            afterMetrics.bends === 0);
         if (
           !hasRouteConflictV2(id, congestion) &&
-          cost(measureNet(id, polylines, congestion, terminals)) < previousCost
+          crossingTradeAllowed &&
+          cost(afterMetrics) < previousCost
         ) {
           improved = changed = true;
           routes.set(id, polylines);
@@ -165,11 +197,13 @@ export function reduceCrossingsV2(
           const next = summarize();
           if (
             next.envelopeBreaches === 0 &&
-            (next.crossings < best.crossings ||
-              (next.crossings === best.crossings &&
-                (next.bends < best.bends ||
-                  (next.bends === best.bends &&
-                    next.wireLength < best.wireLength))))
+            (next.routedEnergy < best.routedEnergy ||
+              (next.routedEnergy === best.routedEnergy &&
+                (next.crossings < best.crossings ||
+                  (next.crossings === best.crossings &&
+                    (next.bends < best.bends ||
+                      (next.bends === best.bends &&
+                        next.wireLength < best.wireLength))))))
           ) {
             best = next;
             continue;

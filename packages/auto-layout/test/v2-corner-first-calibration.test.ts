@@ -17,6 +17,12 @@ import {
   buildStaticEdgeTable,
   type CongestionMap,
 } from "../src/v2/router-grid.js";
+import {
+  polishSettledRoutesV2,
+  reduceCrossingsV2,
+} from "../src/v2/router-local-polish.js";
+import { routeVisualCostV2 } from "../src/v2/router-pass-selection.js";
+import type { RoutedLayoutV2 } from "../src/v2/types.js";
 import { circuit } from "./document-fixture.js";
 
 const resolver = createProjectSymbolResolver(
@@ -155,6 +161,143 @@ it.each([false, true])(
     expect(routed).toEqual({ failed: false, polylines: [[left, right]] });
   },
 );
+
+it("keeps the straight signal crossing through polish and crossing reduction, while still detouring around a rail", () => {
+  const xs = [left.x, -20, 0, 20, right.x];
+  const ys = [top.y, 0, bottom.y, 20];
+  const graph = {
+    xs,
+    ys,
+    xIdx: new Map(xs.map((x, index) => [x, index])),
+    yIdx: new Map(ys.map((y, index) => [y, index])),
+  };
+  const straight = crossingDocument();
+  const ir = compileCircuitV2(straight, resolver, {});
+  if ("error" in ir) throw new Error(ir.error.message);
+  const obstacles = buildObstacleModel(
+    ir,
+    {
+      tag: "polish-fixture",
+      placements: new Map(),
+      reservedLabelBoxes: [],
+      addedMarkers: [],
+      proxyEnergy: 0,
+    },
+    resolver,
+  );
+  const table = buildStaticEdgeTable(graph, obstacles, ir.grid);
+  const detourPath: Point[] = [
+    left,
+    { x: -20, y: 0 },
+    { x: -20, y: 20 },
+    { x: 20, y: 20 },
+    { x: 20, y: 0 },
+    right,
+  ];
+  const terminals = {
+    horizontal: [
+      { contact: left, landing: left, outward: { x: 1, y: 0 } },
+      { contact: right, landing: right, outward: { x: -1, y: 0 } },
+    ],
+    vertical: [
+      { contact: top, landing: top, outward: { x: 0, y: 1 } },
+      { contact: bottom, landing: bottom, outward: { x: 0, y: -1 } },
+    ],
+  };
+  const makeFixture = (verticalIsRail: boolean) => {
+    const congestion: CongestionMap = {
+      edges: new Array(table.totalEdges),
+      history: new Float64Array(table.totalEdges).fill(1),
+      horizPass: new Map(),
+      vertPass: new Map(),
+      nodeTouch: new Map(),
+      footprints: new Map(),
+      localRailBases: new Map(),
+      railNets: verticalIsRail ? new Set(["vertical"]) : new Set(),
+      railCrossingCost: 96,
+      crossHistory: new Map(),
+    };
+    const routes = new Map<string, Point[][]>([
+      ["vertical", [[top, bottom]]],
+      ["horizontal", [detourPath]],
+    ]);
+    for (const [id, paths] of routes)
+      addNetToCongestion(id, paths, graph, congestion);
+    return { congestion, routes };
+  };
+
+  // Signal obstacle: polish accepts the straight 1-crossing path over the 4-bend U-detour.
+  const sig = makeFixture(false);
+  const polishedSig = polishSettledRoutesV2(
+    sig.routes,
+    graph,
+    sig.congestion,
+    ir.grid,
+    (id) => terminals[id as keyof typeof terminals],
+    (id) =>
+      id === "horizontal"
+        ? { failed: false, polylines: [[left, right]] }
+        : { failed: false, polylines: [[top, bottom]] },
+  );
+  expect(polishedSig).toBe(true);
+  expect(sig.routes.get("horizontal")).toEqual([[left, right]]);
+
+  // Rail obstacle: polish rejects crossing a rail to eliminate a 4-bend U-detour.
+  const rail = makeFixture(true);
+  const polishedRail = polishSettledRoutesV2(
+    rail.routes,
+    graph,
+    rail.congestion,
+    ir.grid,
+    (id) => terminals[id as keyof typeof terminals],
+    (id) =>
+      id === "horizontal"
+        ? { failed: false, polylines: [[left, right]] }
+        : { failed: false, polylines: [[top, bottom]] },
+  );
+  expect(polishedRail).toBe(false);
+  expect(rail.routes.get("horizontal")).toEqual([detourPath]);
+
+  // Crossing reduction: rejects trading 1 straight signal crossing for a 4-bend U-detour.
+  const summarize = (): RoutedLayoutV2 => {
+    const hPath = sig.routes.get("horizontal")![0]!;
+    const isDetour = hPath.length > 2;
+    const stats = {
+      envelopeBreaches: 0,
+      crossings: isDetour ? 0 : 1,
+      railCrossings: 0,
+      bends: isDetour ? 4 : 0,
+      sidewaysDepartures: 0,
+      wireLength: isDetour ? 120 : 80,
+    };
+    return {
+      candidate: {
+        tag: "polish-fixture",
+        placements: new Map(),
+        reservedLabelBoxes: [],
+        addedMarkers: [],
+        proxyEnergy: 0,
+      },
+      routes: [],
+      ...stats,
+      unroutedNets: [],
+      routedEnergy: routeVisualCostV2(stats, ir.grid),
+    };
+  };
+  const initial = summarize();
+  const reduced = reduceCrossingsV2(
+    initial,
+    sig.routes,
+    graph,
+    sig.congestion,
+    () => ["horizontal"],
+    () => ({ failed: false, polylines: [detourPath] }),
+    summarize,
+    () => true,
+  );
+  expect(reduced).toBe(initial);
+  expect(sig.routes.get("horizontal")).toEqual([[left, right]]);
+});
 
 it("straightens a Z-jog within the trial budget despite an unrelated crossing", () => {
   const at = (x: number, y: number, rotation: Placement["rotation"] = 0) =>
