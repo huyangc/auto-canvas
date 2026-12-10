@@ -18,15 +18,46 @@ from rsi_replay import request_timing, verify_request_parameters, load_verified_
 from rsi_comparison import compare_audits, frozen_case_scope, load_frozen_anchor, load_frozen_decision
 
 
-def build(experiment, before, after, output, *, round_zero=None):
+def baseline_records(experiment, roster_path, tags):
+    """Reuse previously completed identical baseline requests, never best-of runs."""
+    roster = read(roster_path)
+    if (roster.get('version') != 'layout-baseline-roster-v1'
+            or roster['protocol_sha256'] != file_hash(Path(experiment)/'protocol.json')):
+        raise ValueError('Baseline roster belongs to a different protocol')
+    paths = {}
+    for tag in tags:
+        item = roster['cases'][tag]
+        path = Path(item['record'])
+        if file_hash(path) != item['record_sha256']:
+            raise ValueError('Pinned baseline request changed: ' + tag)
+        record = read(path)
+        if (record['code_files'] != roster['code_files']
+                or record['production_defaults'] is not True
+                or record['tag'] != tag):
+            raise ValueError('Baseline runtime or case differs from roster: ' + tag)
+        paths[tag] = path
+    return paths
+
+
+def build(experiment, before, after, output, *, round_zero=None, baseline_roster=None):
     started = perf_counter()
     experiment, output = Path(experiment), Path(output)
     if output.exists():
         raise ValueError('Use a new output directory')
     protocol = read(experiment/'protocol.json')
-    plans = [read(experiment/'runs'/label/'request-plan.json') for label in (before, after)]
-    if plans[0]['cases'] != plans[1]['cases']:
-        raise ValueError('Same ordered case list required')
+    if bool(before) == bool(baseline_roster):
+        raise ValueError('Choose exactly one baseline label or frozen request roster')
+    after_plan = read(experiment/'runs'/after/'request-plan.json')
+    plans = [after_plan]
+    if baseline_roster:
+        before_paths = baseline_records(experiment, baseline_roster, after_plan['cases'])
+    else:
+        old_plan = read(experiment/'runs'/before/'request-plan.json')
+        plans.append(old_plan)
+        if old_plan['cases'] != after_plan['cases']:
+            raise ValueError('Same ordered case list required')
+        before_paths = {tag: experiment/'runs'/before/tag/'attempt-01/experiment-record.json'
+                        for tag in after_plan['cases']}
     if any(p['protocol_sha256'] != file_hash(experiment/'protocol.json') for p in plans):
         raise ValueError('Request belongs to a different frozen protocol')
     if file_hash(protocol['manifest']) != protocol['manifest_sha256']:
@@ -49,10 +80,9 @@ def build(experiment, before, after, output, *, round_zero=None):
         if not path:
             return '<p>未生成合法图</p>'
         return '<img src="data:image/svg+xml;base64,' + base64.b64encode(Path(path).read_bytes()).decode() + '">'
-    for tag in plans[0]['cases']:
+    for tag in after_plan['cases']:
         sides = []
-        for label in (before, after):
-            path = experiment/'runs'/label/tag/'attempt-01/experiment-record.json'
+        for path in (before_paths[tag], experiment/'runs'/after/tag/'attempt-01/experiment-record.json'):
             record = read(path)
             verify_request_parameters(record, protocol, tag, path)
             audit = checked_audit(path, record, read(path.with_name('independent-audit.json')), protocol)
@@ -124,6 +154,8 @@ def build(experiment, before, after, output, *, round_zero=None):
     (output/'index.html').write_text(''.join(html), encoding='utf8')
     report = dict(version='layout-round-panel-v2', protocol_sha256=file_hash(experiment/'protocol.json'),
                   before=before, after=after, cases=rows, export_seconds=perf_counter()-started,
+                  baseline_roster=str(baseline_roster) if baseline_roster else None,
+                  baseline_roster_sha256=file_hash(baseline_roster) if baseline_roster else None,
                   round_zero=str(round_zero) if round_zero else None,
                   round_zero_sha256=file_hash(round_zero) if round_zero else None,
                   no_generation=True, no_automatic_promotion=True)
@@ -134,8 +166,12 @@ def build(experiment, before, after, output, *, round_zero=None):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(__doc__)
-    for name in ('experiment', 'before', 'after', 'output'):
+    for name in ('experiment', 'after', 'output'):
         parser.add_argument('--'+name, required=True)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument('--before')
+    group.add_argument('--baseline-roster')
     parser.add_argument('--round-zero')
     args = parser.parse_args()
-    build(args.experiment, args.before, args.after, args.output, round_zero=args.round_zero)
+    build(args.experiment, args.before, args.after, args.output, round_zero=args.round_zero,
+          baseline_roster=args.baseline_roster)
