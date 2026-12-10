@@ -98,3 +98,23 @@ it("keeps unavailable zoom buttons focusable", async () => {
   await act(async () => zoomOut!.click());
   expect(readout()).toBe("100%");
 });
+
+it("pans with plain arrows only, leaving modified arrows to the browser", async () => {
+  const { viewport } = await mount();
+  const zoomIn = viewport.parentElement!.querySelectorAll("button")[1]!;
+  await act(async () => zoomIn.click());
+  const key = async (init: KeyboardEventInit) => {
+    const event = new KeyboardEvent("keydown", {
+      bubbles: true,
+      cancelable: true,
+      ...init,
+    });
+    await act(async () => {
+      viewport.dispatchEvent(event);
+    });
+    return event.defaultPrevented;
+  };
+  expect(await key({ key: "ArrowDown" })).toBe(true);
+  for (const modifier of ["metaKey", "ctrlKey", "altKey", "shiftKey"])
+    expect(await key({ key: "ArrowDown", [modifier]: true })).toBe(false);
+});
