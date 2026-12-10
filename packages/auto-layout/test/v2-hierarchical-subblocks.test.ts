@@ -365,19 +365,23 @@ it.each([
     const allStarted = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const result = await planAutoLayoutV2WithLlm(document, resolver, {
-      ...quick,
-      llmBlueprint: {
-        ...overrides,
-        requestTimeoutMs: 250,
-        async generator({ style }: { style: AutoLayoutV2LlmStyleV2 }) {
-          started.push(style);
-          if (started.length === requested.length) release();
-          await allStarted;
-          throw new Error("provider error");
+    const result = await planAutoLayoutV2WithLlm<AutoLayoutV2LlmStyleV2>(
+      document,
+      resolver,
+      {
+        ...quick,
+        llmBlueprint: {
+          ...overrides,
+          requestTimeoutMs: 250,
+          async generator({ style }: { style: AutoLayoutV2LlmStyleV2 }) {
+            started.push(style);
+            if (started.length === requested.length) release();
+            await allStarted;
+            throw new Error("provider error");
+          },
         },
       },
-    });
+    );
     expect(started).toEqual(requested);
     expect(result.blueprintSelection?.winner).toBe("deterministic");
     expect(
@@ -439,10 +443,14 @@ it.each([
   ) => {
     const { document } = inverterFloorplan();
     const baseline = planAutoLayoutV2(document, resolver, quick);
-    const result = await planAutoLayoutV2WithLlm(document, resolver, {
-      ...quick,
-      llmBlueprint: { styles: [style], generator },
-    });
+    const result = await planAutoLayoutV2WithLlm<AutoLayoutV2LlmStyleV2>(
+      document,
+      resolver,
+      {
+        ...quick,
+        llmBlueprint: { styles: [style], generator },
+      },
+    );
     expect(result.blueprintSelection?.winner).toBe("deterministic");
     expect(result.edits).toEqual(baseline.edits);
     expect(result.diagnostics.at(-1)).toMatchObject({
