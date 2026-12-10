@@ -1,11 +1,57 @@
+/* Admin-only engine choice: one menu row, label left, compact segments right
+   (the same shape as the Auto-save to Cloud row below it). */
 .layout-engine-setting {
-  padding: 0.4rem 0.65rem;
+  padding: 0 0 2px;
 }
-.layout-engine-setting label {
-  display: grid;
-  gap: 0.25rem;
+
+.layout-engine-setting-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  padding: 0 4px 0 10px;
+  font-size: var(--icm-font-md);
+  font-weight: 500;
 }
-.layout-engine-setting select {
-  font: inherit;
-  width: 100%;
+
+.layout-engine-segments {
+  display: inline-flex;
+  margin-left: auto;
+  padding: 2px;
+  border: 1px solid var(--icm-border);
+  border-radius: 7px;
+  background: var(--icm-surface-hover);
+}
+
+.layout-engine-setting .layout-engine-segment {
+  width: auto;
+  min-width: 2.25rem;
+  min-height: 24px;
+  padding: 0 8px;
+  justify-content: center;
+  border: 0;
+  border-radius: 5px;
+  color: var(--icm-text-muted);
+  background: transparent;
+  font-size: var(--icm-font-sm);
+  font-weight: 600;
+}
+
+.layout-engine-setting .layout-engine-segment:hover:not(:disabled) {
+  color: var(--icm-text);
+}
+
+.layout-engine-setting .layout-engine-segment[aria-pressed="true"] {
+  color: var(--icm-accent);
+  background: var(--icm-surface);
+  box-shadow: 0 1px 2px rgb(15 15 15 / 12%);
+}
+
+.layout-engine-setting .layout-engine-segment[aria-pressed="true"]:disabled {
+  opacity: 0.7;
+}
+
+.layout-engine-setting small[role] {
+  margin: 0 10px 4px;
+  text-align: right;
 }
