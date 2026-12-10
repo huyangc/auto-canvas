@@ -42,7 +42,7 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
         region_layout='off', route_tradeoff='strict', readability_layout='off', readability_phase=5,
         attachment_layout='off', column_layout=None, passive_embedding='off', passive_skeleton=None,
         power_rails='off', formal_output='auto', formal_power_rails='auto', branch_layout=None,
-        time_seconds=DEFAULT_SECONDS, repair_seconds=REPAIR_SECONDS):
+        time_seconds=DEFAULT_SECONDS, repair_seconds=REPAIR_SECONDS, capture_candidates=False):
     budget = DiagramBudget(time_seconds)
     quality_seconds = NORMAL_SECONDS if quality_seconds is None else quality_seconds
     rescue_seconds = RESCUE_SECONDS if rescue_seconds is None else rescue_seconds
@@ -77,6 +77,10 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
         structure_layout, symmetry_layout, region_layout, readability_layout, attachment_layout, passive_embedding)
     _validate_passive_skeleton(passive_skeleton,mode,layout_style,passive_layout,
         structure_layout,symmetry_layout,region_layout,readability_layout,attachment_layout,passive_embedding)
+    if capture_candidates and (mode != 'layered' or layout_style != 'structured'
+                               or passive_skeleton != 'auto' or candidate_id is not None
+                               or fallback == 'only'):
+        raise ValueError('Candidate capture requires a new structured primary-candidate run')
     if readability_layout == 'auto' and (mode != 'layered' or layout_style != 'structured'
                                          or passive_layout != 'flexible'):
         raise ValueError('readability layout requires structured layered layouts with flexible passives')
@@ -144,6 +148,10 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
         elif (mode == 'layered' and layout_style == 'structured'
               and passive_skeleton == 'auto' and candidate_id is None):
             from netlist2schematic.flow.candidate_pipeline import run_candidates
+            archive = None
+            if capture_candidates:
+                from netlist2schematic.flow.candidate_archive import CandidateArchive
+                archive = CandidateArchive(destination/'candidates', source, cell, par, seed)
             def normal_candidate(identifier, seconds):
                 return _normal_result(source, par, mode, layout_style, cell, iterations,
                     seed, seconds, identifier, options, passive_layout=passive_layout,
@@ -163,7 +171,8 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
                 fallback_policy=policy, rescue_policy=rescue_policy,
                 finishing_reserve=finishing_reserve, simplify_policy=simplify_routes,
                 simplify_seconds=simplify_seconds, route_tradeoff=route_tradeoff,
-                branch_layout=branch_layout)
+                branch_layout=branch_layout,
+                **({'candidate_archive': archive} if archive is not None else {}))
         else:
             started = perf_counter()
             try:
@@ -1280,6 +1289,8 @@ def main(argv=None, default_mode='layered'):
                         help='VDD merging inside formal output; off keeps the original supply markers')
     parser.add_argument('--candidate-id',
                         help='Replay candidate 1, 2 or 3; 0 explicitly runs the legacy reference')
+    parser.add_argument('--capture-candidates', action='store_true',
+                        help='Save actual 2/3 candidate snapshots for later independent comparison; no rerouting')
     parser.add_argument('--fallback', choices=('auto', 'off', 'only'),
                         help='auto: bounded layout-preserving recovery; off: disabled; only: explicitly force legacy bus (never automatic)')
     parser.add_argument('--local-rescue', choices=('auto', 'off'),
@@ -1339,6 +1350,8 @@ def main(argv=None, default_mode='layered'):
             parser.error('saved-layout operations preserve coordinates; they cannot request column layout')
         if sum(map(bool, (args.netlist, args.reroute_placement, args.simplify_placement))) != 1:
             parser.error('provide exactly one netlist, --reroute-placement JSON or --simplify-placement JSON')
+        if args.capture_candidates and not args.netlist:
+            parser.error('--capture-candidates is only for new netlist generation')
         if args.simplify_placement:
             if args.attachment_layout != 'off':
                 parser.error('--simplify-placement preserves coordinates; it cannot request attachment layout')
@@ -1379,6 +1392,7 @@ def main(argv=None, default_mode='layered'):
                 out_dir=args.out_dir, cell=args.cell, analog_canvas_root=args.analog_canvas_root,
                 layout_style=args.layout_style, quality_seconds=args.quality_seconds, candidate_id=args.candidate_id,
                 time_seconds=args.time_seconds,
+                **({'capture_candidates': True} if args.capture_candidates else {}),
                 passive_layout=args.passive_layout,
                 symmetry_layout=args.symmetry_layout,
                 structure_layout=args.structure_layout,

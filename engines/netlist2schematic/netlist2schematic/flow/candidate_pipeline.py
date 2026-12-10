@@ -176,7 +176,7 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
                    spacing_scale=1.5, fallback_seconds=60, fallback_policy='auto',
                    rescue_policy='auto', finishing_reserve=10, simplify_policy='safe',
                    simplify_seconds=5, route_tradeoff='strict', branch_layout='off',
-                   recovery_experiment=None):
+                   recovery_experiment=None, candidate_archive=None):
     """Finish both primary pipelines; candidate 1 is failure-only.
 
     Exhaustion preserves diagnostics instead of replacing the active framework
@@ -203,6 +203,8 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
         if identifier == '1' and (results or fallback_policy != 'auto'):
             break
         report['candidate_order'].append(identifier)
+        if candidate_archive is not None:
+            candidate_archive.begin(identifier)
         normal_incumbent = any(r['status'] == 'valid' and r['stages'][0]['status'] == 'valid'
                                for r in records)
         result, record = _run_one(identifier, normal, budget=budget, stages=stages,
@@ -212,6 +214,8 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
             finishing_reserve=finishing_reserve,
             allow_recovery=not (recovery_experiment == 'keep-normal-success' and normal_incumbent))
         records.append(record)
+        if candidate_archive is not None:
+            candidate_archive.record(result, record)
         if result is not None:
             metadata = result[4]
             quality = deepcopy(metadata['quality']['details'])
@@ -223,6 +227,8 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
         report.update(selected_candidate=None, selected_stage=None,
                       stop_reason='no_verified_layout_preserving_route',
                       elapsed_seconds=round(perf_counter()-started, 6))
+        if candidate_archive is not None:
+            candidate_archive.complete([], report)
         raise RoutingFailure('No candidate pipeline produced a verified drawing; automatic bus replacement is disabled',
             dict(reason='candidate_pipelines_failed', automatic_bus=False,
                  candidate_pipeline=deepcopy(report), stages=deepcopy(stages)))
@@ -254,4 +260,6 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
         routing_selection=deepcopy(selection), comparison_stage='after_shared_route_simplification',
         candidate_cleanup=deepcopy(cleanup), score_usage='diagnostics_and_layout_feedback_only')
     check_source()
+    if candidate_archive is not None:
+        candidate_archive.complete(results, report)
     return placement, comps, nets, index, metadata, routed

@@ -22,6 +22,21 @@
 python tools/rsi_replay.py --experiment <冻结实验目录> --summary <待比较的summary.json> --round-zero <不可变起点summary.json> --out-dir <新的输出目录>
 ```
 
+## 同次运行的双候选留证
+
+评价修正提交：`f28d7af0`。
+
+新增显式 `--capture-candidates`，在正常候选2/3流程中保存真实结果，不改变默认选图。候选经过同一份共享缩线后，再保存选择时快照；中途失败、未执行、未完成也有状态记录。候选1仍仅为既有失败后备。未传开关时不创建留证文件。
+
+`tools/rsi_candidate_review.py` 在请求结束后复验保存线路，额外生成候选正式图；不运行SA、A*或缩线。独立导出时间与原生成时间分开。页面同时显示GT、候选2、候选3及真正交付图，保留选择策略与原始指标，不把程序排序称作人工审美判断。
+
+```powershell
+python run_flow.py <网表> --capture-candidates --out-dir <新的运行目录>
+python tools/rsi_candidate_review.py --archive <运行目录>/candidates/manifest.json --flow-result <运行目录>/flow-result.json --gt <gt.svg> --out-dir <新的对照目录>
+```
+
+验证：`python -m unittest tests.test_candidate_archive tests.test_candidate_pipeline tests.test_rsi_layout_roster tests.test_flow -q`，36项通过，包括真实RC流程的开启/关闭坐标、线路、指标一致，以及禁止再次寻路的独立导出。
+
 ## 尚未完成
 
-同次运行候选2/3的快照与并排展示、针对性布局/布线改进及其阶段验证。现阶段不能把评价工具修正宣称为算法美观收益，也尚未启用新的算法策略。
+针对性布局/布线改进及其阶段验证。现阶段不能把评价和展示工具修正宣称为算法美观收益，也尚未启用新的算法策略。

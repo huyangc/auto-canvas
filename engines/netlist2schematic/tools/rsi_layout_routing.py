@@ -71,11 +71,14 @@ def run(args):
     code = engine_files(engine)
     root = exp / 'runs' / args.label
     root.mkdir(parents=True, exist_ok=False)
+    capture = bool(getattr(args, 'capture_candidates', False))
     plan = dict(version='layout-routing-requests-v1', engine=str(engine), code_files=code,
                 environment=flags, production_defaults=args.production_defaults,
                 cases=tags, protocol_sha256=file_hash(exp/'protocol.json'),
                 supplement=str(supplement) if supplement else None, supplement_sha256=supplement_hash,
                 interpretation='Previously seen regression; explicit strategy overrides are not default-entry proof')
+    if capture:
+        plan['candidate_capture'] = 'same_request_json_snapshots'
     save(root / 'request-plan.json', plan)
     sys.path.insert(0, str(engine))
     for tag in tags:
@@ -90,6 +93,8 @@ def run(args):
                    info['source'], *protocol['parameters'], '--out-dir', str(output)]
         if info['cell']:
             command += ['--cell', info['cell']]
+        if capture:
+            command += ['--capture-candidates']
         record = dict(tag=tag, size_bin=info['size_bin'], label=args.label, attempt=1,
                       code_files=code, command=command, status='running', source=info['source'],
                       source_sha256=info['sha256'], output=str(output), started_unix=time.time(),
@@ -199,6 +204,8 @@ def main():
     p.add_argument('--cases',required=True)
     p.add_argument('--supplement',type=Path)
     p.add_argument('--env',action='append',default=[])
+    p.add_argument('--capture-candidates', action='store_true',
+                   help='Archive same-request candidate 2/3 for later independent review')
     p.add_argument('--production-defaults',action='store_true',
                    help='Run the ordinary entry with no RSI environment flags at all')
     p=sub.add_parser('report')
