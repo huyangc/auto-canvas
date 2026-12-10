@@ -639,6 +639,11 @@ def _estimate(pl, nets, index, alignment, pairs):
         backtracking=sum(costs)/max(1,len(costs))
         value+=backtracking
         metrics.update(branch_backtracking=backtracking,normalized_energy=value)
+    if (getattr(pl, 'branch_plan', None) or {}).get('fork_domains'):
+        from netlist2schematic.plugins.organization.fork_domains import score as score_forks
+        fork_cost, forks = score_forks(pl, index, pl.branch_plan['fork_domains'])
+        value += fork_cost
+        metrics.update(fork_regularization=forks, normalized_energy=value)
     if getattr(pl, 'region_plan', None):
         from netlist2schematic.plugins.region.region_placement import score_region_placement
         region_energy, regions = score_region_placement(pl, index, pl.region_plan)

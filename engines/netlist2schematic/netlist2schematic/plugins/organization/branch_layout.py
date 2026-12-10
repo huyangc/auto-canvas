@@ -140,6 +140,11 @@ def build_plan(par, pl, comps, nets, index, devices, structs=(), *, bridges=(), 
                       local_regions=sum(r['kind'] != 'unassigned_branch' for r in regions),
                       unassigned_devices=[n for r in regions if r['kind'] == 'unassigned_branch' for n in r['members']]),
         scope='all_circuit_sizes_topology_only')
+    from . import fork_domains
+    forks = fork_domains.build(par, pl, comps, index, plan)
+    if forks:
+        plan['fork_domains'] = forks
+        plan['supported'] = True
     plan['signature'] = sha256(json.dumps(plan, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
     return plan
 
@@ -183,14 +188,22 @@ def measure(pl, index, plan, *, pins=True):
             if edge['a'] in index and edge['b'] in index:
                 error += abs(pl.pin_world(index[edge['a']], edge['pin_a'])[0]-
                              pl.pin_world(index[edge['b']], edge['pin_b'])[0])
-    return dict(column_breaks=broken, region_interleaving=interleaving, order_reversals=inversions,
+    result = dict(column_breaks=broken, region_interleaving=interleaving, order_reversals=inversions,
                 cyclic_region_order=int(cyclic), region_holes=scatter, true_pin_error=error,
                 active_devices=len(cells), covered_column_devices=plan['coverage']['column_devices'])
+    if pins and plan.get('fork_domains'):
+        from .fork_domains import measure as measure_forks
+        result['fork_domains'] = measure_forks(pl, index, plan['fork_domains'])
+    return result
 
 
 def rank(metrics):
-    return (metrics['column_breaks'], metrics['region_interleaving'],
+    result = (metrics['column_breaks'], metrics['region_interleaving'],
             metrics['order_reversals']+metrics['cyclic_region_order'], metrics['region_holes'])
+    if metrics.get('fork_domains'):
+        from .fork_domains import rank as fork_rank
+        result += fork_rank(metrics['fork_domains'])
+    return result
 
 
 def valid(pl):
@@ -302,6 +315,10 @@ def initialize(par, pl, comps, nets, index, devices, structs, alignment, *, brid
                 trial.set_state(cells, trial.orient)
                 trial.branch_plan = deepcopy(plan);trial.branch_index = dict(index)
                 if not valid(trial) or not trial.blocks_contiguous():continue
+                if plan.get('fork_domains'):
+                    from .fork_domains import project
+                    project(trial, index, plan['fork_domains'], fixed, deadline=stop)
+                    cells = trial.cell_of
                 estimated = _wire_estimate(trial, nets, index, par)
                 if estimated > wire*1.25+1e-8:continue
                 measured = measure(trial, index, plan)
@@ -350,6 +367,7 @@ def propose(pl):
     before = (list(pl.cell_of), list(pl.orient));rng = pl.rng
     index = pl.branch_index;plan = pl.branch_plan
     units = [r['members'] for r in plan['lanes']] + [r['members'] for r in plan['regions']]
+    units += [r['motion_members'] for r in plan.get('fork_domains', ())]
     names = rng.choice(units);ids = {index[n] for n in names}
     cells = list(pl.cell_of)
     if rng.random() < .7:
