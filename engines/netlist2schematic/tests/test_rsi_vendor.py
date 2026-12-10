@@ -6,6 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+from types import SimpleNamespace
 
 
 spec = importlib.util.spec_from_file_location('rsi_vendor_tool',
@@ -50,7 +51,8 @@ class VendorTaskSectionTests(unittest.TestCase):
             code = b'VALUE = 1\n'
             (engine/'sample.py').write_bytes(code)
             with patch.object(vendor.subprocess, 'check_output', side_effect=[
-                    'engines/netlist2schematic/sample.py\n', '']):
+                    'task-branch\n', 'base-sha\n', 'engines/netlist2schematic/sample.py\n', '']), \
+                 patch.object(vendor.subprocess, 'run', return_value=SimpleNamespace(returncode=0)):
                 vendor.refresh(engine, 'unused-git', 'base-sha',
                     task='RSI-eval100', branch='task-branch', report='docs/result.md')
             ledger = (engine/'LOCAL_CHANGES.md').read_text(encoding='utf-8')
@@ -62,6 +64,30 @@ class VendorTaskSectionTests(unittest.TestCase):
             self.assertEqual('unchanged', manifest['upstream'])
             self.assertEqual(hashlib.sha256(ledger.encode()).hexdigest(), manifest['localChangesSha256'])
             self.assertEqual(hashlib.sha256(code).hexdigest(), manifest['files']['sample.py']['local']['sha256'])
+
+    def test_wrong_checkout_old_task_base_and_nonancestor_are_rejected_before_writes(self):
+        for mode in ('checkout', 'old_branch', 'old_base', 'nonancestor'):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as folder:
+                engine = Path(folder)/'engines/netlist2schematic'
+                engine.mkdir(parents=True)
+                ledger = '# Ledger\n\n## task local experiment\n\n'
+                if mode == 'old_branch':
+                    ledger += 'Task branch: `old-branch`.\n'
+                elif mode == 'old_base':
+                    ledger += 'Task branch: `task-branch`.\n--base "old-base"\n'
+                manifest = '{"files": {}}'
+                (engine/'LOCAL_CHANGES.md').write_text(ledger, encoding='utf8')
+                (engine/'VENDOR.json').write_text(manifest, encoding='utf8')
+                outputs = ['wrong-branch\n' if mode == 'checkout' else 'task-branch\n',
+                           'base-sha\n', 'old-base-sha\n']
+                with patch.object(vendor.subprocess, 'check_output', side_effect=outputs), \
+                     patch.object(vendor.subprocess, 'run', return_value=SimpleNamespace(
+                         returncode=1 if mode == 'nonancestor' else 0)):
+                    with self.assertRaises(ValueError):
+                        vendor.refresh(engine, 'unused-git', 'base-sha',
+                            task='task', branch='task-branch', report='docs/result.md')
+                self.assertEqual((engine/'LOCAL_CHANGES.md').read_text(encoding='utf8'), ledger)
+                self.assertEqual((engine/'VENDOR.json').read_text(encoding='utf8'), manifest)
 
 
 if __name__ == '__main__':
