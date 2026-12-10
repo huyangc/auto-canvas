@@ -61,6 +61,21 @@ export function clampView(view: View, b: Bounds): View {
   };
 }
 
+/** The view after the viewport resizes, with the same image point centred. */
+export function resizeView(
+  view: View,
+  before: { width: number; height: number },
+  after: { width: number; height: number },
+): View {
+  const keep = (offset: number, from: number, to: number) =>
+    from > 0 ? to / 2 - ((from / 2 - offset) * to) / from : offset;
+  return {
+    ...view,
+    x: keep(view.x, before.width, after.width),
+    y: keep(view.y, before.height, after.height),
+  };
+}
+
 export function panBy(view: View, dx: number, dy: number, b: Bounds) {
   return clampView({ ...view, x: view.x + dx, y: view.y + dy }, b);
 }
@@ -111,13 +126,17 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
 
-  // A resized viewport rescales the image; keep the drawing in view.
+  // A resized viewport rescales the image: keep the point at the centre of
+  // the view where it was, then keep the drawing in view.
   useEffect(() => {
     const el = box.current;
     if (!el || typeof ResizeObserver === "undefined") return;
+    let last = { width: el.clientWidth, height: el.clientHeight };
     const observer = new ResizeObserver(() => {
       const b = bounds();
-      setView((v) => clampView(v, b));
+      const before = last;
+      last = { width: b.width, height: b.height };
+      setView((v) => clampView(resizeView(v, before, b), b));
     });
     observer.observe(el);
     return () => observer.disconnect();
@@ -234,6 +253,11 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
           src={src}
           alt={alt}
           draggable={false}
+          // A zoom before the image loaded clamped against the whole box.
+          onLoad={() => {
+            const b = bounds();
+            setView((v) => clampView(v, b));
+          }}
           // Layout size rather than a transform, so the SVG redraws sharply.
           style={{
             left: view.x,
