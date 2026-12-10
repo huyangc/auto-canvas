@@ -286,7 +286,16 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
         title="Ctrl/⌘ + scroll or a trackpad pinch zooms (on a touch screen use + and −); drag to pan, double-click to fit"
         onKeyDown={(event) => {
           const step = PAN_KEYS[event.key];
-          if (!step || view.scale <= MIN_SCALE) return;
+          // Modified arrows keep their browser meaning (Cmd+Up scrolls).
+          if (
+            !step ||
+            view.scale <= MIN_SCALE ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.altKey ||
+            event.shiftKey
+          )
+            return;
           event.preventDefault();
           pan(step[0] * 40, step[1] * 40);
         }}
