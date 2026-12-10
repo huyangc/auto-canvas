@@ -335,15 +335,15 @@ function createEditorShortcutHandler({
       return;
     }
     if (globalThis.document?.querySelector(".cloud-shelf-dialog[open]")) return;
-    // The Compare Auto Layout results dialog (its previews pan with the
-    // arrow keys; its native Escape cancels it) and the account menu's
-    // algorithm segments (buttons, so not typing targets: U or Ctrl/Cmd+Z
-    // there must not undo the drawing) take no canvas command. Refreshing
-    // with unsaved work and the bookmark chord are still blocked.
+    // The account menu's algorithm segments are buttons, not typing targets,
+    // yet U or Ctrl/Cmd+Z there must not undo the drawing: they take no
+    // canvas command. Refreshing with unsaved work and the bookmark chord
+    // are still blocked, as they were for the <select> they replace. (The
+    // Compare Auto Layout results dialog owns every key through
+    // autoLayoutReportOpen above.)
     if (
-      globalThis.document?.querySelector(".engine-comparison-dialog[open]") ||
-      (event.target instanceof Element &&
-        event.target.closest(".layout-engine-setting"))
+      event.target instanceof Element &&
+      event.target.closest(".layout-engine-setting")
     ) {
       const refresh =
         event.key === "F5" ||
