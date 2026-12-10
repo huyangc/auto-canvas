@@ -43,6 +43,8 @@ Set-Location D:\gongzuo
 
 默认新布局开启有源骨架与无源模块、主列及支路组织、端口冲突预检和正式出图。`flexible` 仍是默认无源移动策略；有可用模块计划时，候选2/3先优化有源骨架，再成组插入附件。实验 `structure`、`region`、`symmetry`、`readability`、`attachment`、`passive-embedding` 均默认关闭；默认支路组织与旧 `region` 实验是不同入口。
 
+2026-12-10布局第五轮已在本开发分支默认启用端口串链形状、导通分叉对应、对应显示行协调及正式展示资格检查；区域顺序搜索仍关闭。固定100例全部合法出图，工程师确认12例、3类拓扑的布局收益，完整审美指标的未知项及退步仍保留。[结果、边界和独立回退方式](docs/rsi-eval100/layout-round5-results.md)。
+
 安全缩线默认 `safe`、固定5秒、`strict`，不增加交叉；可显式使用 `--simplify-seconds auto` 或 `--route-tradeoff balanced`。额外网标视图和独立共享 VDD 视图默认关闭；**正式图内部的安全 VDD 合并默认开启**，用 `--formal-power-rails off` 单独关闭。完整开关表见[运行指南](docs/flow-guide.md#默认值与可选策略)。
 
 ## 安装与已有结果

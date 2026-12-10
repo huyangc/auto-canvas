@@ -26,16 +26,54 @@ class RetainedDefaultTests(unittest.TestCase):
 
     def test_default_configuration_matches_the_retained_final_run(self):
         self.assertEqual({key: strategy_mode(key) for key in RETAINED}, dict(RETAINED))
-        experiments = {
-            'NETLIST2SCHEMATIC_RSI_PORT_SHAPES',
-            'NETLIST2SCHEMATIC_RSI_FORK_DOMAINS',
-            'NETLIST2SCHEMATIC_RSI_DISPLAY_DOMAINS',
-            'NETLIST2SCHEMATIC_RSI_REGION_ORDER',
-            'NETLIST2SCHEMATIC_RSI_PRESENTATION_ELIGIBILITY',
+        round_five = {
+            'NETLIST2SCHEMATIC_RSI_PORT_SHAPES': 'port-led',
+            'NETLIST2SCHEMATIC_RSI_FORK_DOMAINS': 'port-intervals',
+            'NETLIST2SCHEMATIC_RSI_DISPLAY_DOMAINS': 'coordinate',
+            'NETLIST2SCHEMATIC_RSI_REGION_ORDER': 'off',
+            'NETLIST2SCHEMATIC_RSI_PRESENTATION_ELIGIBILITY': 'verify',
         }
-        self.assertEqual(len(set(RETAINED) - experiments), 14)
-        self.assertEqual({key: strategy_mode(key) for key in experiments},
-                         {key: 'off' for key in experiments})
+        self.assertEqual(len(set(RETAINED) - set(round_five)), 14)
+        self.assertEqual({key: strategy_mode(key) for key in round_five}, round_five)
+
+    def test_round_five_independent_rollback_does_not_disable_other_gains(self):
+        flags = ('PORT_SHAPES', 'FORK_DOMAINS', 'DISPLAY_DOMAINS', 'PRESENTATION_ELIGIBILITY')
+        for suffix in flags:
+            flag = 'NETLIST2SCHEMATIC_RSI_' + suffix
+            with self.subTest(flag=flag), patch.dict(os.environ, {flag: 'off'}):
+                self.assertEqual(strategy_mode(flag), 'off')
+                self.assertTrue(all(strategy_mode(k) == v for k, v in RETAINED.items() if k != flag))
+
+    def test_default_real_module_keeps_active_frame_and_can_restore_straight_chain(self):
+        from tests.test_port_shapes import fixture, PAR, pack, RoutingOptions
+        core, cs, ns, ix, plan = fixture()
+        args = PAR, core, cs, ns, ix, plan, RoutingOptions()
+        with patch('netlist2schematic.routing.orthogonal_router._find_path',
+                   side_effect=AssertionError('No A* during module placement')):
+            placed, report = pack(*args, refine_terminal_placements=False)
+        self.assertIsNotNone(placed, report)
+        self.assertEqual(placed.pos_of(ix['M']), core.pos_of(0))
+        self.assertEqual(placed.pos_of(ix['C'])[1], placed.pos_of(ix['R'])[1])
+        self.assertNotEqual(placed.pos_of(ix['R'])[1], placed.pos_of(ix['V'])[1])
+        with patch.dict(os.environ, {'NETLIST2SCHEMATIC_RSI_PORT_SHAPES': 'off'}):
+            restored, report = pack(*args, refine_terminal_placements=False)
+        self.assertIsNotNone(restored, report)
+        self.assertEqual(len({restored.pos_of(ix[n])[0] for n in ('C', 'R', 'V')}), 1)
+
+    def test_default_branch_plan_and_display_rows_keep_independent_opt_outs(self):
+        from tests.test_fork_domains import example, sp, org
+        from tests.test_corresponding_branch_rows import run_plan
+        from tests.test_branch_levels import mos
+        dev, (pl, cs, ns, ix, structures) = example()
+        self.assertEqual(len(org.build_plan(sp.par, pl, cs, ns, ix, dev, structures)['fork_domains']), 1)
+        with patch.dict(os.environ, {'NETLIST2SCHEMATIC_RSI_FORK_DOMAINS': 'off'}):
+            self.assertNotIn('fork_domains', org.build_plan(sp.par, pl, cs, ns, ix, dev, structures))
+        dev = dict(ref=mos('bias', '0', 'bias'), out=mos('out', '0', 'bias'))
+        _, report = run_plan(dev, dict(ref=0, out=1))
+        self.assertIn('display_domains', report)
+        with patch.dict(os.environ, {'NETLIST2SCHEMATIC_RSI_DISPLAY_DOMAINS': 'off'}):
+            _, report = run_plan(dev, dict(ref=0, out=1))
+        self.assertNotIn('display_domains', report)
 
     def test_single_feed_display_evidence_is_default_with_independent_rollback(self):
         from tests.test_passive_network_rows import fixture, to_document

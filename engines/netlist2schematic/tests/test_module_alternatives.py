@@ -26,7 +26,10 @@ def generate(args,group=None,deadline=None):
 
 
 class ModuleAlternativeTests(unittest.TestCase):
+    @patch.dict('os.environ', {'NETLIST2SCHEMATIC_RSI_PORT_SHAPES': 'off'})
     def test_whole_series_parallel_and_source_poses_preserve_all_other_devices(self):
+        # Unconstrained templates may rotate. An accepted port-led shape is
+        # intentionally preserved; test_port_shapes covers that separate mode.
         for kind,topology in (('R','single'),('C','single'),('L','single'),('D','single'),
                               ('V','single'),('I','single'),('V','series'),('R','parallel')):
             with self.subTest(kind=kind,topology=topology):

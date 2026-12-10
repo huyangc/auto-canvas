@@ -23,11 +23,13 @@ RETAINED = MappingProxyType({
     'NETLIST2SCHEMATIC_RSI_BAY_CHANNEL': 'reserve',
     'NETLIST2SCHEMATIC_RSI_CLEARANCE': 'off',
     'NETLIST2SCHEMATIC_RSI_LABEL_SLOTS': 'boundary',
-    'NETLIST2SCHEMATIC_RSI_PORT_SHAPES': 'off',
-    'NETLIST2SCHEMATIC_RSI_FORK_DOMAINS': 'off',
-    'NETLIST2SCHEMATIC_RSI_DISPLAY_DOMAINS': 'off',
+    # Round five: exact-image engineer review plus the frozen 100-case run.
+    # Unknown aesthetic metrics remain unknown; see layout-round5-results.md.
+    'NETLIST2SCHEMATIC_RSI_PORT_SHAPES': 'port-led',
+    'NETLIST2SCHEMATIC_RSI_FORK_DOMAINS': 'port-intervals',
+    'NETLIST2SCHEMATIC_RSI_DISPLAY_DOMAINS': 'coordinate',
     'NETLIST2SCHEMATIC_RSI_REGION_ORDER': 'off',
-    'NETLIST2SCHEMATIC_RSI_PRESENTATION_ELIGIBILITY': 'off',
+    'NETLIST2SCHEMATIC_RSI_PRESENTATION_ELIGIBILITY': 'verify',
 })
 
 

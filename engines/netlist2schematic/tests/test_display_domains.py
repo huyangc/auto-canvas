@@ -16,6 +16,41 @@ def relation(a,b,kind='current_mirror'):
 
 
 class DisplayDomainTests(unittest.TestCase):
+    def test_real_planner_keeps_fixed_member_but_supply_is_not_a_fixed_row(self):
+        from tests.test_corresponding_branch_rows import mirror
+        devices, rows = mirror()
+        devices['reference']['d'] = devices['reference']['g'] = 'vdd'
+        devices['output']['g'] = 'vdd'
+        with patch.dict(os.environ, {FLAG: 'coordinate'}):
+            fixed, _ = run_plan(devices, rows, fixed=('reference',))
+            coordinated, report = run_plan(devices, rows)
+        self.assertEqual(fixed, rows)
+        self.assertEqual(coordinated['reference'], coordinated['output'])
+        self.assertEqual(report['electrical_edges_added'], [])
+        self.assertTrue(all(coordinated[e['upper']] < coordinated[e['lower']]
+                            for e in report['strict_orders']))
+
+    def test_real_planner_propagates_side_branch_instead_of_breaking_conduction(self):
+        from tests.test_corresponding_branch_rows import stacks
+        devices, rows = stacks()
+        devices['lower']['s'] = 'main_last'
+        devices['ref_lower']['s'] = 'ref_last'
+        devices.update(bottom=mos('main_last', '0', 'control_c'),
+                       ref_bottom=mos('ref_last', '0', 'control_c'),
+                       side=mos('ref_join', '0', 'side_control'))
+        rows.update(bottom=3, ref_bottom=2, side=1)
+        with patch.dict(os.environ, {FLAG: 'off'}):
+            original, _ = run_plan(devices, rows)
+        with patch.dict(os.environ, {FLAG: 'coordinate'}):
+            coordinated, report = run_plan(devices, rows)
+        self.assertEqual(original, rows)
+        self.assertEqual(coordinated['upper'], coordinated['ref_upper'])
+        self.assertEqual(coordinated['lower'], coordinated['ref_lower'])
+        self.assertGreater(coordinated['side'], coordinated['ref_upper'])
+        self.assertEqual(max(coordinated.values()), max(rows.values()))
+        self.assertTrue(all(coordinated[e['upper']] < coordinated[e['lower']]
+                            for e in report['strict_orders']))
+
     def test_mirror_endpoints_share_row_without_extending_drawing(self):
         rows=dict(a=0,ref=1,b=0,out=2,c=0,out2=2)
         orders=[dict(upper=a,lower=b) for a,b in [('a','ref'),('b','out'),('c','out2')]]
