@@ -789,7 +789,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "783d709290a51a11ec12b85e0e2be8815f56302c2f4e04f26f9dffc399822242",
+        "sha256": "5dbcd2c2339b9eb9bbfdad509965d7b0d3216bf282daf735cebc9a2b3b9efa20",
         "task": "RSI-layout-round5",
         "added": true
       }
@@ -3113,6 +3113,15 @@
         "added": true
       }
     },
+    "tests/test_rsi_layout_continuation.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "a5ec1e38b9142fca608accd7e6a4dbbc9476399dc4489a75c1b03bbc7ae950d1",
+        "task": "RSI-layout-round5",
+        "added": true
+      }
+    },
     "tests/test_rsi_layout_final.py": {
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
@@ -3556,6 +3565,15 @@
         "added": true
       }
     },
+    "tools/rsi_layout_continuation.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "c3d017bdac35d51f178618d79c2bf5445f02f7fea96193b820c4b7c999f40315",
+        "task": "RSI-layout-round5",
+        "added": true
+      }
+    },
     "tools/rsi_layout_final.py": {
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
@@ -3578,7 +3596,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "a4f95f30c91946512775b103c8c413175a98ec988028e2fff4a4a4b3151c3b84",
+        "sha256": "8c92a614de68f6100e45b5f71ad6dbfb1c42433bb3132d61bc0b8b6e571e3456",
         "task": "RSI-layout-round5",
         "added": true
       }
@@ -3673,5 +3691,5 @@
       "upstreamBlob": "0bba9d16d032e5245e59278f0b7c7ed6617cfff8"
     }
   },
-  "localChangesSha256": "dc4dc6437d8848f73892960061792d31a715a456a9472e5e2c2cf8e61c30294d"
+  "localChangesSha256": "17501794639715e90c91667fa6e4feb767143b710223d1e455b645802a4a6bf1"
 }
