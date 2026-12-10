@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 from netlist2schematic.flow import run_flow
 from netlist2schematic.flow.candidate_archive import CandidateArchive
-from rsi_candidate_review import build_case
+from rsi_candidate_review import build_case, failure_label
 from tests import test_candidate_pipeline as pipeline_tests
 
 
@@ -51,6 +51,38 @@ class ArchivePipelineTests(unittest.TestCase):
 
 
 class CandidateArchiveEndToEndTests(unittest.TestCase):
+    def test_failed_display_uses_explicit_budget_diagnostics_not_elapsed_guess(self):
+        timed = dict(status='failed', stages=[dict(status='failed', diagnostics=dict(reason='time_budget'))])
+        geometric = dict(status='failed', stages=[dict(status='failed', elapsed_seconds=120,
+            allocated_seconds=120, diagnostics=dict(reason='fixed_stub_conflict'))])
+        self.assertIn('预算耗尽', failure_label(timed))
+        self.assertNotIn('预算耗尽', failure_label(geometric))
+        self.assertEqual(failure_label(dict(status='not_run')), '未执行')
+        self.assertEqual(failure_label(dict(status='running')), '中断或未完成')
+
+    def test_fallback_delivery_does_not_invent_primary_candidate_images(self):
+        from netlist2schematic.routing.orthogonal_router import RoutingFailure
+        source = ROOT / 'analog-canvas-main/netlists/native-rc-filters/circuit.spi'
+        normal = run_flow._normal_result
+
+        def fail_primary(*args, **kwargs):
+            if args[8] in ('2', '3'):
+                raise RoutingFailure('Forced missing primary route', dict(reason='test_primary_failure'))
+            return normal(*args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()):
+            root = Path(tmp)
+            with patch.object(run_flow, '_normal_result', side_effect=fail_primary):
+                result = run_flow.run(source, out_dir=root/'captured', iterations=0, seed=123,
+                    simplify_routes='off', formal_output='auto', time_seconds=20, quality_seconds=5,
+                    repair_seconds=0, rescue_seconds=0, spacing_seconds=0, capture_candidates=True)
+            self.assertEqual(result['candidate_pipeline']['selected_candidate'], '1')
+            report = build_case(root/'captured/candidates/manifest.json', root/'review',
+                                flow_result=root/'captured/flow-result.json')
+            self.assertTrue(all(r['status']=='failed' for r in report['candidates'].values()))
+            self.assertEqual(report['delivery']['selected_candidate'], '1')
+            self.assertTrue(report['delivery']['same_native_geometry_as_selected'])
+
     def test_capture_preserves_output_and_export_revalidates_without_search(self):
         source = ROOT / 'analog-canvas-main/netlists/native-rc-filters/circuit.spi'
         with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()):
