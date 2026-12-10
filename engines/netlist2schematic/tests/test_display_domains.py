@@ -17,12 +17,22 @@ def relation(a,b,kind='current_mirror'):
 
 class DisplayDomainTests(unittest.TestCase):
     def test_mirror_endpoints_share_row_without_extending_drawing(self):
-        rows=dict(a=0,ref=1,b=0,out=2,c=0,out2=1)
+        rows=dict(a=0,ref=1,b=0,out=2,c=0,out2=2)
         orders=[dict(upper=a,lower=b) for a,b in [('a','ref'),('b','out'),('c','out2')]]
         current,report=coordinate(rows,rows,[relation('ref','out'),relation('ref','out2')],orders)
         self.assertEqual(current,dict(a=0,ref=2,b=0,out=2,c=0,out2=2))
         self.assertTrue(report['applied']);self.assertFalse(report['row_expansion'])
         self.assertEqual(rows['ref'],1)
+
+    def test_multioutput_mirror_does_not_override_different_branch_contexts(self):
+        rows=dict(ref=0,tail=3,load=1,inputA=1,inputB=2)
+        rels=[relation('ref','tail'),relation('ref','load'),
+              relation('inputA','inputB','differential_pair')]
+        out,report=coordinate(rows,rows,rels,[])
+        self.assertEqual({n:out[n] for n in ('ref','tail','load')},
+                         {n:rows[n] for n in ('ref','tail','load')})
+        self.assertEqual(out['inputA'],out['inputB'])
+        self.assertEqual(report['skipped'][0]['reference'],'ref')
 
     def test_pair_alignment_propagates_strict_order(self):
         rows=dict(loadA=0,a=1,loadB=0,cascode=1,b=2,tail=3)
@@ -66,7 +76,8 @@ class DisplayDomainTests(unittest.TestCase):
                 'netlist2schematic.routing.orthogonal_router.route_scene',side_effect=AssertionError('A*')):
             new,report=run_plan(dev,rows)
         self.assertNotIn('display_domains',record)
-        self.assertEqual(new['o1'],2);self.assertEqual(new['ref'],2)
+        self.assertEqual(new,old)
+        self.assertEqual(report['display_domains']['stop_reason'],'already_coordinated')
         self.assertEqual(dev,before);self.assertEqual(compute_levels(dev),levels)
         self.assertEqual(report['electrical_edges_added'],[])
         self.assertTrue(all(new[e['upper']]<new[e['lower']] for e in report['strict_orders']))

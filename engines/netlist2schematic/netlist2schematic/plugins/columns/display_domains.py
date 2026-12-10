@@ -7,7 +7,7 @@ changes electrical levels, topology, recognition or physical symbol geometry.
 from collections import defaultdict, deque
 from time import perf_counter
 
-VERSION = 'port-equivalent-display-domains-v1'
+VERSION = 'port-equivalent-display-domains-v2'
 FLAG = 'NETLIST2SCHEMATIC_RSI_DISPLAY_DOMAINS'
 KINDS = frozenset(('current_mirror', 'differential_pair', 'bjt_differential_pair',
                    'cross_coupled', 'corresponding_stack'))
@@ -49,7 +49,19 @@ def coordinate(rows, active, relations, orders, preserved=(), *, fixed=(), deadl
             if a != b:
                 parent[max(a, b)] = min(a, b)
 
+    mirrors = defaultdict(list)
     for relation in relations:
+        if set(relation.get('kinds', (relation['kind'],))) == {'current_mirror'}:
+            mirrors[relation['a']].append(relation['b'])
+    ambiguous = {ref for ref, outputs in mirrors.items()
+                 if len({rows[n] for n in outputs}) > 1}
+    report['skipped'] = [dict(reference=ref, outputs=sorted(mirrors[ref]),
+                             reason='mirror_outputs_have_distinct_conduction_contexts')
+                         for ref in sorted(ambiguous)]
+    for relation in relations:
+        if (relation['a'] in ambiguous
+                and set(relation.get('kinds', (relation['kind'],))) == {'current_mirror'}):
+            continue
         if set(relation.get('kinds', (relation['kind'],))) & KINDS:
             join(relation['a'], relation['b'])
     for a, b in preserved:
