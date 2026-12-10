@@ -451,7 +451,7 @@ function partFragmentNetId(
     resolver && pins.length > 1
       ? resolveVisualAnchor(draft, resolver, anchor).position
       : undefined;
-  let nearest: { netId: string; distance: number } | undefined;
+  const candidates: { netId: string; distance: number }[] = [];
   for (const pin of pins) {
     const endpoint = { kind: "terminal" as const, ...pin };
     const netId = byEndpoint.get(endpointKey(endpoint));
@@ -463,23 +463,21 @@ function partFragmentNetId(
       resolver &&
       isVisibleEndpoint(draft, resolver, endpoint) &&
       resolveEndpointPoint(draft, resolver, endpoint);
-    const distance =
-      point && position
-        ? Math.hypot(point.x - position.x, point.y - position.y)
-        : Infinity;
-    // Rotated contacts that are equally far can differ by rounding error.
-    const tie =
-      nearest !== undefined &&
-      (distance === nearest.distance ||
-        Math.abs(distance - nearest.distance) <= 1e-6);
-    if (
-      !nearest ||
-      (!tie && distance < nearest.distance) ||
-      (tie && netId.localeCompare(nearest.netId, "en") < 0)
-    )
-      nearest = { netId, distance };
+    candidates.push({
+      netId,
+      distance:
+        point && position
+          ? Math.hypot(point.x - position.x, point.y - position.y)
+          : Infinity,
+    });
   }
-  return nearest?.netId;
+  // Rotated contacts that are equally far can differ by rounding error, so
+  // every contact within a tolerance of the nearest one ties by Net ID.
+  const nearest = Math.min(...candidates.map((c) => c.distance));
+  return candidates
+    .filter((c) => c.distance === nearest || c.distance - nearest <= 1e-6)
+    .map((c) => c.netId)
+    .sort((left, right) => left.localeCompare(right, "en"))[0];
 }
 
 export function retargetOwnerEvidenceAfterSplit(
