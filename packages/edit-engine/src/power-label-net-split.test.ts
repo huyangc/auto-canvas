@@ -3,7 +3,11 @@ import {
   createRoutePath,
   semanticTextDocument,
 } from "@icm/model";
-import { endpointKey, resolveDocumentLogicalNets } from "@icm/derived";
+import {
+  endpointKey,
+  isVisibleEndpoint,
+  resolveDocumentLogicalNets,
+} from "@icm/derived";
 import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
 import { describe, expect, it } from "vitest";
 import { executeTransaction, type SchematicEdit } from "./transaction.js";
@@ -433,9 +437,16 @@ describe("a split label choosing between its part's former pins", () => {
         netId,
       ]),
     );
+    const visible = new Set(
+      terminals
+        .map((t) => ({ kind: "terminal" as const, ...t }))
+        .filter((endpoint) => isVisibleEndpoint(document, resolver, endpoint))
+        .map(endpointKey),
+    );
     retargetOwnerEvidenceAfterSplit(document, "rail", new Set(), {
       terminals,
       byEndpoint,
+      visible,
       resolver,
     });
     return document;
@@ -481,4 +492,75 @@ describe("a split label choosing between its part's former pins", () => {
       expect(document.connectivityEvidence[0]!.netId).toBe("a-first");
     },
   );
+
+  it("ranks contacts by their visibility before the partition", () => {
+    // The textbook NMOS hides B, which the bulk default ties to ground. The
+    // label sits on B's contact at (-4, 0), but only D is drawn.
+    const document = createEmptyDocument("main", "Main");
+    document.instances.push({
+      id: "M1",
+      symbolId: "nmos",
+      placement: { position: { x: 0, y: 0 }, rotation: 0, mirror: "none" },
+      mosBulkBinding: { origin: "cell-default", netId: "gnd" },
+    });
+    const drain = { instanceId: "M1", pinName: "D" };
+    const body = { instanceId: "M1", pinName: "B" };
+    document.nets.push({ id: "gnd", terminals: [drain, body] });
+    document.mosBulkDefaults = { nmosNetId: "gnd" };
+    document.annotations.push({
+      id: "label",
+      kind: "net-label",
+      netId: "gnd",
+      binding: { kind: "net-name", netId: "gnd" },
+      anchor: {
+        kind: "object",
+        objectId: "M1",
+        localOffset: { x: -4, y: 0 },
+        fallbackPosition: { x: -4, y: 0 },
+      },
+      alignment: "start",
+      rotation: 0,
+      locked: false,
+    });
+    document.connectivityEvidence.push({
+      id: "claim",
+      kind: "name-claim",
+      netId: "gnd",
+      name: "0",
+      scope: "global",
+      powerDomain: "ground",
+      owner: { kind: "net-label", annotationId: "label" },
+    });
+    const terminals = [drain, body];
+    const visible = new Set(
+      terminals
+        .map((t) => ({ kind: "terminal" as const, ...t }))
+        .filter((endpoint) => isVisibleEndpoint(document, resolver, endpoint))
+        .map(endpointKey),
+    );
+    // Mid-partition: each pin has its fragment, but the bulk default and
+    // binding still name the original Net, so B reads as drawn.
+    document.nets = [
+      { id: "gnd", terminals: [] },
+      { id: "z-drain", terminals: [drain] },
+      { id: "a-body", terminals: [body] },
+    ];
+    expect(
+      isVisibleEndpoint(document, resolver, { kind: "terminal", ...body }),
+    ).toBe(true);
+    retargetOwnerEvidenceAfterSplit(document, "gnd", new Set(), {
+      terminals,
+      byEndpoint: new Map([
+        [endpointKey({ kind: "terminal", ...drain }), "z-drain"],
+        [endpointKey({ kind: "terminal", ...body }), "a-body"],
+      ]),
+      visible,
+      resolver,
+    });
+    expect(document.annotations[0]).toMatchObject({
+      netId: "z-drain",
+      binding: { kind: "net-name", netId: "z-drain" },
+    });
+    expect(document.connectivityEvidence[0]!.netId).toBe("z-drain");
+  });
 });

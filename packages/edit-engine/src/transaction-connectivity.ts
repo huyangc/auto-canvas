@@ -10,7 +10,6 @@ import type {
 import {
   endpointKey,
   hasExplicitMosBulkRoute,
-  isVisibleEndpoint,
   mosBulkKind,
   resolveDetachedMosBulkDefault,
   resolveEndpointPoint,
@@ -438,13 +437,15 @@ export function retargetConnectivityEvidenceOwner(
 interface NetPartition {
   terminals: Net["terminals"];
   byEndpoint: ReadonlyMap<string, string>;
+  /** Endpoint keys that were visible before the partition rewrote membership. */
+  visible: ReadonlySet<string>;
   resolver: SymbolResolver | undefined;
 }
 
 function partFragmentNetId(
   draft: SchematicDocument,
   anchor: Extract<VisualAnchor, { kind: "object" }>,
-  { terminals, byEndpoint, resolver }: NetPartition,
+  { terminals, byEndpoint, visible, resolver }: NetPartition,
 ): string | undefined {
   const pins = terminals.filter((t) => t.instanceId === anchor.objectId);
   const position =
@@ -454,14 +455,15 @@ function partFragmentNetId(
   const candidates: { netId: string; distance: number }[] = [];
   for (const pin of pins) {
     const endpoint = { kind: "terminal" as const, ...pin };
-    const netId = byEndpoint.get(endpointKey(endpoint));
+    const key = endpointKey(endpoint);
+    const netId = byEndpoint.get(key);
     if (!netId) continue;
     // Only a visible contact is drawn near the label. Hidden or unresolved
     // contacts still identify a fragment when no visible one resolves.
     const point =
       position &&
       resolver &&
-      isVisibleEndpoint(draft, resolver, endpoint) &&
+      visible.has(key) &&
       resolveEndpointPoint(draft, resolver, endpoint);
     candidates.push({
       netId,

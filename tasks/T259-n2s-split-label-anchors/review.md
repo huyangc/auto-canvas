@@ -76,3 +76,20 @@ Both findings were fixed by the lead (a few lines in `partFragmentNetId`):
 - Rerun: edit-engine + bridge 1261 passed; lint, typecheck and format 0.
   The gallery was not rerun because the change only affects ties within
   1e-6. CI runs `test:local`.
+
+## PR #257 codex review 3: lead fix (P2)
+
+- P2: during a partition, a hidden MOS body that moves to a new fragment
+  reads as drawn, because the bulk default and binding still name the
+  original Net. It could therefore outrank the visible drain, so the
+  ground label, its claim and the bulk default moved onto the body
+  fragment, which is hidden again at commit. `partitionNet` now records
+  pin visibility before rewriting membership and passes it as
+  `NetPartition.visible`. `partFragmentNetId` ranks only those contacts.
+- Test: "ranks contacts by their visibility before the partition" sets up
+  the mid-partition state (it asserts that B reads visible there) with the
+  label on B's contact at (-4, 0). It fails with the old in-place
+  visibility check and passes with the fix.
+- Rerun: all checks 0; edit-engine + bridge + scripts 1517 passed;
+  `test:local` 11071 passed; slow suite only the RC golden failure;
+  gallery vs main 521/2/138, regressed 0, differ 0.
