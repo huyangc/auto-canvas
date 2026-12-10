@@ -35,10 +35,11 @@ def build(experiment, before, after, output):
     output.mkdir(parents=True)
     html = ['<!doctype html><html lang="zh"><meta charset="utf-8"><title>布局对照</title>',
         '<style>body{font:16px/1.5 system-ui;margin:20px}main{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}',
-        'article{border:1px solid #ccc;padding:8px}img{width:100%;height:390px;object-fit:contain}pre{white-space:pre-wrap}</style>',
+        'article{border:1px solid #ccc;padding:8px}img{width:100%;height:470px;object-fit:contain;cursor:zoom-in}pre{white-space:pre-wrap}',
+        'dialog{width:95vw;height:90vh;padding:10px}dialog img{height:calc(100% - 40px);cursor:default}button{padding:6px 16px}details{margin:8px 0}</style>',
         '<h1>布局对照：GT／基线／同次候选2／同次候选3／最终结果</h1>',
         '<p>未重跑布局、布线或缩线；失败不补图。候选图展示选图时线路，最终结果沿用该次正式交付。',
-        '以下几何指标不是整体审美结论，冻结 standard 的覆盖缺口仍须另行报告。</p>']
+        '以下几何指标不是整体审美结论，冻结 standard 的覆盖缺口仍须另行报告。点击图片可放大。</p>']
     rows = []
     def picture(path):
         if not path:
@@ -60,7 +61,9 @@ def build(experiment, before, after, output):
             raise ValueError('GT changed')
         new = Path(sides[1]['path']).parent
         archive = new/'candidates/manifest.json'
-        review = (build_case(archive, output/tag, gt=gt, flow_result=new/'flow-result.json', title=tag)
+        flow_result = new/'flow-result.json'
+        review = (build_case(archive, output/tag, gt=gt,
+                            flow_result=flow_result if flow_result.exists() else None, title=tag)
                   if archive.exists() else dict(candidates={}, selected_candidate=None,
                                                selection=None, export_seconds=0))
         old, current = (s['record'] for s in sides)
@@ -73,14 +76,26 @@ def build(experiment, before, after, output):
                        current.get('formal_svg') if sides[1]['audit']['status']=='valid' else None,
                        current.get('metrics', current['status'])))
         html.append('<section><h2>'+escape(tag+' · '+cases[tag]['title'])+'</h2>')
-        html.append('<p>生成时间（独立于复验导出）：'+escape(str({key:side['timing'] for key,side in zip(('基线','新版'),sides)}))+'</p>')
-        html.append('<p>程序选择：'+escape(str(review.get('selection')))+'；候选复验/正式绘制 '+str(round(review['export_seconds'],3))+'秒。</p><main>')
+        timings = [side['timing'].get('generation_seconds') for side in sides]
+        html.append('<p>生成时间：'+ ' → '.join('未知' if t is None else f'{t:.2f}秒' for t in timings)
+                    +f'；本页候选复验与绘制：{review["export_seconds"]:.2f}秒。</p>')
+        selection = review.get('selection') or {}
+        choice = review.get('selected_candidate')
+        reason = ('先比较折角，再比较交叉，最后比较线长；并列时按候选编号。'
+                  if selection.get('policy') == 'bends-crossings-wirelength-v1' else '详见实际选择记录。')
+        html.append('<p>程序选中候选 '+escape(str(choice))+'：'+reason+'</p>')
+        html.append('<details><summary>完整选图与耗时记录</summary><pre>'+escape(str(dict(selection=selection,
+            timing={key:side['timing'] for key,side in zip(('before','after'),sides)})))+'</pre></details><main>')
         for label, image, metrics in panels:
-            html.append('<article><b>'+escape(label)+'</b><p>'+escape(str(metrics) if metrics is not None else '人工参考')+'</p>'+picture(image)+'</article>')
+            description = (f'线长 {metrics.get("wirelength", "未知")} · 交叉 {metrics.get("crossings", "未知")} · 折角 {metrics.get("bends", "未知")}'
+                           if isinstance(metrics, dict) else str(metrics) if metrics is not None else '人工参考')
+            html.append('<article><b>'+escape(label)+'</b><p>'+escape(description)+'</p>'+picture(image)+'</article>')
         html.append('</main></section>')
         rows.append(dict(tag=tag, before=sides[0], after=sides[1], candidate_review=review,
                          visual_acceptance='pending', counts_as_layout_improvement=False))
-    html.append('</html>')
+    html.append('<dialog id="zoom"><button onclick="this.parentElement.close()">关闭</button><img></dialog>'
+                '<script>document.querySelectorAll("article img").forEach(i=>i.onclick=()=>{'
+                'let d=document.getElementById("zoom");d.querySelector("img").src=i.src;d.showModal();});</script></html>')
     (output/'index.html').write_text(''.join(html), encoding='utf8')
     report = dict(version='layout-round-panel-v1', protocol_sha256=file_hash(experiment/'protocol.json'),
                   before=before, after=after, cases=rows, export_seconds=perf_counter()-started,
