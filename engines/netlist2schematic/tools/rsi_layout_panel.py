@@ -17,6 +17,7 @@ from rsi_measure import checked_audit
 from rsi_replay import request_timing, verify_request_parameters, load_verified_side
 from rsi_comparison import compare_audits, frozen_case_scope, load_frozen_anchor, load_frozen_decision
 from rsi_layout_changes import describe as describe_changes
+from rsi_layout_continuation import records as continued_records
 
 
 def baseline_records(experiment, roster_path, tags):
@@ -40,7 +41,8 @@ def baseline_records(experiment, roster_path, tags):
     return paths
 
 
-def build(experiment, before, after, output, *, round_zero=None, baseline_roster=None):
+def build(experiment, before, after, output, *, round_zero=None, baseline_roster=None,
+          after_roster=None):
     started = perf_counter()
     experiment, output = Path(experiment), Path(output)
     if output.exists():
@@ -48,8 +50,18 @@ def build(experiment, before, after, output, *, round_zero=None, baseline_roster
     protocol = read(experiment/'protocol.json')
     if bool(before) == bool(baseline_roster):
         raise ValueError('Choose exactly one baseline label or frozen request roster')
-    after_plan = read(experiment/'runs'/after/'request-plan.json')
-    plans = [after_plan]
+    if bool(after) == bool(after_roster):
+        raise ValueError('Choose exactly one after label or continuation roster')
+    if after_roster:
+        after_paths, continuation = continued_records(experiment, after_roster)
+        after_plan = dict(cases=list(after_paths))
+        plans = []
+    else:
+        after_plan = read(experiment/'runs'/after/'request-plan.json')
+        plans = [after_plan]
+        after_paths = {tag: experiment/'runs'/after/tag/'attempt-01/experiment-record.json'
+                       for tag in after_plan['cases']}
+        continuation = None
     if baseline_roster:
         before_paths = baseline_records(experiment, baseline_roster, after_plan['cases'])
     else:
@@ -80,6 +92,10 @@ def build(experiment, before, after, output, *, round_zero=None, baseline_roster
         '<nav><label>查找图号/标题 <input id="query"></label> '
         '<label><input type="checkbox" id="changed">仅看器件相对位置变化或失败的图</label> '
         '<span id="shown"></span></nav>']
+    if continuation:
+        html.append('<p>本批处理曾中断，保留已完成请求，并以相同代码、参数续跑未完成部分。'
+                    '中断请求单列保留，不计为已完成出图；已结束的失败请求不会被后来成功覆盖。'
+                    '中断图号：'+escape(', '.join(item['tag'] for item in continuation['interruptions']))+'</p>')
     rows = []
     def picture(path):
         if not path:
@@ -87,7 +103,7 @@ def build(experiment, before, after, output, *, round_zero=None, baseline_roster
         return '<img src="data:image/svg+xml;base64,' + base64.b64encode(Path(path).read_bytes()).decode() + '">'
     for tag in after_plan['cases']:
         sides = []
-        for path in (before_paths[tag], experiment/'runs'/after/tag/'attempt-01/experiment-record.json'):
+        for path in (before_paths[tag], after_paths[tag]):
             record = read(path)
             verify_request_parameters(record, protocol, tag, path)
             audit = checked_audit(path, record, read(path.with_name('independent-audit.json')), protocol)
@@ -132,7 +148,7 @@ def build(experiment, before, after, output, *, round_zero=None, baseline_roster
                        current.get('formal_svg') if sides[1]['audit']['status']=='valid' else None,
                        current.get('metrics', current['status'])))
         differs = changes.get('changed_count', 1) > 0
-        html.append('<section data-changed="'+str(int(differs))+'"><h2>'
+        html.append('<section id="'+escape(tag)+'" data-changed="'+str(int(differs))+'"><h2>'
                     +escape(tag+' · '+cases[tag]['title'])+'</h2>')
         html.append('<p>器件相对位置变化：'+escape(str(changes.get('changed_count', '未知')))
                     +'。忽略整体平移与左右翻转；这不是改善数量或审美评分。</p>')
@@ -146,7 +162,7 @@ def build(experiment, before, after, output, *, round_zero=None, baseline_roster
             view = measured['before']
             html.append('<p>冻结标准完整判定：'+escape(view['formal']['classification'])
                         +'；可计算部分：'+escape(view['supported']['classification'])
-                        +'。未知项不能由局部指标或人工观察替代。</p><details><summary>双参照指标、覆盖缺口</summary><pre>'
+                        +'。未知指标保持未知；工程师图对复核另行记录，不冒充已补齐的量化结果。</p><details><summary>双参照指标、覆盖缺口</summary><pre>'
                         +escape(str(measured))+'</pre></details>')
         timings = [side['timing'].get('generation_seconds') for side in sides]
         html.append('<p>生成时间：'+ ' → '.join('未知' if t is None else f'{t:.2f}秒' for t in timings)
@@ -155,6 +171,13 @@ def build(experiment, before, after, output, *, round_zero=None, baseline_roster
         choice = review.get('selected_candidate')
         reason = ('先比较折角，再比较交叉，最后比较线长；并列时按候选编号。'
                   if selection.get('policy') == 'bends-crossings-wirelength-v1' else '详见实际选择记录。')
+        eligibility = selection.get('presentation_eligibility')
+        if eligibility:
+            rejected = [str(c['candidate_id']) for c in eligibility['checks'] if c['status'] == 'failed']
+            if rejected:
+                reason += '候选'+','.join(rejected)+'的正式展示复验失败，已从实际可交付候选中重新选择。'
+            elif eligibility['stop_reason'] == 'not_checked':
+                reason += '候选展示预检未执行；以最终独立出图复验为准。'
         html.append('<p>程序选中候选 '+escape(str(choice))+'：'+reason+'</p>')
         html.append('<details><summary>完整选图与耗时记录</summary><pre>'+escape(str(dict(selection=selection,
             timing={key:side['timing'] for key,side in zip(('before','after'),sides)})))+'</pre></details><main>')
@@ -170,17 +193,21 @@ def build(experiment, before, after, output, *, round_zero=None, baseline_roster
     html.append('<dialog id="zoom"><button onclick="this.parentElement.close()">关闭</button><img></dialog>'
                 '<script>document.querySelectorAll("article img").forEach(i=>i.onclick=()=>{'
                 'let d=document.getElementById("zoom");d.querySelector("img").src=i.src;d.showModal();});'
-                'function filter(){let n=0,q=document.getElementById("query").value.toLowerCase(),'
+                'function filter(){let n=0,qs=document.getElementById("query").value.toLowerCase().split(/[,，]/).map(q=>q.trim()).filter(Boolean),'
                 'c=document.getElementById("changed").checked;document.querySelectorAll("section").forEach(s=>{'
-                's.hidden=!(s.querySelector("h2").textContent.toLowerCase().includes(q)&&(!c||s.dataset.changed==="1"));'
+                's.hidden=!((!qs.length||qs.some(q=>s.querySelector("h2").textContent.toLowerCase().includes(q)))&&(!c||s.dataset.changed==="1"));'
                 'if(!s.hidden)n++;});document.getElementById("shown").textContent=n+" 张";}'
+                'document.getElementById("query").value=new URLSearchParams(location.search).get("cases")||"";'
                 'document.getElementById("query").oninput=filter;document.getElementById("changed").onchange=filter;filter();'
                 '</script></html>')
     (output/'index.html').write_text(''.join(html), encoding='utf8')
-    report = dict(version='layout-round-panel-v3', protocol_sha256=file_hash(experiment/'protocol.json'),
+    report = dict(version='layout-round-panel-v4', protocol_sha256=file_hash(experiment/'protocol.json'),
                   before=before, after=after, cases=rows, export_seconds=perf_counter()-started,
                   baseline_roster=str(baseline_roster) if baseline_roster else None,
                   baseline_roster_sha256=file_hash(baseline_roster) if baseline_roster else None,
+                  after_roster=str(after_roster) if after_roster else None,
+                  after_roster_sha256=file_hash(after_roster) if after_roster else None,
+                  continuation=continuation,
                   round_zero=str(round_zero) if round_zero else None,
                   round_zero_sha256=file_hash(round_zero) if round_zero else None,
                   no_generation=True, no_automatic_promotion=True)
@@ -191,12 +218,15 @@ def build(experiment, before, after, output, *, round_zero=None, baseline_roster
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(__doc__)
-    for name in ('experiment', 'after', 'output'):
+    for name in ('experiment', 'output'):
         parser.add_argument('--'+name, required=True)
+    after_group = parser.add_mutually_exclusive_group(required=True)
+    after_group.add_argument('--after')
+    after_group.add_argument('--after-roster')
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument('--before')
     group.add_argument('--baseline-roster')
     parser.add_argument('--round-zero')
     args = parser.parse_args()
     build(args.experiment, args.before, args.after, args.output, round_zero=args.round_zero,
-          baseline_roster=args.baseline_roster)
+          baseline_roster=args.baseline_roster, after_roster=args.after_roster)
