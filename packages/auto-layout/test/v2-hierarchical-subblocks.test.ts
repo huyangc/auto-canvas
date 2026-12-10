@@ -346,10 +346,15 @@ function resistorCycle(count: number) {
 }
 
 it.each([
-  [19, {}, ["hierarchical", "flat"]],
-  [20, {}, ["hierarchical", "flat", style]],
-  [8, { minHierarchicalBlockDevices: 8 }, ["hierarchical", "flat", style]],
+  [19, { enableHierarchicalBlocks: true }, ["hierarchical", "flat"]],
+  [20, { enableHierarchicalBlocks: true }, ["hierarchical", "flat", style]],
+  [
+    8,
+    { enableHierarchicalBlocks: true, minHierarchicalBlockDevices: 8 },
+    ["hierarchical", "flat", style],
+  ],
   [8, { styles: [style] }, [style]],
+  [20, {}, ["hierarchical", "flat"]],
   [20, { enableHierarchicalBlocks: false }, ["hierarchical", "flat"]],
 ] as const)(
   "requests exactly the configured styles for %i core devices",
@@ -365,7 +370,7 @@ it.each([
       llmBlueprint: {
         ...overrides,
         requestTimeoutMs: 250,
-        async generator({ style }) {
+        async generator({ style }: { style: AutoLayoutV2LlmStyleV2 }) {
           started.push(style);
           if (started.length === requested.length) release();
           await allStarted;
@@ -427,7 +432,11 @@ it.each([
   ],
 ] as const)(
   "keeps the deterministic baseline on %s",
-  async (_, generator: Stage1BlueprintGeneratorV2, message) => {
+  async (
+    _,
+    generator: Stage1BlueprintGeneratorV2<AutoLayoutV2LlmStyleV2>,
+    message,
+  ) => {
     const { document } = inverterFloorplan();
     const baseline = planAutoLayoutV2(document, resolver, quick);
     const result = await planAutoLayoutV2WithLlm(document, resolver, {

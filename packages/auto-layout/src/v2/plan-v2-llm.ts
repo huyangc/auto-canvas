@@ -53,7 +53,7 @@ export type AutoLayoutV2LlmStyleV2 =
 
 /** Return a blueprint object or JSON text for the requested style. */
 export type Stage1BlueprintGeneratorV2<
-  S extends AutoLayoutV2LlmStyleV2 = AutoLayoutV2LlmStyleV2,
+  S extends AutoLayoutV2LlmStyleV2 = Stage1BlueprintStyleV2,
 > = (request: {
   style: S;
   system: string;
@@ -62,17 +62,10 @@ export type Stage1BlueprintGeneratorV2<
   signal: AbortSignal;
 }) => Promise<unknown>;
 
-export interface AutoLayoutV2LlmOptions<
-  S extends AutoLayoutV2LlmStyleV2 = AutoLayoutV2LlmStyleV2,
-> {
-  generator: Stage1BlueprintGeneratorV2<S>;
-  /** Overrides the default style list. Earlier styles win ties with later styles. */
-  styles?: readonly S[];
+interface AutoLayoutV2LlmBaseOptions {
   /** Minimum number of stage members needed to request blueprints. Defaults to 8. */
   minCoreDevices?: number;
-  /** Include hierarchical-blocks in the default styles at or above the device threshold. Defaults to true. */
-  enableHierarchicalBlocks?: boolean;
-  /** Minimum number of stage members for automatic hierarchical-blocks requests. Defaults to 20. */
+  /** Minimum number of stage members for automatic hierarchical-blocks requests when enabled. Defaults to 20. */
   minHierarchicalBlockDevices?: number;
   /** Number of placement-search finalists to route per Stage-1 style. Defaults to 4. */
   maxSaCandidates?: number;
@@ -80,6 +73,24 @@ export interface AutoLayoutV2LlmOptions<
   requestTimeoutMs?: number;
   title?: string;
 }
+
+export type AutoLayoutV2LlmOptions<
+  S extends AutoLayoutV2LlmStyleV2 = Stage1BlueprintStyleV2,
+> =
+  | (AutoLayoutV2LlmBaseOptions & {
+      generator: Stage1BlueprintGeneratorV2<S>;
+      /** Overrides the default style list. Earlier styles win ties with later styles. */
+      styles?: readonly S[];
+      /** Opt in to automatic hierarchical-blocks requests at or above minHierarchicalBlockDevices. Defaults to false. */
+      enableHierarchicalBlocks?: false;
+    })
+  | (AutoLayoutV2LlmBaseOptions & {
+      generator: Stage1BlueprintGeneratorV2<AutoLayoutV2LlmStyleV2>;
+      /** Overrides the default style list. Earlier styles win ties with later styles. */
+      styles?: readonly AutoLayoutV2LlmStyleV2[];
+      /** Opt in to automatic hierarchical-blocks requests at or above minHierarchicalBlockDevices. */
+      enableHierarchicalBlocks: true;
+    });
 
 export interface BlueprintSelectionV2 {
   winner: "deterministic" | AutoLayoutV2LlmStyleV2;
@@ -267,7 +278,7 @@ function evaluateBlueprint(
 
 /** @public Run provider-supplied Stage-1 blueprints alongside the deterministic V2 baseline. */
 export async function planAutoLayoutV2WithLlm<
-  S extends AutoLayoutV2LlmStyleV2 = AutoLayoutV2LlmStyleV2,
+  S extends AutoLayoutV2LlmStyleV2 = Stage1BlueprintStyleV2,
 >(
   document: SchematicDocument,
   resolver: SymbolResolver,
@@ -282,7 +293,7 @@ export async function planAutoLayoutV2WithLlm<
     generator,
     styles: requestedStyles,
     minCoreDevices = 8,
-    enableHierarchicalBlocks = true,
+    enableHierarchicalBlocks = false,
     minHierarchicalBlockDevices = 20,
     maxSaCandidates = 4,
     requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
@@ -325,9 +336,9 @@ export async function planAutoLayoutV2WithLlm<
             style === "hierarchical-blocks"
               ? buildHierarchicalBlocksPromptV2(netlist)
               : buildStage1BlueprintPromptV2(netlist, style);
-          const raw = await requestBlueprint<S>(
-            generator,
-            { style: style as S, ...prompt },
+          const raw = await requestBlueprint(
+            generator as Stage1BlueprintGeneratorV2<AutoLayoutV2LlmStyleV2>,
+            { style, ...prompt },
             options.search,
             requestTimeoutMs,
           );
