@@ -61,3 +61,18 @@ Both findings were fixed by the lead (a few lines in `partFragmentNetId`):
   `q44rkdkb5b` differs, and its Python wire plan already differs before
   native apply (wire length 5800 vs 6014), which is the same run-to-run
   variance codex observed.
+
+## PR #257 codex review 2: lead fix (P3)
+
+- P3: comparing each pin's distance with the current winner allowed the
+  tolerance to chain across three pins, so the result depended on terminal
+  order. `partFragmentNetId` now finds the minimum distance first and
+  breaks ties by Net ID only among contacts within 1e-6 of that minimum,
+  which makes it independent of order. With all distances `Infinity`, the
+  lowest Net ID still wins, as before.
+- No test was added: distances that differ by 1e-6 steps need off-grid
+  geometry that the built-in symbols do not produce. The rounding-tie
+  and hidden-pin tests still cover the rule.
+- Rerun: edit-engine + bridge 1261 passed; lint, typecheck and format 0.
+  The gallery was not rerun because the change only affects ties within
+  1e-6. CI runs `test:local`.
