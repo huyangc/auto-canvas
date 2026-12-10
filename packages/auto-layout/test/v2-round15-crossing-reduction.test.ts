@@ -311,7 +311,7 @@ describe("v2 DC branches and crossing reduction", () => {
     ).toBe(true);
   });
 
-  it("uses a local A* detour around a settled foreign signal", () => {
+  it("uses a local A* detour around a settled foreign rail", () => {
     const { ir, candidate } = placedResistors(
       { upper: [160, 80], lower: [160, 320] },
       { vertical: ["upper.2", "lower.1"] },
@@ -347,8 +347,9 @@ describe("v2 DC branches and crossing reduction", () => {
         true,
       );
     const direct = route();
-    // Under T256 corner-first calibration, a 4-corner U-detour avoids a rail
-    // crossing (1440/2.5 > 4*300/2.5) while keeping a clean straight signal crossing.
+    // Under T256 corner-first calibration, initial A* avoids a rail crossing
+    // via a 4-corner detour while preferring a straight crossing over a 4-bend
+    // detour for a signal net.
     addNetToCongestion("foreign", foreign, graph, congestion);
     const detour = route();
     const crossingCount = (polylines: typeof foreign) =>
@@ -434,10 +435,9 @@ describe("v2 DC branches and crossing reduction", () => {
     expect(base.settled).toBe(true);
     expect(base.layout.crossings).toBeGreaterThanOrEqual(2);
     expect(best.settled).toBe(true);
+    expect(best).not.toBe(base);
     expect(best.layout.crossings).toBeLessThanOrEqual(base.layout.crossings);
-    expect(best.layout.routedEnergy).toBeLessThanOrEqual(
-      base.layout.routedEnergy,
-    );
+    expect(best.layout.routedEnergy).toBeLessThan(base.layout.routedEnergy);
     expect(
       tryAlternateNetOrderV2(
         base,

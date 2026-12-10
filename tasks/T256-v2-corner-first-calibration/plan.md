@@ -22,6 +22,8 @@ Owned paths (may be created, edited or deleted):
 - `packages/auto-layout/src/v2/energy.ts`
 - `packages/auto-layout/src/v2/pathfinder-router.ts`
 - `packages/auto-layout/src/v2/router-crossings.ts`
+- `packages/auto-layout/src/v2/router-local-polish.ts`
+- `packages/auto-layout/src/v2/router-pass-selection.ts`
 - `packages/auto-layout/src/v2/post-route-refine.ts`
 - `packages/auto-layout/test/v2-corner-first-calibration.test.ts` (new)
 - Existing `packages/auto-layout/test/v2-*.test.ts` ONLY if a hardcoded numeric weight or old 4.6:1 crossing-vs-4-bend tradeoff expectation requires updating for the planned `840 / 300 / 340` calibration (never weaken Gate 0 or invariant assertions)
