@@ -49,6 +49,48 @@ class ArchivePipelineTests(unittest.TestCase):
         self.assertIsNone(completed[0][1]['selected_candidate'])
         self.assertEqual([r['status'] for r in completed[0][1]['candidates']], ['failed', 'failed'])
 
+    def test_slow_archive_io_does_not_take_the_next_candidates_budget(self):
+        self.pipeline.controls['2', 'normal'] = pipeline_tests.result('2', bends=3)
+        self.pipeline.controls['3', 'normal'] = pipeline_tests.result('3', bends=2)
+        plain, _ = self.pipeline.run_schedule(wall=260)
+        expected_events = deepcopy(self.pipeline.events)
+        self.pipeline.clock.now = 0.
+        self.pipeline.events.clear()
+        writes = []
+        snapshots = []
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root/'input.cir'
+            source.write_text('R1 a b 1k\n')
+            archive = CandidateArchive(root/'archive', source, None, None, 7)
+            original_write = archive._write
+
+            def slow_write(name, data):
+                writes.append(self.pipeline.clock.now)
+                self.pipeline.clock.now += 30.
+                return original_write(name, data)
+
+            def snapshot(value, identifier, stage):
+                snapshots.append(deepcopy(value[4]))
+                return archive._write(identifier+'.json', dict(candidate=identifier, stage=stage))
+
+            with patch.object(archive, '_write', side_effect=slow_write), \
+                    patch.object(archive, '_snapshot', side_effect=snapshot):
+                selected, budget = self.pipeline.run_schedule(wall=260, candidate_archive=archive)
+                self.assertEqual(self.pipeline.events, expected_events)
+                self.assertEqual(writes, [])
+                self.assertFalse(archive.directory.exists())
+                self.assertEqual(budget.snapshot()['elapsed_seconds'], 240.)
+                self.assertEqual(selected[4]['candidate_pipeline']['selected_candidate'],
+                                 plain[4]['candidate_pipeline']['selected_candidate'])
+                selected[4]['publication_only_mutation'] = True
+                archive.flush()
+                self.assertTrue(all(at >= 240. for at in writes))
+                self.assertTrue(all('publication_only_mutation' not in item for item in snapshots))
+                count = len(writes)
+                archive.flush()
+                self.assertEqual(len(writes), count)
+
 
 class CandidateArchiveEndToEndTests(unittest.TestCase):
     def test_failed_display_uses_explicit_budget_diagnostics_not_elapsed_guess(self):
@@ -94,7 +136,13 @@ class CandidateArchiveEndToEndTests(unittest.TestCase):
                            time_seconds=20, quality_seconds=5, repair_seconds=0,
                            rescue_seconds=0, spacing_seconds=0)
             before = run_flow.run(source, out_dir=root/'ordinary', **options)
-            after = run_flow.run(source, out_dir=root/'captured', capture_candidates=True, **options)
+            original_write = CandidateArchive._write
+            def after_delivery(archive, name, data):
+                self.assertTrue((root/'captured/flow-result.json').is_file(),
+                                'Evidence IO must follow budgeted formal rendering')
+                return original_write(archive, name, data)
+            with patch.object(CandidateArchive, '_write', after_delivery):
+                after = run_flow.run(source, out_dir=root/'captured', capture_candidates=True, **options)
             for key in ('placement', 'routes', 'metrics', 'layout_grid'):
                 self.assertEqual(before.get(key), after.get(key), key)
             manifest = root/'captured/candidates/manifest.json'
@@ -142,6 +190,11 @@ class CandidateArchiveEndToEndTests(unittest.TestCase):
             root = Path(tmp); source = root/'input.cir'; source.write_text('R1 a b 1k\n')
             archive = CandidateArchive(root/'archive', source, None, None, 7)
             archive.begin('3')
+            self.assertFalse((root/'archive').exists())
+            # Graceful interruption can flush the observed in-memory state.
+            # A hard kill before flush instead leaves no evidence, not a fake
+            # "not_run" result for a candidate that might have started.
+            archive.flush()
             saved = json.loads((root/'archive/manifest.json').read_text(encoding='utf-8'))
             self.assertFalse(saved['complete'])
             self.assertEqual(saved['candidates']['3']['status'], 'running')

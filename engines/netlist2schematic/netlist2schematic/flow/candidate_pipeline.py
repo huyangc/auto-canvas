@@ -214,13 +214,15 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
             finishing_reserve=finishing_reserve,
             allow_recovery=not (recovery_experiment == 'keep-normal-success' and normal_incumbent))
         records.append(record)
-        if candidate_archive is not None:
-            candidate_archive.record(result, record)
         if result is not None:
             metadata = result[4]
             quality = deepcopy(metadata['quality']['details'])
             key = (quality['score'], result[5][1]['crossings'], result[5][1]['wirelength'], identifier)
             results.append(deepcopy((key, *result[:5], result[5], quality, identifier)))
+        if candidate_archive is not None:
+            # Reuse the already detached pipeline result for optional evidence.
+            # Candidate capture must not write files before the next allocation.
+            candidate_archive.record(tuple(results[-1][1:7]) if result is not None else None, record)
 
     if not results:
         check_source()
