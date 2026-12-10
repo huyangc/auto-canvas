@@ -18,6 +18,7 @@ import {
   deriveContactEndpointGroups,
   indexJunctionsByNet,
   endpointKey,
+  isVisibleEndpoint,
   resolveDocumentLogicalNets,
 } from "@icm/derived";
 import type { SymbolResolver } from "@icm/symbols";
@@ -58,6 +59,16 @@ function partitionNet(
     : undefined;
   const byEndpoint = new Map<string, string>();
   const terminals = net.terminals;
+  // Read visibility before membership changes. Mid-partition, a bulk default
+  // still names this Net, so a body pin moved to a new fragment looks drawn.
+  const visible = new Set(
+    resolver
+      ? terminals
+          .map((t) => ({ kind: "terminal" as const, ...t }))
+          .filter((endpoint) => isVisibleEndpoint(draft, resolver, endpoint))
+          .map(endpointKey)
+      : [],
+  );
   const ids: string[] = [];
   groups.forEach((group, index) => {
     const id =
@@ -187,6 +198,7 @@ function partitionNet(
   retargetOwnerEvidenceAfterSplit(draft, net.id, changed, {
     terminals,
     byEndpoint,
+    visible,
     resolver,
   });
   propagateSpiceSourceEvidenceAfterSplit(draft, net.id, ids, changed);
