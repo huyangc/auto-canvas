@@ -24,11 +24,50 @@ def geometry(data):
 def failure_label(record):
     status = record.get('status', 'not_run')
     if status == 'failed':
+        stages = record.get('stages', [])
+        if stages and all(stage.get('status') == 'skipped' for stage in stages):
+            return ('预算耗尽，未执行' if any(stage.get('reason') == 'time_budget' for stage in stages)
+                    else '未执行（各阶段均跳过）')
         timed = any(stage.get('status') == 'failed'
             and (stage.get('diagnostics') or {}).get('reason') in ('time_budget', 'quality_time_budget')
-            for stage in record.get('stages', []))
+            for stage in stages)
         return '预算耗尽，未完成合法布线' if timed else '未取得合法路线'
     return {'not_run': '未执行', 'running': '中断或未完成'}.get(status, status)
+
+
+def delivery_context(archive_path, archive, flow_result):
+    """Bind an optional winner and its drawing policy to this exact request."""
+    if flow_result is None or not Path(flow_result).is_file():
+        return None, None
+    root = archive_path.parent.parent
+    if Path(flow_result).resolve() != root / 'flow-result.json':
+        raise ValueError('Delivered result belongs to a different request directory')
+    delivery = read(flow_result)
+    native_path = Path(delivery['native_placement']).resolve()
+    if not native_path.is_relative_to(root):
+        raise ValueError('Delivered placement belongs to a different request directory')
+    if file_hash(native_path) != delivery['native_sha256']:
+        raise ValueError('Delivered native fingerprint changed')
+    native = read(native_path)
+    if (Path(native['source_netlist']).resolve() != Path(archive['source_netlist']).resolve()
+            or native['source_sha256'] != archive['source_sha256']
+            or native.get('source_cell') != archive.get('source_cell')
+            or native.get('candidate_pipeline') != archive.get('pipeline')):
+        raise ValueError('Delivered placement does not match the archived request identity')
+    display = delivery.get('display', {})
+    policy = None
+    if display.get('status') == 'valid':
+        svg, formal_path = Path(display['primary_svg']).resolve(), Path(display['record']).resolve()
+        if not all(p.is_relative_to(root) for p in (svg, formal_path)):
+            raise ValueError('Delivered formal artifacts belong to a different request directory')
+        formal = read(formal_path)
+        if (Path(formal['original_placement']).resolve() != native_path
+                or formal['original_file_sha256'] != delivery['native_sha256']
+                or formal['svg_sha256'] != display['svg_sha256']
+                or file_hash(svg) != display['svg_sha256']):
+            raise ValueError('Formal drawing and native request identities disagree')
+        policy = formal['policy']
+    return delivery, policy
 
 
 def build_case(archive_path, out_dir, *, gt=None, flow_result=None, title='候选对照'):
@@ -43,6 +82,8 @@ def build_case(archive_path, out_dir, *, gt=None, flow_result=None, title='候�
         raise ValueError('Unsupported candidate archive')
     if file_hash(archive['source_netlist']) != archive['source_sha256']:
         raise ValueError('Candidate source changed after generation')
+    delivery, saved_policy = delivery_context(archive_path, archive, flow_result)
+    display_policy = saved_policy or dict(power_rails='auto', rail_seconds=5)
     if out_dir.exists():
         raise ValueError('Use a new review directory')
     out_dir.mkdir(parents=True)
@@ -51,6 +92,8 @@ def build_case(archive_path, out_dir, *, gt=None, flow_result=None, title='候�
         selected_candidate=archive.get('selected_candidate'),
         selection=archive.get('selection'), generation_complete=archive['complete'],
         capture_seconds=archive.get('capture_seconds'), candidates={},
+        display_policy=display_policy,
+        display_policy_source='same_request_delivery' if saved_policy else 'explicit_review_default_no_formal_delivery',
         export_seconds=None, no_sa_or_astar=True)
     panels = []
     if gt is not None:
@@ -78,7 +121,8 @@ def build_case(archive_path, out_dir, *, gt=None, flow_result=None, title='候�
             if str(data['candidate_archive']['candidate_id']) != identifier:
                 raise ValueError('Candidate ID differs from its snapshot')
             snapshots[identifier] = data
-            formal = generate(path, out_dir / ('candidate-' + identifier), title='Candidate ' + identifier)
+            formal = generate(path, out_dir / ('candidate-' + identifier),
+                              title='Candidate ' + identifier, **display_policy)
             item.update(status='independently_valid', snapshot=saved, metrics=metrics,
                 stage=data['candidate_archive']['stage'], formal_svg=formal['artifacts']['svg'],
                 formal_sha256=formal['svg_sha256'], validation=checked,
@@ -93,8 +137,7 @@ def build_case(archive_path, out_dir, *, gt=None, flow_result=None, title='候�
         panels.append(part + '</article>')
         report['candidates'][identifier] = item
     winner = '<article><h2>最终交付</h2>'
-    if flow_result is not None and Path(flow_result).is_file():
-        delivery = read(flow_result)
+    if delivery is not None:
         display = delivery.get('display', {})
         if delivery.get('native_valid') and display.get('status') == 'valid':
             native = read(delivery['native_placement'])
@@ -138,6 +181,8 @@ def build_case(archive_path, out_dir, *, gt=None, flow_result=None, title='候�
         '候选正式绘制和复验在生成结束后进行，耗时另记。失败候选不会用另一轮成功图替换。</p>'
         '<p>程序选择依据：' + escape(str(selection.get('policy', '未完成选择'))) + '；顺序：'
         + escape(' → '.join(selection.get('ranking', []))) + '。这不是工程师审美结论。</p>'
+        '<p>候选供电展示：' + escape(display_policy['power_rails']) + '；'
+        + ('沿用此次正式交付设置。' if saved_policy else '此次没有正式交付，使用对照页默认设置；不声称与交付风格相同。') + '</p>'
         '<p><a href="review.json">状态、指标、选图原因与指纹</a></p><main>' + ''.join(panels) + '</main></html>')
     save(out_dir / 'review.json', report)
     (out_dir / 'index.html').write_text(page, encoding='utf-8')

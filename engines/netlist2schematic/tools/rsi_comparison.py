@@ -10,16 +10,56 @@ import importlib.util
 from math import isclose, isfinite
 from pathlib import Path
 
-from rsi_experiment import file_hash, read
+from rsi_experiment import digest, file_hash, read
 
 VERSION = 'frozen-and-supported-comparison-v1'
 WIRE_FIELDS = {'wire_length_h': 'visible_length_h',
                'wire_bends': 'corner_count', 'wire_crossings': 'crossing_count'}
 
 
+def load_comparison_lock(experiment, lock_path=None):
+    """Load a separately versioned lock; never derive trust from current outputs."""
+    experiment = Path(experiment)
+    path = Path(lock_path) if lock_path else experiment / 'evaluation-lock.json'
+    if not path.is_file():
+        raise ValueError('A frozen evaluation-lock.json is required before comparison')
+    lock = read(path)
+    if lock.get('version') != 'rsi-comparison-lock-v1':
+        raise ValueError('Unsupported frozen comparison lock')
+    if lock['protocol_sha256'] != file_hash(experiment / 'protocol.json'):
+        raise ValueError('Frozen comparison protocol changed')
+    if lock['measurement_manifest_sha256'] != file_hash(
+            experiment / 'measurement-relations-v2/manifest.json'):
+        raise ValueError('Frozen measurement manifest changed')
+    return lock
+
+
+def anchor_identity(summary):
+    """Pin the baseline record set even when summaries compare different winners."""
+    identities = {}
+    for row in summary['cases']:
+        if row['tag'] in identities:
+            raise ValueError('Duplicate round-zero case')
+        side = row['base']
+        if not side.get('record_sha256') or not side.get('audit_status'):
+            raise ValueError('Round-zero record identity is missing')
+        identities[row['tag']] = {key: side.get(key) for key in (
+            'record_sha256', 'audit_status', 'native_sha256', 'svg_sha256')}
+    return digest(identities)
+
+
+def load_frozen_anchor(experiment, anchor_path, lock_path=None):
+    lock = load_comparison_lock(experiment, lock_path)
+    anchor = read(anchor_path)
+    if anchor_identity(anchor) != lock['round_zero_records_sha256']:
+        raise ValueError('Round-zero baseline records differ from the frozen lock')
+    return anchor
+
+
 def load_frozen_decision(experiment):
     """Reject changed policies/formulas before executing an evaluation module."""
     experiment = Path(experiment)
+    load_comparison_lock(experiment)
     protocol = read(experiment / 'protocol.json')
     manifest = read(experiment / 'measurement-relations-v2/manifest.json')
     if manifest['source_protocol_sha256'] != file_hash(experiment / 'protocol.json'):

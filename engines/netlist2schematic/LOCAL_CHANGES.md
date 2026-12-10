@@ -243,6 +243,7 @@ repository checker. An upstream update must reconcile these local additions.
 
 | File | Provenance |
 | --- | --- |
+| `docs/rsi-eval100/round4-evaluation-lock.json` | Local addition |
 | `docs/rsi-eval100/round4-plan.md` | Local addition |
 | `docs/rsi-eval100/round4-results.md` | Local addition |
 | `netlist2schematic/flow/candidate_archive.py` | Local addition |

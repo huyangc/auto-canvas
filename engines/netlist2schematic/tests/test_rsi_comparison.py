@@ -1,13 +1,17 @@
 """Frozen decision replay and partial reports must not share a success label."""
 from copy import deepcopy
 import importlib.util
+import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
-from rsi_comparison import compare_audits, compare_readability
+from rsi_comparison import (anchor_identity, compare_audits, compare_readability,
+                            load_comparison_lock, load_frozen_anchor, load_frozen_decision)
+from rsi_experiment import file_hash
 
 path = ROOT / 'tests/fixtures/rsi-standard-v1/decision.py'
 spec = importlib.util.spec_from_file_location('decision_fixture', path)
@@ -104,6 +108,50 @@ class ComparisonTests(unittest.TestCase):
     def test_missing_original_anchor_is_not_replaced_with_incumbent(self):
         result = compare_readability(decision, audit()['readability'], audit(80)['readability'], None)
         self.assertEqual(result['classification'], 'unknown')
+
+
+class ComparisonLockTests(unittest.TestCase):
+    def fixture(self, root):
+        def save(path, value):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(value), encoding='utf-8')
+        save(root/'protocol.json', {'evaluator':str(root/'standard.json')})
+        save(root/'standard.json', {'policy':'unchanged'})
+        save(root/'measurement-relations-v2/manifest.json', {'evaluator_files':{}})
+        anchor = dict(cases=[dict(tag='case', base=dict(record_sha256='record-a',
+                      audit_status='valid', native_sha256='native-a', svg_sha256='svg-a'))])
+        save(root/'anchor.json', anchor)
+        save(root/'evaluation-lock.json', dict(version='rsi-comparison-lock-v1',
+            protocol_sha256=file_hash(root/'protocol.json'),
+            measurement_manifest_sha256=file_hash(root/'measurement-relations-v2/manifest.json'),
+            round_zero_records_sha256=anchor_identity(anchor)))
+        return anchor
+
+    def test_missing_lock_does_not_freeze_current_data_implicitly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, 'required before comparison'):
+                load_comparison_lock(tmp)
+
+    def test_other_summary_with_same_baseline_is_allowed_but_new_anchor_is_not(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); anchor = self.fixture(root)
+            anchor['new_report_title'] = 'Another comparison against the same original records'
+            (root/'other.json').write_text(json.dumps(anchor), encoding='utf-8')
+            self.assertEqual(load_frozen_anchor(root, root/'other.json'), anchor)
+            anchor['cases'][0]['base']['record_sha256'] = 'later-incumbent'
+            (root/'other.json').write_text(json.dumps(anchor), encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'baseline records differ'):
+                load_frozen_anchor(root, root/'other.json')
+
+    def test_manifest_and_evaluator_replacement_is_rejected_before_import(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); self.fixture(root)
+            (root/'decision.py').write_text('raise AssertionError("must not import")\n', encoding='utf-8')
+            manifest = root/'measurement-relations-v2/manifest.json'
+            manifest.write_text(json.dumps({'evaluator_files':{
+                str(root/'decision.py'):file_hash(root/'decision.py')}}), encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'measurement manifest changed'):
+                load_frozen_decision(root)
 
 
 if __name__ == '__main__':
