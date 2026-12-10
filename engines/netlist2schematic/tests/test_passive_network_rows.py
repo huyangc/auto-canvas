@@ -80,6 +80,26 @@ class PassiveNetworkRowTests(unittest.TestCase):
         self.assertEqual(len(report['orders']), 2)
         self.assertEqual(len(report['domains'][0]['control_taps']), 3)
 
+    def test_visible_body_never_becomes_a_conduction_or_ignored_short_port(self):
+        for shortened in (False, True):
+            devices = fixture()
+            devices['body_tap'] = mos('other', 'other' if shortened else 'vss', 'control')
+            comps = to_document(devices)['components']
+            next(c for c in comps if c['id'] == 'body_tap')['nodes']['B'] = 'side_a'
+            report = discover(devices, comps)
+            self.assertFalse(report['orders'])
+            self.assertEqual(report['skipped'][0]['reason'], 'unknown_active_terminal')
+            self.assertFalse(report['skipped'][0]['ignored_short_ports'])
+
+    def test_short_conduction_ports_remain_neutral_but_control_role_is_retained(self):
+        devices = fixture()
+        devices['short_tap'] = mos('side_a', 'side_a', 'side_b')
+        report = evidence(devices)
+        self.assertEqual(len(report['orders']), 2)
+        domain = report['domains'][0]
+        self.assertEqual({p['pin'] for p in domain['ignored_short_ports']}, {'D', 'S'})
+        self.assertTrue(any(p['device'] == 'short_tap' for p in domain['control_taps']))
+
     def test_all_rendered_supply_boundaries_skip_fork_orders(self):
         from netlist2schematic.layout.place_and_route import power_marker_sym
         for rail in ('vee', 'VEE!', 'vdd', 'VDD!', 'vcc', 'VCC!', 'vpwr!',

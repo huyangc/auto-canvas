@@ -248,11 +248,13 @@ repository checker. An upstream update must reconcile these local additions.
 | `netlist2schematic/flow/candidate_pipeline.py` | Local override |
 | `netlist2schematic/flow/run_flow.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/bay_channels.py` | Local addition |
+| `netlist2schematic/plugins/passive_skeleton/network_rows.py` | Local addition |
 | `tests/fixtures/rsi-standard-v1/decision.py` | Local addition |
 | `tests/fixtures/rsi-standard-v1/provenance.json` | Local addition |
 | `tests/fixtures/rsi-standard-v1/standard.json` | Local addition |
 | `tests/test_bay_channels.py` | Local addition |
 | `tests/test_candidate_archive.py` | Local addition |
+| `tests/test_passive_network_rows.py` | Local addition |
 | `tests/test_rsi_comparison.py` | Local addition |
 | `tools/rsi_candidate_review.py` | Local addition |
 | `tools/rsi_comparison.py` | Local addition |
