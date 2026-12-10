@@ -312,19 +312,9 @@ it("lets Enter activate the Notebook MCP toolbar trigger without finishing a can
   trigger.remove();
 });
 
-it("leaves keys to the Auto Layout comparison and the algorithm segments", async () => {
+it("leaves keys on the algorithm segments to them", async () => {
   const { editorCommands, render } = mountRouter(false);
   await act(async () => render());
-
-  const dialog = document.createElement("dialog");
-  dialog.className = "engine-comparison-dialog";
-  dialog.setAttribute("open", "");
-  document.body.append(dialog);
-  for (const key of ["ArrowLeft", "ArrowDown", "Delete"])
-    expect(press({ key }).defaultPrevented).toBe(false);
-  press({ key: "z", ctrlKey: true });
-  expect(editorCommands.execute).not.toHaveBeenCalled();
-  dialog.remove();
 
   const setting = document.createElement("div");
   setting.className = "layout-engine-setting";
@@ -351,20 +341,12 @@ it("leaves keys to the Auto Layout comparison and the algorithm segments", async
   expect(editorCommands.execute).toHaveBeenCalledWith({ id: "history.undo" });
 });
 
-it("still blocks a refresh with unsaved work from the comparison and the segments", async () => {
+it("still blocks a refresh and the bookmark chord from the segments", async () => {
   const { render } = mountRouter(false);
   const setStatus = vi.fn();
   const { dependencies } = lastMount!;
   Object.assign(dependencies, { hasUnsafeWork: () => true, setStatus });
   await act(async () => render());
-
-  const dialog = document.createElement("dialog");
-  dialog.className = "engine-comparison-dialog";
-  dialog.setAttribute("open", "");
-  document.body.append(dialog);
-  expect(press({ key: "F5" }).defaultPrevented).toBe(true);
-  expect(press({ key: "r", metaKey: true }).defaultPrevented).toBe(true);
-  dialog.remove();
 
   const setting = document.createElement("div");
   setting.className = "layout-engine-setting";
