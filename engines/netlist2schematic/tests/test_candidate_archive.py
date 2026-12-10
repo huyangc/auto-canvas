@@ -1,0 +1,95 @@
+"""Candidate evidence comes from the real run; export never searches again."""
+from contextlib import redirect_stdout
+from copy import deepcopy
+import io
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+from netlist2schematic.flow import run_flow
+from netlist2schematic.flow.candidate_archive import CandidateArchive
+from rsi_candidate_review import build_case
+from tests import test_candidate_pipeline as pipeline_tests
+
+
+class ArchivePipelineTests(unittest.TestCase):
+    def setUp(self):
+        self.pipeline = pipeline_tests.IndependentCandidateTests()
+        self.pipeline.setUp()
+
+    def test_observer_sees_both_actual_candidates_and_final_selection(self):
+        self.pipeline.controls['2', 'normal'] = pipeline_tests.result('2', bends=3)
+        self.pipeline.controls['3', 'normal'] = pipeline_tests.result('3', bends=2)
+        events = []
+        class Recorder:
+            def begin(self, identifier): events.append(('begin', identifier))
+            def record(self, value, record): events.append(('candidate', deepcopy(record)))
+            def complete(self, values, report): events.append(('complete', deepcopy(report)))
+        selected, _ = self.pipeline.run_schedule(candidate_archive=Recorder())
+        self.assertEqual([e[1] for e in events if e[0] == 'begin'], ['2', '3'])
+        self.assertEqual(events[-1][1]['selected_candidate'], '3')
+        self.assertEqual(selected[4]['candidate_pipeline']['selected_candidate'], '3')
+
+    def test_failed_candidates_are_records_not_successful_pictures(self):
+        from netlist2schematic.routing.orthogonal_router import RoutingFailure
+        completed = []
+        class Recorder:
+            def begin(self, identifier): pass
+            def record(self, value, record):
+                if value is not None: raise AssertionError('Unexpected successful candidate')
+            def complete(self, values, report): completed.append((values, deepcopy(report)))
+        with self.assertRaises(RoutingFailure):
+            self.pipeline.run_schedule(candidate_archive=Recorder(), fallback_policy='off')
+        self.assertEqual(completed[0][0], [])
+        self.assertIsNone(completed[0][1]['selected_candidate'])
+        self.assertEqual([r['status'] for r in completed[0][1]['candidates']], ['failed', 'failed'])
+
+
+class CandidateArchiveEndToEndTests(unittest.TestCase):
+    def test_capture_preserves_output_and_export_revalidates_without_search(self):
+        source = ROOT / 'analog-canvas-main/netlists/native-rc-filters/circuit.spi'
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()):
+            root = Path(tmp)
+            options = dict(iterations=0, seed=123, simplify_routes='off', formal_output='off',
+                           time_seconds=20, quality_seconds=5, repair_seconds=0,
+                           rescue_seconds=0, spacing_seconds=0)
+            before = run_flow.run(source, out_dir=root/'ordinary', **options)
+            after = run_flow.run(source, out_dir=root/'captured', capture_candidates=True, **options)
+            for key in ('placement', 'routes', 'metrics', 'layout_grid'):
+                self.assertEqual(before.get(key), after.get(key), key)
+            manifest = root/'captured/candidates/manifest.json'
+            archive = json.loads(manifest.read_text(encoding='utf-8'))
+            self.assertTrue(archive['complete'])
+            self.assertEqual(set(archive['snapshots']), {'2', '3'})
+            self.assertEqual(archive['selected_candidate'], after['candidate_pipeline']['selected_candidate'])
+            with patch('netlist2schematic.routing.orthogonal_router.route_scene',
+                       side_effect=AssertionError('Review must not route')):
+                report = build_case(manifest, root/'review',
+                                    flow_result=root/'captured/flow-result.json')
+            self.assertTrue(all(v['status'] == 'independently_valid' for v in report['candidates'].values()))
+            self.assertTrue((root/'review/index.html').is_file())
+            altered = Path(archive['snapshots']['2']['path'])
+            altered.write_text(altered.read_text(encoding='utf-8') + ' ', encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'snapshot moved or changed'):
+                build_case(manifest, root/'tampered-review')
+
+    def test_archive_rejects_existing_directory_and_preserves_running_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); source = root/'input.cir'; source.write_text('R1 a b 1k\n')
+            archive = CandidateArchive(root/'archive', source, None, None, 7)
+            archive.begin('3')
+            saved = json.loads((root/'archive/manifest.json').read_text(encoding='utf-8'))
+            self.assertFalse(saved['complete'])
+            self.assertEqual(saved['candidates']['3']['status'], 'running')
+            self.assertEqual(saved['candidates']['2']['status'], 'not_run')
+            with self.assertRaises(FileExistsError):
+                CandidateArchive(root/'archive', source, None, None, 7)
+
+
+if __name__ == '__main__':
+    unittest.main()
