@@ -53,31 +53,59 @@ export function LayoutEngineSettingControl({ open }: { open: boolean }) {
         "Algorithm B",
       ) || "Algorithm B is unavailable"
     : undefined;
+  const choices: {
+    engine: LayoutEngine;
+    short: string;
+    name: string;
+    needsB: boolean;
+  }[] = [
+    { engine: "existing", short: "A", name: "Algorithm A", needsB: false },
+    {
+      engine: "netlist2schematic",
+      short: "B",
+      name: "Algorithm B",
+      needsB: true,
+    },
+    {
+      engine: "both",
+      short: "A/B",
+      name: "Compare A and B (choose per run)",
+      needsB: true,
+    },
+  ];
   return (
     <div className="layout-engine-setting">
-      <label>
-        Auto Layout algorithm
-        <select
-          value={setting?.engine ?? ""}
-          disabled={!setting || saving}
-          onChange={(event) => save(event.target.value as LayoutEngine)}
+      <div className="layout-engine-setting-row">
+        <span className="layout-engine-setting-label" aria-hidden="true">
+          Auto Layout
+        </span>
+        <div
+          role="group"
+          aria-label="Auto Layout algorithm"
+          className="layout-engine-segments"
         >
-          {!setting && (
-            <option value="">{error ? "Unavailable" : "Loading…"}</option>
-          )}
-          <option value="existing">Algorithm A</option>
-          <option
-            value="netlist2schematic"
-            disabled={unavailable}
-            title={reason}
-          >
-            Algorithm B
-          </option>
-          <option value="both" disabled={unavailable} title={reason}>
-            Compare A and B (choose per run)
-          </option>
-        </select>
-      </label>
+          {choices.map((choice) => {
+            const blocked = choice.needsB && unavailable;
+            return (
+              <button
+                key={choice.engine}
+                type="button"
+                className="layout-engine-segment"
+                aria-label={choice.name}
+                aria-pressed={setting?.engine === choice.engine}
+                title={blocked ? reason : choice.name}
+                disabled={!setting || saving || blocked}
+                onClick={() => {
+                  if (setting?.engine !== choice.engine) save(choice.engine);
+                }}
+              >
+                {choice.short}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {!setting && !error && <small role="status">Loading…</small>}
       {saving && <small role="status">Saving…</small>}
       {error && <small role="alert">{error}</small>}
     </div>

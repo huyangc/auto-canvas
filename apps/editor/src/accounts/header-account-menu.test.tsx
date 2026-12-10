@@ -339,6 +339,25 @@ describe("HeaderAccountMenu", () => {
   });
 });
 
+function engineSegments(host: HTMLElement) {
+  const group = host.querySelector<HTMLElement>(
+    '[role="group"][aria-label="Auto Layout algorithm"]',
+  )!;
+  const buttons = [...group.querySelectorAll("button")];
+  return {
+    buttons,
+    pressed: () =>
+      buttons
+        .filter((b) => b.getAttribute("aria-pressed") === "true")
+        .map((b) => b.getAttribute("aria-label")),
+    async choose(name: string) {
+      await act(async () => {
+        buttons.find((b) => b.getAttribute("aria-label") === name)!.click();
+      });
+    },
+  };
+}
+
 it("reads the admin engine on open, saves changes immediately, and reports errors", async () => {
   const setting = {
     engine: "existing",
@@ -370,25 +389,23 @@ it("reads the admin engine on open, saves changes immediately, and reports error
         details.dispatchEvent(new Event("toggle"));
       });
     }
-    const select = host.querySelector("select")!;
+    const segments = engineSegments(host);
     expect(fetcher).not.toHaveBeenCalled();
     await toggle(true);
-    expect(select.labels?.[0]?.textContent).toContain("Auto Layout algorithm");
-    expect([...select.options].map((option) => option.text)).toEqual([
+    expect(segments.buttons.map((b) => b.textContent)).toEqual([
+      "A",
+      "B",
+      "A/B",
+    ]);
+    expect(segments.buttons.map((b) => b.getAttribute("aria-label"))).toEqual([
       "Algorithm A",
       "Algorithm B",
       "Compare A and B (choose per run)",
     ]);
-    expect(select.value).toBe("existing");
-    async function choose(value: string) {
-      await act(async () => {
-        select.value = value;
-        select.dispatchEvent(new Event("change", { bubbles: true }));
-      });
-    }
-    await choose("both");
+    expect(segments.pressed()).toEqual(["Algorithm A"]);
+    await segments.choose("Compare A and B (choose per run)");
     expect(host.querySelector('[role="status"]')?.textContent).toBe("Saving…");
-    expect(select.disabled).toBe(true);
+    expect(segments.buttons.every((b) => b.disabled)).toBe(true);
     expect(fetcher).toHaveBeenLastCalledWith(
       "/api/admin/layout-engine",
       expect.objectContaining({
@@ -399,15 +416,15 @@ it("reads the admin engine on open, saves changes immediately, and reports error
     await act(async () =>
       save.resolve(Response.json({ ...setting, engine: "both" })),
     );
-    expect(select.value).toBe("both");
-    await choose("netlist2schematic");
+    expect(segments.pressed()).toEqual(["Compare A and B (choose per run)"]);
+    await segments.choose("Algorithm B");
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("403");
-    expect(select.value).toBe("both");
-    expect(select.disabled).toBe(false);
+    expect(segments.pressed()).toEqual(["Compare A and B (choose per run)"]);
+    expect(segments.buttons.some((b) => b.disabled)).toBe(false);
     await toggle(false);
     await toggle(true);
-    expect([...select.options].map((o) => [o.disabled, o.title])).toEqual([
-      [false, ""],
+    expect(segments.buttons.map((b) => [b.disabled, b.title])).toEqual([
+      [false, "Algorithm A"],
       [true, "Algorithm B is unavailable because Python is unset"],
       [true, "Algorithm B is unavailable because Python is unset"],
     ]);
@@ -451,12 +468,9 @@ it.each([
         details.open = true;
         details.dispatchEvent(new Event("toggle"));
       });
-      const select = host.querySelector("select")!;
-      expect(select.value).toBe("existing");
-      await act(async () => {
-        select.value = "netlist2schematic";
-        select.dispatchEvent(new Event("change", { bubbles: true }));
-      });
+      const segments = engineSegments(host);
+      expect(segments.pressed()).toEqual(["Algorithm A"]);
+      await segments.choose("Algorithm B");
 
       expect(timeout).toHaveBeenNthCalledWith(2, 10_000);
       expect(fetcher).toHaveBeenNthCalledWith(
@@ -472,8 +486,8 @@ it.each([
         "/api/layout-engine",
         expect.objectContaining({ cache: "no-store" }),
       );
-      expect(select.value).toBe("both");
-      expect(select.disabled).toBe(false);
+      expect(segments.pressed()).toEqual(["Compare A and B (choose per run)"]);
+      expect(segments.buttons.some((b) => b.disabled)).toBe(false);
       expect(host.querySelector('[role="status"]')).toBeNull();
       expect(host.querySelector('[role="alert"]')?.textContent).toBe(message);
     } finally {
