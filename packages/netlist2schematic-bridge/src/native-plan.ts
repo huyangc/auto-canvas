@@ -48,6 +48,8 @@ import {
 import {
   conductorHasNamingLabel,
   markerNameClaim,
+  powerMarkerClaims,
+  type SplitLabelReuse,
   splitLabelFallback,
   type SplitLabelHost,
 } from "./split-label.js";
@@ -99,6 +101,7 @@ export interface NativePlan {
   expectedRevision: number;
   transactionId: string;
   edits: SchematicEdit[];
+  labelReuses?: SplitLabelReuse[];
   draftConnections?: Extract<SchematicEdit, { kind: "connect_endpoints" }>[];
   expectedPins: Pin[];
   engineMetrics: WirePlan["metrics"];
@@ -117,6 +120,71 @@ export interface NativePlan {
   nativeGrid: number;
   originalGrid: number;
   nativeModelVersion: number;
+}
+function labelEdit(
+  id: string,
+  kind: "net-label" | "instance-label",
+  binding: AnnotationTextBinding,
+  origin: Point,
+  localOffset: Point,
+  netId?: string,
+  annotationId = stableId("label", [id, kind]),
+): Extract<SchematicEdit, { kind: "upsert_schematic_annotation" }> {
+  return {
+    kind: "upsert_schematic_annotation",
+    annotation: {
+      id: annotationId,
+      kind,
+      binding,
+      anchor: {
+        kind: "object",
+        objectId: id,
+        localOffset,
+        fallbackPosition: translate(origin, localOffset),
+      },
+      alignment: "start",
+      rotation: 0,
+      locked: false,
+      ...(netId === undefined ? {} : { netId }),
+    },
+  };
+}
+function splitLabelEdits(
+  netId: string,
+  target: SplitLabelReuse["target"],
+  anchor: SplitLabelHost,
+  pinName: string | undefined,
+): SplitLabelReuse["edits"] {
+  const { endpoint } = anchor;
+  const objectId =
+    endpoint.kind === "terminal" ? endpoint.instanceId : endpoint.junctionId;
+  const id = stableId("split-label", [
+    netId,
+    objectId,
+    ...(endpoint.kind === "terminal" ? [pinName ?? endpoint.pinName] : []),
+  ]);
+  return [
+    labelEdit(
+      objectId,
+      "net-label",
+      { kind: "net-name", netId },
+      anchor.origin,
+      translate(anchor.tip, anchor.origin, -1),
+      netId,
+      id,
+    ),
+    {
+      kind: "upsert_connectivity_evidence",
+      evidence: {
+        id: stableId("claim", id),
+        kind: "name-claim",
+        netId,
+        owner: { kind: "net-label", annotationId: id },
+        name: target.name,
+        scope: target.scope,
+      },
+    },
+  ];
 }
 function append<K, T>(map: Map<K, T[]>, key: K, ...values: T[]) {
   const existing = map.get(key);
@@ -428,34 +496,6 @@ function planOnGrid(
         edits.push({ kind: "move_instance", instanceId, position });
     }
   }
-  function label(
-    id: string,
-    kind: "net-label" | "instance-label",
-    binding: AnnotationTextBinding,
-    origin: Point,
-    localOffset: Point,
-    netId?: string,
-    annotationId = stableId("label", [id, kind]),
-  ) {
-    edits.push({
-      kind: "upsert_schematic_annotation",
-      annotation: {
-        id: annotationId,
-        kind,
-        binding,
-        anchor: {
-          kind: "object",
-          objectId: id,
-          localOffset,
-          fallbackPosition: translate(origin, localOffset),
-        },
-        alignment: "start",
-        rotation: 0,
-        locked: false,
-        ...(netId === undefined ? {} : { netId }),
-      },
-    });
-  }
   for (const component of wire.components) {
     const id = component.instance_id;
     place(id, component.position, component.rotation, component.mirror);
@@ -466,12 +506,14 @@ function planOnGrid(
           a.binding.instanceId === id,
       )
     )
-      label(
-        id,
-        "instance-label",
-        { kind: "instance-reference", instanceId: id },
-        component.position,
-        { x: 24, y: -8 },
+      edits.push(
+        labelEdit(
+          id,
+          "instance-label",
+          { kind: "instance-reference", instanceId: id },
+          component.position,
+          { x: 24, y: -8 },
+        ),
       );
     const nativePinNames =
       profile.components[component.engine_id]?.native_pin_names;
@@ -765,13 +807,15 @@ function planOnGrid(
           a.binding?.kind === "net-name",
       )
     )
-      label(
-        id,
-        "net-label",
-        { kind: "net-name", netId },
-        origin,
-        { x: 14, y: negative ? 4 : -4 },
-        netId,
+      edits.push(
+        labelEdit(
+          id,
+          "net-label",
+          { kind: "net-name", netId },
+          origin,
+          { x: 14, y: negative ? 4 : -4 },
+          netId,
+        ),
       );
     const endpoint = terminal(id, pin.name);
     const artwork = same(pin.at, pin.landing)
@@ -960,12 +1004,14 @@ function planOnGrid(
           a.binding.terminalId === port.terminal_id,
       )
     )
-      label(
-        id,
-        "instance-label",
-        { kind: "cell-terminal-name", terminalId: port.terminal_id },
-        origin,
-        { x: 0, y: -18 },
+      edits.push(
+        labelEdit(
+          id,
+          "instance-label",
+          { kind: "cell-terminal-name", terminalId: port.terminal_id },
+          origin,
+          { x: 0, y: -18 },
+        ),
       );
     const endpoint = terminal(id, port.pin);
     const artwork = transformPoint(raw.at, origin, {
@@ -1057,10 +1103,8 @@ function planOnGrid(
     );
     return preview.ok ? preview.document : undefined;
   };
-  const powerClaims = doc.connectivityEvidence.filter(
-    (claim) =>
-      claim.kind === "name-claim" && claim.owner.kind === "power-marker",
-  );
+  const powerClaims = powerMarkerClaims(doc);
+  const labelReuses: SplitLabelReuse[] = [];
   for (const group of snapshot.logicalNets) {
     if (group.baseNetIds.length < 2) continue;
     const name = group.name;
@@ -1085,6 +1129,8 @@ function planOnGrid(
             placed,
           );
       if (!anchor) continue;
+      const target = { name, scope: effectiveScope(group) };
+      const fallback = splitLabelEdits(netId, target, anchor, host?.pin.name);
       // Replacing a source rail can put reused markers on different stubs.
       // Resolve annotation owners on the conductor selected for this label.
       if (
@@ -1093,45 +1139,23 @@ function planOnGrid(
           doc,
           resolver,
           netId,
-          { name, scope: effectiveScope(group) },
+          target,
           anchor.endpoint,
           plannedDocument,
           host ? powerClaims : doc.connectivityEvidence,
         )
-      )
-        continue;
-      const { endpoint } = anchor;
-      const objectId =
-        endpoint.kind === "terminal"
-          ? endpoint.instanceId
-          : endpoint.junctionId;
-      const id = stableId("split-label", [
-        netId,
-        objectId,
-        ...(endpoint.kind === "terminal"
-          ? [host?.pin.name ?? endpoint.pinName]
-          : []),
-      ]);
-      label(
-        objectId,
-        "net-label",
-        { kind: "net-name", netId },
-        anchor.origin,
-        translate(anchor.tip, anchor.origin, -1),
-        netId,
-        id,
-      );
-      edits.push({
-        kind: "upsert_connectivity_evidence",
-        evidence: {
-          id: stableId("claim", id),
-          kind: "name-claim",
+      ) {
+        labelReuses.push({
           netId,
-          owner: { kind: "net-label", annotationId: id },
-          name,
-          scope: claimScope(group),
-        },
-      });
+          target,
+          endpoint: anchor.endpoint,
+          claims: host ? "power-markers" : "all",
+          edits: fallback,
+        });
+        continue;
+      }
+      claimScope(group);
+      edits.push(...fallback);
       preview = undefined;
     }
   }
@@ -1180,6 +1204,7 @@ function planOnGrid(
     expectedRevision: doc.revision,
     transactionId: stableId("transaction", [profile.source.sha256, edits]),
     edits,
+    ...(labelReuses.length && { labelReuses }),
     ...(draft ? { draftConnections: joins } : {}),
     expectedPins,
     engineMetrics: wire.metrics,

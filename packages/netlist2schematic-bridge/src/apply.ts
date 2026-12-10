@@ -25,6 +25,7 @@ import {
   markerInstanceIds,
   netsRequiringVisibleContact,
 } from "./device-nets.js";
+import { restoreSeatedSplitLabels } from "./split-label.js";
 import { markerSeats } from "./marker-seats.js";
 import { verifyVisibleRouting } from "./visible-routing.js";
 import { verifyVisibleSupplies } from "./visible-supplies.js";
@@ -243,7 +244,17 @@ function applyOnGrid(
     resolver,
     project.externalSubcircuitDefinitions,
   );
-  const after = seating.document;
+  const {
+    document: after,
+    restoredSplitLabels,
+    transactions: labelTransactions,
+  } = restoreSeatedSplitLabels(
+    document,
+    seating,
+    plan,
+    resolver,
+    project.externalSubcircuitDefinitions,
+  );
   for (const instance of document.instances) {
     const copy = after.instances.find((i) => i.id === instance.id);
     const expectedSymbol =
@@ -419,7 +430,9 @@ function applyOnGrid(
     nativeMarkerSeats: {
       actions: seating.actions,
       attempts: seating.attempts,
-      transactions: seating.transactions,
+      // The editor replays these edits in order as one atomic transaction.
+      transactions: [...seating.transactions, ...labelTransactions],
+      ...(restoredSplitLabels.length && { restoredSplitLabels }),
     },
   };
   return {

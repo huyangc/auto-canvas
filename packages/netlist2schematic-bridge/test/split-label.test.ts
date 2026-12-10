@@ -1,7 +1,11 @@
 import { expect, it } from "vitest";
+import { executeTransaction } from "@icm/edit-engine";
+import { markerSeats } from "../src/marker-seats.js";
+import { restoreSeatedSplitLabels } from "../src/split-label.js";
 import { resolveDocumentLogicalNets } from "@icm/derived";
 import { createRoutePath, type SchematicDocument } from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
+import { browserResult } from "../src/web-result.js";
 import { verifyVisibleSupplies } from "../src/visible-supplies.js";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import {
@@ -28,7 +32,7 @@ function commonSource() {
       plan: buildNativePlan(snapshot, compileSnapshot(snapshot), wirePlan),
     };
   }
-  return { project, doc, plan, read };
+  return { project, doc, plan, read, wire };
 }
 
 function addLabel(
@@ -992,3 +996,136 @@ it.each([true, false])(
     ).toEqual(["name-" + netId]);
   },
 );
+
+function splitGroundStub(labelY: number, markerY = 142) {
+  const { doc, wire, plan } = commonSource();
+  doc.presentation.grid = 2;
+  const ground = doc.nets.find((n) => n.id === doc.mosBulkDefaults!.nmosNetId)!;
+  const pin = { instanceId: "VDD", pinName: "-" };
+  ground.terminals = ground.terminals.filter(
+    (t) => t.instanceId !== pin.instanceId,
+  );
+  const net = { id: "separate-ground", terminals: [pin] };
+  doc.nets.push(net);
+  doc.instances.push({
+    id: "seat-ground",
+    symbolId: "ground",
+    placement: {
+      position: { x: 188, y: markerY },
+      rotation: 0,
+      mirror: "none",
+    },
+  });
+  net.terminals.push({ instanceId: "seat-ground", pinName: "0" });
+  const label = addLabel(doc, "seat-ground", net.id, "0", "global");
+  label.anchor = { kind: "free", position: { x: 188, y: labelY } };
+  powerLabelOwner(doc, label, "ground");
+  const device = wire.components.find((c) => c.instance_id === pin.instanceId)!;
+  device.pins.find((p) => p.name === pin.pinName)!.net = "vss";
+  // The output wire crosses y=152. At y=142 the ground footprint just
+  // reaches it, so seating retracts the stub by two units.
+  const stub = wire.power.find(
+    (p) => p.component_id === device.engine_id && p.pin === pin.pinName,
+  )!;
+  stub.net = "vss";
+  stub.origin = [188, markerY];
+  stub.anchor = [188, markerY - 10];
+  stub.segments = [[[188, 84], stub.anchor]];
+  const input = plan(wire);
+  return { doc, input, label };
+}
+
+it.each([
+  { labelY: 222, markerY: 142, moves: 1, restores: true },
+  { labelY: 220, markerY: 142, moves: 1, restores: false },
+  { labelY: 220, markerY: 140, moves: 0, restores: false },
+])(
+  "rechecks a split ground label at y=$labelY after $moves marker moves from y=$markerY",
+  ({ labelY, markerY, moves, restores }) => {
+    const { doc, input } = splitGroundStub(labelY, markerY);
+    const { plan, project } = input;
+    const resolver = createProjectSymbolResolver(project, builtInSymbols);
+    const definitions = project.externalSubcircuitDefinitions;
+    const planned = executeTransaction(
+      doc,
+      {
+        transactionId: plan.transactionId,
+        documentId: doc.id,
+        expectedRevision: doc.revision,
+        actor: { kind: "agent", id: "netlist2schematic-adapter" },
+        edits: plan.edits,
+      },
+      { symbolResolver: resolver, externalSubcircuitDefinitions: definitions },
+    );
+    if (!planned.ok) throw new Error(planned.error.message);
+    const verify = (drawing: SchematicDocument) =>
+      verifyVisibleSupplies(drawing, resolver, plan, doc, project);
+    expect(() => verify(planned.document)).not.toThrow();
+    expect(plan.labelReuses).toHaveLength(1);
+    const [annotation, claim] = plan.labelReuses![0]!.edits;
+    expect(planned.document.annotations).not.toContainEqual(
+      annotation.annotation,
+    );
+    const seating = markerSeats(planned.document, plan, resolver, definitions);
+    expect(seating.actions).toHaveLength(moves);
+    const restored = restoreSeatedSplitLabels(
+      doc,
+      seating,
+      plan,
+      resolver,
+      definitions,
+    );
+    if (restores) {
+      expect(() => verify(seating.document)).toThrow(
+        "NATIVE_SUPPLY_CONNECTION_OPEN",
+      );
+      expect(restored.restoredSplitLabels).toEqual([annotation.annotation.id]);
+      expect(restored.document.annotations).toContainEqual(
+        annotation.annotation,
+      );
+      expect(restored.document.connectivityEvidence).toContainEqual(
+        claim.evidence,
+      );
+    } else {
+      expect(restored.restoredSplitLabels).toEqual([]);
+      expect(restored.document).toBe(seating.document);
+    }
+    expect(() => verify(restored.document)).not.toThrow();
+  },
+);
+
+it("completes a split ground drawing when seating moves its stub beyond the authored label", () => {
+  // The lower end of the conductor moves from y=132 to 130. The top of
+  // the free label's ink is at y=211.12, across the 80-unit reuse limit.
+  const { input, label, doc } = splitGroundStub(222);
+  const result = applyNativePlan(input);
+  const [fallback] = input.plan.labelReuses![0]!.edits;
+  expect(result.report).toMatchObject({
+    complete: true,
+    electricalEquivalent: true,
+    roundtripVerified: true,
+    nativeMarkerSeats: {
+      actions: [
+        {
+          instanceId: "seat-ground",
+          previous: { x: 188, y: 142 },
+          position: { x: 188, y: 140 },
+        },
+      ],
+      restoredSplitLabels: [fallback.annotation.id],
+    },
+  });
+  const saved = parseProject(result.serialized).documents[0]!;
+  expect(saved.annotations).toContainEqual(fallback.annotation);
+  expect(saved.annotations).toContainEqual(label);
+  expect(saved.connectivityEvidence).toContainEqual(
+    doc.connectivityEvidence.find((e) => e.id === "claim-" + label.id),
+  );
+  const browser = browserResult({
+    ...input,
+    expected: result.project,
+    validation: result.report,
+  });
+  expect(browser.resultKind).toBe("complete");
+  expect(browser.result.edits).toContainEqual(fallback);
+});

@@ -21,12 +21,18 @@ import {
   type SchematicDocument,
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
-import type { SchematicEdit } from "@icm/edit-engine";
+import {
+  executeTransaction,
+  type EditTransaction,
+  type SchematicEdit,
+} from "@icm/edit-engine";
 import {
   matchingNamingLabel,
   namingLabelGeometry,
   labelNearBoundConductor,
 } from "./label-nearness.js";
+import type { NativePlan } from "./native-plan.js";
+import type { markerSeats } from "./marker-seats.js";
 import type { Profile } from "./profile.js";
 
 function hasHiddenBinding(
@@ -114,11 +120,84 @@ export function markerNameClaim(
   );
 }
 
+export interface SplitLabelReuse {
+  netId: string;
+  target: { name: string; scope: "local" | "global" };
+  endpoint: RouteEndpoint;
+  claims: "power-markers" | "all";
+  edits: [
+    Extract<SchematicEdit, { kind: "upsert_schematic_annotation" }>,
+    Extract<SchematicEdit, { kind: "upsert_connectivity_evidence" }>,
+  ];
+}
+
+export function powerMarkerClaims(doc: SchematicDocument) {
+  return doc.connectivityEvidence.filter(
+    (claim) =>
+      claim.kind === "name-claim" && claim.owner.kind === "power-marker",
+  );
+}
+
+export function restoreSeatedSplitLabels(
+  source: SchematicDocument,
+  seating: Pick<ReturnType<typeof markerSeats>, "document" | "actions">,
+  plan: Pick<NativePlan, "labelReuses" | "transactionId">,
+  resolver: SymbolResolver,
+  externalSubcircuitDefinitions: CircuitProject["externalSubcircuitDefinitions"],
+) {
+  let document = seating.document;
+  const restoredSplitLabels: string[] = [];
+  const transactions: EditTransaction[] = [];
+  if (seating.actions.length && plan.labelReuses?.length) {
+    const powerClaims = powerMarkerClaims(source);
+    for (const reuse of plan.labelReuses) {
+      if (
+        conductorHasNamingLabel(
+          source,
+          resolver,
+          reuse.netId,
+          reuse.target,
+          reuse.endpoint,
+          () => document,
+          reuse.claims === "power-markers"
+            ? powerClaims
+            : source.connectivityEvidence,
+        )
+      )
+        continue;
+      const id = reuse.edits[0].annotation.id;
+      const transaction: EditTransaction = {
+        transactionId: `${plan.transactionId}-${id}`,
+        expectedRevision: document.revision,
+        actor: { kind: "agent", id: "netlist2schematic-adapter" },
+        documentId: document.id,
+        edits: reuse.edits,
+      };
+      const result = executeTransaction(document, transaction, {
+        symbolResolver: resolver,
+        externalSubcircuitDefinitions,
+      });
+      if (!result.ok)
+        throw new Error(
+          "NATIVE_TRANSACTION_REJECTED: " +
+            JSON.stringify({
+              error: result.error,
+              diagnostics: result.diagnostics,
+            }),
+        );
+      document = result.document;
+      restoredSplitLabels.push(id);
+      transactions.push(transaction);
+    }
+  }
+  return { document, restoredSplitLabels, transactions };
+}
+
 export function conductorHasNamingLabel(
   doc: SchematicDocument,
   resolver: SymbolResolver,
   netId: string,
-  target: { name: string; scope: "local" | "global" },
+  target: SplitLabelReuse["target"],
   endpoint: RouteEndpoint,
   plannedDocument: () => SchematicDocument | undefined,
   claims: SchematicDocument["connectivityEvidence"],
