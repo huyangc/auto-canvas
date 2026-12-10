@@ -1,0 +1,12 @@
+{
+  "version": "rsi-comparison-lock-v1",
+  "protocol_sha256": "2b4e5d342b2a898e5fcadbe1eaf745b659ea8f96042f6868b32aec4b7e7c927d",
+  "measurement_manifest_sha256": "d089b3b75045ac8dc6bb1b609331dd5652aa4f9376e2f0258fd392743db67bd0",
+  "round_zero_records_sha256": "241f69d51b7a06efae1d8737eb0b9d92c7088fa73de8478b00673e865b0df9dc",
+  "round_zero_count": 100,
+  "evidence": {
+    "original_replay_sha256": "ea86a7fcce8db1f2c89c8a4049cf23b04e93a83442e7d23c83000fc93886963e",
+    "original_anchor_summary_sha256": "ebf66c76314c9a4b73290eafb82ec518b272869e19ef8cc4aefac289162a5cb0"
+  },
+  "interpretation": "Pins the baseline record set used by the original morning replay; alternative summaries may not replace those baseline identities. No standards or metric formulas changed."
+}

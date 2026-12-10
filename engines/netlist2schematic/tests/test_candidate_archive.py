@@ -59,6 +59,8 @@ class CandidateArchiveEndToEndTests(unittest.TestCase):
         self.assertNotIn('预算耗尽', failure_label(geometric))
         self.assertEqual(failure_label(dict(status='not_run')), '未执行')
         self.assertEqual(failure_label(dict(status='running')), '中断或未完成')
+        self.assertEqual(failure_label(dict(status='failed', stages=[
+            dict(status='skipped', reason='time_budget')])), '预算耗尽，未执行')
 
     def test_fallback_delivery_does_not_invent_primary_candidate_images(self):
         from netlist2schematic.routing.orthogonal_router import RoutingFailure
@@ -87,7 +89,8 @@ class CandidateArchiveEndToEndTests(unittest.TestCase):
         source = ROOT / 'analog-canvas-main/netlists/native-rc-filters/circuit.spi'
         with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()):
             root = Path(tmp)
-            options = dict(iterations=0, seed=123, simplify_routes='off', formal_output='off',
+            options = dict(iterations=0, seed=123, simplify_routes='off', formal_output='auto',
+                           formal_power_rails='off',
                            time_seconds=20, quality_seconds=5, repair_seconds=0,
                            rescue_seconds=0, spacing_seconds=0)
             before = run_flow.run(source, out_dir=root/'ordinary', **options)
@@ -99,12 +102,36 @@ class CandidateArchiveEndToEndTests(unittest.TestCase):
             self.assertTrue(archive['complete'])
             self.assertEqual(set(archive['snapshots']), {'2', '3'})
             self.assertEqual(archive['selected_candidate'], after['candidate_pipeline']['selected_candidate'])
+            with self.assertRaisesRegex(ValueError, 'different request directory'):
+                build_case(manifest, root/'wrong-winner', flow_result=root/'ordinary/flow-result.json')
             with patch('netlist2schematic.routing.orthogonal_router.route_scene',
                        side_effect=AssertionError('Review must not route')):
                 report = build_case(manifest, root/'review',
                                     flow_result=root/'captured/flow-result.json')
             self.assertTrue(all(v['status'] == 'independently_valid' for v in report['candidates'].values()))
+            self.assertEqual(report['display_policy']['power_rails'], 'off')
+            self.assertEqual(report['display_policy_source'], 'same_request_delivery')
+            for candidate in ('2', '3'):
+                manifests = list((root/'review'/('candidate-'+candidate)).glob('*/*-formal.json'))
+                self.assertEqual(len(manifests), 1)
+                self.assertEqual(json.loads(manifests[0].read_text(encoding='utf-8'))['policy']['power_rails'], 'off')
             self.assertTrue((root/'review/index.html').is_file())
+            delivery_path = root/'captured/flow-result.json'
+            delivery = json.loads(delivery_path.read_text(encoding='utf-8'))
+            native_path = Path(delivery['native_placement'])
+            original_native, original_delivery = native_path.read_bytes(), delivery_path.read_bytes()
+            substituted = json.loads(original_native)
+            substituted['candidate_pipeline'] = before['candidate_pipeline']
+            try:
+                from rsi_experiment import file_hash
+                native_path.write_text(json.dumps(substituted), encoding='utf-8')
+                delivery['native_sha256'] = file_hash(native_path)
+                delivery_path.write_text(json.dumps(delivery), encoding='utf-8')
+                with self.assertRaisesRegex(ValueError, 'archived request identity'):
+                    build_case(manifest, root/'substituted-request', flow_result=delivery_path)
+            finally:
+                native_path.write_bytes(original_native)
+                delivery_path.write_bytes(original_delivery)
             altered = Path(archive['snapshots']['2']['path'])
             altered.write_text(altered.read_text(encoding='utf-8') + ' ', encoding='utf-8')
             with self.assertRaisesRegex(ValueError, 'snapshot moved or changed'):

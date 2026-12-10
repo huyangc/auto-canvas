@@ -10,7 +10,7 @@ from collections import Counter
 from html import escape
 from pathlib import Path
 
-from rsi_comparison import compare_audits, load_frozen_decision
+from rsi_comparison import compare_audits, load_frozen_anchor, load_frozen_decision
 from rsi_experiment import digest, file_hash, read, save
 from rsi_measure import checked_audit
 
@@ -45,7 +45,7 @@ def replay(experiment, summary_path, anchor_path):
     experiment = Path(experiment)
     protocol = read(experiment / 'protocol.json')
     decision = load_frozen_decision(experiment)
-    summary, anchor = read(summary_path), read(anchor_path)
+    summary, anchor = read(summary_path), load_frozen_anchor(experiment, anchor_path)
     for item in (summary, anchor):
         for key, value in dict(protocol_sha256=file_hash(experiment / 'protocol.json'),
                                standard_sha256=protocol['evaluator_sha256'],
