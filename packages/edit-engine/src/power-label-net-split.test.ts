@@ -3,7 +3,7 @@ import {
   createRoutePath,
   semanticTextDocument,
 } from "@icm/model";
-import { resolveDocumentLogicalNets } from "@icm/derived";
+import { endpointKey, resolveDocumentLogicalNets } from "@icm/derived";
 import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
 import { describe, expect, it } from "vitest";
 import { executeTransaction, type SchematicEdit } from "./transaction.js";
@@ -377,6 +377,108 @@ describe("a label on a part with several pins", () => {
         netId: target,
         scope: "local",
       });
+    },
+  );
+});
+
+describe("a split label choosing between its part's former pins", () => {
+  function splitHost(
+    symbolId: string,
+    rotation: 0 | 45,
+    pins: { pinName: string; netId: string }[],
+    localOffset: { x: number; y: number },
+    position = { x: 0, y: 0 },
+  ) {
+    const document = createEmptyDocument("main", "Main");
+    document.instances.push({
+      id: "U1",
+      symbolId,
+      placement: { position, rotation, mirror: "none" },
+    });
+    for (const { pinName, netId } of pins)
+      document.nets.push({
+        id: netId,
+        terminals: [{ instanceId: "U1", pinName }],
+      });
+    document.annotations.push({
+      id: "label",
+      kind: "net-label",
+      netId: "rail",
+      binding: { kind: "net-name", netId: "rail" },
+      anchor: {
+        kind: "object",
+        objectId: "U1",
+        localOffset,
+        fallbackPosition: localOffset,
+      },
+      alignment: "start",
+      rotation: 0,
+      locked: false,
+    });
+    document.connectivityEvidence.push({
+      id: "claim",
+      kind: "name-claim",
+      netId: "rail",
+      name: "BIAS",
+      scope: "local",
+      owner: { kind: "net-label", annotationId: "label" },
+    });
+    const terminals = pins.map(({ pinName }) => ({
+      instanceId: "U1",
+      pinName,
+    }));
+    const byEndpoint = new Map(
+      pins.map(({ pinName, netId }) => [
+        endpointKey({ kind: "terminal", instanceId: "U1", pinName }),
+        netId,
+      ]),
+    );
+    retargetOwnerEvidenceAfterSplit(document, "rail", new Set(), {
+      terminals,
+      byEndpoint,
+      resolver,
+    });
+    return document;
+  }
+
+  it("prefers a visible contact over a nearer hidden supply pin", () => {
+    // The default `signal-pins` variant hides VSS. The label sits on its
+    // coordinates, but only A is drawn.
+    const document = splitHost(
+      "and-gate",
+      0,
+      [
+        { pinName: "A", netId: "z-visible" },
+        { pinName: "VSS", netId: "a-hidden" },
+      ],
+      { x: -10, y: 20 },
+    );
+    expect(document.annotations[0]).toMatchObject({
+      netId: "z-visible",
+      binding: { kind: "net-name", netId: "z-visible" },
+    });
+    expect(document.connectivityEvidence[0]!.netId).toBe("z-visible");
+  });
+
+  it.each([
+    ["a-first", "b-second"],
+    ["b-second", "a-first"],
+  ])(
+    "breaks a rounding tie on a 45 degree part by Net ID (%s, %s)",
+    (first, second) => {
+      const document = splitHost(
+        "resistor",
+        45,
+        [
+          { pinName: "1", netId: first },
+          { pinName: "2", netId: second },
+        ],
+        { x: 0, y: 0 },
+        // At (10, 10) pin 1 resolves 20.000000000000004 away and pin 2 20.
+        { x: 10, y: 10 },
+      );
+      expect(document.annotations[0]!.netId).toBe("a-first");
+      expect(document.connectivityEvidence[0]!.netId).toBe("a-first");
     },
   );
 });

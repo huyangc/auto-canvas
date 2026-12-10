@@ -42,3 +42,22 @@ Lead acceptance rerun:
 - gallery `tmp/t259-lead` vs `tmp/main-gallery`: 521/2/138 both,
   regressed 0, differ 0, 1042 files checked. In codex's run only
   `7aevq3rx4z` (variance) differed.
+
+## PR #257 codex review 1: lead fix
+
+Both findings were fixed by the lead (a few lines in `partFragmentNetId`):
+
+- P2: only visible contacts are ranked by distance (`isVisibleEndpoint`).
+  Hidden or unresolved contacts still identify a fragment when no visible
+  contact resolves. Test: an AND gate in its `signal-pins` variant with
+  the label on hidden VSS's coordinates follows the visible A pin.
+- P3: distances within 1e-6 count as a tie and are broken by net ID.
+  Test: a 45-degree resistor at (10, 10) whose pin distances resolve as
+  20.000000000000004 and 20, in both net-ID orders.
+- Both new tests fail without the fix and pass with it.
+- The full acceptance was rerun after the fix.
+  Results: 1516 passed; test:local 11070 passed; slow suite only the RC
+  golden failure; gallery 521/2/138 vs main, 0 regressions. Only
+  `q44rkdkb5b` differs, and its Python wire plan already differs before
+  native apply (wire length 5800 vs 6014), which is the same run-to-run
+  variance codex observed.
