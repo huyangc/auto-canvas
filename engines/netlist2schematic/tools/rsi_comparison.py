@@ -18,6 +18,25 @@ WIRE_FIELDS = {'wire_length_h': 'visible_length_h',
                'wire_bends': 'corner_count', 'wire_crossings': 'crossing_count'}
 
 
+def frozen_case_scope(experiment, tag, unit_h=40):
+    """The audit's case identity includes the frozen relation payload, not its label."""
+    experiment = Path(experiment)
+    manifest_path = experiment/'measurement-relations-v2/manifest.json'
+    manifest = read(manifest_path)
+    protocol_hash = file_hash(experiment/'protocol.json')
+    name = str(tag)+'.json'
+    if Path(name).name != name or name not in manifest['relations']:
+        raise ValueError('Unknown frozen measurement case')
+    relation = experiment/'measurement-relations-v2'/name
+    if (protocol_hash != manifest['source_protocol_sha256']
+            or file_hash(relation) != manifest['relations'][name]):
+        raise ValueError('Frozen case measurement scope changed')
+    if unit_h != 40:
+        raise ValueError('Frozen native adapter requires H=40')
+    return digest(dict(protocol=protocol_hash, measurement_manifest=file_hash(manifest_path),
+                       relations=file_hash(relation), unit_h=unit_h))
+
+
 def load_comparison_lock(experiment, lock_path=None):
     """Load a separately versioned lock; never derive trust from current outputs."""
     experiment = Path(experiment)
@@ -145,7 +164,7 @@ def compare_audits(decision, baseline, candidate, round_zero, *, scope_hash, uni
                     supported=dict(classification='unavailable', automatic_promotion=False))
     records = [audit.get('readability') for audit in audits]
     scopes = {record.get('scope_hash') for record in records if record is not None}
-    if scopes and (None in scopes or len(scopes) != 1):
+    if scopes and scopes != {scope_hash}:
         raise ValueError('Input/evaluator/relation/style scope mismatch')
     formal = compare_readability(decision, *records)
     views = []

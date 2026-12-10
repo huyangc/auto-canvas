@@ -11,7 +11,7 @@ from html import escape
 from math import isfinite
 from pathlib import Path
 
-from rsi_comparison import compare_audits, load_frozen_anchor, load_frozen_decision
+from rsi_comparison import compare_audits, frozen_case_scope, load_frozen_anchor, load_frozen_decision
 from rsi_experiment import digest, file_hash, read, save
 from rsi_measure import checked_audit
 
@@ -108,9 +108,7 @@ def replay(experiment, summary_path, anchor_path):
         tag = row['tag']
         sides = [load_verified_side(s, protocol, tag) for s in
                  (row['base'], row['new'], zeros[tag])]
-        scope = digest(dict(protocol=file_hash(experiment / 'protocol.json'), tag=tag,
-            measurement_manifest=file_hash(experiment / 'measurement-relations-v2/manifest.json'),
-            unit_h=LIBRARY_H))
+        scope = frozen_case_scope(experiment, tag, LIBRARY_H)
         comparison = compare_audits(decision, *(a for _, a in sides),
                                     scope_hash=scope, unit_h=LIBRARY_H)
         zero_comparison = compare_audits(decision, sides[2][1], sides[1][1], sides[2][1],

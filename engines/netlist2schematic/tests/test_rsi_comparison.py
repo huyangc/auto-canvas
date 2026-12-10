@@ -12,8 +12,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 from rsi_comparison import (anchor_identity, compare_audits, compare_readability,
-                            load_comparison_lock, load_frozen_anchor, load_frozen_decision)
-from rsi_experiment import file_hash
+                            frozen_case_scope, load_comparison_lock, load_frozen_anchor, load_frozen_decision)
+from rsi_experiment import digest, file_hash
 
 path = ROOT / 'tests/fixtures/rsi-standard-v1/decision.py'
 spec = importlib.util.spec_from_file_location('decision_fixture', path)
@@ -39,10 +39,22 @@ def audit(length=100, bends=12, crossings=2, *, missing=False):
 
 def compare(old, new, zero=None):
     return compare_audits(decision, old, new, old if zero is None else zero,
-                          scope_hash='trusted-request-scope', unit_h=40)
+                          scope_hash='frozen-inputs', unit_h=40)
 
 
 class ComparisonTests(unittest.TestCase):
+    def test_one_available_scene_must_match_the_expected_case_scope(self):
+        old, new = audit(missing=True), audit(80)
+        new['readability']['scope_hash'] = 'different-manifest-or-case'
+        with self.assertRaisesRegex(ValueError, 'scope mismatch'):
+            compare(old, new, audit(missing=True))
+
+    def test_matching_each_other_cannot_override_the_expected_case(self):
+        a, b = audit(), audit(80)
+        for value in (a,b): value['readability']['scope_hash']='another-case'
+        with self.assertRaisesRegex(ValueError, 'scope mismatch'):
+            compare(a,b)
+
     def test_missing_scene_can_show_wire_improvement_but_not_complete_win(self):
         result = compare(audit(missing=True), audit(80, missing=True))
         self.assertEqual(result['formal']['classification'], 'unknown')
@@ -113,6 +125,23 @@ class ComparisonTests(unittest.TestCase):
 
 
 class ComparisonLockTests(unittest.TestCase):
+    def test_scope_matches_measurement_writer_and_binds_relation_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); self.fixture(root)
+            relation=root/'measurement-relations-v2/example.json'
+            relation.write_text('{"regions": []}',encoding='utf8')
+            manifest=root/'measurement-relations-v2/manifest.json'
+            manifest.write_text(json.dumps(dict(source_protocol_sha256=file_hash(root/'protocol.json'),
+                relations={relation.name:file_hash(relation)})),encoding='utf8')
+            expected=digest(dict(protocol=file_hash(root/'protocol.json'),
+                measurement_manifest=file_hash(manifest),relations=file_hash(relation),unit_h=40))
+            self.assertEqual(frozen_case_scope(root,'example'),expected)
+            with self.assertRaisesRegex(ValueError,'H=40'):
+                frozen_case_scope(root,'example',80)
+            relation.write_text('{"regions": [1]}',encoding='utf8')
+            with self.assertRaisesRegex(ValueError,'scope changed'):
+                frozen_case_scope(root,'example')
+
     def fixture(self, root):
         def save(path, value):
             path.parent.mkdir(parents=True, exist_ok=True)
