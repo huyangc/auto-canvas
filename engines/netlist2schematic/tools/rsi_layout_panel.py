@@ -16,6 +16,7 @@ from rsi_experiment import file_hash, read, save
 from rsi_measure import checked_audit
 from rsi_replay import request_timing, verify_request_parameters, load_verified_side
 from rsi_comparison import compare_audits, frozen_case_scope, load_frozen_anchor, load_frozen_decision
+from rsi_layout_changes import describe as describe_changes
 
 
 def baseline_records(experiment, roster_path, tags):
@@ -71,10 +72,14 @@ def build(experiment, before, after, output, *, round_zero=None, baseline_roster
     html = ['<!doctype html><html lang="zh"><meta charset="utf-8"><title>布局对照</title>',
         '<style>body{font:16px/1.5 system-ui;margin:20px}main{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}',
         'article{border:1px solid #ccc;padding:8px}img{width:100%;height:470px;object-fit:contain;cursor:zoom-in}pre{white-space:pre-wrap}',
-        'dialog{width:95vw;height:90vh;padding:10px}dialog img{height:calc(100% - 40px);cursor:default}button{padding:6px 16px}details{margin:8px 0}</style>',
+        'dialog{width:95vw;height:90vh;padding:10px}dialog img{height:calc(100% - 40px);cursor:default}button{padding:6px 16px}details{margin:8px 0}',
+        'nav{position:sticky;top:0;background:white;padding:12px;border:1px solid #ccc;z-index:1}input{padding:6px}</style>',
         '<h1>布局对照：GT／基线／同次候选2／同次候选3／最终结果</h1>',
         '<p>未重跑布局、布线或缩线；失败不补图。候选图展示选图时线路，最终结果沿用该次正式交付。',
-        '以下几何指标不是整体审美结论，冻结 standard 的覆盖缺口仍须另行报告。点击图片可放大。</p>']
+        '以下几何指标不是整体审美结论，冻结 standard 的覆盖缺口仍须另行报告。点击图片可放大。</p>',
+        '<nav><label>查找图号/标题 <input id="query"></label> '
+        '<label><input type="checkbox" id="changed">仅看器件相对位置变化或失败的图</label> '
+        '<span id="shown"></span></nav>']
     rows = []
     def picture(path):
         if not path:
@@ -101,6 +106,9 @@ def build(experiment, before, after, output, *, round_zero=None, baseline_roster
                   if archive.exists() else dict(candidates={}, selected_candidate=None,
                                                selection=None, export_seconds=0))
         old, current = (s['record'] for s in sides)
+        changes = (describe_changes(read(old['placement']), read(current['placement']))
+                   if all(s['audit']['status'] == 'valid' for s in sides)
+                   else dict(state='unknown', reason='one_or_both_requests_invalid'))
         measured = None
         if decision is not None:
             zero_record, zero_audit = load_verified_side(zero[tag], protocol, tag)
@@ -123,7 +131,17 @@ def build(experiment, before, after, output, *, round_zero=None, baseline_roster
         panels.append(('最终选中 '+str(review.get('selected_candidate')),
                        current.get('formal_svg') if sides[1]['audit']['status']=='valid' else None,
                        current.get('metrics', current['status'])))
-        html.append('<section><h2>'+escape(tag+' · '+cases[tag]['title'])+'</h2>')
+        differs = changes.get('changed_count', 1) > 0
+        html.append('<section data-changed="'+str(int(differs))+'"><h2>'
+                    +escape(tag+' · '+cases[tag]['title'])+'</h2>')
+        html.append('<p>器件相对位置变化：'+escape(str(changes.get('changed_count', '未知')))
+                    +'。忽略整体平移与左右翻转；这不是改善数量或审美评分。</p>')
+        if sides[1]['audit']['status'] != 'valid':
+            display = current.get('flow_result', {}).get('display', {})
+            reason = (display.get('error') or current.get('failure', {}).get('reason')
+                      or sides[1]['audit'].get('reason') or current['status'])
+            html.append('<p><strong>本次未完成合格交付：</strong>'+escape(str(reason))
+                        +'。原生线路或个别候选成功不代表正式成品成功；不使用历史图片补位。</p>')
         if measured:
             view = measured['before']
             html.append('<p>冻结标准完整判定：'+escape(view['formal']['classification'])
@@ -147,12 +165,19 @@ def build(experiment, before, after, output, *, round_zero=None, baseline_roster
         html.append('</main></section>')
         rows.append(dict(tag=tag, before=sides[0], after=sides[1], candidate_review=review,
                          frozen_comparison=measured,
+                         layout_changes=changes,
                          visual_acceptance='pending', counts_as_layout_improvement=False))
     html.append('<dialog id="zoom"><button onclick="this.parentElement.close()">关闭</button><img></dialog>'
                 '<script>document.querySelectorAll("article img").forEach(i=>i.onclick=()=>{'
-                'let d=document.getElementById("zoom");d.querySelector("img").src=i.src;d.showModal();});</script></html>')
+                'let d=document.getElementById("zoom");d.querySelector("img").src=i.src;d.showModal();});'
+                'function filter(){let n=0,q=document.getElementById("query").value.toLowerCase(),'
+                'c=document.getElementById("changed").checked;document.querySelectorAll("section").forEach(s=>{'
+                's.hidden=!(s.querySelector("h2").textContent.toLowerCase().includes(q)&&(!c||s.dataset.changed==="1"));'
+                'if(!s.hidden)n++;});document.getElementById("shown").textContent=n+" 张";}'
+                'document.getElementById("query").oninput=filter;document.getElementById("changed").onchange=filter;filter();'
+                '</script></html>')
     (output/'index.html').write_text(''.join(html), encoding='utf8')
-    report = dict(version='layout-round-panel-v2', protocol_sha256=file_hash(experiment/'protocol.json'),
+    report = dict(version='layout-round-panel-v3', protocol_sha256=file_hash(experiment/'protocol.json'),
                   before=before, after=after, cases=rows, export_seconds=perf_counter()-started,
                   baseline_roster=str(baseline_roster) if baseline_roster else None,
                   baseline_roster_sha256=file_hash(baseline_roster) if baseline_roster else None,

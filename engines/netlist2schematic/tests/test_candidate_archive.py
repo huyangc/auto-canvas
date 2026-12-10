@@ -182,6 +182,25 @@ class CandidateArchiveEndToEndTests(unittest.TestCase):
                 self.assertEqual(len(manifests), 1)
                 self.assertEqual(json.loads(manifests[0].read_text(encoding='utf-8'))['policy']['power_rails'], 'off')
             self.assertTrue((root/'review/index.html').is_file())
+            from netlist2schematic.plugins.formal_output import formal_output
+            render = formal_output.generate
+            def one_presentation_failure(path, output, **kwargs):
+                if Path(output).name == 'candidate-2':
+                    raise ValueError('No nearby readable label position: fixture')
+                return render(path, output, **kwargs)
+            with patch.object(formal_output, 'generate', side_effect=one_presentation_failure), \
+                    patch('netlist2schematic.routing.orthogonal_router.route_scene',
+                          side_effect=AssertionError('Review must not route')):
+                partial = build_case(manifest, root/'partial-review',
+                                     flow_result=root/'captured/flow-result.json')
+            failed = partial['candidates']['2']
+            self.assertEqual(failed['status'], 'presentation_failed')
+            self.assertTrue(failed['validation']['valid'])
+            self.assertNotIn('formal_svg', failed)
+            self.assertEqual(partial['candidates']['3']['status'], 'independently_valid')
+            self.assertEqual(partial['delivery'], report['delivery'])
+            self.assertIn('No nearby readable label position',
+                          (root/'partial-review/index.html').read_text(encoding='utf8'))
             delivery_path = root/'captured/flow-result.json'
             delivery = json.loads(delivery_path.read_text(encoding='utf-8'))
             native_path = Path(delivery['native_placement'])

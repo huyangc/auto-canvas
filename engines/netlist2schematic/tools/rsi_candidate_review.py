@@ -87,7 +87,7 @@ def build_case(archive_path, out_dir, *, gt=None, flow_result=None, title='候�
     if out_dir.exists():
         raise ValueError('Use a new review directory')
     out_dir.mkdir(parents=True)
-    report = dict(version='same-run-candidate-review-v1', title=title,
+    report = dict(version='same-run-candidate-review-v2', title=title,
         archive=str(archive_path), archive_sha256=archive_hash,
         selected_candidate=archive.get('selected_candidate'),
         selection=archive.get('selection'), generation_complete=archive['complete'],
@@ -121,15 +121,24 @@ def build_case(archive_path, out_dir, *, gt=None, flow_result=None, title='候�
             if str(data['candidate_archive']['candidate_id']) != identifier:
                 raise ValueError('Candidate ID differs from its snapshot')
             snapshots[identifier] = data
-            formal = generate(path, out_dir / ('candidate-' + identifier),
-                              title='Candidate ' + identifier, **display_policy)
-            item.update(status='independently_valid', snapshot=saved, metrics=metrics,
-                stage=data['candidate_archive']['stage'], formal_svg=formal['artifacts']['svg'],
-                formal_sha256=formal['svg_sha256'], validation=checked,
+            item.update(snapshot=saved, metrics=metrics, native_status='independently_valid',
+                stage=data['candidate_archive']['stage'], validation=checked,
                 cleanup_seconds=(data.get('route_simplification') or {}).get('elapsed_seconds'))
             part += '<p>' + escape(f"线长 {metrics['wirelength']:g} · 交叉 {metrics['crossings']} · 折角 {metrics['bends']}") + '</p>'
             part += '<p>生成阶段：' + escape(str(item['generation_seconds'])) + ' 秒；' + escape(item['stage']) + '</p>'
-            part += image(item['formal_svg'])
+            try:
+                formal = generate(path, out_dir / ('candidate-' + identifier),
+                                  title='Candidate ' + identifier, **display_policy)
+            except ValueError as error:
+                # A valid native snapshot can still lack a readable formal
+                # label slot. Preserve that distinction and keep exporting the
+                # other actual candidates; never substitute a prior drawing.
+                item.update(status='presentation_failed', presentation_status='failed', reason=str(error))
+                part += '<p>原生线路独立验收通过，但正式展示失败：' + escape(str(error)) + '</p>'
+            else:
+                item.update(status='independently_valid', presentation_status='valid',
+                    formal_svg=formal['artifacts']['svg'], formal_sha256=formal['svg_sha256'])
+                part += image(item['formal_svg'])
         else:
             status = failure_label(record)
             item['reason'] = status
