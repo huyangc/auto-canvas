@@ -31,20 +31,23 @@
   justify-content: center;
   border: 0;
   border-radius: 5px;
-  color: var(--icm-text-muted);
+  color: var(--icm-text);
   background: transparent;
   font-size: var(--icm-font-sm);
   font-weight: 600;
 }
 
 .layout-engine-setting .layout-engine-segment:hover:not(:disabled) {
-  color: var(--icm-text);
+  background: var(--icm-surface);
 }
 
+/* Text keeps full contrast; the accent ring marks the chosen algorithm. */
 .layout-engine-setting .layout-engine-segment[aria-pressed="true"] {
-  color: var(--icm-accent);
+  color: var(--icm-text);
   background: var(--icm-surface);
-  box-shadow: 0 1px 2px rgb(15 15 15 / 12%);
+  box-shadow:
+    inset 0 0 0 1.5px var(--icm-accent),
+    0 1px 2px rgb(15 15 15 / 12%);
 }
 
 .layout-engine-setting .layout-engine-segment[aria-pressed="true"]:disabled {

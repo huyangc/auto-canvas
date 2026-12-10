@@ -334,22 +334,31 @@ function createEditorShortcutHandler({
       }
       return;
     }
-    // Modal dialogs own the keyboard: the Compare Auto Layout results
-    // previews pan with the arrow keys, and its native Escape cancels it.
+    if (globalThis.document?.querySelector(".cloud-shelf-dialog[open]")) return;
+    // The Compare Auto Layout results dialog (its previews pan with the
+    // arrow keys; its native Escape cancels it) and the account menu's
+    // algorithm segments (buttons, so not typing targets: U or Ctrl/Cmd+Z
+    // there must not undo the drawing) take no canvas command. Refreshing
+    // with unsaved work is still blocked.
     if (
-      globalThis.document?.querySelector(
-        ".cloud-shelf-dialog[open], .engine-comparison-dialog[open]",
-      )
-    )
+      globalThis.document?.querySelector(".engine-comparison-dialog[open]") ||
+      (event.target instanceof Element &&
+        event.target.closest(".layout-engine-setting"))
+    ) {
+      const refresh =
+        event.key === "F5" ||
+        ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "r");
+      if (refresh && hasUnsafeWork()) {
+        event.preventDefault();
+        dispatchShortcut({ kind: "block-browser-refresh" });
+      }
       return;
+    }
     if (
       event.target instanceof Element &&
       (event.target.closest(".project-tab-name-input") ||
         event.target.closest(".app-project-name-input") ||
         event.target.closest(".cloud-shelf-dialog, .change-log-dialog") ||
-        // The account menu's Auto Layout algorithm segments are buttons, not
-        // a typing target; U or Ctrl/Cmd+Z there must not undo the drawing.
-        event.target.closest(".layout-engine-setting") ||
         // An open File or account menu scrolls and closes itself; Escape
         // returns focus to its button, and no arrow pans. Enter and Space
         // activate its focused row, and Delete or Backspace never edits the

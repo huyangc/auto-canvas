@@ -42,8 +42,10 @@ function mountRouter(autoLayoutReportOpen: boolean) {
     return null;
   }
   root = createRoot(document.createElement("div"));
+  lastMount = { dependencies };
   return { editorCommands, render: () => root!.render(<Harness />) };
 }
+let lastMount: { dependencies: Dependencies } | undefined;
 
 const press = (init: KeyboardEventInit) => {
   const event = new KeyboardEvent("keydown", { ...init, cancelable: true });
@@ -347,4 +349,38 @@ it("leaves keys to the Auto Layout comparison and the algorithm segments", async
   // Elsewhere, Undo still reaches the drawing.
   press({ key: "z", ctrlKey: true });
   expect(editorCommands.execute).toHaveBeenCalledWith({ id: "history.undo" });
+});
+
+it("still blocks a refresh with unsaved work from the comparison and the segments", async () => {
+  const { render } = mountRouter(false);
+  const setStatus = vi.fn();
+  const { dependencies } = lastMount!;
+  Object.assign(dependencies, { hasUnsafeWork: () => true, setStatus });
+  await act(async () => render());
+
+  const dialog = document.createElement("dialog");
+  dialog.className = "engine-comparison-dialog";
+  dialog.setAttribute("open", "");
+  document.body.append(dialog);
+  expect(press({ key: "F5" }).defaultPrevented).toBe(true);
+  expect(press({ key: "r", metaKey: true }).defaultPrevented).toBe(true);
+  dialog.remove();
+
+  const setting = document.createElement("div");
+  setting.className = "layout-engine-setting";
+  const segment = document.createElement("button");
+  setting.append(segment);
+  document.body.append(setting);
+  const event = new KeyboardEvent("keydown", {
+    key: "r",
+    ctrlKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  segment.dispatchEvent(event);
+  expect(event.defaultPrevented).toBe(true);
+  setting.remove();
+  expect(setStatus).toHaveBeenCalledWith(
+    "Refresh blocked to protect the current circuit",
+  );
 });
