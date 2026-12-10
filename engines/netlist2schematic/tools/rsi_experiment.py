@@ -9,6 +9,7 @@ import argparse
 from collections import Counter, defaultdict
 import hashlib
 import json
+from math import isfinite
 import os
 from pathlib import Path
 import platform
@@ -162,13 +163,58 @@ def split_groups(cases, groups, seed):
             'holdout_by_bin': dict(zip(bins, chosen)), 'exact_balance': chosen == target}
 
 
-def execute_owned(command, cwd, log_path, seconds, experiment_env=None, *, production_defaults=False):
+def confirmed_delivery(path):
+    """A completed, hash-bound delivery marker, not merely a candidate log."""
+    path = Path(path)
+    try:
+        flow = read(path)
+        display = flow['display']
+        native, svg = Path(flow['native_placement']), Path(display['primary_svg'])
+        if (flow.get('native_valid') is not True or display.get('status') != 'valid'
+                or not native.resolve().is_relative_to(path.parent.resolve())
+                or not svg.resolve().is_relative_to(path.parent.resolve())
+                or file_hash(native) != flow['native_sha256']
+                or file_hash(svg) != display['svg_sha256']):
+            return None
+        return dict(delivery_sha256=file_hash(path), written_unix=path.stat().st_mtime,
+                    native_sha256=flow['native_sha256'],
+                    svg_sha256=display['svg_sha256'])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def capture_delivery_valid(record):
+    """Archive failure cannot rescue a generation that missed its deadline."""
+    capture = record.get('capture_finalization') or {}
+    observed, budget = record.get('delivery_completed_seconds'), record.get('generation_budget_seconds')
+    if (record.get('command', []).count('--capture-candidates') != 1
+            or capture.get('status') not in ('timeout', 'failed')
+            or type(observed) not in (int, float) or type(budget) not in (int, float)
+            or not isfinite(observed) or not isfinite(budget) or not 0 <= observed <= budget
+            or not record.get('output')):
+        return False
+    command = record['command']
+    try:
+        if command.count('--time-seconds') != 1 or float(command[command.index('--time-seconds')+1]) != budget:
+            return False
+    except (IndexError, TypeError, ValueError):
+        return False
+    proof = confirmed_delivery(Path(record['output'])/'flow-result.json')
+    return proof is not None and proof == capture.get('verified_delivery')
+
+
+def execute_owned(command, cwd, log_path, seconds, experiment_env=None, *, production_defaults=False,
+                  delivery_path=None, capture_seconds=5):
     from netlist2schematic.flow.process_budget import stop_tree
     options = ({'creationflags': getattr(subprocess, 'CREATE_NO_WINDOW', 0)} if os.name == 'nt'
                else {'start_new_session': True})
     start = time.perf_counter()
+    started_unix = time.time()
     events = []
     first_legal = []
+    delivery, delivered_at, completed_at, capture = None, None, None, None
+    if delivery_path is not None and Path(delivery_path).exists():
+        raise ValueError('Candidate capture needs a fresh delivery path')
     with log_path.open('w', encoding='utf-8') as log:
         process = subprocess.Popen(command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, encoding='utf-8', errors='replace', **options,
@@ -186,7 +232,38 @@ def execute_owned(command, cwd, log_path, seconds, experiment_env=None, *, produ
         reader = threading.Thread(target=consume, daemon=True)
         reader.start()
         try:
-            code = process.wait(timeout=seconds)
+            if delivery_path is None:
+                code = process.wait(timeout=seconds)
+            else:
+                # Once formal delivery is observed within the original request
+                # budget, only evidence I/O remains. It has its own bounded wait.
+                while True:
+                    elapsed = time.perf_counter() - start
+                    delivery = confirmed_delivery(delivery_path)
+                    if delivery is not None:
+                        delivered_at = time.perf_counter() - start
+                        # The marker may be noticed just after the last poll.
+                        # Its fresh-file write time must still be in budget.
+                        completed_at = delivery['written_unix'] - started_unix
+                        if not 0 <= completed_at <= seconds:
+                            raise subprocess.TimeoutExpired(command, seconds)
+                        capture_start = time.perf_counter()
+                        try:
+                            code = process.wait(timeout=capture_seconds)
+                            capture_status = 'complete' if code == 0 else 'failed'
+                        except subprocess.TimeoutExpired:
+                            stop_tree(process)
+                            code, capture_status = 124, 'timeout'
+                        capture = dict(status=capture_status, budget_seconds=capture_seconds,
+                            seconds=time.perf_counter()-capture_start, verified_delivery=delivery)
+                        break
+                    if elapsed >= seconds:
+                        raise subprocess.TimeoutExpired(command, seconds)
+                    try:
+                        code = process.wait(timeout=min(.1, seconds-elapsed))
+                        break
+                    except subprocess.TimeoutExpired:
+                        pass
         except subprocess.TimeoutExpired:
             stop_tree(process)
             code = 124
@@ -199,11 +276,16 @@ def execute_owned(command, cwd, log_path, seconds, experiment_env=None, *, produ
         reader.join(timeout=5)
         if reader.is_alive():
             raise RuntimeError('Owned process output did not close after process exit')
-    return {'exit_code': code, 'total_seconds': time.perf_counter()-start,
+    result = {'exit_code': code, 'total_seconds': time.perf_counter()-start,
             'status': 'timeout' if code == 124 else 'failed' if code else 'exited',
             'first_legal_observed_seconds': first_legal[0] if first_legal else None,
             'first_legal_timing_basis': 'unbuffered post-validation candidate log; missing events remain unknown',
             'stage_events': events}
+    if delivery_path is not None:
+        result.update(generation_budget_seconds=seconds, delivery_observed_seconds=delivered_at,
+                      delivery_completed_seconds=completed_at,
+                      capture_finalization=capture or dict(status='not_observed'))
+    return result
 
 
 def prepare(args):

@@ -18,11 +18,38 @@ from rsi_measure import checked_audit
 LIBRARY_H = 40
 
 
+def verify_request_parameters(record, protocol, tag, path):
+    """Replays may vary the engine/strategy environment, never frozen CLI scope."""
+    info = protocol['inputs'][tag]
+    command = record.get('command', [])
+    entries = [i for i, value in enumerate(command) if Path(value).name == 'run_flow.py']
+    if len(entries) != 1:
+        raise ValueError('Archived request needs exactly one flow entry')
+    actual = command[entries[0]+1:]
+    if actual.count('--capture-candidates') > 1:
+        raise ValueError('Duplicate candidate capture flag')
+    actual = [value for value in actual if value != '--capture-candidates']
+    expected = [info['source'], *protocol['parameters'], '--out-dir', str(path.parent)]
+    if info.get('cell'):
+        expected += ['--cell', info['cell']]
+    if actual != expected or Path(record['output']).resolve() != path.parent.resolve():
+        raise ValueError('Archived request parameters differ from the frozen protocol')
+
+
+def reference_gates(decision, incumbent_cases, zero_cases, tags):
+    gates = dict(incumbent=decision.aggregate(incumbent_cases, tags),
+                 round_zero=decision.aggregate(zero_cases, tags))
+    return dict(references=gates,
+                both_numeric_gates_pass=all(g['eligible_against_this_reference'] for g in gates.values()),
+                automatic_promotion=False, reason='Phase-end visual review is independently required')
+
+
 def load_verified_side(side, protocol, tag):
     path = Path(side['record'])
     if file_hash(path) != side['record_sha256']:
         raise ValueError('Archived request changed: ' + str(path))
     record = read(path)
+    verify_request_parameters(record, protocol, tag, path)
     info = protocol['inputs'][tag]
     if (record['tag'] != tag or record['source_sha256'] != info['sha256']
             or file_hash(info['source']) != info['sha256']):
@@ -58,7 +85,7 @@ def replay(experiment, summary_path, anchor_path):
     if file_hash(protocol['manifest']) != protocol['manifest_sha256']:
         raise ValueError('Frozen dataset manifest changed')
     zeros = {row['tag']: row['base'] for row in anchor['cases']}
-    rows, aggregate = [], []
+    rows, aggregate, zero_aggregate = [], [], []
     for row in summary['cases']:
         tag = row['tag']
         sides = [load_verified_side(s, protocol, tag) for s in
@@ -68,8 +95,10 @@ def replay(experiment, summary_path, anchor_path):
             unit_h=LIBRARY_H))
         comparison = compare_audits(decision, *(a for _, a in sides),
                                     scope_hash=scope, unit_h=LIBRARY_H)
+        zero_comparison = compare_audits(decision, sides[2][1], sides[1][1], sides[2][1],
+                                        scope_hash=scope, unit_h=LIBRARY_H)
         records, audits = zip(*sides)
-        rows.append(dict(tag=tag, comparison=comparison,
+        rows.append(dict(tag=tag, comparison=comparison, round_zero_comparison=zero_comparison,
             source_sha256=protocol['inputs'][tag]['sha256'],
             independent_audit_sha256=[file_hash(Path(s['record']).with_name('independent-audit.json'))
                                      for s in (row['base'], row['new'], zeros[tag])],
@@ -81,13 +110,20 @@ def replay(experiment, summary_path, anchor_path):
             baseline_bus=records[0].get('routing_stage') == 'bus_fallback',
             candidate_bus=records[1].get('routing_stage') == 'bus_fallback',
             comparison=comparison['formal']))
-    return dict(version='rsi-readonly-replay-v1', source_summary=str(summary_path),
+        zero_aggregate.append(dict(id=tag, baseline_success=audits[2]['status'] == 'valid',
+            candidate_success=audits[1]['status'] == 'valid',
+            baseline_bus=records[2].get('routing_stage') == 'bus_fallback',
+            candidate_bus=records[1].get('routing_stage') == 'bus_fallback',
+            comparison=zero_comparison['formal']))
+    return dict(version='rsi-readonly-replay-v2', source_summary=str(summary_path),
         source_summary_sha256=file_hash(summary_path), round_zero_summary=str(anchor_path),
         round_zero_summary_sha256=file_hash(anchor_path), policy_hash=decision.policy_hash(),
         no_new_generation=True, complete_case_count=len(rows),
         formal_counts=dict(Counter(r['comparison']['formal']['classification'] for r in rows)),
         supported_counts=dict(Counter(r['comparison']['supported']['classification'] for r in rows)),
-        frozen_quality_gate=decision.aggregate(aggregate, list(protocol['inputs'])), cases=rows,
+        frozen_quality_gates=reference_gates(decision, aggregate, zero_aggregate, list(protocol['inputs'])),
+        round_zero_formal_counts=dict(Counter(r['round_zero_comparison']['formal']['classification'] for r in rows)),
+        cases=rows,
         note='Partial evidence does not override unknown full decisions; no new expert approvals.')
 
 
@@ -106,7 +142,8 @@ def render(report):
         '线长统一除以固定 H=40；所有相对容差均取不可变起点。</p>',
         '<p>完整判定：' + escape(str(report['formal_counts'])) + '</p>',
         '<p>已测维度：' + escape(str(report['supported_counts'])) + '（不能作为完整胜率）</p>',
-        '<p>自动晋级：' + str(report['frozen_quality_gate']['eligible_against_this_reference']) + '</p>',
+        '<p>两参照数值门槛：' + escape(str(report['frozen_quality_gates'])) + '</p>',
+        '<p>必须分别比较本轮参照与固定原始起点；即使两者通过，仍需阶段视觉复核，不自动启用。</p>',
         '<p><a href="summary.json">完整记录与指标明细</a></p>',
         '<table><tr><th>样例</th><th>完整标准</th><th>已测维度</th><th>变化</th><th>未知项</th></tr>']
     for row in report['cases']:
