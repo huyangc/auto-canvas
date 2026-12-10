@@ -61,18 +61,37 @@ export function clampView(view: View, b: Bounds): View {
   };
 }
 
-/** The view after the viewport resizes, with the same image point centred. */
-export function resizeView(
-  view: View,
-  before: { width: number; height: number },
-  after: { width: number; height: number },
-): View {
-  const keep = (offset: number, from: number, to: number) =>
-    from > 0 ? to / 2 - ((from / 2 - offset) * to) / from : offset;
+/**
+ * The view after the viewport resizes: the drawing point at the centre of
+ * the view stays there. Each Bounds is the fitted drawing in its viewport.
+ */
+export function resizeView(view: View, before: Bounds, after: Bounds): View {
+  const keep = (
+    offset: number,
+    from: [number, number, number],
+    to: [number, number, number],
+  ) => {
+    const [size, lo, hi] = from;
+    const [nextSize, nextLo, nextHi] = to;
+    if (hi <= lo) return offset;
+    // Fraction of the drawing at the centre of the old view.
+    const t = (size / 2 - offset - lo * view.scale) / ((hi - lo) * view.scale);
+    return (
+      nextSize / 2 - nextLo * view.scale - t * (nextHi - nextLo) * view.scale
+    );
+  };
   return {
     ...view,
-    x: keep(view.x, before.width, after.width),
-    y: keep(view.y, before.height, after.height),
+    x: keep(
+      view.x,
+      [before.width, before.left, before.right],
+      [after.width, after.left, after.right],
+    ),
+    y: keep(
+      view.y,
+      [before.height, before.top, before.bottom],
+      [after.height, after.top, after.bottom],
+    ),
   };
 }
 
@@ -101,6 +120,8 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
 
   useEffect(() => setView(FIT), [src]);
+
+  const loadedRef = useRef(() => {});
 
   function bounds(): Bounds {
     const el = box.current;
@@ -131,11 +152,15 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
   useEffect(() => {
     const el = box.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    let last = { width: el.clientWidth, height: el.clientHeight };
+    let last = bounds();
+    // The drawing's fitted box is known only once the image has loaded.
+    loadedRef.current = () => {
+      last = bounds();
+    };
     const observer = new ResizeObserver(() => {
       const b = bounds();
       const before = last;
-      last = { width: b.width, height: b.height };
+      last = b;
       setView((v) => clampView(resizeView(v, before, b), b));
     });
     observer.observe(el);
@@ -257,6 +282,7 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
           onLoad={() => {
             const b = bounds();
             setView((v) => clampView(v, b));
+            loadedRef.current();
           }}
           // Layout size rather than a transform, so the SVG redraws sharply.
           style={{
