@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 const MIN_SCALE = 1;
 const MAX_SCALE = 24;
@@ -95,6 +95,26 @@ export function resizeView(view: View, before: Bounds, after: Bounds): View {
   };
 }
 
+/** The viewBox size of an SVG data URL, or undefined. */
+export function svgViewBox(src: string): [number, number] | undefined {
+  const comma = src.indexOf(",");
+  if (!src.startsWith("data:image/svg+xml") || comma < 0) return undefined;
+  let text: string;
+  try {
+    text = decodeURIComponent(src.slice(comma + 1));
+  } catch {
+    return undefined;
+  }
+  const match = /<svg\b[^>]*\bviewBox="([^"]+)"/u.exec(text);
+  const parts = match?.[1]
+    ?.trim()
+    .split(/[\s,]+/u)
+    .map(Number);
+  if (!parts || parts.length !== 4) return undefined;
+  const [, , width, height] = parts as [number, number, number, number];
+  return width > 0 && height > 0 ? [width, height] : undefined;
+}
+
 export function panBy(view: View, dx: number, dy: number, b: Bounds) {
   return clampView({ ...view, x: view.x + dx, y: view.y + dy }, b);
 }
@@ -123,15 +143,20 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
 
   const loadedRef = useRef(() => {});
 
+  const viewBox = useMemo(() => svgViewBox(src), [src]);
+  const viewBoxRef = useRef(viewBox);
+  viewBoxRef.current = viewBox;
+
   function bounds(): Bounds {
     const el = box.current;
     const img = el?.querySelector("img");
-    return fittedBounds(
-      el?.clientWidth ?? 0,
-      el?.clientHeight ?? 0,
+    // The rendered SVG has a viewBox and no width or height; browsers differ
+    // in the natural size they report for it.
+    const [w, h] = viewBoxRef.current ?? [
       img?.naturalWidth ?? 0,
       img?.naturalHeight ?? 0,
-    );
+    ];
+    return fittedBounds(el?.clientWidth ?? 0, el?.clientHeight ?? 0, w, h);
   }
 
   function pan(dx: number, dy: number) {
@@ -244,6 +269,7 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
         className="zoomable-preview-viewport"
         data-zoomed={view.scale > 1 || undefined}
         tabIndex={0}
+        role="group"
         aria-label={`${alt}: arrow keys pan when zoomed`}
         title="Ctrl/⌘ + scroll or a trackpad pinch zooms (on a touch screen use + and −); drag to pan, double-click to fit"
         onKeyDown={(event) => {
