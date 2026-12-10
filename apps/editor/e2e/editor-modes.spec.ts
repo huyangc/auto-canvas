@@ -1383,6 +1383,7 @@ const MENU_TABLE: readonly MenuTableRow[] = [
           "Export Project File…",
           "Export SVG",
           "Export PNG",
+          "Export Transparent PNG",
           "Export PDF",
           "Export Netlist",
         ],

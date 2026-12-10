@@ -11,6 +11,7 @@ import {
 
 import { AccountContext } from "../../accounts/account-context";
 import { CommandSubmenu } from "./command-submenu";
+import type { VisualExportOptions } from "./editor-export-commands";
 
 /**
  * The project tab strip's own actions. The strip hides with one project, so
@@ -46,7 +47,10 @@ export interface FileCommandMenuProps {
   onExportProject: () => void;
   onCopyImportLink?: () => void;
   onExportSvg: () => void;
-  onExportRaster: (format: "png" | "pdf") => void;
+  onExportRaster: (
+    format: "png" | "pdf",
+    options?: VisualExportOptions,
+  ) => void;
   /**
    * Saves the netlist the Netlist panel shows, in the format it shows it in,
    * as a file.
@@ -342,6 +346,15 @@ export function FileCommandMenu({
               onClick={() => onExportRaster("png")}
             >
               Drawing as PNG
+            </button>
+            <button
+              type="button"
+              aria-label="Export Transparent PNG"
+              onClick={() =>
+                onExportRaster("png", { background: "transparent" })
+              }
+            >
+              Drawing as PNG (Transparent)
             </button>
             <button
               type="button"

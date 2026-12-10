@@ -129,6 +129,41 @@ test("formal SVG keeps wide rotated edge labels inside its figure, and the PNG i
   // SVG, PNG, and PDF from one formal scene"; its faces are browser-raster's).
   const png = await downloadBytes(page, "File", "Export PNG");
   expect(png.readUInt32BE(16)).toBe(Math.round(result.viewWidth * 3));
+  const transparentPng = await downloadBytes(
+    page,
+    "File",
+    "Export Transparent PNG",
+  );
+  expect(transparentPng.readUInt32BE(16)).toBe(
+    Math.round(result.viewWidth * 3),
+  );
+  const corners = await page.evaluate(
+    async ([opaqueB64, transparentB64]) => {
+      const cornerAlpha = async (b64: string) => {
+        const bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+        const bitmap = await createImageBitmap(
+          new Blob([bytes], { type: "image/png" }),
+        );
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = bitmap.width;
+          canvas.height = bitmap.height;
+          const ctx = canvas.getContext("2d")!;
+          ctx.drawImage(bitmap, 0, 0);
+          return Array.from(ctx.getImageData(0, 0, 1, 1).data);
+        } finally {
+          bitmap.close();
+        }
+      };
+      return {
+        opaque: await cornerAlpha(opaqueB64!),
+        transparent: await cornerAlpha(transparentB64!),
+      };
+    },
+    [png.toString("base64"), transparentPng.toString("base64")],
+  );
+  expect(corners.opaque).toEqual([255, 255, 255, 255]);
+  expect(corners.transparent[3]).toBe(0);
   await expect(page.locator('iframe[aria-hidden="true"]')).toHaveCount(0);
 });
 

@@ -290,6 +290,9 @@ describe("FileCommandMenu", () => {
     expect(markup).toContain('data-testid="cadence-spice-files"');
     expect(markup).toContain(">Export<");
     expect(markup).toContain("Drawing as SVG");
+    expect(markup).toContain("Drawing as PNG");
+    expect(markup).toContain("Drawing as PNG (Transparent)");
+    expect(markup).toContain('aria-label="Export Transparent PNG"');
     // The Export group saves the netlist the Netlist panel shows, named by
     // its format.
     expect(markup).toContain('aria-label="Export Netlist"');
@@ -324,5 +327,17 @@ describe("FileCommandMenu", () => {
     expect(markup).not.toContain('data-testid="check-and-save"');
     expect(markup).not.toContain(">Export<");
     expect(markup).not.toContain("Revert to Last Saved");
+  });
+
+  it("invokes onExportRaster with transparent background for Drawing as PNG (Transparent)", async () => {
+    const props = baseProps();
+    const host = await mount(props);
+    await act(async () => button(host, "Export")!.click());
+    await act(async () => button(host, "Export PNG")!.click());
+    await act(async () => button(host, "Export Transparent PNG")!.click());
+    expect(props.onExportRaster).toHaveBeenNthCalledWith(1, "png");
+    expect(props.onExportRaster).toHaveBeenNthCalledWith(2, "png", {
+      background: "transparent",
+    });
   });
 });

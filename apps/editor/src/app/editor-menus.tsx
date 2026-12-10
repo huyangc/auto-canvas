@@ -365,7 +365,7 @@ export function EditorMenuBar({
           ? { onCopyImportLink: () => void copyImportLink() }
           : {}),
         onExportSvg: () => void exportSvg(),
-        onExportRaster: (format) => void exportRaster(format),
+        onExportRaster: (format, options) => void exportRaster(format, options),
         // The file the Netlist panel's Save writes, whichever format it shows.
         onExportNetlist: () =>
           void exportDesignNetlist(
