@@ -85,14 +85,17 @@ export function extractStage1NetlistV2(
   };
 }
 
-const COMMON_PROMPT = `You plan analog schematic placement from a netlist. Return one JSON object.
+export const COLUMN_STAGE_PROMPT = `You plan analog schematic placement from a netlist. Return one JSON object.
 Use exactly the supplied device IDs, each in one placement column or on a symmetry axis. Place signal flow left to right and conducting stacks from supply to ground. Ports and detached passives are placed separately.
 A column stage is {"kind":"column","members":["deviceId"]}. List its members in supply-to-ground conducting stack order (vertical rank ordering is normalized during placement).
 Use optional "preferredAxis": {"deviceId":"horizontal"} or "vertical" for rotatable two-pin devices in column stages. Optional "rationale" is a short string.`;
 
+/** Shared symmetry instructions for hierarchical prompts. */
+export const SYMMETRIC_STAGE_PROMPT = `Group differential pairs, mirrors and matched branches into symmetric stages when supported by connectivity. A symmetric stage is {"kind":"symmetric","leftColumns":[["leftId"]],"rightColumns":[["rightId"]],"axis":[],"pairs":[["leftId","rightId"]]}. List columns from left to right and put common tail or center devices in "axis". Each pair references one left and one right device. A paired column has only one opposite column. Keep symmetric stages whole.`;
+
 const STYLE_PROMPTS: Record<Stage1BlueprintStyleV2, string> = {
-  flat: `Return {"stages":[...],"bandCount":1}. Use only column stages ordered left to right. Keep devices sharing a vertical conducting path in the same column. Use separate columns for parallel branches.`,
-  hierarchical: `Return {"stages":[...],"bandCount":1} or {"stages":[...],"bandCount":2,"bandSplitIndex":N}. Group differential pairs, mirrors and matched branches into symmetric stages when supported by connectivity. A symmetric stage is {"kind":"symmetric","leftColumns":[["leftId"]],"rightColumns":[["rightId"]],"axis":[],"pairs":[["leftId","rightId"]]}. List columns from left to right and put common tail or center devices in "axis". Each pair references one left and one right device. A paired column has only one opposite column. Keep symmetric stages whole. With two bands, N is the number of stages in the upper band and must leave at least one stage in the lower band.`,
+  flat: `${COLUMN_STAGE_PROMPT}\nReturn {"stages":[...],"bandCount":1}. Use only column stages ordered left to right. Keep devices sharing a vertical conducting path in the same column. Use separate columns for parallel branches.`,
+  hierarchical: `${COLUMN_STAGE_PROMPT}\nReturn {"stages":[...],"bandCount":1} or {"stages":[...],"bandCount":2,"bandSplitIndex":N}. ${SYMMETRIC_STAGE_PROMPT} With two bands, N is the number of stages in the upper band and must leave at least one stage in the lower band.`,
 };
 
 export function buildStage1BlueprintPromptV2(
@@ -100,12 +103,14 @@ export function buildStage1BlueprintPromptV2(
   style: Stage1BlueprintStyleV2,
 ): { system: string; user: string } {
   return {
-    system: `${COMMON_PROMPT}\n${STYLE_PROMPTS[style]}`,
+    system: STYLE_PROMPTS[style],
     user: JSON.stringify(netlist),
   };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isBlueprintRecord(
+  value: unknown,
+): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -127,7 +132,7 @@ function isColumns(value: unknown): value is string[][] {
 }
 
 function parseStage(value: unknown): Stage1BlueprintV2["stages"][number] {
-  if (isRecord(value)) {
+  if (isBlueprintRecord(value)) {
     if (
       value.kind === "column" &&
       isStringList(value.members) &&
@@ -217,39 +222,67 @@ function stageColumns(stage: Stage1BlueprintV2["stages"][number]): string[][] {
       ];
 }
 
-/** Parse a response and throw if its stages fail to cover the exact core device set. */
-export function parseAndValidateStage1BlueprintV2(
-  raw: unknown,
-  expectedDeviceIds: Iterable<string>,
-  style?: Stage1BlueprintStyleV2,
-): Stage1BlueprintV2 {
-  let value = raw;
-  if (typeof raw === "string") {
-    const input = raw.trim();
-    const fence = input.match(
-      /^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*```$/iu,
-    );
-    value = JSON.parse(fence?.[1] ?? input) as unknown;
-  }
-  if (
-    !isRecord(value) ||
-    !Array.isArray(value.stages) ||
-    !value.stages.length
-  ) {
+export function parseBlueprintResponseV2(raw: unknown): unknown {
+  if (typeof raw !== "string") return raw;
+  const input = raw.trim();
+  const fence = input.match(
+    /^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*```$/iu,
+  );
+  return JSON.parse(fence?.[1] ?? input) as unknown;
+}
+
+/** Consume each stage member from the remaining core device set. */
+export function parseBlueprintStagesV2(
+  value: unknown,
+  remaining: Set<string>,
+): Stage1BlueprintV2["stages"] {
+  if (!Array.isArray(value) || !value.length) {
     throw new Error("Expected a blueprint with at least one stage");
   }
-  const stages = Array.from(value.stages, parseStage);
-  const remaining = new Set(expectedDeviceIds);
+  const stages = Array.from(value, parseStage);
   for (const stage of stages) {
     for (const id of stageColumns(stage).flat()) {
       if (!remaining.delete(id))
         throw new Error(`Unexpected or duplicate device ${id}`);
     }
   }
+  return stages;
+}
+
+export function parsePreferredAxisV2(
+  value: unknown,
+  stages: Stage1BlueprintV2["stages"],
+): Stage1BlueprintV2["preferredAxis"] {
+  if (value === undefined) return;
+  if (!isBlueprintRecord(value))
+    throw new Error("preferredAxis must be an object");
+  const columnIds = new Set(
+    stages.flatMap((stage) => (stage.kind === "column" ? stage.members : [])),
+  );
+  const axes: [string, PinAxis][] = [];
+  for (const [id, axis] of Object.entries(value)) {
+    if (!columnIds.has(id) || (axis !== "horizontal" && axis !== "vertical"))
+      throw new Error(`Invalid preferredAxis for device ${id}`);
+    axes.push([id, axis]);
+  }
+  return Object.fromEntries(axes);
+}
+
+/** Parse a response and throw if its stages fail to cover the exact core device set. */
+export function parseAndValidateStage1BlueprintV2(
+  raw: unknown,
+  expectedDeviceIds: Iterable<string>,
+  style?: Stage1BlueprintStyleV2,
+): Stage1BlueprintV2 {
+  const value = parseBlueprintResponseV2(raw);
+  if (!isBlueprintRecord(value))
+    throw new Error("Expected a blueprint with at least one stage");
+  const remaining = new Set(expectedDeviceIds);
+  const stages = parseBlueprintStagesV2(value.stages, remaining);
   if (remaining.size)
     throw new Error(`Missing devices: ${[...remaining].join(", ")}`);
 
-  const { bandCount, bandSplitIndex, preferredAxis, rationale } = value;
+  const { bandCount, bandSplitIndex, rationale } = value;
   if (bandCount !== undefined && bandCount !== 1 && bandCount !== 2)
     throw new Error("bandCount must be 1 or 2");
   if (
@@ -275,30 +308,12 @@ export function parseAndValidateStage1BlueprintV2(
   }
   if (rationale !== undefined && typeof rationale !== "string")
     throw new Error("rationale must be a string");
-  const axes: [string, PinAxis][] = [];
-  if (preferredAxis !== undefined) {
-    if (!isRecord(preferredAxis))
-      throw new Error("preferredAxis must be an object");
-    const columnIds = new Set(
-      stages.flatMap((stage) => (stage.kind === "column" ? stage.members : [])),
-    );
-    for (const [id, axis] of Object.entries(preferredAxis)) {
-      if (
-        !columnIds.has(id) ||
-        (axis !== "horizontal" && axis !== "vertical")
-      ) {
-        throw new Error(`Invalid preferredAxis for device ${id}`);
-      }
-      axes.push([id, axis]);
-    }
-  }
+  const preferredAxis = parsePreferredAxisV2(value.preferredAxis, stages);
   return {
     stages,
     ...(bandCount !== undefined && { bandCount }),
     ...(bandSplitIndex !== undefined && { bandSplitIndex }),
-    ...(preferredAxis !== undefined && {
-      preferredAxis: Object.fromEntries(axes),
-    }),
+    ...(preferredAxis !== undefined && { preferredAxis }),
     ...(rationale !== undefined && { rationale }),
   };
 }

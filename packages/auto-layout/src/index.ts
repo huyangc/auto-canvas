@@ -8,6 +8,7 @@ export {
   planAutoLayoutV2WithLlm,
   type AutoLayoutV2LlmOptions,
   type AutoLayoutV2LlmResult,
+  type AutoLayoutV2LlmStyleV2,
   type BlueprintSelectionV2,
   type Stage1BlueprintGeneratorV2,
 } from "./v2/plan-v2-llm.js";
@@ -22,6 +23,14 @@ export {
   type Stage1BlueprintV2,
   type Stage1NetlistV2,
 } from "./v2/stage1-blueprint.js";
+/** @public Hierarchical sub-block blueprint prompt, validation, and placement APIs. */
+export {
+  buildHierarchicalBlocksPromptV2,
+  parseAndValidateHierarchicalBlocksBlueprintV2,
+  realizeHierarchicalBlocksCandidateV2,
+  type HierarchicalBlockV2,
+  type HierarchicalBlocksBlueprintV2,
+} from "./v2/hierarchical-blueprint.js";
 /** @public Gate 0 and Energy v2 evaluation helpers for benchmarks and tests. */
 export {
   checkGate0Integrity,
