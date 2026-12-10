@@ -292,7 +292,10 @@ function addRailMarker(
     symbolId,
     placement: { position: { x, y: 100 }, rotation: 0, mirror: "none" },
   });
-  rail.terminals.push({ instanceId: id, pinName: "P" });
+  rail.terminals.push({
+    instanceId: id,
+    pinName: symbolId === "ground" ? "0" : "P",
+  });
 }
 
 function claimMarker(
@@ -997,7 +1000,7 @@ it.each([true, false])(
   },
 );
 
-function splitGroundStub(labelY: number, markerY = 142) {
+function groundStubSource(labelY: number, markerY = 142) {
   const { doc, wire, plan } = commonSource();
   doc.presentation.grid = 2;
   const ground = doc.nets.find((n) => n.id === doc.mosBulkDefaults!.nmosNetId)!;
@@ -1031,8 +1034,12 @@ function splitGroundStub(labelY: number, markerY = 142) {
   stub.origin = [188, markerY];
   stub.anchor = [188, markerY - 10];
   stub.segments = [[[188, 84], stub.anchor]];
-  const input = plan(wire);
-  return { doc, input, label };
+  return { doc, wire, plan: () => plan(wire), label, net, ground, device };
+}
+
+function splitGroundStub(labelY: number, markerY = 142) {
+  const { doc, plan, label } = groundStubSource(labelY, markerY);
+  return { doc, input: plan(), label };
 }
 
 it.each([
@@ -1129,3 +1136,89 @@ it("completes a split ground drawing when seating moves its stub beyond the auth
   expect(browser.resultKind).toBe("complete");
   expect(browser.result.edits).toContainEqual(fallback);
 });
+
+it.each([220, 222])(
+  "rechecks the label on a partitioned ground rail at y=%i",
+  (labelY) => {
+    const { doc, wire, plan, label, net, ground, device } =
+      groundStubSource(labelY);
+
+    // The original rail goes through a junction. Redrawing it leaves CL on
+    // the original Base Net and seats the marker on VDD's separate stub.
+    const sibling = { instanceId: "CL", pinName: "2" };
+    ground.terminals = ground.terminals.filter(
+      (t) => t.instanceId !== sibling.instanceId,
+    );
+    net.terminals.unshift(sibling);
+    addRailMarker(doc, net, "other-ground", "ground", 94);
+    routeRail(doc, net);
+    addLabel(doc, "other-ground", net.id, "0", "global");
+    // Anchor the authored power label to the stationary device, so its claim
+    // follows the new fragment while the moving marker retracts the stub.
+    label.anchor = {
+      kind: "object",
+      objectId: device.instance_id,
+      localOffset: { x: 0, y: labelY - device.position.y },
+      fallbackPosition: { x: device.position.x, y: labelY },
+    };
+    const capacitor = wire.components.find(
+      (c) => c.instance_id === sibling.instanceId,
+    )!;
+    capacitor.pins.find((p) => p.name === sibling.pinName)!.net = "vss";
+    wire.power.find(
+      (p) =>
+        p.component_id === capacitor.engine_id && p.pin === sibling.pinName,
+    )!.net = "vss";
+    // Select VDD's pin as the split-label host.
+    wire.components = [device, ...wire.components.filter((c) => c !== device)];
+    const input = plan();
+    expect(input.plan.labelReuses).toHaveLength(1);
+    const reuse = input.plan.labelReuses![0]!;
+    expect(reuse.endpoint).toEqual({
+      kind: "terminal",
+      instanceId: "VDD",
+      pinName: "-",
+    });
+    const result = applyNativePlan(input);
+    const saved = parseProject(result.serialized).documents[0]!;
+    const hostNetId = saved.nets.find((n) =>
+      n.terminals.some((t) => t.instanceId === "VDD" && t.pinName === "-"),
+    )!.id;
+    expect(hostNetId).not.toBe(net.id);
+    expect(saved.nets.find((n) => n.id === net.id)?.terminals).toContainEqual(
+      sibling,
+    );
+    expect(
+      saved.connectivityEvidence.find((e) => e.id === "claim-" + label.id)
+        ?.netId,
+    ).toBe(hostNetId);
+    const [fallback, claim] = reuse.edits;
+    const restored = labelY === 222;
+    expect(result.report.nativeMarkerSeats.actions).toHaveLength(1);
+    expect(result.report.nativeMarkerSeats.restoredSplitLabels).toEqual(
+      restored ? [fallback.annotation.id] : undefined,
+    );
+    if (restored) {
+      expect(saved.annotations).toContainEqual({
+        ...fallback.annotation,
+        netId: hostNetId,
+        binding: { kind: "net-name", netId: hostNetId },
+      });
+      expect(saved.connectivityEvidence).toContainEqual({
+        ...claim.evidence,
+        netId: hostNetId,
+      });
+    }
+    const browser = browserResult({
+      ...input,
+      expected: result.project,
+      validation: result.report,
+    });
+    expect(browser.resultKind).toBe("complete");
+    if (restored) {
+      expect(browser.result.edits.slice(-2)).toEqual(reuse.edits);
+      expect(fallback.annotation.netId).toBe(net.id);
+      expect(claim.evidence.netId).toBe(net.id);
+    }
+  },
+);

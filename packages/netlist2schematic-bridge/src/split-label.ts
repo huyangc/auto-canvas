@@ -1,4 +1,5 @@
 import {
+  endpointBelongsToNet,
   endpointKey,
   isMosBulkTerminal,
   isVisibleEndpoint,
@@ -151,6 +152,10 @@ export function restoreSeatedSplitLabels(
   if (seating.actions.length && plan.labelReuses?.length) {
     const powerClaims = powerMarkerClaims(source);
     for (const reuse of plan.labelReuses) {
+      const hostNet = document.nets.find((net) =>
+        endpointBelongsToNet(document, net, reuse.endpoint),
+      );
+      if (!hostNet) throw new Error("NATIVE_SUPPLY_TERMINAL_WRONG_NET");
       if (
         conductorHasNamingLabel(
           source,
@@ -162,16 +167,28 @@ export function restoreSeatedSplitLabels(
           reuse.claims === "power-markers"
             ? powerClaims
             : source.connectivityEvidence,
+          hostNet.id,
         )
       )
         continue;
-      const id = reuse.edits[0].annotation.id;
+      const [label, claim] = reuse.edits;
+      const id = label.annotation.id;
       const transaction: EditTransaction = {
         transactionId: `${plan.transactionId}-${id}`,
         expectedRevision: document.revision,
         actor: { kind: "agent", id: "netlist2schematic-adapter" },
         documentId: document.id,
-        edits: reuse.edits,
+        edits: [
+          {
+            ...label,
+            annotation: {
+              ...label.annotation,
+              netId: hostNet.id,
+              binding: { kind: "net-name", netId: hostNet.id },
+            },
+          },
+          { ...claim, evidence: { ...claim.evidence, netId: hostNet.id } },
+        ],
       };
       const result = executeTransaction(document, transaction, {
         symbolResolver: resolver,
@@ -187,7 +204,8 @@ export function restoreSeatedSplitLabels(
         );
       document = result.document;
       restoredSplitLabels.push(id);
-      transactions.push(transaction);
+      // The editor replays all edits before its single rail partition.
+      transactions.push({ ...transaction, edits: reuse.edits });
     }
   }
   return { document, restoredSplitLabels, transactions };
@@ -201,6 +219,7 @@ export function conductorHasNamingLabel(
   endpoint: RouteEndpoint,
   plannedDocument: () => SchematicDocument | undefined,
   claims: SchematicDocument["connectivityEvidence"],
+  savedNetId?: string,
 ) {
   const name = foldNetName(target.name);
   return claims.some((claim) => {
@@ -221,6 +240,8 @@ export function conductorHasNamingLabel(
       (e) => e.id === claim.id,
     );
     if (!planned || savedClaim?.kind !== "name-claim") return false;
+    if (savedNetId !== undefined && savedClaim.netId !== savedNetId)
+      return false;
     const label = matchingNamingLabel(planned, labelId, savedClaim.netId, name);
     if (!label || label.visible === false) return false;
     const geometry = namingLabelGeometry(planned, resolver);
