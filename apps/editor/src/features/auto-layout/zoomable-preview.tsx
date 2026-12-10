@@ -15,24 +15,54 @@ export function zoomAt(view: View, factor: number, px: number, py: number) {
   return { scale, x: px - (px - view.x) * k, y: py - (py - view.y) * k };
 }
 
-/**
- * Moves `view` by (dx, dy), keeping the scaled image covering the
- * `width` x `height` viewport: the fitted view never moves.
- */
-export function panBy(
-  view: View,
-  dx: number,
-  dy: number,
+/** The viewport and, at 100%, the drawing's box inside it (object-fit: contain). */
+export interface Bounds {
+  width: number;
+  height: number;
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+export function fittedBounds(
   width: number,
   height: number,
-) {
-  const clamp = (value: number, size: number) =>
-    Math.min(0, Math.max(size - size * view.scale, value));
+  naturalWidth: number,
+  naturalHeight: number,
+): Bounds {
+  const fit =
+    naturalWidth > 0 && naturalHeight > 0
+      ? Math.min(width / naturalWidth, height / naturalHeight)
+      : 0;
+  const w = fit ? naturalWidth * fit : width;
+  const h = fit ? naturalHeight * fit : height;
+  const left = (width - w) / 2;
+  const top = (height - h) / 2;
+  return { width, height, left, top, right: left + w, bottom: top + h };
+}
+
+/**
+ * Keeps the scaled drawing in view: along an axis where it is larger than
+ * the viewport it covers the viewport, otherwise it stays wholly inside.
+ */
+export function clampView(view: View, b: Bounds): View {
+  if (view.scale <= MIN_SCALE) return FIT;
+  const clamp = (value: number, lo: number, hi: number, size: number) => {
+    const a = -lo * view.scale;
+    const c = size - hi * view.scale;
+    // `+ 0` turns -0 into 0.
+    return Math.min(Math.max(a, c), Math.max(Math.min(a, c), value)) + 0;
+  };
   return {
     ...view,
-    x: clamp(view.x + dx, width),
-    y: clamp(view.y + dy, height),
+    x: clamp(view.x, b.left, b.right, b.width),
+    y: clamp(view.y, b.top, b.bottom, b.height),
   };
+}
+
+export function panBy(view: View, dx: number, dy: number, b: Bounds) {
+  return clampView({ ...view, x: view.x + dx, y: view.y + dy }, b);
 }
 
 const PAN_KEYS: Record<string, [number, number]> = {
@@ -56,11 +86,29 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
 
   useEffect(() => setView(FIT), [src]);
 
-  function pan(dx: number, dy: number) {
+  function bounds(): Bounds {
     const el = box.current;
-    if (!el) return;
-    setView((v) => panBy(v, dx, dy, el.clientWidth, el.clientHeight));
+    const img = el?.querySelector("img");
+    return fittedBounds(
+      el?.clientWidth ?? 0,
+      el?.clientHeight ?? 0,
+      img?.naturalWidth ?? 0,
+      img?.naturalHeight ?? 0,
+    );
   }
+
+  function pan(dx: number, dy: number) {
+    const b = bounds();
+    setView((v) => panBy(v, dx, dy, b));
+  }
+
+  function zoom(factor: number, px: number, py: number) {
+    const b = bounds();
+    setView((v) => clampView(zoomAt(v, factor, px, py), b));
+  }
+  // The wheel listener is attached once; it calls the latest zoom.
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
 
   // React's wheel listener is passive, so it cannot keep the dialog from
   // scrolling while the preview zooms. At a zoom limit the wheel scrolls the
@@ -86,8 +134,10 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
         return;
       event.preventDefault();
       const rect = el.getBoundingClientRect();
-      setView((v) =>
-        zoomAt(v, factor, event.clientX - rect.left, event.clientY - rect.top),
+      zoomRef.current(
+        factor,
+        event.clientX - rect.left,
+        event.clientY - rect.top,
       );
     }
     el.addEventListener("wheel", onWheel, { passive: false });
@@ -95,15 +145,8 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
   }, []);
 
   function zoomCenter(factor: number) {
-    const el = box.current;
-    setView((v) =>
-      zoomAt(
-        v,
-        factor,
-        (el?.clientWidth ?? 0) / 2,
-        (el?.clientHeight ?? 0) / 2,
-      ),
-    );
+    const b = bounds();
+    zoom(factor, b.width / 2, b.height / 2);
   }
 
   return (

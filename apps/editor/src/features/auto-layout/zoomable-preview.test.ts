@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { panBy, zoomAt } from "./zoomable-preview";
+import { clampView, fittedBounds, panBy, zoomAt } from "./zoomable-preview";
 
 it("keeps the point under the cursor fixed while zooming", () => {
   const start = { scale: 2, x: -50, y: -20 };
@@ -21,17 +21,21 @@ it("clamps the scale and returns to the fitted view at 100%", () => {
   });
 });
 
-it("keeps the fitted view still and a zoomed image covering the viewport", () => {
-  expect(panBy({ scale: 1, x: 0, y: 0 }, 30, -20, 200, 100)).toEqual({
+it("keeps the drawing, not its letterbox, in view", () => {
+  // A 100 x 100 drawing fitted into a 200 x 100 viewport: blank 50 px each side.
+  const b = fittedBounds(200, 100, 100, 100);
+  expect(b).toMatchObject({ left: 50, right: 150, top: 0, bottom: 100 });
+  expect(panBy({ scale: 1, x: 0, y: 0 }, 30, -20, b)).toEqual({
     scale: 1,
     x: 0,
     y: 0,
   });
-  const zoomed = { scale: 2, x: -50, y: -20 };
-  expect(panBy(zoomed, 10, 5, 200, 100)).toEqual({ scale: 2, x: -40, y: -15 });
-  expect(panBy(zoomed, 500, -500, 200, 100)).toEqual({
-    scale: 2,
-    x: 0,
-    y: -100,
-  });
+  // At 4x the drawing is 400 px wide, spanning x + 200 .. x + 600.
+  const zoomed = { scale: 4, x: -300, y: -150 };
+  expect(panBy(zoomed, 10, 5, b)).toEqual({ scale: 4, x: -290, y: -145 });
+  expect(panBy(zoomed, 1000, -1000, b)).toEqual({ scale: 4, x: -200, y: -300 });
+  // At 1.5x the drawing (150 px, at x + 75) is narrower than the viewport
+  // and stays inside it: x within [-75, -25].
+  expect(clampView({ scale: 1.5, x: 500, y: 0 }, b).x).toBe(-25);
+  expect(clampView({ scale: 1.5, x: -500, y: 0 }, b).x).toBe(-75);
 });

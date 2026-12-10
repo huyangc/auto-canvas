@@ -20,15 +20,16 @@
   border: 1px solid var(--icm-border);
   border-radius: 6px;
   background: white;
-  touch-action: none;
   user-select: none;
 }
 .zoomable-preview-viewport:focus-visible {
   outline: 2px solid var(--icm-accent);
   outline-offset: 1px;
 }
+/* Only a zoomed preview takes touch drags; a fitted one lets the dialog scroll. */
 .zoomable-preview-viewport[data-zoomed] {
   cursor: grab;
+  touch-action: none;
 }
 .zoomable-preview-viewport[data-zoomed]:active {
   cursor: grabbing;
