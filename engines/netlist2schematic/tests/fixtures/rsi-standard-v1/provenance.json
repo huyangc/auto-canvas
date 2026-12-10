@@ -1,0 +1,12 @@
+{
+  "standard.json": {
+    "source_sha256": "c6fbf7eec85ff66b7862fe245a9dbf3f9fe0ce6c845c3bfc9fe530c57c2dd256",
+    "fixture_sha256": "c6fbf7eec85ff66b7862fe245a9dbf3f9fe0ce6c845c3bfc9fe530c57c2dd256",
+    "change": "CRLF to LF only; policy and formulas unchanged"
+  },
+  "decision.py": {
+    "source_sha256": "377b997ba9acd95b4a05770d97aae6eef14207b473acf8758eda071e47cc0029",
+    "fixture_sha256": "377b997ba9acd95b4a05770d97aae6eef14207b473acf8758eda071e47cc0029",
+    "change": "CRLF to LF only; policy and formulas unchanged"
+  }
+}
