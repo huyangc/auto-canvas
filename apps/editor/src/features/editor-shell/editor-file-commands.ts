@@ -28,6 +28,7 @@ import {
   planRnlNetlistExport,
   type DesignNetlistExportPlan,
   type EditorExportArtifact,
+  type VisualExportOptions,
 } from "./editor-export-commands";
 
 const CLIPBOARD_FALLBACK =
@@ -281,14 +282,24 @@ export function createEditorFileCommands({
     }
   };
 
-  const exportRaster = async (format: "png" | "pdf"): Promise<void> => {
-    setStatus(`Preparing ${format.toUpperCase()} export`);
+  const exportRaster = async (
+    format: "png" | "pdf",
+    options?: VisualExportOptions,
+  ): Promise<void> => {
+    const transparentPng =
+      format === "png" && options?.background === "transparent";
+    setStatus(
+      transparentPng
+        ? "Preparing transparent PNG export"
+        : `Preparing ${format.toUpperCase()} export`,
+    );
     try {
       const artifact = await createVisualExportArtifact(
         format,
         document,
         resolver,
         project.name,
+        options,
       );
       if (await deliverArtifact(artifact)) recordUsage?.("export.raster", "ok");
     } catch (error) {

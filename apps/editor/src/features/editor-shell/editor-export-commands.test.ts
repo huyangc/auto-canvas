@@ -2,9 +2,11 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createEmptyProject } from "@icm/model";
 import { parseProject } from "@icm/project-protocol";
-import { describe, expect, it, vi } from "vitest";
+import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  createVisualExportArtifact,
   describeExportFailure,
   planDesignNetlistExport,
   planRnlNetlistExport,
@@ -203,5 +205,69 @@ describe("describeExportFailure", () => {
       status: "Canvas too large",
     });
     expect(describeExportFailure("boom")).toEqual({ status: "Export failed" });
+  });
+});
+
+describe("createVisualExportArtifact PNG background", () => {
+  afterEach(() => {
+    vi.doUnmock("../../../../../packages/exporters/src/browser-bounds.js");
+    vi.doUnmock("@icm/exporters/browser-raster");
+  });
+
+  it("omits the page background and rasterizes transparently when requested", async () => {
+    const rasterize = vi.fn(async () => ({
+      bytes: new Uint8Array([137, 80, 78, 71]),
+      width: 300,
+      height: 200,
+      mediaType: "image/png" as const,
+    }));
+    vi.doMock(
+      "../../../../../packages/exporters/src/browser-bounds.js",
+      () => ({
+        measureFormalExportSource: async (source: unknown) => source,
+      }),
+    );
+    vi.doMock("@icm/exporters/browser-raster", () => ({
+      rasterizeFormalSvgInBrowser: rasterize,
+    }));
+
+    const project = createEmptyProject("project", "Circuit");
+    const document = project.documents[0]!;
+    const resolver = new InMemorySymbolResolver(builtInSymbols);
+
+    const opaque = await createVisualExportArtifact(
+      "png",
+      document,
+      resolver,
+      project.name,
+    );
+    expect(opaque.extension).toBe("png");
+    expect(opaque.report).toBe(`Exported PNG revision ${document.revision}`);
+    const opaqueCall = rasterize.mock.calls[0] as unknown as [
+      { svg: string },
+      number | undefined,
+      { background?: "white" | "transparent" } | undefined,
+    ];
+    expect(opaqueCall[0].svg).toMatch(/<rect[^>]+fill="#fff/i);
+    expect(opaqueCall[2]).toBeUndefined();
+
+    const transparent = await createVisualExportArtifact(
+      "png",
+      document,
+      resolver,
+      project.name,
+      { background: "transparent" },
+    );
+    expect(transparent.extension).toBe("png");
+    expect(transparent.report).toBe(
+      `Exported transparent PNG revision ${document.revision}`,
+    );
+    const transparentCall = rasterize.mock.calls[1] as unknown as [
+      { svg: string },
+      number | undefined,
+      { background?: "white" | "transparent" } | undefined,
+    ];
+    expect(transparentCall[0].svg).not.toMatch(/<rect[^>]+fill="#fff/i);
+    expect(transparentCall[2]).toEqual({ background: "transparent" });
   });
 });

@@ -9,11 +9,11 @@ resolver and the formal SVG scene ([visual language](visual-language.md)),
 using resolved route geometry. Overlays, hit targets, selection, flightlines
 and diagnostics never enter a formal artifact.
 
-| Format | Derivation                                  | Media type        |
-| ------ | ------------------------------------------- | ----------------- |
-| SVG    | canonical formal scene                      | `image/svg+xml`   |
-| PNG    | white-background raster of that SVG at 3x   | `image/png`       |
-| PDF    | browser: formal SVG converted to vector PDF | `application/pdf` |
+| Format | Derivation                                                | Media type        |
+| ------ | --------------------------------------------------------- | ----------------- |
+| SVG    | canonical formal scene                                    | `image/svg+xml`   |
+| PNG    | white- or transparent-background raster of that SVG at 3x | `image/png`       |
+| PDF    | browser: formal SVG converted to vector PDF               | `application/pdf` |
 
 ## Rules
 

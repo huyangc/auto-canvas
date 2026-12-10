@@ -26,15 +26,23 @@ export interface EditorExportArtifact {
   report: string;
 }
 
+export type PngExportBackground = "white" | "transparent";
+
+export interface VisualExportOptions {
+  background?: PngExportBackground;
+}
+
 async function preparedFormalExportSource(
   document: SchematicDocument,
   resolver: SymbolResolver,
   projectName: string,
+  background?: "document" | "transparent",
 ) {
   const prepared = await prepareDocumentFormulaArtifacts(document);
   try {
     return await createBrowserFormalExportSource(document, resolver, {
       title: projectName,
+      ...(background ? { background } : {}),
     });
   } finally {
     prepared.release();
@@ -205,23 +213,33 @@ export async function createVisualExportArtifact(
   document: SchematicDocument,
   resolver: SymbolResolver,
   projectName: string,
+  options?: VisualExportOptions,
 ): Promise<EditorExportArtifact> {
+  const transparentPng =
+    format === "png" && options?.background === "transparent";
   const source = await preparedFormalExportSource(
     document,
     resolver,
     projectName,
+    transparentPng ? "transparent" : undefined,
   );
   if (format === "png") {
     const { rasterizeFormalSvgInBrowser } = await importChunk(
       "PNG export",
       () => import("@icm/exporters/browser-raster"),
     );
-    const png = await rasterizeFormalSvgInBrowser(source);
+    const png = await rasterizeFormalSvgInBrowser(
+      source,
+      undefined,
+      transparentPng ? { background: "transparent" } : undefined,
+    );
     return {
       bytes: png.bytes as BlobPart,
       mediaType: png.mediaType,
       extension: "png",
-      report: `Exported PNG revision ${document.revision}`,
+      report: transparentPng
+        ? `Exported transparent PNG revision ${document.revision}`
+        : `Exported PNG revision ${document.revision}`,
     };
   }
   const { vectorizeFormalSvgInBrowser } = await importChunk(

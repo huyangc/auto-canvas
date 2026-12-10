@@ -174,6 +174,31 @@ it("keeps the existing Web report after requesting a download", async () => {
   );
 });
 
+it("forwards transparent PNG export options and delivers a PNG file", async () => {
+  const artifact = prepareVisual("png");
+  const target = commands();
+  await target.exportRaster("png", { background: "transparent" });
+  expect(target.dependencies.setStatus).toHaveBeenCalledWith(
+    "Preparing transparent PNG export",
+  );
+  expect(createVisualExportArtifact).toHaveBeenCalledWith(
+    "png",
+    target.dependencies.document,
+    target.dependencies.resolver,
+    target.dependencies.project.name,
+    { background: "transparent" },
+  );
+  expect(target.deliverFile).toHaveBeenCalledWith({
+    bytes: artifact.bytes,
+    mediaType: "image/png",
+    suggestedName: "my-circuit-1.png",
+  });
+  expect(target.dependencies.recordUsage).toHaveBeenCalledWith(
+    "export.raster",
+    "ok",
+  );
+});
+
 it("does not deliver a failed visual build and keeps the chunk refresh remedy", async () => {
   const target = commands();
   vi.mocked(createVisualExportArtifact).mockRejectedValue(
