@@ -205,7 +205,7 @@ def capture_delivery_valid(record):
 
 def execute_owned(command, cwd, log_path, seconds, experiment_env=None, *, production_defaults=False,
                   delivery_path=None, capture_seconds=5):
-    from netlist2schematic.flow.process_budget import stop_tree
+    from netlist2schematic.flow.process_budget import WORKER_ENV, stop_tree
     options = ({'creationflags': getattr(subprocess, 'CREATE_NO_WINDOW', 0)} if os.name == 'nt'
                else {'start_new_session': True})
     start = time.perf_counter()
@@ -213,12 +213,18 @@ def execute_owned(command, cwd, log_path, seconds, experiment_env=None, *, produ
     events = []
     first_legal = []
     delivery, delivered_at, completed_at, capture = None, None, None, None
+    raw_code, deadline_missed = None, False
     if delivery_path is not None and Path(delivery_path).exists():
         raise ValueError('Candidate capture needs a fresh delivery path')
+    environment = request_environment(cwd, experiment_env, production_defaults=production_defaults)
+    if delivery_path is not None:
+        # This owner enforces generation and archive deadlines separately. A
+        # second CLI watchdog would kill timely delivery during archive flush.
+        environment[WORKER_ENV] = '1'
     with log_path.open('w', encoding='utf-8') as log:
         process = subprocess.Popen(command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, encoding='utf-8', errors='replace', **options,
-            env=request_environment(cwd, experiment_env, production_defaults=production_defaults))
+            env=environment)
         def consume():
             for line in process.stdout:
                 log.write(line)
@@ -250,6 +256,7 @@ def execute_owned(command, cwd, log_path, seconds, experiment_env=None, *, produ
                         capture_start = time.perf_counter()
                         try:
                             code = process.wait(timeout=capture_seconds)
+                            raw_code = code
                             capture_status = 'complete' if code == 0 else 'failed'
                         except subprocess.TimeoutExpired:
                             stop_tree(process)
@@ -261,6 +268,7 @@ def execute_owned(command, cwd, log_path, seconds, experiment_env=None, *, produ
                         raise subprocess.TimeoutExpired(command, seconds)
                     try:
                         code = process.wait(timeout=min(.1, seconds-elapsed))
+                        raw_code = code
                         # Publication and a failed archive write can both occur
                         # between polls. Keep the real process code and inspect
                         # the finished delivery once more before classifying it.
@@ -273,12 +281,17 @@ def execute_owned(command, cwd, log_path, seconds, experiment_env=None, *, produ
                                     budget_seconds=capture_seconds, seconds=None,
                                     timing_basis='child exited between polls; archive duration unknown',
                                     verified_delivery=delivery)
+                            else:
+                                # A zero child exit is not proof of an on-time
+                                # drawing. Preserve it separately from admission.
+                                code, deadline_missed = 124, True
                         break
                     except subprocess.TimeoutExpired:
                         pass
         except subprocess.TimeoutExpired:
             stop_tree(process)
             code = 124
+            deadline_missed = True
         except BaseException:
             # Interrupting the driver must not leave its detached child tree
             # running into the next serial timing measurement.
@@ -296,6 +309,9 @@ def execute_owned(command, cwd, log_path, seconds, experiment_env=None, *, produ
     if delivery_path is not None:
         result.update(generation_budget_seconds=seconds, delivery_observed_seconds=delivered_at,
                       delivery_completed_seconds=completed_at,
+                      process_exit_code=raw_code,
+                      generation_deadline_status=('exceeded' if deadline_missed else
+                          'met' if capture is not None else 'not_observed'),
                       capture_finalization=capture or dict(status='not_observed'))
     return result
 

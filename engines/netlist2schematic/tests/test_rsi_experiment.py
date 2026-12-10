@@ -145,6 +145,58 @@ class ExperimentContractTests(unittest.TestCase):
                     result=rsi.execute_owned(['owned'],ROOT,Path(tmp)/'log',2,
                         delivery_path=Path(tmp)/'flow-result.json',capture_seconds=1)
                 self.assertEqual(result['capture_finalization']['status'],expected)
+                self.assertEqual(result['exit_code'], 0 if written < 102 else 124)
+
+    def test_child_exiting_zero_with_a_late_delivery_is_still_a_timeout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            clock=[0.0]; process=MagicMock(); process.stdout.__iter__.return_value=iter(())
+            def wait(timeout):
+                clock[0]=2.02
+                return 0
+            process.wait.side_effect=wait
+            proof=dict(written_unix=102.01,delivery_sha256='d',native_sha256='n',svg_sha256='s')
+            with patch.object(rsi.subprocess,'Popen',return_value=process), \
+                    patch.object(rsi.time,'perf_counter',side_effect=lambda:clock[0]), \
+                    patch.object(rsi.time,'time',return_value=100), \
+                    patch.object(rsi,'confirmed_delivery',side_effect=lambda _:proof if clock[0] else None):
+                result=rsi.execute_owned(['owned'],ROOT,Path(tmp)/'log',2,
+                    delivery_path=Path(tmp)/'flow-result.json')
+            self.assertEqual(result['process_exit_code'],0)
+            self.assertEqual(result['exit_code'],124)
+            self.assertEqual(result['status'],'timeout')
+            self.assertEqual(result['generation_deadline_status'],'exceeded')
+
+    def test_real_cli_entry_uses_one_capture_supervisor(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            # Exercise the real wrapper and command_main. Only generation is
+            # replaced with a quick publication followed by a slow archive.
+            script = '''import hashlib, json, runpy, sys, time
+from pathlib import Path
+from netlist2schematic.flow import run_flow
+out=Path(sys.argv[1]); entry=sys.argv[2]
+def deliver(arguments):
+    native=out/'native.json'; svg=out/'formal.svg'
+    native.write_text('{}'); svg.write_text('<svg/>')
+    sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+    (out/'flow-result.json').write_text(json.dumps(dict(native_valid=True,
+        native_placement=str(native),native_sha256=sha(native),
+        display=dict(status='valid',primary_svg=str(svg),svg_sha256=sha(svg)))))
+    time.sleep(2.2)
+    (out/'archive-finished').write_text('complete')
+    return 0
+run_flow.main=deliver
+sys.argv=[entry,'--time-seconds','2','--capture-candidates']
+runpy.run_path(entry,run_name='__main__')
+'''
+            result=rsi.execute_owned([sys.executable,'-B','-c',script,str(root),str(ROOT/'run_flow.py')],
+                ROOT,root/'log',2,delivery_path=root/'flow-result.json',capture_seconds=3)
+            self.assertEqual(result['exit_code'],0, (result,(root/'log').read_text()))
+            self.assertEqual(result['generation_deadline_status'],'met')
+            self.assertEqual(result['capture_finalization']['status'],'complete')
+            self.assertTrue((root/'archive-finished').is_file())
+            self.assertGreater(result['total_seconds'],2)
+            self.assertLess(result['delivery_completed_seconds'],2)
 
     def test_capture_cannot_extend_a_request_without_confirmed_delivery(self):
         with tempfile.TemporaryDirectory() as tmp:

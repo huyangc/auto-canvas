@@ -274,11 +274,11 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
     except ROUTING_FAILURES as exc:
         _record_failure(exc, diagnostic_path, source)
         if archive is not None:
-            archive.flush()
+            archive.flush_after_error(exc)
         raise
-    except Exception:
+    except Exception as exc:
         if archive is not None:
-            archive.flush()
+            archive.flush_after_error(exc)
         raise
     placement, comps, nets, comp_index, metadata, routed_result = result
     metadata = deepcopy(metadata)
@@ -317,7 +317,7 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
         'placement': _saved_positions(placement, comps),
     }
     try:
-        return _finish(data, par, placement, comps, nets, comp_index, base, destination,
+        delivered = _finish(data, par, placement, comps, nets, comp_index, base, destination,
                    protected_paths={source}, options=options, routed_result=routed_result,
                    simplify_routes=simplify_routes, simplify_seconds=simplify_seconds,
                    diagram_budget=budget,
@@ -325,9 +325,13 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
                    **({'power_rails':power_rails} if power_rails != 'off' else {}),
                    formal_output=formal_output, formal_power_rails=formal_power_rails,
                    **({'embed_passives':True} if passive_embedding=='auto' else {}))
-    finally:
+    except BaseException as exc:
         if archive is not None:
-            archive.flush()
+            archive.flush_after_error(exc)
+        raise
+    if archive is not None:
+        archive.flush()
+    return delivered
 
 
 def _time_budget_failure(budget, stages):
