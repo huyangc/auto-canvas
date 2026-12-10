@@ -1,0 +1,143 @@
+"""Read-only evaluation of archived outputs under the unchanged frozen standard.
+
+The original summary and artifacts are never overwritten. This is measurement
+replay, not another generation request, and cannot supply missing candidate images.
+"""
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+from html import escape
+from pathlib import Path
+
+from rsi_comparison import compare_audits, load_frozen_decision
+from rsi_experiment import digest, file_hash, read, save
+from rsi_measure import checked_audit
+
+# Fixed by the frozen native adapter, not an input drawing or canvas extent.
+LIBRARY_H = 40
+
+
+def load_verified_side(side, protocol, tag):
+    path = Path(side['record'])
+    if file_hash(path) != side['record_sha256']:
+        raise ValueError('Archived request changed: ' + str(path))
+    record = read(path)
+    info = protocol['inputs'][tag]
+    if (record['tag'] != tag or record['source_sha256'] != info['sha256']
+            or file_hash(info['source']) != info['sha256']):
+        raise ValueError('Archived input identity changed: ' + tag)
+    raw = read(path.with_name('independent-audit.json'))
+    audit = checked_audit(path, record, raw, protocol)
+    if audit['status'] == 'pending':
+        raise ValueError('Archived audit requires revalidation: ' + str(path))
+    if side['audit_status'] != audit['status']:
+        raise ValueError('Archived summary and audit status disagree')
+    if audit['status'] == 'valid':
+        for summary_key, audit_key in (('svg_sha256', 'formal_svg_sha256'),
+                                        ('native_sha256', 'native_sha256')):
+            if side[summary_key] != audit[audit_key]:
+                raise ValueError('Archived summary names different delivered artifacts')
+    return record, audit
+
+
+def replay(experiment, summary_path, anchor_path):
+    experiment = Path(experiment)
+    protocol = read(experiment / 'protocol.json')
+    decision = load_frozen_decision(experiment)
+    summary, anchor = read(summary_path), read(anchor_path)
+    for item in (summary, anchor):
+        for key, value in dict(protocol_sha256=file_hash(experiment / 'protocol.json'),
+                               standard_sha256=protocol['evaluator_sha256'],
+                               manifest_sha256=protocol['manifest_sha256']).items():
+            if item[key] != value:
+                raise ValueError('Summary/anchor frozen scope mismatch: ' + key)
+        tags = [r['tag'] for r in item['cases']]
+        if len(tags) != len(set(tags)) or set(tags) != set(protocol['inputs']):
+            raise ValueError('Archived roster changed or incomplete')
+    if file_hash(protocol['manifest']) != protocol['manifest_sha256']:
+        raise ValueError('Frozen dataset manifest changed')
+    zeros = {row['tag']: row['base'] for row in anchor['cases']}
+    rows, aggregate = [], []
+    for row in summary['cases']:
+        tag = row['tag']
+        sides = [load_verified_side(s, protocol, tag) for s in
+                 (row['base'], row['new'], zeros[tag])]
+        scope = digest(dict(protocol=file_hash(experiment / 'protocol.json'), tag=tag,
+            measurement_manifest=file_hash(experiment / 'measurement-relations-v2/manifest.json'),
+            unit_h=LIBRARY_H))
+        comparison = compare_audits(decision, *(a for _, a in sides),
+                                    scope_hash=scope, unit_h=LIBRARY_H)
+        records, audits = zip(*sides)
+        rows.append(dict(tag=tag, comparison=comparison,
+            source_sha256=protocol['inputs'][tag]['sha256'],
+            independent_audit_sha256=[file_hash(Path(s['record']).with_name('independent-audit.json'))
+                                     for s in (row['base'], row['new'], zeros[tag])],
+            native_metrics=dict(before=audits[0].get('metrics'), after=audits[1].get('metrics')),
+            generation_seconds=dict(before=records[0].get('total_seconds'),
+                                    after=records[1].get('total_seconds'))))
+        aggregate.append(dict(id=tag, baseline_success=audits[0]['status'] == 'valid',
+            candidate_success=audits[1]['status'] == 'valid',
+            baseline_bus=records[0].get('routing_stage') == 'bus_fallback',
+            candidate_bus=records[1].get('routing_stage') == 'bus_fallback',
+            comparison=comparison['formal']))
+    return dict(version='rsi-readonly-replay-v1', source_summary=str(summary_path),
+        source_summary_sha256=file_hash(summary_path), round_zero_summary=str(anchor_path),
+        round_zero_summary_sha256=file_hash(anchor_path), policy_hash=decision.policy_hash(),
+        no_new_generation=True, complete_case_count=len(rows),
+        formal_counts=dict(Counter(r['comparison']['formal']['classification'] for r in rows)),
+        supported_counts=dict(Counter(r['comparison']['supported']['classification'] for r in rows)),
+        frozen_quality_gate=decision.aggregate(aggregate, list(protocol['inputs'])), cases=rows,
+        note='Partial evidence does not override unknown full decisions; no new expert approvals.')
+
+
+def render(report):
+    titles = dict(unknown='未知（覆盖不足）', equivalent='相当', win='改善', loss='退步',
+                  tradeoff='取舍', invalid='未通过验收', improvement_only='已测项改善',
+                  regression_only='已测项退步', within_resolution='已测项变化在容差内',
+                  unavailable='无可靠比较')
+    body = ['<!doctype html><html lang="zh"><meta charset="utf-8"><title>冻结评价复算</title>',
+        '<style>body{font:16px/1.6 system-ui;max-width:1400px;margin:30px auto;padding:0 20px}',
+        'table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccd3dd;padding:8px}',
+        'th{text-align:left;background:#eef2f6}code{overflow-wrap:anywhere}</style>',
+        '<h1>冻结评价复算：完整判定与部分证据分开</h1>',
+        '<p>仅复算已保存结果，没有重新运行布局或布线。原报告保持不变。',
+        '缺少旧候选快照时不能补造候选2/3；后续新运行另行保存。',
+        '线长统一除以固定 H=40；所有相对容差均取不可变起点。</p>',
+        '<p>完整判定：' + escape(str(report['formal_counts'])) + '</p>',
+        '<p>已测维度：' + escape(str(report['supported_counts'])) + '（不能作为完整胜率）</p>',
+        '<p>自动晋级：' + str(report['frozen_quality_gate']['eligible_against_this_reference']) + '</p>',
+        '<p><a href="summary.json">完整记录与指标明细</a></p>',
+        '<table><tr><th>样例</th><th>完整标准</th><th>已测维度</th><th>变化</th><th>未知项</th></tr>']
+    for row in report['cases']:
+        comparison = row['comparison']; supported = comparison['supported']
+        changes = [f"{name}: {delta['old']:g} → {delta['new']:g}"
+                   for name, delta in supported.get('deltas', {}).items()
+                   if name in supported.get('better', []) + supported.get('worse', [])]
+        values = [row['tag'], titles[comparison['formal']['classification']],
+                  titles[supported['classification']], '; '.join(changes) or '—',
+                  ', '.join(supported.get('unknown', [])) or '—']
+        body.append('<tr>' + ''.join('<td>' + escape(x) + '</td>' for x in values) + '</tr>')
+    return ''.join(body) + '</table></html>'
+
+
+def main():
+    parser = argparse.ArgumentParser(__doc__)
+    parser.add_argument('--experiment', type=Path, required=True)
+    parser.add_argument('--summary', type=Path, required=True)
+    parser.add_argument('--round-zero', type=Path, required=True)
+    parser.add_argument('--out-dir', type=Path, required=True)
+    args = parser.parse_args()
+    if args.out_dir.exists():
+        raise ValueError('Use a new output directory; archived reports stay immutable')
+    result = replay(args.experiment, args.summary, args.round_zero)
+    args.out_dir.mkdir(parents=True)
+    save(args.out_dir / 'summary.json', result)
+    (args.out_dir / 'index.html').write_text(render(result), encoding='utf-8')
+    print(result['formal_counts'])
+    print(result['supported_counts'])
+    print(args.out_dir / 'index.html')
+
+
+if __name__ == '__main__':
+    main()

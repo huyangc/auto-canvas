@@ -1,0 +1,82 @@
+{
+  "version": "schematic-rsi-standard-v1.0",
+  "date": "2026-12-08",
+  "status": "frozen engineering objective, not a population-validated beauty law",
+  "purpose": "Improve circuit readability through bounded RSI using reproducible multidimensional measurements and periodic expert review.",
+  "measurement": {
+    "base": "../step14-multiobjective/evaluate.py",
+    "core_extension": "../step15-supplement-analysis/core_interference.py",
+    "unit": "fixed symbol-library nominal height H; derive units from trusted geometry, never candidate canvas dimensions",
+    "relations": "one frozen, independently audited relation inventory per circuit, shared by every candidate",
+    "unknown": "unknown is not zero; unresolved active relations block automatic comparison, audited absence is not_applicable",
+    "input_limit": "The research evaluator accepts normalized scenes. A trusted native-project/output adapter and original-netlist validation are required before production RSI can claim benchmark acceptance. Arbitrary SVG input is not supported end to end."
+  },
+  "active_metrics": {
+    "structure_intrusion": {"group": "structure", "absolute_tolerance": 0, "relative_tolerance": 0, "kind": "rate", "formula": "affected independent-block regions / applicable regions"},
+    "leaf_intrusion": {"group": "structure", "absolute_tolerance": 0, "relative_tolerance": 0, "kind": "rate", "formula": "interleaved confirmed leaf pairs / applicable leaf pairs"},
+    "shared_control_intrusion": {"group": "structure", "absolute_tolerance": 0, "relative_tolerance": 0, "kind": "rate", "formula": "regions entered by declared cross-branch shared-control blocks / regions with such blocks", "evidence": "post-feedback hypothesis; role/region applicability must be independently audited; not a blanket ban on internal controls"},
+    "pair_level": {"group": "alignment", "absolute_tolerance": 0.1, "relative_tolerance": 0, "kind": "distance_h", "formula": "mean absolute paired-device height difference / H"},
+    "pin_alignment": {"group": "alignment", "absolute_tolerance": 0.1, "relative_tolerance": 0, "kind": "distance_h", "formula": "mean true conduction-pin horizontal difference / H"},
+    "branch_order": {"group": "order", "absolute_tolerance": 0, "relative_tolerance": 0, "kind": "rate", "formula": "confirmed cross-level left/right reversals / applicable correspondences"},
+    "series_lateral": {"group": "attachments", "absolute_tolerance": 0.1, "relative_tolerance": 0, "kind": "distance_h", "formula": "mean across series chains of mean shared-port perpendicular difference / H"},
+    "series_reversal": {"group": "attachments", "absolute_tolerance": 0, "relative_tolerance": 0, "kind": "rate", "formula": "mean across chains of backwards projected adjacent steps / checked steps in that chain"},
+    "terminal_lateral": {"group": "attachments", "absolute_tolerance": 0.1, "relative_tolerance": 0, "kind": "distance_h", "formula": "mean unique-host attachment port perpendicular difference / H"},
+    "wire_length_h": {"group": "tracing", "absolute_tolerance": 0, "relative_tolerance": 0.05, "kind": "length_h", "formula": "union of same-net visible signal segments / H"},
+    "wire_bends": {"group": "tracing", "absolute_tolerance": 0, "relative_tolerance": 0, "kind": "count", "formula": "degree-two noncollinear signal vertices"},
+    "wire_crossings": {"group": "tracing", "absolute_tolerance": 0, "relative_tolerance": 0, "kind": "count", "formula": "unique proper foreign-net crossings"},
+    "label_jumps": {"group": "tracing", "absolute_tolerance": 0, "relative_tolerance": 0, "kind": "count", "formula": "sum(max(physical signal-net groups - 1, 0))"}
+  },
+  "descriptors_only": ["parallel endpoint-height spread", "label-owner distance and ambiguity proxies", "canvas width and height", "empty spacing and balance", "per-net length/HPWL", "runtime"],
+  "tolerance_policy": "0.1H and 5% are initial engineering resolution thresholds, not thresholds learned or proved from the expert responses. Each metric tolerance is referenced to the immutable round-zero baseline. Structural rates and discrete counts have zero perceptual allowance in automatic comparison.",
+  "pair_decisions": {
+    "win": "at least one material improvement and no material regression",
+    "loss": "at least one material regression and no material improvement",
+    "tradeoff": "both material improvements and regressions; do not collapse into a weighted winner",
+    "equivalent": "no changes exceed the fixed engineering resolution; keep incumbent",
+    "unknown": "missing/partial relation coverage or incompatible source identities; no aesthetic benefit claimed"
+  },
+  "safety": {
+    "hard_requirements": ["original device and visible-terminal inventory preserved", "original net connectivity preserved", "geometry and labels validated independently", "input netlist and symbol definitions unchanged", "same measurement scope and formal rendering policy", "no hidden wires/labels/text or fabricated metrics", "report all fixed benchmark circuits and failures"],
+    "runtime_budget": "Freeze existing effective per-circuit wall-clock limits and candidate/recovery settings in the round-zero benchmark manifest. Candidate and baseline use the same limits; do not silently increase them.",
+    "style": "Freeze label policy, supply-marker policy, font and export scale. Extra net labels cannot be introduced merely to reduce visible length."
+  },
+  "review_triggers": {
+    "new_structure_or_order_violations": true,
+    "relation_identity_audit": "Compare fixed relation IDs as well as averages; repairing one relation cannot hide a newly violated different relation.",
+    "wire_length_ratio_above": 1.25,
+    "wire_bends_increase_above_max": {"absolute": 4, "relative": 0.25},
+    "wire_crossings_increase_above_max": {"absolute": 2, "relative": 0.25},
+    "label_jumps_increase": true,
+    "canvas_area_ratio_above": 1.5,
+    "note": "Review flags require expert inspection, not a claim that the entire algorithm is mathematically worse. They are always checked against round zero as well as the incumbent."
+  },
+  "batch_promotion": {
+    "success_count_must_not_decrease": true,
+    "bus_count_must_not_increase": true,
+    "win_fraction_among_wins_and_losses_at_least": 0.6666666666666666,
+    "loss_fraction_among_all_comparable_at_most": 0.2,
+    "minimum_material_wins": 1,
+    "tradeoffs": "await explicit per-case expert preference; approved better/worse/equal maps to win/loss/equivalent without altering raw measurements",
+    "expert_override": "An explicit judgment on the exact image pair takes precedence, including a veto of a numerical win; preserve both judgments and their disagreement.",
+    "new_failure": "A previously successful circuit now failing requires explicit review even when total successes are offset by newly recovered circuits.",
+    "reliability_only_exception": "A net increase in successful outputs with no aesthetic losses can qualify separately, subject to every safety, coverage and review gate. Report reliability improvement, never an aesthetic win rate.",
+    "coverage": "unknown cases are never removed from the roster or counted as perfect; no automatic promotion with unresolved coverage",
+    "comparison_anchors": "must pass against both immutable round zero and current incumbent; approvals are bound to exact scene pair and evaluator version",
+    "interpretation": "Statistical gate allows a minority of modest losses. One improved image with the rest unchanged can qualify. It is an operational promotion rule, not a statistical significance claim."
+  },
+  "iteration": {
+    "max_code_change_rounds": 5,
+    "stop_after_consecutive_no_material_gain": 2,
+    "development_cases_per_round": "1-3 targeted circuits plus one counterexample when applicable",
+    "full_sweep": "once at phase end on all supported test_data and test_data2 circuits, against identical frozen input/resource/seed/time/rendering settings",
+    "expert_review_every_retained_changes": 2,
+    "expert_review_images": "3-5 pairs: largest improvement, largest regression and difficult tradeoffs; show real pictures, not just metrics",
+    "no_unbounded_loop": true
+  },
+  "anti_overfitting": {
+    "no_file_or_instance_specific_rules": true,
+    "heldout": "The original 15 unused comparison labels remain excluded from rule adjustment. For algorithm RSI, freeze a circuit-family-disjoint validation subset before optimization; do not tune using held-out results.",
+    "versions": "The optimizer may not edit this standard, the evaluator, relation manifests or benchmark roster. Expert-approved changes produce a new version and require replaying both old and new algorithm outputs under that same version.",
+    "reward": "Return the metric vector and pair/batch decision. If an orchestration API requires a scalar, use an administrative status reward only; do not call it a beauty score."
+  }
+}

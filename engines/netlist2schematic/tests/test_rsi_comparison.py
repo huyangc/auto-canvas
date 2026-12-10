@@ -1,0 +1,110 @@
+"""Frozen decision replay and partial reports must not share a success label."""
+from copy import deepcopy
+import importlib.util
+from pathlib import Path
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+from rsi_comparison import compare_audits, compare_readability
+
+path = ROOT / 'tests/fixtures/rsi-standard-v1/decision.py'
+spec = importlib.util.spec_from_file_location('decision_fixture', path)
+decision = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(decision)
+
+
+def audit(length=100, bends=12, crossings=2, *, missing=False):
+    metrics = {name: dict(state='not_applicable', value=None)
+               for name in decision.POLICY['active_metrics']}
+    metrics.update({name: dict(state='measured', value=value)
+                    for name, value in dict(wire_length_h=length, wire_bends=bends,
+                                            wire_crossings=crossings, label_jumps=0).items()})
+    record = dict(validated=True, scope_hash='frozen-inputs', metrics=metrics,
+                  relation_values={}, canvas_area=1000)
+    return dict(status='valid', readability=None if missing else record,
+        canvas_area=1000, metrics=dict(wirelength=length * 40, bends=bends, crossings=crossings),
+        wire_research=dict(format='visible-wire-features-v1', unit_h=40,
+            selected_nets=['signal'], non_through_contacts=[], selected_summary=dict(
+                visible_length=length * 40, visible_length_h=length,
+                corner_count=bends, crossing_count=crossings)))
+
+
+def compare(old, new, zero=None):
+    return compare_audits(decision, old, new, old if zero is None else zero,
+                          scope_hash='trusted-request-scope', unit_h=40)
+
+
+class ComparisonTests(unittest.TestCase):
+    def test_missing_scene_can_show_wire_improvement_but_not_complete_win(self):
+        result = compare(audit(missing=True), audit(80, missing=True))
+        self.assertEqual(result['formal']['classification'], 'unknown')
+        self.assertEqual(result['supported']['classification'], 'improvement_only')
+        self.assertFalse(result['supported']['automatic_promotion'])
+        self.assertEqual(result['supported']['deltas']['wire_length_h']['new'], 80)
+
+    def test_native_raw_length_never_fills_a_normalized_field(self):
+        a, b = audit(missing=True), audit(80, missing=True)
+        a.pop('wire_research'); b.pop('wire_research')
+        result = compare(a, b)
+        self.assertEqual(result['supported']['classification'], 'unavailable')
+        self.assertNotIn('wire_length_h', result['supported']['deltas'])
+
+    def test_incumbent_tolerance_uses_immutable_round_zero(self):
+        zero, old, new = audit(100), audit(80), audit(84.5)
+        result = compare(old, new, zero)
+        self.assertEqual(result['formal']['classification'], 'equivalent')
+        self.assertEqual(result['supported']['deltas']['wire_length_h']['resolution'], 5)
+        self.assertEqual(compare(zero, new, zero)['formal']['classification'], 'win')
+
+    def test_geometry_and_scope_tampering_cannot_create_partial_gain(self):
+        a, b = audit(), audit(80)
+        b['status'] = 'invalid'
+        self.assertEqual(compare(a, b)['supported']['classification'], 'unavailable')
+        b = audit(80); b['readability']['scope_hash'] = 'different'
+        with self.assertRaisesRegex(ValueError, 'scope mismatch'):
+            compare(a, b)
+
+    def test_unit_scope_and_normalized_value_mismatches_are_rejected(self):
+        for change in (
+                lambda b: b['wire_research'].update(unit_h=80),
+                lambda b: b['wire_research'].update(selected_nets=['another']),
+                lambda b: b['wire_research']['selected_summary'].update(visible_length_h=1),
+                lambda b: b['readability']['metrics']['wire_length_h'].update(value=1)):
+            with self.subTest(change=change):
+                b = audit(80); change(b)
+                with self.assertRaises(ValueError): compare(audit(), b)
+
+    def test_unknown_structural_relation_is_preserved_even_with_identical_svg(self):
+        a = audit(); a['readability']['metrics']['branch_order'] = dict(state='unknown', value=None)
+        a['formal_svg_sha256'] = 'same'
+        result = compare(a, deepcopy(a))
+        self.assertTrue(result['identical_svg'])
+        self.assertEqual(result['formal']['classification'], 'unknown')
+        self.assertIn('branch_order', result['supported']['unknown'])
+
+    def test_same_mean_still_flags_a_new_relation_violation(self):
+        a, b = audit(), audit()
+        for r, values in ((a, {'a': 1, 'b': 0}), (b, {'a': 0, 'b': 1})):
+            r['readability']['relation_values']['leaf_intrusion'] = values
+            r['readability']['metrics']['leaf_intrusion'] = dict(state='measured', value=.5)
+        result = compare(a, b)
+        self.assertEqual(result['formal']['classification'], 'equivalent')
+        self.assertTrue(any(f.get('relation') == 'b' for f in result['formal']['review_flags']))
+
+    def test_tradeoff_is_not_collapsed_and_no_inputs_are_mutated(self):
+        a, b = audit(), audit(80, crossings=3)
+        old = deepcopy((a, b))
+        result = compare(a, b)
+        self.assertEqual(result['formal']['classification'], 'tradeoff')
+        self.assertEqual(result['supported']['classification'], 'tradeoff')
+        self.assertEqual(old, (a, b))
+
+    def test_missing_original_anchor_is_not_replaced_with_incumbent(self):
+        result = compare_readability(decision, audit()['readability'], audit(80)['readability'], None)
+        self.assertEqual(result['classification'], 'unknown')
+
+
+if __name__ == '__main__':
+    unittest.main()

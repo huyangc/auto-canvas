@@ -218,3 +218,35 @@ repository checker. An upstream update must reconcile these local additions.
 | `tests/test_rsi_vendor.py` | Local addition |
 | `tools/rsi_layout_routing.py` | Local addition |
 | `tools/rsi_vendor.py` | Local addition |
+
+## RSI-round4 local experiment
+
+Task branch: `N2Simprove-by-zsh-20261210`. Scope, actual promotion status, opt-outs and evidence
+are in `docs/rsi-eval100/round4-results.md`. Recording provenance does not itself enable a strategy.
+Original experiment reports preserve the defaults of their own frozen versions.
+
+Existing upstream commit/blob/hash pins are preserved. New paths use the null
+Git OID and empty-content SHA-256 as **absence sentinels**, with `local.added=true`;
+they were not imported from the pinned upstream commit. Every actual payload
+has a local SHA-256. The unchanged repository checker verifies these hashes and
+this ledger, and refuses an upstream sync over recorded local edits.
+
+Refresh only this task's diff from the engine directory with:
+
+```text
+python tools/rsi_vendor.py --git "<git>" --base "3cc6b6b78352df06047cd45b9cf85f13bf7e2e37" --task "RSI-round4" --branch "N2Simprove-by-zsh-20261210" --report "docs/rsi-eval100/round4-results.md"
+```
+
+This command does not change runtime code, symbols, the upstream commit, or the
+repository checker. An upstream update must reconcile these local additions.
+
+| File | Provenance |
+| --- | --- |
+| `docs/rsi-eval100/round4-plan.md` | Local addition |
+| `docs/rsi-eval100/round4-results.md` | Local addition |
+| `tests/fixtures/rsi-standard-v1/decision.py` | Local addition |
+| `tests/fixtures/rsi-standard-v1/provenance.json` | Local addition |
+| `tests/fixtures/rsi-standard-v1/standard.json` | Local addition |
+| `tests/test_rsi_comparison.py` | Local addition |
+| `tools/rsi_comparison.py` | Local addition |
+| `tools/rsi_replay.py` | Local addition |
