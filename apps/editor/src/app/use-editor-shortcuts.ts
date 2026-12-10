@@ -339,7 +339,7 @@ function createEditorShortcutHandler({
     // arrow keys; its native Escape cancels it) and the account menu's
     // algorithm segments (buttons, so not typing targets: U or Ctrl/Cmd+Z
     // there must not undo the drawing) take no canvas command. Refreshing
-    // with unsaved work is still blocked.
+    // with unsaved work and the bookmark chord are still blocked.
     if (
       globalThis.document?.querySelector(".engine-comparison-dialog[open]") ||
       (event.target instanceof Element &&
@@ -351,6 +351,14 @@ function createEditorShortcutHandler({
       if (refresh && hasUnsafeWork()) {
         event.preventDefault();
         dispatchShortcut({ kind: "block-browser-refresh" });
+      } else if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey &&
+        event.key.toLowerCase() === "d"
+      ) {
+        // The bookmark chord stays blocked, without clearing the selection.
+        event.preventDefault();
+        dispatchShortcut({ kind: "block-browser-bookmark" });
       }
       return;
     }
