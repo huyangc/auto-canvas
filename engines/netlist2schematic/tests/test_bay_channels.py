@@ -17,7 +17,8 @@ from netlist2schematic.routing.routing_rules import build_scene, RoutingOptions
 OPTIONS = RoutingOptions()
 
 
-def fixture(*, rename=False, mirror=False, shift=(0, 0), open_gap=False, control_tap=True):
+def fixture(*, rename=False, mirror=False, shift=(0, 0), open_gap=False,
+            control_tap=True, unrelated_guest=False):
     devices = dict(high_l=mos('a', 'vdd', 'b', 'PMOS'),
                    high_r=mos('b', 'vdd', 'a', 'PMOS'),
                    low_l=mos('a', 'tail', 'b'), low_r=mos('b', 'tail', 'a'),
@@ -28,6 +29,10 @@ def fixture(*, rename=False, mirror=False, shift=(0, 0), open_gap=False, control
         devices['buffer'] = mos('buffer_out', 'vss', 'a')
         cells['buffer'] = (0, 0)
         orientations['buffer'] = 1
+    if unrelated_guest:
+        devices['extra'] = resistor('buffer_out', 'vss')
+        cells['extra'] = (2, 1)
+        orientations['extra'] = 0
     names = {n: 'part_' + str(100-i) if rename else n for i, n in enumerate(devices)}
     nets_map = {'a': 'signal_red', 'b': 'signal_blue', 'tail': 'sink_shared'} if rename else {}
     devices = {names[n]: {k: nets_map.get(v, v) for k, v in d.items()}
@@ -45,13 +50,23 @@ def fixture(*, rename=False, mirror=False, shift=(0, 0), open_gap=False, control
     previous = frame.pos_of(guest)
     frame.passive_local_offsets[guest] = [center[k]-previous[k] for k in (0, 1)]
     frame.layout_guest_ids = {guest}
+    if unrelated_guest:
+        extra = index[names['extra']]
+        center = (464+shift[0], 220+shift[1])
+        previous = frame.pos_of(extra)
+        frame.passive_local_offsets[extra] = [center[k]-previous[k] for k in (0, 1)]
+        frame.layout_guest_ids.add(extra)
+        frame.blocks = [[index[names['low_l']], index[names['low_r']]]]
     plan = compile_plan(PAR, devices, comps, nets, analyze_structures(devices))
     scene = build_scene(PAR, nets, frame, index, options=OPTIONS)
-    group = plan['groups'][0]
-    pins = {net: next(p for p in scene.pins[net] if p.component == guest) for net in group['ends']}
-    routes = {net: [p.stub] for net, p in pins.items()}
-    frame.passive_module_guides = {group['id']: dict(group=group['id'], routes=deepcopy(routes),
-        internal_routes=deepcopy(routes), ports=[pins[n].escape for n in group['ends']])}
+    frame.passive_module_guides = {}
+    for group in plan['groups']:
+        guest = index[group['members'][0]]
+        pins = {net: p for net in group['ends'] for p in scene.pins.get(net, ())
+                if p.component == guest}
+        routes = {net: [p.stub] for net, p in pins.items()}
+        frame.passive_module_guides[group['id']] = dict(group=group['id'], routes=deepcopy(routes),
+            internal_routes=deepcopy(routes), ports=[p.escape for p in pins.values()])
     return frame, comps, nets, index, plan
 
 
@@ -130,6 +145,33 @@ class BayChannelTests(unittest.TestCase):
         self.assertIs(after, args[0])
         self.assertFalse(report['applied'])
         self.assertEqual(report['trials'], 0)
+
+    def test_axis_expansion_cannot_wrap_a_leaf_around_an_unrelated_guest(self):
+        from netlist2schematic.plugins.passive_skeleton.placement import _guest_guards
+        from netlist2schematic.plugins.passive_skeleton.bay_channels import _translate_guides
+        from netlist2schematic.plugins.passive_skeleton.module_connections import rebase_after_axis_expansion
+        args = fixture(unrelated_guest=True)
+        before, comps, nets, index, plan = args
+        original = deepcopy(before.__dict__)
+        self.assertTrue(_guest_guards(PAR, before, comps, index, plan['groups']))
+        # The exact bay proposal passes collision/guide checks but would let
+        # an unrelated resistor enter the protected pair after its row moves.
+        trial = deepcopy(before)
+        trial.row_y = [64, 200, 306]
+        translations = rebase_after_axis_expansion(before, trial, index, plan,
+                                                   grid_step=OPTIONS.grid_step)
+        _translate_guides(before, trial, index, plan, translations)
+        faults = _static_faults(PAR, trial, nets, index, OPTIONS, None)
+        self.assertFalse(faults['count'] or faults['hard'])
+        self.assertEqual(check_guides(PAR, trial, nets, index, OPTIONS), [])
+        self.assertFalse(_guest_guards(PAR, trial, comps, index, plan['groups']))
+        after, report = reserve(args)
+        self.assertIs(after, before)
+        self.assertFalse(report['applied'])
+        self.assertEqual(report['stop_reason'], 'leaf_guard')
+        for field in ('cell_of', 'orient', 'row_y', 'column_x', 'passive_local_offsets',
+                      'passive_module_guides', 'blocks', 'row_of', 'comp_at'):
+            self.assertEqual(getattr(before, field), original[field])
 
     def test_channel_with_excessive_total_span_is_not_committed(self):
         args = fixture(control_tap=False)

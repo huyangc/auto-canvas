@@ -152,6 +152,10 @@ def reserve_channel(par, frame, comps, nets, index, plan, options, *, deadline):
         if any(trial.pos_of(i) != frame.pos_of(i) for i in _fixed_ids(frame, comps)):
             report['stop_reason'] = 'fixed_position'
             return frame, report
+        from .placement import _guest_guards
+        if not _guest_guards(par, trial, comps, index, plan['groups']):
+            report['stop_reason'] = 'leaf_guard'
+            return frame, report
         before_cost, after_cost = _hpwl(par, frame, nets, index), _hpwl(par, trial, nets, index)
         report['estimated_wire_span'] = dict(before=before_cost, after=after_cost, maximum_ratio=1.15)
         if after_cost > 1.15*before_cost + EPS:

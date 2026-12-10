@@ -933,7 +933,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "9ebfd4bcaa4167eeb7b84d766747e605bd96fe8326202ef8c7798d3600762508",
+        "sha256": "c06fd785e9fd810bc78dfe3ff4e2fa65d6b511df236e9bb6f13b13c05e9b042c",
         "task": "RSI-eval100-round3",
         "added": true
       }
@@ -1495,7 +1495,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "231b3df1e661742c214a08ef5bc083e7403ea517c8351c6360f063003bfd9f27",
+        "sha256": "268853e5f9620a2e98c18fdf825d1d1b374e5702f5d250f455d995ee6156990d",
         "task": "RSI-eval100-round3",
         "added": true
       }
@@ -1570,7 +1570,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "e55f9b388ff8ba87bd0ae6c91521f68d407ba3ef6f346014a851de72697b32f7",
+        "sha256": "a665a97a2ceba942ed1ec5fcf80f0b9e716be4446a2734294ff268b5fa924dcf",
         "task": "RSI-eval100-round3",
         "added": true
       }
@@ -2300,7 +2300,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "3c70767498ef1fb8893efdd75bd57ff697ee478c5fed070e815502a20945f916",
+        "sha256": "d8121ec918b80da280d431004fccb0c80f595b44f6b8b756f01b19c341c87448",
         "task": "RSI-eval100-round3",
         "added": true
       }
@@ -2616,7 +2616,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "36ea0f769adc5048cfe7ae5aecbf3769450d9174b7e1f048fe3e94f112551618",
+        "sha256": "ed6945c82a28f59ab0dd7a348ff51a6bf3d50ff8db07bf5d3f1029d265a37a7a",
         "task": "RSI-eval100-round3",
         "added": true
       }
