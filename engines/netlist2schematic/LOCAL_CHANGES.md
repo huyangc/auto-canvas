@@ -322,12 +322,14 @@ repository checker. An upstream update must reconcile these local additions.
 | `tests/test_retained_defaults.py` | Local addition |
 | `tests/test_rsi_comparison.py` | Local addition |
 | `tests/test_rsi_layout_changes.py` | Local addition |
+| `tests/test_rsi_layout_continuation.py` | Local addition |
 | `tests/test_rsi_layout_inventory.py` | Local addition |
 | `tests/test_rsi_layout_roster.py` | Local addition |
 | `tests/test_rsi_layout_summary.py` | Local addition |
 | `tools/rsi_candidate_review.py` | Local addition |
 | `tools/rsi_comparison.py` | Local addition |
 | `tools/rsi_layout_changes.py` | Local addition |
+| `tools/rsi_layout_continuation.py` | Local addition |
 | `tools/rsi_layout_inventory.py` | Local addition |
 | `tools/rsi_layout_panel.py` | Local addition |
 | `tools/rsi_layout_summary.py` | Local addition |
