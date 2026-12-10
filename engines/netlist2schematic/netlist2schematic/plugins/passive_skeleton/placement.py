@@ -148,8 +148,12 @@ def _geometry(par, pl, comps, index, group, vector, options):
     if group.get('mirror_bank') and tree['kind']=='parallel':
         tree['children'].reverse()
     policy=group.get('spacing_policy',getattr(pl,'passive_spacing_policy','compact'))
-    geo=template(par,pl,comps,index,tree,vector,options,spacing=policy,
-                 extra_keepout=group.get('extra_keepout',0))
+    from .port_shapes import geometry as port_geometry
+    geo=port_geometry(par,pl,comps,index,group,vector,options,spacing=policy,
+                      extra_keepout=group.get('extra_keepout',0))
+    if geo is None:
+        geo=template(par,pl,comps,index,tree,vector,options,spacing=policy,
+                     extra_keepout=group.get('extra_keepout',0))
     if geo is None:
         raise ValueError('A passive module has no compatible legal orientation')
     space=2*options.halo+max(options.center_spacing,options.cross_clearance)
@@ -210,7 +214,11 @@ def _anchor_geometry(par, pl, comps, index, group, options):
         if conductive:terminals=conductive
         terminal=min(terminals,key=lambda t:(-pl.pin_world(index[t[0]],t[1])[1] if rail and par.power_marker_sym(rail) in ('ground','vee-port')
                                               else pl.pin_world(index[t[0]],t[1])[1],pl.pin_world(index[t[0]],t[1])[0]))
-    if rail is not None:
+    from .port_shapes import intent as port_intent
+    profile=port_intent(par,pl,comps,index,group)
+    if profile is not None:
+        outward=profile['outward']
+    elif rail is not None:
         outward=(0,1 if par.power_marker_sym(rail) in ('ground','vee-port') else -1)
     else:
         outward=VECTORS[pl.pin_dir(index[terminal[0]],terminal[1])]
@@ -291,7 +299,9 @@ def _reserve_control_access(par,pl,comps,index,groups,options,fixed,actions):
     def footprint(g):
         vector,a,b,net=_anchor_geometry(par,pl,comps,index,g,options)
         outward=vector if net==g['ends'][0] else tuple(-v for v in vector)
-        if b is not None or a[1] != CONTROLS.get(comps[index[a[0]]]['symbol']) or g['role']!='port_extension':return None
+        from .port_shapes import intent as port_intent
+        port_shaped=port_intent(par,pl,comps,index,g) is not None
+        if b is not None or a[1] != CONTROLS.get(comps[index[a[0]]]['symbol']) or (g['role']!='port_extension' and not port_shaped):return None
         if outward!=VECTORS[pl.pin_dir(index[a[0]],a[1])]:return None
         trial=next(slot_trials(par,pl,comps,index,g,options),None)
         if trial is None:return None
@@ -406,7 +416,8 @@ def slot_trials(par, pl, comps, index, group, options):
             exits=[_point_exit(par,pl,index,t,options) for t in group['source_node_anchor']['terminals']]
             contact[0]=(min(p[0] for p in exits)+max(p[0] for p in exits))/2
             contact[1]=(max(p[1] for p in exits)+pad if outer[1]>0 else min(p[1] for p in exits)-pad)
-        target=[contact[k]-end*vector[k]*extent for k in range(2)]
+        port=geometry[6]['ports'][end]
+        target=[contact[k]-port[k] for k in range(2)]
         targets=[target]
         if group['role'] not in INLINE_ROLES | {'terminal_bank'}:
             for delta in (-options.center_spacing*2,options.center_spacing*2):

@@ -1,0 +1,98 @@
+"""Five-panel layout study: GT, current baseline, same-run C2/C3, winner.
+
+Only exports independently checked saved artifacts. No generation, new
+candidate runs, simplification, or aesthetic acceptance is performed here.
+"""
+import argparse
+import base64
+from html import escape
+from pathlib import Path
+import sys
+from time import perf_counter
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from rsi_candidate_review import build_case
+from rsi_experiment import file_hash, read, save
+from rsi_measure import checked_audit
+from rsi_replay import request_timing, verify_request_parameters
+
+
+def build(experiment, before, after, output):
+    started = perf_counter()
+    experiment, output = Path(experiment), Path(output)
+    if output.exists():
+        raise ValueError('Use a new output directory')
+    protocol = read(experiment/'protocol.json')
+    plans = [read(experiment/'runs'/label/'request-plan.json') for label in (before, after)]
+    if plans[0]['cases'] != plans[1]['cases']:
+        raise ValueError('Same ordered case list required')
+    if any(p['protocol_sha256'] != file_hash(experiment/'protocol.json') for p in plans):
+        raise ValueError('Request belongs to a different frozen protocol')
+    if file_hash(protocol['manifest']) != protocol['manifest_sha256']:
+        raise ValueError('Dataset manifest changed')
+    manifest = read(protocol['manifest'])
+    cases = {c['tag']: c for c in manifest['cases']}
+    output.mkdir(parents=True)
+    html = ['<!doctype html><html lang="zh"><meta charset="utf-8"><title>布局对照</title>',
+        '<style>body{font:16px/1.5 system-ui;margin:20px}main{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}',
+        'article{border:1px solid #ccc;padding:8px}img{width:100%;height:390px;object-fit:contain}pre{white-space:pre-wrap}</style>',
+        '<h1>布局对照：GT／基线／同次候选2／同次候选3／最终结果</h1>',
+        '<p>未重跑布局、布线或缩线；失败不补图。候选图展示选图时线路，最终结果沿用该次正式交付。',
+        '以下几何指标不是整体审美结论，冻结 standard 的覆盖缺口仍须另行报告。</p>']
+    rows = []
+    def picture(path):
+        if not path:
+            return '<p>未生成合法图</p>'
+        return '<img src="data:image/svg+xml;base64,' + base64.b64encode(Path(path).read_bytes()).decode() + '">'
+    for tag in plans[0]['cases']:
+        sides = []
+        for label in (before, after):
+            path = experiment/'runs'/label/tag/'attempt-01/experiment-record.json'
+            record = read(path)
+            verify_request_parameters(record, protocol, tag, path)
+            audit = checked_audit(path, record, read(path.with_name('independent-audit.json')), protocol)
+            if audit['status'] == 'pending':
+                raise ValueError('Audit no longer current: ' + str(path))
+            sides.append(dict(path=str(path), record_sha256=file_hash(path), record=record, audit=audit,
+                              timing=request_timing(record)))
+        gt = Path(protocol['manifest']).parent/cases[tag]['folder']/'gt.svg'
+        if file_hash(gt) != cases[tag]['files']['gt.svg']:
+            raise ValueError('GT changed')
+        new = Path(sides[1]['path']).parent
+        archive = new/'candidates/manifest.json'
+        review = (build_case(archive, output/tag, gt=gt, flow_result=new/'flow-result.json', title=tag)
+                  if archive.exists() else dict(candidates={}, selected_candidate=None,
+                                               selection=None, export_seconds=0))
+        old, current = (s['record'] for s in sides)
+        panels = [('GT', str(gt), None), ('基线', old.get('formal_svg') if sides[0]['audit']['status']=='valid' else None,
+                                       old.get('metrics', old['status']))]
+        for cid in ('2', '3'):
+            c = review['candidates'].get(cid, dict(status='not_archived'))
+            panels.append(('候选'+cid, c.get('formal_svg'), c.get('metrics', c['status'])))
+        panels.append(('最终选中 '+str(review.get('selected_candidate')),
+                       current.get('formal_svg') if sides[1]['audit']['status']=='valid' else None,
+                       current.get('metrics', current['status'])))
+        html.append('<section><h2>'+escape(tag+' · '+cases[tag]['title'])+'</h2>')
+        html.append('<p>生成时间（独立于复验导出）：'+escape(str({key:side['timing'] for key,side in zip(('基线','新版'),sides)}))+'</p>')
+        html.append('<p>程序选择：'+escape(str(review.get('selection')))+'；候选复验/正式绘制 '+str(round(review['export_seconds'],3))+'秒。</p><main>')
+        for label, image, metrics in panels:
+            html.append('<article><b>'+escape(label)+'</b><p>'+escape(str(metrics) if metrics is not None else '人工参考')+'</p>'+picture(image)+'</article>')
+        html.append('</main></section>')
+        rows.append(dict(tag=tag, before=sides[0], after=sides[1], candidate_review=review,
+                         visual_acceptance='pending', counts_as_layout_improvement=False))
+    html.append('</html>')
+    (output/'index.html').write_text(''.join(html), encoding='utf8')
+    report = dict(version='layout-round-panel-v1', protocol_sha256=file_hash(experiment/'protocol.json'),
+                  before=before, after=after, cases=rows, export_seconds=perf_counter()-started,
+                  no_generation=True, no_automatic_promotion=True)
+    save(output/'comparison.json', report)
+    print(output/'index.html')
+    return report
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(__doc__)
+    for name in ('experiment', 'before', 'after', 'output'):
+        parser.add_argument('--'+name, required=True)
+    args = parser.parse_args()
+    build(args.experiment, args.before, args.after, args.output)
