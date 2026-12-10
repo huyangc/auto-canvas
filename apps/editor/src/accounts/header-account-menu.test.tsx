@@ -407,6 +407,12 @@ it("reads the admin engine on open, saves changes immediately, and reports error
       "A/B: Compare A and B (choose per run)",
     ]);
     expect(segments.pressed()).toEqual(["Algorithm A"]);
+    // The editor's shortcut router and circuit clipboard skip keys from
+    // inside .layout-engine-setting (use-editor-shortcuts.ts,
+    // use-circuit-clipboard.ts): the rendered segments must sit there.
+    expect(
+      segments.buttons.every((b) => b.closest(".layout-engine-setting")),
+    ).toBe(true);
     await segments.choose("Compare A and B (choose per run)");
     expect(host.querySelector('[role="status"]')?.textContent).toBe("Saving…");
     expect(segments.buttons.every((b) => b.disabled)).toBe(true);
