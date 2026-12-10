@@ -1,5 +1,10 @@
 import { test, expect } from "vitest";
-import type { Point, DraftingObject } from "@icm/model";
+import { readFileSync } from "node:fs";
+import {
+  resolveAnnotationPresentation,
+  resolveDocumentStyleProfile,
+} from "@icm/derived";
+import type { Annotation, Point, DraftingObject } from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import type { Line, Segment, XY } from "../src/native-geometry.js";
 import type { NativePlan } from "../src/native-plan.js";
@@ -9,6 +14,7 @@ import assert from "node:assert/strict";
 import {
   verifySupplyConductors,
   verifySupplyPresentation,
+  verifyVisibleSupplies,
 } from "../src/visible-supplies.js";
 const p = (x: number, y: number) => ({ x, y });
 const lines: Segment[] = [
@@ -73,6 +79,62 @@ test("naming-owner connectivity is invariant under translations and rotations", 
     );
   }
 });
+
+test.each(["net-label", "power-label"] as const)(
+  "requires the sole %s owner's ink to be within 80 units of its split supply wire",
+  (kind) => {
+    const project = parseProject(
+      readFileSync(
+        new URL("./split-fixtures/two-filters.icproj.json", import.meta.url),
+        "utf8",
+      ),
+    );
+    const doc = project.documents[0]!;
+    const source = structuredClone(doc);
+    const resolver = createProjectSymbolResolver(project, builtInSymbols);
+    const netId = "0-2";
+    const plan = {
+      powerGeometry: { [netId]: { name: "0", scope: "global", terminals: [] } },
+      powerPresentation: { version: "native-supply-glyph-v1", glyphs: [] },
+    } satisfies Pick<NativePlan, "powerGeometry" | "powerPresentation">;
+    const claim = doc.connectivityEvidence.find((e) => e.id === "claim-0-2");
+    if (claim?.kind !== "name-claim") throw new Error("Expected ground claim");
+    const anchor = { kind: "free", position: p(200, 300) } as const;
+    const label: Annotation = {
+      id: "authored-ground",
+      kind,
+      netId,
+      binding: { kind: "net-name", netId },
+      anchor,
+      alignment: "end",
+      rotation: 0,
+      locked: false,
+    };
+    doc.annotations.push(label);
+    claim.owner =
+      kind === "net-label"
+        ? { kind: "net-label", annotationId: label.id }
+        : { kind: "power-marker", objectId: label.id };
+    const verify = () =>
+      verifyVisibleSupplies(doc, resolver, plan, source, project);
+
+    // The ground wire runs vertically at x=200. Only its interior is in
+    // reach at the boundary, and the ink extends left of the anchor.
+    doc.presentation.grid = 1;
+    const { inkBounds } = resolveAnnotationPresentation(
+      doc,
+      resolver,
+      label,
+      resolveDocumentStyleProfile(doc.presentation),
+    );
+    anchor.position.x += 280 - inkBounds.x;
+    expect(verify().nets).toContainEqual(
+      expect.objectContaining({ netId, namingOwners: 1 }),
+    );
+    anchor.position.x += 1;
+    expect(verify).toThrow("NATIVE_SUPPLY_CONNECTION_OPEN");
+  },
+);
 
 function artwork() {
   const { read } = fixture(ota);

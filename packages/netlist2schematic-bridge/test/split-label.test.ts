@@ -439,6 +439,70 @@ it("reuses the local Power Label on the third VDD piece after naming the second 
   ]);
 });
 
+it.each(["object", "free"] as const)(
+  "reuses the global Power Label on Z2 only while its %s anchor places it near the conductor",
+  (kind) => {
+    const { doc, rail, second, plan } = splitFormalRail("vdd-port");
+    claimMarker(doc, rail.id, "Z1");
+    const label = addLabel(doc, "Z2", second.id, "VDD", "global");
+    powerLabelOwner(doc, label, "vdd");
+    function savedDrawing() {
+      const result = applyNativePlan(plan());
+      expect(result.report.electricalEquivalent).toBe(true);
+      return parseProject(result.serialized).documents[0]!;
+    }
+    const splitLabels = (saved: SchematicDocument) =>
+      saved.annotations.filter(
+        (a) => a.netId === second.id && a.id.startsWith("n2s-split-label-"),
+      );
+
+    if (kind === "free") {
+      const marker = savedDrawing().instances.find((i) => i.id === "Z2")!;
+      label.anchor = { kind, position: marker.placement!.position };
+    }
+    expect(splitLabels(savedDrawing())).toEqual([]);
+    const far = { x: 2000, y: 2000 };
+    if (label.anchor.kind === "object") label.anchor.localOffset = far;
+    else label.anchor = { kind: "free", position: far };
+    const saved = savedDrawing();
+    expect(splitLabels(saved)).toMatchObject([
+      { anchor: { kind: "object", objectId: "RD" } },
+    ]);
+    expect(
+      saved.annotations.find((a) => a.id === label.id)?.anchor,
+    ).toMatchObject(
+      kind === "object"
+        ? { kind, objectId: "Z2", localOffset: far }
+        : { kind, position: far },
+    );
+    expectAuthoredClaimScopes(doc, saved);
+  },
+);
+
+it("adds a split label on the third VDD piece when its local Power Label is far away", () => {
+  const { doc, rail, second, plan } = splitFormalRail("vdd-port");
+  const third = { id: "net-rail-3", terminals: [] };
+  doc.nets.push(third);
+  addRailMarker(doc, third, "Z3", "vdd-port", 700);
+  addLabel(doc, "Z1", rail.id, "VDD", "local");
+  powerLabelOwner(doc, addLabel(doc, "Z2", second.id, "VDD", "local"), "vdd");
+  const label = addLabel(doc, "Z3", third.id, "VDD", "local");
+  powerLabelOwner(doc, label, "vdd");
+  if (label.anchor.kind !== "object") throw new Error("Expected marker anchor");
+  label.anchor.localOffset = { x: 2000, y: 2000 };
+
+  const result = applyNativePlan(plan());
+  expect(result.report.electricalEquivalent).toBe(true);
+  const saved = parseProject(result.serialized).documents[0]!;
+  expectAuthoredClaimScopes(doc, saved);
+  expect(
+    saved.annotations.filter((a) => a.id.startsWith("n2s-split-label-")),
+  ).toMatchObject([
+    { netId: second.id, anchor: { kind: "object", objectId: "RD" } },
+    { netId: third.id, anchor: { kind: "object", objectId: "Z3" } },
+  ]);
+});
+
 function twoStubRail() {
   const { doc, plan } = commonSource();
   const rail = vddRail(doc);

@@ -14,17 +14,18 @@ import type { SymbolResolver } from "@icm/symbols";
 import {
   assessImportReference,
   endpointBelongsToNet,
-  resolveAnnotationName,
   resolveCommittedDocumentLogicalNets,
   resolveDocumentRoutingGeometry,
   resolveDraftingObjectGeometry,
   resolveEndpointConnection,
   resolveNetLabelBinding,
 } from "@icm/derived";
+import { hasOnlyBoundHiddenTerminals } from "./split-label.js";
 import {
-  hasOnlyBoundHiddenTerminals,
-  visibleNamingLabelBinding,
-} from "./split-label.js";
+  matchingNamingLabel,
+  namingLabelGeometry,
+  labelNearBoundConductor,
+} from "./label-nearness.js";
 import type { NativePlan } from "./native-plan.js";
 
 export function verifySupplyConductors(
@@ -262,6 +263,7 @@ export function verifyVisibleSupplies(
     groups,
   );
   const results = [];
+  let labelGeometry: ReturnType<typeof namingLabelGeometry> | undefined;
   for (const [netId, expected] of supplies) {
     const net = document.nets.find((n) => n.id === netId)!;
     const resolve = (endpoint: RouteEndpoint) => {
@@ -313,47 +315,50 @@ export function verifyVisibleSupplies(
         foldNetName(claim.name) !== foldNetName(expected.name)
       )
         continue;
-      if (claim.owner.kind === "net-label") {
-        const { annotationId } = claim.owner;
-        const annotation = document.annotations.find(
-          (a) => a.id === annotationId,
+      const owner = claim.owner;
+      if (owner.kind === "global-declaration") continue;
+      if (owner.kind === "power-marker") {
+        const instance = document.instances.find(
+          (i) => i.id === owner.objectId,
         );
-        if (
-          !annotation ||
-          annotation.netId !== netId ||
-          (annotation.kind !== "net-label" &&
-            annotation.kind !== "power-label") ||
-          foldNetName(resolveAnnotationName(document, annotation)) !==
-            foldNetName(expected.name)
-        )
-          throw new Error("NATIVE_SUPPLY_LABEL_UNBOUND");
-        if (hiddenOnly) continue;
-        const binding = resolveNetLabelBinding(document, resolver, annotation);
-        if (binding?.netId !== netId)
-          throw new Error("NATIVE_SUPPLY_LABEL_UNBOUND");
-        // A hidden label does not make the conductor visibly named.
-        if (annotation.visible !== false)
-          owners.push(resolve(binding.endpoint));
-      } else if (claim.owner.kind === "power-marker") {
-        const { objectId } = claim.owner;
-        const instance = document.instances.find((i) => i.id === objectId);
-        if (!instance) {
-          const binding = visibleNamingLabelBinding(
-            document,
-            resolver,
-            objectId,
-            netId,
-            expected.name,
-          );
-          if (binding) owners.push(resolve(binding.endpoint));
+        if (instance) {
+          if (["ground", "vdd-port"].includes(instance.symbolId))
+            for (const pin of net.terminals.filter(
+              (t) => t.instanceId === instance.id,
+            ))
+              owners.push(resolve({ kind: "terminal", ...pin }));
           continue;
         }
-        if (!["ground", "vdd-port"].includes(instance.symbolId)) continue;
-        for (const pin of net.terminals.filter(
-          (t) => t.instanceId === instance.id,
-        ))
-          owners.push(resolve({ kind: "terminal", ...pin }));
       }
+      const id =
+        owner.kind === "net-label" ? owner.annotationId : owner.objectId;
+      const label = matchingNamingLabel(document, id, netId, expected.name);
+      if (!label) {
+        if (owner.kind === "net-label")
+          throw new Error("NATIVE_SUPPLY_LABEL_UNBOUND");
+        continue;
+      }
+      if (hiddenOnly) continue;
+      labelGeometry ??= namingLabelGeometry(document, resolver);
+      const binding = resolveNetLabelBinding(
+        document,
+        resolver,
+        label,
+        labelGeometry.routing,
+      );
+      if (owner.kind === "net-label" && binding?.netId !== netId)
+        throw new Error("NATIVE_SUPPLY_LABEL_UNBOUND");
+      if (
+        binding &&
+        labelNearBoundConductor(
+          document,
+          resolver,
+          label,
+          binding,
+          labelGeometry,
+        )
+      )
+        owners.push(resolve(binding.endpoint));
     }
     const segments = drawnSegments(
       document,
