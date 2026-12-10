@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 
 const MIN_SCALE = 1;
 const MAX_SCALE = 24;
@@ -262,6 +268,10 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
     zoom(factor, b.width / 2, b.height / 2);
   }
 
+  function endDrag(event: ReactPointerEvent) {
+    if (drag.current?.id === event.pointerId) drag.current = null;
+  }
+
   const atMin = view.scale <= MIN_SCALE;
   const atMax = view.scale >= MAX_SCALE;
   return (
@@ -281,7 +291,10 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
           pan(step[0] * 40, step[1] * 40);
         }}
         onPointerDown={(event) => {
-          if (event.button !== 0 || view.scale <= MIN_SCALE) return;
+          // One pointer owns a drag; a second touch neither takes it over
+          // nor ends it.
+          if (event.button !== 0 || view.scale <= MIN_SCALE || drag.current)
+            return;
           event.currentTarget.setPointerCapture(event.pointerId);
           drag.current = {
             id: event.pointerId,
@@ -298,8 +311,9 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
           d.y = event.clientY;
           pan(dx, dy);
         }}
-        onPointerUp={() => (drag.current = null)}
-        onPointerCancel={() => (drag.current = null)}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onLostPointerCapture={endDrag}
         onDoubleClick={() => setView(FIT)}
       >
         <img
