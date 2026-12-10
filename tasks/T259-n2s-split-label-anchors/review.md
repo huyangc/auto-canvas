@@ -93,3 +93,19 @@ Both findings were fixed by the lead (a few lines in `partFragmentNetId`):
 - Rerun: all checks 0; edit-engine + bridge + scripts 1517 passed;
   `test:local` 11071 passed; slow suite only the RC golden failure;
   gallery vs main 521/2/138, regressed 0, differ 0.
+
+## PR #257 codex review 4
+
+- P2 (fixed by the lead): the pre-split visibility scan covered every
+  terminal of the split net. It now covers only the pins of parts that
+  anchor an object-anchored label on that net, and is skipped when there
+  are none. Results are unchanged: the visible set is consulted only for
+  those pins.
+- P3 (rebutted on the PR): asked for a real `cut_connection` test. In three
+  real cuts (an NMOS drain, an implicit body with a cell-default binding,
+  and one or two resistors), the implicit body always stays on the drain's
+  fragment, because unrouted membership follows its component. So the
+  mid-partition state is not reachable through the public boundary with
+  this setup. The unit test asserts its precondition (B reads visible
+  mid-partition) and covers the fragment-choice contract.
+- Rerun: edit-engine + bridge 1262 passed; lint, typecheck and format 0.
