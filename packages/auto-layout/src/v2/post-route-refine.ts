@@ -1,6 +1,7 @@
 import { parallelPassiveGroupsV2 } from "./motif-passives.js";
 import { reflectOrientation, type Point } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
+import { draftingBounds } from "../geometry.js";
 import { compareIds } from "../recognize.js";
 import type { AutoLayoutOptions, Placement } from "../types.js";
 import {
@@ -35,6 +36,10 @@ import { portNet } from "./port-topology.js";
 import {
   complementaryInverterPairsV2,
   hasAlignedBlockFlowV2,
+  isPinAlignmentSignalV2,
+  pinAlignmentUnitsV2,
+  placedAlignmentPinsV2,
+  translatePinAlignmentUnitV2,
 } from "./placer-pin-alignment.js";
 import {
   perturbation,
@@ -263,6 +268,141 @@ function crossedColumnPairs(
   );
 }
 
+function runCornerSlides(
+  ir: CompiledCircuitIR,
+  current: () => EvaluatedLayoutV2,
+  resolver: SymbolResolver,
+  options: AutoLayoutOptions,
+  hasTime: () => boolean,
+  tryMove: (candidate: PlacementCandidateV2) => boolean,
+) {
+  const nets = [...ir.nets.values()].filter((net) =>
+    isPinAlignmentSignalV2(ir, net),
+  );
+  const degrees = new Map<string, Set<string>>();
+  for (const net of nets) {
+    const ids = new Set(net.terminals.map(({ instanceId }) => instanceId));
+    for (const id of ids) {
+      const peers = degrees.get(id) ?? new Set<string>();
+      for (const peer of ids) if (peer !== id) peers.add(peer);
+      degrees.set(id, peers);
+    }
+  }
+  const locked = new Set(options.fixedInstanceIds);
+  for (const owner of [...ir.cleaned.layoutGroups, ...ir.cleaned.constraints]) {
+    if (owner.locked) owner.objectIds.forEach((id) => locked.add(id));
+  }
+  const drafting = (ir.cleaned.drafting?.objects ?? []).filter(
+    ({ id, locked: isLocked }) => isLocked || locked.has(id),
+  );
+  const obstacles = drafting.length
+    ? draftingBounds(ir.cleaned, resolver)
+        .filter(({ id }) => drafting.some((object) => object.id === id))
+        .map(({ bounds }) => bounds)
+    : [];
+  let trouble = measureTrouble(
+    current().outcome.finalDocument,
+    resolver,
+    false,
+  );
+  const corners = (net: CompiledNetV2) =>
+    trouble.get(net.logicalNetId)?.corners ?? 0;
+  const ranked = nets
+    .filter((net) => corners(net) >= 2)
+    .sort((a, b) => corners(b) - corners(a) || compareIds(a.netId, b.netId));
+  const getUnits = () =>
+    new Map(
+      pinAlignmentUnitsV2(ir, current().routed.candidate, "y", locked).flatMap(
+        ({ ids, movable }) =>
+          movable ? ids.map((id) => [id, ids] as const) : [],
+      ),
+    );
+  let movable = getUnits();
+  const xs = new Map(
+    [...current().routed.candidate.placements].map(([id, at]) => [
+      id,
+      at.position.x,
+    ]),
+  );
+  const columns = [
+    ...new Set(
+      [...xs]
+        .filter(([id]) => {
+          const kind = ir.instances.get(id)?.kind;
+          return kind !== "ground" && kind !== "vdd";
+        })
+        .map(([, x]) => x),
+    ),
+  ].sort((a, b) => a - b);
+  const columnIndex = new Map(columns.map((x, index) => [x, index]));
+  let proposals = 24;
+  for (const net of ranked) {
+    if (!hasTime() || proposals === 0) break;
+    if (corners(net) < 2) continue;
+    const candidate = current().routed.candidate;
+    const pins = placedAlignmentPinsV2(ir, candidate.placements, net);
+    const slides = pins.flatMap((a) => {
+      const ids = movable.get(a.id);
+      if (!ids) return [];
+      const aColumn = columnIndex.get(xs.get(a.id)!);
+      return pins.flatMap((b) => {
+        const bColumn = columnIndex.get(xs.get(b.id)!);
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        if (
+          ids.includes(b.id) ||
+          aColumn === undefined ||
+          bColumn === undefined ||
+          Math.abs(aColumn - bColumn) !== 1 ||
+          !dx ||
+          (!a.outward.x && !b.outward.x) ||
+          dx * a.outward.x < 0 ||
+          dx * b.outward.x > 0 ||
+          !dy ||
+          Math.abs(dy) > 3 * ir.grid ||
+          dy % ir.grid !== 0
+        )
+          return [];
+        return [{ a, b, ids, dy }];
+      });
+    });
+    slides.sort(
+      (a, b) =>
+        degrees.get(a.a.id)!.size - degrees.get(b.a.id)!.size ||
+        Math.abs(a.dy) - Math.abs(b.dy) ||
+        compareIds(a.a.id, b.a.id) ||
+        compareIds(a.b.id, b.b.id) ||
+        compareIds(a.a.pinName, b.a.pinName) ||
+        compareIds(a.b.pinName, b.b.pinName),
+    );
+    const tried = new Set<string>();
+    for (const { ids, dy } of slides) {
+      if (!hasTime() || proposals === 0) break;
+      const key = JSON.stringify([ids[0], dy]);
+      if (tried.has(key)) continue;
+      tried.add(key);
+      proposals--;
+      const moved = translatePinAlignmentUnitV2(
+        ir,
+        candidate,
+        ids,
+        "y",
+        dy,
+        obstacles,
+      );
+      if (moved && tryMove(moved.candidate)) {
+        trouble = measureTrouble(
+          current().outcome.finalDocument,
+          resolver,
+          false,
+        );
+        movable = getUnits();
+        break;
+      }
+    }
+  }
+}
+
 function swapColumns(
   ir: CompiledCircuitIR,
   candidate: PlacementCandidateV2,
@@ -314,7 +454,10 @@ export function refineRoutedLayoutV2(
   const fixed = (id: string) =>
     ir.instances.get(id)?.fixed || options.fixedInstanceIds?.has(id);
   let best = initial;
-  const tryMove = (candidate: PlacementCandidateV2 | undefined) => {
+  const tryMove = (
+    candidate: PlacementCandidateV2 | undefined,
+    cornerSlide = false,
+  ) => {
     if (!candidate || !hasTime()) return false;
     trials--;
     const routed = routeLayoutV2(ir, candidate, resolver, options);
@@ -328,7 +471,15 @@ export function refineRoutedLayoutV2(
     );
     if (!outcome?.gate0.ok || stopped()) return false;
     const energy = computeEnergyV2(outcome.finalDocument, resolver);
-    if (stopped() || compareEnergyV2(energy, best.energy) >= 0) return false;
+    if (
+      stopped() ||
+      compareEnergyV2(energy, best.energy) >= 0 ||
+      (cornerSlide &&
+        (energy.details.visibleCorners >= best.energy.details.visibleCorners ||
+          energy.details.potentialInversions >
+            best.energy.details.potentialInversions))
+    )
+      return false;
     best = { routed, outcome, energy };
     return true;
   };
@@ -390,6 +541,20 @@ export function refineRoutedLayoutV2(
     );
   }
   const savedMicroTrials = deferMicroShift ? microTrials : 0;
+  let slideTrials = Math.min(6, trials - microReserve - savedMicroTrials);
+  if (slideTrials > 0 && hasTime() && best.energy.details.visibleCorners >= 2) {
+    runCornerSlides(
+      ir,
+      () => best,
+      resolver,
+      options,
+      () => slideTrials > 0 && hasTime(),
+      (candidate) => {
+        slideTrials--;
+        return tryMove(candidate, true);
+      },
+    );
+  }
   trials = Math.min(trials, legacyTrials);
 
   const { crossings, visibleCorners } = best.energy.details;
