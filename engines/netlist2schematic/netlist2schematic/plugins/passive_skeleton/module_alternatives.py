@@ -82,9 +82,16 @@ def alternatives(par, frame, comps, nets, index, group, options, scene, channels
     points = [first_exit, _point_exit(par,frame,index,other,options)] if other else None
     own = {index[n] for n in group['members']}
     existing = tuple((frame.pos_of(i),frame.orient[i]) for i in sorted(own))
+    # A successfully inserted port-led module owns its approach direction.
+    # Finishing may translate it, but must not silently straighten the source
+    # branch again merely to save an internal bend in the wire estimator.
+    shaped = saved.get('port_shape')
     queue = []
     for direction in ((1,0),(-1,0),(0,1),(0,-1)):
         check_deadline(deadline, 'module_pose_targets')
+        outward = direction if first == 0 else tuple(-v for v in direction)
+        if shaped and outward != tuple(shaped['outward']):
+            continue
         # Reuse the same native template and permitted pin directions.
         try:
             geometry = _geometry(par,frame,comps,index,group,direction,options)
