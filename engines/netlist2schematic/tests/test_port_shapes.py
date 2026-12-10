@@ -15,9 +15,9 @@ from netlist2schematic.routing.routing_rules import RoutingOptions
 from netlist2schematic.routing.sa_routing import final_route, validate_final_routes
 
 
-def fixture(*, output=False, mirror=False, supply='0', renamed=False):
+def fixture(*, output=False, mirror=False, supply='0', renamed=False, no_ac=False):
     host = 'load' if output else 'input'
-    devices = dict(M=mos('load', 'input'), C=resistor(host, 'mid', 'C'),
+    devices = dict(M=mos('load', 'input'), C=resistor(host, 'mid', 'R' if no_ac else 'C'),
                    R=resistor('mid', 'feed'), V=source('VSRC', 'feed', supply))
     if renamed:
         names = {'M': 'Z', 'C': 'Y', 'R': 'X', 'V': 'W'}
@@ -79,6 +79,19 @@ class PortShapeTests(unittest.TestCase):
             self.assertIsNotNone(pl, report)
             self.assertEqual(len({pl.pos_of(ix[n])[0] for n in ('C', 'R', 'V')}), 1)
             self.assertTrue(all('port_shape' not in g['spacing'] for g in pl.passive_module_guides.values()))
+
+    def test_resistive_source_chain_keeps_original_shape_options(self):
+        core, cs, ns, ix, plan = fixture(no_ac=True)
+        positions=[]
+        for mode in ('off','port-led'):
+            with patch.dict(os.environ,{FLAG:mode}):
+                frame=make_frame(PAR,core,cs,ix,RoutingOptions())
+                self.assertIsNone(intent(PAR,frame,cs,ix,plan['groups'][0]))
+                pl,report=pack(PAR,core,cs,ns,ix,plan,RoutingOptions(),refine_terminal_placements=False)
+                self.assertIsNotNone(pl,report)
+                self.assertTrue(all('port_shape' not in g['spacing'] for g in pl.passive_module_guides.values()))
+                positions.append([(pl.pos_of(i),pl.orient[i]) for i in range(len(cs))])
+        self.assertEqual(*positions)
 
     def test_normal_finishing_preserves_the_accepted_approach_and_shape(self):
         from netlist2schematic.plugins.passive_skeleton.normal_choice import refine_modules
