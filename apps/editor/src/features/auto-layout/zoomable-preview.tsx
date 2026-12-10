@@ -125,14 +125,16 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
 
   // Plain wheel scrolling belongs to the dialog, so every Cell stays reachable.
   // Ctrl/Cmd + wheel (a trackpad pinch sends ctrlKey) zooms; React's wheel
-  // listener is passive and could not keep the dialog still. At a zoom limit
-  // the event also passes through.
+  // listener is passive and could not keep the dialog still. A modified
+  // wheel never reaches the browser, even at a zoom limit, so it cannot zoom
+  // the whole page.
   useEffect(() => {
     const target = box.current;
     if (!target) return;
     const el: HTMLDivElement = target;
     function onWheel(event: WheelEvent) {
       if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
       const unit =
         event.deltaMode === WheelEvent.DOM_DELTA_LINE
           ? 16
@@ -140,14 +142,6 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
             ? el.clientHeight
             : 1;
       const factor = Math.exp(-event.deltaY * unit * 0.0015);
-      const { scale } = current.current;
-      if (
-        factor === 1 ||
-        (factor < 1 && scale <= MIN_SCALE) ||
-        (factor > 1 && scale >= MAX_SCALE)
-      )
-        return;
-      event.preventDefault();
       const rect = el.getBoundingClientRect();
       zoomRef.current(
         factor,
@@ -155,8 +149,43 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
         event.clientY - rect.top,
       );
     }
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
+    // Safari reports trackpad pinches as gesture events instead of
+    // Ctrl+wheel (as in canvas/editor-canvas-surface.tsx).
+    type SafariGestureEvent = Event & {
+      scale?: number;
+      clientX: number;
+      clientY: number;
+    };
+    let lastScale = 1;
+    function gestureStart(event: Event) {
+      event.preventDefault();
+      lastScale = (event as SafariGestureEvent).scale ?? 1;
+    }
+    function gestureChange(event: Event) {
+      event.preventDefault();
+      const gesture = event as SafariGestureEvent;
+      if (!gesture.scale || gesture.scale <= 0 || lastScale <= 0) return;
+      const factor = gesture.scale / lastScale;
+      lastScale = gesture.scale;
+      const rect = el.getBoundingClientRect();
+      zoomRef.current(
+        factor,
+        gesture.clientX - rect.left,
+        gesture.clientY - rect.top,
+      );
+    }
+    const gestureEnd = (event: Event) => event.preventDefault();
+    const options = { passive: false };
+    el.addEventListener("wheel", onWheel, options);
+    el.addEventListener("gesturestart", gestureStart, options);
+    el.addEventListener("gesturechange", gestureChange, options);
+    el.addEventListener("gestureend", gestureEnd, options);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("gesturestart", gestureStart);
+      el.removeEventListener("gesturechange", gestureChange);
+      el.removeEventListener("gestureend", gestureEnd);
+    };
   }, []);
 
   function zoomCenter(factor: number) {
