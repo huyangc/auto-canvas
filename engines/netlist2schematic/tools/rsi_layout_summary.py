@@ -10,6 +10,7 @@ from pathlib import Path
 from statistics import median
 
 from rsi_experiment import file_hash, read, save
+from rsi_measure import checked_audit
 
 
 def successful(side):
@@ -92,11 +93,14 @@ def build(experiment, panel, output, review=None):
     data = read(panel)
     if data['protocol_sha256'] != file_hash(experiment/'protocol.json'):
         raise ValueError('Panel protocol differs')
+    protocol = read(experiment/'protocol.json')
     for row in data['cases']:
         for side in ('before', 'after'):
             item = row[side]
             if file_hash(item['path']) != item['record_sha256'] or read(item['path']) != item['record']:
                 raise ValueError('Panel request changed: '+row['tag'])
+            if checked_audit(Path(item['path']), item['record'], item['audit'], protocol)['status'] == 'pending':
+                raise ValueError('Panel audit no longer current: '+row['tag'])
     result = summarize_rows(data['cases'], read(experiment/'protocol.json')['inputs'],
                             read(review) if review else ())
     result.update(version='layout-round-summary-v1', panel=str(panel), panel_sha256=file_hash(panel),
