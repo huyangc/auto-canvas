@@ -334,12 +334,22 @@ function createEditorShortcutHandler({
       }
       return;
     }
-    if (globalThis.document?.querySelector(".cloud-shelf-dialog[open]")) return;
+    // Modal dialogs own the keyboard: the Compare Auto Layout results
+    // previews pan with the arrow keys, and its native Escape cancels it.
+    if (
+      globalThis.document?.querySelector(
+        ".cloud-shelf-dialog[open], .engine-comparison-dialog[open]",
+      )
+    )
+      return;
     if (
       event.target instanceof Element &&
       (event.target.closest(".project-tab-name-input") ||
         event.target.closest(".app-project-name-input") ||
         event.target.closest(".cloud-shelf-dialog, .change-log-dialog") ||
+        // The account menu's Auto Layout algorithm segments are buttons, not
+        // a typing target; U or Ctrl/Cmd+Z there must not undo the drawing.
+        event.target.closest(".layout-engine-setting") ||
         // An open File or account menu scrolls and closes itself; Escape
         // returns focus to its button, and no arrow pans. Enter and Space
         // activate its focused row, and Delete or Backspace never edits the

@@ -309,3 +309,42 @@ it("lets Enter activate the Notebook MCP toolbar trigger without finishing a can
   expect(finishWireAtPoint).toHaveBeenCalledOnce();
   trigger.remove();
 });
+
+it("leaves keys to the Auto Layout comparison and the algorithm segments", async () => {
+  const { editorCommands, render } = mountRouter(false);
+  await act(async () => render());
+
+  const dialog = document.createElement("dialog");
+  dialog.className = "engine-comparison-dialog";
+  dialog.setAttribute("open", "");
+  document.body.append(dialog);
+  for (const key of ["ArrowLeft", "ArrowDown", "Delete"])
+    expect(press({ key }).defaultPrevented).toBe(false);
+  press({ key: "z", ctrlKey: true });
+  expect(editorCommands.execute).not.toHaveBeenCalled();
+  dialog.remove();
+
+  const setting = document.createElement("div");
+  setting.className = "layout-engine-setting";
+  const segment = document.createElement("button");
+  setting.append(segment);
+  document.body.append(setting);
+  for (const init of [
+    { key: "u" },
+    { key: "z", ctrlKey: true },
+    { key: "z", metaKey: true },
+  ]) {
+    const event = new KeyboardEvent("keydown", {
+      ...init,
+      bubbles: true,
+      cancelable: true,
+    });
+    segment.dispatchEvent(event);
+  }
+  expect(editorCommands.execute).not.toHaveBeenCalled();
+  setting.remove();
+
+  // Elsewhere, Undo still reaches the drawing.
+  press({ key: "z", ctrlKey: true });
+  expect(editorCommands.execute).toHaveBeenCalledWith({ id: "history.undo" });
+});
