@@ -960,7 +960,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "67742ef02247950d31ec20e66832604e212c4ba4cd1e0c946db16800c75cf7a0",
+        "sha256": "8758408b1e9fd1d2385d343b3461dc15b280500a6fa554ad502c345d89d276f7",
         "task": "RSI-round4",
         "added": true
       }
@@ -1090,7 +1090,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "2ab16c9ae8f6a5f86aec0f6b02ac4a3fe442a91798e2e198080336b2fe743c19",
+        "sha256": "03f4a1d95dea6763a8f492fcdae9364ac9af8667f34f458e9636efdea8a0d83d",
         "task": "RSI-round4",
         "added": true
       }
@@ -1103,7 +1103,7 @@
       "sha256": "3db7a7145fe1a8fcd42f060297791200d0a17541374d479b3bf82dcc909bb58e",
       "upstreamBlob": "6129aa3462e00c44a6c9164158c8ac5363ccb8e1",
       "local": {
-        "sha256": "7c920e276fa9eaaea446292639ed6c30044dcb3b1e78f16b91f8061c03505b7a",
+        "sha256": "57b8c43767631e7bd4226463fc27f5ed89d0ed0ecc453381c6d2291097b4d438",
         "task": "RSI-eval100; RSI-round4"
       }
     },
@@ -1123,7 +1123,7 @@
       "sha256": "fb9b83398f382028e149ee112bf26341b0bce11369472192ee55ffb5a716ed43",
       "upstreamBlob": "21f871ba0316790f218c3826ef0db8855ff050ce",
       "local": {
-        "sha256": "dac2206da438735a4e39e3f6901ecaef6cfb6eeb9705f0ecd35ccf57b45fae8d",
+        "sha256": "50c76132c700589302ff9ece79455f49839d6482dcbc982d7128129bb0c28b56",
         "task": "RSI-eval100; RSI-round4"
       }
     },
@@ -2404,7 +2404,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "3a527f0732407827276c10866b9e71d2a5abf3301c79ed2d023d43c5c4376287",
+        "sha256": "4cb4c81aab425071fecb87947c9521f365169713cb46b715cca847b46885a9c6",
         "task": "RSI-round4",
         "added": true
       }

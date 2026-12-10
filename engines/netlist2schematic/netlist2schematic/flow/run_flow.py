@@ -138,6 +138,7 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
         from netlist2schematic.routing.routing_rules import RoutingOptions
         options = options or RoutingOptions(crossing_cost=500.0, bend_cost=30.0)
     stages = []
+    archive = None
     try:
         if policy == 'only':
             available = budget.allocate('bus_fallback', fallback_seconds, reserve=finishing_reserve)
@@ -272,6 +273,12 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
         _check_source(source, source_hash)
     except ROUTING_FAILURES as exc:
         _record_failure(exc, diagnostic_path, source)
+        if archive is not None:
+            archive.flush()
+        raise
+    except Exception:
+        if archive is not None:
+            archive.flush()
         raise
     placement, comps, nets, comp_index, metadata, routed_result = result
     metadata = deepcopy(metadata)
@@ -309,7 +316,8 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
         **({'presentation':{'style':'clean'}} if presentation=='clean' else {}),
         'placement': _saved_positions(placement, comps),
     }
-    return _finish(data, par, placement, comps, nets, comp_index, base, destination,
+    try:
+        return _finish(data, par, placement, comps, nets, comp_index, base, destination,
                    protected_paths={source}, options=options, routed_result=routed_result,
                    simplify_routes=simplify_routes, simplify_seconds=simplify_seconds,
                    diagram_budget=budget,
@@ -317,6 +325,9 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
                    **({'power_rails':power_rails} if power_rails != 'off' else {}),
                    formal_output=formal_output, formal_power_rails=formal_power_rails,
                    **({'embed_passives':True} if passive_embedding=='auto' else {}))
+    finally:
+        if archive is not None:
+            archive.flush()
 
 
 def _time_budget_failure(budget, stages):
