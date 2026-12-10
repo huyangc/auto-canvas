@@ -1,5 +1,6 @@
 """Pin an interrupted batch continuation without best-of-run substitution."""
 from pathlib import Path
+from math import isfinite
 
 from rsi_experiment import file_hash, read
 
@@ -38,6 +39,8 @@ def assemble(experiment, labels):
             raise ValueError('Continuation must retain runtime, strategy and protocol')
     cases, interrupted = {}, []
     for tag in tags:
+        requests = []
+        previous_start = float('-inf')
         for label, plan in zip(labels, loaded):
             if tag not in plan['cases']:
                 continue
@@ -49,6 +52,15 @@ def assemble(experiment, labels):
                     or record.get('experiment_env') != first['environment']
                     or record.get('production_defaults') != first['production_defaults']):
                 raise ValueError('Continuation request differs from its plan: ' + tag)
+            started = record.get('started_unix')
+            if (isinstance(started, bool) or not isinstance(started, (int, float))
+                    or not isfinite(started) or started <= previous_start):
+                raise ValueError('Continuation requests lack strict chronological order: ' + tag)
+            previous_start = started
+            requests.append((path, record))
+        # Check every timestamp before taking the first completed request.
+        # Otherwise an argument-order mistake can hide a previous failure.
+        for path, record in requests:
             if record['status'] == INTERRUPTED:
                 proof = path.with_name('interruption.json')
                 evidence = read(proof)
