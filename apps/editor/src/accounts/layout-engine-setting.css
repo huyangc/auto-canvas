@@ -59,10 +59,13 @@
   text-align: right;
 }
 
-/* Forced colors drop the box shadow; outline the chosen segment instead. */
+/* Forced colors drop the box shadow: a border marks the chosen segment,
+   leaving the outline to the keyboard focus ring. */
 @media (forced-colors: active) {
+  .layout-engine-setting .layout-engine-segment {
+    border: 2px solid transparent;
+  }
   .layout-engine-setting .layout-engine-segment[aria-pressed="true"] {
-    outline: 2px solid Highlight;
-    outline-offset: -2px;
+    border-color: Highlight;
   }
 }
