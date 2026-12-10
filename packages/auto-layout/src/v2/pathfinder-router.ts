@@ -208,7 +208,7 @@ export function routeNetOnGraph(
     let expansions = 0;
     const maxExpansions =
       maxExpansionsOverride ?? (obstacles.pins.length > 80 ? 22_000 : 18_000);
-    const bendCost = (polish ? 210 / 2.5 : isRail ? 9 : 16) * gridSize;
+    const bendCost = (polish ? 300 / 2.5 : isRail ? 14 : 26) * gridSize;
 
     while (heap.size > 0 && expansions < maxExpansions) {
       if (canContinue && expansions % 128 === 0 && !canContinue()) return false;

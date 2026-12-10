@@ -571,10 +571,10 @@ export function computeEnergyV2(
     project,
   );
   const route =
-    (crossingStats.signalCrossings * 960 +
+    (crossingStats.signalCrossings * 840 +
       crossingStats.railCrossings * 1_440 +
-      geometricBends * 210 +
-      sidewaysDepartures * 245 +
+      geometricBends * 300 +
+      sidewaysDepartures * 340 +
       normalizedDetour * 350 +
       normalizedWireSpan * 2.5 +
       outOfCorridorGrids * 18 +

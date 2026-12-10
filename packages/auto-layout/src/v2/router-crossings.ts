@@ -133,7 +133,7 @@ export function computeSymmetricCrossingCost(
     const pairHasRail = isRail || otherIsRail;
     const factor = isRail && !otherIsRail ? railToSignalFactor : 1;
     if (polish) {
-      total += ((pairHasRail ? 1_440 : 960) / 2.5) * gridSize * factor;
+      total += ((pairHasRail ? 1_440 : 840) / 2.5) * gridSize * factor;
       continue;
     }
     if (!pairHasRail) {

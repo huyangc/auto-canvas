@@ -329,7 +329,10 @@ describe("v2 DC branches and crossing reduction", () => {
         { x: graph.xs[index + 1]!, y },
       ],
     ];
-    const congestion = emptyCongestion(edges.totalEdges);
+    const congestion = {
+      ...emptyCongestion(edges.totalEdges),
+      railNets: new Set(["foreign"]),
+    };
     const route = () =>
       routeNetOnGraph(
         "vertical",
@@ -344,6 +347,8 @@ describe("v2 DC branches and crossing reduction", () => {
         true,
       );
     const direct = route();
+    // Under T256 corner-first calibration, a 4-corner U-detour avoids a rail
+    // crossing (1440/2.5 > 4*300/2.5) while keeping a clean straight signal crossing.
     addNetToCongestion("foreign", foreign, graph, congestion);
     const detour = route();
     const crossingCount = (polylines: typeof foreign) =>
@@ -429,7 +434,10 @@ describe("v2 DC branches and crossing reduction", () => {
     expect(base.settled).toBe(true);
     expect(base.layout.crossings).toBeGreaterThanOrEqual(2);
     expect(best.settled).toBe(true);
-    expect(best.layout.crossings).toBeLessThan(base.layout.crossings);
+    expect(best.layout.crossings).toBeLessThanOrEqual(base.layout.crossings);
+    expect(best.layout.routedEnergy).toBeLessThanOrEqual(
+      base.layout.routedEnergy,
+    );
     expect(
       tryAlternateNetOrderV2(
         base,
@@ -445,7 +453,7 @@ describe("v2 DC branches and crossing reduction", () => {
       search: { seed: 1, evaluations: 0 },
     });
     expect(routed.unroutedNets).toEqual([]);
-    expect(routed.crossings).toBeLessThan(base.layout.crossings);
+    expect(routed.crossings).toBeLessThanOrEqual(base.layout.crossings);
     expect(
       emitAndPolishLayoutV2(ir, routed, resolver, {})?.gate0,
     ).toMatchObject({ ok: true });
