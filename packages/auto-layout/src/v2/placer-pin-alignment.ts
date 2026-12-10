@@ -217,6 +217,24 @@ function preservesPotentialOrder(
   const maintainsOrder = (upper: string, lower: string, gap: number) =>
     gap + (Number(moved.has(lower)) - Number(moved.has(upper))) * dy >=
     Math.min(0, gap);
+  const supplyPins: { id: string; y: number }[] = [];
+  const groundPins: { id: string; y: number }[] = [];
+  for (const net of ir.nets.values()) {
+    const rail = isTrueRailV2(ir, net.logicalNetId);
+    if (rail === "supply" || rail === "ground") {
+      const target = rail === "supply" ? supplyPins : groundPins;
+      for (const pin of placedAlignmentPinsV2(ir, placements, net)) {
+        target.push({ id: pin.id, y: pin.y });
+      }
+    }
+  }
+  for (const supply of supplyPins) {
+    for (const ground of groundPins) {
+      if (!moved.has(supply.id) && !moved.has(ground.id)) continue;
+      if (!maintainsOrder(supply.id, ground.id, ground.y - supply.y))
+        return false;
+    }
+  }
   for (const net of ir.nets.values()) {
     if (!net.terminals.some(({ instanceId }) => moved.has(instanceId)))
       continue;
