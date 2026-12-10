@@ -73,7 +73,8 @@ const PAN_KEYS: Record<string, [number, number]> = {
 };
 
 /**
- * A fitted image the user can inspect: wheel or the buttons zoom, dragging
+ * A fitted image the user can inspect: Ctrl/Cmd + wheel, a pinch or the
+ * buttons zoom, dragging
  * or the arrow keys pan a zoomed view, a double-click or Fit returns to the
  * whole drawing.
  */
@@ -110,14 +111,28 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
 
-  // React's wheel listener is passive, so it cannot keep the dialog from
-  // scrolling while the preview zooms. At a zoom limit the wheel scrolls the
-  // dialog instead, so a fitted preview does not trap scrolling.
+  // A resized viewport rescales the image; keep the drawing in view.
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      const b = bounds();
+      setView((v) => clampView(v, b));
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Plain wheel scrolling belongs to the dialog, so every Cell stays reachable.
+  // Ctrl/Cmd + wheel (a trackpad pinch sends ctrlKey) zooms; React's wheel
+  // listener is passive and could not keep the dialog still. At a zoom limit
+  // the event also passes through.
   useEffect(() => {
     const target = box.current;
     if (!target) return;
     const el: HTMLDivElement = target;
     function onWheel(event: WheelEvent) {
+      if (!event.ctrlKey && !event.metaKey) return;
       const unit =
         event.deltaMode === WheelEvent.DOM_DELTA_LINE
           ? 16
@@ -157,6 +172,7 @@ export function ZoomablePreview({ src, alt }: { src: string; alt: string }) {
         data-zoomed={view.scale > 1 || undefined}
         tabIndex={0}
         aria-label={`${alt}: arrow keys pan when zoomed`}
+        title="Ctrl/⌘ + scroll or pinch to zoom, drag to pan, double-click to fit"
         onKeyDown={(event) => {
           const step = PAN_KEYS[event.key];
           if (!step || view.scale <= MIN_SCALE) return;
