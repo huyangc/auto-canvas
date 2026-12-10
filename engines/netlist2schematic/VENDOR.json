@@ -960,7 +960,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "828c3d833619fa3bdef9b43620ae0bc4f9324904d7f1451b648c70ef6257e85b",
+        "sha256": "8d64207d0834bf5476d15b32ab937ca4eb07a03084d0f3224d3fbfc5c7161e6a",
         "task": "RSI-round4",
         "added": true
       }
@@ -2964,8 +2964,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "88a7dcfec2f376640940ef323da0426d6ae629d16c0d5e5b5056179587613143",
-        "task": "RSI-eval100",
+        "sha256": "4850137483d894e9ff478c0f149a8022fa731d4c06752ee18d0d869c85ba9c1f",
+        "task": "RSI-eval100; RSI-round4",
         "added": true
       }
     },
@@ -3009,8 +3009,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "8bf6c42acd9639fd1d13b1f003c3f4f80653ef9e30894e629ca49074ed735b98",
-        "task": "RSI-eval100",
+        "sha256": "83598f3dae98b9a86648f9b910a7fae9881be999bf2ce565f9c74c06f15309fe",
+        "task": "RSI-eval100; RSI-round4",
         "added": true
       }
     },
@@ -3047,6 +3047,15 @@
       "local": {
         "sha256": "0e35a32d8ec469068d7f30c34c1ff59543903629649f1f96be942f7320adf111",
         "task": "RSI-eval100",
+        "added": true
+      }
+    },
+    "tests/test_rsi_replay.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "541b13fcccd2a1294491011967b44afe3a6dfca403c21f1ebaa2cf2c4c652e39",
+        "task": "RSI-round4",
         "added": true
       }
     },
@@ -3380,8 +3389,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "6d732954ddac44f01914c4972bf172e22b9fb79e2c523b884fe5db1cf29b5f9a",
-        "task": "RSI-eval100",
+        "sha256": "41ab947c17c4fb9e0554f3a6c5b667de448f05f30017db538d6b6b38240e33b9",
+        "task": "RSI-eval100; RSI-round4",
         "added": true
       }
     },
@@ -3407,7 +3416,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "b0d1ae1383d6fd6d8d82de298655102802082dde950a390b91924acb6c7944d3",
+        "sha256": "9341996fec835ff1ee1086cdcbad7bc5758c71378efbab4ab658dc84a73f2681",
         "task": "RSI-eval100; RSI-eval100-round3; RSI-round4",
         "added": true
       }
@@ -3416,8 +3425,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "a2746464d394dbd136cdca40f69acb60b9e5ff2342b50fed8ed76efbbbce342f",
-        "task": "RSI-eval100",
+        "sha256": "8ad8ef06c8a19fba2c78505ce341a97125b47ce542c6307da8599143c884656e",
+        "task": "RSI-eval100; RSI-round4",
         "added": true
       }
     },
@@ -3434,7 +3443,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "3427cd75046d82dc7ae6bd05dd84d19770a6a9c4c0ca2fbf30339c97002ad320",
+        "sha256": "f86f63a455be6043dd85051a8d561dae81305a14750114174435de5435bb22d7",
         "task": "RSI-round4",
         "added": true
       }
@@ -3484,5 +3493,5 @@
       "upstreamBlob": "0bba9d16d032e5245e59278f0b7c7ed6617cfff8"
     }
   },
-  "localChangesSha256": "0839f148b9f74758379c4477e077d84b73b4136b208eb2f03c38f687781d2c87"
+  "localChangesSha256": "7d6558e2a6864f68bdfc982079436ef02f19322f7e4f81a20bea20972204d4ad"
 }

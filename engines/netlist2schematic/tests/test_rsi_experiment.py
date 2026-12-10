@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 from types import SimpleNamespace
 import os
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -97,6 +98,61 @@ class ExperimentContractTests(unittest.TestCase):
                 rsi.execute_owned(['owned-child'],ROOT,Path(tmp)/'log',10)
             stop.assert_called_once_with(process)
             process.stdout.close.assert_called_once()
+
+    def test_capture_finalization_has_a_separate_bounded_deadline(self):
+        for finish, expected, stopped in ((2.5, 'complete', False), (20, 'timeout', True)):
+            with self.subTest(finish=finish), tempfile.TemporaryDirectory() as tmp:
+                clock = [0.0]
+                process = MagicMock()
+                process.stdout.__iter__.return_value = iter(())
+                def wait(timeout):
+                    if clock[0] + timeout >= finish:
+                        clock[0] = finish
+                        return 0
+                    clock[0] += timeout
+                    raise subprocess.TimeoutExpired('owned', timeout)
+                process.wait.side_effect = wait
+                proof = dict(delivery_sha256='delivery', native_sha256='native', svg_sha256='svg', written_unix=100.5)
+                with patch.object(rsi.subprocess, 'Popen', return_value=process), \
+                        patch.object(rsi.time, 'perf_counter', side_effect=lambda: clock[0]), \
+                        patch.object(rsi.time, 'time', return_value=100), \
+                        patch.object(rsi, 'confirmed_delivery', side_effect=lambda _: proof if clock[0] >= .5 else None), \
+                        patch('netlist2schematic.flow.process_budget.stop_tree') as stop:
+                    result = rsi.execute_owned(['owned'], ROOT, Path(tmp)/'log', 2,
+                        delivery_path=Path(tmp)/'flow-result.json', capture_seconds=3)
+                self.assertEqual(result['capture_finalization']['status'], expected)
+                self.assertLess(result['delivery_observed_seconds'], 2)
+                self.assertEqual(stop.called, stopped)
+                self.assertLessEqual(result['total_seconds'], 3.6)
+
+    def test_final_poll_uses_delivery_write_time_without_accepting_late_generation(self):
+        for written, expected in ((101.99, 'complete'), (102.01, 'not_observed')):
+            with self.subTest(written=written), tempfile.TemporaryDirectory() as tmp:
+                clock=[0.0]; process=MagicMock();process.stdout.__iter__.return_value=iter(())
+                def wait(timeout):
+                    if clock[0] >= 2:
+                        clock[0] += .2
+                        return 0
+                    clock[0]=min(2,clock[0]+timeout)
+                    raise subprocess.TimeoutExpired('owned',timeout)
+                process.wait.side_effect=wait
+                proof=dict(written_unix=written,delivery_sha256='d',native_sha256='n',svg_sha256='s')
+                with patch.object(rsi.subprocess,'Popen',return_value=process), \
+                        patch.object(rsi.time,'perf_counter',side_effect=lambda:clock[0]), \
+                        patch.object(rsi.time,'time',return_value=100), \
+                        patch.object(rsi,'confirmed_delivery',side_effect=lambda _:proof if clock[0]>=2 else None), \
+                        patch('netlist2schematic.flow.process_budget.stop_tree'):
+                    result=rsi.execute_owned(['owned'],ROOT,Path(tmp)/'log',2,
+                        delivery_path=Path(tmp)/'flow-result.json',capture_seconds=1)
+                self.assertEqual(result['capture_finalization']['status'],expected)
+
+    def test_capture_cannot_extend_a_request_without_confirmed_delivery(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = rsi.execute_owned([sys.executable, '-c', 'import time; time.sleep(10)'],
+                ROOT, Path(tmp)/'log', .2, delivery_path=Path(tmp)/'flow-result.json', capture_seconds=10)
+        self.assertEqual(result['exit_code'], 124)
+        self.assertEqual(result['capture_finalization']['status'], 'not_observed')
+        self.assertLess(result['total_seconds'], 5)
 
     def test_relative_paths_are_resolved_before_child_cwd_changes(self):
         with tempfile.TemporaryDirectory() as tmp:
