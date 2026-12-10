@@ -438,8 +438,10 @@ describe("v2 Tier 3 calibration", () => {
     expect(eCross.details.signalCrossings).toBe(1);
     expect(eShort.details.signalCrossings).toBe(0);
     expect(eScenic.details.signalCrossings).toBe(0);
-    expect(eShort.total).toBeLessThan(eCross.total);
-    expect(eCross.total).toBeLessThan(eScenic.total);
+    // Under corner-first calibration (T256), a clean 0-bend crossing beats a
+    // 4-corner sideways U-bypass, which in turn beats a scenic wraparound.
+    expect(eCross.total).toBeLessThan(eShort.total);
+    expect(eShort.total).toBeLessThan(eScenic.total);
 
     // A tangential turn at a grid-landed pin needs no axial lead-out.
     const makeChannelVsSideways = (sideways: boolean) => {

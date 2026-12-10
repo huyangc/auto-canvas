@@ -519,7 +519,12 @@ export function refineRoutedLayoutV2(
     ir.instances.size >= 16 && best.energy.details.crossings >= 2;
   const microCap =
     ir.instances.size >= 16 && best.energy.details.visibleCorners >= 24 ? 6 : 4;
-  let microTrials = Math.min(microCap, Math.max(0, trials - microReserve));
+  // Keep up to four remaining trials available for corner slides.
+  const cornerReserve = best.energy.details.visibleCorners >= 2 ? 4 : 0;
+  let microTrials = Math.min(
+    microCap,
+    Math.max(0, trials - Math.max(microReserve, cornerReserve)),
+  );
   if (
     !deferMicroShift &&
     ((deviceCount <= 24 && best.energy.details.visibleCorners >= 4) ||
@@ -541,7 +546,11 @@ export function refineRoutedLayoutV2(
     );
   }
   const savedMicroTrials = deferMicroShift ? microTrials : 0;
-  let slideTrials = Math.min(6, trials - microReserve - savedMicroTrials);
+  let slideTrials = Math.min(
+    8,
+    trials,
+    Math.max(cornerReserve, trials - microReserve - savedMicroTrials),
+  );
   if (slideTrials > 0 && hasTime() && best.energy.details.visibleCorners >= 2) {
     runCornerSlides(
       ir,
@@ -555,7 +564,8 @@ export function refineRoutedLayoutV2(
       },
     );
   }
-  trials = Math.min(trials, legacyTrials);
+  // The deferred micro-shift pass can still spend its saved trials later.
+  trials = Math.min(trials - savedMicroTrials, legacyTrials);
 
   const { crossings, visibleCorners } = best.energy.details;
   if (!hasTime() || (crossings === 0 && visibleCorners <= 2 * deviceCount))

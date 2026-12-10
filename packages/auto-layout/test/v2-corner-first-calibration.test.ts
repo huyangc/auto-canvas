@@ -1,0 +1,246 @@
+import { createEmptyProject, createRoutePath, type Point } from "@icm/model";
+import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
+import { expect, it } from "vitest";
+import type { Placement } from "../src/types.js";
+import {
+  checkGate0Integrity,
+  compareEnergyV2,
+  computeEnergyV2,
+} from "../src/v2/energy.js";
+import { emitAndPolishLayoutV2 } from "../src/v2/label-and-emit.js";
+import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
+import { routeLayoutV2, routeNetOnGraph } from "../src/v2/pathfinder-router.js";
+import { refineRoutedLayoutV2 } from "../src/v2/post-route-refine.js";
+import {
+  addNetToCongestion,
+  buildObstacleModel,
+  buildStaticEdgeTable,
+  type CongestionMap,
+} from "../src/v2/router-grid.js";
+import { circuit } from "./document-fixture.js";
+
+const resolver = createProjectSymbolResolver(
+  createEmptyProject("corner-first", "Corner first"),
+  builtInSymbols,
+);
+
+const left = { x: -40, y: 0 };
+const right = { x: 40, y: 0 };
+const top = { x: 0, y: -10 };
+const bottom = { x: 0, y: 10 };
+
+function crossingDocument(bends: Point[] = []) {
+  const document = circuit({}, { horizontal: [], vertical: [] });
+  document.presentation.grid = 10;
+  const wire = (netId: string, a: Point, b: Point, bends: Point[]) => {
+    const start = `${netId}-start`;
+    const end = `${netId}-end`;
+    document.junctions.push(
+      { id: start, netId, position: a },
+      { id: end, netId, position: b },
+    );
+    return createRoutePath({
+      id: `${netId}-wire`,
+      netId,
+      start: { kind: "junction", junctionId: start },
+      end: { kind: "junction", junctionId: end },
+      bends,
+      modes: [...bends.map(() => "manual" as const), "manual"],
+    });
+  };
+  document.routes = [
+    wire("horizontal", left, right, bends),
+    wire("vertical", top, bottom, []),
+  ];
+  return document;
+}
+
+it("scores one straight signal crossing below three detour bends", () => {
+  const crossing = computeEnergyV2(crossingDocument(), resolver);
+  const detour = computeEnergyV2(
+    crossingDocument([
+      { x: -20, y: 0 },
+      { x: -20, y: 20 },
+      { x: right.x, y: 20 },
+    ]),
+    resolver,
+  );
+  expect(crossing.details).toMatchObject({
+    signalCrossings: 1,
+    bends: 0,
+    sidewaysDepartures: 0,
+  });
+  expect(detour.details).toMatchObject({
+    signalCrossings: 0,
+    bends: 3,
+    sidewaysDepartures: 0,
+  });
+  expect(compareEnergyV2(crossing, detour)).toBe(-1);
+});
+
+it.each([false, true])(
+  "routes straight across a signal instead of making a four-bend U-detour (polish=%s)",
+  (polish) => {
+    const straight = crossingDocument();
+    const detour = crossingDocument([
+      { x: -20, y: 0 },
+      { x: -20, y: 20 },
+      { x: 20, y: 20 },
+      { x: 20, y: 0 },
+    ]);
+    for (const document of [straight, detour])
+      expect(checkGate0Integrity(straight, document, resolver).reasons).toEqual(
+        [],
+      );
+    expect(computeEnergyV2(detour, resolver).details).toMatchObject({
+      signalCrossings: 0,
+      bends: 4,
+    });
+
+    const ir = compileCircuitV2(straight, resolver, {});
+    if ("error" in ir) throw new Error(ir.error.message);
+    const obstacles = buildObstacleModel(
+      ir,
+      {
+        tag: "crossing-fixture",
+        placements: new Map(),
+        reservedLabelBoxes: [],
+        addedMarkers: [],
+        proxyEnergy: 0,
+      },
+      resolver,
+    );
+    const xs = [left.x, -20, 0, 20, right.x];
+    const ys = [top.y, 0, bottom.y, 20];
+    const graph = {
+      xs,
+      ys,
+      xIdx: new Map(xs.map((x, index) => [x, index])),
+      yIdx: new Map(ys.map((y, index) => [y, index])),
+    };
+    const table = buildStaticEdgeTable(graph, obstacles, ir.grid);
+    const congestion: CongestionMap = {
+      edges: new Array(table.totalEdges),
+      history: new Float64Array(table.totalEdges).fill(1),
+      horizPass: new Map(),
+      vertPass: new Map(),
+      nodeTouch: new Map(),
+      footprints: new Map(),
+      localRailBases: new Map(),
+      railNets: new Set(),
+      railCrossingCost: 96,
+      crossHistory: new Map(),
+    };
+    addNetToCongestion("vertical", [[top, bottom]], graph, congestion);
+
+    const routed = routeNetOnGraph(
+      "horizontal",
+      false,
+      [
+        { contact: left, landing: left, outward: { x: 1, y: 0 } },
+        { contact: right, landing: right, outward: { x: -1, y: 0 } },
+      ],
+      graph,
+      table,
+      obstacles,
+      congestion,
+      ir.grid,
+      0.5,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      polish,
+    );
+    expect(routed).toEqual({ failed: false, polylines: [[left, right]] });
+  },
+);
+
+it("straightens a Z-jog within the trial budget despite an unrelated crossing", () => {
+  const at = (x: number, y: number, rotation: Placement["rotation"] = 0) =>
+    ({ position: { x, y }, rotation, mirror: "none" }) satisfies Placement;
+  const placements = new Map([
+    ["left", at(-160, 0)],
+    ["right", at(160, 0)],
+    ["top", at(0, -120, 90)],
+    ["bottom", at(0, 120, 90)],
+    ["driver", at(240, 300)],
+    ["upper", at(480, 315)],
+    ["lower", at(480, 415)],
+  ]);
+  const document = circuit(
+    {
+      left: "inverter",
+      right: "inverter",
+      top: "inverter",
+      bottom: "inverter",
+      driver: "inverter",
+      upper: "nmos",
+      lower: "nmos",
+    },
+    {
+      horizontal: ["left.Y", "right.A"],
+      vertical: ["top.Y", "bottom.A"],
+      jog: ["driver.Y", "upper.G"],
+      stack: ["upper.S", "lower.D"],
+    },
+  );
+  document.presentation.grid = 5;
+  for (const instance of document.instances)
+    instance.placement = placements.get(instance.id) ?? null;
+  const options = {
+    fixedInstanceIds: new Set(["left", "right", "top", "bottom", "driver"]),
+    search: { seed: 1, evaluations: 4 },
+  };
+  const ir = compileCircuitV2(document, resolver, options);
+  if ("error" in ir) throw new Error(ir.error.message);
+  const routed = routeLayoutV2(
+    ir,
+    {
+      tag: "crossing-and-jog",
+      placements,
+      reservedLabelBoxes: [],
+      addedMarkers: [],
+      proxyEnergy: 0,
+    },
+    resolver,
+    options,
+  );
+  const outcome = emitAndPolishLayoutV2(ir, routed, resolver, options);
+  if (!outcome?.gate0.ok) throw new Error(JSON.stringify(outcome?.gate0));
+  const energy = computeEnergyV2(outcome.finalDocument, resolver);
+  expect(energy.details).toMatchObject({
+    visibleCorners: 2,
+    signalCrossings: 1,
+  });
+  const initial = { routed, outcome, energy };
+
+  const refined = refineRoutedLayoutV2(ir, initial, resolver, options);
+  expect(refined.routed.candidate.placements.get("upper")).toEqual(
+    at(480, 300),
+  );
+  expect(refined.routed.candidate.placements.get("lower")).toEqual(
+    at(480, 400),
+  );
+  expect(refined.energy.details).toMatchObject({
+    visibleCorners: 0,
+    signalCrossings: 1,
+  });
+  expect(
+    checkGate0Integrity(document, refined.outcome.finalDocument, resolver)
+      .reasons,
+  ).toEqual([]);
+
+  for (const limit of [
+    { evaluations: 0 },
+    { deadline: Date.now() },
+    { signal: AbortSignal.abort() },
+  ]) {
+    expect(
+      refineRoutedLayoutV2(ir, initial, resolver, {
+        ...options,
+        search: { ...options.search, ...limit },
+      }),
+    ).toBe(initial);
+  }
+});
