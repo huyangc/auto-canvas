@@ -1,8 +1,9 @@
 .engine-comparison-dialog.editor-action-dialog {
-  width: min(64rem, 92vw);
+  width: min(96rem, 96vw);
+  max-width: 96vw;
 }
 .engine-comparison-dialog .editor-action-dialog-body {
-  max-height: 65vh;
+  max-height: 78vh;
   overflow: auto;
 }
 .engine-comparison-pair {
@@ -10,9 +11,47 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
 }
-.engine-comparison-pair img {
-  width: 100%;
-  height: 16rem;
-  object-fit: contain;
+
+/* Wheel or +/− zooms, drag pans, double-click fits. */
+.zoomable-preview-viewport {
+  position: relative;
+  height: min(60vh, 36rem);
+  overflow: hidden;
+  border: 1px solid var(--icm-border);
+  border-radius: 6px;
   background: white;
+  cursor: zoom-in;
+  touch-action: none;
+  user-select: none;
+}
+.zoomable-preview-viewport[data-zoomed] {
+  cursor: grab;
+}
+.zoomable-preview-viewport[data-zoomed]:active {
+  cursor: grabbing;
+}
+.zoomable-preview-viewport img {
+  position: absolute;
+  max-width: none;
+  object-fit: contain;
+  pointer-events: none;
+}
+.zoomable-preview-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 4px;
+}
+.zoomable-preview-tools button {
+  min-width: 2rem;
+  min-height: 26px;
+  padding: 0 8px;
+}
+.zoomable-preview-tools output {
+  min-width: 3.5rem;
+  color: var(--icm-text-muted);
+  font-size: var(--icm-font-sm);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
