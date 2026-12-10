@@ -12,7 +12,7 @@ import subprocess
 import sys
 import time
 
-from rsi_experiment import (digest, engine_files, execute_owned, file_hash,
+from rsi_experiment import (capture_delivery_valid, digest, engine_files, execute_owned, file_hash,
                             first_legal_timing, read, resources, save)
 
 FOLDER = 'layout-routing-20261209'
@@ -105,10 +105,11 @@ def run(args):
         save(output/'experiment-record.json', record)
         print('START', args.label, tag, flush=True)
         record.update(execute_owned(command, engine, output/'flow.log', protocol['seconds'], flags,
-                                    production_defaults=args.production_defaults))
+                                    production_defaults=args.production_defaults,
+                                    delivery_path=output/'flow-result.json' if capture else None))
         if engine_files(engine) != code or file_hash(info['source']) != info['sha256']:
             record['status'] = 'invalidated_by_input_or_code_change'
-        elif record['exit_code'] == 0 and (output/'flow-result.json').is_file():
+        elif (record['exit_code'] == 0 or capture_delivery_valid(record)) and (output/'flow-result.json').is_file():
             flow = read(output/'flow-result.json')
             native = Path(flow.get('native_placement', ''))
             svg = Path(flow.get('display', {}).get('primary_svg', ''))

@@ -260,9 +260,14 @@ repository checker. An upstream update must reconcile these local additions.
 | `tests/test_passive_network_rows.py` | Local addition |
 | `tests/test_retained_defaults.py` | Local addition |
 | `tests/test_rsi_comparison.py` | Local addition |
+| `tests/test_rsi_experiment.py` | Local addition |
+| `tests/test_rsi_measure.py` | Local addition |
+| `tests/test_rsi_replay.py` | Local addition |
 | `tests/test_rsi_vendor.py` | Local addition |
 | `tools/rsi_candidate_review.py` | Local addition |
 | `tools/rsi_comparison.py` | Local addition |
+| `tools/rsi_experiment.py` | Local addition |
 | `tools/rsi_layout_routing.py` | Local addition |
+| `tools/rsi_measure.py` | Local addition |
 | `tools/rsi_replay.py` | Local addition |
 | `tools/rsi_vendor.py` | Local addition |

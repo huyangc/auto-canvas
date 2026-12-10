@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'tools'))
 from rsi_measure import (AUDIT_VERSION, canonical_dependencies, checked_audit, delivery_binding,
                          first_legal_timing, save_audit, validator_identity, verify_saved_request, verify_validator)
-from rsi_experiment import engine_files, resources
+from rsi_experiment import confirmed_delivery, engine_files, resources
 from rsi_experiment import file_hash, save
 from rsi_measure import audit, negative_evidence, verify_measurement
 
@@ -60,6 +60,19 @@ class DeliveryEvidenceTests(unittest.TestCase):
             record=deepcopy(self.record)
             record.update(status=state,exit_code=code)
             self.assertIsNone(delivery_binding(record))
+
+    def test_evidence_timeout_preserves_only_a_verified_timely_delivery(self):
+        self.record.update(exit_code=124, command=['run_flow.py', '--time-seconds', '120', '--capture-candidates'],
+            generation_budget_seconds=120, delivery_completed_seconds=119, delivery_observed_seconds=121,
+            capture_finalization=dict(status='timeout', verified_delivery=confirmed_delivery(self.root/'flow-result.json')))
+        self.assertIsNotNone(delivery_binding(self.record))
+        for update in (dict(delivery_completed_seconds=121), dict(generation_budget_seconds=121),
+                       dict(command=['run_flow.py']), dict(capture_finalization={'status':'timeout'})):
+            with self.subTest(update=update):
+                bad=deepcopy(self.record);bad.update(update)
+                self.assertIsNone(delivery_binding(bad))
+        Path(self.record['formal_svg']).write_text('<svg>changed</svg>',encoding='utf8')
+        self.assertIsNone(delivery_binding(self.record))
 
     def test_recorded_flow_and_svg_hashes_must_match(self):
         self.record['flow_result']['native_sha256']='changed'

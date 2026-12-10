@@ -15,9 +15,10 @@ import time
 from statistics import median
 import xml.etree.ElementTree as ET
 
-from rsi_experiment import digest, engine_files, file_hash, read, resources, save, first_legal_timing
+from rsi_experiment import (capture_delivery_valid, digest, engine_files, file_hash, read,
+                            resources, save, first_legal_timing)
 
-AUDIT_VERSION = 'delivery-bound-v3'
+AUDIT_VERSION = 'delivery-bound-v4'
 
 
 def validator_identity(protocol):
@@ -194,7 +195,7 @@ def frozen_readability(scene, experiment, record, evaluator, research, area):
 def delivery_binding(record):
     """Bind measurements to one successfully delivered native/formal artifact set."""
     if (record.get('status') != 'complete_artifacts_pending_independent_audit'
-            or record.get('exit_code') != 0):
+            or (record.get('exit_code') != 0 and not capture_delivery_valid(record))):
         return None
     flow = read(Path(record['output'])/'flow-result.json')
     if flow != record.get('flow_result'):
@@ -246,7 +247,11 @@ def negative_evidence(path, record):
 def checked_audit(path, record, audit_record, protocol):
     """Saved measurements remain usable only while their evidence is intact."""
     try:
-        if (audit_record.get('audit_version') != AUDIT_VERSION or
+        version = audit_record.get('audit_version')
+        # v3 never accepted a valid delivery with a failed evidence writer.
+        compatible = version == AUDIT_VERSION or (version == 'delivery-bound-v3'
+            and (record.get('exit_code') == 0 or audit_record.get('status') != 'valid'))
+        if (not compatible or
                 audit_record.get('validator_identity') != validator_identity(protocol) or
                 audit_record.get('record_sha256') != file_hash(path)):
             raise ValueError('audit/validator/request identity changed')
