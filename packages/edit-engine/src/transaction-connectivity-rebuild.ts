@@ -61,9 +61,20 @@ function partitionNet(
   const terminals = net.terminals;
   // Read visibility before membership changes. Mid-partition, a bulk default
   // still names this Net, so a body pin moved to a new fragment looks drawn.
+  // Only the pins of parts that anchor a label on this Net are ranked.
+  const anchoredParts = new Set(
+    draft.annotations.flatMap((a) =>
+      a.anchor.kind === "object" &&
+      (a.netId === net.id ||
+        (a.binding?.kind === "net-name" && a.binding.netId === net.id))
+        ? [a.anchor.objectId]
+        : [],
+    ),
+  );
   const visible = new Set(
-    resolver
+    resolver && anchoredParts.size
       ? terminals
+          .filter((t) => anchoredParts.has(t.instanceId))
           .map((t) => ({ kind: "terminal" as const, ...t }))
           .filter((endpoint) => isVisibleEndpoint(draft, resolver, endpoint))
           .map(endpointKey)
