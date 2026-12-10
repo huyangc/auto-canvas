@@ -1,44 +1,43 @@
-"""Supplemental cases cannot silently alter the frozen main comparison."""
-import importlib.util
+"""Only reuse an exact frozen baseline request, including failed requests."""
 from pathlib import Path
 import sys
 import tempfile
 import unittest
 
-TOOLS = Path(__file__).resolve().parents[1]/'tools'
-sys.path.insert(0, str(TOOLS))
-spec = importlib.util.spec_from_file_location('layout_roster', TOOLS/'rsi_layout_routing.py')
-runner = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(runner)
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
+from rsi_experiment import save, file_hash
+from rsi_layout_panel import baseline_records
 
 
-class FrozenRosterTests(unittest.TestCase):
-    def test_supplement_is_distinct_and_all_files_are_immutable(self):
-        protocol = dict(inputs={'E001': {}}, manifest_sha256='main', split_sha256='split')
-        self.assertIs(runner.frozen_inputs(protocol), protocol['inputs'])
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            case = root/'case'
-            case.mkdir()
-            (case/'input.cir').write_text('R1 a 0 1k\n', encoding='utf8')
-            (case/'gt.svg').write_text('<svg/>', encoding='utf8')
-            data = dict(main_manifest_sha256='main', split_sha256='split', cases=[dict(
-                tag='S1', folder='case', source=str(case/'input.cir'),
-                sha256=runner.file_hash(case/'input.cir'),
-                files={n: runner.file_hash(case/n) for n in ('input.cir', 'gt.svg')})])
-            path = root/'manifest.json'
-            runner.save(path, data)
-            self.assertEqual(set(runner.frozen_inputs(protocol, path)), {'S1'})
-            data['cases'][0]['tag'] = 'E001'
-            runner.save(path, data)
-            with self.assertRaisesRegex(ValueError, 'distinct'):
-                runner.frozen_inputs(protocol, path)
-            data['cases'][0]['tag'] = 'S1'
-            runner.save(path, data)
-            (case/'gt.svg').write_text('<svg>changed</svg>', encoding='utf8')
-            with self.assertRaisesRegex(ValueError, 'changed'):
-                runner.frozen_inputs(protocol, path)
+class BaselineRosterTests(unittest.TestCase):
+    def fixture(self, root):
+        save(root/'protocol.json',dict(version='test'))
+        record=dict(tag='E001',code_files={'runtime.py':'frozen'},production_defaults=True,
+                    status='timed_out')
+        path=root/'request.json';save(path,record)
+        roster=dict(version='layout-baseline-roster-v1',protocol_sha256=file_hash(root/'protocol.json'),
+                    code_files=record['code_files'],cases={'E001':dict(record=str(path),record_sha256=file_hash(path))})
+        save(root/'roster.json',roster)
+        return path,record,roster
 
+    def test_identical_failed_request_is_kept_in_roster(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);path,_,_=self.fixture(root)
+            self.assertEqual(baseline_records(root,root/'roster.json',['E001']),{'E001':path})
 
-if __name__ == '__main__':
-    unittest.main()
+    def test_changed_request_and_wrong_runtime_or_case_fail(self):
+        for key,value,repin in [('status','success',False),('tag','E002',True),
+                              ('production_defaults',False,True),('code_files',{},True)]:
+            with tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp);path,record,roster=self.fixture(root)
+                record[key]=value;save(path,record)
+                if repin:
+                    roster['cases']['E001']['record_sha256']=file_hash(path)
+                    save(root/'roster.json',roster)
+                with self.assertRaises(ValueError):baseline_records(root,root/'roster.json',['E001'])
+
+    def test_different_protocol_cannot_reuse_images(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);self.fixture(root)
+            save(root/'protocol.json',dict(version='changed'))
+            with self.assertRaises(ValueError):baseline_records(root,root/'roster.json',['E001'])
