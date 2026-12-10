@@ -1,5 +1,5 @@
 """Presentation feasibility may filter a winner; it never reroutes a candidate."""
-from contextlib import redirect_stdout
+from contextlib import contextmanager, redirect_stdout
 from io import StringIO
 import json
 from pathlib import Path
@@ -46,6 +46,27 @@ class PresentationEligibilityTests(unittest.TestCase):
             result = checker(Path('unread.cir'), None, None, 7, budget, 'off', 'hash')((None,) * 8 + ('2',))
         self.assertEqual(result['status'], 'not_checked')
         self.assertEqual(result['reason'], 'final_publication_reserve')
+
+    def test_temporary_export_or_cleanup_error_is_unknown_not_native_failure(self):
+        original_directory = tempfile.TemporaryDirectory
+
+        @contextmanager
+        def cleanup_error(**kwargs):
+            with original_directory(**kwargs) as directory:
+                yield directory
+            raise OSError('temporary cleanup unavailable')
+
+        for failure in ('export', 'cleanup'):
+            with self.subTest(failure=failure), \
+                    patch('netlist2schematic.flow.candidate_state.snapshot', return_value={}), \
+                    patch('netlist2schematic.flow.presentation_eligibility.tempfile.TemporaryDirectory',
+                          side_effect=cleanup_error if failure == 'cleanup' else original_directory), \
+                    patch('netlist2schematic.plugins.formal_output.formal_output.generate',
+                          side_effect=OSError('temporary export unavailable') if failure == 'export' else None):
+                result = checker(Path('unread.cir'), None, None, 7,
+                                 DiagramBudget(30), 'off', 'hash')((None,) * 8 + ('2',))
+            self.assertEqual(result['status'], 'not_checked')
+            self.assertEqual(result['reason'], 'temporary_snapshot_unavailable')
 
     def schedule(self, check):
         fixture = pipeline_tests.IndependentCandidateTests()

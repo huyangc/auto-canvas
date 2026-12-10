@@ -6,10 +6,21 @@ import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from rsi_experiment import save, file_hash
-from rsi_layout_panel import baseline_records, verify_plan_record
+from rsi_layout_panel import baseline_records, presentation_selection_note, verify_plan_record
 
 
 class BaselineRosterTests(unittest.TestCase):
+    def test_panel_distinguishes_verified_unknown_and_failed_selection(self):
+        checks = [dict(candidate_id='3', status='failed')]
+        for status, expected in [('valid', '预检通过'), ('not_checked', '资格仍未知'),
+                                 ('no_verified_presentation', '不代表正式交付成功')]:
+            with self.subTest(status=status):
+                note = presentation_selection_note(dict(checks=checks, stop_reason=status))
+                self.assertIn('候选3', note)
+                self.assertIn(expected, note)
+                if status != 'valid':
+                    self.assertNotIn('预检通过', note)
+
     def test_label_mode_binds_code_strategy_and_defaults_before_audit(self):
         plan = dict(cases=['E001'], code_files={'runtime.py':'frozen'},
                     production_defaults=False, environment={'strategy':'enabled'})
