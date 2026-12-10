@@ -6,10 +6,21 @@ import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from rsi_experiment import save, file_hash
-from rsi_layout_panel import baseline_records
+from rsi_layout_panel import baseline_records, verify_plan_record
 
 
 class BaselineRosterTests(unittest.TestCase):
+    def test_label_mode_binds_code_strategy_and_defaults_before_audit(self):
+        plan = dict(cases=['E001'], code_files={'runtime.py':'frozen'},
+                    production_defaults=False, environment={'strategy':'enabled'})
+        record = dict(tag='E001', code_files=plan['code_files'],
+                      production_defaults=False, experiment_env=plan['environment'], status='failed')
+        verify_plan_record(record, plan, 'E001')
+        for key, value in [('tag','E002'), ('code_files',{}),
+                           ('production_defaults',True), ('experiment_env',{})]:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                verify_plan_record(dict(record, **{key:value}), plan, 'E001')
+
     def fixture(self, root):
         save(root/'protocol.json',dict(version='test'))
         record=dict(tag='E001',code_files={'runtime.py':'frozen'},production_defaults=True,

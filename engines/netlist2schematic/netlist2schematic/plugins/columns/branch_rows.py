@@ -109,6 +109,7 @@ def plan_branch_correspondence(par, devices, comps, nets, index, row_of, structu
     report['target_search'] = search
     cost_cache = {}
     cost_started = cost_deadline = None
+    cyclic = set()
 
     def finish(reason):
         nonlocal current
@@ -116,6 +117,8 @@ def plan_branch_correspondence(par, devices, comps, nets, index, row_of, structu
         from .display_domains import FLAG, coordinate
         if strategy_mode(FLAG) == 'coordinate' and reason not in ('deadline', 'original_order_inconsistent'):
             protected = {comps[n]['id'] if isinstance(n, int) else n for n in fixed}
+            # A supply/fixed lock label can hide the same device's cycle role.
+            protected.update(cyclic)
             protected.update(n for col in report['columns']
                              if col['locked_reason'] == 'original_conduction_cycle' for n in col['members'])
             current, domain = coordinate(current, active, report['relations'], report['strict_orders'],
@@ -140,6 +143,7 @@ def plan_branch_correspondence(par, devices, comps, nets, index, row_of, structu
     columns = plan['columns']
     owner = {n: k for k, column in enumerate(columns) for n in column['members']}
     orders, accepted, rejected, sccs = _conduction_orders(devices, bridges)
+    cyclic = {n for scc in sccs for n in scc['devices']}
     if display_orders:
         from netlist2schematic.plugins.passive_skeleton.network_rows import compatible_orders
         added, skipped_orders = compatible_orders(devices, orders, display_orders)
@@ -156,7 +160,6 @@ def plan_branch_correspondence(par, devices, comps, nets, index, row_of, structu
     if any(rows[o['upper']] >= rows[o['lower']] for o in orders):
         return finish('original_order_inconsistent')
     fixed_ids = {comps[n]['id'] if isinstance(n, int) else n for n in fixed}
-    cyclic = {n for scc in sccs for n in scc['devices']}
     powered = {net for c in comps for net in c['nodes'].values() if par.power_marker_sym(net)}
     # Existing, accepted R/L supply continuations remain supply anchors.
     while True:

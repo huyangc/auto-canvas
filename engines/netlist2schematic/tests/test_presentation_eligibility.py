@@ -8,11 +8,45 @@ import unittest
 from unittest.mock import patch
 
 from netlist2schematic.flow.diagram_budget import DiagramBudget
-from netlist2schematic.flow.presentation_eligibility import FLAG, checker
+from netlist2schematic.flow.presentation_eligibility import FLAG, checker, choose
 from tests import test_candidate_pipeline as pipeline_tests
 
 
 class PresentationEligibilityTests(unittest.TestCase):
+    def test_structural_exclusion_survives_filtered_selection(self):
+        rows = [(None,) * 8 + (name,) for name in ('excluded', 'winner')]
+        def select(options):
+            excluded = [r[8] for r in options if r[8] == 'excluded']
+            return next(r for r in options if r[8] != 'excluded'), dict(structure_excluded_candidates=excluded)
+        winner, report = choose(rows, select, lambda row: dict(status='valid'))
+        self.assertEqual(winner[8], 'winner')
+        self.assertEqual(report['structure_excluded_candidates'], ['excluded'])
+
+    def test_unavailable_temporary_storage_keeps_native_publication_eligible(self):
+        for target in ('netlist2schematic.flow.presentation_eligibility.tempfile.TemporaryDirectory',
+                       'netlist2schematic.common.sa_common.write_json'):
+            with self.subTest(target=target), patch(target, side_effect=OSError('no temporary storage')), \
+                    patch('netlist2schematic.flow.candidate_state.snapshot', return_value={}), \
+                    patch('netlist2schematic.plugins.formal_output.formal_output.generate',
+                          side_effect=AssertionError('No export without a snapshot')):
+                check = checker(Path('unread.cir'), None, None, 7, DiagramBudget(30), 'off', 'hash')
+                result = check((None,) * 8 + ('2',))
+            self.assertEqual(result['status'], 'not_checked')
+            self.assertEqual(result['reason'], 'temporary_snapshot_unavailable')
+
+    def test_snapshot_time_is_subtracted_before_export_admission(self):
+        clock = [0.]
+        budget = DiagramBudget(4, clock=lambda: clock[0])
+        def slow_write(*args):
+            clock[0] = 2.
+        with patch('netlist2schematic.flow.candidate_state.snapshot', return_value={}), \
+                patch('netlist2schematic.common.sa_common.write_json', side_effect=slow_write), \
+                patch('netlist2schematic.plugins.formal_output.formal_output.generate',
+                      side_effect=AssertionError('Publication reserve must remain')):
+            result = checker(Path('unread.cir'), None, None, 7, budget, 'off', 'hash')((None,) * 8 + ('2',))
+        self.assertEqual(result['status'], 'not_checked')
+        self.assertEqual(result['reason'], 'final_publication_reserve')
+
     def schedule(self, check):
         fixture = pipeline_tests.IndependentCandidateTests()
         fixture.setUp()
