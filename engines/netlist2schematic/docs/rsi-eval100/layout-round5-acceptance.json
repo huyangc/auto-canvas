@@ -1,0 +1,164 @@
+{
+  "version": 1,
+  "recorded_at": "2026-12-10T11:29:24.484651+00:00",
+  "question_call_id": "call_c8fbda526c00488ebfb77f3c88fdc0ac",
+  "panel_sha256": "9c8cdd9b2066afde927803e062e1e7d2cb69f275ceff6f13a2b78b63a84796d9",
+  "review_sha256": "ccf328830e7a8ba6a9c12c97d6c5efc2cfc48147f168c3aaf93a622d50518a77",
+  "answers": [
+    "认可所列12例的布局改善",
+    "三项通过复核后启用，保留退步记录"
+  ],
+  "layout_strategies": [
+    "port-led",
+    "port-intervals",
+    "coordinate"
+  ],
+  "region_order": "off",
+  "presentation_eligibility": "separate_technical_acceptance",
+  "full_standard_unknown": 96,
+  "unknown_metrics_replaced": false,
+  "manual_acceptance": true,
+  "automatic_standard_pass": false,
+  "counterexamples": {
+    "E011": "镜像网络仍分散，线长和折角增加；不能计作明显改善。",
+    "E054": "只局部平移，线长及折角略增，不计重大布局收益。",
+    "E064": "一侧RC变竖，双侧形状不一致，折角增加。",
+    "E070": "尾管靠近输入对，但偏置连接仍绕行，线长和交叉增加。",
+    "E071": "尾管位置改善有限，折角增加7，保守记退步。",
+    "E092": "交叉减少但电阻仍下挂，线长增加，不自动计作整体改善。"
+  },
+  "confirmed_layout_benefits": [
+    {
+      "tag": "E005",
+      "topology": "分叉与局部输入结构",
+      "reason": "M7/M8重新组成尾部局部块，尾部不再分布于输出两侧；线长增加，折角减少。",
+      "before_record_sha256": "c808b04955d85e4dab411fa40e8fa5c4fbb41a4431d4f91f23a8eb2e4223de20",
+      "after_record_sha256": "81084bc22a26b03cf620652841dad902c796a7f8ceb71d9aa65a5e77d52177b3",
+      "engineer_confirmed": true,
+      "material_layout_benefit": true,
+      "question_call_id": "call_c8fbda526c00488ebfb77f3c88fdc0ac",
+      "engineer_answer": "认可所列12例的布局改善"
+    },
+    {
+      "tag": "E006",
+      "topology": "端口驱动的串联附件",
+      "reason": "C2/RL回到输出侧，保留横向信号接入和竖向接地。",
+      "before_record_sha256": "171735477cdb4647930204402d7bde0f27988904eed3dab54b899c84d15dc364",
+      "after_record_sha256": "67d0c784b23a3c6a351156d1cf8aa4e43897b4cca4ad569bd85400a8dbccc1dc",
+      "engineer_confirmed": true,
+      "material_layout_benefit": true,
+      "question_call_id": "call_c8fbda526c00488ebfb77f3c88fdc0ac",
+      "engineer_answer": "认可所列12例的布局改善"
+    },
+    {
+      "tag": "E017",
+      "topology": "端口驱动的串联附件",
+      "reason": "输入源、RS、C3以横向信号接入组织，减少向下悬挂的输入链。",
+      "before_record_sha256": "9472f7521988f08285b75d2c5eb4405985de9529b2d02633d5d4a86f9cf3cbd0",
+      "after_record_sha256": "ed755e4c970c40ca0edd045444401efa6eaf5a71c23ce5e2d9878c971fa2a823",
+      "engineer_confirmed": true,
+      "material_layout_benefit": true,
+      "question_call_id": "call_c8fbda526c00488ebfb77f3c88fdc0ac",
+      "engineer_answer": "认可所列12例的布局改善"
+    },
+    {
+      "tag": "E015",
+      "topology": "镜像与级联显示层次",
+      "reason": "M16下移到M15对应行，使偏置支路更连贯；输入对原来已经同层，不重复计作新收益。",
+      "before_record_sha256": "4a4fc16b8d0fd53e9635b6bb8187bdcd8ff9e13dd80a2cfca9eace2efec5d768",
+      "after_record_sha256": "b10f632da801b15d0bf811db1138b679ac7fb10b25097c51f3005af20267a8b3",
+      "engineer_confirmed": true,
+      "material_layout_benefit": true,
+      "question_call_id": "call_c8fbda526c00488ebfb77f3c88fdc0ac",
+      "engineer_answer": "认可所列12例的布局改善"
+    },
+    {
+      "tag": "E026",
+      "topology": "分叉与局部输入结构",
+      "reason": "M1/M2恢复同层，输入对与下方尾支路的关系更清楚。",
+      "before_record_sha256": "4cd484471ef198f14c4372fc00871ef82baec5a1a922660fd33c5f40ad6bf32f",
+      "after_record_sha256": "ef80cf78b46023435cc65924f9a52a52f9ace53de068ccac0bc9c272f8f0ad82",
+      "engineer_confirmed": true,
+      "material_layout_benefit": true,
+      "question_call_id": "call_c8fbda526c00488ebfb77f3c88fdc0ac",
+      "engineer_answer": "认可所列12例的布局改善"
+    },
+    {
+      "tag": "E060",
+      "topology": "镜像与级联显示层次",
+      "reason": "M29/M30同层，参照与输出支路的上下对应更明确。",
+      "before_record_sha256": "c5b2e1ce4d1b29f2275c009aadd2b409e80cc25605018c8a2924095d964a1456",
+      "after_record_sha256": "2f21ec6b2fd38418ccc5fc29789e3572757f6f5a0c1f86e2774c11846d1bf1d7",
+      "engineer_confirmed": true,
+      "material_layout_benefit": true,
+      "question_call_id": "call_c8fbda526c00488ebfb77f3c88fdc0ac",
+      "engineer_answer": "认可所列12例的布局改善"
+    },
+    {
+      "tag": "E075",
+      "topology": "分叉与局部输入结构",
+      "reason": "尾管M7回到所属输入支路下方；偏置区仍偏宽。",
+      "before_record_sha256": "36a53d5e01a655c2c1d964df8b7cc7d029f50d7a8ea9c2f519650318d7edeecc",
+      "after_record_sha256": "b478b4efe2ef818b41cdd4146c5192eacce622f597b7608d099e4cbca6e3316a",
+      "engineer_confirmed": true,
+      "material_layout_benefit": true,
+      "question_call_id": "call_c8fbda526c00488ebfb77f3c88fdc0ac",
+      "engineer_answer": "认可所列12例的布局改善"
+    },
+    {
+      "tag": "E076",
+      "topology": "分叉与局部输入结构",
+      "reason": "尾管M5靠近所属输入分叉；M15与M5对应行，减少跨区连接。",
+      "before_record_sha256": "5e96c25cf398cef3788b0e2002c42b4c08481b28ac04d5e759f5d9d0a205bb79",
+      "after_record_sha256": "f15611d3e703a42b1197e2a5975504a83b61e8368b5a82da171f5747c935773a",
+      "engineer_confirmed": true,
+      "material_layout_benefit": true,
+      "question_call_id": "call_c8fbda526c00488ebfb77f3c88fdc0ac",
+      "engineer_answer": "认可所列12例的布局改善"
+    },
+    {
+      "tag": "E078",
+      "topology": "镜像与级联显示层次",
+      "reason": "参考堆栈M18/M19与输出侧M12/M13、M14/M15按级对应；上方电阻仍较散。",
+      "before_record_sha256": "923169e48c1b0519a6a714f7cb1c2527b8722ab409ae2d200dbad046503c2fc6",
+      "after_record_sha256": "89a58ef309ef0e6df51a0e4cbe2ca01342a8f6ce44004238670519b1277809a7",
+      "engineer_confirmed": true,
+      "material_layout_benefit": true,
+      "question_call_id": "call_c8fbda526c00488ebfb77f3c88fdc0ac",
+      "engineer_answer": "认可所列12例的布局改善"
+    },
+    {
+      "tag": "E084",
+      "topology": "分叉与局部输入结构",
+      "reason": "尾管M18靠近输入分叉，M22与其同层；交叉1到4，需要工程师确认取舍。",
+      "before_record_sha256": "831c110effcd9f51a90026129bbffbe462ee0ca234902d0aa35598f8bd0c7d86",
+      "after_record_sha256": "01068827d0d3d2cf57a6e9c12d5579cd4311db723d47c125edb0008704a7cb17",
+      "engineer_confirmed": true,
+      "material_layout_benefit": true,
+      "question_call_id": "call_c8fbda526c00488ebfb77f3c88fdc0ac",
+      "engineer_answer": "认可所列12例的布局改善"
+    },
+    {
+      "tag": "E089",
+      "topology": "分叉与局部输入结构",
+      "reason": "尾管M3回到输入分叉下方；全图仍偏横长。",
+      "before_record_sha256": "88f6adac432474dc616a1c28c8b67876cdf9c14fe1c69374249f3ace0e356945",
+      "after_record_sha256": "ae319d5e656917d04a34824c44b3cfbf5d16488b059b682c4535445769c55881",
+      "engineer_confirmed": true,
+      "material_layout_benefit": true,
+      "question_call_id": "call_c8fbda526c00488ebfb77f3c88fdc0ac",
+      "engineer_answer": "认可所列12例的布局改善"
+    },
+    {
+      "tag": "E098",
+      "topology": "镜像与级联显示层次",
+      "reason": "M13/M14与输出堆栈按级对应；精确引脚对齐和外围连接仍可改进。",
+      "before_record_sha256": "422076f934f11c6a87baa2f4c6b2cda0c0a39db623167b25921152b697d8bf69",
+      "after_record_sha256": "82b821b5f02d770600961791a39d8d51f4647759465ca473bb7d0d3eef16abcd",
+      "engineer_confirmed": true,
+      "material_layout_benefit": true,
+      "question_call_id": "call_c8fbda526c00488ebfb77f3c88fdc0ac",
+      "engineer_answer": "认可所列12例的布局改善"
+    }
+  ]
+}

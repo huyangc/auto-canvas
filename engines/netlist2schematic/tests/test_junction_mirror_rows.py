@@ -24,6 +24,13 @@ def junction_family(make=mos):
 
 
 class JunctionMirrorRowsTests(unittest.TestCase):
+    def setUp(self):
+        # These assertions concern the pre-existing estimated translation,
+        # before the separately switchable coordinated display-row pass.
+        mode = patch.dict('os.environ', {'NETLIST2SCHEMATIC_RSI_DISPLAY_DOMAINS': 'off'})
+        mode.start()
+        self.addCleanup(mode.stop)
+
     def assert_safe(self, before, after, report):
         for order in report['strict_orders']:
             self.assertLess(after[order['upper']], after[order['lower']])
