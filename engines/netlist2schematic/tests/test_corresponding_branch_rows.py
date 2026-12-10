@@ -39,6 +39,13 @@ def run_plan(devices, rows, *, records=None, **kwargs):
 
 
 class CorrespondingBranchEvidenceTests(unittest.TestCase):
+    def setUp(self):
+        # Test the original column-translation contract independently. The new
+        # quotient-DAG display pass has its own safety and default-entry tests.
+        mode = patch.dict('os.environ', {'NETLIST2SCHEMATIC_RSI_DISPLAY_DOMAINS': 'off'})
+        mode.start()
+        self.addCleanup(mode.stop)
+
     def assert_safe(self,before,after,report):
         for order in report['strict_orders']:
             self.assertLess(after[order['upper']],after[order['lower']])

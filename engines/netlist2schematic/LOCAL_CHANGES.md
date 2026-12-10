@@ -296,6 +296,8 @@ repository checker. An upstream update must reconcile these local additions.
 
 | File | Provenance |
 | --- | --- |
+| `README.md` | Local override |
+| `docs/rsi-eval100/layout-round5-acceptance.json` | Local addition |
 | `docs/rsi-eval100/layout-round5-plan.md` | Local addition |
 | `docs/rsi-eval100/layout-round5-results.md` | Local addition |
 | `netlist2schematic/common/retained_strategies.py` | Local addition |
@@ -314,8 +316,11 @@ repository checker. An upstream update must reconcile these local additions.
 | `netlist2schematic/plugins/passive_skeleton/placement.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/port_shapes.py` | Local addition |
 | `tests/test_candidate_archive.py` | Local addition |
+| `tests/test_corresponding_branch_rows.py` | Local override |
 | `tests/test_display_domains.py` | Local addition |
 | `tests/test_fork_domains.py` | Local addition |
+| `tests/test_junction_mirror_rows.py` | Local override |
+| `tests/test_module_alternatives.py` | Local override |
 | `tests/test_port_shapes.py` | Local addition |
 | `tests/test_presentation_eligibility.py` | Local addition |
 | `tests/test_region_order.py` | Local addition |
