@@ -41,6 +41,14 @@ def baseline_records(experiment, roster_path, tags):
     return paths
 
 
+def verify_plan_record(record, plan, tag):
+    """A valid artifact must also belong to the named treatment/baseline."""
+    if (record.get('tag') != tag or tag not in plan['cases']
+            or any(record.get(key) != plan[key] for key in ('code_files', 'production_defaults'))
+            or record.get('experiment_env') != plan['environment']):
+        raise ValueError('Panel request differs from its batch plan: ' + tag)
+
+
 def build(experiment, before, after, output, *, round_zero=None, baseline_roster=None,
           after_roster=None):
     started = perf_counter()
@@ -103,8 +111,12 @@ def build(experiment, before, after, output, *, round_zero=None, baseline_roster
         return '<img src="data:image/svg+xml;base64,' + base64.b64encode(Path(path).read_bytes()).decode() + '">'
     for tag in after_plan['cases']:
         sides = []
-        for path in (before_paths[tag], after_paths[tag]):
+        side_plans = (None if baseline_roster else old_plan,
+                      None if after_roster else after_plan)
+        for path, plan in zip((before_paths[tag], after_paths[tag]), side_plans):
             record = read(path)
+            if plan is not None:
+                verify_plan_record(record, plan, tag)
             verify_request_parameters(record, protocol, tag, path)
             audit = checked_audit(path, record, read(path.with_name('independent-audit.json')), protocol)
             if audit['status'] == 'pending':

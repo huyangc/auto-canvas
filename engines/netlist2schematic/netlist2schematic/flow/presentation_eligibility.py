@@ -33,6 +33,10 @@ def choose(results, selector, check):
         # certified. Do not silently return an unverified alternative as good.
         selected, selection = original, original_selection
     selection = deepcopy(selection)
+    # Filtering must not erase why a routed candidate was already ineligible.
+    if excluded:
+        selection['structure_excluded_candidates'] = sorted(
+            excluded | set(selection.get('structure_excluded_candidates', ())))
     selection['presentation_eligibility'] = dict(version=VERSION, checks=checks,
         native_preferred_candidate=original[8],
         selected_candidate=selected[8],
@@ -51,8 +55,10 @@ def checker(source, cell, par, seed, budget, power_rails, source_hash):
 
     def check(row):
         started = perf_counter()
-        # Reserve final native saving and formal publication. No new deadline
-        # or routing allowance is created for this optional check.
+        # Admission guard, not a hard deadline for the synchronous exporter:
+        # rail_seconds bounds rail planning only. The enclosing process budget
+        # still applies; a slow export can consume the publication reserve.
+        # Worker cancellation is intentionally not introduced in this layout pass.
         available = budget.remaining(reserve=3.)
         if available <= 0:
             return dict(status='not_checked', reason='final_publication_reserve', elapsed_seconds=0.)
@@ -62,12 +68,25 @@ def checker(source, cell, par, seed, budget, power_rails, source_hash):
         # exporter creates several nested transactional folders of its own.
         # Keep this disposable input under the system temp root, not under the
         # report hierarchy, and verify ownership before recursive cleanup.
-        temporary_root = Path(tempfile.gettempdir()).resolve()
-        with tempfile.TemporaryDirectory(prefix='n2s-present-', dir=temporary_root) as directory:
+        try:
+            temporary_root = Path(tempfile.gettempdir()).resolve()
+            directory_context = tempfile.TemporaryDirectory(prefix='n2s-present-', dir=temporary_root)
+        except OSError as error:
+            return dict(status='not_checked', reason='temporary_snapshot_unavailable',
+                        detail=str(error), elapsed_seconds=perf_counter()-started)
+        with directory_context as directory:
             stage = Path(directory).resolve()
             assert stage.is_relative_to(temporary_root)
             path = stage/'candidate-placement.json'
-            write_json(path, data)
+            try:
+                write_json(path, data)
+            except OSError as error:
+                return dict(status='not_checked', reason='temporary_snapshot_unavailable',
+                            detail=str(error), elapsed_seconds=perf_counter()-started)
+            available = budget.remaining(reserve=3.)
+            if available <= 0:
+                return dict(status='not_checked', reason='final_publication_reserve',
+                            elapsed_seconds=perf_counter()-started)
             try:
                 generate(path, stage/'formal', power_rails=power_rails,
                          rail_seconds=min(5., available), title=source.stem)
