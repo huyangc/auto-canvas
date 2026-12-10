@@ -1,8 +1,10 @@
 import type { DerivedRect, Point } from "@icm/model";
+import { compareIds } from "../recognize.js";
 import type { AutoLayoutOptions, Placement } from "../types.js";
 import { parallelPassiveGroupsV2 } from "./motif-passives.js";
 import { isTrueRailV2 } from "./placement-rails.js";
 import {
+  measurePlacementProxyV2,
   placementEscapeBoundsV2,
   placementLabelBoundsV2,
   poseOf,
@@ -15,6 +17,7 @@ import { ensureTapPortFinalistDiversityV2 } from "./port-seats.js";
 import type {
   CompiledCircuitIR,
   CompiledInstanceV2,
+  CompiledNetV2,
   PlacementCandidateV2,
   PoseOptionV2,
 } from "./types.js";
@@ -82,29 +85,438 @@ export function hasAlignedBlockFlowV2(
   });
 }
 
-/** Align neighboring pins without disturbing paired or stacked devices. */
+function singleRailHost([, first, ...rest]: CompiledNetV2["terminals"]) {
+  return first &&
+    rest.every(({ instanceId }) => instanceId === first.instanceId)
+    ? first.instanceId
+    : undefined;
+}
+
+/** Close each move over its stack, passive group, and single-host rail taps. */
+export function pinAlignmentUnitsV2(
+  ir: CompiledCircuitIR,
+  candidate: PlacementCandidateV2,
+  axis: "x" | "y",
+  fixed?: ReadonlySet<string>,
+) {
+  const { placements } = candidate;
+  const locked = new Set(candidate.alignedStageRowIds);
+  const links: (readonly string[])[] = [
+    ...[...ir.stacks, ...ir.columnAlignmentStacks].map(({ a, b }) => [
+      a.id,
+      b.id,
+    ]),
+    ...parallelPassiveGroupsV2(ir),
+    ...complementaryInverterPairsV2(ir).map((pair) => pair.map(({ id }) => id)),
+    ...ir.stages.flatMap(({ columns }) =>
+      columns.flatMap(({ members, parallelPassives }) =>
+        axis === "x" || parallelPassives ? [members] : [],
+      ),
+    ),
+  ];
+  for (const { symmetry } of ir.stages) {
+    if (!symmetry) continue;
+    for (const id of symmetry.axis) locked.add(id);
+    for (const pair of symmetry.pairs) {
+      if (axis === "x") pair.forEach((id) => locked.add(id));
+      else links.push(pair);
+    }
+  }
+  const companions = new Set<string>();
+  for (const clusters of candidate.localRailClusters?.values() ?? []) {
+    for (const cluster of clusters) {
+      const marker = cluster[0]?.instanceId;
+      const host = singleRailHost(cluster);
+      if (marker && host) {
+        links.push([host, marker]);
+        companions.add(marker);
+      } else {
+        cluster.forEach(({ instanceId }) => locked.add(instanceId));
+      }
+    }
+  }
+  for (const { hostInstanceId } of candidate.addedMarkers)
+    locked.add(hostInstanceId);
+
+  if (axis === "x") {
+    const bands = new Map<number, string[]>();
+    for (const [id, { position }] of placements) {
+      const x = snapToGrid(position.x, ir.grid);
+      const band = bands.get(x) ?? [];
+      band.push(id);
+      bands.set(x, band);
+    }
+    links.push(...bands.values());
+  }
+
+  const unitById = new Map(
+    [...placements.keys()].map((id) => [id, new Set([id])]),
+  );
+  for (const link of links) {
+    const joined = new Set(
+      link.flatMap((id) => [...(unitById.get(id) ?? [id])]),
+    );
+    for (const id of joined) unitById.set(id, joined);
+  }
+  return [...new Set(unitById.values())]
+    .map((unit) => {
+      const ids = [...unit].sort(compareIds);
+      const movable = ids.every((id) => {
+        const inst = ir.instances.get(id);
+        return (
+          inst &&
+          placements.has(id) &&
+          !inst.fixed &&
+          !fixed?.has(id) &&
+          !locked.has(id) &&
+          (companions.has(id) ||
+            (inst.kind !== "ground" && inst.kind !== "vdd")) &&
+          (axis === "x" || !hasAlignedBlockFlowV2(ir, placements, id))
+        );
+      });
+      return { ids, movable };
+    })
+    .sort((a, b) => compareIds(a.ids[0]!, b.ids[0]!));
+}
+
+export function placedAlignmentPinsV2(
+  ir: CompiledCircuitIR,
+  placements: ReadonlyMap<string, Placement>,
+  net: CompiledNetV2,
+) {
+  return net.terminals.flatMap(({ instanceId: id, pinName }) => {
+    const at = placements.get(id);
+    const inst = ir.instances.get(id);
+    const pin = at && inst && poseOf(inst, at)?.pinOffsets.get(pinName);
+    if (!at || !pin?.visible) return [];
+    return [
+      {
+        id,
+        pinName,
+        outward: pin.outward,
+        x: at.position.x + pin.contact.x,
+        y: at.position.y + pin.contact.y,
+      },
+    ];
+  });
+}
+
+export function isPinAlignmentSignalV2(
+  ir: CompiledCircuitIR,
+  net: CompiledNetV2,
+) {
+  return !net.isRail && !isTrueRailV2(ir, net.logicalNetId);
+}
+
+function preservesPotentialOrder(
+  ir: CompiledCircuitIR,
+  { placements, localRailClusters }: PlacementCandidateV2,
+  moved: ReadonlySet<string>,
+  dy: number,
+) {
+  const maintainsOrder = (upper: string, lower: string, gap: number) =>
+    gap + (Number(moved.has(lower)) - Number(moved.has(upper))) * dy >=
+    Math.min(0, gap);
+  for (const net of ir.nets.values()) {
+    if (!net.terminals.some(({ instanceId }) => moved.has(instanceId)))
+      continue;
+    const pins = placedAlignmentPinsV2(ir, placements, net);
+    const rail = isTrueRailV2(ir, net.logicalNetId);
+    if (rail) {
+      const local = new Set(
+        localRailClusters
+          ?.get(net.netId)
+          ?.flat()
+          .map(({ instanceId, pinName }) =>
+            JSON.stringify([instanceId, pinName]),
+          ),
+      );
+      // Clustered tap order is preserved by translating the marker with its host.
+      const unclustered = pins.filter(
+        ({ id, pinName }) => !local.has(JSON.stringify([id, pinName])),
+      );
+      const markers = unclustered.filter(({ id }) => {
+        const kind = ir.instances.get(id)?.kind;
+        return kind === "ground" || kind === "vdd";
+      });
+      for (const marker of markers) {
+        for (const pin of unclustered) {
+          if (markers.includes(pin)) continue;
+          const [upper, lower] =
+            rail === "supply" ? [marker, pin] : [pin, marker];
+          if (!maintainsOrder(upper.id, lower.id, lower.y - upper.y))
+            return false;
+        }
+      }
+      continue;
+    }
+    const conducting = pins.filter(
+      ({ id }) =>
+        !["current-source", "vccs", "cccs"].includes(
+          ir.instances.get(id)?.deviceClass ?? "",
+        ),
+    );
+    for (const a of conducting) {
+      if (ir.instances.get(a.id)?.conductingChannel?.[1] !== a.pinName)
+        continue;
+      for (const b of conducting) {
+        if (ir.instances.get(b.id)?.conductingChannel?.[0] !== b.pinName)
+          continue;
+        const gap =
+          placements.get(b.id)!.position.y - placements.get(a.id)!.position.y;
+        if (!maintainsOrder(a.id, b.id, gap)) return false;
+        if (
+          a.x === b.x &&
+          a.outward.y === 1 &&
+          b.outward.y === -1 &&
+          !maintainsOrder(a.id, b.id, b.y - a.y)
+        )
+          return false;
+      }
+    }
+  }
+  return true;
+}
+
+function alignmentBounds(
+  ir: CompiledCircuitIR,
+  id: string,
+  at: Placement,
+  includeLabel = true,
+) {
+  const inst = ir.instances.get(id);
+  const pose = inst && poseOf(inst, at);
+  if (!inst || !pose) return [];
+  const escape = placementEscapeBoundsV2(pose, at.position);
+  const label = includeLabel && placementLabelBoundsV2(inst, pose, at.position);
+  return label ? [escape, label] : [escape];
+}
+
+/** Translate the whole unit and check clearance against stationary instances. */
+export function translatePinAlignmentUnitV2(
+  ir: CompiledCircuitIR,
+  candidate: PlacementCandidateV2,
+  ids: readonly string[],
+  axis: "x" | "y",
+  delta: number,
+  obstacles: readonly DerivedRect[] = [],
+) {
+  const moved = new Set(ids);
+  const { placements: before } = candidate;
+  if (
+    axis === "y" &&
+    (ids.some((id) => hasAlignedBlockFlowV2(ir, before, id)) ||
+      !preservesPotentialOrder(ir, candidate, moved, delta))
+  )
+    return;
+  const placements = new Map(before);
+  const stationary = [...before].flatMap(([id, at]) =>
+    moved.has(id) ? [] : alignmentBounds(ir, id, at, axis === "x"),
+  );
+  stationary.push(...obstacles);
+  for (const id of ids) {
+    const at = before.get(id)!;
+    const placement = {
+      ...at,
+      position: { ...at.position, [axis]: at.position[axis] + delta },
+    };
+    const bounds = alignmentBounds(ir, id, placement, axis === "x");
+    if (
+      !bounds.length ||
+      bounds.some((box) =>
+        stationary.some((other) => rectsOverlap(box, other, ir.grid)),
+      )
+    )
+      return;
+    placements.set(id, placement);
+  }
+  const proxy = measurePlacementProxyV2(
+    ir,
+    placements,
+    candidate.localRailClusters,
+  );
+  const translated: PlacementCandidateV2 = {
+    ...candidate,
+    placements,
+    reservedLabelBoxes: [...placements].flatMap(([id, at]) =>
+      alignmentBounds(ir, id, at).slice(1),
+    ),
+    proxyEnergy: proxy.score,
+  };
+  return { candidate: translated, proxy };
+}
+
+function compactPinAlignmentV2(
+  ir: CompiledCircuitIR,
+  initial: PlacementCandidateV2,
+  canPolish: () => boolean,
+): PlacementCandidateV2 {
+  let best = initial;
+  const { grid } = ir;
+  const nets = [...ir.nets.values()].filter((net) =>
+    isPinAlignmentSignalV2(ir, net),
+  );
+  const units = pinAlignmentUnitsV2(ir, initial, "y");
+  const unitOf = new Map(
+    units.flatMap((unit) => unit.ids.map((id) => [id, unit] as const)),
+  );
+  const netsByUnit = new Map<(typeof units)[number], typeof nets>();
+  for (const net of nets) {
+    for (const unit of new Set(
+      net.terminals.map(({ instanceId }) => unitOf.get(instanceId)),
+    )) {
+      if (!unit?.movable || unit.ids.length < 2) continue;
+      const own = netsByUnit.get(unit) ?? [];
+      own.push(net);
+      netsByUnit.set(unit, own);
+    }
+  }
+  let xProxy: ReturnType<typeof measurePlacementProxyV2> | undefined;
+  const tryMove = (ids: readonly string[], axis: "x" | "y", delta: number) => {
+    const next = translatePinAlignmentUnitV2(ir, best, ids, axis, delta);
+    if (!next || next.proxy.score >= best.proxyEnergy) return false;
+    if (axis === "x") {
+      xProxy ??= measurePlacementProxyV2(
+        ir,
+        best.placements,
+        best.localRailClusters,
+      );
+      if (
+        next.proxy.sigCross > xProxy.sigCross ||
+        next.proxy.railCross > xProxy.railCross ||
+        next.proxy.bodyCrossPen > xProxy.bodyCrossPen ||
+        next.proxy.wireEst >= xProxy.wireEst
+      )
+        return false;
+      xProxy = next.proxy;
+    }
+    best = next.candidate;
+    return true;
+  };
+  let yTrials = 16;
+  for (const unit of units) {
+    if (yTrials === 0 || !canPolish()) break;
+    const shifts = new Map<number, number>();
+    for (const net of netsByUnit.get(unit) ?? []) {
+      const pins = placedAlignmentPinsV2(ir, best.placements, net);
+      for (const a of pins) {
+        if (unitOf.get(a.id) !== unit) continue;
+        for (const b of pins) {
+          if (
+            unitOf.get(b.id) === unit ||
+            best.placements.get(a.id)!.position.x ===
+              best.placements.get(b.id)!.position.x
+          )
+            continue;
+          const dy = snapToGrid(b.y - a.y, grid);
+          if (dy && Math.abs(dy) <= 6 * grid)
+            shifts.set(dy, (shifts.get(dy) ?? 0) + 1);
+        }
+      }
+    }
+    const ranked = [...shifts].sort(
+      ([a, countA], [b, countB]) =>
+        countB - countA || Math.abs(a) - Math.abs(b) || a - b,
+    );
+    for (const [dy] of ranked.slice(0, 3)) {
+      if (yTrials === 0 || !canPolish()) break;
+      yTrials--;
+      if (tryMove(unit.ids, "y", dy)) break;
+    }
+  }
+
+  if (!canPolish()) return best;
+  const columns = pinAlignmentUnitsV2(ir, best, "x");
+  const columnsById = new Map(
+    columns.flatMap((col) => col.ids.map((id) => [id, col] as const)),
+  );
+  const netsByColumn = new Map(
+    columns.map((col) => [col, new Set<CompiledNetV2>()]),
+  );
+  for (const net of nets) {
+    for (const { id } of placedAlignmentPinsV2(ir, best.placements, net))
+      netsByColumn.get(columnsById.get(id)!)!.add(net);
+  }
+  const bands = columns
+    .flatMap((column) => {
+      const boxes = column.ids.flatMap((id) => {
+        const at = best.placements.get(id);
+        return at ? alignmentBounds(ir, id, at) : [];
+      });
+      return boxes.length
+        ? [
+            {
+              column,
+              left: Math.min(...boxes.map(({ x }) => x)),
+              right: Math.max(...boxes.map(({ x, width }) => x + width)),
+            },
+          ]
+        : [];
+    })
+    .sort(
+      (a, b) =>
+        a.left - b.left || compareIds(a.column.ids[0]!, b.column.ids[0]!),
+    );
+  let xTrials = 12;
+  let rightmost = bands[0];
+  for (const right of bands.slice(1)) {
+    if (!rightmost || xTrials === 0 || !canPolish()) break;
+    const left = rightmost;
+    const gap = Math.min(
+      6,
+      Math.floor((right.left - left.right - 3 * grid) / grid),
+    );
+    if (
+      gap > 0 &&
+      [...netsByColumn.get(left.column)!].some((net) =>
+        netsByColumn.get(right.column)!.has(net),
+      )
+    ) {
+      for (const [band, direction] of [
+        [right, -1],
+        [left, 1],
+      ] as const) {
+        if (!band.column.movable || xTrials === 0 || !canPolish()) continue;
+        xTrials--;
+        const dx = direction * gap * grid;
+        if (tryMove(band.column.ids, "x", dx)) {
+          band.left += dx;
+          band.right += dx;
+          break;
+        }
+      }
+    }
+    if (right.right > left.right) rightmost = right;
+  }
+  return best;
+}
+
+/** Align neighboring pins, then improve rigid-unit geometry. */
 function polishPinAlignmentV2(
   ir: CompiledCircuitIR,
   cand: PlacementCandidateV2,
+  canPolish: () => boolean,
 ): PlacementCandidateV2 {
   const symIds = new Set(
     ir.stages.flatMap((st) =>
       st.symmetry ? [...st.symmetry.pairs.flat(), ...st.symmetry.axis] : [],
     ),
   );
+  const stackLinks = [...ir.stacks, ...ir.columnAlignmentStacks];
   const stackIds = new Set([
-    ...ir.columnAlignmentStacks.flatMap(({ a, b }) => [a.id, b.id]),
+    ...stackLinks.flatMap(({ a, b }) => [a.id, b.id]),
     ...parallelPassiveGroupsV2(ir).flat(),
   ]);
   const companionMarkers = new Map<string, string[]>();
   for (const clusters of cand.localRailClusters?.values() ?? []) {
-    for (const [marker, ...hosts] of clusters) {
-      const host = hosts[0]?.instanceId;
+    for (const cluster of clusters) {
+      const [marker, ...hosts] = cluster;
+      const host = singleRailHost(cluster);
       if (
         marker &&
         host &&
-        hosts.every(({ instanceId }) => instanceId === host) &&
-        !ir.instances.get(marker.instanceId)?.fixed
+        !ir.instances.get(marker.instanceId)?.fixed &&
+        !cand.alignedStageRowIds?.has(marker.instanceId)
       ) {
         const companions = companionMarkers.get(host) ?? [];
         companions.push(marker.instanceId);
@@ -147,7 +559,15 @@ function polishPinAlignmentV2(
       [nmos, pmos],
       [pmos, nmos],
     ] as const) {
-      if (symIds.has(moving.id) || cand.alignedStageRowIds?.has(moving.id))
+      if (
+        symIds.has(moving.id) ||
+        cand.alignedStageRowIds?.has(moving.id) ||
+        stackLinks.some(
+          ({ a, b }) =>
+            (a.id === moving.id && b.id !== peer.id) ||
+            (b.id === moving.id && a.id !== peer.id),
+        )
+      )
         continue;
       const from = columnX(moving);
       const to = columnX(peer);
@@ -330,19 +750,24 @@ function polishPinAlignmentV2(
     }
   }
 
-  if (!aligned && bestScore >= initialScore - 1e-3) return cand;
-  return {
-    ...cand,
-    placements: pls,
-    proxyEnergy: bestScore,
-    ...(aligned && {
-      reservedLabelBoxes: [...pls].flatMap(([id, at]) => {
-        const inst = ir.instances.get(id)!;
-        const pose = poseOf(inst, at);
-        return (pose && placementLabelBoundsV2(inst, pose, at.position)) ?? [];
-      }),
-    }),
-  };
+  const polished =
+    !aligned && bestScore >= initialScore - 1e-3
+      ? cand
+      : {
+          ...cand,
+          placements: pls,
+          proxyEnergy: bestScore,
+          ...(aligned && {
+            reservedLabelBoxes: [...pls].flatMap(([id, at]) => {
+              const inst = ir.instances.get(id)!;
+              const pose = poseOf(inst, at);
+              return (
+                (pose && placementLabelBoundsV2(inst, pose, at.position)) ?? []
+              );
+            }),
+          }),
+        };
+  return compactPinAlignmentV2(ir, polished, canPolish);
 }
 
 /** Seat an unbranched passive path between local rail taps on one signal row.
@@ -364,7 +789,11 @@ function compactPinTipSpineV2(
       });
     }
   }
-  if (!taps.size || [...ir.instances.values()].some(({ fixed }) => fixed))
+  if (
+    !taps.size ||
+    candidate.alignedStageRowIds?.size ||
+    [...ir.instances.values()].some(({ fixed }) => fixed)
+  )
     return;
   const byId = candidate.placements;
   const remaining = new Set(
@@ -505,7 +934,7 @@ export function selectPlacementFinalistsV2(
     !search?.signal?.aborted &&
     (search?.deadline === undefined || Date.now() < search.deadline);
   const polish = (ir: CompiledCircuitIR, candidate: PlacementCandidateV2) =>
-    canPolish() ? polishPinAlignmentV2(ir, candidate) : candidate;
+    canPolish() ? polishPinAlignmentV2(ir, candidate, canPolish) : candidate;
   const polished = pool.slice(0, maxRouteTrials).map((c) => polish(ir, c));
   polished.sort((a, b) => a.proxyEnergy - b.proxyEnergy);
   const finalists = ensureTapPortFinalistDiversityV2(
