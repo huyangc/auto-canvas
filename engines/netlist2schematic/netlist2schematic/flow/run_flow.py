@@ -164,6 +164,14 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
                     branch_layout=branch_layout, passive_skeleton=passive_skeleton,
                     column_layout=column_layout, simplify_policy='off',
                     capture_failed_candidate=True)
+            from netlist2schematic.common.retained_strategies import strategy_mode
+            from netlist2schematic.flow.presentation_eligibility import FLAG, checker
+            presentation_policy = strategy_mode(FLAG)
+            if presentation_policy not in ('off', 'verify'):
+                raise ValueError('Unknown candidate presentation eligibility policy')
+            presentation_check = (checker(source, cell, par, seed, budget,
+                                          formal_power_rails, source_hash)
+                if formal_output == 'auto' and presentation_policy == 'verify' else None)
             result = run_candidates(source, par, normal_candidate, budget=budget, stages=stages,
                 check_source=lambda: _check_source(source, source_hash), cell=cell, seed=seed,
                 options=options, normal_seconds=quality_seconds, repair_seconds=repair_seconds,
@@ -173,6 +181,7 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
                 finishing_reserve=finishing_reserve, simplify_policy=simplify_routes,
                 simplify_seconds=simplify_seconds, route_tradeoff=route_tradeoff,
                 branch_layout=branch_layout,
+                **({'presentation_check': presentation_check} if presentation_check is not None else {}),
                 **({'candidate_archive': archive} if archive is not None else {}))
         else:
             started = perf_counter()
@@ -1087,8 +1096,8 @@ def _finish(data, par, placement, comps, nets, comp_index, base, destination,
             print(f'Shared VDD view failed; original preserved: {exc}', flush=True)
     display = {'status':'off', 'primary_svg':str(destination/names[1])}
     if formal_output == 'auto':
-        # Last, independent publication step; never feeds back into placement,
-        # routing, candidate comparison, shortening, or native artifact saving.
+        # Last, independent publication step. Optional candidate eligibility
+        # checks do not replace this verification or alter the native wires.
         try:
             from netlist2schematic.plugins.formal_output.formal_output import generate
             rail_seconds = min(5., diagram_budget.remaining(2.)) if diagram_budget else 5.

@@ -64,35 +64,9 @@ class CandidateArchive:
         self.manifest['candidates'][identifier] = dict(candidate_id=identifier, status='running')
 
     def _snapshot(self, result, identifier, stage):
-        from netlist2schematic.flow.run_flow import _saved_positions
-        from netlist2schematic.routing.directional_power import experimental_connections
-        from netlist2schematic.routing.routing_rules import RoutingOptions
-        placement, comps, nets, index, metadata, routed = result
-        if routed[2].get('valid') is not True:
-            raise ValueError('Cannot archive unverified wires as a successful candidate')
-        if sha256(self.source.read_bytes()).hexdigest() != self.source_hash:
-            raise ValueError('Source changed before candidate snapshot')
-        data = deepcopy(metadata)
-        data.pop('_candidate_cleanup', None)
-        data.update(format_version=1, source_netlist=str(self.source), source_cell=self.cell,
-            source_sha256=self.source_hash, analog_canvas_root=self.resource, mode='layered',
-            seed=self.seed, supply_marker_policy=self.supply_policy,
-            placement=_saved_positions(placement, comps), routes=dict(deepcopy(routed[0])),
-            metrics=deepcopy(routed[1]), validation=deepcopy(routed[2]),
-            candidate_archive=dict(candidate_id=identifier, stage=stage,
-                independent_export_validation='pending', no_layout_or_route_replay=True))
-        if hasattr(placement, 'column_x') and hasattr(placement, 'row_y'):
-            data['layout_grid'] = dict(column_x=list(placement.column_x), row_y=list(placement.row_y))
-        connections = getattr(placement, 'power_connections', None)
-        if connections is not None:
-            data['power_connections'] = deepcopy(connections)
-        elif 'power_connections' not in data:
-            connections = experimental_connections(self.par, nets, placement, index,
-                RoutingOptions(**routed[2].get('parameters', {})))
-            if connections is not None:
-                data['power_connections'] = connections
-                data['directional_power'] = dict(version='opposed-supply-exit-v1',
-                    reason='legacy_supply_lead_opposes_real_pin', symbol_geometry_unchanged=True)
+        from netlist2schematic.flow.candidate_state import snapshot
+        data = snapshot(result, self.source, self.cell, self.par, self.seed, identifier, stage,
+                        source_hash=self.source_hash, resource=self.resource, supply_policy=self.supply_policy)
         name = f'candidate-{identifier}-{stage}-placement.json'
         return self._write(name, data)
 

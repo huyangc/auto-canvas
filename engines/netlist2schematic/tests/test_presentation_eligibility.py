@@ -1,0 +1,90 @@
+"""Presentation feasibility may filter a winner; it never reroutes a candidate."""
+from contextlib import redirect_stdout
+from io import StringIO
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from netlist2schematic.flow.diagram_budget import DiagramBudget
+from netlist2schematic.flow.presentation_eligibility import FLAG, checker
+from tests import test_candidate_pipeline as pipeline_tests
+
+
+class PresentationEligibilityTests(unittest.TestCase):
+    def schedule(self, check):
+        fixture = pipeline_tests.IndependentCandidateTests()
+        fixture.setUp()
+        fixture.controls['2', 'normal'] = pipeline_tests.result('2', bends=3)
+        fixture.controls['3', 'normal'] = pipeline_tests.result('3', bends=2)
+        output, _ = fixture.run_schedule(presentation_check=check)
+        self.assertEqual([(i,s) for i,s,_,_ in fixture.events], [('2','normal'),('3','normal')])
+        return output[4]
+
+    def test_valid_preferred_candidate_keeps_original_order(self):
+        seen = []
+        def check(row):
+            seen.append(row[8]); return dict(status='valid')
+        data = self.schedule(check)
+        self.assertEqual(seen, ['3'])
+        self.assertEqual(data['quality']['selected_candidate'], '3')
+
+    def test_failed_presentation_uses_another_same_run_valid_candidate(self):
+        seen = []
+        def check(row):
+            seen.append(row[8])
+            return dict(status='failed' if row[8]=='3' else 'valid', reason='label_slot')
+        data = self.schedule(check)
+        self.assertEqual(seen, ['3','2'])
+        self.assertEqual(data['quality']['selected_candidate'], '2')
+        records = data['candidate_pipeline']['candidates']
+        self.assertTrue(all(r['status']=='valid' for r in records))
+        self.assertEqual(records[1]['presentation_validation']['status'], 'failed')
+
+    def test_all_failed_or_unchecked_is_never_a_certified_presentation(self):
+        for status, expected in [('failed','no_verified_presentation'),('not_checked','not_checked')]:
+            with self.subTest(status=status):
+                data = self.schedule(lambda row: dict(status=status))
+                detail = data['quality']['routing_selection']['presentation_eligibility']
+                self.assertEqual(data['quality']['selected_candidate'], '3')
+                self.assertEqual(detail['stop_reason'], expected)
+                self.assertTrue(detail['final_independent_export_required'])
+
+    def test_budget_reserve_skips_before_snapshot_or_file_io(self):
+        clock = [0.]
+        budget = DiagramBudget(3, clock=lambda: clock[0])
+        with tempfile.TemporaryDirectory() as tmp:
+            destination = Path(tmp)/'not-created'
+            check = checker(Path(tmp)/'missing.cir', None, None, 7, budget, 'auto', 'hash')
+            self.assertEqual(check(None)['status'], 'not_checked')
+            self.assertFalse(destination.exists())
+
+    def test_real_flow_export_checker_does_not_add_routing_or_change_native_geometry(self):
+        from netlist2schematic.flow import run_flow
+        from netlist2schematic.routing import orthogonal_router
+        root = Path(__file__).resolve().parents[1]
+        source = root/'analog-canvas-main/netlists/native-rc-filters/circuit.spi'
+        options = dict(iterations=0, seed=123, simplify_routes='off', formal_output='auto',
+                       formal_power_rails='off', time_seconds=20, quality_seconds=5,
+                       repair_seconds=0, rescue_seconds=0, spacing_seconds=0)
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(StringIO()):
+            with patch.dict('os.environ', {FLAG:'off'}), \
+                    patch.object(orthogonal_router, 'route_scene', wraps=orthogonal_router.route_scene) as router:
+                before = run_flow.run(source, out_dir=Path(tmp)/'before', **options)
+                calls = router.call_count
+            with patch.dict('os.environ', {FLAG:'verify'}), \
+                    patch.object(orthogonal_router, 'route_scene', wraps=orthogonal_router.route_scene) as router:
+                after = run_flow.run(source, out_dir=Path(tmp)/'after', **options)
+                self.assertEqual(router.call_count, calls)
+            for key in ('placement','routes','metrics','layout_grid'):
+                self.assertEqual(before.get(key), after.get(key), key)
+            detail = after['quality']['routing_selection']['presentation_eligibility']
+            self.assertEqual(detail['stop_reason'], 'valid')
+            delivery = json.loads((Path(tmp)/'after/flow-result.json').read_text(encoding='utf8'))
+            self.assertEqual(delivery['display']['status'], 'valid')
+            self.assertFalse(list((Path(tmp)/'after').glob('.candidate-presentation-*')))
+
+
+if __name__ == '__main__':
+    unittest.main()
