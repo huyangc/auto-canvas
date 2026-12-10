@@ -270,4 +270,113 @@ describe("a label on a part with several pins", () => {
     expect(document.connectivityEvidence[0]!.netId).toBe("substrate");
     expect(changed).toEqual(new Set());
   });
+
+  it.each([
+    { host: "M1", y: -30, expected: "D" },
+    { host: "M1", y: 30, expected: "S" },
+    { host: "M1", y: 0, expected: "tie" },
+    { host: "R2", y: 0, expected: "unrelated" },
+  ])(
+    "retargets a cut rail label on $host at offset $y to $expected",
+    ({ host, y, expected }) => {
+      const doc = createEmptyDocument("main", "Main");
+      for (const [id, symbolId, x] of [
+        ["R1", "resistor", 0],
+        ["M1", "nmos", 100],
+        ["R2", "resistor", 200],
+      ] as const)
+        doc.instances.push({
+          id,
+          symbolId,
+          placement: { position: { x, y: 100 }, rotation: 0, mirror: "none" },
+        });
+      const root = { instanceId: "R1", pinName: "1" };
+      const drain = { instanceId: "M1", pinName: "D" };
+      const source = { instanceId: "M1", pinName: "S" };
+      doc.nets.push(
+        { id: "rail", terminals: [root, drain, source] },
+        {
+          id: "a-unrelated",
+          terminals: [
+            { instanceId: "M1", pinName: "G" },
+            { instanceId: "R2", pinName: "2" },
+          ],
+        },
+        { id: "z-other", terminals: [{ instanceId: "R2", pinName: "1" }] },
+      );
+      for (const pin of [drain, source])
+        doc.routes.push(
+          createRoutePath({
+            id: pin.pinName,
+            netId: "rail",
+            start: { kind: "terminal", ...root },
+            end: { kind: "terminal", ...pin },
+            bends: [],
+            modes: ["auto"],
+          }),
+        );
+      doc.annotations.push({
+        id: "label",
+        kind: "net-label",
+        netId: "rail",
+        binding: { kind: "net-name", netId: "rail" },
+        anchor: {
+          kind: "object",
+          objectId: host,
+          localOffset: { x: 10, y },
+          fallbackPosition: { x: 0, y: 0 },
+        },
+        alignment: "start",
+        rotation: 0,
+        locked: false,
+      });
+      doc.connectivityEvidence.push({
+        id: "claim",
+        kind: "name-claim",
+        netId: "rail",
+        name: "BIAS",
+        scope: "local",
+        owner: { kind: "net-label", annotationId: "label" },
+      });
+      const result = executeTransaction(
+        doc,
+        {
+          transactionId: "split",
+          documentId: doc.id,
+          expectedRevision: doc.revision,
+          actor: { kind: "human", id: "test" },
+          edits: [
+            { kind: "cut_connection", routeId: "D" },
+            { kind: "cut_connection", routeId: "S" },
+          ],
+        },
+        { symbolResolver: resolver },
+      );
+      if (!result.ok) throw new Error(result.error.message);
+      const after = result.document;
+      const netOfPin = (pinName: string) =>
+        after.nets.find((n) =>
+          n.terminals.some(
+            (t) => t.instanceId === "M1" && t.pinName === pinName,
+          ),
+        )!.id;
+      const fragments = [netOfPin("D"), netOfPin("S")];
+      expect(new Set(["rail", ...fragments]).size).toBe(3);
+      const target =
+        expected === "unrelated"
+          ? "a-unrelated"
+          : expected === "tie"
+            ? fragments.sort()[0]
+            : netOfPin(expected);
+      expect(after.annotations[0]).toMatchObject({
+        netId: target,
+        binding: { kind: "net-name", netId: target },
+      });
+      expect(after.connectivityEvidence[0]).toMatchObject({
+        id: "claim",
+        netId: target,
+        scope: "local",
+      });
+    },
+  );
 });

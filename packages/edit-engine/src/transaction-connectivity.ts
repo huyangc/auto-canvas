@@ -1,11 +1,19 @@
 import { writableDraftRow } from "./local-transaction-draft.js";
 import { deriveStableId, foldNetName } from "@icm/model";
-import type { Point, RouteEndpoint, SchematicDocument } from "@icm/model";
+import type {
+  Net,
+  Point,
+  RouteEndpoint,
+  SchematicDocument,
+  VisualAnchor,
+} from "@icm/model";
 import {
   endpointKey,
   hasExplicitMosBulkRoute,
   mosBulkKind,
   resolveDetachedMosBulkDefault,
+  resolveEndpointPoint,
+  resolveVisualAnchor,
   resolveDocumentLogicalNets,
 } from "@icm/derived";
 import type { SymbolResolver } from "@icm/symbols";
@@ -426,10 +434,50 @@ export function retargetConnectivityEvidenceOwner(
   }
 }
 
+interface NetPartition {
+  terminals: Net["terminals"];
+  byEndpoint: ReadonlyMap<string, string>;
+  resolver: SymbolResolver | undefined;
+}
+
+function partFragmentNetId(
+  draft: SchematicDocument,
+  anchor: Extract<VisualAnchor, { kind: "object" }>,
+  { terminals, byEndpoint, resolver }: NetPartition,
+): string | undefined {
+  const pins = terminals.filter((t) => t.instanceId === anchor.objectId);
+  const position =
+    resolver && pins.length > 1
+      ? resolveVisualAnchor(draft, resolver, anchor).position
+      : undefined;
+  let nearest: { netId: string; distance: number } | undefined;
+  for (const pin of pins) {
+    const endpoint = { kind: "terminal" as const, ...pin };
+    const netId = byEndpoint.get(endpointKey(endpoint));
+    if (!netId) continue;
+    const point =
+      position && resolver && resolveEndpointPoint(draft, resolver, endpoint);
+    // Hidden or unresolved contacts still identify fragments when none has geometry.
+    const distance =
+      point && position
+        ? Math.hypot(point.x - position.x, point.y - position.y)
+        : Infinity;
+    if (
+      !nearest ||
+      distance < nearest.distance ||
+      (distance === nearest.distance &&
+        netId.localeCompare(nearest.netId, "en") < 0)
+    )
+      nearest = { netId, distance };
+  }
+  return nearest?.netId;
+}
+
 export function retargetOwnerEvidenceAfterSplit(
   draft: SchematicDocument,
   originalNetId: string,
   changedObjectIds: Set<string>,
+  partition?: NetPartition,
 ): void {
   const instanceNetId = (instanceId: string): string | undefined =>
     draft.nets
@@ -450,20 +498,27 @@ export function retargetOwnerEvidenceAfterSplit(
   // Net by id moved a substrate's hidden ground label onto its emitter's Net.
   const partNetId = (
     annotation: SchematicDocument["annotations"][number],
-    objectId: string,
+    anchor: Extract<VisualAnchor, { kind: "object" }>,
   ): string | undefined => {
+    const { objectId } = anchor;
     const currentNetId =
       annotation.netId ??
       (annotation.binding?.kind === "net-name"
         ? annotation.binding.netId
         : undefined);
-    return draft.nets.some(
-      (net) =>
-        net.id === currentNetId &&
-        net.terminals.some((terminal) => terminal.instanceId === objectId),
+    if (
+      draft.nets.some(
+        (net) =>
+          net.id === currentNetId &&
+          net.terminals.some((terminal) => terminal.instanceId === objectId),
+      )
     )
-      ? currentNetId
-      : objectNetId(objectId);
+      return currentNetId;
+    if (partition && currentNetId === originalNetId) {
+      const fragment = partFragmentNetId(draft, anchor, partition);
+      if (fragment) return fragment;
+    }
+    return objectNetId(objectId);
   };
   const retargetAnnotation = (
     annotation: SchematicDocument["annotations"][number],
@@ -472,7 +527,7 @@ export function retargetOwnerEvidenceAfterSplit(
       annotation.anchor.kind === "route"
         ? objectNetId(annotation.anchor.routeId)
         : annotation.anchor.kind === "object"
-          ? partNetId(annotation, annotation.anchor.objectId)
+          ? partNetId(annotation, annotation.anchor)
           : undefined;
     if (!targetNetId) return undefined;
     if (annotation.netId !== targetNetId) {

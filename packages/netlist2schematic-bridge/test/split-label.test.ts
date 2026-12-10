@@ -1137,40 +1137,44 @@ it("completes a split ground drawing when seating moves its stub beyond the auth
   expect(browser.result.edits).toContainEqual(fallback);
 });
 
+function partitionedGroundStub(labelY: number) {
+  const { doc, wire, plan, label, net, ground, device } =
+    groundStubSource(labelY);
+
+  // The original rail goes through a junction. Redrawing it leaves CL on
+  // the original Base Net and seats the marker on VDD's separate stub.
+  const sibling = { instanceId: "CL", pinName: "2" };
+  ground.terminals = ground.terminals.filter(
+    (t) => t.instanceId !== sibling.instanceId,
+  );
+  net.terminals.unshift(sibling);
+  addRailMarker(doc, net, "other-ground", "ground", 94);
+  routeRail(doc, net);
+  addLabel(doc, "other-ground", net.id, "0", "global");
+  // Anchor the authored power label to the stationary device, so its claim
+  // follows the new fragment while the moving marker retracts the stub.
+  label.anchor = {
+    kind: "object",
+    objectId: device.instance_id,
+    localOffset: { x: 0, y: labelY - device.position.y },
+    fallbackPosition: { x: device.position.x, y: labelY },
+  };
+  const capacitor = wire.components.find(
+    (c) => c.instance_id === sibling.instanceId,
+  )!;
+  capacitor.pins.find((p) => p.name === sibling.pinName)!.net = "vss";
+  wire.power.find(
+    (p) => p.component_id === capacitor.engine_id && p.pin === sibling.pinName,
+  )!.net = "vss";
+  // Select VDD's pin as the split-label host.
+  wire.components = [device, ...wire.components.filter((c) => c !== device)];
+  return { doc, plan, label, net, sibling };
+}
+
 it.each([220, 222])(
   "rechecks the label on a partitioned ground rail at y=%i",
   (labelY) => {
-    const { doc, wire, plan, label, net, ground, device } =
-      groundStubSource(labelY);
-
-    // The original rail goes through a junction. Redrawing it leaves CL on
-    // the original Base Net and seats the marker on VDD's separate stub.
-    const sibling = { instanceId: "CL", pinName: "2" };
-    ground.terminals = ground.terminals.filter(
-      (t) => t.instanceId !== sibling.instanceId,
-    );
-    net.terminals.unshift(sibling);
-    addRailMarker(doc, net, "other-ground", "ground", 94);
-    routeRail(doc, net);
-    addLabel(doc, "other-ground", net.id, "0", "global");
-    // Anchor the authored power label to the stationary device, so its claim
-    // follows the new fragment while the moving marker retracts the stub.
-    label.anchor = {
-      kind: "object",
-      objectId: device.instance_id,
-      localOffset: { x: 0, y: labelY - device.position.y },
-      fallbackPosition: { x: device.position.x, y: labelY },
-    };
-    const capacitor = wire.components.find(
-      (c) => c.instance_id === sibling.instanceId,
-    )!;
-    capacitor.pins.find((p) => p.name === sibling.pinName)!.net = "vss";
-    wire.power.find(
-      (p) =>
-        p.component_id === capacitor.engine_id && p.pin === sibling.pinName,
-    )!.net = "vss";
-    // Select VDD's pin as the split-label host.
-    wire.components = [device, ...wire.components.filter((c) => c !== device)];
+    const { plan, label, net, sibling } = partitionedGroundStub(labelY);
     const input = plan();
     expect(input.plan.labelReuses).toHaveLength(1);
     const reuse = input.plan.labelReuses![0]!;
@@ -1220,5 +1224,91 @@ it.each([220, 222])(
       expect(fallback.annotation.netId).toBe(net.id);
       expect(claim.evidence.netId).toBe(net.id);
     }
+  },
+);
+
+it.each([
+  { path: "ordinary", labelY: 300 },
+  { path: "restored", labelY: 0 },
+])(
+  "keeps the $path ground label on VDD's negative pin in native and atomic apply",
+  ({ path, labelY }) => {
+    const { doc, plan, label, net } = partitionedGroundStub(labelY);
+    const positive = vddRail(doc);
+    for (const evidence of doc.connectivityEvidence)
+      if (evidence.netId === positive.id) evidence.netId = "a-positive";
+    positive.id = "a-positive";
+
+    // The marker moves up two units. At y=0 its label moves out of range
+    // of the stationary pin. At y=300 the planner adds the split label immediately.
+    label.anchor = {
+      kind: "object",
+      objectId: "seat-ground",
+      localOffset: { x: 0, y: labelY - 142 },
+      fallbackPosition: { x: 188, y: labelY },
+    };
+    const input = plan();
+    const native = applyNativePlan(input);
+    const assertHost = (drawing: SchematicDocument) => {
+      const host = drawing.nets.find((n) =>
+        n.terminals.some((t) => t.instanceId === "VDD" && t.pinName === "-"),
+      )!;
+      expect(host.id).not.toBe(net.id);
+      expect(positive.id.localeCompare(host.id, "en")).toBeLessThan(0);
+      const annotation = drawing.annotations.find((a) =>
+        a.id.startsWith("n2s-split-label-"),
+      )!;
+      expect(annotation).toMatchObject({
+        anchor: { kind: "object", objectId: "VDD" },
+        netId: host.id,
+        binding: { kind: "net-name", netId: host.id },
+      });
+      expect(drawing.connectivityEvidence).toContainEqual(
+        expect.objectContaining({
+          kind: "name-claim",
+          name: "0",
+          owner: { kind: "net-label", annotationId: annotation.id },
+          netId: host.id,
+        }),
+      );
+      return annotation.id;
+    };
+    expect(native.report.complete).toBe(true);
+    const id = assertHost(parseProject(native.serialized).documents[0]!);
+    if (path === "restored")
+      expect(native.report.nativeMarkerSeats.restoredSplitLabels).toEqual([id]);
+    else
+      expect(input.plan.edits).toContainEqual(
+        expect.objectContaining({
+          kind: "upsert_schematic_annotation",
+          annotation: expect.objectContaining({ id, netId: net.id }),
+        }),
+      );
+    const browser = browserResult({
+      ...input,
+      expected: native.project,
+      validation: native.report,
+    });
+    expect(browser.resultKind).toBe("complete");
+    const replay = executeTransaction(
+      doc,
+      {
+        transactionId: input.plan.transactionId,
+        documentId: doc.id,
+        expectedRevision: doc.revision,
+        actor: { kind: "agent", id: "netlist2schematic-web" },
+        edits: browser.result.edits,
+      },
+      {
+        symbolResolver: createProjectSymbolResolver(
+          input.project,
+          builtInSymbols,
+        ),
+        externalSubcircuitDefinitions:
+          input.project.externalSubcircuitDefinitions,
+      },
+    );
+    if (!replay.ok) throw new Error(replay.error.message);
+    expect(assertHost(replay.document)).toBe(id);
   },
 );
