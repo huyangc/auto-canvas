@@ -16,7 +16,7 @@ from .modules import face
 from .module_geometry import template
 
 FLAG = 'NETLIST2SCHEMATIC_RSI_PORT_SHAPES'
-VERSION = 'terminal-port-shapes-v1'
+VERSION = 'terminal-port-shapes-v2'
 ACTIVE = frozenset(('nmos', 'pmos', 'npn', 'pnp'))
 
 
@@ -44,6 +44,10 @@ def intent(par, placement, comps, index, group):
         return None
     hosts = group['anchors'][live]
     controls = all(pin == CONTROLS.get(comps[index[name]]['symbol']) for name, pin in hosts)
+    # A resistive bias/drive chain need not turn at its source. Preserve its
+    # existing straight alternatives unless there is an actual AC series path.
+    # This is terminal-role evidence, not a circuit or instance-name exception.
+    controls = controls and any(node['symbol'] == 'capacitor' for node in tree['children'])
     coupled_output = (len(hosts) == 1 and tree['children'][0]['symbol'] == 'capacitor'
                       and comps[index[hosts[0][0]]]['symbol'] in ACTIVE
                       and hosts[0][1] in ('D', 'S', 'C', 'E'))
