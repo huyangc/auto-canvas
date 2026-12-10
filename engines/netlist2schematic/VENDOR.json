@@ -776,6 +776,24 @@
         "added": true
       }
     },
+    "docs/rsi-eval100/layout-round5-plan.md": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "69c01f3f6c02f2c1e7af802fa2050ba08ca1a2e0bcd1bf7595351703e521ccf5",
+        "task": "RSI-layout-round5",
+        "added": true
+      }
+    },
+    "docs/rsi-eval100/layout-round5-results.md": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "994fe51d233f51b3ff1df3dc3289410a805ac1a0c8a6a9c21929e2f59f6affca",
+        "task": "RSI-layout-round5",
+        "added": true
+      }
+    },
     "docs/rsi-eval100/layout-routing-evidence.json": {
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
@@ -2928,8 +2946,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "90adb6b98c2abd6ae0e84e603742549a911f096d433a01282dba0e652615386e",
-        "task": "RSI-round4",
+        "sha256": "130bfcbada9354c8cabe155de23c330ca97fc7620eed79de499be1f926640439",
+        "task": "RSI-round4; RSI-layout-round5",
         "added": true
       }
     },
@@ -2993,6 +3011,15 @@
       "local": {
         "sha256": "a4d78cd37518d7069203fa9b1142a478b06e42552e1698eae101c94296ec7261",
         "task": "RSI-eval100",
+        "added": true
+      }
+    },
+    "tests/test_rsi_layout_inventory.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "8ed22ef3e5e36f51a7dee76e7a50e5d627dc3c338468505fcb1a40cfc709acc1",
+        "task": "RSI-layout-round5",
         "added": true
       }
     },
@@ -3362,8 +3389,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "013cb4d1b86979824f1332904c305ebbfd45bdb3cde0137267b8bb86d2c7303a",
-        "task": "RSI-round4",
+        "sha256": "2b0ed66f5ff7ff6fc5f178520ada25221603b4ff0cc3b5447c4b95eaaec33e33",
+        "task": "RSI-round4; RSI-layout-round5",
         "added": true
       }
     },
@@ -3412,6 +3439,15 @@
         "added": true
       }
     },
+    "tools/rsi_layout_inventory.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "f4b397d14eaca8c3fcb90270139b3aab937d5d5105ba69d455145d05e3de3703",
+        "task": "RSI-layout-round5",
+        "added": true
+      }
+    },
     "tools/rsi_layout_routing.py": {
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
@@ -3443,8 +3479,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "27c2c8c5b1d688f48542d356e508b07c93c3b094fc3f83106128294ab66822a2",
-        "task": "RSI-round4",
+        "sha256": "797dd1a2e43b24abbe47fa59d2b558b63e0cb3ef71fb521b955ce77dcdc1ad86",
+        "task": "RSI-round4; RSI-layout-round5",
         "added": true
       }
     },
@@ -3493,5 +3529,5 @@
       "upstreamBlob": "0bba9d16d032e5245e59278f0b7c7ed6617cfff8"
     }
   },
-  "localChangesSha256": "7d6558e2a6864f68bdfc982079436ef02f19322f7e4f81a20bea20972204d4ad"
+  "localChangesSha256": "a76f25d6a2a632a5cc223fbe051192ccf8e50bae6fb0d1d7f5a6b89ea98e75a4"
 }
