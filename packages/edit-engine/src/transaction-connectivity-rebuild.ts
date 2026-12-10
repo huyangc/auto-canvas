@@ -41,6 +41,7 @@ function partitionNet(
   draft: SchematicDocument,
   net: Net,
   groups: string[][],
+  resolver: SymbolResolver | undefined,
   changed: Set<string>,
   includes?: ConductorFilter,
 ): void {
@@ -183,7 +184,11 @@ function partitionNet(
       changed.add(terminal.id);
     }
   }
-  retargetOwnerEvidenceAfterSplit(draft, net.id, changed);
+  retargetOwnerEvidenceAfterSplit(draft, net.id, changed, {
+    terminals,
+    byEndpoint,
+    resolver,
+  });
   propagateSpiceSourceEvidenceAfterSplit(draft, net.id, ids, changed);
   retargetMosBulkDefaultsAfterSplit(draft, net.id, ids, identity, changed);
 }
@@ -388,7 +393,7 @@ export function rebuildEditedConnectivity(
       .find((index) => index >= 0);
     if (primary !== undefined && primary > 0)
       groups.unshift(...groups.splice(primary, 1));
-    partitionNet(draft, net, groups, changed, includes);
+    partitionNet(draft, net, groups, resolver, changed, includes);
     if (groups.length > 1) read = prepareConnectivityPhaseRead(currentRows());
   }
   // Existing Net IDs choose stable identities only after the graph is known.
