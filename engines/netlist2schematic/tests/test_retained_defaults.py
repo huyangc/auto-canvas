@@ -28,6 +28,25 @@ class RetainedDefaultTests(unittest.TestCase):
         self.assertEqual({key: strategy_mode(key) for key in RETAINED}, dict(RETAINED))
         self.assertEqual(len(RETAINED), 14)
 
+    def test_single_feed_display_evidence_is_default_with_independent_rollback(self):
+        from tests.test_passive_network_rows import fixture, to_document
+        from netlist2schematic.layout import structured_placement as sp
+        from netlist2schematic.plugins.passive_skeleton.plan import compile_plan
+        devices = fixture()
+        document = to_document(devices)
+        args = sp.par, devices, document['components'], document['nets'], []
+        with patch('netlist2schematic.routing.orthogonal_router._find_path',
+                   side_effect=AssertionError('Display precedence must not search routes')):
+            plan = compile_plan(*args)
+        self.assertEqual(len(plan['network_display_rows']['orders']), 2)
+        self.assertEqual(plan['network_display_rows']['electrical_node_merges'], [])
+        with patch.dict(os.environ, {'NETLIST2SCHEMATIC_RSI_NETWORK_ROWS': 'off'}):
+            self.assertNotIn('network_display_rows', compile_plan(*args))
+            self.assertEqual(strategy_mode('NETLIST2SCHEMATIC_RSI_BAY_CHANNEL'), 'reserve')
+        with patch.dict(os.environ, {'NETLIST2SCHEMATIC_RSI_BAY_CHANNEL': 'off'}):
+            self.assertEqual(strategy_mode('NETLIST2SCHEMATIC_RSI_BAY_CHANNEL'), 'off')
+            self.assertEqual(strategy_mode('NETLIST2SCHEMATIC_RSI_NETWORK_ROWS'), 'single-feed')
+
     def test_real_host_local_arms_are_default_and_group_rollback_preserves_hub(self):
         from tests.test_junction_modules import fixture, run
         args, _ = fixture()
