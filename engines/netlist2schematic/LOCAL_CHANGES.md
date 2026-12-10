@@ -300,11 +300,14 @@ repository checker. An upstream update must reconcile these local additions.
 | `docs/rsi-eval100/layout-round5-results.md` | Local addition |
 | `netlist2schematic/common/retained_strategies.py` | Local addition |
 | `netlist2schematic/layout/structured_placement.py` | Local override |
+| `netlist2schematic/plugins/columns/branch_rows.py` | Local override |
+| `netlist2schematic/plugins/columns/display_domains.py` | Local addition |
 | `netlist2schematic/plugins/organization/branch_layout.py` | Local override |
 | `netlist2schematic/plugins/organization/fork_domains.py` | Local addition |
 | `netlist2schematic/plugins/passive_skeleton/module_alternatives.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/placement.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/port_shapes.py` | Local addition |
+| `tests/test_display_domains.py` | Local addition |
 | `tests/test_fork_domains.py` | Local addition |
 | `tests/test_port_shapes.py` | Local addition |
 | `tests/test_rsi_comparison.py` | Local addition |
