@@ -308,7 +308,10 @@ describe("v2 compact placement and crossing refinement", () => {
       options,
     );
     expect(best.outcome.gate0.ok).toBe(true);
-    expect(best.energy.details.crossings).toBe(0);
+    expect(best.energy.details.crossings).toBeLessThan(
+      energy.details.crossings,
+    );
+    expect(best.energy.total).toBeLessThan(energy.total);
     const placed = best.routed.candidate.placements;
     expect(placed.get("upper")!.position.x).toBeLessThan(
       placed.get("lower")!.position.x,

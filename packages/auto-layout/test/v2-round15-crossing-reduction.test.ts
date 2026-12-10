@@ -372,7 +372,7 @@ describe("v2 DC branches and crossing reduction", () => {
     expect(crossingCount(detour.polylines)).toBe(0);
   });
 
-  it("selects a settled reverse-order trial with fewer crossings and preserves Gate 0", () => {
+  it("selects a settled reverse-order trial with lower routed energy and preserves Gate 0", () => {
     const { ir, candidate } = placedResistors(
       {
         a: [480, 80, 90],
