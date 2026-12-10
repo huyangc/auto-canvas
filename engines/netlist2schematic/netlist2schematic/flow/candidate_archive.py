@@ -9,6 +9,7 @@ from copy import deepcopy
 from hashlib import sha256
 import json
 import os
+import sys
 from pathlib import Path
 from time import perf_counter
 
@@ -16,6 +17,16 @@ from netlist2schematic.common.sa_common import resource_root
 
 
 class CandidateArchive:
+    def flush_after_error(self, error):
+        """Optional evidence I/O must not replace the primary flow failure."""
+        try:
+            self.flush()
+        except Exception as archive_error:
+            message = f'Candidate archive could not be saved: {archive_error}'
+            if hasattr(error, 'add_note'):
+                error.add_note(message)
+            print(message, file=sys.stderr, flush=True)
+
     def __init__(self, directory, source, cell, par, seed):
         self.directory = Path(directory).resolve()
         if self.directory.exists():

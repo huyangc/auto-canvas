@@ -2,7 +2,9 @@
 from copy import deepcopy
 import importlib.util
 import json
+import os
 from pathlib import Path
+import py_compile
 import sys
 import tempfile
 import unittest
@@ -170,6 +172,32 @@ class ComparisonLockTests(unittest.TestCase):
             data.pop('round_zero_audits_sha256');path.write_text(json.dumps(data),encoding='utf8')
             with self.assertRaisesRegex(ValueError,'audit hashes are required'):
                 load_frozen_anchor(root,root/'anchor.json')
+
+    def test_frozen_loader_ignores_stale_bytecode_and_writes_no_cache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); self.fixture(root)
+            source=root/'decision.py'
+            source.write_text('VALUE = "stale"\n',encoding='utf8')
+            stamp=source.stat()
+            cache=Path(py_compile.compile(str(source),doraise=True,
+                invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP))
+            source.write_text('VALUE = "valid"\n',encoding='utf8')
+            os.utime(source, ns=(stamp.st_atime_ns,stamp.st_mtime_ns))
+            protocol=root/'protocol.json'; p=json.loads(protocol.read_text())
+            p['evaluator_sha256']=file_hash(root/'standard.json')
+            protocol.write_text(json.dumps(p),encoding='utf8')
+            manifest=root/'measurement-relations-v2/manifest.json'
+            manifest.write_text(json.dumps(dict(source_protocol_sha256=file_hash(protocol),
+                evaluator_files={str(f):file_hash(f) for f in (source,root/'standard.json')})),encoding='utf8')
+            lock=root/'evaluation-lock.json'; data=json.loads(lock.read_text())
+            data.update(protocol_sha256=file_hash(protocol),measurement_manifest_sha256=file_hash(manifest))
+            lock.write_text(json.dumps(data),encoding='utf8')
+            before=cache.read_bytes()
+            self.assertEqual(load_frozen_decision(root).VALUE,'valid')
+            self.assertEqual(cache.read_bytes(),before)
+            cache.unlink()
+            self.assertEqual(load_frozen_decision(root).VALUE,'valid')
+            self.assertFalse(cache.exists())
 
 
 if __name__ == '__main__':
