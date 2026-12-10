@@ -244,9 +244,15 @@ repository checker. An upstream update must reconcile these local additions.
 | --- | --- |
 | `docs/rsi-eval100/round4-plan.md` | Local addition |
 | `docs/rsi-eval100/round4-results.md` | Local addition |
+| `netlist2schematic/flow/candidate_archive.py` | Local addition |
+| `netlist2schematic/flow/candidate_pipeline.py` | Local override |
+| `netlist2schematic/flow/run_flow.py` | Local override |
 | `tests/fixtures/rsi-standard-v1/decision.py` | Local addition |
 | `tests/fixtures/rsi-standard-v1/provenance.json` | Local addition |
 | `tests/fixtures/rsi-standard-v1/standard.json` | Local addition |
+| `tests/test_candidate_archive.py` | Local addition |
 | `tests/test_rsi_comparison.py` | Local addition |
+| `tools/rsi_candidate_review.py` | Local addition |
 | `tools/rsi_comparison.py` | Local addition |
+| `tools/rsi_layout_routing.py` | Local addition |
 | `tools/rsi_replay.py` | Local addition |

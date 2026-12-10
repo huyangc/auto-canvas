@@ -1,0 +1,140 @@
+"""Export GT, actual candidates 2/3 and the delivered winner without searching."""
+from __future__ import annotations
+
+import argparse
+import base64
+from html import escape
+from pathlib import Path
+import sys
+from time import perf_counter
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from rsi_experiment import file_hash, read, save
+
+
+def image(path):
+    payload = base64.b64encode(Path(path).read_bytes()).decode('ascii')
+    return '<img src="data:image/svg+xml;base64,' + payload + '">'
+
+
+def geometry(data):
+    return {key: data.get(key) for key in ('placement', 'layout_grid', 'routes', 'power_connections')}
+
+
+def build_case(archive_path, out_dir, *, gt=None, flow_result=None, title='候选对照'):
+    from netlist2schematic.common.sa_saved import load_placement, saved_routing_options
+    from netlist2schematic.routing.sa_routing import validate_final_routes
+    from netlist2schematic.plugins.formal_output.formal_output import generate
+    started = perf_counter()
+    archive_path, out_dir = Path(archive_path).resolve(), Path(out_dir).resolve()
+    archive_hash = file_hash(archive_path)
+    archive = read(archive_path)
+    if archive.get('format') != 'schematic-candidate-archive-v1':
+        raise ValueError('Unsupported candidate archive')
+    if file_hash(archive['source_netlist']) != archive['source_sha256']:
+        raise ValueError('Candidate source changed after generation')
+    if out_dir.exists():
+        raise ValueError('Use a new review directory')
+    out_dir.mkdir(parents=True)
+    report = dict(version='same-run-candidate-review-v1', title=title,
+        archive=str(archive_path), archive_sha256=archive_hash,
+        selected_candidate=archive.get('selected_candidate'),
+        selection=archive.get('selection'), generation_complete=archive['complete'],
+        capture_seconds=archive.get('capture_seconds'), candidates={},
+        export_seconds=None, no_sa_or_astar=True)
+    panels = []
+    if gt is not None:
+        report['gt'] = dict(path=str(Path(gt).resolve()), sha256=file_hash(gt))
+        panels.append('<article><h2>GT</h2>' + image(gt) + '</article>')
+    else:
+        panels.append('<article><h2>GT</h2><p>未提供参考图</p></article>')
+    snapshots = {}
+    for identifier in ('2', '3'):
+        record = archive['candidates'].get(identifier, dict(status='not_run'))
+        saved = archive['snapshots'].get(identifier)
+        item = dict(candidate_id=identifier, status=record['status'],
+                    generation_seconds=record.get('elapsed_seconds'),
+                    stages=record.get('stages', []), selected=identifier == archive.get('selected_candidate'))
+        part = '<article><h2>候选' + identifier + (' · 已选中' if item['selected'] else '') + '</h2>'
+        if saved is not None:
+            path = Path(saved['path']).resolve()
+            if not path.is_relative_to(archive_path.parent) or file_hash(path) != saved['sha256']:
+                raise ValueError('Candidate snapshot moved or changed')
+            data, _, par, placement, comps, nets, index = load_placement(path)
+            _, metrics, checked = validate_final_routes(par, nets, placement, index,
+                list(data['routes'].items()), options=saved_routing_options(data))
+            if checked.get('valid') is not True or metrics != data['metrics']:
+                raise ValueError('Candidate saved metrics differ from independent validation')
+            if str(data['candidate_archive']['candidate_id']) != identifier:
+                raise ValueError('Candidate ID differs from its snapshot')
+            snapshots[identifier] = data
+            formal = generate(path, out_dir / ('candidate-' + identifier), title='Candidate ' + identifier)
+            item.update(status='independently_valid', snapshot=saved, metrics=metrics,
+                stage=data['candidate_archive']['stage'], formal_svg=formal['artifacts']['svg'],
+                formal_sha256=formal['svg_sha256'], validation=checked,
+                cleanup_seconds=(data.get('route_simplification') or {}).get('elapsed_seconds'))
+            part += '<p>' + escape(f"线长 {metrics['wirelength']:g} · 交叉 {metrics['crossings']} · 折角 {metrics['bends']}") + '</p>'
+            part += '<p>生成阶段：' + escape(str(item['generation_seconds'])) + ' 秒；' + escape(item['stage']) + '</p>'
+            part += image(item['formal_svg'])
+        else:
+            status = {'not_run': '未执行', 'running': '中断或未完成', 'failed': '未取得合法路线'}.get(record['status'], record['status'])
+            item['reason'] = status
+            part += '<p>' + escape(status) + '；无成功图，不另跑候选补图。</p>'
+        panels.append(part + '</article>')
+        report['candidates'][identifier] = item
+    winner = '<article><h2>最终交付</h2>'
+    if flow_result is not None and Path(flow_result).is_file():
+        delivery = read(flow_result)
+        display = delivery.get('display', {})
+        if delivery.get('native_valid') and display.get('status') == 'valid':
+            native = read(delivery['native_placement'])
+            if (file_hash(delivery['native_placement']) != delivery['native_sha256']
+                    or file_hash(display['primary_svg']) != display['svg_sha256']):
+                raise ValueError('Delivered artifact fingerprints changed')
+            selected = str((native.get('candidate_pipeline') or {}).get('selected_candidate'))
+            if selected != archive.get('selected_candidate'):
+                raise ValueError('Delivered winner differs from the archived selection')
+            same = selected in snapshots and geometry(native) == geometry(snapshots[selected])
+            report['delivery'] = dict(path=str(flow_result), sha256=file_hash(flow_result),
+                svg_sha256=display['svg_sha256'], same_native_geometry_as_selected=same,
+                metrics=native['metrics'])
+            winner += '<p>候选' + escape(selected) + '；' + ('与候选快照线路一致' if same else '最终后处理有差异，单独记录') + '</p>'
+            winner += image(display['primary_svg'])
+        else:
+            winner += '<p>正式交付未完成，保留实际候选及失败记录。</p>'
+    else:
+        winner += '<p>没有已验证的正式交付记录。</p>'
+    panels.append(winner + '</article>')
+    if file_hash(archive_path) != archive_hash:
+        raise ValueError('Candidate archive changed during export')
+    report['export_seconds'] = perf_counter() - started
+    selection = report['selection'] or {}
+    page = ('<!doctype html><html lang="zh"><meta charset="utf-8"><title>' + escape(title) + '</title>'
+        '<style>body{font:16px/1.6 system-ui;margin:24px;color:#203040}main{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}'
+        'article{border:1px solid #cbd3dd;padding:12px}img{width:100%;height:600px;object-fit:contain}pre{white-space:pre-wrap}'
+        '@media(max-width:1000px){main{grid-template-columns:repeat(2,minmax(0,1fr))}}</style>'
+        '<h1>' + escape(title) + '</h1><p>来自同一次 flow；未重新布局、布线或缩线。'
+        '候选正式绘制和复验在生成结束后进行，耗时另记。失败候选不会用另一轮成功图替换。</p>'
+        '<p>程序选择依据：' + escape(str(selection.get('policy', '未完成选择'))) + '；顺序：'
+        + escape(' → '.join(selection.get('ranking', []))) + '。这不是工程师审美结论。</p>'
+        '<p><a href="review.json">状态、指标、选图原因与指纹</a></p><main>' + ''.join(panels) + '</main></html>')
+    save(out_dir / 'review.json', report)
+    (out_dir / 'index.html').write_text(page, encoding='utf-8')
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(__doc__)
+    parser.add_argument('--archive', type=Path, required=True)
+    parser.add_argument('--out-dir', type=Path, required=True)
+    parser.add_argument('--gt', type=Path)
+    parser.add_argument('--flow-result', type=Path)
+    parser.add_argument('--title', default='同次运行候选对照')
+    args = parser.parse_args()
+    report = build_case(args.archive, args.out_dir, gt=args.gt, flow_result=args.flow_result, title=args.title)
+    print(args.out_dir / 'index.html')
+    print('Independent export seconds:', report['export_seconds'])
+
+
+if __name__ == '__main__':
+    main()
