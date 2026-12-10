@@ -6,9 +6,10 @@ validated audits. No policy, tolerance or human preference is fitted here.
 from __future__ import annotations
 
 from copy import deepcopy
-import importlib.util
+from hashlib import sha256
 from math import isclose, isfinite
 from pathlib import Path
+from types import ModuleType
 
 from rsi_experiment import digest, file_hash, read
 
@@ -79,12 +80,18 @@ def load_frozen_decision(experiment):
         raise ValueError('Frozen standard and decision identities are required')
     if file_hash(standard) != protocol['evaluator_sha256']:
         raise ValueError('Frozen standard changed')
+    verified_source = None
     for name, expected in frozen.items():
-        if file_hash(name) != expected:
+        contents = name.read_bytes()
+        if sha256(contents).hexdigest() != expected:
             raise ValueError('Frozen measurement file changed: ' + str(name))
-    spec = importlib.util.spec_from_file_location('verified_rsi_decision', path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+        if name == path:
+            verified_source = contents
+    # Execute the exact verified bytes. Import loaders may use a stale .pyc
+    # with the same timestamp/size, or write into the frozen evidence directory.
+    module = ModuleType('verified_rsi_decision')
+    module.__file__ = str(path)
+    exec(compile(verified_source, str(path), 'exec'), module.__dict__)
     return module
 
 
