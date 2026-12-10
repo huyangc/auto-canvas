@@ -304,12 +304,14 @@ repository checker. An upstream update must reconcile these local additions.
 | `netlist2schematic/plugins/columns/display_domains.py` | Local addition |
 | `netlist2schematic/plugins/organization/branch_layout.py` | Local override |
 | `netlist2schematic/plugins/organization/fork_domains.py` | Local addition |
+| `netlist2schematic/plugins/organization/region_order.py` | Local addition |
 | `netlist2schematic/plugins/passive_skeleton/module_alternatives.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/placement.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/port_shapes.py` | Local addition |
 | `tests/test_display_domains.py` | Local addition |
 | `tests/test_fork_domains.py` | Local addition |
 | `tests/test_port_shapes.py` | Local addition |
+| `tests/test_region_order.py` | Local addition |
 | `tests/test_rsi_comparison.py` | Local addition |
 | `tests/test_rsi_layout_inventory.py` | Local addition |
 | `tools/rsi_comparison.py` | Local addition |

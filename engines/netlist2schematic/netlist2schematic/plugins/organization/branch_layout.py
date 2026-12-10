@@ -217,11 +217,19 @@ def valid(pl):
     return not any(m[k] for k in ('column_breaks', 'region_interleaving', 'order_reversals', 'cyclic_region_order'))
 
 
-def _orders(pl, index, plan):
+def _orders(pl, index, plan, *, deadline=None, search_report=None):
     regions = plan['regions']
     centers = {r['id']: median(pl.cell_of[index[n]][1] for n in r['members']) for r in regions}
     baseline = sorted(centers, key=lambda r: (centers[r], r))
     choices = [baseline]
+    from ...common.retained_strategies import strategy_mode
+    from .region_order import FLAG, propose as global_orders
+    if strategy_mode(FLAG) == 'port-cuts':
+        proposed, detail = global_orders(plan,
+            {n: pl.cell_of[index[n]] for n in plan['ownership']}, deadline=deadline)
+        choices[:0] = proposed
+        if search_report is not None:
+            search_report.update(detail)
     hints = plan['order_hints']
     if hints:choices.insert(0, hints+[r for r in baseline if r not in hints])
     # A weighted graph traversal is a generic fallback when no full circuit
@@ -301,7 +309,8 @@ def initialize(par, pl, comps, nets, index, devices, structs, alignment, *, brid
         for pin, net in comp['nodes'].items():real_nets[net].append((comp['id'],pin))
     wire = _wire_estimate(pl, nets, index, par)
     if plan['supported'] and seconds > 0 and max_trials > 0:
-        for order in _orders(pl, index, plan):
+        search_report = {}
+        for order in _orders(pl, index, plan, deadline=stop, search_report=search_report):
             for mirror in (False, True):
                 if perf_counter() >= stop or report['trials'] >= max_trials:
                     reason = 'time_budget' if perf_counter() >= stop else 'trial_limit';break
@@ -332,6 +341,8 @@ def initialize(par, pl, comps, nets, index, devices, structs, alignment, *, brid
                 if faults['count'] or faults['hard']:continue
                 best = (key, trial, order, mirror)
             if perf_counter() >= stop or report['trials'] >= max_trials:break
+        if search_report:
+            report['region_order_search'] = search_report
     current = pl
     # A legal old seed remains a candidate, but must satisfy the same contracts.
     baseline = deepcopy(pl);baseline.branch_plan = deepcopy(plan);baseline.branch_index = dict(index)
