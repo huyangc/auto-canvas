@@ -52,18 +52,22 @@ export type AutoLayoutV2LlmStyleV2 =
   Stage1BlueprintStyleV2 | "hierarchical-blocks";
 
 /** Return a blueprint object or JSON text for the requested style. */
-export type Stage1BlueprintGeneratorV2 = (request: {
-  style: AutoLayoutV2LlmStyleV2;
+export type Stage1BlueprintGeneratorV2<
+  S extends AutoLayoutV2LlmStyleV2 = AutoLayoutV2LlmStyleV2,
+> = (request: {
+  style: S;
   system: string;
   user: string;
   /** Aborts on cancellation, the search deadline, or the request timeout. */
   signal: AbortSignal;
 }) => Promise<unknown>;
 
-export interface AutoLayoutV2LlmOptions {
-  generator: Stage1BlueprintGeneratorV2;
+export interface AutoLayoutV2LlmOptions<
+  S extends AutoLayoutV2LlmStyleV2 = AutoLayoutV2LlmStyleV2,
+> {
+  generator: Stage1BlueprintGeneratorV2<S>;
   /** Overrides the default style list. Earlier styles win ties with later styles. */
-  styles?: readonly AutoLayoutV2LlmStyleV2[];
+  styles?: readonly S[];
   /** Minimum number of stage members needed to request blueprints. Defaults to 8. */
   minCoreDevices?: number;
   /** Include hierarchical-blocks in the default styles at or above the device threshold. Defaults to true. */
@@ -97,9 +101,9 @@ function stopped(search: AutoLayoutOptions["search"]): boolean {
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 
-async function requestBlueprint(
-  generator: Stage1BlueprintGeneratorV2,
-  request: Omit<Parameters<Stage1BlueprintGeneratorV2>[0], "signal">,
+async function requestBlueprint<S extends AutoLayoutV2LlmStyleV2>(
+  generator: Stage1BlueprintGeneratorV2<S>,
+  request: Omit<Parameters<Stage1BlueprintGeneratorV2<S>>[0], "signal">,
   search: AutoLayoutOptions["search"],
   requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
 ): Promise<unknown> {
@@ -262,10 +266,14 @@ function evaluateBlueprint(
 }
 
 /** @public Run provider-supplied Stage-1 blueprints alongside the deterministic V2 baseline. */
-export async function planAutoLayoutV2WithLlm(
+export async function planAutoLayoutV2WithLlm<
+  S extends AutoLayoutV2LlmStyleV2 = AutoLayoutV2LlmStyleV2,
+>(
   document: SchematicDocument,
   resolver: SymbolResolver,
-  options: AutoLayoutOptions & { llmBlueprint?: AutoLayoutV2LlmOptions } = {},
+  options: AutoLayoutOptions & {
+    llmBlueprint?: AutoLayoutV2LlmOptions<S>;
+  } = {},
 ): Promise<AutoLayoutV2LlmResult> {
   const baseline = planAutoLayoutV2(document, resolver, options);
   const llm = options.llmBlueprint;
@@ -317,9 +325,9 @@ export async function planAutoLayoutV2WithLlm(
             style === "hierarchical-blocks"
               ? buildHierarchicalBlocksPromptV2(netlist)
               : buildStage1BlueprintPromptV2(netlist, style);
-          const raw = await requestBlueprint(
+          const raw = await requestBlueprint<S>(
             generator,
-            { style, ...prompt },
+            { style: style as S, ...prompt },
             options.search,
             requestTimeoutMs,
           );

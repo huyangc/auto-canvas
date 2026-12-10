@@ -148,6 +148,7 @@ export function realizeCoordinatesV2(
   gainStages: ReturnType<typeof findGainStagesV2>,
   lockedDrafting: readonly DraftingObstacle[],
   tight = false,
+  seedPlacements?: ReadonlyMap<string, Placement>,
 ): PlacementCandidateV2 {
   const grid = ir.grid;
   const placements = new Map<string, Placement>();
@@ -181,6 +182,14 @@ export function realizeCoordinatesV2(
         (i) => i.id === inst.id,
       )?.placement;
       if (orig) placements.set(inst.id, orig);
+    }
+  }
+  if (seedPlacements) {
+    for (const [id, at] of seedPlacements) {
+      const inst = ir.instances.get(id);
+      const pose = inst ? poseOf(inst, at) : undefined;
+      if (pose) recordDevice(id, at.position, pose);
+      else placements.set(id, at);
     }
   }
 
