@@ -363,6 +363,7 @@ function seatAttachments(
       [],
       [...lockedDrafting, ...obstructions],
       tight,
+      packed,
     ),
   };
 }
