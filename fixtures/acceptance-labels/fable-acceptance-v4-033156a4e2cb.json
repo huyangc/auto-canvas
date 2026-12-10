@@ -1,0 +1,649 @@
+{
+ "version": 1,
+ "kind": "acceptance-feedback",
+ "batchId": "fable-acceptance-v4-033156a4e2cb",
+ "exportedAt": "2026-11-19T02:42:18.775Z",
+ "answers": [
+  {
+   "number": 1,
+   "id": "7bd03708-9ca2-4ebf-ae56-c021b86d619f",
+   "planHash": "27c3bc2a395523029831ba35e343211b14da72d402f8da87392a2da98190dcf2",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 2,
+   "id": "tzndtf98tg",
+   "planHash": "fdd0bb014e8d1383b9a7699c473b7bdfbcb3e2af62f57295e485ecd0be53ec11",
+   "verdict": "acceptable",
+   "versus": "same",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 3,
+   "id": "jpvqnpxe42",
+   "planHash": "3ea1a7f585ecf09eed631343240ff77c9475dd7f786538a6b1be4a5be4ee3315",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": "Q1 Q2 Q3能够并排会更好"
+  },
+  {
+   "number": 4,
+   "id": "t3r2dvffgc",
+   "planHash": "c62066122f5c234afaf7a950f619c369b87a7e47a1cea1ef21064b7465cc16c3",
+   "verdict": "needs-improvement",
+   "versus": "better",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 5,
+   "id": "y2qecpr77m",
+   "planHash": "e0be031cf6bdb0f1905bf3f6c525c34b0afe552ff225ff3fd899cf3fbfd054da",
+   "verdict": "needs-improvement",
+   "versus": "same",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 6,
+   "id": "wk9n5bgqwq",
+   "planHash": "930541581dddc16d3551d4c3775abf35c63200ba4d80339af7bf4ad19aa59699",
+   "verdict": "needs-improvement",
+   "versus": "same",
+   "tags": [],
+   "comment": "是原图的问题，有一些器件标记在和器件割裂开了，除了器件标记之外的其他内容都不错了"
+  },
+  {
+   "number": 7,
+   "id": "gqgneanktp",
+   "planHash": "5fa1cbf16e194aca5cf81781562ba4d452a000173dbab8e8c5c9ee6e2a8594e5",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 8,
+   "id": "btx8qnb5jd",
+   "planHash": "93dbf0440ddff29a863b1bbf47bf885f189ea5685f2fd22d1eb8dec5d369103e",
+   "verdict": "needs-improvement",
+   "versus": "better",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 9,
+   "id": "rgyv3sw7qe",
+   "planHash": "f2475287f33e1b8c9bd95d69d201675653f0ec42f5211890a5d463e9f3eb8f34",
+   "verdict": "needs-improvement",
+   "versus": "better",
+   "tags": [],
+   "comment": "现在少了一些无意义的拐角，但是Csb和Cdb的距离也很接近"
+  },
+  {
+   "number": 10,
+   "id": "qzsf6ba2ne",
+   "planHash": "307b1d763eba8a358485bef7e98fe58b03d52958b7427a5fdbd9218676cbf1ab",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": "M1接地的部分，多了一个拐角"
+  },
+  {
+   "number": 11,
+   "id": "varchfngzy",
+   "planHash": "0e88dbf9581002333211deda9663d0607a773aa882430552d2d13fb7eadd8eb8",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": "M1 M2 M3中间线横穿 M6 M7 M8中间线横穿之后，可以少很多拐角"
+  },
+  {
+   "number": 12,
+   "id": "c8g3kvjkjd",
+   "planHash": "300f88e87601c6104792a6c85254e277e62831cafd05cd5b2612f4be0c741d76",
+   "verdict": "needs-improvement",
+   "versus": "better",
+   "tags": [],
+   "comment": "我觉得现在画的比原图号，但是M1下方的那个拐角可以少掉的"
+  },
+  {
+   "number": 13,
+   "id": "kcenscf4hr",
+   "planHash": "37b6a0eeaef577b33ae12b66fc2a8836422c896b071444ad07afb1141632d8c1",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 14,
+   "id": "yb27wfgqkz",
+   "planHash": "3c8073b3ca5c549d48e7da33c61af0d8299843015ae1ea448065a3509735c480",
+   "verdict": "needs-improvement",
+   "versus": "same",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 15,
+   "id": "fcm237dfta",
+   "planHash": "46c15a33912ad8b575f3ed92ae6950e0749809286410bd0046b79954b17f7017",
+   "verdict": "needs-improvement",
+   "versus": "same",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 16,
+   "id": "yjnmyn657x",
+   "planHash": "4587efef0c1b1aeacee8b1611e454c9e468ca4f4f27763dc80019f9b5335dadc",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 17,
+   "id": "49apfvsny7",
+   "planHash": "dc45e6be06fb4cc5a40587bd9623db7b22a1d20d922135e9255b6adcfc57a51f",
+   "verdict": "acceptable",
+   "versus": "same",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 18,
+   "id": "ysw8genh97",
+   "planHash": "3e33c9a4b3192d89e98c5fb50c3233be7fd83bfc2fe92b18c61f783d5d07faf1",
+   "verdict": "needs-improvement",
+   "versus": "better",
+   "tags": [],
+   "comment": "左边（Vin）的这路输入拉直做输出，会看着更舒服些"
+  },
+  {
+   "number": 19,
+   "id": "296p9s5vn2",
+   "planHash": "2f3495c9a4c626780f7128627d00b1061c29bfc04bf77f63e24a1658e25e7896",
+   "verdict": "acceptable",
+   "versus": "same",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 20,
+   "id": "q7zt3ydkyh",
+   "planHash": "f34e707d2a2bac5ff51fe85f564c2144754565021cb93106c3df191fd1946c55",
+   "verdict": "needs-improvement",
+   "versus": "better",
+   "tags": [],
+   "comment": "C1的位置和Vin在一条直线上，S3出去的时候，从直线往上拉一根出去会更好"
+  },
+  {
+   "number": 21,
+   "id": "2sdassf7em",
+   "planHash": "7eb61015f2849530a5ca8fa60f06c5fb1ac20d9f5942b5856d194262a07de560",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 22,
+   "id": "hr85s6jbqz",
+   "planHash": "c05fb8fcd91363f593ece52de47a2c1d8e0146da6fdf6c41ad7a3c772ad48032",
+   "verdict": "acceptable",
+   "versus": "same",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 23,
+   "id": "caafz7vv6j",
+   "planHash": "762cd2182073d7b3811a092b7a42b8a2d1fd0ec2cd8cc6b682e54e86305ff70c",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 24,
+   "id": "w2nyfcn28e",
+   "planHash": "c5c00782b8b3a301ba1c732fc5f259ae9ec9b2cd20d677cd2c3017a26753ac2b",
+   "verdict": "needs-improvement",
+   "versus": "same",
+   "tags": [],
+   "comment": "这种情况下，VDD在上面，同时整体按照分支分成两部分，整体电路呈现为方形会更好"
+  },
+  {
+   "number": 25,
+   "id": "nqmdjx54je",
+   "planHash": "0ee4fb4148f51b8a46c644966e40a2f5286bfe071e9d939e6ebd34fba2fbef00",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": "ibias拉太长了，在左边会更好，同时Mpass的gate从左边引出，把Mlout和Mload的位置做一个交换，会减少一个交叉"
+  },
+  {
+   "number": 26,
+   "id": "qmcytns39z",
+   "planHash": "96e0bdc1a34fc0585a2f483b5aa4fb7021cf9ec0ad29b9c34708822db8c2b89e",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": "I3和I1对齐，M2水平翻转会更好"
+  },
+  {
+   "number": 27,
+   "id": "pg3b63qwfy",
+   "planHash": "6aa76e3fa5ce13b9372d5966a4d04198af7bfb93c988f844855f71263ffa89eb",
+   "verdict": "acceptable",
+   "versus": "worse",
+   "tags": [],
+   "comment": "I1和I2水平对齐，Vb在左边会更好"
+  },
+  {
+   "number": 28,
+   "id": "sjwfsqd453",
+   "planHash": "f3f4ea32ae6211f9687a673b95aeafb2e4bcc8d056663704ea05b620a3e2018c",
+   "verdict": "needs-improvement",
+   "versus": "better",
+   "tags": [],
+   "comment": "M1 M2的对称保证了，但是M3 M4没有，虽然交叉变少了，但是多了很长的一个拐角"
+  },
+  {
+   "number": 29,
+   "id": "a8fbcba9-e418-4a5e-9b42-ba979f911c5c",
+   "planHash": "b896c65f12948d6b9b87d9d0df0a0ef95d72db9b87a9c1f44e2d1efca3396e73",
+   "verdict": "needs-improvement",
+   "versus": "same",
+   "tags": [],
+   "comment": "I1和下面的线，多了一个拐角，可以拉直的"
+  },
+  {
+   "number": 30,
+   "id": "6xt79thkaz",
+   "planHash": "1c8050738ca6b469275af8e556ad0e14074f448e3dd2dbcbd53f08e2dc6fc480",
+   "verdict": "needs-improvement",
+   "versus": "better",
+   "tags": [],
+   "comment": "X1和C1 C2的位置，这个末端的接线能够拉平会更好"
+  },
+  {
+   "number": 31,
+   "id": "3pdxhn7cd8",
+   "planHash": "ce1ce20448bd3c7d4208760ef1f047d63f4da5e1be310a9a3e4b01187248355a",
+   "verdict": "needs-improvement",
+   "versus": "same",
+   "tags": [],
+   "comment": "原图本身就有问题，这个UI-pulse gen器件的连接点是不是有问题"
+  },
+  {
+   "number": 32,
+   "id": "eb25ea2c-790d-4e55-9453-4f78dcf0ba76",
+   "planHash": "0485b9db5e943f1617cc1d865f9547fe63eb406eb3e5079301ac63e46d009de9",
+   "verdict": "acceptable",
+   "versus": "same",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 33,
+   "id": "3n26zc52rs",
+   "planHash": "c0706b6e53a59bbbbfaf87c75ac3dfa0cc5d13ca76063bc892356199b76e7658",
+   "verdict": "needs-improvement",
+   "versus": "better",
+   "tags": [],
+   "comment": "Vo2的位置，让I1下来的线多了很多拐点"
+  },
+  {
+   "number": 34,
+   "id": "en97w8v92y",
+   "planHash": "05125fb65c55fddd945b2a90558152aa7d96fbe91d2d2d7486da1868898c675a",
+   "verdict": "needs-improvement",
+   "versus": "better",
+   "tags": [],
+   "comment": "首选原图有问题，原图的标记框和器件的位置的对应关系可能在网表上体现不出来"
+  },
+  {
+   "number": 35,
+   "id": "axhr22j3et",
+   "planHash": "5dab3cb3c80e2e46a391161ce3763b3c1d42e5b6bd36d53f8c4c970b0d61174e",
+   "verdict": "needs-improvement",
+   "versus": "better",
+   "tags": [],
+   "comment": "从拓扑的角度讲，当前已经比较好了，但是从功能的角度讲，现在M4和M15对称和原始M3\\M4对称成对，M1\\M2成对的功能上可能存在差异"
+  },
+  {
+   "number": 36,
+   "id": "zsfb4htxsk",
+   "planHash": "b416fadc852ee457a6ba082c2a2b31b9869d73c46d6f52aa271acce1513fc063",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 37,
+   "id": "jz7rweg6gg",
+   "planHash": "f358a7a4b751d23986df2f2bf8c5bffedc35d0bc4f19cffa9ecfa41e1fc8df27",
+   "verdict": "needs-improvement",
+   "versus": "better",
+   "tags": [],
+   "comment": "CLKB太长了"
+  },
+  {
+   "number": 38,
+   "id": "kyxytts7gz",
+   "planHash": "5358c5850de160a0da8b24b6be511f0c5ab39f6d495e011d7b08666ce6419c41",
+   "verdict": "needs-improvement",
+   "versus": "better",
+   "tags": [],
+   "comment": "R1 R2 R3的位置，让整体比较做一些调整，会让整体更清晰。我现在发现一个现象，就是在两个器件中间，如果有一根线连出去的情况，当前总是把这个结构给折掉"
+  },
+  {
+   "number": 39,
+   "id": "hjtfydjx52",
+   "planHash": "6224940fed2c45318e0fb27e4932483bf8ec512b4a8888a65edc6a404e814ec8",
+   "verdict": "needs-improvement",
+   "versus": "better",
+   "tags": [],
+   "comment": "Vdd到M1的线断开了"
+  },
+  {
+   "number": 40,
+   "id": "den8hdwcyr",
+   "planHash": "c8a80c24a64e53fdf6547e2149fd9e4091f2210058878e9f72d4f9a68af34ee3",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 41,
+   "id": "e6dgpfyw4h",
+   "planHash": "2ef9cde2eb3df11982682e1fd3808eb9a215929dd58f1bece18d28326e6a5422",
+   "verdict": "acceptable",
+   "versus": null,
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 42,
+   "id": "qswem98h8m",
+   "planHash": "81465aa0d0e09066e07d707cfc8c9ced6b01a0d94328dcd95ba7aa7d2e9d986b",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 43,
+   "id": "886ww2h9yh",
+   "planHash": "b7f399119dd7b6acfa173eda3e9ff77cfea9f9ace363099da2d7ef479c54728f",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [
+    "original-defective"
+   ],
+   "comment": ""
+  },
+  {
+   "number": 44,
+   "id": "9267mkznwd",
+   "planHash": "0a3b5375946d5e96d8aa44b1f8c9a14abaea1c67ad00130581cdcd212fcb5a64",
+   "verdict": "needs-improvement",
+   "versus": "same",
+   "tags": [],
+   "comment": "整体对称的话会更好"
+  },
+  {
+   "number": 45,
+   "id": "atrwhd4c55",
+   "planHash": "25095173a7e73b578cf1759014021bd148ba46439b797b89880a00454f4bb195",
+   "verdict": "needs-improvement",
+   "versus": "same",
+   "tags": [],
+   "comment": "这个我觉得要明确一下，这个电流方向是原始电路图上的，还是网表上有这个组件。如果只是人画的话，可以把这个电流肩头给直接去掉"
+  },
+  {
+   "number": 46,
+   "id": "y25x7anmmh",
+   "planHash": "c929d56d04092aded123d586ae6a7d12c643199cd3a70c1da7d579cbbcbd6031",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": "I1的电流如果能直接到底下和放大水平的话，就能更好"
+  },
+  {
+   "number": 47,
+   "id": "ajwgak3wbv",
+   "planHash": "a0d49110d40cf95cea6fb0fe250a5b734e577f730f67ac029dd7f63a66cbd226",
+   "verdict": "needs-improvement",
+   "versus": "better",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 48,
+   "id": "wadp8p3kw8",
+   "planHash": "9c0d3f976a97de6e756488f50248104ede0ce2fed9c981db5a5d039d0868b370",
+   "verdict": "acceptable",
+   "versus": "same",
+   "tags": [],
+   "comment": "M2和R2的关系会更好"
+  },
+  {
+   "number": 49,
+   "id": "qb3ypmpy8v",
+   "planHash": "b8bbf70ea5c0de7af6eec082fc5b62fc2f215fe3ed87f39bb80bc2364057aaa9",
+   "verdict": "needs-improvement",
+   "versus": "better",
+   "tags": [],
+   "comment": "现在好了很多，但是如果RFin能在水平位置上，会更好一些。"
+  },
+  {
+   "number": 50,
+   "id": "s5rbxwx9e9",
+   "planHash": "5d9795ce56052ee81b758daebe1462a335c3f8b72b62da58e15e5887577e768b",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": "C2的拐角是可以少的"
+  },
+  {
+   "number": 51,
+   "id": "5hjsy2g863",
+   "planHash": "d308914ea62025cbd4eb36bcee3bf11168e6730d9578252cc55032bc2e00371d",
+   "verdict": "needs-improvement",
+   "versus": "better",
+   "tags": [],
+   "comment": "我觉得放大器的输出端，尽可能不要七拐八绕整一个大圈"
+  },
+  {
+   "number": 52,
+   "id": "3mbqnahrh5",
+   "planHash": "0fe4e691880eb1414b8893a7bb46be49157e4851235336c7055acf308eaff364",
+   "verdict": "needs-improvement",
+   "versus": "better",
+   "tags": [],
+   "comment": "现在更好了，但是没有保证Vout在右边"
+  },
+  {
+   "number": 53,
+   "id": "c3qbntbj56",
+   "planHash": "3df91dfc44c309a8ec02cfe4c5de37882b6d50e0d34e9e4d894a29c3fec1517a",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": "当前总是喜欢在放大器的输入/输出的部分，有很长七拐八绕的线，帮忙看看这个线能不能做一些简化"
+  },
+  {
+   "number": 54,
+   "id": "78f2kqva2z",
+   "planHash": "f7d31597e9a71b2abcec42259653c6616d3ea0599c58d9fdfbfe38a46a03be7c",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": "Lp的下端，如果和Cp\\Rp相同的话，就会看着少一个交点，更整齐"
+  },
+  {
+   "number": 55,
+   "id": "64fy6zcx24",
+   "planHash": "8cb3ab60814eb0b833e761fb04fb9237e00c8cdbd684ea824aaa6027711f7539",
+   "verdict": "needs-improvement",
+   "versus": "worse",
+   "tags": [],
+   "comment": "变狭长了"
+  },
+  {
+   "number": 56,
+   "id": "vrzwa72yfe",
+   "planHash": "38a7794c8f9b75267bd7898663e04b7cbe29e7b5ff40f551b69e1940069264d6",
+   "verdict": "needs-improvement",
+   "versus": "worse",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 57,
+   "id": "fy4qb94fzy",
+   "planHash": "3cace004c8f33ffd49bb42beac7c764977263b544b19a020d4de67468bb754b9",
+   "verdict": "needs-improvement",
+   "versus": "better",
+   "tags": [],
+   "comment": "Cc C1 M3这些地方的底下的线没有拉平"
+  },
+  {
+   "number": 58,
+   "id": "nt27zbcbvw",
+   "planHash": "7f7cffdd091bcaa8bbb6319ca3a7363793eb31591006a9f6c7784f9009dc0c8b",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": "两个接地能保持平行会更好"
+  },
+  {
+   "number": 59,
+   "id": "8w2ra7hdrw",
+   "planHash": "bd8b9708757cac456f347cd907402cbb8a4bb4aff201d17ba64b072cf18905ac",
+   "verdict": "needs-improvement",
+   "versus": "better",
+   "tags": [],
+   "comment": "Vref也是一根很长的线，然后M1接地的地方有点累赘"
+  },
+  {
+   "number": 60,
+   "id": "jxsdnr86f8",
+   "planHash": "fa9c6dd53f21e3e1d62d09e99d0b1854773d3562d6d49fa597955f336b053c80",
+   "verdict": "acceptable",
+   "versus": "same",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 61,
+   "id": "d294ejx3g9",
+   "planHash": "d768e21fab4d4c508c3b513c7fbdebdfa28e6813a7ef2967d78ece919b52d053",
+   "verdict": "needs-improvement",
+   "versus": "better",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 62,
+   "id": "smwh75t29r",
+   "planHash": "5af99ba1fcfff1cb19e6c8cb60dc63db267b9a67ed44105058675adbedec04ba",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 63,
+   "id": "mszmgeytz2",
+   "planHash": "32c71a5407dbd4b688401eedc4f62260ce0f70e2e2a1cc5a94b238f0b186ac33",
+   "verdict": "acceptable",
+   "versus": "same",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 64,
+   "id": "y3ez763xm8",
+   "planHash": "62aede16be3d200691fe4aefcf8f8ad666ce86c41a0f7a41e6db87add3181c3e",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": "上下两个支路的器件要是能垂直对齐就更好"
+  },
+  {
+   "number": 65,
+   "id": "4vtqat76zf",
+   "planHash": "9239f73f02d97bac7dd948c64511ff647800d5fcaa08326c309d5d098047d0b0",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": "VDD在一起会更好"
+  },
+  {
+   "number": 66,
+   "id": "j67zaehvjp",
+   "planHash": "f83a8d21d2ccb8978e72190dd2e0bf09f195e34d932962ffab2ffcc1dcb65a91",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 67,
+   "id": "95z435k8zx",
+   "planHash": "5c7c790566c7920857c882a42ab434adb3b1c5299e4bea51bbec7c72d9e024ed",
+   "verdict": "needs-improvement",
+   "versus": "same",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 68,
+   "id": "4f72zv97ez",
+   "planHash": "9b106599b203fcc35b14904e5ff070d33515446a2bf05474250cf2b84fd6313c",
+   "verdict": "acceptable",
+   "versus": "same",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 69,
+   "id": "jgpyrcegvt",
+   "planHash": "7310adbf703c17a3bb30f8ffeb3cec9d778cb94132cfaa726ee571748d236c5a",
+   "verdict": "needs-improvement",
+   "versus": "better",
+   "tags": [],
+   "comment": "少了很多无所谓的拐角，但是C2还是断开的"
+  },
+  {
+   "number": 70,
+   "id": "z636m9949r",
+   "planHash": "d4c487f05c1f944167ec5e6b3a369414059c9eaf9f031077136011514d78b413",
+   "verdict": null,
+   "versus": null,
+   "tags": [],
+   "comment": "M1出口和R1\\RL\\R2\\CL这边的处理有点难理解"
+  },
+  {
+   "number": 71,
+   "id": "pfakspv4kx",
+   "planHash": "8e7e2440f208536ee511fece10676a6bf6a3429d5997fb49a454c27a3bf81529",
+   "verdict": null,
+   "versus": null,
+   "tags": [],
+   "comment": "Lp、M1都断开了。看看网表的连接关系是不是能用"
+  }
+ ]
+}
