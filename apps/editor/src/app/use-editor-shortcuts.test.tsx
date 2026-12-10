@@ -379,8 +379,19 @@ it("still blocks a refresh with unsaved work from the comparison and the segment
   });
   segment.dispatchEvent(event);
   expect(event.defaultPrevented).toBe(true);
+  const bookmark = new KeyboardEvent("keydown", {
+    key: "d",
+    metaKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  segment.dispatchEvent(bookmark);
+  expect(bookmark.defaultPrevented).toBe(true);
   setting.remove();
   expect(setStatus).toHaveBeenCalledWith(
     "Refresh blocked to protect the current circuit",
+  );
+  expect(setStatus).toHaveBeenCalledWith(
+    "Browser bookmark shortcut blocked while editing",
   );
 });

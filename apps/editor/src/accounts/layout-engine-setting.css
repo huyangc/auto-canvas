@@ -58,3 +58,11 @@
   margin: 0 10px 4px;
   text-align: right;
 }
+
+/* Forced colors drop the box shadow; outline the chosen segment instead. */
+@media (forced-colors: active) {
+  .layout-engine-setting .layout-engine-segment[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
