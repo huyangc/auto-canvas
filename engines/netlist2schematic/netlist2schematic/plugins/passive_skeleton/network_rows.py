@@ -9,7 +9,7 @@ from collections import defaultdict
 
 from netlist2schematic.recognition import device_leveling as dl
 
-VERSION = 'single-feed-passive-network-rows-v1'
+VERSION = 'single-feed-passive-network-rows-v2'
 FLAG = 'NETLIST2SCHEMATIC_RSI_NETWORK_ROWS'
 MODE = 'single-feed'
 
@@ -60,6 +60,12 @@ def discover(devices, comps):
                 control = 'G' if device['cls'] == 'MOS' else 'B'
                 if pin == control:
                     record['control_taps'].append(terminal)
+                    continue
+                conduction = ('D', 'S') if device['cls'] == 'MOS' else ('C', 'E')
+                if pin not in conduction:
+                    # In particular, a visible MOS bulk port is not a D/S
+                    # boundary even when D=S or its net matches the inlet.
+                    reason = reason or 'unknown_active_terminal'
                     continue
                 inlet, outlet = dl.in_terminal(device), dl.out_terminal(device)
                 if inlet == outlet:
