@@ -680,7 +680,7 @@ def pack(par, core, comps, nets, index, plan, options, *, deadline=None, seconds
                 selected_attempt=len(attempts)-1
                 break
     if incumbent is not None:result,report=incumbent
-    elif optional_attempted and resumable is not None:report=resumable
+    elif resumable is not None:report=resumable
     if axis_search:
         report['bridge_axis_search']=dict(policy='verified_incumbent_first',
             selected=attempts[selected_attempt]['bridge_axis_phase'] if selected_attempt is not None else None,
