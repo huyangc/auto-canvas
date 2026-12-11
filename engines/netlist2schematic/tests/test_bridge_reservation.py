@@ -108,7 +108,7 @@ class BridgeReservationTests(unittest.TestCase):
         self.assertEqual({name:frame.cell_of[index[name]] for name in cells},cells)
         self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
 
-    def test_blocked_vertical_slot_retries_original_axis_with_remaining_quota(self):
+    def test_blocked_vertical_slot_retains_original_axis_incumbent(self):
         from netlist2schematic.plugins.passive_skeleton.placement import pack
         devices=dict(A=mos('out','in'),B=mos('sink','feed'),C=mos('aux','ctrl'),
                      L=resistor('out','feed','L'))
@@ -120,8 +120,10 @@ class BridgeReservationTests(unittest.TestCase):
                 'tests.test_terminal_slots.pack',side_effect=observed):
             frame,comps,nets,index,plan=incumbent(devices,cells,orientations=directions)
         report=captured[-1];attempts=report['module_spacing']['attempts']
-        self.assertEqual(attempts[0]['stop_reason'],'no_legal_slot')
-        self.assertTrue(attempts[-1]['original_bridge_axis_retry'])
+        self.assertEqual(attempts[0]['stop_reason'],'packed')
+        self.assertEqual(attempts[0]['bridge_axis_phase'],'incumbent')
+        self.assertEqual(attempts[-1]['stop_reason'],'no_legal_slot')
+        self.assertTrue(report['bridge_axis_search']['retained_incumbent'])
         self.assertEqual(report['trials'],sum(a['trials'] for a in attempts))
         self.assertLessEqual(attempts[-1]['allocated_trials'],128-attempts[0]['trials'])
         self.assertLessEqual(report['trials'],128)
@@ -140,10 +142,70 @@ class BridgeReservationTests(unittest.TestCase):
             kwargs['max_trials']=attempts[0]['trials']
             result=pack(*args,**kwargs);captured.append(result[1]);return result
         with patch.dict('os.environ',{FLAG:'bounded-span'}),patch(
-                'tests.test_terminal_slots.pack',side_effect=limited),self.assertRaises(AssertionError):
-            incumbent(devices,cells,orientations=directions)
+                'tests.test_terminal_slots.pack',side_effect=limited):
+            limited_frame,*_=incumbent(devices,cells,orientations=directions)
         self.assertEqual(len(captured[-1]['module_spacing']['attempts']),1)
-        self.assertEqual(captured[-1]['stop_reason'],'local_budget')
+        self.assertEqual(captured[-1]['stop_reason'],'packed')
+        self.assertEqual(limited_frame.cell_of,old.cell_of)
+
+    def test_speculative_axis_cannot_starve_a_longer_successful_incumbent_search(self):
+        from netlist2schematic.plugins.passive_skeleton.placement import pack
+        devices=dict(A=mos('out','in'),B=mos('sink','feed'),C=mos('aux','ctrl'),
+                     L1=resistor('out','sink','L'),C1=resistor('out','aux','C'),
+                     L2=resistor('out','ctrl','L'))
+        cells=dict(A=(0,1),B=(0,2),C=(2,3))
+        captured=[]
+        def observed(*args,**kwargs):
+            result=pack(*args,**kwargs);captured.append(result[1]);return result
+        with patch.dict('os.environ',{FLAG:'off'}),patch('tests.test_terminal_slots.pack',side_effect=observed):
+            old,*_=incumbent(devices,cells)
+        previous=captured[-1]['trials']
+        self.assertGreater(previous,64)
+        with patch.dict('os.environ',{FLAG:'bounded-span'}),patch('tests.test_terminal_slots.pack',side_effect=observed):
+            frame,comps,nets,index,_=incumbent(devices,cells)
+        report=captured[-1];attempts=report['module_spacing']['attempts']
+        self.assertEqual(attempts[0]['trials'],previous)
+        self.assertLessEqual(report['trials'],128)
+        self.assertEqual(report['trials'],sum(a['trials'] for a in attempts))
+        self.assertEqual(report['bridge_axis_search']['selected'],'incumbent')
+        self.assertEqual([frame.pos_of(i) for i in range(len(comps))],
+                         [old.pos_of(i) for i in range(len(comps))])
+        self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
+
+    def test_failed_reservation_keeps_axis_evidence_and_the_legal_incumbent(self):
+        from netlist2schematic.plugins.passive_skeleton.placement import pack, _expand_between
+        devices,cells=self.fixture();captured=[]
+        def reject_vertical(pl,index,a,b,axis,*args,**kwargs):
+            return False if axis==1 else _expand_between(pl,index,a,b,axis,*args,**kwargs)
+        def observed(*args,**kwargs):
+            result=pack(*args,**kwargs);captured.append(result[1]);return result
+        with patch.dict('os.environ',{FLAG:'bounded-span'}),patch(
+                'netlist2schematic.plugins.passive_skeleton.placement._expand_between',side_effect=reject_vertical),patch(
+                'tests.test_terminal_slots.pack',side_effect=observed):
+            frame,comps,nets,index,_=incumbent(devices,cells)
+        report=captured[-1]
+        self.assertEqual(report['bridge_axis_search']['last_stop_reason'],'no_safe_reservation')
+        self.assertTrue(report['bridge_axis_search']['retained_incumbent'])
+        self.assertEqual(report['module_spacing']['attempts'][-1]['bridge_axes'][0]['direction'][0],0)
+        self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
+
+    def test_expired_optional_search_cannot_discard_checked_incumbent(self):
+        from netlist2schematic.plugins.passive_skeleton.placement import pack, _pack_once
+        devices,cells=self.fixture();captured=[];calls=[]
+        def expire_optional(*args,**kwargs):
+            calls.append(kwargs['max_trials'])
+            if len(calls)>1:kwargs['seconds']=0
+            return _pack_once(*args,**kwargs)
+        def observed(*args,**kwargs):
+            result=pack(*args,**kwargs);captured.append(result[1]);return result
+        with patch.dict('os.environ',{FLAG:'bounded-span'}),patch(
+                'netlist2schematic.plugins.passive_skeleton.placement._pack_once',side_effect=expire_optional),patch(
+                'tests.test_terminal_slots.pack',side_effect=observed):
+            frame,comps,nets,index,_=incumbent(devices,cells)
+        report=captured[-1]
+        self.assertTrue(report['bridge_axis_search']['retained_incumbent'])
+        self.assertEqual(report['bridge_axis_search']['last_stop_reason'],'budget_exhausted')
+        self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
 
 
 if __name__=='__main__':

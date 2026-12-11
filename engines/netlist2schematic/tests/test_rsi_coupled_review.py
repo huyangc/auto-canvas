@@ -3,9 +3,10 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
-from rsi_coupled_review import bound_record, bound_archive, archive_provenance
+from rsi_coupled_review import bound_record, bound_archive, archive_provenance, review_candidates
 from rsi_experiment import save,file_hash
 from rsi_measure import AUDIT_VERSION, validator_identity
 
@@ -100,6 +101,24 @@ class CoupledReviewTests(unittest.TestCase):
             save(snapshot,dict(candidate_id='2',placement='other_attempt_same_input'))
             value['snapshots']['2']['sha256']=file_hash(snapshot);save(manifest,value)
             with self.assertRaises(ValueError):archive_provenance(record,manifest)
+
+    def test_failed_delivery_can_show_bound_candidates_but_never_its_final_image(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);protocol,path,record,audit=self.fixture(root)
+            info=protocol['inputs']['A'];manifest=path.with_name('manifest.json')
+            save(manifest,dict(source_netlist=info['source'],source_sha256=info['sha256'],
+                               source_cell=None,snapshots={}))
+            record['candidate_archive']=dict(path=str(manifest),sha256=file_hash(manifest),
+                origin='captured_after_owned_request_exit')
+            with patch('rsi_coupled_review.build_case',return_value=dict(candidates={'2':dict(status='independently_valid')})) as render:
+                result=review_candidates(record,dict(status='failed'),manifest,root/'review',info,root/'gt.svg','A')
+            self.assertIsNone(render.call_args.kwargs['flow_result'])
+            self.assertEqual(result['request_provenance'],'audit_bound_archive')
+            self.assertEqual(result['candidates']['2']['request_provenance'],'audit_bound_archive')
+            record.pop('candidate_archive')
+            with patch('rsi_coupled_review.build_case',side_effect=AssertionError('Unbound failed archive')):
+                result=review_candidates(record,dict(status='failed'),manifest,root/'legacy',info,root/'gt.svg','A')
+            self.assertEqual(result['candidates']['2']['status'],'unverified_request_provenance')
 
 
 if __name__=='__main__':unittest.main()

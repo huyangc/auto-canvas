@@ -232,13 +232,16 @@ def _anchor_geometry(par, pl, comps, index, group, options):
     return vector,terminal,None,net
 
 
-def reserve(par, pl, comps, index, plan, options, fixed):
+def reserve(par, pl, comps, index, plan, options, fixed, *, axis_choices=None):
     actions=[];groups=deepcopy(plan['groups']);by_id={g['id']:g for g in groups}
     pl.passive_spacing_policy=plan.get('spacing_policy','compact')
     if pl.passive_spacing_policy=='auto':pl.passive_spacing_policy='compact'
     for g in groups:
         g['spacing_policy']=pl.passive_spacing_policy
         g['slot_ports']=_anchor_geometry(par,pl,comps,index,g,options)
+        if axis_choices is not None and g['role']=='bridge' and g['slot_ports']:
+            axis_choices.append(dict(group=g['id'],members=list(g['members']),
+                direction=list(g['slot_ports'][0]),hosts=[list(t) for t in g['slot_ports'][1:3]]))
     # Paired banks must both fit before either bank is placed.
     for family in plan['families']:
         ordered=sorted(family['groups'],key=lambda gid:pl.pos_of(index[by_id[gid]['owner_port']['terminal'][0]])[0])
@@ -533,7 +536,7 @@ def _guest_guards(par, trial, comps, index, groups):
 
 def pack(par, core, comps, nets, index, plan, options, *, deadline=None, seconds=1., max_trials=128,
          skip_rejected_geometry=False, refine_terminal_placements=True):
-    """Compact then standard, sharing one original finite packing quota."""
+    """Preserve an incumbent before optional axis changes, within one quota."""
     from netlist2schematic.plugins.passive_skeleton.module_geometry import can_compact, SPACING_VERSION
     if type(seconds) not in (int,float) or not isfinite(seconds) or seconds<0:
         raise ValueError('passive packing seconds must be finite and non-negative')
@@ -550,15 +553,23 @@ def pack(par, core, comps, nets, index, plan, options, *, deadline=None, seconds
     attempts=[];used=0;result=report=None;rejected_geometry=set()
     from .bridge_reservation import FLAG as bridge_flag
     from ...common.retained_strategies import strategy_mode
-    for original_axis in (False,True):
-        if original_axis and (result is not None or strategy_mode(bridge_flag)!='bounded-span'
-                or report['stop_reason'] not in ('no_legal_slot','no_safe_reservation','final_static_conflict')
-                or not any(g['direction'][0]==0 and g['direction'][1]!=0
-                           for g in report.get('bridge_reservation',{}).get('groups',()))):
-            break
-        # A successful first pass is byte-for-byte unaffected. A failed vertical
-        # reservation may retry the original axis, from the untouched core,
-        # consuming only the original call's remaining time and trial ledger.
+    has_vertical=False
+    if strategy_mode(bridge_flag)=='bounded-span' and any(g['role']=='bridge' for g in plan['groups']):
+        probe=make_frame(par,core,comps,index,options)
+        for profile in profiles:
+            for group in plan['groups']:
+                if group['role']!='bridge' or perf_counter()>=stop:continue
+                choice=deepcopy(group);choice['spacing_policy']=profile
+                ports=_anchor_geometry(par,probe,comps,index,choice,options)
+                if ports and ports[0][0]==0 and ports[0][1]!=0:has_vertical=True
+    # A speculative direction must not spend the trials needed by the old
+    # successful packing. Establish that fully checked incumbent first; the
+    # alternative uses only remaining time/trials and can never discard it.
+    axis_order=(True,False) if has_vertical else (False,)
+    incumbent=None;selected_attempt=None
+    for phase,original_axis in enumerate(axis_order):
+        if phase and (perf_counter()>=stop or used>=max_trials):break
+        result=None
         for number,profile in enumerate(profiles):
             available=max(0.,stop-perf_counter());remaining=max(0,max_trials-used)
             if attempts and (available<=0 or not remaining):break
@@ -578,14 +589,24 @@ def pack(par, core, comps, nets, index, plan, options, *, deadline=None, seconds
                 trials=report['trials'],seconds=report['elapsed_seconds'],stop_reason=report['stop_reason'],
                 allocated_trials=quota,allocated_seconds=allowance,
                 repeated_static_rejections_skipped=report.get('repeated_static_rejections_skipped',0))
-            if original_axis:entry['original_bridge_axis_retry']=True
+            if has_vertical:
+                entry['bridge_axis_phase']='incumbent' if original_axis else 'port_span'
+                entry['bridge_axes']=report.get('bridge_reservation',{}).get('groups',[])
             attempts.append(entry)
-            if result is not None:break
-        if result is not None:break
+            if result is not None:
+                incumbent=(result,report)
+                selected_attempt=len(attempts)-1
+                break
+    if incumbent is not None:result,report=incumbent
+    if has_vertical:
+        report['bridge_axis_search']=dict(policy='verified_incumbent_first',
+            selected=attempts[selected_attempt]['bridge_axis_phase'] if selected_attempt is not None else None,
+            last_stop_reason=attempts[-1]['stop_reason'],
+            retained_incumbent=selected_attempt is not None and selected_attempt<len(attempts)-1)
     report['repeated_static_rejections_skipped']=sum(a['repeated_static_rejections_skipped'] for a in attempts)
     report.update(trials=used,seconds_limit=seconds,max_trials=max_trials,
         elapsed_seconds=round(perf_counter()-started,6),module_spacing=dict(version=SPACING_VERSION,
-            policy=policy,selected=attempts[-1]['profile'] if result is not None else None,
+            policy=policy,selected=attempts[selected_attempt]['profile'] if result is not None else None,
             attempts=attempts,shared_time_and_trials=True))
     return result,report
 
@@ -626,8 +647,9 @@ def _pack_once(par, core, comps, nets, index, plan, options, *, deadline=None, s
     if seconds<=0 or max_trials<=0 or perf_counter()>=stop:return finish('budget_exhausted')
     if any(index[name] not in frame.layout_guest_ids for g in plan['groups'] for name in g['members']):
         return finish('guest_is_fixed_core_member')
+    axis_choices=[]
     if _resume is None:
-        groups,expansions=reserve(par,frame,comps,index,plan,options,fixed)
+        groups,expansions=reserve(par,frame,comps,index,plan,options,fixed,axis_choices=axis_choices)
     else:
         frame=deepcopy(_resume['frame'])
         groups=deepcopy(_resume['groups'])
@@ -636,7 +658,7 @@ def _pack_once(par, core, comps, nets, index, plan, options, *, deadline=None, s
     from .bridge_reservation import FLAG as axis_flag, VERSION as axis_version, enabled as bridge_axis_enabled
     from ...common.retained_strategies import strategy_mode
     if bridge_axis_enabled():
-        report['bridge_reservation']=dict(version=axis_version,mode=strategy_mode(axis_flag),groups=[
+        report['bridge_reservation']=dict(version=axis_version,mode=strategy_mode(axis_flag),groups=axis_choices or [
             dict(group=g['id'],members=list(g['members']),direction=list(g['slot_ports'][0]),
                  hosts=[list(t) for t in g['slot_ports'][1:3]])
             for g in (groups or []) if g['role']=='bridge' and g.get('slot_ports')])
