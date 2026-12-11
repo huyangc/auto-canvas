@@ -10,11 +10,49 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 import layout_corpus_atlas as atlas
 from layout_corpus_mine import freeze_split
-from layout_corpus_trials import prepare
+from layout_corpus_trials import prepare, copy_trial_preview
 from rsi_experiment import save, file_hash
 
 
 class CorpusProvenanceTests(unittest.TestCase):
+    def test_changed_regression_file_rejected_before_parse_or_cached_split(self):
+        for cached in (False,True):
+            with self.subTest(cached=cached),tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp);save(root/'manifest.json',dict(cases=[]))
+                source=root/'input.cir';source.write_text('R1 a 0 1k\n',encoding='utf8')
+                regression=root/'regression.json'
+                save(regression,dict(cases=[dict(tag='A',folder='.',cell=None,size_bin='small',
+                    files={'input.cir':dict(sha256=file_hash(source))})]))
+                if cached:save(root/'family-split.json',dict(manifest_sha256=file_hash(root/'manifest.json'),
+                    regression_manifest_sha256=file_hash(regression)))
+                source.write_text('R1 b 0 1k\n',encoding='utf8')
+                with patch('layout_corpus_mine.parse_netlist') as parse:
+                    with self.assertRaisesRegex(ValueError,'Frozen regression netlist changed'):
+                        freeze_split(root,dict(cases=[]),{},regression)
+                parse.assert_not_called()
+
+    def test_cached_trial_preview_requires_matching_content_and_revision(self):
+        for mode in ('valid','content','revision','url'):
+            with self.subTest(mode=mode),tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp);atlas=root/'mining-v1/atlas';(atlas/'previews').mkdir(parents=True)
+                source=atlas/'previews/A.svg';source.write_text('<svg/>',encoding='utf8')
+                case=dict(id='A',preview_url='https://example.invalid/A-v1.svg',entry=dict(previewRevision='v1'))
+                record=dict(id='A',url=case['preview_url'],revision='v1',path='previews/A.svg',sha256=file_hash(source))
+                if mode=='content':source.write_text('<svg>changed</svg>',encoding='utf8')
+                elif mode=='revision':record['revision']='v0'
+                elif mode=='url':record['url']='https://example.invalid/other.svg'
+                save(atlas/'evidence.json',dict(previews=[record]))
+                target=root/'gt.svg'
+                with patch('layout_corpus_trials.fetch',side_effect=AssertionError('No download for cached GT')):
+                    if mode=='valid':
+                        result=copy_trial_preview(root,case,target)
+                        self.assertEqual(file_hash(target),record['sha256'])
+                        self.assertEqual(result['source'],'frozen_atlas')
+                    else:
+                        with self.assertRaisesRegex(ValueError,'Frozen atlas preview changed'):
+                            copy_trial_preview(root,case,target)
+                        self.assertFalse(target.exists())
+
     def test_reused_split_rejects_another_regression(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);save(root/'manifest.json',{})

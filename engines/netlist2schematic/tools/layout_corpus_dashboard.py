@@ -11,7 +11,7 @@ def render(catalog, manifest, split, progress, comparison, *, atlas='atlas-v2', 
         if Path(name).name!=name:raise ValueError('Use a report directory name')
     cases=comparison['cases']
     def total(side,key):
-        values=[r[side].get('metrics',{}).get(key) for r in cases]
+        values=[(r[side].get('metrics') or {}).get(key) for r in cases]
         return format(sum(values),'g') if all(v is not None for v in values) else '未知'
     rows=''.join('<tr><td>'+label+'</td><td>'+total('baseline',key)+'</td><td>'+total('current',key)+'</td></tr>'
                  for key,label in [('wirelength','信号线长'),('crossings','交叉'),('bends','折角')])

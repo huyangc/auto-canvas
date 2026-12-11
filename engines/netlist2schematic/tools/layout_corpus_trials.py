@@ -2,9 +2,34 @@
 import argparse
 import shutil
 from pathlib import Path
+from xml.etree import ElementTree
 
 from layout_corpus_collect import fetch
 from rsi_experiment import read, save, file_hash
+
+
+def copy_trial_preview(corpus, case, target):
+    atlas = corpus/'mining-v1/atlas'
+    cached = atlas/'previews'/(case['id']+'.svg')
+    provenance = dict(url=case['preview_url'], revision=case['entry']['previewRevision'])
+    if cached.exists():
+        evidence = atlas/'evidence.json'
+        recorded = next((p for p in read(evidence)['previews'] if p['id']==case['id']), None)
+        if (not recorded or recorded['url']!=provenance['url'] or
+                recorded['revision']!=provenance['revision'] or
+                (atlas/recorded['path']).resolve()!=cached.resolve() or
+                file_hash(cached)!=recorded['sha256']):
+            raise ValueError('Frozen atlas preview changed: '+case['id'])
+        data = cached.read_bytes()
+        provenance.update(source='frozen_atlas', evidence_sha256=file_hash(evidence))
+    else:
+        data = fetch(case['preview_url'])
+        provenance['source'] = 'downloaded_revision_url'
+    if ElementTree.fromstring(data).tag.split('}')[-1]!='svg':
+        raise ValueError('Preview did not return SVG: '+case['id'])
+    target.write_bytes(data)
+    provenance['sha256'] = file_hash(target)
+    return provenance
 
 
 def prepare(args):
@@ -34,13 +59,11 @@ def prepare(args):
         target=output/tag;target.mkdir()
         for name in ('project.json','abstract-export.json','input.cir','input-audit.json','download.json'):
             shutil.copy2(source/name,target/name)
-        gt=corpus/'mining-v1/atlas/previews'/(key+'.svg')
-        if gt.exists():shutil.copy2(gt,target/'gt.svg')
-        else:(target/'gt.svg').write_bytes(fetch(c['preview_url']))
+        gt=copy_trial_preview(corpus,c,target/'gt.svg')
         records.append(dict(tag=tag,source_id=key,role=args.cohort,family=split['family_of'][key],
             folder=tag,source=str(target/'input.cir'),sha256=file_hash(target/'input.cir'),
             cell=c['cell'],device_count=c['device_count'],size_bin=c['size_bin'],title=c['title'],
-            source_url=c['source_url'],preview_url=c['preview_url'],
+            source_url=c['source_url'],preview_url=c['preview_url'],gt=gt,
             files={p.name:file_hash(p) for p in target.iterdir() if p.is_file()}))
     save(output/'manifest.json',dict(format='n2s-rsi-supplement-v1',cohort=args.cohort,
         corpus_manifest_sha256=file_hash(corpus/'manifest.json'),family_split_sha256=file_hash(corpus/'family-split.json'),

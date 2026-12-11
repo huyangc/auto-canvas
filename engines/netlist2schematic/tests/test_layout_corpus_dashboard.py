@@ -21,5 +21,13 @@ class CorpusDashboardTests(unittest.TestCase):
         self.assertNotIn('????',restored)
         self.assertIn('charset="UTF-8"',restored)
 
+    def test_failed_run_without_metrics_remains_visible_as_unknown(self):
+        html=render(dict(entries=[]),dict(cases=[]),dict(discovery=[],supplement=[]),
+                    dict(screened=[]),dict(cases=[dict(baseline=dict(metrics=None),
+                        current=dict(metrics=dict(wirelength=100,crossings=0,bends=1)))]))
+        self.assertIn('1 张定向先导例',html)
+        self.assertIn('<td>未知</td><td>100</td>',html)
+        self.assertIn('<td>未知</td><td>0</td>',html)
+
 
 if __name__=='__main__':unittest.main()

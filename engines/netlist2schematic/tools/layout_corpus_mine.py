@@ -34,6 +34,17 @@ LABELS = {'paired_inputs': '共同尾部输入对', 'current_mirror': '镜像参
           'tail_attachment': '端部附件（保持原策略）', 'unanchored_module': '无有源宿主模块'}
 
 
+def frozen_regression_cases(regression):
+    cases = read(regression)['cases']
+    for case in cases:
+        recorded = case['files']['input.cir']
+        expected = recorded['sha256'] if isinstance(recorded, dict) else recorded
+        source = regression.parent/case['folder']/'input.cir'
+        if file_hash(source) != expected:
+            raise ValueError('Frozen regression netlist changed: '+case['tag'])
+    return cases
+
+
 def freeze_split(root, manifest, devices, regression):
     target = root/'family-split.json'
     if target.exists():
@@ -42,11 +53,12 @@ def freeze_split(root, manifest, devices, regression):
             raise ValueError('Corpus split belongs to different data')
         if split.get('regression_manifest_sha256') != file_hash(regression):
             raise ValueError('Corpus split used a different regression for family isolation')
+        frozen_regression_cases(regression)
         return split
     cases = [dict(tag=c['id'], size_bin=c['size_bin']) for c in manifest['cases']]
     inventories = dict(devices)
     regression_ids = []
-    for case in read(regression)['cases']:
+    for case in frozen_regression_cases(regression):
         tag = 'regression:' + case['tag']
         file = regression.parent/case['folder']/'input.cir'
         inventories[tag] = parse_netlist(file, cell=case['cell'])
