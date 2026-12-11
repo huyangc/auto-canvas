@@ -1,0 +1,95 @@
+"""Bound audited same-input pairs and actual candidate snapshots in one page."""
+import argparse
+import base64
+from html import escape
+import json
+from pathlib import Path
+
+from rsi_experiment import read, save, file_hash
+from rsi_candidate_review import build_case
+
+
+def bound_record(root, label, tag, protocol):
+    path = root/'runs'/label/tag/'attempt-01/experiment-record.json'
+    record, audit = read(path), read(path.with_name('independent-audit.json'))
+    plan = read(root/'runs'/label/'request-plan.json')
+    info = protocol['inputs'][tag]
+    if (record['tag'] != tag or record['label'] != label or tag not in plan['cases']
+            or Path(record['source']).resolve() != Path(info['source']).resolve()
+            or record['source_sha256'] != info['sha256']
+            or file_hash(record['source']) != info['sha256']
+            or Path(record['output']).resolve() != path.parent.resolve()
+            or record['code_files'] != plan['code_files']
+            or plan['protocol_sha256'] != file_hash(root/'protocol.json')
+            or audit['record_sha256'] != file_hash(path)):
+        raise ValueError('Mismatched or stale comparison record: '+str(path))
+    if audit['status'] == 'valid':
+        if (audit['native_sha256'] != file_hash(record['placement'])
+                or audit['formal_svg_sha256'] != file_hash(record['formal_svg'])):
+            raise ValueError('Saved drawing changed: '+str(path))
+    return record, audit
+
+
+def image(path):
+    return '<img src="data:image/svg+xml;base64,'+base64.b64encode(Path(path).read_bytes()).decode()+'">'
+
+
+def build(root, baseline, current, cases, name):
+    root = Path(root).resolve()
+    protocol = read(root/'protocol.json')
+    if Path(name).name != name or name in ('.', '..'):
+        raise ValueError('Use a fresh single-directory report name')
+    target = root/name
+    target.mkdir(exist_ok=False)
+    html = ['<!doctype html><html lang="zh"><meta charset="utf-8"><title>联合布局迭代对照</title>',
+        '<style>body{font:16px/1.55 system-ui;margin:24px;color:#203040}main{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}article{border:1px solid #cbd3dd;padding:10px}img{width:100%;height:540px;object-fit:contain;cursor:zoom-in}pre{white-space:pre-wrap;font:13px monospace}section{margin:36px 0}dialog{width:94vw;height:92vh}dialog img{height:85vh}button{padding:8px}a{color:#145ea8}</style>',
+        '<h1>有源骨架与中间模块：本轮实际对照</h1><p>相同输入、种子和120秒上限。GT仅作视觉参考；候选2、3来自同次运行，不补跑、不借用历史图。未知审美指标保留未知，局部估价改善不等于整图改善。</p>']
+    rows=[]
+    for tag in cases:
+        old, old_audit = bound_record(root, baseline, tag, protocol)
+        new, new_audit = bound_record(root, current, tag, protocol)
+        out = Path(new['output'])
+        archive = out/'candidates/manifest.json'
+        gt = Path(protocol['inputs'][tag]['source']).with_name('gt.svg')
+        candidate = None
+        if archive.is_file():
+            candidate = build_case(archive, target/tag, gt=gt,
+                flow_result=out/'flow-result.json', title=tag+' 同次候选')
+        row=dict(case=tag, baseline=old, current=new,
+                 baseline_audit=old_audit, current_audit=new_audit,
+                 candidates=candidate)
+        rows.append(row)
+        html.append('<section><h2>'+escape(tag)+'</h2>')
+        if candidate:
+            html.append('<p><a href="'+escape(tag)+'/index.html">候选详情与选择理由</a></p>')
+        html.append('<main><article><b>GT</b>'+image(gt)+'</article>')
+        def final_panel(title, rec, audit):
+            metrics = rec.get('metrics') if audit['status']=='valid' else None
+            text=dict(status=audit['status'],metrics=metrics,seconds=round(rec.get('total_seconds',0),2),
+                      stage=rec.get('routing_stage'))
+            return '<article><b>'+title+'</b><pre>'+escape(json.dumps(text,ensure_ascii=False,indent=2))+'</pre>'+(
+                image(rec['formal_svg']) if audit['status']=='valid' else '<p>无已验收成品</p>')+'</article>'
+        html.append(final_panel('同参基线',old,old_audit))
+        for cid in ('2','3'):
+            item=(candidate or {}).get('candidates',{}).get(cid,{})
+            html.append('<article><b>本轮候选'+cid+'</b><pre>'+escape(json.dumps(
+                {k:item.get(k) for k in ('status','metrics','generation_seconds','stage')},ensure_ascii=False,indent=2))+'</pre>'+(
+                image(item['formal_svg']) if item.get('status')=='independently_valid'
+                else '<p>'+escape(item.get('reason','没有已验收候选图'))+'</p>')+'</article>')
+        html.append(final_panel('本轮最终选图',new,new_audit))
+        html.append('</main></section>')
+    html.append('<dialog id="zoom"><button onclick="zoom.close()">关闭</button><img id="big"></dialog><script>document.querySelectorAll("article img").forEach(i=>i.onclick=()=>{document.getElementById("big").src=i.src;document.getElementById("zoom").showModal()});</script></html>')
+    save(target/'comparison.json',dict(baseline=baseline,current=current,cases=rows))
+    (target/'index.html').write_text(''.join(html),encoding='utf-8')
+    print(target/'index.html')
+
+
+if __name__ == '__main__':
+    parser=argparse.ArgumentParser(__doc__)
+    parser.add_argument('--experiment',type=Path,required=True)
+    parser.add_argument('--baseline',required=True)
+    parser.add_argument('--current',required=True)
+    parser.add_argument('--cases',required=True)
+    parser.add_argument('--name',required=True)
+    args=parser.parse_args()
+    build(args.experiment,args.baseline,args.current,args.cases.split(','),args.name)
