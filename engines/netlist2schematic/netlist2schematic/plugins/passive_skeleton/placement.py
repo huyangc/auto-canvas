@@ -185,20 +185,21 @@ def _translated(pl, geometry, target, step):
     return trial
 
 
-def _anchor_geometry(par, pl, comps, index, group, options):
+def _anchor_geometry(par, pl, comps, index, group, options, *, deadline=None):
     """A typed direction and real port pair, not a generic net-box centroid."""
     if group.get('slot_ports') is not None:
         return group['slot_ports']
     a,b=group['ends']
     live=[n for n in (a,b) if group['anchors'][n]]
     if len(live)==2:
+        pair_options=dict(deadline=deadline,first_only=True) if deadline is not None else {}
         if group['role'] in INLINE_ROLES or group['role']=='source_control_chain':
-            aa,bb=host_pairs(pl,comps,index,group)[0]
+            aa,bb=host_pairs(pl,comps,index,group,**pair_options)[0]
             # Ordering follows real heights, so PMOS duals need no special case.
             pa,pb=(pl.pin_world(index[n],p) for n,p in (aa,bb))
             vector=(0,1 if pb[1]>=pa[1] else -1)
         else:
-            aa,bb=host_pairs(pl,comps,index,group)[0]
+            aa,bb=host_pairs(pl,comps,index,group,**pair_options)[0]
             pa,pb=(pl.pin_world(index[n],p) for n,p in (aa,bb))
             vector=(1 if pb[0]>=pa[0] else -1,0)
             from .bridge_reservation import direction as bridge_direction
@@ -567,14 +568,19 @@ def pack(par, core, comps, nets, index, plan, options, *, deadline=None, seconds
             # spend the original search window on a speculative preflight.
             has_vertical=False
             probe=make_frame(par,core,comps,index,options)
-            for profile in profiles:
-                for group in plan['groups']:
-                    if group['role']!='bridge' or perf_counter()>=stop:continue
-                    choice=deepcopy(group);choice['spacing_policy']=profile
-                    ports=_anchor_geometry(par,probe,comps,index,choice,options)
-                    if ports and ports[0][0]==0 and ports[0][1]!=0:
-                        has_vertical=True;break
-                if has_vertical or perf_counter()>=stop:break
+            from netlist2schematic.routing.orthogonal_router import RoutingFailure
+            try:
+                for profile in profiles:
+                    for group in plan['groups']:
+                        if group['role']!='bridge' or perf_counter()>=stop:continue
+                        choice=deepcopy(group);choice['spacing_policy']=profile
+                        ports=_anchor_geometry(par,probe,comps,index,choice,options,deadline=stop)
+                        if ports and ports[0][0]==0 and ports[0][1]!=0:
+                            has_vertical=True;break
+                    if has_vertical or perf_counter()>=stop:break
+            except RoutingFailure as exc:
+                if exc.diagnostics.get('reason')!='quality_time_budget':raise
+                break
             if not has_vertical or perf_counter()>=stop:break
         result=None
         for number,profile in enumerate(profiles):

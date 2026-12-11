@@ -70,7 +70,7 @@ def delivery_context(archive_path, archive, flow_result):
     return delivery, policy
 
 
-def build_case(archive_path, out_dir, *, gt=None, flow_result=None, title='候选对照'):
+def build_case(archive_path, out_dir, *, gt=None, flow_result=None, title='候选对照', request_provenance=None):
     from netlist2schematic.common.sa_saved import load_placement, saved_routing_options
     from netlist2schematic.routing.sa_routing import validate_final_routes
     from netlist2schematic.plugins.formal_output.formal_output import generate
@@ -95,6 +95,9 @@ def build_case(archive_path, out_dir, *, gt=None, flow_result=None, title='候�
         display_policy=display_policy,
         display_policy_source='same_request_delivery' if saved_policy else 'explicit_review_default_no_formal_delivery',
         export_seconds=None, no_sa_or_astar=True)
+    report['request_provenance']=request_provenance
+    origin_text=('旧归档缺少独立运行归属绑定；这里只复验保存几何，不能证明来自同一次flow。'
+                 if request_provenance=='legacy_unbound_archive' else '来自同一次 flow；')
     panels = []
     if gt is not None:
         report['gt'] = dict(path=str(Path(gt).resolve()), sha256=file_hash(gt))
@@ -186,7 +189,7 @@ def build_case(archive_path, out_dir, *, gt=None, flow_result=None, title='候�
         '<style>body{font:16px/1.6 system-ui;margin:24px;color:#203040}main{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}'
         'article{border:1px solid #cbd3dd;padding:12px}img{width:100%;height:600px;object-fit:contain}pre{white-space:pre-wrap}'
         '@media(max-width:1000px){main{grid-template-columns:repeat(2,minmax(0,1fr))}}</style>'
-        '<h1>' + escape(title) + '</h1><p>来自同一次 flow；未重新布局、布线或缩线。'
+        '<h1>' + escape(title) + '</h1><p>'+origin_text+'未重新布局、布线或缩线。'
         '候选正式绘制和复验在生成结束后进行，耗时另记。失败候选不会用另一轮成功图替换。</p>'
         '<p>程序选择依据：' + escape(str(selection.get('policy', '未完成选择'))) + '；顺序：'
         + escape(' → '.join(selection.get('ranking', []))) + '。这不是工程师审美结论。</p>'

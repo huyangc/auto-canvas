@@ -113,12 +113,35 @@ class CoupledReviewTests(unittest.TestCase):
             with patch('rsi_coupled_review.build_case',return_value=dict(candidates={'2':dict(status='independently_valid')})) as render:
                 result=review_candidates(record,dict(status='failed'),manifest,root/'review',info,root/'gt.svg','A')
             self.assertIsNone(render.call_args.kwargs['flow_result'])
+            self.assertEqual(render.call_args.kwargs['request_provenance'],'audit_bound_archive')
             self.assertEqual(result['request_provenance'],'audit_bound_archive')
             self.assertEqual(result['candidates']['2']['request_provenance'],'audit_bound_archive')
             record.pop('candidate_archive')
             with patch('rsi_coupled_review.build_case',side_effect=AssertionError('Unbound failed archive')):
                 result=review_candidates(record,dict(status='failed'),manifest,root/'legacy',info,root/'gt.svg','A')
             self.assertEqual(result['candidates']['2']['status'],'unverified_request_provenance')
+
+    def test_bound_archive_cannot_rehabilitate_an_invalidated_code_or_input_run(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);protocol,path,record,audit=self.fixture(root)
+            record['status']='invalidated_by_input_or_code_change'
+            with patch('rsi_coupled_review.build_case',side_effect=AssertionError('Invalidated evidence must stay hidden')):
+                result=review_candidates(record,dict(status='invalid'),path.with_name('manifest.json'),
+                                        root/'review',protocol['inputs']['A'],root/'gt.svg','A')
+            self.assertEqual(result['candidates']['2']['status'],'invalidated_request')
+
+    def test_legacy_detail_page_does_not_claim_verified_same_request_origin(self):
+        from rsi_candidate_review import build_case
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);protocol,path,record,audit=self.fixture(root)
+            source=protocol['inputs']['A'];manifest=path.with_name('manifest.json')
+            save(manifest,dict(format='schematic-candidate-archive-v1',source_netlist=source['source'],
+                source_sha256=source['sha256'],complete=False,candidates={},snapshots={}))
+            result=build_case(manifest,root/'detail',request_provenance='legacy_unbound_archive')
+            page=(root/'detail/index.html').read_text(encoding='utf8')
+            self.assertIn('不能证明来自同一次flow',page)
+            self.assertNotIn('来自同一次 flow；',page)
+            self.assertEqual(result['request_provenance'],'legacy_unbound_archive')
 
     def test_deleted_captured_manifest_is_missing_evidence_not_a_run_without_capture(self):
         with tempfile.TemporaryDirectory() as directory:
