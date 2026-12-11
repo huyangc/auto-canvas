@@ -20,6 +20,7 @@ import {
   endpointKey,
   isVisibleEndpoint,
   resolveDocumentLogicalNets,
+  type EndpointObjectLookup,
 } from "@icm/derived";
 import type { SymbolResolver } from "@icm/symbols";
 import type { EditTransaction } from "./edit-schema.js";
@@ -47,7 +48,8 @@ function partitionNet(
   includes?: ConductorFilter,
 ): void {
   if (groups.length < 2) return;
-  const logical = resolveDocumentLogicalNets(draft).byBaseNetId.get(net.id);
+  const logicalNetResolution = resolveDocumentLogicalNets(draft);
+  const logical = logicalNetResolution.byBaseNetId.get(net.id);
   const identity = logical
     ? {
         ...(logical.name ? { name: logical.name } : {}),
@@ -59,9 +61,9 @@ function partitionNet(
     : undefined;
   const byEndpoint = new Map<string, string>();
   const terminals = net.terminals;
-  // Read visibility before membership changes. Mid-partition, a bulk default
-  // still names this Net, so a body pin moved to a new fragment looks drawn.
-  // Only the pins of parts that anchor a label on this Net are ranked.
+  // Visibility depends on the pre-split membership. Reuse its Logical Nets
+  // so each body pin doesn't resolve the document again. A single-pin label
+  // host follows its pin's fragment regardless of visibility.
   const anchoredParts = new Set(
     draft.annotations.flatMap((a) =>
       a.anchor.kind === "object" &&
@@ -71,15 +73,36 @@ function partitionNet(
         : [],
     ),
   );
-  const visible = new Set(
-    resolver && anchoredParts.size
-      ? terminals
-          .filter((t) => anchoredParts.has(t.instanceId))
-          .map((t) => ({ kind: "terminal" as const, ...t }))
-          .filter((endpoint) => isVisibleEndpoint(draft, resolver, endpoint))
-          .map(endpointKey)
-      : [],
-  );
+  const visible = new Set<string>();
+  if (resolver && anchoredParts.size > 0) {
+    const terminalCounts = new Map<string, number>();
+    for (const { instanceId } of terminals) {
+      if (anchoredParts.has(instanceId))
+        terminalCounts.set(
+          instanceId,
+          (terminalCounts.get(instanceId) ?? 0) + 1,
+        );
+    }
+    const rankedTerminals = terminals.filter(
+      ({ instanceId }) => (terminalCounts.get(instanceId) ?? 0) > 1,
+    );
+    if (rankedTerminals.length > 0) {
+      const lookup: EndpointObjectLookup = {
+        instancesById: new Map(
+          draft.instances.map((instance) => [instance.id, instance]),
+        ),
+        junctionsById: new Map(
+          draft.junctions.map((junction) => [junction.id, junction]),
+        ),
+        logicalNetResolution,
+      };
+      for (const terminal of rankedTerminals) {
+        const endpoint = { kind: "terminal" as const, ...terminal };
+        if (isVisibleEndpoint(draft, resolver, endpoint, lookup))
+          visible.add(endpointKey(endpoint));
+      }
+    }
+  }
   const ids: string[] = [];
   groups.forEach((group, index) => {
     const id =
