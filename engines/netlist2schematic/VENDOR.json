@@ -748,7 +748,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "97101a696123cc3cfa1f095a98a58b514062130adaf1fce183433a1bb59885e7",
+        "sha256": "3261e99298b3e3ca3bf35bb835e61e23d8af0b01ee57b981592a1c45c35e5316",
         "task": "RSI-coupled-opt-20261211",
         "added": true
       }
