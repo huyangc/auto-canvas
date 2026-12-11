@@ -11,6 +11,7 @@ sys.path[:0] = [str(ROOT), str(ROOT/'tools')]
 from layout_corpus_support import audit_export, point, graph_key, equivalent, stratified_order
 from rsi_experiment import typed_graph
 from netlist2schematic.netlist.netlist_core import parse_netlist
+from layout_corpus_mine import module_motif, quantiles
 
 
 def example():
@@ -89,6 +90,22 @@ class CorpusContractTests(unittest.TestCase):
         self.assertIn('ct-3',[e['id'] for e in a[:2]])
         for entry in entries:entry['name']='completely different description'
         self.assertEqual([e['id'] for e in a],[e['id'] for e in stratified_order(entries,'seed')])
+
+    def test_feedback_boundary_is_not_confused_with_inline_or_ground_attachment(self):
+        parts={'a':dict(symbol='nmos'),'b':dict(symbol='pnp')}
+        group=dict(role='bridge',ends=['u','v'],anchors={'u':[['a','G']],'v':[['a','D']]})
+        self.assertEqual(module_motif(group,parts),'local_feedback')
+        group['anchors']['v']=[['b','C']]
+        self.assertEqual(module_motif(group,parts),'control_bridge')
+        group['role']='source_inline'
+        self.assertEqual(module_motif(group,parts),'internal_series')
+        group['anchors']['v']=[]
+        self.assertEqual(module_motif(group,parts),'tail_attachment')
+
+    def test_missing_measurements_remain_unknown(self):
+        self.assertIsNone(quantiles([None,None]))
+        self.assertEqual(quantiles([None,3,7])['median'],5)
+        self.assertEqual(quantiles([None,3,7])['n'],2)
 
 
 if __name__=='__main__':unittest.main()
