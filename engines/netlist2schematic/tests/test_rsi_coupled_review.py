@@ -8,12 +8,36 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
-from rsi_coupled_review import bound_record, bound_archive, archive_provenance, review_candidates, captured_archive, final_panel
+from rsi_coupled_review import bound_record, bound_archive, archive_provenance, review_candidates, captured_archive, final_panel, measurement_comparison
 from rsi_experiment import save,file_hash
 from rsi_measure import AUDIT_VERSION, validator_identity
 
 
 class CoupledReviewTests(unittest.TestCase):
+    def test_missing_round_zero_keeps_native_metrics_but_never_claims_frozen_verdict(self):
+        with patch('rsi_coupled_review.compare_audits',side_effect=AssertionError('No locked anchor')):
+            result=measurement_comparison(None,{}, {},dict(status='valid'),dict(status='valid'))
+        self.assertEqual(result['formal']['classification'],'unknown')
+        self.assertEqual(result['supported']['classification'],'unavailable')
+
+    def test_frozen_comparison_uses_verified_anchor_not_baseline_rerun(self):
+        old=dict(status='valid',metrics={'wirelength':10})
+        zero=dict(status='valid',metrics={'wirelength':20})
+        with patch('rsi_coupled_review.compare_audits',return_value={'verified':True}) as compare:
+            result=measurement_comparison('policy',{}, {},old,old,anchor=({},zero),scope_hash='scope')
+        self.assertTrue(result['verified'])
+        self.assertIs(compare.call_args.args[3],zero)
+
+    def test_bus_on_any_comparison_side_is_not_a_layout_decision(self):
+        for side in range(3):
+            records=[{}, {}, {}];records[side]['routing_stage']='bus_fallback'
+            with self.subTest(side=side),patch('rsi_coupled_review.compare_audits',
+                                             side_effect=AssertionError('Bus must be separate')):
+                result=measurement_comparison(None,*records[:2],dict(status='valid'),dict(status='valid'),
+                                              anchor=(records[2],dict(status='valid')),scope_hash='scope')
+            self.assertEqual(result['formal']['classification'],'invalid')
+            self.assertFalse(result['supported']['automatic_promotion'])
+
     def test_final_panel_separates_generation_and_capture_time(self):
         record=dict(command=['run_flow.py','--capture-candidates'],total_seconds=14,
                     delivery_completed_seconds=8,capture_finalization={'seconds':6})

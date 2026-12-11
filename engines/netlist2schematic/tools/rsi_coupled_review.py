@@ -10,8 +10,8 @@ from rsi_candidate_review import build_case
 from rsi_layout_panel import verify_plan_record
 from rsi_replay import verify_request_parameters
 from rsi_measure import checked_audit
-from rsi_comparison import compare_audits, frozen_case_scope, load_frozen_decision
-from rsi_replay import request_timing
+from rsi_comparison import compare_audits, frozen_case_scope, load_frozen_decision, load_frozen_anchor
+from rsi_replay import request_timing, load_verified_side
 from rsi_layout_summary import summarize_rows
 
 
@@ -120,13 +120,31 @@ def captured_archive(record):
     return path if path.is_file() else None
 
 
-def build(root, baseline, current, cases, name):
+def measurement_comparison(decision, old, new, old_audit, new_audit, *, anchor=None, scope_hash=None):
+    """A same-code baseline rerun is not an immutable round-zero anchor."""
+    records=[old,new]+([anchor[0]] if anchor else [])
+    if any(record.get('routing_stage')=='bus_fallback' for record in records):
+        reason='Bus is not an ordinary layout';classification='invalid'
+    elif any(audit.get('status')!='valid' for audit in (old_audit,new_audit)):
+        reason='Independent native/formal validation required';classification='invalid'
+    elif anchor is None:
+        reason='No hash-locked round-zero audit supplied; native paired metrics remain available'
+        classification='unknown'
+    else:
+        return compare_audits(decision,old_audit,new_audit,anchor[1],scope_hash=scope_hash,unit_h=40)
+    return dict(formal=dict(classification=classification,reason=reason,review_flags=[]),
+                supported=dict(classification='unavailable',automatic_promotion=False))
+
+
+def build(root, baseline, current, cases, name, *, round_zero=None):
     root = Path(root).resolve()
     protocol = read(root/'protocol.json')
     if file_hash(protocol['manifest']) != protocol['manifest_sha256']:
         raise ValueError('Frozen roster changed')
     manifest = read(protocol['manifest'])
     decision = load_frozen_decision(root)
+    anchors=({row['tag']:row['base'] for row in load_frozen_anchor(root,round_zero)['cases']}
+             if round_zero else {})
     if cases == ['all']:
         cases = list(protocol['inputs'])
     gt_hashes = {case['tag']:case['files']['gt.svg'] for case in manifest['cases']}
@@ -145,8 +163,9 @@ def build(root, baseline, current, cases, name):
         new, new_audit = bound_record(root, new_label, tag, protocol)
         if old['code_files'] != protocol['code_files'] or old['production_defaults'] is not True:
             raise ValueError('This exporter requires the frozen baseline defaults, not a later incumbent')
-        comparison=compare_audits(decision,old_audit,new_audit,old_audit,
-            scope_hash=frozen_case_scope(root,tag),unit_h=40)
+        anchor=load_verified_side(anchors[tag],protocol,tag) if round_zero else None
+        comparison=measurement_comparison(decision,old,new,old_audit,new_audit,anchor=anchor,
+            scope_hash=frozen_case_scope(root,tag))
         out = Path(new['output'])
         archive = captured_archive(new)
         gt = Path(protocol['inputs'][tag]['source']).with_name('gt.svg')
@@ -185,7 +204,9 @@ def build(root, baseline, current, cases, name):
         {k:summary[k] for k in ('count','valid','bus','paired_native_totals','new_failures','recovered','new_bus','frozen_decisions','supported_decisions')},
         ensure_ascii=False,indent=2))+'</pre></details>')
     html.append('<dialog id="zoom"><button onclick="zoom.close()">关闭</button><img id="big"></dialog><script>document.querySelectorAll("article img").forEach(i=>i.onclick=()=>{document.getElementById("big").src=i.src;document.getElementById("zoom").showModal()});</script></html>')
-    save(target/'comparison.json',dict(baseline=baseline,current=current,cases=rows,summary=summary))
+    save(target/'comparison.json',dict(baseline=baseline,current=current,cases=rows,summary=summary,
+        round_zero=str(round_zero) if round_zero else None,
+        round_zero_sha256=file_hash(round_zero) if round_zero else None))
     save(target/'summary.json',summary)
     (target/'index.html').write_text(''.join(html),encoding='utf-8')
     print(target/'index.html')
@@ -198,5 +219,6 @@ if __name__ == '__main__':
     parser.add_argument('--current',required=True)
     parser.add_argument('--cases',required=True)
     parser.add_argument('--name',required=True)
+    parser.add_argument('--round-zero',type=Path)
     args=parser.parse_args()
-    build(args.experiment,args.baseline,args.current,args.cases.split(','),args.name)
+    build(args.experiment,args.baseline,args.current,args.cases.split(','),args.name,round_zero=args.round_zero)
