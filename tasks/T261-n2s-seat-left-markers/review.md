@@ -37,3 +37,19 @@ After the fixes, rerun all of the plan's acceptance commands, including the gall
 ## Round 2 — accepted
 
 Acceptance rerun by the lead: static checks 0; fast 55 files / 564 tests pass; slow only the known RC golden failure; gallery `tmp/t261-lead2` 528/2/131 vs main 521/2/138, regressed 0, differ 6 (the five seated-marker drawings plus `m7jcwrpkex`, on the variance list).
+
+## Round 3 — changes-requested (PR 259 codex review round 2)
+
+Dispatch: task round 3 = Codex round 3, gpt-6.2-astra. This is the task's last round.
+
+| # | Severity | Where | Finding | Expected fix |
+| --- | --- | --- | --- | --- |
+| 1 | must-fix | `leftover-markers.ts:298-301` | The coarse pass tries all rotations before the fine pass tries the original orientation, so a ground can be rotated although an upright seat exists. | Order the search: original orientation (coarse, then fine) before any rotation. Test it. |
+| 2 | must-fix | `leftover-markers.ts:377-381` | A leftover marker that still sits at its old position is a fixed obstacle for an earlier one; the first marker can be refused although seating the other first frees the seat. | Defer a marker that finds no seat, seat the others, then retry the deferred ones (until no progress) before refusing. Deterministic order. Test it. |
+| 3 | must-fix | `leftover-markers.ts:183-189` | Only straight and one-bend leads are tried; a short two-bend detour that passes all checks is refused. | After the straight and one-bend candidates fail, try bounded two-bend orthogonal leads within the same radius. Keep the order shortest-first; leads must still be short and clear. Test it. |
+
+Constraint: drawings with no leftover markers must stay byte-identical. Rerun every acceptance command, including the gallery into `tmp/t261-r3`, and report every drawing that differs from round 2 (`tmp/t261-lead2`).
+
+## Round 3 — accepted
+
+Acceptance rerun by the lead: static checks 0; fast 55 files / 567 tests pass; slow only the known RC golden failure; gallery `tmp/t261-lead3` 528/2/131, regressed 0 vs main; vs round 2 only ced3zr4rr6 and gn3g4kzvjv differ (a ground now upright instead of rotated, checked in the SVG).
