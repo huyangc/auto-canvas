@@ -200,8 +200,57 @@ class BridgeReservationTests(unittest.TestCase):
         self.assertEqual(len(counts),8)
         self.assertTrue(reports[-1]['bridge_axis_search']['retained_incumbent'])
         self.assertEqual(reports[-1]['bridge_axis_search']['last_stop_reason'],'local_budget')
+        attempt=reports[-1]['module_spacing']['attempts'][-1]
+        self.assertTrue(attempt['bridge_axes'])
+        self.assertEqual(attempt['reservation_timeout']['diagnostics']['reason'],'quality_time_budget')
         self.assertLessEqual(reports[-1]['trials'],128)
         self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
+
+    def test_optional_scene_timeout_preserves_incumbent_before_yielding_a_trial(self):
+        from netlist2schematic.plugins.passive_skeleton.placement import slot_trials, pack
+        from netlist2schematic.routing.orthogonal_router import RoutingFailure
+        devices,cells=self.fixture();reports=[];deadlines=[]
+        def slots(*args,**kwargs):
+            if kwargs.get('deadline') is None:
+                yield from slot_trials(*args,**kwargs);return
+            def expired(*a,**kw):
+                deadlines.append(kw.get('deadline'))
+                self.assertEqual(kw.get('deadline'),kwargs['deadline'])
+                raise RoutingFailure('scene expired',dict(reason='quality_time_budget'))
+            with patch('netlist2schematic.routing.routing_rules.build_scene',side_effect=expired):
+                yield from slot_trials(*args,**kwargs)
+        def observed(*args,**kwargs):
+            result=pack(*args,**kwargs);reports.append(result[1]);return result
+        with patch.dict('os.environ',{FLAG:'bounded-span'}),patch(
+                'netlist2schematic.plugins.passive_skeleton.placement.slot_trials',side_effect=slots),patch(
+                'tests.test_terminal_slots.pack',side_effect=observed):
+            frame,comps,nets,index,_=incumbent(devices,cells)
+        self.assertTrue(deadlines)
+        self.assertTrue(reports[-1]['bridge_axis_search']['retained_incumbent'])
+        self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
+
+    def test_no_vertical_attempt_does_not_replace_the_original_failure_checkpoint(self):
+        from netlist2schematic.plugins.passive_skeleton.placement import pack, reserve
+        devices=dict(A=mos('out','in'),B=mos('sink','feed'),
+                     R=resistor('out','middle'),C=resistor('middle','feed','C'))
+        cells=dict(A=(0,1),B=(0,3));reports=[]
+        def reject_standard(*args,**kwargs):
+            if args[4]['spacing_policy']=='standard':return None,[]
+            return reserve(*args,**kwargs)
+        def observed(*args,**kwargs):
+            result=pack(*args,**kwargs);reports.append(result[1]);return result
+        for mode in ('off','bounded-span'):
+            with patch.dict('os.environ',{FLAG:mode}),patch(
+                    'netlist2schematic.plugins.passive_skeleton.placement.reserve',side_effect=reject_standard),patch(
+                    'netlist2schematic.plugins.passive_skeleton.placement.slot_trials',return_value=iter(())),patch(
+                    'tests.test_terminal_slots.pack',side_effect=observed),self.assertRaises(AssertionError):
+                incumbent(devices,cells)
+            report=reports[-1]
+            self.assertEqual([a['stop_reason'] for a in report['module_spacing']['attempts']],
+                             ['no_legal_slot','no_safe_reservation'])
+            self.assertEqual(report['stop_reason'],'no_safe_reservation')
+            self.assertIsNone(report.checkpoint)
+        self.assertFalse(reports[-1]['bridge_axis_search']['retained_checkpoint'])
 
     def test_speculative_axis_cannot_starve_a_longer_successful_incumbent_search(self):
         from netlist2schematic.plugins.passive_skeleton.placement import pack
