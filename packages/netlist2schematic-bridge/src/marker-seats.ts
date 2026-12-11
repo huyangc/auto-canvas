@@ -62,7 +62,7 @@ function cleanPath(raw: Point[]) {
 export interface Action {
   instanceId: string;
   pinName: string;
-  previous: Point;
+  previous: Point | null;
   position: Point;
   expectedPin: Point | null;
   reason: string;

@@ -1,0 +1,392 @@
+{
+  "protocolVersion": 1,
+  "components": [
+    {
+      "engine_id": "C1",
+      "instance_id": "C1",
+      "position": {
+        "x": 150.0,
+        "y": 138.0
+      },
+      "rotation": 0,
+      "mirror": "none",
+      "pins": [
+        {
+          "name": "1",
+          "net": "n_6dd018fc4a35",
+          "at": [150.0, 118.0],
+          "direction": "north",
+          "escape": [150.0, 100.0]
+        },
+        {
+          "name": "2",
+          "net": "n_91dc002583ed",
+          "at": [150.0, 158.0],
+          "direction": "south",
+          "escape": [150.0, 176.0]
+        }
+      ]
+    },
+    {
+      "engine_id": "C2",
+      "instance_id": "C1-copy-1",
+      "position": {
+        "x": 174.0,
+        "y": -24.0
+      },
+      "rotation": 90,
+      "mirror": "none",
+      "pins": [
+        {
+          "name": "1",
+          "net": "n_2af1b3cc5f6a",
+          "at": [194.0, -24.0],
+          "direction": "east",
+          "escape": [212.0, -24.0]
+        },
+        {
+          "name": "2",
+          "net": "n_6dd018fc4a35",
+          "at": [154.0, -24.0],
+          "direction": "west",
+          "escape": [136.0, -24.0]
+        }
+      ]
+    },
+    {
+      "engine_id": "M7",
+      "instance_id": "M2",
+      "position": {
+        "x": 188.0,
+        "y": 64.0
+      },
+      "rotation": 0,
+      "mirror": "none",
+      "pins": [
+        {
+          "name": "D",
+          "net": "n_2af1b3cc5f6a",
+          "at": [198.0, 44.0],
+          "direction": "north",
+          "escape": [198.0, 26.0]
+        },
+        {
+          "name": "G",
+          "net": "n_6dd018fc4a35",
+          "at": [168.0, 64.0],
+          "direction": "west",
+          "escape": [150.0, 64.0]
+        },
+        {
+          "name": "S",
+          "net": "0",
+          "at": [198.0, 84.0],
+          "direction": "south"
+        }
+      ]
+    },
+    {
+      "engine_id": "R8",
+      "instance_id": "R3",
+      "position": {
+        "x": 262.0,
+        "y": 26.0
+      },
+      "rotation": 90,
+      "mirror": "none",
+      "pins": [
+        {
+          "name": "1",
+          "net": "vdd",
+          "at": [282.0, 26.0],
+          "direction": "east"
+        },
+        {
+          "name": "2",
+          "net": "n_2af1b3cc5f6a",
+          "at": [242.0, 26.0],
+          "direction": "west",
+          "escape": [224.0, 26.0]
+        }
+      ]
+    },
+    {
+      "engine_id": "R9",
+      "instance_id": "R3-copy-5",
+      "position": {
+        "x": 86.0,
+        "y": 64.0
+      },
+      "rotation": 90,
+      "mirror": "none",
+      "pins": [
+        {
+          "name": "1",
+          "net": "n_6dd018fc4a35",
+          "at": [106.0, 64.0],
+          "direction": "east",
+          "escape": [124.0, 64.0]
+        },
+        {
+          "name": "2",
+          "net": "n_e14a8ffc89e0",
+          "at": [66.0, 64.0],
+          "direction": "west",
+          "escape": [48.0, 64.0]
+        }
+      ]
+    },
+    {
+      "engine_id": "V10",
+      "instance_id": "V6",
+      "position": {
+        "x": 6.0,
+        "y": 64.0
+      },
+      "rotation": 90,
+      "mirror": "none",
+      "pins": [
+        {
+          "name": "+",
+          "net": "n_e14a8ffc89e0",
+          "at": [26.0, 64.0],
+          "direction": "east",
+          "escape": [44.0, 64.0]
+        },
+        {
+          "name": "-",
+          "net": "n_af0c362d9347",
+          "at": [-14.0, 64.0],
+          "direction": "west",
+          "escape": [-32.0, 64.0]
+        }
+      ]
+    }
+  ],
+  "routes": {
+    "n_2af1b3cc5f6a": [
+      [
+        [194.0, -24.0],
+        [212.0, -24.0]
+      ],
+      [
+        [198.0, 26.0],
+        [198.0, 44.0]
+      ],
+      [
+        [198.0, 26.0],
+        [212.0, 26.0]
+      ],
+      [
+        [212.0, -24.0],
+        [212.0, 26.0]
+      ],
+      [
+        [212.0, 26.0],
+        [242.0, 26.0]
+      ]
+    ],
+    "n_6dd018fc4a35": [
+      [
+        [106.0, 64.0],
+        [136.0, 64.0]
+      ],
+      [
+        [136.0, -24.0],
+        [136.0, 64.0]
+      ],
+      [
+        [136.0, -24.0],
+        [154.0, -24.0]
+      ],
+      [
+        [136.0, 64.0],
+        [150.0, 64.0]
+      ],
+      [
+        [150.0, 64.0],
+        [150.0, 118.0]
+      ],
+      [
+        [150.0, 64.0],
+        [168.0, 64.0]
+      ]
+    ],
+    "n_91dc002583ed": [
+      [
+        [150.0, 158.0],
+        [150.0, 178.0]
+      ]
+    ],
+    "n_af0c362d9347": [
+      [
+        [-34.0, 64.0],
+        [-14.0, 64.0]
+      ]
+    ],
+    "n_e14a8ffc89e0": [
+      [
+        [26.0, 64.0],
+        [66.0, 64.0]
+      ]
+    ]
+  },
+  "power": [
+    {
+      "component_id": "M7",
+      "pin": "S",
+      "net": "0",
+      "symbol": "ground",
+      "anchor": [198.0, 98.0],
+      "origin": [198.0, 108.0],
+      "segments": [
+        [
+          [198.0, 84.0],
+          [198.0, 98.0]
+        ]
+      ]
+    },
+    {
+      "component_id": "R8",
+      "pin": "1",
+      "net": "vdd",
+      "symbol": "vdd-port",
+      "anchor": [282.0, 22.0],
+      "origin": [282.0, 2.0],
+      "segments": [
+        [
+          [282.0, 26.0],
+          [282.0, 22.0]
+        ]
+      ]
+    }
+  ],
+  "metrics": {
+    "wirelength": 432.0,
+    "crossings": 0,
+    "bends": 3,
+    "body_pen": 0,
+    "overlap": 0,
+    "proximity": 0
+  },
+  "validation": {
+    "valid": true,
+    "router": "orthogonal-a-star-v1",
+    "parameters": {
+      "wire_width": 2.5,
+      "edge_clearance": 6.0,
+      "grid_step": 2.0,
+      "halo": 12.0,
+      "cross_clearance": 12.0,
+      "crossing_cost": 150.0,
+      "bend_cost": 15.0,
+      "max_nodes": 100000,
+      "max_expansions": 200000,
+      "max_rounds": 4,
+      "margins": [150.0, 300.0, 600.0]
+    },
+    "signal_nets": 5,
+    "routing_seconds": 0.002892,
+    "power_connections_checked": 0,
+    "search": {
+      "router": "orthogonal-a-star-v1",
+      "expanded_states": 0,
+      "graph_nodes": 0,
+      "reroute_rounds": 0,
+      "attempts": 0,
+      "elapsed_seconds": 0.000334,
+      "passive_module_seed_nets": 5,
+      "margin": 150.0
+    },
+    "violations": [],
+    "pushed_tracks": 0,
+    "postprocess_rejections": [],
+    "geometry_valid": true,
+    "complete": true
+  },
+  "negativeSymbol": {
+    "id": "vee-port",
+    "name": "Negative supply",
+    "viewBox": {
+      "x": -12,
+      "y": -2,
+      "width": 24,
+      "height": 24
+    },
+    "pins": [
+      {
+        "name": "P",
+        "at": {
+          "x": 0,
+          "y": 0
+        },
+        "direction": "north",
+        "leadLength": 10
+      }
+    ],
+    "primitives": [
+      {
+        "kind": "line",
+        "from": {
+          "x": 0,
+          "y": 0
+        },
+        "to": {
+          "x": 0,
+          "y": 18.5
+        },
+        "stroke": "foreground",
+        "strokeWidth": 2.5
+      },
+      {
+        "kind": "polygon",
+        "points": [
+          {
+            "x": -10,
+            "y": 17.64
+          },
+          {
+            "x": 10,
+            "y": 17.64
+          },
+          {
+            "x": 10,
+            "y": 20.88
+          },
+          {
+            "x": -10,
+            "y": 20.88
+          }
+        ],
+        "fill": "foreground",
+        "stroke": "none"
+      }
+    ],
+    "variants": [],
+    "defaultVariantId": null,
+    "labelVisibility": "hidden"
+  },
+  "selected_candidate": "2",
+  "routing_stage": "normal",
+  "candidate_pipeline": null,
+  "layout_budget": {
+    "version": "attachment-layout-budget-v1",
+    "policy": "adaptive",
+    "modules": 4,
+    "guests": 5,
+    "complexity": 5,
+    "normal_seconds": 6.0,
+    "normal_trials": 1536,
+    "recovery_seconds": 15.0,
+    "recovery_trials": 4096,
+    "normal": {
+      "attempted": false,
+      "stop_reason": "fast_path_completed"
+    },
+    "recovery": null
+  },
+  "result_kind": "complete",
+  "source_hash": "b044f22ff9c8e904ba53e38b7dadb58bb4f3b59441155f0c43f5d2a0add9f4a2",
+  "sidecar_version": "web-candidates-2-3-v2",
+  "scheduling_policy": "normal-2-3-then-shared-recovery-v1"
+}
