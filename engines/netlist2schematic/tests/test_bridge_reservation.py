@@ -47,6 +47,18 @@ class BridgeReservationTests(unittest.TestCase):
             vector,*_=_anchor_geometry(PAR,frame,comps,index,plan['groups'][0],OPTIONS)
         self.assertEqual(vector[1],0)
 
+    def test_bounded_gap_uses_only_missing_port_clearance(self):
+        devices,cells=self.fixture();cells['B']=(1,2)
+        devices['A'].update(type='PMOS',model='PMOS',s='vdd',bulk='vdd')
+        with patch.dict('os.environ',{FLAG:'bounded-span'}):
+            frame,comps,nets,index,plan=incumbent(devices,cells)
+            vector,*_=_anchor_geometry(PAR,frame,comps,index,plan['groups'][0],OPTIONS)
+        self.assertEqual(vector[0],0)
+        distance=frame.pos_of(index['B'])[1]-frame.pos_of(index['A'])[1]
+        self.assertGreaterEqual(distance,126)
+        self.assertLessEqual(distance,126+2*OPTIONS.cross_clearance)
+        self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
+
     def test_typed_roles_do_not_change_and_translation_cannot_change_axis(self):
         devices,cells=self.fixture()
         frame,comps,nets,index,plan=incumbent(devices,cells)
