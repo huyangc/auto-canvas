@@ -64,6 +64,17 @@ def image(path):
     return '<img loading="lazy" src="data:image/svg+xml;base64,'+base64.b64encode(Path(path).read_bytes()).decode()+'">'
 
 
+def archive_provenance(record,path):
+    evidence=record.get('candidate_archive')
+    if evidence is None:
+        return 'legacy_unbound_archive'
+    if (evidence.get('origin')!='captured_after_owned_request_exit'
+            or Path(evidence['path']).resolve()!=path.resolve()
+            or evidence['sha256']!=file_hash(path)):
+        raise ValueError('Candidate manifest differs from the audited request capture')
+    return 'audit_bound_archive'
+
+
 def build(root, baseline, current, cases, name):
     root = Path(root).resolve()
     protocol = read(root/'protocol.json')
@@ -80,7 +91,7 @@ def build(root, baseline, current, cases, name):
     target.mkdir(exist_ok=False)
     html = ['<!doctype html><html lang="zh"><meta charset="utf-8"><title>联合布局迭代对照</title>',
         '<style>body{font:16px/1.55 system-ui;margin:24px;color:#203040}main{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}article{border:1px solid #cbd3dd;padding:10px}img{width:100%;height:540px;object-fit:contain;cursor:zoom-in}pre{white-space:pre-wrap;font:13px monospace}section{margin:36px 0}dialog{width:94vw;height:92vh}dialog img{height:85vh}button{padding:8px}a{color:#145ea8}</style>',
-        '<h1>有源骨架与中间模块：本轮实际对照</h1><p>相同输入、种子和120秒上限。GT仅作视觉参考；候选2、3来自同次运行，不补跑、不借用历史图。未知审美指标保留未知，局部估价改善不等于整图改善。</p>']
+        '<h1>有源骨架与中间模块：本轮实际对照</h1><p>相同输入、种子和120秒上限。GT仅作视觉参考；保存的候选2、3独立复验几何，运行归属另按归档哈希证明。旧记录缺少该绑定时明确标为未绑定，不宣称已证明同次归属。未知审美指标保留未知，局部估价改善不等于整图改善。</p>']
     rows=[]
     measured=[]
     for tag in cases:
@@ -100,8 +111,13 @@ def build(root, baseline, current, cases, name):
         if archive.is_file():
             if new_audit['status'] == 'valid':
                 bound_archive(archive, protocol['inputs'][tag])
+                provenance=archive_provenance(new,archive)
                 candidate = build_case(archive, target/tag, gt=gt,
-                    flow_result=out/'flow-result.json', title=tag+' 同次候选')
+                    flow_result=out/'flow-result.json', title=tag+(' 同次候选' if provenance=='audit_bound_archive'
+                        else ' 保存候选：旧归档未独立绑定运行归属'))
+                candidate['request_provenance']=provenance
+                for item in candidate.get('candidates',{}).values():
+                    item['request_provenance']=provenance
             else:
                 # Legacy failed requests have no independently bound archive
                 # digest. Preserve their files, but never certify self-signed
@@ -132,8 +148,8 @@ def build(root, baseline, current, cases, name):
         html.append(final_panel('同参基线',old,old_audit))
         for cid in ('2','3'):
             item=(candidate or {}).get('candidates',{}).get(cid,{})
-            html.append('<article><b>本轮候选'+cid+'</b><pre>'+escape(json.dumps(
-                {k:item.get(k) for k in ('status','metrics','generation_seconds','stage')},ensure_ascii=False,indent=2))+'</pre>'+(
+            html.append('<article><b>保存候选'+cid+'</b><pre>'+escape(json.dumps(
+                {k:item.get(k) for k in ('status','request_provenance','metrics','generation_seconds','stage')},ensure_ascii=False,indent=2))+'</pre>'+(
                 image(item['formal_svg']) if item.get('status')=='independently_valid'
                 else '<p>'+escape(item.get('reason','没有已验收候选图'))+'</p>')+'</article>')
         html.append(final_panel('本轮最终选图',new,new_audit))
