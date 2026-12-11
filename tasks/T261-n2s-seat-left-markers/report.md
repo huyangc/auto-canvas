@@ -1,87 +1,91 @@
-# T261 report — round 2
+# T261 report — round 3
 
 ## Summary
 
-Algorithm B can replay an engine-marker repair and an authored-marker seat together when a temporary commit splits the original lead. It also finds the 12-unit lead that the coarse search missed on a two-unit grid. Both regression drawings now pass native verification and the editor's atomic transaction. The captured Common-Source Amplifier publishes with its four authored grounds.
+Algorithm B keeps an authored marker upright when a fine-grid seat fits, retries a marker whose seat another marker vacates, and can draw a short two-bend lead around a wire. All three regression drawings publish through the editor's atomic replay with a clean routing audit. The captured Common-Source Amplifier publishes with its four authored grounds.
 
 ## Steps
 
 | Step | Status | Evidence |
 | --- | --- | --- |
-| 1 | Done | Replayed the captured worker request in a fresh directory. The original electrical difference and the verified result are recorded below. |
-| 2 | Done | The planner retains round 1's ranking by original conductor and proximity, including the lead-approved exception for named marker-only pieces. |
-| 3 | Done | The adapter uses the original planned lead for the footprint repair in a combined replay. The authored marker can use every document-grid distance inside the existing search radius. |
-| 4 | Done | An enclosed pin still reports the marker ID and `NATIVE_MARKER_UNSEATED`. A free seat blocked by a layout lock reports the edit-engine rejection and the lock owner. |
-| 5 | Done | Added three regression tests for the normalized branch, the constrained grid seat and the locked marker. The existing RC and amplifier assertions pass. |
-| 6 | Done | Compared all 661 drawings with main and round 1, checked failed diagnostics and draft artifacts, and rendered and inspected all seven newly complete SVGs. |
+| 1 | Done | Replayed the captured amplifier request. The electrical comparison and individual grounds are recorded below. |
+| 2 | Done | The planner finds the original conductor for routed markers and pin contacts. The retry test checks plan order and the home pin recorded for each accepted seat. |
+| 3 | Done | Each orientation gets a coarse pass, a fine pass and bounded two-bend detours. Deferred markers are retried in plan order against the updated drawing. The editor replays each accepted seat. |
+| 4 | Done | The enclosed-pin test checks the marker ID and `NATIVE_MARKER_UNSEATED`. The locked-marker test checks that the edit engine's transaction rejection reaches the caller. |
+| 5 | Done | The ten marker tests cover routed and contact-only copies, the amplifier, refusals, normalized routes and the three round 3 regressions. |
+| 6 | Done | Compared all 661 drawings with main and round 2, including draft artifacts and refusal diagnostics. Rendered and inspected all seven newly complete SVGs. |
 
 ## Review findings addressed
 
-1. **Post-commit junction in the editor transaction.** The footprint search reads obstacles from the current drawing, but takes the route ID, net hint and endpoints for a combined repair from the plan. Each accepted prefix has already executed atomically from the source. An authored marker extends a stub only when the plan explicitly creates its junction. A failed transaction retains its diagnostic if no trial succeeds. The regression overlaps two routes from C1.2 up to a bend. Normalizing them creates a branch junction there, and a foreign wire forces a ground footprint repair before the copied ground can move. Round 1 reported `NATIVE_MARKER_UNSEATED`. Round 2 publishes both edits with a clean browser audit.
-2. **Skipped grid positions.** The adapter first runs the original coarse search across the available anchors. If that fails it tries the remaining grid-cell offsets inside the same Manhattan distance limit, in all four orthogonal orientations. In the constrained RC case an 8-unit lead places the ground against the capacitor and a 16-unit lead reaches the lower wire. Round 1 refused the drawing. Round 2 connects C1.1 at (332, 64) to the marker pin at (332, 76), and the editor publishes it.
+1. **Preserve the authored orientation.** In the RC fixture a sideways coarse seat and an upright 12-unit lead both fit. Round 2 rotated the ground to 270 degrees. Round 3 searches all anchors and distances for the authored orientation before rotating. The editor publishes the upright ground with its pin at (332, 76).
+2. **Retry a blocked marker.** The plan lists `copy` before `z-copy`. The latter starts at (330, 90), occupying the only free seat beside C1.1. Round 2 refused `copy`. Round 3 seats `z-copy` beside R1.2, then seats `copy` beside C1.1. Only markers with failed trials carry over to the next pass. A pass that seats none returns its first diagnostic.
+3. **Route around a short obstruction.** A foreign wire below C1.1 and an enclosing wire prevent a straight or one-bend connection. Round 2 refused the ground. Round 3 tries two-bend leads in increasing total grid length within the existing search radius. The published lead runs from (332, 64) through (332, 66) and (346, 66) to (346, 68). Its three orthogonal legs total 18 units. The same clearance, transaction and routing checks apply to these trials.
 
 ## Acceptance results
 
-Commands ran from the worktree root. The fast suite used host loopback access and the slow suite used host process-table access for its cancellation test.
+Commands ran from the worktree root with the staged interpreter.
 
 ```text
 export AUTO_CANVAS_N2S_PYTHON="$PWD/tmp/n2s-venv/bin/python"
 pnpm --filter @icm/netlist2schematic-bridge... build → 0
-node packages/netlist2schematic-bridge/dist/web-job.js tmp/t261-r2-job → 0, complete, no diagnostics
-pnpm engines:vendor:check → 0, OK, 712 files, 189 recorded local changes
+node packages/netlist2schematic-bridge/dist/web-job.js tmp/t261-r3-worker → 0, complete, zero diagnostics
+pnpm engines:vendor:check → 0, OK, 712 files and 189 recorded local changes
 pnpm format:check && pnpm docs:check && pnpm lint && pnpm deadcode && pnpm typecheck → 0
   Prettier passed, 74 Markdown files checked, lint reported 0 errors.
 pnpm vitest run packages/netlist2schematic-bridge scripts apps/editor/src/features/auto-layout → 0
-  55 files passed, 564 tests passed.
+  55 files and 567 tests passed with host loopback access.
 pnpm vitest run --config vitest.config.ts --mode slow --project slow --maxWorkers=1 packages/netlist2schematic-bridge → 1 (expected)
-  24 passed. The sole failure is the known serialized RC golden in plan.slow.test.ts:147.
-pnpm n2s:corpus --result-policy editable --layout-budget adaptive --input-dir tmp/inputs/gallery/projects --catalog tmp/inputs/gallery/catalog.json --out-dir tmp/t261-r2 → 0
-  Processed 661, skipped 0 in 818.58 seconds.
-node tmp/compare-corpus.mjs tmp/t261-main tmp/t261-r2 → 0
-  Main 521 valid, 2 editable drafts, 138 failed. Round 2 528 valid, 2 editable drafts, 131 failed.
+  24 passed. The sole failure was the known serialized RC golden at plan.slow.test.ts:147.
+pnpm n2s:corpus --result-policy editable --layout-budget adaptive --input-dir tmp/inputs/gallery/projects --catalog tmp/inputs/gallery/catalog.json --out-dir tmp/t261-r3 → 0
+  Processed 661, skipped 0 in 845.77 seconds. 528 valid, 2 editable drafts, 131 failed.
+node tmp/compare-corpus.mjs tmp/t261-main tmp/t261-r3 → 0
   Regressed 0, differed 6, checked 1042 previously valid files, newly complete 7.
-node tmp/compare-corpus.mjs tmp/t261-lead tmp/t261-r2 → 0
-  Regressed 0, differed 1, checked 1056 previously valid files, newly complete 0.
-pnpm n2s:corpus --result-policy editable --layout-budget adaptive --input-dir tmp/t261-r2-isolated/m7jcwrpkex --catalog tmp/inputs/gallery/catalog.json --out-dir tmp/t261-r2-isolated/run → 0
-  Processed the single drawing in 117.33 seconds. Both published files match main byte for byte.
+node tmp/compare-corpus.mjs tmp/t261-lead2 tmp/t261-r3 → 0
+  Regressed 0, differed 2, checked 1056 previously valid files, newly complete 0.
+Single-drawing reruns of the same adaptive corpus command → 0 each
+  4fb59zv76m in 172.10 seconds and m7jcwrpkex in 128.08 seconds.
+  Both reproduced the project and SVG from main byte for byte.
 ```
+
+The sandboxed fast run hit a loopback bind restriction in the launcher tests. The sandboxed slow run also failed its first-of-25-cells budget test and could not inspect the cancellation worker with `ps`. The host reruns above exercised the same commands, including those tests.
+
+### Gallery changes from round 2
+
+All 661 publication statuses match round 2. Published bytes differ for the three drawings below. All 131 failed drawings have the same refusal stage, code and message.
+
+Replaying the 518 round 2 published plans without leftover markers produced byte-identical project/SVG pairs in round 3, including both editable drafts. Of the 18 captured round 2 plans with leftover markers, 16 reproduced their project/SVG bytes or their refusal. The two changed pairs are the upright grounds below.
+
+| Drawing | Change | Verification |
+| --- | --- | --- |
+| `ced3zr4rr6` | Valid in both runs. The ground at pin 2 of X1-copy-1-copy-1-3 now stands upright at (262, 76). Round 2 rotated it 90 degrees at (274, 72). | The three other authored ground seats match round 2. Replaying its captured plan reproduces the orientation change. |
+| `gn3g4kzvjv` | Valid in both runs. GND1, on M1.B, now stands upright at (44, 86). Round 2 rotated it 90 degrees at (14, 64). | Replaying round 2's captured plan reproduces the change. |
+| `4fb59zv76m` | Editable draft in both runs. The adaptive run completed 15 of 30 nets. Main and round 2 completed 16. | There are zero leftover markers. Both bridge versions produce identical bytes on each captured plan. The single-drawing round 3 rerun reproduced main's and round 2's project and SVG exactly. |
 
 ### Gallery changes from main
 
-| Drawing | Main → round 2 | Layout change or SVG inspection |
+| Drawing | Main → round 3 | Change or SVG inspection |
 | --- | --- | --- |
-| `2sdassf7em` | failed → valid | The two grounds terminate the separate vertical leads below I3 and I4. |
-| `eafrm5c3q9` | failed → valid | VDD1 sits beside R1.1 at the upper right of the parallel RLC load. |
-| `ec4pqk2sbd` | failed → valid | The copied VDD joins the top of R1-copy-1 on a short branch, clear of the resistor. |
-| `f1a0b46a-180f-47cc-9bb2-815554aa7575` | failed → valid | Four grounds appear at the input, capacitor, source and drain. The existing current arrow remains away from the circuit. |
-| `faf6sbq7bc` | failed → valid | The grounds at the switch, capacitor and load resistor each finish a visible branch. |
-| `hrya6nrqet` | failed → valid | The two grounds are next to R1.2 and V4.− on opposite sides of the drawing. |
-| `tgz65cq5kt` | failed → valid | The copied VDD bar meets a short branch above the resistor at the upper right. |
-| `ced3zr4rr6` | valid → valid | Four copied grounds follow two switch pins, C2.2 and R3.2. |
-| `gn3g4kzvjv` | valid → valid | GND1 follows the bulk pin of M1. |
-| `j8ap3bv7d6` | valid → valid | GND follows MN2.S. |
-| `sbdmdbt4wt` | valid → valid | VDD1 follows the auxiliary body landing of M2 on its original base net. |
-| `m7jcwrpkex` | valid → valid | The adaptive engine selected a different wire plan with 8 crossings instead of 9. This drawing has no leftover markers. |
-| `z9mewmgkst` | valid → valid | Three grounds follow the emitter pins of QREF1, QM and Q1. |
-| `xtqkr89xy3` | failed → failed | The refusal changed from the routing audit on main to `NATIVE_MARKER_UNSEATED`. The isolated GND1-copy-2 has no same-base home pin. |
-| `g47e465db5` | failed → failed | A different adaptive candidate reached the route audit. Main's candidate failed electrical equivalence. The drawing has no leftover markers. |
-
-### Gallery changes from round 1
-
-All 661 publication statuses match. Both editable drafts and 527 of 528 valid project/SVG pairs are byte-identical. Comparing publication artifacts and failure codes/messages yields exactly three differences.
-
-| Drawing | Round 1 → round 2 | Check |
-| --- | --- | --- |
-| `zsgcm4w69n` | Marker-seat refusal → electrical-equivalence refusal | Both leftover grounds are now seated. The full run returns the same electrical refusal as main. See the conductor comparison below. |
-| `g47e465db5` | Electrical-equivalence refusal → route-audit refusal | The timed engine search selected a different candidate. Both bridge versions give the same electrical refusal for round 1's captured plan and the same route-audit problems for round 2's captured plan. |
-| `m7jcwrpkex` | Valid → valid, project and SVG changed | Replaying either captured plan through both bridge versions yields identical bytes for that plan. The isolated round 2 run reproduced main's project and SVG exactly. The project/SVG SHA-256 prefixes are `6ef57bdcbceb43` / `59ff24d5e8570c` for the main and round 1 plans, and `86bbe6d53d20e6` / `c3c96bd2b1411f` for the round 2 plan. |
+| `2sdassf7em` | Failed → valid | Separate vertical leads end in grounds below I3 and I4. |
+| `eafrm5c3q9` | Failed → valid | The VDD bar branches from R1.1, above and to the right of the parallel load. |
+| `ec4pqk2sbd` | Failed → valid | The copied VDD connects by a short branch above R1-copy-1. |
+| `f1a0b46a-180f-47cc-9bb2-815554aa7575` | Failed → valid | The four grounds are visible at the input, capacitor, source and drain. The separate current-arrow annotation remains at the lower right. |
+| `faf6sbq7bc` | Failed → valid | Distinct ground branches terminate at the switch, capacitor and resistor. |
+| `hrya6nrqet` | Failed → valid | Two grounds are adjacent to V4.− and R1.2 on opposite sides of the circuit. |
+| `tgz65cq5kt` | Failed → valid | The copied VDD connects above R1-copy-1-copy-1. |
+| `ced3zr4rr6` | Valid → valid | Four copied grounds follow two switch pins, C2.2 and R3.2. |
+| `gn3g4kzvjv` | Valid → valid | GND1 follows M1.B. |
+| `j8ap3bv7d6` | Valid → valid | GND follows MN2.S. |
+| `sbdmdbt4wt` | Valid → valid | VDD1 follows M2's auxiliary body pin. |
+| `z9mewmgkst` | Valid → valid | The three grounds follow the emitter pins of QREF1, QM and Q1. |
+| `m7jcwrpkex` | Valid → valid | The adaptive run selected the round 2 plan with eight crossings. A single-drawing run reproduced main's nine-crossing project and SVG byte for byte. Both bridge versions replay each captured plan identically. |
+| `4fb59zv76m` | Draft → draft | The full run selected a different engine checkpoint. The single-drawing rerun reproduced main, as detailed above. |
+| `g47e465db5` | Failed → failed | The adaptive candidate reached the routing audit. The candidate captured on main failed electrical equivalence. Each captured plan gives the same refusal on both bridge versions. |
+| `xtqkr89xy3` | Failed → failed | The isolated GND1-copy-2 has no same-base home pin. Round 3 names the marker in its refusal. Main reported the routing audit. |
 
 ## Investigation results
 
-**Captured amplifier.** The pre-T261 worker rejected the layout after removal of `route-ui-25` separated GND5 from the grounded drain net. M1.D, RD.2 and CGD.1 changed from VSS to net1. In the round 2 worker run the electrical graphs agree. GND5 is seated at (238, 62) by M2.D, GND5-copy-2 stays on M2.S, GND5-copy-2-copy-3 is seated at (150, 196) by C1.2, and GND5-copy-2-copy-3-copy-4 at (−34, 82) by V6.−. The amplifier test verifies physical conductors and exact marker IDs on the editor's committed drawing.
-
-**Gallery drawing `zsgcm4w69n`.** Replaying round 1's captured plan moved P2 to (172, 130) using its planned lead, and seated GND1-copy-3 at (76, 246) beside I2.− and GND1-copy-4 at (198, 372) beside M4.S. Both pairs retain their original base nets. The resulting electrical graph still differs from the source. For example, the candidate puts C1.1, C1.2 and P2.P on one base net while the source places them on three different nets. The existing electrical verifier refuses the candidate.
+The original worker lost the drain connection when it removed `route-ui-25`. M1.D, RD.2 and CGD.1 changed from VSS to net1, and verification refused publication. With the same worker request, round 3 reports electrical equivalence. GND5 follows M2.D at (238, 62), GND5-copy-2 stays on M2.S, GND5-copy-2-copy-3 follows C1.2 at (150, 196), and GND5-copy-2-copy-3-copy-4 follows V6.− at (−34, 82). The amplifier test checks exact ground IDs, original net membership and a drawn conductor to each home pin after the editor transaction.
 
 ## Deviations and open questions
 
-The round 2 review specifies `tmp/t261-r2` as the gallery destination and `tmp/t261-lead` as the additional comparison. Drawings without authored markers to seat retain the existing engine-only seating path. The previously approved exception for separately named marker-only base nets and the annotation placement work assigned to T262 remain in effect.
+The round 3 review names `tmp/t261-r3` as the output directory and `tmp/t261-lead2` as the round 2 comparison. The previously approved exception for separately named marker-only base nets and the annotation placement work assigned to T262 still apply.

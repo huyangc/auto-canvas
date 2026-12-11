@@ -39,7 +39,7 @@ function input(project: CircuitProject, wire: WirePlan) {
   return { project, bytes, documentId, plan, svg: false };
 }
 
-function rc(routed: boolean) {
+function rcSource(routed: boolean) {
   const { snapshot, wire } = fixture();
   const project = snapshot.project,
     doc = project.documents[0]!;
@@ -80,7 +80,24 @@ function rc(routed: boolean) {
         modes: ["manual", "manual"],
       }),
     );
-  return { options: input(project, wire), marker, home, netId: net.id };
+  return { project, wire, marker, home, netId: net.id };
+}
+
+function rc(routed: boolean) {
+  const { project, wire, ...refs } = rcSource(routed);
+  return { options: input(project, wire), ...refs };
+}
+
+function publish(options: ReturnType<typeof input>) {
+  const applied = applyNativePlan(options);
+  const browser = browserResult({
+    ...options,
+    validation: applied.report,
+    expected: applied.project,
+  });
+  expect(browser.resultKind).toBe("complete");
+  expect(browser.validation.nativeAudit.unsafeProblems).toEqual([]);
+  return applied;
 }
 
 it.each([true, false])(
@@ -129,7 +146,7 @@ function junction(
 }
 
 function wireWall(
-  { options, home }: ReturnType<typeof rc>,
+  { options, home }: Pick<ReturnType<typeof rc>, "options" | "home">,
   left: number,
   top: number,
   right: number,
@@ -206,6 +223,107 @@ it("publishes a 12-unit ground lead in a gap between coarse seats", () => {
       marker,
     ),
   ).toEqual({ x: pin.x, y: pin.y + 12 });
+});
+
+it("keeps the ground upright when a rotated coarse seat and an upright fine seat both fit", () => {
+  const fixture = rc(false);
+  // Widen the enclosure so a sideways ground also fits on the coarse grid.
+  const pin = wireWall(fixture, -56, -12, 42, 36);
+  const { project } = publish(fixture.options);
+  const doc = project.documents[0]!;
+  const ground = doc.instances.find((i) => i.id === fixture.marker.instanceId)!;
+  expect(ground.placement?.rotation).toBe(0);
+  const resolver = createProjectSymbolResolver(project, builtInSymbols);
+  expect(resolveEndpointPoint(doc, resolver, fixture.marker)).toEqual({
+    x: pin.x,
+    y: pin.y + 12,
+  });
+});
+
+it("retries a blocked ground after another authored ground vacates its seat", () => {
+  const { project, wire, home, marker, netId } = rcSource(false);
+  const doc = project.documents[0]!;
+  const blocker = terminal("z-copy", "0");
+  const secondHome = terminal("R1", "2");
+  const resolver = createProjectSymbolResolver(project, builtInSymbols);
+  const pin = resolveEndpointPoint(doc, resolver, secondHome)!;
+  doc.instances.push({
+    id: blocker.instanceId,
+    symbolId: "ground",
+    placement: { position: { x: 330, y: 90 }, rotation: 0, mirror: "none" },
+  });
+  doc.nets
+    .find((n) => n.id === netId)!
+    .terminals.push({
+      instanceId: blocker.instanceId,
+      pinName: blocker.pinName,
+    });
+  doc.routes.push(
+    createRoutePath({
+      id: "original-blocker",
+      netId,
+      start: secondHome,
+      end: blocker,
+      bends: [{ x: pin.x, y: 80 }],
+      modes: ["manual", "manual"],
+    }),
+  );
+
+  const options = input(project, wire);
+  wireWall({ options, home }, -56, -12, 10, 36);
+  expect(options.plan.leftoverMarkers?.map((item) => item.marker)).toEqual([
+    marker,
+    blocker,
+  ]);
+  const { report } = publish(options);
+  expect(
+    report.nativeMarkerSeats.actions.map((a) => [a.instanceId, a.home]),
+  ).toEqual([
+    [blocker.instanceId, secondHome],
+    [marker.instanceId, home],
+  ]);
+});
+
+it("publishes the shortest two-bend lead around the end of a foreign wire", () => {
+  const fixture = rc(false);
+  const { options, marker, home } = fixture;
+  const pin = wireWall(fixture, -56, -12, 28, 42);
+  const netId = Object.keys(options.plan.powerGeometry)[0]!;
+  const left = junction(options.plan, netId, "shelf-left", {
+    x: pin.x - 4,
+    y: pin.y + 10,
+  });
+  const right = junction(options.plan, netId, "shelf-right", {
+    x: pin.x + 6,
+    y: pin.y + 10,
+  });
+  options.plan.edits.push({
+    kind: "set_route_path",
+    route: createRoutePath({
+      id: "shelf",
+      netId,
+      start: left,
+      end: right,
+      bends: [],
+      modes: ["manual"],
+    }),
+  });
+
+  const { project } = publish(options);
+  const doc = project.documents[0]!;
+  const lead = doc.routes.find((r) =>
+    routeEndpoints(r).some(
+      (p) => p.kind === "terminal" && p.instanceId === marker.instanceId,
+    ),
+  )!;
+  expect(routeEndpoints(lead)).toEqual([home, marker]);
+  const resolver = createProjectSymbolResolver(project, builtInSymbols);
+  expect(resolveRouteGeometry(doc, resolver, lead)?.centerline).toEqual([
+    pin,
+    { x: pin.x, y: pin.y + 2 },
+    { x: pin.x + 14, y: pin.y + 2 },
+    { x: pin.x + 14, y: pin.y + 4 },
+  ]);
 });
 
 it("reports the transaction rejection when a locked marker has a free seat", () => {
