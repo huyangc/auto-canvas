@@ -10,6 +10,7 @@ from math import ceil
 
 from ...common.retained_strategies import strategy_mode
 from ...common.sa_geometry import geometry_symbol
+from ...routing.routing_rules import check_deadline
 from ...recognition.transistor_topology import CONTROLS
 from ..passive_embedding.passive_embedding import VECTORS
 from .modules import face
@@ -70,7 +71,9 @@ def intent(par, placement, comps, index, group):
                 hosts=[list(t) for t in hosts])
 
 
-def geometry(par, placement, comps, index, group, vector, options, *, spacing, extra_keepout):
+def geometry(par, placement, comps, index, group, vector, options, *, spacing, extra_keepout,
+             deadline=None):
+    check_deadline(deadline, 'port_shape_template')
     profile = intent(par, placement, comps, index, group)
     if profile is None:
         return None
@@ -82,9 +85,9 @@ def geometry(par, placement, comps, index, group, vector, options, *, spacing, e
     prefix = children[0] if len(children) == 2 else dict(
         kind='series', children=children[:-1], ends=[profile['live'], children[-1]['ends'][0]])
     first = template(par, placement, comps, index, prefix, outward, options,
-                     spacing=spacing, extra_keepout=extra_keepout)
+                     spacing=spacing, extra_keepout=extra_keepout, deadline=deadline)
     last = template(par, placement, comps, index, children[-1], profile['rail_direction'],
-                    options, spacing=spacing, extra_keepout=extra_keepout)
+                    options, spacing=spacing, extra_keepout=extra_keepout, deadline=deadline)
     if first is None or last is None:
         return None
     corner = first['ports'][1]
@@ -101,13 +104,16 @@ def geometry(par, placement, comps, index, group, vector, options, *, spacing, e
     orientations = {**first['orientations'], **last['orientations']}
     wires = defaultdict(list)
     for net, segments in first['wires'].items():
+        check_deadline(deadline, 'port_shape_template')
         wires[net].extend(segments)
     for net, segments in last['wires'].items():
+        check_deadline(deadline, 'port_shape_template')
         wires[net].extend((move(a), move(b)) for a, b in segments)
     if elbow_gap:
         wires[children[-1]['ends'][0]].append((corner, joint))
     boxes = []
     for i, (x, y) in positions.items():
+        check_deadline(deadline, 'port_shape_template')
         box = par.GEO_DOC[geometry_symbol(comps[i])]['orientations'][orientations[i]]['viewBoxAABB']
         boxes.append((x + box['x'], y + box['y'],
                       x + box['x'] + box['width'], y + box['y'] + box['height']))
@@ -117,6 +123,7 @@ def geometry(par, placement, comps, index, group, vector, options, *, spacing, e
     detail = {k: v for k, v in profile.items() if k != 'tree'}
     detail['rail_part'] = children[-1]['device']
     detail['elbow_clearance'] = elbow_gap
+    check_deadline(deadline, 'port_shape_template')
     return dict(positions=positions, orientations=orientations, axis=0,
                 extent=first['extent'], ports=ports, wires=dict(wires),
                 envelope=(min(b[0] for b in boxes), min(b[1] for b in boxes),

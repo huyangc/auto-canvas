@@ -39,7 +39,10 @@ def _proposals(par, frame, comps, nets, index, group, options, scene, channels, 
     from .placement import (_anchor_geometry, _geometry, _translated,
                             _approach_paths, _guest_forbidden_strips, slot_trials)
     group = _profile(frame, group)
-    vector, anchor, other, live = _anchor_geometry(par, frame, comps, index, group, options)
+    # Finishing consumes the accepted reservation; it must not spend its
+    # window building a speculative axis which it then discards.
+    vector, anchor, other, live = _anchor_geometry(par, frame, comps, index, group, options,
+        deadline=deadline, select_bridge_axis=False)
     if _mode(group) == 'bridge_corridor':
         from .bridge_reservation import enabled as bridge_axis_enabled
         if bridge_axis_enabled():
@@ -60,14 +63,14 @@ def _proposals(par, frame, comps, nets, index, group, options, scene, channels, 
         points = [frame.pin_world(index[n], p) for n, p in (anchor, other)]
         pitches = [b-a for axis in (frame.column_x, frame.row_y) for a, b in zip(axis, axis[1:])]
         radius = max(2*options.cross_clearance, median(pitches) if pitches else 120.)
-        for candidate in slot_trials(par, frame, comps, index, group, options):
+        for candidate in slot_trials(par, frame, comps, index, group, options, deadline=deadline):
             ports = candidate.passive_module_guides[group['id']]['ports']
             if any(not min(p[k] for p in points)-radius <= port[k] <= max(p[k] for p in points)+radius
                    for port in ports for k in (0, 1)):
                 continue
             yield candidate
         return
-    geometry = _geometry(par, frame, comps, index, group, vector, options)
+    geometry = _geometry(par, frame, comps, index, group, vector, options, deadline=deadline)
     targets = _targets(par, frame, comps, index, group, geometry, anchor, live,
         scene, channels, options, deadline,
         forbidden=_guest_forbidden_strips(par, frame, comps, index, group), max_states=64)

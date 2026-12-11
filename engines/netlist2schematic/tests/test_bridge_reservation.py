@@ -162,12 +162,28 @@ class BridgeReservationTests(unittest.TestCase):
                 for p in _proposals(PAR,frame,comps,nets,index,group,OPTIONS,None,None,perf_counter()+5)]
         with patch.dict('os.environ',{FLAG:'off'}):expected=poses()
         self.assertTrue(expected)
-        with patch.dict('os.environ',{FLAG:'bounded-span'}):
+        with patch.dict('os.environ',{FLAG:'bounded-span'}), patch(
+                'netlist2schematic.plugins.passive_skeleton.bridge_reservation.direction',
+                side_effect=AssertionError('Finishing must not repeat the axis probe')):
             self.assertEqual(poses(),expected)
             # Old saved guides must retain the same direction without needing
             # a newly added field or a fresh packing pass.
             frame.passive_module_guides[group['id']].pop('direction')
             self.assertEqual(poses(),expected)
+
+    def test_pose_alternatives_use_hosts_without_rebuilding_the_reserved_axis(self):
+        from time import perf_counter
+        from netlist2schematic.plugins.passive_skeleton.module_alternatives import alternatives
+        from netlist2schematic.plugins.passive_skeleton.terminal_slots import _channels
+        from netlist2schematic.routing.routing_rules import build_scene
+        devices,cells=self.fixture()
+        frame,comps,nets,index,plan=incumbent(devices,cells)
+        scene=build_scene(PAR,nets,frame,index,options=OPTIONS)
+        channels=_channels(scene,frame.layout_guest_ids)
+        with patch('netlist2schematic.plugins.passive_skeleton.bridge_reservation.direction',
+                   side_effect=AssertionError('A discarded vector cannot reserve an axis')):
+            list(alternatives(PAR,frame,comps,nets,index,plan['groups'][0],OPTIONS,
+                              scene,channels,perf_counter()+5))
 
     def test_timeout_in_optional_reservation_preserves_legal_incumbent(self):
         from netlist2schematic.plugins.passive_skeleton.placement import reserve, pack

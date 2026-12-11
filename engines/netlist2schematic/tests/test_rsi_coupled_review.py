@@ -14,6 +14,32 @@ from rsi_measure import AUDIT_VERSION, validator_identity
 
 
 class CoupledReviewTests(unittest.TestCase):
+    def test_native_review_exports_without_a_formal_comparison_lock(self):
+        from rsi_coupled_review import build
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);protocol,path,record,audit=self.fixture(root)
+            gt=root/'gt.svg';gt.write_text('<svg/>',encoding='utf8')
+            manifest=root/'manifest.json'
+            save(manifest,dict(cases=[dict(tag='A',files={'gt.svg':file_hash(gt)})]))
+            protocol.update(manifest=str(manifest),manifest_sha256=file_hash(manifest),
+                            code_files=record['code_files'])
+            save(root/'protocol.json',protocol)
+            record.update(production_defaults=True,experiment_env={})
+            save(path,record)
+            audit.update(record_sha256=file_hash(path),validator_identity=validator_identity(protocol),
+                         metrics=dict(wirelength=40,crossings=0,bends=0))
+            save(path.with_name('independent-audit.json'),audit)
+            save(root/'runs/layout-routing-new/request-plan.json',dict(cases=['A'],
+                code_files=record['code_files'],production_defaults=True,environment={},
+                protocol_sha256=file_hash(root/'protocol.json')))
+            with patch('rsi_coupled_review.load_frozen_decision',side_effect=AssertionError('No formal lock')),patch(
+                    'rsi_coupled_review.frozen_case_scope',side_effect=AssertionError('No formal scope')):
+                build(root,'layout-routing-new','layout-routing-new',['A'],'review')
+            summary=json.loads((root/'review/summary.json').read_text(encoding='utf8'))
+            self.assertEqual(summary['paired_native_totals']['wirelength'],dict(before=40,after=40))
+            self.assertEqual(summary['frozen_decisions']['before'],dict(unknown=1))
+            self.assertFalse(summary['automatic_promotion'])
+
     def test_late_delivery_timestamp_is_timeout_evidence_not_a_generation_sample(self):
         from rsi_replay import request_timing
         record=dict(command=['run_flow.py','--capture-candidates'],total_seconds=125,

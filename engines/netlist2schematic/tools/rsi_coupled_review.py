@@ -142,7 +142,7 @@ def build(root, baseline, current, cases, name, *, round_zero=None):
     if file_hash(protocol['manifest']) != protocol['manifest_sha256']:
         raise ValueError('Frozen roster changed')
     manifest = read(protocol['manifest'])
-    decision = load_frozen_decision(root)
+    decision = load_frozen_decision(root) if round_zero else None
     anchors=({row['tag']:row['base'] for row in load_frozen_anchor(root,round_zero)['cases']}
              if round_zero else {})
     if cases == ['all']:
@@ -165,7 +165,7 @@ def build(root, baseline, current, cases, name, *, round_zero=None):
             raise ValueError('This exporter requires the frozen baseline defaults, not a later incumbent')
         anchor=load_verified_side(anchors[tag],protocol,tag) if round_zero else None
         comparison=measurement_comparison(decision,old,new,old_audit,new_audit,anchor=anchor,
-            scope_hash=frozen_case_scope(root,tag))
+            scope_hash=frozen_case_scope(root,tag) if round_zero else None)
         out = Path(new['output'])
         archive = captured_archive(new)
         gt = Path(protocol['inputs'][tag]['source']).with_name('gt.svg')
