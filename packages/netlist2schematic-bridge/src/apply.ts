@@ -26,6 +26,7 @@ import {
   netsRequiringVisibleContact,
 } from "./device-nets.js";
 import { restoreSeatedSplitLabels } from "./split-label.js";
+import { seatLeftoverMarkers } from "./leftover-markers.js";
 import { markerSeats } from "./marker-seats.js";
 import { verifyVisibleRouting } from "./visible-routing.js";
 import { verifyVisibleSupplies } from "./visible-supplies.js";
@@ -238,11 +239,27 @@ function applyOnGrid(
           diagnostics: result.diagnostics,
         }),
     );
-  const seating = markerSeats(
+  const engineSeats = markerSeats(
     result.document,
     plan,
     resolver,
     project.externalSubcircuitDefinitions,
+  );
+  const seating = seatLeftoverMarkers(
+    engineSeats,
+    plan,
+    resolver,
+    (seatEdits) => {
+      const committed = executeTransaction(
+        document,
+        { ...transaction, edits: [...transaction.edits, ...seatEdits] },
+        {
+          symbolResolver: resolver,
+          externalSubcircuitDefinitions: project.externalSubcircuitDefinitions,
+        },
+      );
+      return committed.ok ? committed.document : undefined;
+    },
   );
   const {
     document: after,

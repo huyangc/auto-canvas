@@ -83,7 +83,8 @@ export function applyFiles(args: string[]) {
       error.cause &&
       typeof error.cause === "object" &&
       "code" in error.cause &&
-      error.cause.code === "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED"
+      (error.cause.code === "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED" ||
+        error.cause.code === "NATIVE_MARKER_UNSEATED")
     )
       writeFileSync(
         join(destination, "native-validation.json"),
