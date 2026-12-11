@@ -52,6 +52,14 @@ class CoupledReviewTests(unittest.TestCase):
         page=final_panel('Timeout',record,dict(status='failed'))
         self.assertIsNone(json.loads(unescape(page.split('<pre>')[1].split('</pre>')[0]))['generation_seconds'])
 
+    def test_deadline_without_delivery_is_not_reported_as_late_completion(self):
+        from rsi_replay import request_timing
+        timing=request_timing(dict(generation_deadline_status='exceeded',
+                                   delivery_completed_seconds=None,total_seconds=120))
+        self.assertIsNone(timing['generation_seconds'])
+        self.assertIsNone(timing['late_delivery_seconds'])
+        self.assertEqual(timing['basis'],'no delivery observed before generation deadline')
+
     def test_missing_round_zero_keeps_native_metrics_but_never_claims_frozen_verdict(self):
         with patch('rsi_coupled_review.compare_audits',side_effect=AssertionError('No locked anchor')):
             result=measurement_comparison(None,{}, {},dict(status='valid'),dict(status='valid'))

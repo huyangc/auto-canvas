@@ -441,6 +441,32 @@ class BridgeReservationTests(unittest.TestCase):
         self.assertEqual(len(checks),10)
         self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
 
+    def test_late_optional_final_measurement_cannot_replace_incumbent(self):
+        from time import perf_counter
+        from netlist2schematic.plugins.passive_skeleton import placement
+        devices,cells=self.fixture();original=[];reports=[];late=[False]
+        actual=placement._pack_once
+        def attempt(*args,**kwargs):
+            result,report=actual(*args,**kwargs)
+            if kwargs.get('_bounded_reservation'):
+                self.assertIsNotNone(result,report)
+                late[0]=True  # The final measurement completed past its cutoff.
+            elif result is not None:
+                original.append(result)
+            return result,report
+        def observed(*args,**kwargs):
+            result=placement.pack(*args,**kwargs);reports.append(result[1]);return result
+        with patch.dict('os.environ',{FLAG:'bounded-span'}),patch.object(
+                placement,'_pack_once',side_effect=attempt),patch.object(
+                placement,'perf_counter',side_effect=lambda:perf_counter()+(10 if late[0] else 0)),patch(
+                'tests.test_terminal_slots.pack',side_effect=observed):
+            frame,comps,nets,index,_=incumbent(devices,cells)
+        self.assertTrue(late[0])
+        self.assertIs(frame,original[-1])
+        self.assertEqual(reports[-1]['bridge_axis_search']['last_stop_reason'],'local_budget')
+        self.assertTrue(reports[-1]['bridge_axis_search']['retained_incumbent'])
+        self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
+
     def test_frame_construction_checks_deadline_inside_guest_orientation_loop(self):
         from netlist2schematic.plugins.passive_skeleton.placement import make_frame
         from netlist2schematic.routing.orthogonal_router import RoutingFailure

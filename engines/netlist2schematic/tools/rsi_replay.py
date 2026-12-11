@@ -51,17 +51,18 @@ def ordinary_success(record, audit):
 
 def request_timing(record):
     total = record.get('total_seconds')
-    if record.get('generation_deadline_status')=='exceeded':
-        return dict(generation_seconds=None, request_total_seconds=total,
-            archive_seconds=(record.get('capture_finalization') or {}).get('seconds'),
-            basis='late delivery rejected by generation deadline',
-            late_delivery_seconds=record.get('delivery_completed_seconds'))
-    if '--capture-candidates' not in record.get('command', []):
-        return dict(generation_seconds=total, request_total_seconds=total,
-                    archive_seconds=None, basis='no candidate capture requested')
     completed = record.get('delivery_completed_seconds')
     if type(completed) not in (int, float) or not isfinite(completed) or completed < 0:
         completed = None
+    if record.get('generation_deadline_status')=='exceeded':
+        return dict(generation_seconds=None, request_total_seconds=total,
+            archive_seconds=(record.get('capture_finalization') or {}).get('seconds'),
+            basis=('late delivery rejected by generation deadline' if completed is not None
+                   else 'no delivery observed before generation deadline'),
+            late_delivery_seconds=completed)
+    if '--capture-candidates' not in record.get('command', []):
+        return dict(generation_seconds=total, request_total_seconds=total,
+                    archive_seconds=None, basis='no candidate capture requested')
     return dict(generation_seconds=completed, request_total_seconds=total,
         archive_seconds=(record.get('capture_finalization') or {}).get('seconds'),
         basis='verified delivery timestamp' if completed is not None else 'legacy capture; generation duration unknown')
