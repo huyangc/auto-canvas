@@ -39,6 +39,17 @@ class CoupledReviewTests(unittest.TestCase):
             self.assertEqual(summary['paired_native_totals']['wirelength'],dict(before=40,after=40))
             self.assertEqual(summary['frozen_decisions']['before'],dict(unknown=1))
             self.assertFalse(summary['automatic_promotion'])
+            # A child can exit zero with a native layout but no valid formal
+            # drawing. Neither the panel nor aggregates may call this success.
+            record.update(status='exited',total_seconds=6)
+            with patch('rsi_coupled_review.bound_record',return_value=(record,dict(status='not_generated'))):
+                build(root,'layout-routing-new','layout-routing-new',['A'],'failed-review')
+            summary=json.loads((root/'failed-review/summary.json').read_text(encoding='utf8'))
+            self.assertEqual(summary['generation_seconds']['after']['count'],0)
+            page=final_panel('No delivery',record,dict(status='not_generated'))
+            data=json.loads(unescape(page.split('<pre>')[1].split('</pre>')[0]))
+            self.assertIsNone(data['generation_seconds'])
+            self.assertEqual(data['request_total_seconds'],6)
 
     def test_late_delivery_timestamp_is_timeout_evidence_not_a_generation_sample(self):
         from rsi_replay import request_timing
@@ -98,7 +109,7 @@ class CoupledReviewTests(unittest.TestCase):
                     delivery_completed_seconds=8,capture_finalization={'seconds':6})
         page=final_panel('Run',record,dict(status='failed'))
         text=json.loads(unescape(page.split('<pre>')[1].split('</pre>')[0]))
-        self.assertEqual(text['generation_seconds'],8)
+        self.assertIsNone(text['generation_seconds'])
         self.assertEqual(text['request_total_seconds'],14)
         self.assertEqual(text['archive_seconds'],6)
         self.assertNotIn('seconds',text)

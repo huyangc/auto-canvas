@@ -246,8 +246,16 @@ def _anchor_geometry(par, pl, comps, index, group, options, *, deadline=None,
     return vector,terminal,None,net
 
 
-def reserve(par, pl, comps, index, plan, options, fixed, *, axis_choices=None, deadline=None):
+def reserve(par, pl, comps, index, plan, options, fixed, *, axis_choices=None, deadline=None,
+            allow_optional_axis=False):
     actions=[];groups=deepcopy(plan['groups']);by_id={g['id']:g for g in groups}
+    from .bridge_reservation import FLAG as bridge_flag
+    from ...common.retained_strategies import strategy_mode
+    # Row estimates and checkpoint restarts keep the original projection.
+    # Only pack's bounded, post-incumbent attempt may select the new axis.
+    if strategy_mode(bridge_flag)=='bounded-span' and not allow_optional_axis:
+        for group in groups:
+            if group['role']=='bridge':group['_bridge_keep_original_axis']=True
     pl.passive_spacing_policy=plan.get('spacing_policy','compact')
     if pl.passive_spacing_policy=='auto':pl.passive_spacing_policy='compact'
     for g in groups:
@@ -590,6 +598,10 @@ def pack(par, core, comps, nets, index, plan, options, *, deadline=None, seconds
     incumbent=None;selected_attempt=None;resumable=None;optional_attempted=False
     for phase,original_axis in enumerate(axis_order):
         if phase and (perf_counter()>=stop or used>=max_trials):break
+        if phase and incumbent is None and resumable is not None:
+            # Preserve the remaining parent-ledger allowance for the existing
+            # checkpoint recovery instead of spending it on a fresh axis.
+            break
         if phase:
             # Host enumeration/template probing is optional work too. Never
             # spend the original search window on a speculative preflight.
@@ -674,7 +686,8 @@ def pack(par, core, comps, nets, index, plan, options, *, deadline=None, seconds
             selected=attempts[selected_attempt]['bridge_axis_phase'] if selected_attempt is not None else None,
             last_stop_reason=attempts[-1]['stop_reason'],
             retained_incumbent=selected_attempt is not None and selected_attempt<len(attempts)-1,
-            retained_checkpoint=incumbent is None and optional_attempted and resumable is not None)
+            retained_checkpoint=incumbent is None and getattr(report,'checkpoint',None) is not None,
+            deferred_for_checkpoint=incumbent is None and resumable is not None and not optional_attempted)
     report['repeated_static_rejections_skipped']=sum(a['repeated_static_rejections_skipped'] for a in attempts)
     report.update(trials=used,seconds_limit=seconds,max_trials=max_trials,
         elapsed_seconds=round(perf_counter()-started,6),module_spacing=dict(version=SPACING_VERSION,
@@ -730,7 +743,8 @@ def _pack_once(par, core, comps, nets, index, plan, options, *, deadline=None, s
     if _resume is None:
         try:
             groups,expansions=reserve(par,frame,comps,index,plan,options,fixed,
-                axis_choices=axis_choices,deadline=stop if _bounded_reservation else None)
+                axis_choices=axis_choices,deadline=stop if _bounded_reservation else None,
+                allow_optional_axis=_bounded_reservation)
             check_deadline(stop if _bounded_reservation else None,'bridge_reservation')
         except RoutingFailure as exc:
             if exc.diagnostics.get('reason')!='quality_time_budget':raise

@@ -165,6 +165,17 @@ class BranchRowCostTests(unittest.TestCase):
 
 
 class RowEstimatorIntegrationTests(unittest.TestCase):
+    def test_default_optional_bridge_axis_does_not_change_pre_sa_row_estimates(self):
+        from tests.test_bridge_reservation import BridgeReservationTests
+        from netlist2schematic.plugins.passive_skeleton.bridge_reservation import FLAG
+        full,cells=BridgeReservationTests().fixture()
+        core={n:d for n,d in full.items() if n in cells};rows={n:c[0] for n,c in cells.items()}
+        estimator=estimate_for(core,full_devices=full)
+        with patch.dict('os.environ',{FLAG:'off'}):before=estimator(rows)
+        with patch.dict('os.environ',{FLAG:'bounded-span'}):after=estimator(rows)
+        self.assertEqual(before,after)
+        self.assertEqual(after[1]['module_projection']['guest_count'],1)
+
     def test_real_initializer_uses_fresh_state_and_no_sa_or_astar(self):
         devices,rows=family();original=deepcopy(devices);rng=random.getstate()
         estimator=estimate_for(devices)
