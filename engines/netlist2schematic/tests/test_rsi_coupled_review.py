@@ -1,17 +1,34 @@
 """A review panel must belong to the requested case and audited request."""
 from pathlib import Path
+from html import unescape
+import json
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
-from rsi_coupled_review import bound_record, bound_archive, archive_provenance, review_candidates, captured_archive
+from rsi_coupled_review import bound_record, bound_archive, archive_provenance, review_candidates, captured_archive, final_panel
 from rsi_experiment import save,file_hash
 from rsi_measure import AUDIT_VERSION, validator_identity
 
 
 class CoupledReviewTests(unittest.TestCase):
+    def test_final_panel_separates_generation_and_capture_time(self):
+        record=dict(command=['run_flow.py','--capture-candidates'],total_seconds=14,
+                    delivery_completed_seconds=8,capture_finalization={'seconds':6})
+        page=final_panel('Run',record,dict(status='failed'))
+        text=json.loads(unescape(page.split('<pre>')[1].split('</pre>')[0]))
+        self.assertEqual(text['generation_seconds'],8)
+        self.assertEqual(text['request_total_seconds'],14)
+        self.assertEqual(text['archive_seconds'],6)
+        self.assertNotIn('seconds',text)
+        record.pop('delivery_completed_seconds')
+        page=final_panel('Legacy',record,dict(status='failed'))
+        text=json.loads(unescape(page.split('<pre>')[1].split('</pre>')[0]))
+        self.assertIsNone(text['generation_seconds'])
+        self.assertEqual(text['request_total_seconds'],14)
+
     def fixture(self,root):
         source=root/'input.cir';source.write_text('R1 a b 1k\n',encoding='utf8')
         protocol=dict(inputs={'A':dict(source=str(source),sha256=file_hash(source),cell=None)},

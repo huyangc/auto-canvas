@@ -16,7 +16,7 @@ from netlist2schematic.plugins.passive_embedding.passive_embedding import VECTOR
 from netlist2schematic.plugins.passive_skeleton.module_geometry import template
 from netlist2schematic.plugins.passive_skeleton.plan import ACTIVE, PASSIVE, INLINE_ROLES, host_pairs, measure
 from netlist2schematic.plugins.attachment.attachment_physical import body_rect
-from netlist2schematic.routing.routing_rules import _escape, _inflate
+from netlist2schematic.routing.routing_rules import _escape, _inflate, check_deadline
 
 EPS = 1e-8
 
@@ -159,7 +159,7 @@ def _geometry(par, pl, comps, index, group, vector, options):
     space=2*options.halo+max(options.center_spacing,options.cross_clearance)
     return (geo['positions'],geo['orientations'],geo['axis'],geo['extent'],space,
             geo['envelope'],dict(routes=geo['wires'],ports=geo['ports'],group=group['id'],
-                                 spacing=geo['spacing']))
+                                 spacing=geo['spacing'],direction=tuple(vector)))
 
 
 def _translated(pl, geometry, target, step):
@@ -233,22 +233,25 @@ def _anchor_geometry(par, pl, comps, index, group, options, *, deadline=None):
     return vector,terminal,None,net
 
 
-def reserve(par, pl, comps, index, plan, options, fixed, *, axis_choices=None):
+def reserve(par, pl, comps, index, plan, options, fixed, *, axis_choices=None, deadline=None):
     actions=[];groups=deepcopy(plan['groups']);by_id={g['id']:g for g in groups}
     pl.passive_spacing_policy=plan.get('spacing_policy','compact')
     if pl.passive_spacing_policy=='auto':pl.passive_spacing_policy='compact'
     for g in groups:
+        check_deadline(deadline,'bridge_reservation')
         g['spacing_policy']=pl.passive_spacing_policy
-        g['slot_ports']=_anchor_geometry(par,pl,comps,index,g,options)
+        g['slot_ports']=_anchor_geometry(par,pl,comps,index,g,options,deadline=deadline)
         if axis_choices is not None and g['role']=='bridge' and g['slot_ports']:
             axis_choices.append(dict(group=g['id'],members=list(g['members']),
                 direction=list(g['slot_ports'][0]),hosts=[list(t) for t in g['slot_ports'][1:3]]))
     # Paired banks must both fit before either bank is placed.
     for family in plan['families']:
+        check_deadline(deadline,'bridge_reservation')
         ordered=sorted(family['groups'],key=lambda gid:pl.pos_of(index[by_id[gid]['owner_port']['terminal'][0]])[0])
         by_id[ordered[1]]['mirror_bank']=True
         terminals=[];widths=[]
         for gid in ordered:
+            check_deadline(deadline,'bridge_reservation')
             g=by_id[gid];vector,a,b,net=_anchor_geometry(par,pl,comps,index,g,options)
             geo=_geometry(par,pl,comps,index,g,vector,options)
             widths.append(geo[5][2]-geo[5][0]);terminals.append(a)
@@ -256,6 +259,7 @@ def reserve(par, pl, comps, index, plan, options, fixed, *, axis_choices=None):
         if not _expand_between(pl,index,*terminals,0,minimum,options.grid_step,fixed,actions,'paired_attachment_width'):
             return None,actions
     for g in groups:
+        check_deadline(deadline,'bridge_reservation')
         anchors=_anchor_geometry(par,pl,comps,index,g,options)
         if anchors is None:
             return None,actions
@@ -298,24 +302,26 @@ def reserve(par, pl, comps, index, plan, options, fixed, *, axis_choices=None):
                     if missing:
                         if not expand_axis(pl,1,row,missing,fixed):return None,actions
                         actions.append(dict(axis='y',boundary=row,added=missing,reason='bridge_lane_height'))
-    if not _reserve_control_access(par,pl,comps,index,groups,options,fixed,actions):
+    if not _reserve_control_access(par,pl,comps,index,groups,options,fixed,actions,deadline=deadline):
         return None,actions
     # Axis suffixes also move parked bookkeeping cells. Restore their absolute
     # separation so unplaced guests cannot create spurious static collisions.
     far_x=max(pl.column_x)+300;far_y=max(pl.row_y)+300
     for number,i in enumerate(sorted(pl.layout_guest_ids)):
+        check_deadline(deadline,'bridge_reservation')
         x,y=pl.pos_of(i);dx,dy=pl.passive_local_offsets[i]
         pl.passive_local_offsets[i]=[dx+far_x+220*number-x,dy+far_y-y]
     return groups,actions
 
 
-def _reserve_control_access(par,pl,comps,index,groups,options,fixed,actions):
+def _reserve_control_access(par,pl,comps,index,groups,options,fixed,actions,*,deadline=None):
     """Make room for inward-facing input chains without changing the core.
 
     A one-ended chain needs a corridor too. Two chains facing into the same
     gap reserve that gap together; common supply nodes alone do not do so.
     """
     def footprint(g):
+        check_deadline(deadline,'bridge_reservation')
         vector,a,b,net=_anchor_geometry(par,pl,comps,index,g,options)
         outward=vector if net==g['ends'][0] else tuple(-v for v in vector)
         from .port_shapes import intent as port_intent
@@ -337,6 +343,7 @@ def _reserve_control_access(par,pl,comps,index,groups,options,fixed,actions):
             if result is None:continue
             host,direction,rect=result;axis=0 if direction[0] else 1;dimension=1-axis
             for j,c in enumerate(comps):
+                check_deadline(deadline,'bridge_reservation')
                 if j==host or j in pl.layout_guest_ids:continue
                 other=body_rect(par,pl,j)
                 gap_cells=pl.cell_of[j][dimension]-pl.cell_of[host][dimension]
@@ -355,6 +362,7 @@ def _reserve_control_access(par,pl,comps,index,groups,options,fixed,actions):
         for k,(g,a) in enumerate(profiles):
             if a is None:continue
             for other,b in profiles[k+1:]:
+                check_deadline(deadline,'bridge_reservation')
                 if b is None or a[1]!=tuple(-v for v in b[1]) or not overlaps(a[2],b[2]):continue
                 axis=0 if a[1][0] else 1;dimension=1-axis
                 if pl.cell_of[a[0]][dimension]==pl.cell_of[b[0]][dimension]:continue
@@ -596,6 +604,7 @@ def pack(par, core, comps, nets, index, plan, options, *, deadline=None, seconds
             result,report=_pack_once(par,core,comps,nets,index,attempt_plan,options,
                 deadline=min(stop,perf_counter()+allowance),seconds=allowance,max_trials=quota,
                 skip_rejected_geometry=skip_rejected_geometry,_rejected_geometry=rejected_geometry,
+                **({'_bounded_reservation':True} if phase else {}),
                 **({'refine_terminal_placements':False} if not refine_terminal_placements else {}))
             used+=report['trials']
             entry=dict(profile=profile,status='valid' if result is not None else 'failed',
@@ -632,7 +641,7 @@ def pack(par, core, comps, nets, index, plan, options, *, deadline=None, seconds
 
 def _pack_once(par, core, comps, nets, index, plan, options, *, deadline=None, seconds=1., max_trials=128,
                skip_rejected_geometry=False,_rejected_geometry=None, refine_terminal_placements=True,
-               _resume=None, _spatial_search=False):
+               _resume=None, _spatial_search=False, _bounded_reservation=False):
     """Atomic family packing with a single finite local budget."""
     from netlist2schematic.plugins.preflight.placement_preflight import _static_faults
     from netlist2schematic.routing.orthogonal_router import RoutingFailure
@@ -668,7 +677,16 @@ def _pack_once(par, core, comps, nets, index, plan, options, *, deadline=None, s
         return finish('guest_is_fixed_core_member')
     axis_choices=[]
     if _resume is None:
-        groups,expansions=reserve(par,frame,comps,index,plan,options,fixed,axis_choices=axis_choices)
+        try:
+            groups,expansions=reserve(par,frame,comps,index,plan,options,fixed,
+                axis_choices=axis_choices,deadline=stop if _bounded_reservation else None)
+            check_deadline(stop if _bounded_reservation else None,'bridge_reservation')
+        except RoutingFailure as exc:
+            if exc.diagnostics.get('reason')!='quality_time_budget':raise
+            # This frame is speculative. Return neither its partial expansion
+            # nor a resumable checkpoint; pack retains the complete incumbent.
+            report['reservation_timeout']=dict(groups=axis_choices,diagnostics=exc.diagnostics)
+            return finish('local_budget')
     else:
         frame=deepcopy(_resume['frame'])
         groups=deepcopy(_resume['groups'])
