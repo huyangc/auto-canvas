@@ -8,7 +8,8 @@ from collections import defaultdict
 from copy import deepcopy
 from itertools import product
 
-from ...routing.routing_rules import check_deadline
+from ...routing.routing_rules import check_deadline, canonical_topology
+from ...common.sa_geometry import geometry_symbol
 from .module_geometry import template
 from .placement import _geometry, _point_exit, _translated, _approach_paths, snap
 from .terminal_slots import _local_shapes, _shift_rect, _overlap
@@ -130,6 +131,10 @@ def alternatives(par, frame, comps, nets, index, group, options, scene, channels
             for x,y in product((translations[0][0], translations[1][0], sum(t[0] for t in translations)/2),
                                (translations[0][1], translations[1][1], sum(t[1] for t in translations)/2)):
                 targets.add((snap(x, options.grid_step), snap(y, options.grid_step)))
+        from .module_alternatives import _bridge_targets
+        for pair in pairs:
+            targets.update(_bridge_targets(frame, index, group, geo,
+                [item[0] for item in pair], scene, options, local_bodies=bodies, deadline=deadline))
         for target in sorted(targets):
             check_deadline(deadline, 'bridge_access_targets')
             moved = [_shift_rect(body, target) for body in bodies]
@@ -137,11 +142,40 @@ def alternatives(par, frame, comps, nets, index, group, options, scene, channels
                 continue
             contacts = [min(hosts, key=lambda item:(sum(abs(target[k]+ports[j][k]-item[0][k])
                          for k in (0, 1)), item[0])) for j,hosts in enumerate(ends)]
-            distance = sum(abs(target[k]+ports[j][k]-contacts[j][0][k]) for j in (0, 1) for k in (0, 1))
+            absolute_ports = [tuple(target[k]+p[k] for k in (0, 1)) for p in ports]
+            routes = {net:[(tuple(a[k]+target[k] for k in (0,1)),
+                           tuple(b[k]+target[k] for k in (0,1))) for a,b in ss]
+                      for net,ss in geo[6]['routes'].items()}
+            # Match the existing estimator's wire/bend units before spending
+            # its four-legal-position quota. Exact conflicts are checked later.
+            for j in (0,1):
+                access = list(_approach_paths(par, frame, index, contacts[j][1], absolute_ports[j], options))
+                def path_cost(path):
+                    return sum(abs(a[0]-b[0])+abs(a[1]-b[1]) for a,b in path)+options.bend_cost*max(0,len(path)-1)
+                if access:
+                    routes.setdefault(group['ends'][j], []).extend(min(access, key=path_cost))
+            length = bends = extension = 0
+            for segments in routes.values():
+                topology = canonical_topology(segments, deadline=deadline)
+                length += sum(abs(a[0]-b[0])+abs(a[1]-b[1]) for a,b in topology['runs'])
+                for p, neighbors in topology['adjacency'].items():
+                    if len(neighbors)==2:
+                        a,b=tuple(neighbors)
+                        bends += (a[0]==p[0]) != (b[0]==p[0])
+            def hpwl(points):
+                return sum(max(p[k] for p in points)-min(p[k] for p in points) for k in (0,1))
+            for net in group['ends']:
+                hosts=[frame.pin_world(index[n],pin) for n,pin in group['anchors'][net]]
+                guests=[]
+                for n,pin in group['boundary_ports'][net]:
+                    i=index[n]
+                    offset=par.pin_pos(geometry_symbol(comps[i]),geo[1][i],pin)
+                    guests.append(tuple(target[k]+geo[0][i][k]+offset[k] for k in (0,1)))
+                extension += hpwl(hosts+guests)-hpwl(hosts)
             # Break ties by all-host distance and geometry, never identifiers.
             spread = sum(abs(target[k]+ports[j][k]-p[k]) for j,hosts in enumerate(ends)
                          for p,t in hosts for k in (0, 1))/sum(map(len, ends))
-            queue.append((distance+geo[3], spread, target, number, geo, contacts))
+            queue.append((length+options.bend_cost*bends+extension, spread, target, number, geo, contacts))
     seen = set()
     for _,_,target,_,geo,contacts in sorted(queue, key=lambda item:item[:4]):
         check_deadline(deadline, 'bridge_access_trials')
