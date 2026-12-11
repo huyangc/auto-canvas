@@ -120,13 +120,13 @@ export function leftoverMarkerHomes(
   });
 }
 
-function unseated(doc: SchematicDocument, marker: Terminal) {
+function unseated(doc: SchematicDocument, marker: Terminal, reason = "") {
   const failure = {
     status: "failed",
     code: "NATIVE_MARKER_UNSEATED",
     documentId: doc.id,
     marker: marker.instanceId,
-    message: `Algorithm B could not connect marker ${marker.instanceId} beside a pin of its original net.`,
+    message: `Algorithm B could not connect marker ${marker.instanceId} beside a pin of its original net${reason}.`,
   };
   return new Error(failure.code + ": " + failure.message, { cause: failure });
 }
@@ -328,6 +328,36 @@ export function seatLeftoverMarkers(
       endpointBelongsToNet(document, n, home),
     );
     if (!hostNet) throw unseated(document, marker);
+    // A marker whose pin already lands on a device pin of its net is seated
+    // as it is.
+    const landing = resolveEndpointConnection(
+      document,
+      resolver,
+      marker,
+    )?.gridLanding;
+    if (
+      landing &&
+      hostNet.terminals.some((t) => {
+        if (t.instanceId === instance.id) return false;
+        const p = resolveEndpointConnection(document, resolver, {
+          kind: "terminal",
+          ...t,
+        })?.gridLanding;
+        return p !== undefined && same(p, landing);
+      })
+    )
+      return;
+    // Every move of a locked marker is rejected for the same reason, so the
+    // position search cannot help.
+    const lock = [...document.layoutGroups, ...document.constraints].find(
+      (item) => item.locked && item.objectIds.includes(instance.id),
+    );
+    if (lock)
+      return unseated(
+        document,
+        marker,
+        ` because it is locked by layout intent ${lock.id}`,
+      );
 
     const labels = createLabelClearanceContext(document, resolver);
     let rejection: Error | undefined;
