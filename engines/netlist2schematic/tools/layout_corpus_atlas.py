@@ -8,6 +8,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from html import escape
 import json
+import os
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -39,13 +40,18 @@ def select_examples(report, cases):
     return selected
 
 
-def build(root):
+def build(root, name='atlas'):
     report_path = root/'mining-v1/observations.json'
     report, manifest = read(report_path), read(root/'manifest.json')
+    if (report.get('manifest_sha256')!=file_hash(root/'manifest.json') or
+            report.get('split_sha256')!=file_hash(root/'family-split.json')):
+        raise ValueError('Atlas observations belong to a different frozen corpus/split')
     cases = {c['id']: c for c in manifest['cases']}
     chosen = select_examples(report, cases)
-    assert not (set(chosen) & set(read(root/'family-split.json')['supplement']))
-    out = root/'mining-v1/atlas'
+    split=read(root/'family-split.json');catalog=read(root/'catalog.json')
+    assert not (set(chosen) & set(split['supplement']))
+    if Path(name).name!=name:raise ValueError('Use an atlas directory name')
+    out = root/'mining-v1'/name
     out.mkdir(exist_ok=True)
     previews = out/'previews'; previews.mkdir(exist_ok=True)
     provenance = []
@@ -70,7 +76,7 @@ def build(root):
     html = ['<!doctype html><meta charset="utf-8"><title>有源骨架与模块：GT证据图册</title>',
             '<style>body{font:16px/1.65 Microsoft YaHei,sans-serif;margin:30px;color:#203040}h1,h2{line-height:1.3}section{border:1px solid #ccd6df;margin:24px 0;padding:20px}img{width:100%;height:440px;object-fit:contain;background:white}pre{white-space:pre-wrap;overflow-wrap:anywhere}table{border-collapse:collapse}td,th{padding:9px;border:1px solid #ddd}.grid{display:grid;grid-template-columns:3fr 2fr;gap:24px}details{margin:8px 0}</style>',
             '<h1>有源骨架＋中间模块：批量GT证据图册</h1>',
-            '<p>完整目录9,366条；冻结550个可解析独立拓扑。其中500例用于归纳，50例按操作性拓扑家族隔离，未参与本页。',
+            '<p>完整目录'+format(len(catalog['entries']),',')+'条；冻结'+str(len(cases))+'个可解析独立拓扑。其中'+str(len(split['discovery']))+'例用于归纳，'+str(len(split['supplement']))+'例按操作性拓扑家族隔离，未参与本页。',
             '原100例是已见回归集。图册选择形状变体和对齐残差反例，不能代表每个原图均美观。</p>',
             '<p>这些是端口拓扑产生的候选关系，非人工逐图标定。GT频率不是最优性或识别准确率。',
             '当前导出/解析链未接纳黑盒运放；MOS样例占多数，BJT与纯无源证据较少。</p>',
@@ -83,7 +89,7 @@ def build(root):
                 '<a href="../index.html">完整分布</a> · <a href="evidence.json">来源、端口与预览哈希</a></p>')
     for key, observations in chosen.items():
         case = cases[key]
-        source = '../../../'+case['folder']+'/'
+        source = Path(os.path.relpath(root/case['folder'],out)).as_posix()+'/'
         html.append('<section id="'+escape(key)+'"><h2>'+escape(key)+' · '+escape(case['title'])+'</h2><div class="grid">'
                     '<a href="previews/'+escape(key)+'.svg"><img loading="lazy" src="previews/'+escape(key)+'.svg"></a><div>')
         for item in observations:
@@ -100,4 +106,5 @@ def build(root):
 
 if __name__ == '__main__':
     parser=argparse.ArgumentParser(__doc__);parser.add_argument('--corpus',type=Path,required=True)
-    build(parser.parse_args().corpus.resolve())
+    parser.add_argument('--name',default='atlas')
+    args=parser.parse_args();build(args.corpus.resolve(),args.name)

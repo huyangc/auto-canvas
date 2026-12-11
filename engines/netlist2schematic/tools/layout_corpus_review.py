@@ -8,7 +8,8 @@ import subprocess
 import sys
 
 from rsi_experiment import read, save, file_hash, digest
-from rsi_layout_routing import frozen_inputs
+from rsi_layout_routing import frozen_inputs, protocol_at
+from rsi_measure import checked_audit
 
 
 def picture(path):
@@ -22,8 +23,9 @@ def metrics(value):
 
 
 def build(args):
-    root=args.experiment.resolve(); protocol=read(root/'protocol.json')
+    root=args.experiment.resolve(); protocol=protocol_at(root)
     if Path(args.name).name!=args.name:raise ValueError('Use a directory name')
+    if len(args.pair)!=len(set(args.pair)):raise ValueError('Repeated comparison pair')
     out=root/args.name
     if out.exists():raise ValueError('Do not overwrite a reviewed report')
     out.mkdir()
@@ -40,6 +42,11 @@ def build(args):
         a,b=(read(root/'runs'/label/'request-plan.json') for label in (before,after))
         if a['cases']!=b['cases'] or a.get('supplement_sha256')!=b.get('supplement_sha256'):
             raise ValueError('Comparison case roster differs')
+        for plan in (a,b):
+            if plan.get('protocol_sha256')!=file_hash(root/'protocol.json'):
+                raise ValueError('Comparison protocol changed')
+            if plan.get('supplement') and file_hash(plan['supplement'])!=plan.get('supplement_sha256'):
+                raise ValueError('Comparison supplement changed')
         inputs=frozen_inputs(protocol,a.get('supplement'))
         for tag in a['cases']:
             folder=root/'runs'/after/tag/'attempt-01'
@@ -50,18 +57,30 @@ def build(args):
                 audit=read(path/'independent-audit.json')
                 if audit['record_sha256']!=file_hash(path/'experiment-record.json'):
                     raise ValueError('Stale independent audit')
-                audits[str(path)]=audit
+                checked=checked_audit(path/'experiment-record.json',read(path/'experiment-record.json'),audit,protocol)
+                if checked.get('status')=='pending':
+                    raise ValueError('Stale independent audit: '+checked.get('reason',''))
+                audits[str(path)]=checked
             gt=Path(inputs[tag]['source']).with_name('gt.svg')
+            if not a.get('supplement'):
+                manifest=read(Path(protocol['manifest']))
+                reference=next(c for c in manifest['cases'] if c['tag']==tag)
+                recorded=reference['files']['gt.svg']
+                expected=recorded['sha256'] if isinstance(recorded,dict) else recorded
+                reference_path=Path(protocol['manifest']).parent/reference['folder']/'gt.svg'
+                if gt.resolve()!=reference_path.resolve() or file_hash(gt)!=expected:
+                    raise ValueError('Frozen GT reference changed: '+tag)
             # Formal export has nested transactional staging paths; keep the
             # report portion short enough for ordinary Windows path limits.
-            dest=out/(tag+'-'+digest(after)[:8])
+            identity=tag+'-'+digest([before,after,tag])[:8]
+            dest=out/identity;log_path=out/(identity+'-export.log')
             tool=Path(protocol['baseline_engine'])/'tools/rsi_candidate_review.py'
             command=[sys.executable,'-X','utf8','-B',str(tool),'--archive',str(folder/'candidates/manifest.json'),
                      '--out-dir',str(dest),'--gt',str(gt),'--flow-result',str(folder/'flow-result.json'),'--title',tag]
             result=subprocess.run(command,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf8')
-            (out/(tag+'-export.log')).write_text(result.stdout,encoding='utf8')
+            log_path.write_text(result.stdout,encoding='utf8')
             if result.returncode:
-                review=dict(candidates={n:dict(status='export_failed',reason='See '+tag+'-export.log')
+                review=dict(candidates={n:dict(status='export_failed',reason='See '+log_path.name)
                                         for n in ('2','3')})
                 review_hash=None
             else:
@@ -71,7 +90,7 @@ def build(args):
                      baseline=dict(record=str(old/'experiment-record.json'),metrics=original.get('metrics'),seconds=original['total_seconds']),
                      current=dict(record=str(folder/'experiment-record.json'),metrics=current.get('metrics'),seconds=current['total_seconds']),
                      candidates=review['candidates'],review_sha256=review_hash,
-                     export_exit_code=result.returncode,export_log_sha256=file_hash(out/(tag+'-export.log')))
+                     export_exit_code=result.returncode,export_log=log_path.name,export_log_sha256=file_hash(log_path))
             for side,path in (('baseline',old),('current',folder)):
                 audit=audits[str(path)]
                 row[side]['audit_sha256']=file_hash(path/'independent-audit.json')
@@ -84,15 +103,15 @@ def build(args):
                 row['expansions']=packing.get('expansions',[])
                 row['template_attempts']=packing.get('module_spacing',{}).get('attempts',[])
             rows.append(row)
-            target=dest.name+'/index.html' if (dest/'index.html').is_file() else tag+'-export.log'
+            target=dest.name+'/index.html' if (dest/'index.html').is_file() else log_path.name
             html.append('<section><h2>'+escape(tag)+'</h2><p><a href="'+target+'">候选独立复验及完整状态</a></p><main>')
             html.append('<article><b>GT</b>'+picture(gt)+'</article>')
-            html.append('<article><b>冻结基线</b><p>'+metrics(original.get('metrics'))+'<br>'+str(round(original['total_seconds'],2))+' s</p>'+picture(original.get('formal_svg'))+'</article>')
+            html.append('<article><b>冻结基线</b><p>'+metrics(original.get('metrics'))+'<br>'+str(round(original['total_seconds'],2))+' s<br>'+escape(audits[str(old)]['status'])+'</p>'+picture(original.get('formal_svg') if audits[str(old)]['status']=='valid' else None)+'</article>')
             for number in ('2','3'):
                 c=review['candidates'].get(number,{})
                 html.append('<article><b>同次候选'+number+'</b><p>'+metrics(c.get('metrics'))+'</p>'+picture(c.get('formal_svg'))+
                             '<p>'+escape(str(c.get('status','未执行')))+'<br>'+escape(str(c.get('reason','')))+'</p></article>')
-            html.append('<article><b>最终选图</b><p>'+metrics(current.get('metrics'))+'<br>'+str(round(current['total_seconds'],2))+' s</p>'+picture(current.get('formal_svg'))+'</article></main>')
+            html.append('<article><b>最终选图</b><p>'+metrics(current.get('metrics'))+'<br>'+str(round(current['total_seconds'],2))+' s<br>'+escape(audits[str(folder)]['status'])+'</p>'+picture(current.get('formal_svg') if audits[str(folder)]['status']=='valid' else None)+'</article></main>')
             html.append('<details><summary>尺寸、绕行和独立评价（缺失项保持未知）</summary><pre>'+escape(json.dumps(
                 {s:row[s]['geometry_and_readability'] for s in ('baseline','current')},ensure_ascii=False,indent=2))+'</pre></details>')
             html.append('<details><summary>模板采用、回退与空间预留记录</summary><pre>'+escape(json.dumps({k:row.get(k) for k in ('template','template_attempts','expansions')},ensure_ascii=False,indent=2))+'</pre></details></section>')

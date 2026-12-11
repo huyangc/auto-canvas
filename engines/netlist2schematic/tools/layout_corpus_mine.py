@@ -40,6 +40,8 @@ def freeze_split(root, manifest, devices, regression):
         split = read(target)
         if split['manifest_sha256'] != file_hash(root/'manifest.json'):
             raise ValueError('Corpus split belongs to different data')
+        if split.get('regression_manifest_sha256') != file_hash(regression):
+            raise ValueError('Corpus split used a different regression for family isolation')
         return split
     cases = [dict(tag=c['id'], size_bin=c['size_bin']) for c in manifest['cases']]
     inventories = dict(devices)

@@ -116,6 +116,9 @@
 - 另有2项报告工具测试通过：导出错误必须保留该图并继续列出其他图；陈旧的
   独立复验哈希必须拒绝。Windows长路径导致的一次报告导出失败已保存，改用
   短目录后10例重导出成功；这不涉及重跑算法或改变原结果。
+- 独立审查后补齐家族划分的回归身份、同参协议、GT及已审成品哈希校验，重复
+  图号的对照使用独立日志目录。修复图册原件链接及总览中文写入，相关研究、
+  评价和名单测试共37项通过。新版页面复用相同冻结预览与候选快照；旧报告保留。
 - 覆盖NMOS/PMOS/NPN/PNP、镜像、改名和重排、平移、嵌套串并联、同节点远端
   宿主、歧义、固定器件、共享预算、超时撤销、回退以及布局禁止调用A*。
 - 新模板始终处于实验关闭状态。对照最后一次运行到提交代码的收尾只收紧关闭
@@ -142,9 +145,10 @@ Remove-Item Env:NETLIST2SCHEMATIC_RSI_COUPLED_MODULES
 冻结研究目录：`D:/auto-canvas-huyangc/.local/coupled-layout-20261211/`。
 
 ```text
-corpus/mining-v1/atlas/index.html       25张GT范式、变体和反例
-pilot-review/index.html       GT/基线/实际候选2/3/最终图，共10例
-pilot-review/comparison.json  指标、尺寸、绕行、候选验收及采用记录
+index.html                            UTF-8总览
+corpus/mining-v1/atlas-v2/index.html    25张GT范式、变体和反例，修复原件链接
+review-v2/index.html                   GT/基线/实际候选2/3/最终图，共10例
+review-v2/comparison.json              指标、尺寸、绕行、候选验收及采用记录
 template-eligibility-final-v3.json     500+100的狭义模板识别清单
 runs/                                 每次命令、输入哈希、源码指纹及失败记录
 ```
@@ -159,6 +163,10 @@ python tools/rsi_layout_routing.py run --experiment <研究目录> --engine <当
 `tools/layout_corpus_review.py --experiment <研究目录> --name <新目录> --pair <基线label>,<新label>`
 从已保存快照生成五栏对照，不运行SA/A*。读取补充名单后再用其结果调参，必须
 将该批改记为已见，不能继续宣称未见泛化。
+
+`tools/layout_corpus_dashboard.py --experiment <研究目录>` 直接以UTF-8生成总览。
+不要将含中文的Python源码经旧PowerShell的默认ASCII管道传入解释器；仅设置
+输出文件的UTF-8编码无法恢复在管道中已经变成问号的文本。
 
 本阶段交付大规模证据、可复用研究工具、受控模板原型和负结果。未达到算法
 默认发布条件；不进行无收益的100例全量实验，也不消耗50例独立补充集。

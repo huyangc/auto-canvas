@@ -391,6 +391,7 @@ repository checker. An upstream update must reconcile these local additions.
 
 | File | Provenance |
 | --- | --- |
+| `docs/rsi-eval100/coupled-layout-artifacts-v2.json` | Local addition |
 | `docs/rsi-eval100/coupled-layout-corpus.md` | Local addition |
 | `docs/rsi-eval100/coupled-layout-pilot-v1.json` | Local addition |
 | `docs/rsi-eval100/coupled-layout-plan.md` | Local addition |
@@ -404,10 +405,13 @@ repository checker. An upstream update must reconcile these local additions.
 | `netlist2schematic/plugins/passive_skeleton/placement.py` | Local override |
 | `tests/test_coupled_templates.py` | Local addition |
 | `tests/test_layout_corpus.py` | Local addition |
+| `tests/test_layout_corpus_dashboard.py` | Local addition |
+| `tests/test_layout_corpus_provenance.py` | Local addition |
 | `tests/test_layout_corpus_review.py` | Local addition |
 | `tests/test_retained_defaults.py` | Local addition |
 | `tools/layout_corpus_atlas.py` | Local addition |
 | `tools/layout_corpus_collect.py` | Local addition |
+| `tools/layout_corpus_dashboard.py` | Local addition |
 | `tools/layout_corpus_mine.py` | Local addition |
 | `tools/layout_corpus_review.py` | Local addition |
 | `tools/layout_corpus_support.py` | Local addition |

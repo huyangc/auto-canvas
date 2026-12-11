@@ -1,0 +1,12 @@
+{
+  "version": "coupled-artifacts-v2",
+  "algorithm_results_changed": false,
+  "validation": "Checked current protocol, corpus/regression family identity, GT and all audited delivery hashes; short pair-specific paths; UTF-8 dashboard",
+  "files": {
+    "review-v2/comparison.json": "507edc5feea19144599bf440f7ed9e55638f783b8a2c3a3670cf3fb553f8d727",
+    "corpus/mining-v1/atlas-v2/evidence.json": "cbe4bce60cb68fc69d7994ed67656e002ccf42b04185b7b5dbe8c33a31f34f9a",
+    "index.html": "e422d1c8cc07f2a230b3ad0204b10dd44b8e3db6bc3026c25b86c47d56d59ad0"
+  },
+  "review": "https://github.com/huyangc/auto-canvas/pull/260#issuecomment-7609187078",
+  "tests": "37 research/measurement/roster tests passed; no new layout or routing runs"
+}

@@ -11,6 +11,10 @@ def prepare(args):
     corpus, experiment = args.corpus.resolve(), args.experiment.resolve()
     manifest, split = read(corpus/'manifest.json'), read(corpus/'family-split.json')
     protocol = read(experiment/'protocol.json')
+    if (split.get('manifest_sha256') != file_hash(corpus/'manifest.json') or
+            split.get('regression_manifest_sha256') != protocol['manifest_sha256'] or
+            file_hash(Path(protocol['manifest'])) != protocol['manifest_sha256']):
+        raise ValueError('Family split and current regression/corpus identities differ')
     keys = args.cases.split(',')
     if len(keys) != len(set(keys)) or not set(keys) <= set(split[args.cohort]):
         raise ValueError('Every case must belong to the declared frozen cohort')
