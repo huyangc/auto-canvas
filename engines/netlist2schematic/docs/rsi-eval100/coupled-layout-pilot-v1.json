@@ -1,0 +1,786 @@
+{
+  "version": "coupled-template-pilot-evidence-v1",
+  "baseline_commit": "e9231fb67c1cafef0432db0060aec91fe462dc57",
+  "status": "not_promoted",
+  "stop_reason": "No substantive aggregate benefit after three development variants; stop this prototype, preserve original defaults",
+  "family_isolated_supplement_run": false,
+  "full_100_layout_regression_run": false,
+  "evidence_sha256": {
+    "protocol.json": "86696267bd1904300d788316a3e3f3e075be53792f4dfc99c9e5297ee8307a62",
+    "pilot-review\\comparison.json": "ddaf7f417fbcc3a7f713e9c9ff47280a60b4ec30082301f7f0ba6b5dcf616bc6",
+    "template-eligibility-final-v3.json": "1cf8c8857de420bee54ecea5bfc63eff3daaff285bcf9c94476eb7ca370218f6"
+  },
+  "cases": [
+    {
+      "tag": "E064",
+      "baseline_label": "layout-routing-coupled-pilot-off",
+      "current_label": "layout-routing-coupled-space-v3",
+      "export_exit_code": 0,
+      "baseline": {
+        "metrics": {
+          "wirelength": 2590.0,
+          "crossings": 0,
+          "bends": 11,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "seconds": 15.893609300022945,
+        "routing_stage": "normal",
+        "audit_sha256": "53268d2dbe59c4de4fa4bdf69842e203e6f4b8059d3b45a98520080b4e406c7b",
+        "status": "valid",
+        "width": 737.95,
+        "height": 631.0,
+        "canvas_area": 465646.45
+      },
+      "current": {
+        "metrics": {
+          "wirelength": 3402.0,
+          "crossings": 4,
+          "bends": 17,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "seconds": 52.386659599957056,
+        "routing_stage": "normal",
+        "audit_sha256": "20ac3f1a62e395a1925c982941b9d85c47be97759011bd11950608c88deda12d",
+        "status": "valid",
+        "width": 585.6,
+        "height": 725.0,
+        "canvas_area": 424560.0
+      },
+      "template": {
+        "matched": 2,
+        "selected": "local-return"
+      },
+      "candidates": {
+        "2": {
+          "status": "independently_valid",
+          "native_status": "independently_valid",
+          "presentation_status": "valid",
+          "metrics": {
+            "wirelength": 3402.0,
+            "crossings": 4,
+            "bends": 17,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "selected": true,
+          "reason": null
+        },
+        "3": {
+          "status": "presentation_failed",
+          "native_status": "independently_valid",
+          "presentation_status": "failed",
+          "metrics": {
+            "wirelength": 3000.0,
+            "crossings": 6,
+            "bends": 20,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "selected": false,
+          "reason": "No nearby readable label position: [{'kind': 'component', 'text': 'M3', 'component': 'M3'}]"
+        }
+      }
+    },
+    {
+      "tag": "E086",
+      "baseline_label": "layout-routing-coupled-pilot-off",
+      "current_label": "layout-routing-coupled-space-v3",
+      "export_exit_code": 0,
+      "baseline": {
+        "metrics": {
+          "wirelength": 1496.0,
+          "crossings": 0,
+          "bends": 5,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "seconds": 5.3969757000450045,
+        "routing_stage": "normal",
+        "audit_sha256": "d59c2cc5aa69cca6b5e4a9f97b66f81d210baedf1bcca09cd868308d84bae8a9",
+        "status": "valid",
+        "width": 613.51,
+        "height": 461.0,
+        "canvas_area": 282828.11
+      },
+      "current": {
+        "metrics": {
+          "wirelength": 1510.0,
+          "crossings": 0,
+          "bends": 11,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "seconds": 5.4658156000077724,
+        "routing_stage": "normal",
+        "audit_sha256": "eddf0ae777c5abdcdc6e243009f5b36505419ffda0418f4edd8e74f5716e3fe2",
+        "status": "valid",
+        "width": 535.68,
+        "height": 477.0,
+        "canvas_area": 255519.36
+      },
+      "template": {
+        "matched": 1,
+        "selected": "local-return"
+      },
+      "candidates": {
+        "2": {
+          "status": "independently_valid",
+          "native_status": "independently_valid",
+          "presentation_status": "valid",
+          "metrics": {
+            "wirelength": 1510.0,
+            "crossings": 0,
+            "bends": 11,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "selected": true,
+          "reason": null
+        },
+        "3": {
+          "status": "independently_valid",
+          "native_status": "independently_valid",
+          "presentation_status": "valid",
+          "metrics": {
+            "wirelength": 1410.0,
+            "crossings": 0,
+            "bends": 13,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "selected": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "tag": "E099",
+      "baseline_label": "layout-routing-coupled-pilot-off",
+      "current_label": "layout-routing-coupled-space-v3",
+      "export_exit_code": 0,
+      "baseline": {
+        "metrics": {
+          "wirelength": 2246.0,
+          "crossings": 2,
+          "bends": 17,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "seconds": 18.480317099951208,
+        "routing_stage": "normal",
+        "audit_sha256": "145b60bf30ef645caa17adc9e2fc1ca7e96b3634260a8d278c2d17d24ad4592b",
+        "status": "valid",
+        "width": 897.55,
+        "height": 415.0,
+        "canvas_area": 372483.25
+      },
+      "current": {
+        "metrics": {
+          "wirelength": 2246.0,
+          "crossings": 2,
+          "bends": 17,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "seconds": 17.552496299962513,
+        "routing_stage": "normal",
+        "audit_sha256": "067976a899e6dd9822ace379704fd40756ff62264e2ecb8ca7b01ace4b527d61",
+        "status": "valid",
+        "width": 897.55,
+        "height": 415.0,
+        "canvas_area": 372483.25
+      },
+      "template": {
+        "matched": 2,
+        "selected": "legacy"
+      },
+      "candidates": {
+        "2": {
+          "status": "independently_valid",
+          "native_status": "independently_valid",
+          "presentation_status": "valid",
+          "metrics": {
+            "wirelength": 2390.0,
+            "crossings": 2,
+            "bends": 17,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "selected": false,
+          "reason": null
+        },
+        "3": {
+          "status": "independently_valid",
+          "native_status": "independently_valid",
+          "presentation_status": "valid",
+          "metrics": {
+            "wirelength": 2246.0,
+            "crossings": 2,
+            "bends": 17,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "selected": true,
+          "reason": null
+        }
+      }
+    },
+    {
+      "tag": "E055",
+      "baseline_label": "layout-routing-coupled-pilot-off",
+      "current_label": "layout-routing-coupled-space-v3",
+      "export_exit_code": 0,
+      "baseline": {
+        "metrics": {
+          "wirelength": 2990.0,
+          "crossings": 4,
+          "bends": 10,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "seconds": 39.62185100000352,
+        "routing_stage": "normal",
+        "audit_sha256": "d5ee12242de24a4fdf60c7306144fe68a412fe7fbe128a5f3f723bef61ac1b3f",
+        "status": "valid",
+        "width": 573.6,
+        "height": 713.0,
+        "canvas_area": 408976.8
+      },
+      "current": {
+        "metrics": {
+          "wirelength": 2990.0,
+          "crossings": 4,
+          "bends": 10,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "seconds": 38.88403019995894,
+        "routing_stage": "normal",
+        "audit_sha256": "7815d7c871dfbfdb2764d5209cb23e2eed5ba146522476a14a795d68f67c3aa4",
+        "status": "valid",
+        "width": 573.6,
+        "height": 713.0,
+        "canvas_area": 408976.8
+      },
+      "template": {
+        "matched": 0,
+        "selected": "legacy"
+      },
+      "candidates": {
+        "2": {
+          "status": "independently_valid",
+          "native_status": "independently_valid",
+          "presentation_status": "valid",
+          "metrics": {
+            "wirelength": 2990.0,
+            "crossings": 4,
+            "bends": 10,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "selected": true,
+          "reason": null
+        },
+        "3": {
+          "status": "independently_valid",
+          "native_status": "independently_valid",
+          "presentation_status": "valid",
+          "metrics": {
+            "wirelength": 3670.0,
+            "crossings": 5,
+            "bends": 21,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "selected": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "tag": "D-ag-342",
+      "baseline_label": "layout-routing-discovery-off",
+      "current_label": "layout-routing-discovery-space-v3",
+      "export_exit_code": 0,
+      "baseline": {
+        "metrics": {
+          "wirelength": 630.0,
+          "crossings": 1,
+          "bends": 8,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "seconds": 3.168465099995956,
+        "routing_stage": "normal",
+        "audit_sha256": "971e873aae76515f6ec4f8716cb153589c7d9099ce73c27964c2d3d830191f40",
+        "status": "valid",
+        "width": 407.92,
+        "height": 354.43,
+        "canvas_area": 144579.08560000002
+      },
+      "current": {
+        "metrics": {
+          "wirelength": 630.0,
+          "crossings": 1,
+          "bends": 8,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "seconds": 3.1297868998954073,
+        "routing_stage": "normal",
+        "audit_sha256": "8a77ed8183c150048637fedab3156041cc9fd101b8e35db7b6d3be324477bdda",
+        "status": "valid",
+        "width": 407.92,
+        "height": 354.43,
+        "canvas_area": 144579.08560000002
+      },
+      "template": {
+        "matched": 1,
+        "selected": "legacy"
+      },
+      "candidates": {
+        "2": {
+          "status": "independently_valid",
+          "native_status": "independently_valid",
+          "presentation_status": "valid",
+          "metrics": {
+            "wirelength": 630.0,
+            "crossings": 1,
+            "bends": 8,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "selected": true,
+          "reason": null
+        },
+        "3": {
+          "status": "independently_valid",
+          "native_status": "independently_valid",
+          "presentation_status": "valid",
+          "metrics": {
+            "wirelength": 630.0,
+            "crossings": 1,
+            "bends": 8,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "selected": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "tag": "D-ag-705",
+      "baseline_label": "layout-routing-discovery-off",
+      "current_label": "layout-routing-discovery-space-v3",
+      "export_exit_code": 0,
+      "baseline": {
+        "metrics": {
+          "wirelength": 1538.0,
+          "crossings": 0,
+          "bends": 8,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "seconds": 7.5147058999864385,
+        "routing_stage": "normal",
+        "audit_sha256": "c668abef75b29f890387ef5d20f281f7f829e57b1765bf31c366c525dd01e632",
+        "status": "valid",
+        "width": 580.55,
+        "height": 419.0,
+        "canvas_area": 243250.44999999998
+      },
+      "current": {
+        "metrics": {
+          "wirelength": 1604.0,
+          "crossings": 2,
+          "bends": 12,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "seconds": 9.199607699993066,
+        "routing_stage": "normal",
+        "audit_sha256": "e304d2d6bfaf9d243e07f77309df56d3a8ef84608377a87e1b36659e2bdae856",
+        "status": "valid",
+        "width": 502.72,
+        "height": 461.0,
+        "canvas_area": 231753.92
+      },
+      "template": {
+        "matched": 1,
+        "selected": "local-return"
+      },
+      "candidates": {
+        "2": {
+          "status": "independently_valid",
+          "native_status": "independently_valid",
+          "presentation_status": "valid",
+          "metrics": {
+            "wirelength": 1604.0,
+            "crossings": 2,
+            "bends": 12,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "selected": true,
+          "reason": null
+        },
+        "3": {
+          "status": "independently_valid",
+          "native_status": "independently_valid",
+          "presentation_status": "valid",
+          "metrics": {
+            "wirelength": 1452.0,
+            "crossings": 1,
+            "bends": 14,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "selected": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "tag": "D-i2n-765",
+      "baseline_label": "layout-routing-discovery-off",
+      "current_label": "layout-routing-discovery-space-v3",
+      "export_exit_code": 0,
+      "baseline": {
+        "metrics": {
+          "wirelength": 2480.0,
+          "crossings": 3,
+          "bends": 9,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "seconds": 10.410276599926874,
+        "routing_stage": "normal",
+        "audit_sha256": "5fa00755946e19b77ee65b984b6e06f34988072705656a247b938571b00994c0",
+        "status": "valid",
+        "width": 901.38,
+        "height": 435.0,
+        "canvas_area": 392100.3
+      },
+      "current": {
+        "metrics": {
+          "wirelength": 2512.0,
+          "crossings": 2,
+          "bends": 16,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "seconds": 18.346802500076592,
+        "routing_stage": "normal",
+        "audit_sha256": "49f6251c961a625660913f38fc44391b463aa1b3e3613331582b65ed51537524",
+        "status": "valid",
+        "width": 770.07,
+        "height": 457.0,
+        "canvas_area": 351921.99000000005
+      },
+      "template": {
+        "matched": 1,
+        "selected": "local-return"
+      },
+      "candidates": {
+        "2": {
+          "status": "independently_valid",
+          "native_status": "independently_valid",
+          "presentation_status": "valid",
+          "metrics": {
+            "wirelength": 2784.0,
+            "crossings": 3,
+            "bends": 16,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "selected": false,
+          "reason": null
+        },
+        "3": {
+          "status": "independently_valid",
+          "native_status": "independently_valid",
+          "presentation_status": "valid",
+          "metrics": {
+            "wirelength": 2512.0,
+            "crossings": 2,
+            "bends": 16,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "selected": true,
+          "reason": null
+        }
+      }
+    },
+    {
+      "tag": "D-amsnet-539",
+      "baseline_label": "layout-routing-discovery-off",
+      "current_label": "layout-routing-discovery-space-v3",
+      "export_exit_code": 0,
+      "baseline": {
+        "metrics": {
+          "wirelength": 252.0,
+          "crossings": 0,
+          "bends": 4,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "seconds": 2.3026737000327557,
+        "routing_stage": "normal",
+        "audit_sha256": "deff45394bbb35ba079cce18f4b79c7328cf7a37782fe801a8a20590e3789204",
+        "status": "valid",
+        "width": 358.55,
+        "height": 213.93,
+        "canvas_area": 76704.6015
+      },
+      "current": {
+        "metrics": {
+          "wirelength": 252.0,
+          "crossings": 0,
+          "bends": 4,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "seconds": 2.6366100000450388,
+        "routing_stage": "normal",
+        "audit_sha256": "21b2d86ba46aa5db7823150bdacebfae8cb734cab49150ca7da81db1e92abcdb",
+        "status": "valid",
+        "width": 358.55,
+        "height": 213.93,
+        "canvas_area": 76704.6015
+      },
+      "template": null,
+      "candidates": {
+        "2": {
+          "status": "independently_valid",
+          "native_status": "independently_valid",
+          "presentation_status": "valid",
+          "metrics": {
+            "wirelength": 252.0,
+            "crossings": 0,
+            "bends": 4,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "selected": true,
+          "reason": null
+        },
+        "3": {
+          "status": "independently_valid",
+          "native_status": "independently_valid",
+          "presentation_status": "valid",
+          "metrics": {
+            "wirelength": 252.0,
+            "crossings": 0,
+            "bends": 4,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "selected": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "tag": "D-ag-449",
+      "baseline_label": "layout-routing-discovery-off",
+      "current_label": "layout-routing-discovery-space-v3",
+      "export_exit_code": 0,
+      "baseline": {
+        "metrics": {
+          "wirelength": 348.0,
+          "crossings": 0,
+          "bends": 5,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "seconds": 1.9253146999981254,
+        "routing_stage": "normal",
+        "audit_sha256": "873e066af5b9ca08f50c37a18b7c9866db16042e7e4c0481ea040c0792df94ed",
+        "status": "valid",
+        "width": 173.92,
+        "height": 385.0,
+        "canvas_area": 66959.2
+      },
+      "current": {
+        "metrics": {
+          "wirelength": 348.0,
+          "crossings": 0,
+          "bends": 5,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "seconds": 2.063054399914108,
+        "routing_stage": "normal",
+        "audit_sha256": "29ae722b95797b31e4d05bd54942325b6f6c912e22f6d787e2cf18ed148f73ad",
+        "status": "valid",
+        "width": 173.92,
+        "height": 385.0,
+        "canvas_area": 66959.2
+      },
+      "template": {
+        "matched": 0,
+        "selected": "legacy"
+      },
+      "candidates": {
+        "2": {
+          "status": "independently_valid",
+          "native_status": "independently_valid",
+          "presentation_status": "valid",
+          "metrics": {
+            "wirelength": 348.0,
+            "crossings": 0,
+            "bends": 5,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "selected": true,
+          "reason": null
+        },
+        "3": {
+          "status": "independently_valid",
+          "native_status": "independently_valid",
+          "presentation_status": "valid",
+          "metrics": {
+            "wirelength": 348.0,
+            "crossings": 0,
+            "bends": 5,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "selected": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "tag": "D-ct-057",
+      "baseline_label": "layout-routing-discovery-off",
+      "current_label": "layout-routing-discovery-space-v3",
+      "export_exit_code": 0,
+      "baseline": {
+        "metrics": {
+          "wirelength": 1412.0,
+          "crossings": 1,
+          "bends": 12,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "seconds": 9.680023799999617,
+        "routing_stage": "normal",
+        "audit_sha256": "0282ca9e3d6d455998f4982e0aba9b207ff3081960df308a58a70e778c2ee38f",
+        "status": "valid",
+        "width": 435.24,
+        "height": 405.0,
+        "canvas_area": 176272.2
+      },
+      "current": {
+        "metrics": {
+          "wirelength": 1412.0,
+          "crossings": 1,
+          "bends": 12,
+          "body_pen": 0,
+          "overlap": 0,
+          "proximity": 0
+        },
+        "seconds": 9.202972299885005,
+        "routing_stage": "normal",
+        "audit_sha256": "c20997599dca7607d1ff5a3ba6800a1d56ad717d4385e83a53d3a80ae2dc2bfe",
+        "status": "valid",
+        "width": 435.24,
+        "height": 405.0,
+        "canvas_area": 176272.2
+      },
+      "template": {
+        "matched": 0,
+        "selected": "legacy"
+      },
+      "candidates": {
+        "2": {
+          "status": "independently_valid",
+          "native_status": "independently_valid",
+          "presentation_status": "valid",
+          "metrics": {
+            "wirelength": 1412.0,
+            "crossings": 1,
+            "bends": 12,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "selected": true,
+          "reason": null
+        },
+        "3": {
+          "status": "independently_valid",
+          "native_status": "independently_valid",
+          "presentation_status": "valid",
+          "metrics": {
+            "wirelength": 1418.0,
+            "crossings": 1,
+            "bends": 12,
+            "body_pen": 0,
+            "overlap": 0,
+            "proximity": 0
+          },
+          "selected": false,
+          "reason": null
+        }
+      }
+    }
+  ],
+  "totals": {
+    "baseline": {
+      "wirelength": 15982.0,
+      "crossings": 11,
+      "bends": 89,
+      "seconds": 114.39421289996244
+    },
+    "current": {
+      "wirelength": 16906.0,
+      "crossings": 16,
+      "bends": 112,
+      "seconds": 158.8678354996955
+    }
+  }
+}

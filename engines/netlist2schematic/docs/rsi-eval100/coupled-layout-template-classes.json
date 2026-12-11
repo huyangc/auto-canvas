@@ -1,0 +1,90 @@
+{
+  "version": "coupled-layout-classes-v1",
+  "role": "Research definitions and applicability evidence, not executable generation coordinates",
+  "source_inventory": "coupled-layout-study-v1.json",
+  "default_promotions": [],
+  "common_invariants": [
+    "Match typed real terminals, never title, instance spelling, signal spelling or GT pose",
+    "Preserve every external terminal and the original electrical partition",
+    "Keep active conduction order, local child blocks and branch identity",
+    "Use real symbol geometry, legal polarity and geometric validation",
+    "Capacitive display projection is not a DC short circuit",
+    "Unresolved ownership or unsafe packing falls back to the original plan"
+  ],
+  "classes": [
+    {
+      "id": "conduction_inline",
+      "implementation_status": "Existing baseline capability; no new generator in this stage",
+      "core": "Unique directed conduction extension between real D/S or C/E boundaries, without an ambiguous junction",
+      "relative_constraints": [
+        "Retain upstream/downstream order",
+        "Prefer the real conduction pin axis",
+        "Reserve an interval sized for the whole inserted module"
+      ],
+      "extensions": ["Repeated stack depth", "Unbranched R/L paths", "Explicitly classified capacitive or source display projections"],
+      "not_applicable": ["Control feedback", "Unresolved branch direction", "Extra external taps omitted by a two-port reduction"],
+      "gt_observations": 39,
+      "gt_drawings": 26,
+      "operational_families": 26,
+      "evidence_limit": "The current extractor accepted only single-part inline modules in this discovery set; composite support is not demonstrated",
+      "representatives": ["ag-449", "ag-1107"]
+    },
+    {
+      "id": "local_control_return",
+      "implementation_status": "Experimental prototype; disabled after negative pilots",
+      "generator": "netlist2schematic/plugins/passive_skeleton/coupled_templates.py",
+      "core": "One unique transistor supplies a distinct G/B boundary and exactly one D/S or C/E boundary of a two-port series-parallel module",
+      "prototype_additional_condition": "At least two passive/source members; preserve existing single-part choices",
+      "relative_constraints": [
+        "Horizontal module on the real channel-port side, with the channel boundary aligned to that port",
+        "Alternative vertical module on the real control-port side, with its control boundary at that port height",
+        "Retain all other hosts on both boundary nets; no electrical exclusivity is claimed"
+      ],
+      "extensions": ["Nested series/parallel module trees", "Left/right mirror", "N/P polarity dual", "MOS/BJT semantic terminal correspondence"],
+      "not_applicable": ["Multiple local owners", "Own control tied to a channel terminal", "More than two module boundary nets", "Rotated active terminal roles incompatible with the upright grammar"],
+      "gt_observations": 141,
+      "gt_drawings": 101,
+      "operational_families": 99,
+      "observed_shapes": {"horizontal": 112, "vertical": 25, "mixed": 4},
+      "prototype_coverage": {"discovery_drawings": 14, "discovery_denominator": 500, "discovery_modules": 23, "seen_regression_drawings": 4, "seen_regression_denominator": 100},
+      "representatives": ["ag-342", "amsnet-539", "i2n-765"],
+      "counterevidence": "The mixed RC in i2n-765 and the tested cross-zone returns need all boundary hosts and a corridor decision. A single local owner is insufficient for promotion."
+    },
+    {
+      "id": "inter_branch_module",
+      "implementation_status": "Observed class; baseline bridge packing exists, new multi-host grammar not implemented",
+      "core": "A module connects two identified terminal regions, with the complete host sets retained on both boundary nets",
+      "relative_constraints": [
+        "Allocate a channel between the two interface regions",
+        "Maintain endpoint and path order",
+        "Allow distinct local axes and elbow-shaped alternatives"
+      ],
+      "extensions": ["Several parallel paths", "Series RLC or source modules", "Unequal branch widths"],
+      "not_applicable": ["Ownership inferred only from a common rail or bias", "Discarded intermediate external ports", "Forced horizontal orientation without port evidence"],
+      "gt_observations": 103,
+      "gt_drawings": 61,
+      "operational_families": 61,
+      "observed_shapes": {"horizontal": 56, "vertical": 39, "mixed": 8},
+      "representatives": ["i2n-1983", "ct-057", "66v23j7kaw"],
+      "evidence_limit": "Representatives also include related control-to-control and mixed modules; they are not all members of the counted cross-branch subtype"
+    },
+    {
+      "id": "terminal_attachment",
+      "implementation_status": "Existing default strategies preserved",
+      "core": "A terminal module attaches to an identified real node, with exclusive versus shared hosts distinguished",
+      "relative_constraints": ["Stay near the service node", "Preserve the source polarity", "Keep module internal order and local branch correspondence"],
+      "extensions": ["Parallel loads", "Ordered input chains", "Shared-node sources"],
+      "not_applicable": ["Unproved exclusive ownership", "Merging different nodes through a common supply"],
+      "gt_observations": 885,
+      "gt_drawings": 378,
+      "operational_families": 375,
+      "representatives": ["amsnet-479", "i2n-659"]
+    }
+  ],
+  "limitations": [
+    "Counts are typed recognizer observations, not manually established precision or beauty labels",
+    "GT frequency is descriptive evidence, not a command to apply a shape everywhere",
+    "No independently measured improvement or generalized routing-success benefit is claimed",
+    "Fifty family-isolated supplemental cases remain untested; the original one hundred are seen regression data"
+  ]
+}

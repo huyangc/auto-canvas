@@ -33,7 +33,9 @@ class RetainedDefaultTests(unittest.TestCase):
             'NETLIST2SCHEMATIC_RSI_REGION_ORDER': 'off',
             'NETLIST2SCHEMATIC_RSI_PRESENTATION_ELIGIBILITY': 'verify',
         }
-        self.assertEqual(len(set(RETAINED) - set(round_five)), 14)
+        experimental = {'NETLIST2SCHEMATIC_RSI_COUPLED_MODULES': 'off'}
+        self.assertEqual(len(set(RETAINED) - set(round_five) - set(experimental)), 14)
+        self.assertEqual({key: strategy_mode(key) for key in experimental}, experimental)
         self.assertEqual({key: strategy_mode(key) for key in round_five}, round_five)
 
     def test_round_five_independent_rollback_does_not_disable_other_gains(self):

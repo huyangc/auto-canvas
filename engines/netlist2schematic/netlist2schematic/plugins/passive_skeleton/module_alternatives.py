@@ -65,7 +65,11 @@ def _bridge_targets(frame, index, group, geometry, anchors, scene, options, *,
 def alternatives(par, frame, comps, nets, index, group, options, scene, channels, deadline, *,
                  prefilter_bridge=False):
     """Try a few complete poses with endpoint-aware ordering, without A*."""
-    group = deepcopy(group)
+    from .coupled_templates import restore_intent, proposals
+    group = restore_intent(frame, group)
+    if group.get('coupling'):
+        yield from proposals(par,frame,comps,index,group,options)
+        return
     saved = getattr(frame, 'passive_module_guides', {}).get(group['id'], {}).get('spacing', {})
     group['spacing_policy'] = saved.get('policy', group.get('spacing_policy', 'compact'))
     group['extra_keepout'] = saved.get('extra_keepout', group.get('extra_keepout', 0))
