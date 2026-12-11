@@ -201,6 +201,8 @@ def _anchor_geometry(par, pl, comps, index, group, options):
             aa,bb=host_pairs(pl,comps,index,group)[0]
             pa,pb=(pl.pin_world(index[n],p) for n,p in (aa,bb))
             vector=(1 if pb[0]>=pa[0] else -1,0)
+            from .bridge_reservation import direction as bridge_direction
+            vector=bridge_direction(par,pl,index,group,aa,bb,options,vector)
         return vector,aa,bb,None
     if not live:
         return None
@@ -352,6 +354,8 @@ def _reserve_control_access(par,pl,comps,index,groups,options,fixed,actions):
 
 
 def slot_trials(par, pl, comps, index, group, options):
+    from ...common.retained_strategies import strategy_mode
+    from .bridge_reservation import FLAG as axis_flag
     anchored=_anchor_geometry(par,pl,comps,index,group,options)
     if anchored is None:
         return
@@ -378,6 +382,12 @@ def slot_trials(par, pl, comps, index, group, options):
                     shifted=list(target);shifted[1]+=sign*(options.halo+2*step)
                     targets=[shifted,target]
                 else:targets=[target]
+            elif group['role']=='bridge' and strategy_mode(axis_flag)=='port-span':
+                # A transverse bridge is not a conduction-axis constraint.
+                # Keep both side corridors available instead of forcing its
+                # body onto the active column between the two host pins.
+                lane=2*options.halo+options.center_spacing+(envelope[2]-envelope[0])/2
+                targets=[target,[target[0]-lane,target[1]],[target[0]+lane,target[1]]]
             else:targets=[target]
         else:
             target[1]=min(ea[1],eb[1])-2*step
@@ -594,6 +604,13 @@ def _pack_once(par, core, comps, nets, index, plan, options, *, deadline=None, s
         groups=deepcopy(_resume['groups'])
         expansions=deepcopy(_resume['expansions'])
     report['expansions']=expansions
+    from .bridge_reservation import FLAG as axis_flag, VERSION as axis_version
+    from ...common.retained_strategies import strategy_mode
+    if strategy_mode(axis_flag)=='port-span':
+        report['bridge_reservation']=dict(version=axis_version,groups=[
+            dict(group=g['id'],members=list(g['members']),direction=list(g['slot_ports'][0]),
+                 hosts=[list(t) for t in g['slot_ports'][1:3]])
+            for g in (groups or []) if g['role']=='bridge' and g.get('slot_ports')])
     report['core_positions']={c['id']:dict(point=list(frame.pos_of(i)),cell=list(frame.cell_of[i]),orient=frame.orient[i])
                               for i,c in enumerate(comps) if i not in frame.layout_guest_ids}
     if groups is None:return finish('no_safe_reservation')
