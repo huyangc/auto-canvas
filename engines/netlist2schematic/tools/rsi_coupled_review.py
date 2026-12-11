@@ -24,7 +24,9 @@ def bound_record(root, label, tag, protocol):
             or audit['record_sha256'] != file_hash(path)):
         raise ValueError('Mismatched or stale comparison record: '+str(path))
     if audit['status'] == 'valid':
-        if (audit['native_sha256'] != file_hash(record['placement'])
+        if (not all(Path(record[key]).resolve().is_relative_to(path.parent.resolve())
+                    for key in ('placement','formal_svg'))
+                or audit['native_sha256'] != file_hash(record['placement'])
                 or audit['formal_svg_sha256'] != file_hash(record['formal_svg'])):
             raise ValueError('Saved drawing changed: '+str(path))
     return record, audit
@@ -37,6 +39,10 @@ def image(path):
 def build(root, baseline, current, cases, name):
     root = Path(root).resolve()
     protocol = read(root/'protocol.json')
+    if file_hash(protocol['manifest']) != protocol['manifest_sha256']:
+        raise ValueError('Frozen roster changed')
+    manifest = read(protocol['manifest'])
+    gt_hashes = {case['tag']:case['files']['gt.svg'] for case in manifest['cases']}
     if Path(name).name != name or name in ('.', '..'):
         raise ValueError('Use a fresh single-directory report name')
     target = root/name
@@ -51,6 +57,8 @@ def build(root, baseline, current, cases, name):
         out = Path(new['output'])
         archive = out/'candidates/manifest.json'
         gt = Path(protocol['inputs'][tag]['source']).with_name('gt.svg')
+        if file_hash(gt) != gt_hashes[tag]:
+            raise ValueError('Ground-truth image changed: '+tag)
         candidate = None
         if archive.is_file():
             candidate = build_case(archive, target/tag, gt=gt,
