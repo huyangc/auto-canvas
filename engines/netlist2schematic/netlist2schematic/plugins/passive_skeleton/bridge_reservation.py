@@ -6,7 +6,7 @@ rows, roles, pin geometry and fixed positions keep their original contracts.
 from ...common.retained_strategies import strategy_mode
 
 FLAG = 'NETLIST2SCHEMATIC_RSI_BRIDGE_RESERVATION'
-VERSION = 'bridge-port-span-axis-v4'
+VERSION = 'bridge-port-span-axis-v5'
 
 
 def enabled():
@@ -15,7 +15,7 @@ def enabled():
 
 def direction(par, frame, index, group, first, second, options, original):
     mode = strategy_mode(FLAG)
-    if not enabled() or group['role'] != 'bridge':
+    if not enabled() or group['role'] != 'bridge' or group.get('_bridge_keep_original_axis'):
         return original
     from .placement import _point_exit
     a, b = (_point_exit(par, frame, index, t, options) for t in (first, second))

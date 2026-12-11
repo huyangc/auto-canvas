@@ -548,23 +548,39 @@ def pack(par, core, comps, nets, index, plan, options, *, deadline=None, seconds
               if any(can_compact(g['module'],comps,index) for g in plan['groups']) else ('standard',))
     started=perf_counter();stop=min(deadline,started+seconds) if deadline is not None else started+seconds
     attempts=[];used=0;result=report=None;rejected_geometry=set()
-    for number,profile in enumerate(profiles):
-        available=max(0.,stop-perf_counter());remaining=max(0,max_trials-used)
-        if number and (available<=0 or not remaining):break
-        fraction=.75 if len(profiles)>1 and number==0 else 1.
-        allowance=available*fraction
-        quota=max(1,int(remaining*fraction)) if remaining else 0
-        attempt_plan=deepcopy(plan);attempt_plan['spacing_policy']=profile
-        for group in attempt_plan['groups']:group['spacing_policy']=profile
-        result,report=_pack_once(par,core,comps,nets,index,attempt_plan,options,
-            deadline=min(stop,perf_counter()+allowance),seconds=allowance,max_trials=quota,
-            skip_rejected_geometry=skip_rejected_geometry,_rejected_geometry=rejected_geometry,
-            **({'refine_terminal_placements':False} if not refine_terminal_placements else {}))
-        used+=report['trials']
-        attempts.append(dict(profile=profile,status='valid' if result is not None else 'failed',
-            trials=report['trials'],seconds=report['elapsed_seconds'],stop_reason=report['stop_reason'],
-            allocated_trials=quota,allocated_seconds=allowance,
-            repeated_static_rejections_skipped=report.get('repeated_static_rejections_skipped',0)))
+    from .bridge_reservation import FLAG as bridge_flag
+    from ...common.retained_strategies import strategy_mode
+    for original_axis in (False,True):
+        if original_axis and (result is not None or strategy_mode(bridge_flag)!='bounded-span'
+                or report['stop_reason'] not in ('no_legal_slot','no_safe_reservation','final_static_conflict')
+                or not any(g['direction'][0]==0 and g['direction'][1]!=0
+                           for g in report.get('bridge_reservation',{}).get('groups',()))):
+            break
+        # A successful first pass is byte-for-byte unaffected. A failed vertical
+        # reservation may retry the original axis, from the untouched core,
+        # consuming only the original call's remaining time and trial ledger.
+        for number,profile in enumerate(profiles):
+            available=max(0.,stop-perf_counter());remaining=max(0,max_trials-used)
+            if attempts and (available<=0 or not remaining):break
+            fraction=.75 if len(profiles)>1 and number==0 else 1.
+            allowance=available*fraction
+            quota=max(1,int(remaining*fraction)) if remaining else 0
+            attempt_plan=deepcopy(plan);attempt_plan['spacing_policy']=profile
+            for group in attempt_plan['groups']:
+                group['spacing_policy']=profile
+                if original_axis and group['role']=='bridge':group['_bridge_keep_original_axis']=True
+            result,report=_pack_once(par,core,comps,nets,index,attempt_plan,options,
+                deadline=min(stop,perf_counter()+allowance),seconds=allowance,max_trials=quota,
+                skip_rejected_geometry=skip_rejected_geometry,_rejected_geometry=rejected_geometry,
+                **({'refine_terminal_placements':False} if not refine_terminal_placements else {}))
+            used+=report['trials']
+            entry=dict(profile=profile,status='valid' if result is not None else 'failed',
+                trials=report['trials'],seconds=report['elapsed_seconds'],stop_reason=report['stop_reason'],
+                allocated_trials=quota,allocated_seconds=allowance,
+                repeated_static_rejections_skipped=report.get('repeated_static_rejections_skipped',0))
+            if original_axis:entry['original_bridge_axis_retry']=True
+            attempts.append(entry)
+            if result is not None:break
         if result is not None:break
     report['repeated_static_rejections_skipped']=sum(a['repeated_static_rejections_skipped'] for a in attempts)
     report.update(trials=used,seconds_limit=seconds,max_trials=max_trials,

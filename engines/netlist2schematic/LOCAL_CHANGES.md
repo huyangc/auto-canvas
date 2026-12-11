@@ -403,3 +403,4 @@ repository checker. An upstream update must reconcile these local additions.
 | `tests/test_retained_defaults.py` | Local addition |
 | `tests/test_rsi_coupled_review.py` | Local addition |
 | `tools/rsi_coupled_review.py` | Local addition |
+| `tools/rsi_layout_routing.py` | Local addition |

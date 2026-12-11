@@ -126,6 +126,12 @@ def run(args):
                     record['status'] = 'complete_artifacts_pending_independent_audit'
         if (output/'routing-diagnostics.json').is_file():
             record['failure'] = read(output/'routing-diagnostics.json')
+        archive=output/'candidates/manifest.json'
+        if capture and archive.is_file():
+            # Captured by the owning request, then covered by the independent
+            # audit's record digest. Never backfill this proof for old runs.
+            record['candidate_archive']=dict(path=str(archive),sha256=file_hash(archive),
+                origin='captured_after_owned_request_exit')
         timing = first_legal_timing(record)
         record['first_normal_candidate_observed_seconds'] = record.get('first_legal_observed_seconds')
         record['first_legal_observed_seconds'] = timing['seconds']

@@ -108,6 +108,43 @@ class BridgeReservationTests(unittest.TestCase):
         self.assertEqual({name:frame.cell_of[index[name]] for name in cells},cells)
         self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
 
+    def test_blocked_vertical_slot_retries_original_axis_with_remaining_quota(self):
+        from netlist2schematic.plugins.passive_skeleton.placement import pack
+        devices=dict(A=mos('out','in'),B=mos('sink','feed'),C=mos('aux','ctrl'),
+                     L=resistor('out','feed','L'))
+        cells=dict(A=(0,2),B=(1,2),C=(0,1));directions=dict(A=1,B=0,C=0)
+        captured=[]
+        def observed(*args,**kwargs):
+            result=pack(*args,**kwargs);captured.append(result[1]);return result
+        with patch.dict('os.environ',{FLAG:'bounded-span'}),patch(
+                'tests.test_terminal_slots.pack',side_effect=observed):
+            frame,comps,nets,index,plan=incumbent(devices,cells,orientations=directions)
+        report=captured[-1];attempts=report['module_spacing']['attempts']
+        self.assertEqual(attempts[0]['stop_reason'],'no_legal_slot')
+        self.assertTrue(attempts[-1]['original_bridge_axis_retry'])
+        self.assertEqual(report['trials'],sum(a['trials'] for a in attempts))
+        self.assertLessEqual(attempts[-1]['allocated_trials'],128-attempts[0]['trials'])
+        self.assertLessEqual(report['trials'],128)
+        self.assertLessEqual(attempts[-1]['allocated_seconds'],attempts[0]['allocated_seconds'])
+        with patch.dict('os.environ',{FLAG:'off'}):
+            old,*_=incumbent(devices,cells,orientations=directions)
+        self.assertEqual(frame.cell_of,old.cell_of)
+        self.assertEqual(frame.row_y,old.row_y)
+        self.assertEqual(frame.column_x,old.column_x)
+        self.assertEqual([frame.pos_of(i) for i in range(len(comps))],
+                         [old.pos_of(i) for i in range(len(comps))])
+        self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
+
+        captured.clear()
+        def limited(*args,**kwargs):
+            kwargs['max_trials']=attempts[0]['trials']
+            result=pack(*args,**kwargs);captured.append(result[1]);return result
+        with patch.dict('os.environ',{FLAG:'bounded-span'}),patch(
+                'tests.test_terminal_slots.pack',side_effect=limited),self.assertRaises(AssertionError):
+            incumbent(devices,cells,orientations=directions)
+        self.assertEqual(len(captured[-1]['module_spacing']['attempts']),1)
+        self.assertEqual(captured[-1]['stop_reason'],'local_budget')
+
 
 if __name__=='__main__':
     unittest.main()

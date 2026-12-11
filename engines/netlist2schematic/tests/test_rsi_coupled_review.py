@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
-from rsi_coupled_review import bound_record, bound_archive
+from rsi_coupled_review import bound_record, bound_archive, archive_provenance
 from rsi_experiment import save,file_hash
 from rsi_measure import AUDIT_VERSION, validator_identity
 
@@ -85,6 +85,21 @@ class CoupledReviewTests(unittest.TestCase):
             save(archive,value);bound_archive(archive,info)
             value['source_cell']='other';save(archive,value)
             with self.assertRaises(ValueError):bound_archive(archive,info)
+
+    def test_same_input_candidate_substitution_breaks_owned_capture_binding(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);protocol,path,record,audit=self.fixture(root)
+            manifest=path.with_name('manifest.json');snapshot=path.with_name('candidate.json')
+            save(snapshot,dict(candidate_id='2',placement='first_attempt'))
+            value=dict(snapshots={'2':dict(path=str(snapshot),sha256=file_hash(snapshot))})
+            save(manifest,value)
+            self.assertEqual(archive_provenance(record,manifest),'legacy_unbound_archive')
+            record['candidate_archive']=dict(path=str(manifest),sha256=file_hash(manifest),
+                origin='captured_after_owned_request_exit')
+            self.assertEqual(archive_provenance(record,manifest),'audit_bound_archive')
+            save(snapshot,dict(candidate_id='2',placement='other_attempt_same_input'))
+            value['snapshots']['2']['sha256']=file_hash(snapshot);save(manifest,value)
+            with self.assertRaises(ValueError):archive_provenance(record,manifest)
 
 
 if __name__=='__main__':unittest.main()
