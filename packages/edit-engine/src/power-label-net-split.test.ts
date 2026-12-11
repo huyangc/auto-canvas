@@ -7,6 +7,8 @@ import {
   endpointKey,
   isVisibleEndpoint,
   resolveDocumentLogicalNets,
+  resolveEndpointPoint,
+  resolveTerminalContactPoint,
 } from "@icm/derived";
 import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
 import { describe, expect, it } from "vitest";
@@ -392,8 +394,10 @@ describe("a split label choosing between its part's former pins", () => {
     pins: { pinName: string; netId: string }[],
     localOffset: { x: number; y: number },
     position = { x: 0, y: 0 },
+    grid = 10,
   ) {
     const document = createEmptyDocument("main", "Main");
+    document.presentation.grid = grid;
     document.instances.push({
       id: "U1",
       symbolId,
@@ -492,6 +496,34 @@ describe("a split label choosing between its part's former pins", () => {
       expect(document.connectivityEvidence[0]!.netId).toBe("a-first");
     },
   );
+
+  it("ranks a drawn contact that has no grid landing", () => {
+    // On a 20-unit grid a resistor at x = 5 has no legal landing for either
+    // pin, but both are drawn. The label sits on pin 2's contact.
+    const probe = createEmptyDocument("main", "Main");
+    probe.presentation.grid = 20;
+    probe.instances.push({
+      id: "U1",
+      symbolId: "resistor",
+      placement: { position: { x: 5, y: 0 }, rotation: 0, mirror: "none" },
+    });
+    const pin2 = { kind: "terminal", instanceId: "U1", pinName: "2" } as const;
+    expect(resolveEndpointPoint(probe, resolver, pin2)).toBeNull();
+    const contact = resolveTerminalContactPoint(probe, resolver, pin2)!;
+    const document = splitHost(
+      "resistor",
+      0,
+      [
+        { pinName: "1", netId: "a-first" },
+        { pinName: "2", netId: "b-second" },
+      ],
+      { x: contact.x - 5, y: contact.y },
+      { x: 5, y: 0 },
+      20,
+    );
+    expect(document.annotations[0]!.netId).toBe("b-second");
+    expect(document.connectivityEvidence[0]!.netId).toBe("b-second");
+  });
 
   it("ranks contacts by their visibility before the partition", () => {
     // The textbook NMOS hides B, which the bulk default ties to ground. The

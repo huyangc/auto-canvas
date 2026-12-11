@@ -320,6 +320,25 @@ export function resolveEndpointPoint(
   );
 }
 
+/**
+ * The drawn contact of a terminal, whether or not it has a legal grid
+ * landing. Use it to measure nearness to the artwork, never to route.
+ */
+export function resolveTerminalContactPoint(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  endpoint: Extract<RouteEndpoint, { kind: "terminal" }>,
+  lookup?: EndpointObjectLookup,
+): DerivedPoint | null {
+  const resolved = resolvedTerminalPin(document, resolver, endpoint, lookup);
+  if (!resolved) return null;
+  return transformPoint(
+    resolved.pin.at,
+    resolved.instance.placement.position,
+    resolved.instance.placement,
+  );
+}
+
 export function resolveEndpointOutwardDirection(
   document: SchematicDocument,
   resolver: SymbolResolver,
