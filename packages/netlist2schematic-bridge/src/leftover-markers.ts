@@ -131,23 +131,38 @@ function unseated(doc: SchematicDocument, marker: Terminal) {
   return new Error(failure.code + ": " + failure.message, { cause: failure });
 }
 
-// Search a short straight lead first, then one-bend leads on either side.
-// Local symbol geometry is translation invariant on the placement grid.
+// Lengths are in document-grid cells. The last leg always approaches the
+// marker along its pin axis. A two-bend lead can start in either direction
+// on that axis, including a return around the end of a blocking wire.
+function* leadShapes(span: number, stride: number, detour: boolean) {
+  if (detour) {
+    for (let first = 1; first < span - 1; first++) {
+      for (let side = 1; side < span - first; side++) {
+        const last = span - first - side;
+        for (const initial of [first, -first])
+          for (const offset of [side, -side])
+            yield { first: initial, side: offset, last };
+      }
+    }
+  } else {
+    for (let last = span; last >= stride; last -= stride) {
+      const side = span - last;
+      for (const offset of side ? [side, -side] : [0])
+        yield { first: 0, side: offset, last };
+    }
+  }
+}
+
 function* seats(
   doc: SchematicDocument,
   resolver: SymbolResolver,
   instance: Instance,
   marker: Terminal,
-  start: Point,
-  fine: boolean,
+  anchors: { anchor: RouteEndpoint; position: Point }[],
 ) {
   const grid = doc.presentation.grid;
   const coarse = Math.ceil(8 / grid);
-  if (fine && coarse === 1) return;
-  const stride = fine ? 1 : coarse;
-  // Distances are in grid cells. Both passes cover the same Manhattan radius.
-  // The route must meet an orthogonal marker landing, including when its
-  // source symbol was rotated by an eighth turn.
+  const radius = 6 * coarse;
   const original = Math.round((instance.placement?.rotation ?? 0) / 90) * 90;
   const mirror = instance.placement?.mirror ?? "none";
   const obstacles = visibleInstanceBounds(doc, resolver).filter(
@@ -161,32 +176,56 @@ function* seats(
     const box = visibleInstanceBounds(local, resolver)[0]?.bounds;
     if (!pin?.outward || !box) continue;
     const d = pin.outward;
-    for (let span = stride; span <= 6 * coarse; span += stride) {
-      for (let lead = span; lead >= stride; lead -= stride) {
-        const side = span - lead;
-        if (fine && lead % coarse === 0 && side % coarse === 0) continue;
-        for (const offset of side ? [side, -side] : [0]) {
-          const target = {
-            x: start.x - (lead * d.x + offset * d.y) * grid,
-            y: start.y - (lead * d.y - offset * d.x) * grid,
-          };
-          const position = snapGridPoint(
-            translate(target, pin.gridLanding, -1),
-            grid,
-          );
-          const bounds = {
-            ...box,
-            x: box.x + position.x,
-            y: box.y + position.y,
-          };
-          if (obstacles.some((b) => boxesIntersect(b.bounds, bounds))) continue;
-          const end = translate(position, pin.gridLanding);
-          const bend = d.x
-            ? { x: start.x, y: end.y }
-            : { x: end.x, y: start.y };
-          const bends = same(bend, start) || same(bend, end) ? [] : [bend];
-          if (!same(start, end))
-            yield { placement: { ...placement, position }, bends, end, bounds };
+    for (const pass of ["coarse", "fine", "detour"] as const) {
+      if (pass === "fine" && coarse === 1) continue;
+      const stride = pass === "coarse" ? coarse : 1;
+      for (let span = stride; span <= radius; span += stride) {
+        for (const { anchor, position: start } of anchors) {
+          for (const { first, side, last } of leadShapes(
+            span,
+            stride,
+            pass === "detour",
+          )) {
+            if (pass === "fine" && last % coarse === 0 && side % coarse === 0)
+              continue;
+            const along = first + last;
+            const target = {
+              x: start.x - (along * d.x + side * d.y) * grid,
+              y: start.y - (along * d.y - side * d.x) * grid,
+            };
+            const position = snapGridPoint(
+              translate(target, pin.gridLanding, -1),
+              grid,
+            );
+            const bounds = {
+              ...box,
+              x: box.x + position.x,
+              y: box.y + position.y,
+            };
+            if (obstacles.some((b) => boxesIntersect(b.bounds, bounds)))
+              continue;
+            const end = translate(position, pin.gridLanding);
+            const departure = {
+              x: start.x - first * d.x * grid,
+              y: start.y - first * d.y * grid,
+            };
+            const approach = d.x
+              ? { x: departure.x, y: end.y }
+              : { x: end.x, y: departure.y };
+            const bends = [];
+            if (first) bends.push(departure);
+            if (!same(approach, departure) && !same(approach, end))
+              bends.push(approach);
+            if (!same(start, end))
+              yield {
+                anchor,
+                start,
+                placement: { ...placement, position },
+                bends,
+                end,
+                bounds,
+              };
+          }
         }
       }
     }
@@ -265,7 +304,7 @@ export function seatLeftoverMarkers(
       e.kind === "add_junction" ? [e.junctionId] : [],
     ),
   );
-  for (const { marker, home, netId } of plan.leftoverMarkers ?? []) {
+  function seat({ marker, home, netId }: MarkerHome) {
     const instance = document.instances.find((i) => i.id === marker.instanceId);
     const pin =
       home && resolveEndpointConnection(document, resolver, home)?.gridLanding;
@@ -289,96 +328,104 @@ export function seatLeftoverMarkers(
       endpointBelongsToNet(document, n, home),
     );
     if (!hostNet) throw unseated(document, marker);
-    let found = false;
+
     const labels = createLabelClearanceContext(document, resolver);
     let rejection: Error | undefined;
     const anchors = [
       ...attachmentPoints(document, resolver, home, pin, plannedJunctions),
     ];
-    const passes = [false, true].flatMap((fine) =>
-      anchors.map(({ anchor, position: start }) => ({ fine, anchor, start })),
-    );
-    search: for (const { fine, anchor, start } of passes)
-      for (const { placement, bends, end, bounds } of seats(
-        document,
-        resolver,
-        instance,
-        marker,
-        start,
-        fine,
-      )) {
-        if (labels.overlapsAt(bounds, instance.id).length) continue;
-        const path = pairs([start, ...bends, end]);
-        if (
-          wires.some(
-            ({ points: [a, b], netId: other }) =>
-              boxesIntersect(bounds, {
-                x: Math.min(a.x, b.x),
-                y: Math.min(a.y, b.y),
-                width: Math.abs(a.x - b.x),
-                height: Math.abs(a.y - b.y),
-              }) ||
-              path.some(([c, d]) =>
-                meetings(a, b, c, d).some(
-                  (p) => other !== hostNet.id || !same(start, p),
-                ),
+    for (const { anchor, start, placement, bends, end, bounds } of seats(
+      document,
+      resolver,
+      instance,
+      marker,
+      anchors,
+    )) {
+      if (labels.overlapsAt(bounds, instance.id).length) continue;
+      const path = pairs([start, ...bends, end]);
+      if (
+        wires.some(
+          ({ points: [a, b], netId: other }) =>
+            boxesIntersect(bounds, {
+              x: Math.min(a.x, b.x),
+              y: Math.min(a.y, b.y),
+              width: Math.abs(a.x - b.x),
+              height: Math.abs(a.y - b.y),
+            }) ||
+            path.some(([c, d]) =>
+              meetings(a, b, c, d).some(
+                (p) => other !== hostNet.id || !same(start, p),
               ),
-          )
+            ),
         )
-          continue;
-        const route = createRoutePath({
-          id,
-          netId,
-          start: anchor,
-          end: marker,
-          bends,
-          modes: bends.length ? ["manual", "manual"] : ["manual"],
-        });
-        const transaction: EditTransaction = {
-          transactionId: stableId("seat", [
-            plan.transactionId,
-            marker.instanceId,
-          ]),
-          expectedRevision: document.revision,
-          documentId: document.id,
-          actor: { kind: "agent", id: "native-marker-adapter" },
-          edits: [
-            ...placementEdits(instance, placement),
-            { kind: "set_route_path", route },
-          ],
-        };
-        attempts++;
-        // Rebuild from the source just as the editor does. Separate commits
-        // can partition the original net, resize a contact-follow wire or
-        // normalize a two-leg stub differently.
-        const trial = replay([
-          ...transactions.flatMap((t) => t.edits),
-          ...transaction.edits,
-        ]);
-        if (!trial.ok) {
-          rejection ??= rejectedTransaction(trial);
-          continue;
-        }
-        const next = auditRouting(trial.document, resolver);
-        if (next.unsafeProblems.some((p) => !audit.unsafeProblems.includes(p)))
-          continue;
-        document = trial.document;
-        audit = next;
-        actions.push({
-          instanceId: instance.id,
-          pinName: marker.pinName,
-          previous: instance.placement?.position ?? null,
-          position: placement.position,
-          home,
-          expectedPin: resolveEndpointPoint(document, resolver, marker),
-          reason: "authored-marker",
-          removed: [],
-        });
-        transactions.push(transaction);
-        found = true;
-        break search;
+      )
+        continue;
+      const route = createRoutePath({
+        id,
+        netId,
+        start: anchor,
+        end: marker,
+        bends,
+        modes: Array.from({ length: bends.length + 1 }, () => "manual"),
+      });
+      const transaction: EditTransaction = {
+        transactionId: stableId("seat", [
+          plan.transactionId,
+          marker.instanceId,
+        ]),
+        expectedRevision: document.revision,
+        documentId: document.id,
+        actor: { kind: "agent", id: "native-marker-adapter" },
+        edits: [
+          ...placementEdits(instance, placement),
+          { kind: "set_route_path", route },
+        ],
+      };
+      attempts++;
+      // Rebuild from the source just as the editor does. Separate commits
+      // can partition the original net, resize a contact-follow wire or
+      // normalize a two-leg stub differently.
+      const trial = replay([
+        ...transactions.flatMap((t) => t.edits),
+        ...transaction.edits,
+      ]);
+      if (!trial.ok) {
+        rejection ??= rejectedTransaction(trial);
+        continue;
       }
-    if (!found) throw rejection ?? unseated(document, marker);
+      const next = auditRouting(trial.document, resolver);
+      if (next.unsafeProblems.some((p) => !audit.unsafeProblems.includes(p)))
+        continue;
+      document = trial.document;
+      audit = next;
+      actions.push({
+        instanceId: instance.id,
+        pinName: marker.pinName,
+        previous: instance.placement?.position ?? null,
+        position: placement.position,
+        home,
+        expectedPin: resolveEndpointPoint(document, resolver, marker),
+        reason: "authored-marker",
+        removed: [],
+      });
+      transactions.push(transaction);
+      return;
+    }
+    return rejection ?? unseated(document, marker);
+  }
+  let pending = plan.leftoverMarkers ?? [];
+  while (pending.length) {
+    const deferred: MarkerHome[] = [];
+    let firstFailure: Error | undefined;
+    for (const marker of pending) {
+      const failure = seat(marker);
+      if (failure) {
+        firstFailure ??= failure;
+        deferred.push(marker);
+      }
+    }
+    if (deferred.length === pending.length) throw firstFailure;
+    pending = deferred;
   }
   return { document, actions, transactions, attempts };
 }
