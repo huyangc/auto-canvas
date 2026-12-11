@@ -77,6 +77,10 @@ def archive_provenance(record,path):
 
 def review_candidates(record, audit, archive, target, info, gt, tag):
     """Record/audit binding is checked by bound_record before this call."""
+    if record.get('status')=='invalidated_by_input_or_code_change':
+        return dict(candidates={cid:dict(status='invalidated_request',
+            reason='运行中源码或输入发生变化，归档哈希不能证明冻结算法归属；不展示为可用比较证据')
+            for cid in ('2','3')})
     provenance=archive_provenance(record,archive)
     if audit['status']!='valid' and provenance!='audit_bound_archive':
         return dict(candidates={cid:dict(status='unverified_request_provenance',
@@ -87,6 +91,7 @@ def review_candidates(record, audit, archive, target, info, gt, tag):
     # Only its independently verified candidate drawings may then be shown.
     candidate=build_case(archive,target,gt=gt,
         flow_result=Path(record['output'])/'flow-result.json' if audit['status']=='valid' else None,
+        request_provenance=provenance,
         title=tag+(' 同次候选' if provenance=='audit_bound_archive'
                    else ' 保存候选：旧归档未独立绑定运行归属'))
     candidate['request_provenance']=provenance

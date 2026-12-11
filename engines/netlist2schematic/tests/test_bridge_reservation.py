@@ -236,16 +236,44 @@ class BridgeReservationTests(unittest.TestCase):
         devices,cells=self.fixture();completed=[];probes=[]
         def packing(*args,**kwargs):
             result=_pack_once(*args,**kwargs);completed.append(result);return result
-        def geometry(par,pl,comps,index,group,options):
+        def geometry(par,pl,comps,index,group,options,**kwargs):
             if group['role']=='bridge' and not group.get('_bridge_keep_original_axis'):
                 self.assertTrue(completed,'Optional probe stole the original search window')
                 probes.append(group['id'])
-            return _anchor_geometry(par,pl,comps,index,group,options)
+            return _anchor_geometry(par,pl,comps,index,group,options,**kwargs)
         with patch.dict('os.environ',{FLAG:'bounded-span'}),patch(
                 'netlist2schematic.plugins.passive_skeleton.placement._pack_once',side_effect=packing),patch(
                 'netlist2schematic.plugins.passive_skeleton.placement._anchor_geometry',side_effect=geometry):
             incumbent(devices,cells)
         self.assertTrue(probes)
+
+    def test_optional_host_pair_deadline_returns_the_legal_incumbent(self):
+        from netlist2schematic.plugins.passive_skeleton.plan import host_pairs
+        from netlist2schematic.routing.orthogonal_router import RoutingFailure
+        devices,cells=self.fixture();probe_calls=[]
+        def bounded(*args,**kwargs):
+            if kwargs.get('deadline') is not None:
+                probe_calls.append(kwargs['deadline'])
+                raise RoutingFailure('probe timeout',dict(reason='quality_time_budget'))
+            return host_pairs(*args,**kwargs)
+        with patch.dict('os.environ',{FLAG:'bounded-span'}),patch(
+                'netlist2schematic.plugins.passive_skeleton.placement.host_pairs',side_effect=bounded):
+            frame,comps,nets,index,_=incumbent(devices,cells)
+        self.assertTrue(probe_calls)
+        self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
+
+    def test_bounded_pair_selection_matches_old_order_and_checks_each_pair(self):
+        from netlist2schematic.plugins.passive_skeleton.plan import host_pairs
+        from netlist2schematic.routing.orthogonal_router import RoutingFailure
+        devices,cells=self.fixture()
+        frame,comps,nets,index,plan=incumbent(devices,cells);group=deepcopy(plan['groups'][0])
+        for net in group['ends']:group['anchors'][net]*=30
+        self.assertEqual(host_pairs(frame,comps,index,group,first_only=True),
+                         host_pairs(frame,comps,index,group)[:1])
+        failure=RoutingFailure('enumeration deadline',dict(reason='quality_time_budget'))
+        with patch('netlist2schematic.routing.routing_rules.check_deadline',side_effect=[None]*5+[failure]) as check:
+            with self.assertRaises(RoutingFailure):host_pairs(frame,comps,index,group,deadline=1,first_only=True)
+        self.assertEqual(check.call_count,6)
 
 
 if __name__=='__main__':

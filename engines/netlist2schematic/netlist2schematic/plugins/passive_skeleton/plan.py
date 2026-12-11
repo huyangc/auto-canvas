@@ -199,12 +199,15 @@ def compile_plan(par, devices, comps, nets, structs, *, include_sources=True):
     return preserve_known_modules(result, comps)
 
 
-def host_pairs(pl, comps, index, group):
+def host_pairs(pl, comps, index, group, *, deadline=None, first_only=False):
     """Prefer cross-branch conduction ports at corresponding heights.
 
     A feedback node can contain a drain and a remote gate. Picking only its
     nearest gate would hide the actual span between the two active branches.
     """
+    if deadline is not None or first_only:
+        from netlist2schematic.routing.routing_rules import check_deadline
+        check_deadline(deadline,'bridge_host_pairs')
     a, b = group['ends']
     hosts = group.get('conduction', {}).get('conduction_ports', {})
     if a in hosts and b in hosts:
@@ -218,7 +221,16 @@ def host_pairs(pl, comps, index, group):
         xa, ya = pl.pin_world(ia, pa); xb, yb = pl.pin_world(ib, pb)
         return (na == nb, not (ca and cb), abs(pl.cell_of[ia][0]-pl.cell_of[ib][0]),
                 abs(xa-xb)+abs(ya-yb), xa, ya, xb, yb)
-    return sorted(product(first, last), key=key)
+    pairs=product(first,last)
+    if first_only:
+        def bounded():
+            for pair in pairs:
+                check_deadline(deadline,'bridge_host_pairs')
+                yield pair
+        # min has the same stable first winner as sorted, without allocating
+        # the full host Cartesian product for an optional direction probe.
+        return [min(bounded(),key=key)]
+    return sorted(pairs, key=key)
 
 
 def measure(pl, comps, index, plan):
