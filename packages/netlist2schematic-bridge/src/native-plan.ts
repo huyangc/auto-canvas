@@ -25,6 +25,7 @@ import type {
 } from "@icm/model";
 import { executeTransaction, type SchematicEdit } from "@icm/edit-engine";
 import type { WirePlan } from "./run.js";
+import { leftoverMarkerHomes, type MarkerHome } from "./leftover-markers.js";
 import type { Profile } from "./profile.js";
 import { directions, type Snapshot } from "./snapshot.js";
 import {
@@ -101,6 +102,7 @@ export interface NativePlan {
   expectedRevision: number;
   transactionId: string;
   edits: SchematicEdit[];
+  leftoverMarkers?: MarkerHome[];
   labelReuses?: SplitLabelReuse[];
   draftConnections?: Extract<SchematicEdit, { kind: "connect_endpoints" }>[];
   expectedPins: Pin[];
@@ -833,6 +835,15 @@ function planOnGrid(
     });
   }
 
+  const leftoverMarkers = leftoverMarkerHomes(
+    doc,
+    resolver,
+    pools,
+    hosts,
+    profile,
+    groups,
+  );
+
   const savedSymbols = new Map(
     symbolOverrides.map((o) => [o.instanceId, o.symbolId]),
   );
@@ -1204,6 +1215,7 @@ function planOnGrid(
     expectedRevision: doc.revision,
     transactionId: stableId("transaction", [profile.source.sha256, edits]),
     edits,
+    ...(leftoverMarkers.length && { leftoverMarkers }),
     ...(labelReuses.length && { labelReuses }),
     ...(draft ? { draftConnections: joins } : {}),
     expectedPins,
