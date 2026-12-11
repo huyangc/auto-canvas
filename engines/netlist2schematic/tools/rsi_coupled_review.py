@@ -95,6 +95,16 @@ def review_candidates(record, audit, archive, target, info, gt, tag):
     return candidate
 
 
+def captured_archive(record):
+    path=Path(record['output'])/'candidates/manifest.json'
+    if record.get('candidate_archive') is not None:
+        # A missing declared artifact is changed evidence, not an uncaptured
+        # run. This also verifies that a declared alternate path is rejected.
+        archive_provenance(record,path)
+        return path
+    return path if path.is_file() else None
+
+
 def build(root, baseline, current, cases, name):
     root = Path(root).resolve()
     protocol = read(root/'protocol.json')
@@ -123,12 +133,12 @@ def build(root, baseline, current, cases, name):
         comparison=compare_audits(decision,old_audit,new_audit,old_audit,
             scope_hash=frozen_case_scope(root,tag),unit_h=40)
         out = Path(new['output'])
-        archive = out/'candidates/manifest.json'
+        archive = captured_archive(new)
         gt = Path(protocol['inputs'][tag]['source']).with_name('gt.svg')
         if file_hash(gt) != gt_hashes[tag]:
             raise ValueError('Ground-truth image changed: '+tag)
         candidate = None
-        if archive.is_file():
+        if archive is not None:
             candidate=review_candidates(new,new_audit,archive,target/tag,protocol['inputs'][tag],gt,tag)
         row=dict(case=tag, baseline=old, current=new,
                  baseline_audit=old_audit, current_audit=new_audit,

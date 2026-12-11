@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
-from rsi_coupled_review import bound_record, bound_archive, archive_provenance, review_candidates
+from rsi_coupled_review import bound_record, bound_archive, archive_provenance, review_candidates, captured_archive
 from rsi_experiment import save,file_hash
 from rsi_measure import AUDIT_VERSION, validator_identity
 
@@ -119,6 +119,18 @@ class CoupledReviewTests(unittest.TestCase):
             with patch('rsi_coupled_review.build_case',side_effect=AssertionError('Unbound failed archive')):
                 result=review_candidates(record,dict(status='failed'),manifest,root/'legacy',info,root/'gt.svg','A')
             self.assertEqual(result['candidates']['2']['status'],'unverified_request_provenance')
+
+    def test_deleted_captured_manifest_is_missing_evidence_not_a_run_without_capture(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);protocol,path,record,audit=self.fixture(root)
+            self.assertIsNone(captured_archive(record))
+            manifest=path.parent/'candidates/manifest.json';manifest.parent.mkdir()
+            save(manifest,dict(snapshots={}))
+            record['candidate_archive']=dict(path=str(manifest),sha256=file_hash(manifest),
+                origin='captured_after_owned_request_exit')
+            self.assertEqual(captured_archive(record),manifest)
+            manifest.unlink()
+            with self.assertRaises(FileNotFoundError):captured_archive(record)
 
 
 if __name__=='__main__':unittest.main()

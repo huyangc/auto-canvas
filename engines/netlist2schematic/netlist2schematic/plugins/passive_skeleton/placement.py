@@ -553,22 +553,29 @@ def pack(par, core, comps, nets, index, plan, options, *, deadline=None, seconds
     attempts=[];used=0;result=report=None;rejected_geometry=set()
     from .bridge_reservation import FLAG as bridge_flag
     from ...common.retained_strategies import strategy_mode
-    has_vertical=False
-    if strategy_mode(bridge_flag)=='bounded-span' and any(g['role']=='bridge' for g in plan['groups']):
-        probe=make_frame(par,core,comps,index,options)
-        for profile in profiles:
-            for group in plan['groups']:
-                if group['role']!='bridge' or perf_counter()>=stop:continue
-                choice=deepcopy(group);choice['spacing_policy']=profile
-                ports=_anchor_geometry(par,probe,comps,index,choice,options)
-                if ports and ports[0][0]==0 and ports[0][1]!=0:has_vertical=True
+    axis_search=(strategy_mode(bridge_flag)=='bounded-span'
+                 and any(g['role']=='bridge' for g in plan['groups']))
     # A speculative direction must not spend the trials needed by the old
     # successful packing. Establish that fully checked incumbent first; the
     # alternative uses only remaining time/trials and can never discard it.
-    axis_order=(True,False) if has_vertical else (False,)
-    incumbent=None;selected_attempt=None
+    axis_order=(True,False) if axis_search else (False,)
+    incumbent=None;selected_attempt=None;resumable=None
     for phase,original_axis in enumerate(axis_order):
         if phase and (perf_counter()>=stop or used>=max_trials):break
+        if phase:
+            # Host enumeration/template probing is optional work too. Never
+            # spend the original search window on a speculative preflight.
+            has_vertical=False
+            probe=make_frame(par,core,comps,index,options)
+            for profile in profiles:
+                for group in plan['groups']:
+                    if group['role']!='bridge' or perf_counter()>=stop:continue
+                    choice=deepcopy(group);choice['spacing_policy']=profile
+                    ports=_anchor_geometry(par,probe,comps,index,choice,options)
+                    if ports and ports[0][0]==0 and ports[0][1]!=0:
+                        has_vertical=True;break
+                if has_vertical or perf_counter()>=stop:break
+            if not has_vertical or perf_counter()>=stop:break
         result=None
         for number,profile in enumerate(profiles):
             available=max(0.,stop-perf_counter());remaining=max(0,max_trials-used)
@@ -589,20 +596,26 @@ def pack(par, core, comps, nets, index, plan, options, *, deadline=None, seconds
                 trials=report['trials'],seconds=report['elapsed_seconds'],stop_reason=report['stop_reason'],
                 allocated_trials=quota,allocated_seconds=allowance,
                 repeated_static_rejections_skipped=report.get('repeated_static_rejections_skipped',0))
-            if has_vertical:
+            if axis_search:
                 entry['bridge_axis_phase']='incumbent' if original_axis else 'port_span'
                 entry['bridge_axes']=report.get('bridge_reservation',{}).get('groups',[])
             attempts.append(entry)
+            if (axis_search and (original_axis or resumable is None)
+                    and getattr(report,'checkpoint',None) is not None
+                    and report['stop_reason'] in ('local_budget','budget_exhausted','no_legal_slot')):
+                resumable=report
             if result is not None:
                 incumbent=(result,report)
                 selected_attempt=len(attempts)-1
                 break
     if incumbent is not None:result,report=incumbent
-    if has_vertical:
+    elif resumable is not None:report=resumable
+    if axis_search:
         report['bridge_axis_search']=dict(policy='verified_incumbent_first',
             selected=attempts[selected_attempt]['bridge_axis_phase'] if selected_attempt is not None else None,
             last_stop_reason=attempts[-1]['stop_reason'],
-            retained_incumbent=selected_attempt is not None and selected_attempt<len(attempts)-1)
+            retained_incumbent=selected_attempt is not None and selected_attempt<len(attempts)-1,
+            retained_checkpoint=incumbent is None and resumable is not None)
     report['repeated_static_rejections_skipped']=sum(a['repeated_static_rejections_skipped'] for a in attempts)
     report.update(trials=used,seconds_limit=seconds,max_trials=max_trials,
         elapsed_seconds=round(perf_counter()-started,6),module_spacing=dict(version=SPACING_VERSION,
