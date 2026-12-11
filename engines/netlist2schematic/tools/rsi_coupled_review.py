@@ -10,6 +10,9 @@ from rsi_candidate_review import build_case
 from rsi_layout_panel import verify_plan_record
 from rsi_replay import verify_request_parameters
 from rsi_measure import checked_audit
+from rsi_comparison import compare_audits, frozen_case_scope, load_frozen_decision
+from rsi_replay import request_timing
+from rsi_layout_summary import summarize_rows
 
 
 def bound_record(root, label, tag, protocol):
@@ -67,6 +70,9 @@ def build(root, baseline, current, cases, name):
     if file_hash(protocol['manifest']) != protocol['manifest_sha256']:
         raise ValueError('Frozen roster changed')
     manifest = read(protocol['manifest'])
+    decision = load_frozen_decision(root)
+    if cases == ['all']:
+        cases = list(protocol['inputs'])
     gt_hashes = {case['tag']:case['files']['gt.svg'] for case in manifest['cases']}
     if Path(name).name != name or name in ('.', '..'):
         raise ValueError('Use a fresh single-directory report name')
@@ -76,9 +82,13 @@ def build(root, baseline, current, cases, name):
         '<style>body{font:16px/1.55 system-ui;margin:24px;color:#203040}main{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}article{border:1px solid #cbd3dd;padding:10px}img{width:100%;height:540px;object-fit:contain;cursor:zoom-in}pre{white-space:pre-wrap;font:13px monospace}section{margin:36px 0}dialog{width:94vw;height:92vh}dialog img{height:85vh}button{padding:8px}a{color:#145ea8}</style>',
         '<h1>有源骨架与中间模块：本轮实际对照</h1><p>相同输入、种子和120秒上限。GT仅作视觉参考；候选2、3来自同次运行，不补跑、不借用历史图。未知审美指标保留未知，局部估价改善不等于整图改善。</p>']
     rows=[]
+    measured=[]
     for tag in cases:
-        old, old_audit = bound_record(root, baseline, tag, protocol)
-        new, new_audit = bound_record(root, current, tag, protocol)
+        old_label,new_label=(label.format(tag=tag) for label in (baseline,current))
+        old, old_audit = bound_record(root, old_label, tag, protocol)
+        new, new_audit = bound_record(root, new_label, tag, protocol)
+        comparison=compare_audits(decision,old_audit,new_audit,old_audit,
+            scope_hash=frozen_case_scope(root,tag),unit_h=40)
         out = Path(new['output'])
         archive = out/'candidates/manifest.json'
         gt = Path(protocol['inputs'][tag]['source']).with_name('gt.svg')
@@ -91,8 +101,14 @@ def build(root, baseline, current, cases, name):
                 flow_result=out/'flow-result.json', title=tag+' 同次候选')
         row=dict(case=tag, baseline=old, current=new,
                  baseline_audit=old_audit, current_audit=new_audit,
-                 candidates=candidate)
+                 candidates=candidate, frozen_comparison=comparison)
         rows.append(row)
+        evaluation=dict(tag=tag,frozen_comparison=dict(before=comparison,round_zero=comparison))
+        for side,label,record,audit in [('before',old_label,old,old_audit),('after',new_label,new,new_audit)]:
+            path=root/'runs'/label/tag/'attempt-01/experiment-record.json'
+            evaluation[side]=dict(path=str(path),record_sha256=file_hash(path),record=record,
+                audit=audit,timing=request_timing(record))
+        measured.append(evaluation)
         html.append('<section><h2>'+escape(tag)+'</h2>')
         if candidate:
             html.append('<p><a href="'+escape(tag)+'/index.html">候选详情与选择理由</a></p>')
@@ -112,8 +128,13 @@ def build(root, baseline, current, cases, name):
                 else '<p>'+escape(item.get('reason','没有已验收候选图'))+'</p>')+'</article>')
         html.append(final_panel('本轮最终选图',new,new_audit))
         html.append('</main></section>')
+    summary=summarize_rows(measured,cases)
+    html.insert(3,'<details open><summary>本次范围汇总（未知不视为通过）</summary><pre>'+escape(json.dumps(
+        {k:summary[k] for k in ('count','valid','bus','paired_native_totals','new_failures','recovered','new_bus','frozen_decisions','supported_decisions')},
+        ensure_ascii=False,indent=2))+'</pre></details>')
     html.append('<dialog id="zoom"><button onclick="zoom.close()">关闭</button><img id="big"></dialog><script>document.querySelectorAll("article img").forEach(i=>i.onclick=()=>{document.getElementById("big").src=i.src;document.getElementById("zoom").showModal()});</script></html>')
-    save(target/'comparison.json',dict(baseline=baseline,current=current,cases=rows))
+    save(target/'comparison.json',dict(baseline=baseline,current=current,cases=rows,summary=summary))
+    save(target/'summary.json',summary)
     (target/'index.html').write_text(''.join(html),encoding='utf-8')
     print(target/'index.html')
 
