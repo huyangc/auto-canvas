@@ -6,7 +6,7 @@ rows, roles, pin geometry and fixed positions keep their original contracts.
 from ...common.retained_strategies import strategy_mode
 
 FLAG = 'NETLIST2SCHEMATIC_RSI_BRIDGE_RESERVATION'
-VERSION = 'bridge-port-span-axis-v3'
+VERSION = 'bridge-port-span-axis-v4'
 
 
 def enabled():
@@ -31,5 +31,20 @@ def direction(par, frame, index, group, first, second, options, original):
             allowance = 2*options.cross_clearance if mode == 'bounded-span' else 0
             if geometry is None or abs(delta[1])+allowance < geometry['extent']+2*options.cross_clearance:
                 return original
+            missing = geometry['extent']+2*options.cross_clearance-abs(delta[1])
+            if missing > 1e-8:
+                # The ordinary reservation shifts a suffix of the shared row
+                # axis. A fixed device anywhere in that suffix blocks it;
+                # retain the previously usable horizontal proposal in that
+                # case, without moving or temporarily unfixing anything.
+                rows = [frame.cell_of[index[t[0]]][0] for t in (first, second)]
+                fixed = getattr(frame, 'fixed', ())
+                fixed_cells = getattr(frame, 'fixed_cells', {})
+                boundary = max(rows)
+                if rows[0] == rows[1] or any(
+                        frame.cell_of[i][0] >= boundary
+                        for i, comp in enumerate(frame.comps)
+                        if i in fixed or comp['id'] in fixed or i in fixed_cells):
+                    return original
         return proposed
     return original

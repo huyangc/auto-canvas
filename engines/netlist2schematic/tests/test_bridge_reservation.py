@@ -73,6 +73,23 @@ class BridgeReservationTests(unittest.TestCase):
                 other=dict(group,role=role)
                 self.assertEqual(direction(PAR,frame,index,other,('A','D'),('B','G'),OPTIONS,(1,0)),(1,0))
 
+    def test_fixed_suffix_retains_routable_horizontal_proposal(self):
+        from tests.test_terminal_slots import base_placement
+        devices,cells=self.fixture();cells['B']=(1,2)
+        devices['A'].update(type='PMOS',model='PMOS',s='vdd',bulk='vdd')
+        def fixed_core(*args,**kwargs):
+            result=base_placement(*args,**kwargs)
+            core=result[0]
+            core.fixed={i for i,c in enumerate(core.comps) if c['id']=='B'}
+            return result
+        with patch.dict('os.environ',{FLAG:'bounded-span'}), patch(
+                'tests.test_terminal_slots.base_placement',side_effect=fixed_core):
+            frame,comps,nets,index,plan=incumbent(devices,cells)
+            vector,*_=_anchor_geometry(PAR,frame,comps,index,plan['groups'][0],OPTIONS)
+        self.assertEqual(vector[1],0)
+        self.assertEqual(frame.pos_of(index['B'])[1],190)
+        self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
+
 
 if __name__=='__main__':
     unittest.main()
