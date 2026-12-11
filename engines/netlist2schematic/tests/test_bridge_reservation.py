@@ -207,6 +207,46 @@ class BridgeReservationTests(unittest.TestCase):
         self.assertEqual(report['bridge_axis_search']['last_stop_reason'],'budget_exhausted')
         self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
 
+    def test_original_checkpoint_survives_failed_optional_reservation_and_resumes(self):
+        from netlist2schematic.plugins.passive_skeleton.placement import pack, _expand_between
+        from netlist2schematic.plugins.passive_skeleton.packing_search import resume_failed
+        devices,cells=self.fixture();captured=[]
+        def reject_vertical(pl,index,a,b,axis,*args,**kwargs):
+            return False if axis==1 else _expand_between(pl,index,a,b,axis,*args,**kwargs)
+        def observed(*args,**kwargs):
+            result=pack(*args,**kwargs);captured.append((args,result[1]));return result
+        with patch.dict('os.environ',{FLAG:'bounded-span'}),patch(
+                'netlist2schematic.plugins.passive_skeleton.placement.slot_trials',return_value=iter(())),patch(
+                'netlist2schematic.plugins.passive_skeleton.placement._expand_between',side_effect=reject_vertical),patch(
+                'tests.test_terminal_slots.pack',side_effect=observed),self.assertRaises(AssertionError):
+            incumbent(devices,cells)
+        args,report=captured[-1]
+        self.assertEqual(report['stop_reason'],'no_legal_slot')
+        self.assertEqual(report['bridge_axis_search']['last_stop_reason'],'no_safe_reservation')
+        self.assertTrue(report['bridge_axis_search']['retained_checkpoint'])
+        self.assertIsNotNone(report.checkpoint)
+        with patch.dict('os.environ',{FLAG:'bounded-span'}):
+            frame,recovered=resume_failed(*args,previous=report,seconds=1,max_trials=128)
+        self.assertIsNotNone(frame,recovered)
+        self.assertTrue(recovered['insertion_search']['checkpoint_resumed'])
+        self.assertTrue(final_route(PAR,args[3],frame,args[4])[2]['valid'])
+
+    def test_axis_probe_only_runs_after_original_packing_has_finished(self):
+        from netlist2schematic.plugins.passive_skeleton.placement import _pack_once
+        devices,cells=self.fixture();completed=[];probes=[]
+        def packing(*args,**kwargs):
+            result=_pack_once(*args,**kwargs);completed.append(result);return result
+        def geometry(par,pl,comps,index,group,options):
+            if group['role']=='bridge' and not group.get('_bridge_keep_original_axis'):
+                self.assertTrue(completed,'Optional probe stole the original search window')
+                probes.append(group['id'])
+            return _anchor_geometry(par,pl,comps,index,group,options)
+        with patch.dict('os.environ',{FLAG:'bounded-span'}),patch(
+                'netlist2schematic.plugins.passive_skeleton.placement._pack_once',side_effect=packing),patch(
+                'netlist2schematic.plugins.passive_skeleton.placement._anchor_geometry',side_effect=geometry):
+            incumbent(devices,cells)
+        self.assertTrue(probes)
+
 
 if __name__=='__main__':
     unittest.main()
