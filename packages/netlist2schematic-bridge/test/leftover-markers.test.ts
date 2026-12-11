@@ -358,6 +358,30 @@ it("keeps a locked marker that already lands on a pin of its net", () => {
   ).toBe(false);
 });
 
+it("seats two leftover grounds that touch only each other", () => {
+  const { project, wire, marker } = rcSource(false, { x: 600, y: 400 });
+  const doc = project.documents[0]!;
+  const first = doc.instances.find((i) => i.id === marker.instanceId)!;
+  // A second ground, upside down, whose pin meets the first one's pin.
+  doc.instances.push({
+    id: "copy-2",
+    symbolId: "ground",
+    placement: {
+      position: { x: 600, y: 390 },
+      rotation: 180,
+      mirror: "none",
+    },
+  });
+  doc.nets
+    .find((n) => n.terminals.some((t) => t.instanceId === first.id))!
+    .terminals.push({ instanceId: "copy-2", pinName: "0" });
+  const applied = publish(input(project, wire));
+  const seated = applied.report.nativeMarkerSeats.actions.map(
+    (a) => a.instanceId,
+  );
+  expect(seated).toEqual(expect.arrayContaining([marker.instanceId, "copy-2"]));
+});
+
 it("refuses a locked marker that must move without searching seats", () => {
   const fixture = rc(false);
   const { options, marker } = fixture;

@@ -60,3 +60,7 @@ Two P2 on locked markers, fixed by the lead (a few lines, task rounds used up):
 a marker whose pin already lands on a device pin of its net after layout is kept as it is (main published such a locked marker; round 3 refused it);
 a locked marker that must move is refused at once as NATIVE_MARKER_UNSEATED naming the layout intent, instead of replaying every candidate.
 Acceptance rerun: fast 568 tests pass; slow only the known RC golden failure; gallery `tmp/t261-lead4` byte-identical to round 3 (528/2/131, 0 regressions vs main).
+
+## Lead fix after PR 259 codex review round 4
+
+P2: two leftover markers whose pins touch only each other both counted as already seated. The already-seated check now requires a device pin (not a ground/supply marker) of the net. A regression test fails without the fix. Acceptance rerun: fast 569 tests pass; slow only the known RC golden failure; gallery `tmp/t261-lead5` byte-identical to the previous commit.
