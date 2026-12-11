@@ -148,6 +148,61 @@ class BridgeReservationTests(unittest.TestCase):
         self.assertEqual(captured[-1]['stop_reason'],'packed')
         self.assertEqual(limited_frame.cell_of,old.cell_of)
 
+    def test_retained_horizontal_guide_keeps_ordinary_corridor_refinement(self):
+        from netlist2schematic.plugins.passive_skeleton.normal_choice import _proposals
+        from time import perf_counter
+        devices=dict(A=mos('out','in'),B=mos('sink','feed'),C=mos('aux','ctrl'),
+                     L=resistor('out','feed','L'))
+        cells=dict(A=(0,2),B=(1,2),C=(0,1));directions=dict(A=1,B=0,C=0)
+        with patch.dict('os.environ',{FLAG:'bounded-span'}):
+            frame,comps,nets,index,plan=incumbent(devices,cells,orientations=directions)
+        group=plan['groups'][0]
+        def poses():
+            return [tuple((p.pos_of(i),p.orient[i]) for i in range(len(comps)))
+                for p in _proposals(PAR,frame,comps,nets,index,group,OPTIONS,None,None,perf_counter()+5)]
+        with patch.dict('os.environ',{FLAG:'off'}):expected=poses()
+        self.assertTrue(expected)
+        with patch.dict('os.environ',{FLAG:'bounded-span'}):
+            self.assertEqual(poses(),expected)
+            # Old saved guides must retain the same direction without needing
+            # a newly added field or a fresh packing pass.
+            frame.passive_module_guides[group['id']].pop('direction')
+            self.assertEqual(poses(),expected)
+
+    def test_timeout_in_optional_reservation_preserves_legal_incumbent(self):
+        from netlist2schematic.plugins.passive_skeleton.placement import reserve, pack
+        from netlist2schematic.routing.orthogonal_router import RoutingFailure
+        from netlist2schematic.routing.routing_rules import check_deadline
+        devices,cells=self.fixture();reports=[];counts=[]
+        def limited_reservation(par,frame,comps,index,plan,options,fixed,**kwargs):
+            if kwargs.get('deadline') is None:
+                return reserve(par,frame,comps,index,plan,options,fixed,**kwargs)
+            # The optional probe sees the first bridge; reservation must also
+            # bound the later multi-host bridge, not sort all of its pairs.
+            large=deepcopy(plan);later=deepcopy(large['groups'][0]);later['id']='later_bridge'
+            for net in later['ends']:later['anchors'][net]*=40
+            large['groups'].append(later)
+            def expire(deadline,context):
+                if context=='bridge_host_pairs':
+                    self.assertIsNotNone(deadline)
+                    counts.append(context)
+                    if len(counts)==8:
+                        raise RoutingFailure('reservation deadline',dict(reason='quality_time_budget'))
+                return check_deadline(deadline,context)
+            with patch('netlist2schematic.routing.routing_rules.check_deadline',side_effect=expire):
+                return reserve(par,frame,comps,index,large,options,fixed,**kwargs)
+        def observed(*args,**kwargs):
+            result=pack(*args,**kwargs);reports.append(result[1]);return result
+        with patch.dict('os.environ',{FLAG:'bounded-span'}),patch(
+                'netlist2schematic.plugins.passive_skeleton.placement.reserve',side_effect=limited_reservation),patch(
+                'tests.test_terminal_slots.pack',side_effect=observed):
+            frame,comps,nets,index,_=incumbent(devices,cells)
+        self.assertEqual(len(counts),8)
+        self.assertTrue(reports[-1]['bridge_axis_search']['retained_incumbent'])
+        self.assertEqual(reports[-1]['bridge_axis_search']['last_stop_reason'],'local_budget')
+        self.assertLessEqual(reports[-1]['trials'],128)
+        self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
+
     def test_speculative_axis_cannot_starve_a_longer_successful_incumbent_search(self):
         from netlist2schematic.plugins.passive_skeleton.placement import pack
         devices=dict(A=mos('out','in'),B=mos('sink','feed'),C=mos('aux','ctrl'),

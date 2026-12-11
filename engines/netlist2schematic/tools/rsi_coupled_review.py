@@ -64,6 +64,16 @@ def image(path):
     return '<img loading="lazy" src="data:image/svg+xml;base64,'+base64.b64encode(Path(path).read_bytes()).decode()+'">'
 
 
+def final_panel(title, record, audit):
+    """Use the same measured delivery boundary as the aggregate report."""
+    timing=request_timing(record)
+    text=dict(status=audit['status'],
+        metrics=record.get('metrics') if audit['status']=='valid' else None,
+        **timing,stage=record.get('routing_stage'))
+    return '<article><b>'+escape(title)+'</b><pre>'+escape(json.dumps(text,ensure_ascii=False,indent=2))+'</pre>'+(
+        image(record['formal_svg']) if audit['status']=='valid' else '<p>无已验收成品</p>')+'</article>'
+
+
 def archive_provenance(record,path):
     evidence=record.get('candidate_archive')
     if evidence is None:
@@ -159,12 +169,6 @@ def build(root, baseline, current, cases, name):
         if candidate and candidate.get('archive'):
             html.append('<p><a href="'+escape(tag)+'/index.html">候选详情与选择理由</a></p>')
         html.append('<main><article><b>GT</b>'+image(gt)+'</article>')
-        def final_panel(title, rec, audit):
-            metrics = rec.get('metrics') if audit['status']=='valid' else None
-            text=dict(status=audit['status'],metrics=metrics,seconds=round(rec.get('total_seconds',0),2),
-                      stage=rec.get('routing_stage'))
-            return '<article><b>'+title+'</b><pre>'+escape(json.dumps(text,ensure_ascii=False,indent=2))+'</pre>'+(
-                image(rec['formal_svg']) if audit['status']=='valid' else '<p>无已验收成品</p>')+'</article>'
         html.append(final_panel('同参基线',old,old_audit))
         for cid in ('2','3'):
             item=(candidate or {}).get('candidates',{}).get(cid,{})

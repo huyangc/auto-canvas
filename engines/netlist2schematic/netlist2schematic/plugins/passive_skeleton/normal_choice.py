@@ -41,6 +41,18 @@ def _proposals(par, frame, comps, nets, index, group, options, scene, channels, 
     group = _profile(frame, group)
     vector, anchor, other, live = _anchor_geometry(par, frame, comps, index, group, options)
     if _mode(group) == 'bridge_corridor':
+        from .bridge_reservation import enabled as bridge_axis_enabled
+        if bridge_axis_enabled():
+            guide=frame.passive_module_guides[group['id']]
+            accepted=guide.get('direction')
+            if accepted is None:
+                # Previously saved guides have ports but no direction field.
+                a,b=guide['ports'];delta=(b[0]-a[0],b[1]-a[1])
+                if delta[0] and not delta[1]:accepted=(1 if delta[0]>0 else -1,0)
+                elif delta[1] and not delta[0]:accepted=(0,1 if delta[1]>0 else -1)
+            if accepted is not None:
+                vector=tuple(accepted)
+                group['slot_ports']=(vector,anchor,other,live)
         # Preserve the inter-host direction and limit the trial to nearby
         # channels. In particular, do not reuse the failure search's exterior.
         if not vector[0] or other is None:
