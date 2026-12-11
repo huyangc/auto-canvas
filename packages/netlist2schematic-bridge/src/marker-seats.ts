@@ -4,9 +4,15 @@ import {
   resolveEndpointPoint,
   type EndpointConnection,
 } from "@icm/derived";
-import { executeTransaction, type EditTransaction } from "@icm/edit-engine";
+import {
+  executeTransaction,
+  type EditTransaction,
+  type EditTransactionResult,
+  type RejectedTransaction,
+} from "@icm/edit-engine";
 import {
   transformPoint,
+  routeEndpoints,
   type CircuitProject,
   type Point,
   type RouteBranch,
@@ -69,11 +75,26 @@ export interface Action {
   removed: string[];
 }
 
+export type ReplaySeats = (
+  edits: EditTransaction["edits"],
+) => EditTransactionResult;
+
+export function rejectedTransaction(result: RejectedTransaction) {
+  return new Error(
+    "NATIVE_TRANSACTION_REJECTED: " +
+      JSON.stringify({
+        error: result.error,
+        diagnostics: result.diagnostics,
+      }),
+  );
+}
+
 export function markerSeats(
   document: SchematicDocument,
   plan: Pick<NativePlan, "pinEscapes" | "powerMarkers" | "transactionId">,
   resolver: SymbolResolver,
   externalSubcircuitDefinitions: CircuitProject["externalSubcircuitDefinitions"],
+  atomic?: { edits: EditTransaction["edits"]; replay: ReplaySeats },
 ) {
   let current = document,
     audit = auditRouting(current, resolver),
@@ -93,7 +114,7 @@ export function markerSeats(
   function escape(
     doc: SchematicDocument,
     endpoint: RouteEndpoint,
-    geometry: EndpointConnection,
+    geometry: Pick<EndpointConnection, "gridLanding" | "outward">,
   ) {
     const fixed = plan.pinEscapes?.find(
       (p) => endpointKey(p.endpoint) === endpointKey(endpoint),
@@ -147,13 +168,30 @@ export function markerSeats(
       )
     )
       continue;
-    const [route] = incident;
-    if (!instance?.placement || incident.length !== 1 || !route) continue;
+    const [drawn] = incident;
+    if (!instance?.placement || incident.length !== 1 || !drawn) continue;
+    // Normalization can split the planned lead at a bend and replace its
+    // remote endpoint with a junction that exists only after commit.
+    const leads = atomic?.edits.flatMap((e) =>
+      e.kind === "set_route_path" &&
+      routeEndpoints(e.route).some((p) => endpointKey(p) === endpointKey(end))
+        ? [e.route]
+        : [],
+    ) ?? [drawn];
+    const [route] = leads;
+    if (leads.length !== 1 || !route) continue;
     const placement = instance.placement;
     const other =
       endpointKey(route.start) === endpointKey(end)
         ? lastEndpoint(route)
         : route.start;
+    const plannedJunction =
+      other.kind === "junction"
+        ? atomic?.edits.find(
+            (e) =>
+              e.kind === "add_junction" && e.junctionId === other.junctionId,
+          )
+        : undefined;
     const box = viewBox(instance);
     const span = Math.max(
       24,
@@ -181,7 +219,7 @@ export function markerSeats(
       return point;
     }
     const foreign = current.routes
-      .filter((r) => r.netId !== route.netId)
+      .filter((r) => r.netId !== drawn.netId)
       .flatMap((r) =>
         pairs([
           endpointPoint(r.start),
@@ -202,7 +240,11 @@ export function markerSeats(
             : i,
         ),
       };
-      const a = resolveEndpointConnection(moved, resolver, other),
+      const a =
+          resolveEndpointConnection(moved, resolver, other) ??
+          (plannedJunction?.kind === "add_junction"
+            ? { gridLanding: plannedJunction.position, outward: null }
+            : null),
         b = resolveEndpointConnection(moved, resolver, end);
       if (!a || !b) continue;
       const ae = escape(moved, other, a),
@@ -259,10 +301,15 @@ export function markerSeats(
             { kind: "set_route_path", route: { ...route, start: other, legs } },
           ],
         };
-        const trial = executeTransaction(current, transaction, {
-          symbolResolver: resolver,
-          externalSubcircuitDefinitions,
-        });
+        const trial = atomic
+          ? atomic.replay([
+              ...transactions.flatMap((t) => t.edits),
+              ...transaction.edits,
+            ])
+          : executeTransaction(current, transaction, {
+              symbolResolver: resolver,
+              externalSubcircuitDefinitions,
+            });
         if (!trial.ok) continue;
         const next = auditRouting(trial.document, resolver);
         if (

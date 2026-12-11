@@ -6,6 +6,8 @@ import {
   createRoutePath,
   routeEndpoints,
   type CircuitProject,
+  type Point,
+  type RouteEndpoint,
 } from "@icm/model";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
@@ -17,6 +19,7 @@ import {
   parseWirePlan,
   snapshotDocument,
   type WirePlan,
+  type NativePlan,
 } from "../src/index.js";
 import { conductorGraph, drawnSegments } from "../src/visible-routing.js";
 import { key } from "../src/native-geometry.js";
@@ -115,8 +118,23 @@ it.each([true, false])(
   },
 );
 
-it("refuses the named marker when foreign wires enclose its pin", () => {
-  const { options, home, marker } = rc(true);
+function junction(
+  plan: NativePlan,
+  netId: string,
+  junctionId: string,
+  position: Point,
+): RouteEndpoint {
+  plan.edits.push({ kind: "add_junction", junctionId, netId, position });
+  return { kind: "junction", junctionId };
+}
+
+function wireWall(
+  { options, home }: ReturnType<typeof rc>,
+  left: number,
+  top: number,
+  right: number,
+  bottom: number,
+) {
   const p = options.plan.expectedPins.find(
     (p) =>
       p.endpoint.instanceId === home.instanceId &&
@@ -124,30 +142,33 @@ it("refuses the named marker when foreign wires enclose its pin", () => {
   )!.position;
   const netId = Object.keys(options.plan.powerGeometry)[0]!;
   const corners = [
-    [-4, -4],
-    [4, -4],
-    [4, 4],
-    [-4, 4],
+    [left, top],
+    [right, top],
+    [right, bottom],
+    [left, bottom],
   ] as const;
-  for (const [i, [dx, dy]] of corners.entries())
-    options.plan.edits.push({
-      kind: "add_junction",
-      netId,
-      junctionId: "wall-" + i,
-      position: { x: p.x + dx, y: p.y + dy },
-    });
-  for (let i = 0; i < 4; i++)
+  const endpoints = corners.map(([dx, dy], i) =>
+    junction(options.plan, netId, "wall-" + i, { x: p.x + dx, y: p.y + dy }),
+  );
+  for (const [i, start] of endpoints.entries())
     options.plan.edits.push({
       kind: "set_route_path",
       route: createRoutePath({
         id: "wall-wire-" + i,
         netId,
-        start: { kind: "junction", junctionId: "wall-" + i },
-        end: { kind: "junction", junctionId: "wall-" + ((i + 1) % 4) },
+        start,
+        end: endpoints[(i + 1) % endpoints.length]!,
         bends: [],
         modes: ["manual"],
       }),
     });
+  return p;
+}
+
+it("refuses the named marker when foreign wires enclose its pin", () => {
+  const fixture = rc(true);
+  const { options, marker } = fixture;
+  wireWall(fixture, -4, -4, 4, 4);
   expect(() => applyNativePlan(options)).toThrow(
     expect.objectContaining({
       cause: expect.objectContaining({
@@ -156,6 +177,132 @@ it("refuses the named marker when foreign wires enclose its pin", () => {
       }),
     }),
   );
+});
+
+it("publishes a 12-unit ground lead in a gap between coarse seats", () => {
+  const fixture = rc(false);
+  const { options, marker, home } = fixture;
+  // At 8 units the ground hits the capacitor. At 16 it hits the lower wire.
+  const pin = wireWall(fixture, -56, -12, 10, 36);
+  const applied = applyNativePlan(options);
+  const browser = browserResult({
+    ...options,
+    validation: applied.report,
+    expected: applied.project,
+  });
+  expect(browser.resultKind).toBe("complete");
+  const doc = applied.project.documents[0]!;
+  expect(doc.presentation.grid).toBe(2);
+  const lead = doc.routes.find((route) =>
+    routeEndpoints(route).some(
+      (e) => e.kind === "terminal" && e.instanceId === marker.instanceId,
+    ),
+  )!;
+  expect(routeEndpoints(lead)).toEqual([home, marker]);
+  expect(
+    resolveEndpointPoint(
+      doc,
+      createProjectSymbolResolver(applied.project, builtInSymbols),
+      marker,
+    ),
+  ).toEqual({ x: pin.x, y: pin.y + 12 });
+});
+
+it("reports the transaction rejection when a locked marker has a free seat", () => {
+  const fixture = rc(false);
+  const { options, marker } = fixture;
+  wireWall(fixture, -56, -12, 10, 36);
+  options.plan.edits.push({
+    kind: "set_layout_group",
+    group: {
+      id: "locked-marker",
+      kind: "custom",
+      objectIds: [marker.instanceId],
+      locked: true,
+    },
+  });
+  expect(() => applyNativePlan(options)).toThrow(
+    /NATIVE_TRANSACTION_REJECTED: .*locked by layout intent locked-marker/u,
+  );
+});
+
+it("replays a footprint repair and a leftover seat when normalization splits the original lead", () => {
+  const { options, marker } = rc(false);
+  const { plan } = options;
+  const ground = plan.powerMarkers![0]!;
+  const end = terminal(ground.instanceId, ground.pinName);
+  const cap = terminal("C1", "2");
+  const lead = plan.edits.find(
+    (e) =>
+      e.kind === "set_route_path" &&
+      routeEndpoints(e.route).some(
+        (p) => p.kind === "terminal" && p.instanceId === ground.instanceId,
+      ),
+  );
+  if (lead?.kind !== "set_route_path")
+    throw new Error("Missing capacitor ground lead");
+  const bend = { x: 252, y: 64 };
+  lead.route = createRoutePath({
+    id: lead.route.id,
+    netId: ground.netId,
+    start: cap,
+    end,
+    bends: [bend],
+    modes: ["manual", "manual"],
+  });
+  plan.edits.push({
+    kind: "move_instance",
+    instanceId: ground.instanceId,
+    position: { x: 252, y: 118 },
+  });
+  // The two routes overlap from C1.2 to the bend. Commit creates a branch
+  // junction there. A foreign wire clips the bottom of the ground footprint.
+  const tip = junction(plan, ground.netId, "tip", { x: 232, y: 64 });
+  const foreign = Object.keys(plan.signalGeometry)[0]!;
+  const left = junction(plan, foreign, "left", { x: 230, y: 128 });
+  const right = junction(plan, foreign, "right", { x: 274, y: 128 });
+  plan.edits.push(
+    {
+      kind: "set_route_path",
+      route: createRoutePath({
+        id: "overlap",
+        netId: ground.netId,
+        start: cap,
+        end: tip,
+        bends: [],
+        modes: ["manual"],
+      }),
+    },
+    {
+      kind: "set_route_path",
+      route: createRoutePath({
+        id: "obstacle",
+        netId: foreign,
+        start: left,
+        end: right,
+        bends: [],
+        modes: ["manual"],
+      }),
+    },
+  );
+
+  const applied = applyNativePlan(options);
+  expect(
+    applied.report.nativeMarkerSeats.actions.map((a) => [
+      a.instanceId,
+      a.reason,
+    ]),
+  ).toEqual([
+    [ground.instanceId, "native-marker-footprint"],
+    [marker.instanceId, "authored-marker"],
+  ]);
+  const browser = browserResult({
+    ...options,
+    validation: applied.report,
+    expected: applied.project,
+  });
+  expect(browser.resultKind).toBe("complete");
+  expect(browser.validation.nativeAudit.unsafeProblems).toEqual([]);
 });
 
 it("publishes the Common-Source Amplifier with exactly its four wired grounds", () => {
