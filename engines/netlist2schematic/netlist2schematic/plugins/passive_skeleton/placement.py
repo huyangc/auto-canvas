@@ -81,9 +81,10 @@ def _expand_between(pl, index, a, b, axis, minimum, step, fixed, actions, reason
     return True
 
 
-def make_frame(par, core, comps, index, options):
+def make_frame(par, core, comps, index, options, *, deadline=None):
     """Lift active indices once. Logical guest cells are bookkeeping anchors."""
     from netlist2schematic.layout.structured_placement import StructuredPlacement
+    check_deadline(deadline,'passive_frame')
     pl = StructuredPlacement.__new__(StructuredPlacement)
     pl.comps = comps; pl.rng = deepcopy(core.rng); pl.cols = core.cols
     pl.column_x = list(core.column_x); pl.row_y = list(core.row_y)
@@ -93,15 +94,20 @@ def make_frame(par, core, comps, index, options):
         pl.offset_x=[0.]*len(comps)
         for i,j in mapping.items():pl.offset_x[j]=core.offset_x[i]
     for i,j in mapping.items():
+        check_deadline(deadline,'passive_frame')
         pl.cell_of[j] = core.cell_of[i]; pl.orient[j] = core.orient[i]
     from netlist2schematic.common.passive_coordinates import LAYOUT_GUESTS
-    passive = [i for i,c in enumerate(comps) if i not in mapping.values()]
+    mapped=set(mapping.values());passive=[]
+    for i,c in enumerate(comps):
+        check_deadline(deadline,'passive_frame')
+        if i not in mapped:passive.append(i)
     if any(comps[i]['symbol'] not in LAYOUT_GUESTS for i in passive):
         raise ValueError('The active skeleton omitted a non-guest device')
     pl.layout_guest_ids=set(passive)
     start = len(pl.row_y)
     pitch = median([b-a for a,b in zip(pl.row_y,pl.row_y[1:])]) if len(pl.row_y)>1 else 120.
     for n,i in enumerate(passive):
+        check_deadline(deadline,'passive_frame')
         row = start+n//pl.cols; col = n%pl.cols
         while len(pl.row_y)<=row:
             pl.row_y.append(pl.row_y[-1]+pitch)
@@ -109,6 +115,7 @@ def make_frame(par, core, comps, index, options):
         # Parking must itself be geometrically legal, including rail stubs.
         best=[]
         for orientation in range(pl.n_orients(i)):
+            check_deadline(deadline,'passive_frame')
             pl.orient[i]=orientation
             score=0
             for pin,net in comps[i]['nodes'].items():
@@ -138,8 +145,10 @@ def make_frame(par, core, comps, index, options):
     # Unplaced guests never occupy an active slot or constrain core packing.
     far_x=max(core.column_x)+300; far_y=max(core.row_y)+300
     for n,i in enumerate(passive):
+        check_deadline(deadline,'passive_frame')
         x,y=pl.pos_of(i)
         pl.passive_local_offsets[i]=[far_x+220*n-x,far_y-y]
+    check_deadline(deadline,'passive_frame')
     return pl
 
 
@@ -581,9 +590,9 @@ def pack(par, core, comps, nets, index, plan, options, *, deadline=None, seconds
             # Host enumeration/template probing is optional work too. Never
             # spend the original search window on a speculative preflight.
             has_vertical=False
-            probe=make_frame(par,core,comps,index,options)
             from netlist2schematic.routing.orthogonal_router import RoutingFailure
             try:
+                probe=make_frame(par,core,comps,index,options,deadline=stop)
                 for profile in profiles:
                     for group in plan['groups']:
                         if group['role']!='bridge' or perf_counter()>=stop:continue
@@ -668,7 +677,14 @@ def _pack_once(par, core, comps, nets, index, plan, options, *, deadline=None, s
     report['core_checkpoint']={c['id']:dict(cell=list(core.cell_of[i]),orient=core.orient[i],
         point=list(core.pos_of(i))) for i,c in enumerate(core.comps)}
     report['fallback_policy']='retain_verified_incumbent_no_mixed_restart'
-    frame=make_frame(par,core,comps,index,options)
+    try:
+        frame=make_frame(par,core,comps,index,options,
+                         **({'deadline':stop} if _bounded_reservation else {}))
+    except RoutingFailure as exc:
+        if not _bounded_reservation or exc.diagnostics.get('reason')!='quality_time_budget':raise
+        report.update(stop_reason='local_budget',elapsed_seconds=round(perf_counter()-started,6),
+                      reservation_timeout=dict(exc.diagnostics))
+        return None,report
     checkpoint=None
     fixed={i for i,c in enumerate(comps) if i in frame.fixed or c['id'] in frame.fixed or i in frame.fixed_cells}
     def finish(reason,pl=None):

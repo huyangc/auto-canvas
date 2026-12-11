@@ -308,7 +308,9 @@ class BridgeReservationTests(unittest.TestCase):
             frame,comps,nets,index,_=incumbent(devices,cells)
         report=captured[-1]
         self.assertTrue(report['bridge_axis_search']['retained_incumbent'])
-        self.assertEqual(report['bridge_axis_search']['last_stop_reason'],'budget_exhausted')
+        self.assertEqual(report['bridge_axis_search']['last_stop_reason'],'local_budget')
+        self.assertEqual(report['module_spacing']['attempts'][-1]['reservation_timeout']['reason'],
+                         'quality_time_budget')
         self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
 
     def test_original_checkpoint_survives_failed_optional_reservation_and_resumes(self):
@@ -365,6 +367,39 @@ class BridgeReservationTests(unittest.TestCase):
             frame,comps,nets,index,_=incumbent(devices,cells)
         self.assertTrue(probe_calls)
         self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
+
+    def test_optional_frame_timeout_returns_the_legal_incumbent(self):
+        from netlist2schematic.plugins.passive_skeleton.placement import make_frame
+        from netlist2schematic.routing.orthogonal_router import RoutingFailure
+        devices,cells=self.fixture();bounded_calls=[]
+        def bounded(*args,**kwargs):
+            if kwargs.get('deadline') is not None:
+                bounded_calls.append(kwargs['deadline'])
+                raise RoutingFailure('frame timeout',dict(reason='quality_time_budget'))
+            return make_frame(*args,**kwargs)
+        with patch.dict('os.environ',{FLAG:'bounded-span'}),patch(
+                'netlist2schematic.plugins.passive_skeleton.placement.make_frame',side_effect=bounded):
+            frame,comps,nets,index,_=incumbent(devices,cells)
+        self.assertTrue(bounded_calls)
+        self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
+
+    def test_frame_construction_checks_deadline_inside_guest_orientation_loop(self):
+        from netlist2schematic.plugins.passive_skeleton.placement import make_frame
+        from netlist2schematic.routing.orthogonal_router import RoutingFailure
+        devices,cells=self.fixture();calls=[]
+        def exercise(par,core,comps,index,options,**kwargs):
+            failure=RoutingFailure('frame timeout',dict(reason='quality_time_budget'))
+            with patch('netlist2schematic.plugins.passive_skeleton.placement.check_deadline',
+                       side_effect=[None]*8+[failure]) as check:
+                with self.assertRaises(RoutingFailure):
+                    make_frame(par,core,comps,index,options,deadline=1)
+            calls.append(check.call_count)
+            return make_frame(par,core,comps,index,options,**kwargs)
+        with patch.dict('os.environ',{FLAG:'off'}),patch(
+                'netlist2schematic.plugins.passive_skeleton.placement.make_frame',side_effect=exercise):
+            incumbent(devices,cells)
+        self.assertTrue(calls)
+        self.assertEqual(set(calls),{9})
 
     def test_bounded_pair_selection_matches_old_order_and_checks_each_pair(self):
         from netlist2schematic.plugins.passive_skeleton.plan import host_pairs
