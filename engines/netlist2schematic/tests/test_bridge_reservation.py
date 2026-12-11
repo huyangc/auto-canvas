@@ -27,8 +27,8 @@ class BridgeReservationTests(unittest.TestCase):
 
     def test_off_retains_horizontal_bridge_proposal(self):
         devices,cells=self.fixture()
-        frame,comps,nets,index,plan=incumbent(devices,cells)
         with patch.dict('os.environ',{FLAG:'off'}):
+            frame,comps,nets,index,plan=incumbent(devices,cells)
             vector,*_=_anchor_geometry(PAR,frame,comps,index,plan['groups'][0],OPTIONS)
         self.assertEqual(vector[1],0)
 
@@ -42,8 +42,8 @@ class BridgeReservationTests(unittest.TestCase):
     def test_whole_chain_must_fit_before_switching_the_reserved_axis(self):
         devices,cells=self.fixture();cells['B']=(1,2)
         devices['R']=resistor('out','internal');devices['C']=resistor('internal','feed','C')
-        frame,comps,nets,index,plan=incumbent(devices,cells)
         with patch.dict('os.environ',{FLAG:'fitting-span'}):
+            frame,comps,nets,index,plan=incumbent(devices,cells)
             vector,*_=_anchor_geometry(PAR,frame,comps,index,plan['groups'][0],OPTIONS)
         self.assertEqual(vector[1],0)
 
