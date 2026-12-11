@@ -329,7 +329,7 @@ class BridgeReservationTests(unittest.TestCase):
                          'quality_time_budget')
         self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
 
-    def test_original_checkpoint_survives_failed_optional_reservation_and_resumes(self):
+    def test_original_checkpoint_resumes_before_any_optional_reservation(self):
         from netlist2schematic.plugins.passive_skeleton.placement import pack, _expand_between
         from netlist2schematic.plugins.passive_skeleton.packing_search import resume_failed
         devices,cells=self.fixture();captured=[]
@@ -344,8 +344,10 @@ class BridgeReservationTests(unittest.TestCase):
             incumbent(devices,cells)
         args,report=captured[-1]
         self.assertEqual(report['stop_reason'],'no_legal_slot')
-        self.assertEqual(report['bridge_axis_search']['last_stop_reason'],'no_safe_reservation')
+        self.assertEqual(report['bridge_axis_search']['last_stop_reason'],'no_legal_slot')
         self.assertTrue(report['bridge_axis_search']['retained_checkpoint'])
+        self.assertTrue(report['bridge_axis_search']['deferred_for_checkpoint'])
+        self.assertTrue(all(a['bridge_axis_phase']=='incumbent' for a in report['module_spacing']['attempts']))
         self.assertIsNotNone(report.checkpoint)
         with patch.dict('os.environ',{FLAG:'bounded-span'}):
             frame,recovered=resume_failed(*args,previous=report,seconds=1,max_trials=128)

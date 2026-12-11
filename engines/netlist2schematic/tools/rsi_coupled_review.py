@@ -64,9 +64,17 @@ def image(path):
     return '<img loading="lazy" src="data:image/svg+xml;base64,'+base64.b64encode(Path(path).read_bytes()).decode()+'">'
 
 
+def verified_timing(record, audit):
+    """Keep request cost, but only validated deliveries are generation samples."""
+    timing=request_timing(record)
+    if audit.get('status')!='valid':
+        timing.update(generation_seconds=None,basis='no independently verified delivery')
+    return timing
+
+
 def final_panel(title, record, audit):
     """Use the same measured delivery boundary as the aggregate report."""
-    timing=request_timing(record)
+    timing=verified_timing(record,audit)
     text=dict(status=audit['status'],
         metrics=record.get('metrics') if audit['status']=='valid' else None,
         **timing,stage=record.get('routing_stage'))
@@ -181,8 +189,9 @@ def build(root, baseline, current, cases, name, *, round_zero=None):
         evaluation=dict(tag=tag,frozen_comparison=dict(before=comparison))
         for side,label,record,audit in [('before',old_label,old,old_audit),('after',new_label,new,new_audit)]:
             path=root/'runs'/label/tag/'attempt-01/experiment-record.json'
+            timing=verified_timing(record,audit)
             evaluation[side]=dict(path=str(path),record_sha256=file_hash(path),record=record,
-                audit=audit,timing=request_timing(record))
+                audit=audit,timing=timing)
         measured.append(evaluation)
         html.append('<section id="'+escape(tag)+'"><h2>'+escape(tag)+'</h2>')
         if candidate and candidate.get('archive'):
