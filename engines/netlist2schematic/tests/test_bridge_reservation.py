@@ -245,15 +245,17 @@ class BridgeReservationTests(unittest.TestCase):
         self.assertTrue(reports[-1]['bridge_axis_search']['retained_incumbent'])
         self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
 
-    def test_no_vertical_attempt_does_not_replace_the_original_failure_checkpoint(self):
+    def test_standard_reservation_failure_cannot_hide_a_deferred_compact_checkpoint(self):
         from netlist2schematic.plugins.passive_skeleton.placement import pack, reserve
+        from netlist2schematic.plugins.passive_skeleton.packing_search import resume_failed
         devices=dict(A=mos('out','in'),B=mos('sink','feed'),
                      R=resistor('out','middle'),C=resistor('middle','feed','C'))
-        cells=dict(A=(0,1),B=(0,3));reports=[]
+        cells=dict(A=(0,1),B=(0,3));reports=[];arguments=[]
         def reject_standard(*args,**kwargs):
             if args[4]['spacing_policy']=='standard':return None,[]
             return reserve(*args,**kwargs)
         def observed(*args,**kwargs):
+            arguments.append(args)
             result=pack(*args,**kwargs);reports.append(result[1]);return result
         for mode in ('off','bounded-span'):
             with patch.dict('os.environ',{FLAG:mode}),patch(
@@ -264,9 +266,20 @@ class BridgeReservationTests(unittest.TestCase):
             report=reports[-1]
             self.assertEqual([a['stop_reason'] for a in report['module_spacing']['attempts']],
                              ['no_legal_slot','no_safe_reservation'])
-            self.assertEqual(report['stop_reason'],'no_safe_reservation')
-            self.assertIsNone(report.checkpoint)
-        self.assertFalse(reports[-1]['bridge_axis_search']['retained_checkpoint'])
+            if mode=='off':
+                self.assertEqual(report['stop_reason'],'no_safe_reservation')
+                self.assertIsNone(report.checkpoint)
+            else:
+                self.assertEqual(report['stop_reason'],'no_legal_slot')
+                self.assertIsNotNone(report.checkpoint)
+                self.assertEqual(report['plan']['spacing_policy'],'compact')
+                self.assertTrue(report['bridge_axis_search']['deferred_for_checkpoint'])
+        self.assertTrue(reports[-1]['bridge_axis_search']['retained_checkpoint'])
+        with patch.dict('os.environ',{FLAG:'bounded-span'}):
+            frame,resumed=resume_failed(*arguments[-1],previous=reports[-1],seconds=1,max_trials=128)
+        self.assertIsNotNone(frame,resumed)
+        self.assertTrue(resumed['insertion_search']['checkpoint_resumed'])
+        self.assertTrue(final_route(PAR,arguments[-1][3],frame,arguments[-1][4])[2]['valid'])
 
     def test_speculative_axis_cannot_starve_a_longer_successful_incumbent_search(self):
         from netlist2schematic.plugins.passive_skeleton.placement import pack
