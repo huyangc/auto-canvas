@@ -621,11 +621,17 @@ def pack(par, core, comps, nets, index, plan, options, *, deadline=None, seconds
                 group['spacing_policy']=profile
                 if original_axis and group['role']=='bridge':group['_bridge_keep_original_axis']=True
             optional_attempted=optional_attempted or bool(phase)
+            attempt_deadline=min(stop,perf_counter()+allowance)
             result,report=_pack_once(par,core,comps,nets,index,attempt_plan,options,
-                deadline=min(stop,perf_counter()+allowance),seconds=allowance,max_trials=quota,
+                deadline=attempt_deadline,seconds=allowance,max_trials=quota,
                 skip_rejected_geometry=skip_rejected_geometry,_rejected_geometry=rejected_geometry,
                 **({'_bounded_reservation':True} if phase else {}),
                 **({'refine_terminal_placements':False} if not refine_terminal_placements else {}))
+            if phase and result is not None and perf_counter()>=attempt_deadline:
+                # Static validation can finish in time but its final metrics
+                # or optional refinement may not. Never commit a late trial.
+                report.update(stop_reason='local_budget',deadline_discarded_result=True)
+                result=None
             if phase and result is not None and incumbent is not None:
                 # A standard-spacing fallback may still be horizontal after
                 # the compact vertical trial failed. It is legal, but must

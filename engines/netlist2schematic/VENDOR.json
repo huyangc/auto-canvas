@@ -748,7 +748,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "2bdebc9b05ea598ff3b6e326bbd59cc332733948b34b5e3452e05fed587169e3",
+        "sha256": "97101a696123cc3cfa1f095a98a58b514062130adaf1fce183433a1bb59885e7",
         "task": "RSI-coupled-opt-20261211",
         "added": true
       }
@@ -1773,7 +1773,7 @@
       "sha256": "89f1bfc514c3324ce230764e31d7de88274580ebac505143a93272a86a9b492f",
       "upstreamBlob": "f7d27b299968a1e0fd8a0b8e0083e9a6fc754f43",
       "local": {
-        "sha256": "4b111279d4efdeacd5cf88e048ee44cb752ecac0319e2ed10adf30238ce3414a",
+        "sha256": "67740b557585d1339b2e804ba8cc83360e636fef14389897fa2918e062e29100",
         "task": "T244; RSI-layout-round5; RSI-coupled-opt-20261211"
       }
     },
@@ -2543,7 +2543,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "82cfe6d8a828cb6c0fc4d47451cee738c0ba429364f5e1f61ada8a4decd247e9",
+        "sha256": "09d73e50c4709f94025945d95c9d0587f3aee8f53b84c8d0b4be71f77ef3330f",
         "task": "RSI-coupled-opt-20261211",
         "added": true
       }
@@ -3151,7 +3151,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "0c32472e550f18c251e5674671342bb51cd972667725cc785a93088ee9405796",
+        "sha256": "2e1d1d3f7f1566daff42418a8b8b0774d5f748f72e9422a6b9f832dc8dab0541",
         "task": "RSI-coupled-opt-20261211",
         "added": true
       }
@@ -3747,7 +3747,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "e859c37e6053ac7103c8b1a26dc6584c6ebee4e306e257c3f0e65373606dbad7",
+        "sha256": "ababb094c1e4a188f703d74f54d6ce3cb0ffaff678c833fbd57474700e9bf5f4",
         "task": "RSI-round4; RSI-layout-round5; RSI-coupled-opt-20261211",
         "added": true
       }
