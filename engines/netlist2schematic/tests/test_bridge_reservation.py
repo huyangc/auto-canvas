@@ -32,6 +32,21 @@ class BridgeReservationTests(unittest.TestCase):
             vector,*_=_anchor_geometry(PAR,frame,comps,index,plan['groups'][0],OPTIONS)
         self.assertEqual(vector[1],0)
 
+    def test_fitting_span_does_not_expand_an_already_sufficient_side_corridor(self):
+        devices,cells=self.fixture();cells['B']=(1,2)
+        with patch.dict('os.environ',{FLAG:'fitting-span'}):
+            frame,comps,nets,index,plan=incumbent(devices,cells)
+        self.assertEqual(frame.pos_of(index['B'])[1]-frame.pos_of(index['A'])[1],126)
+        self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
+
+    def test_whole_chain_must_fit_before_switching_the_reserved_axis(self):
+        devices,cells=self.fixture();cells['B']=(1,2)
+        devices['R']=resistor('out','internal');devices['C']=resistor('internal','feed','C')
+        frame,comps,nets,index,plan=incumbent(devices,cells)
+        with patch.dict('os.environ',{FLAG:'fitting-span'}):
+            vector,*_=_anchor_geometry(PAR,frame,comps,index,plan['groups'][0],OPTIONS)
+        self.assertEqual(vector[1],0)
+
     def test_typed_roles_do_not_change_and_translation_cannot_change_axis(self):
         devices,cells=self.fixture()
         frame,comps,nets,index,plan=incumbent(devices,cells)
