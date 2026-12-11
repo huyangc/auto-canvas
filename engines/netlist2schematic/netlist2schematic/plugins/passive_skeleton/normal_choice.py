@@ -28,7 +28,8 @@ def _mode(group):
 
 
 def _profile(frame, group):
-    group = deepcopy(group)
+    from .coupled_templates import restore_intent
+    group = restore_intent(frame, group)
     saved = frame.passive_module_guides[group['id']].get('spacing', {})
     group['spacing_policy'] = saved.get('policy', group.get('spacing_policy', 'compact'))
     group['extra_keepout'] = saved.get('extra_keepout', group.get('extra_keepout', 0))
@@ -39,6 +40,10 @@ def _proposals(par, frame, comps, nets, index, group, options, scene, channels, 
     from .placement import (_anchor_geometry, _geometry, _translated,
                             _approach_paths, _guest_forbidden_strips, slot_trials)
     group = _profile(frame, group)
+    if group.get('coupling'):
+        from .coupled_templates import proposals
+        yield from proposals(par,frame,comps,index,group,options)
+        return
     vector, anchor, other, live = _anchor_geometry(par, frame, comps, index, group, options)
     if _mode(group) == 'bridge_corridor':
         # Preserve the inter-host direction and limit the trial to nearby

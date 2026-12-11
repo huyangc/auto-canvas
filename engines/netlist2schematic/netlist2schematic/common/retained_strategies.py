@@ -30,6 +30,8 @@ RETAINED = MappingProxyType({
     'NETLIST2SCHEMATIC_RSI_DISPLAY_DOMAINS': 'coordinate',
     'NETLIST2SCHEMATIC_RSI_REGION_ORDER': 'off',
     'NETLIST2SCHEMATIC_RSI_PRESENTATION_ELIGIBILITY': 'verify',
+    # Corpus-derived coupling is experimental until routed regression/review.
+    'NETLIST2SCHEMATIC_RSI_COUPLED_MODULES': 'off',
 })
 
 

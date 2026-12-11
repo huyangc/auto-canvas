@@ -156,6 +156,8 @@ def _geometry(par, pl, comps, index, group, vector, options):
                      extra_keepout=group.get('extra_keepout',0))
     if geo is None:
         raise ValueError('A passive module has no compatible legal orientation')
+    if group.get('coupling'):
+        geo['spacing']['coupling']=deepcopy(group['coupling'])
     space=2*options.halo+max(options.center_spacing,options.cross_clearance)
     return (geo['positions'],geo['orientations'],geo['axis'],geo['extent'],space,
             geo['envelope'],dict(routes=geo['wires'],ports=geo['ports'],group=group['id'],
@@ -192,6 +194,12 @@ def _anchor_geometry(par, pl, comps, index, group, options):
     a,b=group['ends']
     live=[n for n in (a,b) if group['anchors'][n]]
     if len(live)==2:
+        coupling=group.get('coupling',{})
+        if coupling.get('status')=='matched':
+            aa,bb=coupling['host_ports']
+            direction=VECTORS[pl.pin_dir(index[coupling['owner']],coupling['control'][1])]
+            sign=-direction[0] if coupling['control_end']==0 else direction[0]
+            if sign:return (sign,0),aa,bb,None
         if group['role'] in INLINE_ROLES or group['role']=='source_control_chain':
             aa,bb=host_pairs(pl,comps,index,group)[0]
             # Ordering follows real heights, so PMOS duals need no special case.
@@ -230,7 +238,7 @@ def _anchor_geometry(par, pl, comps, index, group, options):
     return vector,terminal,None,net
 
 
-def reserve(par, pl, comps, index, plan, options, fixed):
+def reserve(par, pl, comps, index, plan, options, fixed, *, deadline=None):
     actions=[];groups=deepcopy(plan['groups']);by_id={g['id']:g for g in groups}
     pl.passive_spacing_policy=plan.get('spacing_policy','compact')
     if pl.passive_spacing_policy=='auto':pl.passive_spacing_policy='compact'
@@ -267,7 +275,7 @@ def reserve(par, pl, comps, index, plan, options, fixed):
                 return None,actions
         # A horizontal bridge sits above the corresponding drain row. Preserve
         # that lane instead of sending its parts under the entire active core.
-        if axis==0:
+        if axis==0 and not g.get('coupling'):
             row=min(pl.cell_of[index[t[0]]][0] for t in (a,b))
             if row>0:
                 previous=[i for i,c in enumerate(comps) if i not in pl.layout_guest_ids and pl.cell_of[i][0]<row]
@@ -279,6 +287,10 @@ def reserve(par, pl, comps, index, plan, options, fixed):
                     if missing:
                         if not expand_axis(pl,1,row,missing,fixed):return None,actions
                         actions.append(dict(axis='y',boundary=row,added=missing,reason='bridge_lane_height'))
+    if any(g.get('coupling') for g in groups):
+        from .coupled_templates import reserve_space
+        if not reserve_space(par,pl,comps,comps_to_nets(comps),index,groups,options,fixed,actions,deadline):
+            return None,actions
     if not _reserve_control_access(par,pl,comps,index,groups,options,fixed,actions):
         return None,actions
     # Axis suffixes also move parked bookkeeping cells. Restore their absolute
@@ -352,6 +364,10 @@ def _reserve_control_access(par,pl,comps,index,groups,options,fixed,actions):
 
 
 def slot_trials(par, pl, comps, index, group, options):
+    if group.get('coupling'):
+        from .coupled_templates import proposals
+        yield from proposals(par,pl,comps,index,group,options)
+        return
     anchored=_anchor_geometry(par,pl,comps,index,group,options)
     if anchored is None:
         return
@@ -523,15 +539,21 @@ def pack(par, core, comps, nets, index, plan, options, *, deadline=None, seconds
         raise ValueError('passive spacing policy must be auto, compact or standard')
     profiles=((policy,) if policy!='auto' else ('compact','standard')
               if any(can_compact(g['module'],comps,index) for g in plan['groups']) else ('standard',))
+    from .coupled_templates import enabled as coupled_enabled, prepare as coupled_plan
+    coupled=coupled_plan(plan,comps,index) if coupled_enabled() else None
+    use_coupled=coupled is not None and coupled['coupled_templates']['matched']>0
+    # A failed template attempt restores the exact original core/plan. Share
+    # the existing budget; no additional SA, A*, time, or check allocation.
+    attempts_plan=([(profiles[0],coupled)] if use_coupled else [])+[(p,plan) for p in profiles]
     started=perf_counter();stop=min(deadline,started+seconds) if deadline is not None else started+seconds
     attempts=[];used=0;result=report=None;rejected_geometry=set()
-    for number,profile in enumerate(profiles):
+    for number,(profile,selected_plan) in enumerate(attempts_plan):
         available=max(0.,stop-perf_counter());remaining=max(0,max_trials-used)
         if number and (available<=0 or not remaining):break
-        fraction=.75 if len(profiles)>1 and number==0 else 1.
+        fraction=(.5 if use_coupled and number==0 else .75 if number<len(attempts_plan)-1 else 1.)
         allowance=available*fraction
         quota=max(1,int(remaining*fraction)) if remaining else 0
-        attempt_plan=deepcopy(plan);attempt_plan['spacing_policy']=profile
+        attempt_plan=deepcopy(selected_plan);attempt_plan['spacing_policy']=profile
         for group in attempt_plan['groups']:group['spacing_policy']=profile
         result,report=_pack_once(par,core,comps,nets,index,attempt_plan,options,
             deadline=min(stop,perf_counter()+allowance),seconds=allowance,max_trials=quota,
@@ -542,8 +564,16 @@ def pack(par, core, comps, nets, index, plan, options, *, deadline=None, seconds
             trials=report['trials'],seconds=report['elapsed_seconds'],stop_reason=report['stop_reason'],
             allocated_trials=quota,allocated_seconds=allowance,
             repeated_static_rejections_skipped=report.get('repeated_static_rejections_skipped',0)))
+        if coupled is not None:
+            attempts[-1]['template_mode']='local-return' if selected_plan is coupled else 'legacy'
+        if selected_plan is coupled:
+            attempts[-1].update(last_rejection=deepcopy(report.get('last_rejection')),
+                                expansions=deepcopy(report.get('expansions',[])))
         if result is not None:break
     report['repeated_static_rejections_skipped']=sum(a['repeated_static_rejections_skipped'] for a in attempts)
+    if coupled is not None:
+        report['coupled_templates']=dict(coupled['coupled_templates'],
+            selected=attempts[-1]['template_mode'] if result is not None else None)
     report.update(trials=used,seconds_limit=seconds,max_trials=max_trials,
         elapsed_seconds=round(perf_counter()-started,6),module_spacing=dict(version=SPACING_VERSION,
             policy=policy,selected=attempts[-1]['profile'] if result is not None else None,
@@ -588,7 +618,7 @@ def _pack_once(par, core, comps, nets, index, plan, options, *, deadline=None, s
     if any(index[name] not in frame.layout_guest_ids for g in plan['groups'] for name in g['members']):
         return finish('guest_is_fixed_core_member')
     if _resume is None:
-        groups,expansions=reserve(par,frame,comps,index,plan,options,fixed)
+        groups,expansions=reserve(par,frame,comps,index,plan,options,fixed,deadline=stop)
     else:
         frame=deepcopy(_resume['frame'])
         groups=deepcopy(_resume['groups'])
@@ -596,7 +626,9 @@ def _pack_once(par, core, comps, nets, index, plan, options, *, deadline=None, s
     report['expansions']=expansions
     report['core_positions']={c['id']:dict(point=list(frame.pos_of(i)),cell=list(frame.cell_of[i]),orient=frame.orient[i])
                               for i,c in enumerate(comps) if i not in frame.layout_guest_ids}
-    if groups is None:return finish('no_safe_reservation')
+    if groups is None:
+        timed_coupled_reservation='coupled_templates' in plan and perf_counter()>=stop
+        return finish('local_budget' if timed_coupled_reservation else 'no_safe_reservation')
     by_id={g['id']:g for g in groups};batches=[];used=set()
     for family in plan['families']:
         batches.append([by_id[gid] for gid in family['groups']]);used.update(family['groups'])
