@@ -39,7 +39,7 @@ function input(project: CircuitProject, wire: WirePlan) {
   return { project, bytes, documentId, plan, svg: false };
 }
 
-function rcSource(routed: boolean) {
+function rcSource(routed: boolean, at?: { x: number; y: number }) {
   const { snapshot, wire } = fixture();
   const project = snapshot.project,
     doc = project.documents[0]!;
@@ -59,7 +59,7 @@ function rcSource(routed: boolean) {
   // The routed copy is closer to the other member of the same base net.
   // Only C1.1 is on its authored conductor.
   const other = resolveEndpointPoint(doc, resolver, terminal("R1", "2"))!;
-  const tip = routed ? { x: other.x + 30, y: other.y + 30 } : p;
+  const tip = at ?? (routed ? { x: other.x + 30, y: other.y + 30 } : p);
   doc.instances.push({
     id: marker.instanceId,
     symbolId: "ground",
@@ -326,7 +326,39 @@ it("publishes the shortest two-bend lead around the end of a foreign wire", () =
   ]);
 });
 
-it("reports the transaction rejection when a locked marker has a free seat", () => {
+it("keeps a locked marker that already lands on a pin of its net", () => {
+  // Where the layout puts C1.1 when the ground is free to move.
+  const free = rc(false);
+  const seated = applyNativePlan(free.options).project;
+  const resolver = createProjectSymbolResolver(seated, builtInSymbols);
+  const planned = resolveEndpointPoint(
+    seated.documents[0]!,
+    resolver,
+    free.home,
+  )!;
+  const { project, wire, marker } = rcSource(false, planned);
+  // The planned pin can sit on the layout's finer grid.
+  project.documents[0]!.presentation.grid =
+    seated.documents[0]!.presentation.grid;
+  const options = input(project, wire);
+  options.plan.edits.push({
+    kind: "set_layout_group",
+    group: {
+      id: "locked-marker",
+      kind: "custom",
+      objectIds: [marker.instanceId],
+      locked: true,
+    },
+  });
+  const applied = publish(options);
+  expect(
+    applied.report.nativeMarkerSeats.actions.some(
+      (a) => a.instanceId === marker.instanceId,
+    ),
+  ).toBe(false);
+});
+
+it("refuses a locked marker that must move without searching seats", () => {
   const fixture = rc(false);
   const { options, marker } = fixture;
   wireWall(fixture, -56, -12, 10, 36);
@@ -340,7 +372,15 @@ it("reports the transaction rejection when a locked marker has a free seat", () 
     },
   });
   expect(() => applyNativePlan(options)).toThrow(
-    /NATIVE_TRANSACTION_REJECTED: .*locked by layout intent locked-marker/u,
+    expect.objectContaining({
+      cause: expect.objectContaining({
+        code: "NATIVE_MARKER_UNSEATED",
+        marker: marker.instanceId,
+        message: expect.stringMatching(
+          /locked by layout intent locked-marker/u,
+        ),
+      }),
+    }),
   );
 });
 

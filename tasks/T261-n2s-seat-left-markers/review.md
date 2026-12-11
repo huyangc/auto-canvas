@@ -53,3 +53,10 @@ Constraint: drawings with no leftover markers must stay byte-identical. Rerun ev
 ## Round 3 — accepted
 
 Acceptance rerun by the lead: static checks 0; fast 55 files / 567 tests pass; slow only the known RC golden failure; gallery `tmp/t261-lead3` 528/2/131, regressed 0 vs main; vs round 2 only ced3zr4rr6 and gn3g4kzvjv differ (a ground now upright instead of rotated, checked in the SVG).
+
+## Lead fix after PR 259 codex review round 3
+
+Two P2 on locked markers, fixed by the lead (a few lines, task rounds used up):
+a marker whose pin already lands on a device pin of its net after layout is kept as it is (main published such a locked marker; round 3 refused it);
+a locked marker that must move is refused at once as NATIVE_MARKER_UNSEATED naming the layout intent, instead of replaying every candidate.
+Acceptance rerun: fast 568 tests pass; slow only the known RC golden failure; gallery `tmp/t261-lead4` byte-identical to round 3 (528/2/131, 0 regressions vs main).
