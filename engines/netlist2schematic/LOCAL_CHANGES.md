@@ -396,6 +396,7 @@ repository checker. An upstream update must reconcile these local additions.
 | `netlist2schematic/common/retained_strategies.py` | Local addition |
 | `netlist2schematic/plugins/passive_skeleton/bridge_access.py` | Local addition |
 | `netlist2schematic/plugins/passive_skeleton/bridge_reservation.py` | Local addition |
+| `netlist2schematic/plugins/passive_skeleton/module_geometry.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/normal_choice.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/placement.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/plan.py` | Local override |
@@ -406,3 +407,4 @@ repository checker. An upstream update must reconcile these local additions.
 | `tools/rsi_candidate_review.py` | Local addition |
 | `tools/rsi_coupled_review.py` | Local addition |
 | `tools/rsi_layout_routing.py` | Local addition |
+| `tools/rsi_replay.py` | Local addition |

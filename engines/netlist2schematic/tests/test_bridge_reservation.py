@@ -383,6 +383,48 @@ class BridgeReservationTests(unittest.TestCase):
         self.assertTrue(bounded_calls)
         self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
 
+    def test_horizontal_standard_fallback_cannot_widen_a_valid_compact_incumbent(self):
+        from netlist2schematic.plugins.passive_skeleton.placement import _pack_once, pack, PackingReport
+        devices=dict(A=mos('out','in'),B=mos('sink','feed'),
+                     R1=resistor('out','mid'),R2=resistor('mid','feed'))
+        cells=dict(A=(0,2),B=(4,2));original=[];reports=[];optional=[]
+        def attempt(*args,**kwargs):
+            if not kwargs.get('_bounded_reservation'):
+                result,report=_pack_once(*args,**kwargs)
+                if result is not None:original.append(deepcopy(result))
+                return result,report
+            profile=args[5]['spacing_policy'];optional.append(profile)
+            report=PackingReport(trials=1,elapsed_seconds=0,stop_reason='no_legal_slot')
+            if profile=='compact':return None,report
+            widened=deepcopy(original[-1]);widened.column_x=[x*2 for x in widened.column_x]
+            report.update(stop_reason='packed',applied=True)
+            return widened,report
+        def observed(*args,**kwargs):
+            result=pack(*args,**kwargs);reports.append(result[1]);return result
+        with patch.dict('os.environ',{FLAG:'bounded-span'}),patch(
+                'netlist2schematic.plugins.passive_skeleton.placement._pack_once',side_effect=attempt),patch(
+                'tests.test_terminal_slots.pack',side_effect=observed):
+            frame,comps,nets,index,_=incumbent(devices,cells)
+        self.assertEqual(optional,['compact','standard'])
+        self.assertEqual(frame.column_x,original[-1].column_x)
+        self.assertEqual(reports[-1]['module_spacing']['attempts'][-1]['status'],'valid_not_selected')
+        self.assertEqual(reports[-1]['bridge_axis_search']['last_stop_reason'],'no_axis_change')
+        self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
+
+    def test_optional_template_composition_timeout_keeps_legal_incumbent(self):
+        from netlist2schematic.routing.orthogonal_router import RoutingFailure
+        devices,cells=self.fixture();checks=[]
+        def deadline(stop,context):
+            if stop is not None:
+                checks.append(context)
+                if len(checks)==10:
+                    raise RoutingFailure('composition timeout',dict(reason='quality_time_budget'))
+        with patch.dict('os.environ',{FLAG:'bounded-span'}),patch(
+                'netlist2schematic.plugins.passive_skeleton.module_geometry.check_deadline',side_effect=deadline):
+            frame,comps,nets,index,_=incumbent(devices,cells)
+        self.assertEqual(len(checks),10)
+        self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
+
     def test_frame_construction_checks_deadline_inside_guest_orientation_loop(self):
         from netlist2schematic.plugins.passive_skeleton.placement import make_frame
         from netlist2schematic.routing.orthogonal_router import RoutingFailure

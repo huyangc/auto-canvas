@@ -152,7 +152,8 @@ def make_frame(par, core, comps, index, options, *, deadline=None):
     return pl
 
 
-def _geometry(par, pl, comps, index, group, vector, options):
+def _geometry(par, pl, comps, index, group, vector, options, *, deadline=None):
+    check_deadline(deadline,'passive_template')
     tree=deepcopy(group['module'])
     if group.get('mirror_bank') and tree['kind']=='parallel':
         tree['children'].reverse()
@@ -162,7 +163,8 @@ def _geometry(par, pl, comps, index, group, vector, options):
                       extra_keepout=group.get('extra_keepout',0))
     if geo is None:
         geo=template(par,pl,comps,index,tree,vector,options,spacing=policy,
-                     extra_keepout=group.get('extra_keepout',0))
+                     extra_keepout=group.get('extra_keepout',0),deadline=deadline)
+    check_deadline(deadline,'passive_template')
     if geo is None:
         raise ValueError('A passive module has no compatible legal orientation')
     space=2*options.halo+max(options.center_spacing,options.cross_clearance)
@@ -212,7 +214,7 @@ def _anchor_geometry(par, pl, comps, index, group, options, *, deadline=None):
             pa,pb=(pl.pin_world(index[n],p) for n,p in (aa,bb))
             vector=(1 if pb[0]>=pa[0] else -1,0)
             from .bridge_reservation import direction as bridge_direction
-            vector=bridge_direction(par,pl,index,group,aa,bb,options,vector)
+            vector=bridge_direction(par,pl,index,group,aa,bb,options,vector,deadline=deadline)
         return vector,aa,bb,None
     if not live:
         return None
@@ -262,7 +264,7 @@ def reserve(par, pl, comps, index, plan, options, fixed, *, axis_choices=None, d
         for gid in ordered:
             check_deadline(deadline,'bridge_reservation')
             g=by_id[gid];vector,a,b,net=_anchor_geometry(par,pl,comps,index,g,options)
-            geo=_geometry(par,pl,comps,index,g,vector,options)
+            geo=_geometry(par,pl,comps,index,g,vector,options,deadline=deadline)
             widths.append(geo[5][2]-geo[5][0]);terminals.append(a)
         minimum=sum(widths)/2+2*options.halo+2*options.center_spacing
         if not _expand_between(pl,index,*terminals,0,minimum,options.grid_step,fixed,actions,'paired_attachment_width'):
@@ -275,7 +277,7 @@ def reserve(par, pl, comps, index, plan, options, fixed, *, axis_choices=None, d
         vector,a,b,net=anchors
         if b is None:
             continue
-        geo=_geometry(par,pl,comps,index,g,vector,options);axis=geo[2]
+        geo=_geometry(par,pl,comps,index,g,vector,options,deadline=deadline);axis=geo[2]
         pa,pb=(pl.pin_world(index[n],p) for n,p in (a,b))
         ea,eb=(_point_exit(par,pl,index,t,options) for t in (a,b))
         # Both the host and guest have immutable exits. Reserve their opposing
@@ -395,7 +397,7 @@ def slot_trials(par, pl, comps, index, group, options, *, deadline=None):
     if anchored is None:
         return
     vector,a,b,net=anchored
-    geometry=_geometry(par,pl,comps,index,group,vector,options)
+    geometry=_geometry(par,pl,comps,index,group,vector,options,deadline=deadline)
     positions,orientations,axis,extent,space,envelope,connection=geometry
     transverse=1-axis;step=options.grid_step
     pa=pl.pin_world(index[a[0]],a[1]);ea=_point_exit(par,pl,index,a,options)
@@ -622,12 +624,28 @@ def pack(par, core, comps, nets, index, plan, options, *, deadline=None, seconds
                 skip_rejected_geometry=skip_rejected_geometry,_rejected_geometry=rejected_geometry,
                 **({'_bounded_reservation':True} if phase else {}),
                 **({'refine_terminal_placements':False} if not refine_terminal_placements else {}))
+            if phase and result is not None and incumbent is not None:
+                # A standard-spacing fallback may still be horizontal after
+                # the compact vertical trial failed. It is legal, but must
+                # not replace an already verified layout without changing an
+                # axis: that would widen the frame for no new bridge access.
+                old_guides=getattr(incumbent[0],'passive_module_guides',{})
+                new_guides=getattr(result,'passive_module_guides',{})
+                changed_axis=any(
+                    old_guides.get(g['id'],{}).get('direction') and
+                    new_guides.get(g['id'],{}).get('direction') and
+                    bool(old_guides[g['id']]['direction'][1])!=bool(new_guides[g['id']]['direction'][1])
+                    for g in plan['groups'] if g['role']=='bridge')
+                if not changed_axis:
+                    report.update(stop_reason='no_axis_change',valid_unselected_result=True)
+                    result=None
             used+=report['trials']
             entry=dict(profile=profile,status='valid' if result is not None else 'failed',
                 trials=report['trials'],seconds=report['elapsed_seconds'],stop_reason=report['stop_reason'],
                 allocated_trials=quota,allocated_seconds=allowance,
                 repeated_static_rejections_skipped=report.get('repeated_static_rejections_skipped',0))
             if axis_search:
+                if report.get('valid_unselected_result'):entry['status']='valid_not_selected'
                 entry['bridge_axis_phase']='incumbent' if original_axis else 'port_span'
                 timeout=report.get('reservation_timeout')
                 entry['bridge_axes']=report.get('bridge_reservation',timeout or {}).get('groups',[])
