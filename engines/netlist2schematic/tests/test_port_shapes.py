@@ -35,6 +35,27 @@ def fixture(*, output=False, mirror=False, supply='0', renamed=False, no_ac=Fals
 
 
 class PortShapeTests(unittest.TestCase):
+    def test_port_led_chain_and_rail_part_share_the_callers_deadline(self):
+        from time import perf_counter
+        from netlist2schematic.plugins.passive_skeleton.module_geometry import template
+        from netlist2schematic.routing.orthogonal_router import RoutingFailure
+        core,cs,ns,ix,plan=fixture()
+        frame=make_frame(PAR,core,cs,ix,RoutingOptions())
+        group=plan['groups'][0];seen=[];stop=perf_counter()+5
+        before=deepcopy(frame.passive_local_offsets)
+        def limited(*args,**kwargs):
+            seen.append(kwargs.get('deadline'))
+            if len(seen)==2:
+                raise RoutingFailure('rail template deadline',dict(reason='quality_time_budget'))
+            return template(*args,**kwargs)
+        with patch.dict(os.environ,{FLAG:'port-led'}),patch(
+                'netlist2schematic.plugins.passive_skeleton.port_shapes.template',side_effect=limited):
+            vector,*_=_anchor_geometry(PAR,frame,cs,ix,group,RoutingOptions())
+            with self.assertRaises(RoutingFailure):
+                _geometry(PAR,frame,cs,ix,group,vector,RoutingOptions(),deadline=stop)
+        self.assertEqual(seen,[stop,stop])
+        self.assertEqual(frame.passive_local_offsets,before)
+
     def test_real_pin_chain_turns_at_rail_and_routes_without_moving_active_frame(self):
         for output, mirror, supply in ((False, False, '0'), (False, True, '0'),
                                        (True, False, '0'), (False, False, 'vdd')):

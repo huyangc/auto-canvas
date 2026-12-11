@@ -69,7 +69,8 @@ def alternatives(par, frame, comps, nets, index, group, options, scene, channels
     saved = getattr(frame, 'passive_module_guides', {}).get(group['id'], {}).get('spacing', {})
     group['spacing_policy'] = saved.get('policy', group.get('spacing_policy', 'compact'))
     group['extra_keepout'] = saved.get('extra_keepout', group.get('extra_keepout', 0))
-    vector, anchor, other, live = _anchor_geometry(par,frame,comps,index,group,options)
+    _, anchor, other, live = _anchor_geometry(par,frame,comps,index,group,options,
+        deadline=deadline, select_bridge_axis=False)
     terminal = is_terminal(group)
     if not terminal and (group['role'] != 'bridge' or other is None):
         return
@@ -94,7 +95,7 @@ def alternatives(par, frame, comps, nets, index, group, options, scene, channels
             continue
         # Reuse the same native template and permitted pin directions.
         try:
-            geometry = _geometry(par,frame,comps,index,group,direction,options)
+            geometry = _geometry(par,frame,comps,index,group,direction,options,deadline=deadline)
         except ValueError as error:
             if str(error) != 'A passive module has no compatible legal orientation':
                 raise

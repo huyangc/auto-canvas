@@ -160,7 +160,7 @@ def _geometry(par, pl, comps, index, group, vector, options, *, deadline=None):
     policy=group.get('spacing_policy',getattr(pl,'passive_spacing_policy','compact'))
     from .port_shapes import geometry as port_geometry
     geo=port_geometry(par,pl,comps,index,group,vector,options,spacing=policy,
-                      extra_keepout=group.get('extra_keepout',0))
+                      extra_keepout=group.get('extra_keepout',0),deadline=deadline)
     if geo is None:
         geo=template(par,pl,comps,index,tree,vector,options,spacing=policy,
                      extra_keepout=group.get('extra_keepout',0),deadline=deadline)
@@ -196,7 +196,8 @@ def _translated(pl, geometry, target, step):
     return trial
 
 
-def _anchor_geometry(par, pl, comps, index, group, options, *, deadline=None):
+def _anchor_geometry(par, pl, comps, index, group, options, *, deadline=None,
+                     select_bridge_axis=True):
     """A typed direction and real port pair, not a generic net-box centroid."""
     if group.get('slot_ports') is not None:
         return group['slot_ports']
@@ -214,7 +215,8 @@ def _anchor_geometry(par, pl, comps, index, group, options, *, deadline=None):
             pa,pb=(pl.pin_world(index[n],p) for n,p in (aa,bb))
             vector=(1 if pb[0]>=pa[0] else -1,0)
             from .bridge_reservation import direction as bridge_direction
-            vector=bridge_direction(par,pl,index,group,aa,bb,options,vector,deadline=deadline)
+            if select_bridge_axis:
+                vector=bridge_direction(par,pl,index,group,aa,bb,options,vector,deadline=deadline)
         return vector,aa,bb,None
     if not live:
         return None
