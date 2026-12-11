@@ -25,7 +25,12 @@ import {
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import type { NativePlan } from "./native-plan.js";
-import type { Action, markerSeats } from "./marker-seats.js";
+import {
+  rejectedTransaction,
+  type Action,
+  type markerSeats,
+  type ReplaySeats,
+} from "./marker-seats.js";
 import {
   meetings,
   pairs,
@@ -134,9 +139,13 @@ function* seats(
   instance: Instance,
   marker: Terminal,
   start: Point,
+  fine: boolean,
 ) {
   const grid = doc.presentation.grid;
-  const step = Math.ceil(8 / grid) * grid;
+  const coarse = Math.ceil(8 / grid);
+  if (fine && coarse === 1) return;
+  const stride = fine ? 1 : coarse;
+  // Distances are in grid cells. Both passes cover the same Manhattan radius.
   // The route must meet an orthogonal marker landing, including when its
   // source symbol was rotated by an eighth turn.
   const original = Math.round((instance.placement?.rotation ?? 0) / 90) * 90;
@@ -152,13 +161,14 @@ function* seats(
     const box = visibleInstanceBounds(local, resolver)[0]?.bounds;
     if (!pin?.outward || !box) continue;
     const d = pin.outward;
-    for (let span = 1; span <= 6; span++) {
-      for (let lead = span; lead >= 1; lead--) {
+    for (let span = stride; span <= 6 * coarse; span += stride) {
+      for (let lead = span; lead >= stride; lead -= stride) {
         const side = span - lead;
+        if (fine && lead % coarse === 0 && side % coarse === 0) continue;
         for (const offset of side ? [side, -side] : [0]) {
           const target = {
-            x: start.x - (lead * d.x + offset * d.y) * step,
-            y: start.y - (lead * d.y - offset * d.x) * step,
+            x: start.x - (lead * d.x + offset * d.y) * grid,
+            y: start.y - (lead * d.y - offset * d.x) * grid,
           };
           const position = snapGridPoint(
             translate(target, pin.gridLanding, -1),
@@ -190,12 +200,17 @@ function* attachmentPoints(
   resolver: SymbolResolver,
   home: Terminal,
   pin: Point,
+  plannedJunctions: ReadonlySet<string>,
 ): Generator<{ anchor: RouteEndpoint; position: Point }> {
   const ends = doc.routes.map(routeEndpoints);
   for (const [index, pair] of ends.entries()) {
     const side = pair.findIndex((e) => endpointKey(e) === endpointKey(home));
     const other = side === -1 ? undefined : pair[1 - side];
-    if (other?.kind !== "junction" || doc.routes[index]?.legs.length !== 1)
+    if (
+      other?.kind !== "junction" ||
+      !plannedJunctions.has(other.junctionId) ||
+      doc.routes[index]?.legs.length !== 1
+    )
       continue;
     const position = resolveEndpointPoint(doc, resolver, other);
     if (!position || Math.hypot(position.x - pin.x, position.y - pin.y) > 24)
@@ -239,12 +254,17 @@ export function seatLeftoverMarkers(
   initial: ReturnType<typeof markerSeats>,
   plan: NativePlan,
   resolver: SymbolResolver,
-  replay: (edits: EditTransaction["edits"]) => SchematicDocument | undefined,
+  replay: ReplaySeats,
 ) {
   let { document, audit } = initial;
   let attempts = initial.attempts;
   const transactions = [...initial.transactions];
   const actions: (Action & { home?: Terminal })[] = [...initial.actions];
+  const plannedJunctions = new Set(
+    plan.edits.flatMap((e) =>
+      e.kind === "add_junction" ? [e.junctionId] : [],
+    ),
+  );
   for (const { marker, home, netId } of plan.leftoverMarkers ?? []) {
     const instance = document.instances.find((i) => i.id === marker.instanceId);
     const pin =
@@ -271,18 +291,21 @@ export function seatLeftoverMarkers(
     if (!hostNet) throw unseated(document, marker);
     let found = false;
     const labels = createLabelClearanceContext(document, resolver);
-    search: for (const { anchor, position: start } of attachmentPoints(
-      document,
-      resolver,
-      home,
-      pin,
-    ))
+    let rejection: Error | undefined;
+    const anchors = [
+      ...attachmentPoints(document, resolver, home, pin, plannedJunctions),
+    ];
+    const passes = [false, true].flatMap((fine) =>
+      anchors.map(({ anchor, position: start }) => ({ fine, anchor, start })),
+    );
+    search: for (const { fine, anchor, start } of passes)
       for (const { placement, bends, end, bounds } of seats(
         document,
         resolver,
         instance,
         marker,
         start,
+        fine,
       )) {
         if (labels.overlapsAt(bounds, instance.id).length) continue;
         const path = pairs([start, ...bends, end]);
@@ -332,11 +355,14 @@ export function seatLeftoverMarkers(
           ...transactions.flatMap((t) => t.edits),
           ...transaction.edits,
         ]);
-        if (!trial) continue;
-        const next = auditRouting(trial, resolver);
+        if (!trial.ok) {
+          rejection ??= rejectedTransaction(trial);
+          continue;
+        }
+        const next = auditRouting(trial.document, resolver);
         if (next.unsafeProblems.some((p) => !audit.unsafeProblems.includes(p)))
           continue;
-        document = trial;
+        document = trial.document;
         audit = next;
         actions.push({
           instanceId: instance.id,
@@ -352,7 +378,7 @@ export function seatLeftoverMarkers(
         found = true;
         break search;
       }
-    if (!found) throw unseated(document, marker);
+    if (!found) throw rejection ?? unseated(document, marker);
   }
   return { document, actions, transactions, attempts };
 }
