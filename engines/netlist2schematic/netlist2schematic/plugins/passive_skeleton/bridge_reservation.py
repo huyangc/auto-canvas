@@ -6,14 +6,14 @@ rows, roles, pin geometry and fixed positions keep their original contracts.
 from ...common.retained_strategies import strategy_mode
 
 FLAG = 'NETLIST2SCHEMATIC_RSI_BRIDGE_RESERVATION'
-VERSION = 'bridge-port-span-axis-v11'
+VERSION = 'bridge-port-span-axis-v12'
 
 
 def enabled():
     return strategy_mode(FLAG) in ('port-span', 'fitting-span', 'bounded-span')
 
 
-def direction(par, frame, index, group, first, second, options, original):
+def direction(par, frame, index, group, first, second, options, original, *, deadline=None):
     mode = strategy_mode(FLAG)
     if not enabled() or group['role'] != 'bridge' or group.get('_bridge_keep_original_axis'):
         return original
@@ -27,7 +27,8 @@ def direction(par, frame, index, group, first, second, options, original):
         if mode in ('fitting-span', 'bounded-span'):
             from .module_geometry import template
             geometry = template(par, frame, frame.comps, index, group['module'], proposed, options,
-                spacing=group.get('spacing_policy','compact'), extra_keepout=group.get('extra_keepout',0))
+                spacing=group.get('spacing_policy','compact'), extra_keepout=group.get('extra_keepout',0),
+                deadline=deadline)
             allowance = 2*options.cross_clearance if mode == 'bounded-span' else 0
             if geometry is None or abs(delta[1])+allowance < geometry['extent']+2*options.cross_clearance:
                 return original

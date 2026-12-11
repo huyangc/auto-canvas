@@ -14,6 +14,18 @@ from rsi_measure import AUDIT_VERSION, validator_identity
 
 
 class CoupledReviewTests(unittest.TestCase):
+    def test_late_delivery_timestamp_is_timeout_evidence_not_a_generation_sample(self):
+        from rsi_replay import request_timing
+        record=dict(command=['run_flow.py','--capture-candidates'],total_seconds=125,
+            delivery_completed_seconds=121,generation_deadline_status='exceeded',
+            capture_finalization={'seconds':4})
+        timing=request_timing(record)
+        self.assertIsNone(timing['generation_seconds'])
+        self.assertEqual(timing['request_total_seconds'],125)
+        self.assertEqual(timing['late_delivery_seconds'],121)
+        page=final_panel('Timeout',record,dict(status='failed'))
+        self.assertIsNone(json.loads(unescape(page.split('<pre>')[1].split('</pre>')[0]))['generation_seconds'])
+
     def test_missing_round_zero_keeps_native_metrics_but_never_claims_frozen_verdict(self):
         with patch('rsi_coupled_review.compare_audits',side_effect=AssertionError('No locked anchor')):
             result=measurement_comparison(None,{}, {},dict(status='valid'),dict(status='valid'))

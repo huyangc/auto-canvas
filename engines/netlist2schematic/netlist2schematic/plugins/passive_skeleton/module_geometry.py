@@ -9,7 +9,7 @@ from collections import defaultdict
 from math import ceil
 
 from netlist2schematic.plugins.passive_embedding.passive_embedding import VECTORS
-from netlist2schematic.routing.routing_rules import _escape, _inflate
+from netlist2schematic.routing.routing_rules import _escape, _inflate, check_deadline
 
 
 SPACING_VERSION = 'passive-module-spacing-v1'
@@ -30,7 +30,8 @@ def can_compact(tree, comps, index):
 
 
 def template(par, pl, comps, index, tree, direction, options, *, extra_keepout=0,
-             spacing='compact'):
+             spacing='compact', deadline=None):
+    check_deadline(deadline,'passive_template')
     if spacing not in ('compact','standard'):
         raise ValueError('Module spacing must be compact or standard')
     actions=[]
@@ -45,6 +46,7 @@ def template(par, pl, comps, index, tree, direction, options, *, extra_keepout=0
     def shifted(layout, along, transverse):
         delta = xy(along, transverse)
         def move(p):
+            check_deadline(deadline,'passive_template')
             return tuple(p[k]+delta[k] for k in (0, 1))
         return dict(positions={i:move(p) for i,p in layout['positions'].items()},
                     orientations=layout['orientations'], extent=layout['extent'],
@@ -52,11 +54,13 @@ def template(par, pl, comps, index, tree, direction, options, *, extra_keepout=0
     def envelope(layout):
         boxes=[]
         for i,(x,y) in layout['positions'].items():
+            check_deadline(deadline,'passive_template')
             box=par.GEO_DOC[geometry_symbol(comps[i])]['orientations'][layout['orientations'][i]]['viewBoxAABB']
             boxes.append((x+box['x'],y+box['y'],x+box['x']+box['width'],y+box['y']+box['height']))
         return (min(b[0] for b in boxes),min(b[1] for b in boxes),
                 max(b[2] for b in boxes),max(b[3] for b in boxes))
     def compose(node):
+        check_deadline(deadline,'passive_template')
         if node['kind']=='part':
             i=index[node['device']]; symbol=geometry_symbol(comps[i])
             incoming=next(p for p,n in node['pins'].items() if n==node['ends'][0])
@@ -64,6 +68,7 @@ def template(par, pl, comps, index, tree, direction, options, *, extra_keepout=0
             choices=[]
             allowed=getattr(pl,'allowed_orientations',lambda j:range(pl.n_orients(j)))
             for orient in allowed(i):
+                check_deadline(deadline,'passive_template')
                 geo=par.GEO_DOC[symbol]['orientations'][orient]
                 dirs={p['name']:VECTORS[p['direction']] for p in geo['pins']}
                 if dirs[incoming]!=tuple(-v for v in direction) or dirs[outgoing]!=direction:
@@ -91,12 +96,15 @@ def template(par, pl, comps, index, tree, direction, options, *, extra_keepout=0
             return None
         positions={}; orientations={}; wires=defaultdict(list)
         def add(child):
+            check_deadline(deadline,'passive_template')
             positions.update(child['positions']);orientations.update(child['orientations'])
             for net,segments in child['wires'].items():
+                check_deadline(deadline,'passive_template')
                 wires[net].extend(segments)
         if node['kind']=='series':
             cursor=0.;previous_start=0.
             for number,child in enumerate(children):
+                check_deadline(deadline,'passive_template')
                 start=cursor
                 # Only an unbranched part-to-part join may share the two
                 # facing exit corridors. Composite buses and source devices
@@ -122,11 +130,13 @@ def template(par, pl, comps, index, tree, direction, options, *, extra_keepout=0
             pitch=ceil((2*half+gap)/(2*step))*2*step
             lanes=[(j-(len(children)-1)/2)*pitch for j in range(len(children))]
             def pure(node):
+                check_deadline(deadline,'passive_template')
                 return (comps[index[node['device']]]['symbol'] in PASSIVE_SYMBOLS
                         if node['kind']=='part' else all(pure(c) for c in node['children']))
             if spacing=='compact' and pure(node) and len(children)>1:
                 adjacent=[0.]
                 for left,right in zip(boxes,boxes[1:]):
+                    check_deadline(deadline,'passive_template')
                     # Leave both original halos intact. Extra caller-owned
                     # keepout also remains; no foreign through-track is
                     # implicitly reserved inside an isolated passive group.
@@ -140,6 +150,7 @@ def template(par, pl, comps, index, tree, direction, options, *, extra_keepout=0
                     lanes=compact
             extent=max(c['extent'] for c in children)
             for child,lane in zip(children,lanes):
+                check_deadline(deadline,'passive_template')
                 lead=round((extent-child['extent'])/(2*step))*step
                 add(shifted(child,lead,lane))
                 wires[node['ends'][0]].append((xy(0,lane),xy(lead,lane)))
@@ -155,4 +166,5 @@ def template(par, pl, comps, index, tree, direction, options, *, extra_keepout=0
     if extra_keepout:
         layout['spacing']['extra_keepout']=extra_keepout
     layout['wires']={net:[s for s in segments if s[0]!=s[1]] for net,segments in layout['wires'].items()}
+    check_deadline(deadline,'passive_template')
     return layout
