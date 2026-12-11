@@ -30,7 +30,10 @@ RETAINED = MappingProxyType({
     'NETLIST2SCHEMATIC_RSI_DISPLAY_DOMAINS': 'coordinate',
     'NETLIST2SCHEMATIC_RSI_REGION_ORDER': 'off',
     'NETLIST2SCHEMATIC_RSI_BRIDGE_ACCESS': 'off',
-    'NETLIST2SCHEMATIC_RSI_BRIDGE_RESERVATION': 'off',
+    # Bounded bridge-axis reservation: frozen 100-case regression and exact
+    # engineer-reviewed outputs. The broader shape-search prototype stays off.
+    # See coupled-optimization-results.md for unknown metrics and limitations.
+    'NETLIST2SCHEMATIC_RSI_BRIDGE_RESERVATION': 'bounded-span',
     'NETLIST2SCHEMATIC_RSI_PRESENTATION_ELIGIBILITY': 'verify',
 })
 

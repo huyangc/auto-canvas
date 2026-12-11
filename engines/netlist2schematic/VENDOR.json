@@ -748,7 +748,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "dc9599604c04e934b7a88c30c35da598bcbdc9448e698e1f1b08dd05d0a240a2",
+        "sha256": "f218f482a18a05ffd9346ad7473c3a5dcc15da49f6475d4d2262ac66a9ec8dc7",
         "task": "RSI-coupled-opt-20261211",
         "added": true
       }
@@ -1099,7 +1099,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "7d5b03381661310f5fd43339a78c77614601a14fa83ee40cb7967ea51adbbd9a",
+        "sha256": "de83ae6e7f569a0ee791cca0a3b0d309b2b559d8cffb8b708478b759c529b53d",
         "task": "RSI-eval100; RSI-eval100-round3; RSI-round4; RSI-layout-round5; RSI-coupled-opt-20261211",
         "added": true
       }
@@ -2543,7 +2543,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "be914c3fb2f2306ccc64e828f3279d0d525de0a28c11f3111d5dc08d96fff6c7",
+        "sha256": "ab65755a9a2e487184daa08b6e2f70fccd6d36cbc6e6b907008867d5c64d1df9",
         "task": "RSI-coupled-opt-20261211",
         "added": true
       }
@@ -3070,8 +3070,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "19a3af840ee73fee62a6a1870565b3ed97b94feaef328db9a45fe30ea597f215",
-        "task": "RSI-eval100; RSI-eval100-round3; RSI-round4; RSI-layout-round5",
+        "sha256": "4f2490d8eedf84de90b4a341d44bb3a6dce500321fe10b592d81e68ff1452873",
+        "task": "RSI-eval100; RSI-eval100-round3; RSI-round4; RSI-layout-round5; RSI-coupled-opt-20261211",
         "added": true
       }
     },
@@ -3797,5 +3797,5 @@
       "upstreamBlob": "0bba9d16d032e5245e59278f0b7c7ed6617cfff8"
     }
   },
-  "localChangesSha256": "885cd14f764b33e1c061c3b5b5975214eae306332d5c3fe313dd35241e602020"
+  "localChangesSha256": "8bfb1b6cea782a79a6630c0efbd6a5baab800df1ed6cd9510fc917e4e36ee65f"
 }

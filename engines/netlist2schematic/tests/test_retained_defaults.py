@@ -33,8 +33,31 @@ class RetainedDefaultTests(unittest.TestCase):
             'NETLIST2SCHEMATIC_RSI_REGION_ORDER': 'off',
             'NETLIST2SCHEMATIC_RSI_PRESENTATION_ELIGIBILITY': 'verify',
         }
-        self.assertEqual(len(set(RETAINED) - set(round_five)), 14)
+        coupled = {
+            'NETLIST2SCHEMATIC_RSI_BRIDGE_ACCESS': 'off',
+            'NETLIST2SCHEMATIC_RSI_BRIDGE_RESERVATION': 'bounded-span',
+        }
+        self.assertEqual(len(set(RETAINED) - set(round_five) - set(coupled)), 14)
         self.assertEqual({key: strategy_mode(key) for key in round_five}, round_five)
+        self.assertEqual({key: strategy_mode(key) for key in coupled}, coupled)
+
+    def test_default_bridge_reserves_only_missing_gap_and_has_independent_rollback(self):
+        from tests.test_bridge_reservation import BridgeReservationTests, incumbent, PAR, OPTIONS
+        from netlist2schematic.plugins.passive_skeleton.placement import _anchor_geometry
+        devices,cells=BridgeReservationTests().fixture();cells['B']=(1,2)
+        devices['A'].update(type='PMOS',model='PMOS',s='vdd',bulk='vdd')
+        with patch('netlist2schematic.routing.orthogonal_router._find_path',
+                   side_effect=AssertionError('No A* during initial reservation')):
+            frame,cs,ns,ix,plan=incumbent(devices,cells)
+        self.assertEqual(frame.pos_of(ix['B'])[1]-frame.pos_of(ix['A'])[1],142)
+        self.assertEqual(_anchor_geometry(PAR,frame,cs,ix,plan['groups'][0],OPTIONS)[0][0],0)
+        flag='NETLIST2SCHEMATIC_RSI_BRIDGE_RESERVATION'
+        with patch.dict(os.environ,{flag:'off'}):
+            old,cs,ns,ix,plan=incumbent(devices,cells)
+            self.assertEqual(_anchor_geometry(PAR,old,cs,ix,plan['groups'][0],OPTIONS)[0][1],0)
+            self.assertEqual(old.pos_of(ix['B'])[1]-old.pos_of(ix['A'])[1],126)
+            self.assertEqual(strategy_mode('NETLIST2SCHEMATIC_RSI_PORT_SHAPES'),'port-led')
+            self.assertEqual(strategy_mode('NETLIST2SCHEMATIC_RSI_BRIDGE_ACCESS'),'off')
 
     def test_round_five_independent_rollback_does_not_disable_other_gains(self):
         flags = ('PORT_SHAPES', 'FORK_DOMAINS', 'DISPLAY_DOMAINS', 'PRESENTATION_ELIGIBILITY')
