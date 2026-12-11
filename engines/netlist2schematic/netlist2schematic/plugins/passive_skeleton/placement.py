@@ -267,14 +267,14 @@ def reserve(par, pl, comps, index, plan, options, fixed):
         from .bridge_reservation import FLAG as axis_flag
         from ...common.retained_strategies import strategy_mode
         if (g['role']=='bridge' and axis==1
-                and strategy_mode(axis_flag)=='fitting-span'):
+                and strategy_mode(axis_flag) in ('fitting-span','bounded-span')):
             # This side corridor does not splice the two host escape segments
             # end-to-end. The template already contains guest escapes; reserve
             # its height and two turning clearances, then use the usual checks.
             # Direction selection already proved the longitudinal escape span
             # sufficient. Do not count host escapes a second time and stretch
             # the active column merely to keep that existing side corridor.
-            minimum=abs(pb[axis]-pa[axis])
+            minimum=abs(pb[axis]-pa[axis])+max(0.,geo[3]+2*options.cross_clearance-abs(eb[axis]-ea[axis]))
         if pl.cell_of[index[a[0]]][1-axis]!=pl.cell_of[index[b[0]]][1-axis]:
             if not _expand_between(pl,index,a,b,axis,minimum,options.grid_step,fixed,actions,'inline_length' if axis else 'bridge_length'):
                 return None,actions
