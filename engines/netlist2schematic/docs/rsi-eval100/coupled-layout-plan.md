@@ -1,12 +1,13 @@
 # 有源骨架与内部附件耦合模板
 
-- Status: approved（用户 Goal 已授权实施，审美取舍由实际图对复核）
+- Status: stage-closed（500例归纳与代表性原型验证完成；连续试验无整体收益，停止本原型扩展，未默认启用）
 - Branch: `N2Simprove-by-zsh-coupled-20261211`
 - Base: 2026-12-11 实际 fetch 得到的远端 main `e9231fb67c1cafef0432db0060aec91fe462dc57`。
 - Worktree: `D:/ac-coupled-1211`
 - Evidence: `D:/auto-canvas-huyangc/.local/coupled-layout-20261211/`
 - Scope: 仅 `engines/netlist2schematic/`。计划随算法文档保存，遵守用户不修改其他目录的要求。
 - 不合入 main；原工作区的未提交文件保留。
+- 阶段结果、失败及未执行事项见 [结果报告](coupled-layout-results.md)。不以识别成功代替布局改善。
 - 已将仅含任务计划的开发提交重放到最新 `origin/main`，merge-base 与其完全一致。
   `65fb9100..e9231fb6` 没有引擎目录变更；此前只读调查仍可用，正式基线身份已更新。
 
