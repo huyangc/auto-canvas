@@ -366,3 +366,39 @@ repository checker. An upstream update must reconcile these local additions.
 | --- | --- |
 | `docs/rsi-eval100/main-integration-20261210.md` | Local addition |
 | `docs/rsi-eval100/round3-plan.md` | Local addition |
+
+## RSI-coupled-opt-20261211 local experiment
+
+Task branch: `N2Simprove-by-zsh-coupled-opt-20261211`. Task base: `cf9ec49ee6fc2be85e63d57f4409915d313f4f92`.
+Scope, actual promotion status, opt-outs and evidence
+are in `docs/rsi-eval100/coupled-optimization-results.md`. Recording provenance does not itself enable a strategy.
+Original experiment reports preserve the defaults of their own frozen versions.
+
+Existing upstream commit/blob/hash pins are preserved. New paths use the null
+Git OID and empty-content SHA-256 as **absence sentinels**, with `local.added=true`;
+they were not imported from the pinned upstream commit. Every actual payload
+has a local SHA-256. The unchanged repository checker verifies these hashes and
+this ledger, and refuses an upstream sync over recorded local edits.
+
+Refresh only this task's diff from the engine directory with:
+
+```text
+python tools/rsi_vendor.py --git "<git>" --base "cf9ec49ee6fc2be85e63d57f4409915d313f4f92" --task "RSI-coupled-opt-20261211" --branch "N2Simprove-by-zsh-coupled-opt-20261211" --report "docs/rsi-eval100/coupled-optimization-results.md"
+```
+
+This command does not change runtime code, symbols, the upstream commit, or the
+repository checker. An upstream update must reconcile these local additions.
+
+| File | Provenance |
+| --- | --- |
+| `docs/rsi-eval100/coupled-optimization-plan.md` | Local addition |
+| `docs/rsi-eval100/coupled-optimization-results.md` | Local addition |
+| `netlist2schematic/common/retained_strategies.py` | Local addition |
+| `netlist2schematic/plugins/passive_skeleton/bridge_access.py` | Local addition |
+| `netlist2schematic/plugins/passive_skeleton/bridge_reservation.py` | Local addition |
+| `netlist2schematic/plugins/passive_skeleton/normal_choice.py` | Local override |
+| `netlist2schematic/plugins/passive_skeleton/placement.py` | Local override |
+| `tests/test_bridge_access.py` | Local addition |
+| `tests/test_bridge_reservation.py` | Local addition |
+| `tests/test_rsi_coupled_review.py` | Local addition |
+| `tools/rsi_coupled_review.py` | Local addition |
