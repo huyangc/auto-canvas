@@ -328,7 +328,7 @@ def _reserve_control_access(par,pl,comps,index,groups,options,fixed,actions,*,de
         port_shaped=port_intent(par,pl,comps,index,g) is not None
         if b is not None or a[1] != CONTROLS.get(comps[index[a[0]]]['symbol']) or (g['role']!='port_extension' and not port_shaped):return None
         if outward!=VECTORS[pl.pin_dir(index[a[0]],a[1])]:return None
-        trial=next(slot_trials(par,pl,comps,index,g,options),None)
+        trial=next(slot_trials(par,pl,comps,index,g,options,deadline=deadline),None)
         if trial is None:return None
         boxes=[body_rect(par,trial,index[n]) for n in g['members']]
         rect=(min(r[0] for r in boxes),min(r[1] for r in boxes),max(r[2] for r in boxes),max(r[3] for r in boxes))
@@ -378,10 +378,11 @@ def _reserve_control_access(par,pl,comps,index,groups,options,fixed,actions,*,de
     return True
 
 
-def slot_trials(par, pl, comps, index, group, options):
+def slot_trials(par, pl, comps, index, group, options, *, deadline=None):
     from ...common.retained_strategies import strategy_mode
     from .bridge_reservation import enabled as bridge_axis_enabled
-    anchored=_anchor_geometry(par,pl,comps,index,group,options)
+    check_deadline(deadline,'bridge_slot_trials')
+    anchored=_anchor_geometry(par,pl,comps,index,group,options,deadline=deadline)
     if anchored is None:
         return
     vector,a,b,net=anchored
@@ -460,11 +461,12 @@ def slot_trials(par, pl, comps, index, group, options):
     # Derive additional channels from real obstacle edges, instead of trying
     # only +/-20 around a blocked tail or bridge. Keep the nearest few stable.
     from netlist2schematic.routing.routing_rules import build_scene
-    scene=build_scene(par,comps_to_nets(comps),pl,index,options=options)
+    scene=build_scene(par,comps_to_nets(comps),pl,index,options=options,deadline=deadline)
     extra=[];relevant=[]
     for target in targets[:2]:
         longitudinal=(envelope[axis]+target[axis],envelope[axis+2]+target[axis])
         for owner,rect in scene.body_rects+scene.marker_rects:
+            check_deadline(deadline,'bridge_slot_channels')
             if min(longitudinal[1],rect[axis+2])<max(longitudinal[0],rect[axis])-options.halo:continue
             relevant.append(rect)
             for coordinate in (rect[transverse]-options.center_spacing-envelope[transverse+2],
@@ -473,10 +475,12 @@ def slot_trials(par, pl, comps, index, group, options):
     extra.sort(key=lambda t:(abs(t[0]-targets[0][0])+abs(t[1]-targets[0][1]),tuple(t)))
     seen=set();ordered=[]
     for target in targets:
+        check_deadline(deadline,'bridge_slot_channels')
         key=tuple(snap(v,step) for v in target)
         if key not in seen:seen.add(key);ordered.append(key)
     added=0;channels={t[transverse] for t in ordered}
     for target in extra:
+        check_deadline(deadline,'bridge_slot_channels')
         key=tuple(snap(v,step) for v in target)
         if key in seen or key[transverse] in channels:continue
         seen.add(key);channels.add(key[transverse]);ordered.append(key);added+=1
@@ -490,6 +494,7 @@ def slot_trials(par, pl, comps, index, group, options):
             key=tuple(snap(v,step) for v in target)
             if key not in seen:seen.add(key);ordered.append(key)
     for target in ordered:
+        check_deadline(deadline,'bridge_slot_trials')
         trial=_translated(pl,geometry,target,step)
         # The selected edge is a concrete real-port channel, not a net-box
         # centroid. Keep both ordinary L options; the common rule set decides.
@@ -501,6 +506,7 @@ def slot_trials(par, pl, comps, index, group, options):
             choices=[old+[(ends[1],s)] for old,s in itertools.product(choices,
                 _approach_paths(par,trial,index,b,ports[1],options))]
         for extra in choices:
+            check_deadline(deadline,'bridge_slot_trials')
             candidate=deepcopy(trial)
             guide=candidate.passive_module_guides[group['id']]
             for name,segments in extra:
@@ -568,7 +574,7 @@ def pack(par, core, comps, nets, index, plan, options, *, deadline=None, seconds
     # successful packing. Establish that fully checked incumbent first; the
     # alternative uses only remaining time/trials and can never discard it.
     axis_order=(True,False) if axis_search else (False,)
-    incumbent=None;selected_attempt=None;resumable=None
+    incumbent=None;selected_attempt=None;resumable=None;optional_attempted=False
     for phase,original_axis in enumerate(axis_order):
         if phase and (perf_counter()>=stop or used>=max_trials):break
         if phase:
@@ -601,6 +607,7 @@ def pack(par, core, comps, nets, index, plan, options, *, deadline=None, seconds
             for group in attempt_plan['groups']:
                 group['spacing_policy']=profile
                 if original_axis and group['role']=='bridge':group['_bridge_keep_original_axis']=True
+            optional_attempted=optional_attempted or bool(phase)
             result,report=_pack_once(par,core,comps,nets,index,attempt_plan,options,
                 deadline=min(stop,perf_counter()+allowance),seconds=allowance,max_trials=quota,
                 skip_rejected_geometry=skip_rejected_geometry,_rejected_geometry=rejected_geometry,
@@ -613,7 +620,9 @@ def pack(par, core, comps, nets, index, plan, options, *, deadline=None, seconds
                 repeated_static_rejections_skipped=report.get('repeated_static_rejections_skipped',0))
             if axis_search:
                 entry['bridge_axis_phase']='incumbent' if original_axis else 'port_span'
-                entry['bridge_axes']=report.get('bridge_reservation',{}).get('groups',[])
+                timeout=report.get('reservation_timeout')
+                entry['bridge_axes']=report.get('bridge_reservation',timeout or {}).get('groups',[])
+                if timeout:entry['reservation_timeout']=deepcopy(timeout)
             attempts.append(entry)
             if (axis_search and (original_axis or resumable is None)
                     and getattr(report,'checkpoint',None) is not None
@@ -624,13 +633,13 @@ def pack(par, core, comps, nets, index, plan, options, *, deadline=None, seconds
                 selected_attempt=len(attempts)-1
                 break
     if incumbent is not None:result,report=incumbent
-    elif resumable is not None:report=resumable
+    elif optional_attempted and resumable is not None:report=resumable
     if axis_search:
         report['bridge_axis_search']=dict(policy='verified_incumbent_first',
             selected=attempts[selected_attempt]['bridge_axis_phase'] if selected_attempt is not None else None,
             last_stop_reason=attempts[-1]['stop_reason'],
             retained_incumbent=selected_attempt is not None and selected_attempt<len(attempts)-1,
-            retained_checkpoint=incumbent is None and resumable is not None)
+            retained_checkpoint=incumbent is None and optional_attempted and resumable is not None)
     report['repeated_static_rejections_skipped']=sum(a['repeated_static_rejections_skipped'] for a in attempts)
     report.update(trials=used,seconds_limit=seconds,max_trials=max_trials,
         elapsed_seconds=round(perf_counter()-started,6),module_spacing=dict(version=SPACING_VERSION,
@@ -724,7 +733,8 @@ def _pack_once(par, core, comps, nets, index, plan, options, *, deadline=None, s
         if position==len(batch):
             yield state
             return
-        for trial in slot_trials(par,state,comps,index,batch[position],options):
+        for trial in slot_trials(par,state,comps,index,batch[position],options,
+                **({'deadline':stop} if _bounded_reservation else {})):
             if perf_counter()>=stop:
                 return
             yield from batch_trials(trial,batch,position+1)
