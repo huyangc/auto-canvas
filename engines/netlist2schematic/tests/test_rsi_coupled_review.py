@@ -5,24 +5,37 @@ import tempfile
 import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
-from rsi_coupled_review import bound_record
+from rsi_coupled_review import bound_record, bound_archive
 from rsi_experiment import save,file_hash
+from rsi_measure import AUDIT_VERSION, validator_identity
 
 
 class CoupledReviewTests(unittest.TestCase):
     def fixture(self,root):
         source=root/'input.cir';source.write_text('R1 a b 1k\n',encoding='utf8')
-        protocol=dict(inputs={'A':dict(source=str(source),sha256=file_hash(source))})
+        protocol=dict(inputs={'A':dict(source=str(source),sha256=file_hash(source),cell=None)},
+                      parameters=['--seed','123'],code_files={},resources={})
         save(root/'protocol.json',protocol)
         output=root/'runs/layout-routing-new/A/attempt-01';output.mkdir(parents=True)
         native=output/'p.json';native.write_text('{}',encoding='utf8')
         svg=output/'p.svg';svg.write_text('<svg/>',encoding='utf8')
         record=dict(tag='A',label='layout-routing-new',source=str(source),source_sha256=file_hash(source),
-                    output=str(output),code_files={'code.py':'hash'},placement=str(native),formal_svg=str(svg))
+                    output=str(output),code_files={'code.py':'hash'},placement=str(native),formal_svg=str(svg),
+                    production_defaults=False,experiment_env={'NETLIST2SCHEMATIC_RSI_TEST':'on'},
+                    command=['python','run_flow.py',str(source),'--seed','123','--out-dir',str(output)],
+                    status='complete_artifacts_pending_independent_audit',exit_code=0)
+        formal=output/'formal.json'
+        save(formal,dict(original_placement=str(native),original_file_sha256=file_hash(native),svg_sha256=file_hash(svg)))
+        record['flow_result']=dict(native_valid=True,native_placement=str(native),native_sha256=file_hash(native),
+            display=dict(status='valid',record=str(formal),primary_svg=str(svg),svg_sha256=file_hash(svg)))
+        save(output/'flow-result.json',record['flow_result'])
         path=output/'experiment-record.json';save(path,record)
-        audit=dict(status='valid',record_sha256=file_hash(path),native_sha256=file_hash(native),formal_svg_sha256=file_hash(svg))
+        audit=dict(status='valid',record_sha256=file_hash(path),native_sha256=file_hash(native),formal_svg_sha256=file_hash(svg),
+                   audit_version=AUDIT_VERSION,validator_identity=validator_identity(protocol),
+                   delivery_sha256=file_hash(output/'flow-result.json'),formal_record_sha256=file_hash(formal))
         save(output/'independent-audit.json',audit)
-        save(root/'runs/layout-routing-new/request-plan.json',dict(cases=['A'],code_files=record['code_files'],protocol_sha256=file_hash(root/'protocol.json')))
+        save(root/'runs/layout-routing-new/request-plan.json',dict(cases=['A'],code_files=record['code_files'],
+             production_defaults=False,environment=record['experiment_env'],protocol_sha256=file_hash(root/'protocol.json')))
         return protocol,path,record,audit
 
     def test_actual_bound_record_is_accepted(self):
@@ -45,6 +58,33 @@ class CoupledReviewTests(unittest.TestCase):
             record['formal_svg']=str(other);save(path,record)
             audit['record_sha256']=file_hash(path);save(path.with_name('independent-audit.json'),audit)
             with self.assertRaises(ValueError):bound_record(root,'layout-routing-new','A',protocol)
+
+    def test_changed_seed_or_treatment_is_not_a_same_parameter_comparison(self):
+        for key in ('command','experiment_env'):
+            with self.subTest(key=key),tempfile.TemporaryDirectory() as directory:
+                root=Path(directory);protocol,path,record,audit=self.fixture(root)
+                if key=='command':record[key][4]='456'
+                else:record[key]={}
+                save(path,record);audit['record_sha256']=file_hash(path)
+                save(path.with_name('independent-audit.json'),audit)
+                with self.assertRaises(ValueError):bound_record(root,'layout-routing-new','A',protocol)
+
+    def test_changed_delivery_or_validator_requires_reaudit(self):
+        for key in ('flow-result.json','formal.json','validator'):
+            with self.subTest(key=key),tempfile.TemporaryDirectory() as directory:
+                root=Path(directory);protocol,path,record,audit=self.fixture(root)
+                if key=='validator':protocol['code_files']['different.py']='new'
+                else:save(path.with_name(key),{})
+                with self.assertRaises(ValueError):bound_record(root,'layout-routing-new','A',protocol)
+
+    def test_candidate_source_is_bound_even_without_final_delivery(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);protocol,path,record,audit=self.fixture(root)
+            info=protocol['inputs']['A'];archive=path.with_name('manifest.json')
+            value=dict(source_netlist=info['source'],source_sha256=info['sha256'],source_cell=None,snapshots={})
+            save(archive,value);bound_archive(archive,info)
+            value['source_cell']='other';save(archive,value)
+            with self.assertRaises(ValueError):bound_archive(archive,info)
 
 
 if __name__=='__main__':unittest.main()

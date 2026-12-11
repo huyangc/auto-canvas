@@ -7,6 +7,9 @@ from pathlib import Path
 
 from rsi_experiment import read, save, file_hash
 from rsi_candidate_review import build_case
+from rsi_layout_panel import verify_plan_record
+from rsi_replay import verify_request_parameters
+from rsi_measure import checked_audit
 
 
 def bound_record(root, label, tag, protocol):
@@ -14,6 +17,8 @@ def bound_record(root, label, tag, protocol):
     record, audit = read(path), read(path.with_name('independent-audit.json'))
     plan = read(root/'runs'/label/'request-plan.json')
     info = protocol['inputs'][tag]
+    verify_request_parameters(record, protocol, tag, path)
+    verify_plan_record(record, plan, tag)
     if (record['tag'] != tag or record['label'] != label or tag not in plan['cases']
             or Path(record['source']).resolve() != Path(info['source']).resolve()
             or record['source_sha256'] != info['sha256']
@@ -23,6 +28,9 @@ def bound_record(root, label, tag, protocol):
             or plan['protocol_sha256'] != file_hash(root/'protocol.json')
             or audit['record_sha256'] != file_hash(path)):
         raise ValueError('Mismatched or stale comparison record: '+str(path))
+    audit = checked_audit(path, record, audit, protocol)
+    if audit['status'] == 'pending':
+        raise ValueError('Independent audit needs revalidation: '+str(path))
     if audit['status'] == 'valid':
         if (not all(Path(record[key]).resolve().is_relative_to(path.parent.resolve())
                     for key in ('placement','formal_svg'))
@@ -30,6 +38,23 @@ def bound_record(root, label, tag, protocol):
                 or audit['formal_svg_sha256'] != file_hash(record['formal_svg'])):
             raise ValueError('Saved drawing changed: '+str(path))
     return record, audit
+
+
+def bound_archive(path, info):
+    """Bind failed-run snapshots too: a delivery is not always available."""
+    archive = read(path)
+    snapshots=[]
+    for item in archive.get('snapshots', {}).values():
+        candidate=Path(item['path']).resolve()
+        if not candidate.is_relative_to(path.parent.resolve()) or file_hash(candidate)!=item['sha256']:
+            raise ValueError('Unbound candidate snapshot: '+str(candidate))
+        snapshots.append(read(candidate))
+    for data in [archive, *snapshots]:
+        if (Path(data['source_netlist']).resolve() != Path(info['source']).resolve()
+                or data['source_sha256'] != info['sha256']
+                or data.get('source_cell') != info.get('cell')):
+            raise ValueError('Candidate archive belongs to a different request: '+str(path))
+    return archive
 
 
 def image(path):
@@ -61,6 +86,7 @@ def build(root, baseline, current, cases, name):
             raise ValueError('Ground-truth image changed: '+tag)
         candidate = None
         if archive.is_file():
+            bound_archive(archive, protocol['inputs'][tag])
             candidate = build_case(archive, target/tag, gt=gt,
                 flow_result=out/'flow-result.json', title=tag+' 同次候选')
         row=dict(case=tag, baseline=old, current=new,
