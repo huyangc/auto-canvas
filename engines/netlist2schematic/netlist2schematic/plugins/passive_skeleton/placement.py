@@ -264,6 +264,17 @@ def reserve(par, pl, comps, index, plan, options, fixed):
         # Both the host and guest have immutable exits. Reserve their opposing
         # approach segments as well as the visible symbol, not just a body gap.
         minimum=geo[3]+sum(abs(e[0]-p[0])+abs(e[1]-p[1]) for e,p in ((ea,pa),(eb,pb)))+2*(options.halo+options.grid_step)+2*options.center_spacing
+        from .bridge_reservation import FLAG as axis_flag
+        from ...common.retained_strategies import strategy_mode
+        if (g['role']=='bridge' and axis==1
+                and strategy_mode(axis_flag)=='fitting-span'):
+            # This side corridor does not splice the two host escape segments
+            # end-to-end. The template already contains guest escapes; reserve
+            # its height and two turning clearances, then use the usual checks.
+            # Direction selection already proved the longitudinal escape span
+            # sufficient. Do not count host escapes a second time and stretch
+            # the active column merely to keep that existing side corridor.
+            minimum=abs(pb[axis]-pa[axis])
         if pl.cell_of[index[a[0]]][1-axis]!=pl.cell_of[index[b[0]]][1-axis]:
             if not _expand_between(pl,index,a,b,axis,minimum,options.grid_step,fixed,actions,'inline_length' if axis else 'bridge_length'):
                 return None,actions
@@ -355,7 +366,7 @@ def _reserve_control_access(par,pl,comps,index,groups,options,fixed,actions):
 
 def slot_trials(par, pl, comps, index, group, options):
     from ...common.retained_strategies import strategy_mode
-    from .bridge_reservation import FLAG as axis_flag
+    from .bridge_reservation import enabled as bridge_axis_enabled
     anchored=_anchor_geometry(par,pl,comps,index,group,options)
     if anchored is None:
         return
@@ -382,7 +393,7 @@ def slot_trials(par, pl, comps, index, group, options):
                     shifted=list(target);shifted[1]+=sign*(options.halo+2*step)
                     targets=[shifted,target]
                 else:targets=[target]
-            elif group['role']=='bridge' and strategy_mode(axis_flag)=='port-span':
+            elif group['role']=='bridge' and bridge_axis_enabled():
                 # A transverse bridge is not a conduction-axis constraint.
                 # Keep both side corridors available instead of forcing its
                 # body onto the active column between the two host pins.
@@ -604,10 +615,10 @@ def _pack_once(par, core, comps, nets, index, plan, options, *, deadline=None, s
         groups=deepcopy(_resume['groups'])
         expansions=deepcopy(_resume['expansions'])
     report['expansions']=expansions
-    from .bridge_reservation import FLAG as axis_flag, VERSION as axis_version
+    from .bridge_reservation import FLAG as axis_flag, VERSION as axis_version, enabled as bridge_axis_enabled
     from ...common.retained_strategies import strategy_mode
-    if strategy_mode(axis_flag)=='port-span':
-        report['bridge_reservation']=dict(version=axis_version,groups=[
+    if bridge_axis_enabled():
+        report['bridge_reservation']=dict(version=axis_version,mode=strategy_mode(axis_flag),groups=[
             dict(group=g['id'],members=list(g['members']),direction=list(g['slot_ports'][0]),
                  hosts=[list(t) for t in g['slot_ports'][1:3]])
             for g in (groups or []) if g['role']=='bridge' and g.get('slot_ports')])
