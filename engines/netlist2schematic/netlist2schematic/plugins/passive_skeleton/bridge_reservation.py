@@ -6,7 +6,7 @@ rows, roles, pin geometry and fixed positions keep their original contracts.
 from ...common.retained_strategies import strategy_mode
 
 FLAG = 'NETLIST2SCHEMATIC_RSI_BRIDGE_RESERVATION'
-VERSION = 'bridge-port-span-axis-v5'
+VERSION = 'bridge-port-span-axis-v6'
 
 
 def enabled():

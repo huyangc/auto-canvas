@@ -75,6 +75,26 @@ def archive_provenance(record,path):
     return 'audit_bound_archive'
 
 
+def review_candidates(record, audit, archive, target, info, gt, tag):
+    """Record/audit binding is checked by bound_record before this call."""
+    provenance=archive_provenance(record,archive)
+    if audit['status']!='valid' and provenance!='audit_bound_archive':
+        return dict(candidates={cid:dict(status='unverified_request_provenance',
+            reason='请求失败且旧归档未绑定独立哈希；保留快照，不展示为已验证同次候选')
+            for cid in ('2','3')})
+    bound_archive(archive,info)
+    # An audited archive remains attributable when the whole request fails.
+    # Only its independently verified candidate drawings may then be shown.
+    candidate=build_case(archive,target,gt=gt,
+        flow_result=Path(record['output'])/'flow-result.json' if audit['status']=='valid' else None,
+        title=tag+(' 同次候选' if provenance=='audit_bound_archive'
+                   else ' 保存候选：旧归档未独立绑定运行归属'))
+    candidate['request_provenance']=provenance
+    for item in candidate.get('candidates',{}).values():
+        item['request_provenance']=provenance
+    return candidate
+
+
 def build(root, baseline, current, cases, name):
     root = Path(root).resolve()
     protocol = read(root/'protocol.json')
@@ -109,22 +129,7 @@ def build(root, baseline, current, cases, name):
             raise ValueError('Ground-truth image changed: '+tag)
         candidate = None
         if archive.is_file():
-            if new_audit['status'] == 'valid':
-                bound_archive(archive, protocol['inputs'][tag])
-                provenance=archive_provenance(new,archive)
-                candidate = build_case(archive, target/tag, gt=gt,
-                    flow_result=out/'flow-result.json', title=tag+(' 同次候选' if provenance=='audit_bound_archive'
-                        else ' 保存候选：旧归档未独立绑定运行归属'))
-                candidate['request_provenance']=provenance
-                for item in candidate.get('candidates',{}).values():
-                    item['request_provenance']=provenance
-            else:
-                # Legacy failed requests have no independently bound archive
-                # digest. Preserve their files, but never certify self-signed
-                # snapshots as this request or expose an unaudited delivery.
-                candidate=dict(candidates={cid:dict(status='unverified_request_provenance',
-                    reason='整次请求未通过独立验收，候选归属缺少独立哈希记录；保留原始快照，暂不展示为已验证同次候选')
-                    for cid in ('2','3')})
+            candidate=review_candidates(new,new_audit,archive,target/tag,protocol['inputs'][tag],gt,tag)
         row=dict(case=tag, baseline=old, current=new,
                  baseline_audit=old_audit, current_audit=new_audit,
                  candidates=candidate, frozen_comparison=comparison)
