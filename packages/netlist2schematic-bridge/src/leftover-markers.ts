@@ -14,6 +14,7 @@ import {
 import type { EditTransaction } from "@icm/edit-engine";
 import {
   createRoutePath,
+  isPowerMarkerSymbol,
   routeElectricalConnections,
   routeEndpoints,
   snapGridPoint,
@@ -329,7 +330,7 @@ export function seatLeftoverMarkers(
     );
     if (!hostNet) throw unseated(document, marker);
     // A marker whose pin already lands on a device pin of its net is seated
-    // as it is.
+    // as it is (that is a visible contact).
     const landing = resolveEndpointConnection(
       document,
       resolver,
@@ -338,7 +339,14 @@ export function seatLeftoverMarkers(
     if (
       landing &&
       hostNet.terminals.some((t) => {
-        if (t.instanceId === instance.id) return false;
+        // Another marker is not a device: two touching markers stay adrift.
+        const owner = document.instances.find((i) => i.id === t.instanceId);
+        if (
+          !owner ||
+          isPowerMarkerSymbol(owner.symbolId) ||
+          owner.symbolId === "vdd"
+        )
+          return false;
         const p = resolveEndpointConnection(document, resolver, {
           kind: "terminal",
           ...t,
