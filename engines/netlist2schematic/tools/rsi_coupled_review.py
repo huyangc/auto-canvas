@@ -61,7 +61,7 @@ def bound_archive(path, info):
 
 
 def image(path):
-    return '<img src="data:image/svg+xml;base64,'+base64.b64encode(Path(path).read_bytes()).decode()+'">'
+    return '<img loading="lazy" src="data:image/svg+xml;base64,'+base64.b64encode(Path(path).read_bytes()).decode()+'">'
 
 
 def build(root, baseline, current, cases, name):
@@ -87,6 +87,8 @@ def build(root, baseline, current, cases, name):
         old_label,new_label=(label.format(tag=tag) for label in (baseline,current))
         old, old_audit = bound_record(root, old_label, tag, protocol)
         new, new_audit = bound_record(root, new_label, tag, protocol)
+        if old['code_files'] != protocol['code_files'] or old['production_defaults'] is not True:
+            raise ValueError('This exporter requires the frozen baseline defaults, not a later incumbent')
         comparison=compare_audits(decision,old_audit,new_audit,old_audit,
             scope_hash=frozen_case_scope(root,tag),unit_h=40)
         out = Path(new['output'])
@@ -96,21 +98,29 @@ def build(root, baseline, current, cases, name):
             raise ValueError('Ground-truth image changed: '+tag)
         candidate = None
         if archive.is_file():
-            bound_archive(archive, protocol['inputs'][tag])
-            candidate = build_case(archive, target/tag, gt=gt,
-                flow_result=out/'flow-result.json', title=tag+' 同次候选')
+            if new_audit['status'] == 'valid':
+                bound_archive(archive, protocol['inputs'][tag])
+                candidate = build_case(archive, target/tag, gt=gt,
+                    flow_result=out/'flow-result.json', title=tag+' 同次候选')
+            else:
+                # Legacy failed requests have no independently bound archive
+                # digest. Preserve their files, but never certify self-signed
+                # snapshots as this request or expose an unaudited delivery.
+                candidate=dict(candidates={cid:dict(status='unverified_request_provenance',
+                    reason='整次请求未通过独立验收，候选归属缺少独立哈希记录；保留原始快照，暂不展示为已验证同次候选')
+                    for cid in ('2','3')})
         row=dict(case=tag, baseline=old, current=new,
                  baseline_audit=old_audit, current_audit=new_audit,
                  candidates=candidate, frozen_comparison=comparison)
         rows.append(row)
-        evaluation=dict(tag=tag,frozen_comparison=dict(before=comparison,round_zero=comparison))
+        evaluation=dict(tag=tag,frozen_comparison=dict(before=comparison))
         for side,label,record,audit in [('before',old_label,old,old_audit),('after',new_label,new,new_audit)]:
             path=root/'runs'/label/tag/'attempt-01/experiment-record.json'
             evaluation[side]=dict(path=str(path),record_sha256=file_hash(path),record=record,
                 audit=audit,timing=request_timing(record))
         measured.append(evaluation)
-        html.append('<section><h2>'+escape(tag)+'</h2>')
-        if candidate:
+        html.append('<section id="'+escape(tag)+'"><h2>'+escape(tag)+'</h2>')
+        if candidate and candidate.get('archive'):
             html.append('<p><a href="'+escape(tag)+'/index.html">候选详情与选择理由</a></p>')
         html.append('<main><article><b>GT</b>'+image(gt)+'</article>')
         def final_panel(title, rec, audit):
@@ -129,6 +139,8 @@ def build(root, baseline, current, cases, name):
         html.append(final_panel('本轮最终选图',new,new_audit))
         html.append('</main></section>')
     summary=summarize_rows(measured,cases)
+    for key in ('frozen_decisions','supported_decisions'):
+        summary[key].pop('round_zero',None)
     html.insert(3,'<details open><summary>本次范围汇总（未知不视为通过）</summary><pre>'+escape(json.dumps(
         {k:summary[k] for k in ('count','valid','bus','paired_native_totals','new_failures','recovered','new_bus','frozen_decisions','supported_decisions')},
         ensure_ascii=False,indent=2))+'</pre></details>')

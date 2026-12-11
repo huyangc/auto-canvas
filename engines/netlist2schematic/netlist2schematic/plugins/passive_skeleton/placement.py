@@ -275,6 +275,8 @@ def reserve(par, pl, comps, index, plan, options, fixed):
             # sufficient. Do not count host escapes a second time and stretch
             # the active column merely to keep that existing side corridor.
             minimum=abs(pb[axis]-pa[axis])+max(0.,geo[3]+2*options.cross_clearance-abs(eb[axis]-ea[axis]))
+        # Cells are (row, column), whereas axes are (x, y). Vertical axis=1
+        # compares row index=0, including hosts that share the same column.
         if pl.cell_of[index[a[0]]][1-axis]!=pl.cell_of[index[b[0]]][1-axis]:
             if not _expand_between(pl,index,a,b,axis,minimum,options.grid_step,fixed,actions,'inline_length' if axis else 'bridge_length'):
                 return None,actions
