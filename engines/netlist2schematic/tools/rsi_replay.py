@@ -60,6 +60,10 @@ def request_timing(record):
             basis=('late delivery rejected by generation deadline' if completed is not None
                    else 'no delivery observed before generation deadline'),
             late_delivery_seconds=completed)
+    if record.get('status') in ('timeout','failed','invalidated_by_input_or_code_change'):
+        return dict(generation_seconds=None,request_total_seconds=total,
+            archive_seconds=(record.get('capture_finalization') or {}).get('seconds'),
+            basis='request did not produce a verified delivery')
     if '--capture-candidates' not in record.get('command', []):
         return dict(generation_seconds=total, request_total_seconds=total,
                     archive_seconds=None, basis='no candidate capture requested')

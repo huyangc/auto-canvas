@@ -441,6 +441,37 @@ class BridgeReservationTests(unittest.TestCase):
         self.assertEqual(len(checks),10)
         self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
 
+    def test_late_result_without_incumbent_remains_eligible_for_recovery(self):
+        from time import perf_counter
+        from netlist2schematic.plugins.passive_skeleton import placement
+        from netlist2schematic.plugins.passive_skeleton.packing_search import resume_failed
+        from tests.test_terminal_slots import base_placement
+        from netlist2schematic.netlist.netlist_core import to_document
+        from netlist2schematic.plugins.passive_skeleton.plan import compile_plan
+        devices,cells=self.fixture()
+        core,*_=base_placement({n:d for n,d in devices.items() if n in cells},cells)
+        doc=to_document(devices);comps,nets=doc['components'],doc['nets'];index={c['id']:i for i,c in enumerate(comps)}
+        plan=compile_plan(PAR,devices,comps,nets,[]);actual=placement._pack_once;late=[False]
+        def attempt(*args,**kwargs):
+            if not kwargs.get('_bounded_reservation'):
+                return None,placement.PackingReport(applied=False,trials=1,elapsed_seconds=0,
+                    stop_reason='no_legal_slot',plan=args[5])
+            result,report=actual(*args,**kwargs)
+            self.assertIsNotNone(result,report);late[0]=True
+            return result,report
+        with patch.dict('os.environ',{FLAG:'bounded-span'}),patch.object(
+                placement,'_pack_once',side_effect=attempt),patch.object(
+                placement,'perf_counter',side_effect=lambda:perf_counter()+(10 if late[0] else 0)):
+            result,report=placement.pack(PAR,core,comps,nets,index,plan,OPTIONS)
+        self.assertIsNone(result)
+        self.assertFalse(report['applied'])
+        self.assertTrue(report['deadline_discarded_result'])
+        sentinel=object();resumed=placement.PackingReport(applied=False,trials=0,elapsed_seconds=0,stop_reason='no_legal_slot')
+        with patch.object(placement,'_pack_once',return_value=(sentinel,resumed)) as retry:
+            result,_=resume_failed(PAR,core,comps,nets,index,plan,OPTIONS,report,seconds=1,max_trials=1)
+        self.assertIs(result,sentinel)
+        self.assertTrue(retry.called)
+
     def test_late_optional_final_measurement_cannot_replace_incumbent(self):
         from time import perf_counter
         from netlist2schematic.plugins.passive_skeleton import placement

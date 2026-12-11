@@ -27,8 +27,9 @@ def _chain(children):
                 ends=[children[0]['ends'][0], children[-1]['ends'][1]])
 
 
-def bent_geometry(par, frame, comps, index, group, first, second, cut, options):
+def bent_geometry(par, frame, comps, index, group, first, second, cut, options, *, deadline=None):
     """Compose two series submodules around a real, unbranched internal node."""
+    check_deadline(deadline, 'bridge_access_shapes')
     node = group['module']
     if node['kind'] != 'series' or first[0]*second[0]+first[1]*second[1] != 0:
         return None
@@ -40,7 +41,7 @@ def bent_geometry(par, frame, comps, index, group, first, second, cut, options):
         return None
     layouts = [template(par, frame, comps, index, tree, direction, options,
                         spacing=group.get('spacing_policy', 'compact'),
-                        extra_keepout=group.get('extra_keepout', 0))
+                        extra_keepout=group.get('extra_keepout', 0),deadline=deadline)
                for tree, direction in zip(halves, (first, second))]
     if any(layout is None for layout in layouts):
         return None
@@ -51,11 +52,13 @@ def bent_geometry(par, frame, comps, index, group, first, second, cut, options):
     corner = tuple(a['ports'][1][k]+pad*first[k] for k in (0, 1))
     delta = tuple(corner[k]+pad*second[k]-b['ports'][0][k] for k in (0, 1))
     def move(p):
+        check_deadline(deadline, 'bridge_access_shapes')
         return tuple(p[k]+delta[k] for k in (0, 1))
     positions = {**a['positions'], **{i:move(p) for i,p in b['positions'].items()}}
     orientations = {**a['orientations'], **b['orientations']}
     wires = defaultdict(list)
     for net, segments in a['wires'].items():
+        check_deadline(deadline, 'bridge_access_shapes')
         wires[net].extend(segments)
     for net, segments in b['wires'].items():
         wires[net].extend((move(p), move(q)) for p,q in segments)
@@ -67,15 +70,17 @@ def bent_geometry(par, frame, comps, index, group, first, second, cut, options):
     extent = sum(abs(ports[1][k]-ports[0][k]) for k in (0, 1))
     spacing = dict(a['spacing'], bridge_shape=dict(version=VERSION, kind='series_elbow',
         cut=cut, directions=[list(first), list(second)]))
+    check_deadline(deadline, 'bridge_access_shapes')
     return (positions, orientations, 0 if first[0] else 1, extent,
             2*options.halo+max(options.center_spacing, options.cross_clearance), box,
             dict(routes=dict(wires), ports=ports, group=group['id'], spacing=spacing))
 
 
-def geometries(par, frame, comps, index, group, options):
+def geometries(par, frame, comps, index, group, options, *, deadline=None):
     for direction in DIRECTIONS:
+        check_deadline(deadline, 'bridge_access_shapes')
         try:
-            geo = _geometry(par, frame, comps, index, group, direction, options)
+            geo = _geometry(par, frame, comps, index, group, direction, options,deadline=deadline)
         except ValueError as error:
             if str(error) != 'A passive module has no compatible legal orientation':
                 raise
@@ -89,9 +94,11 @@ def geometries(par, frame, comps, index, group, options):
         for cut in sorted({1, len(node['children'])-1}):
             for first in DIRECTIONS:
                 for second in DIRECTIONS:
+                    check_deadline(deadline, 'bridge_access_shapes')
                     if first[0]*second[0]+first[1]*second[1]:
                         continue
-                    geo = bent_geometry(par, frame, comps, index, group, first, second, cut, options)
+                    geo = bent_geometry(par, frame, comps, index, group, first, second, cut, options,
+                                        deadline=deadline)
                     if geo is not None:
                         yield geo
 
@@ -129,7 +136,7 @@ def alternatives(par, frame, comps, nets, index, group, options, scene, channels
     obstacles = [r for i,r in scene.body_rects if i not in own]
     obstacles += [r for k,(_,r) in enumerate(scene.marker_rects) if scene.marker_components[k] not in own]
     queue = []
-    for number, geo in enumerate(geometries(par, frame, comps, index, group, options)):
+    for number, geo in enumerate(geometries(par, frame, comps, index, group, options,deadline=deadline)):
         check_deadline(deadline, 'bridge_access_shapes')
         ports = geo[6]['ports']
         bodies = _local_shapes(par, comps, geo, options)[0]

@@ -38,6 +38,21 @@ def choices(args, deadline=None):
 
 
 class BridgeAccessTests(unittest.TestCase):
+    def test_shape_builders_check_and_propagate_the_shared_deadline(self):
+        from netlist2schematic.plugins.passive_skeleton.module_geometry import template
+        frame,comps,nets,index,plan=fixture();group=plan['groups'][0];stop=perf_counter()+5
+        seen=[]
+        def bounded(*args,**kwargs):
+            seen.append(kwargs.get('deadline'))
+            return template(*args,**kwargs)
+        with patch('netlist2schematic.plugins.passive_skeleton.bridge_access.template',side_effect=bounded):
+            bent_geometry(PAR,frame,comps,index,group,(1,0),(0,1),1,OPTIONS,deadline=stop)
+        self.assertEqual(seen,[stop,stop])
+        with patch('netlist2schematic.plugins.passive_skeleton.bridge_access._geometry',
+                   side_effect=AssertionError('Expired shape must not start')):
+            with self.assertRaises(RoutingFailure):
+                list(geometries(PAR,frame,comps,index,group,OPTIONS,deadline=perf_counter()-1))
+
     def test_host_pair_enumeration_respects_deadline_before_sorting_all_pairs(self):
         hosts=[((i,0),('device'+str(i),'D')) for i in range(500)]
         with self.assertRaises(RoutingFailure):nearest_pairs([hosts,hosts],perf_counter()-1)

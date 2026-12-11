@@ -630,7 +630,7 @@ def pack(par, core, comps, nets, index, plan, options, *, deadline=None, seconds
             if phase and result is not None and perf_counter()>=attempt_deadline:
                 # Static validation can finish in time but its final metrics
                 # or optional refinement may not. Never commit a late trial.
-                report.update(stop_reason='local_budget',deadline_discarded_result=True)
+                report.update(applied=False,stop_reason='local_budget',deadline_discarded_result=True)
                 result=None
             if phase and result is not None and incumbent is not None:
                 # A standard-spacing fallback may still be horizontal after
