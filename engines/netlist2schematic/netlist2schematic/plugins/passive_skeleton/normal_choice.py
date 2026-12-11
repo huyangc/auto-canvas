@@ -184,6 +184,10 @@ def refine_modules(par, frame, comps, nets, index, plan, options, *, deadline=No
                                       options, scene, channels, stop,
                                       **({'prefilter_bridge': True} if prefilter else {}))
                          if before['bends'] or before['access_conflicts'] else iter(()))
+                from .bridge_access import FLAG as bridge_flag, alternatives as bridge_alternatives
+                if group['role'] == 'bridge' and strategy_mode(bridge_flag) == 'interfaces':
+                    poses = _pose_stream(poses, bridge_alternatives(par, current, comps,
+                        nets, index, group, options, scene, channels, stop))
                 for trial in _pose_stream(old, poses):
                     check_deadline(stop, 'normal_module_choice')
                     key = _identity(trial, index, group)
