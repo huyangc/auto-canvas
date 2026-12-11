@@ -27,7 +27,7 @@ import {
 } from "./device-nets.js";
 import { restoreSeatedSplitLabels } from "./split-label.js";
 import { seatLeftoverMarkers } from "./leftover-markers.js";
-import { markerSeats } from "./marker-seats.js";
+import { markerSeats, rejectedTransaction } from "./marker-seats.js";
 import { verifyVisibleRouting } from "./visible-routing.js";
 import { verifyVisibleSupplies } from "./visible-supplies.js";
 
@@ -227,40 +227,28 @@ function applyOnGrid(
     )
       throw new Error("Unsupported power-interface presentation override");
   }
-  const result = executeTransaction(document, transaction, {
-    symbolResolver: resolver,
-    externalSubcircuitDefinitions: project.externalSubcircuitDefinitions,
-  });
-  if (!result.ok)
-    throw new Error(
-      "NATIVE_TRANSACTION_REJECTED: " +
-        JSON.stringify({
-          error: result.error,
-          diagnostics: result.diagnostics,
-        }),
+  function replay(seatEdits: EditTransaction["edits"]) {
+    return executeTransaction(
+      document,
+      { ...transaction, edits: [...transaction.edits, ...seatEdits] },
+      {
+        symbolResolver: resolver,
+        externalSubcircuitDefinitions: project.externalSubcircuitDefinitions,
+      },
     );
+  }
+  const result = replay([]);
+  if (!result.ok) throw rejectedTransaction(result);
   const engineSeats = markerSeats(
     result.document,
     plan,
     resolver,
     project.externalSubcircuitDefinitions,
+    plan.leftoverMarkers?.length
+      ? { edits: transaction.edits, replay }
+      : undefined,
   );
-  const seating = seatLeftoverMarkers(
-    engineSeats,
-    plan,
-    resolver,
-    (seatEdits) => {
-      const committed = executeTransaction(
-        document,
-        { ...transaction, edits: [...transaction.edits, ...seatEdits] },
-        {
-          symbolResolver: resolver,
-          externalSubcircuitDefinitions: project.externalSubcircuitDefinitions,
-        },
-      );
-      return committed.ok ? committed.document : undefined;
-    },
-  );
+  const seating = seatLeftoverMarkers(engineSeats, plan, resolver, replay);
   const {
     document: after,
     restoredSplitLabels,
