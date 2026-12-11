@@ -12,7 +12,7 @@ import {
   hasExplicitMosBulkRoute,
   mosBulkKind,
   resolveDetachedMosBulkDefault,
-  resolveEndpointPoint,
+  resolveTerminalContactPoint,
   resolveVisualAnchor,
   resolveDocumentLogicalNets,
 } from "@icm/derived";
@@ -464,7 +464,7 @@ function partFragmentNetId(
       position &&
       resolver &&
       visible.has(key) &&
-      resolveEndpointPoint(draft, resolver, endpoint);
+      resolveTerminalContactPoint(draft, resolver, endpoint);
     candidates.push({
       netId,
       distance:

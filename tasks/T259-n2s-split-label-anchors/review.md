@@ -109,3 +109,23 @@ Both findings were fixed by the lead (a few lines in `partFragmentNetId`):
   this setup. The unit test asserts its precondition (B reads visible
   mid-partition) and covers the fragment-choice contract.
 - Rerun: edit-engine + bridge 1262 passed; lint, typecheck and format 0.
+
+## PR #257 codex review 5
+
+Fifth PR review, past the three-round limit; the owner chose to fix the
+first finding, rebut the second and merge once review and CI pass.
+
+- P2 (fixed by the lead): contacts were ranked by `resolveEndpointPoint`,
+  which returns null when a pin has no legal grid landing (e.g. a 20-unit
+  grid), so both distances became Infinity and the Net ID sort decided.
+  Ranking now uses the drawn contact from a new
+  `resolveTerminalContactPoint` in `packages/derived/src/endpoint.ts`
+  (outside the plan's owned paths: it keeps pin geometry behind the
+  derived boundary). New test "ranks a drawn contact that has no grid
+  landing" fails with the old lookup and passes with the fix.
+- P2 (rebutted on the PR): repeated Logical Net resolution per body pin.
+  After review 4 the scan covers only pins of label hosts on the split Net;
+  the remaining cost needs many MOS label hosts on one body rail with no
+  route or cell default.
+- Rerun: edit-engine + bridge + derived 1786 passed; lint, typecheck and
+  format 0.
