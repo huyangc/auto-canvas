@@ -7,6 +7,7 @@ static/guide checks. This module never routes or changes electrical topology.
 from collections import defaultdict
 from copy import deepcopy
 from itertools import product
+from heapq import nsmallest
 
 from ...routing.routing_rules import check_deadline, canonical_topology
 from ...common.sa_geometry import geometry_symbol
@@ -101,6 +102,15 @@ def host_exits(par, frame, index, group, options):
             for net in group['ends']]
 
 
+def nearest_pairs(ends, deadline):
+    def bounded_pairs():
+        for pair in product(*ends):
+            check_deadline(deadline, 'bridge_access_host_pairs')
+            yield pair
+    return nsmallest(4, bounded_pairs(), key=lambda pair:(
+        sum(abs(pair[0][0][k]-pair[1][0][k]) for k in (0, 1)), pair[0][0], pair[1][0]))
+
+
 def alternatives(par, frame, comps, nets, index, group, options, scene, channels, deadline):
     if group['role'] != 'bridge' or not all(group['anchors'][n] for n in group['ends']):
         return
@@ -112,8 +122,7 @@ def alternatives(par, frame, comps, nets, index, group, options, scene, channels
     # Nearest pairs and node medians generate positions. Every actual host is
     # retained when choosing access contacts; a multi-terminal node is not
     # mistaken for one arbitrarily selected MOS pin.
-    pairs = sorted(product(*ends), key=lambda pair:(
-        sum(abs(pair[0][0][k]-pair[1][0][k]) for k in (0, 1)), pair[0][0], pair[1][0]))[:4]
+    pairs = nearest_pairs(ends, deadline)
     median_points = [tuple(sorted(p[k] for p,t in hosts)[len(hosts)//2] for k in (0, 1))
                      for hosts in ends]
     own = {index[n] for n in group['members']}

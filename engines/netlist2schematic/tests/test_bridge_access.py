@@ -9,7 +9,7 @@ from tests.test_terminal_slots import incumbent, OPTIONS
 from tests.test_passive_placement import mos, resistor
 from tests.test_series_alignment import PAR
 from netlist2schematic.plugins.passive_skeleton.bridge_access import (
-    alternatives, bent_geometry, geometries, host_exits, FLAG)
+    alternatives, bent_geometry, geometries, host_exits, nearest_pairs, FLAG)
 from netlist2schematic.plugins.passive_skeleton.module_alternatives import frame_preserved
 from netlist2schematic.plugins.passive_skeleton.module_connections import check_guides
 from netlist2schematic.plugins.passive_skeleton.terminal_slots import _channels
@@ -38,6 +38,13 @@ def choices(args, deadline=None):
 
 
 class BridgeAccessTests(unittest.TestCase):
+    def test_host_pair_enumeration_respects_deadline_before_sorting_all_pairs(self):
+        hosts=[((i,0),('device'+str(i),'D')) for i in range(500)]
+        with self.assertRaises(RoutingFailure):nearest_pairs([hosts,hosts],perf_counter()-1)
+        selected=nearest_pairs([hosts[:3],hosts[3:6]],perf_counter()+1)
+        self.assertEqual(len(selected),4)
+        self.assertEqual(selected[0],(hosts[2],hosts[3]))
+
     def test_elbows_cover_four_quadrants_and_preserve_internal_node(self):
         frame, comps, nets, index, plan = fixture()
         group = plan['groups'][0]
