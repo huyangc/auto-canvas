@@ -55,7 +55,9 @@ class BridgeReservationTests(unittest.TestCase):
             vector,*_=_anchor_geometry(PAR,frame,comps,index,plan['groups'][0],OPTIONS)
         self.assertEqual(vector[0],0)
         distance=frame.pos_of(index['B'])[1]-frame.pos_of(index['A'])[1]
-        self.assertGreaterEqual(distance,126)
+        # Same column, distinct rows: the missing 16 units must actually be
+        # reserved, not merely allowed when choosing the longitudinal axis.
+        self.assertEqual(distance,142)
         self.assertLessEqual(distance,126+2*OPTIONS.cross_clearance)
         self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
 
@@ -88,6 +90,22 @@ class BridgeReservationTests(unittest.TestCase):
             vector,*_=_anchor_geometry(PAR,frame,comps,index,plan['groups'][0],OPTIONS)
         self.assertEqual(vector[1],0)
         self.assertEqual(frame.pos_of(index['B'])[1],190)
+        self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
+
+    def test_renaming_and_reordering_preserve_the_rule_and_connections(self):
+        devices,cells=self.fixture();cells['B']=(1,2)
+        devices['A'].update(type='PMOS',model='PMOS',s='vdd',bulk='vdd')
+        rename={'A':'right_device','B':'left_device','R':'bridge_part',
+                'out':'z_terminal','feed':'a_terminal','in':'control_one','sink':'output_two'}
+        renamed={rename[name]:{k:rename.get(v,v) if isinstance(v,str) and k not in ('type','model','value') else v for k,v in dev.items()}
+                 for name,dev in reversed(list(devices.items()))}
+        cells={rename[name]:cell for name,cell in cells.items()}
+        with patch.dict('os.environ',{FLAG:'bounded-span'}), patch(
+                'netlist2schematic.routing.sa_routing.final_route',side_effect=AssertionError('No A* during insertion')):
+            frame,comps,nets,index,plan=incumbent(renamed,cells)
+            vector,*_=_anchor_geometry(PAR,frame,comps,index,plan['groups'][0],OPTIONS)
+        self.assertEqual(vector[0],0)
+        self.assertEqual({name:frame.cell_of[index[name]] for name in cells},cells)
         self.assertTrue(final_route(PAR,nets,frame,index)[2]['valid'])
 
 
