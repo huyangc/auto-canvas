@@ -366,3 +366,49 @@ repository checker. An upstream update must reconcile these local additions.
 | --- | --- |
 | `docs/rsi-eval100/main-integration-20261210.md` | Local addition |
 | `docs/rsi-eval100/round3-plan.md` | Local addition |
+
+## RSI-coupled-layout-20261211 local experiment
+
+Task branch: `N2Simprove-by-zsh-coupled-20261211`. Task base: `e9231fb67c1cafef0432db0060aec91fe462dc57`.
+Scope, actual promotion status, opt-outs and evidence
+are in `docs/rsi-eval100/coupled-layout-results.md`. Recording provenance does not itself enable a strategy.
+Original experiment reports preserve the defaults of their own frozen versions.
+
+Existing upstream commit/blob/hash pins are preserved. New paths use the null
+Git OID and empty-content SHA-256 as **absence sentinels**, with `local.added=true`;
+they were not imported from the pinned upstream commit. Every actual payload
+has a local SHA-256. The unchanged repository checker verifies these hashes and
+this ledger, and refuses an upstream sync over recorded local edits.
+
+Refresh only this task's diff from the engine directory with:
+
+```text
+python tools/rsi_vendor.py --git "<git>" --base "e9231fb67c1cafef0432db0060aec91fe462dc57" --task "RSI-coupled-layout-20261211" --branch "N2Simprove-by-zsh-coupled-20261211" --report "docs/rsi-eval100/coupled-layout-results.md"
+```
+
+This command does not change runtime code, symbols, the upstream commit, or the
+repository checker. An upstream update must reconcile these local additions.
+
+| File | Provenance |
+| --- | --- |
+| `docs/rsi-eval100/coupled-layout-corpus.md` | Local addition |
+| `docs/rsi-eval100/coupled-layout-pilot-v1.json` | Local addition |
+| `docs/rsi-eval100/coupled-layout-plan.md` | Local addition |
+| `docs/rsi-eval100/coupled-layout-results.md` | Local addition |
+| `docs/rsi-eval100/coupled-layout-study-v1.json` | Local addition |
+| `docs/rsi-eval100/coupled-layout-template-classes.json` | Local addition |
+| `netlist2schematic/common/retained_strategies.py` | Local addition |
+| `netlist2schematic/plugins/passive_skeleton/coupled_templates.py` | Local addition |
+| `netlist2schematic/plugins/passive_skeleton/module_alternatives.py` | Local override |
+| `netlist2schematic/plugins/passive_skeleton/normal_choice.py` | Local override |
+| `netlist2schematic/plugins/passive_skeleton/placement.py` | Local override |
+| `tests/test_coupled_templates.py` | Local addition |
+| `tests/test_layout_corpus.py` | Local addition |
+| `tests/test_layout_corpus_review.py` | Local addition |
+| `tests/test_retained_defaults.py` | Local addition |
+| `tools/layout_corpus_atlas.py` | Local addition |
+| `tools/layout_corpus_collect.py` | Local addition |
+| `tools/layout_corpus_mine.py` | Local addition |
+| `tools/layout_corpus_review.py` | Local addition |
+| `tools/layout_corpus_support.py` | Local addition |
+| `tools/layout_corpus_trials.py` | Local addition |
