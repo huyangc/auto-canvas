@@ -89,6 +89,8 @@ def boundary_candidates(record, boxes, wires, bounds_of, font_size, *, deadline=
 def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
            seconds=1.,max_states=20000,slot_completion='off'):
     """Joint finite assignment, prioritizing the labels with the fewest slots."""
+    from netlist2schematic.common.retained_strategies import strategy_mode
+    indexed = strategy_mode('NETLIST2SCHEMATIC_RSI_LABEL_INDEX') == 'local'
     started=perf_counter();deadline=started+seconds
     pools=[];completed=[];completion_attempts=0
     for record in records:
@@ -101,6 +103,17 @@ def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
         # actual pin anchors. Component names never move to a global ring.
         elif record['kind']=='port':
             candidates+=list(extended(record['anchor']))
+        limit=(4.25 if record['kind'] in ('supply','shared-supply') else 2.5)*font_size
+        # Use only obstacles meeting a padded owner neighborhood when the
+        # complete text box (including the ownership radius) fits inside.
+        # Long names and ports outside that neighborhood still use all items.
+        near = None
+        if indexed and own is not None:
+            pad = 2*limit+4*font_size+3
+            near = own[0]-pad, own[1]-pad, own[2]+pad, own[3]+pad
+            local_components = {k:b for k,b in component_boxes.items() if _overlap(near,b,1)}
+            local_boxes = [b for b in boxes if _overlap(near,b,1)]
+            local_wires = [(a,b) for a,b in wires if _wire_in_box(a,b,near,margin=1)]
         seen=set();pool=[]
         def add_candidate(order, x, y, align):
             key=(x,y,align)
@@ -108,12 +121,17 @@ def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
             seen.add(key)
             bounds=bounds_of(x,y,record['text'],align,record['kind'])
             gap=box_distance(bounds,own) if own is not None else hypot(x-record['anchor'][0],y-record['anchor'][1])
-            limit=(4.25 if record['kind'] in ('supply','shared-supply') else 2.5)*font_size
             if own is not None and gap>limit:return
+            owners, obstacles, leads = component_boxes, boxes, wires
+            if near:
+                radius = max(gap, 2.)
+                if (near[0] <= bounds[0]-radius and near[1] <= bounds[1]-radius
+                        and near[2] >= bounds[2]+radius and near[3] >= bounds[3]+radius):
+                    owners, obstacles, leads = local_components, local_boxes, local_wires
             if component is not None and any(box_distance(bounds,b)<gap-1e-8
-                    for name,b in component_boxes.items() if name!=component):return
-            if any(_overlap(bounds,b,2) for b in boxes):return
-            if any(_wire_in_box(a,b,bounds,margin=2) for a,b in wires):return
+                    for name,b in owners.items() if name!=component):return
+            if any(_overlap(bounds,b,2) for b in obstacles):return
+            if any(_wire_in_box(a,b,bounds,margin=2) for a,b in leads):return
             pool.append(((0,0,gap,order),x,y,align,bounds,0,0,0))
         for order,(x,y,align) in enumerate(candidates):
             add_candidate(order,x,y,align)
@@ -138,21 +156,30 @@ def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
         raise ValueError('No nearby readable label position: '+repr(missing))
     selected={};states=0
 
-    def solve(pending):
+    def solve(pending, previous=None, latest=None):
         nonlocal states
         if not pending:return True
         if states>=max_states or perf_counter()>=deadline:return False
         options=[]
-        occupied=[item[4] for item in selected.values()]
+        occupied=[item[4] for item in selected.values()] if not indexed else []
+        filtered = {}
         for i in pending:
-            available=[item for item in pools[i] if not any(_overlap(item[4],b,2) for b in occupied)]
+            if indexed:
+                # The parent's pool already excludes every earlier label.
+                # Filtering only the new choice preserves order and backtracks
+                # without carrying any rejected descendant's exclusions.
+                available = pools[i] if previous is None else [
+                    item for item in previous[i] if not _overlap(item[4],latest,2)]
+                filtered[i] = available
+            else:
+                available=[item for item in pools[i] if not any(_overlap(item[4],b,2) for b in occupied)]
             if not available:return False
             options.append((len(available),records[i]['anchor'][1],records[i]['anchor'][0],i,available))
         _,_,_,i,available=min(options,key=lambda item:item[:4])
         remaining=[j for j in pending if j!=i]
         for item in available:
             states+=1;selected[i]=item
-            if solve(remaining):return True
+            if solve(remaining,filtered,item[4]):return True
             del selected[i]
             if states>=max_states or perf_counter()>=deadline:break
         return False

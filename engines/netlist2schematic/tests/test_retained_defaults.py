@@ -38,6 +38,7 @@ class RetainedDefaultTests(unittest.TestCase):
             'NETLIST2SCHEMATIC_RSI_BRIDGE_RESERVATION': 'bounded-span',
         }
         reliability = {'NETLIST2SCHEMATIC_RSI_SEARCH_INDEX': 'off',
+                       'NETLIST2SCHEMATIC_RSI_LABEL_INDEX': 'off',
                        'NETLIST2SCHEMATIC_RSI_MODULE_SLOTS': 'off',
                        'NETLIST2SCHEMATIC_RSI_TRACK_SAMPLING': 'off'}
         self.assertEqual(len(set(RETAINED) - set(round_five) - set(coupled) - set(reliability)), 14)
