@@ -1,5 +1,5 @@
 import { resolveDocumentLogicalNets } from "@icm/derived";
-import type { SchematicDocument } from "@icm/model";
+import { isPowerMarkerSymbol, type SchematicDocument } from "@icm/model";
 
 /** Only an existing explicit name can authorize another visible rail marker. */
 export function railMarkerClaim(document: SchematicDocument, netId: string) {
@@ -16,7 +16,17 @@ export function railMarkerClaim(document: SchematicDocument, netId: string) {
     | undefined;
 }
 
-export function isPowerMarker(symbolId: string) {
+export function railMarkerRole(symbolId: string) {
+  if (!isPowerMarkerSymbol(symbolId)) return undefined;
+  return symbolId === "vdd-port" ? "supply" : "ground";
+}
+
+export function railMarkerPin(symbolId: string) {
+  return symbolId === "ground" ? "0" : "P";
+}
+
+/** R95's clone policy covers the original node-0 and supply symbols. */
+export function isCloneablePowerMarker(symbolId: string) {
   return symbolId === "ground" || symbolId === "vdd-port";
 }
 

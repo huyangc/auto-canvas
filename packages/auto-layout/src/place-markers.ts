@@ -2,6 +2,7 @@ import {
   decoupledSignalPortClusters,
   isPortSymbol,
 } from "./multi-port-nets.js";
+import { railMarkerPin, railMarkerRole } from "./rail-marker-identity.js";
 import { portDirection } from "./port-convention.js";
 import {
   markerBlocksJoin,
@@ -12,7 +13,11 @@ import { contactGeometryProblem, contactPolicy } from "./contact-placement.js";
 import { freezePinGroups } from "./route.js";
 import { visibleInstanceBounds, visibleSymbolInkBounds } from "@icm/derived";
 import { deviceDescriptor } from "@icm/devices";
-import type { Instance, SchematicDocument } from "@icm/model";
+import {
+  isPowerMarkerSymbol,
+  type Instance,
+  type SchematicDocument,
+} from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import {
   channelPins,
@@ -273,27 +278,27 @@ function placePowerMarkers(
     placement: targets.get(i.id) ?? i.placement,
   }));
   const assignments = new Map<string, RailHost | undefined>();
-  for (const symbol of ["ground", "vdd-port"]) {
+  for (const role of ["ground", "supply"] as const) {
     const nets = new Set(
       markers
-        .filter((i) => i.symbolId === symbol)
-        .map((i) => roles.pinNet(i.id, symbol === "ground" ? "0" : "P")),
+        .filter((i) => railMarkerRole(i.symbolId) === role)
+        .map((i) => roles.pinNet(i.id, railMarkerPin(i.symbolId))),
     );
     for (const net of nets) {
       const members = markers.filter(
         (i) =>
-          i.symbolId === symbol &&
-          roles.pinNet(i.id, symbol === "ground" ? "0" : "P") === net,
+          railMarkerRole(i.symbolId) === role &&
+          roles.pinNet(i.id, railMarkerPin(i.symbolId)) === net,
       );
       const connected = pins.filter(
         (p) =>
           net !== undefined && roles.pinNet(p.instanceId, p.pinName) === net,
       );
-      const ground = symbol === "ground";
+      const ground = role === "ground";
       const hosts = assignRailHosts(
         members.map((i): TerminalRef => ({
           instanceId: i.id,
-          pinName: ground ? "0" : "P",
+          pinName: railMarkerPin(i.symbolId),
         })),
         powerHosts(connected, devices, resolver, ground),
         extraRailHosts(connected, posed, resolver, ground),
@@ -337,7 +342,7 @@ function placePowerMarkers(
       }
       continue;
     }
-    const ground = i.symbolId === "ground";
+    const ground = railMarkerRole(i.symbolId) === "ground";
     const local = devicePins(i, resolver)[0]?.at ?? { x: 0, y: 0 };
     const pair = assignments.get(i.id);
     if (pair?.extra) {
@@ -669,8 +674,7 @@ function placeCellPins(
       (i) =>
         i.id === entry.i.id ||
         !isMarker(i) ||
-        i.symbolId === "ground" ||
-        i.symbolId === "vdd-port" ||
+        isPowerMarkerSymbol(i.symbolId) ||
         placed.has(i.id),
     );
     const guardStub = host && (entry.decoupled || cellPinOffset(document) > 40);
@@ -788,8 +792,7 @@ function placeCellPins(
           (i) =>
             i.id === entry.i.id ||
             !isMarker(i) ||
-            i.symbolId === "ground" ||
-            i.symbolId === "vdd-port" ||
+            isPowerMarkerSymbol(i.symbolId) ||
             placed.has(i.id),
         );
         if (
@@ -1019,7 +1022,7 @@ export function placeMarkers(
     if (fixed.has(i.id) && i.placement && isMarker(i))
       targets.set(i.id, structuredClone(i.placement));
   const power = document.instances
-    .filter((i) => ["ground", "vdd-port"].includes(i.symbolId))
+    .filter((i) => isPowerMarkerSymbol(i.symbolId))
     .sort((a, b) => compareIds(a.id, b.id));
   placePowerMarkers(
     document,

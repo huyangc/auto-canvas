@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { diagnoseProject, resolveRouteGeometry } from "@icm/derived";
+import {
+  deriveElectricalTopologyProjection,
+  endpointKey,
+  diagnoseProject,
+  resolveRouteGeometry,
+} from "@icm/derived";
 import { executeTransaction } from "@icm/edit-engine";
 import { createEmptyProject, routeEndpoints } from "@icm/model";
 import type { SchematicDocument } from "@icm/model";
@@ -772,4 +777,69 @@ describe("T127 rail markers sit at the pin they serve", () => {
     expect(missingConnections(after.document, resolver)).toBe(0);
     expect(floatingPins(after.document, resolver)).toEqual([]);
   });
+});
+
+it("draws a physical join between differently captioned named returns on one labelled Net", () => {
+  const document = circuit(
+    { G: "named-ground", H: "named-ground", R: "resistor", S: "resistor" },
+    { return: ["G.P", "H.P", "R.2", "S.2"], signal: ["R.1", "S.1"] },
+  );
+  const terminals = ["VSS", "AGND"].map((name, i) => ({
+    id: name,
+    name,
+    netId: "return",
+    direction: "inout" as const,
+    interfaceInstanceIds: [i === 0 ? "G" : "H"],
+  }));
+  document.netlist = { name: "returns", formalParameters: [], terminals };
+  document.annotations = terminals.map((t) => ({
+    id: "caption-" + t.name,
+    kind: "power-label",
+    netId: "return",
+    binding: { kind: "cell-terminal-name", terminalId: t.id },
+    anchor: {
+      kind: "object",
+      objectId: t.interfaceInstanceIds[0]!,
+      localOffset: { x: 0, y: 30 },
+      fallbackPosition: { x: 0, y: 0 },
+    },
+    alignment: "middle",
+    rotation: 0,
+    locked: false,
+  }));
+  document.annotations.push({
+    id: "return-label",
+    kind: "net-label",
+    netId: "return",
+    binding: { kind: "net-name", netId: "return" },
+    anchor: {
+      kind: "object",
+      objectId: "R",
+      localOffset: { x: 25, y: 20 },
+      fallbackPosition: { x: 0, y: 0 },
+    },
+    alignment: "start",
+    rotation: 0,
+    locked: false,
+  });
+  document.connectivityEvidence.push({
+    id: "return-name",
+    kind: "name-claim",
+    netId: "return",
+    name: "VSS",
+    scope: "local",
+    owner: { kind: "net-label", annotationId: "return-label" },
+  });
+  // Four separate return pins and two separate signal pins need four joins.
+  expect(missingConnections(document, resolver)).toBe(4);
+  const final = layout(document);
+  const components = deriveElectricalTopologyProjection(
+    final,
+    resolver,
+  ).endpointToPhysicalComponent;
+  const ids = document.nets[0]!.terminals.map((pin) =>
+    components.get(endpointKey({ kind: "terminal", ...pin })),
+  );
+  expect(ids[0]).toBeDefined();
+  expect(new Set(ids).size).toBe(1);
 });

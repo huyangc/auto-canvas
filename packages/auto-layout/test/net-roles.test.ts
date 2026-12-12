@@ -82,3 +82,18 @@ it("uses supply, ground and output names on Cell Pins", () => {
     ).byNet.values(),
   ]).toEqual(["supply", "ground", "output"]);
 });
+
+it("keeps node zero as ground when a voltage source feeds a negative rail", () => {
+  const document = circuit(
+    { V: "voltage-source", zero: "ground", vee: "named-ground" },
+    { zero: ["zero.0", "V.+"], vee: ["vee.P", "V.-"] },
+  );
+  const roles = classifyNets(
+    document,
+    new InMemorySymbolResolver(builtInSymbols),
+  );
+  for (const net of ["zero", "vee"]) {
+    expect(roles.byNet.get(net)).toBe("ground");
+    expect(roles.rails.get(net)).toBe("ground");
+  }
+});

@@ -1,5 +1,5 @@
 import { resolveRouteGeometry, visibleInstanceBounds } from "@icm/derived";
-import type { SchematicDocument } from "@icm/model";
+import { isPowerMarkerSymbol, type SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import { cellPinOffset, pinPoints } from "./geometry.js";
 import {
@@ -15,7 +15,6 @@ import type { Placement, RecognizedGroup } from "./types.js";
 const MARGIN = 20;
 const WIRE_MARGIN = 10;
 const CELL_PINS = new Set(["port", "port-filled"]);
-const POWER = new Set(["ground", "vdd-port"]);
 
 /** R97: remove grid-sized empty columns while keeping routed seats and rigid units. */
 export function compactPlacements(
@@ -32,7 +31,9 @@ export function compactPlacements(
     b.x + b.width + MARGIN,
   ]);
   const devices = boxes.filter(
-    (b) => !CELL_PINS.has(symbols.get(b.id)!) && !POWER.has(symbols.get(b.id)!),
+    (b) =>
+      !CELL_PINS.has(symbols.get(b.id)!) &&
+      !isPowerMarkerSymbol(symbols.get(b.id)!),
   );
   if (devices.length) {
     const left = Math.min(...devices.map((b) => b.bounds.x));
