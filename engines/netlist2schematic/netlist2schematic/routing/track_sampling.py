@@ -28,6 +28,10 @@ def policy(scene, axes):
     size = len(axes[0]) * len(axes[1])
     # Two possible incoming headings. Don't sample small graphs or circumvent
     # a user-specified small graph/state cap.
+    # A later tree may grow the axes up to max_nodes. A tight custom cap
+    # should go entirely to the original grid, never to a speculative pass.
+    if options.max_expansions < 2 * options.max_nodes:
+        return None
     if size > options.max_nodes or 2*size < max(65_536, options.max_expansions/3):
         return None
     pitch = max(options.cross_clearance, options.center_spacing, options.grid_step)
