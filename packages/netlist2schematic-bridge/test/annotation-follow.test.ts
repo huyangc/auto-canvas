@@ -1,5 +1,9 @@
 import { expect, it } from "vitest";
-import { resolveEndpointPoint, resolveVisualAnchor } from "@icm/derived";
+import {
+  createLabelClearanceContext,
+  resolveEndpointPoint,
+  resolveVisualAnchor,
+} from "@icm/derived";
 import {
   createRoutePath,
   type Annotation,
@@ -52,13 +56,12 @@ function oldStub(
   return { tip, net, junction, route };
 }
 
-it("publishes a junction power label, a route current marker and only the remaining supply cap labels", () => {
+function amplifierWithSupplyLabel() {
   const { snapshot: fixtureSnapshot, wire } = fixture("native-common-source");
   const project = fixtureSnapshot.project;
   const source = project.documents[0]!;
   const resolver = createProjectSymbolResolver(project, builtInSymbols);
   const { junction, net } = oldStub(source, resolver, "RD", "1");
-  const { route, tip } = oldStub(source, resolver, "CL", "1");
   const label: Annotation = {
     id: "authored-VDD",
     kind: "power-label",
@@ -74,6 +77,74 @@ it("publishes a junction power label, a route current marker and only the remain
     rotation: 0,
     locked: false,
   };
+  function publish() {
+    const bytes = Buffer.from(serializeProject(project));
+    const snapshot = snapshotDocument(project, source.id, bytes);
+    const plan = buildNativePlan(snapshot, compileSnapshot(snapshot), wire);
+    const options = { project, bytes, documentId: source.id, plan, svg: false };
+    const applied = applyNativePlan(options);
+    return { options, plan, applied };
+  }
+  return { source, resolver, label, publish };
+}
+
+it("keeps a re-anchored supply label clear of a value displaced from the same junction", () => {
+  const { source, resolver, label, publish } = amplifierWithSupplyLabel();
+  const value: Annotation = {
+    id: "authored-value",
+    kind: "instance-value",
+    content: { runs: [{ kind: "text", value: "Gain" }] },
+    anchor: label.anchor,
+    alignment: "start",
+    rotation: 0,
+    locked: false,
+  };
+  source.annotations.push(value, label);
+  const { applied } = publish();
+  const saved = applied.project.documents[0]!;
+  expect(applied.report.drawingWarnings).toContainEqual(
+    expect.objectContaining({ objectId: value.id }),
+  );
+  expect(saved.annotations.find((a) => a.id === value.id)?.anchor.kind).toBe(
+    "free",
+  );
+  const attached = saved.annotations.find((a) => a.id === label.id)!;
+  expect(resolveVisualAnchor(saved, resolver, attached.anchor).resolved).toBe(
+    true,
+  );
+  expect(attached.anchor.kind).not.toBe("free");
+  const clearance = createLabelClearanceContext(saved, resolver);
+  expect(clearance.conflicts(attached)).not.toContain(value.id);
+});
+
+it("retains the supply label's preferred seat when the displaced value has no displayed parameter", () => {
+  const { source, label, publish } = amplifierWithSupplyLabel();
+  source.annotations.push(label);
+  const savedLabel = () =>
+    publish().applied.project.documents[0]?.annotations.find(
+      (annotation) => annotation.id === label.id,
+    );
+  const preferred = savedLabel()?.anchor;
+  expect(preferred?.kind).toBe("object");
+  source.annotations.unshift({
+    id: "absent-parameter",
+    kind: "instance-value",
+    binding: {
+      kind: "instance-value",
+      instanceId: "RD",
+      parameter: "unassigned",
+    },
+    anchor: label.anchor,
+    alignment: "start",
+    rotation: 0,
+    locked: false,
+  });
+  expect(savedLabel()?.anchor).toEqual(preferred);
+});
+
+it("publishes a junction power label, a route current marker and only the remaining supply cap labels", () => {
+  const { source, resolver, label, publish } = amplifierWithSupplyLabel();
+  const { route, tip } = oldStub(source, resolver, "CL", "1");
   const current: Annotation = {
     id: "authored-arrow",
     kind: "route-marker",
@@ -94,11 +165,7 @@ it("publishes a junction power label, a route current marker and only the remain
     locked: false,
   };
   source.annotations.push(label, current);
-  const bytes = Buffer.from(serializeProject(project));
-  const snapshot = snapshotDocument(project, source.id, bytes);
-  const plan = buildNativePlan(snapshot, compileSnapshot(snapshot), wire);
-  const options = { project, bytes, documentId: source.id, plan, svg: false };
-  const applied = applyNativePlan(options);
+  const { options, plan, applied } = publish();
   const browser = browserResult({
     ...options,
     validation: applied.report,

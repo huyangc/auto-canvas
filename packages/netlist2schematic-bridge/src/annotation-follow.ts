@@ -1,6 +1,5 @@
 import { freezePinGroups, reanchorLabels } from "@icm/auto-layout";
 import {
-  createLabelClearanceContext,
   deriveElectricalTopologyProjection,
   endpointKey,
   isVisibleEndpoint,
@@ -22,6 +21,7 @@ import {
   type VisualAnchor,
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
+import { annotationClearance } from "./annotation-clearance.js";
 import type { FollowChange } from "./drawing-follow.js";
 import { frameDisplacement } from "./drafting-follow.js";
 import { NEAR_CAP_LABEL } from "./label-nearness.js";
@@ -100,7 +100,10 @@ function drawnGeometry(
   );
 }
 
-function* nearSeat(anchor: AttachedAnchor): Generator<typeof anchor> {
+function* nearSeat(
+  anchor: AttachedAnchor,
+  markerKind: Annotation["markerKind"],
+): Generator<typeof anchor> {
   yield anchor;
   // Label type is independent of the routing grid. Move only its ink, along
   // the same leg or around the same pin, while retaining the authored look.
@@ -126,6 +129,10 @@ function* nearSeat(anchor: AttachedAnchor): Generator<typeof anchor> {
           },
         };
     }
+  } else if (markerKind === "voltage") {
+    // A voltage caption and both signs stay on the conductor for every offset.
+    for (const t of [0.5, 0.25, 0.75])
+      if (t !== anchor.t) yield { ...anchor, t };
   } else {
     for (const t of [anchor.t, 0.5, 0.25, 0.75]) {
       for (const side of [1, -1])
@@ -176,6 +183,22 @@ function generatedCapLabels(
       },
     ];
   });
+}
+
+function nearestCapLabel(
+  caps: ReturnType<typeof generatedCapLabels>,
+  position: Point,
+) {
+  let nearest: (typeof caps)[number] | undefined;
+  let nearestDistance = Infinity;
+  for (const cap of caps) {
+    const gap = distance(position, cap.position);
+    if (gap <= NEAR_CAP_LABEL && gap < nearestDistance) {
+      nearest = cap;
+      nearestDistance = gap;
+    }
+  }
+  return nearest;
 }
 
 function ownerShift(
@@ -244,7 +267,7 @@ export function annotationFollow(
   const sourceRouting = resolveDocumentRoutingGeometry(source, resolver);
   const routing = resolveDocumentRoutingGeometry(seated, resolver);
   const drawn = drawnGeometry(seated, resolver, plan.edits);
-  const clearance = createLabelClearanceContext(seated, resolver);
+  const clearance = annotationClearance(seated, resolver);
   const topology = deriveElectricalTopologyProjection(seated, resolver);
   const frame = frameDisplacement(source, seated, resolver);
   const duplicates = generatedCapLabels(
@@ -300,11 +323,16 @@ export function annotationFollow(
     const shift =
       ownerShift(source, seated, resolver, netId, oldPoint) ?? frame;
     const displaced = rounded(translate(before, shift));
-    const fallback = [
-      upsert({ ...original, anchor: { kind: "free", position: displaced } }),
-    ];
-    const failure = (warning: string) =>
+    const visible = clearance.visibleIds.has(original.id);
+    const displacedAnnotation: Annotation = {
+      ...original,
+      anchor: { kind: "free", position: displaced },
+    };
+    const fallback = [upsert(displacedAnnotation)];
+    const failure = (warning: string) => {
+      if (visible) clearance.accept(displacedAnnotation);
       changes.push({ ids: [original.id], edits: fallback, warning });
+    };
     if (!netId) {
       failure(
         "The annotation could not be attached because its original conductor was missing.",
@@ -373,60 +401,32 @@ export function annotationFollow(
       );
       continue;
     }
-    const position = resolveVisualAnchor(
-      seated,
-      resolver,
-      preferred,
-      routing,
-    ).position;
     const name = foldNetName(resolveAnnotationName(source, original));
     const matching =
-      original.visible !== false && component !== undefined && chosen
-        ? duplicates
-            .filter(
-              (candidate) =>
-                candidate.netId === netId &&
-                candidate.name === name &&
-                candidate.component === component &&
-                distance(position, candidate.position) <= NEAR_CAP_LABEL,
-            )
-            .sort(
-              (a, b) =>
-                distance(position, a.position) - distance(position, b.position),
-            )[0]
-        : undefined;
-    if (preferred.kind === "object" && matching) preferred = matching.anchor;
+      visible && component !== undefined && chosen
+        ? duplicates.filter(
+            (cap) =>
+              cap.netId === netId &&
+              cap.name === name &&
+              cap.component === component,
+          )
+        : [];
+    if (preferred.kind === "object" && matching.length) {
+      const { position } = resolveVisualAnchor(
+        seated,
+        resolver,
+        preferred,
+        routing,
+      );
+      preferred = nearestCapLabel(matching, position)?.anchor ?? preferred;
+    }
     let accepted = false;
-    for (const anchor of nearSeat(preferred)) {
+    for (const anchor of nearSeat(preferred, original.markerKind)) {
       const candidate: Annotation = { ...original, anchor };
       const resolved = resolveVisualAnchor(seated, resolver, anchor, routing);
       if (!resolved.resolved) continue;
-      const duplicate =
-        matching &&
-        distance(resolved.position, matching.position) <= NEAR_CAP_LABEL
-          ? matching
-          : undefined;
-      // The renderer centres a current marker’s upright caption at the normal
-      // offset. Only the arrowhead follows the segment's rotation.
-      const ink =
-        original.kind === "route-marker" &&
-        original.markerKind === "current" &&
-        anchor.kind === "route"
-          ? {
-              ...candidate,
-              alignment: "middle" as const,
-              rotation: 0 as const,
-              anchor:
-                anchor.orientation === "horizontal"
-                  ? { ...anchor, normalOffset: 0 }
-                  : anchor,
-            }
-          : candidate;
-      if (
-        original.visible !== false &&
-        clearance.conflicts(ink).some((id) => id !== duplicate?.id)
-      )
-        continue;
+      const duplicate = nearestCapLabel(matching, resolved.position);
+      if (visible && !clearance.canSeat(candidate, duplicate?.id)) continue;
       const address =
         anchor.kind === "route"
           ? writtenAnchor(anchor, routing, drawn, netId)
@@ -445,7 +445,7 @@ export function annotationFollow(
         });
         duplicates.splice(duplicates.indexOf(duplicate), 1);
       }
-      clearance.accept(ink);
+      if (visible) clearance.accept(candidate);
       changes.push({ ids: [original.id], edits, fallback });
       accepted = true;
       break;
