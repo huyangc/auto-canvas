@@ -73,7 +73,7 @@ class TrackTests(unittest.TestCase):
         stats = dict(expanded_states=7, track_sampling=dict(
             pitch=12., searches=0, dense_retries=0, dense_recoveries=0, broad_misses=0))
         limits = []
-        def probe(*args):
+        def probe(*args, **kwargs):
             limits.append(args[-1])
             stats['expanded_states'] += 80 if len(limits) == 1 else 20
             return None, {}
@@ -91,22 +91,38 @@ class TrackTests(unittest.TestCase):
                 scene._ripup_candidates = removable
                 stats = dict(expanded_states=0, track_sampling=dict(
                     pitch=12., searches=0, dense_retries=0, dense_recoveries=0, broad_misses=0))
-                def blocked(*args):
+                def blocked(*args, rejected=None):
                     stats['expanded_states'] += 200
+                    if rejected is not None and 'wire' in removable:
+                        rejected.append(((0, 0), (10, 0)))
                     return None, Counter({'wire': 1})
                 with patch.object(router, '_search_axes', side_effect=blocked) as search:
                     _, blockers = router._find_path(scene, 'n', (0, 0), [((1, 1), (1, 1))],
-                                                     {}, 150, [], stats)
+                        {'wire': [((0, 0), (10, 0))]}, 150, [], stats)
                 self.assertEqual(expected, search.call_count)
                 self.assertEqual({'wire': 1}, blockers)
+
+    def test_fixed_stub_or_pin_on_otherwise_movable_net_cannot_defer(self):
+        stub = ((0, 0), (24, 0))
+        scene = Scene(fixed_segments={'a': [stub]}, all_pins={'a': [(0, 0)]})
+        scene._ripup_candidates = {'a'}
+        occupied = {'a': [stub, ((24, 0), (80, 0))]}
+        for trial in [((2, 2), (12, 2)), ((18, 1), None), ((-5, -2), None)]:
+            self.assertFalse(track_sampling.removable_blocker(scene, 'b', occupied, [trial], None))
+        for trial in [((60, 2), (70, 2)), ((64, 1), None)]:
+            self.assertTrue(track_sampling.removable_blocker(scene, 'b', occupied, [trial], None))
+        with self.assertRaises(router.RoutingFailure):
+            track_sampling.removable_blocker(scene, 'b', occupied, [trial], perf_counter()-1)
 
     @patch.dict(os.environ, {track_sampling.FLAG: 'adaptive'})
     def test_no_deferral_for_fixed_seeds_last_round_or_shared_scene(self):
         from netlist2schematic.routing.routing_rules import Pin
         for rounds in (0, 1):
             scene = Scene(options=RoutingOptions(max_rounds=rounds),
-                          pins={'a': [Pin('a', 0, '1', (0, 0), (0, 0), (1, 0))],
-                                'b': [Pin('b', 1, '1', (0, 80), (0, 80), (1, 0))]})
+                          pins={'a': [Pin('a', 0, '1', (0, 0), (0, 0), (1, 0)),
+                                      Pin('a', 1, '1', (96, 0), (96, 0), (-1, 0))],
+                                'b': [Pin('b', 2, '1', (0, 80), (0, 80), (1, 0))],
+                                'c': [Pin('c', 3, '1', (0, 120), (0, 120), (1, 0))]})
             seen = {}
             route = router._route_net
             def capture(trial, net, *args, **kwargs):
@@ -115,7 +131,8 @@ class TrackTests(unittest.TestCase):
             with patch.object(track_sampling, 'policy', return_value=track_sampling.policy(scene, [range(200)]*2)), \
                     patch.object(router, '_route_net', side_effect=capture):
                 router.route_scene(scene, initial_routes={'fixed': [((50, 50), (60, 50))]})
-            self.assertEqual({'a': set(), 'b': {'a'} if rounds else set()}, seen)
+            self.assertEqual({'a': set(), 'b': {'a'} if rounds else set(),
+                              'c': {'a'} if rounds else set()}, seen)
             self.assertFalse(hasattr(scene, '_ripup_candidates'))
 
     def test_real_obstruction_budget_and_original_deadline_apply_to_both_graphs(self):
