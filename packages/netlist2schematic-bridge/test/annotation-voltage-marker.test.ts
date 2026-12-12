@@ -1,17 +1,21 @@
 import { expect, it } from "vitest";
+import { boxesIntersect, draftingBounds } from "@icm/auto-layout";
+import {
+  createLabelClearanceContext,
+  resolveDocumentStyleProfile,
+} from "@icm/derived";
 import {
   createEmptyProject,
   createRoutePath,
   type Annotation,
+  type DraftingObject,
 } from "@icm/model";
 import { renderDocumentSvg } from "@icm/render-svg";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { annotationFollow } from "../src/annotation-follow.js";
+import { draftingFollow } from "../src/drafting-follow.js";
 
-it.each([
-  { part: "upright caption", position: { x: 23, y: 97 } },
-  { part: "turned polarity sign", position: { x: 8, y: 84 } },
-])("seats a voltage marker clear of ink at its $part", ({ position }) => {
+function markerFixture() {
   const project = createEmptyProject("project", "Voltage marker");
   const source = project.documents[0]!;
   source.presentation.grid = 1;
@@ -51,7 +55,31 @@ it.each([
     rotation: 90,
     locked: false,
   };
-  source.annotations.push(marker, {
+  source.annotations.push(marker);
+  const replacement = wire("new");
+  function replaceWire() {
+    const seated = structuredClone(source);
+    seated.routes = [replacement];
+    seated.annotations = seated.annotations.map((a) =>
+      a.anchor.kind === "route"
+        ? {
+            ...a,
+            anchor: { kind: "free", position: a.anchor.fallbackPosition },
+          }
+        : a,
+    );
+    return seated;
+  }
+  return { source, marker, resolver, replacement, replaceWire };
+}
+
+it.each([
+  { part: "upright caption", position: { x: 23, y: 97 } },
+  { part: "turned polarity sign", position: { x: 8, y: 84 } },
+])("seats a voltage marker clear of ink at its $part", ({ position }) => {
+  const { source, marker, resolver, replacement, replaceWire } =
+    markerFixture();
+  source.annotations.push({
     id: "fixed",
     kind: "power-label",
     netId: "signal",
@@ -66,16 +94,10 @@ it.each([
   const originalSvg = renderDocumentSvg(source, resolver, paint);
   expect(originalSvg).toContain('<text x="0" y="100" text-anchor="start"');
   expect(originalSvg).toContain('data-role="polarity-positive" x="8" y="92"');
-  const seated = structuredClone(source);
-  const route = wire("new");
-  seated.routes = [route];
-  seated.annotations[0] = {
-    ...marker,
-    anchor: { kind: "free", position: { x: 60, y: 100 } },
-  };
+  const seated = replaceWire();
   const [change] = annotationFollow(source, seated, resolver, {
     powerMarkers: [],
-    edits: [{ kind: "set_route_path", route }],
+    edits: [{ kind: "set_route_path", route: replacement }],
   });
   expect(change?.edits).toMatchObject([
     {
@@ -91,3 +113,133 @@ it.each([
   expect(savedSvg).toContain('<text x="0" y="50" text-anchor="start"');
   expect(savedSvg).toContain('data-role="polarity-positive" x="8" y="42"');
 });
+
+it.each(["voltage", "current"] as const)(
+  "keeps the rendered %s caption at the conductor point when the wire disappears",
+  (markerKind) => {
+    const { source, marker, resolver, replaceWire } = markerFixture();
+    if (marker.anchor.kind !== "route") throw Error("missing source wire");
+    marker.markerKind = markerKind;
+    if (markerKind === "current") marker.anchor.orientation = "horizontal";
+    const paint = { objectIds: new Set([marker.id]) };
+    const sourceSvg = renderDocumentSvg(source, resolver, paint);
+    expect(sourceSvg).toContain('<text x="0" y="100" text-anchor=');
+    const seated = replaceWire();
+    seated.routes = [];
+    const [change] = annotationFollow(source, seated, resolver, {
+      powerMarkers: [],
+      edits: [],
+    });
+    expect(change?.warning).toBeDefined();
+    const edit = change?.edits[0];
+    if (edit?.kind !== "upsert_schematic_annotation")
+      throw Error("missing fallback");
+    expect(edit.annotation.anchor).toEqual({
+      kind: "free",
+      position: { x: 0, y: 100 },
+    });
+    seated.annotations = [edit.annotation];
+    expect(renderDocumentSvg(seated, resolver, paint)).toContain(
+      '<text x="0" y="100" text-anchor=',
+    );
+  },
+);
+
+it.each([
+  { part: "caption", position: { x: 23, y: 97 } },
+  { part: "polarity sign", position: { x: 8, y: 84 } },
+])(
+  "keeps drafting text clear of the voltage marker’s rendered $part",
+  ({ part, position }) => {
+    const { source, marker, resolver } = markerFixture();
+    const note: DraftingObject = {
+      id: "note",
+      kind: "text",
+      anchor: { kind: "free", position },
+      content: { runs: [{ kind: "text", value: "x" }] },
+      alignment: "middle",
+      locked: false,
+      rotation: 0,
+      zIndex: 0,
+    };
+    source.drafting = { objects: [note] };
+    // The vertical conductor turns the positive sign to (8, 92); its
+    // caption stays upright, with its baseline at (0, 100).
+    const obstacle =
+      part === "polarity sign"
+        ? { x: 1, y: 78, width: 14, height: 17.5 }
+        : createLabelClearanceContext(source, resolver).measure({
+            ...marker,
+            rotation: 0,
+            anchor: { kind: "free", position: { x: 0, y: 100 } },
+          }).inkBounds;
+    const overlap = (document: typeof source) =>
+      draftingBounds(document, resolver).some(({ bounds }) =>
+        boxesIntersect(bounds, obstacle),
+      );
+    expect(overlap(source)).toBe(true);
+    const seated = structuredClone(source);
+    const [change] = draftingFollow(source, seated, resolver);
+    expect(change?.warning).toBeUndefined();
+    const edit = change?.edits[0];
+    if (edit?.kind !== "upsert_drafting_object")
+      throw Error("expected a moved note");
+    seated.drafting = { objects: [edit.object] };
+    expect(overlap(seated)).toBe(false);
+  },
+);
+
+it.each([0.5, 0.55])(
+  "separates rotated current arrowheads when the second marker starts at t=%s",
+  (t) => {
+    const { source, marker, resolver, replacement, replaceWire } =
+      markerFixture();
+    if (marker.anchor.kind !== "route") throw Error("missing source wire");
+    marker.markerKind = "current";
+    source.annotations.push({
+      ...marker,
+      id: "second-arrow",
+      anchor: {
+        ...marker.anchor,
+        normalOffset: 60,
+        t,
+        fallbackPosition: { x: -60, y: t * 200 },
+      },
+    });
+    const seated = replaceWire();
+    const changes = annotationFollow(source, seated, resolver, {
+      powerMarkers: [],
+      edits: [{ kind: "set_route_path", route: replacement }],
+    });
+    const { arrowHeadLength } = resolveDocumentStyleProfile(
+      seated.presentation,
+    ).annotations;
+    const centers = changes.map((change) => {
+      expect(change.warning).toBeUndefined();
+      const edit = change.edits[0];
+      if (
+        edit?.kind !== "upsert_schematic_annotation" ||
+        edit.annotation.anchor.kind !== "route"
+      )
+        throw Error("missing attached current marker");
+      expect(edit.annotation.anchor.routeId).toBe(replacement.id);
+      const center = edit.annotation.anchor.t * 200;
+      const svg = renderDocumentSvg(
+        { ...seated, annotations: [edit.annotation] },
+        resolver,
+        { objectIds: new Set([edit.annotation.id]) },
+      );
+      expect(svg).toContain(
+        `transform="rotate(90 0 ${center})"><polygon data-role="current-arrow-head" points="${arrowHeadLength / 2},${center} `,
+      );
+      return center;
+    });
+    expect(centers).toHaveLength(2);
+    // The captions sit on opposite sides. Each turned head occupies its full
+    // length along the vertical wire.
+    expect(centers[0]).toBe(100);
+    expect(Math.max(...centers) - Math.min(...centers)).toBeGreaterThanOrEqual(
+      arrowHeadLength,
+    );
+  },
+);

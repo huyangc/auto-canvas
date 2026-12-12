@@ -21,7 +21,10 @@ import {
   type VisualAnchor,
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
-import { annotationClearance } from "./annotation-clearance.js";
+import {
+  annotationClearance,
+  renderedAnnotationPlacement,
+} from "./annotation-clearance.js";
 import type { FollowChange } from "./drawing-follow.js";
 import { frameDisplacement } from "./drafting-follow.js";
 import { NEAR_CAP_LABEL } from "./label-nearness.js";
@@ -129,8 +132,11 @@ function* nearSeat(
           },
         };
     }
-  } else if (markerKind === "voltage") {
-    // A voltage caption and both signs stay on the conductor for every offset.
+  } else if (
+    markerKind === "voltage" ||
+    (markerKind === "current" && anchor.orientation === "horizontal")
+  ) {
+    // These markers stay on the conductor for every normal offset.
     for (const t of [0.5, 0.25, 0.75])
       if (t !== anchor.t) yield { ...anchor, t };
   } else {
@@ -309,20 +315,16 @@ export function annotationFollow(
         ? junctionNets.get(originalAnchor.objectId)
         : route?.netId);
     const ids = netId ? savedNetIds(source, seated, netId) : new Set<string>();
-    const before = resolveVisualAnchor(
+    const { captionPosition, conductorPoint } = renderedAnnotationPlacement(
       source,
       resolver,
-      originalAnchor,
+      original,
       sourceRouting,
-    ).position;
-    const conductor =
-      route && originalAnchor.kind === "route"
-        ? resolveRouteAttachment(route, originalAnchor)?.conductorPoint
-        : undefined;
-    const oldPoint = conductor ?? before;
+    );
+    const oldPoint = conductorPoint ?? captionPosition;
     const shift =
       ownerShift(source, seated, resolver, netId, oldPoint) ?? frame;
-    const displaced = rounded(translate(before, shift));
+    const displaced = rounded(translate(captionPosition, shift));
     const visible = clearance.visibleIds.has(original.id);
     const displacedAnnotation: Annotation = {
       ...original,

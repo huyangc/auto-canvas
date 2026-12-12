@@ -26,6 +26,7 @@ import {
   type VisualAnchor,
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
+import { annotationClearance } from "./annotation-clearance.js";
 import { markerInstanceIds } from "./device-nets.js";
 import type { FollowChange } from "./drawing-follow.js";
 import { savedNetIds } from "./follow-net.js";
@@ -404,7 +405,7 @@ export function draftingFollow(
       objects: working.drafting?.objects.filter((o) => !moving.has(o.id)) ?? [],
     },
   };
-  const context = createLabelClearanceContext(fixed, resolver);
+  const context = annotationClearance(fixed, resolver);
   const occupied = draftingBounds(fixed, resolver).map((b) => b.bounds);
   const bounds = circuitFrame(working, resolver);
   for (const group of groups) {
