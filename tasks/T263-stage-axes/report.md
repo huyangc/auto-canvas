@@ -1,0 +1,51 @@
+# T263 report — Adaptive axes for symmetric stages
+
+## Summary
+
+With at least two evaluations, v2 keeps a shared-axis flow seed and can
+route a compact two-row fold and a grouped-axis layout. Both use the
+existing route slots and compete under Gate 0 and the final energy ranking.
+The fold keeps the full inter-row wiring channel. Groups with fewer than
+four stages or any fixed device retain their axes. The editor default,
+v1, Algorithm B and stored documents are unchanged.
+
+## Acceptance results
+
+- The two-slot regression initially produced one distinct axis in both
+  placements. The original ten-stage test fixture had an aspect ratio of
+  0.203. Both regressions now pass.
+- `pnpm --filter @icm/auto-layout... --filter @icm/render-svg... build` passed.
+- `pnpm test:local packages/auto-layout/test/v2-` passed 321 tests in 36 files.
+- `pnpm test:slow packages/auto-layout/test/v2-stage-axes.slow.test.ts` passed.
+- `pnpm test:slow` exited 1 with 46 passed, 25 skipped and one failure.
+  The default v1 LTC3452 case had 12 crossings against a ceiling of 11 at
+  `packages/auto-layout/test/held-out.slow.test.ts:101`. Running
+  `pnpm test:slow packages/auto-layout/test/held-out.slow.test.ts -t ltc3452`
+  on a clean archive of `cf9ec49e` reproduced the same assertion. The
+  omitted-search case passed. No existing thresholds changed.
+- `pnpm typecheck`, `pnpm lint`, `pnpm deadcode` and Prettier on changed
+  files passed. Lint reported 5,564 warnings and zero errors.
+- `node scripts/auto-layout-eval-v2.mjs --out tmp/T263-eval` passed. The
+  16 drawing and 16 conversion rows were unchanged from `cf9ec49e` after
+  omitting timing. Both versions refused the drawing with unsupported
+  drafting interfaces and skipped nine blocked exports.
+
+## Investigation results
+
+For the benchmark differential chain, vary the stage count in
+`buildLargeDiffChainSpice`, keep seed 1 and eight v2 evaluations, apply
+the transaction and measure with `computeEnergyV2`. All four new layouts
+passed Gate 0 without falling back to v1.
+
+| Stages | Crossings | Visible corners | Wire length   | Width / height |
+| ------ | --------- | --------------- | ------------- | -------------- |
+| 4      | 20 → 13   | 70 → 60         | 8310 → 8170   | 0.32 → 1.00    |
+| 6      | 37 → 18   | 111 → 85        | 14920 → 12030 | 0.25 → 1.43    |
+| 8      | 49 → 25   | 143 → 111       | 21120 → 16210 | 0.25 → 1.81    |
+| 10     | 88 → 31   | 184 → 141       | 29740 → 21120 | 0.24 → 2.25    |
+
+## Limitations
+
+The four sizes cover one synthetic topology. At fixed budget the new
+alternatives can displace other placements. The separate v1 LTC3452
+quality failure remains open.

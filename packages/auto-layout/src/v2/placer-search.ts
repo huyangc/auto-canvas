@@ -1,5 +1,6 @@
 import { coreDeviceCountV2 } from "./component-semantics.js";
 import { buildBarycenterLinearSeedV2 } from "./placer-graph-seed.js";
+import { splitStageAxesV2 } from "./placer-stage-axes.js";
 import { buildMacroClusterPlanV2 } from "./placer-macro-floorplan.js";
 import { reflectOrientation } from "@icm/model";
 import type { Placement } from "../types.js";
@@ -83,7 +84,11 @@ function polishStageOrder(
 export function searchPlacementsV2(
   ir: CompiledCircuitIR,
   options: AutoLayoutOptions,
-  realize: (state: TopologyState, tight?: boolean) => PlacementCandidateV2,
+  realize: (
+    state: TopologyState,
+    spacing?: boolean | "columns",
+    axes?: CompiledCircuitIR["sharedStageAxes"],
+  ) => PlacementCandidateV2,
 ): PlacementCandidateV2[] {
   const totalColumns = ir.stages.reduce(
     (sum, stage) => sum + stage.columns.length,
@@ -364,8 +369,25 @@ export function searchPlacementsV2(
     addCandidate(variant);
     compactPolished.push(variant);
   }
+  // Reserve a slot for the unsplit flow seed before spending route slots on
+  // alternative axes. Only final routed energy can compare these floorplans.
+  const axisSeeds: PlacementCandidateV2[] = [];
+  if (evalBudget > 1 && canSearch()) {
+    for (const { axes, folded } of splitStageAxesV2(ir, flowState.stageOrder)) {
+      if (!canSearch() || axisSeeds.length + 1 >= routeLimit) break;
+      const state = folded
+        ? { ...flowState, bandCount: 2 as const }
+        : flowState;
+      axisSeeds.push({
+        ...realize(state, folded ? "columns" : false, axes),
+        tag: folded ? "folded-axis" : "split-axis",
+        requiredSeed: true,
+      });
+    }
+  }
   const distinct = new Map<string, PlacementCandidateV2>();
   for (const candidate of [
+    ...(axisSeeds.length ? [flowSeed, ...axisSeeds] : []),
     ...macroSeeds,
     crossingSeed.candidate,
     ...(graphSeed ? [graphSeed.candidate] : []),
