@@ -43,6 +43,40 @@ class TrackTests(unittest.TestCase):
         self.assertEqual(path, again)
         self.assertEqual(0, later['track_sampling']['searches'])
 
+    def test_wide_free_area_cannot_hide_a_narrow_channel(self):
+        # The coarse search can explore a large open area yet miss the
+        # only passage through the wall, y=54. This is not a trapped pin.
+        wall = [(1, (58, -200, 62, 52)), (2, (58, 56, 62, 300))]
+        scene = Scene(body_rects=wall)
+        axes = [list(range(0, 121, 6))] * 2
+        stats = dict(attempts=0, graph_nodes=0, expanded_states=0,
+                     track_sampling=dict(pitch=12., searches=0, dense_retries=0,
+                                         dense_recoveries=0, broad_misses=0))
+        with patch.object(router, '_axes', return_value=axes):
+            path, _ = router._find_path(scene, 'n', (120, 0), [((0, 0), (0, 0))],
+                                         {}, 150, [], stats, precheck_goals=True)
+        self.assertEqual(1, stats['track_sampling']['broad_misses'])
+        self.assertIsNotNone(path)
+        self.assertEqual(1, stats['track_sampling']['dense_recoveries'])
+        self.assertTrue(any(a[1] == b[1] == 54 and a[0] >= 62 and b[0] <= 58 for a, b in path))
+        self.assertTrue(all(scene.edge_check('n', a, b, {})[0] for a, b in path))
+
+    def test_broad_miss_does_not_reset_the_expansion_budget(self):
+        scene = Scene(options=RoutingOptions(max_expansions=100))
+        stats = dict(expanded_states=7, track_sampling=dict(
+            pitch=12., searches=0, dense_retries=0, dense_recoveries=0, broad_misses=0))
+        limits = []
+        def probe(*args):
+            limits.append(args[-1])
+            stats['expanded_states'] += 80 if len(limits) == 1 else 20
+            return None, {}
+        with patch.object(router, '_search_axes', side_effect=probe):
+            path, _ = router._find_path(scene, 'n', (0, 0), [((1, 1), (1, 1))],
+                                         {}, 150, [], stats)
+        self.assertIsNone(path)
+        self.assertEqual([100, 20], limits)
+        self.assertEqual(107, stats['expanded_states'])
+
     def test_real_obstruction_budget_and_original_deadline_apply_to_both_graphs(self):
         scene = Scene(body_rects=[(1, (4, -3, 8, 15))])
         self.assertIsNone(self.route(scene)[0])
