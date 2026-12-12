@@ -44,6 +44,20 @@ export function improveSignalTracks(
   // Drafting ink is reported separately from electrical hazards. Keep
   // existing warning sets intact and never introduce a new intersection.
   if (!before.bends || before.problems.length) return result;
+  // Shared-stub proposals may be longer without avoiding a crossing.
+  // Check both the incremental preview and the normalized source replay
+  // against the current incumbent, which changes after each accepted move.
+  const promising = (audit: ReturnType<typeof auditRouting>) => {
+    const drop = before.crossings - audit.crossings;
+    const extra = audit.wireLength - before.wireLength;
+    return (
+      !audit.problems.length &&
+      drop >= 0 &&
+      audit.bends <= before.bends &&
+      (drop > 0 || extra < 0) &&
+      extra <= 12 * final.presentation.grid * drop
+    );
+  };
   const rails = (d: SchematicDocument) =>
     railCrossingMetrics(d, resolver, classifyNets(d, resolver).rails)
       .violations;
@@ -84,7 +98,7 @@ export function improveSignalTracks(
     const local = preview(final, resolver, delta);
     if (
       !local.ok ||
-      auditRouting(local.document, resolver).problems.length ||
+      !promising(auditRouting(local.document, resolver)) ||
       ambiguousContact(local.document, resolver, routes)
     )
       continue;
@@ -95,16 +109,7 @@ export function improveSignalTracks(
     if (!tx.ok) continue;
     const after = tx.document,
       audit = auditRouting(after, resolver);
-    const drop = before.crossings - audit.crossings,
-      extra = audit.wireLength - before.wireLength;
-    if (
-      audit.problems.length ||
-      drop < 0 ||
-      audit.bends > before.bends ||
-      (!drop && extra >= 0) ||
-      extra > 12 * final.presentation.grid * drop
-    )
-      continue;
+    if (!promising(audit)) continue;
     if (
       !tracksPreserved(proposed, after, resolver, routes) ||
       ambiguousContact(after, resolver, routes) ||
