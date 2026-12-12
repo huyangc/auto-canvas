@@ -412,3 +412,50 @@ repository checker. An upstream update must reconcile these local additions.
 | `tools/rsi_coupled_review.py` | Local addition |
 | `tools/rsi_layout_routing.py` | Local addition |
 | `tools/rsi_replay.py` | Local addition |
+
+## Routing-reliability-20261212 local experiment
+
+Task branch: `N2Simprove-by-zsh-routing-20261212`. Task base: `416f7d7180a3674e90689c46e71567464cbccea4`.
+Scope, actual promotion status, opt-outs and evidence
+are in `docs/rsi-eval100/routing-reliability-results.md`. Recording provenance does not itself enable a strategy.
+Original experiment reports preserve the defaults of their own frozen versions.
+
+Existing upstream commit/blob/hash pins are preserved. New paths use the null
+Git OID and empty-content SHA-256 as **absence sentinels**, with `local.added=true`;
+they were not imported from the pinned upstream commit. Every actual payload
+has a local SHA-256. The unchanged repository checker verifies these hashes and
+this ledger, and refuses an upstream sync over recorded local edits.
+
+Refresh only this task's diff from the engine directory with:
+
+```text
+python tools/rsi_vendor.py --git "<git>" --base "416f7d7180a3674e90689c46e71567464cbccea4" --task "Routing-reliability-20261212" --branch "N2Simprove-by-zsh-routing-20261212" --report "docs/rsi-eval100/routing-reliability-results.md"
+```
+
+This command does not change runtime code, symbols, the upstream commit, or the
+repository checker. An upstream update must reconcile these local additions.
+
+| File | Provenance |
+| --- | --- |
+| `docs/rsi-eval100/routing-reliability-plan.md` | Local addition |
+| `docs/rsi-eval100/routing-reliability-results.md` | Local addition |
+| `netlist2schematic/common/retained_strategies.py` | Local addition |
+| `netlist2schematic/plugins/formal_output/formal_output.py` | Local override |
+| `netlist2schematic/plugins/passive_skeleton/access_slots.py` | Local addition |
+| `netlist2schematic/plugins/passive_skeleton/module_alternatives.py` | Local override |
+| `netlist2schematic/plugins/passive_skeleton/packing_search.py` | Local override |
+| `netlist2schematic/plugins/passive_skeleton/placement.py` | Local override |
+| `netlist2schematic/plugins/passive_skeleton/supply_rows.py` | Local addition |
+| `netlist2schematic/rendering/nearby_labels.py` | Local override |
+| `netlist2schematic/routing/orthogonal_router.py` | Local override |
+| `netlist2schematic/routing/routing_rules.py` | Local override |
+| `netlist2schematic/routing/search_neighborhoods.py` | Local addition |
+| `netlist2schematic/routing/track_sampling.py` | Local addition |
+| `tests/test_access_slots.py` | Local addition |
+| `tests/test_label_slot_completion.py` | Local addition |
+| `tests/test_nearby_labels.py` | Local override |
+| `tests/test_retained_defaults.py` | Local addition |
+| `tests/test_rsi_bridge_layout.py` | Local addition |
+| `tests/test_search_neighborhoods.py` | Local addition |
+| `tests/test_supply_rows.py` | Local addition |
+| `tests/test_track_sampling.py` | Local addition |
