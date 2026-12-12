@@ -1,8 +1,10 @@
-# T264 report — round 2
+# T264 report — round 3
 
 ## Summary
 
-Algorithm B now checks each candidate label position for a nearby generated supply label, reserves the ink of displaced annotations, and checks voltage-marker captions and polarity signs where the SVG draws them. Five regression cases cover the three review findings. The captured Common-Source Amplifier completed with one VDD label and no warnings. Its SVG matched round 1 byte for byte.
+Algorithm B uses the same placement and ink geometry for a route marker’s displaced caption, annotation seating and drafting clearance. A fallback keeps the voltage or horizontal current caption at its rendered position plus the owner’s displacement. Drafting clears the visible marker, and multiple current arrows can occupy distinct positions along the same wire. Six regression cases reproduce the three review findings on the round-2 source and pass on this revision.
+
+The final gallery run preserved all 528 previously complete drawings and completed one more. The captured Common-Source Amplifier kept one VDD label and replayed with electrical equivalence and zero warnings.
 
 ## Steps
 
@@ -15,33 +17,39 @@ Algorithm B now checks each candidate label position for a nearby generated supp
 | 5. Repair the T261 marker search | Done | Leads are checked against visible label ink and symbol bodies, including pin escapes. An exhausted atomic edit budget stops the search. Clear detours are limited to 64 replays per orientation. |
 | 6. Verify saved and replayed drawings | Done | Both paths check formerly anchored annotations and authored ink. The browser also checks that the saved annotations and drafting equal the native result. Optional moves pass the existing electrical, routing, authored-division, exact-pin and supply verifiers. Rejected groups fall back independently. |
 | 7. Test the fixtures and amplifier | Done | Tests exercise device and wire notes, frame displacement, locked ink, standalone ground, rail label, current arrow, duplicate-cap replacement, repeat layout and the combined editor edit budget. |
-| 8. Gallery and visual inspection | Done | Both baselines were compared across all 661 cases. The 361 changed published SVGs were rendered. The two differences from round 1 are described first. |
+| 8. Gallery and visual inspection | Done | Both baselines were compared across all 661 cases. The round-3 gallery comparison below covers status, Project/SVG bytes, fixed-plan replay and the rendered drawings. |
 
 ## Review findings addressed
 
-1. **Generated supply labels.** `annotation-follow.ts` filters caps by net, name and physical component. It chooses the nearest eligible cap within 40 units of each resolved candidate. The new quarter-leg regression blocks the midpoint with a wire. Round 1 retained the generated cap at the accepted quarter-leg seat. The new result removes it in the same edit group that places the authored label.
-2. **Failed re-anchors.** All three failure paths register the visible annotation at its displaced free position before considering the next annotation. In the saved amplifier fixture, a value on a removed junction receives a warning and a free anchor. The supply label that follows it stays attached and clears that value. The clearance assertion reported an overlap with `authored-value` before the fix. An unassigned parameter in the same fixture has no rendered text. Registering it moved VDD 16 units unnecessarily. Using the renderer’s visible annotation set gives VDD the same seat as a drawing without that parameter.
-3. **Voltage markers.** The bridge measures the upright caption at the conductor point from `resolveRouteAttachment`, the geometry resolver used by the renderer. It checks both polarity signs at their rotated offsets using the marker’s style and keeps their bounds available to following annotations. Two tests place a fixed label at the midpoint caption or the rotated positive sign. Both previously accepted the obstructed midpoint. They now use the first quarter of the leg and assert the caption and sign coordinates against the rendered SVG. The staged gallery contains no voltage markers.
+1. **Free fallback position.** `renderedAnnotationPlacement` gets the conductor point, label point and rotation from the same derived route attachment that the SVG renderer uses. Owner lookup uses the conductor. The displaced free anchor uses the drawn caption. With a vertical wire removed and zero owner displacement, both the voltage and horizontal current fixtures keep the SVG caption at (0, 100). Round 2 moved it to the offset anchor at (60, 100).
+2. **Drafting clearance.** `draftingFollow` builds `annotationClearance` on the verified document after re-anchoring. Both searches see the upright captions, the two rotated sign positions and the current arrowhead. Two fixtures start a note on a voltage caption or on its positive sign. Each moves to a clear position without a warning. Round 2 left each note over the ink.
+3. **Colliding current arrows.** The bridge transforms all three vertices of the styled arrowhead into drawing coordinates and tests their enclosing rectangle. The head may overlap its own conductor. Other markers, text, bodies and wires occupy space during the search. The paired-arrow fixtures put the captions on opposite sides of the same vertical wire. Round 2 left their head centers 0 or 10 units apart. Both new drawings retain attached arrows whose rendered heads clear one another. The tests check the SVG rotation and the configured 16.569767-unit head length.
+
+The regression run against round 2 is recorded in `tmp/t264-r3-marker-regressions-round2.log`. The two existing voltage-marker clearance cases also pass.
 
 ## Acceptance results
 
-All commands ran from this worktree with the staged `AUTO_CANVAS_N2S_PYTHON="$PWD/tmp/n2s-venv/bin/python"`.
+All commands ran from the task worktree with `AUTO_CANVAS_N2S_PYTHON="$PWD/tmp/n2s-venv/bin/python"`.
 
 ```text
-pnpm engines:vendor:check → 0. Verified 712 files at e19aad88dd342afddd5ed95529fadfbb92878389 and 189 recorded local changes.
-pnpm format:check && pnpm docs:check && pnpm lint && pnpm deadcode && pnpm typecheck → 0. Formatting passed. The link checker validated 74 files. Lint reported 0 errors and 5,567 warnings. Both knip passes and tsc completed.
-pnpm vitest run packages/netlist2schematic-bridge packages/auto-layout scripts apps/editor/src/features/auto-layout → 0. All 2,351 tests passed in 204 files.
-pnpm vitest run --config vitest.config.ts --mode slow --project slow --maxWorkers=1 packages/netlist2schematic-bridge → 1. 24 passed. Only the known RC drawing golden failed at plan.slow.test.ts:147.
-pnpm n2s:corpus --result-policy editable --layout-budget adaptive --input-dir tmp/inputs/gallery/projects --catalog tmp/inputs/gallery/catalog.json --out-dir tmp/t264-r2 → 0. Processed 661, skipped 0 in 849.88 seconds. 528 valid, 1 editable draft, 132 failed.
-node tmp/compare-corpus.mjs tmp/t264-base tmp/t264-r2 → 0. Regressed 0, differ 359, filesChecked 1056, newlyComplete 0. One draft became a refusal.
-node tmp/compare-corpus.mjs tmp/t264-lead1 tmp/t264-r2 → 0. Regressed 0, differ 1, filesChecked 1056, newlyComplete 0. One draft became a refusal.
+pnpm engines:vendor:check → 0. Verified 712 files at e19aad88dd342afddd5ed95529fadfbb92878389 with 189 recorded local changes.
+pnpm format:check && pnpm docs:check && pnpm lint && pnpm deadcode && pnpm typecheck → 0. Formatting passed, docs validated 74 files, oxlint reported 0 errors and 5,567 warnings, both knip passes and tsc completed.
+pnpm vitest run packages/netlist2schematic-bridge packages/auto-layout scripts apps/editor/src/features/auto-layout → 0. 2,357 tests passed in 204 files.
+pnpm vitest run --config vitest.config.ts --mode slow --project slow --maxWorkers=1 packages/netlist2schematic-bridge → 1. 24 passed, 1 failed. The only failure was the expected RC drawing golden at plan.slow.test.ts:147.
+pnpm n2s:corpus --result-policy editable --layout-budget adaptive --input-dir tmp/inputs/gallery/projects --catalog tmp/inputs/gallery/catalog.json --out-dir tmp/t264-r3 → 0. Final full run processed 661, skipped 0 in 963.42 s. 529 valid, 2 editable drafts, 130 failed.
+node tmp/compare-corpus.mjs tmp/t264-base tmp/t264-r3 → 0. Regressed 0, differ 360, filesChecked 1056, newlyComplete 1.
+node tmp/compare-corpus.mjs tmp/t264-lead2 tmp/t264-r3 → 0. Regressed 0, differ 2, filesChecked 1056, newlyComplete 1.
 ```
 
-The first slow run overlapped the fast suite and lint. It also timed out waiting for the editable engine PID and returned no complete first cell in the 25-cell budget test. Both passed on two full repeats with the same options, including the final source revision. The failing run and final run are recorded in `tmp/t264-r2-slow.log` and `tmp/t264-r2-slow-final.log`.
+The initial fast run reported 22 launcher-test failures at `listen(127.0.0.1)` with `EPERM`. The same full command passed with loopback access, including a final 54.39-second run after the SVG rotation assertions were strengthened. The initial and final logs are `tmp/t264-r3-fast.log` and `tmp/t264-r3-fast-verified.log`.
+
+The first slow run also encountered a sandbox denial for `ps` and timeouts in the editable-process and 25-cell tests. A full run with process-list access passed the process-group check. After the first corpus completed, the editable-process test also passed. The 25-cell first-result check still failed in the two runs recorded in `tmp/t264-r3-slow-isolated.log` and `tmp/t264-r3-slow-cache.log`. It passed in the final full run after the second corpus finished, with process-list access and Node’s local bytecode cache. That 56.31-second run met the plan’s slow-suite expectation. Its log is `tmp/t264-r3-slow-final-isolated.log`.
+
+The 25-cell test allocated 10.78 seconds to its first imported RC. During an earlier failure, the engine reported no safe complete candidate before native application began. At that same cell budget, both bridge versions reproduced the refusal when the scheduler allocated each normal candidate zero seconds. The same round-3 cell later completed at the same budget, with a 0.27-second snapshot. The stage-by-stage records and input are in `tmp/t264-r3-25-cell-evidence/`. This boundary is also recorded in the repository’s [engine evaluation](../../engines/netlist2schematic/docs/rsi-eval100/report.md).
 
 ## Investigation results
 
-Repeating `node tmp/t264-investigate.mjs` reproduced the round-1 inventory and Algorithm A result byte for byte.
+Repeating `node tmp/t264-investigate.mjs` reproduced the previous inventory and Algorithm A result byte for byte. See `tmp/t264-r3-investigation.log`.
 
 The amplifier used the captured source and wire plan. Both parse to the same JSON as the checked-in authored-grounds fixtures. The three gallery runs used their T261 published documents as B’s planned geometry. Deltas below are pre-clearance document units, rounded to two decimals. Annotation rows have no drafting group or drafting displacement. Object anchors on devices resolve from the device placement.
 
@@ -99,9 +107,47 @@ The gallery input files contain 110 explicitly free net labels and two free inst
 
 ### Captured amplifier
 
-The round-2 editor replay completed with electrical equivalence and zero warnings. Its saved annotations, drafting, instances and routes matched the replay. VDD is at (296, −2) beside its cap. The current annotation is on the drain marker lead with forward direction. Its caption resolves to (238, 100). The plus, minus and V₁ text anchors are (146, 114), (172, 120) and (162, 110). The SVG matched the round-1 capture byte for byte. The preview is in `tmp/t264-r2-amplifier.png`. The plus sign still touches the C_GS wire and the current caption sits below M1, as recorded in the round-1 review.
+The round-3 editor replay completed with electrical equivalence and zero warnings. Its saved annotations, drafting, instances and routes matched the replay. VDD is at (296, −2) beside its cap. The current annotation is on the drain marker lead with forward direction. Its arrowhead sits at (238, 44) and its caption at (238, 100). The plus, minus and V₁ text anchors are (146, 114), (172, 120) and (162, 110). The SVG matched both earlier rounds byte for byte. The preview is in `tmp/t264-r3-amplifier.png`. The plus sign still touches the C_GS wire and the current caption sits below M1, as recorded in the round-1 review.
 
-### Round-2 gallery comparison
+### Round-3 gallery comparison
+
+Applying round 3 to the 661 saved lead2 cases reproduced all 530 published Project/SVG pairs, seat transactions, and object-specific warnings. The same 96 native plans failed with the same verification messages. Another 35 had stopped upstream of native application. Both gallery drawings containing current markers (Cascode Amp and Common-Source Amplifier) matched on the fixed plans. All three current markers in those drawings use follow orientation. The voltage-marker and horizontal-current cases are covered by rendered fixtures. The full replay is in `tmp/t264-r3-verify-t264-lead2.json`.
+
+#### Final full run
+
+All 528 complete lead2 drawings published again. One previous refusal became complete. Four drawings differ in status or published bytes across the two rounds when both editable drafts are included. Replaying both bridge versions on the same saved plans reproduced the same results for all four.
+
+Including drafts and the newly completed drawing, 363 published drawings differ from T261. Each has an inspection entry in this report. Direct Project/SVG comparison with the round-1 inspection table identified three updates for the final run: `8pvqfhsxqr`, `9r4prxnen5` and `q44rkdkb5b`. Their current observations are below. The other 360 retain the Project and SVG bytes inspected in that table. All 130 still-refused inputs reported the same stage, code and message as lead2.
+
+All 363 final SVGs were rendered with `node tmp/t261-render.cjs` and their PNG signatures verified. The final images are under `tmp/t264-png/`. The complete file comparison and changed-drawing details are in `tmp/t264-r3-gallery.json`.
+
+Of the 278 authored annotations originally attached to a route or junction, 82 now attach to routes and 191 to objects on their original nets. Five use a displaced free position and each carries its own warning. The anchor audit found zero missing annotations, unresolved anchors, wrong nets or unwarned free positions. The results are in `tmp/t264-r3-check-anchors.log`.
+
+Reapplying the final saved plans reproduced the 531 published Project/SVG pairs, seat transactions and drawing warnings, plus 95 native refusal messages. Another 35 cases halted upstream. Supplemental browser replay succeeded on 530 of the 531 publications. The one exception was the existing bend-count discrepancy on `czmmfvytar` documented below. Full results are in `tmp/t264-r3-verify-t264-r3.json`.
+
+| Gallery ID | Drawing | Difference from the round-2 lead run and PNG inspection |
+| --- | --- | --- |
+| 8pvqfhsxqr | Cascoded FIA with internal-node reset | Both runs produced editable drafts. The final plan measures 8,658 units with 84 bends and 14 crossings, compared with 7,438, 52 and 7 in lead2. VCM sits above the midpoint of its return at (547, 420) and Vo+ is attached to its wire at (406, 412) under M6. The phase labels stay by their switches and VDD crowds S10. |
+| 9r4prxnen5 | NMOS-core cryo-CMOS voltage reference with startup circuit | Newly complete, with the same published bytes as the first full run. The core caption is clear below the stack. The startup caption and bracket intersect wires, with warnings for both. |
+| m7jcwrpkex | Unit current cell | Complete. Project and SVG match the first full run, with wire length/bends/crossings of 6,394/42/9. Logic and device labels sit with their respective upper gates and lower stack. The upper VDD text intersects a horizontal wire. |
+| q44rkdkb5b | Hybrid-tuned differential ring VCO cell | Both lead2 and the final run are complete. Only routes and junctions changed. Wire length/bends/crossings changed from 6,044/35/12 to 6,172/35/13. Vout, Vinn and Vcont sit by their ports. Voutp crowds M10, and the top wire crosses two VDD captions. Both bridge versions reproduce both complete drawings and their warnings. |
+
+#### First full run
+
+The first full run processed all 661 inputs in 1,384.73 seconds and exited 0. It published 528 complete drawings and three editable drafts and refused 130 inputs. The supplied comparator reported one regression, one new completion, and 359 changed complete drawings against T261. Against lead2 it reported one regression, one new completion and two changed complete drawings. With drafts included, six results changed from lead2. Cross-replay of the saved native plans reproduced the selected published Project and SVG bytes or the same refusal with both bridge versions. The run is retained at `tmp/t264-r3-first/` and its 363 rendered PNGs at `tmp/t264-png/round3-first/`.
+
+| Gallery ID | Drawing | Difference from the round-2 lead run and PNG inspection |
+| --- | --- | --- |
+| 4fb59zv76m | Two-stage folded-cascode amplifier with class-AB output | Both runs published editable drafts. Wire length fell from 7,150 to 5,608 units, bends from 43 to 29, and crossings from 10 to 6. Instances, drafting and annotations matched. Vin± and Vout± sit at their branches. The VDD labels crowd above M1 and the lower CMFB label overlaps a transistor. |
+| 8pvqfhsxqr | Cascoded FIA with internal-node reset | Both runs published editable drafts. Wire length fell from 7,438 to 7,040 units, bends rose from 52 to 55, and crossings fell from 7 to 5. VCM moved from (448.5, 420) to (547, 420), above the midpoint of the long horizontal return. The phase labels remain by their switches. VDD crowds S10. The drawing has zero placement warnings. |
+| 9r4prxnen5 | NMOS-core cryo-CMOS voltage reference with startup circuit | The lead2 route crossed P3 and failed the native audit. The new plan produced an electrically equivalent complete drawing. The voltage-reference-core caption sits clear below its stack. The Startup Circuit caption and bracket intersect wires. The drawing carries individual warnings for `arrow-3` and `note-4`. |
+| m7jcwrpkex | Unit current cell | Both runs published complete drawings. Only routes and junctions changed. Wire length fell from 6,938 to 6,394 units, bends from 43 to 42, and crossings from 10 to 9. Logic labels sit at the upper gates and device labels sit beside the lower stack. A horizontal wire crosses the upper VDD text at the cap. The drawing has zero placement warnings. |
+| q44rkdkb5b | Hybrid-tuned differential ring VCO cell | Lead2 produced a complete drawing. In the first run, candidate 3 crossed P2 with three routes and P1 with a fourth. Both bridge versions rejected that candidate and published the same candidate-2 draft with 5 of 15 nets complete. Port labels remain beside their pins and VDD crowds I2. A separate one-case run refused a different candidate crossing P2. This case is outside the plan’s adaptive-variance list and counts as a regression in this run. |
+| ray97q5c2j | Bandgap reference circuit | Both drawings are complete. Wire length changed from 1,648 to 1,694 units, bends from 17 to 16, and crossings from 2 to 1. M:1, 1:1 and 1:N remain beside the corresponding devices and Vref sits by the output. The upper wire crosses VDD. |
+
+For `8b2n3zf9vj`, both runs refused publication at the same route-audit check. The first run also reported a crossing of R2_7 alongside the crossings of L3 and L4. The two bridge versions agreed on the audit results for each saved plan.
+
+### Historical round-2 gallery comparison
 
 All 528 complete drawings from round 1 still publish. Two of the 661 cases changed, both on the plan’s adaptive-variance list. One selected a different valid wire plan. The other selected a plan that both code versions refuse.
 
