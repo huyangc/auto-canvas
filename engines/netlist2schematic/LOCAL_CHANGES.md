@@ -459,3 +459,38 @@ repository checker. An upstream update must reconcile these local additions.
 | `tests/test_search_neighborhoods.py` | Local addition |
 | `tests/test_supply_rows.py` | Local addition |
 | `tests/test_track_sampling.py` | Local addition |
+
+## RSI-local-axis local experiment
+
+Task branch: `N2Simprove-by-zsh-local-axis-20261212`. Task base: `b797c3518a8ba88c6084f9dc46425452aa0cea09`.
+Scope, actual promotion status, opt-outs and evidence
+are in `docs/rsi-eval100/local-axis-results.md`. Recording provenance does not itself enable a strategy.
+Original experiment reports preserve the defaults of their own frozen versions.
+
+Existing upstream commit/blob/hash pins are preserved. New paths use the null
+Git OID and empty-content SHA-256 as **absence sentinels**, with `local.added=true`;
+they were not imported from the pinned upstream commit. Every actual payload
+has a local SHA-256. The unchanged repository checker verifies these hashes and
+this ledger, and refuses an upstream sync over recorded local edits.
+
+Refresh only this task's diff from the engine directory with:
+
+```text
+python tools/rsi_vendor.py --git "<git>" --base "b797c3518a8ba88c6084f9dc46425452aa0cea09" --task "RSI-local-axis" --branch "N2Simprove-by-zsh-local-axis-20261212" --report "docs/rsi-eval100/local-axis-results.md"
+```
+
+This command does not change runtime code, symbols, the upstream commit, or the
+repository checker. An upstream update must reconcile these local additions.
+
+| File | Provenance |
+| --- | --- |
+| `docs/rsi-eval100/local-axis-evaluation.md` | Local addition |
+| `docs/rsi-eval100/local-axis-plan.md` | Local addition |
+| `docs/rsi-eval100/local-axis-results.md` | Local addition |
+| `netlist2schematic/flow/aesthetic_flow.py` | Local override |
+| `netlist2schematic/layout/local_axis.py` | Local addition |
+| `netlist2schematic/layout/structured_placement.py` | Local override |
+| `netlist2schematic/plugins/columns/column_layout.py` | Local override |
+| `netlist2schematic/plugins/passive_skeleton/candidates.py` | Local override |
+| `netlist2schematic/plugins/passive_skeleton/packing_recovery.py` | Local override |
+| `tests/test_local_axis.py` | Local addition |
