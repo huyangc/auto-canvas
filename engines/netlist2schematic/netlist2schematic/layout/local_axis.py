@@ -123,8 +123,8 @@ def _outward(pl, ordered, index, edges, fixed, step, fraction):
     return trial if changed else None
 
 
-def _guard(par, before, trial, nets, index, edges, hpwl, options, stop):
-    if (not preserves_columns(before, trial, index) or
+def _guard(par, before, trial, nets, index, edges, hpwl, options, stop, pin_locked_pair=()):
+    if (not preserves_columns(before, trial, index, pin_locked_pair=pin_locked_pair) or
             (hasattr(trial, 'blocks_contiguous') and not trial.blocks_contiguous())):
         return 'column_guard'
     old = measure(before, index, edges)['relations']
@@ -179,7 +179,7 @@ def refine(par, pl, nets, index, pairs, alignment, options, stop, limit):
     hpwl = _hpwl(par, pl, nets, index)
     current = pl
     centered = os.environ.get('NETLIST2SCHEMATIC_RSI_LOCAL_AXIS') == 'centered'
-    report = dict(version=2, centered=centered, trials=0, pairs=[], stop_reason='finished')
+    report = dict(version=3, centered=centered, trials=0, pairs=[], stop_reason='finished')
     alignment['local_axis'] = report
     try:
         for pair in pairs:
@@ -203,7 +203,8 @@ def refine(par, pl, nets, index, pairs, alignment, options, stop, limit):
                 report['trials'] += 1
                 trial = _outward(current, ordered, index, edges, fixed, options.grid_step, fraction)
                 reason = 'fixed_or_bounds' if trial is None else _guard(
-                    par, current, trial, nets, index, edges, hpwl, options, stop)
+                    par, current, trial, nets, index, edges, hpwl, options, stop,
+                    pin_locked_pair=pair.members if fraction == 0 else ())
                 if perf_counter() >= stop:
                     report['stop_reason'] = 'local_budget'
                     break
@@ -211,6 +212,8 @@ def refine(par, pl, nets, index, pairs, alignment, options, stop, limit):
                     record['rejected'].append(reason)
                     continue
                 record['actions'].append(dict(kind='outward', stack_fraction=fraction,
+                    origin_span_before=current.pos_of(b)[0]-current.pos_of(a)[0],
+                    origin_span_after=trial.pos_of(b)[0]-trial.pos_of(a)[0],
                     moved=[n for n, i in index.items() if trial.pos_of(i) != current.pos_of(i)]))
                 current = trial
                 break

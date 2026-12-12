@@ -145,6 +145,21 @@ class LocalAxisTests(unittest.TestCase):
         pl.cell_of[idx['T']] = (0, 2)
         self.assertEqual(run_case(case)[1]['pairs'][0]['tail_skip'], 'tail_order')
 
+    def test_only_the_exact_mirrored_pair_may_change_origin_span_at_locked_ports(self):
+        pl, comps, nets, idx, structs, ports = fixture()
+        pl.column_plan = dict(local_groups=[dict(id='pair', members=['L', 'R'])],
+                              edges=[], columns=[], corresponding_paths=[], side_accesses=[],
+                              covered_active_count=2, active_count=3)
+        trial = axis._outward(pl, [idx['L'], idx['R']], idx, [], set(), 2, 0.)
+        self.assertFalse(axis.preserves_columns(pl, trial, idx))
+        self.assertFalse(axis.preserves_columns(pl, trial, idx, pin_locked_pair=['T', 'R']))
+        self.assertTrue(axis.preserves_columns(pl, trial, idx, pin_locked_pair=['R', 'L']))
+        trial.offset_x[idx['R']] += 2
+        self.assertFalse(axis.preserves_columns(pl, trial, idx, pin_locked_pair=['R', 'L']))
+        trial.offset_x[idx['R']] -= 2
+        pl.column_plan['local_groups'].append(dict(id='next', members=['T', 'R']))
+        self.assertFalse(axis.preserves_columns(pl, trial, idx, pin_locked_pair=['R', 'L']))
+
     def test_stack_shift_keeps_real_join_and_respects_fixed_member(self):
         pl, _, _, idx = base_placement(
             dict(L=device('nmos', 'a', 'p', 'z'), R=device('nmos', 'b', 'q', 'z'),
