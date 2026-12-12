@@ -241,3 +241,19 @@ against choosing this apparent reduction. The combined suite passed 2,514
 tests and all 48 enabled slow tests passed, 25 skipped. The benchmark
 matched apart from timing. Three module tests timed out in CI on the
 previous revision. The new local run included all three at unchanged limits.
+
+## Current drawing and cancellation
+
+The physical endpoint guard reproduced all 3,312 results apart from
+timing. Two further regressions showed that an earlier move could
+invalidate a later pair estimate, and a contact scan could ignore
+cancellation. Compare segment pairs against the current drawing on
+each preview and replay. Contact probes now index instances and
+junctions once and poll for cancellation during each branch scan.
+The additional count is internal. Five bridge fixture checks caught a
+change to the public validation report before this separation.
+
+The combined suite passed 2,516 tests with the original fixtures,
+including the tests that exceeded CI time limits on the prior commit.
+The slow suite passed 48 tests with 25 skipped. All repository benchmark
+metrics matched the prior revision apart from timing.

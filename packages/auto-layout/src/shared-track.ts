@@ -135,14 +135,23 @@ export function ambiguousContact(
   doc: SchematicDocument,
   resolver: SymbolResolver,
   changed: RouteBranch[],
+  stopped: () => boolean = () => false,
 ) {
+  if (stopped()) return true;
+  // The proposed snapshot is mutable and cannot use the frozen route
+  // cache. Index endpoints once for all branches in this contact scan.
+  const lookup = {
+    instancesById: new Map(doc.instances.map((i) => [i.id, i])),
+    junctionsById: new Map(doc.junctions.map((j) => [j.id, j])),
+  };
   let touchesWithoutJoin: ReturnType<typeof createTouchCheck> | undefined;
   for (const route of changed) {
-    const one = plannedGeometry(doc, resolver, route);
+    const one = plannedGeometry(doc, resolver, route, lookup);
     if (!one) return true;
     for (const other of doc.routes) {
+      if (stopped()) return true;
       if (other.id === route.id || other.netId !== route.netId) continue;
-      const two = plannedGeometry(doc, resolver, other);
+      const two = plannedGeometry(doc, resolver, other, lookup);
       if (!two) return true;
       for (const a of one.segments)
         for (const b of two.segments) {

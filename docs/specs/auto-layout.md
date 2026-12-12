@@ -2216,7 +2216,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   Skip drawings with existing drafting collisions and reject any trial
   that intersects drafting ink. Reject same-net overlaps and implicit taps
   involving changed wires. Require R87 endpoint identity at same-net joins.
-  Single-route candidates must not increase intersecting segment pairs,
+  Check for an increase in intersecting segment pairs against the current
+  drawing. Reject an increase in either the preview or the full replay,
   even if combining crossings would reduce distinct crossing locations.
   In v1, trace and ablate R181 separately from R175.
   Replay must pass Gate 0 against both the prior drawing and the planning

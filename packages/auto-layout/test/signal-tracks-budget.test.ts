@@ -1,3 +1,4 @@
+import { ambiguousContact } from "../src/shared-track.js";
 import { pinPoints } from "../src/geometry.js";
 import { auditRouting } from "../src/routing-audit.js";
 import { improveSignalTracks } from "../src/signal-tracks.js";
@@ -148,7 +149,7 @@ it.each([2, 6])(
   },
 );
 
-it("does not trade two simple crossings for three wire pairs at one point", () => {
+function elbows() {
   const resolver = new InMemorySymbolResolver(builtInSymbols);
   const doc = circuit({}, {});
   doc.presentation.grid = 10;
@@ -176,10 +177,62 @@ it("does not trade two simple crossings for three wire pairs at one point", () =
       }),
     );
   }
+  return { doc, resolver, path };
+}
+
+it("does not trade two simple crossings for three wire pairs at one point", () => {
+  const { doc, resolver, path } = elbows();
   path("old", 50, -20, 50, 20);
   path("vertical", 50, 70, 50, 130);
   path("diagonal", 40, 90, 60, 110);
   path("elbow", 0, 0, 100, 100, [{ x: 100, y: 0 }]);
   expect(auditRouting(doc, resolver).crossings).toBe(2);
   expect(signalTrackCandidates(doc, doc, resolver, () => false)).toEqual([]);
+});
+
+it("rechecks an elbow after an earlier move changes its crossing pairs", () => {
+  const { doc, resolver, path } = elbows();
+  path("old", 40, -20, 40, 20);
+  path("diagonal", 40, 90, 60, 110);
+  path("bar1", 120, 50, 120, 70);
+  path("bar2", 130, 50, 130, 70);
+  path("first", 50, 60, 150, 150, [{ x: 150, y: 60 }]);
+  path("second", 0, 0, 100, 100, [{ x: 100, y: 0 }]);
+  const plan: AutoLayoutResult = {
+    edits: [{ kind: "set_route_path", route: doc.routes.at(-1)! }],
+    groups: [],
+    diagnostics: [],
+  };
+  const before = replayEdits(doc, resolver, plan.edits);
+  expect(before.ok).toBe(true);
+  const result = improveSignalTracks(
+    doc,
+    resolver,
+    plan,
+    before.document,
+    () => false,
+  );
+  const after = replayEdits(doc, resolver, result.edits);
+  expect(after.ok).toBe(true);
+  expect(after.document.routes.find((r) => r.id === "wirefirst")).not.toEqual(
+    before.document.routes.find((r) => r.id === "wirefirst"),
+  );
+  expect(after.document.routes.find((r) => r.id === "wiresecond")).toEqual(
+    before.document.routes.find((r) => r.id === "wiresecond"),
+  );
+  expect(auditRouting(after.document, resolver).crossings).toBe(2);
+});
+
+it("stops a same-net contact probe before scanning all branches", () => {
+  const { doc, resolver, path } = elbows();
+  path("first", 0, 0, 10, 0);
+  path("second", 0, 20, 10, 20);
+  path("third", 0, 40, 10, 40);
+  for (const r of doc.routes) r.netId = "first";
+  for (const j of doc.junctions) j.netId = "first";
+  let polls = 0;
+  expect(ambiguousContact(doc, resolver, [doc.routes[0]!])).toBe(false);
+  expect(
+    ambiguousContact(doc, resolver, [doc.routes[0]!], () => ++polls >= 2),
+  ).toBe(true);
 });
