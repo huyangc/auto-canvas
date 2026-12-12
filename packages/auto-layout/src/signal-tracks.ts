@@ -96,7 +96,9 @@ export function improveSignalTracks(
     probes--;
     const proposed = proposedTracks(final, prefix, routes);
     if (ambiguousContact(proposed, resolver, routes, stopped)) continue;
+    if (stopped()) break;
     const local = preview(final, resolver, delta);
+    if (stopped()) break;
     if (
       !local.ok ||
       !promising(auditWithPairs(local.document, resolver)) ||
@@ -107,9 +109,11 @@ export function improveSignalTracks(
     const edits = [...result.edits, ...delta];
     budget--;
     const tx = replayEdits(source, resolver, edits);
+    if (stopped()) break;
     if (!tx.ok) continue;
     const after = tx.document,
       audit = auditWithPairs(after, resolver);
+    if (stopped()) break;
     if (!promising(audit)) continue;
     if (
       !tracksPreserved(proposed, after, resolver, routes) ||
@@ -120,6 +124,7 @@ export function improveSignalTracks(
         parallelWireClearance(final, resolver).shortfallGrid2
     )
       continue;
+    if (stopped()) break;
     const guards = routedGuards(final, resolver);
     if (
       Object.entries(routedGuards(after, resolver)).some(
@@ -131,7 +136,9 @@ export function improveSignalTracks(
       !checkGate0Integrity(gateSource, after, resolver).ok
     )
       continue;
+    if (stopped()) break;
     energy ??= computeEnergyV2(final, resolver);
+    if (stopped()) break;
     const next = computeEnergyV2(after, resolver);
     if (
       compareEnergyV2(next, energy) >= 0 ||
