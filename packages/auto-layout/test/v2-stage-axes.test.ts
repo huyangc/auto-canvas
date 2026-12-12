@@ -172,6 +172,21 @@ it.each([3, 4])(
   15000,
 );
 
+it("preserves the same loaded-chain finalists with an unexpired deadline", async () => {
+  const { document, resolver } = await differentialChain(6, 6);
+  const ir = compileCircuitV2(document, resolver, { presentation: "netlist" });
+  if ("error" in ir) throw new Error(ir.error.message);
+  const signatures = (deadline?: number) =>
+    generatePlacementCandidatesV2(ir, {
+      search: {
+        seed: 1,
+        evaluations: 2,
+        ...(deadline === undefined ? {} : { deadline }),
+      },
+    }).map(placementSignatureV2);
+  expect(signatures(Date.now() + 3600000)).toEqual(signatures());
+}, 15000);
+
 it("routes original finalists in proxy order before optional trials under a deadline", async () => {
   const { document, resolver } = await differentialChain(4, 4);
   const ir = compileCircuitV2(document, resolver, { presentation: "netlist" });
@@ -181,7 +196,7 @@ it("routes original finalists in proxy order before optional trials under a dead
   });
   expect(candidates.map((c) => c.tag)).toEqual([
     "macro-1row-polished",
-    "macro-1row",
+    "macro-2row",
     "folded-axis",
   ]);
 }, 15000);

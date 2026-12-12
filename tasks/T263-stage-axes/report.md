@@ -15,7 +15,7 @@ v1, Algorithm B and stored documents are unchanged.
   placements. The original ten-stage test fixture had an aspect ratio of
   0.203. Both regressions now pass.
 - `pnpm --filter @icm/auto-layout... --filter @icm/render-svg... build` passed.
-- `pnpm test:local packages/auto-layout/test/v2-` passed 330 tests in 36 files.
+- `pnpm test:local packages/auto-layout/test/v2-` passed 331 tests in 36 files.
 - `pnpm test:slow packages/auto-layout/test/v2-stage-axes.slow.test.ts` passed.
 - `pnpm test:slow` exited 1 with 46 passed, 25 skipped and one failure.
   The default v1 LTC3452 case had 12 crossings against a ceiling of 11 at
@@ -94,6 +94,13 @@ axis trial. Both budgets match main at 31 crossings and 97 corners.
 For five stages with loads on the first four, three trials now produce
 2352.95 routing energy and 121 corners. Four trials match main.
 The six-stage loaded case and all four benchmark SVGs remain unchanged.
+
+The seventh review compared an hour-long deadline with no deadline
+on six fully loaded stages at seed 1 and two trials. The new finalist
+signature test failed before the fix. Both modes now reserve the same
+incumbent and route original finalists first. The two JSON edit streams
+matched exactly, with 60 crossings and 156 visible corners in each.
+The simulated early deadline still produces no fallback at either cutoff.
 
 ## Limitations
 
