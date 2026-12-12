@@ -21,8 +21,11 @@ def selection_key(payload):
         metrics=payload['metrics']
         return (0,metrics['bends'],metrics['crossings'],metrics['wirelength'],candidate)
     draft=payload['draft']
-    return (1,*draft['structure_rank'],-draft['connected_terminal_fraction'],
-            -draft['completed_nets'],draft['remaining_connections'],
+    # Match the native checkpoint reader. Optional fork metrics default to
+    # zero so progress always occupies the same slot for both branch plans.
+    breaks,interleaving,order,holes,*fork=draft['structure_rank']
+    return (1,breaks,interleaving,order,*(fork or [0]*4),-draft['connected_terminal_fraction'],
+            -draft['completed_nets'],draft['remaining_connections'],holes,
             payload['metrics']['bends'],payload['metrics']['wirelength'],candidate)
 
 

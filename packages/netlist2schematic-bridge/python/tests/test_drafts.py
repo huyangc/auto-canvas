@@ -22,6 +22,13 @@ class DraftSelectionTests(unittest.TestCase):
         self.assertLess(selection_key(payload(progress=.6)),selection_key(payload(progress=.4)))
         self.assertLess(selection_key(payload(progress=.2)),selection_key(payload(progress=.9,structure=[1,0,0,0])))
 
+    def test_holes_break_progress_ties_but_fork_intrusions_still_matter(self):
+        more=payload(progress=.7,structure=[0,0,0,3])
+        self.assertLess(selection_key(more),selection_key(payload(progress=.4)))
+        self.assertLess(selection_key(payload(progress=.7)),selection_key(more))
+        intrusion=payload(progress=.9,structure=[0,0,0,0,1,0,0,0])
+        self.assertLess(selection_key(more),selection_key(intrusion))
+
     def test_atomic_checkpoints_ignore_incomplete_temporary_files(self):
         with tempfile.TemporaryDirectory() as temporary:
             folder=Path(temporary)

@@ -1,0 +1,141 @@
+import { MAX_SCHEMATIC_EDITS_PER_TRANSACTION } from "@icm/edit-engine";
+import type { SchematicDocument } from "@icm/model";
+import type { SymbolResolver } from "@icm/symbols";
+import {
+  draftingTranslation,
+  withDraftingTranslation,
+} from "./drafting-search.js";
+import { classifyNets } from "./net-roles.js";
+import { parallelWireClearance } from "./parallel-wire-clearance.js";
+import { railCrossingMetrics } from "./readability-rail-crossings.js";
+import { readabilityRegressed } from "./readability.js";
+import { routedGuards } from "./routed-search-score.js";
+import { auditRouting } from "./routing-audit.js";
+import { ambiguousContact } from "./shared-track.js";
+import { signalTrackCandidates } from "./track-candidates.js";
+import { preview, replayEdits, terminalPartition } from "./transaction.js";
+import type { AutoLayoutResult } from "./types.js";
+import {
+  checkGate0Integrity,
+  compareEnergyV2,
+  computeEnergyV2,
+} from "./v2/energy.js";
+
+// Retain pin contacts and every existing junction, including on shared stubs.
+export function improveSignalTracks(
+  source: SchematicDocument,
+  resolver: SymbolResolver,
+  result: AutoLayoutResult,
+  final: SchematicDocument,
+  stopped: () => boolean,
+  gateSource = source,
+) {
+  if (
+    stopped() ||
+    !result.edits.length ||
+    result.diagnostics.some((d) => d.severity === "error")
+  )
+    return result;
+  let before = auditRouting(final, resolver);
+  if (!before.bends || before.unsafeProblems.length) return result;
+  const rails = (d: SchematicDocument) =>
+    railCrossingMetrics(d, resolver, classifyNets(d, resolver).rails)
+      .violations;
+  const moved = new Set<string>();
+  let budget = 12;
+  let probes = 36;
+  let changes = 0;
+  let energy: ReturnType<typeof computeEnergyV2> | undefined;
+  for (const { routes, prefix } of signalTrackCandidates(
+    source,
+    final,
+    resolver,
+    stopped,
+  )) {
+    if (
+      stopped() ||
+      !budget ||
+      !probes ||
+      changes === 3 ||
+      result.edits.length >= MAX_SCHEMATIC_EDITS_PER_TRANSACTION
+    )
+      break;
+    if (
+      routes.some((route) => moved.has(route.id)) ||
+      result.edits.length + prefix.length + routes.length >
+        MAX_SCHEMATIC_EDITS_PER_TRANSACTION
+    )
+      continue;
+    const delta = [
+      ...prefix,
+      ...routes.map((route) => ({ kind: "set_route_path" as const, route })),
+    ];
+    // Test the small delta on the already routed snapshot first. Endpoint
+    // normalisation may differ, so only the full source replay can win.
+    probes--;
+    const local = preview(final, resolver, delta);
+    if (
+      !local.ok ||
+      auditRouting(local.document, resolver).unsafeProblems.length ||
+      ambiguousContact(local.document, resolver, routes)
+    )
+      continue;
+    if (stopped()) break;
+    const edits = [...result.edits, ...delta];
+    budget--;
+    const tx = replayEdits(source, resolver, edits);
+    if (!tx.ok) continue;
+    const after = tx.document,
+      audit = auditRouting(after, resolver);
+    const drop = before.crossings - audit.crossings,
+      extra = audit.wireLength - before.wireLength;
+    if (
+      audit.unsafeProblems.length ||
+      drop < 0 ||
+      audit.bends > before.bends ||
+      (!drop && extra >= 0) ||
+      extra > 12 * final.presentation.grid * drop
+    )
+      continue;
+    if (
+      ambiguousContact(after, resolver, routes) ||
+      readabilityRegressed(final, after, resolver) ||
+      rails(after) > rails(final) ||
+      parallelWireClearance(after, resolver).shortfallGrid2 >
+        parallelWireClearance(final, resolver).shortfallGrid2
+    )
+      continue;
+    const guards = routedGuards(final, resolver);
+    if (
+      Object.entries(routedGuards(after, resolver)).some(
+        ([k, v]) => v > (guards[k] ?? 0),
+      ) ||
+      terminalPartition(final, resolver) !==
+        terminalPartition(after, resolver) ||
+      !checkGate0Integrity(final, after, resolver).ok ||
+      !checkGate0Integrity(gateSource, after, resolver).ok
+    )
+      continue;
+    energy ??= computeEnergyV2(final, resolver);
+    const next = computeEnergyV2(after, resolver);
+    if (
+      compareEnergyV2(next, energy) >= 0 ||
+      next.total >= energy.total ||
+      next.details.crossings > energy.details.crossings ||
+      next.details.visibleCorners > energy.details.visibleCorners ||
+      next.details.railCrossings > energy.details.railCrossings
+    )
+      continue;
+    if (stopped()) break;
+    result = withDraftingTranslation(
+      { ...result, edits },
+      draftingTranslation(result),
+    );
+    changes++;
+    final = after;
+    before = audit;
+    energy = next;
+    for (const route of routes) moved.add(route.id);
+  }
+  return result;
+}

@@ -1,0 +1,82 @@
+# T264 — Whole-corpus routing validation and signal track improvement
+
+- Branch: `codex/T263-stage-axes` (follow-up to PR #262, new checkout)
+- Base: main at `cf9ec49e`, previous PR head `f2244b69`
+- Status: approved
+- Plan review: checked R1, R10, R96, R175, routing ADR and the editor replay
+
+## Goal
+
+Improve the delivered wires across the available drawing and netlist datasets.
+Resolve the existing editor-default crossing failure without special cases.
+Check the previous stage placement changes and this pass together against main.
+
+## Context
+
+The editor replay of the held-out circuit has 12 crossings against 11 allowed.
+A crossed signal has a coincident pin pair. R175 correctly skips tree rebuilds
+for such nets. Moving only bends of a branch can leave the entire terminal
+and junction graph untouched. Independent endpoint and connectivity checks
+remain necessary on the actual transaction.
+
+## Scope
+
+- packages/auto-layout/src/{auto-layout,signal-tracks,track-candidates,shared-track}.ts
+- packages/auto-layout/src/v2/plan-v2.ts
+- packages/auto-layout/test/signal-tracks*.ts
+- docs/specs/auto-layout.md and tasks/T264-corpus-routing/
+- No changes to the default engine, dependencies, existing test ceilings,
+  data files, persisted formats or charged model services.
+- packages/netlist2schematic-bridge/{python/drafts.py,python/tests/test_drafts.py,src/drafts.ts,test/drafts.test.ts}
+  and accompanying draft selection documentation. Preserve hard structural
+  priorities; move empty slots behind connectivity in both selection keys.
+  Validate both test suites and score frozen editable candidate pairs.
+- When two signal branches meet a pin, also test sharing the last segment
+  via an explicit junction. Reject overlap and implicit same-net taps.
+
+- Profiling and corpus follow-up: packages/auto-layout/src/{planning-reuse,
+  route,local-reroute,routing-audit,net-label-seat}.ts and related tests.
+  Share resolved paths on immutable previews during a single call. Reject
+  infeasible local edits before full replay. Investigate label ownership
+  regressions on drawings without relaxing Gate 0 or editing inputs.
+
+- packages/auto-layout/test/netlist-presentation.test.ts and v2/plan-v2.ts.
+  Six active netlists failed v2 fallback by comparing a presented transaction
+  with the unpresented source. Require the exact deterministic R165 prefix
+  before using its post-presentation document for fallback Gate 0.
+
+## Steps
+
+1. Freeze inputs and measure both engines on every Gallery project, active
+   SPICE input and LOADBench project. Count refusals and failures explicitly.
+   Use the recognition suite separately on the CircuitGenome pairs.
+   As an additional stress test compare both v2 builds on all 864 flat
+   topologies at seed 1 and two evaluations. Keep this separate from the
+   three-source comparison at the editor budget.
+2. Reproduce the existing failure. Add independent geometric regression cases.
+   Evaluate bounded grid tracks for orthogonal signals without cutting nets,
+   moving pins or rebuilding contacts. Verify edits, safety, labels, wiring and
+   readability before accepting a strict improvement. Preserve quick mode.
+3. Re-run the full paired comparison. Inspect improvements and all regressions
+   by domain, status, fallback, crossing count, bends, length and score.
+4. Record outcomes, limitations and reproduction steps. Keep private inputs
+   and individual results local. Revalidate PR #262 and independent review.
+
+## Acceptance
+
+```sh
+pnpm --filter @icm/auto-layout... --filter @icm/render-svg... build
+pnpm test:local packages/auto-layout/test --maxWorkers=4
+pnpm test:local packages/netlist2schematic-bridge/test
+PYTHONPATH=packages/netlist2schematic-bridge/python:engines/netlist2schematic python3 -B -m unittest discover -s packages/netlist2schematic-bridge/python/tests
+pnpm test:slow
+pnpm typecheck
+pnpm lint
+pnpm deadcode
+pnpm format:check
+pnpm docs:check
+node scripts/auto-layout-eval-v2.mjs --out tmp/T264-eval
+```
+
+Require a green held-out suite with the unchanged ceiling and no safety
+regressions. Publish per-source paired counts, including unchanged inputs.

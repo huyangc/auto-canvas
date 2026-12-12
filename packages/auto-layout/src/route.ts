@@ -8,14 +8,13 @@ import {
   planChannelBypass,
 } from "./planned-wire-channels.js";
 import { parallelWireClearance } from "./parallel-wire-clearance.js";
-import { planningMemo } from "./planning-reuse.js";
+import { planningMemo, plannedGeometry } from "./planning-reuse.js";
 import {
   deriveElectricalTopologyProjection,
   endpointKey,
   isVisibleEndpoint,
   resolveEndpointConnection,
   resolveDocumentLogicalNets,
-  resolveRouteGeometry,
   visibleInstanceBounds,
 } from "@icm/derived";
 import {
@@ -1228,7 +1227,7 @@ function routeCrossCoupled(
           (r) => !working.routes.some((o) => o.id === r.id),
         );
         const hitsSymbol = added.some((route) => {
-          const geom = resolveRouteGeometry(next.document, resolver, route);
+          const geom = plannedGeometry(next.document, resolver, route);
           return geom?.segments.some((seg) =>
             instanceBounds.some(
               (b) =>
@@ -1796,7 +1795,7 @@ export function transferPowerClaims(
       .filter((r) => r.netId === netId)
       .map((route) => {
         const segments =
-          resolveRouteGeometry(routed, resolver, route)?.segments ?? [];
+          plannedGeometry(routed, resolver, route)?.segments ?? [];
         const end = route.legs.at(-1)?.to;
         return {
           route,

@@ -1,5 +1,5 @@
 import { isPortSymbol, isNamedPort } from "./multi-port-nets.js";
-import { planningMemo } from "./planning-reuse.js";
+import { planningMemo, plannedGeometry } from "./planning-reuse.js";
 import {
   deriveElectricalTopologyProjection,
   endpointKey,
@@ -8,7 +8,6 @@ import {
   resolveEndpointConnection,
   resolveEndpointPoint,
   type ResolvedRouteGeometry,
-  resolveRouteGeometry,
   resolveDocumentLogicalNets,
   samePoint,
   visibleInstanceBounds,
@@ -523,7 +522,7 @@ export function crossingsByNet(
   resolver: SymbolResolver,
 ): Map<string, number> {
   const routes = document.routes.flatMap((route) => {
-    const geometry = resolveRouteGeometry(document, resolver, route);
+    const geometry = plannedGeometry(document, resolver, route);
     return geometry ? [{ route, geometry }] : [];
   });
   const points = new Map<string, Set<string>>();
@@ -568,7 +567,7 @@ function computeAuditRouting(
   preservedDraftingOwners: ReadonlyMap<string, string> = new Map(),
 ) {
   const routes = document.routes.flatMap((r) => {
-    const geometry = resolveRouteGeometry(document, resolver, r);
+    const geometry = plannedGeometry(document, resolver, r);
     return geometry
       ? [{ route: r, geometry, bounds: routeBounds(geometry) }]
       : [];
