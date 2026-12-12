@@ -409,28 +409,29 @@ export function searchPlacementsV2(
   }
   const timed = options.search?.deadline !== undefined;
   if (axisSeeds.length) {
-    // Alternate original finalists with axis trials. With three slots this
-    // protects two incumbents. A deadline can stop routing after one trial,
-    // so preserve the original proxy order there. Otherwise prefer a two-row
-    // macro if it made the shortlist and kept the chain together.
+    // Keep an unsplit macro and rank the other original finalists by proxy.
+    // Under a deadline the first route may be the only one, so preserve the
+    // original proxy order instead of promoting the two-row macro.
     const original = [...distinct.values()];
-    if (timed) original.sort((a, b) => a.proxyEnergy - b.proxyEnergy);
-    else {
-      const index = original.findIndex((c) => c.tag === "macro-2row");
-      if (index > 0) original.unshift(...original.splice(index, 1));
-    }
+    const incumbent = timed
+      ? undefined
+      : (original.find((c) => c.tag === "macro-2row") ?? original[0]);
+    original.sort((a, b) => a.proxyEnergy - b.proxyEnergy);
+    if (incumbent)
+      original.unshift(...original.splice(original.indexOf(incumbent), 1));
+    // Try the first alternative immediately, then protect up to three
+    // original finalists before spending a second slot on a new axis.
     distinct.clear();
-    for (
-      let i = 0;
-      i < Math.max(original.length, axisSeeds.length) &&
-      distinct.size < routeLimit;
-      i++
-    ) {
-      for (const candidate of [original[i], axisSeeds[i]]) {
-        if (!candidate || distinct.size >= routeLimit) continue;
-        const sig = signature(candidate);
-        if (!distinct.has(sig)) distinct.set(sig, candidate);
-      }
+    for (const candidate of [
+      ...original.slice(0, 1),
+      ...axisSeeds.slice(0, 1),
+      ...original.slice(1, 3),
+      ...axisSeeds.slice(1),
+      ...original.slice(3),
+    ]) {
+      const sig = signature(candidate);
+      if (!distinct.has(sig)) distinct.set(sig, candidate);
+      if (distinct.size >= routeLimit) break;
     }
   }
   for (const seed of [

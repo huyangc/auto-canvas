@@ -41,9 +41,9 @@ it("keeps the original axis and a split placement within two route slots", async
 it("keeps separate shared, grouped and folded placements within the route budget", async () => {
   const ir = await compile(6);
   const candidates = generatePlacementCandidatesV2(ir, {
-    search: { seed: 1, evaluations: 4 },
+    search: { seed: 1, evaluations: 5 },
   });
-  expect(candidates).toHaveLength(4);
+  expect(candidates).toHaveLength(5);
   const grouped = candidates.find((c) => c.tag === "split-axis");
   const folded = candidates.find((c) => c.tag === "folded-axis");
   expect(grouped?.requiredSeed).toBe(true);
@@ -63,7 +63,7 @@ it("keeps separate shared, grouped and folded placements within the route budget
   ]);
   expect(new Set(columns).size).toBe(3);
   expect(new Set(folded?.bandByInstance?.values()).size).toBe(2);
-  expect(new Set(candidates.map(placementSignatureV2)).size).toBe(4);
+  expect(new Set(candidates.map(placementSignatureV2)).size).toBe(5);
 }, 15000);
 
 it("skips short and pinned axes, quick planning and single trials", async () => {
@@ -140,7 +140,7 @@ it.each([
   15000,
 );
 
-it("retains both macro layouts when a loaded chain has three trials", async () => {
+it("keeps the polished layout and the two-row macro when a loaded chain has three trials", async () => {
   const { document, resolver } = await differentialChain(5, 4);
   const ir = compileCircuitV2(document, resolver, { presentation: "netlist" });
   if ("error" in ir) throw new Error(ir.error.message);
@@ -149,10 +149,28 @@ it("retains both macro layouts when a loaded chain has three trials", async () =
   });
   expect(candidates.map((c) => c.tag).sort()).toEqual([
     "folded-axis",
-    "macro-1row",
+    "macro-1row-polished",
     "macro-2row",
   ]);
 }, 15000);
+
+it.each([3, 4])(
+  "keeps the crossing-reduced original placement for a partially loaded chain with %i trials",
+  async (evaluations) => {
+    const { document, resolver } = await differentialChain(4, 3);
+    const ir = compileCircuitV2(document, resolver, {
+      presentation: "netlist",
+    });
+    if ("error" in ir) throw new Error(ir.error.message);
+    const candidates = generatePlacementCandidatesV2(ir, {
+      search: { seed: 1, evaluations },
+    });
+    expect(candidates).toHaveLength(evaluations);
+    expect(candidates.some((c) => c.tag === "b1" && c.requiredSeed)).toBe(true);
+    expect(candidates.filter((c) => c.tag.endsWith("-axis"))).toHaveLength(1);
+  },
+  15000,
+);
 
 it("routes original finalists in proxy order before optional trials under a deadline", async () => {
   const { document, resolver } = await differentialChain(4, 4);

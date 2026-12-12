@@ -15,7 +15,7 @@ v1, Algorithm B and stored documents are unchanged.
   placements. The original ten-stage test fixture had an aspect ratio of
   0.203. Both regressions now pass.
 - `pnpm --filter @icm/auto-layout... --filter @icm/render-svg... build` passed.
-- `pnpm test:local packages/auto-layout/test/v2-` passed 328 tests in 36 files.
+- `pnpm test:local packages/auto-layout/test/v2-` passed 330 tests in 36 files.
 - `pnpm test:slow packages/auto-layout/test/v2-stage-axes.slow.test.ts` passed.
 - `pnpm test:slow` exited 1 with 46 passed, 25 skipped and one failure.
   The default v1 LTC3452 case had 12 crossings against a ceiling of 11 at
@@ -78,12 +78,22 @@ at 2358.44 routing energy, 47 crossings, 124 corners and aspect ratio 1.18.
 
 The fifth review extended the partially loaded case to three trials and
 tested a controlled deadline on four fully loaded stages. Both new tests
-failed before the fix. Original and new candidates now alternate for slots.
+failed before the fix. That revision alternated original and new layouts.
 Three trials keep two distinct original layouts if available. Under a
-deadline, original finalists route first in proxy order. The three-trial
-result now matches main at 2358.44 routing energy and 124 corners. With
+deadline, original finalists route first in proxy order. That revision's three-trial
+result matched main at 2358.44 routing energy and 124 corners. With
 the simulated deadline after 80 or 90 clock checks during routing, the
 four-stage case produces no fallback on either branch.
+
+The sixth review tested four stages with loads on the first three.
+Three or four trials raised crossings from 31 to 32 and corners from
+97 to 103. Both regression cases failed before the fix. After selecting
+the incumbent, the placer now ranks the remaining original finalists
+by proxy and protects up to three originals before adding a second
+axis trial. Both budgets match main at 31 crossings and 97 corners.
+For five stages with loads on the first four, three trials now produce
+2352.95 routing energy and 121 corners. Four trials match main.
+The six-stage loaded case and all four benchmark SVGs remain unchanged.
 
 ## Limitations
 
