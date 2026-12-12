@@ -151,6 +151,8 @@ class LocalPackingSearch:
         self.coupled = {gid for family in plan['families'] for gid in family['groups']}
         self.blockers = Counter()
         self.seen = set()
+        self.slot_search = strategy_mode('NETLIST2SCHEMATIC_RSI_MODULE_SLOTS') == 'access'
+        self.rejected_poses = set()
         self.details = dict(version=VERSION, applied=False, transactions=[], trials=0,
                             max_blockers=2, max_transactions=4, max_light_states=512,
                             max_targets_per_profile=32)
@@ -170,7 +172,11 @@ class LocalPackingSearch:
     def check(self, trial, placed):
         from .placement import _guest_guards
         from netlist2schematic.plugins.preflight.placement_preflight import _static_faults
-        key = (tuple((trial.pos_of(i), trial.orient[i]) for i in range(len(self.comps))),
+        geometry = tuple((trial.pos_of(i), trial.orient[i]) for i in range(len(self.comps)))
+        if self.slot_search and geometry in self.rejected_poses:
+            self.details['duplicate_static_rejections'] = self.details.get('duplicate_static_rejections', 0)+1
+            return False
+        key = (geometry,
                tuple((gid, tuple((net, tuple(segments)) for net, segments in sorted(g['routes'].items())))
                      for gid, g in sorted(getattr(trial, 'passive_module_guides', {}).items())))
         if key in self.seen or not self.available():
@@ -183,6 +189,10 @@ class LocalPackingSearch:
             return False
         faults = _static_faults(self.par, trial, self.nets, self.index, self.options, self.deadline)
         violations = faults['violations']
+        # Changing an optional host approach cannot remove a physical overlap.
+        # Never cache internal-wire rejection or a partially checked trial.
+        if self.slot_search and (faults['count'] or faults['hard']):
+            self.rejected_poses.add(geometry)
         if not faults['count'] and not faults['hard']:
             violations = check_guides(self.par, trial, self.nets, self.index, self.options, self.deadline)
         if not violations and not faults['hard']:
@@ -220,6 +230,7 @@ class LocalPackingSearch:
         own = {self.index[n] for n in group['members']}
         ignored = frame.layout_guest_ids-assigned-own
         choices = []
+        checked_before = self.report['trials']
         channels = _channels(build_scene(self.par, self.nets, frame, self.index,
             options=self.options, deadline=self.deadline), frame.layout_guest_ids)
         for number, trial in enumerate(placement_trials(self.par, frame, self.comps, self.nets,
@@ -233,6 +244,18 @@ class LocalPackingSearch:
             choices.append((key, number, trial))
             if len(choices) >= 4:
                 break
+        if (not choices and self.slot_search and group['role'] == 'bridge'
+                and self.report['trials'] - checked_before < 48 and self.available()):
+            from .access_slots import bridge_slots
+            # Duplicate rejections can leave capacity inside the existing
+            # 48-check quota. Use it only if the original choices all failed.
+            for trial in bridge_slots(self.par, frame, self.comps, self.nets, self.index,
+                                      group, self.options, self.deadline):
+                if self.report['trials'] - checked_before >= 48 or not self.available():
+                    break
+                if self.check(trial, placed+order[:depth+1]):
+                    choices.append(((), 0, trial))
+                    break
         for _, _, trial in sorted(choices, key=lambda item: item[:2]):
             result = self.insert(trial, order, placed, depth+1)
             if result is not None:
@@ -247,6 +270,7 @@ class LocalPackingSearch:
             # Coupled banks retain the original atomic family search.
             return self.original_batch(frame, batch, placed)
         self.blockers.clear()
+        self.rejected_poses.clear()
         result = self.insert(frame, batch, placed)
         if result is not None:
             self.details['applied'] = True
@@ -292,6 +316,9 @@ class LocalPackingSearch:
 
     def record_profiles(self, frame, report):
         self.details.pop('failed_batch',None)
+        if self.slot_search:
+            self.details['deferred_bridges'] = [
+                gid for gid, guide in frame.passive_module_guides.items() if guide.get('deferred_access')]
         for group in report['plan']['groups']:
             spacing = frame.passive_module_guides[group['id']]['spacing']
             group['spacing_policy'] = spacing['policy']
