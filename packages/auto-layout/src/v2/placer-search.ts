@@ -407,15 +407,11 @@ export function searchPlacementsV2(
     if (!distinct.has(sig)) distinct.set(sig, candidate);
     if (distinct.size >= routeLimit) break;
   }
-  const timed = options.search?.deadline !== undefined;
   if (axisSeeds.length) {
     // Keep an unsplit macro and rank the other original finalists by proxy.
-    // Under a deadline the first route may be the only one, so preserve the
-    // original proxy order instead of promoting the two-row macro.
     const original = [...distinct.values()];
-    const incumbent = timed
-      ? undefined
-      : (original.find((c) => c.tag === "macro-2row") ?? original[0]);
+    const incumbent =
+      original.find((c) => c.tag === "macro-2row") ?? original[0];
     original.sort((a, b) => a.proxyEnergy - b.proxyEnergy);
     if (incumbent)
       original.unshift(...original.splice(original.indexOf(incumbent), 1));
@@ -447,8 +443,11 @@ export function searchPlacementsV2(
       });
     }
   }
+  // A deadline may stop routing after the first layout. Always try the
+  // retained originals first so an unexpired deadline changes neither the
+  // selection nor the order of these trials.
   return [...distinct.values()].sort((a, b) => {
-    if (timed && axisSeeds.length) {
+    if (axisSeeds.length) {
       const order =
         Number(axisSeeds.includes(a)) - Number(axisSeeds.includes(b));
       if (order !== 0) return order;
