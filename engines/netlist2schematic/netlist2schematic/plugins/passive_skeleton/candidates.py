@@ -97,7 +97,7 @@ def _control_sources(par,core, comps, index, plan):
 
 def create_candidate(devices, comps, nets, index, levels, att, structs, seed, variant,
                      plan, options, *, iterations=0, deadline=None, columns=True, branch_layout='off', packing_failures=None,
-                     layout_budget=None):
+                     layout_budget=None, axis_pairs=()):
     """Return a complete static-legal layout or an explicit fallback report.
 
     Only the geometric estimator sees the auxiliary edges. Exported components,
@@ -224,11 +224,23 @@ def create_candidate(devices, comps, nets, index, levels, att, structs, seed, va
             plan=column_plan,deadline=until,seconds=max(0,until-perf_counter()),
             max_trials=max(0,128-used))
         used+=context['layout_pin_alignment']['trials']
+    def finish_axes(current):
+        nonlocal used
+        from netlist2schematic.layout.local_axis import refine
+        alignment = context['layout_pin_alignment']
+        current = refine(sp.par, current, cn, ci, axis_pairs, alignment, options, until, max(0, 128-used))
+        spent = alignment['local_axis']['trials']
+        used += spent
+        return current, spent
+
     if branch_report is not None and branch_report.get('applied'):
         from netlist2schematic.plugins.passive_skeleton.packing_recovery import prepare_and_pack
         core,packed,report,branch_report=prepare_and_pack(sp.par,core,comps,nets,index,plan,options,
-            branch_report,local_deadline=until,candidate_deadline=deadline,max_trials=max(0,128-used))
+            branch_report,local_deadline=until,candidate_deadline=deadline,max_trials=max(0,128-used),
+            **({'finish_axes': finish_axes} if axis_pairs else {}))
     else:
+        if axis_pairs:
+            core, _ = finish_axes(core)
         packed,report=pack(sp.par,core,comps,nets,index,plan,options,deadline=until,
             seconds=max(0,until-perf_counter()),max_trials=max(0,128-used))
     legacy_report=report

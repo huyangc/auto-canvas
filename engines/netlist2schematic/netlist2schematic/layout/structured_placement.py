@@ -1004,9 +1004,14 @@ def create_candidates(path, *, cell=None, iterations=20000, seed=20261029, deadl
             if skeleton_plan['applicable']:
                 from netlist2schematic.routing.orthogonal_router import RoutingFailure
                 try:
+                    pairs = ()
+                    if variant == 2 and skeleton_columns:
+                        from netlist2schematic.layout.local_axis import input_pairs
+                        pairs = input_pairs(path, cell, comps, nets, structs)
                     result,skeleton_attempt=create_candidate(devices,comps,nets,index,levels,att,
                         structs,candidate_seed,variant,skeleton_plan,routing_options or RoutingOptions(),
                         iterations=iterations//3,deadline=deadline,columns=skeleton_columns,
+                        **({'axis_pairs': pairs} if pairs else {}),
                         **({'packing_failures':packing_failures} if packing_failures is not None else {}),
                         **({'layout_budget':layout_budget} if layout_budget is not None else {}),
                         **({'branch_layout':branch_layout} if branch_layout=='auto' else {}))

@@ -11,7 +11,7 @@ VERSION = 'module-packing-recovery-v1'
 
 
 def prepare_and_pack(par, core, comps, nets, index, plan, options, branch_report, *,
-                     local_deadline, candidate_deadline=None, max_trials=128):
+                     local_deadline, candidate_deadline=None, max_trials=128, finish_axes=None):
     from netlist2schematic.plugins.organization.route_preparation import prepare
     from netlist2schematic.plugins.passive_skeleton.placement import pack
 
@@ -25,6 +25,9 @@ def prepare_and_pack(par, core, comps, nets, index, plan, options, branch_report
         deadline=candidate_deadline, seconds=max(0., min(.25, local_deadline-perf_counter())))
     branch_report = deepcopy(branch_report)
     branch_report['core_preparation'] = deepcopy(prepared['layout_branches']['route_preparation'])
+    if finish_axes is not None:
+        core, spent = finish_axes(core)
+        max_trials = max(0, max_trials - spent)
     first, report = pack(par, core, comps, nets, index, plan, options,
         deadline=local_deadline, seconds=max(0., local_deadline-perf_counter()),
         max_trials=max_trials)

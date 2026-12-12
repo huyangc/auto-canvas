@@ -1,0 +1,193 @@
+"""Opt-in input-pair refinement on an already organized active frame."""
+from copy import deepcopy
+from dataclasses import dataclass
+import os
+from time import perf_counter
+
+from netlist2schematic.layout.column_pin_alignment import EPS, HPWL_RATIO, measure
+from netlist2schematic.layout.series_alignment import _fixed_ids
+from netlist2schematic.plugins.columns.column_layout import preserves_columns
+from netlist2schematic.plugins.layout_shared.branch_alignment import _grid_offset, _hpwl
+from netlist2schematic.plugins.preflight.placement_preflight import _static_faults
+from netlist2schematic.recognition.transistor_topology import CHANNELS, CONTROLS, common_kind
+from netlist2schematic.routing.orthogonal_router import RoutingFailure
+
+
+@dataclass(frozen=True)
+class InputPair:
+    members: tuple
+    tail: str
+    terminal: str
+
+
+def confirmed_pairs(comps, nets, structs, ports):
+    """Use the complete circuit, including devices omitted from skeleton SA."""
+    parts = {c['id']: c for c in comps}
+    external = {p['net'] for p in ports if p['source'] == 'formal'}
+    independent = {p['net'] for p in ports if p['source'] == 'formal'
+                   and p['role'] == 'control' and len(nets.get(p['net'], ())) == 1}
+    matches = [s['roles'] for s in structs if common_kind(s['kind']) == 'differential_pair'
+               and s.get('confidence') == 'high']
+    cross = {n for s in structs if s['kind'] == 'cross_coupled' for n in s['devices']}
+    result = []
+    for roles in matches:
+        a, b = roles['left'], roles['right']
+        if len(roles['tail']) != 1:
+            continue
+        tail, = roles['tail']
+        group = {a, b, tail}
+        if len(group) != 3 or group & cross or not group <= parts.keys():
+            continue
+        if any(group.intersection([r['left'], r['right'], *r['tail']])
+               for r in matches if r is not roles):
+            continue
+        symbol = parts[a]['symbol']
+        if symbol not in CHANNELS or symbol != parts[b]['symbol']:
+            continue
+        drain, source = CHANNELS[symbol]
+        control = CONTROLS[symbol]
+        x, y, z = (parts[n]['nodes'] for n in (a, b, tail))
+        gates = {x[control], y[control]}
+        node = x[source]
+        if (len(gates) != 2 or not gates <= independent or x[drain] == y[drain]
+                or node != y[source] or node in external or len(nets[node]) != 3):
+            continue
+        terminals = [p for p, net in z.items() if net == node]
+        if len(terminals) != 1:
+            continue
+        pin, = terminals
+        if parts[tail]['symbol'] != 'current-source' and (
+                parts[tail]['symbol'] != symbol or pin != drain):
+            continue
+        if set(nets[node]) == {(a, source), (b, source), (tail, pin)}:
+            result.append(InputPair((a, b), tail, pin))
+    return tuple(result)
+
+
+def input_pairs(path, cell, comps, nets, structs):
+    if not cell or os.environ.get('NETLIST2SCHEMATIC_RSI_LOCAL_AXIS') != 'outward':
+        return ()
+    from netlist2schematic.rendering.presentation import prepare_presentation
+    ports = prepare_presentation(path, cell, comps, nets)['named_ports']
+    return confirmed_pairs(comps, nets, structs, ports)
+
+
+def _stack(root, index, edges):
+    members = {root}
+    while True:
+        before = len(members)
+        for edge in edges:
+            a, b = index[edge['a']], index[edge['b']]
+            if a in members or b in members:
+                members.update((a, b))
+        if before == len(members):
+            return members
+
+
+def _shift(trial, i, delta, step):
+    target = trial.offset_x[i] + delta
+    offset = _grid_offset(trial, i, target, step)
+    if offset is None or abs(target - offset) > EPS:
+        return False
+    trial.offset_x[i] = offset
+    return True
+
+
+def _outward(pl, ordered, index, edges, fixed, step, fraction):
+    trial = deepcopy(pl)
+    if not hasattr(trial, 'offset_x'):
+        trial.offset_x = [0.] * len(pl.comps)
+    changed = False
+    for i, direction in zip(ordered, ('west', 'east')):
+        symbol = pl.comps[i]['symbol']
+        control = CONTROLS[symbol]
+        if pl.pin_dir(i, control) == direction:
+            continue
+        flipped = 1 - pl.orient[i]
+        if i in fixed or flipped not in pl.allowed_orientations(i):
+            return None
+        trial.orient[i] = flipped
+        if trial.pin_dir(i, control) != direction:
+            return None
+        changed = True
+        drain = CHANNELS[symbol][0]
+        dx = trial.pin_world(i, drain)[0] - pl.pin_world(i, drain)[0]
+        # Either leave the real channel in place or share the mirror offset
+        # with its stack. Never detach an aligned neighbour from the channel.
+        if not _shift(trial, i, (fraction - 1) * dx, step):
+            return None
+        if fraction:
+            for j in _stack(i, index, edges) - {i}:
+                if j in fixed or j in ordered or not _shift(trial, j, fraction * dx, step):
+                    return None
+    return trial if changed else None
+
+
+def _guard(par, before, trial, nets, index, edges, hpwl, options, stop):
+    if (not preserves_columns(before, trial, index) or
+            (hasattr(trial, 'blocks_contiguous') and not trial.blocks_contiguous())):
+        return 'column_guard'
+    old = measure(before, index, edges)['relations']
+    new = measure(trial, index, edges)['relations']
+    if any(b['horizontal_error'] > a['horizontal_error'] + EPS for a, b in zip(old, new)):
+        return 'aligned_join'
+    if _hpwl(par, trial, nets, index) > hpwl * HPWL_RATIO + EPS:
+        return 'length_guard'
+    faults = _static_faults(par, trial, nets, index, options, stop)
+    if faults['hard'] or faults['count']:
+        return 'static_geometry'
+    return None
+
+
+def refine(par, pl, nets, index, pairs, alignment, options, stop, limit):
+    """Spend the remaining local quota. Publish only completed trial copies."""
+    start = perf_counter()
+    edges = alignment.get('relations', ())
+    fixed = _fixed_ids(pl, pl.comps)
+    hpwl = _hpwl(par, pl, nets, index)
+    current = pl
+    report = dict(version=1, trials=0, pairs=[], stop_reason='finished')
+    alignment['local_axis'] = report
+    try:
+        for pair in pairs:
+            record = dict(members=list(pair.members), tail=pair.tail, rejected=[], actions=[])
+            report['pairs'].append(record)
+            if not set(pair.members) <= index.keys():
+                record['skip'] = 'missing_members'
+                continue
+            ordered = sorted((index[n] for n in pair.members), key=current.pos_of)
+            a, b = ordered
+            if current.cell_of[a][0] != current.cell_of[b][0]:
+                record['skip'] = 'different_rows'
+                continue
+            pin = CONTROLS[pl.comps[a]['symbol']]
+            record['before'] = [current.pin_dir(i, pin) for i in ordered]
+            if record['before'] == ['west', 'east']:
+                record['skip'] = 'already_outward'
+                continue
+            for fraction in (0., .5, 1.):
+                if perf_counter() >= stop or report['trials'] >= limit:
+                    report['stop_reason'] = 'local_budget'
+                    break
+                report['trials'] += 1
+                trial = _outward(current, ordered, index, edges, fixed, options.grid_step, fraction)
+                reason = 'fixed_or_bounds' if trial is None else _guard(
+                    par, current, trial, nets, index, edges, hpwl, options, stop)
+                if perf_counter() >= stop:
+                    report['stop_reason'] = 'local_budget'
+                    break
+                if reason:
+                    record['rejected'].append(reason)
+                    continue
+                record['actions'].append(dict(kind='outward', stack_fraction=fraction,
+                    moved=[n for n, i in index.items() if trial.pos_of(i) != current.pos_of(i)]))
+                current = trial
+                break
+    except RoutingFailure as exc:
+        if exc.diagnostics.get('reason') != 'quality_time_budget':
+            raise
+        report['stop_reason'] = 'local_budget'
+    report['elapsed_seconds'] = round(perf_counter() - start, 6)
+    alignment['trials'] += report['trials']
+    alignment['current'] = measure(current, index, edges)
+    return current
