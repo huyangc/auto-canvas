@@ -118,34 +118,54 @@ it("keeps short axes separate when their original owner moved to a longer axis",
   expect(center(0)).not.toBe(center(4));
 }, 15000);
 
-it("leaves room for a clear placement when the shared and folded seeds hit locked drafting", async () => {
-  const { document, resolver } = await differentialChain(4);
-  const center = { x: 300, y: 625 };
-  document.drafting = {
-    objects: [
-      {
-        id: "locked",
-        kind: "rectangle",
-        locked: true,
-        zIndex: 0,
-        anchor: { kind: "free", position: center },
-        center,
-        width: 600,
-        height: 950,
-        rotation: 0,
-        lineStyle: "solid",
-      },
-    ],
-  };
-  const result = planAutoLayout(document, resolver, {
-    engine: "v2",
-    presentation: "netlist",
+it("keeps the shared-axis macro layout for a chain with capacitive loads", async () => {
+  const { document, resolver } = await differentialChain(6, true);
+  const ir = compileCircuitV2(document, resolver, { presentation: "netlist" });
+  if ("error" in ir) throw new Error(ir.error.message);
+  const candidates = generatePlacementCandidatesV2(ir, {
     search: { seed: 1, evaluations: 2 },
   });
-  expect(
-    result.diagnostics.filter(
-      (d) => d.severity === "error" || d.code === "AUTO_LAYOUT_V2_FALLBACK",
-    ),
-  ).toEqual([]);
-  expect(result.edits.length).toBeGreaterThan(0);
-}, 30_000);
+  expect(candidates.map((c) => c.tag).sort()).toEqual([
+    "folded-axis",
+    "macro-2row",
+  ]);
+}, 15000);
+
+it.each([
+  { x: 300, y: 625, width: 600, height: 950, evaluations: 2 },
+  { x: 250, y: 850, width: 700, height: 1500, evaluations: 3 },
+])(
+  "keeps a clear placement around locked drafting with $evaluations trials",
+  async ({ x, y, width, height, evaluations }) => {
+    const { document, resolver } = await differentialChain(4);
+    const center = { x, y };
+    document.drafting = {
+      objects: [
+        {
+          id: "locked",
+          kind: "rectangle",
+          locked: true,
+          zIndex: 0,
+          anchor: { kind: "free", position: center },
+          center,
+          width,
+          height,
+          rotation: 0,
+          lineStyle: "solid",
+        },
+      ],
+    };
+    const result = planAutoLayout(document, resolver, {
+      engine: "v2",
+      presentation: "netlist",
+      search: { seed: 1, evaluations },
+    });
+    expect(
+      result.diagnostics.filter(
+        (d) => d.severity === "error" || d.code === "AUTO_LAYOUT_V2_FALLBACK",
+      ),
+    ).toEqual([]);
+    expect(result.edits.length).toBeGreaterThan(0);
+  },
+  30_000,
+);

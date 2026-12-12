@@ -370,19 +370,10 @@ export function searchPlacementsV2(
     addCandidate(variant);
     compactPolished.push(variant);
   }
-  // Reserve a slot for the unsplit flow seed before spending route slots on
-  // alternative axes. Only final routed energy can compare these floorplans.
   const axisSeeds: PlacementCandidateV2[] = [];
-  // When the baseline conflicts with locked drafting, keep the original
-  // finalist order so the macro alternatives can still reach the router.
-  if (
-    evalBudget > 1 &&
-    canSearch() &&
-    ir.sharedStageAxes.size >= 4 &&
-    fitsDrafting(flowSeed)
-  ) {
+  if (evalBudget > 1 && canSearch()) {
     for (const { axes, folded } of splitStageAxesV2(ir, flowState.stageOrder)) {
-      if (!canSearch() || axisSeeds.length + 1 >= routeLimit) break;
+      if (!canSearch() || axisSeeds.length >= routeLimit) break;
       const state = folded
         ? { ...flowState, bandCount: 2 as const }
         : flowState;
@@ -395,9 +386,24 @@ export function searchPlacementsV2(
       });
     }
   }
+  // Keep a shared-axis incumbent. The two-row macro can move supporting
+  // components to another row while keeping the symmetric chain together.
+  // A blocked seed must not veto clear alternatives or take a routing slot.
+  const priority: PlacementCandidateV2[] = [];
+  if (axisSeeds.length) {
+    const incumbent = [
+      ...macroSeeds.filter((seed) => seed.tag === "macro-2row"),
+      ...macroSeeds.filter((seed) => seed.tag === "macro-1row"),
+      flowSeed,
+      ...macroSeeds,
+      crossingSeed.candidate,
+    ].find(fitsDrafting);
+    if (incumbent) priority.push(incumbent);
+    priority.push(...axisSeeds, flowSeed);
+  }
   const distinct = new Map<string, PlacementCandidateV2>();
   for (const candidate of [
-    ...(axisSeeds.length ? [flowSeed, ...axisSeeds] : []),
+    ...priority,
     ...macroSeeds,
     crossingSeed.candidate,
     ...(graphSeed ? [graphSeed.candidate] : []),
@@ -412,6 +418,7 @@ export function searchPlacementsV2(
     ...requiredSeeds,
     ...pool,
   ]) {
+    if (axisSeeds.length && !fitsDrafting(candidate)) continue;
     const sig = signature(candidate);
     if (!distinct.has(sig)) distinct.set(sig, candidate);
     if (distinct.size >= routeLimit) break;
