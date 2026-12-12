@@ -100,7 +100,43 @@ def _find_path(scene, net, start, tree, occupied, margin, history, statistics,
                initial_direction=None, window=None, precheck_goals=False, cap_history=False):
     """A* carries heading; only actual turns and attachments need quiet zones."""
     _check_deadline(deadline, net=net, stage='branch_search')
-    xs, ys = _axes(scene, occupied, tree, margin, extra_points=extra_points)
+    axes = _axes(scene, occupied, tree, margin, extra_points=extra_points)
+    sampling = statistics.get('track_sampling')
+    arguments = (scene, net, start, tree, occupied, history, statistics, checks, prepared,
+                 deadline, initial_direction, window, precheck_goals, cap_history)
+    limit = scene.options.max_expansions
+    if not sampling or margin != scene.options.margins[0] or len(axes[0])*len(axes[1]) > scene.options.max_nodes:
+        return _search_axes(*arguments, axes, limit)
+    from .track_sampling import thin_axes
+    sampled = thin_axes(axes, start, tree, extra_points, sampling['pitch'])
+    before = statistics['expanded_states']
+    sampling['searches'] += 1
+    path, owners = _search_axes(*arguments, sampled, limit)
+    if path is not None or (precheck_goals and statistics.get('branch_rejection') == 'source_interface'):
+        return path, owners
+    spent = statistics['expanded_states'] - before
+    # Retry a trapped endpoint or missing goal immediately. Once the coarse
+    # search has already explored a broad area, let the existing window /
+    # rip-up policy try another approach. Later margins use all tracks.
+    if spent > sum(map(len, sampled)):
+        sampling['broad_misses'] += 1
+        return None, owners
+    remaining = limit - spent
+    if remaining <= 0:
+        return None, owners
+    # A coarse miss does not prove that the route is blocked. Spend only the
+    # remainder of this same branch budget on the original tracks.
+    _check_deadline(deadline, net=net, stage='branch_search')
+    sampling['dense_retries'] += 1
+    path, blocked = _search_axes(*arguments, axes, remaining)
+    if path is not None:
+        sampling['dense_recoveries'] += 1
+    return path, blocked
+
+
+def _search_axes(scene, net, start, tree, occupied, history, statistics, checks, prepared,
+                 deadline, initial_direction, window, precheck_goals, cap_history, axes, limit):
+    xs, ys = axes
     if window is not None:
         from netlist2schematic.routing.regional_routing import window_axes
         xs,ys=window_axes(xs,ys,start,tree,window,scene.options.grid_step)
@@ -183,7 +219,7 @@ def _find_path(scene, net, start, tree, occupied, margin, history, statistics,
                 statistics['expanded_states'] += expanded
                 _check_deadline(deadline, net=net, stage='branch_search',
                                 blocking_nets=dict(blockers))
-        if expanded > scene.options.max_expansions:
+        if expanded > limit:
             statistics['expanded_states'] += expanded
             raise RoutingFailure('A* did not find a route within its state budget',
                                  {'reason':'state_budget', 'net':net,
@@ -315,6 +351,18 @@ def route_scene(scene, deadline=None, *, initial_routes=None):
         from netlist2schematic.routing.clearance_math import VERSION
         diagnostics['clearance_kernel'] = VERSION
     initial_routes=deepcopy(initial_routes) if initial_routes else {}
+    from . import track_sampling
+    from netlist2schematic.common.retained_strategies import strategy_mode
+    if scene.options.margins and strategy_mode(track_sampling.FLAG) == track_sampling.MODE:
+        sample = track_sampling.policy(scene, _axes(scene, scene.fixed_segments, (), scene.options.margins[0]))
+        if sample:
+            diagnostics['track_sampling'] = sample
+            if not getattr(scene, 'branch_routing', None):
+                # Allow the same bounded port repair on dense ungrouped scenes.
+                # Ownership stays empty. Never mutate the caller's layout.
+                from copy import copy
+                scene = copy(scene)
+                scene.branch_routing = dict(active=False, ownership={})
     initial_order=sorted((n for n in scene.pins if n not in initial_routes),key=lambda net:_priority(scene,net))
     if initial_routes:
         diagnostics['passive_module_seed_nets']=len(initial_routes)
