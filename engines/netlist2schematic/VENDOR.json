@@ -1036,7 +1036,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "8c8d40f5c4b0a2504ce9f1f4c8887d68630a3a053e6f6fddb7a89ba38c07df2d",
+        "sha256": "3802eb2a0fbe86e15884c11feffb34baa44e972cbed7cec7bfa12ae89d33fe19",
         "task": "Routing-reliability-20261212",
         "added": true
       }
@@ -1117,7 +1117,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "73c56a0dce445c86505a427cb9c484c7e27414b04c5b13f50c06c0b7208a7256",
+        "sha256": "ea265136d13e9a6e45354cc845f0b8cbb4d91044053ef8321e70486f84b97075",
         "task": "RSI-eval100; RSI-eval100-round3; RSI-round4; RSI-layout-round5; RSI-coupled-opt-20261211; Routing-reliability-20261212",
         "added": true
       }
@@ -2158,7 +2158,7 @@
       "sha256": "41c39ea85f8b9fdfa25e2ea1e1bad58405819ebda075c5aeda11b283f808ba19",
       "upstreamBlob": "c5122bdd088a68778ddb93ed5e4413f7c600be00",
       "local": {
-        "sha256": "0c25632ae7baccebb6d3a904487c9e94871e47b08409b1658f5bc5ccf8583740",
+        "sha256": "baf47cac02568f9b90feb40409aef4c09c437482cae8af9aabb1696d988cab59",
         "task": "RSI-eval100-round3; Routing-reliability-20261212"
       }
     },
@@ -3141,7 +3141,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "e821f4518547d19a0b883db604a6f917c22ae08eb62e5bf95e847bd9e0a3c213",
+        "sha256": "4ff322b998619a6f7904df27e1a5fe83d70f988e51988c41681a02e1d2ae6710",
         "task": "RSI-eval100; RSI-eval100-round3; RSI-round4; RSI-layout-round5; RSI-coupled-opt-20261211; Routing-reliability-20261212",
         "added": true
       }
@@ -3521,7 +3521,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "baa0795c26f2dfb9feb076343e85717e7dd206da03cf91c4edd2583e9b817fdf",
+        "sha256": "9fc1bbd9a1ae18544edab4bd42bb45d1e42f6a1f6a069a10cdcfbb4f2b3cf08c",
         "task": "Routing-reliability-20261212",
         "added": true
       }
