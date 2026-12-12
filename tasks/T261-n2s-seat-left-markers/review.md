@@ -64,3 +64,20 @@ Acceptance rerun: fast 568 tests pass; slow only the known RC golden failure; ga
 ## Lead fix after PR 259 codex review round 4
 
 P2: two leftover markers whose pins touch only each other both counted as already seated. The already-seated check now requires a device pin (not a ground/supply marker) of the net. A regression test fails without the fix. Acceptance rerun: fast 569 tests pass; slow only the known RC golden failure; gallery `tmp/t261-lead5` byte-identical to the previous commit.
+
+## Round 4 — changes-requested (PR 259 codex review round 5)
+
+Owner approved one extra round on 2026-12-12 ("再跑一轮修掉这 3 条"); further findings after it are rebutted on the PR and carried as follow-ups.
+Dispatch: task round 4 = Codex round 4, gpt-6.2-astra.
+
+| # | Severity | Where | Finding | Expected fix |
+| --- | --- | --- | --- | --- |
+| 1 | must-fix | `leftover-markers.ts:334-341` | The already-seated shortcut compares `gridLanding` (a routing coordinate), not visible contact: a ground whose tip does not touch a device pin can be kept without a lead, and a real contact with different landings is missed (a locked marker then refused). | Decide "already seated" from the shared confirmed-contact evidence (`deriveDocumentContactEvidence` on the current document, `docs/specs/connectivity-and-routing.md` §133–139): the marker pin must be in confirmed contact with a device pin (not another marker) of its net. |
+| 2 | must-fix | `leftover-markers.ts:354-357` | The shortcut does not check clearance: a marker kept in place may overlap a device or label body. | Apply the same symbol, wire and label clearance checks as for candidate seats before keeping the placement; if they fail, search for a seat (a locked marker is then refused as now). |
+| 3 | must-fix | `leftover-markers.ts:63-67` | Home ranking joins only `contact.endpoints`; a ground touching the middle of an authored wire (route incident, no junction) is not linked to that wire's pins, so a nearer pin on another conductor of the same base net can win. | Include same-net route incidents of contact evidence in the ranking graph so the home pin honors the authored conductor. |
+
+Each with a regression test that fails without the fix. Constraint: drawings without leftover markers stay byte-identical. Rerun every acceptance command, including the gallery into `tmp/t261-r4`, and report every drawing that differs from `tmp/t261-lead5`.
+
+## Round 4 — accepted
+
+Acceptance rerun by the lead: static checks 0; fast 55 files / 575 tests pass; slow only the known RC golden failure; gallery `tmp/t261-lead6` 528/2/131, regressed 0 vs main; vs the previous commit only `m7jcwrpkex` (variance list) differs.
