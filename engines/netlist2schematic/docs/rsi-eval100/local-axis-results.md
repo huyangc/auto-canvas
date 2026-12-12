@@ -1,6 +1,8 @@
-# 局部输入轴实验结果
+# 独立输入对朝向与专属尾源居中
 
-**结论：保留实验开关，默认关闭。** 本次试验只改结构化候选 3 的局部输入对与尾源。已见样本中双侧朝外从 13 对增加到 26 对，尾部偏差不超过 0.1H 的从 18 处增加到 29 处。所有最终图均通过原验收。冻结评价器仍不能给 158 张图完整结论，不能据此宣称整体审美达标。
+**当前默认开启。** 在结构化候选 3 中，程序尝试让独立输入对的控制端朝外，并将专属尾源靠近两个真实接点的中轴。候选 2 和原有选图顺序保持不变。新布局通过检查后仍需参与选图，最终交付图可能来自候选 2。
+
+已见样本中双侧朝外从 13 对增加到 26 对，尾部偏差不超过 0.1H 的从 18 处增加到 29 处。所有最终图均通过原验收。冻结评价器仍不能给 158 张图完整结论，不能据此宣称整体审美达标。
 
 - [研究方法与六类指标](local-axis-evaluation.md)
 - [实验计划](local-axis-plan.md)
@@ -11,17 +13,19 @@
 从引擎目录运行。必须保留源文件正式端口声明。使用实际的输入路径和子电路名。没有正式端口证据的扁平输入保留原路径。
 
 ```bash
-python run_flow.py /path/to/input.cir --cell dut --time-seconds 120 \
+NETLIST2SCHEMATIC_RSI_LOCAL_AXIS=off python run_flow.py /path/to/input.cir --cell dut --time-seconds 120 \
   --seed 20261029 --iterations 20000 --formal-output auto --formal-power-rails auto \
   --net-labels off --capture-candidates --out-dir output/control
 
-NETLIST2SCHEMATIC_RSI_LOCAL_AXIS=centered python run_flow.py /path/to/input.cir \
+python run_flow.py /path/to/input.cir \
   --cell dut --time-seconds 120 --seed 20261029 --iterations 20000 \
   --formal-output auto --formal-power-rails auto --net-labels off \
   --capture-candidates --out-dir output/axis
 ```
 
-环境变量缺省或设为 `off` 时不执行。设为 `outward` 时只尝试外接控制端向外，`centered` 同时处理专属尾端。正式实验调用冻结驱动器，显式维持原有默认策略集。旧布局重载不执行试摆。
+不设置 `NETLIST2SCHEMATIC_RSI_LOCAL_AXIS` 与显式设为 `centered` 等价。设为 `off` 可关闭两项，`outward` 只尝试外接控制端朝外。上面的对照命令使用 Bash。PowerShell 中可用 `$env:NETLIST2SCHEMATIC_RSI_LOCAL_AXIS = 'off'` 临时关闭，之后用 `Remove-Item Env:NETLIST2SCHEMATIC_RSI_LOCAL_AXIS` 恢复默认。旧布局重载不执行试摆。
+
+下列 162 例是默认值调整前的冻结实验，实验组显式使用 `centered`。默认启用沿用该实现，没有修改选图器或重写实验结果。
 
 ## 四次独立修改
 
@@ -85,6 +89,8 @@ E100 和 V50 都是已见回归集。沿用已核实运行文件、资源、输�
 - 下一轮优先核实候选选择。将同次两图放在一起，比较主列、局部轴、附件、绕线和折角，收集独立的工程师偏好。先不据此修改现有折角优先规则。
 
 ### 发布判断
+
+冻结实验结束时保留开关且未自动启用。工程师随后明确要求启用这两项并合入主线。E009、E071 的新版获认可，E064、V046 的候选 3 获偏好。此次切换依据人工决定，保留原自动验收结论和下列退步记录。
 
 旧评价器对已见集 42 例和隔离集 5 例无法表示供电出口，其余还有未审核的区块、支路和串链关系。冻结 v1 对已见集给出 4 张相当、146 张未知，隔离集 12 张未知。与第 0 轮、上轮保留版比较均不满足启用条件。上轮保留版对 6 个先导沿用第 2 轮，其他未替换的图继续使用第 0 轮。没有把未知改成通过。
 
