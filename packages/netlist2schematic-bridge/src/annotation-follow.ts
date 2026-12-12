@@ -301,7 +301,7 @@ export function annotationFollow(
         : [],
     ),
   );
-  const changes: FollowChange[] = [];
+  const pending = [];
   for (const original of freed) {
     const originalAnchor = original.anchor;
     if (originalAnchor.kind === "free") continue;
@@ -314,7 +314,6 @@ export function annotationFollow(
       (originalAnchor.kind === "object"
         ? junctionNets.get(originalAnchor.objectId)
         : route?.netId);
-    const ids = netId ? savedNetIds(source, seated, netId) : new Set<string>();
     const { captionPosition, conductorPoint } = renderedAnnotationPlacement(
       source,
       resolver,
@@ -324,15 +323,36 @@ export function annotationFollow(
     const oldPoint = conductorPoint ?? captionPosition;
     const shift =
       ownerShift(source, seated, resolver, netId, oldPoint) ?? frame;
-    const displaced = rounded(translate(captionPosition, shift));
-    const visible = clearance.visibleIds.has(original.id);
-    const displacedAnnotation: Annotation = {
+    const displacedAnnotation = {
       ...original,
-      anchor: { kind: "free", position: displaced },
-    };
+      anchor: {
+        kind: "free",
+        position: rounded(translate(captionPosition, shift)),
+      },
+    } satisfies Annotation;
+    // Each visible annotation occupies its displaced fallback until it has
+    // a replacement seat. A later failed search can then keep that fallback.
+    const visible = clearance.visibleIds.has(original.id);
+    if (visible) clearance.accept(displacedAnnotation);
+    pending.push({
+      original,
+      netId,
+      displacedAnnotation,
+      displacedConductor: translate(oldPoint, shift),
+      visible,
+    });
+  }
+
+  const changes: FollowChange[] = [];
+  for (const {
+    original,
+    netId,
+    displacedAnnotation,
+    displacedConductor,
+    visible,
+  } of pending) {
     const fallback = [upsert(displacedAnnotation)];
     const failure = (warning: string) => {
-      if (visible) clearance.accept(displacedAnnotation);
       changes.push({ ids: [original.id], edits: fallback, warning });
     };
     if (!netId) {
@@ -342,6 +362,7 @@ export function annotationFollow(
       continue;
     }
 
+    const ids = savedNetIds(source, seated, netId);
     let preferred: AttachedAnchor | undefined;
     let component: string | undefined;
     const chosen = preferredLabels.get(original.id);
@@ -355,7 +376,12 @@ export function annotationFollow(
     } else if (chosen) {
       // A's pin fallback is free text at the nearest pin. Keep an object
       // anchor so the label follows that pin's instance on subsequent moves.
-      const pin = nearestPin(seated, resolver, ids, displaced);
+      const pin = nearestPin(
+        seated,
+        resolver,
+        ids,
+        displacedAnnotation.anchor.position,
+      );
       if (pin) {
         const position = rounded(pin.point);
         preferred = {
@@ -372,10 +398,10 @@ export function annotationFollow(
         );
       }
     } else if (original.kind === "route-marker") {
-      const expected = { x: oldPoint.x + shift.x, y: oldPoint.y + shift.y };
+      const originalAnchor = original.anchor;
       const best = [...routing.routes.values()]
         .filter((r) => ids.has(r.netId))
-        .flatMap((r) => nearestRouteSegment(r, expected) ?? [])
+        .flatMap((r) => nearestRouteSegment(r, displacedConductor) ?? [])
         .sort((a, b) => a.distanceSquared - b.distanceSquared)[0];
       if (best) {
         preferred = {
@@ -446,6 +472,7 @@ export function annotationFollow(
           annotationId: duplicate.id,
         });
         duplicates.splice(duplicates.indexOf(duplicate), 1);
+        clearance.remove(duplicate.id);
       }
       if (visible) clearance.accept(candidate);
       changes.push({ ids: [original.id], edits, fallback });

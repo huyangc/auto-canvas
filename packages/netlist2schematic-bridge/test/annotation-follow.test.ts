@@ -88,34 +88,39 @@ function amplifierWithSupplyLabel() {
   return { source, resolver, label, publish };
 }
 
-it("keeps a re-anchored supply label clear of a value displaced from the same junction", () => {
-  const { source, resolver, label, publish } = amplifierWithSupplyLabel();
-  const value: Annotation = {
-    id: "authored-value",
-    kind: "instance-value",
-    content: { runs: [{ kind: "text", value: "Gain" }] },
-    anchor: label.anchor,
-    alignment: "start",
-    rotation: 0,
-    locked: false,
-  };
-  source.annotations.push(value, label);
-  const { applied } = publish();
-  const saved = applied.project.documents[0]!;
-  expect(applied.report.drawingWarnings).toContainEqual(
-    expect.objectContaining({ objectId: value.id }),
-  );
-  expect(saved.annotations.find((a) => a.id === value.id)?.anchor.kind).toBe(
-    "free",
-  );
-  const attached = saved.annotations.find((a) => a.id === label.id)!;
-  expect(resolveVisualAnchor(saved, resolver, attached.anchor).resolved).toBe(
-    true,
-  );
-  expect(attached.anchor.kind).not.toBe("free");
-  const clearance = createLabelClearanceContext(saved, resolver);
-  expect(clearance.conflicts(attached)).not.toContain(value.id);
-});
+it.each(["value first", "label first"])(
+  "keeps a re-anchored supply label clear of a displaced value with the %s",
+  (order) => {
+    const { source, resolver, label, publish } = amplifierWithSupplyLabel();
+    const value: Annotation = {
+      id: "authored-value",
+      kind: "instance-value",
+      content: { runs: [{ kind: "text", value: "Gain" }] },
+      anchor: label.anchor,
+      alignment: "start",
+      rotation: 0,
+      locked: false,
+    };
+    source.annotations.push(
+      ...(order === "value first" ? [value, label] : [label, value]),
+    );
+    const { applied } = publish();
+    const saved = applied.project.documents[0]!;
+    expect(applied.report.drawingWarnings).toContainEqual(
+      expect.objectContaining({ objectId: value.id }),
+    );
+    expect(saved.annotations.find((a) => a.id === value.id)?.anchor.kind).toBe(
+      "free",
+    );
+    const attached = saved.annotations.find((a) => a.id === label.id)!;
+    expect(resolveVisualAnchor(saved, resolver, attached.anchor).resolved).toBe(
+      true,
+    );
+    expect(attached.anchor.kind).not.toBe("free");
+    const clearance = createLabelClearanceContext(saved, resolver);
+    expect(clearance.conflicts(attached)).not.toContain(value.id);
+  },
+);
 
 it("retains the supply label's preferred seat when the displaced value has no displayed parameter", () => {
   const { source, label, publish } = amplifierWithSupplyLabel();

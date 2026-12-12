@@ -41,3 +41,20 @@ Rerun all acceptance commands including the gallery into `tmp/t264-r3`, and repo
 ## Round 3 — accepted
 
 Lead rerun: static checks 0; fast 204 files / 2357 tests pass; slow only the known RC golden failure; gallery `tmp/t264-lead3` 529/2/130, regressed 0 vs T261, 1 newly complete. Versus round 2, 3 drawings differ: m7jcwrpkex and ray97q5c2j (known adaptive variance) and q44rkdkb5b, whose routes and junctions alone changed and whose two outcomes both bridge versions reproduce — added to the adaptive-variance list.
+
+## Round 4 — changes-requested (PR 264 codex review round 3; owner approved one extra round, 2026-12-13)
+
+Dispatch: task round 4 = Codex round 4, gpt-6.2-astra. Beyond the three-round limit by owner decision. After this round, further non-blocking findings are carried as follow-ups.
+
+| # | Severity | Where | Finding | Expected fix |
+| --- | --- | --- | --- | --- |
+| 1 | must-fix | `annotation-follow.ts:334-336` | Seating depends on annotation order: a fallback-displaced annotation is registered after earlier seats were chosen, so it can land in a seat just given to another label (reverse `source.annotations.push(value, label)` in the supply-label test). | Register unavoidable fallback positions before searching movable seats (or recheck affected seats after fallback). Test both orders give clear results. |
+| 2 | must-fix | `annotation-clearance.ts:155-162` | `canSeat` checks captions and glyphs with `conflictsAt`, which excludes junction dots (`dotsAt`); a caption or polarity sign can overlap a visible dot. | Apply the dot check to rendered caption and glyph bounds, as the drafting search does. Test it. |
+| 3 | must-fix | `annotation-follow.ts:443-450` | A generated cap label replaced by the authored one is still an obstacle in the clearance context. | Exclude removed annotation IDs from later clearance queries. Test it. |
+
+Rerun all acceptance commands including the gallery into `tmp/t264-r4`, and report every drawing that differs from round 3 (`tmp/t264-lead3`). Adaptive-variance list now also includes q44rkdkb5b.
+
+## Round 4 — accepted
+
+Lead rerun: static checks 0; fast 204 files / 2361 tests pass; gallery `tmp/t264-lead4` 529/2/130, regressed 0 vs T261. Versus round 3, 4 drawings differ: 2bqpr5kx5c (ohn moved clear of a junction dot) and n4byvdcnar (vip moved by the fallback reservation) as intended; q44rkdkb5b and ray97q5c2j adaptive variance.
+Slow suite: besides the known RC golden failure, `web-job.slow.test.ts` "skips the rail attempt when the first of 25 RC Cells needs the full plain budget" fails. The lead reproduced the failure alone on the committed round-3 code (8274dd0e, which passed it in the round-3 full run), so it depends on machine timing, not on this round.

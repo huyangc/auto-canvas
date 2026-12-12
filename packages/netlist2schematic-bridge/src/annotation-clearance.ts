@@ -71,6 +71,7 @@ export function annotationClearance(
   );
   const profile = resolveDocumentStyleProfile(seated.presentation);
   const placedGlyphs = new Map<string, Rect[]>();
+  const removedIds = new Set<string>();
 
   function renderedInk(annotation: Annotation) {
     if (annotation.kind !== "route-marker")
@@ -144,22 +145,24 @@ export function annotationClearance(
         glyphs.some((glyph) => boxesIntersect(glyph, box))
       )
         conflicts.push(id);
-    return conflicts;
+    return conflicts.filter((id) => !removedIds.has(id));
   }
 
   return {
     visibleIds,
     accept,
+    remove(id: string) {
+      removedIds.add(id);
+    },
     conflictsAt,
     dotsAt: clearance.dotsAt,
     canSeat(annotation: Annotation, duplicateId?: string) {
       const { caption, glyphs } = renderedInk(annotation);
-      if (
-        conflictsAt(clearance.measure(caption).inkBounds, annotation.id).some(
-          (id) => id !== duplicateId,
-        )
-      )
-        return false;
+      const clear = (box: Rect, shaft?: string) =>
+        conflictsAt(box, annotation.id).every(
+          (id) => id === duplicateId || id === shaft,
+        ) && !clearance.dotsAt(box).length;
+      if (!clear(clearance.measure(caption).inkBounds)) return false;
       // The current marker's own conductor is its arrow shaft. Other wires,
       // labels, bodies and previously placed glyphs must clear the head.
       const shaft =
@@ -167,11 +170,7 @@ export function annotationClearance(
         annotation.anchor.kind === "route"
           ? annotation.anchor.routeId
           : undefined;
-      return glyphs.every((glyph) =>
-        conflictsAt(glyph, annotation.id).every(
-          (id) => id === shaft || id === duplicateId,
-        ),
-      );
+      return glyphs.every((glyph) => clear(glyph, shaft));
     },
   };
 }

@@ -59,7 +59,9 @@ function markerFixture() {
   const replacement = wire("new");
   function replaceWire() {
     const seated = structuredClone(source);
-    seated.routes = [replacement];
+    seated.routes = seated.routes.map((route) =>
+      route.id === old.id ? replacement : route,
+    );
     seated.annotations = seated.annotations.map((a) =>
       a.anchor.kind === "route"
         ? {
@@ -113,6 +115,56 @@ it.each([
   expect(savedSvg).toContain('<text x="0" y="50" text-anchor="start"');
   expect(savedSvg).toContain('data-role="polarity-positive" x="8" y="42"');
 });
+
+it.each(["caption", "positive sign"])(
+  "moves the voltage marker when only a junction dot touches its %s",
+  (part) => {
+    const { source, marker, resolver, replacement, replaceWire } =
+      markerFixture();
+    const caption = createLabelClearanceContext(source, resolver).measure({
+      ...marker,
+      rotation: 0,
+      anchor: { kind: "free", position: { x: 0, y: 100 } },
+    }).inkBounds;
+    // The positive sign on the vertical wire occupies x = 1..15, y = 78..95.5.
+    const x =
+      part === "caption" ? Math.ceil(caption.x + caption.width) + 1 : 16;
+    const y = part === "caption" ? 98 : 80;
+    source.nets.push({ id: "branch", terminals: [] });
+    source.junctions.push({ id: "tee", netId: "branch", position: { x, y } });
+    for (const [end, dx, dy] of [
+      ["up", 0, -5],
+      ["down", 0, 5],
+      ["right", 5, 0],
+    ] as const) {
+      source.junctions.push({
+        id: end,
+        netId: "branch",
+        position: { x: x + dx, y: y + dy },
+      });
+      source.routes.push(
+        createRoutePath({
+          id: end + "-wire",
+          netId: "branch",
+          start: { kind: "junction", junctionId: "tee" },
+          end: { kind: "junction", junctionId: end },
+          bends: [],
+          modes: ["manual"],
+        }),
+      );
+    }
+    const [change] = annotationFollow(source, replaceWire(), resolver, {
+      powerMarkers: [],
+      edits: [{ kind: "set_route_path", route: replacement }],
+    });
+    expect(change?.edits).toMatchObject([
+      {
+        kind: "upsert_schematic_annotation",
+        annotation: { id: marker.id, anchor: { kind: "route", t: 0.25 } },
+      },
+    ]);
+  },
+);
 
 it.each(["voltage", "current"] as const)(
   "keeps the rendered %s caption at the conductor point when the wire disappears",
