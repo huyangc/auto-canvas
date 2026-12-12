@@ -10,6 +10,28 @@ from netlist2schematic.rendering.sa_render import _overlap, _wire_in_box
 
 
 class NearbyLabelTests(unittest.TestCase):
+    def test_large_mixed_scene_keeps_exact_slots_with_local_search(self):
+        owners = {'M'+str(i): (x, y, x+30, y+46)
+                  for i in range(26) for x,y in [((i%7)*154-437, (i//7)*122-165)]}
+        records = [dict(kind='component', text=name, component=name, owner_box=box,
+                        anchor=(box[0], box[1]), candidates=[]) for name,box in owners.items()]
+        records.append(dict(kind='port',text='CLK',anchor=(-580,-180),candidates=[]))
+        wires = [((x-14,y-18),(x-14,y+62)) for x,y,_,_ in owners.values()]
+        def results(mode):
+            with patch.dict('os.environ', {'NETLIST2SCHEMATIC_RSI_LABEL_INDEX':mode}):
+                return nearby.assign(records,owners,list(owners.values()),wires,f.text_bounds,
+                                     f._extended_candidates,font_size=f.FONT_SIZE,seconds=5)
+        self.assertEqual(results('off'), results('local'))
+
+    def test_out_of_window_long_label_still_checks_distant_wires(self):
+        record = dict(kind='component', component='M', text='M', owner_box=(0,0,5,5),
+                      anchor=(0,0),candidates=[(9,0,'start')])
+        with patch.dict('os.environ',{'NETLIST2SCHEMATIC_RSI_LABEL_INDEX':'local'}), patch.object(
+                nearby,'local_candidates',return_value=[]):
+            with self.assertRaisesRegex(ValueError,'nearby readable'):
+                nearby.assign([record],{'M':record['owner_box']},[],[((220,-5),(220,5))],
+                    lambda *a:(9,0,230,5),lambda _:(),font_size=10)
+
     def assign(self, records, owners, boxes, wires=()):
         return nearby.assign(records, owners, boxes, wires, f.text_bounds,
                              f._extended_candidates, font_size=f.FONT_SIZE)
