@@ -2,7 +2,7 @@
 
 ## Summary
 
-With at least two evaluations, v2 keeps a shared-axis flow seed and can
+With at least two evaluations, v2 keeps a clear shared-axis candidate when available and can
 route a compact two-row fold and a grouped-axis layout. Both use the
 existing route slots and compete under Gate 0 and the final energy ranking.
 The fold keeps the full inter-row wiring channel. Groups with fewer than
@@ -15,7 +15,7 @@ v1, Algorithm B and stored documents are unchanged.
   placements. The original ten-stage test fixture had an aspect ratio of
   0.203. Both regressions now pass.
 - `pnpm --filter @icm/auto-layout... --filter @icm/render-svg... build` passed.
-- `pnpm test:local packages/auto-layout/test/v2-` passed 323 tests in 36 files.
+- `pnpm test:local packages/auto-layout/test/v2-` passed 325 tests in 36 files.
 - `pnpm test:slow packages/auto-layout/test/v2-stage-axes.slow.test.ts` passed.
 - `pnpm test:slow` exited 1 with 46 passed, 25 skipped and one failure.
   The default v1 LTC3452 case had 12 crossings against a ceiling of 11 at
@@ -56,9 +56,18 @@ six-stage circuit. It failed before the fix and now passes.
 
 The second review found a two-evaluation fallback with a locked rectangle
 over the original and folded placements. The four-stage public API test
-reproduced AUTO_LAYOUT_V2_FALLBACK before the fix. A blocked baseline now
-keeps the existing candidate order, and blocked new layouts cannot take
-a route slot. The test now produces v2 edits without a fallback.
+reproduced AUTO_LAYOUT_V2_FALLBACK before the fix. The first fix preserved the original order
+when the flow seed overlapped the rectangle.
+
+The third review found a larger rectangle that blocked the flow seed but
+left a clear alternative. It also found a six-stage chain with 1 pF loads
+on both outputs of each stage where two evaluations gave 65 crossings
+against 60 on main. Both regression tests failed before the latest change.
+Candidates now pass clearance individually. The placer reserves a slot for
+a clear shared-axis layout, preferring the two-row macro when available.
+Both rectangle cases now produce v2 edits without fallback. The loaded
+chain again gives 60 crossings and energy 2417.17 at seed 1 with two trials.
+All four benchmark SVGs still match the first revision byte for byte.
 
 ## Limitations
 
