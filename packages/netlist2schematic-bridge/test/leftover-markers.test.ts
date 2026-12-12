@@ -528,7 +528,9 @@ it("seats two leftover grounds that touch only each other", () => {
     (a) => a.instanceId,
   );
   expect(seated).toEqual(expect.arrayContaining([marker.instanceId, "copy-2"]));
-});
+  // Seating both markers takes about 2 s alone and ran past the 5 s
+  // default under the full CI suite.
+}, 30_000);
 
 it("refuses a locked marker that must move without searching seats", () => {
   const fixture = rc(false);
