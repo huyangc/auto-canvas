@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from netlist2schematic.layout import local_axis as axis
 from netlist2schematic.routing.routing_rules import RoutingOptions
-from tests.test_passive_placement import base_placement
+from tests.test_passive_placement import base_placement, source as ideal_source
 from tests.test_series_alignment import device, PAR
 
 
@@ -306,6 +306,8 @@ class LocalAxisTests(unittest.TestCase):
     @patch.dict('os.environ', NETLIST2SCHEMATIC_RSI_LOCAL_AXIS='outward')
     def test_slide_only_after_obstruction_never_moves_a_fixed_stack(self):
         pl, comps, nets, idx, structs, ports = case = fixture()
+        # A slide is allowed here because neither input lines up with the tail.
+        pl.orient[idx['T']] = 1
         with patch.object(axis, '_static_faults', side_effect=[
                 dict(count=1, hard=[]), dict(count=1, hard=[]), dict(count=1, hard=[]),
                 dict(count=0, hard=[])]):
@@ -318,6 +320,53 @@ class LocalAxisTests(unittest.TestCase):
         self.assertFalse(axis._slide_stacks(out, [idx['L'], idx['R']], idx, [], {idx['L']}, 2, 2))
         opts = RoutingOptions()
         self.assertLessEqual(max(map(abs, axis._translations(opts))), opts.center_spacing)
+
+    def test_outward_trial_keeps_aligned_tail_even_if_centering_is_pending(self):
+        for mode in ('outward', 'centered'):
+            pl, _, _, idx, _, _ = case = fixture()
+            # Move the tail under the input that needs flipping.
+            t, r = idx['T'], idx['R']
+            del pl.comp_at[pl.cell_of[t]]
+            pl.cell_of[t] = (2, 4)
+            pl.comp_at[pl.cell_of[t]] = t
+            self.assertEqual(pl.pin_world(t, 'D')[0], pl.pin_world(r, 'S')[0])
+            with patch.dict(os.environ, NETLIST2SCHEMATIC_RSI_LOCAL_AXIS=mode), \
+                 patch.object(axis, '_static_faults', side_effect=[
+                     dict(count=1, hard=[]), dict(count=0, hard=[])]):
+                new, report = run_case(case, limit=3)
+            self.assertIs(new, pl)
+            self.assertEqual(report['pairs'][0]['rejected'], ['static_geometry', 'direct_join', 'direct_join'])
+
+    def test_center_keeps_the_opposite_join_of_a_series_current_source(self):
+        dev = dict(L=device('nmos', 'a', 'p', 'shared'), R=device('nmos', 'b', 'q', 'shared'),
+                   T=ideal_source('ISRC', 'shared', 'mid'), B=ideal_source('ISRC', 'mid', '0'))
+        pl, comps, nets, idx = base_placement(dev, dict(L=(1, 2), R=(1, 4), T=(2, 2), B=(3, 2)), {'R': 1})
+        _, _, _, _, structs, ports = fixture()
+        self.assertEqual(pl.pin_world(idx['T'], '-')[0], pl.pin_world(idx['B'], '+')[0])
+        new, report = run_case((pl, comps, nets, idx, structs, ports))
+        self.assertEqual(report['pairs'][0]['tail_skip'], 'direct_join')
+        self.assertIs(new, pl)
+
+    def test_escape_deadline_discards_trial_before_next_pin(self):
+        pl, _, _, _, _, _ = case = fixture()
+        clock = [0]
+
+        def check_first(*args):
+            clock[0] += 2
+            return True, 0, set()
+
+        with patch.object(axis, 'build_scene') as make, \
+             patch.object(axis, '_static_faults', return_value=dict(count=0, hard=[])), \
+             patch('netlist2schematic.routing.routing_rules.perf_counter', side_effect=lambda: clock[0]), \
+             patch.object(axis, 'perf_counter', side_effect=lambda: clock[0]):
+            scene = make.return_value
+            scene.pins = {'shared': [scene.start, scene.other]}
+            scene.vertex_check.side_effect = check_first
+            new, report = run_case(case, stop=1)
+            scene.vertex_check.assert_called_once()
+            scene.prepare_occupied.return_value.prepare_search.assert_called_once_with(scene)
+        self.assertEqual(report['stop_reason'], 'local_budget')
+        self.assertIs(new, pl)
 
     def test_centering_does_not_split_a_previously_aligned_fork(self):
         for symbol in ('nmos', 'npn'):

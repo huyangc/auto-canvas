@@ -175,7 +175,10 @@ def _keeps_straight_channels(par, before, after, nets, index, input_junction=(),
         for name, pin in terminals:
             check_deadline(deadline, 'local_axis_channels')
             i = index[name]
-            if pin not in CHANNELS.get(before.comps[i]['symbol'], ()):
+            # An ideal tail source or an attachment can be the other half
+            # of a straight vertical connection just as a transistor can.
+            if (pin not in CHANNELS.get(before.comps[i]['symbol'], ())
+                    and before.pin_dir(i, pin) not in ('north', 'south')):
                 continue
             x, tx = before.pin_world(i, pin)[0], after.pin_world(i, pin)[0]
             channels.append((x, tx))
@@ -208,10 +211,18 @@ def _guard(par, before, trial, nets, index, edges, hpwl, options, stop, pin_lock
     # Fixed strokes may have legal spacing yet block a neighbouring multi-pin
     # net's first turn. This is the router's vertex predicate, not a search.
     scene = build_scene(par, nets, trial, index, options=options, deadline=stop)
+    check_deadline(stop, 'local_axis_escapes')
     occupied = scene.prepare_occupied(scene.fixed_segments)
+    check_deadline(stop, 'local_axis_escapes')
+    occupied.prepare_search(scene)
     for net, pins in scene.pins.items():
-        if len(pins) > 1 and any(not scene.vertex_check(net, pin.escape, occupied)[0] for pin in pins):
-            return 'blocked_escape'
+        check_deadline(stop, 'local_axis_escapes')
+        if len(pins) < 2:
+            continue
+        for pin in pins:
+            check_deadline(stop, 'local_axis_escapes')
+            if not scene.vertex_check(net, pin.escape, occupied)[0]:
+                return 'blocked_escape'
     return None
 
 
@@ -291,7 +302,7 @@ def refine(par, pl, nets, index, pairs, alignment, options, stop, limit):
                     trial = None
                 reason = 'fixed_or_bounds' if trial is None else _guard(
                     par, current, trial, nets, index, edges, hpwl, options, stop,
-                    pin_locked_pair=pair.members if fraction == 0 else (), input_junction=junction)
+                    pin_locked_pair=pair.members if fraction == 0 else ())
                 if perf_counter() >= stop:
                     report['stop_reason'] = 'local_budget'
                     break
