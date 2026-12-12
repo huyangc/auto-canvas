@@ -22,7 +22,7 @@ def frame_preserved(before, after, own):
 
 
 def _bridge_targets(frame, index, group, geometry, anchors, scene, options, *,
-                    local_bodies=(), deadline=None):
+                    local_bodies=(), deadline=None, find_gaps=False):
     own = {index[n] for n in group['members']}
     points = anchors
     ports, box = geometry[6]['ports'], geometry[5]
@@ -43,6 +43,11 @@ def _bridge_targets(frame, index, group, geometry, anchors, scene, options, *,
             continue
         transverse.update((rect[cross]-options.halo-box[cross+2]-step,
                            rect[cross+2]+options.halo-box[cross]+step))
+        if find_gaps:
+            # A free bay can be displaced along BOTH axes. Leave an exit
+            # channel on either end of the translated rigid module.
+            pad = options.halo + max(options.center_spacing, options.cross_clearance) + step
+            along.update((rect[axis]-box[axis+2]-pad, rect[axis+2]-box[axis]+pad))
     candidates = []
     for a,b in product(along,transverse):
         check_deadline(deadline, 'module_pose_targets')
@@ -58,6 +63,9 @@ def _bridge_targets(frame, index, group, geometry, anchors, scene, options, *,
                    for a, b in segments for body in moved):
                 continue
         distance = sum(abs(raw[k]+ports[j][k]-points[j][k]) for j in (0,1) for k in (0,1))
+        if find_gaps:
+            # Equal-length positions in a broad span should prefer its middle.
+            distance += .25*sum(abs(raw[k]-target[k]) for k in (0,1))
         candidates.append((distance,raw))
     return list(dict.fromkeys(raw for _,raw in sorted(candidates)))[:12]
 
