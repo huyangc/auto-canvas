@@ -10,7 +10,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from math import ceil, isfinite
 from time import perf_counter
-from netlist2schematic.routing import clearance_math
+from netlist2schematic.routing import clearance_math, search_neighborhoods
 
 EPS = 1e-8
 Point = tuple[float, float]
@@ -202,6 +202,18 @@ def canonical_topology(segments, pins=(), deadline=None):
 @dataclass
 class PreparedOccupancy:
     topologies: dict
+    neighborhoods: search_neighborhoods.Neighborhoods | None = None
+    indexed: bool = False
+
+    def prepare_search(self, scene):
+        # This object is rebuilt for every change in foreign occupancy. Do not
+        # cache it on Scene, which is shared across rip-up transactions.
+        if not self.indexed and scene._search_index:
+            self.neighborhoods = search_neighborhoods.build(scene, self)
+            self.indexed = True
+
+    def nearby(self, a, b):
+        return self.neighborhoods.query(a, b) if self.neighborhoods is not None else None
 
 
 @dataclass
@@ -226,6 +238,7 @@ class Scene:
         # Snapshot once per scene, rather than reading the environment at every
         # A* edge. A copied scene retains the same numerical implementation.
         self._direct_clearance = strategy_mode(clearance_math.FLAG) == clearance_math.MODE
+        self._search_index = strategy_mode(search_neighborhoods.FLAG) == search_neighborhoods.MODE
 
     def prepare_occupied(self, occupied):
         if isinstance(occupied, PreparedOccupancy):
@@ -255,7 +268,10 @@ class Scene:
             return True, 0, blockers
         if a[0] != b[0] and a[1] != b[1]:
             return False, 0, {'non_orthogonal'}
-        for component, rect in self.body_rects:
+        prepared = self.prepare_occupied(occupied)
+        local = prepared.nearby(a, b)
+        obstacles = local or self
+        for component, rect in obstacles.body_rects:
             if not self.body_allowed(net, a, b, component, rect):
                 blockers.add(f'body:{component}')
         # Supply-marker rectangles are presentation geometry, not signal-wire
@@ -264,16 +280,15 @@ class Scene:
             for owner, rect in self.marker_rects:
                 if segment_hits_rect(a, b, rect):
                     blockers.add(owner)
-        for owner, segments in self.fixed_segments.items():
+        for owner, segments in obstacles.fixed_segments.items():
             if owner != net and any(segment_gap(a, b, c, d) < self.options.center_spacing - EPS
                                     for c, d in segments):
                 blockers.add(owner)
-        for owner, points in self.all_pins.items():
+        for owner, points in obstacles.all_pins.items():
             if owner != net and any(point_gap(point, a, b) < self.options.cross_clearance - EPS
                                     for point in points):
                 blockers.add(owner)
-        prepared = self.prepare_occupied(occupied)
-        for owner, topology in prepared.topologies.items():
+        for owner, topology in (local or prepared).topologies.items():
             if owner == net:
                 continue
             # Final validation protects branches more than parallel tracks.
@@ -305,11 +320,13 @@ class Scene:
         point_gap = clearance_math.point_segment_distance if self._direct_clearance else point_segment_distance
         point = tuple(point)
         blockers = set()
-        for owner, topology in self.prepare_occupied(occupied).topologies.items():
+        prepared = self.prepare_occupied(occupied)
+        local = prepared.nearby(point, point)
+        for owner, topology in (local or prepared).topologies.items():
             if owner != net and any(point_gap(point, a, b) < self.options.cross_clearance - EPS
                                     for a, b in topology['runs']):
                 blockers.add(owner)
-        for owner, points in self.all_pins.items():
+        for owner, points in (local or self).all_pins.items():
             if owner != net and any(max(abs(point[0]-p[0]), abs(point[1]-p[1])) < self.options.cross_clearance - EPS
                                     for p in points):
                 blockers.add(owner)
