@@ -96,6 +96,8 @@ def _commit(power, context, stage, destination, policy, title, *, inputs, starte
             if completion.get('version') != COMPLETION_VERSION:
                 raise ValueError('Unsupported nearby label completion version')
         replay_options['slot_completion'] = 'boundary' if completion else 'off'
+        if completion and completion.get('conflicting_pairs'):
+            replay_options['slot_completion'] = 'joint-boundary'
     style = renderer(power['artifacts']['clean_svg'], stage/names['svg'],
                           context, power['view'], title=title, **replay_options)
     svg_sha256 = _hash(stage/names['svg'])
