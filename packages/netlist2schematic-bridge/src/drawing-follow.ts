@@ -1,0 +1,171 @@
+import { followNetLabels } from "@icm/auto-layout";
+import {
+  MAX_SCHEMATIC_EDITS_PER_TRANSACTION,
+  type SchematicEdit,
+} from "@icm/edit-engine";
+import { resolveVisualAnchor } from "@icm/derived";
+import type { SchematicDocument } from "@icm/model";
+import type { SymbolResolver } from "@icm/symbols";
+import { annotationFollow } from "./annotation-follow.js";
+import {
+  draftingFollow,
+  outsideDraftingFrame,
+  standaloneMarkerFollow,
+} from "./drafting-follow.js";
+import type { NativePlan } from "./native-plan.js";
+
+/** One annotation (and any duplicate), rigid group of ink, or standalone marker. */
+export interface FollowChange {
+  ids: string[];
+  edits: SchematicEdit[];
+  fallback?: SchematicEdit[];
+  warning?: string;
+}
+
+export interface DrawingWarning {
+  objectId: string;
+  message: string;
+}
+
+function geometryAnnotations(source: SchematicDocument) {
+  const junctions = new Set(source.junctions.map((j) => j.id));
+  return source.annotations.filter(
+    (a) =>
+      a.anchor.kind === "route" ||
+      (a.anchor.kind === "object" && junctions.has(a.anchor.objectId)),
+  );
+}
+
+/** A missing authored object is always an error. A placement limitation must
+ * have its own diagnostic in both the published file and the editor result. */
+export function verifyDrawingFollow(
+  source: SchematicDocument,
+  saved: SchematicDocument,
+  resolver: SymbolResolver,
+  plan: NativePlan,
+  warnings: DrawingWarning[],
+) {
+  const warned = new Set(warnings.map((w) => w.objectId));
+  const removed = new Set(
+    plan.edits.flatMap((e) =>
+      e.kind === "remove_schematic_annotation" ? [e.annotationId] : [],
+    ),
+  );
+  for (const original of geometryAnnotations(source)) {
+    if (removed.has(original.id) && original.id.startsWith("n2s-label-"))
+      continue;
+    const actual = saved.annotations.find((a) => a.id === original.id);
+    if (
+      !actual ||
+      (actual.anchor.kind === "free"
+        ? !warned.has(original.id)
+        : !resolveVisualAnchor(saved, resolver, actual.anchor).resolved)
+    )
+      throw new Error("NATIVE_ANNOTATION_LOST_ANCHOR: " + original.id);
+  }
+  const savedInk = new Set(saved.drafting?.objects.map((o) => o.id));
+  for (const obj of source.drafting?.objects ?? [])
+    if (
+      !savedInk.has(obj.id) &&
+      !(obj.kind === "arrow" && /^n2s-supply-ink-[0-9a-f]{18}$/u.test(obj.id))
+    )
+      throw new Error("NATIVE_DRAFTING_OBJECT_MISSING: " + obj.id);
+  for (const id of outsideDraftingFrame(source, saved, resolver))
+    if (!warned.has(id))
+      throw new Error("NATIVE_DRAFTING_OUTSIDE_FRAME: " + id);
+}
+
+export function followDrawing(
+  source: SchematicDocument,
+  seated: SchematicDocument,
+  resolver: SymbolResolver,
+  plan: NativePlan,
+  reservedEdits: number,
+  verifiedReplay: (extra: SchematicEdit[]) => SchematicDocument,
+) {
+  let current = seated;
+  const accepted: SchematicEdit[] = [];
+  const warnings = new Map<string, string>();
+  function accept(edits: SchematicEdit[]) {
+    if (!edits.length) return true;
+    if (
+      plan.edits.length + reservedEdits + accepted.length + edits.length >
+      MAX_SCHEMATIC_EDITS_PER_TRANSACTION
+    )
+      return false;
+    try {
+      current = verifiedReplay([...accepted, ...edits]);
+    } catch {
+      // The exact edit transaction and the publication checks both have to
+      // succeed. Isolate a rejected move before trying its pure displacement.
+      return false;
+    }
+    accepted.push(...edits);
+    return true;
+  }
+  function apply(changes: FollowChange[]) {
+    const together = accept(changes.flatMap((c) => c.edits));
+    for (const change of changes) {
+      let reason = change.warning;
+      if (!together && !accept(change.edits)) {
+        const displaced = change.fallback?.length && accept(change.fallback);
+        reason = displaced
+          ? "Algorithm B kept the owner displacement because the proposed seat failed verification."
+          : "Algorithm B kept the previous position because the move exceeded the edit budget or failed verification.";
+      }
+      if (reason) for (const id of change.ids) warnings.set(id, reason);
+    }
+  }
+  apply(standaloneMarkerFollow(source, current, resolver, plan));
+  apply(
+    annotationFollow(
+      source,
+      current,
+      resolver,
+      accepted.length ? { ...plan, edits: [...plan.edits, ...accepted] } : plan,
+    ),
+  );
+  // Drawings outside this follow pass keep their original published bytes.
+  if (source.drafting?.objects.length || geometryAnnotations(source).length) {
+    const free = new Set(
+      source.annotations
+        .filter(
+          (a) =>
+            a.anchor.kind === "free" &&
+            (a.kind === "net-label" || a.kind === "power-label"),
+        )
+        .map((a) => a.id),
+    );
+    if (free.size) {
+      const edits = [...plan.edits, ...accepted];
+      const result = followNetLabels(
+        source,
+        resolver,
+        { edits, groups: [], diagnostics: [] },
+        {},
+      );
+      apply(
+        result.edits
+          .slice(edits.length)
+          .flatMap((e) =>
+            e.kind === "upsert_schematic_annotation" &&
+            free.has(e.annotation.id)
+              ? [{ ids: [e.annotation.id], edits: [e] }]
+              : [],
+          ),
+      );
+    }
+  }
+  apply(draftingFollow(source, current, resolver));
+  for (const id of outsideDraftingFrame(source, current, resolver))
+    if (!warnings.has(id))
+      warnings.set(id, "The object extends outside the new circuit frame.");
+  return {
+    document: current,
+    edits: accepted,
+    warnings: [...warnings].map(([objectId, message]) => ({
+      objectId,
+      message,
+    })),
+  };
+}

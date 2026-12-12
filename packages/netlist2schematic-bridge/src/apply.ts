@@ -4,6 +4,7 @@ import {
   mosBulkKind,
   resolveCommittedDocumentLogicalNets,
   resolveEndpointConnection,
+  resolveVisualAnchor,
 } from "@icm/derived";
 import { executeTransaction, type EditTransaction } from "@icm/edit-engine";
 import {
@@ -15,6 +16,7 @@ import { projectElectricalGraph, compareElectricalGraphs } from "@icm/netlist";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { renderDocumentSvg } from "@icm/render-svg";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
+import { followDrawing, verifyDrawingFollow } from "./drawing-follow.js";
 import { sha256 } from "./python-json.js";
 import {
   draftMembership,
@@ -126,6 +128,7 @@ interface ApplyOptions {
   plan: NativePlanCandidates;
   svg: boolean;
   allowDraft?: boolean;
+  reservedEdits?: number;
 }
 
 export function applyNativePlan(options: ApplyOptions) {
@@ -153,7 +156,14 @@ export function applyNativePlan(options: ApplyOptions) {
   const { junctionGridFallback, ...preferred } = options.plan;
   checkSource(preferred);
   const apply = (plan: NativePlan) =>
-    applyOnGrid(project, document, plan, sourceSha256, options.svg);
+    applyOnGrid(
+      project,
+      document,
+      plan,
+      sourceSha256,
+      options.svg,
+      options.reservedEdits ?? 0,
+    );
   try {
     return apply(preferred);
   } catch (first) {
@@ -181,6 +191,7 @@ function applyOnGrid(
   plan: NativePlan,
   sourceSha256: string,
   svg: boolean,
+  reservedEdits: number,
 ) {
   const documentId = document.id;
   const resolver = createProjectSymbolResolver(project, builtInSymbols);
@@ -248,9 +259,15 @@ function applyOnGrid(
       ? { edits: transaction.edits, replay }
       : undefined,
   );
-  const seating = seatLeftoverMarkers(engineSeats, plan, resolver, replay);
+  const seating = seatLeftoverMarkers(
+    engineSeats,
+    plan,
+    resolver,
+    replay,
+    transaction.edits.length + reservedEdits,
+  );
   const {
-    document: after,
+    document: seated,
     restoredSplitLabels,
     transactions: labelTransactions,
   } = restoreSeatedSplitLabels(
@@ -260,6 +277,112 @@ function applyOnGrid(
     resolver,
     project.externalSubcircuitDefinitions,
   );
+  const seatTransactions = [...seating.transactions, ...labelTransactions];
+  const seatEdits = seatTransactions.flatMap((t) => t.edits);
+  const verify = (after: SchematicDocument) =>
+    verifyNativeDrawing(
+      project,
+      document,
+      resolver,
+      plan,
+      seating.actions,
+      after,
+    );
+  let verified: ReturnType<typeof verify> | undefined;
+  const followed = followDrawing(
+    document,
+    seated,
+    resolver,
+    { ...plan, edits: [...transaction.edits, ...seatEdits] },
+    reservedEdits,
+    (extra) => {
+      const trial = replay([...seatEdits, ...extra]);
+      if (!trial.ok) throw rejectedTransaction(trial);
+      for (const edit of extra) {
+        if (
+          edit.kind !== "upsert_schematic_annotation" ||
+          edit.annotation.anchor.kind === "free"
+        )
+          continue;
+        const seat = trial.document.annotations.find(
+          (a) => a.id === edit.annotation.id,
+        );
+        if (
+          !seat ||
+          seat.anchor.kind === "free" ||
+          !resolveVisualAnchor(trial.document, resolver, seat.anchor).resolved
+        )
+          throw new Error(
+            "NATIVE_ANNOTATION_LOST_ANCHOR: " + edit.annotation.id,
+          );
+      }
+      verified = verify(trial.document);
+      return trial.document;
+    },
+  );
+  const {
+    saved,
+    savedResolver,
+    serialized,
+    roundtrip,
+    visibleSignals,
+    visibleSupplies,
+    audit,
+  } = verified ?? verify(seated);
+  verifyDrawingFollow(document, saved, savedResolver, plan, followed.warnings);
+  if (followed.edits.length)
+    seatTransactions.push({
+      ...transaction,
+      transactionId: plan.transactionId + "-drawing",
+      expectedRevision: seated.revision,
+      edits: followed.edits,
+    });
+  const drawing = svg ? renderDocumentSvg(saved, savedResolver) : undefined;
+  const report = {
+    status: draft ? ("editable_draft" as const) : ("valid" as const),
+    complete: !draft,
+    geometryValid: true,
+    documentId,
+    sourceSha256,
+    edits: transaction.edits.length,
+    revision: saved.revision,
+    electricalEquivalent: true,
+    originalInstancesPreserved: true,
+    modelParametersPreserved: true,
+    unselectedDocumentsPreserved: true,
+    exactPinGeometry: true,
+    roundtripVerified: true,
+    nativeAudit: audit,
+    visibleSignals,
+    visibleSupplies,
+    powerInterfacePresentationChanges: plan.symbolOverrides || [],
+    ...(followed.warnings.length && { drawingWarnings: followed.warnings }),
+    nativeMarkerSeats: {
+      actions: seating.actions,
+      attempts: seating.attempts,
+      // The editor replays these edits in order as one atomic transaction.
+      transactions: seatTransactions,
+      ...(restoredSplitLabels.length && { restoredSplitLabels }),
+    },
+  };
+  return {
+    project: roundtrip,
+    serialized,
+    ...(drawing === undefined ? {} : { svg: drawing }),
+    report,
+  };
+}
+
+function verifyNativeDrawing(
+  project: CircuitProject,
+  document: SchematicDocument,
+  resolver: ReturnType<typeof createProjectSymbolResolver>,
+  plan: NativePlan,
+  actions: ReturnType<typeof seatLeftoverMarkers>["actions"],
+  after: SchematicDocument,
+) {
+  const documentId = document.id;
+  const draft = plan.resultKind === "editable_draft";
   for (const instance of document.instances) {
     const copy = after.instances.find((i) => i.id === instance.id);
     const expectedSymbol =
@@ -365,7 +488,7 @@ function applyOnGrid(
       savedResolver,
       pin.endpoint,
     );
-    const seat = seating.actions.find(
+    const seat = actions.find(
       (a) =>
         a.instanceId === pin.endpoint.instanceId &&
         a.pinName === pin.endpoint.pinName,
@@ -413,37 +536,13 @@ function applyOnGrid(
     roundtrip,
   );
 
-  const drawing = svg ? renderDocumentSvg(saved, savedResolver) : undefined;
-  const report = {
-    status: draft ? ("editable_draft" as const) : ("valid" as const),
-    complete: !draft,
-    geometryValid: true,
-    documentId,
-    sourceSha256,
-    edits: transaction.edits.length,
-    revision: saved.revision,
-    electricalEquivalent: true,
-    originalInstancesPreserved: true,
-    modelParametersPreserved: true,
-    unselectedDocumentsPreserved: true,
-    exactPinGeometry: true,
-    roundtripVerified: true,
-    nativeAudit: audit,
+  return {
+    saved,
+    savedResolver,
+    serialized,
+    roundtrip,
     visibleSignals,
     visibleSupplies,
-    powerInterfacePresentationChanges: plan.symbolOverrides || [],
-    nativeMarkerSeats: {
-      actions: seating.actions,
-      attempts: seating.attempts,
-      // The editor replays these edits in order as one atomic transaction.
-      transactions: [...seating.transactions, ...labelTransactions],
-      ...(restoredSplitLabels.length && { restoredSplitLabels }),
-    },
-  };
-  return {
-    project: roundtrip,
-    serialized,
-    ...(drawing === undefined ? {} : { svg: drawing }),
-    report,
+    audit,
   };
 }

@@ -8,17 +8,19 @@ import {
   resolveEndpointConnection,
   resolveEndpointPoint,
   visibleInstanceBounds,
+  type EndpointConnection,
 } from "@icm/derived";
-import type { EditTransaction } from "@icm/edit-engine";
+import {
+  MAX_SCHEMATIC_EDITS_PER_TRANSACTION,
+  type EditTransaction,
+} from "@icm/edit-engine";
 import {
   createRoutePath,
   routeElectricalConnections,
   routeEndpoints,
   snapGridPoint,
   type Instance,
-  type Point,
   type Rotation,
-  type RouteEndpoint,
   type SchematicDocument,
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
@@ -163,7 +165,9 @@ function* seats(
   resolver: SymbolResolver,
   instance: Instance,
   marker: Terminal,
-  anchors: { anchor: RouteEndpoint; position: Point }[],
+  anchors: EndpointConnection[],
+  clearance: ReturnType<typeof markerClearance>,
+  remainingEdits: number,
 ) {
   const grid = doc.presentation.grid;
   const coarse = Math.ceil(8 / grid);
@@ -172,6 +176,12 @@ function* seats(
   const mirror = instance.placement?.mirror ?? "none";
   for (const turn of [0, 90, 270, 180]) {
     const rotation = ((original + turn) % 360) as Rotation;
+    if (
+      instance.placement &&
+      instance.placement.rotation !== rotation &&
+      remainingEdits < 3
+    )
+      continue;
     const placement = { rotation, mirror, position: { x: 0, y: 0 } };
     const local = { ...doc, instances: [{ ...instance, placement }] };
     const pin = resolveEndpointConnection(local, resolver, marker);
@@ -181,8 +191,15 @@ function* seats(
     for (const pass of ["coarse", "fine", "detour"] as const) {
       if (pass === "fine" && coarse === 1) continue;
       const stride = pass === "coarse" ? coarse : 1;
-      for (let span = stride; span <= radius; span += stride) {
-        for (const { anchor, position: start } of anchors) {
+      // Full atomic replay dominates failed two-bend searches on a fine grid.
+      // Keep the shortest clear detours for each orientation, then try the next.
+      let replays = 0;
+      spans: for (let span = stride; span <= radius; span += stride) {
+        for (const anchor of anchors) {
+          const start =
+            anchor.endpoint.kind === "junction"
+              ? anchor.contactPoint
+              : anchor.gridLanding;
           for (const { first, side, last } of leadShapes(
             span,
             stride,
@@ -216,15 +233,22 @@ function* seats(
             if (first) bends.push(departure);
             if (!same(approach, departure) && !same(approach, end))
               bends.push(approach);
-            if (!same(start, end))
-              yield {
-                anchor,
-                start,
-                placement: { ...placement, position },
-                bends,
-                end,
+            if (
+              same(start, end) ||
+              !clearance.allowsLead(
                 bounds,
-              };
+                anchor,
+                bends,
+                translate(position, pin.contactPoint),
+              )
+            )
+              continue;
+            yield {
+              anchor: anchor.endpoint,
+              placement: { ...placement, position },
+              bends,
+            };
+            if (pass === "detour" && ++replays >= 64) break spans;
           }
         }
       }
@@ -237,13 +261,14 @@ function* seats(
 function* attachmentPoints(
   doc: SchematicDocument,
   resolver: SymbolResolver,
-  home: Terminal,
-  pin: Point,
+  pin: EndpointConnection,
   plannedJunctions: ReadonlySet<string>,
-): Generator<{ anchor: RouteEndpoint; position: Point }> {
+): Generator<EndpointConnection> {
   const ends = doc.routes.map(routeEndpoints);
   for (const [index, pair] of ends.entries()) {
-    const side = pair.findIndex((e) => endpointKey(e) === endpointKey(home));
+    const side = pair.findIndex(
+      (e) => endpointKey(e) === endpointKey(pin.endpoint),
+    );
     const other = side === -1 ? undefined : pair[1 - side];
     if (
       other?.kind !== "junction" ||
@@ -251,8 +276,15 @@ function* attachmentPoints(
       doc.routes[index]?.legs.length !== 1
     )
       continue;
-    const position = resolveEndpointPoint(doc, resolver, other);
-    if (!position || Math.hypot(position.x - pin.x, position.y - pin.y) > 24)
+    const otherConnection = resolveEndpointConnection(doc, resolver, other);
+    const position = otherConnection?.contactPoint;
+    if (
+      !position ||
+      Math.hypot(
+        position.x - pin.gridLanding.x,
+        position.y - pin.gridLanding.y,
+      ) > 24
+    )
       continue;
     if (
       ends.some(
@@ -262,9 +294,9 @@ function* attachmentPoints(
       )
     )
       continue;
-    yield { anchor: other, position };
+    yield otherConnection!;
   }
-  yield { anchor: home, position: pin };
+  yield pin;
 }
 
 function placementEdits(
@@ -294,6 +326,7 @@ export function seatLeftoverMarkers(
   plan: NativePlan,
   resolver: SymbolResolver,
   replay: ReplaySeats,
+  baseEditCount: number,
 ) {
   let { document, audit } = initial;
   let attempts = initial.attempts;
@@ -306,8 +339,7 @@ export function seatLeftoverMarkers(
   );
   function seat({ marker, home, netId }: MarkerHome) {
     const instance = document.instances.find((i) => i.id === marker.instanceId);
-    const pin =
-      home && resolveEndpointConnection(document, resolver, home)?.gridLanding;
+    const pin = home && resolveEndpointConnection(document, resolver, home);
     if (!home || !instance || !pin) throw unseated(document, marker);
     const id = stableId("marker-route", [marker.instanceId, marker.pinName]);
     const hostNet = document.nets.find((n) =>
@@ -334,18 +366,29 @@ export function seatLeftoverMarkers(
         ` because it is locked by layout intent ${lock.id}`,
       );
 
+    const previousEdits = transactions.flatMap((t) => t.edits);
+    const remainingEdits =
+      MAX_SCHEMATIC_EDITS_PER_TRANSACTION -
+      baseEditCount -
+      previousEdits.length;
+    // Placing or moving the marker and adding its lead always costs two edits.
+    if (remainingEdits < 2)
+      throw new Error(
+        `NATIVE_TRANSACTION_REJECTED: Seating marker ${instance.id} requires two edits. The atomic edit budget has ${Math.max(0, remainingEdits)} available.`,
+      );
     let rejection: Error | undefined;
     const anchors = [
-      ...attachmentPoints(document, resolver, home, pin, plannedJunctions),
+      ...attachmentPoints(document, resolver, pin, plannedJunctions),
     ];
-    for (const { anchor, start, placement, bends, end, bounds } of seats(
+    for (const { anchor, placement, bends } of seats(
       document,
       resolver,
       instance,
       marker,
       anchors,
+      clearance,
+      remainingEdits,
     )) {
-      if (!clearance.allowsLead(bounds, start, bends, end)) continue;
       const route = createRoutePath({
         id,
         netId,
@@ -371,10 +414,7 @@ export function seatLeftoverMarkers(
       // Rebuild from the source just as the editor does. Separate commits
       // can partition the original net, resize a contact-follow wire or
       // normalize a two-leg stub differently.
-      const trial = replay([
-        ...transactions.flatMap((t) => t.edits),
-        ...transaction.edits,
-      ]);
+      const trial = replay([...previousEdits, ...transaction.edits]);
       if (!trial.ok) {
         rejection ??= rejectedTransaction(trial);
         continue;

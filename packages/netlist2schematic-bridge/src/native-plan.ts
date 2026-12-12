@@ -4,6 +4,7 @@ import {
   hasExplicitMosBulkRoute,
   isMosBulkTerminal,
   resolveEndpointConnection,
+  resolveAnnotationName,
   visibleSymbolInkBounds,
 } from "@icm/derived";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
@@ -54,6 +55,7 @@ import {
   splitLabelFallback,
   type SplitLabelHost,
 } from "./split-label.js";
+import { NEAR_CAP_LABEL } from "./label-nearness.js";
 import { SupplyGlyphs, supplySymbol } from "./supply-glyphs.js";
 import {
   continuation,
@@ -800,13 +802,26 @@ function planOnGrid(
         ? readPoint(item.origin)
         : translate(readPoint(item.anchor), pin.landing, negative ? 1 : -1);
     place(id, origin, negative ? 180 : 0, "none", symbolId);
+    const capLabelOffset = { x: 14, y: negative ? 4 : -4 };
     if (
       !ground &&
       !doc.annotations.some(
         (a) =>
           a.anchor.kind === "object" &&
           a.anchor.objectId === id &&
-          a.binding?.kind === "net-name",
+          (a.binding?.kind === "net-name" ||
+            // A previous run may have seated a literal or Cell Pin name beside
+            // this generated cap in place of its automatic supply label.
+            (/^n2s-power-[0-9a-f]{18}$/u.test(id) &&
+              a.visible !== false &&
+              (a.kind === "power-label" || a.kind === "net-label") &&
+              a.netId === netId &&
+              Math.hypot(
+                a.anchor.localOffset.x - capLabelOffset.x,
+                a.anchor.localOffset.y - capLabelOffset.y,
+              ) <= NEAR_CAP_LABEL &&
+              foldNetName(resolveAnnotationName(doc, a)) ===
+                foldNetName(group?.name ?? item.net))),
       )
     )
       edits.push(
@@ -815,7 +830,7 @@ function planOnGrid(
           "net-label",
           { kind: "net-name", netId },
           origin,
-          { x: 14, y: negative ? 4 : -4 },
+          capLabelOffset,
           netId,
         ),
       );
