@@ -89,6 +89,7 @@ export function searchPlacementsV2(
     spacing?: boolean | "columns",
     axes?: CompiledCircuitIR["sharedStageAxes"],
   ) => PlacementCandidateV2,
+  fitsDrafting: (candidate: PlacementCandidateV2) => boolean = () => true,
 ): PlacementCandidateV2[] {
   const totalColumns = ir.stages.reduce(
     (sum, stage) => sum + stage.columns.length,
@@ -372,14 +373,23 @@ export function searchPlacementsV2(
   // Reserve a slot for the unsplit flow seed before spending route slots on
   // alternative axes. Only final routed energy can compare these floorplans.
   const axisSeeds: PlacementCandidateV2[] = [];
-  if (evalBudget > 1 && canSearch()) {
+  // When the baseline conflicts with locked drafting, keep the original
+  // finalist order so the macro alternatives can still reach the router.
+  if (
+    evalBudget > 1 &&
+    canSearch() &&
+    ir.sharedStageAxes.size >= 4 &&
+    fitsDrafting(flowSeed)
+  ) {
     for (const { axes, folded } of splitStageAxesV2(ir, flowState.stageOrder)) {
       if (!canSearch() || axisSeeds.length + 1 >= routeLimit) break;
       const state = folded
         ? { ...flowState, bandCount: 2 as const }
         : flowState;
+      const candidate = realize(state, folded ? "columns" : false, axes);
+      if (!fitsDrafting(candidate)) continue;
       axisSeeds.push({
-        ...realize(state, folded ? "columns" : false, axes),
+        ...candidate,
         tag: folded ? "folded-axis" : "split-axis",
         requiredSeed: true,
       });

@@ -15,7 +15,7 @@ v1, Algorithm B and stored documents are unchanged.
   placements. The original ten-stage test fixture had an aspect ratio of
   0.203. Both regressions now pass.
 - `pnpm --filter @icm/auto-layout... --filter @icm/render-svg... build` passed.
-- `pnpm test:local packages/auto-layout/test/v2-` passed 322 tests in 36 files.
+- `pnpm test:local packages/auto-layout/test/v2-` passed 323 tests in 36 files.
 - `pnpm test:slow packages/auto-layout/test/v2-stage-axes.slow.test.ts` passed.
 - `pnpm test:slow` exited 1 with 46 passed, 25 skipped and one failure.
   The default v1 LTC3452 case had 12 crossings against a ceiling of 11 at
@@ -53,6 +53,12 @@ reproduction initially placed MLA1, MLA2 and MLB3 on x = 700. With fresh
 axis keys the first two share x = 1340 and MLB3 remains on x = 700.
 The regression test reproduces the overlapping ownership in a compiled
 six-stage circuit. It failed before the fix and now passes.
+
+The second review found a two-evaluation fallback with a locked rectangle
+over the original and folded placements. The four-stage public API test
+reproduced AUTO_LAYOUT_V2_FALLBACK before the fix. A blocked baseline now
+keeps the existing candidate order, and blocked new layouts cannot take
+a route slot. The test now produces v2 edits without a fallback.
 
 ## Limitations
 
