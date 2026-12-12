@@ -55,3 +55,5 @@ export { netlistPresentation } from "./netlist-presentation.js";
 export { classifyNets } from "./net-roles.js";
 /** @public Audit the geometry of a committed layout. */
 export { auditRouting } from "./routing-audit.js";
+/** @internal Native marker seats check the same symbol envelopes as the layout audit. */
+export { boxesIntersect } from "./geometry.js";
