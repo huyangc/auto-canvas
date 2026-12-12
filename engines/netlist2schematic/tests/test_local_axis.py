@@ -1,0 +1,122 @@
+"""Synthetic evidence, protected columns and transaction boundaries."""
+from copy import deepcopy
+from time import perf_counter
+import unittest
+from unittest.mock import patch
+
+from netlist2schematic.layout import local_axis as axis
+from netlist2schematic.routing.routing_rules import RoutingOptions
+from tests.test_passive_placement import base_placement
+from tests.test_series_alignment import device, PAR
+
+
+def fixture(symbol='nmos', mirror=False):
+    drain, source = axis.CHANNELS[symbol]
+    upper = symbol in ('pmos', 'pnp')
+    devices = {'L': device(symbol, 'x', 'p', 'shared'),
+               'R': device(symbol, 'y', 'q', 'shared'),
+               'T': device(symbol, 'shared', 'v', 'vdd' if upper else '0')}
+    positions = dict(L=(1, 2), R=(1, 4), T=(0 if upper else 2, 2))
+    if mirror:
+        devices = dict(reversed(list(devices.items())))
+        positions = {name: (r, 6-c) for name, (r, c) in positions.items()}
+    pl, comps, nets, index = base_placement(devices, positions)
+    structs = [dict(kind='differential_pair', confidence='high',
+                    roles=dict(left='L', right='R', tail=['T']))]
+    ports = [dict(source='formal', net=n, role='control') for n in ('p', 'q')]
+    return pl, comps, nets, index, structs, ports
+
+
+def run_case(case, *, stop=None, limit=4, edges=()):
+    pl, comps, nets, idx, structs, ports = case
+    alignment = dict(trials=0, relations=edges)
+    pairs = axis.confirmed_pairs(comps, nets, structs, ports)
+    out = axis.refine(PAR, pl, nets, idx, pairs, alignment, RoutingOptions(),
+                      perf_counter()+3 if stop is None else stop, limit)
+    return out, alignment['local_axis']
+
+
+class LocalAxisTests(unittest.TestCase):
+    def test_recognition_survives_renaming_reordering_and_mirror(self):
+        for kind in axis.CHANNELS:
+            for mirror in (False, True):
+                pl, comps, nets, index, structs, ports = case = fixture(kind, mirror)
+                structs[0]['kind'] = 'bjt_differential_pair' if kind in ('pnp', 'npn') else 'differential_pair'
+                new, report = run_case(case)
+                order = sorted((index['L'], index['R']), key=new.pos_of)
+                self.assertEqual([new.pin_dir(i, axis.CONTROLS[kind]) for i in order], ['west', 'east'])
+                self.assertEqual(new.cell_of, pl.cell_of)
+                self.assertEqual(new.pos_of(index['T']), pl.pos_of(index['T']))
+                for i in order:
+                    for pin in axis.CHANNELS[kind]:
+                        self.assertEqual(pl.pin_world(i, pin), new.pin_world(i, pin))
+                self.assertEqual(report['trials'], 1)
+        # Only connectivity and the declared control ports carry evidence.
+        repl = {'L': 'a7', 'R': 'b12', 'T': 'c', 'shared': 'sn', 'p': 'U', 'q': 'V'}
+        pl, comps, nets, _, roles, ports = fixture()
+        for c in comps:
+            c['id'] = repl[c['id']]
+            c['nodes'] = {p: repl.get(n, n) for p, n in c['nodes'].items()}
+        nets = {repl.get(n, n): [(repl[name], p) for name, p in pts] for n, pts in nets.items()}
+        roles[0]['roles'] = dict(left='a7', right='b12', tail=['c'])
+        for p in ports:
+            p['net'] = repl[p['net']]
+        self.assertEqual(axis.confirmed_pairs(comps, nets, roles, ports),
+                         (axis.InputPair(('a7', 'b12'), 'c', 'D'),))
+
+    def test_ambiguous_or_non_external_is_not_an_input(self):
+        for reason in ('feedback', 'clock_stack', 'cross', 'shared', 'unknown', 'only_one_port', 'weak'):
+            _, comps, nets, _, structs, ports = fixture()
+            if reason == 'feedback':
+                nets['q'].append(('load', 'D'))
+            elif reason == 'clock_stack':
+                structs.append(dict(kind='differential_pair', confidence='high',
+                                    roles=dict(left='X', right='Y', tail=['R'])))
+            elif reason == 'cross':
+                structs.append(dict(kind='cross_coupled', devices=['R', 'L']))
+            elif reason == 'shared':
+                nets['shared'].append(('extra', 'S'))
+            elif reason == 'unknown':
+                ports[0]['role'] = 'signal'
+            elif reason == 'weak':
+                structs[0]['confidence'] = 'relation'
+            else:
+                ports.pop()
+            self.assertFalse(axis.confirmed_pairs(comps, nets, structs, ports), reason)
+
+    def test_no_source_reads_when_disabled_or_flat(self):
+        with patch.dict('os.environ', {}, clear=True):
+            self.assertFalse(axis.input_pairs('missing', 'top', [], {}, []))
+        with patch.dict('os.environ', NETLIST2SCHEMATIC_RSI_LOCAL_AXIS='outward'):
+            self.assertFalse(axis.input_pairs('missing', None, [], {}, []))
+
+    def test_failure_and_deadline_are_transactional(self):
+        for reason in ('expired', 'count', 'fixed', 'unsafe', 'deadline', 'column'):
+            pl, _, _, idx, _, _ = case = fixture()
+            if reason == 'fixed':
+                pl.fixed.add(idx['R'])
+            original = deepcopy(pl)
+            kwargs = {'limit': 0} if reason == 'count' else {'stop': 0} if reason == 'expired' else {}
+            failure = axis.RoutingFailure('timeout', {'reason': 'quality_time_budget'})
+            with patch.object(axis, '_static_faults', return_value=dict(count=1, hard=[]),
+                              side_effect=failure if reason == 'deadline' else None) as check, \
+                 patch.object(axis, 'preserves_columns', return_value=reason != 'column'):
+                new, report = run_case(case, **kwargs)
+                if reason in ('expired', 'count', 'fixed', 'column'):
+                    check.assert_not_called()
+                if reason in ('expired', 'count', 'deadline'):
+                    self.assertEqual(report['stop_reason'], 'local_budget')
+            self.assertIs(new, pl)
+            self.assertEqual(new.orient, original.orient)
+            self.assertFalse(hasattr(new, 'offset_x'))
+
+    def test_stack_shift_keeps_real_join_and_respects_fixed_member(self):
+        pl, _, _, idx = base_placement(
+            dict(L=device('nmos', 'a', 'p', 'z'), R=device('nmos', 'b', 'q', 'z'),
+                 top=device('pmos', 'b', 'v', 'vdd')),
+            dict(L=(1, 1), R=(1, 4), top=(0, 4)))
+        edges = [dict(a='top', b='R', pin_a='D', pin_b='D')]
+        args = (pl, [idx['L'], idx['R']], idx, edges)
+        new = axis._outward(*args, set(), 2, .5)
+        self.assertEqual(new.pin_world(idx['R'], 'D')[0], new.pin_world(idx['top'], 'D')[0])
+        self.assertIsNone(axis._outward(*args, {idx['top']}, 2, .5))
