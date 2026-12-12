@@ -107,11 +107,12 @@ def _find_path(scene, net, start, tree, occupied, margin, history, statistics,
     limit = scene.options.max_expansions
     if not sampling or margin != scene.options.margins[0] or len(axes[0])*len(axes[1]) > scene.options.max_nodes:
         return _search_axes(*arguments, axes, limit)
-    from .track_sampling import thin_axes
+    from .track_sampling import thin_axes, removable_blocker
     sampled = thin_axes(axes, start, tree, extra_points, sampling['pitch'])
     before = statistics['expanded_states']
     sampling['searches'] += 1
-    path, owners = _search_axes(*arguments, sampled, limit)
+    rejected = [] if getattr(scene, '_ripup_candidates', None) else None
+    path, owners = _search_axes(*arguments, sampled, limit, rejected=rejected)
     if path is not None or (precheck_goals and statistics.get('branch_rejection') == 'source_interface'):
         return path, owners
     spent = statistics['expanded_states'] - before
@@ -123,7 +124,7 @@ def _find_path(scene, net, start, tree, occupied, margin, history, statistics,
         # Return its identity to the existing scheduler before changing the
         # route through a congested gap. At the last round (or with fixed
         # obstacles only) always check the complete graph before giving up.
-        if not getattr(scene, '_ripup_candidates', frozenset()).isdisjoint(owners):
+        if removable_blocker(scene, net, occupied, rejected, deadline):
             sampling['deferred_to_ripup'] = sampling.get('deferred_to_ripup', 0) + 1
             return None, owners
     remaining = limit - spent
@@ -140,7 +141,8 @@ def _find_path(scene, net, start, tree, occupied, margin, history, statistics,
 
 
 def _search_axes(scene, net, start, tree, occupied, history, statistics, checks, prepared,
-                 deadline, initial_direction, window, precheck_goals, cap_history, axes, limit):
+                 deadline, initial_direction, window, precheck_goals, cap_history, axes, limit,
+                 *, rejected=None):
     xs, ys = axes
     if window is not None:
         from netlist2schematic.routing.regional_routing import window_axes
@@ -255,6 +257,8 @@ def _search_axes(scene, net, start, tree, occupied, history, statistics, checks,
             if turning:
                 okay, _, blocked = vertex(point)
                 if not okay:
+                    if rejected is not None and blocked <= scene._ripup_candidates:
+                        rejected.append((point, None))
                     blockers.update(blocked)
                     continue
             key = (point, target)
@@ -262,6 +266,8 @@ def _search_axes(scene, net, start, tree, occupied, history, statistics, checks,
                 edge_cache[key] = scene.edge_check(net, point, target, prepared)
             okay, crossings, blocked = edge_cache[key]
             if not okay:
+                if rejected is not None and blocked <= scene._ripup_candidates:
+                    rejected.append((point, target))
                 blockers.update(blocked)
                 continue
             length = abs(point[0]-target[0]) + abs(point[1]-target[1])
@@ -403,7 +409,8 @@ def route_scene(scene, deadline=None, *, initial_routes=None):
                     # Scope this set to the live occupancy. Rescue checkpoints
                     # and subsequent nets must not inherit a previous option.
                     search_scene = copy(scene)
-                    search_scene._ripup_candidates = completed.keys() - initial_routes.keys()
+                    search_scene._ripup_candidates = {
+                        name for name in completed if name not in initial_routes and len(scene.pins[name]) > 1}
                 result,blockers=_route_net(search_scene,net,occupied,margin,history,diagnostics,
                                            shared_free,deadline=deadline,
                                            _rescue_state=rescue_state)
@@ -464,7 +471,8 @@ def route_scene(scene, deadline=None, *, initial_routes=None):
                             failed_net=net,margin=margin,preserved_nets=sorted(completed)))
                         continue
                 movable=[name for name,_ in sorted(blockers.items(),key=lambda item:(-item[1],_priority(scene,item[0]) if item[0] in scene.pins else (0,0,item[0])))
-                         if name in completed and name not in initial_routes]
+                         if name in completed and name not in initial_routes
+                         and ('track_sampling' not in diagnostics or len(scene.pins[name]) > 1)]
                 last_failure={**failure,'blocking_nets':dict(blockers),'margin':margin}
                 if diagnostics['reroute_rounds'] >= scene.options.max_rounds or not movable:
                     break

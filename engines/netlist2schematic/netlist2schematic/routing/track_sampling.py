@@ -8,6 +8,33 @@ FLAG = 'NETLIST2SCHEMATIC_RSI_TRACK_SAMPLING'
 MODE = 'adaptive'
 
 
+def removable_blocker(scene, net, occupied, rejected, deadline):
+    """Prove that a rejected step opens when movable wires alone are removed."""
+    from .routing_rules import check_deadline
+    if not rejected:
+        return False
+    check_deadline(deadline, 'ripup_probe')
+    # Keep permanent stubs even when the same net also has a routed part.
+    # The scene still enforces body, real-pin, marker and fixed-slot rules.
+    fixed = {owner:segments for owner,segments in occupied.items()
+             if owner not in scene._ripup_candidates}
+    for owner in scene._ripup_candidates:
+        if owner in scene.fixed_segments:
+            fixed[owner] = scene.fixed_segments[owner]
+    remaining = scene.prepare_occupied(fixed)
+    remaining.prepare_search(scene)
+    for i, (a, b) in enumerate(rejected):
+        if i % 128 == 0:
+            check_deadline(deadline, 'ripup_probe')
+        if b is None:
+            allowed = scene.vertex_check(net, a, remaining)[0]
+        else:
+            allowed = scene.edge_check(net, a, b, remaining)[0]
+        if allowed:
+            return True
+    return False
+
+
 def thin_axes(axes, start, tree, extra_points, pitch):
     protected = {tuple(start), *(tuple(point) for point in extra_points)}
     protected.update(tuple(point) for segment in tree for point in segment)
