@@ -37,7 +37,9 @@ export function improveSignalTracks(
   )
     return result;
   let before = auditRouting(final, resolver);
-  if (!before.bends || before.unsafeProblems.length) return result;
+  // Drafting ink is reported separately from electrical hazards. Keep
+  // existing warning sets intact and never introduce a new intersection.
+  if (!before.bends || before.problems.length) return result;
   const rails = (d: SchematicDocument) =>
     railCrossingMetrics(d, resolver, classifyNets(d, resolver).rails)
       .violations;
@@ -76,7 +78,7 @@ export function improveSignalTracks(
     const local = preview(final, resolver, delta);
     if (
       !local.ok ||
-      auditRouting(local.document, resolver).unsafeProblems.length ||
+      auditRouting(local.document, resolver).problems.length ||
       ambiguousContact(local.document, resolver, routes)
     )
       continue;
@@ -90,7 +92,7 @@ export function improveSignalTracks(
     const drop = before.crossings - audit.crossings,
       extra = audit.wireLength - before.wireLength;
     if (
-      audit.unsafeProblems.length ||
+      audit.problems.length ||
       drop < 0 ||
       audit.bends > before.bends ||
       (!drop && extra >= 0) ||

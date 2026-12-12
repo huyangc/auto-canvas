@@ -24,8 +24,9 @@ def selection_key(payload):
     # Match the native checkpoint reader. Optional fork metrics default to
     # zero so progress always occupies the same slot for both branch plans.
     breaks,interleaving,order,holes,*fork=draft['structure_rank']
-    return (1,breaks,interleaving,order,*(fork or [0]*4),-draft['connected_terminal_fraction'],
-            -draft['completed_nets'],draft['remaining_connections'],holes,
+    intrusions,outside,distance,center=fork or [0]*4
+    return (1,breaks,interleaving,order,intrusions,-draft['connected_terminal_fraction'],
+            -draft['completed_nets'],draft['remaining_connections'],holes,outside,distance,center,
             payload['metrics']['bends'],payload['metrics']['wirelength'],candidate)
 
 
@@ -116,7 +117,9 @@ def make_draft(par, context, checkpoint, profile, options, identifier, *, deadli
                  violations=[],router='existing-engine-accepted-checkpoint')
     result=export_context(par,placement,comps,nets,index,routed,metrics,checked,profile,options,metadata,scene=scene)
     plan=getattr(placement,'branch_plan',None)
-    structure_rank=list(rank(measure(placement,index,plan,pins=False))) if plan else [0,0,0,0]
+    # Fork measurements require real pin locations. Other plans need only
+    # the first four grid-based fields of the structural rank.
+    structure_rank=list(rank(measure(placement,index,plan,pins=bool(plan.get('fork_domains'))))) if plan else [0,0,0,0]
     result.update(result_kind='editable_draft',selected_candidate=str(identifier),routing_stage='editable_draft',
         draft=dict(version='editable-routing-draft-v1',**connection_progress(scene,routed,deadline=deadline),
                    structure_rank=structure_rank,discarded_nets=discarded,

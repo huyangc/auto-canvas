@@ -2207,7 +2207,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   buses and rails. Stop on cancellation or deadline. Allow at most 36
   incremental previews, 12 source transaction replays and three accepted
   changes. Do not move a branch twice.
-  Reject same-net overlaps and implicit taps involving changed wires.
+  Skip drawings with existing drafting collisions and reject any trial
+  that intersects drafting ink. Reject same-net overlaps and implicit taps
+  involving changed wires. In v1, trace and ablate R181 separately from R175.
   Replay must pass Gate 0 against both the prior drawing and the planning
   input. Preserve terminal partitions and guard counts. Require strictly
   lower final Energy v2 under both ordered and additive comparison.

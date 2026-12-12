@@ -33,7 +33,7 @@ function selectionKey(wire: WirePlan) {
   const draft = wire.draft;
   if (!draft) throw new Error("Missing editable draft progress");
   // Keep in sync with drafts.py. Branch breaks, interleaving, order and
-  // optional fork constraints precede progress. Empty slots break ties.
+  // fork intrusions precede progress. Empty slots and stem geometry break ties.
   const [
     breaks,
     interleaving,
@@ -50,13 +50,13 @@ function selectionKey(wire: WirePlan) {
     interleaving!,
     order!,
     intrusion,
-    outside,
-    distance,
-    error,
     -draft.connected_terminal_fraction,
     -draft.completed_nets,
     draft.remaining_connections,
     holes!,
+    outside,
+    distance,
+    error,
     metric("bends"),
     metric("wirelength"),
     candidate,

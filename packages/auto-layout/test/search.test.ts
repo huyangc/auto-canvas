@@ -1,3 +1,4 @@
+import { ruleTrace } from "../src/rule-trace.js";
 import { createHash } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { executeTransaction } from "@icm/edit-engine";
@@ -503,4 +504,22 @@ it("R66 builds search units from the same templates as quick placement", () => {
     }
     expect(moved).toBeGreaterThan(0);
   }
+}, 30000);
+
+it("traces local tracks independently from tree simplification", () => {
+  const doc = crossed();
+  const search = defaultLayoutSearch(doc);
+  const local = planAutoLayout(doc, resolver, {
+    search,
+    ablate: new Set(["R175-simplify"]),
+  });
+  expect(ruleTrace(local)?.["R181"]).toMatchObject({ ran: 1, adopted: 1 });
+  expect(ruleTrace(local)?.["R175-simplify"].ran).toBe(0);
+  const tree = planAutoLayout(doc, resolver, {
+    search,
+    ablate: new Set(["R181"]),
+  });
+  expect(ruleTrace(tree)?.["R181"].ran).toBe(0);
+  expect(ruleTrace(tree)?.["R175-simplify"].ran).toBeGreaterThan(0);
+  expect(tree.edits).not.toEqual(local.edits);
 }, 30000);
