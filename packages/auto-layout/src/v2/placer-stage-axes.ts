@@ -26,12 +26,23 @@ export function splitStageAxesV2(
   );
   if (!movable.length) return [];
   const grouped = new Map(ir.sharedStageAxes);
+  // A reassigned stage can still name a different, untouched axis.
+  // Allocate from a single sequence and skip even user-derived names.
+  const reserved = new Set(ir.sharedStageAxes.values());
+  let nextAxis = 0;
+  const freshAxis = () => {
+    let id: string;
+    do {
+      id = `split-axis-${nextAxis++}`;
+    } while (reserved.has(id));
+    return id;
+  };
   for (const group of movable) {
     const height = Math.round(Math.sqrt(group.length));
-    let axis = "";
-    for (const [i, stage] of group.entries()) {
-      if (i % height === 0) axis = stage.id;
-      grouped.set(stage.id, axis);
+    for (let start = 0; start < group.length; start += height) {
+      const axis = freshAxis();
+      for (const stage of group.slice(start, start + height))
+        grouped.set(stage.id, axis);
     }
   }
   const trials = [{ axes: grouped, folded: false }];

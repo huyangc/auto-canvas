@@ -88,3 +88,31 @@ it("skips short and pinned axes, quick planning and single trials", async () => 
     expect(tags).not.toContain("folded-axis");
   }
 }, 15000);
+
+it("keeps short axes separate when their original owner moved to a longer axis", async () => {
+  const ir = await compile(6);
+  // Coupled chains can reassign ML0 while two other stages still share
+  // the axis named ML0. A new group starting at ML0 needs its own key.
+  const sharedStageAxes = new Map([
+    ["ML0", "ML1"],
+    ["ML1", "ML1"],
+    ["ML2", "ML1"],
+    ["ML3", "ML1"],
+    ["ML4", "ML0"],
+    ["ML5", "ML0"],
+  ]);
+  const candidates = generatePlacementCandidatesV2(
+    { ...ir, sharedStageAxes },
+    { search: { seed: 1, evaluations: 2 } },
+  );
+  const grouped = candidates.find((c) => c.tag === "split-axis");
+  if (!grouped) throw new Error("expected a grouped placement");
+  const center = (i: number) => {
+    const left = grouped.placements.get(`ML${i}`);
+    const right = grouped.placements.get(`MR${i}`);
+    if (!left || !right) throw new Error("missing differential pair");
+    return (left.position.x + right.position.x) / 2;
+  };
+  expect(center(4)).toBe(center(5));
+  expect(center(0)).not.toBe(center(4));
+}, 15000);
