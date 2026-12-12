@@ -1,4 +1,4 @@
-"""Opt-in input-pair refinement on an already organized active frame."""
+"""Input-pair refinement on an already organized active frame."""
 from copy import deepcopy
 from dataclasses import dataclass
 import os
@@ -65,8 +65,12 @@ def confirmed_pairs(comps, nets, structs, ports):
     return tuple(result)
 
 
+def _axis_mode():
+    return os.environ.get('NETLIST2SCHEMATIC_RSI_LOCAL_AXIS', 'centered')
+
+
 def input_pairs(path, cell, comps, nets, structs):
-    if not cell or os.environ.get('NETLIST2SCHEMATIC_RSI_LOCAL_AXIS') not in ('outward', 'centered'):
+    if not cell or _axis_mode() not in ('outward', 'centered'):
         return ()
     from netlist2schematic.rendering.presentation import prepare_presentation
     ports = prepare_presentation(path, cell, comps, nets)['named_ports']
@@ -223,7 +227,7 @@ def refine(par, pl, nets, index, pairs, alignment, options, stop, limit):
     fixed = _fixed_ids(pl, pl.comps)
     hpwl = _hpwl(par, pl, nets, index)
     current = pl
-    centered = os.environ.get('NETLIST2SCHEMATIC_RSI_LOCAL_AXIS') == 'centered'
+    centered = _axis_mode() == 'centered'
     report = dict(version=4, centered=centered, trials=0, pairs=[], stop_reason='finished')
     alignment['local_axis'] = report
     try:

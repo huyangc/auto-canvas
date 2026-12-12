@@ -1,6 +1,7 @@
 """Synthetic evidence, protected columns and transaction boundaries."""
 from copy import deepcopy
 import json
+import os
 from pathlib import Path
 import tempfile
 from time import perf_counter
@@ -46,9 +47,13 @@ class LocalAxisTests(unittest.TestCase):
         from netlist2schematic.layout.structured_placement import create_candidates
 
         def runs(mode):
-            with patch.dict('os.environ', NETLIST2SCHEMATIC_RSI_LOCAL_AXIS=mode), \
+            with patch.dict(os.environ), \
                  patch('netlist2schematic.routing.orthogonal_router._find_path',
                        side_effect=AssertionError('placement must not route')):
+                if mode is None:
+                    os.environ.pop('NETLIST2SCHEMATIC_RSI_LOCAL_AXIS', None)
+                else:
+                    os.environ['NETLIST2SCHEMATIC_RSI_LOCAL_AXIS'] = mode
                 return list(create_candidates(src, cell='top', candidate_ids=[2, 3], iterations=0,
                                               passive_skeleton='auto', branch_layout='auto'))
 
@@ -58,9 +63,13 @@ class LocalAxisTests(unittest.TestCase):
                            'Ml a gainP s vss N\nMr b gainN s vss N\nMt s ref vss vss N\n'
                            'Mup a ref vdd vdd P\nMdown b ref vdd vdd P\nRout b vss 10k\n.ends top\n',
                            encoding='ascii')
-            with patch.object(axis, 'refine', side_effect=AssertionError('opt-in only')):
+            with patch.object(axis, 'refine', side_effect=AssertionError('disabled refinement')):
                 original = runs('off')
-            results = runs('centered')
+            results = runs(None)
+            explicit = runs('centered')
+            for default_candidate, centered_candidate in zip(results, explicit, strict=True):
+                self.assertEqual(_saved_positions(*default_candidate[:2]), _saved_positions(*centered_candidate[:2]))
+            self.assertTrue(results[1][4]['layout_pin_alignment']['local_axis']['centered'])
             self.assertEqual([x[4]['candidate_id'] for x in results], [2, 3])
             self.assertEqual(_saved_positions(*original[0][:2]), _saved_positions(*results[0][:2]))
             self.assertNotIn('local_axis', results[0][4]['layout_pin_alignment'])
@@ -79,6 +88,19 @@ class LocalAxisTests(unittest.TestCase):
                 for p in comp['nodes']:
                     self.assertEqual(pl.pin_world(i, p), restored.pin_world(index[comp['id']], p))
 
+    def test_default_centers_tail_and_outward_only_preserves_tail(self):
+        pl, _, _, index, _, _ = case = fixture()
+        with patch.dict(os.environ):
+            os.environ.pop('NETLIST2SCHEMATIC_RSI_LOCAL_AXIS', None)
+            default, details = run_case(case)
+            os.environ['NETLIST2SCHEMATIC_RSI_LOCAL_AXIS'] = 'outward'
+            outward, gates = run_case(case)
+        self.assertEqual([a['kind'] for a in details['pairs'][0]['actions']], ['outward', 'tail_center'])
+        self.assertEqual([a['kind'] for a in gates['pairs'][0]['actions']], ['outward'])
+        self.assertNotEqual(default.pos_of(index['T']), pl.pos_of(index['T']))
+        self.assertEqual(outward.pos_of(index['T']), pl.pos_of(index['T']))
+
+    @patch.dict('os.environ', NETLIST2SCHEMATIC_RSI_LOCAL_AXIS='outward')
     def test_recognition_survives_renaming_reordering_and_mirror(self):
         for kind in axis.CHANNELS:
             for mirror in (False, True):
@@ -127,11 +149,24 @@ class LocalAxisTests(unittest.TestCase):
             self.assertFalse(axis.confirmed_pairs(comps, nets, structs, ports), reason)
 
     def test_no_source_reads_when_disabled_or_flat(self):
-        with patch.dict('os.environ', {}, clear=True):
+        with patch.dict('os.environ', NETLIST2SCHEMATIC_RSI_LOCAL_AXIS='off'):
             self.assertFalse(axis.input_pairs('missing', 'top', [], {}, []))
-        with patch.dict('os.environ', NETLIST2SCHEMATIC_RSI_LOCAL_AXIS='outward'):
+        with patch.dict(os.environ):
+            os.environ.pop('NETLIST2SCHEMATIC_RSI_LOCAL_AXIS', None)
             self.assertFalse(axis.input_pairs('missing', None, [], {}, []))
 
+    @patch.dict('os.environ', NETLIST2SCHEMATIC_RSI_LOCAL_AXIS='centered')
+    def test_fixed_input_blocks_flip_but_allows_an_independent_tail_move(self):
+        pl, _, _, idx, _, _ = case = fixture()
+        pl.fixed.add(idx['R'])
+        out, report = run_case(case)
+        for side in ('L', 'R'):
+            self.assertEqual(out.pos_of(idx[side]), pl.pos_of(idx[side]))
+            self.assertEqual(out.orient[idx[side]], pl.orient[idx[side]])
+        self.assertEqual([a['kind'] for a in report['pairs'][0]['actions']], ['tail_center'])
+        self.assertNotEqual(out.pos_of(idx['T']), pl.pos_of(idx['T']))
+
+    @patch.dict('os.environ', NETLIST2SCHEMATIC_RSI_LOCAL_AXIS='outward')
     def test_failure_and_deadline_are_transactional(self):
         for reason in ('expired', 'count', 'fixed', 'unsafe', 'deadline', 'column'):
             pl, _, _, idx, _, _ = case = fixture()
@@ -213,6 +248,7 @@ class LocalAxisTests(unittest.TestCase):
             scene.vertex_check.assert_called_once_with('shared', scene.start.escape,
                                                         scene.prepare_occupied.return_value)
 
+    @patch.dict('os.environ', NETLIST2SCHEMATIC_RSI_LOCAL_AXIS='outward')
     def test_slide_only_after_obstruction_never_moves_a_fixed_stack(self):
         pl, comps, nets, idx, structs, ports = case = fixture()
         with patch.object(axis, '_static_faults', side_effect=[
