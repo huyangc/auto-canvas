@@ -42,8 +42,10 @@ function mountRouter(autoLayoutReportOpen: boolean) {
     return null;
   }
   root = createRoot(document.createElement("div"));
+  lastMount = { dependencies };
   return { editorCommands, render: () => root!.render(<Harness />) };
 }
+let lastMount: { dependencies: Dependencies } | undefined;
 
 const press = (init: KeyboardEventInit) => {
   const event = new KeyboardEvent("keydown", { ...init, cancelable: true });
@@ -308,4 +310,70 @@ it("lets Enter activate the Notebook MCP toolbar trigger without finishing a can
   press({ key: "Enter" });
   expect(finishWireAtPoint).toHaveBeenCalledOnce();
   trigger.remove();
+});
+
+it("leaves keys on the algorithm segments to them", async () => {
+  const { editorCommands, render } = mountRouter(false);
+  await act(async () => render());
+
+  const setting = document.createElement("div");
+  setting.className = "layout-engine-setting";
+  const segment = document.createElement("button");
+  setting.append(segment);
+  document.body.append(setting);
+  for (const init of [
+    { key: "u" },
+    { key: "z", ctrlKey: true },
+    { key: "z", metaKey: true },
+  ]) {
+    const event = new KeyboardEvent("keydown", {
+      ...init,
+      bubbles: true,
+      cancelable: true,
+    });
+    segment.dispatchEvent(event);
+  }
+  expect(editorCommands.execute).not.toHaveBeenCalled();
+  setting.remove();
+
+  // Elsewhere, Undo still reaches the drawing.
+  press({ key: "z", ctrlKey: true });
+  expect(editorCommands.execute).toHaveBeenCalledWith({ id: "history.undo" });
+});
+
+it("still blocks a refresh and the bookmark chord from the segments", async () => {
+  const { render } = mountRouter(false);
+  const setStatus = vi.fn();
+  const { dependencies } = lastMount!;
+  Object.assign(dependencies, { hasUnsafeWork: () => true, setStatus });
+  await act(async () => render());
+
+  const setting = document.createElement("div");
+  setting.className = "layout-engine-setting";
+  const segment = document.createElement("button");
+  setting.append(segment);
+  document.body.append(setting);
+  const event = new KeyboardEvent("keydown", {
+    key: "r",
+    ctrlKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  segment.dispatchEvent(event);
+  expect(event.defaultPrevented).toBe(true);
+  const bookmark = new KeyboardEvent("keydown", {
+    key: "d",
+    metaKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  segment.dispatchEvent(bookmark);
+  expect(bookmark.defaultPrevented).toBe(true);
+  setting.remove();
+  expect(setStatus).toHaveBeenCalledWith(
+    "Refresh blocked to protect the current circuit",
+  );
+  expect(setStatus).toHaveBeenCalledWith(
+    "Browser bookmark shortcut blocked while editing",
+  );
 });

@@ -132,7 +132,9 @@ export function useCircuitClipboard(options: Options) {
       !(
         event.target instanceof Element &&
         event.target.closest(
-          '[role="dialog"], dialog, .simulation-code-workspace, [data-workspace-interaction]',
+          // The account menu's algorithm segments are buttons, not typing
+          // targets, yet their keys must not copy or paste the circuit.
+          '[role="dialog"], dialog, .simulation-code-workspace, [data-workspace-interaction], .layout-engine-setting',
         )
       ) &&
       // Canvas focus owns circuit operations even when an earlier header/code
