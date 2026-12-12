@@ -48,9 +48,12 @@ export function* sharedTracks(
   source: SchematicDocument,
   doc: SchematicDocument,
   paths: Map<RouteBranch, readonly Point[]>,
+  stopped: () => boolean,
 ) {
   const groups = new Map<string, Arm[]>();
+  let scanned = 0;
   for (const [route, line] of paths) {
+    if (++scanned % 32 === 0 && stopped()) return;
     if (line.length !== 4 || route.legs.some((l) => l.mode !== "manual"))
       continue;
     for (const [i, pin] of routeEndpoints(route).entries()) {
@@ -67,11 +70,13 @@ export function* sharedTracks(
       groups.set(key, arms);
     }
   }
+  if (!groups.size || stopped()) return;
   const occupied = new Set([
     ...documentObjectIds(source),
     ...documentObjectIds(doc),
   ]);
   for (const arms of groups.values()) {
+    if (stopped()) return;
     if (arms.length !== 2) continue;
     const a = arms[0]!,
       b = arms[1]!,

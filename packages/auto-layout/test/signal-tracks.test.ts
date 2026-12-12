@@ -1,4 +1,6 @@
 import { expect, it, vi } from "vitest";
+import * as candidates from "../src/track-candidates.js";
+import * as planning from "../src/planning-reuse.js";
 import * as transactions from "../src/transaction.js";
 import * as audit from "../src/routing-audit.js";
 import { ambiguousContact } from "../src/shared-track.js";
@@ -484,3 +486,43 @@ it.each(["preview", "replayEdits"] as const)(
     }
   },
 );
+
+it("does not prepare candidates if the initial audit exhausted the budget", () => {
+  const { doc, final, result } = fixture(false);
+  const inspect = vi.spyOn(audit, "auditWithPairs");
+  const prepare = vi.spyOn(candidates, "signalTrackCandidates");
+  try {
+    expect(
+      improveSignalTracks(
+        doc,
+        resolver,
+        result,
+        final,
+        () => inspect.mock.calls.length > 0,
+      ),
+    ).toBe(result);
+    expect(inspect).toHaveBeenCalledOnce();
+    expect(prepare).not.toHaveBeenCalled();
+  } finally {
+    inspect.mockRestore();
+    prepare.mockRestore();
+  }
+});
+
+it("can cancel during route collection before resolving all endpoints", () => {
+  const { doc, final } = fixture(false);
+  const geometry = vi.spyOn(planning, "plannedGeometry");
+  try {
+    expect(
+      candidates.signalTrackCandidates(
+        doc,
+        final,
+        resolver,
+        () => geometry.mock.calls.length > 0,
+      ),
+    ).toEqual([]);
+    expect(geometry).toHaveBeenCalledOnce();
+  } finally {
+    geometry.mockRestore();
+  }
+});

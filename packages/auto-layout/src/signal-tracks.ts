@@ -43,7 +43,7 @@ export function improveSignalTracks(
   let before = auditWithPairs(final, resolver);
   // Drafting ink is reported separately from electrical hazards. Keep
   // existing warning sets intact and never introduce a new intersection.
-  if (!before.bends || before.problems.length) return result;
+  if (stopped() || !before.bends || before.problems.length) return result;
   // Shared-stub proposals may be longer without avoiding a crossing.
   // Check both the incremental preview and the normalized source replay
   // against the current incumbent, which changes after each accepted move.

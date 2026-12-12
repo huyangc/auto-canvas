@@ -79,22 +79,25 @@ export function signalTrackCandidates(
   resolver: SymbolResolver,
   stopped: () => boolean,
 ) {
-  const roles = classifyNets(doc, resolver),
-    protectedIds = protectedObjects(doc);
+  if (stopped()) return [];
+  const roles = classifyNets(doc, resolver);
+  if (stopped()) return [];
+  const protectedIds = protectedObjects(doc);
+  if (stopped()) return [];
   const leads = drawnBodyLeads(doc, resolver);
-  const paths = doc.routes.map((route) => ({
-    route,
-    geometry: plannedGeometry(doc, resolver, route),
-  }));
+  const paths = [];
+  let scan = doc.routes.length;
+  for (const route of doc.routes) {
+    if (stopped()) return [];
+    const geometry = plannedGeometry(doc, resolver, route);
+    paths.push({ route, geometry });
+    scan += geometry?.segments.length ?? 0;
+  }
   const eligible = new Map<Branch, readonly Point[]>();
   const proposals: { route: Branch; drop: number; extra: number }[] = [];
   // Previews are budgeted separately. Bound the work needed to get to
   // the first preview, including scans that yield no useful candidates.
   let remaining = 4_000_000;
-  const scan = paths.reduce(
-    (n, p) => n + (p.geometry?.segments.length ?? 0),
-    paths.length,
-  );
   branches: for (const { route, geometry } of paths) {
     if (stopped()) return [];
     if (
@@ -178,6 +181,7 @@ export function signalTrackCandidates(
       proposals.push({ route: { ...route, legs }, drop, extra });
     }
   }
+  if (stopped()) return [];
   const singles = proposals.sort(
     (a, b) =>
       b.drop - a.drop ||
@@ -186,7 +190,9 @@ export function signalTrackCandidates(
   );
   // Both streams share the same preview and replay budgets. Alternate
   // while both have work so neither can spend every slot on its own.
-  const shared = [...sharedTracks(source, doc, eligible)];
+  if (stopped()) return [];
+  const shared = [...sharedTracks(source, doc, eligible, stopped)];
+  if (stopped()) return [];
   const ordered: typeof shared = [];
   for (let i = 0; i < Math.max(shared.length, singles.length); i++) {
     const stub = shared[i],
