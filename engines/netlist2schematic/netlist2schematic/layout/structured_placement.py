@@ -1007,7 +1007,7 @@ def create_candidates(path, *, cell=None, iterations=20000, seed=20261029, deadl
                     pairs = ()
                     if variant == 2 and skeleton_columns:
                         from netlist2schematic.layout.local_axis import input_pairs
-                        pairs = input_pairs(path, cell, comps, nets, structs)
+                        pairs = input_pairs(path, cell, comps, nets, structs, devices=devices)
                     result,skeleton_attempt=create_candidate(devices,comps,nets,index,levels,att,
                         structs,candidate_seed,variant,skeleton_plan,routing_options or RoutingOptions(),
                         iterations=iterations//3,deadline=deadline,columns=skeleton_columns,

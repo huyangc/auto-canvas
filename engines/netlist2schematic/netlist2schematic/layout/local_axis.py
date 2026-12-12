@@ -1,18 +1,20 @@
 """Input-pair refinement on an already organized active frame."""
+from collections import Counter
 from copy import deepcopy
 from dataclasses import dataclass
-from itertools import combinations
+from itertools import product
 from time import perf_counter
 
 from netlist2schematic.common.retained_strategies import strategy_mode
 from netlist2schematic.layout.column_pin_alignment import EPS, HPWL_RATIO, measure
 from netlist2schematic.layout.series_alignment import _fixed_ids
+from netlist2schematic.netlist.netlist_core import parse_netlist, terminal_nets
 from netlist2schematic.plugins.columns.column_layout import preserves_columns
 from netlist2schematic.plugins.layout_shared.branch_alignment import _grid_offset, _hpwl
 from netlist2schematic.plugins.preflight.placement_preflight import _static_faults
 from netlist2schematic.recognition.transistor_topology import CHANNELS, CONTROLS, common_kind
 from netlist2schematic.routing.orthogonal_router import RoutingFailure
-from netlist2schematic.routing.routing_rules import build_scene
+from netlist2schematic.routing.routing_rules import build_scene, check_deadline
 
 
 @dataclass(frozen=True)
@@ -22,14 +24,17 @@ class InputPair:
     terminal: str
 
 
-def confirmed_pairs(comps, nets, structs, ports):
-    """Use the complete circuit, including devices omitted from skeleton SA."""
+def _high_confidence_pair(struct):
+    return common_kind(struct['kind']) == 'differential_pair' and struct.get('confidence') == 'high'
+
+
+def confirmed_pairs(comps, nets, structs, ports, *, hidden_nets=()):
+    """Require both visible port roles and exclusive electrical connectivity."""
     parts = {c['id']: c for c in comps}
     external = {p['net'] for p in ports if p['source'] == 'formal'}
     independent = {p['net'] for p in ports if p['source'] == 'formal'
                    and p['role'] == 'control' and len(nets.get(p['net'], ())) == 1}
-    matches = [s['roles'] for s in structs if common_kind(s['kind']) == 'differential_pair'
-               and s.get('confidence') == 'high']
+    matches = [s['roles'] for s in structs if _high_confidence_pair(s)]
     cross = {n for s in structs if s['kind'] == 'cross_coupled' for n in s['devices']}
     result = []
     for roles in matches:
@@ -51,6 +56,8 @@ def confirmed_pairs(comps, nets, structs, ports):
         x, y, z = (parts[n]['nodes'] for n in (a, b, tail))
         gates = {x[control], y[control]}
         node = x[source]
+        if node in hidden_nets or not gates.isdisjoint(hidden_nets):
+            continue
         if (len(gates) != 2 or not gates <= independent or x[drain] == y[drain]
                 or node != y[source] or node in external or len(nets[node]) != 3):
             continue
@@ -70,12 +77,17 @@ def _axis_mode():
     return strategy_mode('NETLIST2SCHEMATIC_RSI_LOCAL_AXIS')
 
 
-def input_pairs(path, cell, comps, nets, structs):
-    if not cell or _axis_mode() not in ('outward', 'centered'):
+def input_pairs(path, cell, comps, nets, structs, *, devices=None):
+    if not cell or _axis_mode() not in ('outward', 'centered') or not any(map(_high_confidence_pair, structs)):
         return ()
     from netlist2schematic.rendering.presentation import prepare_presentation
     ports = prepare_presentation(path, cell, comps, nets)['named_ports']
-    return confirmed_pairs(comps, nets, structs, ports)
+    if devices is None:
+        devices = parse_netlist(path, cell=cell)
+    # Symbol projection may omit MOS bulk, BJT substrate or supply pins.
+    electrical = Counter(net for dev in devices.values() for net in terminal_nets(dev))
+    hidden = {net for net, pins in nets.items() if electrical[net] != len(pins)}
+    return confirmed_pairs(comps, nets, structs, ports, hidden_nets=hidden)
 
 
 def _stack(root, index, edges):
@@ -148,21 +160,31 @@ def _slide_stacks(pl, ordered, index, edges, fixed, step, dx):
     return not (fixed & moving) and all(_shift(pl, i, dx, step) for i in moving)
 
 
-def _keeps_straight_channels(par, before, after, nets, index, input_junction=()):
+def _keeps_straight_channels(par, before, after, nets, index, input_junction=(), deadline=None):
     # A fork may have no unique column edge. Preserve every existing vertical
     # join without assigning the other terminals to the same branch.
     for net, terminals in nets.items():
+        check_deadline(deadline, 'local_axis_channels')
         if len(terminals) < 2 or par.power_marker_sym(net):
             continue
         # Only this confirmed three-way S/E midpoint is meant to change.
         # The opposite end of its tail still has full alignment protection.
         if len(terminals) == 3 and input_junction == frozenset(terminals):
             continue
-        channels = [(index[name], pin) for name, pin in terminals
-                    if pin in CHANNELS.get(before.comps[index[name]]['symbol'], ())]
-        for (i, pa), (j, pb) in combinations(channels, 2):
-            if (abs(before.pin_world(i, pa)[0] - before.pin_world(j, pb)[0]) <= EPS
-                    and abs(after.pin_world(i, pa)[0] - after.pin_world(j, pb)[0]) > EPS):
+        channels, moved = [], []
+        for name, pin in terminals:
+            check_deadline(deadline, 'local_axis_channels')
+            i = index[name]
+            if pin not in CHANNELS.get(before.comps[i]['symbol'], ()):
+                continue
+            x, tx = before.pin_world(i, pin)[0], after.pin_world(i, pin)[0]
+            channels.append((x, tx))
+            if x != tx:
+                moved.append((x, tx))
+        # Only joins incident to a moved channel can lose alignment.
+        for (x, tx), (y, ty) in product(moved, channels):
+            check_deadline(deadline, 'local_axis_channels')
+            if abs(x-y) <= EPS and abs(tx-ty) > EPS:
                 return False
     return True
 
@@ -176,7 +198,7 @@ def _guard(par, before, trial, nets, index, edges, hpwl, options, stop, pin_lock
     new = measure(trial, index, edges)['relations']
     if any(b['horizontal_error'] > a['horizontal_error'] + EPS for a, b in zip(old, new)):
         return 'aligned_join'
-    if not _keeps_straight_channels(par, before, trial, nets, index, input_junction):
+    if not _keeps_straight_channels(par, before, trial, nets, index, input_junction, stop):
         return 'direct_join'
     if _hpwl(par, trial, nets, index) > hpwl * HPWL_RATIO + EPS:
         return 'length_guard'

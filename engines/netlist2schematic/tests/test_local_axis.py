@@ -56,8 +56,45 @@ class LocalAxisTests(unittest.TestCase):
             self.assertEqual(axis.input_pairs('unused', 'top', comps, nets, structs), ())
             presentation.assert_not_called()
             os.environ['NETLIST2SCHEMATIC_RSI_LOCAL_AXIS'] = 'centered'
-            self.assertTrue(axis.input_pairs('unused', 'top', comps, nets, structs))
+            dev = {c['id']: device(c['symbol'], c['nodes']['D'], c['nodes']['G'], c['nodes']['S'])
+                   for c in comps}
+            self.assertTrue(axis.input_pairs('unused', 'top', comps, nets, structs, devices=dev))
             presentation.assert_called_once()
+
+    def test_hidden_terminals_disqualify_apparently_exclusive_junctions(self):
+        from netlist2schematic.netlist.netlist_core import to_document
+        from netlist2schematic.layout.structured_placement import _structures
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'bulk.cir'
+            for extra in ('Mx z bias vss {} N', 'Qx z bias vss {} Q'):
+                for net in ('vss', 'pos', 'neg', 'tail'):
+                    with self.subTest(extra=extra, net=net):
+                        path.write_text('.subckt top pos neg vss bias x y z\n.model N nmos\n.model Q npn\n'
+                                        'Ml x pos tail vss N\nMr y neg tail vss N\nMt tail bias vss vss N\n'
+                                        + extra.format(net) + '\n.ends top\n', encoding='ascii')
+                        devices = axis.parse_netlist(path, cell='top')
+                        doc = to_document(devices)
+                        args = path, 'top', doc['components'], doc['nets'], _structures(devices)
+                        self.assertEqual(len(doc['nets']['pos']), 1)
+                        self.assertEqual(len(doc['nets']['tail']), 3)
+                        self.assertEqual(bool(axis.input_pairs(*args)), net == 'vss')
+                        self.assertEqual(bool(axis.input_pairs(*args, devices=devices)), net == 'vss')
+
+    def test_channel_guard_checks_time_and_scans_stationary_fanout_once(self):
+        n = 100
+        dev = {str(i): device('nmos', 'bus', 'g', '0') for i in range(n)}
+        pl, _, nets, idx = base_placement(dev, {name: (0, i) for i, name in enumerate(dev)})
+        fanout = {'bus': nets['bus']}
+        with patch.object(axis, 'check_deadline') as check, patch.object(pl, 'pin_world',
+                                                                        return_value=(20, 10)) as pin:
+            self.assertTrue(axis._keeps_straight_channels(PAR, pl, pl, fanout, idx))
+            self.assertLessEqual(pin.call_count, 2*n)
+            self.assertGreaterEqual(check.call_count, 2)
+        with patch('netlist2schematic.routing.routing_rules.perf_counter', side_effect=[0, 0, 2]):
+            with self.assertRaises(axis.RoutingFailure) as error:
+                axis._keeps_straight_channels(PAR, pl, pl, fanout, idx, deadline=1)
+        self.assertEqual(error.exception.diagnostics['stage'], 'local_axis_channels')
 
     def test_external_ports_skeleton_budget_roundtrip_and_reference_candidate(self):
         from netlist2schematic.common.sa_saved import load_placement
