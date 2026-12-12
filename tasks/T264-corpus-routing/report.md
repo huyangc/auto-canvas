@@ -216,3 +216,14 @@ and to the normalized replay. The test initially left one crossing.
 After the fix it cleared the crossing. All 2,512 local module tests and
 48 enabled slow tests passed (25 skipped). The repository benchmark
 matched the previous revision apart from timing.
+
+## Preview order
+
+The full replay filter reproduced all 3,312 corpus results apart from
+timing. Six pairs of short doglegs could still spend all 36 previews.
+The six-pair regression failed on the previous revision. Alternating
+shared-stub proposals with ranked individual changes fixes both the
+two-pair and six-pair cases while preserving both limits. There is no
+guarantee of an optimal route within those limits. All 2,513 local tests
+across the three modules and 48 enabled slow tests passed, 25 skipped.
+The repository benchmark was unchanged apart from timing.

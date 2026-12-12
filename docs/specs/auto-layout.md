@@ -2210,7 +2210,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   Skip fixed layouts, protected wires, styled wires, drawn body leads,
   buses and rails. Stop on cancellation or deadline. Allow at most 36
   incremental previews, 12 source transaction replays and three accepted
-  changes. Do not move a branch twice.
+  changes. Alternate shared-stub and ranked single-route proposals while
+  both queues have work. Apply the crossing, bend and length limits to
+  previews before spending a replay. Do not move a branch twice.
   Skip drawings with existing drafting collisions and reject any trial
   that intersects drafting ink. Reject same-net overlaps and implicit taps
   involving changed wires. In v1, trace and ablate R181 separately from R175.

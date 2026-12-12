@@ -181,8 +181,15 @@ export function signalTrackCandidates(
       a.extra - b.extra ||
       compareIds(a.route.id, b.route.id),
   );
-  return [
-    ...sharedTracks(source, doc, eligible),
-    ...singles.map((p) => ({ routes: [p.route], prefix: [] })),
-  ];
+  // Both streams share the same preview and replay budgets. Alternate
+  // while both have work so neither can spend every slot on its own.
+  const shared = [...sharedTracks(source, doc, eligible)];
+  const ordered: typeof shared = [];
+  for (let i = 0; i < Math.max(shared.length, singles.length); i++) {
+    const stub = shared[i],
+      single = singles[i];
+    if (stub) ordered.push(stub);
+    if (single) ordered.push({ routes: [single.route], prefix: [] });
+  }
+  return ordered;
 }
