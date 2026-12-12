@@ -142,7 +142,7 @@ it.each([2, 6])(
       plan,
       before.document,
       () => false,
-    );
+    ).result;
     const after = replayEdits(doc, resolver, result.edits);
     expect(after.ok).toBe(true);
     expect(auditRouting(after.document, resolver).crossings).toBe(0);
@@ -211,7 +211,7 @@ it("rechecks an elbow after an earlier move changes its crossing pairs", () => {
     plan,
     before.document,
     () => false,
-  );
+  ).result;
   const after = replayEdits(doc, resolver, result.edits);
   expect(after.ok).toBe(true);
   expect(after.document.routes.find((r) => r.id === "wirefirst")).not.toEqual(

@@ -43,11 +43,12 @@ export function improveSignalTracks(
     result.edits.length >= limit ||
     result.diagnostics.some((d) => d.severity === "error")
   )
-    return result;
+    return { result, final };
   let before = auditWithPairs(final, resolver);
   // Drafting ink is reported separately from electrical hazards. Keep
   // existing warning sets intact and never introduce a new intersection.
-  if (stopped() || !before.bends || before.problems.length) return result;
+  if (stopped() || !before.bends || before.problems.length)
+    return { result, final };
   // Shared-stub proposals may be longer without avoiding a crossing.
   // Check both the incremental preview and the normalized source replay
   // against the current incumbent, which changes after each accepted move.
@@ -120,25 +121,41 @@ export function improveSignalTracks(
     if (!promising(audit)) continue;
     if (
       !tracksPreserved(proposed, after, resolver, routes) ||
+      stopped() ||
       ambiguousContact(after, resolver, routes, stopped) ||
-      readabilityRegressed(final, after, resolver) ||
-      rails(after) > rails(final) ||
-      parallelWireClearance(after, resolver).shortfallGrid2 >
-        parallelWireClearance(final, resolver).shortfallGrid2
+      stopped() ||
+      readabilityRegressed(final, after, resolver)
+    )
+      continue;
+    if (stopped()) break;
+    const railCount = rails(after);
+    if (stopped()) break;
+    if (railCount > rails(final)) continue;
+    if (stopped()) break;
+    const clearance = parallelWireClearance(after, resolver);
+    if (stopped()) break;
+    if (
+      clearance.shortfallGrid2 >
+      parallelWireClearance(final, resolver).shortfallGrid2
     )
       continue;
     if (stopped()) break;
     const guards = routedGuards(final, resolver);
+    if (stopped()) break;
     if (
       Object.entries(routedGuards(after, resolver)).some(
         ([k, v]) => v > (guards[k] ?? 0),
-      ) ||
-      terminalPartition(final, resolver) !==
-        terminalPartition(after, resolver) ||
-      !checkGate0Integrity(final, after, resolver).ok ||
-      !checkGate0Integrity(gateSource, after, resolver).ok
+      )
     )
       continue;
+    if (stopped()) break;
+    const partition = terminalPartition(final, resolver);
+    if (stopped()) break;
+    if (partition !== terminalPartition(after, resolver)) continue;
+    if (stopped()) break;
+    if (!checkGate0Integrity(final, after, resolver).ok) continue;
+    if (stopped()) break;
+    if (!checkGate0Integrity(gateSource, after, resolver).ok) continue;
     if (stopped()) break;
     energy ??= computeEnergyV2(final, resolver);
     if (stopped()) break;
@@ -162,5 +179,5 @@ export function improveSignalTracks(
     energy = next;
     for (const route of routes) moved.add(route.id);
   }
-  return result;
+  return { result, final };
 }

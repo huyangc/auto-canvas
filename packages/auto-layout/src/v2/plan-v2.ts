@@ -460,7 +460,7 @@ export function planAutoLayoutV2(
                     (options.search?.deadline !== undefined &&
                       Date.now() >= options.search.deadline),
                   compiled.presentedSource,
-                )
+                ).result
               : winner.result;
           return { kind: "passed" as const, result };
         };

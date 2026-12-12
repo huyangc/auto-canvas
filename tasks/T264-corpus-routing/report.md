@@ -292,3 +292,14 @@ presentation. Contact checks also poll for cancellation within long
 routes. All three tests failed before the change. The combined suite
 passed 2,523 tests and the slow suite passed 48 with 25 skipped.
 The repository benchmark matched the preceding revision apart from timing.
+
+## Reuse the winning transaction
+
+All 3,312 results on the presentation-budget revision matched apart
+from timing. A simulated deadline inside the first Gate 0 check still
+allowed a second check to start. Poll between validations. R181 now
+returns its validated snapshot alongside the accepted edits. Reuse that
+snapshot for v1 metrics instead of replaying the edits again. Two new
+regressions failed before this change. The combined suite passed 2,525
+tests and the slow suite passed 48 with 25 skipped. The repository
+benchmark matched the preceding revision apart from timing.
