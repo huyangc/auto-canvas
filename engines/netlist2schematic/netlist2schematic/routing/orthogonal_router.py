@@ -115,12 +115,10 @@ def _find_path(scene, net, start, tree, occupied, margin, history, statistics,
     if path is not None or (precheck_goals and statistics.get('branch_rejection') == 'source_interface'):
         return path, owners
     spent = statistics['expanded_states'] - before
-    # Retry a trapped endpoint or missing goal immediately. Once the coarse
-    # search has already explored a broad area, let the existing window /
-    # rip-up policy try another approach. Later margins use all tracks.
+    # How far the search got is a diagnostic, not evidence that a dropped
+    # coordinate isn't the only way through a narrow gap.
     if spent > sum(map(len, sampled)):
         sampling['broad_misses'] += 1
-        return None, owners
     remaining = limit - spent
     if remaining <= 0:
         return None, owners
