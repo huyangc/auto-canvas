@@ -76,6 +76,10 @@ remain necessary on the actual transaction.
   each new incumbent. Index endpoint lookups and poll cancellation during
   same-net contact probes in shared-track.ts and planning-reuse.ts.
 
+- Account for R165 edits when checking R181 transaction capacity in v1.
+  Poll for cancellation while scanning long same-net paths. Test the
+  presentation prefix and the exact admission boundary.
+
 ## Steps
 
 1. Freeze inputs and measure both engines on every Gallery project, active

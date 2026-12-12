@@ -281,3 +281,14 @@ route collection and while assembling shared proposals. Two new tests
 initially observed unnecessary work after expiry and now pass. All 2,520
 module tests passed. The full slow suite passed 48 with 25 skipped and
 repository benchmark results matched apart from timing.
+
+## Presentation budget
+
+The cancellation changes reproduced all 3,312 engine observations.
+The v1 track pass now accounts for edits that R165 will prepend to
+the result. The integration test observed a nine-edit prefix. An
+exact-limit test checks that an optional change cannot displace that
+presentation. Contact checks also poll for cancellation within long
+routes. All three tests failed before the change. The combined suite
+passed 2,523 tests and the slow suite passed 48 with 25 skipped.
+The repository benchmark matched the preceding revision apart from timing.
