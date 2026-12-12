@@ -351,17 +351,19 @@ def route_scene(scene, deadline=None, *, initial_routes=None):
         from netlist2schematic.routing.clearance_math import VERSION
         diagnostics['clearance_kernel'] = VERSION
     initial_routes=deepcopy(initial_routes) if initial_routes else {}
-    from . import track_sampling
+    from . import search_neighborhoods, track_sampling
     from netlist2schematic.common.retained_strategies import strategy_mode
     if scene.options.margins and strategy_mode(track_sampling.FLAG) == track_sampling.MODE:
         sample = track_sampling.policy(scene, _axes(scene, scene.fixed_segments, (), scene.options.margins[0]))
         if sample:
             diagnostics['track_sampling'] = sample
+            from copy import copy
+            scene = copy(scene)
+            if strategy_mode(search_neighborhoods.FLAG) == 'dense':
+                scene._search_index = True
             if not getattr(scene, 'branch_routing', None):
                 # Allow the same bounded port repair on dense ungrouped scenes.
                 # Ownership stays empty. Never mutate the caller's layout.
-                from copy import copy
-                scene = copy(scene)
                 scene.branch_routing = dict(active=False, ownership={})
     initial_order=sorted((n for n in scene.pins if n not in initial_routes),key=lambda net:_priority(scene,net))
     if initial_routes:
