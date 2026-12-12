@@ -1,3 +1,4 @@
+import * as tracks from "../src/signal-tracks.js";
 import { deriveElectricalTopologyProjection, endpointKey } from "@icm/derived";
 import { executeTransaction } from "@icm/edit-engine";
 import type { SchematicDocument } from "@icm/model";
@@ -638,4 +639,24 @@ it("validates the legacy fallback against the R165 presentation it actually emit
   const valid = delegate("netlist");
   expect(valid.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
   expect(valid.edits).toEqual(fallback.edits);
+});
+
+it("passes the exact R165 prefix length to v1 track refinement", () => {
+  const doc = amplifier();
+  nodeZero(doc, "gnd");
+  const prefix = netlistPresentation(doc, resolver).edits;
+  expect(prefix.length).toBeGreaterThan(0);
+  const track = vi.spyOn(tracks, "improveSignalTracks");
+  try {
+    const result = planAutoLayout(doc, resolver, {
+      engine: "v1",
+      presentation: "netlist",
+      search: { evaluations: 2, seed: 1 },
+    });
+    expect(result.edits.slice(0, prefix.length)).toEqual(prefix);
+    expect(track).toHaveBeenCalled();
+    for (const args of track.mock.calls) expect(args[6]).toBe(prefix.length);
+  } finally {
+    track.mockRestore();
+  }
 });

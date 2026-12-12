@@ -254,6 +254,7 @@ export function defaultLayoutSearch(
 }
 
 interface LevelOptions extends AutoLayoutOptions {
+  presentationEditCount?: number;
   planNetlistLeads?: boolean;
   plannedCellPorts?: ReadonlySet<string>;
   passiveSkeletonAttempt?: { started: boolean };
@@ -486,7 +487,10 @@ function planNetlistPresentation(
     return result;
   };
   if (!presented.edits.length) return plain();
-  const result = planDocument(presented.document, resolver, rest);
+  const result = planDocument(presented.document, resolver, {
+    ...rest,
+    presentationEditCount: presented.edits.length,
+  });
   // A presentation the planner cannot use is planned without the symbols.
   if (result.diagnostics.some((d) => d.severity === "error"))
     return plain("the presented Document was refused");
@@ -1310,7 +1314,15 @@ function routeSelectedFinalist(
       !fixedLayoutObjectIdsV2(source, effectiveOptions).size &&
       !stopped() &&
       runRule("R181")
-        ? improveSignalTracks(source, resolver, simplified, drawing, stopped)
+        ? improveSignalTracks(
+            source,
+            resolver,
+            simplified,
+            drawing,
+            stopped,
+            source,
+            effectiveOptions.presentationEditCount,
+          )
         : simplified;
     const after =
       accepted !== before && finishedDocument(source, resolver, accepted);

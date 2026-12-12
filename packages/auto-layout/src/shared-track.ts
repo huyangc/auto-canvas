@@ -150,6 +150,7 @@ export function ambiguousContact(
     junctionsById: new Map(doc.junctions.map((j) => [j.id, j])),
   };
   let touchesWithoutJoin: ReturnType<typeof createTouchCheck> | undefined;
+  let comparisons = 0;
   for (const route of changed) {
     const one = plannedGeometry(doc, resolver, route, lookup);
     if (!one) return true;
@@ -160,6 +161,7 @@ export function ambiguousContact(
       if (!two) return true;
       for (const a of one.segments)
         for (const b of two.segments) {
+          if (++comparisons % 64 === 0 && stopped()) return true;
           const hit = intersectSegments(a.from, a.to, b.from, b.to);
           if (!hit) continue;
           touchesWithoutJoin ??= createTouchCheck(doc, resolver);

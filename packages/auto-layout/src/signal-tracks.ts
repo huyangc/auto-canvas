@@ -33,10 +33,14 @@ export function improveSignalTracks(
   final: SchematicDocument,
   stopped: () => boolean,
   gateSource = source,
+  reservedEdits = 0,
 ) {
+  // v1 prepends R165 after routing. v2 already includes these edits.
+  const limit = MAX_SCHEMATIC_EDITS_PER_TRANSACTION - reservedEdits;
   if (
     stopped() ||
     !result.edits.length ||
+    result.edits.length >= limit ||
     result.diagnostics.some((d) => d.severity === "error")
   )
     return result;
@@ -78,13 +82,12 @@ export function improveSignalTracks(
       !budget ||
       !probes ||
       changes === 3 ||
-      result.edits.length >= MAX_SCHEMATIC_EDITS_PER_TRANSACTION
+      result.edits.length >= limit
     )
       break;
     if (
       routes.some((route) => moved.has(route.id)) ||
-      result.edits.length + prefix.length + routes.length >
-        MAX_SCHEMATIC_EDITS_PER_TRANSACTION
+      result.edits.length + prefix.length + routes.length > limit
     )
       continue;
     const delta = [

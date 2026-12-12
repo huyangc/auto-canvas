@@ -7,7 +7,10 @@ import { ambiguousContact } from "../src/shared-track.js";
 import { plannedGeometry, reusePlanning } from "../src/planning-reuse.js";
 import { freezeSnapshot, routeEndpoints, createRoutePath } from "@icm/model";
 import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
-import { executeTransaction } from "@icm/edit-engine";
+import {
+  executeTransaction,
+  MAX_SCHEMATIC_EDITS_PER_TRANSACTION,
+} from "@icm/edit-engine";
 import { circuit } from "./document-fixture.js";
 import { pinPoints } from "../src/geometry.js";
 import { auditRouting } from "../src/routing-audit.js";
@@ -525,4 +528,13 @@ it("can cancel during route collection before resolving all endpoints", () => {
   } finally {
     geometry.mockRestore();
   }
+});
+
+it("reserves the netlist presentation prefix at the exact edit limit", () => {
+  const { doc, final, result } = fixture(false);
+  const reserved = MAX_SCHEMATIC_EDITS_PER_TRANSACTION - result.edits.length;
+  const plan = (prefix: number) =>
+    improveSignalTracks(doc, resolver, result, final, () => false, doc, prefix);
+  expect(plan(reserved)).toBe(result);
+  expect(plan(reserved - 1).edits).toHaveLength(result.edits.length + 1);
 });

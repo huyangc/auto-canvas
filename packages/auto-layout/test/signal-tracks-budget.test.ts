@@ -236,3 +236,28 @@ it("stops a same-net contact probe before scanning all branches", () => {
     ambiguousContact(doc, resolver, [doc.routes[0]!], () => ++polls >= 2),
   ).toBe(true);
 });
+
+it("checks cancellation inside one long same-net obstacle", () => {
+  const { doc, resolver, path } = elbows();
+  path("first", 0, 0, 10, 0);
+  path("long", 0, 100, 640, 100);
+  const other = doc.routes[1]!;
+  const bends = Array.from({ length: 127 }, (_, i) => ({
+    x: Math.floor((i + 1) / 2) * 10,
+    y: i % 4 < 2 ? 110 : 100,
+  }));
+  doc.routes[1] = createRoutePath({
+    id: other.id,
+    netId: "first",
+    start: other.start,
+    end: { kind: "junction", junctionId: "longb" },
+    bends,
+    modes: Array(bends.length + 1).fill("manual"),
+  });
+  for (const j of doc.junctions) j.netId = "first";
+  expect(ambiguousContact(doc, resolver, [doc.routes[0]!])).toBe(false);
+  let polls = 0;
+  expect(
+    ambiguousContact(doc, resolver, [doc.routes[0]!], () => ++polls >= 4),
+  ).toBe(true);
+});
