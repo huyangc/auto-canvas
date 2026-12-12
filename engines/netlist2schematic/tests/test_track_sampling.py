@@ -1,4 +1,5 @@
 """Adaptive first-margin A* never substitutes a coarse miss for a closed port."""
+from collections import Counter
 import os
 import unittest
 from unittest.mock import patch
@@ -76,6 +77,40 @@ class TrackTests(unittest.TestCase):
         self.assertIsNone(path)
         self.assertEqual([100, 20], limits)
         self.assertEqual(107, stats['expanded_states'])
+
+    def test_only_a_live_removable_blocker_can_defer_the_full_search(self):
+        for removable, expected in (({'wire'}, 1), ({'other'}, 2), (set(), 2)):
+            with self.subTest(removable=removable):
+                scene = Scene()
+                scene._ripup_candidates = removable
+                stats = dict(expanded_states=0, track_sampling=dict(
+                    pitch=12., searches=0, dense_retries=0, dense_recoveries=0, broad_misses=0))
+                def blocked(*args):
+                    stats['expanded_states'] += 200
+                    return None, Counter({'wire': 1})
+                with patch.object(router, '_search_axes', side_effect=blocked) as search:
+                    _, blockers = router._find_path(scene, 'n', (0, 0), [((1, 1), (1, 1))],
+                                                     {}, 150, [], stats)
+                self.assertEqual(expected, search.call_count)
+                self.assertEqual({'wire': 1}, blockers)
+
+    @patch.dict(os.environ, {track_sampling.FLAG: 'adaptive'})
+    def test_no_deferral_for_fixed_seeds_last_round_or_shared_scene(self):
+        from netlist2schematic.routing.routing_rules import Pin
+        for rounds in (0, 1):
+            scene = Scene(options=RoutingOptions(max_rounds=rounds),
+                          pins={'a': [Pin('a', 0, '1', (0, 0), (0, 0), (1, 0))],
+                                'b': [Pin('b', 1, '1', (0, 80), (0, 80), (1, 0))]})
+            seen = {}
+            route = router._route_net
+            def capture(trial, net, *args, **kwargs):
+                seen[net] = getattr(trial, '_ripup_candidates', set())
+                return route(trial, net, *args, **kwargs)
+            with patch.object(track_sampling, 'policy', return_value=track_sampling.policy(scene, [range(200)]*2)), \
+                    patch.object(router, '_route_net', side_effect=capture):
+                router.route_scene(scene, initial_routes={'fixed': [((50, 50), (60, 50))]})
+            self.assertEqual({'a': set(), 'b': {'a'} if rounds else set()}, seen)
+            self.assertFalse(hasattr(scene, '_ripup_candidates'))
 
     def test_real_obstruction_budget_and_original_deadline_apply_to_both_graphs(self):
         scene = Scene(body_rects=[(1, (4, -3, 8, 15))])

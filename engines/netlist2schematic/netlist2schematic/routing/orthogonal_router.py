@@ -6,7 +6,7 @@ inside simulated annealing. Component placements and pin portals are immutable.
 from __future__ import annotations
 
 from collections import Counter
-from copy import deepcopy
+from copy import copy, deepcopy
 import heapq
 from itertools import count
 from math import inf, isfinite
@@ -119,6 +119,13 @@ def _find_path(scene, net, start, tree, occupied, margin, history, statistics,
     # coordinate isn't the only way through a narrow gap.
     if spent > sum(map(len, sampled)):
         sampling['broad_misses'] += 1
+        # A removable wire is a real alternative while rip-up rounds remain.
+        # Return its identity to the existing scheduler before changing the
+        # route through a congested gap. At the last round (or with fixed
+        # obstacles only) always check the complete graph before giving up.
+        if not getattr(scene, '_ripup_candidates', frozenset()).isdisjoint(owners):
+            sampling['deferred_to_ripup'] = sampling.get('deferred_to_ripup', 0) + 1
+            return None, owners
     remaining = limit - spent
     if remaining <= 0:
         return None, owners
@@ -355,7 +362,6 @@ def route_scene(scene, deadline=None, *, initial_routes=None):
         sample = track_sampling.policy(scene, _axes(scene, scene.fixed_segments, (), scene.options.margins[0]))
         if sample:
             diagnostics['track_sampling'] = sample
-            from copy import copy
             scene = copy(scene)
             if strategy_mode(search_neighborhoods.FLAG) == 'dense':
                 scene._search_index = True
@@ -391,7 +397,14 @@ def route_scene(scene, deadline=None, *, initial_routes=None):
                 rescue_state={'completed':dict(completed), 'failed_net':net,
                               'pending':list(pending), 'margin':margin, 'branch':None}
                 policy_was_active=getattr(scene,'branch_routing',{}).get('active',False)
-                result,blockers=_route_net(scene,net,occupied,margin,history,diagnostics,
+                search_scene = scene
+                if ('track_sampling' in diagnostics and margin == scene.options.margins[0]
+                        and diagnostics['reroute_rounds'] < scene.options.max_rounds):
+                    # Scope this set to the live occupancy. Rescue checkpoints
+                    # and subsequent nets must not inherit a previous option.
+                    search_scene = copy(scene)
+                    search_scene._ripup_candidates = completed.keys() - initial_routes.keys()
+                result,blockers=_route_net(search_scene,net,occupied,margin,history,diagnostics,
                                            shared_free,deadline=deadline,
                                            _rescue_state=rescue_state)
                 if (not policy_was_active and getattr(scene,'branch_routing',{}).get('active',False)):
@@ -416,7 +429,7 @@ def route_scene(scene, deadline=None, *, initial_routes=None):
                     module_interface_attempts.add(net)
                     interface_report=dict(net=net,port_plans=0,branches=[])
                     repaired,owners,direct,failed=_route_local_net(
-                        scene,net,occupied,margin,diagnostics,deadline,interface_report)
+                        search_scene,net,occupied,margin,diagnostics,deadline,interface_report)
                     blockers.update(owners);blockers.update(direct)
                     interface_report.update(repaired=repaired is not None,failure=failed)
                     diagnostics.setdefault('module_interface_repairs',[]).append(interface_report)
