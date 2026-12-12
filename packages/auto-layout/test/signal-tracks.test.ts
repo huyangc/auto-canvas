@@ -168,6 +168,39 @@ it("shares a stub at a real junction, retaining reversed arm identities", () => 
     expect(tx.applied).toBe(true);
     return tx.document;
   };
+  // A further arm ending on the candidate tap does not share its identity.
+  // Test the same moves with and without an existing junction at that point.
+  const original = { junctions: doc.junctions, routes: doc.routes };
+  doc.junctions = [...doc.junctions];
+  doc.routes = [...doc.routes];
+  doc.junctions.push(
+    { id: "west1", netId: "wire", position: { x: -100, y: -20 } },
+    { id: "west2", netId: "wire", position: { x: -140, y: -20 } },
+  );
+  doc.routes.push(
+    createRoutePath({
+      id: "west",
+      netId: "wire",
+      start: { kind: "junction", junctionId: "west1" },
+      end: { kind: "junction", junctionId: "west2" },
+      bends: [],
+      modes: ["locked"],
+    }),
+  );
+  const obstructed = replay(plan);
+  const protectedTap = replay(
+    improveSignalTracks(doc, resolver, plan, obstructed, () => false),
+  );
+  expect(
+    protectedTap.junctions.filter(
+      (j) => j.position.x === -100 && j.position.y === -20,
+    ),
+  ).toHaveLength(1);
+  expect(protectedTap.routes.find((r) => r.id === "west")).toEqual(
+    obstructed.routes.find((r) => r.id === "west"),
+  );
+  doc.junctions = original.junctions;
+  doc.routes = original.routes;
   const before = replay(plan);
   const improved = improveSignalTracks(
     doc,

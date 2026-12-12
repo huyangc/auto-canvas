@@ -227,3 +227,17 @@ two-pair and six-pair cases while preserving both limits. There is no
 guarantee of an optimal route within those limits. All 2,513 local tests
 across the three modules and 48 enabled slow tests passed, 25 skipped.
 The repository benchmark was unchanged apart from timing.
+
+## Endpoint identity
+
+Alternating previews reproduced the 3,312 results above. A separate
+shared-stub test found two different junctions at one location. Apply
+the existing R87 physical contact check to same-net proposals, including
+the snapshot before normalization. The test now keeps the existing tap
+and wire intact. The segment-pair guard remains intentional. Routing a
+third wire through an existing crossing could turn two simple intersections
+into three intersecting pairs at a single point. A regression test protects
+against choosing this apparent reduction. The combined suite passed 2,514
+tests and all 48 enabled slow tests passed, 25 skipped. The benchmark
+matched apart from timing. Three module tests timed out in CI on the
+previous revision. The new local run included all three at unchanged limits.
