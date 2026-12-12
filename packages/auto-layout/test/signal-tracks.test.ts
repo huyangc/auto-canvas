@@ -234,3 +234,31 @@ it("scopes route geometry reuse to frozen document, route and planning call", ()
     );
   });
 });
+
+it("keeps routes clear of locked drafting ink while reducing crossings", () => {
+  const { doc, result, replay } = fixture(false);
+  const center = { x: 40, y: -130 };
+  doc.drafting = {
+    objects: [
+      {
+        id: "note",
+        kind: "rectangle",
+        locked: true,
+        zIndex: 0,
+        center,
+        anchor: { kind: "free", position: center },
+        width: 30,
+        height: 30,
+        rotation: 0,
+        lineStyle: "solid",
+      },
+    ],
+  };
+  const before = replay(result);
+  expect(auditRouting(before, resolver).draftingProblems).toEqual([]);
+  const after = replay(
+    improveSignalTracks(doc, resolver, result, before, () => false),
+  );
+  expect(auditRouting(after, resolver).draftingProblems).toEqual([]);
+  expect(after.drafting).toEqual(before.drafting);
+});

@@ -45,6 +45,12 @@ remain necessary on the actual transaction.
   with the unpresented source. Require the exact deterministic R165 prefix
   before using its post-presentation document for fallback Gate 0.
 
+- Review follow-up: reject drafting conflicts in signal-tracks.ts, measure
+  fork domains in Python checkpoint creation and test the resulting rank.
+  Keep intrusions before progress and stem geometry after progress.
+  Separate the R181 witness in auto-layout.ts, rule-trace.ts and search.test.ts.
+  Recheck the input classes affected by these decisions and rerun Algorithm B.
+
 ## Steps
 
 1. Freeze inputs and measure both engines on every Gallery project, active

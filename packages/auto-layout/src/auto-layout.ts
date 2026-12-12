@@ -1291,20 +1291,25 @@ function routeSelectedFinalist(
     return keepIntactReroute(source, resolver, incumbent, finished);
   };
   const simplify = (before: AutoLayoutResult, doc: SchematicDocument) => {
-    if (!runRule("R175-simplify")) return before;
     // Implicit default search also gets the local track pass. Only explicit
     // search/optimized finishing opts into the upstream R175 tree rebuild.
-    const raw = searchMode
-      ? simplifyRoutes(source, resolver, before, stopped, doc)
-      : before;
+    const raw =
+      searchMode && runRule("R175-simplify")
+        ? simplifyRoutes(source, resolver, before, stopped, doc)
+        : before;
     const simplified =
       raw === before ? before : acceptFinishedSignals(raw, before, doc, true);
+    if (simplified !== before)
+      retainedRule("R175-simplify", simplified.edits, before.edits);
     const drawing =
       simplified === before
         ? doc
         : finishedDocument(source, resolver, simplified);
     const accepted =
-      drawing && !options.fixedInstanceIds?.size
+      drawing &&
+      !options.fixedInstanceIds?.size &&
+      !stopped() &&
+      runRule("R181")
         ? improveSignalTracks(source, resolver, simplified, drawing, stopped)
         : simplified;
     const after =
@@ -1315,8 +1320,8 @@ function routeSelectedFinalist(
         before,
         resolver,
       );
-    if (accepted !== before)
-      retainedRule("R175-simplify", accepted.edits, before.edits);
+    if (accepted !== simplified)
+      retainedRule("R181", accepted.edits, simplified.edits);
     return accepted;
   };
   if (searchMode) {

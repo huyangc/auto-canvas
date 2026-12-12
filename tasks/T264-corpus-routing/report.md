@@ -24,17 +24,17 @@ units, summed before rounding.
 
 | Engine / inputs | Both pass | Better | Tie | Worse | Crossings |       Corners |            Length |
 | --------------- | --------: | -----: | --: | ----: | --------: | ------------: | ----------------: |
-| v1 Gallery      |       625 |     15 | 610 |     0 | 443 → 442 | 7,300 → 7,298 | 617,122 → 616,802 |
+| v1 Gallery      |       625 |      8 | 617 |     0 | 443 → 442 | 7,300 → 7,298 | 617,122 → 617,022 |
 | v1 SPICE        |       462 |     11 | 451 |     0 | 162 → 162 | 4,842 → 4,842 | 372,334 → 372,054 |
 | v1 LOADBench    |       101 |      2 |  99 |     0 | 515 → 514 | 4,121 → 4,118 | 437,081 → 437,051 |
-| v2 Gallery      |       635 |     19 | 616 |     0 | 758 → 754 | 6,922 → 6,922 | 807,822 → 807,622 |
+| v2 Gallery      |       635 |     14 | 621 |     0 | 758 → 755 | 6,922 → 6,922 | 807,822 → 807,662 |
 | v2 SPICE        |       456 |      7 | 449 |     0 | 331 → 331 | 3,921 → 3,921 | 462,420 → 462,260 |
 | v2 LOADBench    |       101 |      0 | 101 |     0 | 621 → 621 | 3,774 → 3,774 | 411,440 → 411,440 |
 
-54 of 2,380 comparable engine/input pairs improved across 50 distinct
-inputs. The other 2,326 tied. The 54 changed edit sequences all improved.
-Six drawings removed one crossing each. Five of those used longer wire
-(+20 to +80 units). Overall length fell by 990 and visible corners by 5.
+42 of 2,380 comparable engine/input pairs improved across 40 distinct
+inputs. The other 2,338 tied. The 42 changed edit sequences all improved.
+Five drawings removed one crossing each. Four of those used longer wire
+(+20 to +80 units). Overall length fell by 730 and visible corners by 5.
 The magnitude on this mix is modest. No input crossed from passing to
 failing, no transaction failed to apply and no run threw or timed out.
 
@@ -60,16 +60,19 @@ failures kept identical edit sequences. Do not count them as ties.
   drawing with the document before R165 added supply symbols. Replay still
   starts from the original. The reference advances only on an exact
   deterministic presentation prefix.
-- In editable Algorithm B results, branch order and fork constraints still
-  precede wiring progress. Empty slots now break progress ties. Python and
-  TypeScript agree on all 1,158 inputs with saved candidates. Re-ranking
-  those same artifacts isolates selection from time-dependent generation.
-  Of 1,115 pairs, 78 had two drafts. Two selected drafts changed, one in
-  Gallery and one in LOADBench. Together they connect 67 instead of 51
-  terminals, leave 4 instead of 15 connections, and have 4 instead of 3
-  crossings. Both new choices passed native verification. On the separate
-  ten-stage checkpoint the choice changed from 4 to 10 completed nets of
-  33 and from 76 to 52 open connections. It remains incomplete.
+- Draft ranking puts branch order and fork intrusions before progress.
+  Empty slots and stem position break ties after actual connections.
+  Prioritizing all fork position metrics in an intermediate experiment
+  cost 251 extra open joins on 78 paired drafts. Moving stem distance and
+  centering behind progress removed that penalty on the same checkpoints.
+  The independent ten-stage checkpoints improve from 4 to 10 completed
+  nets of 33 and from 76 to 52 open connections. The draft remains incomplete.
+  The final run saved candidates for 1,158 inputs. Of 1,114 paired
+  checkpoints, 72 were draft pairs. Re-ranking the same candidates against
+  the historical four-field key changed five choices, all delivered drafts.
+  Together they had 77 instead of 91 open connections, 18 more connected
+  terminals and 5 additional crossings. One accounted for all connectivity
+  gains. The other four improved stem geometry at equal progress.
 
 ## Algorithm B coverage
 
@@ -84,26 +87,29 @@ completion-rate claim.
 
 | Source    | Complete | Editable draft | Not delivered |
 | --------- | -------: | -------------: | ------------: |
-| Gallery   |      510 |             17 |           134 |
-| SPICE     |      419 |              3 |            40 |
-| LOADBench |       35 |             66 |             0 |
+| Gallery   |      508 |             20 |           133 |
+| SPICE     |      420 |              2 |            40 |
+| LOADBench |       46 |             55 |             0 |
 
+974 complete plans, 77 editable drafts and 173 not delivered.
 42 stopped in profile compilation, 24 during engine search, one at native
-plan construction and 107 in native verification (89 electrical equivalence
+plan construction and 106 in native verification (91 electrical equivalence
 checks). No validation was relaxed or failed output published.
 
 ## Verification
 
 - `pnpm test:local packages/auto-layout/test --maxWorkers=4` passed all
-  1,790 tests. The suite caught a difference between implicit and explicit
+  1,792 tests. The suite caught a difference between implicit and explicit
   default search during development. Both now reach local track refinement
   while zero-budget runs skip it.
 - `pnpm test:slow` passed 48 tests with 25 skipped by suite configuration.
   The original LTC3452 failure was reproduced before implementation. The
   editor plan now has 11 crossings instead of 12, 58 visible corners instead
   of 60, and length 4,930 instead of 4,890.
-- The bridge tests plus the new signal track suite passed 195 tests. All
-  22 Python bridge tests passed. The ranking regression failed on the old key.
+- The combined layout and bridge run passed 1,982 tests, including the
+  locked drawing and rule ablation regressions. After adjusting the final
+  draft key, 190 bridge tests and all 23 Python tests passed. The ranking
+  and the generated fork regression failed on the old implementations.
 - Package builds, type checking, formatting, Markdown links, lint (warnings
   only) and dead-code checks passed.
 - `node scripts/auto-layout-eval-v2.mjs --out tmp/T264-eval` changed just
@@ -117,6 +123,19 @@ checks). No validation was relaxed or failed output published.
 
 Input data, individual results and the reproduction scripts stay local.
 
+## Follow-up to review
+
+The first review reproduced a route crossing a locked rectangle, missing
+fork data at checkpoint creation, and a shared ablation gate. Candidate
+audits now reject drafting intersections, the Python engine measures fork
+geometry before ranking and R181 has its own retained-edit witness. The
+complete first comparison was followed by rerunning both planners on the
+union of every input with drafting and every input with changed edits
+(355 inputs, 710 calls), plus every changed CircuitGenome case (18 calls).
+The remaining inputs have no drafting objects and use no ablation. The
+new guard preserved the baseline on 12 more drawings. Counts above include
+these reruns. Algorithm B was rerun on every input after adjusting its key.
+
 ## Additional sensitivity checks
 
 On all 864 CircuitGenome flat topologies at two v2 evaluations (seed 1), 14 improved, 846 tied and 4 were recovered by validated fallback. Across the 860 comparable results, crossings fell from 20,250 to 20,233, including 10 fewer rail crossings. Visible corners stayed at 83,406. Wire length rose by 800 (+0.010%). A separate three-round timing probe found no consistent speedup.
@@ -125,6 +144,7 @@ For the timing probe take the 25th, 50th and 75th instance-count
 percentiles from the passing inputs in each source plus deadtime. Alternate
 both versions on each input. The sums of per-input median planning-thread
 CPU times changed by +0.3% (v1) and −0.4% (v2). Wall-clock sums changed
-by +5.4% and +2.5% under concurrent load. Do not use those as latency
-predictions. An overlapping slow-suite run hit the unchanged 60-second
-deadtime timeout. The final run with three workers passed all enabled tests.
+by +5.4% and +2.5% under concurrent load. No timed sample changed in the
+review reruns. Do not use those numbers as latency predictions. An overlapping
+slow-suite run hit the unchanged 60-second deadtime timeout. The final run
+with three workers passed all enabled tests.
