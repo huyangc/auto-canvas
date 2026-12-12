@@ -96,7 +96,7 @@ class LocalAxisTests(unittest.TestCase):
                 axis._keeps_straight_channels(PAR, pl, pl, fanout, idx, deadline=1)
         self.assertEqual(error.exception.diagnostics['stage'], 'local_axis_channels')
 
-    def test_external_ports_skeleton_budget_roundtrip_and_reference_candidate(self):
+    def test_external_ports_skeleton_budget_and_roundtrip_for_both_primary_candidates(self):
         from netlist2schematic.common.sa_saved import load_placement
         from netlist2schematic.flow.run_flow import _saved_positions
         from netlist2schematic.layout.structured_placement import create_candidates
@@ -122,26 +122,57 @@ class LocalAxisTests(unittest.TestCase):
                 original = runs('off')
             results = runs(None)
             explicit = runs('centered')
-            for default_candidate, centered_candidate in zip(results, explicit, strict=True):
-                self.assertEqual(_saved_positions(*default_candidate[:2]), _saved_positions(*centered_candidate[:2]))
-            self.assertTrue(results[1][4]['layout_pin_alignment']['local_axis']['centered'])
             self.assertEqual([x[4]['candidate_id'] for x in results], [2, 3])
-            self.assertEqual(_saved_positions(*original[0][:2]), _saved_positions(*results[0][:2]))
-            self.assertNotIn('local_axis', results[0][4]['layout_pin_alignment'])
-            pl, comps, _, _, meta = results[1]
-            report = meta['layout_pin_alignment']['local_axis']
-            self.assertTrue(report['pairs'])
-            budget = meta['passive_skeleton']['shared_local_budget']
-            self.assertLessEqual(report['trials'], budget['active_trials'])
-            self.assertLessEqual(budget['completed_trials'], 128)
-            out = Path(tmp)/'saved.json'
-            out.write_text(json.dumps(dict(source_netlist=str(src), source_cell='top',
-                layout_grid=meta['layout_grid'], placement=_saved_positions(pl, comps))), encoding='utf-8')
-            with patch.object(axis, 'refine', side_effect=AssertionError('no movement on load')):
-                _, _, _, restored, _, _, index = load_placement(out)
-            for i, comp in enumerate(comps):
-                for p in comp['nodes']:
-                    self.assertEqual(pl.pin_world(i, p), restored.pin_world(index[comp['id']], p))
+            for disabled, default, centered in zip(original, results, explicit, strict=True):
+                pl, comps, _, _, meta = default
+                with self.subTest(candidate=meta['candidate_id']):
+                    self.assertNotIn('local_axis', disabled[4]['layout_pin_alignment'])
+                    self.assertEqual(_saved_positions(pl, comps), _saved_positions(*centered[:2]))
+                    report = meta['layout_pin_alignment']['local_axis']
+                    self.assertTrue(report['centered'])
+                    self.assertTrue(report['pairs'])
+                    budget = meta['passive_skeleton']['shared_local_budget']
+                    self.assertLessEqual(report['trials'], budget['active_trials'])
+                    self.assertLessEqual(budget['completed_trials'], 128)
+                    out = Path(tmp)/'saved.json'
+                    out.write_text(json.dumps(dict(source_netlist=str(src), source_cell='top',
+                        layout_grid=meta['layout_grid'], placement=_saved_positions(pl, comps))), encoding='utf-8')
+                    with patch.object(axis, 'refine', side_effect=AssertionError('no movement on load')):
+                        _, _, _, restored, _, _, index = load_placement(out)
+                    for i, comp in enumerate(comps):
+                        for pin in comp['nodes']:
+                            self.assertEqual(pl.pin_world(i, pin), restored.pin_world(index[comp['id']], pin))
+
+    def test_active_only_flow_refines_candidate_two_and_keeps_reference_unchanged(self):
+        from netlist2schematic.flow.aesthetic_flow import select_layout
+        from netlist2schematic.flow.run_flow import _saved_positions
+
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp)/'pair.cir'
+            src.write_text('.subckt top up down vdd vss bias\n.model N nmos\n.model P pmos\n'
+                           'Ml a up s vss N\nMr b down s vss N\nMt s bias vss vss N\n'
+                           'Mup a bias vdd vdd P\nMdown b bias vdd vdd P\n.ends top\n', encoding='ascii')
+
+            def run(cid, **env):
+                with patch.dict(os.environ, env):
+                    return select_layout(src, cell='top', iterations=0, candidate_id=cid,
+                                         column_layout='auto', passive_skeleton='off', quality_seconds=10)
+
+            with patch.object(axis, 'refine', side_effect=AssertionError('unexpected refinement')):
+                reference = run('1')
+                original = run('1', NETLIST2SCHEMATIC_RSI_LOCAL_AXIS='off')
+                disabled = run('2', NETLIST2SCHEMATIC_RSI_LOCAL_AXIS='off')
+            self.assertEqual(_saved_positions(*reference[:2]), _saved_positions(*original[:2]))
+            self.assertNotIn('local_axis', disabled[4]['layout_pin_alignment'])
+            with patch.object(axis, 'refine', wraps=axis.refine) as refine:
+                result = run('2')
+                refine.assert_called_once()
+            self.assertEqual(result[4]['candidate_id'], 2)
+            report = result[4]['layout_pin_alignment']['local_axis']
+            self.assertTrue(report['centered'])
+            self.assertEqual(set(report['pairs'][0]['members']), {'Ml', 'Mr'})
+            outward = run('2', NETLIST2SCHEMATIC_RSI_LOCAL_AXIS='outward')
+            self.assertFalse(outward[4]['layout_pin_alignment']['local_axis']['centered'])
 
     def test_default_centers_tail_and_outward_only_preserves_tail(self):
         pl, _, _, index, _, _ = case = fixture()

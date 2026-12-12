@@ -496,3 +496,33 @@ repository checker. An upstream update must reconcile these local additions.
 | `netlist2schematic/plugins/passive_skeleton/packing_recovery.py` | Local override |
 | `tests/test_local_axis.py` | Local addition |
 | `tests/test_retained_defaults.py` | Local addition |
+
+## RSI-c2-axis local experiment
+
+Task branch: `N2Simprove-by-zsh-c2-axis-20261213`. Task base: `96feb376f5e7f19c0674f1a9e7016f4a25602afa`.
+Scope, actual promotion status, opt-outs and evidence
+are in `docs/rsi-eval100/local-axis-results.md`. Recording provenance does not itself enable a strategy.
+Original experiment reports preserve the defaults of their own frozen versions.
+
+Existing upstream commit/blob/hash pins are preserved. New paths use the null
+Git OID and empty-content SHA-256 as **absence sentinels**, with `local.added=true`;
+they were not imported from the pinned upstream commit. Every actual payload
+has a local SHA-256. The unchanged repository checker verifies these hashes and
+this ledger, and refuses an upstream sync over recorded local edits.
+
+Refresh only this task's diff from the engine directory with:
+
+```text
+python tools/rsi_vendor.py --git "<git>" --base "96feb376f5e7f19c0674f1a9e7016f4a25602afa" --task "RSI-c2-axis" --branch "N2Simprove-by-zsh-c2-axis-20261213" --report "docs/rsi-eval100/local-axis-results.md"
+```
+
+This command does not change runtime code, symbols, the upstream commit, or the
+repository checker. An upstream update must reconcile these local additions.
+
+| File | Provenance |
+| --- | --- |
+| `docs/rsi-eval100/local-axis-results.md` | Local addition |
+| `netlist2schematic/common/retained_strategies.py` | Local addition |
+| `netlist2schematic/flow/aesthetic_flow.py` | Local override |
+| `netlist2schematic/layout/structured_placement.py` | Local override |
+| `tests/test_local_axis.py` | Local addition |
