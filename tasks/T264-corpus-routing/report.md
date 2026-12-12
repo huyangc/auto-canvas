@@ -183,3 +183,25 @@ slow tests passed with 25 skipped, without changing the limit.
 The repeated three-round timing probe changed the CPU sums by −1.8% (v1)
 and −0.3% (v2), wall sums by −3.2% and −0.8%. These small and variable
 differences do not establish a consistent speedup.
+
+## Large drawing shortlist
+
+The preview cap did not bound the earlier obstacle scans. Each disjoint
+test route goes from (x, 0) to (x + 30, 20) via a track at x + 100 on
+its own net, with x spaced by 300. Timing only candidate generation against
+the previous revision, in milliseconds on this machine, gave the following
+single-run results.
+
+| Routes | Before | Bounded |
+| -----: | -----: | ------: |
+|    100 |    195 |      74 |
+|    250 |  1,133 |      69 |
+|    500 |  4,474 |      77 |
+|  1,000 | 18,523 |      92 |
+
+R181 now limits scans and scoring to four million units. A deterministic
+test counts cancellation polls during enumeration. It failed without
+the limit. The cap can leave later routes unexplored. These times cover
+only shortlist generation. General planning timings above predate this
+cap. The combined run passed 2,511 tests, the slow suite passed 48 with
+25 skipped and the repository benchmark matched apart from timing.

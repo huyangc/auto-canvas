@@ -2199,7 +2199,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   or final routed selection in v2, with a positive or default search budget,
   a local pass may move the bends of orthogonal one- and two-bend signals.
   Test the other elbow or grid neighbours of obstruction endpoints. Stop
-  adding obstruction segments at 128 levels. Preserve escape directions. Two manual two-bend
+  adding obstruction segments at 128 levels. Cap shortlist work at 4,000,000
+  units per pass. Charge one unit per route and segment scanned to collect
+  obstacles and one per trial leg and obstacle segment pair, including the
+  original path. Charge at least one per leg even without obstacles. Rank
+  only the completed proposals. Preserve escape directions. Two manual two-bend
   arms with a common terminal between their opposite ends may share a
   stub through a new explicit three-way junction. Direct contacts keep
   their terminals in place. Never rebuild the whole net in this pass.

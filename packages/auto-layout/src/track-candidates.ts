@@ -88,7 +88,14 @@ export function signalTrackCandidates(
   }));
   const eligible = new Map<Branch, readonly Point[]>();
   const proposals: { route: Branch; drop: number; extra: number }[] = [];
-  for (const { route, geometry } of paths) {
+  // Previews are budgeted separately. Bound the work needed to get to
+  // the first preview, including scans that yield no useful candidates.
+  let remaining = 4_000_000;
+  const scan = paths.reduce(
+    (n, p) => n + (p.geometry?.segments.length ?? 0),
+    paths.length,
+  );
+  branches: for (const { route, geometry } of paths) {
     if (stopped()) return [];
     if (
       !geometry ||
@@ -128,9 +135,12 @@ export function signalTrackCandidates(
     )
       continue;
     eligible.set(route, line);
+    if ((remaining -= scan) < 0) break;
     const obstacles = paths.flatMap((p) =>
       p.route.netId !== route.netId ? (p.geometry?.segments ?? []) : [],
     );
+    const work = (line.length - 1) * Math.max(1, obstacles.length);
+    if ((remaining -= work) < 0) break;
     const prior = estimate(line, obstacles);
     if (!prior.crossings && prior.wire <= length(line[0]!, line.at(-1)!))
       continue;
@@ -147,6 +157,7 @@ export function signalTrackCandidates(
         )
       )
         continue;
+      if ((remaining -= work) < 0) break branches;
       const score = estimate(next, obstacles);
       const drop = prior.crossings - score.crossings,
         extra = score.wire - prior.wire;

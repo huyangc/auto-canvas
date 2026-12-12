@@ -61,6 +61,10 @@ remain necessary on the actual transaction.
   and shared-track.ts. Use the effective fixed layout set for the v1 gate.
   Cover both protections in the existing search and signal track tests.
 
+- Performance follow-up: limit the total segment comparisons in the local
+  track shortlist before the preview cap. Check deterministic truncation
+  and profile disjoint doglegs at four scales.
+
 ## Steps
 
 1. Freeze inputs and measure both engines on every Gallery project, active
