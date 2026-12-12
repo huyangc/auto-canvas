@@ -120,6 +120,7 @@ def _find_path(scene, net, start, tree, occupied, margin, history, statistics,
     checks = checks if checks is not None else {'free': {}, 'edge': {}, 'turn': {}}
     point_cache, edge_cache, turn_cache = checks['free'], checks['edge'], checks['turn']
     prepared = prepared if prepared is not None else scene.prepare_occupied(occupied)
+    prepared.prepare_search(scene)
 
     def free(point):
         if point not in point_cache:
