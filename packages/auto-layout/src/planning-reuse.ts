@@ -1,4 +1,4 @@
-import { resolveRouteGeometry } from "@icm/derived";
+import { resolveRouteGeometry, type EndpointObjectLookup } from "@icm/derived";
 import { isFrozenSnapshot, type RouteBranch } from "@icm/model";
 import type { SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
@@ -45,9 +45,10 @@ export function plannedGeometry(
   document: SchematicDocument,
   resolver: SymbolResolver,
   route: RouteBranch,
+  lookup?: EndpointObjectLookup,
 ) {
   if (!active || !isFrozenSnapshot(document) || !isFrozenSnapshot(route))
-    return resolveRouteGeometry(document, resolver, route);
+    return resolveRouteGeometry(document, resolver, route, undefined, lookup);
   const paths = planningMemo(
     document,
     resolver,
@@ -56,7 +57,13 @@ export function plannedGeometry(
   );
   const cached = paths.get(route);
   if (cached !== undefined) return cached;
-  const geometry = resolveRouteGeometry(document, resolver, route);
+  const geometry = resolveRouteGeometry(
+    document,
+    resolver,
+    route,
+    undefined,
+    lookup,
+  );
   paths.set(route, geometry);
   return geometry;
 }

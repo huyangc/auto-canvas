@@ -10,7 +10,7 @@ import { parallelWireClearance } from "./parallel-wire-clearance.js";
 import { railCrossingMetrics } from "./readability-rail-crossings.js";
 import { readabilityRegressed } from "./readability.js";
 import { routedGuards } from "./routed-search-score.js";
-import { auditRouting } from "./routing-audit.js";
+import { auditWithPairs } from "./routing-audit.js";
 import {
   ambiguousContact,
   proposedTracks,
@@ -40,19 +40,20 @@ export function improveSignalTracks(
     result.diagnostics.some((d) => d.severity === "error")
   )
     return result;
-  let before = auditRouting(final, resolver);
+  let before = auditWithPairs(final, resolver);
   // Drafting ink is reported separately from electrical hazards. Keep
   // existing warning sets intact and never introduce a new intersection.
   if (!before.bends || before.problems.length) return result;
   // Shared-stub proposals may be longer without avoiding a crossing.
   // Check both the incremental preview and the normalized source replay
   // against the current incumbent, which changes after each accepted move.
-  const promising = (audit: ReturnType<typeof auditRouting>) => {
+  const promising = (audit: ReturnType<typeof auditWithPairs>) => {
     const drop = before.crossings - audit.crossings;
     const extra = audit.wireLength - before.wireLength;
     return (
       !audit.problems.length &&
       drop >= 0 &&
+      audit.crossingPairs <= before.crossingPairs &&
       audit.bends <= before.bends &&
       (drop > 0 || extra < 0) &&
       extra <= 12 * final.presentation.grid * drop
@@ -94,12 +95,12 @@ export function improveSignalTracks(
     // normalisation may differ, so only the full source replay can win.
     probes--;
     const proposed = proposedTracks(final, prefix, routes);
-    if (ambiguousContact(proposed, resolver, routes)) continue;
+    if (ambiguousContact(proposed, resolver, routes, stopped)) continue;
     const local = preview(final, resolver, delta);
     if (
       !local.ok ||
-      !promising(auditRouting(local.document, resolver)) ||
-      ambiguousContact(local.document, resolver, routes)
+      !promising(auditWithPairs(local.document, resolver)) ||
+      ambiguousContact(local.document, resolver, routes, stopped)
     )
       continue;
     if (stopped()) break;
@@ -108,11 +109,11 @@ export function improveSignalTracks(
     const tx = replayEdits(source, resolver, edits);
     if (!tx.ok) continue;
     const after = tx.document,
-      audit = auditRouting(after, resolver);
+      audit = auditWithPairs(after, resolver);
     if (!promising(audit)) continue;
     if (
       !tracksPreserved(proposed, after, resolver, routes) ||
-      ambiguousContact(after, resolver, routes) ||
+      ambiguousContact(after, resolver, routes, stopped) ||
       readabilityRegressed(final, after, resolver) ||
       rails(after) > rails(final) ||
       parallelWireClearance(after, resolver).shortfallGrid2 >

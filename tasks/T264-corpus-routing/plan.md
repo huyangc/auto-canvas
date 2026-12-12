@@ -72,6 +72,10 @@ remain necessary on the actual transaction.
   and routing-audit.ts. Test coincident junctions. Retain and test the
   pair-count guard against flipping an elbow into a multiway crossing.
 
+- Recheck intersecting segment pairs in the local and final audits against
+  each new incumbent. Index endpoint lookups and poll cancellation during
+  same-net contact probes in shared-track.ts and planning-reuse.ts.
+
 ## Steps
 
 1. Freeze inputs and measure both engines on every Gallery project, active

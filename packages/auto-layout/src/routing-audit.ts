@@ -618,6 +618,21 @@ export function auditRouting(
   resolver: SymbolResolver,
   preservedDraftingOwners: ReadonlyMap<string, string> = new Map(),
 ) {
+  // The public audit is persisted in native validation reports. Keep the
+  // planner-only pair count out of that format.
+  const { crossingPairs: _pairs, ...audit } = auditWithPairs(
+    document,
+    resolver,
+    preservedDraftingOwners,
+  );
+  return audit;
+}
+
+export function auditWithPairs(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  preservedDraftingOwners: ReadonlyMap<string, string> = new Map(),
+) {
   if (preservedDraftingOwners.size)
     return computeAuditRouting(document, resolver, preservedDraftingOwners);
   return planningMemo(document, resolver, "auditRouting", () =>
@@ -701,6 +716,7 @@ function computeAuditRouting(
   }
 
   const crossings = new Set<string>();
+  let crossingPairs = 0;
   // A Route's Base Nets interned to one small integer, built once. Set keys
   // cover scalar wires and bus-versus-scalar contacts; ordered keys cover two
   // buses, whose member mappings are ordered even when the same Nets appear.
@@ -799,8 +815,10 @@ function computeAuditRouting(
           const point = countsCrossing
             ? properCrossing(p.from, p.to, q.from, q.to)
             : undefined;
-          if (point && !(comparesContacts && touching)) crossings.add(point);
-          else if (comparesContacts && touching && !overlap) {
+          if (point && !(comparesContacts && touching)) {
+            crossings.add(point);
+            crossingPairs++;
+          } else if (comparesContacts && touching && !overlap) {
             const endpoints = [p.from, p.to, q.from, q.to];
             for (let k = 0; k < endpoints.length; k++) {
               const endpoint = endpoints[k]!;
@@ -832,6 +850,7 @@ function computeAuditRouting(
     unsafeProblems,
     problems: [...draftingProblems, ...unsafeProblems],
     crossings: crossings.size,
+    crossingPairs,
     bends: routes.reduce(
       (sum, { geometry }) =>
         sum +
