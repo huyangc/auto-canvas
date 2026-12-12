@@ -247,19 +247,25 @@ def column_key(metrics):
 
 
 def _channel_locked(before, trial, index, group, pair):
-    """A compensated mirror can move the symbol origin without moving either channel."""
+    """For the exact mirrored pair, require an unchanged real channel span."""
     members = group['members']
     if len(members) != 2 or set(members) != set(pair):
         return False
     ids = [index[n] for n in members]
     if all(before.orient[i] == trial.orient[i] for i in ids):
         return False
+    shift = None
     for i in ids:
         symbol = before.comps[i]['symbol']
         if symbol not in CHANNELS or before.cell_of[i] != trial.cell_of[i]:
             return False
-        if any(before.pin_world(i, p) != trial.pin_world(i, p) for p in CHANNELS[symbol]):
-            return False
+        for p in CHANNELS[symbol]:
+            x, y = before.pin_world(i, p)
+            tx, ty = trial.pin_world(i, p)
+            if shift is None:
+                shift = tx-x
+            if y != ty or abs(tx-x-shift) > EPS:
+                return False
     return True
 
 
