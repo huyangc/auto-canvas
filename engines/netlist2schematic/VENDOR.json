@@ -870,6 +870,33 @@
         "added": true
       }
     },
+    "docs/rsi-eval100/local-axis-evaluation.md": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "58163d3bb63a10c7d3d49d869b7e3e00f5b1c8384201ba3f3fb51ebda0170055",
+        "task": "RSI-local-axis",
+        "added": true
+      }
+    },
+    "docs/rsi-eval100/local-axis-plan.md": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "a44894b29b8df94ba6038357fe93ab6514b5be882e5a7c2dfa2a916851cc2ccf",
+        "task": "RSI-local-axis",
+        "added": true
+      }
+    },
+    "docs/rsi-eval100/local-axis-results.md": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "48b11ddaf95571e3f7e8c122146b4cf4cfd3508252fe302a0c5cce523f46a591",
+        "task": "RSI-local-axis",
+        "added": true
+      }
+    },
     "docs/rsi-eval100/main-integration-20261210.md": {
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
@@ -1158,8 +1185,8 @@
       "sha256": "4349b2e3a6c87ece4c1b383dfbd353df1b0a0f098628f378b6cd146187f0a680",
       "upstreamBlob": "936d01804dc381436eaedd3416bb37b5d3b324ad",
       "local": {
-        "sha256": "333abaf4173288d89b808309e060238c9d00c206bb4772df4c106b68710704cb",
-        "task": "RSI-eval100"
+        "sha256": "ac5b91c3897553cbc069059bf88865a5519fa9fdf4064f71d15f227914f345d9",
+        "task": "RSI-eval100; RSI-local-axis"
       }
     },
     "netlist2schematic/flow/candidate_archive.py": {
@@ -1233,6 +1260,15 @@
       "sha256": "0f6563f456d5377f39e2f39937f13fec3cb22c3627a743365bec7ae151d223d5",
       "upstreamBlob": "cc1e695da60d75d6ac0b815fee3e28ce11c3e720"
     },
+    "netlist2schematic/layout/local_axis.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "6e3d768a7f929de9e8e562a902f029c6544c9351e1940d160a61ebd7bbfa750e",
+        "task": "RSI-local-axis",
+        "added": true
+      }
+    },
     "netlist2schematic/layout/passive_placement.py": {
       "sha256": "107da6095985fbcd9fdf3c3edafeb321f406f2b83b8e3c26536a1946460614d9",
       "upstreamBlob": "5446370b4d980f2394eddb11f2ca91642d46612d"
@@ -1265,8 +1301,8 @@
       "sha256": "67a0c2403dc3e339eaf52cd72debc46da071eefcd332f21557e31b250dbc62f9",
       "upstreamBlob": "32d9986ad85537e32e0cf439b8a54d90d6965992",
       "local": {
-        "sha256": "53a9844b495dfbba368b07e9fadaa67b317c74b87abf1b092a2f33d3e0db763a",
-        "task": "T244; RSI-eval100; RSI-layout-round5"
+        "sha256": "71e3ac668a109b41fc91ed34d30bb2a0f1608ee3d4451733d4298a251c479f3a",
+        "task": "T244; RSI-eval100; RSI-layout-round5; RSI-local-axis"
       }
     },
     "netlist2schematic/netlist/__init__.py": {
@@ -1503,7 +1539,11 @@
     },
     "netlist2schematic/plugins/columns/column_layout.py": {
       "sha256": "af61366d4698ed909f8e539fa8a297136a48388bfb456e5da4d398bb56bc32f8",
-      "upstreamBlob": "db81e484e9050fcb746fbf2966cc55d3b95d7539"
+      "upstreamBlob": "db81e484e9050fcb746fbf2966cc55d3b95d7539",
+      "local": {
+        "sha256": "0ef607d96ce23e041c629ab79121aad15c998ad3869fafd6f28a3a7b3cdd0c7c",
+        "task": "RSI-local-axis"
+      }
     },
     "netlist2schematic/plugins/columns/display_domains.py": {
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -1688,8 +1728,8 @@
       "sha256": "62785bfe4cac0b1960083ec4b490a098456b1ed89e3def7c8c01c400041b6d1a",
       "upstreamBlob": "3f46f67ec0321adc55ca6f828b2fd65f99327ea7",
       "local": {
-        "sha256": "acc626bf5d804251f795e8baf84e868e42ffe88d10034a4840e91fefc1160ce9",
-        "task": "T244; RSI-eval100; RSI-eval100-round3"
+        "sha256": "2885a0852afbe93a5388e4d7ade92f17cc8945aa282b775f9173f74659d93a53",
+        "task": "T244; RSI-eval100; RSI-eval100-round3; RSI-local-axis"
       }
     },
     "netlist2schematic/plugins/passive_skeleton/endpoint_taps.py": {
@@ -1777,7 +1817,11 @@
     },
     "netlist2schematic/plugins/passive_skeleton/packing_recovery.py": {
       "sha256": "cc41e1873e956a96473d3892ab57fce7c1179099df71a58d6f1edd85ddee6523",
-      "upstreamBlob": "54394ed6ae2549f8f469d8e4a376a87563b78241"
+      "upstreamBlob": "54394ed6ae2549f8f469d8e4a376a87563b78241",
+      "local": {
+        "sha256": "f6652681e85c6b910f309c110432c5b6a0e93ff4439fcde6cf0e31985fa7dc3f",
+        "task": "RSI-local-axis"
+      }
     },
     "netlist2schematic/plugins/passive_skeleton/packing_search.py": {
       "sha256": "d8504925bacbfb9905e327c58eb66948de09fed1a0f8a78de32b0ab89164fa5d",
@@ -2832,6 +2876,15 @@
     "tests/test_layout_relations.py": {
       "sha256": "8957c02307320f880e562f2bdfc9d7744ba6a410e8d509f1394ee0292066ff46",
       "upstreamBlob": "c738b40a777a67f14ff21c30f4f0fdeb74fc194f"
+    },
+    "tests/test_local_axis.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "e1d2085644edcdac9c66dd26565ea0258f0ee10106435a0f2acff901074b9d88",
+        "task": "RSI-local-axis",
+        "added": true
+      }
     },
     "tests/test_local_rescue.py": {
       "sha256": "67d3a156e5b0184a0677c8cdbc5980316a8b4e4a92b1e9350d685f9c963948a7",
@@ -3895,5 +3948,5 @@
       "upstreamBlob": "0bba9d16d032e5245e59278f0b7c7ed6617cfff8"
     }
   },
-  "localChangesSha256": "f1ed8984b3da1191c4945da3c0f00302d87ac2fc4e0b09b704d854e326f5bc30"
+  "localChangesSha256": "9142ba91297dccb95a454d99d424b214d852d38a22ad2af10aedefe0bf71c24f"
 }
