@@ -15,7 +15,7 @@ v1, Algorithm B and stored documents are unchanged.
   placements. The original ten-stage test fixture had an aspect ratio of
   0.203. Both regressions now pass.
 - `pnpm --filter @icm/auto-layout... --filter @icm/render-svg... build` passed.
-- `pnpm test:local packages/auto-layout/test/v2-` passed 326 tests in 36 files.
+- `pnpm test:local packages/auto-layout/test/v2-` passed 328 tests in 36 files.
 - `pnpm test:slow packages/auto-layout/test/v2-stage-axes.slow.test.ts` passed.
 - `pnpm test:slow` exited 1 with 46 passed, 25 skipped and one failure.
   The default v1 LTC3452 case had 12 crossings against a ceiling of 11 at
@@ -75,6 +75,15 @@ energy from 2358.44 to 2386.74. The new regression failed before the fix.
 The search now assembles the original distinct, clear finalists before
 reserving a slot for one of them. The two-trial result again matches main
 at 2358.44 routing energy, 47 crossings, 124 corners and aspect ratio 1.18.
+
+The fifth review extended the partially loaded case to three trials and
+tested a controlled deadline on four fully loaded stages. Both new tests
+failed before the fix. Original and new candidates now alternate for slots.
+Three trials keep two distinct original layouts if available. Under a
+deadline, original finalists route first in proxy order. The three-trial
+result now matches main at 2358.44 routing energy and 124 corners. With
+the simulated deadline after 80 or 90 clock checks during routing, the
+four-stage case produces no fallback on either branch.
 
 ## Limitations
 
