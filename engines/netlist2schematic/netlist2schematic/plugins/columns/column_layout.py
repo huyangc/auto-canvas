@@ -246,13 +246,31 @@ def column_key(metrics):
             round(metrics['pin_error'], 6), metrics['column_spread'], metrics['side_distance'])
 
 
-def preserves_columns(before, trial, index):
+def _channel_locked(before, trial, index, group, pair):
+    """A compensated mirror can move the symbol origin without moving either channel."""
+    members = group['members']
+    if len(members) != 2 or set(members) != set(pair):
+        return False
+    ids = [index[n] for n in members]
+    if all(before.orient[i] == trial.orient[i] for i in ids):
+        return False
+    for i in ids:
+        symbol = before.comps[i]['symbol']
+        if symbol not in CHANNELS or before.cell_of[i] != trial.cell_of[i]:
+            return False
+        if any(before.pin_world(i, p) != trial.pin_world(i, p) for p in CHANNELS[symbol]):
+            return False
+    return True
+
+
+def preserves_columns(before, trial, index, *, pin_locked_pair=()):
     plan = getattr(before, 'column_plan', None)
     if plan is None:
         return True
     from .local_groups import expanded_groups
-    if expanded_groups(before, trial, index, plan.get('local_groups', ())):
-        return False
+    for change in expanded_groups(before, trial, index, plan.get('local_groups', ())):
+        if not pin_locked_pair or not _channel_locked(before, trial, index, change, pin_locked_pair):
+            return False
     plans = [plan]
     if plan.get('protected_plan') is not None:
         plans.append(plan['protected_plan'])
