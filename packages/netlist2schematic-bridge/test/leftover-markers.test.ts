@@ -1,7 +1,13 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { executeTransaction } from "@icm/edit-engine";
-import { resolveEndpointPoint, resolveRouteGeometry } from "@icm/derived";
+import {
+  createLabelClearanceContext,
+  resolveEndpointConnection,
+  resolveEndpointPoint,
+  resolveRouteGeometry,
+  visibleInstanceBounds,
+} from "@icm/derived";
 import {
   createRoutePath,
   routeEndpoints,
@@ -134,6 +140,30 @@ it.each([true, false])(
     );
   },
 );
+
+it("seats a ground from the middle of a wire beside a device on that conductor", () => {
+  const { project, wire, marker, home, netId } = rcSource(false, {
+    x: 290,
+    y: 130,
+  });
+  const doc = project.documents[0]!;
+  // R1.2 at (260, 100) is closer, but only C1.1 owns the tapped wire.
+  doc.junctions.push({ id: "wire-end", netId, position: { x: 350, y: 130 } });
+  doc.routes.push(
+    createRoutePath({
+      id: "tapped-wire",
+      netId,
+      start: home,
+      end: { kind: "junction", junctionId: "wire-end" },
+      bends: [{ x: 80, y: 130 }],
+      modes: ["manual", "manual"],
+    }),
+  );
+  const applied = publish(input(project, wire));
+  expect(applied.report.nativeMarkerSeats.actions).toContainEqual(
+    expect.objectContaining({ instanceId: marker.instanceId, home }),
+  );
+});
 
 function junction(
   plan: NativePlan,
@@ -356,6 +386,124 @@ it("keeps a locked marker that already lands on a pin of its net", () => {
       (a) => a.instanceId === marker.instanceId,
     ),
   ).toBe(false);
+});
+
+it.each([true, false])(
+  "uses the visible tip when a capacitor pin has a separate routing landing (touching=%s)",
+  (touching) => {
+    // The fixture rotates C1's north pin to the right. Its shortened artwork
+    // ends at x=330, and the route still starts on the original x=332 landing.
+    const { project, wire, marker, home } = rcSource(false, {
+      x: touching ? 330 : 332,
+      y: 64,
+    });
+    project.documents[0]!.presentation.grid = 2;
+    const symbol = project.componentDefinitions!.find(
+      (d) => d.symbol.id === "capacitor",
+    )!.symbol;
+    const pin = symbol.pins.find((p) => p.name === home.pinName)!;
+    pin.routing = { escape: "outward", preferredLanding: { ...pin.at } };
+    pin.at.y = -18;
+    const stem = symbol.primitives.find(
+      (p) => p.kind === "line" && p.to.y === -20,
+    );
+    if (stem?.kind !== "line") throw new Error("Missing capacitor lead");
+    stem.to.y = -18;
+    const options = input(project, wire);
+    options.plan.edits.push({
+      kind: "set_layout_group",
+      group: {
+        id: "locked-copy",
+        kind: "custom",
+        objectIds: [marker.instanceId],
+        locked: true,
+      },
+    });
+    if (touching) {
+      const applied = publish(options);
+      const doc = applied.project.documents[0]!;
+      const resolver = createProjectSymbolResolver(
+        applied.project,
+        builtInSymbols,
+      );
+      const device = resolveEndpointConnection(doc, resolver, home)!;
+      const ground = resolveEndpointConnection(doc, resolver, marker)!;
+      expect(device.contactPoint).toEqual(ground.contactPoint);
+      expect(device.gridLanding).not.toEqual(ground.gridLanding);
+    } else {
+      expect(() => applyNativePlan(options)).toThrow(
+        expect.objectContaining({
+          cause: expect.objectContaining({
+            code: "NATIVE_MARKER_UNSEATED",
+            marker: marker.instanceId,
+          }),
+        }),
+      );
+    }
+  },
+);
+
+it("reseats a ground whose tip touches C1 while its bars lie over C1's body", () => {
+  const { project, wire, marker } = rcSource(false, { x: 332, y: 64 });
+  const doc = project.documents[0]!;
+  doc.presentation.grid = 2;
+  doc.instances.find((i) => i.id === marker.instanceId)!.placement = {
+    position: { x: 322, y: 64 },
+    rotation: 90,
+    mirror: "none",
+  };
+  const applied = publish(input(project, wire));
+  expect(applied.report.nativeMarkerSeats.actions).toContainEqual(
+    expect.objectContaining({ instanceId: marker.instanceId }),
+  );
+});
+
+it("reseats a ground when a foreign wire crosses its bars below a confirmed contact", () => {
+  const { project, wire, marker } = rcSource(false, { x: 332, y: 64 });
+  project.documents[0]!.presentation.grid = 2;
+  const options = input(project, wire);
+  const netId = Object.keys(options.plan.powerGeometry)[0]!;
+  const start = junction(options.plan, netId, "wire-left", { x: 322, y: 80 });
+  const end = junction(options.plan, netId, "wire-right", { x: 342, y: 80 });
+  options.plan.edits.push({
+    kind: "set_route_path",
+    route: createRoutePath({
+      id: "crossing-wire",
+      netId,
+      start,
+      end,
+      bends: [],
+      modes: ["manual"],
+    }),
+  });
+  const applied = publish(options);
+  expect(applied.report.nativeMarkerSeats.actions).toContainEqual(
+    expect.objectContaining({ instanceId: marker.instanceId }),
+  );
+});
+
+it("moves a ground touching a device pin when its body would cover a label", () => {
+  const { project, wire, marker } = rcSource(false, { x: 332, y: 64 });
+  const doc = project.documents[0]!;
+  doc.presentation.grid = 2;
+  const label = doc.annotations.find((a) => a.id === "instance-label-R1")!;
+  label.anchor = { kind: "free", position: { x: 332, y: 84 } };
+  label.locked = true;
+  const applied = publish(input(project, wire));
+  expect(applied.report.nativeMarkerSeats.actions).toContainEqual(
+    expect.objectContaining({ instanceId: marker.instanceId }),
+  );
+  const after = applied.project.documents[0]!;
+  const resolver = createProjectSymbolResolver(applied.project, builtInSymbols);
+  const bounds = visibleInstanceBounds(after, resolver).find(
+    (b) => b.id === marker.instanceId,
+  )!.bounds;
+  expect(
+    createLabelClearanceContext(after, resolver).overlapsAt(
+      bounds,
+      marker.instanceId,
+    ),
+  ).toEqual([]);
 });
 
 it("seats two leftover grounds that touch only each other", () => {

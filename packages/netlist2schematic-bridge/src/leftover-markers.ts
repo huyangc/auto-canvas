@@ -1,20 +1,17 @@
-import { auditRouting, boxesIntersect } from "@icm/auto-layout";
+import { auditRouting } from "@icm/auto-layout";
 import {
   ConnectionGraph,
-  createLabelClearanceContext,
   endpointBelongsToNet,
   deriveDocumentContactEvidence,
   endpointKey,
   isMosBulkTerminal,
   resolveEndpointConnection,
   resolveEndpointPoint,
-  resolveRouteGeometry,
   visibleInstanceBounds,
 } from "@icm/derived";
 import type { EditTransaction } from "@icm/edit-engine";
 import {
   createRoutePath,
-  isPowerMarkerSymbol,
   routeElectricalConnections,
   routeEndpoints,
   snapGridPoint,
@@ -25,6 +22,7 @@ import {
   type SchematicDocument,
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
+import { markerClearance } from "./marker-clearance.js";
 import type { NativePlan } from "./native-plan.js";
 import {
   rejectedTransaction,
@@ -32,13 +30,7 @@ import {
   type markerSeats,
   type ReplaySeats,
 } from "./marker-seats.js";
-import {
-  meetings,
-  pairs,
-  same,
-  translate,
-  type Terminal,
-} from "./native-geometry.js";
+import { same, translate, type Terminal } from "./native-geometry.js";
 import type { Profile } from "./profile.js";
 import { compareText, stableId } from "./python-json.js";
 import type { Snapshot } from "./snapshot.js";
@@ -60,11 +52,23 @@ export function leftoverMarkerHomes(
   const remaining = [...pools.values()].flat().filter((m) => !m.interface);
   if (!remaining.length) return [];
   const graph = new ConnectionGraph();
-  for (const route of doc.routes)
-    for (const edge of routeElectricalConnections(route))
-      graph.join(edge.endpoints.map(endpointKey));
-  for (const contact of deriveDocumentContactEvidence(doc, resolver).contacts)
-    graph.join(contact.endpoints.map(endpointKey));
+  const edgesByRoute = new Map(
+    doc.routes.map((r) => [r.id, routeElectricalConnections(r)]),
+  );
+  for (const edges of edgesByRoute.values())
+    for (const edge of edges) graph.join(edge.endpoints.map(endpointKey));
+  for (const contact of deriveDocumentContactEvidence(doc, resolver).contacts) {
+    const keys = contact.endpoints.map(endpointKey);
+    for (const incident of contact.incidents) {
+      if (incident.kind !== "route") continue;
+      // A pin in the middle of a wire has no explicit route endpoint there.
+      // A bus route contributes only the conductor on the contact's base net.
+      for (const edge of edgesByRoute.get(incident.objectId) ?? [])
+        if (edge.netId === contact.netId)
+          keys.push(endpointKey(edge.endpoints[0]));
+    }
+    graph.join(keys);
+  }
   return remaining.flatMap((m) => {
     const marker: Terminal = {
       kind: "terminal",
@@ -166,9 +170,6 @@ function* seats(
   const radius = 6 * coarse;
   const original = Math.round((instance.placement?.rotation ?? 0) / 90) * 90;
   const mirror = instance.placement?.mirror ?? "none";
-  const obstacles = visibleInstanceBounds(doc, resolver).filter(
-    (b) => b.id !== instance.id,
-  );
   for (const turn of [0, 90, 270, 180]) {
     const rotation = ((original + turn) % 360) as Rotation;
     const placement = { rotation, mirror, position: { x: 0, y: 0 } };
@@ -203,8 +204,6 @@ function* seats(
               x: box.x + position.x,
               y: box.y + position.y,
             };
-            if (obstacles.some((b) => boxesIntersect(b.bounds, bounds)))
-              continue;
             const end = translate(position, pin.gridLanding);
             const departure = {
               x: start.x - first * d.x * grid,
@@ -310,51 +309,19 @@ export function seatLeftoverMarkers(
     const pin =
       home && resolveEndpointConnection(document, resolver, home)?.gridLanding;
     if (!home || !instance || !pin) throw unseated(document, marker);
-    // Moving a device away from a contact can create a temporary follow wire.
-    // Atomic replay replaces that wire when its marker is seated.
-    const wires = document.routes
-      .filter(
-        (r) =>
-          !routeEndpoints(r).some(
-            (e) => endpointKey(e) === endpointKey(marker),
-          ),
-      )
-      .flatMap((r) =>
-        pairs(
-          resolveRouteGeometry(document, resolver, r)?.centerline ?? [],
-        ).map((points) => ({ netId: r.netId, points })),
-      );
     const id = stableId("marker-route", [marker.instanceId, marker.pinName]);
     const hostNet = document.nets.find((n) =>
       endpointBelongsToNet(document, n, home),
     );
     if (!hostNet) throw unseated(document, marker);
-    // A marker whose pin already lands on a device pin of its net is seated
-    // as it is (that is a visible contact).
-    const landing = resolveEndpointConnection(
+    const clearance = markerClearance(
       document,
       resolver,
+      instance,
       marker,
-    )?.gridLanding;
-    if (
-      landing &&
-      hostNet.terminals.some((t) => {
-        // Another marker is not a device: two touching markers stay adrift.
-        const owner = document.instances.find((i) => i.id === t.instanceId);
-        if (
-          !owner ||
-          isPowerMarkerSymbol(owner.symbolId) ||
-          owner.symbolId === "vdd"
-        )
-          return false;
-        const p = resolveEndpointConnection(document, resolver, {
-          kind: "terminal",
-          ...t,
-        })?.gridLanding;
-        return p !== undefined && same(p, landing);
-      })
-    )
-      return;
+      hostNet.id,
+    );
+    if (clearance.alreadySeated()) return;
     // Every move of a locked marker is rejected for the same reason, so the
     // position search cannot help.
     const lock = [...document.layoutGroups, ...document.constraints].find(
@@ -367,7 +334,6 @@ export function seatLeftoverMarkers(
         ` because it is locked by layout intent ${lock.id}`,
       );
 
-    const labels = createLabelClearanceContext(document, resolver);
     let rejection: Error | undefined;
     const anchors = [
       ...attachmentPoints(document, resolver, home, pin, plannedJunctions),
@@ -379,25 +345,7 @@ export function seatLeftoverMarkers(
       marker,
       anchors,
     )) {
-      if (labels.overlapsAt(bounds, instance.id).length) continue;
-      const path = pairs([start, ...bends, end]);
-      if (
-        wires.some(
-          ({ points: [a, b], netId: other }) =>
-            boxesIntersect(bounds, {
-              x: Math.min(a.x, b.x),
-              y: Math.min(a.y, b.y),
-              width: Math.abs(a.x - b.x),
-              height: Math.abs(a.y - b.y),
-            }) ||
-            path.some(([c, d]) =>
-              meetings(a, b, c, d).some(
-                (p) => other !== hostNet.id || !same(start, p),
-              ),
-            ),
-        )
-      )
-        continue;
+      if (!clearance.allowsLead(bounds, start, bends, end)) continue;
       const route = createRoutePath({
         id,
         netId,
