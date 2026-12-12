@@ -7,12 +7,11 @@ import {
 } from "./global-route-order.js";
 import { railCrossingMetrics } from "./readability-rail-crossings.js";
 import { seatLabels } from "./seat-labels.js";
-import { planningMemo } from "./planning-reuse.js";
+import { planningMemo, plannedGeometry } from "./planning-reuse.js";
 import {
   draftingTranslation,
   withDraftingTranslation,
 } from "./drafting-search.js";
-import { resolveRouteGeometry } from "@icm/derived";
 import {
   documentObjectIds,
   MAX_SCHEMATIC_EDITS_PER_TRANSACTION,
@@ -266,7 +265,7 @@ function rerouteNets(
               protectedIds.has(l.id) ||
               (l.to.kind === "bend" && protectedIds.has(l.to.bendId)),
           ) ||
-          !resolveRouteGeometry(doc, resolver, r)?.segments.every(
+          !plannedGeometry(doc, resolver, r)?.segments.every(
             (s) => s.from.x === s.to.x || s.from.y === s.to.y,
           ),
       )

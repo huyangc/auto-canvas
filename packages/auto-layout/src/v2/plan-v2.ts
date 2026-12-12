@@ -1,6 +1,8 @@
 import type { SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import { draftingBounds } from "../geometry.js";
+import { netlistPresentation } from "../netlist-presentation.js";
+import { improveSignalTracks } from "../signal-tracks.js";
 import { reusePlanning } from "../planning-reuse.js";
 import { timePlanning } from "../timing.js";
 import { replayEdits, reusePreviews } from "../transaction.js";
@@ -105,6 +107,7 @@ function validateFallback(
   resolver: SymbolResolver,
   fallback: AutoLayoutResult,
   reason: string,
+  presentation: AutoLayoutOptions["presentation"],
 ): AutoLayoutResult {
   if (fallback.diagnostics.some(({ severity }) => severity === "error")) {
     return { ...fallback, edits: [] };
@@ -112,8 +115,20 @@ function validateFallback(
   const replay = fallback.edits.length
     ? replayEdits(document, resolver, fallback.edits)
     : { ok: true as const, document };
+  // R165 can add ground instances and redraw cell pins. The fallback
+  // may also have dropped that presentation, so require its exact prefix.
+  let reference = document;
+  if (replay.ok && presentation === "netlist") {
+    const expected = netlistPresentation(document, resolver);
+    if (
+      expected.edits.length &&
+      JSON.stringify(fallback.edits.slice(0, expected.edits.length)) ===
+        JSON.stringify(expected.edits)
+    )
+      reference = expected.document;
+  }
   const failures = replay.ok
-    ? checkGate0Integrity(document, replay.document, resolver).reasons
+    ? checkGate0Integrity(reference, replay.document, resolver).reasons
     : [
         `transaction rejected: ${replay.diagnostics
           .map(({ code, message }) => `${code}: ${message}`)
@@ -270,6 +285,7 @@ export function planAutoLayoutV2(
               resolver,
               fallbackFn(),
               "partition mode delegated to legacy engine",
+              options.presentation,
             );
           }
           throw new Error(
@@ -429,12 +445,24 @@ export function planAutoLayoutV2(
             options,
             probes,
           );
-          return {
-            kind: "passed" as const,
-            result: finalDraftingConflict(refined.outcome)
-              ? selected.outcome.result
-              : refined.outcome.result,
-          };
+          const winner = finalDraftingConflict(refined.outcome)
+            ? selected.outcome
+            : refined.outcome;
+          const result =
+            (options.search?.evaluations ?? 24) > 0 && !fixed.size
+              ? improveSignalTracks(
+                  document,
+                  resolver,
+                  winner.result,
+                  winner.finalDocument,
+                  () =>
+                    !!options.search?.signal?.aborted ||
+                    (options.search?.deadline !== undefined &&
+                      Date.now() >= options.search.deadline),
+                  compiled.presentedSource,
+                )
+              : winner.result;
+          return { kind: "passed" as const, result };
         };
         let selected = selectLayouts(routedList);
         if (
@@ -462,6 +490,7 @@ export function planAutoLayoutV2(
             resolver,
             fallbackFn(),
             lastFailureReasons.join("; ") || "preview rejected",
+            options.presentation,
           );
         }
 

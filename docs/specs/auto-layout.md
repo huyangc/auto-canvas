@@ -2195,6 +2195,29 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   steps of added wire, or shorter wire with equal bends. Protected geometry,
   buses, diagonals, rails and contact groups are excluded.
 
+- **R181 — Local signal tracks on finished drawings.** After R175 in v1
+  or final routed selection in v2, with a positive or default search budget,
+  a local pass may move the bends of orthogonal one- and two-bend signals.
+  Test the other elbow or grid neighbours of obstruction endpoints. Stop
+  adding obstruction segments at 128 levels. Preserve escape directions. Two manual two-bend
+  arms with a common terminal between their opposite ends may share a
+  stub through a new explicit three-way junction. Direct contacts keep
+  their terminals in place. Never rebuild the whole net in this pass.
+  Skip fixed layouts, protected wires, styled wires, drawn body leads,
+  buses and rails. Stop on cancellation or deadline. Allow at most 36
+  incremental previews, 12 source transaction replays and three accepted
+  changes. Do not move a branch twice.
+  Reject same-net overlaps and implicit taps involving changed wires.
+  Replay must pass Gate 0 against both the prior drawing and the planning
+  input. Preserve terminal partitions and guard counts. Require strictly
+  lower final Energy v2 under both ordered and additive comparison.
+  Crossings, rail crossings, bends, visible corners and parallel-wire
+  shortfall may not increase. At equal crossing count require shorter wire.
+  Otherwise allow at most 12 grid steps per crossing removed.
+  For a v2 legacy fallback requested with netlist presentation, compare
+  against the R165 document only if the fallback starts with those exact
+  presentation edits. Replay the whole transaction on the original input.
+
 - **R149 — Finished compactness and gap closing.** R146, R147 and R148
   add half the finished visible width plus height to their calibrated
   score. T059 refits crossings, bends, wire and visible span together against

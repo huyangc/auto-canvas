@@ -1,0 +1,236 @@
+import { expect, it } from "vitest";
+import { ambiguousContact } from "../src/shared-track.js";
+import { plannedGeometry, reusePlanning } from "../src/planning-reuse.js";
+import { freezeSnapshot, routeEndpoints, createRoutePath } from "@icm/model";
+import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
+import { executeTransaction } from "@icm/edit-engine";
+import { circuit } from "./document-fixture.js";
+import { pinPoints } from "../src/geometry.js";
+import { auditRouting } from "../src/routing-audit.js";
+import { improveSignalTracks } from "../src/signal-tracks.js";
+import { checkGate0Integrity } from "../src/v2/energy.js";
+import type { AutoLayoutResult } from "../src/types.js";
+
+const resolver = new InMemorySymbolResolver(builtInSymbols);
+
+function fixture(vertical: boolean, locked = false) {
+  const doc = circuit(
+    { a: "resistor", b: "resistor" },
+    { signal: ["a.1", "b.1"] },
+  );
+  doc.presentation.grid = 10;
+  const orient = (x: number, y: number) =>
+    vertical ? { x: -y, y: x } : { x, y };
+  doc.instances.forEach((i, n) => {
+    i.placement = {
+      position: orient(n ? 160 : -160, 0),
+      rotation: vertical ? 90 : 0,
+      mirror: "none",
+    };
+  });
+  const [a, b] = pinPoints(doc, resolver)
+    .filter((p) => p.pinName === "1")
+    .map((p) => p.point);
+  const track = vertical ? a!.x + 80 : a!.y - 80;
+  const branch = createRoutePath({
+    id: "branch",
+    netId: "signal",
+    start: { kind: "terminal", instanceId: "a", pinName: "1" },
+    end: { kind: "terminal", instanceId: "b", pinName: "1" },
+    bends: [a!, b!].map((p) =>
+      vertical ? { ...p, x: track } : { ...p, y: track },
+    ),
+    modes: ["manual", locked ? "locked" : "manual", "manual"],
+  });
+  const result: AutoLayoutResult = {
+    edits: [{ kind: "set_route_path", route: branch }],
+    diagnostics: [],
+    groups: [],
+  };
+  doc.nets.push({ id: "bar", terminals: [] });
+  for (const [id, offset] of [
+    ["top", -20],
+    ["bottom", 140],
+  ] as const)
+    doc.junctions.push({
+      id,
+      netId: "bar",
+      position: vertical
+        ? { x: track - offset, y: 0 }
+        : { x: 0, y: track + offset },
+    });
+  doc.routes.push(
+    createRoutePath({
+      id: "obstacle",
+      netId: "bar",
+      start: { kind: "junction", junctionId: "top" },
+      end: { kind: "junction", junctionId: "bottom" },
+      bends: [],
+      modes: ["locked"],
+    }),
+  );
+  const replay = (plan: AutoLayoutResult) => {
+    const tx = executeTransaction(
+      doc,
+      {
+        transactionId: "tracks",
+        documentId: doc.id,
+        expectedRevision: doc.revision,
+        actor: { kind: "agent", id: "test" },
+        edits: plan.edits,
+      },
+      { symbolResolver: resolver },
+    );
+    expect(tx.applied).toBe(true);
+    return tx.document;
+  };
+  return { doc, result, replay, final: replay(result) };
+}
+
+it.each([false, true])(
+  "slides a signal around a locked crossing without changing its endpoints (vertical %s)",
+  (vertical) => {
+    const { doc, result, replay, final } = fixture(vertical);
+    expect(auditRouting(final, resolver).crossings).toBe(1);
+    const after = replay(
+      improveSignalTracks(doc, resolver, result, final, () => false),
+    );
+    expect(auditRouting(after, resolver)).toMatchObject({
+      crossings: 0,
+      unsafeProblems: [],
+    });
+    expect(checkGate0Integrity(final, after, resolver).ok).toBe(true);
+    expect(after.routes.find((r) => r.id === "obstacle")).toEqual(
+      final.routes.find((r) => r.id === "obstacle"),
+    );
+    expect(after.instances).toEqual(final.instances);
+    expect(after.junctions).toEqual(final.junctions);
+  },
+);
+
+it("leaves locked branches and stopped plans untouched", () => {
+  for (const locked of [true, false]) {
+    const { doc, result, final } = fixture(false, locked);
+    expect(
+      improveSignalTracks(doc, resolver, result, final, () => !locked),
+    ).toBe(result);
+  }
+});
+
+it("shares a stub at a real junction, retaining reversed arm identities", () => {
+  const doc = circuit(
+    { top: "resistor", mid: "resistor", bottom: "resistor" },
+    { wire: ["top.1", "mid.1", "bottom.1"] },
+  );
+  doc.presentation.grid = 10;
+  doc.instances.forEach((i, n) => {
+    i.placement = {
+      position: { x: n === 1 ? 80 : 0, y: (n - 1) * 180 },
+      rotation: 0,
+      mirror: "none",
+    };
+  });
+  const points = pinPoints(doc, resolver)
+    .filter((p) => p.pinName === "1")
+    .map((p) => p.point);
+  const pin = (n: number) => ({
+    kind: "terminal" as const,
+    instanceId: doc.instances[n]!.id,
+    pinName: "1",
+  });
+  const routes = [-90, 160].map((x, i) =>
+    createRoutePath({
+      id: "arm" + i,
+      netId: "wire",
+      start: pin(i),
+      end: pin(i + 1),
+      bends: points.slice(i, i + 2).map((p) => ({ ...p, x })),
+      modes: ["manual", "manual", "manual"],
+    }),
+  );
+  const plan: AutoLayoutResult = {
+    edits: routes.map((route) => ({ kind: "set_route_path", route })),
+    groups: [],
+    diagnostics: [],
+  };
+  const replay = (result: AutoLayoutResult) => {
+    const tx = executeTransaction(
+      doc,
+      {
+        documentId: doc.id,
+        actor: { kind: "agent", id: "test" },
+        transactionId: "share",
+        expectedRevision: doc.revision,
+        edits: result.edits,
+      },
+      { symbolResolver: resolver },
+    );
+    expect(tx.applied).toBe(true);
+    return tx.document;
+  };
+  const before = replay(plan);
+  const improved = improveSignalTracks(
+    doc,
+    resolver,
+    plan,
+    before,
+    () => false,
+  );
+  const after = replay(improved);
+  expect(after.instances).toEqual(before.instances);
+  expect(after.junctions).toHaveLength(1);
+  expect(after.routes).toHaveLength(3);
+  expect(
+    after.routes
+      .flatMap(routeEndpoints)
+      .filter(
+        (e) => e.kind === "junction" && e.junctionId === after.junctions[0]!.id,
+      ),
+  ).toHaveLength(3);
+  // The edit engine assigns normalized leg ids when the bend count
+  // changes. The proposed arms retain the two original outer legs.
+  const arms = improved.edits
+    .slice(plan.edits.length)
+    .flatMap((e) => (e.kind === "set_route_path" ? [e.route] : []));
+  expect(arms.find((r) => r.id === "arm0")?.legs[0]?.id).toBe(
+    routes[0]!.legs[0]!.id,
+  );
+  expect(arms.find((r) => r.id === "arm1")?.legs.at(-1)?.id).toBe(
+    routes[1]!.legs.at(-1)!.id,
+  );
+  expect(after.routes.find((r) => r.id === "arm0")?.start).toEqual(pin(0));
+  expect(routeEndpoints(after.routes.find((r) => r.id === "arm1")!)[1]).toEqual(
+    pin(2),
+  );
+  expect(auditRouting(after, resolver).wireLength).toBeLessThan(
+    auditRouting(before, resolver).wireLength,
+  );
+  expect(ambiguousContact(after, resolver, after.routes)).toBe(false);
+  expect(checkGate0Integrity(before, after, resolver).ok).toBe(true);
+  const overlapping = { ...routes[0]!, id: "extra" };
+  expect(ambiguousContact(before, resolver, [overlapping])).toBe(true);
+});
+
+it("scopes route geometry reuse to frozen document, route and planning call", () => {
+  const { final } = fixture(false);
+  const route = final.routes.find((r) => r.id === "branch")!;
+  const replacement = structuredClone(route);
+  const bend = replacement.legs[0]!.to;
+  if (bend.kind !== "bend") throw Error("expected bend");
+  bend.position.y -= 20;
+  freezeSnapshot(final);
+  freezeSnapshot(replacement);
+  reusePlanning(() => {
+    const line = plannedGeometry(final, resolver, route)!.centerline;
+    expect(
+      plannedGeometry(final, resolver, replacement)!.centerline,
+    ).not.toEqual(line);
+    expect(plannedGeometry(final, resolver, route)!.centerline).toEqual(line);
+    const changed = structuredClone(final);
+    changed.instances[0]!.placement!.position.x += 20;
+    freezeSnapshot(changed);
+    expect(plannedGeometry(changed, resolver, route)!.centerline).not.toEqual(
+      line,
+    );
+  });
+});
