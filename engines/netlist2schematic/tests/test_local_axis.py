@@ -1,5 +1,8 @@
 """Synthetic evidence, protected columns and transaction boundaries."""
 from copy import deepcopy
+import json
+from pathlib import Path
+import tempfile
 from time import perf_counter
 import unittest
 from unittest.mock import patch
@@ -37,6 +40,45 @@ def run_case(case, *, stop=None, limit=4, edges=()):
 
 
 class LocalAxisTests(unittest.TestCase):
+    def test_external_ports_skeleton_budget_roundtrip_and_reference_candidate(self):
+        from netlist2schematic.common.sa_saved import load_placement
+        from netlist2schematic.flow.run_flow import _saved_positions
+        from netlist2schematic.layout.structured_placement import create_candidates
+
+        def runs(mode):
+            with patch.dict('os.environ', NETLIST2SCHEMATIC_RSI_LOCAL_AXIS=mode), \
+                 patch('netlist2schematic.routing.orthogonal_router._find_path',
+                       side_effect=AssertionError('placement must not route')):
+                return list(create_candidates(src, cell='top', candidate_ids=[2, 3], iterations=0,
+                                              passive_skeleton='auto', branch_layout='auto'))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp)/'input.cir'
+            src.write_text('.subckt top gainP gainN vdd vss ref\n.model N nmos\n.model P pmos\n'
+                           'Ml a gainP s vss N\nMr b gainN s vss N\nMt s ref vss vss N\n'
+                           'Mup a ref vdd vdd P\nMdown b ref vdd vdd P\nRout b vss 10k\n.ends top\n',
+                           encoding='ascii')
+            with patch.object(axis, 'refine', side_effect=AssertionError('opt-in only')):
+                original = runs('off')
+            results = runs('centered')
+            self.assertEqual([x[4]['candidate_id'] for x in results], [2, 3])
+            self.assertEqual(_saved_positions(*original[0][:2]), _saved_positions(*results[0][:2]))
+            self.assertNotIn('local_axis', results[0][4]['layout_pin_alignment'])
+            pl, comps, _, _, meta = results[1]
+            report = meta['layout_pin_alignment']['local_axis']
+            self.assertTrue(report['pairs'])
+            budget = meta['passive_skeleton']['shared_local_budget']
+            self.assertLessEqual(report['trials'], budget['active_trials'])
+            self.assertLessEqual(budget['completed_trials'], 128)
+            out = Path(tmp)/'saved.json'
+            out.write_text(json.dumps(dict(source_netlist=str(src), source_cell='top',
+                layout_grid=meta['layout_grid'], placement=_saved_positions(pl, comps))), encoding='utf-8')
+            with patch.object(axis, 'refine', side_effect=AssertionError('no movement on load')):
+                _, _, _, restored, _, _, index = load_placement(out)
+            for i, comp in enumerate(comps):
+                for p in comp['nodes']:
+                    self.assertEqual(pl.pin_world(i, p), restored.pin_world(index[comp['id']], p))
+
     def test_recognition_survives_renaming_reordering_and_mirror(self):
         for kind in axis.CHANNELS:
             for mirror in (False, True):
