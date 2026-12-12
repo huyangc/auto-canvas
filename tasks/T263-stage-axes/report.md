@@ -15,7 +15,7 @@ v1, Algorithm B and stored documents are unchanged.
   placements. The original ten-stage test fixture had an aspect ratio of
   0.203. Both regressions now pass.
 - `pnpm --filter @icm/auto-layout... --filter @icm/render-svg... build` passed.
-- `pnpm test:local packages/auto-layout/test/v2-` passed 321 tests in 36 files.
+- `pnpm test:local packages/auto-layout/test/v2-` passed 322 tests in 36 files.
 - `pnpm test:slow packages/auto-layout/test/v2-stage-axes.slow.test.ts` passed.
 - `pnpm test:slow` exited 1 with 46 passed, 25 skipped and one failure.
   The default v1 LTC3452 case had 12 crossings against a ceiling of 11 at
@@ -43,6 +43,16 @@ passed Gate 0 without falling back to v1.
 | 6      | 37 → 18   | 111 → 85        | 14920 → 12030 | 0.25 → 1.43    |
 | 8      | 49 → 25   | 143 → 111       | 21120 → 16210 | 0.25 → 1.81    |
 | 10     | 88 → 31   | 184 → 141       | 29740 → 21120 | 0.24 → 2.25    |
+
+## Review follow-up
+
+The first review of PR #262 found that a stage reassigned to a longer
+chain could still name a shorter axis. Reusing that stage ID for the
+new group merged the chains. The coupled three- and five-stage SPICE
+reproduction initially placed MLA1, MLA2 and MLB3 on x = 700. With fresh
+axis keys the first two share x = 1340 and MLB3 remains on x = 700.
+The regression test reproduces the overlapping ownership in a compiled
+six-stage circuit. It failed before the fix and now passes.
 
 ## Limitations
 
