@@ -899,13 +899,18 @@ export function generatePlacementCandidatesV2(
   lockedDrafting: readonly DraftingObstacle[] = [],
 ): PlacementCandidateV2[] {
   const gainStages = alignRepeatedStages ? findGainStagesV2(ir) : [];
-  return searchPlacementsV2(ir, options, (state, spacing, axes) =>
-    realizeCoordinatesV2(
-      axes ? { ...ir, sharedStageAxes: axes } : ir,
-      state,
-      gainStages,
-      lockedDrafting,
-      spacing,
-    ),
+  return searchPlacementsV2(
+    ir,
+    options,
+    (state, spacing, axes) =>
+      realizeCoordinatesV2(
+        axes ? { ...ir, sharedStageAxes: axes } : ir,
+        state,
+        gainStages,
+        lockedDrafting,
+        spacing,
+      ),
+    ({ placements }) =>
+      !draftingClearanceConflictV2(ir, placements, lockedDrafting),
   );
 }

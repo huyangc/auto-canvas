@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { planAutoLayout } from "../src/index.js";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
 import { generatePlacementCandidatesV2 } from "../src/v2/parametric-placer.js";
 import { placementSignatureV2 } from "../src/v2/placer-small-exact.js";
@@ -116,3 +117,35 @@ it("keeps short axes separate when their original owner moved to a longer axis",
   expect(center(4)).toBe(center(5));
   expect(center(0)).not.toBe(center(4));
 }, 15000);
+
+it("leaves room for a clear placement when the shared and folded seeds hit locked drafting", async () => {
+  const { document, resolver } = await differentialChain(4);
+  const center = { x: 300, y: 625 };
+  document.drafting = {
+    objects: [
+      {
+        id: "locked",
+        kind: "rectangle",
+        locked: true,
+        zIndex: 0,
+        anchor: { kind: "free", position: center },
+        center,
+        width: 600,
+        height: 950,
+        rotation: 0,
+        lineStyle: "solid",
+      },
+    ],
+  };
+  const result = planAutoLayout(document, resolver, {
+    engine: "v2",
+    presentation: "netlist",
+    search: { seed: 1, evaluations: 2 },
+  });
+  expect(
+    result.diagnostics.filter(
+      (d) => d.severity === "error" || d.code === "AUTO_LAYOUT_V2_FALLBACK",
+    ),
+  ).toEqual([]);
+  expect(result.edits.length).toBeGreaterThan(0);
+}, 30_000);
