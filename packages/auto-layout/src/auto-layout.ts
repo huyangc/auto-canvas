@@ -1309,7 +1309,9 @@ function routeSelectedFinalist(
       simplified === before
         ? doc
         : finishedDocument(source, resolver, simplified);
-    const accepted =
+    // R181 already replayed the winning edits. Keep that exact snapshot
+    // for metrics without spending another source transaction.
+    const { result: accepted, final: after } =
       drawing &&
       !fixedLayoutObjectIdsV2(source, effectiveOptions).size &&
       !stopped() &&
@@ -1323,10 +1325,8 @@ function routeSelectedFinalist(
             source,
             effectiveOptions.presentationEditCount,
           )
-        : simplified;
-    const after =
-      accepted !== before && finishedDocument(source, resolver, accepted);
-    if (after)
+        : { result: simplified, final: drawing };
+    if (accepted !== before && after)
       retainRefinementMetrics(
         { result: accepted, final: after, choices: emptyChoices() },
         before,

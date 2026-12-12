@@ -1,3 +1,4 @@
+import * as energy from "../src/v2/energy.js";
 import { expect, it, vi } from "vitest";
 import * as candidates from "../src/track-candidates.js";
 import * as planning from "../src/planning-reuse.js";
@@ -100,7 +101,7 @@ it.each([false, true])(
     const { doc, result, replay, final } = fixture(vertical);
     expect(auditRouting(final, resolver).crossings).toBe(1);
     const after = replay(
-      improveSignalTracks(doc, resolver, result, final, () => false),
+      improveSignalTracks(doc, resolver, result, final, () => false).result,
     );
     expect(auditRouting(after, resolver)).toMatchObject({
       crossings: 0,
@@ -119,7 +120,7 @@ it("leaves locked branches and stopped plans untouched", () => {
   for (const locked of [true, false]) {
     const { doc, result, final } = fixture(false, locked);
     expect(
-      improveSignalTracks(doc, resolver, result, final, () => !locked),
+      improveSignalTracks(doc, resolver, result, final, () => !locked).result,
     ).toBe(result);
   }
 });
@@ -196,7 +197,7 @@ it("shares a stub at a real junction, retaining reversed arm identities", () => 
   );
   const obstructed = replay(plan);
   const protectedTap = replay(
-    improveSignalTracks(doc, resolver, plan, obstructed, () => false),
+    improveSignalTracks(doc, resolver, plan, obstructed, () => false).result,
   );
   expect(
     protectedTap.junctions.filter(
@@ -215,7 +216,7 @@ it("shares a stub at a real junction, retaining reversed arm identities", () => 
     plan,
     before,
     () => false,
-  );
+  ).result;
   const after = replay(improved);
   expect(after.instances).toEqual(before.instances);
   expect(after.junctions).toHaveLength(1);
@@ -297,7 +298,7 @@ it("keeps routes clear of locked drafting ink while reducing crossings", () => {
   const before = replay(result);
   expect(auditRouting(before, resolver).draftingProblems).toEqual([]);
   const after = replay(
-    improveSignalTracks(doc, resolver, result, before, () => false),
+    improveSignalTracks(doc, resolver, result, before, () => false).result,
   );
   expect(auditRouting(after, resolver).draftingProblems).toEqual([]);
   expect(after.drafting).toEqual(before.drafting);
@@ -323,7 +324,7 @@ it("keeps a crossing reduction out of the interior of a curved construction line
   const before = replay(result);
   expect(auditRouting(before, resolver).problems).toEqual([]);
   const after = replay(
-    improveSignalTracks(doc, resolver, result, before, () => false),
+    improveSignalTracks(doc, resolver, result, before, () => false).result,
   );
   const branch = after.routes.find((r) => r.id === "branch")!;
   const track = plannedGeometry(after, resolver, branch)!.centerline[1]!.y;
@@ -385,7 +386,7 @@ it("flips an elbow to clear a diagonal obstruction without moving the diagonal",
   const before = replay(result);
   expect(auditRouting(before, resolver).crossings).toBe(1);
   const after = replay(
-    improveSignalTracks(doc, resolver, result, before, () => false),
+    improveSignalTracks(doc, resolver, result, before, () => false).result,
   );
   expect(auditRouting(after, resolver).crossings).toBe(0);
   expect(after.routes.find((r) => r.id === "diagonal")).toEqual(
@@ -455,7 +456,7 @@ it("rejects an elbow flip that normalization would merge into a styled arm", () 
   expect(tx.applied).toBe(true);
   expect(tx.document.routes).toHaveLength(3);
   expect(
-    improveSignalTracks(doc, resolver, result, tx.document, () => false),
+    improveSignalTracks(doc, resolver, result, tx.document, () => false).result,
   ).toBe(result);
 });
 
@@ -477,7 +478,7 @@ it.each(["preview", "replayEdits"] as const)(
     const inspect = vi.spyOn(audit, "auditWithPairs");
     try {
       expect(
-        improveSignalTracks(doc, resolver, result, final, () => expired),
+        improveSignalTracks(doc, resolver, result, final, () => expired).result,
       ).toBe(result);
       expect(tx).toHaveBeenCalled();
       expect(inspect.mock.invocationCallOrder.at(-1)).toBeLessThan(
@@ -502,7 +503,7 @@ it("does not prepare candidates if the initial audit exhausted the budget", () =
         result,
         final,
         () => inspect.mock.calls.length > 0,
-      ),
+      ).result,
     ).toBe(result);
     expect(inspect).toHaveBeenCalledOnce();
     expect(prepare).not.toHaveBeenCalled();
@@ -534,7 +535,46 @@ it("reserves the netlist presentation prefix at the exact edit limit", () => {
   const { doc, final, result } = fixture(false);
   const reserved = MAX_SCHEMATIC_EDITS_PER_TRANSACTION - result.edits.length;
   const plan = (prefix: number) =>
-    improveSignalTracks(doc, resolver, result, final, () => false, doc, prefix);
+    improveSignalTracks(doc, resolver, result, final, () => false, doc, prefix)
+      .result;
   expect(plan(reserved)).toBe(result);
   expect(plan(reserved - 1).edits).toHaveLength(result.edits.length + 1);
+});
+
+it("does not start another Gate 0 check after expiry in the first one", () => {
+  const { doc, result, final } = fixture(false);
+  const gate = vi.spyOn(energy, "checkGate0Integrity");
+  try {
+    improveSignalTracks(
+      doc,
+      resolver,
+      result,
+      final,
+      () => gate.mock.calls.length > 0,
+    );
+    expect(gate).toHaveBeenCalledOnce();
+  } finally {
+    gate.mockRestore();
+  }
+});
+
+it("returns the accepted source replay for refinement metrics", () => {
+  const { doc, result, final } = fixture(false);
+  const replay = vi.spyOn(transactions, "replayEdits");
+  try {
+    const winner = improveSignalTracks(
+      doc,
+      resolver,
+      result,
+      final,
+      () => false,
+    );
+    const index = replay.mock.calls.findIndex(
+      ([, , edits]) => edits === winner.result.edits,
+    );
+    expect(index).toBeGreaterThanOrEqual(0);
+    expect(winner.final).toBe(replay.mock.results[index]!.value.document);
+  } finally {
+    replay.mockRestore();
+  }
 });

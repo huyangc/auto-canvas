@@ -97,6 +97,10 @@ remain necessary on the actual transaction.
 4. Record outcomes, limitations and reproduction steps. Keep private inputs
    and individual results local. Revalidate PR #262 and independent review.
 
+Use the validated R181 snapshot for v1 metrics without another source replay.
+Poll before each full Gate 0 check. Verify expiry inside the first validation
+and snapshot identity, then compare the complete corpus again.
+
 ## Acceptance
 
 ```sh
