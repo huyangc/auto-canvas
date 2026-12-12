@@ -2,10 +2,7 @@ import { importSpiceSources } from "@icm/spice";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 
 /** Differential pairs with mirror loads, a common bias and distinct tail nodes. */
-export async function differentialChain(
-  stages: number,
-  capacitiveLoads = false,
-) {
+export async function differentialChain(stages: number, loadedStages = 0) {
   const lines = [
     "* Differential chain",
     ".model nmos_1v8 nmos",
@@ -14,7 +11,7 @@ export async function differentialChain(
   for (let i = 0; i < stages; i++) {
     const left = i ? `p${i - 1}` : "vinp";
     const right = i ? `n${i - 1}` : "vinn";
-    if (capacitiveLoads)
+    if (i < loadedStages)
       lines.push(
         `CLA${i} n${i} gnd capacitor c=1p`,
         `CRA${i} p${i} gnd capacitor c=1p`,

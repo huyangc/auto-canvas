@@ -386,24 +386,8 @@ export function searchPlacementsV2(
       });
     }
   }
-  // Keep a shared-axis incumbent. The two-row macro can move supporting
-  // components to another row while keeping the symmetric chain together.
-  // A blocked seed must not veto clear alternatives or take a routing slot.
-  const priority: PlacementCandidateV2[] = [];
-  if (axisSeeds.length) {
-    const incumbent = [
-      ...macroSeeds.filter((seed) => seed.tag === "macro-2row"),
-      ...macroSeeds.filter((seed) => seed.tag === "macro-1row"),
-      flowSeed,
-      ...macroSeeds,
-      crossingSeed.candidate,
-    ].find(fitsDrafting);
-    if (incumbent) priority.push(incumbent);
-    priority.push(...axisSeeds, flowSeed);
-  }
   const distinct = new Map<string, PlacementCandidateV2>();
   for (const candidate of [
-    ...priority,
     ...macroSeeds,
     crossingSeed.candidate,
     ...(graphSeed ? [graphSeed.candidate] : []),
@@ -422,6 +406,24 @@ export function searchPlacementsV2(
     const sig = signature(candidate);
     if (!distinct.has(sig)) distinct.set(sig, candidate);
     if (distinct.size >= routeLimit) break;
+  }
+  if (axisSeeds.length) {
+    // Pick the incumbent only from the original distinct finalists. Prefer
+    // a two-row macro when it made the cut: it keeps the shared axis while
+    // moving supporting components to another row.
+    const original = [...distinct.values()];
+    const incumbent =
+      original.find((c) => c.tag === "macro-2row") ?? original[0];
+    distinct.clear();
+    for (const candidate of [
+      ...(incumbent ? [incumbent] : []),
+      ...axisSeeds,
+      ...original,
+    ]) {
+      const sig = signature(candidate);
+      if (!distinct.has(sig)) distinct.set(sig, candidate);
+      if (distinct.size >= routeLimit) break;
+    }
   }
   for (const seed of [
     ...requiredSeeds,
