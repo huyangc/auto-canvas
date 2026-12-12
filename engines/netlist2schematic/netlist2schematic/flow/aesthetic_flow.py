@@ -505,14 +505,13 @@ def select_layout(path, *, cell=None, iterations=20000, seed=20261029,
                         seconds=max(0, local_refinement_deadline-perf_counter()),
                         max_trials=max(0, local_trial_limit-column_trials-
                                        metadata.get('series_alignment', {}).get('trials', 0)))
-                    if identifier == '3':
-                        from netlist2schematic.layout.local_axis import input_pairs, refine
-                        pairs = input_pairs(path, cell, comps, nets, metadata.get('structs', ()))
-                        if pairs:
-                            alignment = metadata['layout_pin_alignment']
-                            used = column_trials + alignment['trials'] + metadata['series_alignment']['trials']
-                            placement = refine(par, placement, nets, index, pairs, alignment, effective_options,
-                                min(candidate_deadline, local_refinement_deadline), max(0, local_trial_limit-used))
+                    from netlist2schematic.layout.local_axis import input_pairs, refine
+                    pairs = input_pairs(path, cell, comps, nets, metadata.get('structs', ()))
+                    if pairs:
+                        alignment = metadata['layout_pin_alignment']
+                        used = column_trials + alignment['trials'] + metadata['series_alignment']['trials']
+                        placement = refine(par, placement, nets, index, pairs, alignment, effective_options,
+                            min(candidate_deadline, local_refinement_deadline), max(0, local_trial_limit-used))
             if (passive_skeleton == 'auto' and identifier in ('2', '3')
                     and metadata.get('layout_style') == 'structured'
                     and shared_skeleton_plan is not None

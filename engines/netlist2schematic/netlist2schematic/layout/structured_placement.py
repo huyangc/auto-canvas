@@ -1005,7 +1005,7 @@ def create_candidates(path, *, cell=None, iterations=20000, seed=20261029, deadl
                 from netlist2schematic.routing.orthogonal_router import RoutingFailure
                 try:
                     pairs = ()
-                    if variant == 2 and skeleton_columns:
+                    if skeleton_columns:
                         from netlist2schematic.layout.local_axis import input_pairs
                         pairs = input_pairs(path, cell, comps, nets, structs, devices=devices)
                     result,skeleton_attempt=create_candidate(devices,comps,nets,index,levels,att,

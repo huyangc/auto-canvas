@@ -892,8 +892,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "bbc50f5d762d58bfa310e91498f044afa8469673097212a32e43a6028cf93979",
-        "task": "RSI-local-axis",
+        "sha256": "788ba088cf84f7e7f5bbcbc6c8269fa3a4696521a17c67758bc7796ba54fa3e5",
+        "task": "RSI-local-axis; RSI-c2-axis",
         "added": true
       }
     },
@@ -1144,8 +1144,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "4030f1f3ebd1c362cc27a47d1112ae4114e0e912dde9046477d8c9a05f9129b6",
-        "task": "RSI-eval100; RSI-eval100-round3; RSI-round4; RSI-layout-round5; RSI-coupled-opt-20261211; Routing-reliability-20261212; RSI-local-axis",
+        "sha256": "a38f10dffeb813c82e3417e7f45f9e843383421361412d329b8253acfc0446f9",
+        "task": "RSI-eval100; RSI-eval100-round3; RSI-round4; RSI-layout-round5; RSI-coupled-opt-20261211; Routing-reliability-20261212; RSI-local-axis; RSI-c2-axis",
         "added": true
       }
     },
@@ -1185,8 +1185,8 @@
       "sha256": "4349b2e3a6c87ece4c1b383dfbd353df1b0a0f098628f378b6cd146187f0a680",
       "upstreamBlob": "936d01804dc381436eaedd3416bb37b5d3b324ad",
       "local": {
-        "sha256": "ac5b91c3897553cbc069059bf88865a5519fa9fdf4064f71d15f227914f345d9",
-        "task": "RSI-eval100; RSI-local-axis"
+        "sha256": "71c71433aa9db259a2237d62e939acb945c285ff323f17f0956c77d054dc5c4a",
+        "task": "RSI-eval100; RSI-local-axis; RSI-c2-axis"
       }
     },
     "netlist2schematic/flow/candidate_archive.py": {
@@ -1301,8 +1301,8 @@
       "sha256": "67a0c2403dc3e339eaf52cd72debc46da071eefcd332f21557e31b250dbc62f9",
       "upstreamBlob": "32d9986ad85537e32e0cf439b8a54d90d6965992",
       "local": {
-        "sha256": "60c03cc62590887451749350b6c47363556415396b6bb8cf166b553461f467fc",
-        "task": "T244; RSI-eval100; RSI-layout-round5; RSI-local-axis"
+        "sha256": "c51b4e65383c61e1b0f53c0d0a84f5841d612cc3fbb096085919d399a5764507",
+        "task": "T244; RSI-eval100; RSI-layout-round5; RSI-local-axis; RSI-c2-axis"
       }
     },
     "netlist2schematic/netlist/__init__.py": {
@@ -2881,8 +2881,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "91990d266d40d6548bee50a2072d3b7e5dbdf54a45f608cb1c0d2110db2bc9ae",
-        "task": "RSI-local-axis",
+        "sha256": "1c4c28e1c334c3afded93074edd9a9a04a420a65e8146a91fad93b1f0099c3f6",
+        "task": "RSI-local-axis; RSI-c2-axis",
         "added": true
       }
     },
@@ -3948,5 +3948,5 @@
       "upstreamBlob": "0bba9d16d032e5245e59278f0b7c7ed6617cfff8"
     }
   },
-  "localChangesSha256": "e126135315d76ad227ac83f408267cc94806a69610f0acc25847d326fc00c981"
+  "localChangesSha256": "4b159c98216998a6a0f33c989800c4cc3fe4195756b52367ff65e21db706af01"
 }
