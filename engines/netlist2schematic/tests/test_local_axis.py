@@ -110,6 +110,41 @@ class LocalAxisTests(unittest.TestCase):
             self.assertEqual(new.orient, original.orient)
             self.assertFalse(hasattr(new, 'offset_x'))
 
+    @patch.dict('os.environ', NETLIST2SCHEMATIC_RSI_LOCAL_AXIS='centered')
+    def test_center_uses_real_ports_for_both_polarities_and_does_not_move_pair(self):
+        for symbol in axis.CHANNELS:
+            for mirrored in (True, False):
+                pl, comps, nets, idx, structs, ports = case = fixture(symbol, mirrored)
+                pl.column_x = [v+34 for v in pl.column_x]
+                pl.orient[idx['L' if mirrored else 'R']] = 1
+                before = deepcopy(pl)
+                new, report = run_case(case)
+                actions = report['pairs'][0]['actions']
+                self.assertTrue(actions, (symbol, report))
+                change = actions[-1]
+                self.assertEqual(change['kind'], 'tail_center')
+                drain, source = axis.CHANNELS[symbol]
+                target = sum(pl.pin_world(idx[n], source)[0] for n in ('L', 'R')) / 2
+                self.assertEqual(target, change['target'])
+                self.assertLess(abs(new.pin_world(idx['T'], drain)[0]-target), abs(change['from_x']-target))
+                self.assertEqual(new.orient, before.orient)
+                for n in ('L', 'R'):
+                    self.assertEqual(new.pos_of(idx[n]), before.pos_of(idx[n]))
+                self.assertEqual(pl.pos_of(idx['T']), before.pos_of(idx['T']))
+
+    @patch.dict('os.environ', NETLIST2SCHEMATIC_RSI_LOCAL_AXIS='centered')
+    def test_center_shares_budget_and_honors_fixed_and_opposite_order(self):
+        pl, comps, nets, idx, structs, ports = case = fixture()
+        out, report = run_case(case, limit=1)
+        self.assertEqual(report['stop_reason'], 'local_budget')
+        self.assertEqual(report['trials'], 1)
+        self.assertEqual(out.pos_of(idx['T']), pl.pos_of(idx['T']))
+        pl.fixed.add(idx['T'])
+        self.assertEqual(run_case(case)[1]['pairs'][0]['tail_skip'], 'fixed_tail')
+        pl.fixed.clear()
+        pl.cell_of[idx['T']] = (0, 2)
+        self.assertEqual(run_case(case)[1]['pairs'][0]['tail_skip'], 'tail_order')
+
     def test_stack_shift_keeps_real_join_and_respects_fixed_member(self):
         pl, _, _, idx = base_placement(
             dict(L=device('nmos', 'a', 'p', 'z'), R=device('nmos', 'b', 'q', 'z'),
