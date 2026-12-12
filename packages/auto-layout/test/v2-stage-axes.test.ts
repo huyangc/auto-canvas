@@ -41,9 +41,9 @@ it("keeps the original axis and a split placement within two route slots", async
 it("keeps separate shared, grouped and folded placements within the route budget", async () => {
   const ir = await compile(6);
   const candidates = generatePlacementCandidatesV2(ir, {
-    search: { seed: 1, evaluations: 3 },
+    search: { seed: 1, evaluations: 4 },
   });
-  expect(candidates).toHaveLength(3);
+  expect(candidates).toHaveLength(4);
   const grouped = candidates.find((c) => c.tag === "split-axis");
   const folded = candidates.find((c) => c.tag === "folded-axis");
   expect(grouped?.requiredSeed).toBe(true);
@@ -63,7 +63,7 @@ it("keeps separate shared, grouped and folded placements within the route budget
   ]);
   expect(new Set(columns).size).toBe(3);
   expect(new Set(folded?.bandByInstance?.values()).size).toBe(2);
-  expect(new Set(candidates.map(placementSignatureV2)).size).toBe(3);
+  expect(new Set(candidates.map(placementSignatureV2)).size).toBe(4);
 }, 15000);
 
 it("skips short and pinned axes, quick planning and single trials", async () => {
@@ -139,6 +139,34 @@ it.each([
   },
   15000,
 );
+
+it("retains both macro layouts when a loaded chain has three trials", async () => {
+  const { document, resolver } = await differentialChain(5, 4);
+  const ir = compileCircuitV2(document, resolver, { presentation: "netlist" });
+  if ("error" in ir) throw new Error(ir.error.message);
+  const candidates = generatePlacementCandidatesV2(ir, {
+    search: { seed: 1, evaluations: 3 },
+  });
+  expect(candidates.map((c) => c.tag).sort()).toEqual([
+    "folded-axis",
+    "macro-1row",
+    "macro-2row",
+  ]);
+}, 15000);
+
+it("routes original finalists in proxy order before optional trials under a deadline", async () => {
+  const { document, resolver } = await differentialChain(4, 4);
+  const ir = compileCircuitV2(document, resolver, { presentation: "netlist" });
+  if ("error" in ir) throw new Error(ir.error.message);
+  const candidates = generatePlacementCandidatesV2(ir, {
+    search: { seed: 1, evaluations: 3, deadline: Date.now() + 60000 },
+  });
+  expect(candidates.map((c) => c.tag)).toEqual([
+    "macro-1row-polished",
+    "macro-1row",
+    "folded-axis",
+  ]);
+}, 15000);
 
 it.each([
   { x: 300, y: 625, width: 600, height: 950, evaluations: 2 },

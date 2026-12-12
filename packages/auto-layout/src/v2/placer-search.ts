@@ -407,22 +407,30 @@ export function searchPlacementsV2(
     if (!distinct.has(sig)) distinct.set(sig, candidate);
     if (distinct.size >= routeLimit) break;
   }
+  const timed = options.search?.deadline !== undefined;
   if (axisSeeds.length) {
-    // Pick the incumbent only from the original distinct finalists. Prefer
-    // a two-row macro when it made the cut: it keeps the shared axis while
-    // moving supporting components to another row.
+    // Alternate original finalists with axis trials. With three slots this
+    // protects two incumbents. A deadline can stop routing after one trial,
+    // so preserve the original proxy order there. Otherwise prefer a two-row
+    // macro if it made the shortlist and kept the chain together.
     const original = [...distinct.values()];
-    const incumbent =
-      original.find((c) => c.tag === "macro-2row") ?? original[0];
+    if (timed) original.sort((a, b) => a.proxyEnergy - b.proxyEnergy);
+    else {
+      const index = original.findIndex((c) => c.tag === "macro-2row");
+      if (index > 0) original.unshift(...original.splice(index, 1));
+    }
     distinct.clear();
-    for (const candidate of [
-      ...(incumbent ? [incumbent] : []),
-      ...axisSeeds,
-      ...original,
-    ]) {
-      const sig = signature(candidate);
-      if (!distinct.has(sig)) distinct.set(sig, candidate);
-      if (distinct.size >= routeLimit) break;
+    for (
+      let i = 0;
+      i < Math.max(original.length, axisSeeds.length) &&
+      distinct.size < routeLimit;
+      i++
+    ) {
+      for (const candidate of [original[i], axisSeeds[i]]) {
+        if (!candidate || distinct.size >= routeLimit) continue;
+        const sig = signature(candidate);
+        if (!distinct.has(sig)) distinct.set(sig, candidate);
+      }
     }
   }
   for (const seed of [
@@ -438,7 +446,14 @@ export function searchPlacementsV2(
       });
     }
   }
-  return [...distinct.values()].sort((a, b) => a.proxyEnergy - b.proxyEnergy);
+  return [...distinct.values()].sort((a, b) => {
+    if (timed && axisSeeds.length) {
+      const order =
+        Number(axisSeeds.includes(a)) - Number(axisSeeds.includes(b));
+      if (order !== 0) return order;
+    }
+    return a.proxyEnergy - b.proxyEnergy;
+  });
 }
 
 function mirrorPlacementSeedV2(
