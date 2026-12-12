@@ -27,6 +27,7 @@ RETAINED = MappingProxyType({
     'NETLIST2SCHEMATIC_RSI_MODULE_SLOTS': 'off',
     'NETLIST2SCHEMATIC_RSI_SUPPLY_ROWS': 'off',
     'NETLIST2SCHEMATIC_RSI_LABEL_INDEX': 'off',
+    'NETLIST2SCHEMATIC_RSI_LABEL_PAIR': 'off',
     'NETLIST2SCHEMATIC_RSI_LABEL_SLOTS': 'boundary',
     # Round five: exact-image engineer review plus the frozen 100-case run.
     # Unknown aesthetic metrics remain unknown; see layout-round5-results.md.

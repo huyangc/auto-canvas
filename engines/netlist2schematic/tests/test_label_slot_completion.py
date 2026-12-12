@@ -113,6 +113,35 @@ class LabelSlotCompletionTests(unittest.TestCase):
             self.assertEqual([],list(labels.boundary_candidates(
                 record,forbidden(),forbidden(),bounds,15,deadline=1.)))
 
+    def test_joint_dead_end_recovers_only_if_both_labels_can_stay_nearby(self):
+        # A shared pocket is equidistant to the two owners. Both ordinary
+        # pools are nonempty but the same rectangle cannot host both labels.
+        owners = {'left': (0,0,20,20), 'right': (40,0,60,20)}
+        records = [dict(kind='component', component=k, text=k, owner_box=b,
+                        anchor=(b[0]+10,10), candidates=[(25,7,'start')])
+                   for k,b in owners.items()]
+
+        def draw(mode, states=20000, obstacles=()):
+            boxes = list(owners.values()) + list(obstacles)
+            with patch.object(labels,'local_candidates',return_value=[]):
+                return labels.assign(records, owners, boxes, (), bounds, lambda _: (),
+                                     font_size=15, slot_completion=mode, max_states=states)
+
+        with self.assertRaisesRegex(ValueError,'finite search'):
+            draw('off')
+        with self.assertRaisesRegex(ValueError,'finite search'):
+            draw('joint-boundary', states=2)
+        with self.assertRaisesRegex(ValueError,'finite search'):
+            draw('joint-boundary', obstacles=[(-200,-200,200,4),(-200,16,200,200),
+                                               (-200,4,22,16),(38,4,200,16)])
+        choices, report = draw('joint-boundary')
+        self.assertFalse(_overlap(choices[0][4],choices[1][4],2))
+        self.assertEqual([[0,1]],report['slot_completion']['conflicting_pairs'])
+        for record,item in zip(records,choices):
+            self.assertLessEqual(labels.box_distance(item[4],record['owner_box']),37.5)
+            self.assertFalse(any(_overlap(item[4],b,2) for b in owners.values()))
+        self.assertEqual((choices,report),draw('joint-boundary'))
+
     def test_boundary_candidate_order_is_unchanged_with_an_available_budget(self):
         record,boxes=fixture()
         expected=list(labels.boundary_candidates(record,boxes,(),bounds,15))
