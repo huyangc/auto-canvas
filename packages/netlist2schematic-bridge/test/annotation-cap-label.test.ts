@@ -8,7 +8,7 @@ import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { annotationFollow } from "../src/annotation-follow.js";
 import { stableId } from "../src/python-json.js";
 
-it("replaces the generated supply label beside the accepted quarter-leg seat", () => {
+function supplyRail() {
   const project = createEmptyProject("project", "Supply label");
   const source = project.documents[0]!;
   const resolver = createProjectSymbolResolver(project, builtInSymbols);
@@ -81,15 +81,75 @@ it("replaces the generated supply label beside the accepted quarter-leg seat", (
       modes: ["manual"],
     }),
   ];
-  const [change] = annotationFollow(source, seated, resolver, {
-    powerMarkers: [marker],
-    edits: seated.routes.map((route) => ({ kind: "set_route_path", route })),
-  });
+  const follow = () =>
+    annotationFollow(source, seated, resolver, {
+      powerMarkers: [marker],
+      edits: seated.routes.map((route) => ({ kind: "set_route_path", route })),
+    });
+  return { source, seated, label, pin, capId, follow };
+}
+
+it("replaces the generated supply label beside the accepted quarter-leg seat", () => {
+  const { label, capId, follow } = supplyRail();
+  const [change] = follow();
   expect(change?.edits).toMatchObject([
     {
       kind: "upsert_schematic_annotation",
       annotation: { id: label.id, anchor: { kind: "route", t: 0.25 } },
     },
     { kind: "remove_schematic_annotation", annotationId: capId },
+  ]);
+});
+
+it("keeps a current caption in the space vacated by a replaced cap label", () => {
+  const { source, seated, pin, capId, follow } = supplyRail();
+  const oldRoute = createRoutePath({
+    id: "old-rail",
+    netId: "rail",
+    start: { kind: "terminal", ...pin },
+    end: { kind: "junction", junctionId: "old" },
+    bends: [],
+    modes: ["manual"],
+  });
+  source.routes.push(oldRoute);
+  const captionPosition = { x: 20, y: -4 };
+  const marker: Annotation = {
+    id: "authored-current",
+    kind: "route-marker",
+    markerKind: "current",
+    netId: "rail",
+    content: { runs: [{ kind: "text", value: "I" }] },
+    anchor: {
+      kind: "route",
+      routeId: oldRoute.id,
+      legId: oldRoute.legs[0]!.id,
+      t: 0.125,
+      direction: "forward",
+      normalOffset: -24,
+      orientation: "follow",
+      fallbackPosition: captionPosition,
+    },
+    alignment: "middle",
+    rotation: 0,
+    locked: false,
+  };
+  source.annotations.push(marker);
+  seated.annotations.push({
+    ...marker,
+    anchor: { kind: "free", position: captionPosition },
+  });
+  const [labelChange, markerChange] = follow();
+  expect(labelChange?.edits).toContainEqual({
+    kind: "remove_schematic_annotation",
+    annotationId: capId,
+  });
+  expect(markerChange?.edits).toMatchObject([
+    {
+      kind: "upsert_schematic_annotation",
+      annotation: {
+        id: marker.id,
+        anchor: { kind: "route", t: 0.125, normalOffset: -24 },
+      },
+    },
   ]);
 });
