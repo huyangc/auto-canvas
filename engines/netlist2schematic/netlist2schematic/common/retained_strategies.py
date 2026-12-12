@@ -23,6 +23,7 @@ RETAINED = MappingProxyType({
     'NETLIST2SCHEMATIC_RSI_BAY_CHANNEL': 'reserve',
     'NETLIST2SCHEMATIC_RSI_CLEARANCE': 'off',
     'NETLIST2SCHEMATIC_RSI_SEARCH_INDEX': 'off',
+    'NETLIST2SCHEMATIC_RSI_TRACK_SAMPLING': 'off',
     'NETLIST2SCHEMATIC_RSI_LABEL_SLOTS': 'boundary',
     # Round five: exact-image engineer review plus the frozen 100-case run.
     # Unknown aesthetic metrics remain unknown; see layout-round5-results.md.
