@@ -147,3 +147,39 @@ it.each([2, 6])(
     expect(auditRouting(after.document, resolver).crossings).toBe(0);
   },
 );
+
+it("does not trade two simple crossings for three wire pairs at one point", () => {
+  const resolver = new InMemorySymbolResolver(builtInSymbols);
+  const doc = circuit({}, {});
+  doc.presentation.grid = 10;
+  function path(
+    id: string,
+    x: number,
+    y: number,
+    toX: number,
+    toY: number,
+    bends: { x: number; y: number }[] = [],
+  ) {
+    doc.nets.push({ id, terminals: [] });
+    doc.junctions.push(
+      { id: id + "a", netId: id, position: { x, y } },
+      { id: id + "b", netId: id, position: { x: toX, y: toY } },
+    );
+    doc.routes.push(
+      createRoutePath({
+        id: "wire" + id,
+        netId: id,
+        start: { kind: "junction", junctionId: id + "a" },
+        end: { kind: "junction", junctionId: id + "b" },
+        bends,
+        modes: bends.length ? ["manual", "manual"] : ["locked"],
+      }),
+    );
+  }
+  path("old", 50, -20, 50, 20);
+  path("vertical", 50, 70, 50, 130);
+  path("diagonal", 40, 90, 60, 110);
+  path("elbow", 0, 0, 100, 100, [{ x: 100, y: 0 }]);
+  expect(auditRouting(doc, resolver).crossings).toBe(2);
+  expect(signalTrackCandidates(doc, doc, resolver, () => false)).toEqual([]);
+});

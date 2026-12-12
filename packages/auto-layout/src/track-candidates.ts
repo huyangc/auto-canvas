@@ -159,6 +159,9 @@ export function signalTrackCandidates(
         continue;
       if ((remaining -= work) < 0) break branches;
       const score = estimate(next, obstacles);
+      // Keep the pair-count guard even though the final audit counts
+      // locations. A third wire through a crossing can reduce locations
+      // while making more wire pairs intersect.
       const drop = prior.crossings - score.crossings,
         extra = score.wire - prior.wire;
       if (

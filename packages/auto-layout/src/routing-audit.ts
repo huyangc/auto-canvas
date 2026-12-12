@@ -387,6 +387,62 @@ function collinearOverlap(a: Point, b: Point, c: Point, d: Point): boolean {
   );
 }
 
+/** Resolve physical endpoint identity consistently for routing audits
+ * and same-net track proposals. Keep anchor lookups local to one snapshot. */
+export function createTouchCheck(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+) {
+  // Length-prefixed keys; ids may hold any character.
+  const pinIdentity = (terminal: { instanceId: string; pinName: string }) =>
+    `${terminal.instanceId.length}:${terminal.instanceId}${terminal.pinName}`;
+  // A Junction anchored to a pin stands for that pin in the touch exemption —
+  // but only while the resolver draws it at the pin. A stored anchor left at
+  // another position is just that Junction's own endpoint. Resolution is
+  // deferred to the first touch that names the Junction, and then memoized, so
+  // an audit whose Routes never meet an anchored end pays nothing.
+  const junctionsById = new Map(document.junctions.map((j) => [j.id, j]));
+  const pinnedAt = new Map<string, string | undefined>();
+  let instanceLookup:
+    | {
+        instancesById: Map<string, SchematicDocument["instances"][number]>;
+        junctionsById: Map<string, SchematicDocument["junctions"][number]>;
+      }
+    | undefined;
+  const junctionPin = (junctionId: string) => {
+    if (!pinnedAt.has(junctionId)) {
+      const anchor = junctionsById.get(junctionId)?.contactAnchor;
+      let identity: string | undefined;
+      if (anchor) {
+        // An instance index keeps each resolution cheap; the resolver would
+        // otherwise scan every instance, once per anchor.
+        instanceLookup ??= {
+          instancesById: new Map(document.instances.map((i) => [i.id, i])),
+          junctionsById,
+        };
+        const resolved = resolveEndpointConnection(
+          document,
+          resolver,
+          {
+            kind: "terminal",
+            instanceId: anchor.instanceId,
+            pinName: anchor.pinName,
+            ...(anchor.memberId ? { memberId: anchor.memberId } : {}),
+          },
+          instanceLookup,
+        );
+        const junction = junctionsById.get(junctionId)!;
+        if (resolved && samePoint(junction.position, resolved.gridLanding))
+          identity = pinIdentity(anchor);
+      }
+      pinnedAt.set(junctionId, identity);
+    }
+    return pinnedAt.get(junctionId);
+  };
+  return (point: Point, a: ResolvedRouteGeometry, b: ResolvedRouteGeometry) =>
+    unsafeTouch(point, a, b, pinIdentity, junctionPin);
+}
+
 /** Both Routes explicitly ending at one endpoint are joined there: the same
  * Junction, one physical pin serving several member Nets, or a Junction
  * anchored to that pin. Coincident geometry alone (two Junctions at one
@@ -645,9 +701,6 @@ function computeAuditRouting(
   }
 
   const crossings = new Set<string>();
-  // Length-prefixed keys; ids may hold any character.
-  const pinIdentity = (terminal: { instanceId: string; pinName: string }) =>
-    `${terminal.instanceId.length}:${terminal.instanceId}${terminal.pinName}`;
   // A Route's Base Nets interned to one small integer, built once. Set keys
   // cover scalar wires and bus-versus-scalar contacts; ordered keys cover two
   // buses, whose member mappings are ordered even when the same Nets appear.
@@ -696,49 +749,7 @@ function computeAuditRouting(
     if (busA && busB) return orderedToken(a) === orderedToken(b);
     return netToken(a) === netToken(b);
   };
-  // A Junction anchored to a pin stands for that pin in the touch exemption —
-  // but only while the resolver draws it at the pin. A stored anchor left at
-  // another position is just that Junction's own endpoint. Resolution is
-  // deferred to the first touch that names the Junction, and then memoized, so
-  // an audit whose Routes never meet an anchored end pays nothing.
-  const junctionsById = new Map(document.junctions.map((j) => [j.id, j]));
-  const pinnedAt = new Map<string, string | undefined>();
-  let instanceLookup:
-    | {
-        instancesById: Map<string, SchematicDocument["instances"][number]>;
-        junctionsById: Map<string, SchematicDocument["junctions"][number]>;
-      }
-    | undefined;
-  const junctionPin = (junctionId: string) => {
-    if (!pinnedAt.has(junctionId)) {
-      const anchor = junctionsById.get(junctionId)?.contactAnchor;
-      let identity: string | undefined;
-      if (anchor) {
-        // An instance index keeps each resolution cheap; the resolver would
-        // otherwise scan every instance, once per anchor.
-        instanceLookup ??= {
-          instancesById: new Map(document.instances.map((i) => [i.id, i])),
-          junctionsById,
-        };
-        const resolved = resolveEndpointConnection(
-          document,
-          resolver,
-          {
-            kind: "terminal",
-            instanceId: anchor.instanceId,
-            pinName: anchor.pinName,
-            ...(anchor.memberId ? { memberId: anchor.memberId } : {}),
-          },
-          instanceLookup,
-        );
-        const junction = junctionsById.get(junctionId)!;
-        if (resolved && samePoint(junction.position, resolved.gridLanding))
-          identity = pinIdentity(anchor);
-      }
-      pinnedAt.set(junctionId, identity);
-    }
-    return pinnedAt.get(junctionId);
-  };
+  const touchesWithoutJoin = createTouchCheck(document, resolver);
   for (let i = 0; i < routes.length; i++) {
     const a = routes[i]!;
     for (const b of routes.slice(i + 1)) {
@@ -793,16 +804,7 @@ function computeAuditRouting(
             const endpoints = [p.from, p.to, q.from, q.to];
             for (let k = 0; k < endpoints.length; k++) {
               const endpoint = endpoints[k]!;
-              if (
-                on[k] &&
-                unsafeTouch(
-                  endpoint,
-                  a.geometry,
-                  b.geometry,
-                  pinIdentity,
-                  junctionPin,
-                )
-              )
+              if (on[k] && touchesWithoutJoin(endpoint, a.geometry, b.geometry))
                 (touchPoints ??= new Set()).add(endpoint);
             }
           }

@@ -1,3 +1,4 @@
+import { createTouchCheck } from "./routing-audit.js";
 import { plannedGeometry } from "./planning-reuse.js";
 import { endpointKey, intersectSegments } from "@icm/derived";
 import { documentObjectIds, type SchematicEdit } from "@icm/edit-engine";
@@ -135,6 +136,7 @@ export function ambiguousContact(
   resolver: SymbolResolver,
   changed: RouteBranch[],
 ) {
+  let touchesWithoutJoin: ReturnType<typeof createTouchCheck> | undefined;
   for (const route of changed) {
     const one = plannedGeometry(doc, resolver, route);
     if (!one) return true;
@@ -146,11 +148,8 @@ export function ambiguousContact(
         for (const b of two.segments) {
           const hit = intersectSegments(a.from, a.to, b.from, b.to);
           if (!hit) continue;
-          const ends = (line: readonly Point[]) =>
-            [line[0]!, line.at(-1)!].some(
-              (p) => p.x === hit.point.x && p.y === hit.point.y,
-            );
-          if (!ends(one.centerline) || !ends(two.centerline)) return true;
+          touchesWithoutJoin ??= createTouchCheck(doc, resolver);
+          if (touchesWithoutJoin(hit.point, one, two)) return true;
           if (hit.kind === "overlap") {
             const k = a.from.x === a.to.x ? "y" : "x";
             if (

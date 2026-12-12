@@ -2215,7 +2215,10 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   previews before spending a replay. Do not move a branch twice.
   Skip drawings with existing drafting collisions and reject any trial
   that intersects drafting ink. Reject same-net overlaps and implicit taps
-  involving changed wires. In v1, trace and ablate R181 separately from R175.
+  involving changed wires. Require R87 endpoint identity at same-net joins.
+  Single-route candidates must not increase intersecting segment pairs,
+  even if combining crossings would reduce distinct crossing locations.
+  In v1, trace and ablate R181 separately from R175.
   Replay must pass Gate 0 against both the prior drawing and the planning
   input. Preserve terminal partitions and guard counts. Require strictly
   lower final Energy v2 under both ordered and additive comparison.

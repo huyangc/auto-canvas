@@ -68,6 +68,10 @@ remain necessary on the actual transaction.
 - Check preview crossings and wire length before full source replay, retaining
   the full audit. Cover competition between shared stubs and elbow flips.
 
+- Use the R87 physical endpoint check for same-net taps in shared-track.ts
+  and routing-audit.ts. Test coincident junctions. Retain and test the
+  pair-count guard against flipping an elbow into a multiway crossing.
+
 ## Steps
 
 1. Freeze inputs and measure both engines on every Gallery project, active
