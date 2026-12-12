@@ -1,4 +1,6 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import * as transactions from "../src/transaction.js";
+import * as audit from "../src/routing-audit.js";
 import { ambiguousContact } from "../src/shared-track.js";
 import { plannedGeometry, reusePlanning } from "../src/planning-reuse.js";
 import { freezeSnapshot, routeEndpoints, createRoutePath } from "@icm/model";
@@ -451,3 +453,34 @@ it("rejects an elbow flip that normalization would merge into a styled arm", () 
     improveSignalTracks(doc, resolver, result, tx.document, () => false),
   ).toBe(result);
 });
+
+it.each(["preview", "replayEdits"] as const)(
+  "does not start another audit when the deadline expires in %s",
+  (call) => {
+    const { doc, final, result } = fixture(false);
+    const real = transactions[call];
+    let expired = false;
+    const tx = vi
+      .spyOn(transactions, call)
+      .mockImplementation(
+        (...args: Parameters<typeof transactions.preview>) => {
+          const response = real(...args);
+          expired = true;
+          return response;
+        },
+      );
+    const inspect = vi.spyOn(audit, "auditWithPairs");
+    try {
+      expect(
+        improveSignalTracks(doc, resolver, result, final, () => expired),
+      ).toBe(result);
+      expect(tx).toHaveBeenCalled();
+      expect(inspect.mock.invocationCallOrder.at(-1)).toBeLessThan(
+        tx.mock.invocationCallOrder[0]!,
+      );
+    } finally {
+      tx.mockRestore();
+      inspect.mockRestore();
+    }
+  },
+);

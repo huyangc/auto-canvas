@@ -257,3 +257,21 @@ The combined suite passed 2,516 tests with the original fixtures,
 including the tests that exceeded CI time limits on the prior commit.
 The slow suite passed 48 tests with 25 skipped. All repository benchmark
 metrics matched the prior revision apart from timing.
+
+## Deadline checks and final results
+
+With pair rechecks and indexed probes, all 2,448 main and 864 additional
+runs reproduced the reported edit hashes, status, diagnostics and quality.
+The planning workload uses no deadline or cancellation signal. The last
+change adds stop checks immediately after preview and replay, and between
+expensive checks. These are no-ops on that workload. Two tests simulated
+expiry during a transaction. Both failed before this change and now pass.
+The combined suite passed 2,518 tests and all 48 enabled slow tests passed
+with 25 skipped. The repository benchmark matched apart from timing.
+
+After the corpus run and before the final stop checks, another three-round
+timing comparison gave +0.4% and −1.9% for v1 and v2 CPU sums respectively,
+and +0.4% and −2.0% for wall time. The median per-input CPU ratios were
+1.002 and 1.000. The separate 1,000-dogleg shortlist probe took 103 ms
+on repeat. The measurements support a faster bounded shortlist on that
+workload and no broad speedup claim.
