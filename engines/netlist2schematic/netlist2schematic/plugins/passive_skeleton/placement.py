@@ -756,6 +756,15 @@ def _pack_once(par, core, comps, nets, index, plan, options, *, deadline=None, s
         frame=deepcopy(_resume['frame'])
         groups=deepcopy(_resume['groups'])
         expansions=deepcopy(_resume['expansions'])
+    if _spatial_search and groups and not (_resume and _resume['placed']):
+        from .supply_rows import reserve_supply_rows
+        try:
+            frame, changes = reserve_supply_rows(par, frame, nets, index, options, fixed, stop)
+            expansions.extend(changes)
+        except RoutingFailure as exc:
+            if exc.diagnostics.get('reason') != 'quality_time_budget':
+                raise
+            return finish('local_budget')
     report['expansions']=expansions
     from .bridge_reservation import FLAG as axis_flag, VERSION as axis_version, enabled as bridge_axis_enabled
     from ...common.retained_strategies import strategy_mode

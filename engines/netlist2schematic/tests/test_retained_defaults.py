@@ -40,6 +40,7 @@ class RetainedDefaultTests(unittest.TestCase):
         reliability = {'NETLIST2SCHEMATIC_RSI_SEARCH_INDEX': 'off',
                        'NETLIST2SCHEMATIC_RSI_LABEL_INDEX': 'off',
                        'NETLIST2SCHEMATIC_RSI_MODULE_SLOTS': 'off',
+                       'NETLIST2SCHEMATIC_RSI_SUPPLY_ROWS': 'off',
                        'NETLIST2SCHEMATIC_RSI_TRACK_SAMPLING': 'off'}
         self.assertEqual(len(set(RETAINED) - set(round_five) - set(coupled) - set(reliability)), 14)
         self.assertEqual({key: strategy_mode(key) for key in reliability}, reliability)
