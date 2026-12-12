@@ -60,10 +60,11 @@ class BridgeFailureLayoutTests(unittest.TestCase):
         args,_=bridge_case(); placed,report=first_failure(args)
         self.assertIsNone(placed)
         before=deepcopy(report.checkpoint['frame'])
-        with patch.dict(os.environ,{FLAG:'off'}):
+        # Reproduce the original failure with both independent repairs off.
+        with patch.dict(os.environ,{FLAG:'off','NETLIST2SCHEMATIC_RSI_MODULE_SLOTS':'off'}):
             old,_=resume_failed(PAR,*args,report,seconds=3)
         self.assertIsNone(old)
-        with patch.dict(os.environ,{FLAG:'two-ended'}),patch(
+        with patch.dict(os.environ,{FLAG:'two-ended','NETLIST2SCHEMATIC_RSI_MODULE_SLOTS':'off'}),patch(
             'netlist2schematic.routing.orthogonal_router._find_path',side_effect=AssertionError('No A* in placement')):
             placed,details=resume_failed(PAR,*args,report,seconds=3)
         self.assertIsNotNone(placed,details)
@@ -73,6 +74,17 @@ class BridgeFailureLayoutTests(unittest.TestCase):
         self.assertLessEqual(details['insertion_search']['trials'],48)
         self.assertEqual(check_guides(PAR,placed,args[2],args[3],args[5]),[])
         self.assertFalse(_static_faults(PAR,placed,args[2],args[3],args[5],None)['count'])
+        self.assertTrue(final_route(PAR,args[2],placed,args[3],deadline=perf_counter()+5)[2]['valid'])
+
+    def test_access_slots_alone_can_recover_the_original_series_checkpoint(self):
+        args,_=bridge_case()
+        _,report=first_failure(args)
+        before=deepcopy(report.checkpoint['frame'])
+        with patch.dict(os.environ,{FLAG:'off','NETLIST2SCHEMATIC_RSI_MODULE_SLOTS':'access'}):
+            placed,details=resume_failed(PAR,*args,report,seconds=3)
+        self.assertIsNotNone(placed,details)
+        self.assertTrue(frame_preserved(before,placed,before.layout_guest_ids))
+        self.assertEqual(check_guides(PAR,placed,args[2],args[3],args[5]),[])
         self.assertTrue(final_route(PAR,args[2],placed,args[3],deadline=perf_counter()+5)[2]['valid'])
 
     def test_translated_renamed_reordered_and_mirrored_inputs_still_insert(self):
