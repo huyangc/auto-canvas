@@ -58,3 +58,21 @@ class TrackTests(unittest.TestCase):
                 track_sampling,'policy',side_effect=AssertionError('disabled')):
             self.assertNotIn('track_sampling', router.route_scene(scene)[1])
         self.assertFalse(hasattr(scene, 'branch_routing'))
+
+    def test_dense_index_is_private_to_qualifying_searches(self):
+        from netlist2schematic.routing import search_neighborhoods as local
+        from netlist2schematic.routing.routing_rules import Pin
+        for mode,dense,expected in [('dense',False,False),('dense',True,True),
+                                    ('local',False,True),('off',True,False)]:
+            with self.subTest(mode=mode,dense=dense),patch.dict(os.environ,
+                     {track_sampling.FLAG:'adaptive', local.FLAG:mode}):
+                scene=Scene(pins={'a':[Pin('a',0,'1',(0,0),(0,0),(1,0)),
+                                       Pin('a',1,'1',(96,0),(96,0),(-1,0))]})
+                scene.branch_routing=dict(active=False, ownership={})
+                sample=track_sampling.policy(scene,[range(200)]*2) if dense else None
+                with patch.object(track_sampling,'policy',return_value=sample), \
+                     patch.object(local,'build',wraps=local.build) as build:
+                    routes,_=router.route_scene(scene)
+                self.assertTrue(routes)
+                self.assertEqual(expected,build.called)
+                self.assertEqual(mode=='local',scene._search_index)
