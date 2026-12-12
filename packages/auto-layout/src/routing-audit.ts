@@ -496,6 +496,18 @@ function segmentsNear(
   );
 }
 
+/** Strict intersection excludes touching endpoints and collinear runs. */
+export function crossesInterior(
+  a: Point,
+  b: Point,
+  c: Point,
+  d: Point,
+): boolean {
+  return (
+    cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0
+  );
+}
+
 /** A proper crossing excludes endpoint touches, using the audit's point precision. */
 function properCrossing(
   a: Point,
@@ -503,11 +515,7 @@ function properCrossing(
   c: Point,
   d: Point,
 ): string | undefined {
-  if (
-    cross(a, b, c) * cross(a, b, d) >= 0 ||
-    cross(c, d, a) * cross(c, d, b) >= 0
-  )
-    return undefined;
+  if (!crossesInterior(a, b, c, d)) return undefined;
   const dx = b.x - a.x,
     dy = b.y - a.y;
   const ex = d.x - c.x,

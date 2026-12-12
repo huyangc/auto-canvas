@@ -3,6 +3,7 @@ import { routeEndpoints, type Point, type SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import { drawnBodyLeads, protectedObjects } from "./global-route-order.js";
 import { classifyNets } from "./net-roles.js";
+import { crossesInterior } from "./routing-audit.js";
 import { sharedTracks } from "./shared-track.js";
 import { compareIds } from "./recognize.js";
 
@@ -14,7 +15,7 @@ const between = (x: number, a: number, b: number) =>
   x > Math.min(a, b) && x < Math.max(a, b);
 
 // Cheap shortlist only. The transaction audit owns touches, coincident
-// crossings and non-orthogonal obstacles.
+// crossings and the final check against all obstacles.
 function estimate(line: readonly Point[], obstacles: readonly Segment[]) {
   let crossings = 0,
     wire = 0;
@@ -26,9 +27,9 @@ function estimate(line: readonly Point[], obstacles: readonly Segment[]) {
       y = x === "x" ? "y" : "x";
     for (const { from, to } of obstacles)
       if (
-        from[x] === to[x] &&
-        between(from[x], a[x], b[x]) &&
-        between(a[y], from[y], to[y])
+        from[x] === to[x]
+          ? between(from[x], a[x], b[x]) && between(a[y], from[y], to[y])
+          : from[y] !== to[y] && crossesInterior(a, b, from, to)
       )
         crossings++;
   }

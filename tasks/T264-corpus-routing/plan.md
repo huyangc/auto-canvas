@@ -51,6 +51,12 @@ remain necessary on the actual transaction.
   Separate the R181 witness in auto-layout.ts, rule-trace.ts and search.test.ts.
   Recheck the input classes affected by these decisions and rerun Algorithm B.
 
+- Geometry follow-up: fix construction-line bounds at their shared source
+  in packages/derived/src/drafting-geometry.ts and its test. The endpoint
+  bounds miss curved ink in routing audits. Use the same proper-crossing
+  predicate for diagonal obstructions in track-candidates.ts as in
+  routing-audit.ts. Recheck all affected inputs and the derived suite.
+
 ## Steps
 
 1. Freeze inputs and measure both engines on every Gallery project, active
