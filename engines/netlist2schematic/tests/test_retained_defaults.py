@@ -37,12 +37,12 @@ class RetainedDefaultTests(unittest.TestCase):
             'NETLIST2SCHEMATIC_RSI_BRIDGE_ACCESS': 'off',
             'NETLIST2SCHEMATIC_RSI_BRIDGE_RESERVATION': 'bounded-span',
         }
-        reliability = {'NETLIST2SCHEMATIC_RSI_SEARCH_INDEX': 'off',
-                       'NETLIST2SCHEMATIC_RSI_LABEL_INDEX': 'off',
-                       'NETLIST2SCHEMATIC_RSI_LABEL_PAIR': 'off',
-                       'NETLIST2SCHEMATIC_RSI_MODULE_SLOTS': 'off',
-                       'NETLIST2SCHEMATIC_RSI_SUPPLY_ROWS': 'off',
-                       'NETLIST2SCHEMATIC_RSI_TRACK_SAMPLING': 'off'}
+        reliability = {'NETLIST2SCHEMATIC_RSI_SEARCH_INDEX': 'local',
+                       'NETLIST2SCHEMATIC_RSI_LABEL_INDEX': 'local',
+                       'NETLIST2SCHEMATIC_RSI_LABEL_PAIR': 'boundary',
+                       'NETLIST2SCHEMATIC_RSI_MODULE_SLOTS': 'access',
+                       'NETLIST2SCHEMATIC_RSI_SUPPLY_ROWS': 'channel',
+                       'NETLIST2SCHEMATIC_RSI_TRACK_SAMPLING': 'adaptive'}
         self.assertEqual(len(set(RETAINED) - set(round_five) - set(coupled) - set(reliability)), 14)
         self.assertEqual({key: strategy_mode(key) for key in reliability}, reliability)
         self.assertEqual({key: strategy_mode(key) for key in round_five}, round_five)
