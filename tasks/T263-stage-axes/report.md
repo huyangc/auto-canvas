@@ -15,9 +15,9 @@ v1, Algorithm B and stored documents are unchanged.
   placements. The original ten-stage test fixture had an aspect ratio of
   0.203. Both regressions now pass.
 - `pnpm --filter @icm/auto-layout... --filter @icm/render-svg... build` passed.
-- `pnpm test:local packages/auto-layout/test/v2-` passed 331 tests in 36 files.
+- `pnpm test:local packages/auto-layout/test/v2-` passed 333 tests in 36 files.
 - `pnpm test:slow packages/auto-layout/test/v2-stage-axes.slow.test.ts` passed.
-- `pnpm test:slow` exited 1 with 46 passed, 25 skipped and one failure.
+- `pnpm test:slow` exited 1 with 47 passed, 25 skipped and one failure.
   The default v1 LTC3452 case had 12 crossings against a ceiling of 11 at
   `packages/auto-layout/test/held-out.slow.test.ts:101`. Running
   `pnpm test:slow packages/auto-layout/test/held-out.slow.test.ts -t ltc3452`
@@ -101,6 +101,14 @@ signature test failed before the fix. Both modes now reserve the same
 incumbent and route original finalists first. The two JSON edit streams
 matched exactly, with 60 crossings and 156 visible corners in each.
 The simulated early deadline still produces no fallback at either cutoff.
+
+The eighth review found two small-budget regressions. With no two-row
+macro, selection now preserves the lowest-proxy original. The partially
+loaded five-stage chain at two trials now has 121 corners and routing
+energy 2352.95. With five trials, the crossing-reduced original seed
+survives if shortlisted. The four-stage, three-load full routing test
+initially failed at 33 crossings. It now passes its limits of 31 crossings
+and 97 visible corners. Both stage-axis slow tests passed separately.
 
 ## Limitations
 

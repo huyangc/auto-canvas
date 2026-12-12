@@ -408,22 +408,33 @@ export function searchPlacementsV2(
     if (distinct.size >= routeLimit) break;
   }
   if (axisSeeds.length) {
-    // Keep an unsplit macro and rank the other original finalists by proxy.
-    const original = [...distinct.values()];
+    // Prefer a two-row macro when shortlisted. Otherwise retain the best
+    // original by proxy, including any successful one-row polish.
+    const original = [...distinct.values()].sort(
+      (a, b) => a.proxyEnergy - b.proxyEnergy,
+    );
     const incumbent =
       original.find((c) => c.tag === "macro-2row") ?? original[0];
-    original.sort((a, b) => a.proxyEnergy - b.proxyEnergy);
-    if (incumbent)
-      original.unshift(...original.splice(original.indexOf(incumbent), 1));
+    // A polished variant can have a lower proxy but route worse than the
+    // crossing-reduced seed. Keep that seed if it made the original cut.
+    const crossing = distinct.get(signature(crossingSeed.candidate));
+    const protectedSeeds = new Set<PlacementCandidateV2>();
+    if (incumbent) protectedSeeds.add(incumbent);
+    if (original[0]) protectedSeeds.add(original[0]);
+    if (crossing) protectedSeeds.add(crossing);
+    const ranked = [
+      ...protectedSeeds,
+      ...original.filter((c) => !protectedSeeds.has(c)),
+    ];
     // Try the first alternative immediately, then protect up to three
     // original finalists before spending a second slot on a new axis.
     distinct.clear();
     for (const candidate of [
-      ...original.slice(0, 1),
+      ...ranked.slice(0, 1),
       ...axisSeeds.slice(0, 1),
-      ...original.slice(1, 3),
+      ...ranked.slice(1, 3),
       ...axisSeeds.slice(1),
-      ...original.slice(3),
+      ...ranked.slice(3),
     ]) {
       const sig = signature(candidate);
       if (!distinct.has(sig)) distinct.set(sig, candidate);

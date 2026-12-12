@@ -120,7 +120,8 @@ it("keeps short axes separate when their original owner moved to a longer axis",
 
 it.each([
   { stages: 6, loads: 6, incumbent: "macro-2row" },
-  { stages: 5, loads: 4, incumbent: "macro-1row" },
+  { stages: 5, loads: 4, incumbent: "macro-1row-polished" },
+  { stages: 4, loads: 2, incumbent: "macro-1row-polished" },
 ])(
   "keeps an original finalist for $stages stages with loads on $loads stages",
   async ({ stages, loads, incumbent }) => {
@@ -154,7 +155,7 @@ it("keeps the polished layout and the two-row macro when a loaded chain has thre
   ]);
 }, 15000);
 
-it.each([3, 4])(
+it.each([3, 4, 5])(
   "keeps the crossing-reduced original placement for a partially loaded chain with %i trials",
   async (evaluations) => {
     const { document, resolver } = await differentialChain(4, 3);
@@ -167,7 +168,9 @@ it.each([3, 4])(
     });
     expect(candidates).toHaveLength(evaluations);
     expect(candidates.some((c) => c.tag === "b1" && c.requiredSeed)).toBe(true);
-    expect(candidates.filter((c) => c.tag.endsWith("-axis"))).toHaveLength(1);
+    expect(candidates.filter((c) => c.tag.endsWith("-axis"))).toHaveLength(
+      evaluations === 5 ? 2 : 1,
+    );
   },
   15000,
 );
