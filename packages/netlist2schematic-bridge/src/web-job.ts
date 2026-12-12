@@ -165,6 +165,7 @@ async function run(folder: string, signal: AbortSignal) {
           },
           documentId,
           outDir,
+          reservedEdits: withSymbols?.edits.length ?? 0,
           resultPolicy: "editable",
           layoutBudget: "adaptive",
           // Reserve half for a plain retry. A quick refusal returns unused time.

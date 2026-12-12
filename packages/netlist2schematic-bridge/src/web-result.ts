@@ -14,6 +14,7 @@ import {
 import { compareElectricalGraphs, projectElectricalGraph } from "@icm/netlist";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
+import { verifyDrawingFollow } from "./drawing-follow.js";
 import { sourceProject, type applyNativePlan } from "./apply.js";
 import { draftMembership, type NativePlanCandidates } from "./native-plan.js";
 import { sha256 } from "./python-json.js";
@@ -188,9 +189,22 @@ export function browserResult({
     nativeInput,
     next,
   );
-  if (!equivalent(project, parseProject(serializeProject(next))))
-    throw new Error("WEB_ROUNDTRIP_FAILED");
-  const diagnostics: AutoLayoutResult["diagnostics"] = [];
+  const roundtrip = parseProject(serializeProject(next));
+  if (!equivalent(project, roundtrip)) throw new Error("WEB_ROUNDTRIP_FAILED");
+  const saved = roundtrip.documents.find((d) => d.id === documentId)!;
+  const warnings = validation.drawingWarnings ?? [];
+  verifyDrawingFollow(nativeInput, saved, resolver, plan, warnings);
+  if (
+    !isDeepStrictEqual(saved.drafting, expectedDocument.drafting) ||
+    !isDeepStrictEqual(saved.annotations, expectedDocument.annotations)
+  )
+    throw new Error("WEB_ATOMIC_DRAWING_MISMATCH");
+  const diagnostics: AutoLayoutResult["diagnostics"] = warnings.map((w) => ({
+    severity: "warning",
+    code: "AUTO_LAYOUT_DRAWING_FOLLOW",
+    rule: "drawing-placement",
+    message: `${w.message} (${w.objectId})`,
+  }));
   if (draft) {
     if (!visibleSignals.nets)
       throw new Error("WEB_DRAFT_WITHOUT_SIGNAL_GEOMETRY");

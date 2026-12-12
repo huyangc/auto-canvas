@@ -6,6 +6,7 @@ import {
   resolveEndpointConnection,
   resolveRouteGeometry,
   visibleInstanceBounds,
+  type EndpointConnection,
 } from "@icm/derived";
 import {
   isPowerMarkerSymbol,
@@ -24,6 +25,37 @@ import {
   translate,
   type Terminal,
 } from "./native-geometry.js";
+
+function segmentBounds(a: Point, b: Point): Rect {
+  return {
+    x: Math.min(a.x, b.x),
+    y: Math.min(a.y, b.y),
+    width: Math.abs(a.x - b.x),
+    height: Math.abs(a.y - b.y),
+  };
+}
+
+// Clip the visible centerline to the open rectangle. Despite orthogonal
+// routing landings, a symbol's visible pin tip may lie off the landing.
+function entersBox(a: Point, b: Point, box: Rect, inset = 0) {
+  let first = 0,
+    last = 1;
+  for (const axis of ["x", "y"] as const) {
+    const min = box[axis] + inset;
+    const max = box[axis] + (axis === "x" ? box.width : box.height) - inset;
+    if (min >= max) return false;
+    const delta = b[axis] - a[axis];
+    if (!delta) {
+      if (a[axis] <= min || a[axis] >= max) return false;
+    } else {
+      const lo = (min - a[axis]) / delta,
+        hi = (max - a[axis]) / delta;
+      first = Math.max(first, Math.min(lo, hi));
+      last = Math.min(last, Math.max(lo, hi));
+    }
+  }
+  return first < last;
+}
 
 // At a confirmed contact the tip may meet a device and its wire. The bars of
 // the marker still need clearance from both. Cut only the pin's declared stem
@@ -95,12 +127,7 @@ export function markerClearance(
         b,
         attached,
         netId: r.netId,
-        bounds: {
-          x: Math.min(a.x, b.x),
-          y: Math.min(a.y, b.y),
-          width: Math.abs(a.x - b.x),
-          height: Math.abs(a.y - b.y),
-        },
+        bounds: segmentBounds(a, b),
       }),
     );
   });
@@ -143,9 +170,52 @@ export function markerClearance(
       );
       return !!contact && clear(bounds, contact);
     },
-    allowsLead(bounds: Rect, start: Point, bends: Point[], end: Point) {
+    allowsLead(
+      bounds: Rect,
+      anchor: EndpointConnection,
+      bends: Point[],
+      end: Point,
+    ) {
       if (!clear(bounds)) return false;
+      const start = anchor.contactPoint;
       const path = pairs([start, ...bends, end]);
+      // Match auditRouting's open body bounds, excluding pointer padding.
+      const inset = 1 + 1e-3;
+      for (const [index, [a, b]] of path.entries()) {
+        const line = segmentBounds(a, b);
+        if (
+          labels
+            .overlapsAt(line, instance.id)
+            .some(
+              (id) =>
+                !line.width ||
+                !line.height ||
+                entersBox(a, b, labels.labelBounds(id)!),
+            )
+        )
+          return false;
+        const dx = b.x - a.x,
+          dy = b.y - a.y;
+        const d = anchor.outward;
+        const escapeOwner =
+          index === 0 &&
+          anchor.endpoint.kind === "terminal" &&
+          d &&
+          Math.abs(dx * d.y - dy * d.x) < 1e-3 &&
+          dx * d.x + dy * d.y > 0
+            ? anchor.endpoint.instanceId
+            : undefined;
+        if (
+          obstacles.some(
+            (box) =>
+              box.id !== escapeOwner && entersBox(a, b, box.bounds, inset),
+          )
+        )
+          return false;
+        // The final approach uses the marker's own pin escape.
+        if (index < path.length - 1 && entersBox(a, b, bounds, inset))
+          return false;
+      }
       return !fixedWires.some((w) =>
         path.some(([c, d]) =>
           meetings(w.a, w.b, c, d).some(

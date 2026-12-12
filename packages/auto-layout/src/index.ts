@@ -57,3 +57,15 @@ export { classifyNets } from "./net-roles.js";
 export { auditRouting } from "./routing-audit.js";
 /** @internal Native marker seats check the same symbol envelopes as the layout audit. */
 export { boxesIntersect } from "./geometry.js";
+/** @internal Authored drafting follows the same geometric owners in both layout algorithms. */
+export { draftingGroups, draftingDisplacements } from "./drafting-groups.js";
+/** @internal The native bridge translates complete drafting objects, including their anchors. */
+export { movedObject } from "./follow-drafting-groups.js";
+/** @internal The native bridge seats the same visible ink and measures the circuit frame. */
+export { draftingBounds, enclosingBox } from "./geometry.js";
+/** @internal Algorithm B uses the same frozen pin groups and label seats as Algorithm A. */
+export { reanchorLabels } from "./labels.js";
+/** @internal The native label pass tracks its source base nets through their original pins. */
+export { freezePinGroups } from "./route.js";
+/** @internal Both layouts use the same ownership and visibility rules for authored free net labels. */
+export { followNetLabels } from "./net-label-seat.js";

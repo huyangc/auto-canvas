@@ -25,6 +25,10 @@ import type { SymbolResolver } from "@icm/symbols";
 // or the distance at which it can visibly name a conductor.
 const LABEL_NEAR_CONDUCTOR = 80;
 
+// Two supply labels within four default grid pitches of each other read as
+// labels for the same cap, provided their electrical name and conductor match.
+export const NEAR_CAP_LABEL = 40;
+
 export function matchingNamingLabel(
   doc: SchematicDocument,
   id: string,

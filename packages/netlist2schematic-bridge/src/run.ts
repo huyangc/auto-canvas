@@ -192,6 +192,8 @@ export type LayoutOptions = Input &
     engineRoot?: string;
     outDir: string;
     python?: string;
+    /** Presentation edits the editor will prepend to the native transaction. */
+    reservedEdits?: number;
     engineSeconds?: number;
     iterations?: number;
     seed?: number;
@@ -600,6 +602,9 @@ async function runDocument(
             source,
             destination,
             native_project,
+            ...(options.reservedEdits
+              ? [`--reserved-edits=${options.reservedEdits}`]
+              : []),
             ...(candidate.result_kind === "editable_draft"
               ? ["--allow-draft"]
               : []),

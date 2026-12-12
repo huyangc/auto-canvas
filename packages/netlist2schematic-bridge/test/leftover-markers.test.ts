@@ -1,11 +1,16 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { executeTransaction } from "@icm/edit-engine";
+import {
+  executeTransaction,
+  MAX_SCHEMATIC_EDITS_PER_TRANSACTION,
+} from "@icm/edit-engine";
 import {
   createLabelClearanceContext,
   resolveEndpointConnection,
   resolveEndpointPoint,
   resolveRouteGeometry,
+  resolveVisualAnchor,
+  nearestRouteSegment,
   visibleInstanceBounds,
 } from "@icm/derived";
 import {
@@ -506,9 +511,50 @@ it("moves a ground touching a device pin when its body would cover a label", () 
   ).toEqual([]);
 });
 
+it("routes a marker lead clear of visible label ink between the marker and its pin", () => {
+  const { project, wire, marker } = rcSource(false);
+  const label = project.documents[0]!.annotations.find(
+    (a) => a.id === "instance-label-R1",
+  )!;
+  label.anchor = { kind: "free", position: { x: 326, y: 79 } };
+  label.locked = true;
+  const applied = publish(input(project, wire));
+  const doc = applied.project.documents[0]!;
+  const resolver = createProjectSymbolResolver(applied.project, builtInSymbols);
+  const route = doc.routes.find((r) =>
+    routeEndpoints(r).some(
+      (e) => e.kind === "terminal" && e.instanceId === marker.instanceId,
+    ),
+  )!;
+  const labels = createLabelClearanceContext(doc, resolver);
+  const segments = resolveRouteGeometry(doc, resolver, route)!.segments;
+  expect(segments.length).toBeGreaterThan(0);
+  for (const { from, to } of segments) {
+    const bounds = {
+      x: Math.min(from.x, to.x),
+      y: Math.min(from.y, to.y),
+      width: Math.abs(to.x - from.x),
+      height: Math.abs(to.y - from.y),
+    };
+    expect(labels.overlapsAt(bounds, marker.instanceId)).not.toContain(
+      label.id,
+    );
+  }
+});
+
+it("reports the exhausted atomic edit budget before trying a marker placement", () => {
+  const { options, marker } = rc(false);
+  while (options.plan.edits.length < MAX_SCHEMATIC_EDITS_PER_TRANSACTION)
+    options.plan.edits.push({ kind: "set_document_grid", grid: 2 });
+  expect(() => applyNativePlan(options)).toThrow(
+    `NATIVE_TRANSACTION_REJECTED: Seating marker ${marker.instanceId} requires two edits. The atomic edit budget has 0 available.`,
+  );
+});
+
 it("seats two leftover grounds that touch only each other", () => {
   const { project, wire, marker } = rcSource(false, { x: 600, y: 400 });
   const doc = project.documents[0]!;
+  doc.presentation.grid = 1;
   const first = doc.instances.find((i) => i.id === marker.instanceId)!;
   // A second ground, upside down, whose pin meets the first one's pin.
   doc.instances.push({
@@ -528,8 +574,7 @@ it("seats two leftover grounds that touch only each other", () => {
     (a) => a.instanceId,
   );
   expect(seated).toEqual(expect.arrayContaining([marker.instanceId, "copy-2"]));
-  // Seating both markers takes about 2 s alone and ran past the 5 s
-  // default under the full CI suite.
+  expect(applied.report.nativeMarkerSeats.attempts).toBeLessThan(128);
 }, 30_000);
 
 it("refuses a locked marker that must move without searching seats", () => {
@@ -684,6 +729,66 @@ it("publishes the Common-Source Amplifier with exactly its four wired grounds", 
   );
   if (!committed.ok) throw new Error(committed.error.message);
   const after = committed.document;
+  const vdd = after.annotations.filter(
+    (a) =>
+      a.netId === "net-power-vdd7" &&
+      (a.kind === "net-label" || a.kind === "power-label") &&
+      a.visible !== false,
+  );
+  expect(vdd.map((a) => a.id)).toEqual(["label-VDD7"]);
+  const repeated = publish(input(applied.project, wire)).project.documents.find(
+    (d) => d.id === before.id,
+  )!;
+  expect(
+    repeated.annotations
+      .filter((a) => a.netId === "net-power-vdd7" && a.visible !== false)
+      .map((a) => a.id),
+  ).toEqual(["label-VDD7"]);
+  const vddPoint = resolveVisualAnchor(after, resolver, vdd[0]!.anchor);
+  const supply = resolveEndpointPoint(after, resolver, terminal("R3", "1"))!;
+  expect(vddPoint.resolved).toBe(true);
+  expect(
+    Math.hypot(vddPoint.position.x - supply.x, vddPoint.position.y - supply.y),
+  ).toBeLessThan(80);
+  const arrow = after.annotations.find((a) => a.id === "current-4")!;
+  expect(arrow.markerKind).toBe("current");
+  expect(arrow.anchor.kind).toBe("route");
+  if (arrow.anchor.kind !== "route")
+    throw new Error("Missing current arrow route");
+  const { routeId } = arrow.anchor;
+  const currentRoute = after.routes.find((r) => r.id === routeId)!;
+  const drain = after.nets.find((n) =>
+    n.terminals.some((p) => p.instanceId === "M2" && p.pinName === "D"),
+  )!;
+  expect(currentRoute.netId).toBe(drain.id);
+  expect(resolveVisualAnchor(after, resolver, arrow.anchor).resolved).toBe(
+    true,
+  );
+  const note = (id: string) =>
+    resolveVisualAnchor(
+      after,
+      resolver,
+      after.drafting!.objects.find((o) => o.id === id)!.anchor,
+    ).position;
+  const gate = after.nets.find((n) =>
+    n.terminals.some((p) => p.instanceId === "M2" && p.pinName === "G"),
+  )!;
+  const plus = note("note-5");
+  const distances = after.routes
+    .filter((r) => r.netId === gate.id)
+    .flatMap((r) => {
+      const geometry = resolveRouteGeometry(after, resolver, r);
+      const hit = geometry && nearestRouteSegment(geometry, plus);
+      return hit
+        ? [Math.hypot(hit.point.x - plus.x, hit.point.y - plus.y)]
+        : [];
+    });
+  expect(Math.min(...distances)).toBeLessThan(52);
+  const m2 = after.instances.find((i) => i.id === "M2")!.placement!.position;
+  for (const id of ["note-6", "note-7"]) {
+    const p = note(id);
+    expect(Math.hypot(p.x - m2.x, p.y - m2.y)).toBeLessThan(100);
+  }
   const homes = new Map([
     ["GND5", terminal("M2", "D")],
     ["GND5-copy-2", terminal("M2", "S")],

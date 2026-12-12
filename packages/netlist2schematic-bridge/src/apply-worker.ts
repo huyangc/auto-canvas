@@ -36,7 +36,7 @@ export function takeSnapshot(
 
 /** @internal File boundary exercised by the native apply subprocess and rejection tests. */
 export function applyFiles(args: string[]) {
-  const [snapshotPath, planPath, sourcePath, destination, output, draftFlag] =
+  const [snapshotPath, planPath, sourcePath, destination, output, ...flags] =
     args;
   if (!snapshotPath || !planPath || !sourcePath || !destination || !output)
     throw new Error("Missing native apply paths");
@@ -67,7 +67,12 @@ export function applyFiles(args: string[]) {
       bytes: readFileSync(sourcePath),
       plan,
       svg: true,
-      allowDraft: draftFlag === "--allow-draft",
+      allowDraft: flags.includes("--allow-draft"),
+      reservedEdits: Number(
+        flags
+          .find((f) => f.startsWith("--reserved-edits="))
+          ?.slice("--reserved-edits=".length) ?? 0,
+      ),
     });
     if (result.svg === undefined) throw new Error("Missing rendered SVG");
     writeFileSync(join(destination, "layout.icproj.json"), result.serialized);
