@@ -1,5 +1,6 @@
 import { coreDeviceCountV2 } from "./component-semantics.js";
 import { buildBarycenterLinearSeedV2 } from "./placer-graph-seed.js";
+import { splitStageAxesV2 } from "./placer-stage-axes.js";
 import { buildMacroClusterPlanV2 } from "./placer-macro-floorplan.js";
 import { reflectOrientation } from "@icm/model";
 import type { Placement } from "../types.js";
@@ -83,7 +84,12 @@ function polishStageOrder(
 export function searchPlacementsV2(
   ir: CompiledCircuitIR,
   options: AutoLayoutOptions,
-  realize: (state: TopologyState, tight?: boolean) => PlacementCandidateV2,
+  realize: (
+    state: TopologyState,
+    spacing?: boolean | "columns",
+    axes?: CompiledCircuitIR["sharedStageAxes"],
+  ) => PlacementCandidateV2,
+  fitsDrafting: (candidate: PlacementCandidateV2) => boolean = () => true,
 ): PlacementCandidateV2[] {
   const totalColumns = ir.stages.reduce(
     (sum, stage) => sum + stage.columns.length,
@@ -364,6 +370,22 @@ export function searchPlacementsV2(
     addCandidate(variant);
     compactPolished.push(variant);
   }
+  const axisSeeds: PlacementCandidateV2[] = [];
+  if (evalBudget > 1 && canSearch()) {
+    for (const { axes, folded } of splitStageAxesV2(ir, flowState.stageOrder)) {
+      if (!canSearch() || axisSeeds.length >= routeLimit) break;
+      const state = folded
+        ? { ...flowState, bandCount: 2 as const }
+        : flowState;
+      const candidate = realize(state, folded ? "columns" : false, axes);
+      if (!fitsDrafting(candidate)) continue;
+      axisSeeds.push({
+        ...candidate,
+        tag: folded ? "folded-axis" : "split-axis",
+        requiredSeed: true,
+      });
+    }
+  }
   const distinct = new Map<string, PlacementCandidateV2>();
   for (const candidate of [
     ...macroSeeds,
@@ -380,9 +402,44 @@ export function searchPlacementsV2(
     ...requiredSeeds,
     ...pool,
   ]) {
+    if (axisSeeds.length && !fitsDrafting(candidate)) continue;
     const sig = signature(candidate);
     if (!distinct.has(sig)) distinct.set(sig, candidate);
     if (distinct.size >= routeLimit) break;
+  }
+  if (axisSeeds.length) {
+    // Prefer a two-row macro when shortlisted. Otherwise retain the best
+    // original by proxy, including any successful one-row polish.
+    const original = [...distinct.values()].sort(
+      (a, b) => a.proxyEnergy - b.proxyEnergy,
+    );
+    const incumbent =
+      original.find((c) => c.tag === "macro-2row") ?? original[0];
+    // A polished variant can have a lower proxy but route worse than the
+    // crossing-reduced seed. Keep that seed if it made the original cut.
+    const crossing = distinct.get(signature(crossingSeed.candidate));
+    const protectedSeeds = new Set<PlacementCandidateV2>();
+    if (incumbent) protectedSeeds.add(incumbent);
+    if (original[0]) protectedSeeds.add(original[0]);
+    if (crossing) protectedSeeds.add(crossing);
+    const ranked = [
+      ...protectedSeeds,
+      ...original.filter((c) => !protectedSeeds.has(c)),
+    ];
+    // Try the first alternative immediately, then protect up to three
+    // original finalists before spending a second slot on a new axis.
+    distinct.clear();
+    for (const candidate of [
+      ...ranked.slice(0, 1),
+      ...axisSeeds.slice(0, 1),
+      ...ranked.slice(1, 3),
+      ...axisSeeds.slice(1),
+      ...ranked.slice(3),
+    ]) {
+      const sig = signature(candidate);
+      if (!distinct.has(sig)) distinct.set(sig, candidate);
+      if (distinct.size >= routeLimit) break;
+    }
   }
   for (const seed of [
     ...requiredSeeds,
@@ -397,7 +454,17 @@ export function searchPlacementsV2(
       });
     }
   }
-  return [...distinct.values()].sort((a, b) => a.proxyEnergy - b.proxyEnergy);
+  // A deadline may stop routing after the first layout. Always try the
+  // retained originals first so an unexpired deadline changes neither the
+  // selection nor the order of these trials.
+  return [...distinct.values()].sort((a, b) => {
+    if (axisSeeds.length) {
+      const order =
+        Number(axisSeeds.includes(a)) - Number(axisSeeds.includes(b));
+      if (order !== 0) return order;
+    }
+    return a.proxyEnergy - b.proxyEnergy;
+  });
 }
 
 function mirrorPlacementSeedV2(

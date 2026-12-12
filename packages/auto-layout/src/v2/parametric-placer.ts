@@ -147,10 +147,11 @@ export function realizeCoordinatesV2(
   state: TopologyState,
   gainStages: ReturnType<typeof findGainStagesV2>,
   lockedDrafting: readonly DraftingObstacle[],
-  tight = false,
+  spacing: boolean | "columns" = false,
   seedPlacements?: ReadonlyMap<string, Placement>,
 ): PlacementCandidateV2 {
   const grid = ir.grid;
+  const tight = spacing !== false;
   const placements = new Map<string, Placement>();
   const reservedLabelBoxes: DerivedRect[] = [];
   const placedDeviceBounds: { id: string; box: DerivedRect }[] = [];
@@ -249,8 +250,11 @@ export function realizeCoordinatesV2(
 
   const bands = placementBands(ir, state);
 
+  // A folded chain needs the full routing channel between its two rows,
+  // even when the devices within each row use compact spacing.
   const bandGap = bands[1]
-    ? interBandGapV2(ir, bands[0]!, bands[1]) - (tight ? 4 * grid : 0)
+    ? interBandGapV2(ir, bands[0]!, bands[1]) -
+      (spacing === true ? 4 * grid : 0)
     : 8 * grid;
   let bandTopY = 0;
   let lastAxisX: number | undefined;
@@ -895,7 +899,18 @@ export function generatePlacementCandidatesV2(
   lockedDrafting: readonly DraftingObstacle[] = [],
 ): PlacementCandidateV2[] {
   const gainStages = alignRepeatedStages ? findGainStagesV2(ir) : [];
-  return searchPlacementsV2(ir, options, (state, tight) =>
-    realizeCoordinatesV2(ir, state, gainStages, lockedDrafting, tight),
+  return searchPlacementsV2(
+    ir,
+    options,
+    (state, spacing, axes) =>
+      realizeCoordinatesV2(
+        axes ? { ...ir, sharedStageAxes: axes } : ir,
+        state,
+        gainStages,
+        lockedDrafting,
+        spacing,
+      ),
+    ({ placements }) =>
+      !draftingClearanceConflictV2(ir, placements, lockedDrafting),
   );
 }

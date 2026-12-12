@@ -1,3 +1,5 @@
+import { resolveRouteGeometry, type EndpointObjectLookup } from "@icm/derived";
+import { isFrozenSnapshot, type RouteBranch } from "@icm/model";
 import type { SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 
@@ -34,4 +36,34 @@ export function planningMemo<T>(
   const value = work();
   values.set(key, value);
   return value;
+}
+
+// Several passes inspect the same immutable route in one preview. The
+// derived route cache still resolves both endpoints on every lookup.
+// Route ids alone are not unique across trial replacements.
+export function plannedGeometry(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  route: RouteBranch,
+  lookup?: EndpointObjectLookup,
+) {
+  if (!active || !isFrozenSnapshot(document) || !isFrozenSnapshot(route))
+    return resolveRouteGeometry(document, resolver, route, undefined, lookup);
+  const paths = planningMemo(
+    document,
+    resolver,
+    "resolved-route-geometry",
+    () => new WeakMap<RouteBranch, ReturnType<typeof resolveRouteGeometry>>(),
+  );
+  const cached = paths.get(route);
+  if (cached !== undefined) return cached;
+  const geometry = resolveRouteGeometry(
+    document,
+    resolver,
+    route,
+    undefined,
+    lookup,
+  );
+  paths.set(route, geometry);
+  return geometry;
 }

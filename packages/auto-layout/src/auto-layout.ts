@@ -5,7 +5,7 @@ import {
   draftUnits,
 } from "./rule-trace.js";
 import { railCrossingMetrics } from "./readability-rail-crossings.js";
-import { planAutoLayoutV2 } from "./v2/plan-v2.js";
+import { fixedLayoutObjectIdsV2, planAutoLayoutV2 } from "./v2/plan-v2.js";
 import { preferPowerFlow } from "./netlist-power-flow.js";
 import { selectDifferentialStageColumns } from "./differential-stage-columns.js";
 import { selectNetlistPortSides } from "./netlist-port-sides.js";
@@ -35,6 +35,7 @@ import {
   shouldFinishRunner,
   type FinalistPass,
 } from "./finished-selection.js";
+import { improveSignalTracks } from "./signal-tracks.js";
 import { improvesRouteGeometry, simplifyRoutes } from "./route-simplify.js";
 import { readabilityRegressed } from "./readability.js";
 import { generateCompacted2DCandidates } from "./compact-2d.js";
@@ -253,6 +254,7 @@ export function defaultLayoutSearch(
 }
 
 interface LevelOptions extends AutoLayoutOptions {
+  presentationEditCount?: number;
   planNetlistLeads?: boolean;
   plannedCellPorts?: ReadonlySet<string>;
   passiveSkeletonAttempt?: { started: boolean };
@@ -485,7 +487,10 @@ function planNetlistPresentation(
     return result;
   };
   if (!presented.edits.length) return plain();
-  const result = planDocument(presented.document, resolver, rest);
+  const result = planDocument(presented.document, resolver, {
+    ...rest,
+    presentationEditCount: presented.edits.length,
+  });
   // A presentation the planner cannot use is planned without the symbols.
   if (result.diagnostics.some((d) => d.severity === "error"))
     return plain("the presented Document was refused");
@@ -1290,20 +1295,45 @@ function routeSelectedFinalist(
     return keepIntactReroute(source, resolver, incumbent, finished);
   };
   const simplify = (before: AutoLayoutResult, doc: SchematicDocument) => {
-    if (!runRule("R175-simplify")) return before;
-    const raw = simplifyRoutes(source, resolver, before, stopped, doc);
-    if (raw === before) return before;
-    const accepted = acceptFinishedSignals(raw, before, doc, true);
-    const after =
-      accepted !== before && finishedDocument(source, resolver, accepted);
-    if (after)
+    // Implicit default search also gets the local track pass. Only explicit
+    // search/optimized finishing opts into the upstream R175 tree rebuild.
+    const raw =
+      searchMode && runRule("R175-simplify")
+        ? simplifyRoutes(source, resolver, before, stopped, doc)
+        : before;
+    const simplified =
+      raw === before ? before : acceptFinishedSignals(raw, before, doc, true);
+    if (simplified !== before)
+      retainedRule("R175-simplify", simplified.edits, before.edits);
+    const drawing =
+      simplified === before
+        ? doc
+        : finishedDocument(source, resolver, simplified);
+    // R181 already replayed the winning edits. Keep that exact snapshot
+    // for metrics without spending another source transaction.
+    const { result: accepted, final: after } =
+      drawing &&
+      !fixedLayoutObjectIdsV2(source, effectiveOptions).size &&
+      !stopped() &&
+      runRule("R181")
+        ? improveSignalTracks(
+            source,
+            resolver,
+            simplified,
+            drawing,
+            stopped,
+            source,
+            effectiveOptions.presentationEditCount,
+          )
+        : { result: simplified, final: drawing };
+    if (accepted !== before && after)
       retainRefinementMetrics(
         { result: accepted, final: after, choices: emptyChoices() },
         before,
         resolver,
       );
-    if (accepted !== before)
-      retainedRule("R175-simplify", accepted.edits, before.edits);
+    if (accepted !== simplified)
+      retainedRule("R181", accepted.edits, simplified.edits);
     return accepted;
   };
   if (searchMode) {
@@ -1326,7 +1356,7 @@ function routeSelectedFinalist(
     }
   }
   if (!auditRouting(final, resolver).crossings)
-    return searchMode && !stopped() ? simplify(incumbent, final) : incumbent;
+    return stopped() ? incumbent : simplify(incumbent, final);
   const negotiated = negotiateFinalist(
     source,
     resolver,
@@ -1340,7 +1370,7 @@ function routeSelectedFinalist(
   incumbent = negotiated.result;
   final = negotiated.final;
   if (stopped() || !auditRouting(final, resolver).crossings)
-    return searchMode && !stopped() ? simplify(incumbent, final) : incumbent;
+    return stopped() ? incumbent : simplify(incumbent, final);
   const priorEdits = incumbent.edits;
   const rawSignals = runRule("R96-deep")
     ? rerouteCrossings(source, resolver, { ...incumbent }, stopped, final, {
@@ -1390,8 +1420,12 @@ function routeSelectedFinalist(
       ),
     );
   retainedRule("R148-reroute", current.edits, beforeRail);
-  if (!searchMode || stopped()) return current;
-  if (auditRouting(doc, resolver).crossings && runRule("R175-hanan")) {
+  if (stopped()) return current;
+  if (
+    searchMode &&
+    auditRouting(doc, resolver).crossings &&
+    runRule("R175-hanan")
+  ) {
     const hanan = rerouteCrossings(
       source,
       resolver,

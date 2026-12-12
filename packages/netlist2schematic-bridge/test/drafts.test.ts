@@ -313,7 +313,16 @@ it("ranks atomic checkpoints by completion, structure, terminal progress and can
   third.draft!.connected_terminal_fraction = 1;
   save(third);
   expect(selected()).toBe("3");
-  third.draft!.structure_rank[0] = 1;
+  third.draft!.structure_rank[3] = 4;
+  save(third);
+  expect(selected()).toBe("3");
+  third.draft!.structure_rank = [0, 0, 0, 4, 0, 1, 10, 50];
+  save(third);
+  expect(selected()).toBe("3");
+  third.draft!.structure_rank = [0, 0, 0, 4, 1, 0, 0, 0];
+  save(third);
+  expect(selected()).toBe("2");
+  third.draft!.structure_rank = [1, 0, 0, 0];
   save(third);
   expect(selected()).toBe("2");
   third.result_kind = "complete";

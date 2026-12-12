@@ -1,3 +1,4 @@
+import * as tracks from "../src/signal-tracks.js";
 import { deriveElectricalTopologyProjection, endpointKey } from "@icm/derived";
 import { executeTransaction } from "@icm/edit-engine";
 import type { SchematicDocument } from "@icm/model";
@@ -9,6 +10,7 @@ import {
   netlistPresentation,
   presentationChange,
 } from "../src/netlist-presentation.js";
+import { planAutoLayoutV2 } from "../src/v2/plan-v2.js";
 import { equivalentTerminals } from "../src/transaction.js";
 import { circuit } from "./document-fixture.js";
 
@@ -594,4 +596,67 @@ describe("R165 planning fallbacks", () => {
     ]);
     expect(plan.edits).toEqual(plainPlan(source).edits);
   }, 60_000);
+});
+
+it("validates the legacy fallback against the R165 presentation it actually emits", () => {
+  const source = circuit(
+    { r: "resistor", c: "capacitor" },
+    { gnd: ["c.2", "r.2"], vdd: ["r.1", "c.1"] },
+  );
+  cellPin(source, "VDD", "vdd");
+  nodeZero(source, "gnd");
+  const options = {
+    presentation: "netlist" as const,
+    search: { seed: 1, evaluations: 0 },
+  };
+  const fallback = planAutoLayout(source, resolver, options);
+  expect(fallback.diagnostics.filter((d) => d.severity === "error")).toEqual(
+    [],
+  );
+  const prefix = netlistPresentation(source, resolver);
+  expect(prefix.edits.length).toBeGreaterThan(0);
+  expect(fallback.edits.slice(0, prefix.edits.length)).toEqual(prefix.edits);
+  const delegate = (presentation: undefined | "netlist") =>
+    planAutoLayoutV2(
+      source,
+      resolver,
+      {
+        search: options.search,
+        ...(presentation ? { presentation } : {}),
+        partition: {
+          blocks: [
+            {
+              id: "gain",
+              role: "gain",
+              members: source.instances.map((i) => i.id),
+            },
+          ],
+        },
+      },
+      () => fallback,
+    );
+  expect(delegate(undefined).edits).toEqual([]);
+  const valid = delegate("netlist");
+  expect(valid.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  expect(valid.edits).toEqual(fallback.edits);
+});
+
+it("passes the exact R165 prefix length to v1 track refinement", () => {
+  const doc = amplifier();
+  nodeZero(doc, "gnd");
+  const prefix = netlistPresentation(doc, resolver).edits;
+  expect(prefix.length).toBeGreaterThan(0);
+  const track = vi.spyOn(tracks, "improveSignalTracks");
+  try {
+    const result = planAutoLayout(doc, resolver, {
+      engine: "v1",
+      presentation: "netlist",
+      search: { evaluations: 2, seed: 1 },
+    });
+    expect(result.edits.slice(0, prefix.length)).toEqual(prefix);
+    expect(track).toHaveBeenCalled();
+    for (const args of track.mock.calls) expect(args[6]).toBe(prefix.length);
+  } finally {
+    track.mockRestore();
+  }
 });

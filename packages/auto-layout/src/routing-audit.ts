@@ -1,5 +1,5 @@
 import { isPortSymbol, isNamedPort } from "./multi-port-nets.js";
-import { planningMemo } from "./planning-reuse.js";
+import { planningMemo, plannedGeometry } from "./planning-reuse.js";
 import {
   deriveElectricalTopologyProjection,
   endpointKey,
@@ -8,7 +8,6 @@ import {
   resolveEndpointConnection,
   resolveEndpointPoint,
   type ResolvedRouteGeometry,
-  resolveRouteGeometry,
   resolveDocumentLogicalNets,
   samePoint,
   visibleInstanceBounds,
@@ -388,6 +387,62 @@ function collinearOverlap(a: Point, b: Point, c: Point, d: Point): boolean {
   );
 }
 
+/** Resolve physical endpoint identity consistently for routing audits
+ * and same-net track proposals. Keep anchor lookups local to one snapshot. */
+export function createTouchCheck(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+) {
+  // Length-prefixed keys; ids may hold any character.
+  const pinIdentity = (terminal: { instanceId: string; pinName: string }) =>
+    `${terminal.instanceId.length}:${terminal.instanceId}${terminal.pinName}`;
+  // A Junction anchored to a pin stands for that pin in the touch exemption —
+  // but only while the resolver draws it at the pin. A stored anchor left at
+  // another position is just that Junction's own endpoint. Resolution is
+  // deferred to the first touch that names the Junction, and then memoized, so
+  // an audit whose Routes never meet an anchored end pays nothing.
+  const junctionsById = new Map(document.junctions.map((j) => [j.id, j]));
+  const pinnedAt = new Map<string, string | undefined>();
+  let instanceLookup:
+    | {
+        instancesById: Map<string, SchematicDocument["instances"][number]>;
+        junctionsById: Map<string, SchematicDocument["junctions"][number]>;
+      }
+    | undefined;
+  const junctionPin = (junctionId: string) => {
+    if (!pinnedAt.has(junctionId)) {
+      const anchor = junctionsById.get(junctionId)?.contactAnchor;
+      let identity: string | undefined;
+      if (anchor) {
+        // An instance index keeps each resolution cheap; the resolver would
+        // otherwise scan every instance, once per anchor.
+        instanceLookup ??= {
+          instancesById: new Map(document.instances.map((i) => [i.id, i])),
+          junctionsById,
+        };
+        const resolved = resolveEndpointConnection(
+          document,
+          resolver,
+          {
+            kind: "terminal",
+            instanceId: anchor.instanceId,
+            pinName: anchor.pinName,
+            ...(anchor.memberId ? { memberId: anchor.memberId } : {}),
+          },
+          instanceLookup,
+        );
+        const junction = junctionsById.get(junctionId)!;
+        if (resolved && samePoint(junction.position, resolved.gridLanding))
+          identity = pinIdentity(anchor);
+      }
+      pinnedAt.set(junctionId, identity);
+    }
+    return pinnedAt.get(junctionId);
+  };
+  return (point: Point, a: ResolvedRouteGeometry, b: ResolvedRouteGeometry) =>
+    unsafeTouch(point, a, b, pinIdentity, junctionPin);
+}
+
 /** Both Routes explicitly ending at one endpoint are joined there: the same
  * Junction, one physical pin serving several member Nets, or a Junction
  * anchored to that pin. Coincident geometry alone (two Junctions at one
@@ -497,6 +552,18 @@ function segmentsNear(
   );
 }
 
+/** Strict intersection excludes touching endpoints and collinear runs. */
+export function crossesInterior(
+  a: Point,
+  b: Point,
+  c: Point,
+  d: Point,
+): boolean {
+  return (
+    cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0
+  );
+}
+
 /** A proper crossing excludes endpoint touches, using the audit's point precision. */
 function properCrossing(
   a: Point,
@@ -504,11 +571,7 @@ function properCrossing(
   c: Point,
   d: Point,
 ): string | undefined {
-  if (
-    cross(a, b, c) * cross(a, b, d) >= 0 ||
-    cross(c, d, a) * cross(c, d, b) >= 0
-  )
-    return undefined;
+  if (!crossesInterior(a, b, c, d)) return undefined;
   const dx = b.x - a.x,
     dy = b.y - a.y;
   const ex = d.x - c.x,
@@ -523,7 +586,7 @@ export function crossingsByNet(
   resolver: SymbolResolver,
 ): Map<string, number> {
   const routes = document.routes.flatMap((route) => {
-    const geometry = resolveRouteGeometry(document, resolver, route);
+    const geometry = plannedGeometry(document, resolver, route);
     return geometry ? [{ route, geometry }] : [];
   });
   const points = new Map<string, Set<string>>();
@@ -555,6 +618,21 @@ export function auditRouting(
   resolver: SymbolResolver,
   preservedDraftingOwners: ReadonlyMap<string, string> = new Map(),
 ) {
+  // The public audit is persisted in native validation reports. Keep the
+  // planner-only pair count out of that format.
+  const { crossingPairs: _pairs, ...audit } = auditWithPairs(
+    document,
+    resolver,
+    preservedDraftingOwners,
+  );
+  return audit;
+}
+
+export function auditWithPairs(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  preservedDraftingOwners: ReadonlyMap<string, string> = new Map(),
+) {
   if (preservedDraftingOwners.size)
     return computeAuditRouting(document, resolver, preservedDraftingOwners);
   return planningMemo(document, resolver, "auditRouting", () =>
@@ -568,7 +646,7 @@ function computeAuditRouting(
   preservedDraftingOwners: ReadonlyMap<string, string> = new Map(),
 ) {
   const routes = document.routes.flatMap((r) => {
-    const geometry = resolveRouteGeometry(document, resolver, r);
+    const geometry = plannedGeometry(document, resolver, r);
     return geometry
       ? [{ route: r, geometry, bounds: routeBounds(geometry) }]
       : [];
@@ -638,9 +716,7 @@ function computeAuditRouting(
   }
 
   const crossings = new Set<string>();
-  // Length-prefixed keys; ids may hold any character.
-  const pinIdentity = (terminal: { instanceId: string; pinName: string }) =>
-    `${terminal.instanceId.length}:${terminal.instanceId}${terminal.pinName}`;
+  let crossingPairs = 0;
   // A Route's Base Nets interned to one small integer, built once. Set keys
   // cover scalar wires and bus-versus-scalar contacts; ordered keys cover two
   // buses, whose member mappings are ordered even when the same Nets appear.
@@ -689,49 +765,7 @@ function computeAuditRouting(
     if (busA && busB) return orderedToken(a) === orderedToken(b);
     return netToken(a) === netToken(b);
   };
-  // A Junction anchored to a pin stands for that pin in the touch exemption —
-  // but only while the resolver draws it at the pin. A stored anchor left at
-  // another position is just that Junction's own endpoint. Resolution is
-  // deferred to the first touch that names the Junction, and then memoized, so
-  // an audit whose Routes never meet an anchored end pays nothing.
-  const junctionsById = new Map(document.junctions.map((j) => [j.id, j]));
-  const pinnedAt = new Map<string, string | undefined>();
-  let instanceLookup:
-    | {
-        instancesById: Map<string, SchematicDocument["instances"][number]>;
-        junctionsById: Map<string, SchematicDocument["junctions"][number]>;
-      }
-    | undefined;
-  const junctionPin = (junctionId: string) => {
-    if (!pinnedAt.has(junctionId)) {
-      const anchor = junctionsById.get(junctionId)?.contactAnchor;
-      let identity: string | undefined;
-      if (anchor) {
-        // An instance index keeps each resolution cheap; the resolver would
-        // otherwise scan every instance, once per anchor.
-        instanceLookup ??= {
-          instancesById: new Map(document.instances.map((i) => [i.id, i])),
-          junctionsById,
-        };
-        const resolved = resolveEndpointConnection(
-          document,
-          resolver,
-          {
-            kind: "terminal",
-            instanceId: anchor.instanceId,
-            pinName: anchor.pinName,
-            ...(anchor.memberId ? { memberId: anchor.memberId } : {}),
-          },
-          instanceLookup,
-        );
-        const junction = junctionsById.get(junctionId)!;
-        if (resolved && samePoint(junction.position, resolved.gridLanding))
-          identity = pinIdentity(anchor);
-      }
-      pinnedAt.set(junctionId, identity);
-    }
-    return pinnedAt.get(junctionId);
-  };
+  const touchesWithoutJoin = createTouchCheck(document, resolver);
   for (let i = 0; i < routes.length; i++) {
     const a = routes[i]!;
     for (const b of routes.slice(i + 1)) {
@@ -781,21 +815,14 @@ function computeAuditRouting(
           const point = countsCrossing
             ? properCrossing(p.from, p.to, q.from, q.to)
             : undefined;
-          if (point && !(comparesContacts && touching)) crossings.add(point);
-          else if (comparesContacts && touching && !overlap) {
+          if (point && !(comparesContacts && touching)) {
+            crossings.add(point);
+            crossingPairs++;
+          } else if (comparesContacts && touching && !overlap) {
             const endpoints = [p.from, p.to, q.from, q.to];
             for (let k = 0; k < endpoints.length; k++) {
               const endpoint = endpoints[k]!;
-              if (
-                on[k] &&
-                unsafeTouch(
-                  endpoint,
-                  a.geometry,
-                  b.geometry,
-                  pinIdentity,
-                  junctionPin,
-                )
-              )
+              if (on[k] && touchesWithoutJoin(endpoint, a.geometry, b.geometry))
                 (touchPoints ??= new Set()).add(endpoint);
             }
           }
@@ -823,6 +850,7 @@ function computeAuditRouting(
     unsafeProblems,
     problems: [...draftingProblems, ...unsafeProblems],
     crossings: crossings.size,
+    crossingPairs,
     bends: routes.reduce(
       (sum, { geometry }) =>
         sum +
