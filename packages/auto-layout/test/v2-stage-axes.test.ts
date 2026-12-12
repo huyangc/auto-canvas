@@ -118,18 +118,27 @@ it("keeps short axes separate when their original owner moved to a longer axis",
   expect(center(0)).not.toBe(center(4));
 }, 15000);
 
-it("keeps the shared-axis macro layout for a chain with capacitive loads", async () => {
-  const { document, resolver } = await differentialChain(6, true);
-  const ir = compileCircuitV2(document, resolver, { presentation: "netlist" });
-  if ("error" in ir) throw new Error(ir.error.message);
-  const candidates = generatePlacementCandidatesV2(ir, {
-    search: { seed: 1, evaluations: 2 },
-  });
-  expect(candidates.map((c) => c.tag).sort()).toEqual([
-    "folded-axis",
-    "macro-2row",
-  ]);
-}, 15000);
+it.each([
+  { stages: 6, loads: 6, incumbent: "macro-2row" },
+  { stages: 5, loads: 4, incumbent: "macro-1row" },
+])(
+  "keeps an original finalist for $stages stages with loads on $loads stages",
+  async ({ stages, loads, incumbent }) => {
+    const { document, resolver } = await differentialChain(stages, loads);
+    const ir = compileCircuitV2(document, resolver, {
+      presentation: "netlist",
+    });
+    if ("error" in ir) throw new Error(ir.error.message);
+    const candidates = generatePlacementCandidatesV2(ir, {
+      search: { seed: 1, evaluations: 2 },
+    });
+    expect(candidates.map((c) => c.tag).sort()).toEqual([
+      "folded-axis",
+      incumbent,
+    ]);
+  },
+  15000,
+);
 
 it.each([
   { x: 300, y: 625, width: 600, height: 950, evaluations: 2 },

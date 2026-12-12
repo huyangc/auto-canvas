@@ -15,7 +15,7 @@ v1, Algorithm B and stored documents are unchanged.
   placements. The original ten-stage test fixture had an aspect ratio of
   0.203. Both regressions now pass.
 - `pnpm --filter @icm/auto-layout... --filter @icm/render-svg... build` passed.
-- `pnpm test:local packages/auto-layout/test/v2-` passed 325 tests in 36 files.
+- `pnpm test:local packages/auto-layout/test/v2-` passed 326 tests in 36 files.
 - `pnpm test:slow packages/auto-layout/test/v2-stage-axes.slow.test.ts` passed.
 - `pnpm test:slow` exited 1 with 46 passed, 25 skipped and one failure.
   The default v1 LTC3452 case had 12 crossings against a ceiling of 11 at
@@ -64,10 +64,17 @@ left a clear alternative. It also found a six-stage chain with 1 pF loads
 on both outputs of each stage where two evaluations gave 65 crossings
 against 60 on main. Both regression tests failed before the latest change.
 Candidates now pass clearance individually. The placer reserves a slot for
-a clear shared-axis layout, preferring the two-row macro when available.
+a clear original finalist, preferring a two-row macro on that shortlist.
 Both rectangle cases now produce v2 edits without fallback. The loaded
 chain again gives 60 crossings and energy 2417.17 at seed 1 with two trials.
 All four benchmark SVGs still match the first revision byte for byte.
+
+The fourth review tested five stages with 1 pF loads on the first four
+only. Picking a macro outside the original two finalists changed routing
+energy from 2358.44 to 2386.74. The new regression failed before the fix.
+The search now assembles the original distinct, clear finalists before
+reserving a slot for one of them. The two-trial result again matches main
+at 2358.44 routing energy, 47 crossings, 124 corners and aspect ratio 1.18.
 
 ## Limitations
 
