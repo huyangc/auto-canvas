@@ -37,7 +37,7 @@ class RetainedDefaultTests(unittest.TestCase):
             'NETLIST2SCHEMATIC_RSI_BRIDGE_ACCESS': 'off',
             'NETLIST2SCHEMATIC_RSI_BRIDGE_RESERVATION': 'bounded-span',
         }
-        reliability = {'NETLIST2SCHEMATIC_RSI_SEARCH_INDEX': 'dense',
+        reliability = {'NETLIST2SCHEMATIC_RSI_SEARCH_INDEX': 'local',
                        'NETLIST2SCHEMATIC_RSI_LABEL_INDEX': 'local',
                        'NETLIST2SCHEMATIC_RSI_LABEL_PAIR': 'boundary',
                        'NETLIST2SCHEMATIC_RSI_MODULE_SLOTS': 'access',

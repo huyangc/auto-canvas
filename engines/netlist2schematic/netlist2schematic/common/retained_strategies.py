@@ -22,9 +22,9 @@ RETAINED = MappingProxyType({
     'NETLIST2SCHEMATIC_RSI_NETWORK_ROWS': 'single-feed',
     'NETLIST2SCHEMATIC_RSI_BAY_CHANNEL': 'reserve',
     'NETLIST2SCHEMATIC_RSI_CLEARANCE': 'off',
-    # Use the index on dense sampled graphs only. For smaller scenes, the
-    # time at which a regional fallback starts can change the winning route.
-    'NETLIST2SCHEMATIC_RSI_SEARCH_INDEX': 'dense',
+    # 'dense' limits the acceleration to sampled routing graphs. Timing can
+    # affect the winning route even though the geometry checks are identical.
+    'NETLIST2SCHEMATIC_RSI_SEARCH_INDEX': 'local',
     'NETLIST2SCHEMATIC_RSI_TRACK_SAMPLING': 'adaptive',
     'NETLIST2SCHEMATIC_RSI_MODULE_SLOTS': 'access',
     'NETLIST2SCHEMATIC_RSI_SUPPLY_ROWS': 'channel',
