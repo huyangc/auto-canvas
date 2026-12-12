@@ -11,7 +11,11 @@ import { railCrossingMetrics } from "./readability-rail-crossings.js";
 import { readabilityRegressed } from "./readability.js";
 import { routedGuards } from "./routed-search-score.js";
 import { auditRouting } from "./routing-audit.js";
-import { ambiguousContact } from "./shared-track.js";
+import {
+  ambiguousContact,
+  proposedTracks,
+  tracksPreserved,
+} from "./shared-track.js";
 import { signalTrackCandidates } from "./track-candidates.js";
 import { preview, replayEdits, terminalPartition } from "./transaction.js";
 import type { AutoLayoutResult } from "./types.js";
@@ -75,6 +79,8 @@ export function improveSignalTracks(
     // Test the small delta on the already routed snapshot first. Endpoint
     // normalisation may differ, so only the full source replay can win.
     probes--;
+    const proposed = proposedTracks(final, prefix, routes);
+    if (ambiguousContact(proposed, resolver, routes)) continue;
     const local = preview(final, resolver, delta);
     if (
       !local.ok ||
@@ -100,6 +106,7 @@ export function improveSignalTracks(
     )
       continue;
     if (
+      !tracksPreserved(proposed, after, resolver, routes) ||
       ambiguousContact(after, resolver, routes) ||
       readabilityRegressed(final, after, resolver) ||
       rails(after) > rails(final) ||

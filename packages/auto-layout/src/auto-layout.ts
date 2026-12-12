@@ -5,7 +5,7 @@ import {
   draftUnits,
 } from "./rule-trace.js";
 import { railCrossingMetrics } from "./readability-rail-crossings.js";
-import { planAutoLayoutV2 } from "./v2/plan-v2.js";
+import { fixedLayoutObjectIdsV2, planAutoLayoutV2 } from "./v2/plan-v2.js";
 import { preferPowerFlow } from "./netlist-power-flow.js";
 import { selectDifferentialStageColumns } from "./differential-stage-columns.js";
 import { selectNetlistPortSides } from "./netlist-port-sides.js";
@@ -1307,7 +1307,7 @@ function routeSelectedFinalist(
         : finishedDocument(source, resolver, simplified);
     const accepted =
       drawing &&
-      !options.fixedInstanceIds?.size &&
+      !fixedLayoutObjectIdsV2(source, effectiveOptions).size &&
       !stopped() &&
       runRule("R181")
         ? improveSignalTracks(source, resolver, simplified, drawing, stopped)

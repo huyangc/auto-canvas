@@ -57,6 +57,10 @@ remain necessary on the actual transaction.
   predicate for diagonal obstructions in track-candidates.ts as in
   routing-audit.ts. Recheck all affected inputs and the derived suite.
 
+- Preserve untouched routes before and after normalization in signal-tracks.ts
+  and shared-track.ts. Use the effective fixed layout set for the v1 gate.
+  Cover both protections in the existing search and signal track tests.
+
 ## Steps
 
 1. Freeze inputs and measure both engines on every Gallery project, active
