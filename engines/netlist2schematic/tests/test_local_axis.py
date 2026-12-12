@@ -160,6 +160,32 @@ class LocalAxisTests(unittest.TestCase):
         pl.column_plan['local_groups'].append(dict(id='next', members=['T', 'R']))
         self.assertFalse(axis.preserves_columns(pl, trial, idx, pin_locked_pair=['R', 'L']))
 
+    def test_valid_fixed_strokes_do_not_imply_a_clear_initial_turn(self):
+        pl, _, nets, idx, _, _ = fixture()
+        with patch.object(axis, 'build_scene') as make:
+            scene = make.return_value
+            scene.pins = {'shared': [scene.start, scene.other]}
+            scene.vertex_check.return_value = (False, 0, {'p'})
+            self.assertEqual(axis._guard(PAR, pl, pl, nets, idx, [], 10000,
+                                         RoutingOptions(), perf_counter()+2), 'blocked_escape')
+            scene.vertex_check.assert_called_once_with('shared', scene.start.escape,
+                                                        scene.prepare_occupied.return_value)
+
+    def test_slide_only_after_obstruction_never_moves_a_fixed_stack(self):
+        pl, comps, nets, idx, structs, ports = case = fixture()
+        with patch.object(axis, '_static_faults', side_effect=[
+                dict(count=1, hard=[]), dict(count=1, hard=[]), dict(count=1, hard=[]),
+                dict(count=0, hard=[])]):
+            out, report = run_case(case)
+        self.assertEqual(report['trials'], 4)
+        self.assertEqual(report['pairs'][0]['actions'][0]['translation'], 2)
+        for n in ('L', 'R'):
+            i = idx[n]
+            self.assertEqual(out.pin_world(i, 'D')[0]-pl.pin_world(i, 'D')[0], 2)
+        self.assertFalse(axis._slide_stacks(out, [idx['L'], idx['R']], idx, [], {idx['L']}, 2, 2))
+        opts = RoutingOptions()
+        self.assertLessEqual(max(map(abs, axis._translations(opts))), opts.center_spacing)
+
     def test_stack_shift_keeps_real_join_and_respects_fixed_member(self):
         pl, _, _, idx = base_placement(
             dict(L=device('nmos', 'a', 'p', 'z'), R=device('nmos', 'b', 'q', 'z'),
@@ -170,3 +196,7 @@ class LocalAxisTests(unittest.TestCase):
         new = axis._outward(*args, set(), 2, .5)
         self.assertEqual(new.pin_world(idx['R'], 'D')[0], new.pin_world(idx['top'], 'D')[0])
         self.assertIsNone(axis._outward(*args, {idx['top']}, 2, .5))
+        join = {'b': [('R', 'D'), ('top', 'D')]}
+        self.assertTrue(axis._keeps_straight_channels(PAR, pl, new, join, idx))
+        new.offset_x[idx['top']] += 2
+        self.assertFalse(axis._keeps_straight_channels(PAR, pl, new, join, idx))

@@ -11,6 +11,7 @@ from netlist2schematic.plugins.layout_shared.branch_alignment import _grid_offse
 from netlist2schematic.plugins.preflight.placement_preflight import _static_faults
 from netlist2schematic.recognition.transistor_topology import CHANNELS, CONTROLS, common_kind
 from netlist2schematic.routing.orthogonal_router import RoutingFailure
+from netlist2schematic.routing.routing_rules import build_scene
 
 
 @dataclass(frozen=True)
@@ -123,6 +124,41 @@ def _outward(pl, ordered, index, edges, fixed, step, fraction):
     return trial if changed else None
 
 
+def _translations(options):
+    # A mirrored input escape may just clip the adjacent gate. Only after
+    # exhausting the stationary trials, slide both columns up to one lane.
+    for k in range(1, 6):
+        distance = k * options.grid_step
+        if distance > options.center_spacing + EPS:
+            break
+        yield distance
+        yield -distance
+
+
+def _slide_stacks(pl, ordered, index, edges, fixed, step, dx):
+    stacks = [_stack(i, index, edges) for i in ordered]
+    if not stacks[0].isdisjoint(stacks[1]):
+        return False
+    moving = stacks[0] | stacks[1]
+    return not (fixed & moving) and all(_shift(pl, i, dx, step) for i in moving)
+
+
+def _keeps_straight_channels(par, before, after, nets, index):
+    # Also protect direct two-pin joins absent from the column evidence.
+    for net, terminals in nets.items():
+        if len(terminals) != 2 or par.power_marker_sym(net):
+            continue
+        (a, pa), (b, pb) = terminals
+        i, j = index[a], index[b]
+        if (pa not in CHANNELS.get(before.comps[i]['symbol'], ())
+                or pb not in CHANNELS.get(before.comps[j]['symbol'], ())):
+            continue
+        if (abs(before.pin_world(i, pa)[0] - before.pin_world(j, pb)[0]) <= EPS
+                and abs(after.pin_world(i, pa)[0] - after.pin_world(j, pb)[0]) > EPS):
+            return False
+    return True
+
+
 def _guard(par, before, trial, nets, index, edges, hpwl, options, stop, pin_locked_pair=()):
     if (not preserves_columns(before, trial, index, pin_locked_pair=pin_locked_pair) or
             (hasattr(trial, 'blocks_contiguous') and not trial.blocks_contiguous())):
@@ -131,11 +167,20 @@ def _guard(par, before, trial, nets, index, edges, hpwl, options, stop, pin_lock
     new = measure(trial, index, edges)['relations']
     if any(b['horizontal_error'] > a['horizontal_error'] + EPS for a, b in zip(old, new)):
         return 'aligned_join'
+    if not _keeps_straight_channels(par, before, trial, nets, index):
+        return 'direct_join'
     if _hpwl(par, trial, nets, index) > hpwl * HPWL_RATIO + EPS:
         return 'length_guard'
     faults = _static_faults(par, trial, nets, index, options, stop)
     if faults['hard'] or faults['count']:
         return 'static_geometry'
+    # Fixed strokes may have legal spacing yet block a neighbouring multi-pin
+    # net's first turn. This is the router's vertex predicate, not a search.
+    scene = build_scene(par, nets, trial, index, options=options, deadline=stop)
+    occupied = scene.prepare_occupied(scene.fixed_segments)
+    for net, pins in scene.pins.items():
+        if len(pins) > 1 and any(not scene.vertex_check(net, pin.escape, occupied)[0] for pin in pins):
+            return 'blocked_escape'
     return None
 
 
@@ -179,7 +224,7 @@ def refine(par, pl, nets, index, pairs, alignment, options, stop, limit):
     hpwl = _hpwl(par, pl, nets, index)
     current = pl
     centered = os.environ.get('NETLIST2SCHEMATIC_RSI_LOCAL_AXIS') == 'centered'
-    report = dict(version=3, centered=centered, trials=0, pairs=[], stop_reason='finished')
+    report = dict(version=4, centered=centered, trials=0, pairs=[], stop_reason='finished')
     alignment['local_axis'] = report
     try:
         for pair in pairs:
@@ -195,13 +240,21 @@ def refine(par, pl, nets, index, pairs, alignment, options, stop, limit):
                 continue
             pin = CONTROLS[pl.comps[a]['symbol']]
             record['before'] = [current.pin_dir(i, pin) for i in ordered]
-            fractions = () if record['before'] == ['west', 'east'] else (0., .5, 1.)
-            for fraction in fractions:
+            proposals = []
+            if record['before'] != ['west', 'east']:
+                proposals = [(0., 0.), (.5, 0.), (1., 0.)]
+                proposals.extend((0., dx) for dx in _translations(options))
+            for fraction, slide in proposals:
+                if slide and 'static_geometry' not in record['rejected']:
+                    break
                 if perf_counter() >= stop or report['trials'] >= limit:
                     report['stop_reason'] = 'local_budget'
                     break
                 report['trials'] += 1
                 trial = _outward(current, ordered, index, edges, fixed, options.grid_step, fraction)
+                if trial is not None and slide and not _slide_stacks(
+                        trial, ordered, index, edges, fixed, options.grid_step, slide):
+                    trial = None
                 reason = 'fixed_or_bounds' if trial is None else _guard(
                     par, current, trial, nets, index, edges, hpwl, options, stop,
                     pin_locked_pair=pair.members if fraction == 0 else ())
@@ -211,7 +264,7 @@ def refine(par, pl, nets, index, pairs, alignment, options, stop, limit):
                 if reason:
                     record['rejected'].append(reason)
                     continue
-                record['actions'].append(dict(kind='outward', stack_fraction=fraction,
+                record['actions'].append(dict(kind='outward', stack_fraction=fraction, translation=slide,
                     origin_span_before=current.pos_of(b)[0]-current.pos_of(a)[0],
                     origin_span_after=trial.pos_of(b)[0]-trial.pos_of(a)[0],
                     moved=[n for n, i in index.items() if trial.pos_of(i) != current.pos_of(i)]))
