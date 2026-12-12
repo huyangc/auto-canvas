@@ -163,3 +163,23 @@ suite passed 48 with 25 skipped. All repository benchmark rows matched
 the previous revision apart from timing. Both corpus drawings with curved
 construction lines had unchanged v1 and v2 edits and metrics. In Algorithm B
 one remained unsupported and the other failed electrical equivalence.
+
+## Route identity and implicit locks
+
+Two further regressions failed before the fix. When two same-net arms
+coincide, normalization can delete an untouched styled route. Check the
+proposed geometry before normalization and verify all untouched branches,
+junctions and proposed paths after replay. The v1 pass also checks the
+effective fixed set, including locked groups and constraints.
+
+Rebuilt and reran all 2,448 primary pairs against the frozen baseline and
+all 864 stress comparisons after both geometry and route protection fixes.
+Each run reproduced all recorded statuses, edit hashes, diagnostics and
+quality metrics. The unchanged repository benchmark also passed. All 2,510
+layout, derived and bridge tests passed. One concurrent slow run exceeded
+the 60-second deadtime limit. After reducing concurrent load, all 48 enabled
+slow tests passed with 25 skipped, without changing the limit.
+
+The repeated three-round timing probe changed the CPU sums by −1.8% (v1)
+and −0.3% (v2), wall sums by −3.2% and −0.8%. These small and variable
+differences do not establish a consistent speedup.

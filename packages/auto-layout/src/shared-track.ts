@@ -2,6 +2,7 @@ import { plannedGeometry } from "./planning-reuse.js";
 import { endpointKey, intersectSegments } from "@icm/derived";
 import { documentObjectIds, type SchematicEdit } from "@icm/edit-engine";
 import {
+  equalJsonValue,
   createRoutePath,
   createdRouteChildIds,
   deriveStableId,
@@ -168,4 +169,66 @@ export function ambiguousContact(
     }
   }
   return false;
+}
+
+// Inspect the proposed geometry before edit normalization can coalesce
+// branches. Include all new arms and their junction in the same snapshot.
+export function proposedTracks(
+  before: SchematicDocument,
+  prefix: readonly SchematicEdit[],
+  routes: RouteBranch[],
+): SchematicDocument {
+  const replaced = new Set(routes.map((r) => r.id));
+  return {
+    ...before,
+    routes: [...before.routes.filter((r) => !replaced.has(r.id)), ...routes],
+    junctions: [
+      ...before.junctions,
+      ...prefix.flatMap((edit) =>
+        edit.kind === "add_junction"
+          ? [
+              {
+                id: edit.junctionId,
+                role: "branch" as const,
+                netId: edit.netId,
+                position: edit.position,
+              },
+            ]
+          : [],
+      ),
+    ],
+  };
+}
+
+// A transaction can renumber legs on a shortened arm. Other branches
+// (including their styles), junctions and the proposed paths must survive.
+export function tracksPreserved(
+  proposed: SchematicDocument,
+  after: SchematicDocument,
+  resolver: SymbolResolver,
+  routes: RouteBranch[],
+) {
+  if (
+    proposed.routes.length !== after.routes.length ||
+    proposed.junctions.length !== after.junctions.length
+  )
+    return false;
+  const wires = new Map(after.routes.map((r) => [r.id, r]));
+  const taps = new Map(after.junctions.map((j) => [j.id, j]));
+  if (proposed.junctions.some((j) => !equalJsonValue(j, taps.get(j.id))))
+    return false;
+  const changed = new Set(routes.map((r) => r.id));
+  return proposed.routes.every((r) => {
+    const actual = wires.get(r.id);
+    if (!actual) return false;
+    if (!changed.has(r.id)) return equalJsonValue(r, actual);
+    return (
+      r.netId === actual.netId &&
+      equalJsonValue(routeEndpoints(r), routeEndpoints(actual)) &&
+      equalJsonValue(
+        plannedGeometry(proposed, resolver, r)?.centerline,
+        plannedGeometry(after, resolver, actual)?.centerline,
+      )
+    );
+  });
 }

@@ -353,3 +353,68 @@ it("flips an elbow to clear a diagonal obstruction without moving the diagonal",
   );
   expect(checkGate0Integrity(before, after, resolver).ok).toBe(true);
 });
+
+it("rejects an elbow flip that normalization would merge into a styled arm", () => {
+  const doc = circuit(
+    { a: "resistor", b: "resistor" },
+    { signal: ["a.1", "b.1"], bar: [] },
+  );
+  doc.presentation.grid = 10;
+  doc.instances.forEach((i, n) => {
+    i.placement = {
+      position: { x: 0, y: 0 },
+      rotation: n ? 0 : 90,
+      mirror: "none",
+    };
+  });
+  const pins = pinPoints(doc, resolver).filter((p) => p.pinName === "1");
+  doc.instances.forEach((i, n) => {
+    const p = pins[n]!.point;
+    i.placement!.position = { x: 200 * n - p.x, y: 200 * n - p.y };
+  });
+  doc.junctions = [
+    { id: "c", netId: "bar", position: { x: 90, y: -30 } },
+    { id: "d", netId: "bar", position: { x: 110, y: 30 } },
+  ];
+  const elbow = (id: string, x: number, y: number) =>
+    createRoutePath({
+      id,
+      netId: "signal",
+      start: { kind: "terminal", instanceId: "a", pinName: "1" },
+      end: { kind: "terminal", instanceId: "b", pinName: "1" },
+      bends: [{ x, y }],
+      modes: ["manual", "manual"],
+    });
+  doc.routes = [
+    createRoutePath({
+      id: "diagonal",
+      netId: "bar",
+      start: { kind: "junction", junctionId: "c" },
+      end: { kind: "junction", junctionId: "d" },
+      bends: [],
+      modes: ["locked"],
+    }),
+    { ...elbow("styled", 0, 200), styleOverride: { color: "#ff0000" } },
+  ];
+  const result: AutoLayoutResult = {
+    edits: [{ kind: "set_route_path", route: elbow("alpha", 200, 0) }],
+    groups: [],
+    diagnostics: [],
+  };
+  const tx = executeTransaction(
+    doc,
+    {
+      documentId: doc.id,
+      transactionId: "styled",
+      actor: { kind: "agent", id: "test" },
+      expectedRevision: doc.revision,
+      edits: result.edits,
+    },
+    { symbolResolver: resolver },
+  );
+  expect(tx.applied).toBe(true);
+  expect(tx.document.routes).toHaveLength(3);
+  expect(
+    improveSignalTracks(doc, resolver, result, tx.document, () => false),
+  ).toBe(result);
+});

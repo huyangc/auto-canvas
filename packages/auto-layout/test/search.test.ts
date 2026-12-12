@@ -523,3 +523,22 @@ it("traces local tracks independently from tree simplification", () => {
   expect(ruleTrace(tree)?.["R175-simplify"].ran).toBeGreaterThan(0);
   expect(tree.edits).not.toEqual(local.edits);
 }, 30000);
+
+it("skips local tracks for a placed instance in a locked layout group", () => {
+  const doc = crossed();
+  const search = defaultLayoutSearch(doc);
+  const base = planAutoLayout(doc, resolver, {
+    search,
+    ablate: new Set(["R175-simplify", "R181"]),
+  });
+  doc.instances = commit(doc, base).instances;
+  doc.layoutGroups = [
+    { id: "frozen", kind: "custom", objectIds: ["a"], locked: true },
+  ];
+  const plan = planAutoLayout(doc, resolver, {
+    search,
+    ablate: new Set(["R175-simplify"]),
+  });
+  expect(plan.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  expect(ruleTrace(plan)?.R181.ran).toBe(0);
+}, 30000);
