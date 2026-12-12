@@ -1,9 +1,10 @@
 """Input-pair refinement on an already organized active frame."""
 from copy import deepcopy
 from dataclasses import dataclass
-import os
+from itertools import combinations
 from time import perf_counter
 
+from netlist2schematic.common.retained_strategies import strategy_mode
 from netlist2schematic.layout.column_pin_alignment import EPS, HPWL_RATIO, measure
 from netlist2schematic.layout.series_alignment import _fixed_ids
 from netlist2schematic.plugins.columns.column_layout import preserves_columns
@@ -66,7 +67,7 @@ def confirmed_pairs(comps, nets, structs, ports):
 
 
 def _axis_mode():
-    return os.environ.get('NETLIST2SCHEMATIC_RSI_LOCAL_AXIS', 'centered')
+    return strategy_mode('NETLIST2SCHEMATIC_RSI_LOCAL_AXIS')
 
 
 def input_pairs(path, cell, comps, nets, structs):
@@ -147,23 +148,27 @@ def _slide_stacks(pl, ordered, index, edges, fixed, step, dx):
     return not (fixed & moving) and all(_shift(pl, i, dx, step) for i in moving)
 
 
-def _keeps_straight_channels(par, before, after, nets, index):
-    # Also protect direct two-pin joins absent from the column evidence.
+def _keeps_straight_channels(par, before, after, nets, index, input_junction=()):
+    # A fork may have no unique column edge. Preserve every existing vertical
+    # join without assigning the other terminals to the same branch.
     for net, terminals in nets.items():
-        if len(terminals) != 2 or par.power_marker_sym(net):
+        if len(terminals) < 2 or par.power_marker_sym(net):
             continue
-        (a, pa), (b, pb) = terminals
-        i, j = index[a], index[b]
-        if (pa not in CHANNELS.get(before.comps[i]['symbol'], ())
-                or pb not in CHANNELS.get(before.comps[j]['symbol'], ())):
+        # Only this confirmed three-way S/E midpoint is meant to change.
+        # The opposite end of its tail still has full alignment protection.
+        if len(terminals) == 3 and input_junction == frozenset(terminals):
             continue
-        if (abs(before.pin_world(i, pa)[0] - before.pin_world(j, pb)[0]) <= EPS
-                and abs(after.pin_world(i, pa)[0] - after.pin_world(j, pb)[0]) > EPS):
-            return False
+        channels = [(index[name], pin) for name, pin in terminals
+                    if pin in CHANNELS.get(before.comps[index[name]]['symbol'], ())]
+        for (i, pa), (j, pb) in combinations(channels, 2):
+            if (abs(before.pin_world(i, pa)[0] - before.pin_world(j, pb)[0]) <= EPS
+                    and abs(after.pin_world(i, pa)[0] - after.pin_world(j, pb)[0]) > EPS):
+                return False
     return True
 
 
-def _guard(par, before, trial, nets, index, edges, hpwl, options, stop, pin_locked_pair=()):
+def _guard(par, before, trial, nets, index, edges, hpwl, options, stop, pin_locked_pair=(),
+           *, input_junction=()):
     if (not preserves_columns(before, trial, index, pin_locked_pair=pin_locked_pair) or
             (hasattr(trial, 'blocks_contiguous') and not trial.blocks_contiguous())):
         return 'column_guard'
@@ -171,7 +176,7 @@ def _guard(par, before, trial, nets, index, edges, hpwl, options, stop, pin_lock
     new = measure(trial, index, edges)['relations']
     if any(b['horizontal_error'] > a['horizontal_error'] + EPS for a, b in zip(old, new)):
         return 'aligned_join'
-    if not _keeps_straight_channels(par, before, trial, nets, index):
+    if not _keeps_straight_channels(par, before, trial, nets, index, input_junction):
         return 'direct_join'
     if _hpwl(par, trial, nets, index) > hpwl * HPWL_RATIO + EPS:
         return 'length_guard'
@@ -242,7 +247,10 @@ def refine(par, pl, nets, index, pairs, alignment, options, stop, limit):
             if current.cell_of[a][0] != current.cell_of[b][0]:
                 record['skip'] = 'different_rows'
                 continue
-            pin = CONTROLS[pl.comps[a]['symbol']]
+            symbol = pl.comps[a]['symbol']
+            pin = CONTROLS[symbol]
+            source = CHANNELS[symbol][1]
+            junction = frozenset([(name, source) for name in pair.members] + [(pair.tail, pair.terminal)])
             record['before'] = [current.pin_dir(i, pin) for i in ordered]
             proposals = []
             if record['before'] != ['west', 'east']:
@@ -261,7 +269,7 @@ def refine(par, pl, nets, index, pairs, alignment, options, stop, limit):
                     trial = None
                 reason = 'fixed_or_bounds' if trial is None else _guard(
                     par, current, trial, nets, index, edges, hpwl, options, stop,
-                    pin_locked_pair=pair.members if fraction == 0 else ())
+                    pin_locked_pair=pair.members if fraction == 0 else (), input_junction=junction)
                 if perf_counter() >= stop:
                     report['stop_reason'] = 'local_budget'
                     break
@@ -284,7 +292,8 @@ def refine(par, pl, nets, index, pairs, alignment, options, stop, limit):
             if trial is None:
                 record['tail_skip'] = action
                 continue
-            reason = _guard(par, current, trial, nets, index, edges, hpwl, options, stop)
+            reason = _guard(par, current, trial, nets, index, edges, hpwl, options, stop,
+                            input_junction=junction)
             if perf_counter() >= stop:
                 report['stop_reason'] = 'local_budget'
                 break

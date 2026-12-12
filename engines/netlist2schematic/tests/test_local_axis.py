@@ -41,6 +41,24 @@ def run_case(case, *, stop=None, limit=4, edges=()):
 
 
 class LocalAxisTests(unittest.TestCase):
+    def setUp(self):
+        env = patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop('NETLIST2SCHEMATIC_RSI_DEFAULTS', None)
+        os.environ.pop('NETLIST2SCHEMATIC_RSI_LOCAL_AXIS', None)
+
+    def test_historical_group_rollback_and_single_override(self):
+        os.environ['NETLIST2SCHEMATIC_RSI_DEFAULTS'] = 'off'
+        _, comps, nets, _, structs, ports = fixture()
+        with patch('netlist2schematic.rendering.presentation.prepare_presentation',
+                   return_value={'named_ports': ports}) as presentation:
+            self.assertEqual(axis.input_pairs('unused', 'top', comps, nets, structs), ())
+            presentation.assert_not_called()
+            os.environ['NETLIST2SCHEMATIC_RSI_LOCAL_AXIS'] = 'centered'
+            self.assertTrue(axis.input_pairs('unused', 'top', comps, nets, structs))
+            presentation.assert_called_once()
+
     def test_external_ports_skeleton_budget_roundtrip_and_reference_candidate(self):
         from netlist2schematic.common.sa_saved import load_placement
         from netlist2schematic.flow.run_flow import _saved_positions
@@ -263,6 +281,31 @@ class LocalAxisTests(unittest.TestCase):
         self.assertFalse(axis._slide_stacks(out, [idx['L'], idx['R']], idx, [], {idx['L']}, 2, 2))
         opts = RoutingOptions()
         self.assertLessEqual(max(map(abs, axis._translations(opts))), opts.center_spacing)
+
+    def test_centering_does_not_split_a_previously_aligned_fork(self):
+        for symbol in ('nmos', 'npn'):
+            devices = dict(L=device(symbol, 'x', 'p', 'shared'),
+                           R=device(symbol, 'y', 'q', 'shared'),
+                           T=device(symbol, 'shared', 'bias', 'fork'),
+                           A=device(symbol, 'fork', 'v', '0'),
+                           B=device(symbol, 'fork', 'w', '0'))
+            pl, comps, nets, index = base_placement(devices,
+                dict(L=(1, 2), R=(1, 4), T=(2, 2), A=(3, 2), B=(3, 4)))
+            pl.orient[index['R']] = 1
+            _, _, _, _, structs, ports = fixture(symbol)
+            trial, report = run_case((pl, comps, nets, index, structs, ports))
+            self.assertEqual(report['pairs'][0]['tail_skip'], 'direct_join')
+            self.assertIs(trial, pl)
+            drain, source = axis.CHANNELS[symbol]
+            self.assertEqual(trial.pin_world(index['T'], source)[0],
+                             trial.pin_world(index['A'], drain)[0])
+            # Translating the aligned neighbors together may still be safe.
+            together = deepcopy(pl)
+            together.offset_x = [8. if c['id'] in ('T', 'A') else 0. for c in comps]
+            junction = frozenset(nets['shared'])
+            self.assertTrue(axis._keeps_straight_channels(PAR, pl, together, nets, index, junction))
+            together.offset_x[index['A']] = 0.
+            self.assertFalse(axis._keeps_straight_channels(PAR, pl, together, nets, index, junction))
 
     def test_stack_shift_keeps_real_join_and_respects_fixed_member(self):
         pl, _, _, idx = base_placement(

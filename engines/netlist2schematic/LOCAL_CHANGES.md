@@ -487,6 +487,7 @@ repository checker. An upstream update must reconcile these local additions.
 | `docs/rsi-eval100/local-axis-evaluation.md` | Local addition |
 | `docs/rsi-eval100/local-axis-plan.md` | Local addition |
 | `docs/rsi-eval100/local-axis-results.md` | Local addition |
+| `netlist2schematic/common/retained_strategies.py` | Local addition |
 | `netlist2schematic/flow/aesthetic_flow.py` | Local override |
 | `netlist2schematic/layout/local_axis.py` | Local addition |
 | `netlist2schematic/layout/structured_placement.py` | Local override |
@@ -494,3 +495,4 @@ repository checker. An upstream update must reconcile these local additions.
 | `netlist2schematic/plugins/passive_skeleton/candidates.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/packing_recovery.py` | Local override |
 | `tests/test_local_axis.py` | Local addition |
+| `tests/test_retained_defaults.py` | Local addition |
