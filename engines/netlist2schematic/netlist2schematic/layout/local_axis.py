@@ -65,7 +65,7 @@ def confirmed_pairs(comps, nets, structs, ports):
 
 
 def input_pairs(path, cell, comps, nets, structs):
-    if not cell or os.environ.get('NETLIST2SCHEMATIC_RSI_LOCAL_AXIS') != 'outward':
+    if not cell or os.environ.get('NETLIST2SCHEMATIC_RSI_LOCAL_AXIS') not in ('outward', 'centered'):
         return ()
     from netlist2schematic.rendering.presentation import prepare_presentation
     ports = prepare_presentation(path, cell, comps, nets)['named_ports']
@@ -139,6 +139,38 @@ def _guard(par, before, trial, nets, index, edges, hpwl, options, stop):
     return None
 
 
+def _center_tail(pl, pair, ordered, index, fixed, step):
+    """Move only the terminal of the dedicated tail towards the actual S/E midpoint."""
+    if pair.tail not in index:
+        return None, 'not_in_frame'
+    t = index[pair.tail]
+    if t in fixed:
+        return None, 'fixed_tail'
+    symbol = pl.comps[ordered[0]]['symbol']
+    source = CHANNELS[symbol][1]
+    down = symbol in ('nmos', 'npn')
+    toward, back = ('south', 'north') if down else ('north', 'south')
+    if (any(pl.pin_dir(i, source) != toward for i in ordered)
+            or pl.pin_dir(t, pair.terminal) != back):
+        return None, 'ports_not_facing'
+    x, y = pl.pin_world(t, pair.terminal)
+    ends = [pl.pin_world(i, source) for i in ordered]
+    if any((y-sy if down else sy-y) <= EPS for _, sy in ends):
+        return None, 'tail_order'
+    midpoint = sum(px for px, _ in ends) / 2
+    trial = deepcopy(pl)
+    if not hasattr(trial, 'offset_x'):
+        trial.offset_x = [0.] * len(pl.comps)
+    dx = _grid_offset(trial, t, trial.offset_x[t]+midpoint-x, step)
+    if dx is None:
+        return None, 'bounds'
+    trial.offset_x[t] = dx
+    after = trial.pin_world(t, pair.terminal)[0]
+    if abs(midpoint-after) >= abs(midpoint-x)-EPS:
+        return None, 'no_gain'
+    return trial, dict(kind='tail_center', target=midpoint, from_x=x, to_x=after)
+
+
 def refine(par, pl, nets, index, pairs, alignment, options, stop, limit):
     """Spend the remaining local quota. Publish only completed trial copies."""
     start = perf_counter()
@@ -146,7 +178,8 @@ def refine(par, pl, nets, index, pairs, alignment, options, stop, limit):
     fixed = _fixed_ids(pl, pl.comps)
     hpwl = _hpwl(par, pl, nets, index)
     current = pl
-    report = dict(version=1, trials=0, pairs=[], stop_reason='finished')
+    centered = os.environ.get('NETLIST2SCHEMATIC_RSI_LOCAL_AXIS') == 'centered'
+    report = dict(version=2, centered=centered, trials=0, pairs=[], stop_reason='finished')
     alignment['local_axis'] = report
     try:
         for pair in pairs:
@@ -162,10 +195,8 @@ def refine(par, pl, nets, index, pairs, alignment, options, stop, limit):
                 continue
             pin = CONTROLS[pl.comps[a]['symbol']]
             record['before'] = [current.pin_dir(i, pin) for i in ordered]
-            if record['before'] == ['west', 'east']:
-                record['skip'] = 'already_outward'
-                continue
-            for fraction in (0., .5, 1.):
+            fractions = () if record['before'] == ['west', 'east'] else (0., .5, 1.)
+            for fraction in fractions:
                 if perf_counter() >= stop or report['trials'] >= limit:
                     report['stop_reason'] = 'local_budget'
                     break
@@ -183,6 +214,25 @@ def refine(par, pl, nets, index, pairs, alignment, options, stop, limit):
                     moved=[n for n, i in index.items() if trial.pos_of(i) != current.pos_of(i)]))
                 current = trial
                 break
+            if not centered:
+                continue
+            if report['trials'] >= limit or perf_counter() >= stop:
+                report['stop_reason'] = 'local_budget'
+                break
+            report['trials'] += 1
+            trial, action = _center_tail(current, pair, ordered, index, fixed, options.grid_step)
+            if trial is None:
+                record['tail_skip'] = action
+                continue
+            reason = _guard(par, current, trial, nets, index, edges, hpwl, options, stop)
+            if perf_counter() >= stop:
+                report['stop_reason'] = 'local_budget'
+                break
+            if reason:
+                record['tail_skip'] = reason
+                continue
+            record['actions'].append(action)
+            current = trial
     except RoutingFailure as exc:
         if exc.diagnostics.get('reason') != 'quality_time_budget':
             raise
