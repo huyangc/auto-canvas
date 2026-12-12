@@ -24,6 +24,12 @@ class TrackTests(unittest.TestCase):
         self.assertIsNone(track_sampling.policy(Scene(), [range(0, 4000, 20)]*2))
         self.assertIsNone(track_sampling.policy(Scene(RoutingOptions(max_nodes=30000)), dense))
 
+    def test_tight_expansion_limit_preserves_original_search(self):
+        axes = [range(200), range(202)]
+        scene = Scene(RoutingOptions(max_expansions=600))
+        self.assertIsNone(track_sampling.policy(scene, axes))
+        self.assertIsNotNone(track_sampling.policy(Scene(), axes))
+
     def route(self, scene, margin=150., deadline=None):
         stats = dict(attempts=0, graph_nodes=0, expanded_states=0,
                      track_sampling=dict(pitch=12., searches=0, dense_retries=0,
