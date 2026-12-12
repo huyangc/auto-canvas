@@ -205,3 +205,14 @@ the limit. The cap can leave later routes unexplored. These times cover
 only shortlist generation. General planning timings above predate this
 cap. The combined run passed 2,511 tests, the slow suite passed 48 with
 25 skipped and the repository benchmark matched apart from timing.
+
+## Full replay budget
+
+The capped shortlist reproduced all 3,312 corpus results except for timing.
+A separate test with two pairs of short doglegs and a crossed elbow
+showed that longer shared stubs could use all 12 full replays. Apply the
+same crossing, bend and wire length checks to the incremental preview
+and to the normalized replay. The test initially left one crossing.
+After the fix it cleared the crossing. All 2,512 local module tests and
+48 enabled slow tests passed (25 skipped). The repository benchmark
+matched the previous revision apart from timing.

@@ -1,3 +1,8 @@
+import { pinPoints } from "../src/geometry.js";
+import { auditRouting } from "../src/routing-audit.js";
+import { improveSignalTracks } from "../src/signal-tracks.js";
+import { replayEdits } from "../src/transaction.js";
+import type { AutoLayoutResult } from "../src/types.js";
 import { createRoutePath } from "@icm/model";
 import { builtInSymbols, InMemorySymbolResolver } from "@icm/symbols";
 import { expect, it } from "vitest";
@@ -45,4 +50,88 @@ it("bounds scoring before previewing a large set of disjoint doglegs", () => {
     count + 1 + Math.floor(4_000_000 / (9 * (count - 1))),
   );
   expect(plans).toEqual(signalTrackCandidates(doc, doc, resolver, () => false));
+});
+
+it("reserves full replays for promising routes when unrelated shared stubs would add length", () => {
+  const resolver = new InMemorySymbolResolver(builtInSymbols);
+  const doc = circuit(
+    { a: "resistor", b: "resistor" },
+    { left: ["a.1"], right: ["b.1"], signal: [], bar: [] },
+  );
+  doc.presentation.grid = 10;
+  function tap(id: string, netId: string, x: number, y: number) {
+    doc.junctions.push({ id, netId, position: { x, y } });
+    return { kind: "junction" as const, junctionId: id };
+  }
+  // Each pair generates six possible shared stubs, all longer than the
+  // shortest paths already in place. The two pairs could spend all 12 replays.
+  doc.instances.forEach((i, n) => {
+    i.placement = {
+      position: { x: 600 * n, y: 0 },
+      rotation: 0,
+      mirror: "none",
+    };
+  });
+  for (const pin of pinPoints(doc, resolver).filter((p) => p.pinName === "1")) {
+    const { x, y } = pin.point,
+      netId = pin.instanceId === "a" ? "left" : "right";
+    for (const s of [-1, 1]) {
+      doc.routes.push(
+        createRoutePath({
+          id: netId + s,
+          netId,
+          start: { kind: "terminal", instanceId: pin.instanceId, pinName: "1" },
+          end: tap("end" + netId + s, netId, x + s * 200, y + s * 160),
+          bends: [
+            { x: x + s * 80, y },
+            { x: x + s * 80, y: y + s * 160 },
+          ],
+          modes: ["manual", "manual", "manual"],
+        }),
+      );
+    }
+  }
+  doc.routes.push(
+    createRoutePath({
+      id: "obstacle",
+      netId: "bar",
+      start: tap("c", "bar", -460, -30),
+      end: tap("d", "bar", -430, 30),
+      bends: [],
+      modes: ["locked"],
+    }),
+  );
+  const route = createRoutePath({
+    id: "elbow",
+    netId: "signal",
+    start: tap("s", "signal", -500, 0),
+    end: tap("t", "signal", -400, 100),
+    bends: [{ x: -400, y: 0 }],
+    modes: ["manual", "manual"],
+  });
+  doc.routes.push(route);
+  const plan: AutoLayoutResult = {
+    edits: [{ kind: "set_route_path", route }],
+    groups: [],
+    diagnostics: [],
+  };
+  const before = replayEdits(doc, resolver, plan.edits);
+  expect(before.ok).toBe(true);
+  expect(auditRouting(before.document, resolver).problems).toEqual([]);
+  expect(
+    signalTrackCandidates(doc, before.document, resolver, () => false).filter(
+      (c) => c.prefix.length,
+    ),
+  ).toHaveLength(12);
+  expect(auditRouting(before.document, resolver).crossings).toBe(1);
+  const result = improveSignalTracks(
+    doc,
+    resolver,
+    plan,
+    before.document,
+    () => false,
+  );
+  const after = replayEdits(doc, resolver, result.edits);
+  expect(after.ok).toBe(true);
+  expect(auditRouting(after.document, resolver).crossings).toBe(0);
 });

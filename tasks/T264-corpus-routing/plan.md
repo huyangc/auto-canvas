@@ -65,6 +65,9 @@ remain necessary on the actual transaction.
   track shortlist before the preview cap. Check deterministic truncation
   and profile disjoint doglegs at four scales.
 
+- Check preview crossings and wire length before full source replay, retaining
+  the full audit. Cover competition between shared stubs and elbow flips.
+
 ## Steps
 
 1. Freeze inputs and measure both engines on every Gallery project, active
