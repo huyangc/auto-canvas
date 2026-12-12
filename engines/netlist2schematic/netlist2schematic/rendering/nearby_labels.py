@@ -93,7 +93,13 @@ def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
     indexed = strategy_mode('NETLIST2SCHEMATIC_RSI_LABEL_INDEX') == 'local'
     started=perf_counter();deadline=started+seconds
     pools=[];completed=[];completion_attempts=0
-    for record in records:
+    allow_pair = (slot_completion == 'joint-boundary' or
+                  (slot_completion == 'boundary' and
+                   strategy_mode('NETLIST2SCHEMATIC_RSI_LABEL_PAIR') == 'boundary'))
+
+    def build_pool(index, *, supplement=False):
+        nonlocal completion_attempts
+        record = records[index]
         own=record.get('owner_box')
         component=record.get('component') if record['kind']=='component' else None
         candidates=list(record['candidates'])
@@ -135,7 +141,9 @@ def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
             pool.append(((0,0,gap,order),x,y,align,bounds,0,0,0))
         for order,(x,y,align) in enumerate(candidates):
             add_candidate(order,x,y,align)
-        if not pool and own is not None and slot_completion=='boundary' and perf_counter()<deadline:
+        if ((not pool or supplement) and own is not None
+                and slot_completion in ('boundary', 'joint-boundary') and perf_counter()<deadline):
+            before = len(pool)
             for order,(x,y,align) in enumerate(boundary_candidates(
                     record,boxes,wires,bounds_of,font_size,deadline=deadline),len(candidates)):
                 if perf_counter()>=deadline:break
@@ -145,11 +153,12 @@ def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
                 ox,oy=record.get('origin',(0.,0.))
                 x,y=round(x-ox,2)+ox,round(y-oy,2)+oy
                 add_candidate(order,x,y,align)
-            if pool:completed.append(len(pools))
+            if len(pool)>before:completed.append(index)
         pool.sort(key=lambda item:item[0])
         # Keep several directions available instead of letting one row of
         # almost identical nearby slots consume all options.
-        pools.append(pool[:64])
+        return pool[:64]
+    pools = [build_pool(i) for i in range(len(records))]
     missing=[dict(kind=r['kind'],text=r['text'],component=r.get('component'))
              for r,p in zip(records,pools) if not p]
     if missing:
@@ -184,7 +193,24 @@ def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
             if states>=max_states or perf_counter()>=deadline:break
         return False
 
-    if not solve(list(range(len(records)))):
+    solved = solve(list(range(len(records))))
+    pairs = []
+    if not solved and allow_pair and states < max_states and perf_counter() < deadline:
+        # Individually nonempty slots can all cover the same pocket. Supplement
+        # only proven incompatible pairs, once per owner, on the original clock.
+        for i, pool in enumerate(pools):
+            if perf_counter() >= deadline:
+                break
+            for j in range(i):
+                if all(_overlap(a[4],b[4],2) for a in pool for b in pools[j]):
+                    pairs.append((j,i))
+        for i in sorted({i for pair in pairs for i in pair} - set(completed)):
+            if perf_counter() >= deadline:
+                break
+            pools[i] = build_pool(i,supplement=True)
+        if pairs and perf_counter() < deadline:
+            solved = solve(list(range(len(records))))
+    if not solved:
         raise ValueError('Nearby label assignment exhausted its finite search; labels were not detached from owners')
     report=dict(version=VERSION,
         states=states,max_component_gap=2.5*font_size,max_supply_gap=4.25*font_size,
@@ -193,4 +219,6 @@ def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
         report['slot_completion']=dict(version=COMPLETION_VERSION,
             record_indices=completed,attempts=completion_attempts,
             maximum_per_record=1024,policy_unchanged=True)
+        if pairs:
+            report['slot_completion']['conflicting_pairs'] = [list(pair) for pair in pairs]
     return [selected[i] for i in range(len(records))],report
