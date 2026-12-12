@@ -262,3 +262,94 @@ it("keeps routes clear of locked drafting ink while reducing crossings", () => {
   expect(auditRouting(after, resolver).draftingProblems).toEqual([]);
   expect(after.drafting).toEqual(before.drafting);
 });
+
+it("keeps a crossing reduction out of the interior of a curved construction line", () => {
+  const { doc, result, replay } = fixture(false);
+  const start = { x: 40, y: -145 };
+  doc.drafting = {
+    objects: [
+      {
+        id: "arc",
+        kind: "construction-line",
+        locked: true,
+        zIndex: 0,
+        anchor: { kind: "free", position: start },
+        points: [start, { x: 120, y: -145 }],
+        curveControls: [{ x: 80, y: -75 }],
+        lineStyle: "solid",
+      },
+    ],
+  };
+  const before = replay(result);
+  expect(auditRouting(before, resolver).problems).toEqual([]);
+  const after = replay(
+    improveSignalTracks(doc, resolver, result, before, () => false),
+  );
+  const branch = after.routes.find((r) => r.id === "branch")!;
+  const track = plannedGeometry(after, resolver, branch)!.centerline[1]!.y;
+  expect(track < -145 || track > -110).toBe(true);
+  expect(auditRouting(after, resolver).draftingProblems).toEqual([]);
+});
+
+it("flips an elbow to clear a diagonal obstruction without moving the diagonal", () => {
+  const doc = circuit({}, { signal: [], bar: [] });
+  doc.presentation.grid = 10;
+  for (const [id, netId, x, y] of [
+    ["a", "signal", 0, 0],
+    ["b", "signal", 100, 100],
+    ["c", "bar", 40, -30],
+    ["d", "bar", 70, 30],
+  ] as const)
+    doc.junctions.push({ id, netId, position: { x, y } });
+  const end = (junctionId: string) => ({
+    kind: "junction" as const,
+    junctionId,
+  });
+  const diagonal = createRoutePath({
+    id: "diagonal",
+    netId: "bar",
+    start: end("c"),
+    end: end("d"),
+    bends: [],
+    modes: ["locked"],
+  });
+  const elbow = createRoutePath({
+    id: "elbow",
+    netId: "signal",
+    start: end("a"),
+    end: end("b"),
+    bends: [{ x: 100, y: 0 }],
+    modes: ["manual", "manual"],
+  });
+  doc.routes.push(diagonal, elbow);
+  const result: AutoLayoutResult = {
+    edits: [{ kind: "set_route_path", route: elbow }],
+    diagnostics: [],
+    groups: [],
+  };
+  const replay = (plan: AutoLayoutResult) => {
+    const tx = executeTransaction(
+      doc,
+      {
+        documentId: doc.id,
+        transactionId: "flip",
+        actor: { kind: "agent", id: "test" },
+        expectedRevision: doc.revision,
+        edits: plan.edits,
+      },
+      { symbolResolver: resolver },
+    );
+    expect(tx.applied).toBe(true);
+    return tx.document;
+  };
+  const before = replay(result);
+  expect(auditRouting(before, resolver).crossings).toBe(1);
+  const after = replay(
+    improveSignalTracks(doc, resolver, result, before, () => false),
+  );
+  expect(auditRouting(after, resolver).crossings).toBe(0);
+  expect(after.routes.find((r) => r.id === "diagonal")).toEqual(
+    before.routes.find((r) => r.id === "diagonal"),
+  );
+  expect(checkGate0Integrity(before, after, resolver).ok).toBe(true);
+});

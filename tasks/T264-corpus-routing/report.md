@@ -148,3 +148,18 @@ by +5.4% and +2.5% under concurrent load. No timed sample changed in the
 review reruns. Do not use those numbers as latency predictions. An overlapping
 slow-suite run hit the unchanged 60-second deadtime timeout. The final run
 with three workers passed all enabled tests.
+
+## Curve bounds and diagonal obstructions
+
+A second review reproduced two additional edge cases. Construction-line
+bounds now include interior quadratic extrema along both axes, with the
+existing stroke padding. The shared geometry change also affects consumers
+outside auto layout. Diagonal obstacles now use the audit's strict segment
+intersection predicate when ranking potential elbow flips.
+
+The two route regressions and the geometry test failed before the fix.
+The combined layout, derived and bridge run passed 2,508 tests. The slow
+suite passed 48 with 25 skipped. All repository benchmark rows matched
+the previous revision apart from timing. Both corpus drawings with curved
+construction lines had unchanged v1 and v2 edits and metrics. In Algorithm B
+one remained unsupported and the other failed electrical equivalence.

@@ -474,3 +474,19 @@ describe("polarity drafting text", () => {
     );
   });
 });
+
+it("encloses quadratic extrema without including the distant control point", () => {
+  const doc = createEmptyDocument("curve", "Curve");
+  const start = { x: 0, y: 0 };
+  const geometry = resolveDraftingObjectGeometry(doc, resolver, {
+    id: "curve",
+    kind: "construction-line",
+    locked: true,
+    zIndex: 0,
+    anchor: { kind: "free", position: start },
+    lineStyle: "solid",
+    points: [start, { x: 80, y: 0 }, { x: 80, y: 40 }, { x: 100, y: 40 }],
+    curveControls: [{ x: 40, y: -80 }, { x: 140, y: 20 }, null],
+  });
+  expect(geometry.bounds).toEqual({ x: -6, y: -46, width: 122, height: 92 });
+});

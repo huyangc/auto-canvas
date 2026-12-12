@@ -697,6 +697,23 @@ function resolveCallout(
 function resolveConstructionLine(
   object: Extract<DraftingObject, { kind: "construction-line" }>,
 ) {
+  // Quadratic extrema can lie beyond both vertices. Include the interior
+  // roots of each coordinate's derivative, not the off-curve handles.
+  const extent = [...object.points];
+  for (const [index, control] of (object.curveControls ?? []).entries()) {
+    const a = object.points[index],
+      b = object.points[index + 1];
+    if (!control || !a || !b) continue;
+    for (const axis of ["x", "y"] as const) {
+      const start = control[axis] - a[axis],
+        end = b[axis] - control[axis];
+      if (start * end >= 0) continue;
+      const t = start / (start - end);
+      const at = (k: "x" | "y") =>
+        (1 - t) ** 2 * a[k] + 2 * (1 - t) * t * control[k] + t * t * b[k];
+      extent.push({ x: at("x"), y: at("y") });
+    }
+  }
   return {
     kind: "construction-line" as const,
     points: object.points,
@@ -708,7 +725,7 @@ function resolveConstructionLine(
           ? { ...object.curveControls[index] }
           : null,
     ),
-    bounds: paddedBounds(unionBounds(object.points), STROKE_PADDING),
+    bounds: paddedBounds(unionBounds(extent), STROKE_PADDING),
     diagnostics: [] as [],
   };
 }
