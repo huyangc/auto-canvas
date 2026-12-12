@@ -275,3 +275,9 @@ and +0.4% and −2.0% for wall time. The median per-input CPU ratios were
 1.002 and 1.000. The separate 1,000-dogleg shortlist probe took 103 ms
 on repeat. The measurements support a faster bounded shortlist on that
 workload and no broad speedup claim.
+
+The follow-up also checks cancellation after the initial audit, during
+route collection and while assembling shared proposals. Two new tests
+initially observed unnecessary work after expiry and now pass. All 2,520
+module tests passed. The full slow suite passed 48 with 25 skipped and
+repository benchmark results matched apart from timing.
