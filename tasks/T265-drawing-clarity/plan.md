@@ -157,12 +157,65 @@ and replay tools local. No API-key jobs.
    ablation and an additional source replay. Check both axes and a held
    member. Repeat the full comparisons. Check empty ink bounds as well.
 
+10. Long channels can remain between very short leads. Moving just
+    one device trades wire length with the next lead. Build a directed
+    graph on the independent R182 movements and let the other end of
+    a short lead follow a slide (R187). Carry all transitively affected
+    axes as a single proposal. Bound the traversal, require two grid
+    steps on shortened leads and keep R185's replay, origin, caption,
+    grouping, clearance and energy guards. Keep every single-device
+    proposal. On both primary runs, the first three
+    slides accounted for most of the measured savings. Rebuild on
+    each accepted move. A separate repeat of the leading-edge step
+    also saved length on both input groups. Allow each of R185 and
+    R187 up to three slides before R186. Share each rule's probe and
+    replay limits across its slides. Cover
+    both directions, longer chains, locking, cancellation, edit limits
+    and ablation. Update aligned-moves.ts, drawing-candidates.ts,
+    leading-edge.ts, signal-tracks.ts and rule-trace.ts in the same
+    scope. Check the proposal in isolation and on all input groups.
+
+11. Checking every replay against the PR base exposed stale fallback
+    coordinates after channel compression. Use a common edit translation
+    and anchor check in channel-compaction.ts and leading-edge.ts for
+    R183, R185 and R187. Translate a fallback with its target and only
+    after the relevant placement. Preserve existing offsets, label
+    identities, leg parameters and cleanup edits. Audit all object and
+    route anchors, including labels that remain readable while attached.
+    Add separate route and object regressions to the drawing tests and
+    record the rule in the specification.
+
+12. The full editor regression for a matched RC reference failed
+    even though both private RC traces retained their spacing and
+    bends. Disabling R187 restored the original offset. A short lead
+    was pulling the common feed and its port without the two branches.
+    Treat parallel straight series RC branches and their shared signal
+    hosts as a placement unit in aligned-moves.ts. Use the same protection
+    for channel cuts and axis slides. Do not bind other loads on a
+    supply rail. Test an independent shared feed and an ordinary short
+    chain, keep the editor assertion and run all paired comparisons again.
+    Also reapply both planners to the same delivered schematics.
+
+13. Replaying the existing slow differential tests exposed a common
+    axis lost by a coupled slide. The original and renamed inputs failed
+    alike. A separate scan of the two full runs also found broken port
+    pairs and displaced devices in electrically reflected groups. Preserve
+    each detected pair, the shared axis, centre devices and port departures
+    in all geometry changes after R181. Keep balanced shortening and common
+    translations available. Reuse the R170 axes and port directions from
+    netlist-port-symmetry.ts, netlist-port-sides.ts and port-convention.ts.
+    Keep the R170 selection rules intact. Implement the check through
+    drawing-guards.ts and drawing-ports.ts. Test both axes, partially
+    aligned ports and components with no port. Keep the existing two
+    permutations. Re-measure the offsets per pair throughout the dataset.
+
 ## Acceptance
 
 ```sh
 pnpm --filter @icm/auto-layout... --filter @icm/render-svg... --filter @icm/spice... build
 pnpm test:local packages/auto-layout/test packages/derived/src packages/netlist2schematic-bridge/test --maxWorkers=4
 pnpm test:local packages/render-svg/src --maxWorkers=4
+pnpm test:local apps/editor/src/features/auto-layout/matched-rc-layout.test.ts --maxWorkers=1
 pnpm test:slow --maxWorkers=3
 pnpm typecheck
 pnpm lint

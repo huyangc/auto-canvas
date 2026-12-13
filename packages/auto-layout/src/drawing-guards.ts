@@ -1,3 +1,4 @@
+import { preservesDrawingReflections } from "./drawing-ports.js";
 import { visibleInstanceBounds } from "@icm/derived";
 import { compareLabelReadings } from "./drawing-labels.js";
 import { plannedGeometry, planningMemo } from "./planning-reuse.js";
@@ -198,6 +199,8 @@ export function checkedDrawing(
       for (const key of centred) if (!next.has(key)) return;
     }
     if (
+      stopped() ||
+      !preservesDrawingReflections(final, after, resolver) ||
       !preservesReadableRcBranches(final, after, resolver) ||
       !retainsRcBends(
         seriesRcReading(final, resolver),

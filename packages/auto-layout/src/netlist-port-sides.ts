@@ -22,9 +22,9 @@ import {
   placement,
   withPlacements,
 } from "./geometry.js";
-import { channelPins, classifyNets } from "./net-roles.js";
+import { channelPins } from "./net-roles.js";
 import { isMarker } from "./placement-connectivity.js";
-import { portDirection } from "./port-convention.js";
+import { portRoles } from "./port-convention.js";
 import { routedGuards } from "./routed-search-score.js";
 import { auditRouting } from "./routing-audit.js";
 import type { AutoLayoutResult, Placement } from "./types.js";
@@ -54,18 +54,6 @@ function samePlacement(a: Placement, b: Placement) {
 
 function seatKey(source: SchematicDocument, seats: Seats) {
   return JSON.stringify(source.instances.map((i) => seats.get(i.id)));
-}
-
-function portRoles(source: SchematicDocument, resolver: SymbolResolver) {
-  const roles = classifyNets(source, resolver);
-  const ports = source.instances.flatMap((i) => {
-    if (i.symbolId !== "port" && i.symbolId !== "port-filled") return [];
-    const net = roles.pinNet(i.id, "P");
-    if (!net) return [];
-    const dir = portDirection(source, roles, net);
-    return dir ? [{ id: i.id, net, left: dir === "input" }] : [];
-  });
-  return { roles, ports };
 }
 
 function portGeometry(

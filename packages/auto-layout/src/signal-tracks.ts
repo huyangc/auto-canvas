@@ -12,7 +12,7 @@ import {
 import { clearDraftingEdges } from "./clear-drafting-edges.js";
 import { clearStruckLabels } from "./clear-struck-labels.js";
 import { alignCaptionLines } from "./caption-lines.js";
-import { closeLeadingEdge } from "./leading-edge.js";
+import { shortenLeads } from "./leading-edge.js";
 import { cleanupLength, closeChannels } from "./channel-compaction.js";
 import type { PortCheck } from "./drawing-ports.js";
 import { checkedDrawing } from "./drawing-guards.js";
@@ -245,18 +245,21 @@ export function refineDrawing(
     retainedRule("R184", polished.result.edits, drawing.result.edits);
     drawing = polished;
   }
-  if (!drafting && !stopped() && runRule("R185")) {
-    const compact = closeLeadingEdge(
-      source,
-      resolver,
-      drawing,
-      stopped,
-      gateSource,
-      reservedEdits,
-    );
-    retainedRule("R185", compact.result.edits, drawing.result.edits);
-    drawing = compact;
-  }
+  if (!drafting)
+    for (const pass of ["R185", "R187"] as const) {
+      if (stopped() || !runRule(pass)) continue;
+      const compact = shortenLeads(
+        source,
+        resolver,
+        drawing,
+        stopped,
+        gateSource,
+        reservedEdits,
+        pass,
+      );
+      retainedRule(pass, compact.result.edits, drawing.result.edits);
+      drawing = compact;
+    }
   if (drawing.final.annotations.length >= 2 && !stopped() && runRule("R186")) {
     const aligned = alignCaptionLines(
       source,

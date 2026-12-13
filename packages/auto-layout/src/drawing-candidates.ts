@@ -312,7 +312,7 @@ function slideCandidates(
   groups: readonly RecognizedGroup[],
   paths: Map<RouteBranch, Shape>,
   crossed: boolean,
-  leading?: ReadonlySet<string>,
+  leading?: ReadonlySet<string> | "linked",
 ) {
   const changes: Change[] = [];
   const grid = doc.presentation.grid;
@@ -339,10 +339,12 @@ function slideCandidates(
     paths,
     stopped,
     gaps,
+    leading === "linked",
   )) {
     if (trials-- <= 0) break;
     if (
       leading &&
+      leading !== "linked" &&
       !move.prefix.some(
         (e) => e.kind === "move_instance" && leading.has(e.instanceId),
       )
@@ -420,7 +422,7 @@ export function drawingCandidates(
   stopped: () => boolean,
   groups: readonly RecognizedGroup[],
   crossed: boolean,
-  leading?: ReadonlySet<string>,
+  leading?: ReadonlySet<string> | "linked",
 ) {
   const changes: Change[] = [];
   if (stopped()) return changes;

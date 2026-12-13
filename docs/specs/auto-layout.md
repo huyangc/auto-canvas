@@ -2248,8 +2248,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   Require the usual routing, emission, integrity and selection checks.
   Keep the initial failure if recovery cannot finish or fails any check.
 
-- **Final drawing checks for R182–R186.** Finish the selected drawing in
-  the order R183, R182, R184, R185, R186. In v1 this follows global search on placed
+- **Final drawing checks for R182–R187.** Finish the selected drawing in
+  the order R183, R182, R184, R185, R187, R186. In v1 this follows global search on placed
   drawings and eligible imports, including an omitted search budget.
   Leave the bare v1 draft and authored matched RC repair path alone.
   In v2 run after R181 on a positive or default search budget. Skip fixed layouts, partition mode, quick mode,
@@ -2267,13 +2267,26 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   opportunities can vary. Keep the longer-to-shorter side ratio at most
   1.9 or its prior value if already larger.
 
-  For R182, R183 and R185, keep three quarters of a grid step between visible
+  For R182, R183, R185 and R187, keep three quarters of a grid step between visible
   symbol bounds and between a symbol and the centreline of any branch
   without an endpoint on that symbol. A smaller existing gap can stay
   or grow. Measure the nearest separation per pair on the grid axes.
-  Keep readable RC branches and reflected arms of a centred T. Skip
+  Keep readable RC branches and reflected arms of a centred T. When
+  multiple straight series RC branches share both outer logical Nets,
+  move them and their hosts on the shared signal Nets as one unit. This
+  protects a repaired reference even when a slide would only move the
+  feed. Do not include other loads through a supply or ground Net. Skip
   geometry changes with drafting objects or with more than 512 instances,
   junctions or routes in any one collection.
+
+  For each electrical reflection identified by the R170 search,
+  preserve its axis direction. Compare each pair's centring on the
+  axis and alignment along it separately, including on components
+  without Cell pins. Do not move a fixed member of the reflection
+  farther from the axis. Keep the corresponding port pairs at least
+  as well centred and aligned and do not increase their facing or
+  departure mismatches. Recompute the axis from the devices at each
+  step so the entire stage can move or shrink symmetrically.
 
   In v1 keep every signal port that was on an R146 seat on a
   reproducible seat. Regenerate without the incumbent, even for a
@@ -2317,7 +2330,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   empty intervals crossed by wire. Leave at least two grid steps in each
   trimmed interval. Apply the same translation to the plan's placement,
   junction and route edits. Require replay to produce exactly the expected
-  instances, junctions, route paths and label locations. Keep only shorter
+  instances, junctions, route paths and label locations. In all three
+  compaction steps, preserve the fallback displacement of each object
+  and route annotation relative to its actual attachment. Keep cleanup
+  edits in the source frame. Verify the resolved and fallback positions
+  of hidden annotations too, including after route joins. Keep only shorter
   drawings with no additional crossings, crossing pairs or bends.
 
 - **R182 — Straighten routed branches.** Try shortcuts along orthogonal
@@ -2412,7 +2429,21 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   score. Skip free or locked captions, drafting, constraints, custom or
   locked groups and styled or locked routes. With existing groups,
   permit only an exact return to the input instance placements. Bound
-  the pass to 32 geometry probes, six replays and one accepted slide.
+  the pass to 32 geometry probes and six replays across at most three
+  accepted slides. Rebuild proposals after each accepted slide.
+
+- **R187 — Carry short leads together.** After R185, try moving
+  several connected R182 units towards the same end of a long lead.
+  Whenever the move would leave less than two grid steps on a shortened
+  segment, move its far end too. Repeat until every shortened segment
+  has room. A lead pointing away from the motion can lengthen. Require
+  net savings of at least two grid steps across the group. Retain all
+  existing axes, R185 checks and its original drawing origin. Skip
+  blocked chains in full. Bound each proposal to eight objects and
+  fifteen incident routes, with one to six grid steps of travel. Stop
+  after 65,536 visits to incident links per axis in a sweep. Rebuild
+  after each accepted slide, up to three sweeps before finishing the
+  captions. Share 32 probes and six replays across all sweeps.
 
 - **R186 — Move aligned captions together.** After the geometry is
   settled, find shared text columns and baselines on like devices.

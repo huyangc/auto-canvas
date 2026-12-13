@@ -1,8 +1,5 @@
 import { visibleInstanceBounds } from "@icm/derived";
-import {
-  MAX_SCHEMATIC_EDITS_PER_TRANSACTION,
-  type SchematicEdit,
-} from "@icm/edit-engine";
+import { MAX_SCHEMATIC_EDITS_PER_TRANSACTION } from "@icm/edit-engine";
 import {
   equalJsonValue,
   freezeSnapshot,
@@ -12,8 +9,8 @@ import {
 import type { SymbolResolver } from "@icm/symbols";
 import {
   canCompact,
-  cleanupLength,
-  translateEdit,
+  anchorsFollow,
+  translatePlan,
   translateRoute,
 } from "./channel-compaction.js";
 import {
@@ -43,8 +40,8 @@ type Drawing = { result: AutoLayoutResult; final: SchematicDocument };
 // the device itself can stay put. Never round a fractional change of origin.
 function restoreOrigin(
   before: ReturnType<typeof enclosingBox>,
-  original: SchematicDocument,
   proposed: SchematicDocument,
+  leadingOnly: boolean,
   resolver: SymbolResolver,
 ) {
   const box = enclosingBox(proposed, resolver);
@@ -52,7 +49,7 @@ function restoreOrigin(
     dy = Math.round(before.y - box.y);
   const grid = proposed.presentation.grid;
   if (
-    (!dx && !dy) ||
+    (leadingOnly && !dx && !dy) ||
     dx > 0 ||
     dy > 0 ||
     dx % grid ||
@@ -77,72 +74,54 @@ function restoreOrigin(
     })),
     routes: proposed.routes.map((w) => translateRoute(w, move)),
   };
-  // A fallback follows the owner's net displacement, which may be
-  // zero when the slide and the origin compensation cancel.
-  const positioned = new Set<string>();
-  const translate = (edit: SchematicEdit): SchematicEdit => {
-    if (edit.kind === "move_instance" || edit.kind === "place_instance")
-      positioned.add(edit.instanceId);
-    if (edit.kind === "move_junction" || edit.kind === "add_junction")
-      positioned.add(edit.junctionId);
-    if (edit.kind !== "upsert_schematic_annotation")
-      return translateEdit(edit, move);
-    const { annotation } = edit,
-      { anchor } = annotation;
-    // The edit engine carries an existing fallback with its object.
-    // Before that specific object moves, its label is still in the
-    // source frame even if another part has already moved.
-    if (
-      anchor.kind === "free" ||
-      (anchor.kind === "object" && !positioned.has(anchor.objectId))
-    )
-      return edit;
-    return {
-      ...edit,
-      annotation: {
-        ...annotation,
-        anchor: { ...anchor, fallbackPosition: move(anchor.fallbackPosition) },
-      },
-    };
-  };
-  if (original.annotations.length) {
-    const positions = (doc: SchematicDocument) => {
-      const points = new Map(doc.junctions.map((j) => [j.id, j.position]));
-      for (const i of doc.instances)
-        if (i.placement) points.set(i.id, i.placement.position);
-      return points;
-    };
-    const old = positions(original),
-      next = positions(expected);
-    expected.annotations = original.annotations.map((a) => {
-      const { anchor } = a;
-      if (anchor.kind === "free") return a;
-      const p = anchor.fallbackPosition;
-      let fallbackPosition = move(p);
-      if (anchor.kind === "object") {
-        const from = old.get(anchor.objectId),
-          to = next.get(anchor.objectId);
-        if (!from || !to) return a;
-        fallbackPosition = {
-          x: p.x + (to.x - from.x),
-          y: p.y + (to.y - from.y),
-        };
-      }
-      return { ...a, anchor: { ...anchor, fallbackPosition } };
-    });
-  }
-  return { expected, translate };
+  return { expected, move };
 }
 
-// R185. Keep R182's winner, including the finished caption seats. Only
-// revisit aligned moves which would otherwise violate its anchor check.
-export function closeLeadingEdge(
+// Keep R182's winner, including the finished caption seats. R185 revisits
+// individual slides that need origin compensation. R187 carries short
+// leads with the moving group and only compensates if the origin moved.
+export function shortenLeads(
   source: SchematicDocument,
   resolver: SymbolResolver,
   drawing: Drawing,
   stopped: () => boolean,
   gateSource: SchematicDocument,
   reserved: number,
+  pass: "R185" | "R187",
+) {
+  const budget = { probes: 32, replays: 6 };
+  // A slide can release another short lead. Rebuild from the accepted
+  // geometry while sharing the same probe and transaction limits.
+  for (
+    let attempt = 0;
+    attempt < 3 && budget.probes && budget.replays;
+    attempt++
+  ) {
+    const next = shortenOnce(
+      source,
+      resolver,
+      drawing,
+      stopped,
+      gateSource,
+      reserved,
+      pass,
+      budget,
+    );
+    if (next === drawing) break;
+    drawing = next;
+  }
+  return drawing;
+}
+
+function shortenOnce(
+  source: SchematicDocument,
+  resolver: SymbolResolver,
+  drawing: Drawing,
+  stopped: () => boolean,
+  gateSource: SchematicDocument,
+  reserved: number,
+  pass: "R185" | "R187",
+  budget: { probes: number; replays: number },
 ) {
   const { result, final } = drawing;
   const limit = MAX_SCHEMATIC_EDITS_PER_TRANSACTION - reserved;
@@ -154,13 +133,15 @@ export function closeLeadingEdge(
     source.layoutGroups.some((g) => g.locked || g.kind === "custom")
   )
     return drawing;
-  const cleanup = cleanupLength(result.edits);
   const origin = enclosingBox(final, resolver);
-  const leading = new Set(
-    visibleInstanceBounds(final, resolver)
-      .filter((b) => b.bounds.x === origin.x || b.bounds.y === origin.y)
-      .map((b) => b.id),
-  );
+  const leading =
+    pass === "R187"
+      ? "linked"
+      : new Set(
+          visibleInstanceBounds(final, resolver)
+            .filter((b) => b.bounds.x === origin.x || b.bounds.y === origin.y)
+            .map((b) => b.id),
+        );
   const before = auditWithPairs(final, resolver);
   if (stopped() || before.problems.length) return drawing;
   const validPorts = preservePortSeats(resolver, stopped);
@@ -170,8 +151,6 @@ export function closeLeadingEdge(
     trial.crossings <= before.crossings &&
     trial.crossingPairs <= before.crossingPairs &&
     trial.wireLength < before.wireLength;
-  let probes = 32,
-    replays = 6;
   for (const { routes, prefix, saved } of drawingCandidates(
     final,
     resolver,
@@ -180,15 +159,15 @@ export function closeLeadingEdge(
     before.crossings > 0,
     leading,
   )) {
-    if (stopped() || !probes || !replays) break;
+    if (stopped() || !budget.probes || !budget.replays) break;
     if (
       saved <= 0 ||
       result.edits.length + prefix.length + routes.length > limit
     )
       continue;
-    probes--;
+    budget.probes--;
     const proposal = proposedTracks(final, prefix, routes);
-    const plan = restoreOrigin(origin, final, proposal, resolver);
+    const plan = restoreOrigin(origin, proposal, pass === "R185", resolver);
     if (
       !plan ||
       // Planning may persist recognized groups. On a grouped input
@@ -203,18 +182,21 @@ export function closeLeadingEdge(
     )
       continue;
     if (stopped()) break;
-    const edits = [
-      ...result.edits,
-      ...prefix,
-      ...routes.map((route) => ({ kind: "set_route_path" as const, route })),
-    ].map((e, index) => (index < cleanup ? e : plan.translate(e)));
-    replays--;
+    const edits = translatePlan(
+      [
+        ...result.edits,
+        ...prefix,
+        ...routes.map((route) => ({ kind: "set_route_path" as const, route })),
+      ],
+      plan.move,
+    );
+    budget.replays--;
     const tx = replayEdits(source, resolver, edits);
     if (stopped() || !tx.ok || tx.document === source) continue;
     const after = freezeSnapshot(tx.document);
     if (
       !tracksPreserved(plan.expected, after, resolver, routes) ||
-      !equalJsonValue(plan.expected.annotations, after.annotations)
+      !anchorsFollow(final, after, resolver)
     )
       continue;
     const bounds = enclosingBox(after, resolver);
