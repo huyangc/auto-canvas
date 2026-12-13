@@ -44,7 +44,8 @@ class RetainedDefaultTests(unittest.TestCase):
                        'NETLIST2SCHEMATIC_RSI_SUPPLY_ROWS': 'channel',
                        'NETLIST2SCHEMATIC_RSI_TRACK_SAMPLING': 'adaptive'}
         local_axis = {'NETLIST2SCHEMATIC_RSI_LOCAL_AXIS': 'centered'}
-        selection = {'NETLIST2SCHEMATIC_RSI_ROUTE_CHOICE': 'off'}
+        selection = {'NETLIST2SCHEMATIC_RSI_ROUTE_CHOICE': 'off',
+                     'NETLIST2SCHEMATIC_RSI_BRANCH_TAP': 'off'}
         self.assertEqual({key: strategy_mode(key) for key in selection}, selection)
         self.assertEqual(len(set(RETAINED) - set(round_five) - set(coupled) - set(reliability) - set(local_axis) - set(selection)), 14)
         self.assertEqual({key: strategy_mode(key) for key in local_axis}, local_axis)
