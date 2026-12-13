@@ -211,7 +211,9 @@ export function drawnSeatWriter(
     // Avoid a parameter -> point -> parameter round trip on a retained
     // leg. Projection can perturb t even for integer grid coordinates.
     const original = drawn.get(anchor.routeId);
-    if (original?.netId === judged.netId && anchor.t > 0 && anchor.t < 1) {
+    // Endpoints are unambiguous on the very same leg. Keep projections
+    // onto other legs strictly interior to avoid choosing a junction arm.
+    if (original?.netId === judged.netId && anchor.t >= 0 && anchor.t <= 1) {
       const index = original.legs.findIndex((l) => l.id === anchor.legId);
       const points = index >= 0 ? centerline(original) : undefined;
       const start = points?.[index],
