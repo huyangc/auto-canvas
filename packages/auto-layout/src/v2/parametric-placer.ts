@@ -324,8 +324,12 @@ export function realizeCoordinatesV2(
     alignCrossColumnMirrorsInBand(ir, state, bandAllCols, bandSymPairs);
     compactBandVerticalY(ir, state, bandAllCols, bandSymPairs, bandTopY);
 
-    if (spacing === "functional" && bandTopY > 0)
-      alignRows(ir, state, bandAllCols, placements);
+    if (spacing === "functional" && bandTopY > 0) {
+      const dx = alignRows(ir, state, bandAllCols, placements);
+      // No symmetric pair in this band means the saved axis belongs
+      // to a previous band. Rail markers still need that original axis.
+      if (bandSymPairs.length && lastAxisX !== undefined) lastAxisX += dx;
+    }
     // Emit band columns while shifting paired columns identically if clearing earlier bands
     let bandMaxBottom = bandTopY + 80;
     const emittedCols = new Set<PlacedCol>();
@@ -948,8 +952,9 @@ function alignRows(
       offsets.push(center(top) - center(bottom));
     }
   }
-  if (!offsets.length) return;
+  if (!offsets.length) return 0;
   offsets.sort((a, b) => a - b);
   const dx = snapToGrid(offsets[Math.floor(offsets.length / 2)]!, ir.grid);
   for (const col of cols) col.originX += dx;
+  return dx;
 }
