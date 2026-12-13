@@ -27,7 +27,7 @@
 | `NETLIST2SCHEMATIC_RSI_ROUTE_CHOICE` | `sparse` | 仅使用基准排序 |
 | `NETLIST2SCHEMATIC_RSI_BRANCH_TAP` | `shared` | 跳过共用接点试摆 |
 
-这两个开关相互独立。保持其他策略不变时，将两者同时设为 `off` 可复现此前的策略组合。
+这两个开关相互独立。保持其他策略不变时，将两者同时设为 `off` 可复现此前的策略组合。详见[单项试验与局限](rsi-eval100/selection-and-taps.md)。
 
 ## 保留与取消的规则
 
