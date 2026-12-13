@@ -2254,11 +2254,15 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   a whole pin-alignment unit on one axis. Keep existing stack, symmetry,
   label clearance and pin escape constraints. Count disjoint local marker
   trees separately. Use projected pin span and the opportunity to align
-  pins to order trials. Alternate axes and allow both short track shifts
-  and longer moves towards a connected terminal.
+  pins to order trials. Score at most 128 offsets per movable unit
+  per axis. Alternate axes. Start with the higher estimated gain among
+  the best nearby and distant shifts, then try the other range. Allow
+  at most one otherwise unfavourable one-grid shift per axis to open
+  a routing track. Skip optional reroutes when 40 ms or less remain.
   Consider at most 24 translations per axis for detailed placement
   checks. Reroute at most half the search evaluation count, rounded
-  down, capped at six for crossings and three for bends alone. Skip
+  down. Allow one trial plus one per pair of crossings, at most five
+  in total. Skip
   fixed, partitioned, grouped and constrained inputs, synthesized markers,
   locked or non-text drafting, recovery, stopped searches, and documents
   outside 3–64 instances. Require unchanged drafting with the same owners

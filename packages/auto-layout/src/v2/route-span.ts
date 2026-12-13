@@ -30,6 +30,8 @@ type Drawing = {
   final: EmitOutcomeV2["finalDocument"];
 };
 
+const MAX_UNIT_SHIFTS = 128;
+
 function* moves(
   ir: CompiledCircuitIR,
   seed: PlacementCandidateV2,
@@ -78,6 +80,7 @@ function* moves(
     ]);
     const terms: ((delta: number) => number)[] = [];
     for (const { pins, weight } of trees) {
+      if (stopped()) return;
       const a = pins.filter((p) => group.has(p.id)).map((p) => p[axis]);
       const b = pins.filter((p) => !group.has(p.id)).map((p) => p[axis]);
       if (!a.length || !b.length) continue;
@@ -94,7 +97,7 @@ function* moves(
           const shift = snapToGrid(peer - pin, grid);
           // Try pin alignment, then leave room for a device on either side.
           for (const steps of [0, -2, 2, -4, 4, -6, 6, -10, 10])
-            shifts.add(shift + steps * grid);
+            if (shifts.size < MAX_UNIT_SHIFTS) shifts.add(shift + steps * grid);
           if (shift === peer - pin) aligned.add(shift);
         }
       // Approximate one saved jog by eight grid steps for ordering only.
@@ -111,7 +114,8 @@ function* moves(
       if (!delta) continue;
       if (stopped()) return;
       const gain = terms.reduce((sum, term) => sum + term(delta), 0);
-      if (gain < 0) continue;
+      // Opening a track may cost one alignment but save a full detour.
+      if (gain < 0 && Math.abs(delta) !== grid) continue;
       if (
         moving.some(({ box }) => {
           const at = { ...box, [axis]: box[axis] + delta };
@@ -130,13 +134,19 @@ function* moves(
   const local = proposals.filter((p) => Math.abs(p.delta) <= 9 * grid);
   const distant = proposals.filter((p) => Math.abs(p.delta) > 9 * grid);
   const ordered =
-    local[0] && distant[0]
-      ? [local[0], distant[0], ...local.slice(1), ...distant.slice(1)]
+    local[0] && local[0].gain >= 0 && distant[0]
+      ? [
+          ...[local[0], distant[0]].sort((a, b) => b.gain - a.gain),
+          ...local.slice(1),
+          ...distant.slice(1),
+        ]
       : proposals;
-  for (const { ids, delta } of ordered.slice(0, 24)) {
+  for (const { ids, delta, gain } of ordered.slice(0, 24)) {
     if (stopped()) return;
     const result = translatePinAlignmentUnitV2(ir, seed, ids, axis, delta);
-    if (result) yield result.candidate;
+    if (!result) continue;
+    yield result.candidate;
+    if (gain < 0) return;
   }
 }
 
@@ -201,10 +211,13 @@ export function improveRouteSpanV2(
   stopped: () => boolean,
 ) {
   const evaluations = options.search?.evaluations ?? 24;
+  const deadline = options.search?.deadline;
+  const outOfTime = () =>
+    stopped() || (deadline !== undefined && Date.now() + 40 >= deadline);
   const doc = ir.source;
   if (
-    evaluations <= 0 ||
-    stopped() ||
+    evaluations < 2 ||
+    outOfTime() ||
     doc.constraints.length ||
     doc.layoutGroups.length ||
     doc.drafting?.objects.some((o) => o.locked || o.kind !== "text") ||
@@ -216,12 +229,14 @@ export function improveRouteSpanV2(
   const energy = drawingEnergy(original.final, resolver);
   if (!energy.details.visibleCorners && !energy.details.crossings)
     return original;
-  const cap = energy.details.crossings ? 6 : 3;
+  // A full route can dominate the initial search on sparse drawings.
+  // Spend additional trials only as crossing congestion grows.
+  const cap = Math.min(5, 1 + Math.floor(energy.details.crossings / 2));
   const limit = Math.min(cap, Math.floor(evaluations / 2));
   let best = original,
     minimum = energy;
-  for (const alternate of spanAlternativesV2(ir, seed, limit, stopped)) {
-    if (stopped()) break;
+  for (const alternate of spanAlternativesV2(ir, seed, limit, outOfTime)) {
+    if (outOfTime()) break;
     const routed = routeLayoutV2(ir, alternate, resolver, options);
     if (stopped()) break;
     if (routed.unroutedNets.length) continue;
