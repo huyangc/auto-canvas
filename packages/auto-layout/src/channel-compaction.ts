@@ -1,6 +1,8 @@
 import {
   createLabelClearanceContext,
   visibleInstanceBounds,
+  resolveVisualAnchor,
+  resolveDocumentRoutingGeometry,
 } from "@icm/derived";
 import type { SchematicEdit } from "@icm/edit-engine";
 import {
@@ -18,7 +20,7 @@ import {
 import { rigidDevices } from "./aligned-moves.js";
 import type { PortCheck } from "./drawing-ports.js";
 import { checkedDrawing } from "./drawing-guards.js";
-import { pinPoints } from "./geometry.js";
+import { pinPoints, integerPoint } from "./geometry.js";
 import { plannedGeometry } from "./planning-reuse.js";
 import { auditWithPairs } from "./routing-audit.js";
 import { copyRuleEdits } from "./rule-trace.js";
@@ -170,24 +172,88 @@ export function translateRoute(route: RouteBranch, move: Move): RouteBranch {
     ),
   };
 }
-export function translateEdit(edit: SchematicEdit, move: Move): SchematicEdit {
-  if (
-    edit.kind === "move_instance" ||
-    edit.kind === "move_junction" ||
-    edit.kind === "add_junction"
-  )
-    return { ...edit, position: move(edit.position) };
-  if (edit.kind === "place_instance")
+// An annotation in the cleanup prefix is still in the source frame.
+// Later, the edit engine carries an existing fallback when the owner
+// moves. When a label is written again use the displacement of its own
+// most recent placement, even if it is far from the body or across a cut.
+export function translatePlan(edits: readonly SchematicEdit[], move: Move) {
+  const cleanup = cleanupLength(edits);
+  const offsets = new Map<string, Point>();
+  function placed(id: string, p: Point) {
+    const next = move(p);
+    offsets.set(id, { x: next.x - p.x, y: next.y - p.y });
+    return next;
+  }
+  return edits.map((edit, index): SchematicEdit => {
+    if (index < cleanup) return edit;
+
+    if (edit.kind === "move_instance")
+      return { ...edit, position: placed(edit.instanceId, edit.position) };
+    if (edit.kind === "move_junction" || edit.kind === "add_junction")
+      return { ...edit, position: placed(edit.junctionId, edit.position) };
+    if (edit.kind === "place_instance")
+      return {
+        ...edit,
+        placement: {
+          ...edit.placement,
+          position: placed(edit.instanceId, edit.placement.position),
+        },
+      };
+    if (edit.kind === "set_route_path")
+      return { ...edit, route: translateRoute(edit.route, move) };
+    if (edit.kind !== "upsert_schematic_annotation") return edit;
+    const { annotation } = edit;
+    const { anchor } = annotation;
+    if (anchor.kind === "free") return edit;
+    const p = anchor.fallbackPosition;
+    let fallbackPosition: Point;
+    if (anchor.kind === "object") {
+      const delta = offsets.get(anchor.objectId);
+      if (!delta) return edit;
+      fallbackPosition = { x: p.x + delta.x, y: p.y + delta.y };
+    } else fallbackPosition = move(p);
     return {
       ...edit,
-      placement: {
-        ...edit.placement,
-        position: move(edit.placement.position),
+      annotation: {
+        ...annotation,
+        anchor: { ...anchor, fallbackPosition },
       },
     };
-  if (edit.kind === "set_route_path")
-    return { ...edit, route: translateRoute(edit.route, move) };
-  return edit;
+  });
+}
+
+// A visible caption can still resolve correctly while its fallback has
+// stayed behind. Verify both against the actual displacement, preserving
+// any original offset. Check hidden labels and normalized route legs too.
+export function anchorsFollow(
+  before: SchematicDocument,
+  after: SchematicDocument,
+  resolver: SymbolResolver,
+) {
+  if (before.annotations.length !== after.annotations.length) return false;
+  let oldPaths: ReturnType<typeof resolveDocumentRoutingGeometry> | undefined;
+  let newPaths: ReturnType<typeof resolveDocumentRoutingGeometry> | undefined;
+  for (const [i, label] of before.annotations.entries()) {
+    const { anchor } = label;
+    let expected = label;
+    if (anchor.kind !== "free") {
+      if (anchor.kind === "route") {
+        oldPaths ??= resolveDocumentRoutingGeometry(before, resolver);
+        newPaths ??= resolveDocumentRoutingGeometry(after, resolver);
+      }
+      const a = resolveVisualAnchor(before, resolver, anchor, oldPaths),
+        b = resolveVisualAnchor(after, resolver, anchor, newPaths);
+      if (!a.resolved || !b.resolved) return false;
+      const p = anchor.fallbackPosition;
+      const fallbackPosition = integerPoint({
+        x: p.x + (b.position.x - a.position.x),
+        y: p.y + (b.position.y - a.position.y),
+      });
+      expected = { ...label, anchor: { ...anchor, fallbackPosition } };
+    }
+    if (!equalJsonValue(expected, after.annotations[i])) return false;
+  }
+  return true;
 }
 
 // Every vertex, leg identity and label must have followed the same map.
@@ -218,7 +284,7 @@ function followsCuts(
       after.routes,
       doc.routes.map((w) => translateRoute(w, move)),
     ) ||
-    !equalJsonValue(after.annotations, doc.annotations)
+    !anchorsFollow(doc, after, resolver)
   )
     return false;
   for (const w of after.routes) {
@@ -308,7 +374,7 @@ export function closeChannels(
     return drawing;
   const plan = planCuts(drawing, resolver, stopped);
   if (!plan || stopped()) return drawing;
-  const edits = result.edits.map((e) => translateEdit(e, plan.move));
+  const edits = translatePlan(result.edits, plan.move);
   const tx = replayEdits(source, resolver, edits);
   if (stopped() || !tx.ok || tx.document === source) return drawing;
   const after = freezeSnapshot(tx.document);

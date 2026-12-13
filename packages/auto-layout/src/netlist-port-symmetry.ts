@@ -16,13 +16,23 @@ type Group = {
   terminals: [PortRole, PortRole][];
 };
 
-/** Carry the component's electrical involution through to interface nets.
- * A fixed signal shared by both halves belongs on the mirror axis. */
 export function mirrorPortGroups(
   source: SchematicDocument,
   resolver: SymbolResolver,
   ports: PortRole[],
 ): Group[] {
+  return mirrorComponents(source, resolver, ports).filter(
+    (g) => g.terminals.length > 0,
+  );
+}
+
+/** Carry the component's electrical involution through to interface nets.
+ * A fixed signal shared by both halves belongs on the mirror axis. */
+export function mirrorComponents(
+  source: SchematicDocument,
+  resolver: SymbolResolver,
+  ports: PortRole[],
+) {
   const topology = readabilityNetlist(source, resolver);
   const device = new Map(topology.devices.map((d) => [d.instance.id, d]));
   const byNet = new Map<string, PortRole[]>();
@@ -31,8 +41,8 @@ export function mirrorPortGroups(
     if (net && device.get(p.id)?.pins.some((pin) => pin.name === "P"))
       byNet.set(net, [...(byNet.get(net) ?? []), p]);
   }
-  const groups: Group[] = [];
-  for (const { pairs, netPairs } of netlistMirrorPairs(topology)) {
+  const groups: (Group & { axisDevices: string[] })[] = [];
+  for (const { pairs, netPairs, axisDevices } of netlistMirrorPairs(topology)) {
     const terminals: Group["terminals"] = [];
     for (const [n, m] of netPairs) {
       if (n > m) continue;
@@ -49,7 +59,7 @@ export function mirrorPortGroups(
         continue;
       terminals.push([a[0]!, b[0]!]);
     }
-    if (terminals.length) groups.push({ devices: pairs, terminals });
+    groups.push({ devices: pairs, terminals, axisDevices });
   }
   return groups;
 }
@@ -63,7 +73,10 @@ function median(values: number[]) {
   );
 }
 
-function deviceAxis(centres: Map<string, Point>, pairs: Group["devices"]) {
+export function deviceAxis(
+  centres: Map<string, Point>,
+  pairs: Group["devices"],
+) {
   const hypotheses = (["x", "y"] as const).map((across) => {
     const along = across === "x" ? "y" : "x";
     const points = pairs.map(
