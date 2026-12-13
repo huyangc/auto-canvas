@@ -9,12 +9,14 @@ from netlist2schematic.routing.routing_rules import check_deadline
 CROSSING_SECONDS = .05
 
 
-def _private_stacks(row):
+def _private_stacks(row, deadline):
     """Protect real, unbranched series contacts even if a column plan missed one."""
+    from netlist2schematic.layout.place_and_route import power_marker_sym
     placement, comps, nets, index = row[1:5]
     axes = {}
     for net, terminals in nets.items():
-        if len(terminals) != 2:
+        check_deadline(deadline, 'route_choice')
+        if len(terminals) != 2 or power_marker_sym(net):
             continue
         (a, pa), (b, pb) = terminals
         symbol = comps[index[a]]['symbol']
@@ -27,7 +29,7 @@ def _private_stacks(row):
     return axes
 
 
-def _shorter(reference, other):
+def _shorter(reference, other, deadline):
     before, after = reference[6][1], other[6][1]
     if after['bends'] != before['bends'] + 1 or after['crossings'] > before['crossings']:
         return 'bend_or_crossing_limit'
@@ -41,8 +43,8 @@ def _shorter(reference, other):
             return 'missing_route_evidence'
         if new > old:
             return key
-    axes = _private_stacks(reference)
-    alternative = _private_stacks(other)
+    axes = _private_stacks(reference, deadline)
+    alternative = _private_stacks(other, deadline)
     if (axes.keys() != alternative.keys() or
             any(alternative[k] > x + 1e-8 for k, x in axes.items())):
         return 'series_misalignment'
@@ -80,25 +82,26 @@ def compare_primary(results, chosen, report, mode, *, deadline=None):
     if len(rows) != 2 or {str(r[8]) for r in rows} != {'2', '3'}:
         return chosen, report
     other = next(r for r in rows if r is not chosen)
-    reason = _shorter(chosen, other)
+    from netlist2schematic.routing.orthogonal_router import RoutingFailure
+    stop = perf_counter() + CROSSING_SECONDS
+    if deadline is not None:
+        stop = min(stop, deadline)
     counts = None
-    if mode == 'sparse' and reason == 'shorter':
-        from netlist2schematic.routing.orthogonal_router import RoutingFailure
-        stop = perf_counter() + CROSSING_SECONDS
-        if deadline is not None:
-            stop = min(stop, deadline)
-        try:
+    try:
+        check_deadline(stop, 'route_choice')
+        reason = _shorter(chosen, other, stop)
+        if mode == 'sparse' and reason == 'shorter':
             counts = [crowded_count(row[6], stop) for row in (chosen, other)]
-            check_deadline(stop, 'route_choice')
-        except RoutingFailure as err:
-            if err.diagnostics.get('reason') != 'quality_time_budget':
-                raise
-            reason = 'crossing_budget'
-        else:
             if None in counts:
                 reason = 'missing_crossings'
             elif counts[1] > counts[0]:
                 reason = 'crowded_crossings'
+        check_deadline(stop, 'route_choice')
+    except RoutingFailure as err:
+        if err.diagnostics.get('reason') != 'quality_time_budget':
+            raise
+        reason = 'crossing_budget'
+        counts = None
     replace = reason == 'shorter'
     report['route_choice'] = dict(version=2, mode=mode, original=str(chosen[8]),
                                   reason=reason, crowded=counts, changed=replace)

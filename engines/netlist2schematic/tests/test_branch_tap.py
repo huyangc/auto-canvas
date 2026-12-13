@@ -58,6 +58,31 @@ class BranchTapTests(unittest.TestCase):
         self.assertEqual(score['estimated_cost'], 100)
 
     @patch.dict(os.environ, {FLAG: 'shared'})
+    def test_selected_load_and_bridge_meet_at_the_projected_gate_junction(self):
+        devices = dict(M1=mos('d', 'g', 'vss'), RF=resistor('d', 'g'),
+                       RG=resistor('g', 'vss'))
+        args = incumbent(devices, dict(M1=(1, 2)))
+        _, _, nets, index, _ = args
+        with patch.dict(os.environ, {FLAG: 'off'}):
+            legacy, _ = run(args)
+        frame, report = run(args)
+        load = next(m for m in report['modules'] if m['members'] == ['RG'])
+        self.assertTrue(load['accepted'])
+        self.assertEqual(load['after']['tap_error'], 0)
+        gate = frame.pin_world(index['M1'], 'G')
+        self.assertNotEqual(legacy.pin_world(index['RG'], '1')[1], gate[1])
+        self.assertEqual(frame.pin_world(index['RG'], '1')[1], gate[1])
+        tap = find(args, frame, 'RG')
+        self.assertEqual(load['shared_tap']['point'], tap.point)
+        routes, _, validation = final_route(PAR, nets, frame, index)
+        self.assertTrue(validation['valid'])
+        # Both arms on the gate axis and the branch to RF meet at the tap.
+        arms = [b if a == tap.point else a for a, b in dict(routes)['g']
+                if tap.point in (a, b)]
+        self.assertEqual(len(arms), 3)
+        self.assertEqual(sum(y == gate[1] for _, y in arms), 2)
+
+    @patch.dict(os.environ, {FLAG: 'shared'})
     def test_gate_and_channel_use_the_same_bounded_normal_window(self):
         for end, load in (('gate', 'CG'), ('far', 'RD')):
             args = fixture(end)

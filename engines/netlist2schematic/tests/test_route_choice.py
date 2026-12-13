@@ -53,6 +53,32 @@ class RouteChoiceTests(unittest.TestCase):
                 new[7][key] = value
                 self.assertIs(select_results([old, new])[0], old)
 
+    def test_supply_markers_do_not_impose_a_series_axis(self):
+        for rail in ('vdd', 'VSS!', '0', 'vee'):
+            old, new = result(2, 1600, 8), result(3, 1400, 9, error=20)
+            for row in (old, new):
+                row[3][rail] = row[3].pop('x')
+            self.assertIs(select_results([old, new])[0], new, rail)
+
+    def test_no_pin_scan_on_an_expired_publication_reserve(self):
+        for mode in ('shorter', 'sparse'):
+            old, new = result(2, 1600, 8), result(3, 1400, 9)
+            with patch.dict(os.environ, {FLAG: mode}), patch.object(
+                    old[1], 'pin_world', side_effect=AssertionError('reserve exhausted')):
+                winner, report = select_results([old, new], choice_deadline=0.)
+            self.assertIs(winner, old)
+            self.assertFalse(report['route_choice']['changed'])
+
+    def test_deadline_during_pin_scan_stops_before_the_next_net(self):
+        old, new = result(2, 1600, 8), result(3, 1400, 9)
+        old[3]['another'] = old[3]['x']
+        with patch.object(old[1], 'pin_world', wraps=old[1].pin_world) as read_pin, patch(
+                'netlist2schematic.routing.routing_rules.perf_counter', side_effect=[0, 0, 3]):
+            winner, report = select_results([old, new], choice_deadline=1.)
+        self.assertEqual(read_pin.call_count, 2)
+        self.assertIs(winner, old)
+        self.assertFalse(report['route_choice']['changed'])
+
     def test_preserve_actual_series_pins(self):
         for symbol in ('nmos', 'pnp'):
             old = result(2, 1600, 8, symbol=symbol)
