@@ -1,5 +1,5 @@
 import { translateDraftingObject, type SchematicEdit } from "@icm/edit-engine";
-import { createLabelClearanceContext } from "@icm/derived";
+import { createLabelClearanceContext, pointOnSegment } from "@icm/derived";
 import { draftingBounds } from "../geometry.js";
 import {
   equalJsonValue,
@@ -217,21 +217,49 @@ function packAxis(
   });
 }
 
+// A projected contact inside a segment has no graph site of its own.
+// Use either endpoint if the whole segment translates rigidly. A lead
+// that contracts has no unique displacement along its length, so keep
+// the original projection and require the usual replay check.
+function noteAnchor(
+  doc: SchematicDocument,
+  paths: Geometry["paths"],
+  owner: DraftingGroup["owner"],
+  move: (p: Point) => Point,
+) {
+  if (owner?.kind === "instance")
+    return doc.instances.find((i) => i.id === owner.id)?.placement?.position;
+  if (owner?.kind !== "route") return owner?.point;
+  for (const route of doc.routes) {
+    if (route.netId !== owner.netId) continue;
+    const path = paths.get(route.id);
+    if (!path) continue;
+    for (const [i, a] of path.entries()) {
+      const b = path[i + 1];
+      if (!b || !pointOnSegment(owner.point, a, b, { interior: true }))
+        continue;
+      const left = move(a),
+        right = move(b);
+      if (left.x - a.x === right.x - b.x && left.y - a.y === right.y - b.y)
+        return a;
+    }
+  }
+  return owner.point;
+}
+
 // Only free ink has explicit coordinates that can be translated as a unit.
 // Keep the owner, contact and group membership stable after edit replay.
 function moveNotes(
   doc: SchematicDocument,
   resolver: SymbolResolver,
+  paths: Geometry["paths"],
   move: (p: Point) => Point,
 ) {
   const groups = draftingGroups(doc, resolver);
   const edits: SchematicEdit[] = [];
   const expected = new Map<string, DraftingObject>();
   const owners = groups.map(({ objects, owner }) => {
-    const anchor =
-      owner?.kind === "instance"
-        ? doc.instances.find((i) => i.id === owner.id)?.placement?.position
-        : owner?.point;
+    const anchor = noteAnchor(doc, paths, owner, move);
     const target = anchor && move(anchor);
     const delta =
       target && anchor
@@ -355,7 +383,9 @@ export function packBranchesV2(
         ir.presentedSource,
         { move, paths: geometry.paths, labels: geometry.labels },
         ports,
-        ink.length ? moveNotes(best.final, resolver, move) : undefined,
+        ink.length
+          ? moveNotes(best.final, resolver, geometry.paths, move)
+          : undefined,
       );
       if (next !== best) {
         best = next;
