@@ -195,6 +195,13 @@ function* neighbours(
   }
 }
 
+function sameInk(a: Rect, b: Rect, remapped: boolean) {
+  if (!remapped) return equalJsonValue(a, b);
+  return (["x", "y", "width", "height"] as const).every(
+    (k) => Math.abs(a[k] - b[k]) <= 1e-7,
+  );
+}
+
 // Moving text must not move a conductor or reassign its name to another
 // physical piece of a split Net. Compare the normalized replay to the exact
 // ink and anchor judged in the clearance context.
@@ -463,10 +470,12 @@ export function clearStruckLabels(
   // Translate the anchor to the drawn leg and verify the normalized seat below.
   const write = drawnSeatWriter(source, resolver, result.edits, final, ctx);
   const edits = [...result.edits];
+  const remapped = new Set<string>();
   for (const seat of seats.values()) {
     if (stopped()) return drawing;
     const annotation = write(seat);
     if (!annotation) return drawing;
+    if (annotation !== seat) remapped.add(seat.id);
     edits.push({ kind: "upsert_schematic_annotation", annotation });
   }
   const tx = replayEdits(source, resolver, edits);
@@ -480,7 +489,20 @@ export function clearStruckLabels(
     !equalJsonValue(final.netlist, after.netlist) ||
     !equalJsonValue(final.routes, after.routes) ||
     !equalJsonValue(
-      final.annotations.map((a) => seats.get(a.id) ?? a),
+      final.annotations.map((a, i) => {
+        const seat = seats.get(a.id);
+        if (!seat || !remapped.has(a.id)) return seat ?? a;
+        // Joining a split leg projects the point back onto the final leg.
+        // Only t can round. Compare all IDs, offsets and other fields exactly.
+        const actual = after.annotations[i]?.anchor;
+        if (
+          seat.anchor.kind !== "route" ||
+          actual?.kind !== "route" ||
+          Math.abs(actual.t - seat.anchor.t) > 32 * Number.EPSILON
+        )
+          return seat;
+        return { ...seat, anchor: { ...seat.anchor, t: actual.t } };
+      }),
       after.annotations,
     )
   )
@@ -499,7 +521,11 @@ export function clearStruckLabels(
       replayed.flagAt(at) ||
       (at.anchor.kind !== "object" &&
         pieceOf(after, resolver, actual, at, labels.routing) !== piece(seat)) ||
-      !equalJsonValue(ctx.measure(seat).inkBounds, labels.measure(at).inkBounds)
+      !sameInk(
+        ctx.measure(seat).inkBounds,
+        labels.measure(at).inkBounds,
+        remapped.has(seat.id),
+      )
     )
       return drawing;
   }

@@ -144,13 +144,17 @@ function labelReadings(doc: SchematicDocument, resolver: SymbolResolver) {
           a.anchor.kind === "object"
             ? bodies.get(a.anchor.objectId)
             : undefined;
+        const findings = ctx.findingsAt(a);
+        const wires = strokes(box);
         return [
           a.id,
           {
-            ...ctx.findingsAt(a),
+            ...findings,
+            contact:
+              wires.length > 0 || findings.struck.some((id) => bodies.has(id)),
             pins,
             piece,
-            wires: strokes(box),
+            wires,
             margin: body ? captionMargin(box, body, bodies.values()) : Infinity,
             separated: body ? separated(ctx, box, body) : false,
           },
@@ -177,7 +181,13 @@ export function compareLabelReadings(
     if (!actual) return "worse";
     // A neighbour must never become the closest device or draw level.
     // Preserve a lead of a fifth of a grid unless clearing a direct strike.
-    const cleared = prior.struck.length > 0 && !actual.struck.length;
+    // The diagnostic centreline can run through empty space at a hop
+    // or a dash gap. Only a real contact can waive the caption guards.
+    const cleared =
+      prior.struck.length > 0 &&
+      !actual.struck.length &&
+      prior.contact &&
+      !actual.contact;
     const reserve = Math.min(prior.margin, before.presentation.grid / 5);
     if (
       (prior.margin > CAPTION_TIE && actual.margin <= CAPTION_TIE) ||

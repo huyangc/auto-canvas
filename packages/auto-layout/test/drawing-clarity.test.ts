@@ -1,6 +1,9 @@
+import { tightGaps } from "../src/drawing-guards.js";
+import { drawnSeatWriter } from "../src/net-label-seat.js";
 import { alignCaptionLines } from "../src/caption-lines.js";
 import { preservesDrawingReflections } from "../src/drawing-ports.js";
 import {
+  compareLabelReadings,
   captionLines,
   captionMargin,
   separated,
@@ -3018,4 +3021,87 @@ it("bounds the finishing sweep and skips it without an intervening change", () =
   );
   expect(stable.edits).toEqual(done.edits);
   expect(ruleTrace(stable)?.R188.ran).toBe(0);
+});
+
+it("matches the full port pose even when a different facing fits the same point", () => {
+  const d = circuit({ a: "resistor", tap: "port" }, { sig: ["a.1", "tap.P"] });
+  d.instances[0]!.placement = placement(70, 40);
+  d.instances[1]!.placement = placement(150, 40);
+  const choices = portSeatCandidates(d, resolver, "tap", false, false);
+  const query = portSeatReader(d, resolver);
+  expect(choices.length).toBeGreaterThan(0);
+  for (const seat of choices) {
+    expect(query("tap", seat)).toBe(true);
+    for (const mirror of ["none", "horizontal"] as const)
+      for (const rotation of [0, 90, 180, 270] as const) {
+        const turned = { ...seat, rotation, mirror };
+        expect(query("tap", turned)).toBe(
+          choices.some(
+            (s) =>
+              s.rotation === rotation &&
+              s.mirror === mirror &&
+              s.position.x === seat.position.x &&
+              s.position.y === seat.position.y,
+          ),
+        );
+      }
+  }
+});
+
+it("measures the true diagonal clearance inside the segment bounding box", () => {
+  const d = crossingWires();
+  const wire = d.routes[0]!;
+  d.routes = [wire];
+  const left = d.instances[0]!.placement!;
+  const right = d.instances[1]!.placement!;
+  const [start, end] = resolveRouteGeometry(d, resolver, wire)!.centerline;
+  const dx = end!.x - start!.x;
+  right.position.y = left.position.y + dx;
+  const c = d.instances[2]!;
+  const { bounds } = visibleInstanceBounds(d, resolver).find(
+    (b) => b.id === c.id,
+  )!;
+  // Put the upper right corner eight units above y = x + k in
+  // coordinate difference. Expanding both axes by four touches it.
+  c.placement!.position.x += start!.x + 50 - bounds.x - bounds.width;
+  c.placement!.position.y += start!.y + 58 - bounds.y;
+  const key = JSON.stringify(["wire", c.id, wire.id]);
+  expect(tightGaps(d, resolver, () => false)?.get(key)).toBeCloseTo(4);
+  const far = structuredClone(d);
+  far.instances[2]!.placement!.position.y += 20;
+  expect(tightGaps(far, resolver, () => false)?.has(key)).toBe(false);
+});
+
+it("preserves the exact parameter of an unchanged leg on write", () => {
+  const { source } = namedGateWire("S", 220, 5);
+  const a = source.annotations[0]!;
+  if (a.anchor.kind !== "route") throw Error("expected a route");
+  const ctx = createLabelClearanceContext(source, resolver);
+  const write = drawnSeatWriter(source, resolver, [], source, ctx);
+  for (const t of [93 / 180, 1 / 7, 2 / 3, 0.1, 0.9]) {
+    const seat = { ...a, anchor: { ...a.anchor, t } };
+    expect(write(seat)).toEqual(seat);
+  }
+});
+
+it("does not trade away a clear sightline for a legacy strike in a dash gap", () => {
+  const d = crossingWires();
+  d.routes = [d.routes[0]!];
+  d.routes[0]!.styleOverride = { lineStyle: "dashed" };
+  const owner = d.instances[2]!;
+  owner.placement = placement(160, 70);
+  const place = (x: number, y: number) => {
+    const edit = nameAt(owner, { x: x - 160, y: y - 70 });
+    if (edit.kind !== "upsert_schematic_annotation")
+      throw Error("expected a name");
+    edit.annotation.content = { runs: [{ kind: "text", value: "." }] };
+    return apply(d, [edit]);
+  };
+  const before = place(158, 123);
+  const after = place(164, 141);
+  const ctx = createLabelClearanceContext(before, resolver);
+  const caption = ctx.visible[0]!;
+  expect(ctx.findingsAt(caption).struck).toEqual(["wire-across"]);
+  expect(ctx.wireInkAt(ctx.measure(caption).inkBounds)).toEqual([]);
+  expect(compareLabelReadings(before, after, resolver)).toBe("worse");
 });

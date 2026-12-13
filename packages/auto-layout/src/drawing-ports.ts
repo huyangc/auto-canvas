@@ -36,9 +36,13 @@ export function preservePortSeats(
       for (const port of ports) {
         if (stopped()) return;
         const net = roles.pinNet(port.id, "P");
-        const at = port.placement?.position;
+        const at = port.placement;
         if (!net || !at || roles.rails.has(net)) continue;
-        if (!generated(port.id, at)) ids.add(port.id);
+        if (generated(port.id, at)) continue;
+        // A different facing at the same point can move the pin. Also
+        // retain a reproducible point for an already nonstandard pose.
+        ids.add("pose:" + port.id);
+        if (!generated(port.id, at.position)) ids.add("point:" + port.id);
       }
       return ids;
     });

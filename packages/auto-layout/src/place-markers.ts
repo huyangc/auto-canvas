@@ -872,7 +872,7 @@ export function portSeatReader(
   roles = classifyNets(document, resolver),
 ) {
   const query: PortQuery = { document, resolver, roles };
-  return (portId: string, at: Placement["position"]) =>
+  return (portId: string, at: Placement["position"] | Placement) =>
     seatsForPort(query, portId, false, false, at).length > 0;
 }
 
@@ -881,7 +881,7 @@ function seatsForPort(
   portId: string,
   allowBlocked: boolean,
   includeCurrent: boolean,
-  at?: Placement["position"],
+  at?: Placement["position"] | Placement,
 ): Placement[] {
   const { document, resolver, roles } = query;
   const net = roles.pinNet(portId, "P");
@@ -987,8 +987,15 @@ function seatsForPort(
       resolver,
     )[0]?.bounds;
   const seen = new Set<string>();
+  const pose = at && "position" in at ? at : undefined;
+  const point = at && "position" in at ? at.position : at;
   const usable = (seat: Placement) => {
-    if (at && (at.x !== seat.position.x || at.y !== seat.position.y))
+    if (point && (point.x !== seat.position.x || point.y !== seat.position.y))
+      return false;
+    if (
+      pose &&
+      (seat.rotation !== pose.rotation || seat.mirror !== pose.mirror)
+    )
       return false;
     const key = JSON.stringify(seat);
     if (seen.has(key)) return false;

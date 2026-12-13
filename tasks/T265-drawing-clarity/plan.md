@@ -233,6 +233,14 @@ and replay tools local. No API-key jobs.
     the edit limit and a stop. Repeat all paired checks and compare
     to the previous snapshot, keeping the two baselines distinct.
 
+16. Address the fourth review before merge. Check the whole port pose
+    as well as the point. Use the nearest axis-wise distance to diagonal
+    segments. Preserve exact parameters on unchanged route legs and tolerate
+    only roundoff when replaying a remapped label. Keep the legacy strike
+    diagnostic separate from painted contact when protecting owner margins
+    and sightlines. Add independent regressions and repeat the full corpus
+    comparison on both seeds.
+
 ## Acceptance
 
 ```sh

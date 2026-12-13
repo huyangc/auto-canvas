@@ -208,6 +208,25 @@ export function drawnSeatWriter(
     const judged = context.routing.routes.get(anchor.routeId);
     const leg = judged?.segments.find((s) => s.address.legId === anchor.legId);
     if (!judged || !leg) return undefined;
+    // Avoid a parameter -> point -> parameter round trip on a retained
+    // leg. Projection can perturb t even for integer grid coordinates.
+    const original = drawn.get(anchor.routeId);
+    if (original?.netId === judged.netId && anchor.t > 0 && anchor.t < 1) {
+      const index = original.legs.findIndex((l) => l.id === anchor.legId);
+      const points = index >= 0 ? centerline(original) : undefined;
+      const start = points?.[index],
+        end = points?.[index + 1];
+      if (
+        start &&
+        end &&
+        start.x === leg.from.x &&
+        start.y === leg.from.y &&
+        end.x === leg.to.x &&
+        end.y === leg.to.y &&
+        (start.x !== end.x || start.y !== end.y)
+      )
+        return seat;
+    }
     const point = {
       x: leg.from.x + (leg.to.x - leg.from.x) * anchor.t,
       y: leg.from.y + (leg.to.y - leg.from.y) * anchor.t,
