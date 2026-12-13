@@ -2248,8 +2248,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   Require the usual routing, emission, integrity and selection checks.
   Keep the initial failure if recovery cannot finish or fails any check.
 
-- **Final drawing checks for R182–R187.** Finish the selected drawing in
-  the order R183, R182, R184, R185, R187, R186. In v1 this follows global search on placed
+- **Final drawing checks for R182–R188.** Finish the selected drawing in
+  the order R183, R182, R184, R185, R187, R186, R188. In v1 this follows global search on placed
   drawings and eligible imports, including an omitted search budget.
   Leave the bare v1 draft and authored matched RC repair path alone.
   In v2 run after R181 on a positive or default search budget. Skip fixed layouts, partition mode, quick mode,
@@ -2267,7 +2267,7 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   opportunities can vary. Keep the longer-to-shorter side ratio at most
   1.9 or its prior value if already larger.
 
-  For R182, R183, R185 and R187, keep three quarters of a grid step between visible
+  For R182, R183, R185, R187 and R188, keep three quarters of a grid step between visible
   symbol bounds and between a symbol and the centreline of any branch
   without an endpoint on that symbol. A smaller existing gap can stay
   or grow. Measure the nearest separation per pair on the grid axes.
@@ -2314,7 +2314,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   from contact. Dots and direction arrows are separate marks.
   For [wire hops](visual-language.md#formal-scene) use the same upper
   semicircles and remaining straight spans as the renderer, including on
-  the sightline from a label to its owner. Keep the original centrelines
+  the sightline from a label to its owner. Count intersections with the
+  painted parts of the main path. Dash gaps leave that sightline clear,
+  including through elbows and arches. Keep the original centrelines
   for scoring, diagnostics, hit testing and connectivity.
   For an object caption, compare the gaps from the text box to the visible
   bounds of its owner and its nearest neighbour. A uniquely closest owner
@@ -2450,7 +2452,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   A caption can still be closer to a neighbour or separated from its
   owner by wire. Try the smallest common integer offset, up to four
   grid steps and at most 60 page units. Move only along the shared
-  coordinate. Keep port names on the same side. Skip an entire line
+  coordinate. At the intersection of a row and a column, preserve the
+  perpendicular coordinate and local offset so that the crossing guide
+  survives. Keep port names on the same side. Skip an entire line
   when a member is held, grouped with another caption, already struck
   or has an ambiguous Net binding. Preserve text, rotation and owner.
   Require every moved caption to be clearly closest to its own part by
@@ -2460,6 +2464,17 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   repair, identical Energy v2 and no increase in calibrated score.
   Try lines of two to eight labels, up to 4,096 individual seats and
   at most 32 edits. Respect the remaining transaction budget.
+
+- **R188 — Revisit blocked paths.** A caption may have vacated a direct
+  connection since R182 skipped it. Moving a branch can also free a
+  neighbouring track. If the drawing has changed since entering R182,
+  build its proposals once more from the finished drawing. Reuse R182's
+  replay and acceptance checks. Preserve the device envelope origin,
+  never widen or heighten it, and retain each caption's fallback
+  displacement. Keep reproducible port seats in both engines. Require
+  the calibrated score to stay the same or improve. Stop after one sweep,
+  at most 140 probes, 20 transaction replays and three accepted proposals.
+  Skip R188 when R182 is disabled or the plan has no edit room.
 
 - **R149 — Finished compactness and gap closing.** R146, R147 and R148
   add half the finished visible width plus height to their calibrated

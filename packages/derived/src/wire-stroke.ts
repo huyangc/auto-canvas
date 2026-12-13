@@ -1,8 +1,68 @@
 import type { Point, Rect } from "@icm/model";
+import { intersectSegments } from "./segment-geometry.js";
 import { WIRE_HOP_RADIUS, wireHopSegments } from "./wire-hops.js";
 
 type Dash = readonly [number, number];
-type Paint = (bounds: Rect, meets?: (box: Rect) => boolean) => void;
+export type SightlineTest = (from: Point, to: Point) => boolean;
+type Paint = (
+  bounds: Rect,
+  meets?: (box: Rect) => boolean,
+  crosses?: SightlineTest,
+) => void;
+
+// Solving for a cap from either direction can move the same intersection
+// a few ulps across a dash boundary. Use page units for both paths.
+const CAP_EPSILON = 1e-9;
+
+/** A point crossing the open caption sightline. Keep both ends of the
+ * conductor, including a butt cap. Collinear runs do not cross it. */
+export function sightlineIntersection(
+  from: Point,
+  to: Point,
+  a: Point,
+  b: Point,
+) {
+  const hit = intersectSegments(from, to, a, b);
+  if (
+    hit?.kind === "crossing" &&
+    Math.hypot(hit.point.x - from.x, hit.point.y - from.y) > 1e-6 &&
+    Math.hypot(hit.point.x - to.x, hit.point.y - to.y) > 1e-6
+  )
+    return hit.point;
+}
+
+// Project the hop centre onto the sightline and keep only intersections
+// above the chord, excluding the caption and body centres themselves.
+function arcCrossesSightline(
+  from: Point,
+  to: Point,
+  x: number,
+  y: number,
+  dir: number,
+  first: number,
+  last: number,
+) {
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  if (length <= 2e-6) return false;
+  const u = (to.x - from.x) / length,
+    v = (to.y - from.y) / length;
+  const along = (x - from.x) * u + (y - from.y) * v;
+  const normal = (x - from.x) * v - (y - from.y) * u;
+  const squared = WIRE_HOP_RADIUS ** 2 - normal * normal;
+  if (Math.abs(normal) > WIRE_HOP_RADIUS + CAP_EPSILON) return false;
+  const half = Math.sqrt(Math.max(0, squared));
+  return [along - half, along + half].some((s) => {
+    if (s <= 1e-6 || length - s <= 1e-6) return false;
+    const height = y - (from.y + s * v);
+    if (height < -CAP_EPSILON) return false;
+    if (first === 0 && last === Math.PI) return true;
+    // Measure the painted sector from the incoming end, including
+    // both possible crossings of a single sightline with this arch.
+    const angle = Math.atan2(Math.max(0, height), dir * (x - (from.x + s * u)));
+    const tol = CAP_EPSILON / WIRE_HOP_RADIUS;
+    return angle >= first - tol && angle <= last + tol;
+  });
+}
 
 const corners = (b: Rect) => [
   { x: b.x, y: b.y },
@@ -62,20 +122,38 @@ function line(
     width: Math.abs(dx) + 2 * rx,
     height: Math.abs(dy) + 2 * ry,
   };
-  if (!dash && (!dx || !dy)) paint(bounds);
+  const crosses: SightlineTest = (a, b) => {
+    const hit = sightlineIntersection(a, b, from, to);
+    if (!hit || !dash) return !!hit;
+    const distance = u * (hit.x - from.x) + v * (hit.y - from.y);
+    const at = Math.min(length, Math.max(0, distance));
+    const period = dash[0] + dash[1];
+    const phase = (offset + at) % period;
+    // A dash that would start at the very end of this piece (or end at
+    // the start) has no painted length here. The next piece owns it.
+    if (Math.min(phase, period - phase) <= CAP_EPSILON)
+      return length - at > CAP_EPSILON;
+    if (Math.abs(phase - dash[0]) <= CAP_EPSILON) return at > CAP_EPSILON;
+    return phase < dash[0];
+  };
+  if (!dash && (!dx || !dy)) paint(bounds, undefined, crosses);
   else
-    paint(bounds, (box) => {
-      const normal = (p: Point) => u * (p.y - from.y) - v * (p.x - from.x);
-      const strip = clip(
-        clip(corners(box), (p) => w - normal(p)),
-        (p) => w + normal(p),
-      );
-      if (!strip.length) return false;
-      const s = strip.map((p) => u * (p.x - from.x) + v * (p.y - from.y));
-      const low = Math.max(0, Math.min(...s)),
-        high = Math.min(length, Math.max(...s));
-      return dash ? dashMeets(offset + low, offset + high, dash) : low < high;
-    });
+    paint(
+      bounds,
+      (box) => {
+        const normal = (p: Point) => u * (p.y - from.y) - v * (p.x - from.x);
+        const strip = clip(
+          clip(corners(box), (p) => w - normal(p)),
+          (p) => w + normal(p),
+        );
+        if (!strip.length) return false;
+        const s = strip.map((p) => u * (p.x - from.x) + v * (p.y - from.y));
+        const low = Math.max(0, Math.min(...s)),
+          high = Math.min(length, Math.max(...s));
+        return dash ? dashMeets(offset + low, offset + high, dash) : low < high;
+      },
+      crosses,
+    );
   return { x: u, y: v };
 }
 
@@ -172,6 +250,7 @@ function arc(
       }
       return false;
     },
+    (from, to) => arcCrossesSightline(from, to, x, y, dir, first, last),
   );
 }
 

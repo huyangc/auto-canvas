@@ -209,6 +209,30 @@ and replay tools local. No API-key jobs.
     aligned ports and components with no port. Keep the existing two
     permutations. Re-measure the offsets per pair throughout the dataset.
 
+14. Resolve the third review on displayed sightlines and intersecting
+    guides. Distinguish the painted spans of a dotted or dashed conductor
+    from gaps. Carry the phase through elbows and hop arcs in either
+    direction. Check both roots of a sightline through a hop. Keep the
+    electrical centreline diagnostic, the SVG, and the separate spacing
+    check unchanged. Verify the corner of an L of captions on replay,
+    including a fixed caption on the crossing guide. Preserve the
+    coordinate and local offset along that guide. Cover both axes.
+    Repeat the full paired experiments and independent SVG checks.
+
+15. Test the remaining blocked channels against all successful
+    layouts. Compare extra two-elbow replacements and inward shifts
+    with rebuilding R182 proposals once the later passes have finished.
+    The latter reached more drawings across all three primary sources.
+    Some early candidates are no longer blocked by a caption or a
+    neighbouring branch. Add a bounded final sweep (R188) only if the
+    drawing has changed since entry to R182. Reuse its transaction
+    and geometry checks. Preserve device extents, annotation fallback
+    displacements, usable port seats and calibrated score. Limit the
+    extra work to a single list and at most three accepted proposals.
+    Cover a blocked channel, an exhausted first sweep, ablation,
+    the edit limit and a stop. Repeat all paired checks and compare
+    to the previous snapshot, keeping the two baselines distinct.
+
 ## Acceptance
 
 ```sh

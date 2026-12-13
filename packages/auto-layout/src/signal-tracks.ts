@@ -13,8 +13,15 @@ import { clearDraftingEdges } from "./clear-drafting-edges.js";
 import { clearStruckLabels } from "./clear-struck-labels.js";
 import { alignCaptionLines } from "./caption-lines.js";
 import { shortenLeads } from "./leading-edge.js";
-import { cleanupLength, closeChannels } from "./channel-compaction.js";
-import type { PortCheck } from "./drawing-ports.js";
+import {
+  anchorsFollow,
+  cleanupLength,
+  closeChannels,
+} from "./channel-compaction.js";
+import { preservePortSeats, type PortCheck } from "./drawing-ports.js";
+import { enclosingBox } from "./geometry.js";
+import { emptyChoices } from "./layout-choices.js";
+import { calibratedScore } from "./routed-search-score.js";
 import { checkedDrawing } from "./drawing-guards.js";
 import { copyRuleEdits, retainedRule, runRule } from "./rule-trace.js";
 import { auditWithPairs } from "./routing-audit.js";
@@ -28,6 +35,14 @@ import { signalTrackCandidates } from "./track-candidates.js";
 import { preview, replayEdits } from "./transaction.js";
 import type { AutoLayoutResult } from "./types.js";
 
+const trackLimits = {
+  R181: { probes: 36, replays: 12, changes: 3 },
+  R182: { probes: 56, replays: 16, changes: 5 },
+  // Earlier blocked proposals can still lead this list. Scan twice the
+  // R182 probe budget but allow the same number of actual replays.
+  R188: { probes: 140, replays: 20, changes: 3 },
+};
+
 // Retain pin contacts and every existing junction, including on shared stubs.
 export function improveSignalTracks(
   source: SchematicDocument,
@@ -37,10 +52,11 @@ export function improveSignalTracks(
   stopped: () => boolean,
   gateSource = source,
   reservedEdits = 0,
-  pass: "R181" | "R182" = "R181",
+  pass: "R181" | "R182" | "R188" = "R181",
   checkPorts?: PortCheck,
 ) {
-  const shorten = pass === "R182";
+  const revisit = pass === "R188";
+  const shorten = pass !== "R181";
   // v1 prepends R165 after routing. v2 already includes these edits.
   const limit = MAX_SCHEMATIC_EDITS_PER_TRANSACTION - reservedEdits;
   if (
@@ -76,8 +92,9 @@ export function improveSignalTracks(
           extra <= 12 * final.presentation.grid * drop)
     );
   };
-  let budget = shorten ? 16 : 12;
-  let probes = shorten ? 56 : 36;
+  const ports =
+    checkPorts ?? (revisit ? preservePortSeats(resolver, stopped) : undefined);
+  let { probes, replays } = trackLimits[pass];
   let changes = 0;
   const sweep = (maxChanges: number) => {
     const moved = new Set<string>();
@@ -93,7 +110,7 @@ export function improveSignalTracks(
     for (const { routes, prefix } of proposals) {
       if (
         stopped() ||
-        !budget ||
+        !replays ||
         !probes ||
         changes === maxChanges ||
         result.edits.length >= limit
@@ -129,7 +146,7 @@ export function improveSignalTracks(
       }
       if (stopped()) break;
       const edits = [...result.edits, ...delta];
-      budget--;
+      replays--;
       const tx = replayEdits(source, resolver, edits);
       if (stopped()) break;
       if (!tx.ok || tx.document === source) continue;
@@ -151,26 +168,51 @@ export function improveSignalTracks(
         gateSource,
         resolver,
         stopped,
-        pass,
+        revisit ? "R182" : pass,
       );
-      if (!next || (checkPorts && !checkPorts(final, after))) continue;
-      result = withDraftingTranslation(
+      if (!next || (ports && !ports(final, after))) continue;
+      const candidate = withDraftingTranslation(
         { ...result, edits },
         draftingTranslation(result),
       );
+      if (revisit) {
+        // A late slide must retain the earlier compaction, all caption
+        // attachments and the calibrated cost of the finished drawing.
+        if (stopped() || !anchorsFollow(final, after, resolver)) continue;
+        const bounds = enclosingBox(final, resolver);
+        const proposedBounds = enclosingBox(after, resolver);
+        if (
+          bounds.x !== proposedBounds.x ||
+          bounds.y !== proposedBounds.y ||
+          proposedBounds.width > bounds.width ||
+          proposedBounds.height > bounds.height ||
+          stopped() ||
+          calibratedScore(
+            { result: candidate, final: after, choices: emptyChoices() },
+            resolver,
+          ) >
+            calibratedScore(
+              { result, final, choices: emptyChoices() },
+              resolver,
+            ) ||
+          stopped()
+        )
+          continue;
+      }
+      result = candidate;
       changes++;
       final = after;
       before = audit;
       for (const route of routes) moved.add(route.id);
     }
   };
-  sweep(shorten ? 5 : 3);
+  sweep(trackLimits[pass].changes);
   // An accepted slide can clear a blocked channel or expose a shortcut
   // on that same route. Rebuild from the new geometry only once, keeping
   // the total under 70 probes, 20 replays and seven accepted moves.
-  if (shorten && changes && !stopped() && result.edits.length < limit) {
-    probes = Math.min(56, probes + 14);
-    budget = Math.min(16, budget + 4);
+  if (pass === "R182" && changes && !stopped() && result.edits.length < limit) {
+    probes = Math.min(trackLimits.R182.probes, probes + 14);
+    replays = Math.min(trackLimits.R182.replays, replays + 4);
     sweep(7);
   }
   return { result, final };
@@ -204,7 +246,7 @@ export function refineDrawing(
     retainedRule("R183", compact.result.edits, drawing.result.edits);
     drawing = compact;
   }
-  if (!drafting && !stopped() && runRule("R182")) {
+  function sweepTracks(pass: "R182" | "R188") {
     const shifted = improveSignalTracks(
       source,
       resolver,
@@ -213,12 +255,15 @@ export function refineDrawing(
       stopped,
       gateSource,
       reservedEdits,
-      "R182",
+      pass,
       checkPorts,
     );
-    retainedRule("R182", shifted.result.edits, drawing.result.edits);
+    retainedRule(pass, shifted.result.edits, drawing.result.edits);
     drawing = shifted;
   }
+  const beforeTracks =
+    !drafting && !stopped() && runRule("R182") ? drawing.final : undefined;
+  if (beforeTracks) sweepTracks("R182");
   if (
     (drawing.final.annotations.length || drafting) &&
     !stopped() &&
@@ -272,6 +317,18 @@ export function refineDrawing(
     retainedRule("R186", aligned.result.edits, drawing.result.edits);
     drawing = aligned;
   }
+  // R188. A caption can vacate a direct connection after R182 has
+  // ruled it out. Rebuild from the delivered geometry once, only when
+  // something has changed since the beginning of that search.
+  if (
+    beforeTracks &&
+    drawing.final !== beforeTracks &&
+    drawing.result.edits.length + reservedEdits <
+      MAX_SCHEMATIC_EDITS_PER_TRANSACTION &&
+    !stopped() &&
+    runRule("R188")
+  )
+    sweepTracks("R188");
   return drawing.result === result || stopped()
     ? drawing
     : omitRoundTrips(source, resolver, drawing, stopped);
