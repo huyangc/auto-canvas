@@ -1,5 +1,6 @@
 import type { SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
+import { improveRouteSpanV2 } from "./route-span.js";
 import { drawingEnergy } from "../drawing-guards.js";
 import { draftingBounds } from "../geometry.js";
 import { netlistPresentation } from "../netlist-presentation.js";
@@ -464,22 +465,38 @@ export function planAutoLayoutV2(
             : refined.outcome;
           if ((options.search?.evaluations ?? 24) <= 0 || fixed.size)
             return { kind: "passed" as const, result: winner.result };
-          const tracks = improveSignalTracks(
-            document,
-            resolver,
-            winner.result,
-            winner.finalDocument,
-            stopped,
-            ir.presentedSource,
-          );
-          const { result } = refineDrawing(
-            document,
-            resolver,
-            tracks.result,
-            tracks.final,
-            stopped,
-            ir.presentedSource,
-          );
+          const finish = (winner: EmitOutcomeV2) => {
+            const tracks = improveSignalTracks(
+              document,
+              resolver,
+              winner.result,
+              winner.finalDocument,
+              stopped,
+              ir.presentedSource,
+            );
+            return refineDrawing(
+              document,
+              resolver,
+              tracks.result,
+              tracks.final,
+              stopped,
+              ir.presentedSource,
+            );
+          };
+          const original = finish(winner);
+          const { result } =
+            winner === refined.outcome
+              ? improveRouteSpanV2(
+                  ir,
+                  refined.routed.candidate,
+                  original,
+                  resolver,
+                  options,
+                  emitClearLayout,
+                  finish,
+                  stopped,
+                )
+              : original;
           return { kind: "passed" as const, result };
         };
         let selected = selectLayouts(routedList);
