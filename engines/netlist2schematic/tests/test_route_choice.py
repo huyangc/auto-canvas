@@ -67,14 +67,14 @@ class RouteChoiceTests(unittest.TestCase):
             row = result(tag, 2000 if tag == 2 else 1500, tag + 1, 2)
             routes = {'bus': [((-20, 0), (0, 0)), ((0, 0), (60, 0))],
                       'a': [((0, -30), (0, 30))], 'b': [((gap, -30), (gap, 30))]}
-            return (*row[:6], (routes, *row[6][1:]), *row[7:])
+            return (*row[:6], (list(routes.items()), *row[6][1:]), *row[7:])
         old = drawing(2, 30)
         for gap in (23, 24, 25):
             new = drawing(3, gap)
             winner, report = select_results([new, old])
             self.assertIs(winner, old if gap < 24 else new)
             self.assertEqual(report['route_choice']['crowded'], [0, 2 if gap < 24 else 0])
-        new[6][0]['a'].clear()
+        new[6][0][1][1].clear()
         self.assertIs(select_results([old, new])[0], old)
 
     def test_presentation_failure_still_excludes_preferred_drawing(self):

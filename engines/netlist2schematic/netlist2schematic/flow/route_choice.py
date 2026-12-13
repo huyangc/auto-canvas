@@ -52,7 +52,8 @@ def crowded_count(routed):
     routes, metrics, _ = routed
     if metrics['crossings'] < 2:
         return 0
-    runs = {net: {'runs': merge_runs(segments)} for net, segments in routes.items()}
+    # Selection precedes serialization. Routes are (net, segments) records.
+    runs = {net: {'runs': merge_runs(segments)} for net, segments in routes}
     points = [point for _, _, point in crossing_identities(runs)]
     if len(points) != metrics['crossings']:
         return None
