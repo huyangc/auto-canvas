@@ -21,6 +21,8 @@ import {
   resolveDocumentStyleProfile,
   resolveDrawingScene,
   sameNetCrossingPoints,
+  conductorDash,
+  junctionStrokeProfile,
   objectStyleProfile,
   sameDocumentStyle,
   resolveDocumentLogicalNets,
@@ -213,11 +215,11 @@ function assembleScene(
   // A Junction draws in its own kept style, else like the Routes it joins, so
   // one the engine re-creates under a copied circuit still matches it.
   const junctionProfile = (junctionId: string) => {
-    const junction = junctionsById.get(junctionId);
-    const kept = junction?.documentStyle
-      ? objectStyleProfile(profile, junction)
-      : sharedProfile(routesAtJunction.get(junctionId) ?? []);
-    return busStrokeProfile(kept, junction?.members?.length ?? 0);
+    return junctionStrokeProfile(
+      profile,
+      junctionsById.get(junctionId),
+      routesAtJunction.get(junctionId) ?? [],
+    );
   };
   const contactProfile = (contact: CoincidentContact) => {
     const junction = contact.endpoints.find(
@@ -479,13 +481,7 @@ function assembleScene(
       const isPowerRail =
         presentation === "power-rail" && powerRailNetIds.has(route.netId);
       const dash =
-        presentation === "bulk-dashed"
-          ? "3 3"
-          : route.styleOverride?.lineStyle === "dashed"
-            ? "6 4"
-            : route.styleOverride?.lineStyle === "dotted"
-              ? "2 3"
-              : "";
+        conductorDash(route, presentation === "bulk-dashed")?.join(" ") ?? "";
       const presentationAttribute =
         presentation !== "wire"
           ? ` data-route-presentation="${presentation}"`

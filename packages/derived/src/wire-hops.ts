@@ -93,3 +93,24 @@ export function wireHopRuns(
   }
   return routes;
 }
+
+// The line between the ends of an arch is not part of the displayed path.
+type Piece =
+  { from: Point; to: Point } | { from: Point; to: Point; centre: number };
+export function wireHopSegments(
+  from: Point,
+  to: Point,
+  xs: readonly number[],
+): Piece[] {
+  const pieces: Piece[] = [];
+  const step = Math.sign(to.x - from.x) * WIRE_HOP_RADIUS;
+  let at = from;
+  for (const centre of xs) {
+    const a = { x: centre - step, y: from.y },
+      b = { x: centre + step, y: from.y };
+    pieces.push({ from: at, to: a }, { from: a, to: b, centre });
+    at = b;
+  }
+  pieces.push({ from: at, to });
+  return pieces;
+}

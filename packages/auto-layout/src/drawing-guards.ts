@@ -156,7 +156,7 @@ export function checkedDrawing(
   gateSource: SchematicDocument,
   resolver: SymbolResolver,
   stopped: () => boolean,
-  pass: "R181" | "R182" | "R183" | "R184" | "R184-drafting",
+  pass: "R181" | "R182" | "R183" | "R184" | "R184-drafting" | "R186",
 ) {
   if (stopped() || readabilityRegressed(final, after, resolver)) return;
   const rails = (d: SchematicDocument) =>
@@ -223,6 +223,11 @@ export function checkedDrawing(
   // Require exact energy equality, including each diagnostic quantity.
   if (pass === "R184-drafting")
     return !stopped() && equalJsonValue(next, energy) ? next : undefined;
+  if (pass === "R186") {
+    return !stopped() && labels === "clearer" && equalJsonValue(next, energy)
+      ? next
+      : undefined;
+  }
   const a = energy.details,
     b = next.details;
   // The public score does not include conductor edges, a wire

@@ -1,14 +1,19 @@
-import { wiresAtInk } from "../src/drawing-labels.js";
+import { captionMargin, separated, wiresAtInk } from "../src/drawing-labels.js";
 import { improveSignalTracks, refineDrawing } from "../src/signal-tracks.js";
 import {
   createLabelClearanceContext,
   NET_LABEL_INK_ABOVE_WIRE,
   resolveRouteGeometry,
   resolveDraftingTextInkBounds,
+  resolveDocumentStyleProfile,
   visibleInstanceBounds,
 } from "@icm/derived";
 import { clearStruckLabels } from "../src/clear-struck-labels.js";
-import { executeTransaction, type SchematicEdit } from "@icm/edit-engine";
+import {
+  MAX_SCHEMATIC_EDITS_PER_TRANSACTION,
+  executeTransaction,
+  type SchematicEdit,
+} from "@icm/edit-engine";
 import {
   createEmptyDocument,
   createRoutePath,
@@ -26,7 +31,7 @@ import {
   planAutoLayout,
 } from "../src/index.js";
 import { placement } from "../src/geometry.js";
-import { ruleTrace } from "../src/rule-trace.js";
+import { ruleTrace, tracePlanning } from "../src/rule-trace.js";
 import { portSeatCandidates, portSeatReader } from "../src/place-markers.js";
 import type { AutoLayoutOptions } from "../src/types.js";
 import { circuit } from "./document-fixture.js";
@@ -1457,61 +1462,66 @@ it("retains the first drawn leg in a proposal that merges a detour", () => {
   ).toEqual([]);
 });
 
+function namedGateWire(name: string, span: number, offset: number) {
+  const source = circuit({ a: "nmos", b: "nmos" }, { n: ["a.G", "b.G"] });
+  for (const i of source.instances)
+    i.placement = {
+      position: { x: 110 + (i.id === "a" ? -span / 2 : span / 2), y: 40 },
+      rotation: 0,
+      mirror: i.id === "a" ? "horizontal" : "none",
+    };
+  const route = createRoutePath({
+    id: "link",
+    netId: "n",
+    start: { kind: "terminal", instanceId: "a", pinName: "G" },
+    end: { kind: "terminal", instanceId: "b", pinName: "G" },
+    bends: [],
+    modes: ["manual"],
+  });
+  source.routes = [route];
+  const legId = route.legs[0]!.id;
+  const binding = { kind: "net-name" as const, netId: "n" };
+  source.annotations = [
+    {
+      id: "sense",
+      kind: "net-label",
+      netId: "n",
+      binding,
+      anchor: {
+        kind: "route",
+        routeId: route.id,
+        legId,
+        t: 0.5,
+        normalOffset: offset,
+        direction: "forward",
+        orientation: "horizontal",
+        fallbackPosition: { x: 110, y: 40 + offset },
+      },
+      alignment: "middle",
+      rotation: 0,
+      locked: false,
+    },
+  ];
+  source.connectivityEvidence = [
+    {
+      id: "claim",
+      kind: "name-claim",
+      name,
+      netId: "n",
+      scope: "local",
+      owner: { kind: "net-label", annotationId: "sense" },
+    },
+  ];
+  return { source, route, legId, binding };
+}
+
 it.each([
   ["S", 0],
   ["LongSense", 270],
 ] as const)(
   "keeps %s on the same short leg and turns only when the name cannot fit",
   (name, rotation) => {
-    const source = circuit({ a: "nmos", b: "nmos" }, { n: ["a.G", "b.G"] });
-    for (const i of source.instances)
-      i.placement = {
-        position: { x: i.id === "a" ? 70 : 150, y: 40 },
-        rotation: 0,
-        mirror: i.id === "a" ? "horizontal" : "none",
-      };
-    const route = createRoutePath({
-      id: "link",
-      netId: "n",
-      start: { kind: "terminal", instanceId: "a", pinName: "G" },
-      end: { kind: "terminal", instanceId: "b", pinName: "G" },
-      bends: [],
-      modes: ["manual"],
-    });
-    source.routes = [route];
-    const legId = route.legs[0]!.id;
-    const binding = { kind: "net-name" as const, netId: "n" };
-    source.annotations = [
-      {
-        id: "sense",
-        kind: "net-label",
-        netId: "n",
-        binding,
-        anchor: {
-          kind: "route",
-          routeId: route.id,
-          legId,
-          t: 0.5,
-          normalOffset: 5,
-          direction: "forward",
-          orientation: "horizontal",
-          fallbackPosition: { x: 110, y: 45 },
-        },
-        alignment: "middle",
-        rotation: 0,
-        locked: false,
-      },
-    ];
-    source.connectivityEvidence = [
-      {
-        id: "claim",
-        kind: "name-claim",
-        name,
-        netId: "n",
-        scope: "local",
-        owner: { kind: "net-label", annotationId: "sense" },
-      },
-    ];
+    const { source, route, legId, binding } = namedGateWire(name, 80, 5);
     const edits: SchematicEdit[] = [{ kind: "set_route_path", route }];
     const final = apply(source, edits);
     expect(computeEnergyV2(final, resolver).details.labelClearance).toBe(1);
@@ -1661,12 +1671,12 @@ it("tests the drawn bridge above a crossing without turning it into a connection
   const box = { x: 162, y: 116, width: 0.5, height: 0.75 };
   const gap = { x: 162, y: 119.9, width: 0.5, height: 0.2 };
   const outside = { x: 164, y: 115.8, width: 0.3, height: 0.2 };
-  const plain = wiresAtInk(d, createLabelClearanceContext(d, resolver));
+  const plain = wiresAtInk(createLabelClearanceContext(d, resolver));
   expect(plain(box)).toEqual([]);
   expect(plain(gap)).toEqual(["wire-across"]);
   d.presentation.crossingStyle = "hop";
   const ctx = createLabelClearanceContext(d, resolver);
-  const ink = wiresAtInk(d, ctx);
+  const ink = wiresAtInk(ctx);
   expect(ctx.wiresAt(box)).toEqual([]);
   expect(ink(box)).toEqual(["wire-across"]);
   expect(ink(gap)).toEqual([]);
@@ -1715,7 +1725,7 @@ it.each(["same net", "VDD rail"])(
     const over = { x: 162, y: 116, width: 0.5, height: 1 };
     expect(ctx.drawnWiresAt(over)).toEqual([]);
     expect(ctx.drawnWiresAt({ ...over, y: 119.5 })).toEqual([across.id]);
-    expect(wiresAtInk(d, ctx)(over)).toEqual([]);
+    expect(wiresAtInk(ctx)(over)).toEqual([]);
   },
 );
 
@@ -1764,7 +1774,7 @@ it.each([-2, -3])(
     expect(box.x).toBeGreaterThan(160.8);
     expect(box.x).toBeLessThan(163.5);
     expect(box.y + box.height).toBeCloseTo(120 + offset);
-    expect(wiresAtInk(final, ctx)(box)).toEqual(["wire-across"]);
+    expect(wiresAtInk(ctx)(box)).toEqual(["wire-across"]);
     const repaired = clearStruckLabels(
       source,
       resolver,
@@ -1783,7 +1793,7 @@ it.each([-2, -3])(
       return;
     }
     expect(seat).not.toEqual(box);
-    expect(wiresAtInk(after, next)(seat)).toEqual([]);
+    expect(wiresAtInk(next)(seat)).toEqual([]);
     expect(after.routes).toEqual(final.routes);
     expect(after.annotations[0]!.anchor).toMatchObject({
       kind: "route",
@@ -1793,3 +1803,402 @@ it.each([-2, -3])(
     expect(checkGate0Integrity(source, after, resolver).reasons).toEqual([]);
   },
 );
+
+it.each(["bare end", "pin join"])(
+  "stops the printed stroke at the flat cap of a wire (%s)",
+  (kind) => {
+    const d = crossingWires();
+    // At a pin the renderer adds a separate miter across the end of
+    // the lead. A bare end at a junction has no such extra stroke.
+    if (kind === "bare end") {
+      const ctx = createLabelClearanceContext(d, resolver);
+      d.routes = d.routes.map((route) => {
+        const [start, end] = ctx.routing.routes
+          .get(route.id)!
+          .centerline.map((position, index) => {
+            const id = "end-" + route.id + "-" + index;
+            d.junctions.push({
+              id,
+              position,
+              netId: route.netId,
+              role: "branch",
+            });
+            return { kind: "junction" as const, junctionId: id };
+          });
+        return createRoutePath({
+          id: route.id,
+          netId: route.netId,
+          start: start!,
+          end: end!,
+          bends: [],
+          modes: ["manual"],
+        });
+      });
+      d.instances = [];
+      for (const net of d.nets) net.terminals = [];
+    }
+    const ctx = createLabelClearanceContext(d, resolver);
+    const ink = wiresAtInk(ctx);
+    const across = ctx.routing.routes.get("wire-across")!.centerline;
+    const down = ctx.routing.routes.get("wire-down")!.centerline;
+    for (const [points, id] of [
+      [across, "wire-across"],
+      [down, "wire-down"],
+    ] as const) {
+      for (const [end, other] of [
+        [points[0]!, points[1]!],
+        [points[1]!, points[0]!],
+      ] as const) {
+        const probe = (along: number) => ({
+          x:
+            end.x +
+            (end.x === other.x ? 0.2 : along * Math.sign(other.x - end.x)) -
+            0.05,
+          y:
+            end.y +
+            (end.y === other.y ? 0.2 : along * Math.sign(other.y - end.y)) -
+            0.05,
+          width: 0.1,
+          height: 0.1,
+        });
+        expect(ink(probe(0.25))).toEqual([id]);
+        expect(ink(probe(-0.25))).toEqual(kind === "bare end" ? [] : [id]);
+        expect(ink(probe(-1.8))).toEqual([]);
+        expect(ink(probe(0))).toEqual([id]);
+      }
+    }
+  },
+);
+
+it("uses the displayed arch and the opening below it for a caption sightline", () => {
+  const d = crossingWires();
+  const box = (y: number) => ({ x: 161.5, y: y - 0.5, width: 1, height: 1 });
+  const above = box(115),
+    inside = box(119),
+    below = box(122);
+  const plain = createLabelClearanceContext(d, resolver);
+  expect(separated(plain, above, inside)).toBe(false);
+  expect(separated(plain, inside, below)).toBe(true);
+  d.presentation.crossingStyle = "hop";
+  const ctx = createLabelClearanceContext(d, resolver);
+  expect(separated(ctx, above, inside)).toBe(true);
+  expect(separated(ctx, inside, above)).toBe(true);
+  expect(separated(ctx, inside, below)).toBe(false);
+  expect(separated(ctx, below, inside)).toBe(false);
+  expect(ctx.crossings({ x: 162, y: 119 }, { x: 162, y: 122 })).toEqual([
+    "wire-across",
+  ]);
+});
+
+it("tests the curved stroke by radius instead of padding its bounding box", () => {
+  const d = crossingWires();
+  d.presentation.crossingStyle = "hop";
+  const ctx = createLabelClearanceContext(d, resolver);
+  const ink = wiresAtInk(ctx);
+  const box = (r: number) => ({
+    x: 160 + r / Math.SQRT2 - 0.01,
+    y: 120 - r / Math.SQRT2 - 0.01,
+    width: 0.02,
+    height: 0.02,
+  });
+  const w = resolveDocumentStyleProfile(d.presentation).strokes.wire / 2;
+  expect(ink(box(4))).toEqual(["wire-across"]);
+  expect(ink(box(4 + 1.2 * w))).toEqual([]);
+  expect(ink(box(4 - 1.2 * w))).toEqual([]);
+  expect(ink(box(4 + 0.85 * w))).toEqual(["wire-across"]);
+  expect(ink(box(4 - 0.85 * w))).toEqual(["wire-across"]);
+});
+
+it("keeps a label in the gap after a flat-ended dash clear of the painted stroke", () => {
+  const d = crossingWires();
+  const route = d.routes[0]!;
+  route.styleOverride = { lineStyle: "dashed" };
+  const ctx = createLabelClearanceContext(d, resolver);
+  const ink = wiresAtInk(ctx);
+  const a = ctx.routing.routes.get(route.id)!.centerline[0]!;
+  const box = (x: number) => ({
+    x: a.x + x,
+    y: a.y - 0.2,
+    width: 0.5,
+    height: 0.4,
+  });
+  expect(ink(box(5))).toEqual([route.id]);
+  expect(ink(box(6.3))).toEqual([]);
+  expect(ink(box(9.75))).toEqual([route.id]);
+  expect(ctx.wiresAt(box(6.3))).toEqual([route.id]);
+});
+
+it("turns a long route name touched by the wire edge only, keeping its leg and the other captions", () => {
+  const { source, route, legId, binding } = namedGateWire("LongSense", 140, -4);
+  route.documentStyle = { wireStrokeScale: 2 };
+  // Four fixed notes leave room for the present name but block horizontal
+  // shifts away from the wire. Its descender stops just above the centreline.
+  const objects: DraftingObject[] = [];
+  for (const x of [76, 144])
+    for (const y of [19, 59]) {
+      objects.push({
+        id: "note-" + objects.length,
+        kind: "text",
+        zIndex: objects.length,
+        locked: true,
+        rotation: 0,
+        alignment: "middle",
+        typographyToken: "label",
+        content: { runs: [{ kind: "text", value: "X" }] },
+        anchor: { kind: "free", position: { x, y } },
+      });
+    }
+  source.drafting = { objects };
+  const edits: SchematicEdit[] = [{ kind: "set_route_path", route }];
+  const final = apply(source, edits);
+  const ctx = createLabelClearanceContext(final, resolver);
+  const name = final.annotations[0]!;
+  expect(ctx.clearAt(name)).toBe(true);
+  expect(wiresAtInk(ctx)(ctx.measure(name).inkBounds)).toEqual([route.id]);
+  const fresh = clearStruckLabels(
+    source,
+    resolver,
+    { result: { edits, groups: [], diagnostics: [] }, final },
+    () => false,
+    source,
+    0,
+  );
+  const after = apply(source, fresh.result.edits);
+  const next = createLabelClearanceContext(after, resolver);
+  const moved = after.annotations[0]!;
+  expect(moved).toMatchObject({
+    binding,
+    rotation: 270,
+    anchor: { kind: "route", routeId: route.id, legId },
+  });
+  expect(wiresAtInk(next)(next.measure(moved).inkBounds)).toEqual([]);
+  expect(after.drafting).toEqual(final.drafting);
+  expect(after.routes).toEqual(final.routes);
+  expect(computeEnergyV2(after, resolver)).toEqual(
+    computeEnergyV2(final, resolver),
+  );
+  expect(checkGate0Integrity(source, after, resolver).reasons).toEqual([]);
+});
+
+it.each(["x", "y"] as const)(
+  "pulls in a leading %s margin without shifting the drawing origin",
+  (axis) => {
+    const horizontal = axis === "x";
+    const source = circuit(
+      { one: "resistor", two: "resistor" },
+      { n: horizontal ? ["one.1", "two.2"] : ["one.2", "two.1"] },
+    );
+    const at = (n: number) => ({
+      x: horizontal ? n : 100,
+      y: horizontal ? 100 : n,
+    });
+    for (const i of source.instances)
+      i.placement = {
+        position: at(i.id === "one" ? 90 : 330),
+        rotation: horizontal ? 90 : 0,
+        mirror: "none",
+      };
+    const route = createRoutePath({
+      id: "link",
+      netId: "n",
+      start: { kind: "terminal", ...source.nets[0]!.terminals[0]! },
+      end: { kind: "terminal", ...source.nets[0]!.terminals[1]! },
+      bends: [],
+      modes: ["manual"],
+    });
+    const edits: SchematicEdit[] = [
+      { kind: "move_instance", instanceId: "one", position: at(100) },
+      { kind: "move_instance", instanceId: "two", position: at(340) },
+      { kind: "set_route_path", route },
+    ];
+    const final = apply(source, edits);
+    const baseline = computeEnergyV2(final, resolver);
+    const isolate = (skip: boolean, stopped = () => false) =>
+      tracePlanning(
+        new Set(["R182", "R183", ...(skip ? ["R185"] : [])]),
+        () =>
+          refineDrawing(
+            source,
+            resolver,
+            { edits, groups: [], diagnostics: [] },
+            final,
+            stopped,
+            source,
+            0,
+          ).result,
+        () => undefined,
+      );
+    const result = isolate(false);
+    const after = apply(source, result.edits);
+    expect(after.instances[0]?.placement?.position).toEqual(at(100));
+    expect(after.instances[1]?.placement?.position[axis]).toBeLessThan(340);
+    expect(computeEnergyV2(after, resolver).details.wireLength).toBeLessThan(
+      baseline.details.wireLength,
+    );
+    expect(after.routes).toEqual(final.routes);
+    expect(checkGate0Integrity(source, after, resolver).ok).toBe(true);
+    expect(ruleTrace(result)?.R185).toMatchObject({ ran: 1, adopted: 1 });
+    expect(isolate(true).edits).toEqual(edits);
+    expect(isolate(false, () => true).edits).toEqual(edits);
+
+    // The leading part is already in place. A label set after another
+    // part moved, but before its own move, is still in its original frame.
+    const placed = structuredClone(source);
+    placed.instances[0]!.placement!.position = at(100);
+    const label: SchematicEdit = {
+      kind: "upsert_schematic_annotation",
+      annotation: {
+        id: "first",
+        kind: "instance-label",
+        content: { runs: [{ kind: "text", value: "A" }] },
+        anchor: {
+          kind: "object",
+          objectId: "one",
+          localOffset: horizontal ? { x: 0, y: -20 } : { x: -20, y: 0 },
+          fallbackPosition: horizontal ? { x: 100, y: 80 } : { x: 80, y: 100 },
+        },
+        rotation: 0,
+        alignment: "middle",
+        locked: false,
+      },
+    };
+    const es = [edits[1]!, label, edits[2]!];
+    const seated = apply(placed, es);
+    const shifted = tracePlanning(
+      new Set(["R182", "R183", "R184", "R186"]),
+      () =>
+        refineDrawing(
+          placed,
+          resolver,
+          { edits: es, groups: [], diagnostics: [] },
+          seated,
+          () => false,
+        ).result,
+      () => undefined,
+    );
+    const replay = apply(placed, shifted.edits);
+    expect(replay.instances[1]?.placement?.position[axis]).toBeLessThan(340);
+    expect(replay.annotations).toEqual(seated.annotations);
+  },
+);
+
+it.each(["x", "y"] as const)(
+  "brings a shared text axis closer to its owners as a unit (%s)",
+  (axis) => {
+    const column = axis === "x";
+    const source = circuit(
+      { a: "resistor", b: "resistor", neighbour: "resistor" },
+      {},
+    );
+    for (const i of source.instances) {
+      const u = i.id === "neighbour" ? 150 : 100,
+        v = i.id === "b" ? 240 : 100;
+      i.placement = {
+        position: column ? { x: u, y: v } : { x: v, y: u },
+        rotation: column ? 0 : 90,
+        mirror: "none",
+      };
+    }
+    // A neighbouring resistor is closer to the first reference than its
+    // own symbol. Moving just that reference would break the shared line.
+    const edits: SchematicEdit[] = source.instances.slice(0, 2).map((i) => {
+      const { x, y } = i.placement!.position,
+        localOffset = column ? { x: 22, y: 4 } : { x: 0, y: 29 };
+      return {
+        kind: "upsert_schematic_annotation",
+        annotation: {
+          id: "name-" + i.id,
+          kind: "instance-label",
+          content: { runs: [{ kind: "text", value: i.id }] },
+          anchor: {
+            kind: "object",
+            objectId: i.id,
+            localOffset,
+            fallbackPosition: { x: x + localOffset.x, y: y + localOffset.y },
+          },
+          alignment: column ? "start" : "middle",
+          rotation: 0,
+          locked: false,
+        },
+      };
+    });
+    const final = apply(source, edits);
+    const isolate = (
+      es = edits,
+      skip = false,
+      stop = () => false,
+      reserved = 0,
+    ) =>
+      tracePlanning(
+        new Set(["R182", "R183", "R184", "R185", ...(skip ? ["R186"] : [])]),
+        () =>
+          refineDrawing(
+            source,
+            resolver,
+            { edits: es, groups: [], diagnostics: [] },
+            apply(source, es),
+            stop,
+            source,
+            reserved,
+          ).result,
+        () => undefined,
+      );
+    function positions(d: SchematicDocument) {
+      const ctx = createLabelClearanceContext(d, resolver);
+      const bounds = visibleInstanceBounds(d, resolver).map((b) => b.bounds);
+      return ctx.visible.map((a, i) => {
+        expect(ctx.clearAt(a)).toBe(true);
+        const { inkBounds, position } = ctx.measure(a);
+        expect(ctx.wireInkAt(inkBounds)).toEqual([]);
+        return {
+          coord: position[axis],
+          margin: captionMargin(inkBounds, bounds[i]!, bounds),
+        };
+      });
+    }
+    const old = positions(final);
+    expect(old[0]!.margin).toBeLessThan(0);
+    expect(old[1]!.margin).toBeGreaterThan(0);
+    const result = isolate();
+    const after = apply(source, result.edits);
+    const seats = positions(after);
+    expect(seats[0]!.margin).toBeGreaterThanOrEqual(
+      final.presentation.grid / 5,
+    );
+    expect(seats[0]!.coord).toBeLessThan(old[0]!.coord);
+    expect(seats[1]!.coord).toBe(seats[0]!.coord);
+    expect(after.instances).toEqual(final.instances);
+    expect(computeEnergyV2(after, resolver)).toEqual(
+      computeEnergyV2(final, resolver),
+    );
+    expect(checkGate0Integrity(source, after, resolver).reasons).toEqual([]);
+    expect(ruleTrace(result)?.R186).toMatchObject({ ran: 1, adopted: 1 });
+    expect(isolate(edits, true).edits).toEqual(edits);
+    expect(isolate(edits, false, () => true).edits).toEqual(edits);
+    expect(
+      isolate(
+        edits,
+        false,
+        () => false,
+        MAX_SCHEMATIC_EDITS_PER_TRANSACTION - edits.length - 1,
+      ).edits,
+    ).toEqual(edits);
+    const held = structuredClone(edits);
+    const b = held[1]!;
+    if (b.kind !== "upsert_schematic_annotation")
+      throw new Error("missing second caption");
+    b.annotation.locked = true;
+    expect(isolate(held).edits).toEqual(held);
+  },
+);
+
+it("has no positive-area ink contact with an empty caption box", () => {
+  const d = crossingWires();
+  const ctx = createLabelClearanceContext(d, resolver);
+  for (const [width, height] of [
+    [0, 1],
+    [1, 0],
+    [0, 0],
+  ] as const)
+    expect(ctx.wireInkAt({ x: 160, y: 120, width, height })).toEqual([]);
+});

@@ -1,4 +1,4 @@
-import { WIRE_HOP_RADIUS, wireHopRuns } from "@icm/derived";
+import { WIRE_HOP_RADIUS, wireHopRuns, wireHopSegments } from "@icm/derived";
 import type { Point } from "@icm/model";
 
 export function wireHopPaths(
@@ -15,17 +15,16 @@ export function wireHopPaths(
     for (let index = 1; index < points.length; index += 1) {
       const from = points[index - 1]!,
         to = points[index]!;
-      if (from.y === to.y && from.x !== to.x) {
-        const direction = Math.sign(to.x - from.x);
-        // Left to right the arc over the top turns clockwise (sweep 1).
-        const sweep = direction > 0 ? 1 : 0;
-        for (const x of runs.get(index - 1) ?? []) {
-          parts.push(
-            `L ${x - direction * r} ${from.y} A ${r} ${r} 0 0 ${sweep} ${x + direction * r} ${from.y}`,
-          );
-        }
+      for (const piece of wireHopSegments(
+        from,
+        to,
+        runs.get(index - 1) ?? [],
+      )) {
+        if ("centre" in piece) {
+          const sweep = piece.to.x > piece.from.x ? 1 : 0;
+          parts.push(`A ${r} ${r} 0 0 ${sweep} ${piece.to.x} ${piece.to.y}`);
+        } else parts.push(`L ${piece.to.x} ${piece.to.y}`);
       }
-      parts.push(`L ${to.x} ${to.y}`);
     }
     paths.set(routeId, parts.join(" "));
   }

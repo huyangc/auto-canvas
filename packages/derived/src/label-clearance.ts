@@ -27,7 +27,8 @@ import { resolveDocumentLogicalNets } from "./logical-net.js";
 import { resolveDocumentRoutingGeometry } from "./resolved-route-geometry.js";
 import { measureLabelText, richTextMetrics } from "./rich-text-layout.js";
 import { sameNetCrossingPoints } from "./same-net-crossings.js";
-import { wireHopRuns, WIRE_HOP_RADIUS } from "./wire-hops.js";
+import { createWireInkIndex } from "./wire-ink.js";
+import { wireHopRuns, wireHopSegments, WIRE_HOP_RADIUS } from "./wire-hops.js";
 import { intersectSegments } from "./segment-geometry.js";
 import {
   buildBoundsSpatialIndex,
@@ -217,11 +218,11 @@ export function createLabelClearanceContext(
       ],
     ));
   }
+  const displayRuns = () =>
+    document.presentation.crossingStyle === "hop" ? displayedHops() : undefined;
+  let ink: ReturnType<typeof createWireInkIndex> | undefined;
   const wiresAt = (box: Rect, drawn = false) => {
-    const runs =
-      drawn && document.presentation.crossingStyle === "hop"
-        ? displayedHops()
-        : undefined;
+    const runs = drawn ? displayRuns() : undefined;
     // Each upper arc can rise one radius above the indexed segment.
     const bounds = runs?.size
       ? { ...box, height: box.height + WIRE_HOP_RADIUS }
@@ -279,22 +280,27 @@ export function createLabelClearanceContext(
     return [...ids].sort();
   };
   /** Wires a straight line crosses between its two ends. */
-  const crossings = (from: Point, to: Point) => {
+  const crossings = (from: Point, to: Point, drawn = false) => {
     const ids = new Set<string>();
+    const runs = drawn ? displayRuns() : undefined;
     const span = {
       x: Math.min(from.x, to.x),
       y: Math.min(from.y, to.y),
       width: Math.abs(to.x - from.x),
-      height: Math.abs(to.y - from.y),
+      height: Math.abs(to.y - from.y) + (runs?.size ? WIRE_HOP_RADIUS : 0),
     };
-    for (const segment of segments.queryBounds(span)) {
-      const hit = intersectSegments(from, to, segment.from, segment.to);
+    for (const s of segments.queryBounds(span)) {
+      const xs = runs?.get(s.routeId)?.get(s.segmentIndex);
       if (
-        hit?.kind === "crossing" &&
-        Math.hypot(hit.point.x - from.x, hit.point.y - from.y) > 1e-6 &&
-        Math.hypot(hit.point.x - to.x, hit.point.y - to.y) > 1e-6
+        xs
+          ? wireHopSegments(s.from, s.to, xs).some((piece) =>
+              "centre" in piece
+                ? arcCrossesSightline(from, to, piece.centre, piece.from.y)
+                : crossesSightline(from, to, piece.from, piece.to),
+            )
+          : crossesSightline(from, to, s.from, s.to)
       )
-        ids.add(segment.routeId);
+        ids.add(s.routeId);
     }
     return [...ids].sort();
   };
@@ -467,7 +473,18 @@ export function createLabelClearanceContext(
     drawnWiresAt: (box: Rect) => wiresAt(box, true),
     dotsAt,
     enclosedAt,
-    crossings,
+    crossings: (a: Point, b: Point) => crossings(a, b),
+    /** Caption sightline on the displayed path, with its hops. */
+    drawnCrossings: (a: Point, b: Point) => crossings(a, b, true),
+    /** Positive-area contact with the rendered conductor stroke. */
+    wireInkAt: (box: Rect) =>
+      (ink ??= createWireInkIndex(
+        document,
+        resolver,
+        routing,
+        logical,
+        displayRuns(),
+      ))(box),
     accept: (a: Annotation) => moved.set(a.id, measure(a).inkBounds),
   };
 }
@@ -724,6 +741,32 @@ function rectangleGap(a: Rect, b: Rect): number {
   );
 }
 
+function crossesSightline(from: Point, to: Point, a: Point, b: Point) {
+  const hit = intersectSegments(from, to, a, b);
+  return (
+    hit?.kind === "crossing" &&
+    Math.hypot(hit.point.x - from.x, hit.point.y - from.y) > 1e-6 &&
+    Math.hypot(hit.point.x - to.x, hit.point.y - to.y) > 1e-6
+  );
+}
+
+// Project the hop centre onto the sightline and keep only intersections
+// above the chord, excluding the caption and body centres themselves.
+function arcCrossesSightline(from: Point, to: Point, x: number, y: number) {
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  if (length <= 2e-6) return false;
+  const u = (to.x - from.x) / length,
+    v = (to.y - from.y) / length;
+  const along = (x - from.x) * u + (y - from.y) * v;
+  const normal = (x - from.x) * v - (y - from.y) * u;
+  const squared = WIRE_HOP_RADIUS ** 2 - normal * normal;
+  if (squared < 0) return false;
+  const half = Math.sqrt(squared);
+  return [along - half, along + half].some(
+    (s) => s > 1e-6 && length - s > 1e-6 && from.y + s * v <= y,
+  );
+}
+
 // Clip the remaining straight pieces and the upper semicircles separately.
 // An open rectangle above the chord meets an arc if its nearest and
 // farthest squared distances to the centre straddle the squared radius.
@@ -735,12 +778,14 @@ function hoppedRunCrossesBox(
 ) {
   const r = WIRE_HOP_RADIUS,
     y = from.y;
-  const step = Math.sign(to.x - from.x) * r;
   const top = y - box.y,
     bottom = Math.max(0, top - box.height);
-  let start = from;
-  for (const x of xs) {
-    if (segmentCrossesBox(start, { x: x - step, y }, box)) return true;
+  for (const piece of wireHopSegments(from, to, xs)) {
+    if (!("centre" in piece)) {
+      if (segmentCrossesBox(piece.from, piece.to, box)) return true;
+      continue;
+    }
+    const x = piece.centre;
     const left = box.x - x,
       right = left + box.width;
     if (
@@ -749,9 +794,8 @@ function hoppedRunCrossesBox(
       Math.max(left * left, right * right) + top * top > r * r
     )
       return true;
-    start = { x: x + step, y };
   }
-  return segmentCrossesBox(start, to, box);
+  return false;
 }
 
 /** Clip any straight segment, including diagonal wires, to the open box. */

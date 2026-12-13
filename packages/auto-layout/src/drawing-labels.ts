@@ -1,8 +1,5 @@
 import {
   createLabelClearanceContext,
-  objectStyleProfile,
-  resolveDocumentLogicalNets,
-  resolveDocumentStyleProfile,
   visibleInstanceBounds,
   deriveElectricalTopologyProjection,
 } from "@icm/derived";
@@ -38,13 +35,14 @@ export const CAPTION_TIE = 1e-7;
 // A name can be easy to read by itself and still interrupt a column
 // of port names or the shared baseline of a differential pair. Match
 // both the device axis and the text axis before preserving a line.
-export function captionGuides(doc: SchematicDocument, ctx: Context) {
+export function captionLines(doc: SchematicDocument, ctx: Context) {
   const families = new Map(
     doc.instances.map((i) => [i.id, alignmentFamily(i.symbolId)]),
   );
-  const shared = { x: new Set<string>(), y: new Set<string>() };
+  type Line = { axis: "x" | "y"; family: string; members: Annotation[] };
+  const lines: Line[] = [];
   for (const axis of ["x", "y"] as const) {
-    const first = new Map<string, string>();
+    const groups = new Map<string, Line>();
     for (const a of ctx.visible) {
       if (a.anchor.kind !== "object") continue;
       const family = families.get(a.anchor.objectId);
@@ -57,13 +55,29 @@ export function captionGuides(doc: SchematicDocument, ctx: Context) {
         a.anchor.localOffset[axis],
         ctx.measure(a).position[axis],
       ]);
-      const prior = first.get(key);
-      if (prior !== undefined) {
-        shared[axis].add(prior);
-        shared[axis].add(a.id);
-      } else first.set(key, a.id);
+      const group = groups.get(key);
+      if (group) group.members.push(a);
+      else groups.set(key, { axis, family, members: [a] });
     }
+    for (const line of groups.values())
+      if (line.members.length > 1) lines.push(line);
   }
+  return { families, lines };
+}
+
+export function oppositePortSide(body: Rect, old: Rect, box: Rect) {
+  const opposite = (axis: "x" | "y", size: "width" | "height") =>
+    (old[axis] + old[size] <= body[axis] &&
+      box[axis] >= body[axis] + body[size]) ||
+    (box[axis] + box[size] <= body[axis] &&
+      old[axis] >= body[axis] + body[size]);
+  return opposite("x", "width") || opposite("y", "height");
+}
+export function captionGuides(doc: SchematicDocument, ctx: Context) {
+  const { families, lines } = captionLines(doc, ctx);
+  const shared = { x: new Set<string>(), y: new Set<string>() };
+  for (const { axis, members } of lines)
+    for (const a of members) shared[axis].add(a.id);
   return (
     a: Annotation,
     seat: Annotation,
@@ -77,14 +91,9 @@ export function captionGuides(doc: SchematicDocument, ctx: Context) {
     const lostLine =
       (shared.x.has(a.id) && from.x !== to.x) ||
       (shared.y.has(a.id) && from.y !== to.y);
-    const opposite = (axis: "x" | "y", size: "width" | "height") =>
-      (old[axis] + old[size] <= body[axis] &&
-        box[axis] >= body[axis] + body[size]) ||
-      (box[axis] + box[size] <= body[axis] &&
-        old[axis] >= body[axis] + body[size]);
     const inward =
       families.get(a.anchor.objectId) === "port" &&
-      (opposite("x", "width") || opposite("y", "height"));
+      oppositePortSide(body, old, box);
     return Number(lostLine) + Number(inward);
   };
 }
@@ -92,60 +101,30 @@ export function captionGuides(doc: SchematicDocument, ctx: Context) {
 // A caption can clear all conductors but sit across a wire from
 // the part it names. Measure this on the two visible bounding boxes.
 export function separated(ctx: Context, label: Rect, body: Rect) {
-  return ctx.crossings(centre(label), centre(body)).length > 0;
+  return ctx.drawnCrossings(centre(label), centre(body)).length > 0;
 }
 
-// The standard clearance diagnostic uses the centreline. Test the
-// conductor edge as well. Most drawings need only one index query.
-// A bus, a power rail or a kept style can have a different width.
-export function wiresAtInk(doc: SchematicDocument, ctx: Context) {
-  const profile = resolveDocumentStyleProfile(doc.presentation);
-  const widths = new Map<string, number>();
-  let max = profile.strokes.wire / 2;
-  let logical: ReturnType<typeof resolveDocumentLogicalNets> | undefined;
-  for (const wire of doc.routes) {
-    if (
-      !wire.documentStyle &&
-      !wire.members &&
-      wire.presentation !== "power-rail"
-    )
-      continue;
-    const { strokes } = objectStyleProfile(profile, wire);
-    let width = strokes.wire;
-    if ((wire.members?.length ?? 0) > 1) width *= 1.5;
-    if (wire.presentation === "power-rail") {
-      logical ??= resolveDocumentLogicalNets(doc);
-      if (logical.byBaseNetId.get(wire.netId)?.powerDomain === "vdd")
-        width = strokes.powerRail;
-    }
-    widths.set(wire.id, width / 2);
-    max = Math.max(max, width / 2);
-  }
+// Keep the optional spacing preference separate from actual contact.
+// An expanded centreline box can include space beyond a flat cap or
+// inside a dash gap. Neither alone is evidence of a repaired strike.
+export function wiresAtInk(ctx: Context) {
   return (box: Rect, minimum = 0) => {
-    const hits = (r: number) =>
-      ctx.drawnWiresAt({
-        x: box.x - r,
-        y: box.y - r,
-        width: box.width + 2 * r,
-        height: box.height + 2 * r,
-      });
-    const d = Math.max(minimum, max);
-    const ids = hits(d);
-    if (!widths.size || minimum >= max) return ids;
-    return ids.filter((id) => {
-      const radius = Math.max(
-        minimum,
-        widths.get(id) ?? profile.strokes.wire / 2,
-      );
-      return radius === d || hits(radius).includes(id);
+    const ink = ctx.wireInkAt(box);
+    if (!minimum) return ink;
+    const near = ctx.drawnWiresAt({
+      x: box.x - minimum,
+      y: box.y - minimum,
+      width: box.width + 2 * minimum,
+      height: box.height + 2 * minimum,
     });
+    return ink.length ? [...new Set([...near, ...ink])].sort() : near;
   };
 }
 
 function labelReadings(doc: SchematicDocument, resolver: SymbolResolver) {
   return planningMemo(doc, resolver, "drawingLabelReadings", () => {
     const ctx = createLabelClearanceContext(doc, resolver);
-    const strokes = wiresAtInk(doc, ctx);
+    const strokes = wiresAtInk(ctx);
     const bodies = new Map(
       visibleInstanceBounds(doc, resolver).map((b) => [b.id, b.bounds]),
     );
