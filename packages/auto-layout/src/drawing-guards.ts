@@ -178,7 +178,8 @@ export function checkedDrawing(
   gateSource: SchematicDocument,
   resolver: SymbolResolver,
   stopped: () => boolean,
-  pass: "R181" | "R182" | "R183" | "R184" | "R184-drafting" | "R186",
+  pass:
+    "R181" | "R182" | "R183" | "R184" | "R184-drafting" | "R186" | "v2-reroute",
 ) {
   if (stopped() || readabilityRegressed(final, after, resolver)) return;
   const rails = (d: SchematicDocument) =>
@@ -205,19 +206,30 @@ export function checkedDrawing(
   )
     return;
   if (stopped()) return;
-  if (pass === "R182" || pass === "R183") {
+  if (pass === "R182" || pass === "R183" || pass === "v2-reroute") {
     const gaps = tightGaps(after, resolver, stopped);
     if (!gaps) return;
     if (gaps.size) {
       const prior = tightGaps(final, resolver, stopped);
       if (!prior) return;
-      for (const [pair, d] of gaps)
-        if (d + 1e-7 < (prior.get(pair) ?? Infinity)) return;
+      if (pass === "v2-reroute") {
+        // A new wire tree can replace every segment id. Compare the shortest
+        // clearances first, and never introduce an additional tight gap.
+        const sorted = (values: Map<string, number>) =>
+          [...values.values()].sort((a, b) => a - b);
+        const old = sorted(prior);
+        if (sorted(gaps).some((d, i) => d + 1e-7 < (old[i] ?? Infinity)))
+          return;
+      } else
+        for (const [pair, d] of gaps)
+          if (d + 1e-7 < (prior.get(pair) ?? Infinity)) return;
     }
     const centred = centredJunctions(final, resolver);
     if (centred.size) {
       const next = centredJunctions(after, resolver);
-      for (const key of centred) if (!next.has(key)) return;
+      if (pass === "v2-reroute") {
+        if (next.size < centred.size) return;
+      } else for (const key of centred) if (!next.has(key)) return;
     }
     if (
       stopped() ||

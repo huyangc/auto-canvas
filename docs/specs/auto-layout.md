@@ -2248,6 +2248,30 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   Require the usual routing, emission, integrity and selection checks.
   Keep the initial failure if recovery cannot finish or fails any check.
 
+- **V2 alternatives for long connections.** After finishing the native
+  winner, try to shorten connections across columns or rows. Work from
+  the selected placement, without consulting reference coordinates. Move
+  a whole pin-alignment unit on one axis. Keep existing stack, symmetry,
+  label clearance and pin escape constraints. Count disjoint local marker
+  trees separately. Use projected pin span and the opportunity to align
+  pins to order trials. Alternate axes and allow both short track shifts
+  and longer moves towards a connected terminal.
+  Consider at most 24 translations per axis for detailed placement
+  checks. Reroute at most half the search evaluation count, rounded
+  down, capped at six for crossings and three for bends alone. Skip
+  fixed, partitioned, grouped and constrained inputs, synthesized markers,
+  locked or non-text drafting, recovery, stopped searches, and documents
+  outside 3–64 instances. Require unchanged drafting with the same owners
+  and no drafting collision.
+  Apply the ordinary native router, emission, integrity checks and full
+  drawing finish to each alternative. Compare against the completed
+  original. Require lower energy by both measures and no increase in
+  absolute defects or wire length. A fresh route tree can assign new wire
+  and junction IDs. Compare sorted tight clearances from smallest to
+  largest, allowing no extra tight gap or smaller value at any rank.
+  Preserve the count of centred junctions. Continue checking individual
+  identities for the local R182 and R183 moves.
+
 - **Final drawing checks for R182–R188.** Finish the selected drawing in
   the order R183, R182, R184, R185, R187, R186, R188. In v1 this follows global search on placed
   drawings and eligible imports, including an omitted search budget.
