@@ -3078,7 +3078,7 @@ it("preserves the exact parameter of an unchanged leg on write", () => {
   if (a.anchor.kind !== "route") throw Error("expected a route");
   const ctx = createLabelClearanceContext(source, resolver);
   const write = drawnSeatWriter(source, resolver, [], source, ctx);
-  for (const t of [93 / 180, 1 / 7, 2 / 3, 0.1, 0.9]) {
+  for (const t of [0, 93 / 180, 1 / 7, 2 / 3, 0.1, 0.9, 1]) {
     const seat = { ...a, anchor: { ...a.anchor, t } };
     expect(write(seat)).toEqual(seat);
   }

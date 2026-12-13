@@ -1,3 +1,4 @@
+import * as emission from "../src/v2/label-and-emit.js";
 import * as postRoute from "../src/v2/post-route-refine.js";
 import * as router from "../src/v2/pathfinder-router.js";
 import { diagnoseVisualQuality } from "@icm/derived";
@@ -187,5 +188,34 @@ it("keeps the caller's routing budget for deterministic recovery placements", as
   } finally {
     refine.mockRestore();
     route.mockRestore();
+  }
+});
+
+it("stops before a second preview when cancelled during recovery emission", async () => {
+  const { source, resolver } = await divider();
+  const abort = new AbortController();
+  const failure = missingConnection();
+  const emit = emission.emitAndPolishLayoutV2;
+  const previews = vi.spyOn(emission, "emitAndPolishLayoutV2");
+  try {
+    const plan = planAutoLayoutV2(
+      source,
+      resolver,
+      { ...options, search: { ...options.search, signal: abort.signal } },
+      () => {
+        previews.mockClear().mockImplementationOnce((...args) => {
+          const result = emit(...args);
+          abort.abort();
+          return result;
+        });
+        return failure;
+      },
+    );
+    expect(abort.signal.aborted).toBe(true);
+    expect(previews).toHaveBeenCalledTimes(1);
+    expect(plan.diagnostics).toEqual(failure.diagnostics);
+    expect(plan.edits).toEqual([]);
+  } finally {
+    previews.mockRestore();
   }
 });

@@ -253,6 +253,11 @@ and replay tools local. No API-key jobs.
     the original attachment when testing a turned long Net name. Test
     the resulting edits, placement, clearance and connectivity.
 
+19. Preserve exact endpoint parameters as well as interior parameters on
+    unchanged, nondegenerate legs. Do not infer an endpoint when remapping
+    a different leg. Stop hierarchical recovery between emissions and
+    before scoring if the caller cancels or the deadline expires.
+
 ## Acceptance
 
 ```sh

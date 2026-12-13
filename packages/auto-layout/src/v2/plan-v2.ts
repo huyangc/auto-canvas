@@ -429,7 +429,14 @@ export function planAutoLayoutV2(
             }
             return emitted;
           };
-          const emittedOutcomes = layouts.map(emitClearLayout);
+          const emittedOutcomes: (EmitOutcomeV2 | null)[] = [];
+          for (const layout of layouts) {
+            if (recovery && stopped())
+              return { kind: "failed" as const, reasons: [] };
+            emittedOutcomes.push(emitClearLayout(layout));
+          }
+          if (recovery && stopped())
+            return { kind: "failed" as const, reasons: [] };
           const selected = rankEmittedCandidatesV2(emittedOutcomes, resolver);
           if (selected.kind !== "passed") {
             if (selected.kind === "failed" && clearanceFailure) {
