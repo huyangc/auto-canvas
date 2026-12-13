@@ -16,6 +16,32 @@ import {
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 
+type RouteAnchor = Extract<Annotation["anchor"], { kind: "route" }>;
+
+/** Clip a resolved leg to the open ink box, including diagonal legs. */
+function legCrossesInk(from: Point, to: Point, box: Rect) {
+  let enter = 0;
+  let leave = 1;
+  for (const [axis, size] of [
+    ["x", "width"],
+    ["y", "height"],
+  ] as const) {
+    const start = from[axis];
+    const delta = to[axis] - start;
+    const min = box[axis];
+    const max = min + box[size];
+    if (delta === 0) {
+      if (start <= min || start >= max) return false;
+    } else {
+      const a = (min - start) / delta;
+      const b = (max - start) / delta;
+      enter = Math.max(enter, Math.min(a, b));
+      leave = Math.min(leave, Math.max(a, b));
+    }
+  }
+  return enter < leave;
+}
+
 /** SVG marker glyphs sit on the wire. Only a following current caption uses the offset. */
 export function renderedAnnotationPlacement(
   document: SchematicDocument,
@@ -167,18 +193,41 @@ export function annotationClearance(
     inkBounds,
     routing: clearance.routing,
     wireInkAt: clearance.wireInkAt,
+    measure: clearance.measure,
     remove(id: string) {
       removedIds.add(id);
     },
     conflictsAt,
     dotsAt: clearance.dotsAt,
-    canSeat(annotation: Annotation, duplicateId?: string) {
-      return inkBounds(annotation).every(
-        ({ bounds, shaft }) =>
-          conflictsAt(bounds, annotation.id).every(
-            (id) => id === duplicateId || id === shaft,
-          ) && !clearance.dotsAt(bounds).length,
-      );
+    seatConflict(annotation: Annotation, duplicateId?: string) {
+      const { caption, glyphs } = renderedInk(annotation);
+      const clear = (box: Rect, shaftId?: string) =>
+        conflictsAt(box, annotation.id).every(
+          (id) => id === duplicateId || id === shaftId,
+        ) && !clearance.dotsAt(box).length;
+      if (!clear(clearance.measure(caption).inkBounds)) return "occupied";
+      const shaft: RouteAnchor | undefined =
+        annotation.markerKind === "current" &&
+        annotation.anchor.kind === "route"
+          ? annotation.anchor
+          : undefined;
+      for (const glyph of glyphs) {
+        if (!clear(glyph, shaft?.routeId)) return "occupied";
+        // The route ID covers all its legs. Only the anchored leg serves as
+        // the current arrow's shaft.
+        if (
+          shaft &&
+          clearance.routing.routes
+            .get(shaft.routeId)
+            ?.segments.some(
+              (leg) =>
+                leg.address.legId !== shaft.legId &&
+                legCrossesInk(leg.from, leg.to, glyph),
+            )
+        )
+          return "bend";
+      }
+      return undefined;
     },
   };
 }

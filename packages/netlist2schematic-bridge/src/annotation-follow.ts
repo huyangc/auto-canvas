@@ -140,17 +140,19 @@ function* nearSeat(
     for (const t of [0.5, 0.25, 0.75])
       if (t !== anchor.t) yield { ...anchor, t };
   } else {
-    for (const t of [anchor.t, 0.5, 0.25, 0.75]) {
-      for (const side of [1, -1])
-        for (const offset of [0, -8, 8, -16, 16, -24, 24]) {
-          yield {
-            ...anchor,
-            t,
-            normalOffset: side * anchor.normalOffset + offset,
-          };
-        }
-    }
+    yield* routeOffsetSeats(anchor, [0, -8, 8, -16, 16, -24, 24]);
   }
+}
+
+function* routeOffsetSeats(anchor: RouteAnchor, offsets: number[]) {
+  for (const t of [anchor.t, 0.5, 0.25, 0.75])
+    for (const side of [1, -1])
+      for (const offset of offsets)
+        yield {
+          ...anchor,
+          t,
+          normalOffset: side * anchor.normalOffset + offset,
+        };
 }
 
 function generatedCapLabels(
@@ -448,41 +450,71 @@ export function annotationFollow(
       );
       preferred = nearestCapLabel(matching, position)?.anchor ?? preferred;
     }
-    let accepted = false;
-    for (const anchor of nearSeat(preferred, original.markerKind)) {
-      const candidate: Annotation = { ...original, anchor };
-      const resolved = resolveVisualAnchor(seated, resolver, anchor, routing);
-      if (!resolved.resolved) continue;
-      const duplicate = nearestCapLabel(matching, resolved.position);
-      if (visible && !clearance.canSeat(candidate, duplicate?.id)) continue;
-      const address =
-        anchor.kind === "route"
-          ? writtenAnchor(anchor, routing, drawn, netId)
-          : anchor;
-      if (!address) continue;
-      const edits = [
-        upsert({
-          ...original,
-          anchor: { ...address, fallbackPosition: rounded(resolved.position) },
-        }),
-      ];
-      if (duplicate) {
-        edits.push({
-          kind: "remove_schematic_annotation",
-          annotationId: duplicate.id,
-        });
-        duplicates.splice(duplicates.indexOf(duplicate), 1);
-        clearance.remove(duplicate.id);
+    let blockedByBend = false;
+    const trySeats = (
+      seats: Iterable<AttachedAnchor>,
+      allowOwnBend = false,
+    ) => {
+      for (const anchor of seats) {
+        const candidate: Annotation = { ...original, anchor };
+        const resolved = resolveVisualAnchor(seated, resolver, anchor, routing);
+        if (!resolved.resolved) continue;
+        const duplicate = nearestCapLabel(matching, resolved.position);
+        const conflict =
+          visible && clearance.seatConflict(candidate, duplicate?.id);
+        if (conflict === "occupied") continue;
+        if (conflict === "bend" && !allowOwnBend) {
+          blockedByBend = true;
+          continue;
+        }
+        const address =
+          anchor.kind === "route"
+            ? writtenAnchor(anchor, routing, drawn, netId)
+            : anchor;
+        if (!address) continue;
+        const edits = [
+          upsert({
+            ...original,
+            anchor: {
+              ...address,
+              fallbackPosition: rounded(resolved.position),
+            },
+          }),
+        ];
+        if (duplicate) {
+          edits.push({
+            kind: "remove_schematic_annotation",
+            annotationId: duplicate.id,
+          });
+          duplicates.splice(duplicates.indexOf(duplicate), 1);
+          clearance.remove(duplicate.id);
+        }
+        if (visible) clearance.accept(candidate);
+        changes.push({ ids: [original.id], edits, fallback });
+        return true;
       }
-      if (visible) clearance.accept(candidate);
-      changes.push({ ids: [original.id], edits, fallback });
-      accepted = true;
-      break;
-    }
-    if (!accepted)
-      failure(
-        "The annotation kept its displaced position because there was no clear seat on its conductor.",
-      );
+      return false;
+    };
+    if (trySeats(nearSeat(preferred, original.markerKind))) continue;
+    // Moving the head back from a bend can put its caption beside a body.
+    // Give the caption two more offset steps while keeping the same shaft.
+    if (
+      blockedByBend &&
+      preferred.kind === "route" &&
+      preferred.orientation === "follow" &&
+      trySeats(routeOffsetSeats(preferred, [-32, 32, -40, 40]))
+    )
+      continue;
+    // Prefer the original station order to detaching the arrow when only
+    // another leg of its own conductor crosses the head.
+    if (
+      blockedByBend &&
+      trySeats(nearSeat(preferred, original.markerKind), true)
+    )
+      continue;
+    failure(
+      "The annotation kept its displaced position because there was no clear seat on its conductor.",
+    );
   }
   return changes;
 }

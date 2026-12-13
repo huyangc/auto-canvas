@@ -364,6 +364,10 @@ function detachRemovedAnchors(
       return { ...object, anchor, target: detach(object.target) };
     case "callout":
     case "text": {
+      // Ordinary glyphs turn with the authored rotation. The route bearing
+      // only contributes to the layout of polarity marks and to callout text.
+      if (object.kind === "text" && !object.polarity)
+        return { ...object, anchor };
       const shape = resolveDraftingObjectGeometry(source, resolver, object);
       const rotation =
         shape.kind === "callout" || shape.kind === "text"
