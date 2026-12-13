@@ -8,6 +8,7 @@ import { createEmptyProject } from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { expect, it, vi } from "vitest";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
+import * as pinAlignment from "../src/v2/placer-pin-alignment.js";
 import * as router from "../src/v2/pathfinder-router.js";
 import * as functional from "../src/v2/placer-functional.js";
 import { buildInitialState } from "../src/v2/placer-stages.js";
@@ -185,4 +186,25 @@ it("seats the shared supply on the translated differential pair axis", () => {
   };
   expect(x("supply")).toBe((x("p") + x("q")) / 2);
   expect(x("supply")).toBe(x("tail"));
+});
+
+it("passes the generation cutoff to pin alignment and discards an overrun", () => {
+  const ir = branches();
+  const search = { ...options.search, deadline: 1000 };
+  const now = vi.spyOn(Date, "now").mockReturnValue(919);
+  const polish = vi
+    .spyOn(pinAlignment, "selectPlacementFinalistsV2")
+    .mockImplementation((_ir, pool) => {
+      now.mockReturnValue(920);
+      return pool;
+    });
+  try {
+    expect(generateFunctionalCandidatesV2(ir, { search }, [])).toEqual([]);
+    expect(polish).toHaveBeenCalledTimes(1);
+    expect(polish.mock.calls[0]?.[3]?.deadline).toBe(920);
+    expect(search.deadline).toBe(1000);
+  } finally {
+    polish.mockRestore();
+    now.mockRestore();
+  }
 });
