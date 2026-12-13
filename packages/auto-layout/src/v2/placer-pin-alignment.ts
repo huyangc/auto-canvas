@@ -510,7 +510,7 @@ function compactPinAlignmentV2(
 }
 
 /** Align neighboring pins, then improve rigid-unit geometry. */
-function polishPinAlignmentV2(
+export function polishPinAlignmentV2(
   ir: CompiledCircuitIR,
   cand: PlacementCandidateV2,
   canPolish: () => boolean,

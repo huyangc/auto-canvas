@@ -1,4 +1,4 @@
-import { selectPlacementFinalistsV2 } from "./placer-pin-alignment.js";
+import { polishPinAlignmentV2 } from "./placer-pin-alignment.js";
 import type { DerivedRect } from "@icm/model";
 import type { AutoLayoutOptions } from "../types.js";
 import { isTrueRailV2 } from "./placement-rails.js";
@@ -165,11 +165,10 @@ export function generateFunctionalCandidatesV2(
 ) {
   const { evaluations = 24, signal } = options.search ?? {};
   // Share one cutoff with the pin-alignment sweeps, leaving time for routing.
-  const search =
+  const deadline =
     options.search?.deadline === undefined
-      ? options.search
-      : { ...options.search, deadline: options.search.deadline - 80 };
-  const deadline = search?.deadline;
+      ? undefined
+      : options.search.deadline - 80;
   const stop = () =>
     !!signal?.aborted || (deadline !== undefined && Date.now() >= deadline);
   const choices: PlacementCandidateV2[] = [];
@@ -205,7 +204,7 @@ export function generateFunctionalCandidatesV2(
     if (stop()) break;
     const raw = realizeCoordinatesV2(ir, state, gains, locked, "functional");
     if (stop()) break;
-    const candidate = selectPlacementFinalistsV2(ir, [raw], 1, search)[0]!;
+    const candidate = polishPinAlignmentV2(ir, raw, () => !stop());
     if (stop()) break;
     const sig = placementSignatureV2(candidate);
     if (seen.has(sig)) continue;
