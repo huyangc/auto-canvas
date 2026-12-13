@@ -260,6 +260,7 @@ function applyOnGrid(
       : undefined,
   );
   const seating = seatLeftoverMarkers(
+    document,
     engineSeats,
     plan,
     resolver,

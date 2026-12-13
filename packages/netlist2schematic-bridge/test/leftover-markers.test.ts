@@ -542,6 +542,98 @@ it("routes a marker lead clear of visible label ink between the marker and its p
   }
 });
 
+function addAttachmentNote(project: CircuitProject, position: Point) {
+  const noteId = "attachment-note";
+  project.documents[0]!.drafting = {
+    objects: [
+      {
+        id: noteId,
+        kind: "text",
+        anchor: { kind: "free", position },
+        alignment: "middle",
+        rotation: 0,
+        locked: false,
+        zIndex: 0,
+        content: { runs: [{ kind: "text", value: "X" }] },
+      },
+    ],
+  };
+  return noteId;
+}
+
+it("publishes a copied ground when a movable note covers its attachment point", () => {
+  const { project, wire, home, marker } = rcSource(false);
+  const noteId = addAttachmentNote(project, { x: 332, y: 68 });
+  const applied = publish(input(project, wire));
+  const doc = applied.project.documents[0]!;
+  const lead = doc.routes.find((route) =>
+    routeEndpoints(route).some(
+      (e) => e.kind === "terminal" && e.instanceId === marker.instanceId,
+    ),
+  )!;
+  expect(routeEndpoints(lead)).toEqual([home, marker]);
+  const resolver = createProjectSymbolResolver(applied.project, builtInSymbols);
+  const labels = createLabelClearanceContext(doc, resolver);
+  const noteBounds = labels.labelBounds(noteId);
+  if (!noteBounds) throw new Error("The published drawing is missing the note");
+  const conflicts = labels.conflictsAt(noteBounds, noteId);
+  if (conflicts.includes(marker.instanceId) || conflicts.includes(lead.id))
+    expect(applied.report.drawingWarnings).toContainEqual(
+      expect.objectContaining({ objectId: noteId }),
+    );
+});
+
+it("keeps the copied ground clear of the authored note position when another seat fits", () => {
+  const { project, wire, marker } = rcSource(false);
+  const usual = publish(input(project, wire)).project.documents[0]!;
+  // The usual ground sits on this note, but a lead to the side fits.
+  const noteId = addAttachmentNote(project, { x: 332, y: 90 });
+  const resolver = createProjectSymbolResolver(project, builtInSymbols);
+  const originalBounds = createLabelClearanceContext(
+    project.documents[0]!,
+    resolver,
+  ).labelBounds(noteId)!;
+  expect(
+    createLabelClearanceContext(usual, resolver).conflictsAt(
+      originalBounds,
+      noteId,
+    ),
+  ).toContain(marker.instanceId);
+  const applied = publish(input(project, wire));
+  const labels = createLabelClearanceContext(
+    applied.project.documents[0]!,
+    resolver,
+  );
+  expect(labels.conflictsAt(originalBounds, noteId)).not.toContain(
+    marker.instanceId,
+  );
+});
+
+it("preserves the attachment obstacle when a locked stroke fixes its touching note", () => {
+  const { project, wire, marker } = rcSource(false);
+  const position = { x: 332, y: 68 };
+  addAttachmentNote(project, position);
+  project.documents[0]!.drafting!.objects.push({
+    id: "locked-circle",
+    kind: "circle",
+    anchor: { kind: "free", position },
+    center: position,
+    radius: 1,
+    lineStyle: "solid",
+    locked: true,
+    zIndex: 0,
+  });
+  const options = input(project, wire);
+  expect(() => applyNativePlan(options)).toThrow(
+    expect.objectContaining({
+      cause: expect.objectContaining({
+        code: "NATIVE_MARKER_UNSEATED",
+        marker: marker.instanceId,
+      }),
+    }),
+  );
+});
+
 it("reports the exhausted atomic edit budget before trying a marker placement", () => {
   const { options, marker } = rc(false);
   while (options.plan.edits.length < MAX_SCHEMATIC_EDITS_PER_TRANSACTION)

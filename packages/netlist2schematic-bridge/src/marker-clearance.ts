@@ -113,6 +113,7 @@ export function markerClearance(
   instance: Instance,
   marker: Terminal,
   netId: string,
+  blocksLabel: (id: string) => boolean,
 ) {
   const boxes = visibleInstanceBounds(doc, resolver);
   const obstacles = boxes.filter((b) => b.id !== instance.id);
@@ -143,7 +144,7 @@ export function markerClearance(
       )
     )
       return false;
-    if (labels.overlapsAt(bounds, instance.id).length) return false;
+    if (labels.overlapsAt(bounds, instance.id).some(blocksLabel)) return false;
     return !(contact ? wires : fixedWires).some((w) => {
       if (!boxesIntersect(bounds, w.bounds)) return false;
       if (!contact || w.netId !== netId || !on(contact.tip, w.a, w.b))
@@ -188,9 +189,10 @@ export function markerClearance(
             .overlapsAt(line, instance.id)
             .some(
               (id) =>
-                !line.width ||
-                !line.height ||
-                entersBox(a, b, labels.labelBounds(id)!),
+                (!line.width ||
+                  !line.height ||
+                  entersBox(a, b, labels.labelBounds(id)!)) &&
+                blocksLabel(id),
             )
         )
           return false;
