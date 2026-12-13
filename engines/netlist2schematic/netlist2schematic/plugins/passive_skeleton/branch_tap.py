@@ -14,23 +14,35 @@ class Tap:
     direction: tuple
     point: tuple
 
-    def shared(self, port):
-        """Usable common prefix before either module's own terminal stub."""
+    def shared(self, segments, deadline=None):
+        """Length of the actual continuous run shared after the host's escape."""
         axis = int(bool(self.direction[1]))
-        if abs(port[1-axis] - self.point[1-axis]) > EPS:
-            return 0.
-        distance = (port[axis] - self.exit[axis]) * self.direction[axis]
-        return max(0., min(distance, abs(self.point[axis] - self.exit[axis])))
+        start = self.exit[axis]
+        sign = self.direction[axis]
+        limit = abs(self.point[axis] - start)
+        for a, b in merge_runs(segments, deadline=deadline):
+            if a[1-axis] != b[1-axis] or a[1-axis] != self.exit[1-axis]:
+                continue
+            if a[axis] <= start <= b[axis]:
+                far = b[axis] if sign > 0 else a[axis]
+                return min(limit, (far - start) * sign)
+        return 0.
 
-    def estimate(self, frame, group, key, metrics):
-        # _score bills both the guide and the increment to the host span.
-        # A coincident prefix of a unique-host approach extends neither.
-        port = frame.passive_module_guides[group['id']]['ports'][self.end]
-        shared = self.shared(port)
-        cost = metrics['estimated_cost'] - 2 * shared
+    def estimate(self, frame, group, key, metrics, deadline=None):
+        # The incumbent can turn away after sharing part of the bridge. Count
+        # that run on both sides of the comparison, even for an off-axis port.
+        guide = frame.passive_module_guides[group['id']]
+        port = guide['ports'][self.end]
+        shared = self.shared(guide['routes'].get(self.net, ()), deadline)
+        axis = int(bool(self.direction[1]))
+        # A return leg can shorten the terminal span without shortening the
+        # guide. Only discount the portion also billed in the host span.
+        forward = (port[axis] - self.exit[axis]) * self.direction[axis]
+        span = min(shared, max(0., forward))
+        cost = metrics['estimated_cost'] - shared - span
         gap = sum(abs(x - y) for x, y in zip(self.point, port))
         return ((*key[:-1], cost, gap),
-                dict(metrics, shared_approach=shared, tap_error=gap,
+                dict(metrics, shared_approach=shared, shared_span=span, tap_error=gap,
                      standalone_cost=metrics['estimated_cost'], estimated_cost=cost))
 
     def trial(self, par, frame, comps, index, group, options, deadline):
