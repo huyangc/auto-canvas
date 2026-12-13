@@ -558,6 +558,8 @@ repository checker. An upstream update must reconcile these local additions.
 | `docs/flow-walkthrough.md` | Local override |
 | `docs/rsi-eval100/selection-and-taps.md` | Local addition |
 | `netlist2schematic/common/retained_strategies.py` | Local addition |
+| `netlist2schematic/flow/candidate_pipeline.py` | Local override |
+| `netlist2schematic/flow/presentation_eligibility.py` | Local addition |
 | `netlist2schematic/flow/route_choice.py` | Local addition |
 | `netlist2schematic/plugins/organization/branch_layout.py` | Local override |
 | `netlist2schematic/plugins/passive_skeleton/branch_tap.py` | Local addition |
