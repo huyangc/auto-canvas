@@ -147,7 +147,7 @@ export function realizeCoordinatesV2(
   state: TopologyState,
   gainStages: ReturnType<typeof findGainStagesV2>,
   lockedDrafting: readonly DraftingObstacle[],
-  spacing: boolean | "columns" = false,
+  spacing: boolean | "columns" | "functional" = false,
   seedPlacements?: ReadonlyMap<string, Placement>,
 ): PlacementCandidateV2 {
   const grid = ir.grid;
@@ -254,7 +254,7 @@ export function realizeCoordinatesV2(
   // even when the devices within each row use compact spacing.
   const bandGap = bands[1]
     ? interBandGapV2(ir, bands[0]!, bands[1]) -
-      (spacing === true ? 4 * grid : 0)
+      (spacing === true || spacing === "functional" ? 4 * grid : 0)
     : 8 * grid;
   let bandTopY = 0;
   let lastAxisX: number | undefined;
@@ -324,6 +324,8 @@ export function realizeCoordinatesV2(
     alignCrossColumnMirrorsInBand(ir, state, bandAllCols, bandSymPairs);
     compactBandVerticalY(ir, state, bandAllCols, bandSymPairs, bandTopY);
 
+    if (spacing === "functional" && bandTopY > 0)
+      alignRows(ir, state, bandAllCols, placements);
     // Emit band columns while shifting paired columns identically if clearing earlier bands
     let bandMaxBottom = bandTopY + 80;
     const emittedCols = new Set<PlacedCol>();
@@ -913,4 +915,41 @@ export function generatePlacementCandidatesV2(
     ({ placements }) =>
       !draftingClearanceConflictV2(ir, placements, lockedDrafting),
   );
+}
+
+// The median minimizes total horizontal offset across shared signal nets.
+// Translate the whole row to retain its local symmetry and spacings.
+function alignRows(
+  ir: CompiledCircuitIR,
+  state: TopologyState,
+  cols: PlacedCol[],
+  placements: ReadonlyMap<string, Placement>,
+) {
+  const xs = new Map<string, number>();
+  for (const col of cols)
+    for (const id of col.ids) xs.set(id, col.originX + col.localPos.get(id)!.x);
+  const offsets = [];
+  for (const net of ir.nets.values()) {
+    if (net.isRail || isTrueRailV2(ir, net.logicalNetId)) continue;
+    const top: number[] = [],
+      bottom: number[] = [];
+    for (const { instanceId: id, pinName } of net.terminals) {
+      if (!xs.has(id) && !placements.has(id)) continue;
+      const pin = getPose(ir, state, id).pinOffsets.get(pinName);
+      if (!pin?.visible) continue;
+      const x = xs.get(id),
+        at = placements.get(id);
+      if (x !== undefined) bottom.push(x + pin.contact.x);
+      else if (at) top.push(at.position.x + pin.contact.x);
+    }
+    if (top.length && bottom.length) {
+      const center = (values: number[]) =>
+        (Math.min(...values) + Math.max(...values)) / 2;
+      offsets.push(center(top) - center(bottom));
+    }
+  }
+  if (!offsets.length) return;
+  offsets.sort((a, b) => a - b);
+  const dx = snapToGrid(offsets[Math.floor(offsets.length / 2)]!, ir.grid);
+  for (const col of cols) col.originX += dx;
 }

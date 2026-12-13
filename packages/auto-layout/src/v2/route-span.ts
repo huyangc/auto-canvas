@@ -233,10 +233,35 @@ export function improveRouteSpanV2(
   // Spend additional trials only as crossing congestion grows.
   const cap = Math.min(5, 1 + Math.floor(energy.details.crossings / 2));
   const limit = Math.min(cap, Math.floor(evaluations / 2));
+  return bestRoutedDrawingV2(
+    ir,
+    spanAlternativesV2(ir, seed, limit, outOfTime),
+    original,
+    resolver,
+    options,
+    emit,
+    finish,
+    stopped,
+    energy,
+  );
+}
+export function bestRoutedDrawingV2(
+  ir: CompiledCircuitIR,
+  alternatives: Iterable<PlacementCandidateV2>,
+  original: Drawing,
+  resolver: SymbolResolver,
+  options: AutoLayoutOptions,
+  emit: (layout: RoutedLayoutV2) => EmitOutcomeV2 | null,
+  finish: (outcome: EmitOutcomeV2) => Drawing,
+  stopped: () => boolean,
+  energy = drawingEnergy(original.final, resolver),
+) {
+  const deadline = options.search?.deadline;
   let best = original,
     minimum = energy;
-  for (const alternate of spanAlternativesV2(ir, seed, limit, outOfTime)) {
-    if (outOfTime()) break;
+  for (const alternate of alternatives) {
+    if (stopped() || (deadline !== undefined && Date.now() + 40 >= deadline))
+      break;
     const routed = routeLayoutV2(ir, alternate, resolver, options);
     if (stopped()) break;
     if (routed.unroutedNets.length) continue;

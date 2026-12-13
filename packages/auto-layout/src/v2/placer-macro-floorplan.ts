@@ -437,3 +437,9 @@ export function buildMacroClusterPlanV2(
       : {}),
   };
 }
+
+/** Reuse the macro planner's atomic columns and rail-filtered signal graph. */
+export function functionalGraphV2(ir: CompiledCircuitIR, state: TopologyState) {
+  const units = columnUnits(ir, state);
+  return { units, links: connectivity(ir, units) };
+}
