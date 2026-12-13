@@ -1,3 +1,5 @@
+import { emitAndPolishLayoutV2 } from "../src/v2/label-and-emit.js";
+import * as router from "../src/v2/pathfinder-router.js";
 import {
   checkGate0Integrity,
   computeEnergyV2,
@@ -6,10 +8,13 @@ import {
 import { replayEdits } from "../src/transaction.js";
 import { createEmptyProject } from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { circuit } from "./document-fixture.js";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
-import { spanAlternativesV2 } from "../src/v2/route-span.js";
+import {
+  improveRouteSpanV2,
+  spanAlternativesV2,
+} from "../src/v2/route-span.js";
 import type { PlacementCandidateV2 } from "../src/v2/types.js";
 
 const resolver = createProjectSymbolResolver(
@@ -126,4 +131,64 @@ it("stops between translation trials and leaves a fixed instance untouched", () 
   expect([...spanAlternativesV2(input, candidate, 1, () => false)]).toEqual([
     first,
   ]);
+});
+
+it("can try a one-track offset even when every pin is already aligned", () => {
+  const { ir, candidate } = ladder();
+  // Turn all resistors so that their two contacts share one row.
+  for (const [id, at] of candidate.placements) {
+    const pose = ir.instances
+      .get(id)
+      ?.poses.find(
+        (p) =>
+          p.pinOffsets.get("1")?.contact.y === p.pinOffsets.get("2")?.contact.y,
+      );
+    if (!pose) throw Error("missing horizontal pose");
+    candidate.placements.set(id, {
+      ...at,
+      rotation: pose.rotation,
+      mirror: pose.mirror,
+      position: { x: at.position.x, y: 0 },
+    });
+  }
+  const trials = [...spanAlternativesV2(ir, candidate, 4, () => false)];
+  expect(
+    trials.some((c) =>
+      [...c.placements.values()].some(
+        (p) => Math.abs(p.position.y) === ir.grid,
+      ),
+    ),
+  ).toBe(true);
+});
+
+it("keeps a completed drawing when the deadline is too close for another route", () => {
+  const { ir, candidate } = ladder();
+  const routed = router.routeLayoutV2(ir, candidate, resolver, options);
+  const done = emitAndPolishLayoutV2(ir, routed, resolver, options);
+  if (!done?.gate0.ok) throw Error("missing valid ladder drawing");
+  expect(
+    computeEnergyV2(done.finalDocument, resolver).details.visibleCorners,
+  ).toBeGreaterThan(0);
+  const original = { result: done.result, final: done.finalDocument };
+  const route = vi.spyOn(router, "routeLayoutV2");
+  try {
+    const opts = { search: { ...options.search, deadline: Date.now() + 12 } };
+    const fail = () => {
+      throw Error("unexpected reroute");
+    };
+    const result = improveRouteSpanV2(
+      ir,
+      candidate,
+      original,
+      resolver,
+      opts,
+      fail,
+      fail,
+      () => false,
+    );
+    expect(result).toBe(original);
+    expect(route).not.toHaveBeenCalled();
+  } finally {
+    route.mockRestore();
+  }
 });
