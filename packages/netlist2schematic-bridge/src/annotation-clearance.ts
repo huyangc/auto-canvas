@@ -134,6 +134,19 @@ export function annotationClearance(
     if (glyphs.length) placedGlyphs.set(annotation.id, glyphs);
   }
 
+  function inkBounds(annotation: Annotation) {
+    const { caption, glyphs } = renderedInk(annotation);
+    // A current arrow uses its own conductor as its shaft.
+    const shaft =
+      annotation.markerKind === "current" && annotation.anchor.kind === "route"
+        ? annotation.anchor.routeId
+        : undefined;
+    return [
+      { bounds: clearance.measure(caption).inkBounds, shaft: undefined },
+      ...glyphs.map((bounds) => ({ bounds, shaft })),
+    ];
+  }
+
   for (const annotation of clearance.visible)
     if (annotation.kind === "route-marker") accept(annotation);
 
@@ -151,26 +164,21 @@ export function annotationClearance(
   return {
     visibleIds,
     accept,
+    inkBounds,
+    routing: clearance.routing,
+    wireInkAt: clearance.wireInkAt,
     remove(id: string) {
       removedIds.add(id);
     },
     conflictsAt,
     dotsAt: clearance.dotsAt,
     canSeat(annotation: Annotation, duplicateId?: string) {
-      const { caption, glyphs } = renderedInk(annotation);
-      const clear = (box: Rect, shaft?: string) =>
-        conflictsAt(box, annotation.id).every(
-          (id) => id === duplicateId || id === shaft,
-        ) && !clearance.dotsAt(box).length;
-      if (!clear(clearance.measure(caption).inkBounds)) return false;
-      // The current marker's own conductor is its arrow shaft. Other wires,
-      // labels, bodies and previously placed glyphs must clear the head.
-      const shaft =
-        annotation.markerKind === "current" &&
-        annotation.anchor.kind === "route"
-          ? annotation.anchor.routeId
-          : undefined;
-      return glyphs.every((glyph) => clear(glyph, shaft));
+      return inkBounds(annotation).every(
+        ({ bounds, shaft }) =>
+          conflictsAt(bounds, annotation.id).every(
+            (id) => id === duplicateId || id === shaft,
+          ) && !clearance.dotsAt(bounds).length,
+      );
     },
   };
 }

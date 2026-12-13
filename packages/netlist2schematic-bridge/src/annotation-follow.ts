@@ -75,7 +75,7 @@ function writtenAnchor(
   }
 }
 
-function drawnGeometry(
+export function drawnGeometry(
   seated: SchematicDocument,
   resolver: SymbolResolver,
   edits: SchematicEdit[],

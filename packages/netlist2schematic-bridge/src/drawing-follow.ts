@@ -1,12 +1,28 @@
-import { followNetLabels } from "@icm/auto-layout";
+import {
+  boxesIntersect,
+  draftingBounds,
+  followNetLabels,
+} from "@icm/auto-layout";
 import {
   MAX_SCHEMATIC_EDITS_PER_TRANSACTION,
   type SchematicEdit,
 } from "@icm/edit-engine";
-import { resolveVisualAnchor } from "@icm/derived";
-import type { SchematicDocument } from "@icm/model";
+import {
+  endpointKey,
+  pointOnSegment,
+  resolveVisualAnchor,
+  visibleInstanceBounds,
+  type ResolvedRouteSegment,
+} from "@icm/derived";
+import {
+  routeEndpoints,
+  type Rect,
+  type RouteBranch,
+  type SchematicDocument,
+} from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
-import { annotationFollow } from "./annotation-follow.js";
+import { annotationFollow, drawnGeometry } from "./annotation-follow.js";
+import { annotationClearance } from "./annotation-clearance.js";
 import {
   draftingFollow,
   outsideDraftingFrame,
@@ -34,6 +50,71 @@ function geometryAnnotations(source: SchematicDocument) {
       a.anchor.kind === "route" ||
       (a.anchor.kind === "object" && junctions.has(a.anchor.objectId)),
   );
+}
+
+function markerInkOverlaps(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  plan: NativePlan,
+) {
+  const markers = plan.leftoverMarkers;
+  if (
+    !markers?.length ||
+    !(document.drafting?.objects.length || document.annotations.length)
+  )
+    return [];
+  const ids = new Set(markers.map(({ marker }) => marker.instanceId));
+  const terminals = new Set(markers.map(({ marker }) => endpointKey(marker)));
+  const bodies = visibleInstanceBounds(document, resolver).filter((b) =>
+    ids.has(b.id),
+  );
+  const endsAtMarker = (route: RouteBranch) =>
+    routeEndpoints(route).some((end) => terminals.has(endpointKey(end)));
+  // A junction on an accepted lead splits it during replay. Interior and
+  // host-side pieces then have no marker endpoint. Recover them from the
+  // path the edit drew, and measure the ink on the final, normalized routes.
+  const drawn = drawnGeometry(
+    document,
+    resolver,
+    plan.edits.filter(
+      (edit) => edit.kind !== "set_route_path" || endsAtMarker(edit.route),
+    ),
+  );
+  const leadSegments = [...drawn.routes.values()].flatMap(
+    (route) => route.segments,
+  );
+  const onLead = (segment: ResolvedRouteSegment) =>
+    leadSegments.some(
+      ({ from, to }) =>
+        pointOnSegment(segment.from, from, to) &&
+        pointOnSegment(segment.to, from, to),
+    );
+  const ink = annotationClearance(document, resolver);
+  const leads = new Set(
+    document.routes
+      .filter(
+        (route) =>
+          endsAtMarker(route) ||
+          ink.routing.routes.get(route.id)?.segments.every(onLead),
+      )
+      .map((route) => route.id),
+  );
+  const overlaps = (bounds: Rect, shaft?: string) =>
+    bodies.some((body) => boxesIntersect(body.bounds, bounds)) ||
+    (leads.size > 0 &&
+      ink.wireInkAt(bounds).some((id) => leads.has(id) && id !== shaft));
+  return [
+    ...draftingBounds(document, resolver).filter((item) =>
+      overlaps(item.bounds),
+    ),
+    ...document.annotations.filter(
+      (label) =>
+        ink.visibleIds.has(label.id) &&
+        ink
+          .inkBounds(label)
+          .some(({ bounds, shaft }) => overlaps(bounds, shaft)),
+    ),
+  ].map((item) => item.id);
 }
 
 /** A missing authored object is always an error. A placement limitation must
@@ -157,6 +238,14 @@ export function followDrawing(
     }
   }
   apply(draftingFollow(source, current, resolver));
+  // Even a strict seat may meet a stroke. Measure the final ink once all
+  // accepted moves and fallbacks have been replayed, including zero-edit seats.
+  for (const id of markerInkOverlaps(current, resolver, plan)) {
+    const overlap =
+      "This object's clearance bounds overlap a seated marker or its lead.";
+    const previous = warnings.get(id);
+    warnings.set(id, previous ? previous + " " + overlap : overlap);
+  }
   for (const id of outsideDraftingFrame(source, current, resolver))
     if (!warnings.has(id))
       warnings.set(id, "The object extends outside the new circuit frame.");

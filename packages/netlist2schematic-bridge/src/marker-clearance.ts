@@ -113,11 +113,11 @@ export function markerClearance(
   instance: Instance,
   marker: Terminal,
   netId: string,
-  blocksLabel: (id: string) => boolean,
+  onInkConflict?: () => void,
 ) {
   const boxes = visibleInstanceBounds(doc, resolver);
   const obstacles = boxes.filter((b) => b.id !== instance.id);
-  const labels = createLabelClearanceContext(doc, resolver);
+  const labels = onInkConflict && createLabelClearanceContext(doc, resolver);
   const wires = doc.routes.flatMap((r) => {
     const attached = routeEndpoints(r).some(
       (e) => endpointKey(e) === endpointKey(marker),
@@ -134,6 +134,19 @@ export function markerClearance(
   });
   // Atomic replay replaces temporary follow wires when their marker moves.
   const fixedWires = wires.filter((w) => !w.attached);
+  function inkConflict(bounds: Rect, segment?: [Point, Point]) {
+    const blocked = labels
+      ?.overlapsAt(bounds, instance.id)
+      .some(
+        (id) =>
+          !segment ||
+          !bounds.width ||
+          !bounds.height ||
+          entersBox(...segment, labels.labelBounds(id)!),
+      );
+    if (blocked) onInkConflict?.();
+    return blocked;
+  }
   function clear(bounds: Rect, contact?: ReturnType<typeof directContact>) {
     if (
       obstacles.some((b) =>
@@ -144,7 +157,7 @@ export function markerClearance(
       )
     )
       return false;
-    if (labels.overlapsAt(bounds, instance.id).some(blocksLabel)) return false;
+    if (inkConflict(bounds)) return false;
     return !(contact ? wires : fixedWires).some((w) => {
       if (!boxesIntersect(bounds, w.bounds)) return false;
       if (!contact || w.netId !== netId || !on(contact.tip, w.a, w.b))
@@ -184,18 +197,7 @@ export function markerClearance(
       const inset = 1 + 1e-3;
       for (const [index, [a, b]] of path.entries()) {
         const line = segmentBounds(a, b);
-        if (
-          labels
-            .overlapsAt(line, instance.id)
-            .some(
-              (id) =>
-                (!line.width ||
-                  !line.height ||
-                  entersBox(a, b, labels.labelBounds(id)!)) &&
-                blocksLabel(id),
-            )
-        )
-          return false;
+        if (inkConflict(line, [a, b])) return false;
         const dx = b.x - a.x,
           dy = b.y - a.y;
         const d = anchor.outward;
