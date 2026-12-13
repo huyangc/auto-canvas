@@ -3105,3 +3105,57 @@ it("does not trade away a clear sightline for a legacy strike in a dash gap", ()
   expect(ctx.wireInkAt(ctx.measure(caption).inkBounds)).toEqual([]);
   expect(compareLabelReadings(before, after, resolver)).toBe("worse");
 });
+
+it("permits a stroke-edge repair while the caption still has one closest owner", () => {
+  const d = crossingWires();
+  d.routes = [d.routes[0]!];
+  d.routes[0]!.documentStyle = { wireStrokeScale: 2 };
+  const owner = d.instances[2]!;
+  owner.placement = placement(160, 70);
+  d.instances[3]!.placement = placement(160, 260);
+  const place = (y: number) => apply(d, [nameAt(owner, { x: 0, y: y - 70 })]);
+  const atWire = place(120);
+  const layout = createLabelClearanceContext(atWire, resolver);
+  const box = layout.measure(layout.visible[0]!).inkBounds;
+  // Clearance of up to one unit to a stroke with 1.6 units of half-width.
+  const before = place(119 - Math.floor(box.y + box.height - 120)),
+    after = place(141);
+  const ctx = createLabelClearanceContext(before, resolver);
+  const caption = ctx.visible[0]!;
+  expect(ctx.findingsAt(caption).struck).toEqual([]);
+  expect(ctx.wireInkAt(ctx.measure(caption).inkBounds)).toEqual([
+    "wire-across",
+  ]);
+  const clear = createLabelClearanceContext(after, resolver);
+  expect(clear.wireInkAt(clear.measure(clear.visible[0]!).inkBounds)).toEqual(
+    [],
+  );
+  expect(clear.drawnCrossings({ x: 160, y: 135 }, { x: 160, y: 70 })).toEqual([
+    "wire-across",
+  ]);
+  expect(compareLabelReadings(before, after, resolver)).toBe("clearer");
+});
+
+it.each([false, true])(
+  "uses the painted collinear interval along the open sightline (reversed %s)",
+  (reverse) => {
+    const d = crossingWires();
+    const route = d.routes[0]!;
+    d.routes = [route];
+    const origin = resolveRouteGeometry(d, resolver, route)!.centerline[0]!;
+    const point = (x: number) => ({ x: origin.x + x, y: origin.y });
+    const span = (lo: number, hi: number): [typeof origin, typeof origin] =>
+      reverse ? [point(hi), point(lo)] : [point(lo), point(hi)];
+    const solid = createLabelClearanceContext(d, resolver);
+    expect(solid.crossings(...span(7, 9))).toEqual([]);
+    expect(solid.drawnCrossings(...span(7, 9))).toEqual([route.id]);
+    expect(solid.drawnCrossings(...span(-5, 0))).toEqual([]);
+    expect(solid.drawnCrossings(...span(3, 3))).toEqual([]);
+    route.styleOverride = { lineStyle: "dashed" };
+    const dashed = createLabelClearanceContext(d, resolver);
+    expect(dashed.drawnCrossings(...span(6, 10))).toEqual([]);
+    expect(dashed.drawnCrossings(...span(7, 11))).toEqual([route.id]);
+    expect(dashed.drawnCrossings(...span(-3, 1))).toEqual([route.id]);
+    expect(dashed.drawnCrossings(...span(-3, 200))).toEqual([route.id]);
+  },
+);
