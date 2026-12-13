@@ -2276,6 +2276,31 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   Preserve the count of centred junctions. Continue checking individual
   identities for the local R182 and R183 moves.
 
+- **Native V2 branch packing.** After the span trials, keep the routed
+  topology and solve for simultaneous, whole-grid translations along X
+  and then Y. Keep the members of each conducting column together in X,
+  carry each recognized group, and preserve shared rows and columns of
+  like devices. Tie each pin and attached label to its owner. Keep
+  perpendicular segments straight. Along a segment, forbid lengthening
+  and reversal. Keep the existing shorter length if it already has less
+  than the requested clearance.
+  Where perpendicular projections overlap or come within three quarters
+  of a grid step, constrain the gap between the facing sides. Try both
+  margins with two steps for leads and bodies, then one. Keep the
+  two-step reserve on recognized feedback pin leads. Use at most four
+  solves per axis and stop at the first verified improvement. Skip axes
+  over 512 sites or spans, budgets below two evaluations, fixed layouts,
+  recovery, constraints, authored groups and the final 40 ms of a search.
+
+  Translate unlocked free text and arrows in rigid groups with their
+  inferred owner. Leave unowned groups in place. Check the resulting
+  ink, group membership, contact point and owner again after replay.
+  Skip other drafting, more than 64 drafting objects, unsupported routes,
+  and visible labels without an object attachment. Use the existing
+  channel replay, port, readability and integrity checks. Keep a change
+  only when wire length and both energy comparisons improve without new
+  absolute defects. Leave V1 and the R183 sweep unchanged.
+
 - **Final drawing checks for R182–R188.** Finish the selected drawing in
   the order R183, R182, R184, R185, R187, R186, R188. In v1 this follows global search on placed
   drawings and eligible imports, including an omitted search budget.

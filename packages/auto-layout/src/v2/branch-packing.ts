@@ -1,0 +1,367 @@
+import { translateDraftingObject, type SchematicEdit } from "@icm/edit-engine";
+import { createLabelClearanceContext } from "@icm/derived";
+import { draftingBounds } from "../geometry.js";
+import {
+  equalJsonValue,
+  type DraftingObject,
+  type Point,
+  type Rect,
+  type SchematicDocument,
+} from "@icm/model";
+import { draftingGroups, type DraftingGroup } from "../drafting-groups.js";
+
+import type { SymbolResolver } from "@icm/symbols";
+import {
+  applyChannelMove,
+  canTranslateChannels,
+  channelGeometry,
+} from "../channel-compaction.js";
+import { alignmentFamily } from "../aligned-moves.js";
+import { preservePortSeats } from "../drawing-ports.js";
+import type { AutoLayoutOptions, AutoLayoutResult } from "../types.js";
+import type { CompiledCircuitIR } from "./types.js";
+import { MinHeap } from "./router-grid.js";
+
+type Drawing = { result: AutoLayoutResult; final: SchematicDocument };
+type Geometry = NonNullable<ReturnType<typeof channelGeometry>>;
+type Site = {
+  position: number;
+  shift: number;
+  edges: { to: Site; slack: number }[];
+};
+type Span = {
+  lo: number;
+  hi: number;
+  start: number;
+  end: number;
+  left: Site;
+  right: Site;
+  body: boolean;
+};
+
+// A move towards the origin satisfies shift[to] <= shift[from] + slack.
+// Shortest paths from the page margin give the largest simultaneous
+// translation allowed at each site, including in cyclic feedback paths.
+function solve(sites: Map<string, Site>, grid: number, stopped: () => boolean) {
+  const margin = Math.min(...Array.from(sites.values(), (s) => s.position));
+  const queue = new MinHeap<{ site: Site; f: number }>();
+  for (const site of sites.values()) {
+    site.shift = Math.floor((site.position - margin) / grid);
+    queue.push({ site, f: site.shift });
+  }
+  while (queue.size) {
+    if (stopped()) return false;
+    const next = queue.pop();
+    if (!next || next.f !== next.site.shift) continue;
+    for (const { to, slack } of next.site.edges) {
+      const f = next.f + slack;
+      if (to.shift <= f) continue;
+      to.shift = f;
+      queue.push({ site: to, f });
+    }
+  }
+  return true;
+}
+
+function packAxis(
+  ir: CompiledCircuitIR,
+  doc: SchematicDocument,
+  geometry: Geometry,
+  axis: "x" | "y",
+  dir: 1 | -1,
+  clearance: 1 | 2,
+  stopped: () => boolean,
+) {
+  const other = axis === "x" ? "y" : "x";
+  const grid = doc.presentation.grid;
+  const sites = new Map<string, Site>();
+  const parts = new Map<string, Site>();
+  const spans: Span[] = [];
+  const key = (p: Point) => p.x + "," + p.y;
+  function site(p: Point): Site {
+    const id = key(p);
+    const existing = sites.get(id);
+    if (existing) return existing;
+    const v: Site = { position: dir * p[axis], shift: 0, edges: [] };
+    sites.set(id, v);
+    return v;
+  }
+  function edge(from: Site, to: Site, gap = 0) {
+    if (from === to) return;
+    const slack = Math.max(0, Math.floor(gap / grid));
+    if (dir === 1) from.edges.push({ to, slack });
+    else to.edges.push({ to: from, slack });
+  }
+  function tie(a: Site, b: Site) {
+    edge(a, b);
+    edge(b, a);
+  }
+  function body(at: Site, b: Rect) {
+    spans.push({
+      lo: b[axis],
+      hi: b[axis] + (axis === "x" ? b.width : b.height),
+      start: b[other],
+      end: b[other] + (axis === "x" ? b.height : b.width),
+      left: at,
+      right: at,
+      body: true,
+    });
+  }
+  // Keep column axes and matched rows. Each device carries all its pin
+  // contacts and object captions even if a long lead spans several columns.
+  const aligned = new Map<string, Site>();
+  for (const inst of doc.instances) {
+    if (!inst.placement) return;
+    const at = site(inst.placement.position);
+    parts.set(inst.id, at);
+    const row = alignmentFamily(inst.symbolId) + ":" + at.position;
+    const partner = aligned.get(row);
+    if (partner) tie(partner, at);
+    aligned.set(row, at);
+  }
+  for (const { id, bounds } of geometry.boxes) {
+    const at = parts.get(id);
+    if (!at) return;
+    body(at, bounds);
+  }
+  const feedback = new Set(ir.feedbackDevices);
+  for (const module of ir.feedbackModules)
+    for (const id of module.memberIds) feedback.add(id);
+  const protectedPins = new Set<Site>();
+  for (const { instanceId, point } of geometry.pins) {
+    const at = parts.get(instanceId);
+    if (!at) return;
+    const contact = site(point);
+    tie(at, contact);
+    if (feedback.has(instanceId)) protectedPins.add(contact);
+  }
+  // The compiler identifies conducting columns even when their devices
+  // belong to different symbol families. Keep each column intact in X.
+  const columns =
+    axis === "x"
+      ? ir.stages.flatMap((stage) => stage.columns.map((c) => c.members))
+      : [];
+  for (const ids of [...geometry.rigid, ...columns]) {
+    let first: Site | undefined;
+    for (const id of ids) {
+      const at = parts.get(id);
+      if (!at) return;
+      if (first) tie(first, at);
+      else first = at;
+    }
+  }
+  for (const tap of doc.junctions) parts.set(tap.id, site(tap.position));
+  const { labels } = geometry;
+  if (labels)
+    for (const label of labels.visible) {
+      if (label.anchor.kind !== "object") return;
+      const at = parts.get(label.anchor.objectId);
+      if (!at) return;
+      const box = labels.measure(label).inkBounds;
+      tie(at, site(box));
+      body(at, box);
+    }
+  // Keep each existing lane straight. A lead can contract but never
+  // lengthen or reverse. Keep two tracks for recognized feedback contacts.
+  for (const path of geometry.paths.values()) {
+    for (const [i, p] of path.entries()) {
+      const q = path[i + 1];
+      if (!q) break;
+      const [a, b] = p[axis] <= q[axis] ? [p, q] : [q, p];
+      const left = site(a),
+        right = site(b);
+      const reserve =
+        protectedPins.has(left) || protectedPins.has(right) ? 2 : clearance;
+      edge(left, right, b[axis] - a[axis] - reserve * grid);
+      edge(right, left);
+      spans.push({
+        lo: a[axis],
+        hi: b[axis],
+        start: Math.min(a[other], b[other]),
+        end: Math.max(a[other], b[other]),
+        left,
+        right,
+        body: false,
+      });
+    }
+  }
+  // A distant branch need not block the whole column. Preserve order
+  // and spacing only where the two perpendicular projections meet.
+  if (
+    spans.length > 512 ||
+    sites.size > 512 ||
+    !spans.some((s) => !s.body && s.hi - s.lo >= (clearance + 1) * grid)
+  )
+    return;
+  for (const a of spans) {
+    if (stopped()) return;
+    for (const b of spans) {
+      if (
+        a.hi > b.lo ||
+        a.start > b.end + grid * 0.75 ||
+        b.start > a.end + grid * 0.75
+      )
+        continue;
+      edge(
+        a.right,
+        b.left,
+        b.lo - a.hi - (a.body && b.body ? clearance : 1) * grid,
+      );
+    }
+  }
+  if (!solve(sites, grid, stopped)) return;
+  if (!spans.some((s) => !s.body && s.right.shift !== s.left.shift)) return;
+  return (p: Point): Point => ({
+    ...p,
+    [axis]: p[axis] - dir * (sites.get(key(p))?.shift ?? 0) * grid,
+  });
+}
+
+// Only free ink has explicit coordinates that can be translated as a unit.
+// Keep the owner, contact and group membership stable after edit replay.
+function moveNotes(
+  doc: SchematicDocument,
+  resolver: SymbolResolver,
+  move: (p: Point) => Point,
+) {
+  const groups = draftingGroups(doc, resolver);
+  const edits: SchematicEdit[] = [];
+  const expected = new Map<string, DraftingObject>();
+  const owners = groups.map(({ objects, owner }) => {
+    const anchor =
+      owner?.kind === "instance"
+        ? doc.instances.find((i) => i.id === owner.id)?.placement?.position
+        : owner?.point;
+    const target = anchor && move(anchor);
+    const delta =
+      target && anchor
+        ? { x: target.x - anchor.x, y: target.y - anchor.y }
+        : { x: 0, y: 0 };
+    for (const obj of objects) {
+      const object =
+        delta.x || delta.y
+          ? translateDraftingObject(obj, delta, doc.presentation.grid)
+          : obj;
+      if (object !== obj)
+        edits.push({ kind: "upsert_drafting_object", object });
+      expected.set(obj.id, object);
+    }
+    return {
+      ids: objects.map((o) => o.id),
+      owner: owner && identity(owner, delta),
+    };
+  });
+  return {
+    edits,
+    matches: (after: SchematicDocument) => {
+      const ink = after.drafting?.objects ?? [];
+      if (
+        ink.length !== expected.size ||
+        ink.some((o) => !equalJsonValue(o, expected.get(o.id)))
+      )
+        return false;
+      const context = createLabelClearanceContext(after, resolver);
+      if (
+        draftingBounds(after, resolver).some(
+          (b) =>
+            context.conflictsAt(b.bounds, b.id).length ||
+            context.dotsAt(b.bounds).length,
+        )
+      )
+        return false;
+      const next = draftingGroups(after, resolver).map(
+        ({ objects, owner }) => ({
+          ids: objects.map((o) => o.id),
+          owner: owner && identity(owner, { x: 0, y: 0 }),
+        }),
+      );
+      return equalJsonValue(owners, next);
+    },
+  };
+}
+
+function identity(owner: NonNullable<DraftingGroup["owner"]>, delta: Point) {
+  return [
+    owner.kind,
+    owner.kind === "instance"
+      ? [owner.id, owner.pinName ?? null]
+      : [owner.netId, owner.net],
+    Math.round((owner.point.x + delta.x) * 1e6),
+    Math.round((owner.point.y + delta.y) * 1e6),
+  ];
+}
+
+export function packBranchesV2(
+  ir: CompiledCircuitIR,
+  original: Drawing,
+  resolver: SymbolResolver,
+  options: AutoLayoutOptions,
+  stopped: () => boolean,
+) {
+  const { deadline, evaluations = 24 } = options.search ?? {};
+  const stop = () =>
+    stopped() || (deadline !== undefined && Date.now() + 40 >= deadline);
+  if (
+    evaluations < 2 ||
+    stop() ||
+    ir.source.layoutGroups.length ||
+    ir.source.constraints.length ||
+    !canTranslateChannels(original)
+  )
+    return original;
+  const ink = original.final.drafting?.objects ?? [];
+  if (
+    ink.length > 64 ||
+    ink.some(
+      (o) =>
+        o.locked ||
+        o.anchor.kind !== "free" ||
+        (o.kind !== "text" &&
+          (o.kind !== "arrow" ||
+            o.from.kind !== "free" ||
+            o.to.kind !== "free")),
+    )
+  )
+    return original;
+  const ports = preservePortSeats(resolver, stop);
+  let best = original;
+  for (const axis of ["x", "y"] as const) {
+    if (stop()) break;
+    const geometry = channelGeometry(best, resolver, stop);
+    if (!geometry) break;
+    // Try both margins before using the narrower single-track clearance.
+    for (const [dir, clearance] of [
+      [1, 2],
+      [-1, 2],
+      [1, 1],
+      [-1, 1],
+    ] as const) {
+      if (stop()) break;
+      const move = packAxis(
+        ir,
+        best.final,
+        geometry,
+        axis,
+        dir,
+        clearance,
+        stop,
+      );
+      if (!move || stop()) continue;
+      const next = applyChannelMove(
+        ir.source,
+        resolver,
+        best,
+        stop,
+        ir.presentedSource,
+        { move, paths: geometry.paths, labels: geometry.labels },
+        ports,
+        ink.length ? moveNotes(best.final, resolver, move) : undefined,
+      );
+      if (next !== best) {
+        best = next;
+        break;
+      }
+    }
+  }
+  return best;
+}

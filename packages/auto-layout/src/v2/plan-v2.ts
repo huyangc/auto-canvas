@@ -1,5 +1,6 @@
 import type { SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
+import { packBranchesV2 } from "./branch-packing.js";
 import { improveRouteSpanV2 } from "./route-span.js";
 import { drawingEnergy } from "../drawing-guards.js";
 import { draftingBounds } from "../geometry.js";
@@ -484,19 +485,25 @@ export function planAutoLayoutV2(
             );
           };
           const original = finish(winner);
-          const { result } =
-            winner === refined.outcome
-              ? improveRouteSpanV2(
-                  ir,
-                  refined.routed.candidate,
-                  original,
-                  resolver,
-                  options,
-                  emitClearLayout,
-                  finish,
-                  stopped,
-                )
-              : original;
+          if (winner !== refined.outcome)
+            return { kind: "passed" as const, result: original.result };
+          const routedWinner = improveRouteSpanV2(
+            ir,
+            refined.routed.candidate,
+            original,
+            resolver,
+            options,
+            emitClearLayout,
+            finish,
+            stopped,
+          );
+          const { result } = packBranchesV2(
+            ir,
+            routedWinner,
+            resolver,
+            options,
+            stopped,
+          );
           return { kind: "passed" as const, result };
         };
         let selected = selectLayouts(routedList);
