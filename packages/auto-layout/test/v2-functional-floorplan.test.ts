@@ -254,3 +254,37 @@ it("interrupts real pin alignment between placement trials", () => {
     now.mockRestore();
   }
 });
+
+it("excludes dense nets from timed optional coordinate work", () => {
+  const ir = branches();
+  const nets = new Map(ir.nets);
+  const first = Array.from(nets.values())[0];
+  if (!first) throw Error("missing signal");
+  nets.set(first.netId, {
+    ...first,
+    terminals: Array.from({ length: 17 }, () => first.terminals).flat(),
+  });
+  const timed = { search: { ...options.search, deadline: Date.now() + 60000 } };
+  expect(generateFunctionalCandidatesV2(ir, timed, []).length).toBeGreaterThan(
+    0,
+  );
+  expect(generateFunctionalCandidatesV2({ ...ir, nets }, timed, [])).toEqual(
+    [],
+  );
+});
+
+it("keeps the distinct seed if a retry already tried the preferred one", () => {
+  const ir = branches();
+  const pool = generateFunctionalCandidatesV2(ir, options, []);
+  expect(pool.length).toBe(2);
+  const [first, second] = pool;
+  if (!first || !second) throw Error("missing candidate");
+  const retry = { ...first, tag: "retry", proxyEnergy: second.proxyEnergy };
+  const choices = generateFunctionalCandidatesV2(
+    ir,
+    { search: { seed: 1, evaluations: 2 } },
+    [],
+    [retry],
+  );
+  expect(choices).toEqual([second]);
+});

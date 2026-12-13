@@ -142,6 +142,21 @@ function floorplans(
   });
 }
 
+// A single placement proxy can try every triple of terminals on a net.
+// Bound even a single non-interruptible realization on timed searches,
+// including split logical nets on multipin symbols.
+function boundedPinWork(ir: CompiledCircuitIR) {
+  const counts = new Map<string, number>();
+  let total = 0;
+  for (const { logicalNetId, terminals } of ir.nets.values()) {
+    total += terminals.length;
+    const fanout = (counts.get(logicalNetId) ?? 0) + terminals.length;
+    if (total > 128 || fanout > 16) return false;
+    counts.set(logicalNetId, fanout);
+  }
+  return true;
+}
+
 export function generateFunctionalCandidatesV2(
   ir: CompiledCircuitIR,
   options: AutoLayoutOptions,
@@ -167,6 +182,7 @@ export function generateFunctionalCandidatesV2(
     ir.source.drafting?.objects.some((o) => o.locked || o.kind !== "text") ||
     ir.instances.size > 64 ||
     ir.nets.size > 128 ||
+    (deadline !== undefined && !boundedPinWork(ir)) ||
     [...ir.instances.values()].some((i) => i.fixed)
   )
     return choices;
@@ -186,6 +202,7 @@ export function generateFunctionalCandidatesV2(
       ...(plan.bandCount === 2 ? base : buildInitialState(ir, "compact")),
       ...plan,
     };
+    if (stop()) break;
     const raw = realizeCoordinatesV2(ir, state, gains, locked, "functional");
     if (stop()) break;
     const candidate = selectPlacementFinalistsV2(ir, [raw], 1, search)[0]!;
