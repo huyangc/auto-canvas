@@ -15,3 +15,7 @@ Rerun all acceptance commands including the gallery into `tmp/t266-r2` and repor
 ## Round 2 — accepted
 
 Lead rerun: static checks 0; fast 2368/2369 (the one failure, `scripts/lib/codex-log.test.mjs` "reports silence once…", is timing-sensitive and passes alone, 11/11); slow only the two known failures; gallery `tmp/t266-lead2` 529/2/130, regressed 0 vs T264, only q44rkdkb5b differs (adaptive variance). The Common-Source Amplifier keeps its current arrow on the drain conductor with no warning. Diff read: ordinary text keeps authored rotation; A's free-label seats are checked against rendered marker ink and dots; current markers use leg-clear → route-exempt → free fallback tiers.
+
+## Round 3 — lead fix (PR 269 codex review round 1)
+
+[P2] free labels each ran a full verified replay. Lead fix (a few lines in `drawing-follow.ts`): collect the clearance-approved label edits and pass them to `apply`, which verifies the batch once and isolates a rejected label. Obstacle order is unchanged. Bridge fast tests 236/236, typecheck and lint 0 errors. Gallery `tmp/t266-lead3` vs round 2: m7jcwrpkex and q44rkdkb5b differ, and 9r4prxnen5 is refused with NATIVE_ROUTE_AUDIT_FAILED (a route crossing P3). All three are adaptive-variance drawings, and the refusal comes from routing, not labels.
