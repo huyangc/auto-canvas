@@ -530,7 +530,7 @@
       "sha256": "777bc52f9e3baa57689df701c6935a476aa456efd0be8b599b974ecd7ea48f16",
       "upstreamBlob": "8770edd4a053a8a505772be29a7d4c5e2e5f4436",
       "local": {
-        "sha256": "1901ca297f518dd4631ab671448b0a3c5d39029f9cd76872b3642881e480e5fd",
+        "sha256": "a16c4b0d8afc31c10ba38152f88e0acf3d1fed8a4db0b70aae443ae069b732e7",
         "task": "RSI-selection-taps"
       }
     },
@@ -1227,8 +1227,8 @@
       "sha256": "3db7a7145fe1a8fcd42f060297791200d0a17541374d479b3bf82dcc909bb58e",
       "upstreamBlob": "6129aa3462e00c44a6c9164158c8ac5363ccb8e1",
       "local": {
-        "sha256": "69c44c9cd497c2cd39dbcb1652bd21d0981dc701295a990d9f46987c2adc2537",
-        "task": "RSI-eval100; RSI-round4; RSI-layout-round5"
+        "sha256": "28cda60f63f29b012b1999e7afcd5dd878e00341d1227a7947ba86f54a363c96",
+        "task": "RSI-eval100; RSI-round4; RSI-layout-round5; RSI-selection-taps"
       }
     },
     "netlist2schematic/flow/candidate_selection.py": {
@@ -1252,8 +1252,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "86ba7a54e4e1a8f4a38c25e0338d113db4f65204032feace5222c78e3e5e08b6",
-        "task": "RSI-layout-round5",
+        "sha256": "cd6300d5dc4ca0fd293a0bbc4648538df3f06b8eccc8e694cc9df137ec08f398",
+        "task": "RSI-layout-round5; RSI-selection-taps",
         "added": true
       }
     },
@@ -1265,7 +1265,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "7a58e4f041db6123a2a5e6aff385f99dd115a2ced428cc389fdcb8c6b9b22f7e",
+        "sha256": "f45761ecc731a71f52226b971a00aeb8fb4fc9cb38f0c59883beb2caa4eb11da",
         "task": "RSI-selection-taps",
         "added": true
       }
@@ -1672,7 +1672,7 @@
       "sha256": "28c4d4701584666cac3aefdb205986febddbd00fac8c0fd0e7106c18632590b6",
       "upstreamBlob": "7b6837c3e38831f9cc667debac891f819ee80c06",
       "local": {
-        "sha256": "885e9af18290dcada6cff9f70825870afa7499faebab67288fa5fca979981529",
+        "sha256": "172a7e4696cab9d4f278174f2f96eccbf4280d0672d9db543bda17be21539788",
         "task": "T244; RSI-layout-round5; RSI-selection-taps"
       }
     },
@@ -1740,7 +1740,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "bccabe05bdfdc11a9c5d2d490f8d517d13e993e223d86b0f070510e45255aa13",
+        "sha256": "15e2d62d9509c38665d40bd940ce039203dfd06e8440966b11fb5b3d49d9c6f7",
         "task": "RSI-selection-taps",
         "added": true
       }
@@ -1842,7 +1842,7 @@
       "sha256": "21982e74dccb78d87a871591e79effb14572c557835aa66caeeabf47cfeaf39b",
       "upstreamBlob": "7a3cdb6d52fbafc47a4d69b3e47c434cf74c15be",
       "local": {
-        "sha256": "13c637079db373133cc9df267ac64e73bc1bf89e1e1a95a4cd258ec4d3ff9c78",
+        "sha256": "ce55d7a56b405e33f8dbb387f1d57a1438b9aec492ca6e50d881cf705a57ffef",
         "task": "RSI-eval100; RSI-coupled-opt-20261211; RSI-selection-taps"
       }
     },
@@ -2684,7 +2684,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "6690c1c7f78d891465248e8ea634db5800c7ed94982fbe17bc2f50b07f92c074",
+        "sha256": "2ed546d6ac21e221c3449aaff3b1850e106a3808b118ff43f701d7806606bff2",
         "task": "RSI-selection-taps",
         "added": true
       }
@@ -3251,7 +3251,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "1672173a1c0b81f5dcb4437bceb37ab5d7af6e96dc97b8c93209fe478fce026c",
+        "sha256": "cf8d573dbac8dddf4d4881f3b35b239b11cd57a88bdd0177550a2b78be1550ca",
         "task": "RSI-selection-taps",
         "added": true
       }
@@ -4005,5 +4005,5 @@
       "upstreamBlob": "0bba9d16d032e5245e59278f0b7c7ed6617cfff8"
     }
   },
-  "localChangesSha256": "83366ce7bdfde52c066f21507db8ffb4a198578bb0adfe1ba7d0163a40ccd80f"
+  "localChangesSha256": "1d204c7991f12491ef0e53dfb72193252d17d4f99ee238acd2ed60825c8d1058"
 }
