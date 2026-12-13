@@ -95,7 +95,7 @@ function centredJunctions(doc: SchematicDocument, resolver: SymbolResolver) {
 // shortening a return path can leave it almost touching a pin without
 // actually crossing the body. A one-grid pitch includes the ink on
 // both sides. Keep three quarters of that pitch clear between bounds.
-function tightGaps(
+export function tightGaps(
   doc: SchematicDocument,
   resolver: SymbolResolver,
   stopped: () => boolean,
@@ -127,6 +127,9 @@ function tightGaps(
       const [a, b] = routeEndpoints(wire);
       const legs = plannedGeometry(doc, resolver, wire)?.segments.map(
         ({ from, to }) => ({
+          from,
+          nx: from.y - to.y,
+          ny: to.x - from.x,
           x: Math.min(from.x, to.x),
           y: Math.min(from.y, to.y),
           width: Math.abs(from.x - to.x),
@@ -141,7 +144,25 @@ function tightGaps(
         )
           continue;
         let d = limit;
-        for (const leg of legs) d = Math.min(d, gap(leg, bounds));
+        for (const leg of legs) {
+          const axes = gap(leg, bounds);
+          if (axes >= d) continue;
+          const { nx, ny, from } = leg;
+          if (!nx || !ny) {
+            d = axes;
+            continue;
+          }
+          // Expand the box equally on both axes until it touches the
+          // segment. For a diagonal the segment normal is the third
+          // separating axis. A unit expansion adds |nx|+|ny| there.
+          const origin = nx * (bounds.x - from.x) + ny * (bounds.y - from.y);
+          const x = nx * bounds.width,
+            y = ny * bounds.height;
+          const lo = origin + Math.min(0, x) + Math.min(0, y);
+          const hi = origin + Math.max(0, x) + Math.max(0, y);
+          const normal = Math.max(lo, -hi) / (Math.abs(nx) + Math.abs(ny));
+          d = Math.min(d, Math.max(axes, normal));
+        }
         if (d < limit) gaps.set(JSON.stringify(["wire", id, wire.id]), d);
       }
     }
