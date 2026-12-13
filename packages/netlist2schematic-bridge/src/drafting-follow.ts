@@ -382,14 +382,24 @@ function detachRemovedAnchors(
   }
 }
 
+export function movableDraftingGroups(
+  source: SchematicDocument,
+  resolver: SymbolResolver,
+): Group[] {
+  const objects =
+    source.drafting?.objects.filter((o) => !generatedInk(o)) ?? [];
+  return objects.length
+    ? draftingGroups({ ...source, drafting: { objects } }, resolver)
+    : [];
+}
+
 export function draftingFollow(
   source: SchematicDocument,
   seated: SchematicDocument,
   resolver: SymbolResolver,
 ): FollowChange[] {
-  const objects =
-    source.drafting?.objects.filter((o) => !generatedInk(o)) ?? [];
-  if (!objects.length) return [];
+  const groups = movableDraftingGroups(source, resolver);
+  if (!groups.length) return [];
   const frame = frameDisplacement(source, seated, resolver);
   const offsets = searchOffsets(
     source.presentation.grid,
@@ -397,7 +407,6 @@ export function draftingFollow(
   );
   const changes: FollowChange[] = [];
   let working = seated;
-  const groups = draftingGroups({ ...source, drafting: { objects } }, resolver);
   const moving = new Set(groups.flatMap((g) => g.objects.map((o) => o.id)));
   const fixed = {
     ...working,

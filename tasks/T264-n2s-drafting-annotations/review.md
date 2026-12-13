@@ -58,3 +58,39 @@ Rerun all acceptance commands including the gallery into `tmp/t264-r4`, and repo
 
 Lead rerun: static checks 0; fast 204 files / 2361 tests pass; gallery `tmp/t264-lead4` 529/2/130, regressed 0 vs T261. Versus round 3, 4 drawings differ: 2bqpr5kx5c (ohn moved clear of a junction dot) and n4byvdcnar (vip moved by the fallback reservation) as intended; q44rkdkb5b and ray97q5c2j adaptive variance.
 Slow suite: besides the known RC golden failure, `web-job.slow.test.ts` "skips the rail attempt when the first of 25 RC Cells needs the full plain budget" fails. The lead reproduced the failure alone on the committed round-3 code (8274dd0e, which passed it in the round-3 full run), so it depends on machine timing, not on this round.
+
+## Round 5 — changes-requested (pre-merge gpt-6.2-sol review after rebase onto main 47f9db7e)
+
+The hook rounds ran on `gpt-6.3-astra`, so the lead ran the manual `gpt-6.2-sol` review before merge (`tmp/pr264-sol.txt`). It found one P1, which blocks the merge. Owner authorised the merge on 2026-12-13, and the workflow requires blocking findings to be fixed before it. The P2 items are carried (see below).
+
+Dispatch: task round 5 = Codex round 5, gpt-6.2-astra. Blocking fix only.
+
+| # | Severity | Where | Finding | Expected fix |
+| --- | --- | --- | --- | --- |
+| 1 | must-fix | `marker-clearance.ts:185-196` (lead check), `marker-clearance.ts:146` (body check), seat search in `leftover-markers.ts` | Drafting text is in `createLabelClearanceContext`, so a movable drafting note that covers the only attachment point rejects every seat. The drawing is then refused with `NATIVE_MARKER_UNSEATED`. Reproduction: add a free drafting text `X` at `(332, 68)` to the copied-ground RC fixture. It publishes without the note and is refused with it. The plan (lines 73-75) says never refuse a drawing for drafting alone. | Keep every electrical and label check. If the search finds no seat and drafting text is the only reason, search again with drafting text ignored, so the drafting follow pass can move the note, or warn when it cannot. Drafting text must stay an obstacle in the first search, so ordinary drawings keep their seats. Add a regression test with the reproduction: the drawing publishes, and the note is either clear of the new marker and lead or carries the displacement warning. |
+
+Carried as follow-ups, not in this round:
+
+- (P2) An upright drafting note that follows a replaced vertical route copies `shape.rotation`. T266 (PR 269) already fixes this in `detachRemovedAnchors`.
+- (P2) A current-marker free fallback uses the caption position, not the displaced arrowhead and bearing (`annotation-follow.ts:326-331`).
+- (P2) Lead clearance reads generic label bounds and misses polarity signs drawn outside the caption (`marker-clearance.ts:187-193`). It should reuse the rendered ink from `annotationClearance`.
+
+Acceptance: rerun every acceptance command, including the gallery into `tmp/t264-r5`. Compare it with `tmp/t264-rebased`, the rebased round-4 code, and report every drawing that differs.
+
+## Round 5 — accepted
+
+The Codex round was cut off by an app restart after implementing and testing the fix, before its gallery run and report. The lead reviewed the diff and reran acceptance:
+
+- Static checks all exit 0.
+- Fast tests: 212 files, 2536 tests, all pass.
+- Slow tests fail only on two tests:
+  - the known RC golden test;
+  - the known timing-dependent 25-RC-cells test.
+- Gallery `tmp/t264-lead5`: 528 valid / 1 draft / 132 refused, identical to the rebased round-4 run `tmp/t264-rebased` (0 drawings differ). Against main before T261 (`9d0d629b`): regressed 0, newly complete 7.
+
+The fix:
+
+- The seat search first runs with drafting text as an obstacle.
+- If no marker can be seated, a marker that only movable drafting text blocked is retried once with that text ignored.
+- The drafting follow pass then moves the note.
+- An exhausted edit budget is returned as a failure, so it takes part in that retry instead of throwing at once.

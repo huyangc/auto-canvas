@@ -24,6 +24,7 @@ import {
   type SchematicDocument,
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
+import { movableDraftingGroups } from "./drafting-follow.js";
 import { markerClearance } from "./marker-clearance.js";
 import type { NativePlan } from "./native-plan.js";
 import {
@@ -322,6 +323,7 @@ function placementEdits(
 }
 
 export function seatLeftoverMarkers(
+  source: SchematicDocument,
   initial: ReturnType<typeof markerSeats>,
   plan: NativePlan,
   resolver: SymbolResolver,
@@ -337,7 +339,13 @@ export function seatLeftoverMarkers(
       e.kind === "add_junction" ? [e.junctionId] : [],
     ),
   );
-  function seat({ marker, home, netId }: MarkerHome) {
+  const textIds = new Set(
+    source.drafting?.objects.filter((o) => o.kind === "text").map((o) => o.id),
+  );
+  let movableTextIds: Set<string> | undefined;
+  const blockedByText = new Set<MarkerHome>();
+  function seat(entry: MarkerHome, deferDrafting = false) {
+    const { marker, home, netId } = entry;
     const instance = document.instances.find((i) => i.id === marker.instanceId);
     const pin = home && resolveEndpointConnection(document, resolver, home);
     if (!home || !instance || !pin) throw unseated(document, marker);
@@ -352,6 +360,17 @@ export function seatLeftoverMarkers(
       instance,
       marker,
       hostNet.id,
+      (id) => {
+        if (!textIds.has(id)) return true;
+        movableTextIds ??= new Set(
+          movableDraftingGroups(source, resolver).flatMap((g) =>
+            g.objects.filter((o) => o.kind === "text").map((o) => o.id),
+          ),
+        );
+        if (!movableTextIds.has(id)) return true;
+        blockedByText.add(entry);
+        return !deferDrafting;
+      },
     );
     if (clearance.alreadySeated()) return;
     // Every move of a locked marker is rejected for the same reason, so the
@@ -373,7 +392,7 @@ export function seatLeftoverMarkers(
       previousEdits.length;
     // Placing or moving the marker and adding its lead always costs two edits.
     if (remainingEdits < 2)
-      throw new Error(
+      return new Error(
         `NATIVE_TRANSACTION_REJECTED: Seating marker ${instance.id} requires two edits. The atomic edit budget has ${Math.max(0, remainingEdits)} available.`,
       );
     let rejection: Error | undefined;
@@ -441,6 +460,7 @@ export function seatLeftoverMarkers(
   }
   let pending = plan.leftoverMarkers ?? [];
   while (pending.length) {
+    blockedByText.clear();
     const deferred: MarkerHome[] = [];
     let firstFailure: Error | undefined;
     for (const marker of pending) {
@@ -450,7 +470,15 @@ export function seatLeftoverMarkers(
         deferred.push(marker);
       }
     }
-    if (deferred.length === pending.length) throw firstFailure;
+    if (deferred.length === pending.length) {
+      // Moving one marker can free a strict seat for another. Defer movable
+      // notes only after that search stalls, then resume it after one success.
+      const seated = deferred.findIndex(
+        (entry) => blockedByText.has(entry) && !seat(entry, true),
+      );
+      if (seated === -1) throw firstFailure;
+      deferred.splice(seated, 1);
+    }
     pending = deferred;
   }
   return { document, actions, transactions, attempts };
