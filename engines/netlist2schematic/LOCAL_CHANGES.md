@@ -526,3 +526,42 @@ repository checker. An upstream update must reconcile these local additions.
 | `netlist2schematic/flow/aesthetic_flow.py` | Local override |
 | `netlist2schematic/layout/structured_placement.py` | Local override |
 | `tests/test_local_axis.py` | Local addition |
+
+## RSI-selection-taps local experiment
+
+Task branch: `N2Simprove-by-zsh-rsi-selection-20261213`. Task base: `5ccb65fd3a565f796d2f9c13a55e586f228b0460`.
+Scope, actual promotion status, opt-outs and evidence
+are in `docs/rsi-eval100/selection-and-taps.md`. Recording provenance does not itself enable a strategy.
+Original experiment reports preserve the defaults of their own frozen versions.
+
+Existing upstream commit/blob/hash pins are preserved. New paths use the null
+Git OID and empty-content SHA-256 as **absence sentinels**, with `local.added=true`;
+they were not imported from the pinned upstream commit. Every actual payload
+has a local SHA-256. The unchanged repository checker verifies these hashes and
+this ledger, and refuses an upstream sync over recorded local edits.
+
+Refresh only this task's diff from the engine directory with:
+
+```text
+python tools/rsi_vendor.py --git "<git>" --base "5ccb65fd3a565f796d2f9c13a55e586f228b0460" --task "RSI-selection-taps" --branch "N2Simprove-by-zsh-rsi-selection-20261213" --report "docs/rsi-eval100/selection-and-taps.md"
+```
+
+This command does not change runtime code, symbols, the upstream commit, or the
+repository checker. An upstream update must reconcile these local additions.
+
+| File | Provenance |
+| --- | --- |
+| `README.md` | Local override |
+| `docs/candidate-pipeline.md` | Local override |
+| `docs/candidate-selection.md` | Local override |
+| `docs/flow-guide.md` | Local override |
+| `docs/flow-walkthrough.md` | Local override |
+| `docs/rsi-eval100/selection-and-taps.md` | Local addition |
+| `netlist2schematic/common/retained_strategies.py` | Local addition |
+| `netlist2schematic/flow/route_choice.py` | Local addition |
+| `netlist2schematic/plugins/organization/branch_layout.py` | Local override |
+| `netlist2schematic/plugins/passive_skeleton/branch_tap.py` | Local addition |
+| `netlist2schematic/plugins/passive_skeleton/normal_choice.py` | Local override |
+| `tests/test_branch_tap.py` | Local addition |
+| `tests/test_retained_defaults.py` | Local addition |
+| `tests/test_route_choice.py` | Local addition |
