@@ -61,6 +61,22 @@ class RouteChoiceTests(unittest.TestCase):
                 row[3]['x'].append(('c', '1'))
             self.assertIs(select_results([old, new])[0], new)
 
+    @patch.dict(os.environ, {FLAG: 'sparse'})
+    def test_close_crossings_are_counted_on_merged_signal_runs(self):
+        def drawing(tag, gap):
+            row = result(tag, 2000 if tag == 2 else 1500, tag + 1, 2)
+            routes = {'bus': [((-20, 0), (0, 0)), ((0, 0), (60, 0))],
+                      'a': [((0, -30), (0, 30))], 'b': [((gap, -30), (gap, 30))]}
+            return (*row[:6], (routes, *row[6][1:]), *row[7:])
+        old = drawing(2, 30)
+        for gap in (23, 24, 25):
+            new = drawing(3, gap)
+            winner, report = select_results([new, old])
+            self.assertIs(winner, old if gap < 24 else new)
+            self.assertEqual(report['route_choice']['crowded'], [0, 2 if gap < 24 else 0])
+        new[6][0]['a'].clear()
+        self.assertIs(select_results([old, new])[0], old)
+
     def test_presentation_failure_still_excludes_preferred_drawing(self):
         old, new = result(2, 1600, 8), result(3, 1400, 9)
         checked = []

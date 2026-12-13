@@ -431,7 +431,8 @@ def select_results(results):
     report.update(branch_organization=VERSION,structure_excluded_candidates=excluded,
                   no_device_count_threshold=True)
     from netlist2schematic.common.retained_strategies import strategy_mode
-    if strategy_mode('NETLIST2SCHEMATIC_RSI_ROUTE_CHOICE') == 'shorter':
+    mode = strategy_mode('NETLIST2SCHEMATIC_RSI_ROUTE_CHOICE')
+    if mode in ('shorter', 'sparse'):
         from netlist2schematic.flow.route_choice import compare_primary
-        return compare_primary(eligible, chosen, report)
+        return compare_primary(eligible, chosen, report, mode)
     return chosen,report
