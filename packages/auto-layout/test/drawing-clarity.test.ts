@@ -3159,3 +3159,32 @@ it.each([false, true])(
     expect(dashed.drawnCrossings(...span(-3, 200))).toEqual([route.id]);
   },
 );
+
+it("can turn a blocked net name in place without changing its attachment", () => {
+  const { source, route } = namedGateWire("LongSense", 80, -8);
+  const edits: SchematicEdit[] = [{ kind: "set_route_path", route }];
+  const final = apply(source, edits);
+  const name = final.annotations[0]!;
+  const ctx = createLabelClearanceContext(final, resolver);
+  expect(ctx.clearAt(name)).toBe(false);
+  const turned = {
+    ...name,
+    rotation: 270 as const,
+    alignment: "start" as const,
+  };
+  expect(ctx.clearAt(turned)).toBe(true);
+  expect(ctx.wireInkAt(ctx.measure(turned).inkBounds)).toEqual([]);
+  const plan = clearStruckLabels(
+    source,
+    resolver,
+    { result: { edits, groups: [], diagnostics: [] }, final },
+    () => false,
+    source,
+    0,
+  );
+  const after = apply(source, plan.result.edits);
+  expect(after.annotations[0]!.rotation).toBe(270);
+  expect(after.annotations[0]!.anchor).toEqual(name.anchor);
+  expect(after.routes).toEqual(final.routes);
+  expect(checkGate0Integrity(source, after, resolver).ok).toBe(true);
+});

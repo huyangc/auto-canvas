@@ -402,8 +402,9 @@ export function planAutoLayoutV2(
             Date.now() >= options.search.deadline);
         const selectLayouts = (
           layouts: RoutedLayoutV2[],
-          ir: CompiledCircuitIR = compiled,
+          recovery?: CompiledCircuitIR,
         ) => {
+          const ir = recovery ?? compiled;
           layouts.sort(
             (a, b) =>
               a.unroutedNets.length - b.unroutedNets.length ||
@@ -436,7 +437,9 @@ export function planAutoLayoutV2(
             }
             return selected;
           }
-          if (allFixed)
+          // Recovery has spent its two-seed budget. Return the ranked,
+          // validated drawing before optional trials can exhaust a deadline.
+          if (allFixed || recovery)
             return { kind: "passed" as const, result: selected.outcome.result };
           const refined = refineRoutedLayoutV2(
             ir,
