@@ -22,6 +22,9 @@ available, including failures, recovery and the budget for its seeds.
 ## Scope
 
 - `packages/auto-layout/src/v2/{placer-functional,placer-macro-floorplan,parametric-placer,plan-v2,route-span}.ts`
+- `packages/auto-layout/src/v2/placer-pin-alignment.ts` for cooperative cancellation
+  inside the existing placement sweeps. Independent review found they could
+  outlast the new generation reserve despite the outer cutoff.
 - `packages/auto-layout/test/v2-functional-floorplan.test.ts`
 - `docs/specs/auto-layout.md` and this plan.
 

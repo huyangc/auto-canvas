@@ -8,6 +8,8 @@ import { createEmptyProject } from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { expect, it, vi } from "vitest";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
+import type { PlacementCandidateV2 } from "../src/v2/types.js";
+import * as scoring from "../src/v2/placer-scoring.js";
 import * as pinAlignment from "../src/v2/placer-pin-alignment.js";
 import * as router from "../src/v2/pathfinder-router.js";
 import * as functional from "../src/v2/placer-functional.js";
@@ -205,6 +207,50 @@ it("passes the generation cutoff to pin alignment and discards an overrun", () =
     expect(search.deadline).toBe(1000);
   } finally {
     polish.mockRestore();
+    now.mockRestore();
+  }
+});
+
+it("interrupts real pin alignment between placement trials", () => {
+  const doc = circuit(
+    { a: "resistor", b: "resistor", c: "resistor", d: "resistor" },
+    { one: ["a.2", "b.1"], two: ["b.2", "c.1"], three: ["c.2", "d.1"] },
+  );
+  const ir = compileCircuitV2(doc, resolver, options);
+  if ("error" in ir) throw Error(ir.error.message);
+  const seed: PlacementCandidateV2 = {
+    tag: "staggered",
+    proxyEnergy: 0,
+    addedMarkers: [],
+    reservedLabelBoxes: [],
+    placements: new Map(
+      doc.instances.map(({ id }, i) => [
+        id,
+        {
+          position: { x: 300 * i, y: 100 * (i % 2) },
+          rotation: 0,
+          mirror: "none",
+        },
+      ]),
+    ),
+  };
+  const now = vi.spyOn(Date, "now").mockReturnValue(919);
+  const score = scoring.scorePlacementProxyV2;
+  const trials = vi
+    .spyOn(scoring, "scorePlacementProxyV2")
+    .mockImplementation((...args) => {
+      now.mockReturnValue(920);
+      return score(...args);
+    });
+  try {
+    const [winner] = pinAlignment.selectPlacementFinalistsV2(ir, [seed], 1, {
+      ...options.search,
+      deadline: 920,
+    });
+    expect(trials).toHaveBeenCalledTimes(1);
+    expect(winner).toBe(seed);
+  } finally {
+    trials.mockRestore();
     now.mockRestore();
   }
 });
