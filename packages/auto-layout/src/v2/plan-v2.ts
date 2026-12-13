@@ -526,17 +526,18 @@ export function planAutoLayoutV2(
           const clear = readableCellLayoutV2(compiled, resolver, stopped);
           if (clear && !stopped()) {
             // Only deterministic placement seeds, no extra annealing.
-            const retry = {
+            const seedsOnly = {
               ...options,
               search: { seed: 1, ...options.search, evaluations: 0 },
             };
             const recovery: RoutedLayoutV2[] = [];
-            for (const p of generatePlacementCandidatesV2(clear, retry).slice(
-              0,
-              2,
-            )) {
+            for (const p of generatePlacementCandidatesV2(
+              clear,
+              seedsOnly,
+            ).slice(0, 2)) {
               if (stopped()) break;
-              recovery.push(routeLayoutV2(clear, p, resolver, retry));
+              // Keep the normal negotiated routing rounds for each seed.
+              recovery.push(routeLayoutV2(clear, p, resolver, options));
             }
             if (recovery.length && !stopped()) {
               const usable = selectLayouts(recovery, clear);

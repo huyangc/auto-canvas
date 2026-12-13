@@ -36,6 +36,18 @@ which no longer exists on the finished drawing.
   changes in `v2/{energy-wire-merge,energy-helpers,energy-phase}.ts`.
 - `packages/auto-layout/test/{drawing-clarity,v2-energy,v2-cell-pin-legibility}.test.ts`,
   `docs/specs/auto-layout.md` and this task directory.
+- The independent review of PR #267 found an ink check missing the
+  optional crossing arches. Share the existing arc selection in
+  `packages/derived/src/{index,wire-hops,label-clearance}.ts` and consume it
+  in `packages/render-svg/src/wire-hops.ts`. Preserve the exact SVG,
+  hit testing, scoring and connectivity. Keep the public planner API.
+  The same review found that deterministic placements in step 6 also
+  reduced negotiated routing effort. Pass the caller's options to the
+  router. Add crossing and recovery tests, including an opt-in hop
+  replay since no primary input requests arcs. The new four-stage
+  crossing test took 5.24 seconds in GitHub Actions. Run that test
+  with the same 30-second limit as the other full planner checks
+  in this file. Keep all geometry assertions and existing tests.
 
 Keep the public options, result shape, score weights, budgets for search,
 model, schema, dependencies, editor defaults, manual editing, Algorithm B
@@ -115,6 +127,7 @@ and replay tools local. No API-key jobs.
 ```sh
 pnpm --filter @icm/auto-layout... --filter @icm/render-svg... --filter @icm/spice... build
 pnpm test:local packages/auto-layout/test packages/derived/src packages/netlist2schematic-bridge/test --maxWorkers=4
+pnpm test:local packages/render-svg/src --maxWorkers=4
 pnpm test:slow --maxWorkers=3
 pnpm typecheck
 pnpm lint

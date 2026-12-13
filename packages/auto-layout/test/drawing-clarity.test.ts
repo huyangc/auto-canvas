@@ -1,3 +1,4 @@
+import { wiresAtInk } from "../src/drawing-labels.js";
 import { improveSignalTracks, refineDrawing } from "../src/signal-tracks.js";
 import {
   createLabelClearanceContext,
@@ -518,7 +519,7 @@ it("pulls a straight input lead away from a crossing without a detour", () => {
   expect(Math.hypot(from.x - to.x, from.y - to.y)).toBeGreaterThanOrEqual(
     2 * document.presentation.grid,
   );
-});
+}, 30000);
 
 function supplyDivider() {
   const circuitWithSupply = circuit(
@@ -1624,5 +1625,171 @@ it.each(["single", "locked", "group", "pre-existing", "wider span"])(
     expect(after.drafting?.objects).toEqual([
       { ...note, anchor: { kind: "free", position: { x: 160, y: 38 } } },
     ]);
+  },
+);
+
+function crossingWires() {
+  const d = circuit(
+    { a: "resistor", b: "resistor", c: "resistor", d: "resistor" },
+    { across: ["a.1", "b.2"], down: ["c.2", "d.1"] },
+  );
+  for (const i of d.instances) {
+    const across = i.id === "a" || i.id === "b";
+    i.placement = {
+      position: across
+        ? { x: i.id === "a" ? 70 : 250, y: 120 }
+        : { x: 160, y: i.id === "c" ? 30 : 210 },
+      rotation: across ? 90 : 0,
+      mirror: "none",
+    };
+  }
+  d.routes = d.nets.map(({ id, terminals }) =>
+    createRoutePath({
+      id: "wire-" + id,
+      netId: id,
+      start: { kind: "terminal", ...terminals[0]! },
+      end: { kind: "terminal", ...terminals[1]! },
+      bends: [],
+      modes: ["manual"],
+    }),
+  );
+  return d;
+}
+
+it("tests the drawn bridge above a crossing without turning it into a connection", () => {
+  const d = crossingWires();
+  const box = { x: 162, y: 116, width: 0.5, height: 0.75 };
+  const gap = { x: 162, y: 119.9, width: 0.5, height: 0.2 };
+  const outside = { x: 164, y: 115.8, width: 0.3, height: 0.2 };
+  const plain = wiresAtInk(d, createLabelClearanceContext(d, resolver));
+  expect(plain(box)).toEqual([]);
+  expect(plain(gap)).toEqual(["wire-across"]);
+  d.presentation.crossingStyle = "hop";
+  const ctx = createLabelClearanceContext(d, resolver);
+  const ink = wiresAtInk(d, ctx);
+  expect(ctx.wiresAt(box)).toEqual([]);
+  expect(ink(box)).toEqual(["wire-across"]);
+  expect(ink(gap)).toEqual([]);
+  expect(ink(outside)).toEqual([]);
+  expect(ink({ x: 159, y: 116, width: 2, height: 1 })).toEqual([
+    "wire-across",
+    "wire-down",
+  ]);
+  expect(ctx.wiresAt(gap)).toEqual(["wire-across"]);
+  expect(computeEnergyV2(d, resolver).details.crossings).toBe(1);
+});
+
+it.each(["same net", "VDD rail"])(
+  "keeps the straight span at a crossing with no hop (%s)",
+  (mode) => {
+    const d = crossingWires();
+    d.presentation.crossingStyle = "hop";
+    const across = d.routes[0]!;
+    if (mode === "same net") {
+      const vertical = d.nets.pop()!;
+      d.nets[0]!.terminals.push(...vertical.terminals);
+      d.routes[1]!.netId = across.netId;
+    } else {
+      across.presentation = "power-rail";
+      d.instances.push({
+        id: "supply",
+        symbolId: "vdd-port",
+        placement: {
+          position: { x: 100, y: 120 },
+          rotation: 0,
+          mirror: "none",
+        },
+      });
+      d.nets[0]!.terminals.push({ instanceId: "supply", pinName: "P" });
+      d.connectivityEvidence.push({
+        id: "supply-claim",
+        kind: "name-claim",
+        name: "VDD",
+        scope: "global",
+        netId: across.netId,
+        powerDomain: "vdd",
+        owner: { kind: "power-marker", objectId: "supply" },
+      });
+    }
+    const ctx = createLabelClearanceContext(d, resolver);
+    const over = { x: 162, y: 116, width: 0.5, height: 1 };
+    expect(ctx.drawnWiresAt(over)).toEqual([]);
+    expect(ctx.drawnWiresAt({ ...over, y: 119.5 })).toEqual([across.id]);
+    expect(wiresAtInk(d, ctx)(over)).toEqual([]);
+  },
+);
+
+it.each([-2, -3])(
+  "checks a route label above a hop at offset %i without guessing an ambiguous original owner",
+  (offset) => {
+    const source = crossingWires();
+    source.presentation.crossingStyle = "hop";
+    const route = source.routes[0]!;
+    source.annotations = [
+      {
+        id: "sense",
+        kind: "net-label",
+        netId: route.netId,
+        binding: { kind: "net-name", netId: route.netId },
+        anchor: {
+          kind: "route",
+          routeId: route.id,
+          legId: route.legs[0]!.id,
+          t: 0.55,
+          normalOffset: offset,
+          direction: "forward",
+          orientation: "horizontal",
+          fallbackPosition: { x: 167, y: 120 + offset },
+        },
+        alignment: "middle",
+        rotation: 0,
+        locked: false,
+      },
+    ];
+    source.connectivityEvidence = [
+      {
+        id: "claim",
+        kind: "name-claim",
+        name: "S",
+        netId: route.netId,
+        scope: "local",
+        owner: { kind: "net-label", annotationId: "sense" },
+      },
+    ];
+    const edits: SchematicEdit[] = [{ kind: "set_route_path", route }];
+    const final = apply(source, edits);
+    const ctx = createLabelClearanceContext(final, resolver);
+    const box = ctx.measure(final.annotations[0]!).inkBounds;
+    expect(ctx.wiresAt(box)).toEqual([]);
+    expect(box.x).toBeGreaterThan(160.8);
+    expect(box.x).toBeLessThan(163.5);
+    expect(box.y + box.height).toBeCloseTo(120 + offset);
+    expect(wiresAtInk(final, ctx)(box)).toEqual(["wire-across"]);
+    const repaired = clearStruckLabels(
+      source,
+      resolver,
+      { result: { edits, groups: [], diagnostics: [] }, final },
+      () => false,
+      source,
+      0,
+    );
+    const after = apply(source, repaired.result.edits);
+    const next = createLabelClearanceContext(after, resolver);
+    const seat = next.measure(after.annotations[0]!).inkBounds;
+    // Two units above its wire the label has a unique owner. At three,
+    // it is closer to the vertical wire in the source. Leave that name alone.
+    if (offset === -3) {
+      expect(after).toEqual(final);
+      return;
+    }
+    expect(seat).not.toEqual(box);
+    expect(wiresAtInk(after, next)(seat)).toEqual([]);
+    expect(after.routes).toEqual(final.routes);
+    expect(after.annotations[0]!.anchor).toMatchObject({
+      kind: "route",
+      routeId: route.id,
+      legId: route.legs[0]!.id,
+    });
+    expect(checkGate0Integrity(source, after, resolver).reasons).toEqual([]);
   },
 );

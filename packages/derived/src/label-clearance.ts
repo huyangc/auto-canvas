@@ -26,6 +26,8 @@ import {
 import { resolveDocumentLogicalNets } from "./logical-net.js";
 import { resolveDocumentRoutingGeometry } from "./resolved-route-geometry.js";
 import { measureLabelText, richTextMetrics } from "./rich-text-layout.js";
+import { sameNetCrossingPoints } from "./same-net-crossings.js";
+import { wireHopRuns, WIRE_HOP_RADIUS } from "./wire-hops.js";
 import { intersectSegments } from "./segment-geometry.js";
 import {
   buildBoundsSpatialIndex,
@@ -153,11 +155,12 @@ export function createLabelClearanceContext(
       .map((route) => route.id),
   );
   const dotReach = style.nodes.junctionRadius + LABEL_LINE_SPACE;
-  const dots = deriveDocumentContactEvidence(
+  const contacts = deriveDocumentContactEvidence(
     document,
     resolver,
     routing,
-  ).contacts.flatMap((contact) => {
+  ).contacts;
+  const dots = contacts.flatMap((contact) => {
     const routeIds = contact.incidents.flatMap((incident) =>
       incident.kind === "route" ? [incident.objectId] : [],
     );
@@ -187,12 +190,54 @@ export function createLabelClearanceContext(
   // A handful of accepted moves in this pass. Avoid rebuilding all geometry
   // for each candidate, and ignore stale index entries for already moved text.
   const moved = new Map<string, Rect>();
-  /** Wires drawn across `box`. */
-  const wiresAt = (box: Rect) => {
+  // Use the same crossing choices as the formal scene. Only ink queries
+  // need the display path. Keep the original centreline for diagnostics,
+  // placement scores, hit testing and topology.
+  let hops: ReturnType<typeof wireHopRuns> | undefined;
+  function displayedHops() {
+    return (hops ??= wireHopRuns(
+      new Map(
+        document.routes.map((r) => [
+          r.id,
+          routing.routes.get(r.id)?.centerline ?? [],
+        ]),
+      ),
+      new Set(
+        document.routes
+          .filter(
+            (r) =>
+              !railIds.has(r.id) ||
+              logical.byBaseNetId.get(r.netId)?.powerDomain !== "vdd",
+          )
+          .map((r) => r.id),
+      ),
+      [
+        ...contacts.map((c) => c.point),
+        ...sameNetCrossingPoints(document, routing).map((c) => c.point),
+      ],
+    ));
+  }
+  const wiresAt = (box: Rect, drawn = false) => {
+    const runs =
+      drawn && document.presentation.crossingStyle === "hop"
+        ? displayedHops()
+        : undefined;
+    // Each upper arc can rise one radius above the indexed segment.
+    const bounds = runs?.size
+      ? { ...box, height: box.height + WIRE_HOP_RADIUS }
+      : box;
     const ids = new Set<string>();
-    for (const segment of segments.queryBounds(box))
-      if (segmentCrossesBox(segment.from, segment.to, box))
-        ids.add(segment.routeId);
+    for (const { from, to, routeId, segmentIndex } of segments.queryBounds(
+      bounds,
+    )) {
+      const xs = runs?.get(routeId)?.get(segmentIndex);
+      if (
+        xs
+          ? hoppedRunCrossesBox(from, to, xs, box)
+          : segmentCrossesBox(from, to, box)
+      )
+        ids.add(routeId);
+    }
     return [...ids].sort();
   };
   /** Other labels whose ink meets `box`, grown by `x` and `y` each way. */
@@ -417,7 +462,9 @@ export function createLabelClearanceContext(
     /** Where a label or free text is drawn, as moved in this pass. */
     labelBounds: (id: string): Rect | undefined =>
       moved.get(id) ?? labels.get(id),
-    wiresAt,
+    wiresAt: (box: Rect) => wiresAt(box),
+    /** Wires crossing this box on the displayed path, including hops. */
+    drawnWiresAt: (box: Rect) => wiresAt(box, true),
     dotsAt,
     enclosedAt,
     crossings,
@@ -676,6 +723,37 @@ function rectangleGap(a: Rect, b: Rect): number {
     Math.max(0, a.y - b.y - b.height, b.y - a.y - a.height),
   );
 }
+
+// Clip the remaining straight pieces and the upper semicircles separately.
+// An open rectangle above the chord meets an arc if its nearest and
+// farthest squared distances to the centre straddle the squared radius.
+function hoppedRunCrossesBox(
+  from: Point,
+  to: Point,
+  xs: readonly number[],
+  box: Rect,
+) {
+  const r = WIRE_HOP_RADIUS,
+    y = from.y;
+  const step = Math.sign(to.x - from.x) * r;
+  const top = y - box.y,
+    bottom = Math.max(0, top - box.height);
+  let start = from;
+  for (const x of xs) {
+    if (segmentCrossesBox(start, { x: x - step, y }, box)) return true;
+    const left = box.x - x,
+      right = left + box.width;
+    if (
+      top > 0 &&
+      Math.max(0, left, -right) ** 2 + bottom ** 2 < r * r &&
+      Math.max(left * left, right * right) + top * top > r * r
+    )
+      return true;
+    start = { x: x + step, y };
+  }
+  return segmentCrossesBox(start, to, box);
+}
+
 /** Clip any straight segment, including diagonal wires, to the open box. */
 function segmentCrossesBox(from: Point, to: Point, box: Rect): boolean {
   let lo = 0,
