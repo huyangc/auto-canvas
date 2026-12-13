@@ -2248,7 +2248,7 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   Require the usual routing, emission, integrity and selection checks.
   Keep the initial failure if recovery cannot finish or fails any check.
 
-- **V2 initial functional layouts.** Before routing, build a separate
+- **V2 initial functional layouts.** From the unplaced circuit, build a
   signal graph over intact columns, grouping symmetric stages and stages
   sharing an axis. Exclude rails and downweight high fanout. Keep a
   compact strip and search two rows with up to 16 partial assignments
@@ -2260,16 +2260,19 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   horizontal offset of shared signal pin centres before pin alignment.
   Move the saved rail marker axis with its owning row.
 
-  Preserve the ordinary finalists and retries. Drop identical placements.
+  Secure the ordinary result before spending time on this search.
+  Deduplicate against the original finalists and routed retries before
+  limiting the number of alternatives.
   Allow one extra route at two or three evaluations and two at four
   or more. Require proxy cost within the greater of 4,000 and 5% of
   the absolute best original cost (55% for four or more evaluations).
   Skip fixed, partitioned, constrained or grouped inputs, locked or
   non-text drafting, interrupted searches and recovery. Limit this
-  search to 64 instances, 128 nets, 18 units and 128 links. Reserve
-  80 ms when generating and 40 ms before routing. Under a deadline,
-  defer even the generation of these initial alternatives until the
-  original drawing has finished. Compare fully routed
+  search to 64 instances, 128 nets, 18 units and 128 links. With a
+  deadline, also limit the search to 128 terminals overall and 16 per
+  logical net. Check for 80 ms remaining before generating coordinates
+  and during pin alignment, and 40 ms before routing. These checks
+  cannot preempt an individual geometry or scoring call. Compare fully routed
   and finished alternatives against the finished original under the
   same integrity, energy, drafting and geometry checks as below.
 

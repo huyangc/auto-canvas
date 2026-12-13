@@ -365,20 +365,8 @@ export function planAutoLayoutV2(
         const primary = allFixed
           ? [fixedPlacementCandidate(document, compiled)]
           : generateCandidates(options);
-        // Deadline searches spend their time on the ordinary routes and
-        // retries first. Both paths start from the same unplaced circuit.
-        const initialAlternatives = () =>
-          generateFunctionalCandidatesV2(
-            compiled,
-            options,
-            lockedDrafting,
-            primary,
-          );
-        const functional =
-          !fixed.size && options.search?.deadline === undefined
-            ? initialAlternatives()
-            : undefined;
         routeCandidates(primary);
+        const primaryRouteCount = routedList.length;
 
         // When every finalist crosses a rail, a second placement start can
         // open tracks unavailable to any reroute of the first placement.
@@ -415,6 +403,12 @@ export function planAutoLayoutV2(
           !!options.search?.signal?.aborted ||
           (options.search?.deadline !== undefined &&
             Date.now() >= options.search.deadline);
+        // Capture retries before selection sorts the routed list. These
+        // signatures participate in deduplication before the route cap.
+        const originals = [
+          ...primary,
+          ...routedList.slice(primaryRouteCount).map((r) => r.candidate),
+        ];
         const selectLayouts = (
           layouts: RoutedLayoutV2[],
           recovery?: CompiledCircuitIR,
@@ -515,7 +509,14 @@ export function planAutoLayoutV2(
           const incumbent = pack(routedWinner);
           if (layouts !== routedList || stopped())
             return { kind: "passed" as const, result: incumbent.result };
-          const alternatives = functional ?? initialAlternatives();
+          // Build independent initial layouts from the unplaced circuit.
+          // Even generation is optional until the incumbent is secure.
+          const alternatives = generateFunctionalCandidatesV2(
+            compiled,
+            options,
+            lockedDrafting,
+            originals,
+          );
           if (!alternatives.length)
             return { kind: "passed" as const, result: incumbent.result };
           const { result } = bestRoutedDrawingV2(
