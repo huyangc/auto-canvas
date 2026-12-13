@@ -45,6 +45,7 @@ RETAINED = MappingProxyType({
     'NETLIST2SCHEMATIC_RSI_PRESENTATION_ELIGIBILITY': 'verify',
     # Both primary candidates refine eligible inputs and their dedicated tails.
     'NETLIST2SCHEMATIC_RSI_LOCAL_AXIS': 'centered',
+    'NETLIST2SCHEMATIC_RSI_ROUTE_CHOICE': 'off',
 })
 
 

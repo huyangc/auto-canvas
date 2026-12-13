@@ -430,4 +430,8 @@ def select_results(results):
     chosen, report = select_result(eligible,stage='after_branch_organization_and_cleanup')
     report.update(branch_organization=VERSION,structure_excluded_candidates=excluded,
                   no_device_count_threshold=True)
+    from netlist2schematic.common.retained_strategies import strategy_mode
+    if strategy_mode('NETLIST2SCHEMATIC_RSI_ROUTE_CHOICE') == 'shorter':
+        from netlist2schematic.flow.route_choice import compare_primary
+        return compare_primary(eligible, chosen, report)
     return chosen,report
