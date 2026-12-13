@@ -227,7 +227,7 @@ export function clearStruckLabels(
   for (const { anchor } of final.annotations)
     if (anchor.kind === "object")
       rows.set(anchor.objectId, (rows.get(anchor.objectId) ?? 0) + 1);
-  const strokes = wiresAtInk(final, ctx);
+  const strokes = wiresAtInk(ctx);
   const eligible = ctx.visible
     .filter(
       (a) =>
@@ -258,11 +258,12 @@ export function clearStruckLabels(
     const box = ctx.measure(a).inkBounds;
     const struck = ctx.findingsAt(a).struck.length > 0;
     const across = body ? separated(ctx, box, body.bounds) : false;
-    const captionOnly = !struck && !owner.flagAt(a) && !strokes(box).length;
+    const touching = strokes(box).length > 0;
+    const captionOnly = !struck && !owner.flagAt(a) && !touching;
     const ambiguous =
       body && captionMargin(box, body.bounds, bounds) <= CAPTION_TIE;
     return !captionOnly || across || ambiguous
-      ? [{ a, body, struck, across, captionOnly }]
+      ? [{ a, body, struck, touching, across, captionOnly }]
       : [];
   });
   // Keep the probe budget available for struck and orphaned labels
@@ -294,7 +295,14 @@ export function clearStruckLabels(
     return strokes(box).length ? Infinity : 4 * grid;
   };
   let probes = 32768;
-  for (const { a, body, struck, across, captionOnly } of pending.slice(0, 64)) {
+  for (const {
+    a,
+    body,
+    struck,
+    touching,
+    across,
+    captionOnly,
+  } of pending.slice(0, 64)) {
     if (stopped()) return drawing;
     if (seats.size >= limit || probes <= 0) break;
     const original = originals.get(a.id);
@@ -312,7 +320,8 @@ export function clearStruckLabels(
     )
       continue;
     const repair = a.anchor.kind === "free" && misread;
-    const shortLeg = a.anchor.kind === "route" && (struck || misread);
+    const shortLeg =
+      a.anchor.kind === "route" && (struck || touching || misread);
     const current = body ? undefined : piece(a);
     if (!body && !current) continue;
     if (!body && original) {
@@ -479,7 +488,7 @@ export function clearStruckLabels(
   const replayed = createLabelOwnership(after, resolver),
     labels = replayed.context;
   const actual = deriveElectricalTopologyProjection(after, resolver);
-  const wireHits = wiresAtInk(after, labels);
+  const wireHits = wiresAtInk(labels);
   for (const seat of seats.values()) {
     if (stopped()) return drawing;
     const at = labels.visible.find((a) => a.id === seat.id);

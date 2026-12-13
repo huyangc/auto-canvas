@@ -71,4 +71,11 @@ export * from "./adaptive-symbol-artwork.js";
 export * from "./upright-primitive.js";
 export * from "./same-net-crossings.js";
 export * from "./wire-hops.js";
+export {
+  busTapMarks,
+  busStrokeProfile,
+  conductorDash,
+  wireMiter,
+  junctionStrokeProfile,
+} from "./wire-ink.js";
 export * from "./document-text-faces.js";

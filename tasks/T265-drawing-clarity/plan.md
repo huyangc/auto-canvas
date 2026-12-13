@@ -48,6 +48,15 @@ which no longer exists on the finished drawing.
   crossing test took 5.24 seconds in GitHub Actions. Run that test
   with the same 30-second limit as the other full planner checks
   in this file. Keep all geometry assertions and existing tests.
+  A second review found false hits just past butt caps, sightlines
+  through the displayed arches and short labels touching the stroke
+  edge only. In the same three packages share the conductor paint
+  geometry in derived (wire-ink, wire-hops and wire-stroke), use it
+  from render-svg (render and route-render) and auto-layout. Include
+  dashes, joins, arcs and marker widths in the audit. Preserve the
+  original centreline diagnostics and never treat a near miss as an
+  improvement on a tie. Exercise hits, gaps and the short-leg fallback
+  on independent fixtures before repeating the paired measurements.
 
 Keep the public options, result shape, score weights, budgets for search,
 model, schema, dependencies, editor defaults, manual editing, Algorithm B
@@ -121,6 +130,32 @@ and replay tools local. No API-key jobs.
    and changed SVGs. Keep the independent checks, paired CSV, aggregate JSON
    and offline viewer with the local results. Include experiments discarded
    because they trade clearance for alignment or allow ambiguous contacts.
+
+8. Independent follow-up on the paired outputs identified space that could
+   not close when the moving group defined the left or upper extent.
+   Try a bounded R185 pass after the caption repairs using R182 proposals.
+   Compensate a leading slide with an integer translation of the plan.
+   Require the exact original top-left anchor, no growth on either axis,
+   all geometry protections, no loss of caption baselines and full replay.
+   Skip manual or fixed geometry, free text and drafting. Add private
+   leading-edge.ts if needed. Test both axes, stops and rule ablation.
+   The repeated-layout and intermediate transaction tests exposed an
+   early translation of label fallbacks. Preserve R2 and apply the
+   displacement only after the specific owner moves. Check all fallback
+   coordinates after replay. With pre-existing groups, permit only exact
+   restoration of the source instance placements. Repeat the paired
+   comparison with the corrected ink tests.
+
+9. Single-caption probes on the two full primary runs found shared
+   text lines that could move safely only as a group. After R185 try
+   one common translation along the shared coordinate of a row or
+   column (R186). Require a clear view, an unambiguous owner, preserved
+   port sides and existing guides for every member. Keep the finished
+   drawing and the full energy identical apart from the caption anchors,
+   and require no increase in calibrated score. Exclude grouped,
+   locked and already struck captions. Use a bounded search, independent
+   ablation and an additional source replay. Check both axes and a held
+   member. Repeat the full comparisons. Check empty ink bounds as well.
 
 ## Acceptance
 

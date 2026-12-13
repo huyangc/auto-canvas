@@ -160,7 +160,7 @@ function planCuts(
 
 // Transform absolute coordinates in place in the edit sequence. Appending
 // edits can refer to a junction created only during final normalization.
-function translateRoute(route: RouteBranch, move: Move): RouteBranch {
+export function translateRoute(route: RouteBranch, move: Move): RouteBranch {
   return {
     ...route,
     legs: route.legs.map((leg) =>
@@ -170,7 +170,7 @@ function translateRoute(route: RouteBranch, move: Move): RouteBranch {
     ),
   };
 }
-function translateEdit(edit: SchematicEdit, move: Move): SchematicEdit {
+export function translateEdit(edit: SchematicEdit, move: Move): SchematicEdit {
   if (
     edit.kind === "move_instance" ||
     edit.kind === "move_junction" ||
@@ -253,20 +253,28 @@ function followsCuts(
   return true;
 }
 
-export function closeChannels(
-  source: SchematicDocument,
-  resolver: SymbolResolver,
-  drawing: Drawing,
-  stopped: () => boolean,
-  gateSource: SchematicDocument,
-  checkPorts?: PortCheck,
-) {
-  const { result, final } = drawing;
-  if (
-    stopped() ||
+// R2 restores some source object labels before the first placement.
+// Their fallbacks still describe the input, even when later copies of
+// the same labels have to follow the finished drawing.
+export function cleanupLength(edits: readonly SchematicEdit[]) {
+  const first = edits.findIndex(
+    (e) =>
+      e.kind === "move_instance" ||
+      e.kind === "place_instance" ||
+      e.kind === "mirror_instance" ||
+      e.kind === "rotate_instance" ||
+      e.kind === "set_route_path" ||
+      e.kind === "add_junction" ||
+      e.kind === "move_junction",
+  );
+  return first < 0 ? edits.length : first;
+}
+
+// Both channel cuts and compensated slides translate the whole plan.
+export function canCompact({ result, final }: Drawing) {
+  return !(
     !result.edits.length ||
     result.diagnostics.some((d) => d.severity === "error") ||
-    source.layoutGroups.length ||
     final.drafting?.objects.length ||
     final.constraints.length ||
     final.inductorCouplings?.length ||
@@ -284,7 +292,19 @@ export function closeChannels(
         w.documentStyle ||
         w.legs.some((l) => l.mode === "locked"),
     )
-  )
+  );
+}
+
+export function closeChannels(
+  source: SchematicDocument,
+  resolver: SymbolResolver,
+  drawing: Drawing,
+  stopped: () => boolean,
+  gateSource: SchematicDocument,
+  checkPorts?: PortCheck,
+) {
+  const { result, final } = drawing;
+  if (stopped() || source.layoutGroups.length || !canCompact(drawing))
     return drawing;
   const plan = planCuts(drawing, resolver, stopped);
   if (!plan || stopped()) return drawing;

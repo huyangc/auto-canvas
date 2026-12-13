@@ -2248,8 +2248,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   Require the usual routing, emission, integrity and selection checks.
   Keep the initial failure if recovery cannot finish or fails any check.
 
-- **Final drawing checks for R182–R184.** Finish the selected drawing in
-  the order R183, R182, R184. In v1 this follows global search on placed
+- **Final drawing checks for R182–R186.** Finish the selected drawing in
+  the order R183, R182, R184, R185, R186. In v1 this follows global search on placed
   drawings and eligible imports, including an omitted search budget.
   Leave the bare v1 draft and authored matched RC repair path alone.
   In v2 run after R181 on a positive or default search budget. Skip fixed layouts, partition mode, quick mode,
@@ -2260,13 +2260,14 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   partitions. Require Gate 0 against the current drawing and the relevant
   input, including R165 presentation. Check readability, rail violations,
   routing guards and parallel-wire clearance. Require both ordered and
-  additive Energy v2 to improve, except for the exact ties described in R184.
+  additive Energy v2 to improve, except for the exact ties described in
+  R184 and R186.
   No absolute defect count or total wire length may increase. Normalized
   detour, void ratio, aspect ratio and the number of forward flow
   opportunities can vary. Keep the longer-to-shorter side ratio at most
   1.9 or its prior value if already larger.
 
-  For R182 and R183, keep three quarters of a grid step between visible
+  For R182, R183 and R185, keep three quarters of a grid step between visible
   symbol bounds and between a symbol and the centreline of any branch
   without an endpoint on that symbol. A smaller existing gap can stay
   or grow. Measure the nearest separation per pair on the grid axes.
@@ -2286,16 +2287,22 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   A second run may move an instance away and back. After finishing, try
   dropping these move edits for instances whose full placement matches
   the input. Use the final fallback positions for their object labels and
-  final split positions for newly added junctions. Keep the shorter list
+  final split positions for newly added junctions. Preserve the R2
+  cleanup edits in the original frame. Keep the shorter list
   only if an extra replay returns the identical document, field for field.
 
   Compare visible labels individually. Preserve the physical piece of a
   named Net by its terminals. Forbid new text strikes, overlaps, runs on
   conductors, owner-distance findings and contact with the edge of another
-  wire. Use each route's stroke width, including bus and supply styles.
+  wire. Check for positive-area overlap of the label ink bounds and
+  conductor stroke. Include bus and supply widths, tap slashes, butt caps,
+  miter joins, pin and junction bridges and dash gaps. Use the geometric
+  dash length along each SVG subpath. Count a spacing preference separately
+  from contact. Dots and direction arrows are separate marks.
   For [wire hops](visual-language.md#formal-scene) use the same upper
-  semicircles and remaining straight spans as the renderer. Keep the
-  original centrelines for scoring, hit testing and connectivity.
+  semicircles and remaining straight spans as the renderer, including on
+  the sightline from a label to its owner. Keep the original centrelines
+  for scoring, diagnostics, hit testing and connectivity.
   For an object caption, compare the gaps from the text box to the visible
   bounds of its owner and its nearest neighbour. A uniquely closest owner
   must remain so. Preserve a lead of one fifth of a grid step or its
@@ -2360,8 +2367,10 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   when clearing a strike.
 
   A newly misread free name can also take a seat beside a pin or wire
-  on the original physical piece. A struck or newly misread attached
-  name may fit only above or below a short gap between devices. Keep
+  on the original physical piece. An attached name that meets a wire
+  stroke or becomes misread may fit only above or below a short gap
+  between devices. Include contact with a thick edge or a hop even when
+  the original centreline misses the text. Keep
   the attachment on the same leg within four grid steps of its initial
   position. For these two cases try a 270° direction only if an originally
   horizontal, wider-than-tall Net name has no valid horizontal seat.
@@ -2390,6 +2399,36 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   as before the shift. Preserve all other drawing objects and drafting
   diagnostics. Require an exact energy tie and no increase in R149 cost.
   Skip layers above 128 objects and consider at most 32 such captions.
+
+- **R185 — Tighten the leading margin.** An R182 slide may shorten a
+  lead while moving the left or top edge inwards. Try those slides
+  after text repair, translating the plan by an integral number of grid
+  steps to restore the original top-left device bounds. Keep both
+  dimensions at or below their prior size. Preserve the exact devices,
+  paths and caption anchors of the compensated proposal through replay.
+  An object label follows its own part, including when another part
+  moves first. Preserve every R146 seat that can be regenerated.
+  Require the R182 checks, shorter wire and no increase in calibrated
+  score. Skip free or locked captions, drafting, constraints, custom or
+  locked groups and styled or locked routes. With existing groups,
+  permit only an exact return to the input instance placements. Bound
+  the pass to 32 geometry probes, six replays and one accepted slide.
+
+- **R186 — Move aligned captions together.** After the geometry is
+  settled, find shared text columns and baselines on like devices.
+  A caption can still be closer to a neighbour or separated from its
+  owner by wire. Try the smallest common integer offset, up to four
+  grid steps and at most 60 page units. Move only along the shared
+  coordinate. Keep port names on the same side. Skip an entire line
+  when a member is held, grouped with another caption, already struck
+  or has an ambiguous Net binding. Preserve text, rotation and owner.
+  Require every moved caption to be clearly closest to its own part by
+  at least one fifth of a grid step and to have an unobstructed view.
+  Keep half a grid step from outside labels and preserve all internal
+  spacings. Accept one replay with no other drawing changes, a verified
+  repair, identical Energy v2 and no increase in calibrated score.
+  Try lines of two to eight labels, up to 4,096 individual seats and
+  at most 32 edits. Respect the remaining transaction budget.
 
 - **R149 — Finished compactness and gap closing.** R146, R147 and R148
   add half the finished visible width plus height to their calibrated

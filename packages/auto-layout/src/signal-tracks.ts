@@ -11,7 +11,9 @@ import {
 } from "./drafting-search.js";
 import { clearDraftingEdges } from "./clear-drafting-edges.js";
 import { clearStruckLabels } from "./clear-struck-labels.js";
-import { closeChannels } from "./channel-compaction.js";
+import { alignCaptionLines } from "./caption-lines.js";
+import { closeLeadingEdge } from "./leading-edge.js";
+import { cleanupLength, closeChannels } from "./channel-compaction.js";
 import type { PortCheck } from "./drawing-ports.js";
 import { checkedDrawing } from "./drawing-guards.js";
 import { copyRuleEdits, retainedRule, runRule } from "./rule-trace.js";
@@ -243,6 +245,30 @@ export function refineDrawing(
     retainedRule("R184", polished.result.edits, drawing.result.edits);
     drawing = polished;
   }
+  if (!drafting && !stopped() && runRule("R185")) {
+    const compact = closeLeadingEdge(
+      source,
+      resolver,
+      drawing,
+      stopped,
+      gateSource,
+      reservedEdits,
+    );
+    retainedRule("R185", compact.result.edits, drawing.result.edits);
+    drawing = compact;
+  }
+  if (drawing.final.annotations.length >= 2 && !stopped() && runRule("R186")) {
+    const aligned = alignCaptionLines(
+      source,
+      resolver,
+      drawing,
+      stopped,
+      gateSource,
+      reservedEdits,
+    );
+    retainedRule("R186", aligned.result.edits, drawing.result.edits);
+    drawing = aligned;
+  }
   return drawing.result === result || stopped()
     ? drawing
     : omitRoundTrips(source, resolver, drawing, stopped);
@@ -278,7 +304,9 @@ function omitRoundTrips(
     drawing.final.annotations.map((a) => [a.id, a.anchor]),
   );
   const taps = new Map(drawing.final.junctions.map((j) => [j.id, j.position]));
-  const edits = kept.map((edit) => {
+  const cleanup = cleanupLength(drawing.result.edits);
+  const edits = kept.map((edit, index) => {
+    if (index < cleanup) return edit;
     if (edit.kind === "add_junction" && edit.split) {
       const position = taps.get(edit.junctionId);
       if (position) return { ...edit, position };

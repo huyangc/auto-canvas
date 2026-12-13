@@ -69,7 +69,7 @@ export function clearDraftingEdges(
     return drawing;
 
   const ctx = createLabelClearanceContext(final, resolver);
-  const strokes = wiresAtInk(final, ctx);
+  const strokes = wiresAtInk(ctx);
   const groups = draftingGroups(final, resolver);
   const candidates = groups.filter(
     ({ objects, bounds, owner }) =>
@@ -83,7 +83,6 @@ export function clearDraftingEdges(
 
   const original = draftingGroups(source, resolver);
   const sourceStrokes = wiresAtInk(
-    source,
     createLabelClearanceContext(source, resolver),
   );
   const oldBodies = visibleInstanceBounds(source, resolver);

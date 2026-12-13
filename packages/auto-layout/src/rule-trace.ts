@@ -66,6 +66,8 @@ export const ABLATABLE_UNITS = Object.freeze([
   "R182",
   "R183",
   "R184",
+  "R185",
+  "R186",
 ] as const);
 type Unit = (typeof ABLATABLE_UNITS)[number];
 type Counts = { eligible: number; ran: number; adopted: number | null };
