@@ -1,7 +1,8 @@
 import type { SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import { packBranchesV2 } from "./branch-packing.js";
-import { improveRouteSpanV2 } from "./route-span.js";
+import { generateFunctionalCandidatesV2 } from "./placer-functional.js";
+import { bestRoutedDrawingV2, improveRouteSpanV2 } from "./route-span.js";
 import { drawingEnergy } from "../drawing-guards.js";
 import { draftingBounds } from "../geometry.js";
 import { netlistPresentation } from "../netlist-presentation.js";
@@ -361,11 +362,18 @@ export function planAutoLayoutV2(
               cleanCount++;
           }
         };
-        routeCandidates(
-          allFixed
-            ? [fixedPlacementCandidate(document, compiled)]
-            : generateCandidates(options),
-        );
+        const primary = allFixed
+          ? [fixedPlacementCandidate(document, compiled)]
+          : generateCandidates(options);
+        const functional = fixed.size
+          ? []
+          : generateFunctionalCandidatesV2(
+              compiled,
+              options,
+              lockedDrafting,
+              primary,
+            );
+        routeCandidates(primary);
 
         // When every finalist crosses a rail, a second placement start can
         // open tracks unavailable to any reroute of the first placement.
@@ -497,11 +505,19 @@ export function planAutoLayoutV2(
             finish,
             stopped,
           );
-          const { result } = packBranchesV2(
+          const pack = (drawing: typeof original) =>
+            packBranchesV2(ir, drawing, resolver, options, stopped);
+          const incumbent = pack(routedWinner);
+          if (layouts !== routedList || !functional.length || stopped())
+            return { kind: "passed" as const, result: incumbent.result };
+          const { result } = bestRoutedDrawingV2(
             ir,
-            routedWinner,
+            functional.filter((c) => !draftingConflict(c.placements)),
+            incumbent,
             resolver,
             options,
+            emitClearLayout,
+            (o) => pack(finish(o)),
             stopped,
           );
           return { kind: "passed" as const, result };
