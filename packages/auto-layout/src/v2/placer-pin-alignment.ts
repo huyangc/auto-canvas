@@ -570,8 +570,11 @@ function polishPinAlignmentV2(
     )
       return at.position.x + drain.contact.x;
   };
+  // Trial moves live only in the copy above. On cancellation return
+  // the intact seed instead of publishing a partially polished drawing.
   let aligned = false;
   for (const [pmos, nmos] of complementaryInverterPairsV2(ir)) {
+    if (!canPolish()) return cand;
     if (pmos.fixed || nmos.fixed) continue;
     for (const [moving, peer] of [
       [nmos, pmos],
@@ -626,10 +629,12 @@ function polishPinAlignmentV2(
       break;
     }
   }
+  if (!canPolish()) return cand;
   const initialScore = aligned ? scorePlacement() : cand.proxyEnergy;
   let bestScore = initialScore;
 
   for (const inst of ir.instances.values()) {
+    if (!canPolish()) return cand;
     if (
       inst.fixed ||
       symIds.has(inst.id) ||
@@ -675,6 +680,7 @@ function polishPinAlignmentV2(
           if (!moves.has(id) && rectsOverlap(bounds, other, grid)) return false;
         }
       }
+      if (!canPolish()) return false;
       const oldPlacements = [...moves.keys()].map(
         (id) => [id, pls.get(id)!] as const,
       );
@@ -704,6 +710,7 @@ function polishPinAlignmentV2(
       );
 
     for (const option of canRotate ? inst.poses : [pose]) {
+      if (!canPolish()) return cand;
       const oriented = {
         ...p,
         rotation: option.rotation,
@@ -714,11 +721,13 @@ function polishPinAlignmentV2(
       const xs = new Set<number>();
       const ys = new Set<number>();
       for (const [pinName, off] of option.pinOffsets) {
+        if (!canPolish()) return cand;
         if (!off.visible) continue;
         const netId = ir.roles.pinNet(inst.id, pinName);
         const net = netId ? ir.nets.get(netId) : undefined;
         if (!net || isTrueRailV2(ir, net.logicalNetId)) continue;
         for (const t of net.terminals) {
+          if (!canPolish()) return cand;
           if (t.instanceId === inst.id) continue;
           const tp = pls.get(t.instanceId);
           const tInst = ir.instances.get(t.instanceId);
@@ -752,10 +761,12 @@ function polishPinAlignmentV2(
       ];
       if (alternate || localTap) {
         for (const x of xs) {
+          if (!canPolish()) return cand;
           for (const y of ys) positions.push({ x, y });
         }
       }
       for (const position of positions) {
+        if (!canPolish()) return cand;
         if (
           tryPlacement({ ...oriented, position }, option) &&
           !canRotate &&
@@ -768,6 +779,7 @@ function polishPinAlignmentV2(
     }
   }
 
+  if (!canPolish()) return cand;
   const polished =
     !aligned && bestScore >= initialScore - 1e-3
       ? cand
