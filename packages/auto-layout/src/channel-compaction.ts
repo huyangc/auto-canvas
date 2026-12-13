@@ -4,7 +4,10 @@ import {
   resolveVisualAnchor,
   resolveDocumentRoutingGeometry,
 } from "@icm/derived";
-import type { SchematicEdit } from "@icm/edit-engine";
+import {
+  MAX_SCHEMATIC_EDITS_PER_TRANSACTION,
+  type SchematicEdit,
+} from "@icm/edit-engine";
 import {
   equalJsonValue,
   freezeSnapshot,
@@ -68,7 +71,7 @@ function expand(span: Span, low: number, high = low) {
   span.high = Math.max(span.high, high);
 }
 
-function planCuts(
+export function channelGeometry(
   { final: doc, result }: Drawing,
   resolver: SymbolResolver,
   stopped: () => boolean,
@@ -90,6 +93,18 @@ function planCuts(
   const labels = doc.annotations.length
     ? createLabelClearanceContext(doc, resolver)
     : undefined;
+  return { paths, rigid, boxes, pins, labels };
+}
+
+function planCuts(
+  drawing: Drawing,
+  resolver: SymbolResolver,
+  stopped: () => boolean,
+) {
+  const geometry = channelGeometry(drawing, resolver, stopped);
+  if (!geometry) return;
+  const { paths, rigid, boxes, pins, labels } = geometry;
+  const doc = drawing.final;
   function axis(k: "x" | "y", size: "width" | "height") {
     const spans: Span[] = [];
     const bodies = new Map<string, Span>();
@@ -337,11 +352,15 @@ export function cleanupLength(edits: readonly SchematicEdit[]) {
 }
 
 // Both channel cuts and compensated slides translate the whole plan.
-export function canCompact({ result, final }: Drawing) {
+export function canCompact(drawing: Drawing) {
+  return (
+    !drawing.final.drafting?.objects.length && canTranslateChannels(drawing)
+  );
+}
+export function canTranslateChannels({ result, final }: Drawing) {
   return !(
     !result.edits.length ||
     result.diagnostics.some((d) => d.severity === "error") ||
-    final.drafting?.objects.length ||
     final.constraints.length ||
     final.inductorCouplings?.length ||
     final.noConnects.length ||
@@ -369,16 +388,52 @@ export function closeChannels(
   gateSource: SchematicDocument,
   checkPorts?: PortCheck,
 ) {
-  const { result, final } = drawing;
   if (stopped() || source.layoutGroups.length || !canCompact(drawing))
     return drawing;
   const plan = planCuts(drawing, resolver, stopped);
   if (!plan || stopped()) return drawing;
+  return applyChannelMove(
+    source,
+    resolver,
+    drawing,
+    stopped,
+    gateSource,
+    plan,
+    checkPorts,
+  );
+}
+
+export function applyChannelMove(
+  source: SchematicDocument,
+  resolver: SymbolResolver,
+  drawing: Drawing,
+  stopped: () => boolean,
+  gateSource: SchematicDocument,
+  plan: NonNullable<ReturnType<typeof planCuts>>,
+  checkPorts?: PortCheck,
+  drafting?: {
+    edits: SchematicEdit[];
+    matches: (after: SchematicDocument) => boolean;
+  },
+) {
+  const { result, final } = drawing;
   const edits = translatePlan(result.edits, plan.move);
+  if (drafting) {
+    if (
+      edits.length + drafting.edits.length >
+      MAX_SCHEMATIC_EDITS_PER_TRANSACTION
+    )
+      return drawing;
+    edits.push(...drafting.edits);
+  }
   const tx = replayEdits(source, resolver, edits);
   if (stopped() || !tx.ok || tx.document === source) return drawing;
   const after = freezeSnapshot(tx.document);
-  if (!followsCuts(final, after, resolver, plan)) return drawing;
+  if (
+    !followsCuts(final, after, resolver, plan) ||
+    (drafting && !drafting.matches(after))
+  )
+    return drawing;
   const before = auditWithPairs(final, resolver);
   if (stopped() || before.problems.length) return drawing;
   const audit = auditWithPairs(after, resolver);
