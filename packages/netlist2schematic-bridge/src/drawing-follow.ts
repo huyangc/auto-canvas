@@ -229,6 +229,7 @@ export function followDrawing(
       preview.ok ? preview.document.annotations.map((a) => [a.id, a]) : [],
     );
     const clearance = annotationClearance(current, resolver);
+    const clear: FollowChange[] = [];
     const obstacles = new Set(
       current.annotations
         .filter((a) => a.kind === "route-marker")
@@ -248,8 +249,8 @@ export function followDrawing(
             id,
             "The label kept its previous position because the proposed seat overlaps another annotation or a junction dot.",
           );
-        } else if (seat && accept([edit])) {
-          continue;
+        } else if (seat) {
+          clear.push({ ids: [id], edits: [edit] });
         } else {
           warnings.set(
             id,
@@ -260,6 +261,8 @@ export function followDrawing(
       // A may have freed this spot for its next label. It is still occupied.
       obstacles.add(id);
     }
+    // One verification for the batch; apply isolates a rejected label.
+    apply(clear);
   }
   apply(standaloneMarkerFollow(source, current, resolver, plan));
   apply(
