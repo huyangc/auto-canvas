@@ -247,6 +247,12 @@ and replay tools local. No API-key jobs.
     along the open caption sightline. Preserve the electrical centreline
     diagnostic and test both directions and open endpoints.
 
+18. Return the best passing hierarchical pin-name recovery directly after
+    ranking. Do not spend additional post-route trials on that path.
+    Confirm each seed keeps its normal routing effort. For R184 include
+    the original attachment when testing a turned long Net name. Test
+    the resulting edits, placement, clearance and connectivity.
+
 ## Acceptance
 
 ```sh

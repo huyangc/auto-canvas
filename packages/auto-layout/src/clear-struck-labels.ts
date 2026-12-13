@@ -127,8 +127,11 @@ function* neighbours(
   owner: Ownership,
   local: readonly Point[],
   repair: boolean,
+  turned: boolean,
   body?: Rect,
 ): Generator<Annotation> {
+  // Rotation changes the ink without needing to reproject the anchor.
+  if (turned) yield a;
   const anchor = a.anchor;
   const { context: ctx, grid } = owner;
   if (anchor.kind === "route") {
@@ -385,11 +388,16 @@ export function clearStruckLabels(
     }
     for (const choice of choices) {
       if (best || probes <= 0) break;
+      // Rank translations in the chosen orientation. Measuring from the
+      // old corner would charge an in-place turn for the change of shape.
+      const turned = choice.rotation !== a.rotation;
+      const origin = turned ? ctx.measure(choice).inkBounds : old;
       for (const seat of neighbours(
         choice,
         owner,
         local,
         repair,
+        turned,
         body?.bounds,
       )) {
         if (probes-- <= 0) break;
@@ -406,7 +414,7 @@ export function clearStruckLabels(
             continue;
         }
         const box = ctx.measure(seat).inkBounds;
-        const distance = Math.hypot(box.x - old.x, box.y - old.y);
+        const distance = Math.hypot(box.x - origin.x, box.y - origin.y);
         if (
           distance > range + 1e-6 ||
           distance >= cost ||

@@ -1,3 +1,4 @@
+import * as postRoute from "../src/v2/post-route-refine.js";
 import * as router from "../src/v2/pathfinder-router.js";
 import { diagnoseVisualQuality } from "@icm/derived";
 import { importSpiceSources } from "@icm/spice";
@@ -168,6 +169,7 @@ it("keeps the caller's routing budget for deterministic recovery placements", as
   const input = await divider();
   const { source, resolver } = input;
   const route = vi.spyOn(router, "routeLayoutV2");
+  const refine = vi.spyOn(postRoute, "refineRoutedLayoutV2");
   try {
     let initial = 0;
     const plan = planAutoLayoutV2(source, resolver, options, () => {
@@ -178,9 +180,12 @@ it("keeps the caller's routing budget for deterministic recovery placements", as
     expect(initial).toBeGreaterThan(0);
     const recovery = route.mock.calls.slice(initial);
     expect(recovery.length).toBeGreaterThan(0);
+    expect(refine).not.toHaveBeenCalled();
+    expect(recovery.length).toBeLessThanOrEqual(2);
     for (const [, , , opts] of recovery)
       expect(opts.search?.evaluations).toBe(options.search.evaluations);
   } finally {
+    refine.mockRestore();
     route.mockRestore();
   }
 });
