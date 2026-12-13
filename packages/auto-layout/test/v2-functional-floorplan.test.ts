@@ -6,8 +6,13 @@ import {
 import { replayEdits } from "../src/transaction.js";
 import { createEmptyProject } from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
+import * as router from "../src/v2/pathfinder-router.js";
+import * as functional from "../src/v2/placer-functional.js";
+import { buildInitialState } from "../src/v2/placer-stages.js";
+import { findGainStagesV2 } from "../src/v2/cascade-rows.js";
+import { realizeCoordinatesV2 } from "../src/v2/parametric-placer.js";
 import { generateFunctionalCandidatesV2 } from "../src/v2/placer-functional.js";
 import { circuit } from "./document-fixture.js";
 const resolver = createProjectSymbolResolver(
@@ -116,4 +121,68 @@ it("skips pinned drawings and caps small budgets", () => {
     [],
   );
   expect(limited.length).toBe(1);
+});
+
+it("reserves deadline time for ordinary routing before generating optional placements", () => {
+  const route = vi.spyOn(router, "routeLayoutV2");
+  const generate = vi.spyOn(functional, "generateFunctionalCandidatesV2");
+  try {
+    planAutoLayout(parallel(false, 2, true), resolver, {
+      engine: "v2",
+      search: { ...options.search, deadline: Date.now() + 60000 },
+    });
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(route).toHaveBeenCalledBefore(generate);
+  } finally {
+    route.mockRestore();
+    generate.mockRestore();
+  }
+});
+
+it("seats the shared supply on the translated differential pair axis", () => {
+  const doc = circuit(
+    {
+      in1: "inverter",
+      l: "nmos",
+      r: "nmos",
+      p: "pmos",
+      q: "pmos",
+      supply: "vdd-port",
+      g: "ground",
+      tail: "current-source",
+    },
+    {
+      vin: ["in1.A"],
+      a: ["in1.Y", "l.G"],
+      b: ["r.G"],
+      L: ["l.D", "p.D", "p.G", "q.G"],
+      R: ["r.D", "q.D"],
+      VDD: ["p.S", "q.S", "supply.P"],
+      GND: ["g.0", "tail.-"],
+      tail: ["l.S", "r.S", "tail.+"],
+    },
+  );
+  const ir = compileCircuitV2(doc, resolver, options);
+  if ("error" in ir) throw Error(ir.error.message);
+  expect(ir.stages).toHaveLength(2);
+  const pair = ir.stages.findIndex((s) => s.symmetry);
+  expect(pair).toBeGreaterThanOrEqual(0);
+  const state = buildInitialState(ir, "flow");
+  state.stageOrder = [1 - pair, pair];
+  state.bandCount = 2;
+  state.bandSplitStageIndex = 1;
+  const { placements } = realizeCoordinatesV2(
+    ir,
+    state,
+    findGainStagesV2(ir),
+    [],
+    "functional",
+  );
+  const x = (id: string) => {
+    const p = placements.get(id);
+    if (!p) throw Error(id);
+    return p.position.x;
+  };
+  expect(x("supply")).toBe((x("p") + x("q")) / 2);
+  expect(x("supply")).toBe(x("tail"));
 });

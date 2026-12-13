@@ -2258,6 +2258,7 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   each row. Place feedback on the outer side of its majority row
   (below for ties and strips). Translate the second row by the median
   horizontal offset of shared signal pin centres before pin alignment.
+  Move the saved rail marker axis with its owning row.
 
   Preserve the ordinary finalists and retries. Drop identical placements.
   Allow one extra route at two or three evaluations and two at four
@@ -2266,7 +2267,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   Skip fixed, partitioned, constrained or grouped inputs, locked or
   non-text drafting, interrupted searches and recovery. Limit this
   search to 64 instances, 128 nets, 18 units and 128 links. Reserve
-  80 ms when generating and 40 ms before routing. Compare fully routed
+  80 ms when generating and 40 ms before routing. Under a deadline,
+  defer even the generation of these initial alternatives until the
+  original drawing has finished. Compare fully routed
   and finished alternatives against the finished original under the
   same integrity, energy, drafting and geometry checks as below.
 

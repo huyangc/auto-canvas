@@ -365,14 +365,19 @@ export function planAutoLayoutV2(
         const primary = allFixed
           ? [fixedPlacementCandidate(document, compiled)]
           : generateCandidates(options);
-        const functional = fixed.size
-          ? []
-          : generateFunctionalCandidatesV2(
-              compiled,
-              options,
-              lockedDrafting,
-              primary,
-            );
+        // Deadline searches spend their time on the ordinary routes and
+        // retries first. Both paths start from the same unplaced circuit.
+        const initialAlternatives = () =>
+          generateFunctionalCandidatesV2(
+            compiled,
+            options,
+            lockedDrafting,
+            primary,
+          );
+        const functional =
+          !fixed.size && options.search?.deadline === undefined
+            ? initialAlternatives()
+            : undefined;
         routeCandidates(primary);
 
         // When every finalist crosses a rail, a second placement start can
@@ -508,11 +513,14 @@ export function planAutoLayoutV2(
           const pack = (drawing: typeof original) =>
             packBranchesV2(ir, drawing, resolver, options, stopped);
           const incumbent = pack(routedWinner);
-          if (layouts !== routedList || !functional.length || stopped())
+          if (layouts !== routedList || stopped())
+            return { kind: "passed" as const, result: incumbent.result };
+          const alternatives = functional ?? initialAlternatives();
+          if (!alternatives.length)
             return { kind: "passed" as const, result: incumbent.result };
           const { result } = bestRoutedDrawingV2(
             ir,
-            functional.filter((c) => !draftingConflict(c.placements)),
+            alternatives.filter((c) => !draftingConflict(c.placements)),
             incumbent,
             resolver,
             options,
