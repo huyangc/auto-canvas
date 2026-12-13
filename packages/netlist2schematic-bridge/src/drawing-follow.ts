@@ -44,6 +44,9 @@ export interface DrawingWarning {
   message: string;
 }
 
+const moveVerificationWarning =
+  "Algorithm B kept the previous position because the move exceeded the edit budget or failed verification.";
+
 function geometryAnnotations(source: SchematicDocument) {
   const junctions = new Set(source.junctions.map((j) => j.id));
   return source.annotations.filter(
@@ -193,7 +196,7 @@ export function followDrawing(
         const displaced = change.fallback?.length && accept(change.fallback);
         reason = displaced
           ? "Algorithm B kept the owner displacement because the proposed seat failed verification."
-          : "Algorithm B kept the previous position because the move exceeded the edit budget or failed verification.";
+          : moveVerificationWarning;
       }
       if (reason) for (const id of change.ids) warnings.set(id, reason);
     }
@@ -209,7 +212,8 @@ export function followDrawing(
     const proposals = result.edits
       .slice(edits.length)
       .filter((e) => e.kind === "upsert_schematic_annotation");
-    if (!proposals.some((e) => free.has(e.annotation.id))) return;
+    const freeProposals = proposals.filter((e) => free.has(e.annotation.id));
+    if (!freeProposals.length) return;
 
     // A writes route anchors against the pre-normalization legs. Measure the
     // settled annotations from the same transaction that produced its seats.
@@ -228,41 +232,48 @@ export function followDrawing(
     const seats = new Map(
       preview.ok ? preview.document.annotations.map((a) => [a.id, a]) : [],
     );
-    const clearance = annotationClearance(current, resolver);
-    const clear: FollowChange[] = [];
-    const obstacles = new Set(
-      current.annotations
+    const obstacles = new Set([
+      ...free,
+      ...proposals.map((e) => e.annotation.id),
+      ...current.annotations
         .filter((a) => a.kind === "route-marker")
         .map((a) => a.id),
-    );
-    for (const edit of proposals) {
-      const id = edit.annotation.id;
-      if (free.has(id)) {
+    ]);
+    function placeLabels(
+      candidates: typeof freeProposals,
+      verifyEach: boolean,
+    ) {
+      const clearance = annotationClearance(current, resolver);
+      const clear: typeof candidates = [];
+      for (const edit of candidates) {
+        const id = edit.annotation.id;
         const seat = seats.get(id);
-        const box = seat && clearance.measure(seat).inkBounds;
+        if (!seat) {
+          warnings.set(id, moveVerificationWarning);
+          continue;
+        }
+        const box = clearance.measure(seat).inkBounds;
         if (
-          box &&
-          (clearance.dotsAt(box).length ||
-            clearance.conflictsAt(box, id).some((hit) => obstacles.has(hit)))
+          clearance.dotsAt(box).length ||
+          clearance.conflictsAt(box, id).some((hit) => obstacles.has(hit))
         ) {
           warnings.set(
             id,
             "The label kept its previous position because the proposed seat overlaps another annotation or a junction dot.",
           );
-        } else if (seat) {
-          clear.push({ ids: [id], edits: [edit] });
+        } else if (verifyEach && !accept([edit])) {
+          warnings.set(id, moveVerificationWarning);
         } else {
-          warnings.set(
-            id,
-            "Algorithm B kept the previous position because the move exceeded the edit budget or failed verification.",
-          );
+          clearance.accept(seat);
+          clear.push(edit);
         }
       }
-      // A may have freed this spot for its next label. It is still occupied.
-      obstacles.add(id);
+      return clear;
     }
-    // One verification for the batch; apply isolates a rejected label.
-    apply(clear);
+    const clear = placeLabels(freeProposals, false);
+    // A failed batch leaves every old seat occupied. During isolation only
+    // a verified move frees its seat for the next label.
+    if (!accept(clear)) placeLabels(clear, true);
   }
   apply(standaloneMarkerFollow(source, current, resolver, plan));
   apply(
