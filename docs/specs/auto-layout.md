@@ -2244,6 +2244,7 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   instance can retain the scale of its source document. Apply existing rail and polarity
   preferences to the poses with disjoint pin names. Retry with at most
   two deterministic placement seeds, without additional annealing.
+  Use the normal routing budget for each of these seeds.
   Require the usual routing, emission, integrity and selection checks.
   Keep the initial failure if recovery cannot finish or fails any check.
 
@@ -2292,6 +2293,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   named Net by its terminals. Forbid new text strikes, overlaps, runs on
   conductors, owner-distance findings and contact with the edge of another
   wire. Use each route's stroke width, including bus and supply styles.
+  For [wire hops](visual-language.md#formal-scene) use the same upper
+  semicircles and remaining straight spans as the renderer. Keep the
+  original centrelines for scoring, hit testing and connectivity.
   For an object caption, compare the gaps from the text box to the visible
   bounds of its owner and its nearest neighbour. A uniquely closest owner
   must remain so. Preserve a lead of one fifth of a grid step or its

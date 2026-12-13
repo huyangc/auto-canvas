@@ -1,3 +1,4 @@
+import * as router from "../src/v2/pathfinder-router.js";
 import { diagnoseVisualQuality } from "@icm/derived";
 import { importSpiceSources } from "@icm/spice";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
@@ -162,3 +163,24 @@ it.each(["stop", "quick", "refusal"])(
     expect(plan.edits).toEqual([]);
   },
 );
+
+it("keeps the caller's routing budget for deterministic recovery placements", async () => {
+  const input = await divider();
+  const { source, resolver } = input;
+  const route = vi.spyOn(router, "routeLayoutV2");
+  try {
+    let initial = 0;
+    const plan = planAutoLayoutV2(source, resolver, options, () => {
+      initial = route.mock.calls.length;
+      return missingConnection();
+    });
+    expectReadable(plan, input);
+    expect(initial).toBeGreaterThan(0);
+    const recovery = route.mock.calls.slice(initial);
+    expect(recovery.length).toBeGreaterThan(0);
+    for (const [, , , opts] of recovery)
+      expect(opts.search?.evaluations).toBe(options.search.evaluations);
+  } finally {
+    route.mockRestore();
+  }
+});

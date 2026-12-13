@@ -123,7 +123,7 @@ export function wiresAtInk(doc: SchematicDocument, ctx: Context) {
   }
   return (box: Rect, minimum = 0) => {
     const hits = (r: number) =>
-      ctx.wiresAt({
+      ctx.drawnWiresAt({
         x: box.x - r,
         y: box.y - r,
         width: box.width + 2 * r,

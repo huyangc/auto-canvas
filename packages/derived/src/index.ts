@@ -70,4 +70,5 @@ export * from "./pin-name-presentation.js";
 export * from "./adaptive-symbol-artwork.js";
 export * from "./upright-primitive.js";
 export * from "./same-net-crossings.js";
+export * from "./wire-hops.js";
 export * from "./document-text-faces.js";
