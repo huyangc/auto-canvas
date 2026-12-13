@@ -139,6 +139,7 @@ def refine_modules(par, frame, comps, nets, index, plan, options, *, deadline=No
     prefilter = strategy_mode('NETLIST2SCHEMATIC_RSI_MODULE_ACCESS') == 'prefilter'
     if prefilter:
         report['pose_filter'] = 'body-and-fixed-exit-v1'
+    shared = strategy_mode('NETLIST2SCHEMATIC_RSI_BRANCH_TAP') == 'shared'
     current = frame
     # A proven two-arm node must be considered together before independent
     # translations can separate it again. This shares the existing window
@@ -182,6 +183,12 @@ def refine_modules(par, frame, comps, nets, index, plan, options, *, deadline=No
             scene = build_scene(par, nets, current, index, options=options, deadline=stop)
             channels = _channels(scene, current.layout_guest_ids)
             before_key, before = _score(par, current, comps, nets, index, group, channels, options, stop)
+            tap = None
+            if shared:
+                from .branch_tap import find_tap
+                tap = find_tap(par, current, comps, index, group, plan, options, stop)
+                if tap:
+                    before_key, before = tap.estimate(current, group, before_key, before)
             best, best_key, best_metrics = current, before_key, before
             module = dict(group=group['id'], members=list(group['members']), mode=_mode(group),
                 trials=0, legal_alternatives=0, before=before, accepted=False, stop_reason='exhausted')
@@ -204,7 +211,13 @@ def refine_modules(par, frame, comps, nets, index, plan, options, *, deadline=No
                     from .bridge_access import alternatives as bridge_alternatives
                     poses = _pose_stream(poses, bridge_alternatives(par, current, comps,
                         nets, index, group, options, scene, channels, stop))
-                for trial in _pose_stream(old, poses):
+                stream = _pose_stream(old, poses)
+                if tap:
+                    module['shared_tap'] = dict(net=tap.net, point=tap.point)
+                    aligned = tap.trial(par, current, comps, index, _profile(current, group),
+                                        options, stop)
+                    stream = _pose_stream(stream, aligned)
+                for trial in stream:
                     check_deadline(stop, 'normal_module_choice')
                     key = _identity(trial, index, group)
                     if key in seen:
@@ -231,6 +244,8 @@ def refine_modules(par, frame, comps, nets, index, plan, options, *, deadline=No
                         static_rejections.add(position)
                         continue
                     score, metrics = _score(par, trial, comps, nets, index, group, channels, options, stop)
+                    if tap:
+                        score, metrics = tap.estimate(trial, group, score, metrics)
                     legal_positions.add(_position_key(trial, index, group))
                     module['legal_alternatives'] = len(legal_positions)-1
                     if _improves(best_key, best_metrics, score, metrics):

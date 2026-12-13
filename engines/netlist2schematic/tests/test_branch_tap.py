@@ -1,0 +1,96 @@
+"""Junction sharing is local to a bridge, a unique host and an incident load."""
+from copy import deepcopy
+import os
+import unittest
+from unittest.mock import patch
+
+from tests.test_normal_module_choice import OPTIONS, PAR, final_route, incumbent, mos, resistor, run
+from netlist2schematic.plugins.passive_skeleton.branch_tap import Tap, find_tap
+
+
+FLAG = 'NETLIST2SCHEMATIC_RSI_BRANCH_TAP'
+
+
+def fixture(end='gate'):
+    devices = dict(MS=mos('out', 'input', 'vss'), RD=resistor('vdd', 'out'),
+                   CF=resistor('out', end, 'C'), CL=resistor('out', 'vss', 'C'),
+                   CG=resistor(end, 'vss', 'C'), MP=mos('far', 'gate', 'vss'))
+    return incumbent(devices, dict(MS=(1, 2), MP=(1, 4)))
+
+
+def find(args, frame, name, plan=None):
+    plan = args[4] if plan is None else plan
+    group = next(g for g in plan['groups'] if g['members'] == [name])
+    return find_tap(PAR, frame, args[1], args[3], group, plan, OPTIONS)
+
+
+class BranchTapTests(unittest.TestCase):
+    def test_credit_only_uses_actual_forward_common_part(self):
+        for x, y in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            origin = (126, 280)
+            def at(d):
+                return origin[0] + d*x, origin[1] + d*y
+            tap = Tap('wire', 0, at(-18), origin, (x, y), at(38))
+            for d, credit in ((-3, 0), (0, 0), (20, 20), (38, 38), (64, 38)):
+                self.assertEqual(tap.shared(at(d)), credit)
+            self.assertEqual(tap.shared((at(20)[0]+y, at(20)[1]+x)), 0)
+
+    @patch.dict(os.environ, {FLAG: 'shared'})
+    def test_gate_and_channel_use_the_same_bounded_normal_window(self):
+        for end, load in (('gate', 'CG'), ('far', 'RD')):
+            args = fixture(end)
+            f, _, nets, index, _ = args
+            saved = deepcopy(f.passive_module_guides)
+            with patch('netlist2schematic.routing.orthogonal_router._find_path',
+                       side_effect=AssertionError('no route during placement')):
+                after, report = run(args)
+            self.assertEqual(f.passive_module_guides, saved)
+            self.assertEqual(after.row_y, f.row_y)
+            self.assertEqual(after.column_x, f.column_x)
+            for name in ('MS', 'MP'):
+                i = index[name]
+                self.assertEqual(after.pos_of(i), f.pos_of(i))
+                self.assertEqual(after.orient[i], f.orient[i])
+            record = next(m for m in report['modules'] if m['members'] == [load])
+            self.assertIn('shared_tap', record)
+            self.assertLessEqual(record['after']['estimated_cost'], record['before']['estimated_cost'])
+            self.assertLessEqual(report['trials'], 64)
+            self.assertLessEqual(record['legal_alternatives'], 4)
+            self.assertTrue(final_route(PAR, nets, after, index)[2]['valid'])
+
+    @patch.dict(os.environ, {FLAG: 'shared'})
+    def test_ambiguity_broken_approach_and_opposite_rail_are_excluded(self):
+        args = fixture('far')
+        frame, _ = run(args)
+        self.assertIsNotNone(find(args, frame, 'RD'))
+        self.assertIsNone(find(args, frame, 'CL'))
+        plan = deepcopy(args[4])
+        bridge = next(g for g in plan['groups'] if g['role'] == 'bridge')
+        plan['groups'].append(deepcopy(bridge))
+        self.assertIsNone(find(args, frame, 'RD', plan))
+        plan['groups'].pop()
+        bridge['anchors']['out'].append(('MP', 'G'))
+        self.assertIsNone(find(args, frame, 'RD', plan))
+        frame.passive_module_guides[bridge['id']]['routes']['out'] = []
+        self.assertIsNone(find(args, frame, 'RD'))
+
+    @patch.dict(os.environ, {FLAG: 'shared'})
+    def test_fixed_load_and_expired_deadline_keep_incumbent(self):
+        args = fixture()
+        f, _, _, idx, _ = args
+        f.fixed = {idx['CG']}
+        after, report = run(args)
+        self.assertEqual(f.pos_of(idx['CG']), after.pos_of(idx['CG']))
+        self.assertTrue(any(g['reason'] == 'fixed_guest' for g in report['skipped']))
+        for kwargs in ({'seconds': 0}, {'max_trials': 0}):
+            after, report = run(args, **kwargs)
+            self.assertFalse(report['applied'])
+            self.assertEqual(0, report['trials'])
+            self.assertEqual(f.passive_module_guides, after.passive_module_guides)
+
+    def test_disabling_never_consults_the_extension(self):
+        with patch.dict(os.environ, {FLAG: 'off'}), patch(
+                'netlist2schematic.plugins.passive_skeleton.branch_tap.find_tap',
+                side_effect=AssertionError('opt out')):
+            _, report = run(fixture())
+            self.assertFalse(any('shared_tap' in m for m in report['modules']))
