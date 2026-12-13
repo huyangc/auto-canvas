@@ -15,14 +15,22 @@ type Paint = (
 const CAP_EPSILON = 1e-9;
 
 /** A point crossing the open caption sightline. Keep both ends of the
- * conductor, including a butt cap. Collinear runs do not cross it. */
+ * conductor, including a butt cap. The electrical diagnostic counts
+ * only point crossings. Displayed strokes also test collinear ink. */
 export function sightlineIntersection(
   from: Point,
   to: Point,
   a: Point,
   b: Point,
 ) {
-  const hit = intersectSegments(from, to, a, b);
+  return interiorCrossing(from, to, intersectSegments(from, to, a, b));
+}
+
+function interiorCrossing(
+  from: Point,
+  to: Point,
+  hit: ReturnType<typeof intersectSegments>,
+) {
   if (
     hit?.kind === "crossing" &&
     Math.hypot(hit.point.x - from.x, hit.point.y - from.y) > 1e-6 &&
@@ -123,7 +131,19 @@ function line(
     height: Math.abs(dy) + 2 * ry,
   };
   const crosses: SightlineTest = (a, b) => {
-    const hit = sightlineIntersection(a, b, from, to);
+    const intersection = intersectSegments(a, b, from, to);
+    if (intersection?.kind === "overlap") {
+      // Project the open sightline onto this oriented piece. The first
+      // point of overlap may be in a gap with a painted dash farther on.
+      const start = u * (a.x - from.x) + v * (a.y - from.y);
+      const end = u * (b.x - from.x) + v * (b.y - from.y);
+      const low = Math.max(0, Math.min(start, end) + 1e-6);
+      const high = Math.min(length, Math.max(start, end) - 1e-6);
+      return (
+        low < high && (!dash || dashMeets(offset + low, offset + high, dash))
+      );
+    }
+    const hit = interiorCrossing(a, b, intersection);
     if (!hit || !dash) return !!hit;
     const distance = u * (hit.x - from.x) + v * (hit.y - from.y);
     const at = Math.min(length, Math.max(0, distance));

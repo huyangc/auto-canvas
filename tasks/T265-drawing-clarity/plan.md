@@ -241,6 +241,12 @@ and replay tools local. No API-key jobs.
     and sightlines. Add independent regressions and repeat the full corpus
     comparison on both seeds.
 
+17. Check the two remaining paint cases from review. Apply the same
+    actual-contact rule to a clipped stroke edge in candidate selection
+    and after replay. Count collinear intersections on painted intervals
+    along the open caption sightline. Preserve the electrical centreline
+    diagnostic and test both directions and open endpoints.
+
 ## Acceptance
 
 ```sh

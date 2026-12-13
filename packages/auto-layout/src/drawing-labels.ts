@@ -183,11 +183,7 @@ export function compareLabelReadings(
     // Preserve a lead of a fifth of a grid unless clearing a direct strike.
     // The diagnostic centreline can run through empty space at a hop
     // or a dash gap. Only a real contact can waive the caption guards.
-    const cleared =
-      prior.struck.length > 0 &&
-      !actual.struck.length &&
-      prior.contact &&
-      !actual.contact;
+    const cleared = prior.contact && !actual.contact && !actual.struck.length;
     const reserve = Math.min(prior.margin, before.presentation.grid / 5);
     if (
       (prior.margin > CAPTION_TIE && actual.margin <= CAPTION_TIE) ||

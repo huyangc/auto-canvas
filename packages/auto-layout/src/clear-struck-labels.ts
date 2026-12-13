@@ -263,14 +263,16 @@ export function clearStruckLabels(
       a.anchor.kind === "object" ? owners.get(a.anchor.objectId) : undefined;
     if (a.anchor.kind === "object" && !body) return [];
     const box = ctx.measure(a).inkBounds;
-    const struck = ctx.findingsAt(a).struck.length > 0;
+    const strikes = ctx.findingsAt(a).struck;
+    const struck = strikes.length > 0;
     const across = body ? separated(ctx, box, body.bounds) : false;
     const touching = strokes(box).length > 0;
+    const directHit = touching || strikes.some((id) => owners.has(id));
     const captionOnly = !struck && !owner.flagAt(a) && !touching;
     const ambiguous =
       body && captionMargin(box, body.bounds, bounds) <= CAPTION_TIE;
     return !captionOnly || across || ambiguous
-      ? [{ a, body, struck, touching, across, captionOnly }]
+      ? [{ a, body, struck, touching, directHit, across, captionOnly }]
       : [];
   });
   // Keep the probe budget available for struck and orphaned labels
@@ -307,6 +309,7 @@ export function clearStruckLabels(
     body,
     struck,
     touching,
+    directHit,
     across,
     captionOnly,
   } of pending.slice(0, 64)) {
@@ -422,13 +425,13 @@ export function clearStruckLabels(
           body &&
           (reach > Math.max(1.5 * grid, gap(old, body.bounds)) ||
             margin <= CAPTION_TIE ||
-            (!struck && margin < grid / 5))
+            (!directHit && margin < grid / 5))
         )
           continue;
         const broken = body ? brokenGuides(a, seat, body.bounds, old, box) : 0;
         if (captionOnly && broken) continue;
         const screened = body && separated(ctx, box, body.bounds);
-        if (screened && (captionOnly || (!across && !struck))) continue;
+        if (screened && (captionOnly || (!across && !directHit))) continue;
         const enclosed = body && ctx.enclosedAt(box);
         const pad = NET_LABEL_INK_ABOVE_WIRE / 2;
         const crowded =
