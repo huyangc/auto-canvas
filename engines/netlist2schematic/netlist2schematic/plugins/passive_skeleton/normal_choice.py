@@ -188,7 +188,7 @@ def refine_modules(par, frame, comps, nets, index, plan, options, *, deadline=No
                 from .branch_tap import find_tap
                 tap = find_tap(par, current, comps, index, group, plan, options, stop)
                 if tap:
-                    before_key, before = tap.estimate(current, group, before_key, before)
+                    before_key, before = tap.estimate(current, group, before_key, before, stop)
             best, best_key, best_metrics = current, before_key, before
             module = dict(group=group['id'], members=list(group['members']), mode=_mode(group),
                 trials=0, legal_alternatives=0, before=before, accepted=False, stop_reason='exhausted')
@@ -245,7 +245,7 @@ def refine_modules(par, frame, comps, nets, index, plan, options, *, deadline=No
                         continue
                     score, metrics = _score(par, trial, comps, nets, index, group, channels, options, stop)
                     if tap:
-                        score, metrics = tap.estimate(trial, group, score, metrics)
+                        score, metrics = tap.estimate(trial, group, score, metrics, stop)
                     legal_positions.add(_position_key(trial, index, group))
                     module['legal_alternatives'] = len(legal_positions)-1
                     if _improves(best_key, best_metrics, score, metrics):

@@ -32,8 +32,30 @@ class BranchTapTests(unittest.TestCase):
                 return origin[0] + d*x, origin[1] + d*y
             tap = Tap('wire', 0, at(-18), origin, (x, y), at(38))
             for d, credit in ((-3, 0), (0, 0), (20, 20), (38, 38), (64, 38)):
-                self.assertEqual(tap.shared(at(d)), credit)
-            self.assertEqual(tap.shared((at(20)[0]+y, at(20)[1]+x)), 0)
+                self.assertEqual(tap.shared([(origin, at(d))]), credit)
+            self.assertEqual(tap.shared([(at(-18), origin), (at(2), at(38))]), 0)
+            elbow = (at(20)[0]+y, at(20)[1]+x)
+            self.assertEqual(tap.shared([(at(20), at(8)), (origin, at(8)), (at(20), elbow)]), 20)
+            self.assertEqual(tap.shared([(elbow, at(20))]), 0)
+
+    @patch.dict(os.environ, {FLAG: 'shared'})
+    def test_off_axis_incumbent_receives_credit_before_its_first_bend(self):
+        args = fixture()
+        tap = find(args, args[0], 'CG')
+        group = next(g for g in args[4]['groups'] if g['members'] == ['CG'])
+        guide = args[0].passive_module_guides[group['id']]
+        port = guide['ports'][tap.end]
+        self.assertNotEqual(port[1], tap.exit[1])
+        _, report = run(args)
+        before = next(m['before'] for m in report['modules'] if m['members'] == ['CG'])
+        self.assertEqual(before['shared_approach'], 26)
+        self.assertEqual(before['shared_span'], 26)
+        self.assertEqual(before['estimated_cost'], before['standalone_cost'] - 52)
+        # An aligned terminal without a connecting guide proves no reuse.
+        guide['ports'][tap.end] = tap.point
+        guide['routes'][tap.net] = []
+        _, score = tap.estimate(args[0], group, (100,), dict(estimated_cost=100))
+        self.assertEqual(score['estimated_cost'], 100)
 
     @patch.dict(os.environ, {FLAG: 'shared'})
     def test_gate_and_channel_use_the_same_bounded_normal_window(self):
