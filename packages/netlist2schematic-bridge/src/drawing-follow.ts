@@ -5,6 +5,7 @@ import {
 } from "@icm/auto-layout";
 import {
   MAX_SCHEMATIC_EDITS_PER_TRANSACTION,
+  previewPlannerTransaction,
   type SchematicEdit,
 } from "@icm/edit-engine";
 import {
@@ -21,8 +22,8 @@ import {
   type SchematicDocument,
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
-import { annotationFollow, drawnGeometry } from "./annotation-follow.js";
 import { annotationClearance } from "./annotation-clearance.js";
+import { annotationFollow, drawnGeometry } from "./annotation-follow.js";
 import {
   draftingFollow,
   outsideDraftingFrame,
@@ -197,6 +198,69 @@ export function followDrawing(
       if (reason) for (const id of change.ids) warnings.set(id, reason);
     }
   }
+  function followFreeLabels(free: Set<string>) {
+    const edits = [...plan.edits, ...accepted];
+    const result = followNetLabels(
+      source,
+      resolver,
+      { edits, groups: [], diagnostics: [] },
+      {},
+    );
+    const proposals = result.edits
+      .slice(edits.length)
+      .filter((e) => e.kind === "upsert_schematic_annotation");
+    if (!proposals.some((e) => free.has(e.annotation.id))) return;
+
+    // A writes route anchors against the pre-normalization legs. Measure the
+    // settled annotations from the same transaction that produced its seats.
+    const preview = previewPlannerTransaction(
+      source,
+      {
+        transactionId: plan.transactionId,
+        expectedRevision: source.revision,
+        documentId: source.id,
+        actor: { kind: "agent", id: "netlist2schematic" },
+        dryRun: true,
+        edits: result.edits,
+      },
+      { symbolResolver: resolver },
+    );
+    const seats = new Map(
+      preview.ok ? preview.document.annotations.map((a) => [a.id, a]) : [],
+    );
+    const clearance = annotationClearance(current, resolver);
+    const obstacles = new Set(
+      current.annotations
+        .filter((a) => a.kind === "route-marker")
+        .map((a) => a.id),
+    );
+    for (const edit of proposals) {
+      const id = edit.annotation.id;
+      if (free.has(id)) {
+        const seat = seats.get(id);
+        const box = seat && clearance.measure(seat).inkBounds;
+        if (
+          box &&
+          (clearance.dotsAt(box).length ||
+            clearance.conflictsAt(box, id).some((hit) => obstacles.has(hit)))
+        ) {
+          warnings.set(
+            id,
+            "The label kept its previous position because the proposed seat overlaps another annotation or a junction dot.",
+          );
+        } else if (seat && accept([edit])) {
+          continue;
+        } else {
+          warnings.set(
+            id,
+            "Algorithm B kept the previous position because the move exceeded the edit budget or failed verification.",
+          );
+        }
+      }
+      // A may have freed this spot for its next label. It is still occupied.
+      obstacles.add(id);
+    }
+  }
   apply(standaloneMarkerFollow(source, current, resolver, plan));
   apply(
     annotationFollow(
@@ -217,25 +281,7 @@ export function followDrawing(
         )
         .map((a) => a.id),
     );
-    if (free.size) {
-      const edits = [...plan.edits, ...accepted];
-      const result = followNetLabels(
-        source,
-        resolver,
-        { edits, groups: [], diagnostics: [] },
-        {},
-      );
-      apply(
-        result.edits
-          .slice(edits.length)
-          .flatMap((e) =>
-            e.kind === "upsert_schematic_annotation" &&
-            free.has(e.annotation.id)
-              ? [{ ids: [e.annotation.id], edits: [e] }]
-              : [],
-          ),
-      );
-    }
+    if (free.size) followFreeLabels(free);
   }
   apply(draftingFollow(source, current, resolver));
   // Even a strict seat may meet a stroke. Measure the final ink once all
