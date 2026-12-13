@@ -35,7 +35,8 @@ import {
   shouldFinishRunner,
   type FinalistPass,
 } from "./finished-selection.js";
-import { improveSignalTracks } from "./signal-tracks.js";
+import { preservePortSeats } from "./drawing-ports.js";
+import { improveSignalTracks, refineDrawing } from "./signal-tracks.js";
 import { improvesRouteGeometry, simplifyRoutes } from "./route-simplify.js";
 import { readabilityRegressed } from "./readability.js";
 import { generateCompacted2DCandidates } from "./compact-2d.js";
@@ -529,9 +530,12 @@ function planDocument(
         const searchMode =
           (options.search?.evaluations ??
             (options.quality === "optimized" ? 1 : 0)) > 0;
-        const authored =
+        // Omitting search requests the default budget. Earlier optional
+        // finalists have their own opt-in rules. Leave those unchanged.
+        const polish = searchMode || options.search === undefined;
+        const authoredReference =
           input === "drawing" &&
-          searchMode &&
+          polish &&
           canTryLocalBranches(document, options) &&
           document.routes.length > 0 &&
           document.instances.every((i) => i.placement) &&
@@ -540,6 +544,7 @@ function planDocument(
           !routeLockProblem(document, freedAnnotations(document)) &&
           connectionsIntact(document, resolver) &&
           auditRouting(document, resolver).unsafeProblems.length === 0;
+        const authored = searchMode && authoredReference;
         const unchanged: AutoLayoutResult = {
           edits: [],
           groups: [],
@@ -641,6 +646,41 @@ function planDocument(
             )
           )
             return unchanged;
+        }
+        if (
+          !authoredReference &&
+          !options.partition &&
+          polish &&
+          // Preserve the original v1 draft on a bare, unplaced document.
+          // Polish a drawing or an explicit import/presentation request.
+          (options.planNetlistLeads ||
+            document.instances.some((i) => i.placement)) &&
+          !fixedLayoutObjectIdsV2(document, options).size &&
+          !foldingStopped(options) &&
+          result.edits.length
+        ) {
+          const drawing = finishedDocument(document, resolver, result);
+          if (drawing) {
+            const stopped = () => foldingStopped(options);
+            const improved = refineDrawing(
+              document,
+              resolver,
+              result,
+              drawing,
+              stopped,
+              document,
+              options.presentationEditCount,
+              preservePortSeats(resolver, stopped),
+            );
+            if (improved.result !== result) {
+              retainRefinementMetrics(
+                { ...improved, choices: emptyChoices() },
+                result,
+                resolver,
+              );
+              return improved.result;
+            }
+          }
         }
         return result;
       }),

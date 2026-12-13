@@ -116,7 +116,7 @@ const lexicographicLess = (a: number[], b: number[]) => {
  * component of the wire or endpoint its Net-label binding resolves to (its
  * anchor Route, or the nearest wire or pin of its Net), as ERC reads it.
  */
-function pieceOf(
+export function pieceOf(
   document: SchematicDocument,
   resolver: SymbolResolver,
   topology: ElectricalTopologyProjection,
@@ -130,7 +130,10 @@ function pieceOf(
 }
 
 /** The terminal keys of `piece` on a Document with `topology`. */
-const terminalsOf = (topology: ElectricalTopologyProjection, piece: string) =>
+export const terminalsOf = (
+  topology: ElectricalTopologyProjection,
+  piece: string,
+) =>
   [...topology.endpointToPhysicalComponent]
     .filter(([key, owner]) => owner === piece && key.startsWith("terminal:"))
     .map(([key]) => key);
@@ -144,6 +147,92 @@ const namesGround = (document: SchematicDocument, label: Annotation) =>
       e.owner.objectId === label.id &&
       e.powerDomain === "ground",
   );
+
+// A two-arm junction can disappear when its conductors rejoin. Its
+// last position still determines where an upsert falls on the drawn leg.
+// Prefer replayed positions for all survivors. The transaction protects
+// explicitly added junctions from rejoining, so they are present in final.
+function drawnEndpoints(
+  source: SchematicDocument,
+  edits: SchematicEdit[],
+  final: SchematicDocument,
+) {
+  const junctionsById = new Map(source.junctions.map((j) => [j.id, j]));
+  for (const e of edits) {
+    if (e.kind === "remove_junction") junctionsById.delete(e.junctionId);
+    if (e.kind === "move_junction") {
+      const j = junctionsById.get(e.junctionId);
+      if (j) junctionsById.set(j.id, { ...j, position: e.position });
+    }
+  }
+  for (const j of final.junctions) junctionsById.set(j.id, j);
+  return {
+    instancesById: new Map(final.instances.map((i) => [i.id, i])),
+    junctionsById,
+  };
+}
+
+export function drawnSeatWriter(
+  source: SchematicDocument,
+  resolver: SymbolResolver,
+  edits: SchematicEdit[],
+  final: SchematicDocument,
+  context: Ownership["context"],
+) {
+  // The engine reads an upserted label's leg on the Routes as the edits draw
+  // them, and only at the transaction's end rejoins each Net's Routes at
+  // their junctions, keeping the label at the conductor point it read
+  // (edit-engine conductor-topology.ts). Rejoining can hand a leg id to
+  // another segment, so a seat judged on the finished drawing is written
+  // against the drawn leg that holds its point.
+  const drawn = drawnRoutes(source, edits, final);
+  let lookup: ReturnType<typeof drawnEndpoints> | undefined;
+  const centerlines = new Map<string, readonly Point[] | undefined>();
+  const centerline = (route: RouteBranch) => {
+    if (!centerlines.has(route.id))
+      centerlines.set(
+        route.id,
+        resolveRouteGeometry(
+          final,
+          resolver,
+          route,
+          undefined,
+          (lookup ??= drawnEndpoints(source, edits, final)),
+        )?.centerline,
+      );
+    return centerlines.get(route.id);
+  };
+  return (seat: Annotation): Annotation | undefined => {
+    const anchor = seat.anchor;
+    if (anchor.kind !== "route") return seat;
+    const judged = context.routing.routes.get(anchor.routeId);
+    const leg = judged?.segments.find((s) => s.address.legId === anchor.legId);
+    if (!judged || !leg) return undefined;
+    const point = {
+      x: leg.from.x + (leg.to.x - leg.from.x) * anchor.t,
+      y: leg.from.y + (leg.to.y - leg.from.y) * anchor.t,
+    };
+    // The drawn Route of its Net through that point; rejoining may have
+    // given the finished Route another id.
+    for (const route of drawn.values()) {
+      if (route.netId !== judged.netId) continue;
+      const points = centerline(route);
+      if (!points) continue;
+      for (const [i, leg] of route.legs.entries()) {
+        const from = points[i],
+          to = points[i + 1];
+        if (!from || !to) break;
+        const { t, distance } = pointSegmentDistance(point, from, to);
+        if (distance < 1e-6 && t > 0 && t < 1)
+          return {
+            ...seat,
+            anchor: { ...anchor, routeId: route.id, legId: leg.id, t },
+          };
+      }
+    }
+    return undefined;
+  };
+}
 
 /**
  * R15a: Net and power labels follow their Net, on the finished layout. An
@@ -211,52 +300,7 @@ export function followNetLabels(
   const sourceTopology = deriveElectricalTopologyProjection(source, resolver);
   const topology = deriveElectricalTopologyProjection(final, resolver);
   const sourceById = new Map(source.annotations.map((a) => [a.id, a]));
-  // The engine reads an upserted label's leg on the Routes as the edits draw
-  // them, and only at the transaction's end rejoins each Net's Routes at
-  // their junctions, keeping the label at the conductor point it read
-  // (edit-engine conductor-topology.ts). Rejoining can hand a leg id to
-  // another segment, so a seat judged on the finished drawing is written
-  // against the drawn leg that holds its point.
-  const drawn = drawnRoutes(source, result.edits, final);
-  const centerlines = new Map<string, readonly Point[] | undefined>();
-  const centerline = (route: RouteBranch) => {
-    if (!centerlines.has(route.id))
-      centerlines.set(
-        route.id,
-        resolveRouteGeometry(final, resolver, route)?.centerline,
-      );
-    return centerlines.get(route.id);
-  };
-  const write = (seat: Annotation): Annotation | undefined => {
-    const anchor = seat.anchor;
-    if (anchor.kind !== "route") return seat;
-    const judged = context.routing.routes.get(anchor.routeId);
-    const leg = judged?.segments.find((s) => s.address.legId === anchor.legId);
-    if (!judged || !leg) return undefined;
-    const point = {
-      x: leg.from.x + (leg.to.x - leg.from.x) * anchor.t,
-      y: leg.from.y + (leg.to.y - leg.from.y) * anchor.t,
-    };
-    // The drawn Route of its Net through that point; rejoining may have
-    // given the finished Route another id.
-    for (const route of drawn.values()) {
-      if (route.netId !== judged.netId) continue;
-      const points = centerline(route);
-      if (!points) continue;
-      for (const [i, leg] of route.legs.entries()) {
-        const from = points[i],
-          to = points[i + 1];
-        if (!from || !to) break;
-        const { t, distance } = pointSegmentDistance(point, from, to);
-        if (distance < 1e-6 && t > 0 && t < 1)
-          return {
-            ...seat,
-            anchor: { ...anchor, routeId: route.id, legId: leg.id, t },
-          };
-      }
-    }
-    return undefined;
-  };
+  const write = drawnSeatWriter(source, resolver, result.edits, final, context);
   const edits: SchematicEdit[] = [];
   /** The ink box each written label was judged at. */
   const judgedAt = new Map<string, Rect>();

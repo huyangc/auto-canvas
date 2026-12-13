@@ -1,0 +1,275 @@
+import { visibleInstanceBounds } from "@icm/derived";
+import { compareLabelReadings } from "./drawing-labels.js";
+import { plannedGeometry, planningMemo } from "./planning-reuse.js";
+import { preservesReadableRcBranches } from "./series-rc-layout.js";
+import { retainsRcBends, seriesRcReading } from "./series-rc-reading.js";
+import {
+  equalJsonValue,
+  routeEndpoints,
+  type Point,
+  type Rect,
+  type SchematicDocument,
+} from "@icm/model";
+import type { SymbolResolver } from "@icm/symbols";
+import { classifyNets } from "./net-roles.js";
+import { parallelWireClearance } from "./parallel-wire-clearance.js";
+import { railCrossingMetrics } from "./readability-rail-crossings.js";
+import { readabilityRegressed } from "./readability.js";
+import { routedGuards } from "./routed-search-score.js";
+import { terminalPartition } from "./transaction.js";
+import {
+  checkGate0Integrity,
+  compareEnergyV2,
+  computeEnergyV2,
+} from "./v2/energy.js";
+
+// The winner of one pass is the incumbent for the next. Reuse only
+// within the current public plan, keyed by both snapshot and resolver.
+export function drawingEnergy(
+  doc: SchematicDocument,
+  resolver: SymbolResolver,
+) {
+  return planningMemo(doc, resolver, "drawingEnergy", () =>
+    computeEnergyV2(doc, resolver),
+  );
+}
+
+// A centred T can have fewer corners if its stem is pushed onto one
+// arm. Preserve the reflection of both paths about the stem even when
+// the devices are not part of a recognized transistor pair.
+function centredJunctions(doc: SchematicDocument, resolver: SymbolResolver) {
+  return planningMemo(doc, resolver, "centredJunctions", () => {
+    const incident = new Map<
+      string,
+      Array<{ id: string; line: readonly Point[] }>
+    >();
+    for (const wire of doc.routes) {
+      for (const [i, e] of routeEndpoints(wire).entries()) {
+        if (e.kind !== "junction") continue;
+        const line = plannedGeometry(doc, resolver, wire)?.centerline;
+        if (!line) continue;
+        const arms = incident.get(e.junctionId) ?? [];
+        arms.push({ id: wire.id, line: i ? [...line].reverse() : line });
+        incident.set(e.junctionId, arms);
+      }
+    }
+    const found = new Set<string>();
+    for (const [id, arms] of incident) {
+      if (arms.length !== 3) continue;
+      for (const stem of arms) {
+        const [tap, next] = stem.line;
+        if (!tap || !next) continue;
+        const axis = tap.x === next.x ? "x" : "y",
+          other = axis === "x" ? "y" : "x";
+        if (tap[other] === next[other] || tap[axis] !== next[axis]) continue;
+        const [left, right] = arms
+          .filter((arm) => arm !== stem)
+          .map((a) => a.line);
+        if (
+          !left ||
+          !right ||
+          left.length !== right.length ||
+          left[1]?.[other] !== tap[other] ||
+          left[1][axis] === tap[axis]
+        )
+          continue;
+        if (
+          left.every((p, i) => {
+            const q = right[i];
+            return (
+              q &&
+              p[other] === q[other] &&
+              p[axis] - tap[axis] === tap[axis] - q[axis]
+            );
+          })
+        )
+          found.add(JSON.stringify([id, axis, stem.id]));
+      }
+    }
+    return found;
+  });
+}
+
+// R10 rejects overlaps. Also keep a reader's margin around a symbol:
+// shortening a return path can leave it almost touching a pin without
+// actually crossing the body. A one-grid pitch includes the ink on
+// both sides. Keep three quarters of that pitch clear between bounds.
+function tightGaps(
+  doc: SchematicDocument,
+  resolver: SymbolResolver,
+  stopped: () => boolean,
+) {
+  return planningMemo(doc, resolver, "drawingTightGaps", () => {
+    const limit = doc.presentation.grid * 0.75;
+    const boxes = visibleInstanceBounds(doc, resolver);
+    const gaps = new Map<string, number>();
+    function gap(a: Rect, b: Rect) {
+      return Math.max(
+        0,
+        a.x - b.x - b.width,
+        b.x - a.x - a.width,
+        a.y - b.y - b.height,
+        b.y - a.y - a.height,
+      );
+    }
+    for (const [i, body] of boxes.entries()) {
+      if (stopped()) return;
+      for (let j = 0; j < i; j++) {
+        const other = boxes[j];
+        if (!other) continue;
+        const d = gap(body.bounds, other.bounds);
+        if (d < limit) gaps.set(JSON.stringify([body.id, other.id]), d);
+      }
+    }
+    for (const wire of doc.routes) {
+      if (stopped()) return;
+      const [a, b] = routeEndpoints(wire);
+      const legs = plannedGeometry(doc, resolver, wire)?.segments.map(
+        ({ from, to }) => ({
+          x: Math.min(from.x, to.x),
+          y: Math.min(from.y, to.y),
+          width: Math.abs(from.x - to.x),
+          height: Math.abs(from.y - to.y),
+        }),
+      );
+      if (!legs) return;
+      for (const { id, bounds } of boxes) {
+        if (
+          (a.kind === "terminal" && a.instanceId === id) ||
+          (b.kind === "terminal" && b.instanceId === id)
+        )
+          continue;
+        let d = limit;
+        for (const leg of legs) d = Math.min(d, gap(leg, bounds));
+        if (d < limit) gaps.set(JSON.stringify(["wire", id, wire.id]), d);
+      }
+    }
+    return gaps;
+  });
+}
+
+// Run on the normalized source replay. A cheaper score must not conceal
+// lost contacts, new unsafe geometry or a less legible rail or label.
+export function checkedDrawing(
+  final: SchematicDocument,
+  after: SchematicDocument,
+  gateSource: SchematicDocument,
+  resolver: SymbolResolver,
+  stopped: () => boolean,
+  pass: "R181" | "R182" | "R183" | "R184" | "R184-drafting",
+) {
+  if (stopped() || readabilityRegressed(final, after, resolver)) return;
+  const rails = (d: SchematicDocument) =>
+    railCrossingMetrics(d, resolver, classifyNets(d, resolver).rails)
+      .violations;
+  if (stopped()) return;
+  const railCount = rails(after);
+  if (stopped() || railCount > rails(final)) return;
+  if (stopped()) return;
+  const clearance = parallelWireClearance(after, resolver);
+  if (
+    stopped() ||
+    clearance.shortfallGrid2 >
+      parallelWireClearance(final, resolver).shortfallGrid2
+  )
+    return;
+  if (stopped()) return;
+  const guards = routedGuards(final, resolver);
+  if (
+    stopped() ||
+    Object.entries(routedGuards(after, resolver)).some(
+      ([k, v]) => v > (guards[k] ?? 0),
+    )
+  )
+    return;
+  if (stopped()) return;
+  if (pass === "R182" || pass === "R183") {
+    const gaps = tightGaps(after, resolver, stopped);
+    if (!gaps) return;
+    if (gaps.size) {
+      const prior = tightGaps(final, resolver, stopped);
+      if (!prior) return;
+      for (const [pair, d] of gaps)
+        if (d + 1e-7 < (prior.get(pair) ?? Infinity)) return;
+    }
+    const centred = centredJunctions(final, resolver);
+    if (centred.size) {
+      const next = centredJunctions(after, resolver);
+      for (const key of centred) if (!next.has(key)) return;
+    }
+    if (
+      !preservesReadableRcBranches(final, after, resolver) ||
+      !retainsRcBends(
+        seriesRcReading(final, resolver),
+        seriesRcReading(after, resolver),
+      )
+    )
+      return;
+  }
+  if (stopped()) return;
+  const labels =
+    pass === "R181" ? "same" : compareLabelReadings(final, after, resolver);
+  if (labels === "worse") return;
+  if (stopped()) return;
+  const partition = terminalPartition(final, resolver);
+  if (stopped() || partition !== terminalPartition(after, resolver)) return;
+  if (stopped() || !checkGate0Integrity(final, after, resolver).ok) return;
+  if (stopped() || !checkGate0Integrity(gateSource, after, resolver).ok) return;
+  if (stopped()) return;
+  const energy = drawingEnergy(final, resolver);
+  if (stopped()) return;
+  const next = drawingEnergy(after, resolver);
+  // Free drafting captions have their own stroke and grouping checks.
+  // Require exact energy equality, including each diagnostic quantity.
+  if (pass === "R184-drafting")
+    return !stopped() && equalJsonValue(next, energy) ? next : undefined;
+  const a = energy.details,
+    b = next.details;
+  // The public score does not include conductor edges, a wire
+  // separating a caption from its owner, or a misread name. On an
+  // exact tie require proof that one of these defects was repaired.
+  if (pass === "R184" && !stopped() && equalJsonValue(next, energy)) {
+    if (labels === "clearer") return next;
+    const prior = checkGate0Integrity(gateSource, final, resolver);
+    return !stopped() && prior.introducedLabelOwnership > 0 ? next : undefined;
+  }
+  if (
+    stopped() ||
+    compareEnergyV2(next, energy) >= 0 ||
+    next.total >= energy.total ||
+    b.crossings > a.crossings ||
+    b.visibleCorners > a.visibleCorners ||
+    b.railCrossings > a.railCrossings
+  )
+    return;
+  if (pass === "R181") return next;
+
+  // Length can decrease more slowly than the bounding span. Keep the
+  // overall energy test for these ratios, but guard each absolute defect.
+  for (const key of Object.keys(a) as (keyof typeof a)[]) {
+    if (
+      key !== "normalizedDetour" &&
+      key !== "aspectRatio" &&
+      key !== "voidRatio" &&
+      key !== "forwardFlowOpportunities" &&
+      b[key] > a[key]
+    )
+      return;
+  }
+  if (
+    pass === "R182" &&
+    b.crossings === a.crossings &&
+    b.visibleCorners === a.visibleCorners &&
+    b.wireLength > a.wireLength - 2 * final.presentation.grid &&
+    b.collinearAbutments >= a.collinearAbutments
+  )
+    return;
+  if (pass === "R184" && b.labelClearance === a.labelClearance) return;
+  if (pass === "R183" && b.wireLength === a.wireLength) return;
+  if (
+    Math.max(b.aspectRatio, 1 / b.aspectRatio) >
+    Math.max(1.9, a.aspectRatio, 1 / a.aspectRatio)
+  )
+    return;
+  return next;
+}

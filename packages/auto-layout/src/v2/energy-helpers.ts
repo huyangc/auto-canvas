@@ -640,13 +640,12 @@ export function electricalDefinitionsEqual(
   const srcNetIds = new Set(source.nets.map((n) => n.id));
   const afterNetIds = new Set(after.nets.map((n) => n.id));
 
-  const logicalNetIdentityForBaseNet = (
-    proj: ReturnType<typeof deriveElectricalTopologyProjection>,
-    doc: SchematicDocument,
-    baseNetId: string,
-  ) => {
-    const logical = proj.logicalNetByBaseNet.get(baseNetId) ?? baseNetId;
-    const terms: string[] = [];
+  // Each comparison has two independent projections. Index pins once
+  // per projection, lazily for cells with no referenced logical nets.
+  type Projection = ReturnType<typeof deriveElectricalTopologyProjection>;
+  const terminals = new Map<Projection, Map<string, string[]>>();
+  function indexTerminals(proj: Projection, doc: SchematicDocument) {
+    const byNet = new Map<string, string[]>();
     for (const inst of doc.instances) {
       if (!sourceIds.has(inst.id)) continue;
       const pins =
@@ -659,11 +658,26 @@ export function electricalDefinitionsEqual(
           pinName: pin.name,
         });
         const base = proj.endpointToBaseNet.get(key);
-        if (base && (proj.logicalNetByBaseNet.get(base) ?? base) === logical) {
-          terms.push(key);
-        }
+        if (!base) continue;
+        const logical = proj.logicalNetByBaseNet.get(base) ?? base;
+        const group = byNet.get(logical);
+        if (group) group.push(key);
+        else byNet.set(logical, [key]);
       }
     }
+    for (const group of byNet.values()) group.sort(compareIds);
+    terminals.set(proj, byNet);
+    return byNet;
+  }
+
+  const logicalNetIdentityForBaseNet = (
+    proj: Projection,
+    doc: SchematicDocument,
+    baseNetId: string,
+  ) => {
+    const logical = proj.logicalNetByBaseNet.get(baseNetId) ?? baseNetId;
+    const byNet = terminals.get(proj) ?? indexTerminals(proj, doc);
+    const sortedTerms = byNet.get(logical) ?? [];
     const claims = new Set<string>();
     for (const claim of proj.nameClaimsByOwner.values()) {
       const claimLogical =
@@ -682,7 +696,6 @@ export function electricalDefinitionsEqual(
         ports.add(`${foldNetName(port.name)}|${port.direction}`);
       }
     }
-    const sortedTerms = terms.sort(compareIds);
     const sortedClaims = [...claims].sort(compareIds);
     const sortedPorts = [...ports].sort(compareIds);
     return {

@@ -59,6 +59,13 @@ function alignFloats(
   values: readonly number[],
   maxSpread: number,
 ): { scaled: bigint[]; minExp: number } | undefined {
+  // Ordinary integer page coordinates already share unit scale.
+  // Their nonzero exponents differ by at most 24, within both limits.
+  if (
+    maxSpread >= 24 &&
+    values.every((v) => Number.isInteger(v) && Math.abs(v) < 2 ** 25)
+  )
+    return { scaled: values.map((v) => BigInt(v)), minExp: 0 };
   const decomp = values.map((v) => {
     if (!Number.isFinite(v)) return undefined;
     return decomposeFloat(v);
@@ -86,15 +93,30 @@ function alignFloats(
 
 function isDyadicCoord(v: number): boolean {
   if (!Number.isFinite(v)) return false;
-  if (v === 0) return true;
-  return decomposeFloat(v).e >= -MAX_DYADIC_NEG_EXP;
+  // Multiplication by 2^k is exact. Only integers can overflow here.
+  return Number.isInteger(v) || Number.isInteger(v * 2 ** MAX_DYADIC_NEG_EXP);
 }
 
 function isDyadicPoint(p: Point): boolean {
   return isDyadicCoord(p.x) && isDyadicCoord(p.y);
 }
 
+// Integer differences below 2^26 yield products below 2^52. Adding
+// or subtracting two of these stays in the exact range of binary64.
+function smallIntegerPoint(p: Point): boolean {
+  return (
+    Number.isInteger(p.x) &&
+    Number.isInteger(p.y) &&
+    Math.abs(p.x) < 2 ** 25 &&
+    Math.abs(p.y) < 2 ** 25
+  );
+}
+
 function orient2dExact(a: Point, b: Point, c: Point): -1 | 0 | 1 | undefined {
+  if (smallIntegerPoint(a) && smallIntegerPoint(b) && smallIntegerPoint(c)) {
+    const cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    return cross > 0 ? 1 : cross < 0 ? -1 : 0;
+  }
   const aligned = alignFloats([a.x, a.y, b.x, b.y, c.x, c.y], 2100);
   if (!aligned) return undefined;
   const [ax, ay, bx, by, cx, cy] = aligned.scaled as [
@@ -110,6 +132,10 @@ function orient2dExact(a: Point, b: Point, c: Point): -1 | 0 | 1 | undefined {
 }
 
 function dot2dExact(o: Point, u: Point, v: Point): -1 | 0 | 1 | undefined {
+  if (smallIntegerPoint(o) && smallIntegerPoint(u) && smallIntegerPoint(v)) {
+    const dot = (u.x - o.x) * (v.x - o.x) + (u.y - o.y) * (v.y - o.y);
+    return dot > 0 ? 1 : dot < 0 ? -1 : 0;
+  }
   const aligned = alignFloats([o.x, o.y, u.x, u.y, v.x, v.y], 2100);
   if (!aligned) return undefined;
   const [ox, oy, ux, uy, vx, vy] = aligned.scaled as [
@@ -148,6 +174,7 @@ function reduceFractionKey(num: bigint, den: bigint): string {
 export function exactPointKey(p: Point): string | undefined {
   if (!isDyadicPoint(p)) return undefined;
   const formatCoord = (v: number): string => {
+    if (Number.isSafeInteger(v)) return `${v}/1`;
     const d = decomposeFloat(v);
     if (d.m === 0n) return "0/1";
     if (d.e >= 0) return `${d.m << BigInt(d.e)}/1`;
@@ -298,6 +325,12 @@ function twoProd(a: number, b: number): [number, number] {
 }
 
 function pointToInfiniteLineDistance(pt: Point, a: Point, b: Point): number {
+  if (smallIntegerPoint(pt) && smallIntegerPoint(a) && smallIntegerPoint(b)) {
+    const dx = b.x - a.x,
+      dy = b.y - a.y;
+    if (dx === 0 && dy === 0) return Math.hypot(pt.x - a.x, pt.y - a.y);
+    return Math.abs(dx * (pt.y - a.y) - dy * (pt.x - a.x)) / Math.hypot(dx, dy);
+  }
   if (isDyadicPoint(pt) && isDyadicPoint(a) && isDyadicPoint(b)) {
     const aligned = alignFloats([a.x, a.y, b.x, b.y, pt.x, pt.y], 120);
     if (aligned) {

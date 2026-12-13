@@ -194,11 +194,32 @@ export function proposedTracks(
   routes: RouteBranch[],
 ): SchematicDocument {
   const replaced = new Set(routes.map((r) => r.id));
+  const moves = new Map(
+    prefix.flatMap((e) =>
+      e.kind === "move_instance" ? [[e.instanceId, e.position] as const] : [],
+    ),
+  );
+  const taps = new Map(
+    prefix.flatMap((e) =>
+      e.kind === "move_junction" ? [[e.junctionId, e.position] as const] : [],
+    ),
+  );
   return {
     ...before,
+    instances: moves.size
+      ? before.instances.map((i) => {
+          const position = moves.get(i.id);
+          return position && i.placement
+            ? { ...i, placement: { ...i.placement, position } }
+            : i;
+        })
+      : before.instances,
     routes: [...before.routes.filter((r) => !replaced.has(r.id)), ...routes],
     junctions: [
-      ...before.junctions,
+      ...before.junctions.map((j) => {
+        const position = taps.get(j.id);
+        return position ? { ...j, position } : j;
+      }),
       ...prefix.flatMap((edit) =>
         edit.kind === "add_junction"
           ? [
@@ -224,6 +245,7 @@ export function tracksPreserved(
   routes: RouteBranch[],
 ) {
   if (
+    !equalJsonValue(proposed.instances, after.instances) ||
     proposed.routes.length !== after.routes.length ||
     proposed.junctions.length !== after.junctions.length
   )
