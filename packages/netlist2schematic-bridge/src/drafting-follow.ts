@@ -382,7 +382,7 @@ function detachRemovedAnchors(
   }
 }
 
-export function movableDraftingGroups(
+function movableDraftingGroups(
   source: SchematicDocument,
   resolver: SymbolResolver,
 ): Group[] {

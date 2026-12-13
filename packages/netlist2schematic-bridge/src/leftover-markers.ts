@@ -24,7 +24,6 @@ import {
   type SchematicDocument,
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
-import { movableDraftingGroups } from "./drafting-follow.js";
 import { markerClearance } from "./marker-clearance.js";
 import type { NativePlan } from "./native-plan.js";
 import {
@@ -323,7 +322,6 @@ function placementEdits(
 }
 
 export function seatLeftoverMarkers(
-  source: SchematicDocument,
   initial: ReturnType<typeof markerSeats>,
   plan: NativePlan,
   resolver: SymbolResolver,
@@ -339,12 +337,8 @@ export function seatLeftoverMarkers(
       e.kind === "add_junction" ? [e.junctionId] : [],
     ),
   );
-  const textIds = new Set(
-    source.drafting?.objects.filter((o) => o.kind === "text").map((o) => o.id),
-  );
-  let movableTextIds: Set<string> | undefined;
-  const blockedByText = new Set<MarkerHome>();
-  function seat(entry: MarkerHome, deferDrafting = false) {
+  const blockedByInk = new Set<MarkerHome>();
+  function seat(entry: MarkerHome, ignoreInk = false) {
     const { marker, home, netId } = entry;
     const instance = document.instances.find((i) => i.id === marker.instanceId);
     const pin = home && resolveEndpointConnection(document, resolver, home);
@@ -360,17 +354,7 @@ export function seatLeftoverMarkers(
       instance,
       marker,
       hostNet.id,
-      (id) => {
-        if (!textIds.has(id)) return true;
-        movableTextIds ??= new Set(
-          movableDraftingGroups(source, resolver).flatMap((g) =>
-            g.objects.filter((o) => o.kind === "text").map((o) => o.id),
-          ),
-        );
-        if (!movableTextIds.has(id)) return true;
-        blockedByText.add(entry);
-        return !deferDrafting;
-      },
+      ignoreInk ? undefined : () => blockedByInk.add(entry),
     );
     if (clearance.alreadySeated()) return;
     // Every move of a locked marker is rejected for the same reason, so the
@@ -460,7 +444,7 @@ export function seatLeftoverMarkers(
   }
   let pending = plan.leftoverMarkers ?? [];
   while (pending.length) {
-    blockedByText.clear();
+    blockedByInk.clear();
     const deferred: MarkerHome[] = [];
     let firstFailure: Error | undefined;
     for (const marker of pending) {
@@ -471,10 +455,11 @@ export function seatLeftoverMarkers(
       }
     }
     if (deferred.length === pending.length) {
-      // Moving one marker can free a strict seat for another. Defer movable
-      // notes only after that search stalls, then resume it after one success.
+      // Moving one marker can free a strict seat for another. Only after
+      // that search stalls may a seat overlap ink. Resume strict seating
+      // after each success.
       const seated = deferred.findIndex(
-        (entry) => blockedByText.has(entry) && !seat(entry, true),
+        (entry) => blockedByInk.has(entry) && !seat(entry, true),
       );
       if (seated === -1) throw firstFailure;
       deferred.splice(seated, 1);

@@ -94,3 +94,35 @@ The fix:
 - If no marker can be seated, a marker that only movable drafting text blocked is retried once with that text ignored.
 - The drafting follow pass then moves the note.
 - An exhausted edit budget is returned as a failure, so it takes part in that retry instead of throwing at once.
+
+## Round 6 — changes-requested (gpt-6.2-sol review of the rebased round-5 head 6fe7cf3d)
+
+The rebased head is `6fe7cf3d`, on main `eba4cfeb` after T267 merged. Its review (`tmp/pr264-sol2.txt`) found a second P1. Round 5 only retries when the blocking ink is movable drafting text. Two cases still refuse an electrically valid circuit:
+
+- a locked note (the round-5 test "preserves the attachment obstacle when a locked stroke fixes its touching note" asserts this refusal);
+- blocking ink that is not drafting text, such as a stroke or a free annotation label.
+
+Dispatch: task round 6 = Codex round 6, gpt-6.2-astra. Blocking fix only.
+
+| # | Severity | Where | Finding | Expected fix |
+| --- | --- | --- | --- | --- |
+| 1 | must-fix | `leftover-markers.ts:363-372` (`blocksLabel` callback and the stalled-search retry), `marker-clearance.ts` | The plan (lines 73-75) says never refuse a drawing for drafting alone. A drawing is still refused when ink that cannot move blocks the only seat: a locked note, a stroke, or a free annotation label. | Keep the strict first search unchanged. When the search stalls, retry with all non-electrical ink ignored: every drafting object of any kind, locked or not, and annotation label ink. Symbol bodies, pins, wires of other nets, the `auditRouting` check and the edit budget all still apply. Locks are preserved: a locked object never moves. After the follow passes, any drafting object or label that still overlaps the new marker or its lead adds one warning diagnostic and the drawing publishes. Replace the round-5 locked-stroke test with one that expects publication and the warning. Add a test where a non-text drafting object, or a free annotation label, blocks the only seat. |
+
+The three P2 items in this review are the same as in round 5 and stay carried.
+
+Acceptance: rerun every acceptance command, including the gallery into `tmp/t264-r6`. Compare it with `tmp/t264-lead5` and report every drawing that differs.
+
+## Round 6 — accepted
+
+The lead reran acceptance:
+
+- Static checks all exit 0.
+- Fast tests: 213 files, 2547 tests, all pass.
+- Slow tests fail only on the known RC golden test.
+- Gallery `tmp/t264-lead7`: 528 valid / 1 draft / 132 refused, with 0 drawings differing from round 5 (`tmp/t264-lead5`). Against main before T261 (`9d0d629b`): regressed 0, newly complete 7.
+
+The fix:
+
+- The seat search stays strict until it stalls. A marker blocked only by label or drafting ink is then retried without ink checks. Symbols, pins, other nets' wires, `auditRouting` and the edit budget still apply.
+- Locks are unchanged.
+- After every follow pass, any drafting object or label still overlapping a seated marker or its lead gets one warning. This includes the pieces of a lead that a junction split.

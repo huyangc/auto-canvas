@@ -8,6 +8,7 @@ import {
   createLabelClearanceContext,
   resolveEndpointConnection,
   resolveEndpointPoint,
+  resolveDraftingTextInkBounds,
   resolveRouteGeometry,
   resolveVisualAnchor,
   nearestRouteSegment,
@@ -108,7 +109,7 @@ function publish(options: ReturnType<typeof input>) {
   });
   expect(browser.resultKind).toBe("complete");
   expect(browser.validation.nativeAudit.unsafeProblems).toEqual([]);
-  return applied;
+  return { ...applied, browser };
 }
 
 it.each([true, false])(
@@ -217,19 +218,23 @@ function wireWall(
   return p;
 }
 
-it("refuses the named marker when foreign wires enclose its pin", () => {
-  const fixture = rc(true);
-  const { options, marker } = fixture;
-  wireWall(fixture, -4, -4, 4, 4);
-  expect(() => applyNativePlan(options)).toThrow(
-    expect.objectContaining({
-      cause: expect.objectContaining({
-        code: "NATIVE_MARKER_UNSEATED",
-        marker: marker.instanceId,
+it.each([false, true])(
+  "refuses the named marker when foreign wires enclose its pin (with blocking ink=%s)",
+  (blockedByInk) => {
+    const { project, wire, marker, home } = rcSource(true);
+    if (blockedByInk) addAttachmentNote(project, { x: 332, y: 68 });
+    const options = input(project, wire);
+    wireWall({ options, home }, -4, -4, 4, 4);
+    expect(() => applyNativePlan(options)).toThrow(
+      expect.objectContaining({
+        cause: expect.objectContaining({
+          code: "NATIVE_MARKER_UNSEATED",
+          marker: marker.instanceId,
+        }),
       }),
-    }),
-  );
-});
+    );
+  },
+);
 
 it("publishes a 12-unit ground lead in a gap between coarse seats", () => {
   const fixture = rc(false);
@@ -577,10 +582,11 @@ it("publishes a copied ground when a movable note covers its attachment point", 
   const noteBounds = labels.labelBounds(noteId);
   if (!noteBounds) throw new Error("The published drawing is missing the note");
   const conflicts = labels.conflictsAt(noteBounds, noteId);
-  if (conflicts.includes(marker.instanceId) || conflicts.includes(lead.id))
-    expect(applied.report.drawingWarnings).toContainEqual(
-      expect.objectContaining({ objectId: noteId }),
-    );
+  expect(conflicts).not.toContain(marker.instanceId);
+  expect(conflicts).not.toContain(lead.id);
+  expect(applied.report.drawingWarnings ?? []).not.toContainEqual(
+    expect.objectContaining({ objectId: noteId }),
+  );
 });
 
 it("keeps the copied ground clear of the authored note position when another seat fits", () => {
@@ -609,28 +615,120 @@ it("keeps the copied ground clear of the authored note position when another sea
   );
 });
 
-it("preserves the attachment obstacle when a locked stroke fixes its touching note", () => {
-  const { project, wire, marker } = rcSource(false);
-  const position = { x: 332, y: 68 };
-  addAttachmentNote(project, position);
-  project.documents[0]!.drafting!.objects.push({
-    id: "locked-circle",
-    kind: "circle",
-    anchor: { kind: "free", position },
-    center: position,
-    radius: 1,
-    lineStyle: "solid",
-    locked: true,
-    zIndex: 0,
-  });
+it.each([false, true])(
+  "keeps a locked stroke in place and warns once per object crossing the new lead (touching note=%s)",
+  (touchingNote) => {
+    const { project, wire } = rcSource(false);
+    const position = { x: 332, y: 68 };
+    const ids = ["locked-circle"];
+    project.documents[0]!.drafting = { objects: [] };
+    if (touchingNote) ids.push(addAttachmentNote(project, position));
+    project.documents[0]!.drafting!.objects.push({
+      id: "locked-circle",
+      kind: "circle",
+      anchor: { kind: "free", position },
+      center: position,
+      radius: 1,
+      lineStyle: "solid",
+      locked: true,
+      zIndex: 0,
+    });
+    const applied = publish(input(project, wire));
+    expect(applied.project.documents[0]!.drafting).toEqual(
+      project.documents[0]!.drafting,
+    );
+    expect(
+      applied.report.drawingWarnings?.map((w) => w.objectId).sort(),
+    ).toEqual(ids.sort());
+    for (const id of ids)
+      expect(
+        applied.browser.result.diagnostics.filter(
+          (d) => d.severity === "warning" && d.message.includes(id),
+        ),
+      ).toHaveLength(1);
+  },
+);
+
+it.each([false, true])(
+  "publishes with one warning when a fixed free label covers the only marker seat (direct contact=%s)",
+  (direct) => {
+    const { project, wire, marker } = rcSource(
+      false,
+      direct ? { x: 332, y: 64 } : undefined,
+    );
+    const doc = project.documents[0]!;
+    doc.presentation.grid = 2;
+    const label = doc.annotations.find((a) => a.id === "instance-label-R1")!;
+    label.anchor = { kind: "free", position: { x: 328, y: direct ? 84 : 68 } };
+    label.locked = true;
+    const options = input(project, wire);
+    if (direct)
+      options.plan.edits.push({
+        kind: "set_layout_group",
+        group: {
+          id: "locked-copy",
+          kind: "custom",
+          objectIds: [marker.instanceId],
+          locked: true,
+        },
+      });
+    const applied = publish(options);
+    const saved = applied.project.documents[0]!;
+    expect(saved.annotations.find((a) => a.id === label.id)).toMatchObject({
+      anchor: label.anchor,
+      locked: true,
+    });
+    expect(applied.report.drawingWarnings?.map((w) => w.objectId)).toEqual([
+      label.id,
+    ]);
+    const action = applied.report.nativeMarkerSeats.actions.find(
+      (a) => a.instanceId === marker.instanceId,
+    );
+    if (direct) {
+      expect(action).toBeUndefined();
+      expect(
+        saved.instances.find((i) => i.id === marker.instanceId)?.placement,
+      ).toEqual(
+        doc.instances.find((i) => i.id === marker.instanceId)?.placement,
+      );
+    } else {
+      expect(action).toBeDefined();
+    }
+  },
+);
+
+it("warns for a note on the middle piece of a marker lead split at two junctions", () => {
+  const { project, wire, netId } = rcSource(false);
+  const doc = project.documents[0]!;
+  const label = doc.annotations.find((a) => a.id === "instance-label-R1")!;
+  label.anchor = { kind: "free", position: { x: 328, y: 68 } };
+  label.locked = true;
+  const noteId = addAttachmentNote(project, { x: 332, y: 73 });
+  const note = doc.drafting!.objects[0]!;
+  note.locked = true;
+  note.styleOverride = { sizeScale: 0.35 };
   const options = input(project, wire);
-  expect(() => applyNativePlan(options)).toThrow(
-    expect.objectContaining({
-      cause: expect.objectContaining({
-        code: "NATIVE_MARKER_UNSEATED",
-        marker: marker.instanceId,
-      }),
-    }),
+  const start = junction(options.plan, netId, "upper-tap", { x: 332, y: 66 });
+  const end = junction(options.plan, netId, "lower-tap", { x: 332, y: 78 });
+
+  const applied = publish(options);
+  const saved = applied.project.documents[0]!;
+  const savedNote = saved.drafting?.objects.find((o) => o.id === noteId);
+  if (savedNote?.kind !== "text") throw new Error("Missing published note");
+  const resolver = createProjectSymbolResolver(applied.project, builtInSymbols);
+  const clearance = createLabelClearanceContext(saved, resolver);
+  const bounds = resolveDraftingTextInkBounds(
+    saved,
+    resolver,
+    savedNote,
+    clearance.routing,
+  );
+  const hits = clearance.wireInkAt(bounds);
+  expect(
+    saved.routes.filter((r) => hits.includes(r.id)).map(routeEndpoints),
+  ).toEqual([[start, end]]);
+  expect(applied.report.drawingWarnings?.map((w) => w.objectId).sort()).toEqual(
+    [noteId, label.id].sort(),
   );
 });
 
