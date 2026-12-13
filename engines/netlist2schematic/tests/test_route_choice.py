@@ -1,0 +1,73 @@
+"""Verify the boundary between the admission tests and optional route preference."""
+import os
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from netlist2schematic.plugins.organization.branch_layout import select_results
+from netlist2schematic.flow.presentation_eligibility import choose
+
+
+FLAG = 'NETLIST2SCHEMATIC_RSI_ROUTE_CHOICE'
+
+
+def result(tag, length, bends, crossings=1, *, error=0, symbol='nmos', valid=True):
+    pl = SimpleNamespace(pin_world=lambda i, pin: (13 + i * error, i * 30))
+    kinds = [{'symbol': symbol}, {'symbol': symbol}]
+    pins = ('S', 'D') if symbol == 'nmos' else ('E', 'C')
+    nets = {'x': [('a', pins[0]), ('b', pins[1])]}
+    metrics = dict(bends=bends, crossings=crossings, wirelength=length)
+    return (None, pl, kinds, nets, {'a': 0, 'b': 1}, {}, ([], metrics, dict(valid=valid)),
+            dict(outside_length=30, detour=50), str(tag))
+
+
+@patch.dict(os.environ, {FLAG: 'shorter'})
+class RouteChoiceTests(unittest.TestCase):
+    def test_bounded_preference_is_stable_and_reversible(self):
+        old, new = result(3, 1500, 5), result(2, 1350, 6)
+        for values in ([old, new], [new, old]):
+            winner, report = select_results(values)
+            self.assertIs(winner, new)
+            self.assertTrue(report['route_choice']['changed'])
+            self.assertEqual(report['selected_metrics']['wirelength'], 1350)
+            self.assertEqual(report['candidates'][0]['candidate_id'], '2')
+            with patch.dict(os.environ, {FLAG: 'off'}):
+                winner, report = select_results(values)
+                self.assertIs(winner, old)
+                self.assertNotIn('route_choice', report)
+
+    def test_limits(self):
+        old = result(2, 2000, 5)
+        for new in (result(3, 1801, 6), result(3, 1200, 7), result(3, 1200, 6, 2),
+                    result(3, 1200, 6, valid=False), result(1, 900, 6)):
+            self.assertIs(select_results([old, new])[0], old)
+        self.assertIs(select_results([old])[0], old)
+        self.assertEqual(select_results([result(2, 1000, 4), result(3, 851, 5)])[0][8], '2')
+
+    def test_detour_and_outside_evidence(self):
+        old = result(2, 2000, 5)
+        for key in ('detour', 'outside_length'):
+            for value in (None, 100., float('nan')):
+                new = result(3, 1300, 6)
+                new[7][key] = value
+                self.assertIs(select_results([old, new])[0], old)
+
+    def test_preserve_actual_series_pins(self):
+        for symbol in ('nmos', 'pnp'):
+            old = result(2, 1600, 8, symbol=symbol)
+            new = result(3, 1400, 9, symbol=symbol, error=20)
+            self.assertIs(select_results([old, new])[0], old)
+            for row in (old, new):
+                row[3]['x'].append(('c', '1'))
+            self.assertIs(select_results([old, new])[0], new)
+
+    def test_presentation_failure_still_excludes_preferred_drawing(self):
+        old, new = result(2, 1600, 8), result(3, 1400, 9)
+        checked = []
+        def check(row):
+            checked.append(row[8])
+            return dict(status='failed' if row is new else 'valid')
+        chosen, report = choose([old, new], select_results, check)
+        self.assertIs(chosen, old)
+        self.assertEqual(checked, ['3', '2'])
+        self.assertEqual(report['selected_candidate'], '2')
