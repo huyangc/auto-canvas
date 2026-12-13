@@ -416,7 +416,7 @@ def compatible(source, target, index):
 
 
 def select_results(results):
-    """Protect confirmed frames, then retain bends/crossings/length ordering."""
+    """Validate branch organization before the bounded two-candidate comparison."""
     from netlist2schematic.flow.candidate_selection import select_result
     eligible=[];excluded=[]
     for row in results:

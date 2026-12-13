@@ -29,6 +29,7 @@ class RouteChoiceTests(unittest.TestCase):
             winner, report = select_results(values)
             self.assertIs(winner, new)
             self.assertTrue(report['route_choice']['changed'])
+            self.assertTrue(report['relative_wirelength_or_crossing_caps_applied'])
             self.assertEqual(report['selected_metrics']['wirelength'], 1350)
             self.assertEqual(report['candidates'][0]['candidate_id'], '2')
             with patch.dict(os.environ, {FLAG: 'off'}):

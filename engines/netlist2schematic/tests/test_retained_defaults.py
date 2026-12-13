@@ -44,14 +44,33 @@ class RetainedDefaultTests(unittest.TestCase):
                        'NETLIST2SCHEMATIC_RSI_SUPPLY_ROWS': 'channel',
                        'NETLIST2SCHEMATIC_RSI_TRACK_SAMPLING': 'adaptive'}
         local_axis = {'NETLIST2SCHEMATIC_RSI_LOCAL_AXIS': 'centered'}
-        selection = {'NETLIST2SCHEMATIC_RSI_ROUTE_CHOICE': 'off',
-                     'NETLIST2SCHEMATIC_RSI_BRANCH_TAP': 'off'}
+        selection = {'NETLIST2SCHEMATIC_RSI_ROUTE_CHOICE': 'sparse',
+                     'NETLIST2SCHEMATIC_RSI_BRANCH_TAP': 'shared'}
         self.assertEqual({key: strategy_mode(key) for key in selection}, selection)
         self.assertEqual(len(set(RETAINED) - set(round_five) - set(coupled) - set(reliability) - set(local_axis) - set(selection)), 14)
         self.assertEqual({key: strategy_mode(key) for key in local_axis}, local_axis)
         self.assertEqual({key: strategy_mode(key) for key in reliability}, reliability)
         self.assertEqual({key: strategy_mode(key) for key in round_five}, round_five)
         self.assertEqual({key: strategy_mode(key) for key in coupled}, coupled)
+
+    def test_route_choice_and_shared_taps_are_default_and_independently_reversible(self):
+        from tests.test_branch_tap import FLAG as tap, fixture as tap_fixture, run
+        from tests.test_route_choice import FLAG as choice, result, select_results
+
+        def observe():
+            old, new = result(2, 2000, 4), result(3, 1750, 5)
+            selected, report = select_results([old, new])
+            _, placement = run(tap_fixture())
+            return (selected[8], report.get('route_choice', {}).get('mode'),
+                    any('shared_tap' in m for m in placement['modules']))
+
+        self.assertEqual(observe(), ('3', 'sparse', True))
+        with patch.dict(os.environ, {choice: 'off'}):
+            self.assertEqual(observe(), ('2', None, True))
+        with patch.dict(os.environ, {tap: 'off'}):
+            self.assertEqual(observe(), ('3', 'sparse', False))
+        with patch.dict(os.environ, {choice: 'off', tap: 'off'}):
+            self.assertEqual(observe(), ('2', None, False))
 
     def test_default_bridge_reserves_only_missing_gap_and_has_independent_rollback(self):
         from tests.test_bridge_reservation import BridgeReservationTests, incumbent, PAR, OPTIONS

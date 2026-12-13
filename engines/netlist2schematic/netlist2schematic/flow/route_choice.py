@@ -84,7 +84,8 @@ def compare_primary(results, chosen, report, mode):
         policy = 'sparse-shortcut-v2' if mode == 'sparse' else 'one-bend-shortcut-v1'
         report.update(policy=policy, selected_candidate=str(other[8]),
                       selected_metrics={k: other[6][1][k] for k in report['ranking']},
-                      layout_preferences_used_for_selection=True)
+                      layout_preferences_used_for_selection=True,
+                      relative_wirelength_or_crossing_caps_applied=True)
         report['candidates'].reverse()
         return other, report
     return chosen, report
