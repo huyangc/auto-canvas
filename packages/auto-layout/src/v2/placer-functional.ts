@@ -148,10 +148,15 @@ export function generateFunctionalCandidatesV2(
   locked: readonly { id: string; bounds: DerivedRect }[],
   originals: readonly PlacementCandidateV2[] = [],
 ) {
-  const { evaluations = 24, signal, deadline } = options.search ?? {};
+  const { evaluations = 24, signal } = options.search ?? {};
+  // Share one cutoff with the pin-alignment sweeps, leaving time for routing.
+  const search =
+    options.search?.deadline === undefined
+      ? options.search
+      : { ...options.search, deadline: options.search.deadline - 80 };
+  const deadline = search?.deadline;
   const stop = () =>
-    !!signal?.aborted ||
-    (deadline !== undefined && Date.now() + 80 >= deadline);
+    !!signal?.aborted || (deadline !== undefined && Date.now() >= deadline);
   const choices: PlacementCandidateV2[] = [];
   if (
     evaluations < 2 ||
@@ -183,12 +188,8 @@ export function generateFunctionalCandidatesV2(
     };
     const raw = realizeCoordinatesV2(ir, state, gains, locked, "functional");
     if (stop()) break;
-    const candidate = selectPlacementFinalistsV2(
-      ir,
-      [raw],
-      1,
-      options.search,
-    )[0]!;
+    const candidate = selectPlacementFinalistsV2(ir, [raw], 1, search)[0]!;
+    if (stop()) break;
     const sig = placementSignatureV2(candidate);
     if (seen.has(sig)) continue;
     seen.add(sig);
