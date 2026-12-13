@@ -78,6 +78,37 @@ class RouteChoiceTests(unittest.TestCase):
         new[6][0][1][1].clear()
         self.assertIs(select_results([old, new])[0], old)
 
+    @patch.dict(os.environ, {FLAG: 'sparse'})
+    def test_no_crossing_budget_keeps_bend_first_choice(self):
+        old, new = result(2, 2000, 5, 2), result(3, 1500, 6, 2)
+        with patch('netlist2schematic.postprocess.route_tradeoff.crossing_identities',
+                   side_effect=AssertionError('no scan after deadline')):
+            winner, report = select_results([old, new], choice_deadline=0.)
+        self.assertIs(winner, old)
+        self.assertEqual(report['route_choice']['reason'], 'crossing_budget')
+        self.assertFalse(report['route_choice']['changed'])
+
+    @patch.dict(os.environ, {FLAG: 'sparse'})
+    def test_expired_second_scan_discards_the_partial_comparison(self):
+        from netlist2schematic.routing.orthogonal_router import RoutingFailure
+        old, new = result(2, 2000, 5, 2), result(3, 1500, 6, 2)
+        timeout = RoutingFailure('time', dict(reason='quality_time_budget'))
+        with patch('netlist2schematic.flow.route_choice.crowded_count',
+                   side_effect=[0, timeout]) as scan:
+            winner, report = select_results([old, new])
+        self.assertIs(winner, old)
+        self.assertEqual(report['route_choice']['reason'], 'crossing_budget')
+        self.assertEqual(scan.call_args_list[0].args[1], scan.call_args_list[1].args[1])
+
+    @patch.dict(os.environ, {FLAG: 'sparse'})
+    def test_presentation_reuses_the_first_pair_comparison(self):
+        old, new = result(2, 2000, 5), result(3, 1500, 6)
+        with patch('netlist2schematic.flow.route_choice.crowded_count', return_value=0) as scan:
+            winner, report = choose([old, new], select_results, lambda row: dict(status='valid'))
+        self.assertIs(winner, new)
+        self.assertEqual(scan.call_count, 2)
+        self.assertEqual(report['presentation_eligibility']['selected_candidate'], '3')
+
     def test_presentation_failure_still_excludes_preferred_drawing(self):
         old, new = result(2, 1600, 8), result(3, 1400, 9)
         checked = []

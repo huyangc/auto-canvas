@@ -415,7 +415,7 @@ def compatible(source, target, index):
     return bool(other and other['signature']==plan['signature'] and valid(source))
 
 
-def select_results(results):
+def select_results(results, *, choice_deadline=None):
     """Validate branch organization before the bounded two-candidate comparison."""
     from netlist2schematic.flow.candidate_selection import select_result
     eligible=[];excluded=[]
@@ -434,5 +434,5 @@ def select_results(results):
     mode = strategy_mode('NETLIST2SCHEMATIC_RSI_ROUTE_CHOICE')
     if mode in ('shorter', 'sparse'):
         from netlist2schematic.flow.route_choice import compare_primary
-        return compare_primary(eligible, chosen, report, mode)
+        return compare_primary(eligible, chosen, report, mode, deadline=choice_deadline)
     return chosen,report
