@@ -137,7 +137,15 @@ export function alignCaptionLines(
       },
     };
     const { inkBounds: box, position: at } = ctx.measure(seat);
-    if (Math.abs(at[axis] - position[axis] - d) > 1e-7) return;
+    // captionLines groups every member sharing this coordinate and
+    // offset. At an L corner the other guide uses only the perpendicular
+    // coordinate and offset. Leave both fixed, even for a rotated owner.
+    const other = axis === "x" ? "y" : "x";
+    if (
+      at[other] !== position[other] ||
+      Math.abs(at[axis] - position[axis] - d) > 1e-7
+    )
+      return;
 
     const next = gap(box, body);
     if (

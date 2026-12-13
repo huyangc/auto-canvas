@@ -20,7 +20,7 @@ import {
 import type { resolveDocumentLogicalNets } from "./logical-net.js";
 import { deriveMosBulkRouteFamily } from "./mos-bulk.js";
 import { buildBoundsSpatialIndex, type SpatialEntry } from "./spatial-index.js";
-import { strokePath } from "./wire-stroke.js";
+import { strokePath, type SightlineTest } from "./wire-stroke.js";
 import type { wireHopRuns } from "./wire-hops.js";
 
 /** Aggregate ink stays an appearance choice on top of the kept Wire style. */
@@ -166,6 +166,7 @@ type Patch = {
   ids: readonly string[];
   bounds: Rect;
   meets?: ((box: Rect) => boolean) | undefined;
+  crosses?: SightlineTest | undefined;
 };
 
 /** Index the conductor paths, including miter bridges and bus taps.
@@ -181,9 +182,18 @@ export function createWireInkIndex(
   const style = resolveDocumentStyleProfile(doc.presentation);
   const patches: SpatialEntry<Patch>[] = [];
   const paint =
-    (ids: readonly string[]) =>
-    (bounds: Rect, meets?: (rect: Rect) => boolean) => {
-      patches.push({ bounds, value: { ids, bounds, meets } });
+    (ids: readonly string[], main = false) =>
+    (
+      bounds: Rect,
+      meets?: (rect: Rect) => boolean,
+      crosses?: SightlineTest,
+    ) => {
+      // Only the main path separates a caption from its owner. Decorative
+      // taps and miter bridges still count for direct contact with ink.
+      patches.push({
+        bounds,
+        value: { ids, bounds, meets, crosses: main ? crosses : undefined },
+      });
     };
   const incident = new Map<string, RouteBranch[]>();
   for (const route of doc.routes) {
@@ -206,7 +216,7 @@ export function createWireInkIndex(
       width,
       style.miterLimit,
       dash,
-      add,
+      paint([route.id], true),
     );
     for (const join of path.endpointJoins) {
       if (join.kind === "terminal-miter")
@@ -255,7 +265,7 @@ export function createWireInkIndex(
     );
   }
   const index = buildBoundsSpatialIndex(patches, doc.presentation.grid * 8);
-  return (box: Rect) => {
+  const at = (box: Rect) => {
     if (box.width <= 0 || box.height <= 0) return [];
     const ids = new Set<string>();
     for (const item of index.queryBounds(box)) {
@@ -272,4 +282,17 @@ export function createWireInkIndex(
     }
     return [...ids].sort();
   };
+  const crossings = (from: Point, to: Point) => {
+    const span = {
+      x: Math.min(from.x, to.x),
+      y: Math.min(from.y, to.y),
+      width: Math.abs(to.x - from.x),
+      height: Math.abs(to.y - from.y),
+    };
+    const ids = new Set<string>();
+    for (const item of index.queryBounds(span))
+      if (item.crosses?.(from, to)) for (const id of item.ids) ids.add(id);
+    return [...ids].sort();
+  };
+  return { at, crossings };
 }

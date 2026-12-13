@@ -1,5 +1,11 @@
+import { alignCaptionLines } from "../src/caption-lines.js";
 import { preservesDrawingReflections } from "../src/drawing-ports.js";
-import { captionMargin, separated, wiresAtInk } from "../src/drawing-labels.js";
+import {
+  captionLines,
+  captionMargin,
+  separated,
+  wiresAtInk,
+} from "../src/drawing-labels.js";
 import { shortenLeads } from "../src/leading-edge.js";
 import { improveSignalTracks, refineDrawing } from "../src/signal-tracks.js";
 import {
@@ -1892,6 +1898,112 @@ it("uses the displayed arch and the opening below it for a caption sightline", (
   ]);
 });
 
+it.each([
+  ["dashed", 6, 10],
+  ["dotted", 2, 5],
+] as const)(
+  "ignores a %s gap on the sightline but keeps the diagnostic centreline",
+  (lineStyle, on, period) => {
+    const d = crossingWires();
+    const route = d.routes[0]!;
+    route.styleOverride = { lineStyle };
+    const ctx = createLabelClearanceContext(d, resolver);
+    const a = ctx.routing.routes.get(route.id)!.centerline[0]!;
+    for (const span of [
+      on - 0.5,
+      on,
+      on + 0.5,
+      period - 0.5,
+      period,
+      period + 0.5,
+    ]) {
+      const x = a.x + span;
+      const from = { x: x - 1, y: a.y - 4 },
+        to = { x: x + 1, y: a.y + 4 };
+      const expected = span > on && span < period ? [] : [route.id];
+      expect(ctx.crossings(from, to)).toEqual([route.id]);
+      expect(ctx.drawnCrossings(from, to)).toEqual(expected);
+      expect(ctx.drawnCrossings(to, from)).toEqual(expected);
+      expect(ctx.drawnCrossings(from, { x, y: a.y })).toEqual([]);
+    }
+  },
+);
+
+it("continues the sightline dash phase around a bend", () => {
+  const d = crossingWires(),
+    route = d.routes[0]!;
+  const [start, end] = routeEndpoints(route);
+  const a = createLabelClearanceContext(d, resolver).routing.routes.get(
+    route.id,
+  )!.centerline[0]!;
+  const x = a.x + 13;
+  d.routes[0] = createRoutePath({
+    id: route.id,
+    netId: route.netId,
+    start,
+    end,
+    bends: [
+      { x, y: a.y },
+      { x, y: a.y + 20 },
+      { x: x + 25, y: a.y + 20 },
+      { x: x + 25, y: a.y },
+    ],
+    modes: ["manual", "manual", "manual", "manual", "manual"],
+    styleOverride: { lineStyle: "dashed" },
+  });
+  const ctx = createLabelClearanceContext(d, resolver);
+  const hits = (dy: number) =>
+    ctx.drawnCrossings({ x: x - 2, y: a.y + dy }, { x: x + 2, y: a.y + dy });
+  expect(hits(2)).toEqual([route.id]);
+  expect(hits(5)).toEqual([]);
+  expect(hits(8)).toEqual([route.id]);
+});
+
+it.each([1, -1])(
+  "counts only painted parts of a hop and continues the dash past it (direction %i)",
+  (dir) => {
+    const d = crossingWires();
+    d.presentation.crossingStyle = "hop";
+    const route = d.routes[0]!;
+    const [left, right] = routeEndpoints(route);
+    d.routes[0] = createRoutePath({
+      id: route.id,
+      netId: route.netId,
+      start: dir > 0 ? left : right,
+      end: dir > 0 ? right : left,
+      bends: [],
+      modes: ["manual"],
+      styleOverride: { lineStyle: "dashed" },
+    });
+    const ctx = createLabelClearanceContext(d, resolver);
+    const a = ctx.routing.routes.get(route.id)!.centerline[0]!;
+    // The hop over x=160 consumes 4π units from the end of the first straight.
+    const lead = Math.abs(160 - a.x) - 4;
+    const hit = (x: number) => ctx.drawnCrossings({ x, y: 114 }, { x, y: 121 });
+    for (const phase of [3.5, 8.5]) {
+      const distance = (phase + 10 - (lead % 10)) % 10;
+      const expected = phase < 6 ? [route.id] : [];
+      expect(hit(160 - dir * 4 * Math.cos(distance / 4))).toEqual(expected);
+      const tail = 10 + ((phase + 10 - ((lead + 4 * Math.PI) % 10)) % 10);
+      expect(hit(160 + dir * (4 + tail))).toEqual(expected);
+    }
+    // A chord just above the wire can meet two gaps, or a gap followed
+    // by paint. A cap exactly on the sightline is also visible.
+    expect(lead % 10).toBe(6);
+    const chord = (s: number) => {
+      const y = 120 - 4 * Math.sin(s / 4);
+      return ctx.drawnCrossings(
+        { x: 160 - dir * 5, y },
+        { x: 160 + dir * 5, y },
+      );
+    };
+    expect(chord(2)).toEqual(["wire-down"]);
+    expect(chord(3.5)).toEqual([route.id, "wire-down"]);
+    for (const s of [4, 10])
+      expect(hit(160 - dir * 4 * Math.cos(s / 4))).toEqual([route.id]);
+  },
+);
+
 it("tests the curved stroke by radius instead of padding its bounding box", () => {
   const d = crossingWires();
   d.presentation.crossingStyle = "hop";
@@ -2196,6 +2308,156 @@ it.each(["x", "y"] as const)(
       throw new Error("missing second caption");
     b.annotation.locked = true;
     expect(isolate(held).edits).toEqual(held);
+  },
+);
+
+function nameAt(
+  i: SchematicDocument["instances"][number],
+  localOffset: { x: number; y: number },
+  alignment: "start" | "middle" = "middle",
+  locked = false,
+): SchematicEdit {
+  const { x, y } = i.placement!.position;
+  return {
+    kind: "upsert_schematic_annotation",
+    annotation: {
+      id: "name-" + i.id,
+      kind: "instance-label",
+      content: { runs: [{ kind: "text", value: i.id }] },
+      anchor: {
+        kind: "object",
+        objectId: i.id,
+        localOffset,
+        fallbackPosition: { x: x + localOffset.x, y: y + localOffset.y },
+      },
+      alignment,
+      rotation: 0,
+      locked,
+    },
+  };
+}
+
+it.each([
+  ["R184", clearStruckLabels],
+  ["R186", alignCaptionLines],
+] as const)(
+  "%s leaves a clear name across a dash gap and fixes a genuinely interrupted view",
+  (rule, refine) => {
+    const group = rule === "R186";
+    const source = circuit(
+      {
+        a: "resistor",
+        b: "resistor",
+        c: "resistor",
+        ...(group ? { d: "resistor" } : {}),
+      },
+      { wire: ["a.1", "b.2"] },
+    );
+    for (const [j, i] of source.instances.entries())
+      i.placement = {
+        position: { x: [70, 350, 160, 260][j]!, y: j < 2 ? 120 : 90 },
+        rotation: 90,
+        mirror: "none",
+      };
+    source.routes = [
+      createRoutePath({
+        id: "crossbar",
+        netId: "wire",
+        start: { kind: "terminal", instanceId: "a", pinName: "1" },
+        end: { kind: "terminal", instanceId: "b", pinName: "2" },
+        bends: [],
+        modes: ["manual"],
+        styleOverride: { lineStyle: "dashed" },
+      }),
+    ];
+    // The two name positions are clear of all ink. Only the second
+    // sightline cuts the painted part of the wire at y=120.
+    for (const x of [-3, 3]) {
+      const edits = source.instances
+        .slice(2)
+        .map((i) => nameAt(i, { x, y: 48 }));
+      const final = apply(source, edits);
+      const ctx = createLabelClearanceContext(final, resolver);
+      for (const a of ctx.visible) expect(ctx.clearAt(a)).toBe(true);
+      const next = refine(
+        source,
+        resolver,
+        { result: { edits, groups: [], diagnostics: [] }, final },
+        () => false,
+        source,
+        0,
+      );
+      const after = apply(source, next.result.edits);
+      if (x < 0) expect(next.result.edits).toEqual(edits);
+      else
+        for (const a of after.annotations) {
+          if (a.anchor.kind !== "object") throw Error("lost caption owner");
+          expect(a.anchor.fallbackPosition.y).toBeLessThan(120);
+        }
+      expect(after.annotations).toHaveLength(edits.length);
+      expect(after.routes).toEqual(final.routes);
+      expect(checkGate0Integrity(source, after, resolver).ok).toBe(true);
+    }
+  },
+);
+
+it.each(["x", "y"] as const)(
+  "keeps both guides at an L corner when moving a shared %s coordinate",
+  (axis) => {
+    const column = axis === "x";
+    const source = circuit(
+      { a: "resistor", b: "resistor", c: "resistor", neighbour: "resistor" },
+      {},
+    );
+    for (const i of source.instances) {
+      const u = i.id === "neighbour" ? 150 : i.id === "c" ? 300 : 100;
+      const v = i.id === "b" ? 240 : 100;
+      i.placement = {
+        position: column ? { x: u, y: v } : { x: v, y: u },
+        rotation: column ? 0 : 90,
+        mirror: "none",
+      };
+    }
+    // A-B can move together. A also lines up with C, which cannot move.
+    const edits = source.instances
+      .slice(0, 3)
+      .map((i) =>
+        nameAt(
+          i,
+          column ? { x: 22, y: 4 } : { x: 0, y: 29 },
+          column ? "start" : "middle",
+          i.id === "c",
+        ),
+      );
+    const final = apply(source, edits);
+    const result = alignCaptionLines(
+      source,
+      resolver,
+      { result: { edits, groups: [], diagnostics: [] }, final },
+      () => false,
+      source,
+      0,
+    );
+    const after = apply(source, result.result.edits);
+    function guides(doc: SchematicDocument) {
+      const ctx = createLabelClearanceContext(doc, resolver);
+      return captionLines(doc, ctx).lines.map((l) => ({
+        axis: l.axis,
+        ids: l.members.map((a) => a.id),
+      }));
+    }
+    expect(guides(final)).toEqual([
+      { axis: "x", ids: ["name-a", column ? "name-b" : "name-c"] },
+      { axis: "y", ids: ["name-a", column ? "name-c" : "name-b"] },
+    ]);
+    expect(guides(after)).toEqual(guides(final));
+    const coordinate = (doc: SchematicDocument) => {
+      const ctx = createLabelClearanceContext(doc, resolver);
+      return ctx.measure(doc.annotations[0]!).position[axis];
+    };
+    expect(coordinate(after)).toBeLessThan(coordinate(final));
+    expect(after.annotations[2]).toEqual(final.annotations[2]);
+    expect(checkGate0Integrity(source, after, resolver).ok).toBe(true);
   },
 );
 
@@ -2638,3 +2900,122 @@ it.each([0, 90] as const)(
     ).toBe(true);
   },
 );
+
+function detouredRows(rows: number, caption = false) {
+  const source = circuit({}, {});
+  function add(id: string, x: number, y: number) {
+    source.instances.push({
+      id,
+      symbolId: "resistor",
+      placement: { position: { x, y }, rotation: 90, mirror: "none" },
+    });
+  }
+  const edits: SchematicEdit[] = [];
+  for (let i = 0; i < rows; i++) {
+    const y = 100 + 140 * i;
+    add("a" + i, 70, y);
+    add("b" + i, 280, y);
+    const left = { instanceId: "a" + i, pinName: "1" };
+    const right = { instanceId: "b" + i, pinName: "2" };
+    source.nets.push({ id: "n" + i, terminals: [left, right] });
+    const via = y + (caption ? 110 : 40);
+    const route = createRoutePath({
+      id: "wire" + i,
+      netId: "n" + i,
+      start: { kind: "terminal", ...left },
+      end: { kind: "terminal", ...right },
+      bends: [
+        { x: 130, y },
+        { x: 130, y: via },
+        { x: 210, y: via },
+        { x: 210, y },
+      ],
+      modes: ["auto", "auto", "auto", "auto", "auto"],
+    });
+    source.routes.push(route);
+    edits.push({ kind: "set_route_path", route });
+  }
+  if (caption) {
+    // R's name sits in the direct channel at y=100, closer to its
+    // neighbour than to R. The bottom row fixes the drawing envelope.
+    add("R", 170, 170);
+    add("bottom", 70, 300);
+    add("neighbour", 170, 130);
+    edits.push(
+      nameAt(
+        source.instances.find((i) => i.id === "R")!,
+        { x: 0, y: -66 },
+      ),
+    );
+  }
+  const final = apply(source, edits);
+  const run = (skip = false, reserved = 0, stop = () => false) =>
+    tracePlanning(
+      new Set(["R183", "R185", "R187", "R186", ...(skip ? ["R188"] : [])]),
+      () =>
+        refineDrawing(
+          source,
+          resolver,
+          { edits, groups: [], diagnostics: [] },
+          final,
+          stop,
+          source,
+          reserved,
+        ).result,
+      () => undefined,
+    );
+  return { source, edits, final, run };
+}
+
+it("revisits a blocked channel after its caption moves out of the way", () => {
+  const { source, run, final, edits } = detouredRows(1, true);
+  const blocked = run(true);
+  const cleared = apply(source, blocked.edits);
+  expect(cleared.routes).toEqual(final.routes);
+  expect(cleared.annotations).not.toEqual(final.annotations);
+  expect(ruleTrace(blocked)?.R184).toMatchObject({ ran: 1, adopted: 1 });
+  const result = run();
+  const after = apply(source, result.edits);
+  expect(after.routes[0]?.legs).toHaveLength(1);
+  expect(after.instances).toEqual(cleared.instances);
+  expect(after.annotations).toEqual(cleared.annotations);
+  expect(checkGate0Integrity(source, after, resolver).ok).toBe(true);
+  expect(computeEnergyV2(after, resolver).total).toBeLessThan(
+    computeEnergyV2(cleared, resolver).total,
+  );
+  expect(ruleTrace(result)?.R188).toMatchObject({ ran: 1, adopted: 1 });
+  const full = run(
+    false,
+    MAX_SCHEMATIC_EDITS_PER_TRANSACTION - blocked.edits.length,
+  );
+  expect(full.edits).toEqual(blocked.edits);
+  expect(ruleTrace(full)?.R188.ran).toBe(0);
+  expect(run(false, 0, () => true).edits).toEqual(edits);
+});
+
+it("bounds the finishing sweep and skips it without an intervening change", () => {
+  const { source, run } = detouredRows(11);
+  const bent = (result: ReturnType<typeof run>) =>
+    apply(source, result.edits).routes.filter((r) => r.legs.length > 1).length;
+  expect(bent(run(true))).toBe(4);
+  expect(bent(run())).toBe(1);
+  const single = detouredRows(1);
+  const done = single.run();
+  const straight = apply(single.source, done.edits);
+  const stable = tracePlanning(
+    new Set(["R183", "R185", "R187"]),
+    () =>
+      refineDrawing(
+        single.source,
+        resolver,
+        done,
+        straight,
+        () => false,
+        single.source,
+        0,
+      ).result,
+    () => undefined,
+  );
+  expect(stable.edits).toEqual(done.edits);
+  expect(ruleTrace(stable)?.R188.ran).toBe(0);
+});
