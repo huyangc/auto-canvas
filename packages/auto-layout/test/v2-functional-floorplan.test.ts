@@ -188,6 +188,29 @@ it("seats the shared supply on the translated differential pair axis", () => {
   };
   expect(x("supply")).toBe((x("p") + x("q")) / 2);
   expect(x("supply")).toBe(x("tail"));
+  // Split the same logical signal at the row boundary. Neither base net
+  // has terminals on both rows by itself.
+  const link = ir.nets.get("a");
+  if (!link) throw Error("missing a");
+  const nets = new Map(ir.nets);
+  nets.set("a", {
+    ...link,
+    terminals: link.terminals.filter((t) => t.instanceId === "in1"),
+  });
+  nets.set("fragment", {
+    ...link,
+    netId: "fragment",
+    terminals: link.terminals.filter((t) => t.instanceId !== "in1"),
+  });
+  const split = realizeCoordinatesV2(
+    { ...ir, nets },
+    state,
+    findGainStagesV2(ir),
+    [],
+    "functional",
+  );
+  for (const id of ["l", "r", "tail", "supply"])
+    expect(split.placements.get(id)?.position.x).toBe(x(id));
 });
 
 it("passes the generation cutoff to pin alignment and discards an overrun", () => {
@@ -195,15 +218,16 @@ it("passes the generation cutoff to pin alignment and discards an overrun", () =
   const search = { ...options.search, deadline: 1000 };
   const now = vi.spyOn(Date, "now").mockReturnValue(919);
   const polish = vi
-    .spyOn(pinAlignment, "selectPlacementFinalistsV2")
-    .mockImplementation((_ir, pool) => {
+    .spyOn(pinAlignment, "polishPinAlignmentV2")
+    .mockImplementation((_ir, seed, canPolish) => {
+      expect(canPolish()).toBe(true);
       now.mockReturnValue(920);
-      return pool;
+      expect(canPolish()).toBe(false);
+      return seed;
     });
   try {
     expect(generateFunctionalCandidatesV2(ir, { search }, [])).toEqual([]);
     expect(polish).toHaveBeenCalledTimes(1);
-    expect(polish.mock.calls[0]?.[3]?.deadline).toBe(920);
     expect(search.deadline).toBe(1000);
   } finally {
     polish.mockRestore();

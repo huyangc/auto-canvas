@@ -932,11 +932,17 @@ function alignRows(
   const xs = new Map<string, number>();
   for (const col of cols)
     for (const id of col.ids) xs.set(id, col.originX + col.localPos.get(id)!.x);
-  const offsets = [];
+  // Named fragments share one logical signal, including when each
+  // physical fragment is confined to a different row.
+  const signals = new Map<string, { top: number[]; bottom: number[] }>();
   for (const net of ir.nets.values()) {
     if (net.isRail || isTrueRailV2(ir, net.logicalNetId)) continue;
-    const top: number[] = [],
-      bottom: number[] = [];
+    const pair = signals.get(net.logicalNetId) ?? {
+      top: [] as number[],
+      bottom: [] as number[],
+    };
+    signals.set(net.logicalNetId, pair);
+    const { top, bottom } = pair;
     for (const { instanceId: id, pinName } of net.terminals) {
       if (!xs.has(id) && !placements.has(id)) continue;
       const pin = getPose(ir, state, id).pinOffsets.get(pinName);
@@ -946,9 +952,14 @@ function alignRows(
       if (x !== undefined) bottom.push(x + pin.contact.x);
       else if (at) top.push(at.position.x + pin.contact.x);
     }
+  }
+  const offsets: number[] = [];
+  for (const { top, bottom } of signals.values()) {
     if (top.length && bottom.length) {
       const center = (values: number[]) =>
-        (Math.min(...values) + Math.max(...values)) / 2;
+        (values.reduce((a, b) => Math.min(a, b)) +
+          values.reduce((a, b) => Math.max(a, b))) /
+        2;
       offsets.push(center(top) - center(bottom));
     }
   }
