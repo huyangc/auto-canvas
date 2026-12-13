@@ -82,9 +82,9 @@ interface CellAnalysis {
 
 const GROUND_PORT_NAME = "VSS";
 
-function compareText(left: string, right: string): number {
-  return left.localeCompare(right, "en", { sensitivity: "base" });
-}
+// The same order is used for every export mode. Reuse its collator
+// across instance comparisons, including ties on case and accents.
+const compareText = new Intl.Collator("en", { sensitivity: "base" }).compare;
 
 export function instanceUsesDrawnPhase(
   inst: Instance,

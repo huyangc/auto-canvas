@@ -825,21 +825,79 @@ export function portSeatCandidates(
   fixed: ReadonlySet<string> = new Set(),
 ): Placement[] {
   const roles = withoutFixedBlocks(classifyNets(document, resolver), fixed);
-  const net = roles.pinNet(portId, "P");
-  const port = document.instances.find((i) => i.id === portId);
-  if (!port?.placement || !net || roles.rails.has(net)) return [];
+  return seatsForPort(
+    { document, resolver, roles },
+    portId,
+    allowBlocked,
+    includeCurrent,
+  );
+}
+
+// Batch the host, join and contact geometry for one finished snapshot.
+// The candidate list, occupancy and changed port remain query-local.
+function portSeatGeometry(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  roles: NetRoles,
+) {
   const devices = {
     ...document,
     instances: document.instances.filter((i) => !isMarker(i)),
   };
   const pins = pinPoints(devices, resolver);
-  const targets = new Map(document.instances.map((i) => [i.id, i.placement!]));
-  const seats = includeCurrent ? [port.placement] : [];
   const joins =
     document.instances.length <= 40 ? straightJoins(document, resolver) : [];
+  const localHosts = localPortHosts(document, resolver, roles, pins);
+  const contacts = contactPolicy(document, freezePinGroups(document, resolver));
+  return {
+    devices,
+    pins,
+    joins,
+    localHosts,
+    contacts,
+    bounds: visibleInstanceBounds(document, resolver),
+  };
+}
+
+type PortQuery = {
+  document: SchematicDocument;
+  resolver: SymbolResolver;
+  roles: NetRoles;
+  geometry?: ReturnType<typeof portSeatGeometry>;
+};
+
+export function portSeatReader(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  roles = classifyNets(document, resolver),
+) {
+  const query: PortQuery = { document, resolver, roles };
+  return (portId: string, at: Placement["position"]) =>
+    seatsForPort(query, portId, false, false, at).length > 0;
+}
+
+function seatsForPort(
+  query: PortQuery,
+  portId: string,
+  allowBlocked: boolean,
+  includeCurrent: boolean,
+  at?: Placement["position"],
+): Placement[] {
+  const { document, resolver, roles } = query;
+  const net = roles.pinNet(portId, "P");
+  const port = document.instances.find((i) => i.id === portId);
+  if (!port?.placement || !net || roles.rails.has(net)) return [];
+  const {
+    devices,
+    pins,
+    joins,
+    localHosts,
+    contacts,
+    bounds: allBounds,
+  } = (query.geometry ??= portSeatGeometry(document, resolver, roles));
+  const seats = includeCurrent ? [port.placement] : [];
   const grid = document.presentation.grid;
   const snap = (n: number) => Math.round(n / grid) * grid;
-  const localHosts = localPortHosts(document, resolver, roles, pins);
   const assigned = localHosts.get(portId);
   const hosts =
     assigned ??
@@ -850,9 +908,7 @@ export function portSeatCandidates(
           compareIds(a.instanceId, b.instanceId) ||
           compareIds(a.pinName, b.pinName),
       );
-  const bounds = visibleInstanceBounds(document, resolver).filter(
-    (b) => b.id !== portId,
-  );
+  const bounds = allBounds.filter((b) => b.id !== portId);
   const portPin = devicePins(port, resolver)[0];
   for (const host of hosts) {
     const instance = devices.instances.find((i) => i.id === host.instanceId)!;
@@ -911,6 +967,57 @@ export function portSeatCandidates(
           placement(snap(center.x + dx), snap(center.y + dy), mirror, rotation),
         );
   }
+  // R164: a port of a free directed block's output Net stays on its right.
+  const driver = drivingOutput(
+    devices,
+    resolver,
+    roles,
+    net,
+    roles.rightFacing ?? new Set(),
+  );
+  const driverBox =
+    driver &&
+    (!assigned ||
+      assigned.some(
+        (p) =>
+          p.instanceId === driver.instance.id && p.pinName === driver.pin.name,
+      )) &&
+    visibleInstanceBounds(
+      { ...devices, instances: [driver.instance] },
+      resolver,
+    )[0]?.bounds;
+  const seen = new Set<string>();
+  const usable = (seat: Placement) => {
+    if (at && (at.x !== seat.position.x || at.y !== seat.position.y))
+      return false;
+    const key = JSON.stringify(seat);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    if (
+      driverBox &&
+      portPin &&
+      transformPoint(portPin.at, seat.position, seat).x <=
+        driverBox.x + driverBox.width / 2
+    )
+      return false;
+    const candidate = withPlacements(document, new Map([[portId, seat]]));
+    return (
+      (allowBlocked || !markerBlocksJoin(candidate, resolver, portId, joins)) &&
+      !contactGeometryProblem(candidate, resolver, contacts)
+    );
+  };
+
+  // A membership query can finish on a local seat. Run the same
+  // driver, straight-join and contact checks as the full enumeration.
+  // Otherwise continue to the edges in the original order.
+  if (at) {
+    const local = seats.find(usable);
+    if (local) return [local];
+    seats.length = 0;
+  }
+  const targets = new Map<string, Placement>();
+  for (const i of document.instances)
+    if (i.placement) targets.set(i.id, i.placement);
   for (const side of ["left", "right"] as const) {
     placeCellPins(
       document,
@@ -927,7 +1034,8 @@ export function portSeatCandidates(
       ),
       localHosts,
     );
-    seats.push(targets.get(portId)!);
+    const edge = targets.get(portId);
+    if (edge) seats.push(edge);
   }
   // R19/R71 seeds stay on their existing pin exits. R146 may additionally
   // route one conventional horizontal seat beyond the outermost host, within
@@ -952,44 +1060,7 @@ export function portSeatCandidates(
     )
       seats.push(seat);
   }
-  const contacts = contactPolicy(document, freezePinGroups(document, resolver));
-  // R164: a port of a free directed block's output Net stays on its right.
-  const driver = drivingOutput(
-    devices,
-    resolver,
-    roles,
-    net,
-    roles.rightFacing ?? new Set(),
-  );
-  const driverBox =
-    driver &&
-    (!assigned ||
-      assigned.some(
-        (p) =>
-          p.instanceId === driver.instance.id && p.pinName === driver.pin.name,
-      )) &&
-    visibleInstanceBounds(
-      { ...devices, instances: [driver.instance] },
-      resolver,
-    )[0]?.bounds;
-  const seen = new Set<string>();
-  return seats.filter((seat) => {
-    const key = JSON.stringify(seat);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    if (
-      driverBox &&
-      portPin &&
-      transformPoint(portPin.at, seat.position, seat).x <=
-        driverBox.x + driverBox.width / 2
-    )
-      return false;
-    const candidate = withPlacements(document, new Map([[portId, seat]]));
-    return (
-      (allowBlocked || !markerBlocksJoin(candidate, resolver, portId, joins)) &&
-      !contactGeometryProblem(candidate, resolver, contacts)
-    );
-  });
+  return seats.filter(usable);
 }
 
 export function placeMarkers(

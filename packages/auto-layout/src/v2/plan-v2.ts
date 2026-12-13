@@ -1,8 +1,9 @@
 import type { SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
+import { drawingEnergy } from "../drawing-guards.js";
 import { draftingBounds } from "../geometry.js";
 import { netlistPresentation } from "../netlist-presentation.js";
-import { improveSignalTracks } from "../signal-tracks.js";
+import { improveSignalTracks, refineDrawing } from "../signal-tracks.js";
 import { reusePlanning } from "../planning-reuse.js";
 import { timePlanning } from "../timing.js";
 import { replayEdits, reusePreviews } from "../transaction.js";
@@ -11,13 +12,10 @@ import type {
   AutoLayoutResult,
   Placement,
 } from "../types.js";
-import {
-  checkGate0Integrity,
-  compareEnergyV2,
-  computeEnergyV2,
-} from "./energy.js";
+import { checkGate0Integrity, compareEnergyV2 } from "./energy.js";
 import { emitAndPolishLayoutV2, type EmitOutcomeV2 } from "./label-and-emit.js";
 import { captureMarkerAnchorsV2 } from "./marker-anchors.js";
+import { readableCellLayoutV2 } from "./motif-poses.js";
 import { compileCircuitV2 } from "./motif-compiler.js";
 import {
   draftingClearanceConflictV2,
@@ -76,7 +74,7 @@ function rankEmittedCandidatesV2(
       lastFailureReasons = emitted.gate0.reasons;
       continue;
     }
-    const energy = computeEnergyV2(emitted.finalDocument, resolver);
+    const energy = drawingEnergy(emitted.finalDocument, resolver);
     if (!bestPassed || compareEnergyV2(energy, bestPassed.energy) < 0) {
       bestPassed = { outcome: emitted, energy, index: i };
     }
@@ -398,20 +396,26 @@ export function planAutoLayoutV2(
           routeCandidates(generateCandidates(retry).slice(0, retryLimit));
         }
 
-        const selectLayouts = (layouts: RoutedLayoutV2[]) => {
+        const stopped = () =>
+          !!options.search?.signal?.aborted ||
+          (options.search?.deadline !== undefined &&
+            Date.now() >= options.search.deadline);
+        const selectLayouts = (
+          layouts: RoutedLayoutV2[],
+          ir: CompiledCircuitIR = compiled,
+        ) => {
           layouts.sort(
             (a, b) =>
               a.unroutedNets.length - b.unroutedNets.length ||
               a.routedEnergy - b.routedEnergy ||
-              routeVisualCostV2(a, compiled.grid) -
-                routeVisualCostV2(b, compiled.grid) ||
+              routeVisualCostV2(a, ir.grid) - routeVisualCostV2(b, ir.grid) ||
               a.crossings - b.crossings,
           );
 
           // Stage 4: Emit transaction edits, polish labels, and score with Energy v2 + Gate 0
           const emitClearLayout = (routed: RoutedLayoutV2) => {
             const emitted = emitAndPolishLayoutV2(
-              compiled,
+              ir,
               routed,
               resolver,
               options,
@@ -435,7 +439,7 @@ export function planAutoLayoutV2(
           if (allFixed)
             return { kind: "passed" as const, result: selected.outcome.result };
           const refined = refineRoutedLayoutV2(
-            compiled,
+            ir,
             {
               routed: layouts[selected.index]!,
               outcome: selected.outcome,
@@ -448,20 +452,24 @@ export function planAutoLayoutV2(
           const winner = finalDraftingConflict(refined.outcome)
             ? selected.outcome
             : refined.outcome;
-          const result =
-            (options.search?.evaluations ?? 24) > 0 && !fixed.size
-              ? improveSignalTracks(
-                  document,
-                  resolver,
-                  winner.result,
-                  winner.finalDocument,
-                  () =>
-                    !!options.search?.signal?.aborted ||
-                    (options.search?.deadline !== undefined &&
-                      Date.now() >= options.search.deadline),
-                  compiled.presentedSource,
-                ).result
-              : winner.result;
+          if ((options.search?.evaluations ?? 24) <= 0 || fixed.size)
+            return { kind: "passed" as const, result: winner.result };
+          const tracks = improveSignalTracks(
+            document,
+            resolver,
+            winner.result,
+            winner.finalDocument,
+            stopped,
+            ir.presentedSource,
+          );
+          const { result } = refineDrawing(
+            document,
+            resolver,
+            tracks.result,
+            tracks.final,
+            stopped,
+            ir.presentedSource,
+          );
           return { kind: "passed" as const, result };
         };
         let selected = selectLayouts(routedList);
@@ -484,16 +492,59 @@ export function planAutoLayoutV2(
         }
         const lastFailureReasons = selected.reasons;
 
-        if (fallbackFn) {
-          return validateFallback(
-            document,
-            resolver,
-            fallbackFn(),
-            lastFailureReasons.join("; ") || "preview rejected",
-            options.presentation,
+        // A preferred rotation can put long pin names on the same
+        // short edge. Keep a verified legacy drawing if one exists.
+        // Recover only a missing route, never override another refusal.
+        const legacy = fallbackFn
+          ? validateFallback(
+              document,
+              resolver,
+              fallbackFn(),
+              lastFailureReasons.join("; ") || "preview rejected",
+              options.presentation,
+            )
+          : undefined;
+        if (legacy) {
+          const errors = legacy.diagnostics.filter(
+            (d) => d.severity === "error",
           );
+          if (
+            !errors.length ||
+            errors.some((d) => d.code !== "AUTO_LAYOUT_CONNECTION_REFUSED")
+          )
+            return legacy;
         }
-
+        if (
+          !fixed.size &&
+          !document.drafting?.objects.length &&
+          (options.search?.evaluations ?? 24) > 0 &&
+          lastFailureReasons.some((r) =>
+            r.startsWith("VISUAL_LABEL_OVERLAP="),
+          ) &&
+          !stopped()
+        ) {
+          const clear = readableCellLayoutV2(compiled, resolver, stopped);
+          if (clear && !stopped()) {
+            // Only deterministic placement seeds, no extra annealing.
+            const retry = {
+              ...options,
+              search: { seed: 1, ...options.search, evaluations: 0 },
+            };
+            const recovery: RoutedLayoutV2[] = [];
+            for (const p of generatePlacementCandidatesV2(clear, retry).slice(
+              0,
+              2,
+            )) {
+              if (stopped()) break;
+              recovery.push(routeLayoutV2(clear, p, resolver, retry));
+            }
+            if (recovery.length && !stopped()) {
+              const usable = selectLayouts(recovery, clear);
+              if (usable.kind === "passed" && !stopped()) return usable.result;
+            }
+          }
+        }
+        if (legacy) return legacy;
         return {
           edits: [],
           groups: [],

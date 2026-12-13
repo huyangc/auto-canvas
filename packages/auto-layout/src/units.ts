@@ -167,7 +167,7 @@ export function canonicalDevices(
     .map((i) => devices[i]!);
 }
 
-function unionFind(ids: string[]) {
+export function unionFind(ids: string[]) {
   const parent = new Map(ids.map((id) => [id, id]));
   const find = (id: string): string => {
     const p = parent.get(id)!;

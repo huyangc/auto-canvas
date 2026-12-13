@@ -1,0 +1,134 @@
+# T265 — Improve signal paths and caption clarity
+
+- Branch: `codex/T265-drawing-clarity`
+- Base: `codex/T263-stage-axes` at `8ccdef6d` (PR #262)
+- Worktree: `~/.codex/worktrees/T265-clarity/auto-canvas`
+- Status: approved
+- Plan review: checked both public planners, transaction replay, the routing ADR,
+  R10, R15a, R87, R149, R165 and R181 against the request for continued
+  improvement across the full collection.
+
+## Goal
+
+Make real schematics easier to trace. Remove redundant bends and empty space
+without scattering device rows or crowding neighbours. Keep visible names
+clear of conductors and next to the part or physical connection they identify.
+Use the same decisions on unfamiliar inputs. Measure successes, ties,
+regressions, refusals and fallback on the entire collection.
+
+## Context
+
+At the base commit, `packages/auto-layout/src/signal-tracks.ts:29` accepts
+R181 track slides and shared stubs. The solo proposals keep the bend count.
+Both engines already replay whole transactions. Their last selected drawing
+can still have a long staircase, a sideways pin entrance or a caption with a
+wire through it. In `packages/auto-layout/src/net-label-seat.ts:159`, R15a
+leaves correctly owned labels alone. A conductor can pass through the text
+of its own name. The writer at line 230 maps a seat to the leg that holds its
+point before a transaction rejoins the Net. That leg can use a junction
+which no longer exists on the finished drawing.
+
+## Scope
+
+- `packages/auto-layout/src/{auto-layout,rule-trace,signal-tracks,shared-track,units,net-label-seat,place-markers}.ts`
+  and new private modules for candidate generation, compaction and checks.
+- `packages/auto-layout/src/v2/{plan-v2,motif-poses}.ts` and the equivalent computation
+  changes in `v2/{energy-wire-merge,energy-helpers,energy-phase}.ts`.
+- `packages/auto-layout/test/{drawing-clarity,v2-energy,v2-cell-pin-legibility}.test.ts`,
+  `docs/specs/auto-layout.md` and this task directory.
+
+Keep the public options, result shape, score weights, budgets for search,
+model, schema, dependencies, editor defaults, manual editing, Algorithm B
+and existing assertions. Keep private drawings, individual measurements
+and replay tools local. No API-key jobs.
+
+## Steps
+
+1. Rebuild and hash the inputs. Use real symbols, the editor's search
+   settings and `executeTransaction` to establish each delivered drawing.
+   Review examples across sources. Never branch on the dataset, split,
+   case identifier, part reference or title.
+2. In `signal-tracks.ts` finish the selected drawing in both engines.
+   Compact empty channels with a monotone coordinate map (R183). Try
+   orthogonal shortcuts, three-arm medians, moving a tap along an existing
+   arm and translating coupled devices and tracks together (R182). Carry
+   recognized groups, placement units, attachments and tails. Preserve
+   rows and columns across port styles, MOS polarities and power symbols.
+   Budget each pass and stop between expensive checks.
+   The full editor and corpus tests exposed differences with an omitted
+   search budget, stale v1 port seats and repeated position edits. Apply
+   final checks to the implicit budget as well. Preserve R26 pin labels
+   and reproducible R146 seats, including after a host moves. Remove
+   round trips only if the complete replay is unchanged. Keep the existing
+   corpus and editor assertions. Use a synthetic RC ladder to test both
+   adopted passes and a feedback circuit to exercise the new guards.
+   Membership in R146's candidate set proved expensive on many-port
+   drawings. In place-markers.ts reuse host geometry for a single
+   drawing, and filter by the requested position before clearance checks.
+   Stop on a verified local match before computing edge placements.
+   Compare the answers against full enumeration for all signal ports.
+   Test both local and edge seats around a blocked straight join.
+   Also run both public planners with the search argument omitted.
+3. Audit each normalized replay for unchanged connectivity, safe geometry,
+   readable RC branches, centred T junctions, pin escapes, short gaps and
+   actual changes in the visible ink. Preserve locks, drafting and authored
+   constraints. Require both an ordered and an additive Energy v2 gain, with
+   no increase in absolute defects or length. Record ratio changes separately.
+4. In R184 check text against full stroke widths. Keep the same physical
+   piece and binding. Recover the pre-join leg, including its missing
+   junction when necessary. Keep existing leg identities on redrawn
+   branches. For long names that cannot fit horizontally, try a turned
+   seat on the same leg. Protect clear baselines, the nearest owner
+   and the line of sight to that owner. Prioritize clearing direct strikes.
+   At identical energy require an independently verifiable repair of
+   ownership, stroke contact, separation by a wire or an ambiguous caption.
+   Report these separately. Exclude ambiguous source names and selectors.
+   The renderer also exposed free drafting captions touching the edge of a
+   wire after placement. For a single unlocked caption with a new stroke
+   contact, try a shift of at most half a grid. Keep the anchor kind, the
+   nearest routed Net, R150 groups and authored overlaps. Require an exact
+   energy tie, no increase in the calibrated score and full replay.
+   Cover this in the same tests and in a separate drafting ink audit.
+5. Profile dense drawings. Use exact bounded integer arithmetic for ordinary
+   points, retaining the existing path for fractional and large coordinates.
+   Reuse a collator, per-projection terminal indexes and per-plan snapshots.
+   Compare both scorers and integrity checks on identical inputs.
+6. Supplementary tests found a second source of overlapping text inside
+   hierarchical symbols. In v2, when both the preferred poses and any
+   legacy fallback fail to deliver, allow one recovery using the measured
+   pin names. Exclude unreadable rotations before applying rail preferences.
+   Keep working legacy drawings. Use only deterministic seeds, no extra
+   annealing. Respect a stop, fixed geometry, quick mode and other refusals.
+   Keep original errors unless the alternate passes the normal checks.
+   Test this on independent imported subcircuits and the full hierarchy.
+   The per-instance style audit found a mismatch for cells pasted between
+   drawings. Measure names with the retained object style, test both
+   larger and smaller host fonts, and repeat the paired comparisons.
+   Also check fresh SPICE topologies generated independently of the corpus.
+7. Repeat the full comparison on seeds 1 and 42. Inspect individual failures
+   and changed SVGs. Keep the independent checks, paired CSV, aggregate JSON
+   and offline viewer with the local results. Include experiments discarded
+   because they trade clearance for alignment or allow ambiguous contacts.
+
+## Acceptance
+
+```sh
+pnpm --filter @icm/auto-layout... --filter @icm/render-svg... --filter @icm/spice... build
+pnpm test:local packages/auto-layout/test packages/derived/src packages/netlist2schematic-bridge/test --maxWorkers=4
+pnpm test:slow --maxWorkers=3
+pnpm typecheck
+pnpm lint
+pnpm deadcode
+pnpm format:check
+pnpm docs:check
+node scripts/auto-layout-eval-v2.mjs --out tmp/T265-eval
+```
+
+- Require passing regressions on small independent circuits, unchanged
+  held-out checks, no new delivery or integrity failures, and exact energy
+  and Gate 0 agreement when the two versions score the same drawing.
+- Compare v1 and v2 on all 1,224 primary inputs and v2 with two evaluations
+  on all 864 flat CircuitGenome inputs. Keep the groups separate.
+  Independently exercise subcells, archived variants and hierarchical inputs.
+  Count a recovered v2 delivery through v1 as a fallback.
+- Post independent review and local slow-suite evidence for the PR head.

@@ -131,6 +131,37 @@ function buildRailAndStackCircuit(nmosFlip = false): SchematicDocument {
 }
 
 describe("Energy v2 & Gate 0", () => {
+  it.each([35, 35.125, 2 ** 25 - 1, 2 ** 25, 2 ** 30])(
+    "counts a split crossing once and a terminating branch as a touch at span %s",
+    (span) => {
+      const doc = circuit({}, { a: [], b: [] });
+      const resolver = createProjectSymbolResolver(
+        { topDocumentId: doc.id, documents: [doc] },
+        builtInSymbols,
+      );
+      doc.junctions = [
+        branchJunction("left", -span, 0, "a"),
+        branchJunction("mid", 0, 0, "a"),
+        branchJunction("right", span, 0, "a"),
+        branchJunction("top", 0, -span, "b"),
+        branchJunction("end", 0, span, "b"),
+      ];
+      doc.routes = [
+        manualJJRoute("a1", "a", "left", "mid"),
+        manualJJRoute("a2", "a", "mid", "right"),
+        manualJJRoute("b1", "b", "top", "end"),
+      ];
+      expect(computeEnergyV2(doc, resolver).details.signalCrossings).toBe(1);
+      const touch = {
+        ...doc,
+        junctions: doc.junctions.map((j) =>
+          j.id === "end" ? branchJunction("end", 0, 0, "b") : j,
+        ),
+      };
+      expect(computeEnergyV2(touch, resolver).details.signalCrossings).toBe(0);
+    },
+  );
+
   it("catches broken connectivity, logical shorts, dangling ERC wires, unplaced devices, and label ownership regressions in Gate 0", () => {
     const { document, resolver, probes } = loadDifferentialPairFixture();
     const clean = checkGate0Integrity(document, document, resolver);

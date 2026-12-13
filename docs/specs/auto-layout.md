@@ -430,7 +430,11 @@ pins }` lists, never Net ids. `planRouteNet` groups the frozen pins by physical
   not follow; so after the final replay every written label is measured on
   the replayed drawing, and if any label's Route leg does not resolve or its
   ink box lies more than half a unit from where it was judged, the plan is
-  returned unchanged, as for a failed replay.
+  returned unchanged, as for a failed replay. When rejoining removes a
+  two-arm junction, use its last drawn position to locate the original
+  leg. R184 may subsequently clear text struck by a conductor, improve
+  the association of a caption with its owner or recover a newly misread
+  free or route-attached name on the selected drawing.
 - **Marker stubs and drafting.** A marker stub is one wire between exactly
   the marker pin and its R6a host pin, planned with clearance checks, so
   markers sharing a host are never wired to each other. The router does not
@@ -2229,6 +2233,159 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   For a v2 legacy fallback requested with netlist presentation, compare
   against the R165 document only if the fallback starts with those exact
   presentation edits. Replay the whole transaction on the original input.
+
+- **Hierarchical pin names during v2 recovery.** When no candidate passes
+  and the final refusal includes overlapping text, check whether visible
+  pin names overlap on the same cell. Keep a successful legacy result.
+  If legacy planning is available, recover only after a connection refusal
+  with no other errors. Skip fixed layouts, drafting, quick mode and stopped
+  searches. Measure each affected block at the origin in the allowed poses,
+  keeping its hidden pins and the same font scale as rendering. A copied
+  instance can retain the scale of its source document. Apply existing rail and polarity
+  preferences to the poses with disjoint pin names. Retry with at most
+  two deterministic placement seeds, without additional annealing.
+  Require the usual routing, emission, integrity and selection checks.
+  Keep the initial failure if recovery cannot finish or fails any check.
+
+- **Final drawing checks for R182–R184.** Finish the selected drawing in
+  the order R183, R182, R184. In v1 this follows global search on placed
+  drawings and eligible imports, including an omitted search budget.
+  Leave the bare v1 draft and authored matched RC repair path alone.
+  In v2 run after R181 on a positive or default search budget. Skip fixed layouts, partition mode, quick mode,
+  errors and stopped searches. Respect the transaction edit limit including
+  any reserved R165 prefix. Trace and ablate each step independently in v1.
+
+  Replay each candidate from the planning input. Preserve terminal
+  partitions. Require Gate 0 against the current drawing and the relevant
+  input, including R165 presentation. Check readability, rail violations,
+  routing guards and parallel-wire clearance. Require both ordered and
+  additive Energy v2 to improve, except for the exact ties described in R184.
+  No absolute defect count or total wire length may increase. Normalized
+  detour, void ratio, aspect ratio and the number of forward flow
+  opportunities can vary. Keep the longer-to-shorter side ratio at most
+  1.9 or its prior value if already larger.
+
+  For R182 and R183, keep three quarters of a grid step between visible
+  symbol bounds and between a symbol and the centreline of any branch
+  without an endpoint on that symbol. A smaller existing gap can stay
+  or grow. Measure the nearest separation per pair on the grid axes.
+  Keep readable RC branches and reflected arms of a centred T. Skip
+  geometry changes with drafting objects or with more than 512 instances,
+  junctions or routes in any one collection.
+
+  In v1 keep every signal port that was on an R146 seat on a
+  reproducible seat. Regenerate without the incumbent, even for a
+  stationary port whose host may have moved. Share the pin, host, join,
+  contact and symbol geometry only within one snapshot. Keep occupancy
+  and candidate lists local to each port. When only checking membership,
+  stop at a matching local candidate after its driver, straight-join and
+  contact checks pass. Otherwise continue through the edge candidates.
+  Keep full enumeration in its original order.
+
+  A second run may move an instance away and back. After finishing, try
+  dropping these move edits for instances whose full placement matches
+  the input. Use the final fallback positions for their object labels and
+  final split positions for newly added junctions. Keep the shorter list
+  only if an extra replay returns the identical document, field for field.
+
+  Compare visible labels individually. Preserve the physical piece of a
+  named Net by its terminals. Forbid new text strikes, overlaps, runs on
+  conductors, owner-distance findings and contact with the edge of another
+  wire. Use each route's stroke width, including bus and supply styles.
+  For an object caption, compare the gaps from the text box to the visible
+  bounds of its owner and its nearest neighbour. A uniquely closest owner
+  must remain so. Preserve a lead of one fifth of a grid step or its
+  existing smaller value. Keep an unobstructed line between the centres
+  of the caption and the part. Clearing a direct strike can reduce the
+  lead or put a conductor between those centres. Prefer unobstructed
+  positions with a clear lead.
+
+- **R183 — Close empty channels.** Sweep each axis over projected symbol
+  ink, pins, label boxes, junctions and line vertices. Mark each placement
+  unit and recognized group with its tail as a single span. Only shorten
+  empty intervals crossed by wire. Leave at least two grid steps in each
+  trimmed interval. Apply the same translation to the plan's placement,
+  junction and route edits. Require replay to produce exactly the expected
+  instances, junctions, route paths and label locations. Keep only shorter
+  drawings with no additional crossings, crossing pairs or bends.
+
+- **R182 — Straighten routed branches.** Try shortcuts along orthogonal
+  paths of up to 13 legs. An elbow can turn the other way to straighten
+  a pin entrance. For a three-arm junction, try the coordinate-wise
+  median of the three ends. Also try moving the junction along an existing
+  arm until a neighbouring elbow straightens. The third arm can turn at
+  the former junction. This leaves the bends beyond the local change in
+  place. Preserve escape headings. A terminal may correct a sideways
+  departure to its outward normal.
+
+  A slide moves every point tied by a perpendicular run, shared pin or
+  placement unit. Preserve existing rows and columns of like devices.
+  Treat both port fills alike, group MOS symbols across polarities and
+  keep power markers aligned across supply signs. Where unrelated ends
+  almost meet, try a one-grid separation. Otherwise try intermediate
+  steps when a device blocks the longest slide.
+
+  Retain the graph and the proposed centre lines through normalization.
+  Reuse the original leg identifiers when redrawing a branch. On merged
+  spans use the edit engine's start-side identity rule.
+  Audit the proposal and the replay, including same-net contacts and
+  crossing pairs. Require fewer crossings, visible corners or collinear
+  near misses, or at least two grid steps of wire saved. Per sweep, cap
+  splice trials and slide proposals at 4,096 each and crossing estimates
+  at 4,000,000 segment pairs. Try at most 56 geometry probes and 16
+  source replays for up to five changes. After success rebuild candidates
+  once. Across both sweeps cap probes at 70, replays at 20 and changes
+  at seven. Move each route at most once per sweep.
+
+- **R184 — Clear text and preserve caption ownership.** Check unlocked
+  names and single object captions against the delivered ink. Respect
+  held objects, selector bindings, grouped captions and source ambiguities.
+  When R15 puts a freed power name at a pin of a vertical stub, keep the
+  free anchor unless the new drawing misidentifies its supply.
+  Keep object text adjacent to its owner. Try local shifts within four
+  grid steps. Also sample all four sides of a symbol using the measured
+  caption extents and the current text column and baseline. Limit power
+  marker shifts and route normal offsets to two grid steps. Prefer the
+  standard Net label gap and keep the conductor stroke off the text.
+
+  Prioritize struck and misread labels. A clear caption may still sit
+  across a wire from its owner or appear to belong to a neighbour. When
+  resolving only these ambiguities, preserve existing shared caption
+  columns and baselines on aligned devices. Keep port text on the same
+  side and leave room around the new position. Prefer the same alignment
+  when clearing a strike.
+
+  A newly misread free name can also take a seat beside a pin or wire
+  on the original physical piece. A struck or newly misread attached
+  name may fit only above or below a short gap between devices. Keep
+  the attachment on the same leg within four grid steps of its initial
+  position. For these two cases try a 270° direction only if an originally
+  horizontal, wider-than-tall Net name has no valid horizontal seat.
+  Try end alignments when a turned name straddles its conductor.
+  Preserve existing nonzero angles, text, bindings,
+  evidence, devices and conductors. Use the R15a mapping to write a
+  route attachment before rejoining conductors. Verify the exact
+  annotation, its anchor kind and measured ink after replay.
+
+  For annotations examine up to 64 pending labels and 32,768 seats. Require
+  fewer clearance defects when the score improves. At identical energy,
+  including all detail fields, require a verified repair of a stroke
+  contact, a wire separating a caption from its owner, a neighbour as
+  close as or closer than the owner, or an introduced label ownership
+  error. Count these separately from improvements to Energy v2.
+
+  A free drafting caption can also touch the edge of a wire after
+  R150. Consider only horizontal, single-line labels without polarity
+  marks that were clear of wires on the input. Require an unlocked
+  single-object group with an owner before and after layout. Skip any
+  caption touching a symbol in either drawing. If the edge of exactly
+  one conductor touches the caption but its centreline stays clear,
+  try moving the caption along one axis by at most half a grid step
+  and at most six page units. Keep its free anchor, text and styling.
+  Check that it stays in a group of its own with the same nearest Net
+  as before the shift. Preserve all other drawing objects and drafting
+  diagnostics. Require an exact energy tie and no increase in R149 cost.
+  Skip layers above 128 objects and consider at most 32 such captions.
 
 - **R149 — Finished compactness and gap closing.** R146, R147 and R148
   add half the finished visible width plus height to their calibrated

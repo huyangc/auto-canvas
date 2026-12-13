@@ -1,5 +1,8 @@
 import {
   createLabelClearanceContext,
+  objectStyleProfile,
+  resolveDocumentStyleProfile,
+  resolvePinNamePresentations,
   resolveEndpointConnection,
   visibleInstanceBounds,
   visibleSymbolInkBounds,
@@ -33,6 +36,7 @@ import {
   filterComponentPosesV2,
   isControlledSourceV2,
 } from "./component-semantics.js";
+import { rectsOverlap } from "./placer-scoring.js";
 import { signalFlowGraphV2 } from "./energy-signal-flow.js";
 import { isSignalBlock } from "../placement-connectivity.js";
 import type { RecognizedGroup } from "../types.js";
@@ -571,4 +575,65 @@ export function computeFlowPairsV2(
     return [{ aId, bId, sign }];
   });
   return { pairs, feedbackDevices: new Set(graph.sccOf.keys()) };
+}
+
+// Moving a cell cannot separate two of its own pin names. During
+// recovery only, apply the usual rail preference to the readable
+// orientations. Do not change a signal block's polarity constraints.
+export function readableCellLayoutV2(
+  ir: CompiledCircuitIR,
+  resolver: SymbolResolver,
+  stopped: () => boolean,
+): CompiledCircuitIR | undefined {
+  const { presentation } = ir.cleaned;
+  const profile = resolveDocumentStyleProfile(presentation);
+  const instances = new Map(ir.instances);
+  let changed = false;
+  for (const instance of ir.cleaned.instances) {
+    if (stopped()) return;
+    const entry = instances.get(instance.id);
+    if (entry?.kind !== "other" || entry.fixed) continue;
+    const resolved = resolveInstanceSymbol(resolver, instance);
+    if (!resolved?.definition.hierarchicalBlock) continue;
+    const cellProfile = objectStyleProfile(profile, instance);
+    const clear = ({
+      rotation,
+      mirror,
+    }: Pick<Placement, "rotation" | "mirror">) => {
+      if (stopped()) return false;
+      const names = resolvePinNamePresentations(
+        resolved.definition,
+        resolved.variant?.hiddenPinNames ?? [],
+        {
+          ...instance,
+          placement: { rotation, mirror, position: { x: 0, y: 0 } },
+        },
+        cellProfile,
+        presentation,
+      );
+      return !names.some(
+        ({ inkBounds }, i) =>
+          stopped() ||
+          names.some(
+            (other, j) => j < i && rectsOverlap(inkBounds, other.inkBounds),
+          ),
+      );
+    };
+    if (entry.poses.every(clear)) continue;
+    const alternatives = ALL_POSES.filter(clear).flatMap(
+      (p) => buildPoseOption(instance, p, resolver, ir.grid) ?? [],
+    );
+    if (!alternatives.length || stopped()) return;
+    const poses = filterComponentPosesV2(
+      instance,
+      resolver,
+      alternatives,
+      ir.logicalRoles,
+      ir.effectiveRails,
+    );
+    if (!poses.length) return;
+    instances.set(instance.id, { ...entry, poses });
+    changed = true;
+  }
+  return changed ? { ...ir, instances } : undefined;
 }

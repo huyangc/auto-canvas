@@ -1,0 +1,213 @@
+import {
+  createLabelClearanceContext,
+  NET_LABEL_INK_ABOVE_WIRE,
+  visibleInstanceBounds,
+} from "@icm/derived";
+import { MAX_SCHEMATIC_EDITS_PER_TRANSACTION } from "@icm/edit-engine";
+import {
+  equalJsonValue,
+  flattenRichText,
+  freezeSnapshot,
+  type DraftingObject,
+  type SchematicDocument,
+} from "@icm/model";
+import type { SymbolResolver } from "@icm/symbols";
+import { draftingGroups } from "./drafting-groups.js";
+import {
+  draftingTranslation,
+  withDraftingTranslation,
+} from "./drafting-search.js";
+import { checkedDrawing } from "./drawing-guards.js";
+import { gap, wiresAtInk } from "./drawing-labels.js";
+import { emptyChoices } from "./layout-choices.js";
+import { calibratedScore } from "./routed-search-score.js";
+import { auditRouting } from "./routing-audit.js";
+import { replayEdits } from "./transaction.js";
+import type { AutoLayoutResult } from "./types.js";
+
+type Drawing = { result: AutoLayoutResult; final: SchematicDocument };
+type Text = Extract<DraftingObject, { kind: "text" }>;
+
+function caption(object: DraftingObject): object is Text {
+  return (
+    object.kind === "text" &&
+    !object.locked &&
+    !object.polarity &&
+    object.rotation === 0 &&
+    object.anchor.kind === "free" &&
+    (!object.typographyToken || object.typographyToken === "label") &&
+    !!flattenRichText(object.content).trim() &&
+    !flattenRichText(object.content).includes("\n")
+  );
+}
+
+// R150 can leave the baseline exactly on a wire. The centreline misses the
+// ink, but half the stroke still covers it. Lift only isolated, movable text.
+// Never pull a caption out of an authored overlap with its own symbol.
+export function clearDraftingEdges(
+  source: SchematicDocument,
+  resolver: SymbolResolver,
+  drawing: Drawing,
+  stopped: () => boolean,
+  gateSource: SchematicDocument,
+  reserved: number,
+) {
+  const { result, final } = drawing;
+  const objects = final.drafting?.objects;
+  const room =
+    MAX_SCHEMATIC_EDITS_PER_TRANSACTION - reserved - result.edits.length;
+  if (
+    stopped() ||
+    room <= 0 ||
+    !result.edits.length ||
+    !objects?.some(caption) ||
+    objects.length > 128 ||
+    !source.drafting?.objects.length ||
+    source.drafting.objects.length > 128 ||
+    result.diagnostics.some((d) => d.severity === "error")
+  )
+    return drawing;
+
+  const ctx = createLabelClearanceContext(final, resolver);
+  const strokes = wiresAtInk(final, ctx);
+  const groups = draftingGroups(final, resolver);
+  const candidates = groups.filter(
+    ({ objects, bounds, owner }) =>
+      objects.length === 1 &&
+      objects.every(caption) &&
+      owner?.kind === "route" &&
+      !ctx.wiresAt(bounds).length &&
+      strokes(bounds).length === 1,
+  );
+  if (!candidates.length || stopped()) return drawing;
+
+  const original = draftingGroups(source, resolver);
+  const sourceStrokes = wiresAtInk(
+    source,
+    createLabelClearanceContext(source, resolver),
+  );
+  const oldBodies = visibleInstanceBounds(source, resolver);
+  const bodies = visibleInstanceBounds(final, resolver);
+  const held = new Set(
+    [...source.layoutGroups, ...source.constraints].flatMap((g) => g.objectIds),
+  );
+  const seats = new Map<string, { note: Text; netId: string }>();
+  const radius = Math.min(6, Math.floor(final.presentation.grid / 2));
+  next: for (const {
+    objects: [a],
+    bounds,
+    owner,
+  } of candidates.slice(0, 32)) {
+    if (stopped()) return drawing;
+    if (seats.size >= room) break;
+    if (
+      !a ||
+      !caption(a) ||
+      a.anchor.kind !== "free" ||
+      held.has(a.id) ||
+      owner?.kind !== "route"
+    )
+      continue;
+    const before = original.find(
+      (g) => g.objects.length === 1 && g.objects[0]?.id === a.id,
+    );
+    if (
+      !before?.owner ||
+      !before.objects.every(caption) ||
+      sourceStrokes(before.bounds).length ||
+      oldBodies.some((b) => !gap(b.bounds, before.bounds)) ||
+      bodies.some((b) => !gap(b.bounds, bounds))
+    )
+      continue;
+    const [wire] = strokes(bounds);
+    if (!wire || ctx.routing.routes.get(wire)?.netId !== owner.netId) continue;
+
+    for (let step = 1; step <= radius; step++) {
+      for (const [x, y] of [
+        [0, -step],
+        [0, step],
+        [-step, 0],
+        [step, 0],
+      ] as const) {
+        const box = { ...bounds, x: bounds.x + x, y: bounds.y + y };
+        if (
+          strokes(box, NET_LABEL_INK_ABOVE_WIRE / 2).length ||
+          ctx.conflictsAt(box, a.id).length ||
+          ctx.dotsAt(box).length ||
+          ctx.labelsWithin(box, a.id, 1).length ||
+          bodies.some((b) => gap(b.bounds, box) < 1)
+        )
+          continue;
+        const p = a.anchor.position;
+        const note: Text = {
+          ...a,
+          anchor: { kind: "free", position: { x: p.x + x, y: p.y + y } },
+        };
+        seats.set(a.id, { note, netId: owner.netId });
+        continue next;
+      }
+    }
+  }
+  if (!seats.size || stopped()) return drawing;
+  const edits = [
+    ...result.edits,
+    ...[...seats.values()].map(({ note }) => ({
+      kind: "upsert_drafting_object" as const,
+      object: note,
+    })),
+  ];
+  const tx = replayEdits(source, resolver, edits);
+  if (!tx.ok || stopped() || tx.document === source) return drawing;
+  const after = freezeSnapshot(tx.document);
+  const expected = {
+    ...final,
+    drafting: {
+      ...final.drafting,
+      objects: objects.map((o) => seats.get(o.id)?.note ?? o),
+    },
+  };
+  if (!equalJsonValue(expected, after)) return drawing;
+
+  // Also check that two simultaneous shifts did not join drafting groups
+  // or change the nearest conductor. Recompute ink from the replay.
+  const actual = draftingGroups(after, resolver);
+  for (const [id, seat] of seats) {
+    const group = actual.find(
+      (g) => g.objects.length === 1 && g.objects[0]?.id === id,
+    );
+    if (
+      stopped() ||
+      group?.owner?.kind !== "route" ||
+      group.owner.netId !== seat.netId ||
+      strokes(group.bounds, NET_LABEL_INK_ABOVE_WIRE / 2).length
+    )
+      return drawing;
+  }
+  const cost = (d: Drawing) =>
+    calibratedScore({ ...d, choices: emptyChoices() }, resolver);
+  const next = {
+    result: withDraftingTranslation(
+      { ...result, edits },
+      draftingTranslation(result),
+    ),
+    final: after,
+  };
+  if (
+    stopped() ||
+    !equalJsonValue(
+      auditRouting(final, resolver).draftingProblems,
+      auditRouting(after, resolver).draftingProblems,
+    ) ||
+    cost(next) > cost(drawing) ||
+    !checkedDrawing(
+      final,
+      after,
+      gateSource,
+      resolver,
+      stopped,
+      "R184-drafting",
+    )
+  )
+    return drawing;
+  return next;
+}
