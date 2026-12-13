@@ -20,7 +20,8 @@ def choose(results, selector, check):
     pending = [r for r in results if r[8] not in excluded]
     checks = []
     while pending:
-        selected, selection = selector(pending)
+        # The original selection already accounts for structural exclusions.
+        # Recompare only after a failed export has removed a candidate.
         outcome = check(selected)
         if outcome['status'] not in ('valid', 'failed', 'not_checked'):
             raise ValueError('Unsupported candidate presentation check status')
@@ -28,6 +29,8 @@ def choose(results, selector, check):
         if outcome['status'] != 'failed':
             break
         pending = [r for r in pending if r[8] != selected[8]]
+        if pending:
+            selected, selection = selector(pending)
     if not pending:
         # Preserve native failure diagnostics when no presentation can be
         # certified. Do not silently return an unverified alternative as good.

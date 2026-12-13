@@ -245,7 +245,9 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
         budget_limit=budget.remaining(reserve=5.))
     if branch_layout == 'auto':
         from netlist2schematic.plugins.organization.branch_layout import select_results
-        selector = select_results
+        # Optional reranking must leave the same publication reserve as cleanup.
+        choice_deadline = perf_counter() + budget.remaining(reserve=5.)
+        selector = lambda values: select_results(values, choice_deadline=choice_deadline)
     else:
         selector = lambda values: select_result(values, stage='after_shared_route_simplification')
     if presentation_check is None:
