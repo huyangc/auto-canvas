@@ -157,35 +157,53 @@ function probeRoutes(position: Point) {
   };
 }
 
-it("keeps the clear elbow when an equally short vertical-first route is blocked", () => {
-  const { doc, tap, propose } = probeRoutes({ x: 120, y: 30 });
-  doc.routes.push(
-    createRoutePath({
-      id: "jog",
-      netId: "upper",
-      start: tap("a", "upper", 0, 0),
-      end: tap("b", "upper", 160, 100),
-      bends: [
-        { x: 0, y: 60 },
-        { x: 120, y: 60 },
-        { x: 120, y: 100 },
-      ],
-      modes: ["auto", "auto", "auto", "auto"],
-    }),
-  );
-  const candidate = propose().find(
-    ({ prefix: [e] }) =>
-      e?.kind === "move_junction" &&
-      e.junctionId === "a" &&
-      e.position.x === 120 &&
-      e.position.y === 0,
-  );
-  expect(candidate?.routes[0]?.legs).toHaveLength(2);
-  expect(candidate?.routes[0]?.legs[0]?.to).toMatchObject({
-    kind: "bend",
-    position: { x: 160, y: 0 },
-  });
-});
+it.each(["body", "crossing", "contact"])(
+  "keeps the clear elbow when a vertical-first route has a %s in the way",
+  (obstacle) => {
+    const { doc, tap, propose } = probeRoutes({
+      x: obstacle === "body" ? 120 : 300,
+      y: 30,
+    });
+    if (obstacle !== "body") {
+      doc.routes.push(
+        createRoutePath({
+          id: "obstacle",
+          netId: "lower",
+          start: tap("c", "lower", 100, 30),
+          end: tap("d", "lower", obstacle === "crossing" ? 140 : 120, 30),
+          bends: [],
+          modes: ["locked"],
+        }),
+      );
+    }
+    doc.routes.push(
+      createRoutePath({
+        id: "jog",
+        netId: "upper",
+        start: tap("a", "upper", 0, 0),
+        end: tap("b", "upper", 160, 100),
+        bends: [
+          { x: 0, y: 60 },
+          { x: 120, y: 60 },
+          { x: 120, y: 100 },
+        ],
+        modes: ["auto", "auto", "auto", "auto"],
+      }),
+    );
+    const candidate = propose().find(
+      ({ prefix: [e] }) =>
+        e?.kind === "move_junction" &&
+        e.junctionId === "a" &&
+        e.position.x === 120 &&
+        e.position.y === 0,
+    );
+    expect(candidate?.routes[0]?.legs).toHaveLength(2);
+    expect(candidate?.routes[0]?.legs[0]?.to).toMatchObject({
+      kind: "bend",
+      position: { x: 160, y: 0 },
+    });
+  },
+);
 
 it("counts an intersection between two moving leads even without a corner or length saving", () => {
   const { doc, tap, propose } = probeRoutes({ x: 0, y: 0 });
@@ -229,4 +247,18 @@ it("counts an intersection between two moving leads even without a corner or len
     visibleCorners: before.visibleCorners,
     wireLength: before.wireLength,
   });
+});
+
+it("keeps a repeated row intact across filled and outline port variants", () => {
+  const { doc, proposals } = crossing();
+  expect(proposals().some((p) => p.prefix.length === 2)).toBe(true);
+  doc.instances.push({
+    id: "third",
+    symbolId: "port-filled",
+    placement: { position: { x: 300, y: 0 }, rotation: 0, mirror: "none" },
+  });
+  for (const { prefix } of proposals()) {
+    for (const edit of prefix)
+      if (edit.kind === "move_instance") expect(edit.position.y).toBe(0);
+  }
 });

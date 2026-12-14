@@ -1,3 +1,4 @@
+import { alignmentFamily } from "../aligned-moves.js";
 import { visibleInstanceBounds } from "@icm/derived";
 import type { SchematicEdit } from "@icm/edit-engine";
 import {
@@ -166,6 +167,7 @@ function reconnect(
   move: (p: Point) => Point,
   grid: number,
   stationary: Bodies,
+  fixed: Segment[],
 ): Patch | undefined {
   const { wire, shape, a, b } = run;
   const line = shape.centerline;
@@ -194,6 +196,7 @@ function reconnect(
   }
   let best: Patch | undefined;
   let score = -Infinity;
+  let bestCrossings = Infinity;
   for (const path of paths) {
     if (path.length < 2 || path.length > line.length + 1 || !simple(path))
       continue;
@@ -203,7 +206,11 @@ function reconnect(
     const saved = length(line) - length(path);
     const value = turns * grid * 5 + saved;
     // An equally short elbow on the other side may still be clear.
-    if (value > score && !blocked(run, path, stationary)) {
+    // Reject contacts outright and break geometric ties by crossings.
+    if (value < score || blocked(run, path, stationary)) continue;
+    const cost = projectedCrossings(path, wire, fixed, true);
+    if (Number.isFinite(cost) && (value > score || cost < bestCrossings)) {
+      bestCrossings = cost;
       score = value;
       best = { run, path, turns, saved };
     }
@@ -285,7 +292,11 @@ function alignments(
   };
   for (const i of doc.instances) {
     if (i.placement)
-      add(rows, JSON.stringify([i.symbolId, i.placement.position.y]), i.id);
+      add(
+        rows,
+        JSON.stringify([alignmentFamily(i.symbolId), i.placement.position.y]),
+        i.id,
+      );
   }
   const terminals = new Map(
     points.map((p) => [JSON.stringify([p.instanceId, p.pinName]), p.point]),
@@ -435,7 +446,7 @@ export function moduleFlowCandidatesV2(
       let turns = 0,
         saved = 0;
       for (const run of runs) {
-        const patch = reconnect(run, members, move, grid, stationary);
+        const patch = reconnect(run, members, move, grid, stationary, fixed);
         if (!patch) break;
         turns += patch.turns;
         saved += patch.saved;
