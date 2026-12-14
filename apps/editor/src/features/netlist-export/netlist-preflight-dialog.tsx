@@ -1,4 +1,5 @@
 import { DialogCloseButton } from "../../components/dialog-close-button";
+import { useDialogDrag } from "../../components/dialog-drag";
 import {
   createDesignNetlistExport,
   unfinishedDrawingDiagnostics,
@@ -10,7 +11,7 @@ import type {
   NetlistNamingProfile,
 } from "@icm/netlist";
 import type { CircuitProject } from "@icm/model";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 /** Presentation-only composition of structural analysis and current ERC. */
 export function NetlistPreflightDialog({
@@ -34,6 +35,8 @@ export function NetlistPreflightDialog({
   onNavigateElectrical(diagnostic: Diagnostic): void;
   onExport(namingProfile: NetlistNamingProfile): void;
 }) {
+  const dialogRef = useRef<HTMLElement>(null);
+  const dialogDrag = useDialogDrag(dialogRef);
   const [namingProfile, setNamingProfile] =
     useState<NetlistNamingProfile>("native");
   const result = useMemo(
@@ -97,12 +100,16 @@ export function NetlistPreflightDialog({
       }}
     >
       <section
+        ref={dialogRef}
         className="netlist-preflight-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="netlist-preflight-title"
       >
-        <header className="netlist-preflight-header">
+        <header
+          className="netlist-preflight-header"
+          {...dialogDrag.handleProps}
+        >
           <div>
             <p>Canonical design-netlist analysis</p>
             <h2 id="netlist-preflight-title">Check Report</h2>

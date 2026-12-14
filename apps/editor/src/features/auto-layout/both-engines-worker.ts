@@ -26,7 +26,15 @@ export function createBothEnginesWorker(
   let stopped = false;
 
   async function compare(request: AutoLayoutWorkerRequest) {
-    const run = (create: () => AutoLayoutWorker | null, remote: boolean) =>
+    const localRequest: AutoLayoutWorkerRequest = {
+      ...request,
+      engine: request.engine ?? "v2",
+    };
+    const run = (
+      create: () => AutoLayoutWorker | null,
+      delegateRequest: AutoLayoutWorkerRequest,
+      remote: boolean,
+    ) =>
       new Promise<AutoLayoutCellResult[]>((resolve, reject) => {
         const delegate = create();
         if (!delegate) throw new Error("Web Workers are unavailable");
@@ -61,11 +69,11 @@ export function createBothEnginesWorker(
             }
           }
         };
-        delegate.postMessage(request);
+        delegate.postMessage(delegateRequest);
       });
     const [builtIn, n2s] = await Promise.allSettled([
-      run(existing, false),
-      run(server, true),
+      run(existing, localRequest, false),
+      run(server, request, true),
     ]);
     if (stopped) return;
     const runId = request.runId;

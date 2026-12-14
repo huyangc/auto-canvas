@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useDialogDrag } from "../../components/dialog-drag";
 import { ToolIcon } from "./tool-icon";
 
 /**
@@ -18,6 +19,8 @@ export function AutoNewProjectDialog({
   onDrawManually: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const { handleProps: dragHandleProps, release: releaseDrag } =
+    useDialogDrag(dialogRef);
   const firstActionRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -39,11 +42,12 @@ export function AutoNewProjectDialog({
         if (typeof dialog.close === "function") dialog.close();
         else dialog.removeAttribute("open");
       }
+      releaseDrag();
       if (previous?.isConnected) {
         previous.focus({ preventScroll: true });
       }
     };
-  }, [open]);
+  }, [open, releaseDrag]);
 
   if (!open) return null;
 
@@ -95,7 +99,7 @@ export function AutoNewProjectDialog({
       onKeyDown={trapTab}
     >
       <div className="auto-new-project-card">
-        <header className="auto-new-project-header">
+        <header className="auto-new-project-header" {...dragHandleProps}>
           <div>
             <h2 id="auto-new-project-title">New Project</h2>
             <p>Choose how you want to start this schematic.</p>

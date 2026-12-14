@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useDialogDrag } from "../../components/dialog-drag";
 
 export interface ProjectInfoDialogProps {
   name: string;
@@ -23,6 +24,7 @@ export function ProjectInfoDialog({
   onClose,
 }: ProjectInfoDialogProps) {
   const dialog = useRef<HTMLElement>(null);
+  const dialogDrag = useDialogDrag(dialog);
   const nameInput = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState({ name, cellName: documentName });
   useEffect(() => {
@@ -72,7 +74,9 @@ export function ProjectInfoDialog({
           }
         }}
       >
-        <h2 id="project-info-title">Project Info</h2>
+        <h2 id="project-info-title" {...dialogDrag.handleProps}>
+          Project Info
+        </h2>
         <form
           onSubmit={(event) => {
             event.preventDefault();

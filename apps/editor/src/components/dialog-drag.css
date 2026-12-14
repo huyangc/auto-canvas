@@ -1,0 +1,12 @@
+/* Shared drag handle affordance for all movable modal dialogs. */
+
+[data-dialog-drag-handle] {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.is-dragging [data-dialog-drag-handle],
+.is-dragging[data-dialog-drag-handle] {
+  cursor: grabbing;
+}

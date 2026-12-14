@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   type PointerEvent,
   type RefObject,
@@ -8,9 +9,9 @@ import {
 
 /**
  * Turns a dialog's header into a drag handle. Cosmetic only: the dialog stays
- * modal (`showModal()`), the keyboard does not move it, and the title bar is
- * the only grab area. The offset is written straight to the element's
- * transform, so a drag costs no React renders; the browser clamps nothing, so
+ * modal, the keyboard does not move it, and the header bar is the only grab
+ * area. The offset is written straight to the element's fixed coordinates, so
+ * a drag costs no React renders; the browser clamps nothing, so
  * `clampDragOffset` keeps at least a margin of the window on screen.
  */
 
@@ -37,7 +38,7 @@ const DRAG_MARGIN = 8;
 
 /** Where the pointerdowns the dialog must keep for itself come from. */
 const INTERACTIVE =
-  'button, a, input, select, textarea, label, [role="menuitem"], [contenteditable="true"]';
+  'button, a, input, select, textarea, label, summary, [role="button"], [role="menuitem"], [role="tab"], [contenteditable="true"]';
 
 /**
  * Clamp one axis of the drag offset: `start + offset >= margin` and
@@ -99,37 +100,73 @@ function layoutRect(element: HTMLElement, offset: DragOffset): DragRect {
 
 /**
  * Stop the browser centering the dialog and give it an explicit layout
- * position. A drag moves that position (`left`/`top`) rather than the
- * transform: a transform would become the containing block of the tile menu's
- * fixed positioning, and the layout box would still recenter when the wall
- * finishes loading — moving the header away after a drag.
+ * position. A drag moves that position (`left`/`top`) rather than a transform
+ * so fixed descendants keep their containing block and async content growth
+ * does not recenter the window. When an ancestor creates a fixed containing
+ * block (for example via `backdrop-filter` or `transform`), measuring the
+ * pinned rect once reveals that containing block's viewport origin so nested
+ * dialogs stay stationary on grab.
  */
-function pin(element: HTMLElement, rect: DragRect) {
-  if (element.style.position === "fixed") return;
+function pin(
+  element: HTMLElement,
+  rect: DragRect,
+  currentOrigin: DragOffset,
+): DragOffset {
+  if (element.style.position === "fixed") return currentOrigin;
   const { style } = element;
   style.position = "fixed";
   style.inset = "auto";
   style.margin = "0";
   style.left = `${rect.left}px`;
   style.top = `${rect.top}px`;
+  const pinned = element.getBoundingClientRect();
+  const origin = {
+    x: pinned.left - rect.left,
+    y: pinned.top - rect.top,
+  };
+  if (origin.x !== 0 || origin.y !== 0) {
+    style.left = `${rect.left - origin.x}px`;
+    style.top = `${rect.top - origin.y}px`;
+  }
+  return origin;
 }
 
-function place(element: HTMLElement, rect: DragRect, offset: DragOffset) {
-  element.style.left = `${rect.left + offset.x}px`;
-  element.style.top = `${rect.top + offset.y}px`;
+function unpin(element: HTMLElement) {
+  const { style } = element;
+  style.removeProperty("position");
+  style.removeProperty("inset");
+  style.removeProperty("margin");
+  style.removeProperty("left");
+  style.removeProperty("top");
+}
+
+function place(
+  element: HTMLElement,
+  rect: DragRect,
+  offset: DragOffset,
+  containingOrigin: DragOffset,
+) {
+  element.style.left = `${rect.left + offset.x - containingOrigin.x}px`;
+  element.style.top = `${rect.top + offset.y - containingOrigin.y}px`;
 }
 
 function viewportSize(): DragViewport {
   return { width: window.innerWidth, height: window.innerHeight };
 }
 
+export interface DialogDragHandleProps {
+  "data-dialog-drag-handle": "";
+  onPointerDown(event: PointerEvent<HTMLElement>): void;
+}
+
 /**
- * The header's `onPointerDown` drags `dialogRef`'s element, and `release`
- * drops everything the drag holds — the host calls it when the dialog
- * unmounts (the element then still is the only thing keeping it alive).
+ * The header's `onPointerDown` drags `dialogRef`'s element, `handleProps`
+ * spreads the pointer handler and shared grab-handle attribute onto the header,
+ * and `release` drops everything the drag holds when the dialog closes.
  */
 export interface DialogDrag {
   onPointerDown(event: PointerEvent<HTMLElement>): void;
+  handleProps: DialogDragHandleProps;
   release(): void;
 }
 
@@ -142,6 +179,8 @@ export function useDialogDrag(
   margin: number = DRAG_MARGIN,
 ): DialogDrag {
   const offset = useRef<DragOffset>({ x: 0, y: 0 });
+  /** Viewport origin of the element's `position: fixed` containing block. */
+  const containingOrigin = useRef<DragOffset>({ x: 0, y: 0 });
   /** The element `offset` belongs to; a reopened dialog is a new one. */
   const dragged = useRef<HTMLElement | null>(null);
   const stopDrag = useRef<(() => void) | null>(null);
@@ -152,8 +191,10 @@ export function useDialogDrag(
     stopDrag.current?.();
     resizeObserver.current?.disconnect();
     resizeObserver.current = null;
+    if (dragged.current) unpin(dragged.current);
     dragged.current = null;
     offset.current = { x: 0, y: 0 };
+    containingOrigin.current = { x: 0, y: 0 };
   }, []);
 
   // A dialog unmounted mid-drag (Escape) takes its listeners with it.
@@ -178,7 +219,7 @@ export function useDialogDrag(
       margin,
     );
     offset.current = next;
-    place(dialog, baseRect, next);
+    place(dialog, baseRect, next, containingOrigin.current);
   }, [dialogRef, margin]);
   useEffect(() => {
     window.addEventListener("resize", reclamp);
@@ -195,17 +236,22 @@ export function useDialogDrag(
       // away from the finger that holds the header.
       if (stopDrag.current) return;
       // Closing the dialog unmounts it while this hook keeps living, so a
-      // reopened dialog carries no transform but the old offset would still
-      // shift its first drag. The element is the owner of the offset.
+      // reopened dialog carries no inline position but the old offset would
+      // still shift its first drag. The element is the owner of the offset.
       if (dragged.current !== dialog) {
         dragged.current = dialog;
         offset.current = { x: 0, y: 0 };
+        containingOrigin.current = { x: 0, y: 0 };
       }
 
       const header = event.currentTarget;
       const baseRect = layoutRect(dialog, offset.current);
-      pin(dialog, baseRect);
-      // The dialog grows when the lazy wall arrives; keep it inside the
+      containingOrigin.current = pin(
+        dialog,
+        baseRect,
+        containingOrigin.current,
+      );
+      // The dialog grows when lazy content arrives; keep it inside the
       // viewport then too, not only on a window resize.
       if (typeof ResizeObserver !== "undefined") {
         resizeObserver.current?.disconnect();
@@ -219,8 +265,8 @@ export function useDialogDrag(
 
       const move = (moveEvent: globalThis.PointerEvent) => {
         if (moveEvent.pointerId !== pointerId) return;
-        // Content can grow mid-drag (the wall arrives), so clamp against the
-        // dialog's box as it is now, not the one at pointerdown.
+        // Content can grow mid-drag, so clamp against the dialog's box as it
+        // is now, not the one at pointerdown.
         const current = layoutRect(dialog, offset.current);
         const next = clampDragOffset(
           {
@@ -232,7 +278,7 @@ export function useDialogDrag(
           margin,
         );
         offset.current = next;
-        place(dialog, current, next);
+        place(dialog, current, next, containingOrigin.current);
       };
       const stop = () => {
         stopDrag.current = null;
@@ -262,5 +308,13 @@ export function useDialogDrag(
     [dialogRef, margin, reclamp],
   );
 
-  return { onPointerDown, release };
+  const handleProps = useMemo<DialogDragHandleProps>(
+    () => ({
+      "data-dialog-drag-handle": "",
+      onPointerDown,
+    }),
+    [onPointerDown],
+  );
+
+  return { onPointerDown, handleProps, release };
 }

@@ -16,6 +16,7 @@ import {
 import { hierarchicalSymbolId, projectCellSymbolTerminals } from "@icm/symbols";
 
 import { InlineConfirm } from "../../components/inline-confirm";
+import { useDialogDrag } from "../../components/dialog-drag";
 import ProjectTextEditor from "../project-code/project-text-editor";
 import { SymbolArtwork } from "../component-insert/symbol-artwork";
 import { DefinitionWorkspace } from "../user-components/definition-workspace";
@@ -46,6 +47,7 @@ export function CellSymbolAuthoringDialog({
   const cell = project.documents.find((item) => item.id === cellId);
   const stored = cell?.presentation.cellSymbol?.artwork;
   const dialogRef = useRef<HTMLElement>(null);
+  const dialogDrag = useDialogDrag(dialogRef);
   const [mode, setMode] = useState<"automatic" | "custom">(
     stored ? "custom" : "automatic",
   );
@@ -148,7 +150,7 @@ export function CellSymbolAuthoringDialog({
           onClose();
         }}
       >
-        <header className="cell-props-header">
+        <header className="cell-props-header" {...dialogDrag.handleProps}>
           <h2>{cell.name} symbol</h2>
           <button
             type="button"

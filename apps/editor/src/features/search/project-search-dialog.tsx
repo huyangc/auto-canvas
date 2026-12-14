@@ -1,4 +1,5 @@
 import { DialogCloseButton } from "../../components/dialog-close-button";
+import { useDialogDrag } from "../../components/dialog-drag";
 import type { SearchResult } from "@icm/derived";
 import { useEffect, useRef } from "react";
 import { deferFocus } from "../../interaction/deferred-focus";
@@ -20,6 +21,8 @@ export function ProjectSearchDialog({
   onSelect,
   onClose,
 }: ProjectSearchDialogProps) {
+  const dialogRef = useRef<HTMLElement>(null);
+  const dialogDrag = useDialogDrag(dialogRef);
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (open) return deferFocus(() => inputRef.current);
@@ -34,12 +37,13 @@ export function ProjectSearchDialog({
       }}
     >
       <section
+        ref={dialogRef}
         className="project-search-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="project-search-title"
       >
-        <header>
+        <header {...dialogDrag.handleProps}>
           <div>
             <p className="help-kicker">Project navigation</p>
             <h2 id="project-search-title">Find in Circuit</h2>

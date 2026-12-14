@@ -166,6 +166,7 @@ export function CloudProjectsDialog({
     >
       <header
         className="cloud-shelf-header"
+        data-dialog-drag-handle=""
         onPointerDown={(event) => {
           if (
             event.target instanceof Element &&

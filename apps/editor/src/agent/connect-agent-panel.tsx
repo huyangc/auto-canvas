@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AgentSessionScope } from "@icm/agent-adapter";
 import type { ConnectionOperationKind } from "./connection-operation";
 import { claimNow } from "./claim-clock";
+import { useDialogDrag } from "../components/dialog-drag";
 
 /** Browser authorization hand-off and compact Properties status controls. */
 
@@ -309,6 +310,8 @@ function ClaimHandOff({
 
 export function ConnectAgentPanel(props: ConnectAgentPanelProps): ReactNode {
   const clock = useClock(props.open, props.now);
+  const dialogRef = useRef<HTMLElement>(null);
+  const dialogDrag = useDialogDrag(dialogRef);
   if (!props.open) return null;
 
   return (
@@ -318,12 +321,13 @@ export function ConnectAgentPanel(props: ConnectAgentPanelProps): ReactNode {
       data-status={props.status}
     >
       <section
+        ref={dialogRef}
         className="agent-dialog agent-connect-dialog"
         role="dialog"
         aria-modal="true"
         aria-label="Connect Agent"
       >
-        <div className="agent-panel-header">
+        <div className="agent-panel-header" {...dialogDrag.handleProps}>
           <div className="agent-panel-heading">
             <h2>Connect Agent</h2>
             <p className="agent-panel-status" data-testid="agent-status">

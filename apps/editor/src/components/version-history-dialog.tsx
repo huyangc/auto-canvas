@@ -5,6 +5,7 @@ import { VersionHistoryComparison } from "./version-history-comparison";
 
 import { ProjectPreviewImage } from "./api-image";
 import { DialogCloseButton } from "./dialog-close-button";
+import { useDialogDrag } from "./dialog-drag";
 
 export interface ProjectVersion {
   versionId: string;
@@ -41,6 +42,8 @@ export function VersionHistoryDialog({
   source,
 }: VersionHistoryDialogProps) {
   const modal = useRef<HTMLDialogElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const dialogDrag = useDialogDrag(panelRef);
   const generation = useRef(0);
   const [versions, setVersions] = useState<ProjectVersion[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -125,10 +128,14 @@ export function VersionHistoryDialog({
       }}
     >
       <section
+        ref={panelRef}
         className={`version-history-dialog${comparison ? " is-comparing" : ""}`}
         data-testid="version-history-dialog"
       >
-        <header className="version-history-header dialog-header-with-close">
+        <header
+          className="version-history-header dialog-header-with-close"
+          {...dialogDrag.handleProps}
+        >
           <div>
             <p>Latest 3 historical versions · current draft kept separately</p>
             <h2 id="version-history-title">Version history — {entryName}</h2>

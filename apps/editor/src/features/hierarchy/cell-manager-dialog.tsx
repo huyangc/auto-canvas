@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useDialogDrag } from "../../components/dialog-drag";
 import { resolveReviewedLibraryInterface } from "@icm/devices";
 import type { ProjectCellSummary } from "@icm/derived";
 
@@ -143,6 +144,12 @@ export function CellManagerDialog({
     documentId: string,
   ): Promise<{ ok: boolean; message: string; documentId?: string }>;
 }) {
+  const dialogRef = useRef<HTMLElement>(null);
+  const dialogDrag = useDialogDrag(dialogRef);
+  const leaveDialogRef = useRef<HTMLElement>(null);
+  const leaveDialogDrag = useDialogDrag(leaveDialogRef);
+  const actionDialogRef = useRef<HTMLElement>(null);
+  const actionDialogDrag = useDialogDrag(actionDialogRef);
   const [selectedId, setSelectedId] = useState(activeDocumentId);
   const [resourceKind, setResourceKind] = useState<"local" | "external">(
     "local",
@@ -312,6 +319,7 @@ export function CellManagerDialog({
       }
     >
       <section
+        ref={dialogRef}
         className="cell-manager-dialog"
         role="dialog"
         aria-modal="true"
@@ -325,7 +333,7 @@ export function CellManagerDialog({
           }
         }}
       >
-        <header className="cell-manager-header">
+        <header className="cell-manager-header" {...dialogDrag.handleProps}>
           <div className="cell-manager-heading">
             <p>
               {cells.length} {cells.length === 1 ? "Cell" : "Cells"} ·{" "}
@@ -768,12 +776,16 @@ export function CellManagerDialog({
         {pendingLeave ? (
           <div className="cell-manager-dialog-layer">
             <section
+              ref={leaveDialogRef}
               className="editor-action-dialog"
               role="dialog"
               aria-modal="true"
               aria-label="Unsaved model"
             >
-              <header className="editor-action-dialog-header">
+              <header
+                className="editor-action-dialog-header"
+                {...leaveDialogDrag.handleProps}
+              >
                 <h2>Unsaved model</h2>
               </header>
               <div className="editor-action-dialog-body">
@@ -812,12 +824,16 @@ export function CellManagerDialog({
           >
             {importing ? (
               <section
+                ref={actionDialogRef}
                 className="editor-action-dialog"
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="import-cell-dialog-title"
               >
-                <header className="editor-action-dialog-header">
+                <header
+                  className="editor-action-dialog-header"
+                  {...actionDialogDrag.handleProps}
+                >
                   <h2 id="import-cell-dialog-title">Import Cloud Cell</h2>
                 </header>
                 <div className="editor-action-dialog-body">
@@ -872,6 +888,7 @@ export function CellManagerDialog({
               </section>
             ) : deleteTarget ? (
               <section
+                ref={actionDialogRef}
                 className="editor-action-dialog"
                 role="dialog"
                 aria-modal="true"
@@ -880,7 +897,10 @@ export function CellManagerDialog({
                   if (event.key === "Escape") dismissActionDialog();
                 }}
               >
-                <header className="editor-action-dialog-header">
+                <header
+                  className="editor-action-dialog-header"
+                  {...actionDialogDrag.handleProps}
+                >
                   <h2 id="delete-cell-dialog-title">
                     Delete {deleteTarget.name}?
                   </h2>
@@ -909,6 +929,9 @@ export function CellManagerDialog({
               </section>
             ) : (
               <form
+                ref={(node) => {
+                  actionDialogRef.current = node;
+                }}
                 autoComplete="off"
                 className="editor-action-dialog"
                 role="dialog"
@@ -922,7 +945,10 @@ export function CellManagerDialog({
                   if (event.key === "Escape") dismissActionDialog();
                 }}
               >
-                <header className="editor-action-dialog-header">
+                <header
+                  className="editor-action-dialog-header"
+                  {...actionDialogDrag.handleProps}
+                >
                   <h2 id="cell-name-dialog-title">New Cell</h2>
                 </header>
                 <div className="editor-action-dialog-body">

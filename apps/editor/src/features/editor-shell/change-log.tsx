@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DialogCloseButton } from "../../components/dialog-close-button";
+import { useDialogDrag } from "../../components/dialog-drag";
 
 const updates = [
   {
@@ -20,6 +21,7 @@ const updates = [
 export function ChangeLog() {
   const [open, setOpen] = useState(false);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const dialogDrag = useDialogDrag(dialogRef);
   return (
     <>
       <button
@@ -38,11 +40,18 @@ export function ChangeLog() {
             aria-labelledby="change-log-title"
             ref={(dialog) => {
               dialogRef.current = dialog;
-              if (dialog && !dialog.open) dialog.showModal();
+              if (!dialog) {
+                dialogDrag.release();
+                return;
+              }
+              if (!dialog.open) dialog.showModal();
             }}
             onClose={() => setOpen(false)}
           >
-            <header className="editor-action-dialog-header dialog-header-with-close">
+            <header
+              className="editor-action-dialog-header dialog-header-with-close"
+              {...dialogDrag.handleProps}
+            >
               <h2 id="change-log-title">Change Log</h2>
               <DialogCloseButton onClick={() => dialogRef.current?.close()} />
             </header>

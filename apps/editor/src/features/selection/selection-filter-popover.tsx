@@ -1,4 +1,5 @@
 import { DialogCloseButton } from "../../components/dialog-close-button";
+import { useDialogDrag } from "../../components/dialog-drag";
 import { useEffect, useRef } from "react";
 
 import {
@@ -54,6 +55,7 @@ export function SelectionFilterPopover({
   onClose: () => void;
 }) {
   const rootRef = useRef<HTMLElement | null>(null);
+  const dialogDrag = useDialogDrag(rootRef);
 
   useEffect(() => {
     if (!open) return;
@@ -79,7 +81,7 @@ export function SelectionFilterPopover({
       aria-modal="false"
       aria-labelledby="selection-filter-title"
     >
-      <header>
+      <header {...dialogDrag.handleProps}>
         <div>
           <p className="selection-filter-kicker">Advanced selection</p>
           <h2 id="selection-filter-title">Choose Selectable Objects</h2>

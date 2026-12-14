@@ -92,7 +92,11 @@ export function createEngineSelectionWorker({
           if (note) onNote(note);
         }
       };
-      delegate.postMessage(request);
+      delegate.postMessage(
+        engine === "existing"
+          ? { ...request, engine: request.engine ?? "v2" }
+          : request,
+      );
     }
     launch();
   }

@@ -2,6 +2,7 @@
 // words (rule ids included), one section per Cell after an import. Reuses the
 // editor's native-dialog shell.
 import { DialogCloseButton } from "../../components/dialog-close-button";
+import { useDialogDrag } from "../../components/dialog-drag";
 import { useEffect, useRef } from "react";
 import type { AutoLayoutDiagnostic } from "@icm/auto-layout";
 
@@ -61,6 +62,7 @@ export function AutoLayoutReport({
   onClose(): void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const dialogDrag = useDialogDrag(ref);
   useEffect(() => {
     const dialog = ref.current;
     // jsdom and older engines lack showModal; the dialog still renders open.
@@ -84,7 +86,10 @@ export function AutoLayoutReport({
       }}
       onKeyDown={(event) => event.stopPropagation()}
     >
-      <header className="editor-action-dialog-header dialog-header-with-close">
+      <header
+        className="editor-action-dialog-header dialog-header-with-close"
+        {...dialogDrag.handleProps}
+      >
         <h2 id="auto-layout-report-title">Auto Layout</h2>
         <DialogCloseButton
           data-testid="auto-layout-report-close"
