@@ -59,7 +59,9 @@ class RetainedDefaultTests(unittest.TestCase):
 
         def observe():
             old, new = result(2, 2000, 4), result(3, 1750, 5)
-            selected, report = select_results([old, new])
+            with patch('netlist2schematic.flow.route_choice.perf_counter', return_value=0.), \
+                    patch('netlist2schematic.routing.routing_rules.perf_counter', return_value=0.):
+                selected, report = select_results([old, new])
             _, placement = run(tap_fixture())
             return (selected[8], report.get('route_choice', {}).get('mode'),
                     any('shared_tap' in m for m in placement['modules']))

@@ -21,6 +21,10 @@ def result(tag, length, bends, crossings=1, *, error=0, symbol='nmos', valid=Tru
             dict(outside_length=30, detour=50), str(tag))
 
 
+# Simulate an idle clock so a cold geometry import cannot exhaust the 50 ms
+# budget. Timeout cases set the deadline explicitly or advance this clock.
+@patch('netlist2schematic.flow.route_choice.perf_counter', new=lambda: 0.)
+@patch('netlist2schematic.routing.routing_rules.perf_counter', new=lambda: 0.)
 @patch.dict(os.environ, {FLAG: 'shorter'})
 class RouteChoiceTests(unittest.TestCase):
     def test_bounded_preference_is_stable_and_reversible(self):
@@ -135,6 +139,7 @@ class RouteChoiceTests(unittest.TestCase):
         self.assertEqual(scan.call_count, 2)
         self.assertEqual(report['presentation_eligibility']['selected_candidate'], '3')
 
+    @patch.dict(os.environ, {FLAG: 'sparse'})
     def test_presentation_failure_still_excludes_preferred_drawing(self):
         old, new = result(2, 1600, 8), result(3, 1400, 9)
         checked = []
@@ -145,3 +150,9 @@ class RouteChoiceTests(unittest.TestCase):
         self.assertIs(chosen, old)
         self.assertEqual(checked, ['3', '2'])
         self.assertEqual(report['selected_candidate'], '2')
+        self.assertEqual(report['selected_metrics']['wirelength'], 1600)
+        self.assertNotIn('route_choice', report)
+        initial = report['presentation_eligibility']['initial_route_choice']
+        self.assertTrue(initial['changed'])
+        self.assertEqual(initial['reason'], 'shorter')
+        self.assertEqual(initial['crowded'], [0, 0])

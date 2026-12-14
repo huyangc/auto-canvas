@@ -53,7 +53,7 @@
 
 `quality.selection_policy` 保存策略版本，`quality.routing_selection` 包含：
 
-- `ranking` 保存基准的比较顺序，`route_choice` 保存主候选比较原因、原胜者、是否改选及适用时的拥挤交点数。
+- `ranking` 保存基准的比较顺序，`route_choice` 保存主候选比较原因、原胜者、是否改选及适用时的拥挤交点数。 若首选未通过正式展示检查而改用另一候选，第一次对比记录保留在 `presentation_eligibility.initial_route_choice` 中，最终排名和指标仍对应交付图。
 - 成功改选时 `policy` 变为 `sparse-shortcut-v2`，`base_policy` 保留基准策略。
 - `selected_candidate`、`selected_metrics`：实际胜者与比较值。
 - `candidates`：按新顺序排列的已验收候选。
