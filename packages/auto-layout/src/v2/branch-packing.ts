@@ -44,8 +44,17 @@ type Span = {
 // A move towards the origin satisfies shift[to] <= shift[from] + slack.
 // Shortest paths from the page margin give the largest simultaneous
 // translation allowed at each site, including in cyclic feedback paths.
-function solve(sites: Map<string, Site>, grid: number, stopped: () => boolean) {
-  const margin = Math.min(...Array.from(sites.values(), (s) => s.position));
+function solve(
+  sites: Map<string, Site>,
+  grid: number,
+  stopped: () => boolean,
+  inward: boolean,
+) {
+  // Radial positions are already measured from the reflection axis,
+  // even when no pin or junction lies on it.
+  const margin = inward
+    ? 0
+    : Math.min(...Array.from(sites.values(), (s) => s.position));
   const queue = new MinHeap<{ site: Site; f: number }>();
   for (const site of sites.values()) {
     site.shift = Math.min(
@@ -88,14 +97,19 @@ function packAxis(
   const parts = new Map<string, Site>();
   const spans: Span[] = [];
   const key = (p: Point) => p.x + "," + p.y;
-  function site(p: Point): Site {
+  function site(p: Point, owner?: Site): Site {
     const id = key(p);
     const existing = sites.get(id);
     if (existing) return existing;
+    // A label or pin may reach across the axis. Its displacement is
+    // limited by its owner. An existing shared point must still satisfy
+    // every owner through the ordinary tie constraints.
     const v: Site = {
       position:
-        center === undefined ? dir * p[axis] : Math.abs(p[axis] - center),
-      direction: side(p[axis]),
+        center === undefined
+          ? dir * p[axis]
+          : (owner?.position ?? Math.abs(p[axis] - center)),
+      direction: owner?.direction ?? side(p[axis]),
       shift: maxShift,
       edges: [],
     };
@@ -157,7 +171,7 @@ function packAxis(
   for (const { instanceId, point } of geometry.pins) {
     const at = parts.get(instanceId);
     if (!at) return;
-    const contact = site(point);
+    const contact = site(point, at);
     tie(at, contact);
     if (feedback.has(instanceId)) protectedPins.add(contact);
   }
@@ -206,7 +220,7 @@ function packAxis(
       const at = parts.get(label.anchor.objectId);
       if (!at) return;
       const box = labels.measure(label).inkBounds;
-      tie(at, site(box));
+      tie(at, site(box, at));
       body(at, box);
     }
   // Keep each existing lane straight. A lead can contract but never
@@ -257,7 +271,7 @@ function packAxis(
       );
     }
   }
-  if (!solve(sites, grid, stopped)) return;
+  if (!solve(sites, grid, stopped, center !== undefined)) return;
   if (
     module &&
     axis === "x" &&
@@ -272,10 +286,10 @@ function packAxis(
     )
   )
     return;
-  return (p: Point): Point => ({
-    ...p,
-    [axis]: p[axis] - side(p[axis]) * (sites.get(key(p))?.shift ?? 0) * grid,
-  });
+  return (p: Point): Point => {
+    const at = sites.get(key(p));
+    return at ? { ...p, [axis]: p[axis] - at.direction * at.shift * grid } : p;
+  };
 }
 
 // A projected contact inside a segment has no graph site of its own.
