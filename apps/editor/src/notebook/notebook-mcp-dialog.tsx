@@ -8,6 +8,7 @@ import {
 } from "react";
 
 import { DialogCloseButton } from "../components/dialog-close-button";
+import { useDialogDrag } from "../components/dialog-drag";
 import { apiUrl, appUrl } from "../lib/app-url";
 
 type CopyKey = "onboarding" | "endpoint" | "command";
@@ -85,6 +86,9 @@ export function NotebookMcpDialog({
   const [onboardingState, setOnboardingState] =
     useState<OnboardingCheckState>("checking");
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const { handleProps: dragHandleProps, release: releaseDrag } =
+    useDialogDrag(panelRef);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const onboardingRef = useRef<HTMLInputElement>(null);
   const endpointRef = useRef<HTMLInputElement>(null);
@@ -133,11 +137,12 @@ export function NotebookMcpDialog({
         if (typeof dialog.close === "function") dialog.close();
         else dialog.removeAttribute("open");
       }
+      releaseDrag();
       if (previous?.isConnected) {
         previous.focus({ preventScroll: true });
       }
     };
-  }, [open]);
+  }, [open, releaseDrag]);
 
   useEffect(() => {
     if (!open) return;
@@ -267,8 +272,14 @@ export function NotebookMcpDialog({
       }}
       onKeyDown={handleDialogKeyDown}
     >
-      <section className="agent-dialog agent-connect-dialog notebook-mcp-dialog">
-        <div className="agent-panel-header dialog-header-with-close">
+      <section
+        ref={panelRef}
+        className="agent-dialog agent-connect-dialog notebook-mcp-dialog"
+      >
+        <div
+          className="agent-panel-header dialog-header-with-close"
+          {...dragHandleProps}
+        >
           <div className="agent-panel-heading">
             <h2 id={titleId}>Agent MCP 接入</h2>
             <p className="agent-panel-status">

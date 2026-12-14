@@ -1,4 +1,5 @@
 import { DialogCloseButton } from "./dialog-close-button";
+import { useDialogDrag } from "./dialog-drag";
 import { useEffect, useRef } from "react";
 
 import type {
@@ -102,6 +103,8 @@ export function RecentRecoveryDialog({
   onDeleteSession,
   onClose,
 }: RecentRecoveryDialogProps) {
+  const dialogRef = useRef<HTMLElement>(null);
+  const dialogDrag = useDialogDrag(dialogRef);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     const frame = requestAnimationFrame(() => closeRef.current?.focus());
@@ -127,12 +130,13 @@ export function RecentRecoveryDialog({
       }}
     >
       <section
+        ref={dialogRef}
         className="help-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="recent-recovery-title"
       >
-        <header className="help-dialog-header">
+        <header className="help-dialog-header" {...dialogDrag.handleProps}>
           <div>
             <p className="help-kicker">Browser safety copies</p>
             <h2 id="recent-recovery-title">Recover recent work</h2>

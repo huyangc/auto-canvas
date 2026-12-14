@@ -1,8 +1,10 @@
 import { useLayoutEffect, useRef } from "react";
+import { useDialogDrag } from "../../components/dialog-drag";
 
 /** Keep the canvas inert while the cold authoring chunk loads. */
 export function ComponentEditorLoading({ onCancel }: { onCancel(): void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const dialogDrag = useDialogDrag(dialog);
   useLayoutEffect(() => {
     const node = dialog.current!;
     node.showModal();
@@ -18,7 +20,7 @@ export function ComponentEditorLoading({ onCancel }: { onCancel(): void }) {
         onCancel();
       }}
     >
-      <header>
+      <header {...dialogDrag.handleProps}>
         <strong>Component editor</strong>
         <button
           type="button"

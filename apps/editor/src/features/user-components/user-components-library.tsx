@@ -2,6 +2,7 @@ import { parseSharedComponentEntry } from "@icm/component-library";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { ComponentLibrarySummary } from "@icm/agent-adapter";
 import { readSessionUser, type SessionUser } from "../../components/account";
+import { useDialogDrag } from "../../components/dialog-drag";
 import { SymbolArtwork } from "../component-insert/symbol-artwork";
 import type {
   ComponentLibrarySummaryPage,
@@ -77,6 +78,8 @@ export default function UserComponentsLibrary({
   activeNotebookName?: string | null | undefined;
   onSelectGroup?: ((groupId: string) => void) | undefined;
 }) {
+  const dialogRef = useRef<HTMLElement>(null);
+  const dialogDrag = useDialogDrag(dialogRef);
   const [user, setUser] = useState<SessionUser | null>(null);
   const accountIdentity = useRef<string | null>(null);
   accountIdentity.current = user?.id ?? null;
@@ -416,6 +419,7 @@ export default function UserComponentsLibrary({
       }}
     >
       <section
+        ref={dialogRef}
         className="user-components-dialog"
         role="dialog"
         aria-modal="true"
@@ -428,7 +432,7 @@ export default function UserComponentsLibrary({
           }
         }}
       >
-        <header className="user-components-header">
+        <header className="user-components-header" {...dialogDrag.handleProps}>
           <div>
             <p>Component Library</p>
             <h2 id="user-components-title">User Components</h2>

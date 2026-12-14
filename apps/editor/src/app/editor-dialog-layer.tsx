@@ -1,4 +1,5 @@
-import { Suspense, type ComponentProps } from "react";
+import { Suspense, useRef, type ComponentProps } from "react";
+import { useDialogDrag } from "../components/dialog-drag";
 
 import type { AgentFileCandidateSummary } from "@icm/agent-adapter";
 import type { NotebookMcpDialogProps } from "../notebook/notebook-mcp-dialog";
@@ -63,6 +64,8 @@ export function EditorDialogLayer({
   notebookMcp = null,
   agentFileApproval,
 }: EditorDialogLayerProps) {
+  const approvalDialogRef = useRef<HTMLElement>(null);
+  const approvalDialogDrag = useDialogDrag(approvalDialogRef);
   return (
     <>
       <Suspense fallback={null}>
@@ -100,12 +103,16 @@ export function EditorDialogLayer({
       {agentFileApproval ? (
         <div className="agent-panel" data-testid="agent-file-approval">
           <section
+            ref={approvalDialogRef}
             className="agent-dialog"
             role="dialog"
             aria-modal="true"
             aria-label="Approve Agent file import"
           >
-            <div className="agent-panel-header">
+            <div
+              className="agent-panel-header"
+              {...approvalDialogDrag.handleProps}
+            >
               <h2>Approve Agent file import</h2>
             </div>
             <p>

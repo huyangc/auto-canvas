@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useDialogDrag } from "../../components/dialog-drag";
 import { deferFocus } from "../../interaction/deferred-focus";
 
 import type { SymbolDefinition } from "@icm/symbols";
@@ -86,6 +87,8 @@ export function InsertComponentDialog({
   const [hiddenCategories, setHiddenCategories] = useState<ReadonlySet<string>>(
     new Set(),
   );
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const dialogDrag = useDialogDrag(dialogRef);
   const inputRef = useRef<HTMLInputElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
 
@@ -359,6 +362,7 @@ export function InsertComponentDialog({
       }}
     >
       <div
+        ref={dialogRef}
         className={`insert-component-dialog${cellsOnly ? " insert-cell-dialog" : ""}`}
         role="dialog"
         aria-modal="true"
@@ -391,7 +395,7 @@ export function InsertComponentDialog({
           }
         }}
       >
-        <header className="insert-dialog-header">
+        <header className="insert-dialog-header" {...dialogDrag.handleProps}>
           <div>
             <p>{cellsOnly ? "Place reusable design" : "Place device"}</p>
             <h2 id="insert-component-title">{dialogTitle}</h2>

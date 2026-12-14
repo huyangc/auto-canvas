@@ -651,7 +651,7 @@ it does.
   a tool, drag, component editor or interface confirmation is active, and on a
   Cell with no Instance; the button's tooltip gives the reason.
 - **Engine selection.** Each manual or import run reads the [server setting](server.md#layout-engine-setting).
-  **Algorithm A** is the built-in [auto-layout planner](auto-layout.md) and uses
+  **Algorithm A** is the built-in `v2` [auto-layout planner](auto-layout.md) and uses
   its default bounded search. **Algorithm B** is the [server job engine](server.md#netlist2schematic-jobs).
   It submits one job for all requested Cells, shows Cell progress and cancels by
   deleting the job. It uses its own search. On netlist-only Cells it adds the same

@@ -29,6 +29,7 @@ import { ComponentAgentControls } from "./component-agent-controls";
 import { ComponentLeaveConfirmation } from "./component-leave-confirmation";
 import { ComponentDisplayName } from "./component-display-name";
 import { InlineConfirm } from "../../components/inline-confirm";
+import { useDialogDrag } from "../../components/dialog-drag";
 import {
   NativeComponentEditor,
   type CircuitComponentAuthoring,
@@ -445,6 +446,7 @@ export default function ComponentDefinitionEditor(
     setPendingLeave(null);
   }, [candidateRevision]);
   const dialog = useRef<HTMLDialogElement>(null);
+  const dialogDrag = useDialogDrag(dialog);
   useEffect(() => {
     dialog.current?.showModal();
     let active = true;
@@ -974,7 +976,7 @@ export default function ComponentDefinitionEditor(
         }
       }}
     >
-      <header>
+      <header {...dialogDrag.handleProps}>
         <strong>
           {props.isVariant
             ? "Create variant"

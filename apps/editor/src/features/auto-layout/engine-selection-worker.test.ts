@@ -113,14 +113,23 @@ const failed = (message: string) => ({
   runId: 9,
   message,
 });
+const v2Request = (
+  input: AutoLayoutWorkerRequest,
+): AutoLayoutWorkerRequest => ({
+  ...input,
+  engine: "v2",
+});
+
 it.each(["existing", "netlist2schematic"] as const)(
   "runs only %s",
   async (engine) => {
     const h = harness(engine);
     await h.start();
-    const [chosen, other] =
-      engine === "existing" ? [h.built, h.remote] : [h.remote, h.built];
-    expect(chosen.postMessage).toHaveBeenCalledExactlyOnceWith(request);
+    const [chosen, other, expectedRequest] =
+      engine === "existing"
+        ? [h.built, h.remote, v2Request(request)]
+        : [h.remote, h.built, request];
+    expect(chosen.postMessage).toHaveBeenCalledExactlyOnceWith(expectedRequest);
     expect(other.postMessage).not.toHaveBeenCalled();
     chosen.onmessage!({ data: result(7) });
     expect(h.receive).toHaveBeenCalledExactlyOnceWith({ data: result(7) });
@@ -133,6 +142,9 @@ it.each(["netlist2schematic", "both"] as const)(
     const h = harness(engine, false);
     await h.start();
     expect(h.remote.postMessage).not.toHaveBeenCalled();
+    expect(h.built.postMessage).toHaveBeenCalledExactlyOnceWith(
+      v2Request(request),
+    );
     h.built.onmessage!({ data: result(1) });
     expect(h.onNote).toHaveBeenCalledExactlyOnceWith(
       "Algorithm B unavailable — used Algorithm A",
@@ -158,7 +170,9 @@ it.each([
       const h = harness(engine);
       await h.start(oversized);
       expect(h.server).not.toHaveBeenCalled();
-      expect(h.built.postMessage).toHaveBeenCalledExactlyOnceWith(oversized);
+      expect(h.built.postMessage).toHaveBeenCalledExactlyOnceWith(
+        v2Request(oversized),
+      );
       h.built.onmessage!({ data: result(1) });
       expect(h.receive).toHaveBeenCalledExactlyOnceWith({ data: result(1) });
       expect(h.onNote).toHaveBeenCalledExactlyOnceWith(note);
@@ -179,7 +193,9 @@ it("uses built-in when the setting cannot be read", async () => {
   const h = harness("both");
   h.setting.mockRejectedValue(new Error("offline"));
   await h.start();
-  expect(h.built.postMessage).toHaveBeenCalledExactlyOnceWith(request);
+  expect(h.built.postMessage).toHaveBeenCalledExactlyOnceWith(
+    v2Request(request),
+  );
   expect(h.remote.postMessage).not.toHaveBeenCalled();
 });
 it("stops before the setting arrives", async () => {
@@ -198,7 +214,9 @@ it.each(["netlist2schematic", "both"] as const)(
     await h.start();
     const data = { ...failed("unavailable"), code: "submit-unavailable" };
     h.remote.onmessage!({ data });
-    expect(h.built.postMessage).toHaveBeenCalledExactlyOnceWith(request);
+    expect(h.built.postMessage).toHaveBeenCalledExactlyOnceWith(
+      v2Request(request),
+    );
     h.built.onmessage!({ data: result(1) });
     await vi.waitFor(() =>
       expect(h.receive).toHaveBeenCalledExactlyOnceWith({ data: result(1) }),
@@ -212,8 +230,11 @@ it.each(["existing", "netlist2schematic", null] as const)(
   async (choice) => {
     const h = harness("both");
     await h.start();
+    expect(h.built.postMessage).toHaveBeenCalledExactlyOnceWith(
+      v2Request(request),
+    );
+    expect(h.remote.postMessage).toHaveBeenCalledExactlyOnceWith(request);
     for (const worker of [h.built, h.remote]) {
-      expect(worker.postMessage).toHaveBeenCalledExactlyOnceWith(request);
       worker.onmessage!({ data: progress });
     }
     expect(h.receive).toHaveBeenCalledExactlyOnceWith({ data: progress });

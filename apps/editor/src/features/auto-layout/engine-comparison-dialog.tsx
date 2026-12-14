@@ -4,6 +4,7 @@ import type { CircuitProject, SchematicDocument } from "@icm/model";
 import { renderDocumentSvg } from "@icm/render-svg";
 import { createProjectSymbolResolver, builtInSymbols } from "@icm/symbols";
 import { DialogCloseButton } from "../../components/dialog-close-button";
+import { useDialogDrag } from "../../components/dialog-drag";
 import type { AutoLayoutCellResult } from "./auto-layout-protocol";
 import type { Comparison, EngineChoice } from "./both-engines-worker";
 import { ZoomablePreview } from "./zoomable-preview";
@@ -86,11 +87,14 @@ export function EngineComparisonDialog({
   onChoose(choice: EngineChoice): void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const dialogDrag = useDialogDrag(ref);
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    dialog.showModal();
-    return () => dialog.close();
+    if (!dialog.open) dialog.showModal?.();
+    return () => {
+      if (dialog.open) dialog.close?.();
+    };
   }, []);
   const { project, documentIds } = comparison.request;
   return (
@@ -104,7 +108,10 @@ export function EngineComparisonDialog({
         onChoose(null);
       }}
     >
-      <header className="editor-action-dialog-header dialog-header-with-close">
+      <header
+        className="editor-action-dialog-header dialog-header-with-close"
+        {...dialogDrag.handleProps}
+      >
         <h2 id="engine-comparison-title">Compare Auto Layout results</h2>
         <DialogCloseButton onClick={() => onChoose(null)} />
       </header>

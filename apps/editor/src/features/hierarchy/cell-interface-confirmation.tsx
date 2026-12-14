@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useDialogDrag } from "../../components/dialog-drag";
 import type { CellInterfaceConfirmation } from "./cell-interface-confirmation-types";
 
 /** Native modal containment prevents clicks and keyboard edits behind the form. */
@@ -15,6 +16,7 @@ export function CellInterfaceConfirmationDialog({
   ): void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const dialogDrag = useDialogDrag(ref);
   const [expression, setExpression] = useState(
     request.conversion?.expression ?? "",
   );
@@ -56,7 +58,10 @@ export function CellInterfaceConfirmationDialog({
       }}
       onKeyDown={(event) => event.stopPropagation()}
     >
-      <header className="editor-action-dialog-header">
+      <header
+        className="editor-action-dialog-header"
+        {...dialogDrag.handleProps}
+      >
         <h2 id="cell-interface-confirm-title">{request.title}</h2>
       </header>
       <div className="editor-action-dialog-body">

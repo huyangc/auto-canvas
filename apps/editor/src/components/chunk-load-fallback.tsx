@@ -1,6 +1,7 @@
 import { DialogCloseButton } from "./dialog-close-button";
+import { useDialogDrag } from "./dialog-drag";
 import { accountKey } from "../accounts/storage";
-import { lazy, type ComponentType } from "react";
+import { lazy, useRef, type ComponentType } from "react";
 
 import { REFRESH_RESTORE_STORAGE_KEY } from "../document/use-project-file-lifecycle";
 
@@ -61,6 +62,8 @@ function createChunkLoadFallback(
     onCancel,
   }: ChunkLoadFallbackProps) {
     const close = onClose ?? onCancel;
+    const dialogRef = useRef<HTMLElement>(null);
+    const dialogDrag = useDialogDrag(dialogRef);
     return (
       <div
         className="insert-dialog-backdrop"
@@ -70,13 +73,17 @@ function createChunkLoadFallback(
         }}
       >
         <section
+          ref={dialogRef}
           className="editor-action-dialog"
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="chunk-load-fallback-title"
           data-testid="dialog-chunk-load-fallback"
         >
-          <header className="editor-action-dialog-header dialog-header-with-close">
+          <header
+            className="editor-action-dialog-header dialog-header-with-close"
+            {...dialogDrag.handleProps}
+          >
             <div>
               <p>Dialog unavailable</p>
               <h2 id="chunk-load-fallback-title">

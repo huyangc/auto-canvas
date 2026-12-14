@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useDialogDrag } from "./dialog-drag";
 
 export interface ReplaceGuardDialogProps {
   /** What is about to replace the dirty work, e.g. "Open amp.icproj.json". */
@@ -30,6 +31,8 @@ export function ReplaceGuardDialog({
   onSaveAndContinue,
   onDiscard,
 }: ReplaceGuardDialogProps) {
+  const dialogRef = useRef<HTMLElement>(null);
+  const dialogDrag = useDialogDrag(dialogRef);
   const cancelRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     const frame = requestAnimationFrame(() => cancelRef.current?.focus());
@@ -43,6 +46,7 @@ export function ReplaceGuardDialog({
       }}
     >
       <section
+        ref={dialogRef}
         className="replace-guard-dialog"
         role="dialog"
         aria-modal="true"
@@ -54,7 +58,7 @@ export function ReplaceGuardDialog({
           }
         }}
       >
-        <div className="replace-guard-lede">
+        <div className="replace-guard-lede" {...dialogDrag.handleProps}>
           <span className="replace-guard-glyph" aria-hidden="true">
             <svg viewBox="0 0 20 20" width="20" height="20">
               <path
