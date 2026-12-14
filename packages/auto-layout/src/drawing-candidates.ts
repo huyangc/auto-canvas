@@ -31,7 +31,7 @@ type Change = {
   saved: number;
 };
 
-function length(line: Path) {
+export function length(line: Path) {
   let total = 0;
   for (const [i, p] of line.entries()) {
     const q = line[i - 1];
@@ -43,7 +43,7 @@ function length(line: Path) {
 const median = (a: number, b: number, c: number) =>
   Math.max(Math.min(a, b), Math.min(Math.max(a, b), c));
 
-function directPaths(a: Point, b: Point): Path[] {
+export function directPaths(a: Point, b: Point): Path[] {
   if (a.x === b.x && a.y === b.y) return [];
   if (a.x === b.x || a.y === b.y) return [[a, b]];
   return [
@@ -61,7 +61,11 @@ function heading(line: Path, reverse: boolean) {
 
 // Preserve all escape directions. A terminal may change its heading only
 // to follow its outward normal. Count those corrections as removed turns.
-function redraw(wire: RouteBranch, geometry: Shape, after: Path) {
+export function correctedExits(
+  wire: RouteBranch,
+  geometry: Shape,
+  after: Path,
+) {
   const before = geometry.centerline;
   const [a, b] = routeEndpoints(wire);
   const first = wire.legs[0],
@@ -83,7 +87,16 @@ function redraw(wire: RouteBranch, geometry: Shape, after: Path) {
       corrected++;
     }
   }
-  if (after.length === before.length) {
+  return corrected;
+}
+
+export function redraw(wire: RouteBranch, geometry: Shape, after: Path) {
+  const corrected = correctedExits(wire, geometry, after);
+  const first = wire.legs[0],
+    last = wire.legs.at(-1);
+  if (corrected === undefined || !first || !last) return;
+  const [a, b] = routeEndpoints(wire);
+  if (after.length === geometry.centerline.length) {
     const legs = wire.legs.map((leg, i) => {
       const position = after[i + 1];
       return position && leg.to.kind === "bend"
@@ -114,7 +127,7 @@ function redraw(wire: RouteBranch, geometry: Shape, after: Path) {
   return { route, corrected };
 }
 
-function simple(path: Path) {
+export function simple(path: Path) {
   for (const [i, p] of path.entries()) {
     const q = path[i - 1];
     if (!q) continue;
@@ -416,26 +429,18 @@ function slideCandidates(
   return changes;
 }
 
-export function drawingCandidates(
+export function editableTracks(
   doc: SchematicDocument,
   resolver: SymbolResolver,
   stopped: () => boolean,
-  groups: readonly RecognizedGroup[],
-  crossed: boolean,
-  leading?: ReadonlySet<string> | "linked",
 ) {
-  const changes: Change[] = [];
-  if (stopped()) return changes;
   const held = protectedObjects(doc);
   const leads = drawnBodyLeads(doc, resolver);
   const paths = new Map<RouteBranch, Shape>();
-  // Bound the number of splices independently of the replay budget.
-  let splices = 4096;
-  const taps = new Map<string, Arm[]>();
   const blocked = new Set<string>();
   const grid = doc.presentation.grid;
   for (const wire of doc.routes) {
-    if (stopped()) return [];
+    if (stopped()) return;
     const ends = routeEndpoints(wire);
     const geometry = plannedGeometry(doc, resolver, wire);
     const line = geometry?.centerline;
@@ -477,6 +482,30 @@ export function drawingCandidates(
       continue;
     }
     paths.set(wire, geometry);
+  }
+  return { paths, blocked, held };
+}
+
+export function drawingCandidates(
+  doc: SchematicDocument,
+  resolver: SymbolResolver,
+  stopped: () => boolean,
+  groups: readonly RecognizedGroup[],
+  crossed: boolean,
+  leading?: ReadonlySet<string> | "linked",
+) {
+  const changes: Change[] = [];
+  if (stopped()) return changes;
+  const editable = editableTracks(doc, resolver, stopped);
+  if (!editable) return [];
+  const { paths, blocked, held } = editable;
+  // Bound the number of splices independently of the replay budget.
+  let splices = 4096;
+  const taps = new Map<string, Arm[]>();
+  for (const [wire, geometry] of paths) {
+    if (stopped()) return [];
+    const line = geometry.centerline;
+    const ends = routeEndpoints(wire);
     if (leading) continue;
     const trials = (line.length - 2) * (line.length - 1);
     if (line.length >= 3 && splices >= trials) {

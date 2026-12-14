@@ -1,4 +1,7 @@
-import { MAX_SCHEMATIC_EDITS_PER_TRANSACTION } from "@icm/edit-engine";
+import {
+  MAX_SCHEMATIC_EDITS_PER_TRANSACTION,
+  type SchematicEdit,
+} from "@icm/edit-engine";
 import {
   equalJsonValue,
   freezeSnapshot,
@@ -22,7 +25,7 @@ import { preservePortSeats, type PortCheck } from "./drawing-ports.js";
 import { enclosingBox } from "./geometry.js";
 import { emptyChoices } from "./layout-choices.js";
 import { calibratedScore } from "./routed-search-score.js";
-import { checkedDrawing } from "./drawing-guards.js";
+import { checkedDrawing, drawingEnergy } from "./drawing-guards.js";
 import { copyRuleEdits, retainedRule, runRule } from "./rule-trace.js";
 import { auditWithPairs } from "./routing-audit.js";
 import {
@@ -54,6 +57,10 @@ export function improveSignalTracks(
   reservedEdits = 0,
   pass: "R181" | "R182" | "R188" = "R181",
   checkPorts?: PortCheck,
+  moduleMoves?: (drawing: SchematicDocument) => Iterable<{
+    routes: SchematicDocument["routes"];
+    prefix: SchematicEdit[];
+  }>,
 ) {
   const revisit = pass === "R188";
   const shorten = pass !== "R181";
@@ -98,15 +105,17 @@ export function improveSignalTracks(
   let changes = 0;
   const sweep = (maxChanges: number) => {
     const moved = new Set<string>();
-    const proposals = shorten
-      ? drawingCandidates(
-          final,
-          resolver,
-          stopped,
-          result.groups,
-          before.crossings > 0,
-        )
-      : signalTrackCandidates(source, final, resolver, stopped);
+    const proposals = moduleMoves
+      ? moduleMoves(final)
+      : shorten
+        ? drawingCandidates(
+            final,
+            resolver,
+            stopped,
+            result.groups,
+            before.crossings > 0,
+          )
+        : signalTrackCandidates(source, final, resolver, stopped);
     for (const { routes, prefix } of proposals) {
       if (
         stopped() ||
@@ -171,6 +180,15 @@ export function improveSignalTracks(
         revisit ? "R182" : pass,
       );
       if (!next || (ports && !ports(final, after))) continue;
+      if (moduleMoves) {
+        const prior = drawingEnergy(final, resolver).details;
+        if (
+          (next.details.crossings >= prior.crossings &&
+            next.details.visibleCorners >= prior.visibleCorners) ||
+          !anchorsFollow(final, after, resolver)
+        )
+          continue;
+      }
       const candidate = withDraftingTranslation(
         { ...result, edits },
         draftingTranslation(result),
