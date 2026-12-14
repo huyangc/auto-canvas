@@ -137,3 +137,96 @@ it("honours cancellation and excludes locked branches from every proposal", () =
   leg.mode = "locked";
   expect(proposals()).toEqual([]);
 });
+
+function probeRoutes(position: Point) {
+  const doc = circuit({ r: "resistor" }, { upper: ["r.1"], lower: ["r.2"] });
+  doc.presentation.grid = 10;
+  const ir = compileCircuitV2(doc, resolver, options);
+  if ("error" in ir) throw Error(ir.error.message);
+  const resistor = doc.instances[0];
+  if (!resistor) throw Error("missing resistor");
+  resistor.placement = { position, rotation: 0, mirror: "none" };
+  const tap = (id: string, netId: string, x: number, y: number) => {
+    doc.junctions.push({ id, netId, position: { x, y } });
+    return { kind: "junction" as const, junctionId: id };
+  };
+  return {
+    doc,
+    tap,
+    propose: () => moduleFlowCandidatesV2(ir, doc, resolver, () => false),
+  };
+}
+
+it("keeps the clear elbow when an equally short vertical-first route is blocked", () => {
+  const { doc, tap, propose } = probeRoutes({ x: 120, y: 30 });
+  doc.routes.push(
+    createRoutePath({
+      id: "jog",
+      netId: "upper",
+      start: tap("a", "upper", 0, 0),
+      end: tap("b", "upper", 160, 100),
+      bends: [
+        { x: 0, y: 60 },
+        { x: 120, y: 60 },
+        { x: 120, y: 100 },
+      ],
+      modes: ["auto", "auto", "auto", "auto"],
+    }),
+  );
+  const candidate = propose().find(
+    ({ prefix: [e] }) =>
+      e?.kind === "move_junction" &&
+      e.junctionId === "a" &&
+      e.position.x === 120 &&
+      e.position.y === 0,
+  );
+  expect(candidate?.routes[0]?.legs).toHaveLength(2);
+  expect(candidate?.routes[0]?.legs[0]?.to).toMatchObject({
+    kind: "bend",
+    position: { x: 160, y: 0 },
+  });
+});
+
+it("counts an intersection between two moving leads even without a corner or length saving", () => {
+  const { doc, tap, propose } = probeRoutes({ x: 0, y: 0 });
+  // Both leads head right. Moving the resistor down by 80 shortens
+  // the upper lead by 80 and lengthens the lower one by exactly 80.
+  for (const [netId, pinName, x, y, end] of [
+    ["upper", "1", 100, -20, 80],
+    ["lower", "2", 200, 20, -100],
+  ] as const) {
+    doc.routes.push(
+      createRoutePath({
+        id: netId + "-line",
+        netId,
+        start: { kind: "terminal", instanceId: "r", pinName },
+        end: tap(netId + "-end", netId, x, end),
+        bends: [{ x, y }],
+        modes: ["auto", "auto"],
+      }),
+    );
+  }
+  const change = propose().find(
+    ({ prefix }) =>
+      prefix.length === 1 &&
+      prefix[0]?.kind === "move_instance" &&
+      prefix[0].position.x === 0 &&
+      prefix[0].position.y === 80,
+  );
+  if (!change) throw Error("missing paired move");
+  const tx = replayEdits(doc, resolver, [
+    ...change.prefix,
+    ...change.routes.map((route) => ({
+      kind: "set_route_path" as const,
+      route,
+    })),
+  ]);
+  if (!tx.ok) throw Error(JSON.stringify(tx.diagnostics));
+  const before = computeEnergyV2(doc, resolver).details;
+  expect(before.crossings).toBe(1);
+  expect(computeEnergyV2(tx.document, resolver).details).toMatchObject({
+    crossings: 0,
+    visibleCorners: before.visibleCorners,
+    wireLength: before.wireLength,
+  });
+});

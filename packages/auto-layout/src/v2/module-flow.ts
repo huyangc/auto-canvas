@@ -145,19 +145,38 @@ function intrudes(a: Point, b: Point, q: Rect) {
   );
 }
 
+type Bodies = ReturnType<typeof visibleInstanceBounds>;
+
+function blocked(run: Run, path: Path, stationary: Bodies) {
+  return path.some((b, i) => {
+    const a = path[i - 1];
+    return (
+      a &&
+      stationary.some(
+        ({ id, bounds }) =>
+          id !== run.a && id !== run.b && intrudes(a, b, bounds),
+      )
+    );
+  });
+}
+
 function reconnect(
   run: Run,
   members: Set<string>,
   move: (p: Point) => Point,
   grid: number,
+  stationary: Bodies,
 ): Patch | undefined {
   const { wire, shape, a, b } = run;
   const line = shape.centerline;
   const first = line[0],
     last = line.at(-1);
   if (!first || !last) return;
-  if (members.has(a) && members.has(b))
-    return { run, path: line.map(move), turns: 0, saved: 0 };
+  if (members.has(a) && members.has(b)) {
+    const path = line.map(move);
+    if (blocked(run, path, stationary)) return;
+    return { run, path, turns: 0, saved: 0 };
+  }
   const from = members.has(a);
   const paths: Path[] = directPaths(
     from ? move(first) : first,
@@ -183,7 +202,8 @@ function reconnect(
     const turns = line.length - path.length + corrected;
     const saved = length(line) - length(path);
     const value = turns * grid * 5 + saved;
-    if (value > score) {
+    // An equally short elbow on the other side may still be clear.
+    if (value > score && !blocked(run, path, stationary)) {
       score = value;
       best = { run, path, turns, saved };
     }
@@ -191,9 +211,33 @@ function reconnect(
   return best;
 }
 
-// Only count intersections with stationary conductors. A touch or overlap
-// with another net is never credit for removing a crossing. The full replay
-// also checks the interactions among moving wires and same-net contacts.
+// Count each affected pair once, including crossings between two
+// boundary wires that are both reconnected by the same translation.
+function crossings(
+  paths: { run: Run; path: Path }[],
+  fixed: Segment[],
+  rejectTouches = false,
+) {
+  const prior: Segment[] = [];
+  let count = 0;
+  for (const {
+    run: { wire },
+    path,
+  } of paths) {
+    count +=
+      projectedCrossings(path, wire, fixed, rejectTouches) +
+      projectedCrossings(path, wire, prior, rejectTouches);
+    if (!Number.isFinite(count)) return Infinity;
+    for (let i = 1; i < path.length; i++) {
+      const from = path[i - 1],
+        to = path[i];
+      if (from && to) prior.push({ wire, from, to });
+    }
+  }
+  return count;
+}
+
+// A touch or overlap with a different net is never a crossing reduction.
 function projectedCrossings(
   line: Path,
   wire: RouteBranch,
@@ -366,9 +410,9 @@ export function moduleFlowCandidatesV2(
     if (keepX && keepY) continue;
     const moving = new Set(runs.map((r) => r.wire));
     const fixed = segments.filter((s) => !moving.has(s.wire));
-    const before = runs.reduce(
-      (sum, r) => sum + projectedCrossings(r.shape.centerline, r.wire, fixed),
-      0,
+    const before = crossings(
+      runs.map((run) => ({ run, path: run.shape.centerline })),
+      fixed,
     );
     const bodies = boxes.filter((b) => members.has(b.id));
     const stationary = boxes.filter((b) => !members.has(b.id));
@@ -391,34 +435,15 @@ export function moduleFlowCandidatesV2(
       let turns = 0,
         saved = 0;
       for (const run of runs) {
-        const patch = reconnect(run, members, move, grid);
+        const patch = reconnect(run, members, move, grid, stationary);
         if (!patch) break;
         turns += patch.turns;
         saved += patch.saved;
         patches.push(patch);
       }
       if (patches.length !== runs.length || saved < 0 || turns < 0) continue;
-      let drop = before;
-      for (const { run, path } of patches) {
-        drop -= projectedCrossings(path, run.wire, fixed, true);
-        if (drop < 0) break;
-      }
+      const drop = before - crossings(patches, fixed, true);
       if (drop < 0 || (!drop && !turns)) continue;
-      if (
-        patches.some(({ path, run }) =>
-          path.some((b, i) => {
-            const a = path[i - 1];
-            return (
-              a &&
-              stationary.some(
-                ({ id, bounds }) =>
-                  id !== run.a && id !== run.b && intrudes(a, b, bounds),
-              )
-            );
-          }),
-        )
-      )
-        continue;
       const prefix: SchematicEdit[] = [];
       for (const id of members) {
         const point = positions.get(id);
