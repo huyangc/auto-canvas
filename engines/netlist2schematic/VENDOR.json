@@ -530,7 +530,7 @@
       "sha256": "777bc52f9e3baa57689df701c6935a476aa456efd0be8b599b974ecd7ea48f16",
       "upstreamBlob": "8770edd4a053a8a505772be29a7d4c5e2e5f4436",
       "local": {
-        "sha256": "a16c4b0d8afc31c10ba38152f88e0acf3d1fed8a4db0b70aae443ae069b732e7",
+        "sha256": "5391024a36541ad36bbb76c2fe67058a3ad8fa703f89e2a887c1dba0052c8209",
         "task": "RSI-selection-taps"
       }
     },
@@ -1252,7 +1252,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "cd6300d5dc4ca0fd293a0bbc4648538df3f06b8eccc8e694cc9df137ec08f398",
+        "sha256": "4e493dc3da80b6c178dad59321d8c2c23640881d3d43ca04930cc7474d4b1c2f",
         "task": "RSI-layout-round5; RSI-selection-taps",
         "added": true
       }
@@ -3242,7 +3242,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "81c2fe5b081ad8b9696a5db536653748acccef887e748fa98162f46841005f66",
+        "sha256": "b317ec63964d5b7834a95fcde6db5f0d25a59494f5342dccbed87c06001b4d1d",
         "task": "RSI-eval100; RSI-eval100-round3; RSI-round4; RSI-layout-round5; RSI-coupled-opt-20261211; Routing-reliability-20261212; RSI-local-axis; RSI-selection-taps",
         "added": true
       }
@@ -3251,7 +3251,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "b20a3c14064768994f911e30e95756e7edb3c79c1d52c6535d2a743821ebe363",
+        "sha256": "2edfc9f437107cc74f183d3a175aa48fd6e4c6e9f7e51855635f8dc541dbe5e3",
         "task": "RSI-selection-taps",
         "added": true
       }
