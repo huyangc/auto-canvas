@@ -21,13 +21,19 @@ or by finding a clearer orthogonal channel across a module boundary.
 
 ## Scope
 
-- `packages/auto-layout/src/v2/{module-flow,plan-v2,placer-functional,route-span}.ts`
-- `packages/auto-layout/src/{signal-tracks,drawing-candidates,track-candidates}.ts`
+- `packages/auto-layout/src/v2/{module-flow,plan-v2,energy-helpers,placer-functional,route-span}.ts`
+- `packages/auto-layout/src/{signal-tracks,drawing-guards,drawing-candidates,track-candidates}.ts`
 - `packages/auto-layout/test/v2-module-flow.test.ts`
 - `docs/specs/auto-layout.md` and this plan.
 
 Keep V1 and its defaults, energy and integrity definitions, test limits,
 public APIs, locked items and existing recovery paths intact.
+
+Repeated CI timeouts also occurred on the base revision. A CPU profile
+identified repeated implicit netlist signatures in verified drawing trials.
+Include single-plan reuse for immutable snapshots and early rejection on
+mandatory score limits. Compare every output with the pre-reuse version.
+Keep the integrity tests for all accepted moves and all test time limits.
 
 ## Steps
 

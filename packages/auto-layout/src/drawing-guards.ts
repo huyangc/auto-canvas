@@ -247,6 +247,22 @@ export function checkedDrawing(
     pass === "R181" ? "same" : compareLabelReadings(final, after, resolver);
   if (labels === "worse") return;
   if (stopped()) return;
+  // Reject already losing trials before the two full electrical checks.
+  // Caption passes can win on exact ties. Keep those on their usual path.
+  if (
+    pass === "R181" ||
+    pass === "R182" ||
+    pass === "R183" ||
+    pass === "v2-reroute"
+  ) {
+    const prior = drawingEnergy(final, resolver);
+    if (
+      stopped() ||
+      drawingEnergy(after, resolver).total >= prior.total ||
+      stopped()
+    )
+      return;
+  }
   const partition = terminalPartition(final, resolver);
   if (stopped() || partition !== terminalPartition(after, resolver)) return;
   if (stopped() || !checkGate0Integrity(final, after, resolver).ok) return;

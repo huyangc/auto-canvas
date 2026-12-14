@@ -1,6 +1,11 @@
-import { createEmptyProject, createRoutePath, type Point } from "@icm/model";
+import {
+  createEmptyProject,
+  createRoutePath,
+  freezeSnapshot,
+  type Point,
+} from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
   checkGate0Integrity,
   computeEnergyV2,
@@ -9,6 +14,9 @@ import {
 import { replayEdits } from "../src/transaction.js";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
 import { moduleFlowCandidatesV2 } from "../src/v2/module-flow.js";
+import { reusePlanning } from "../src/planning-reuse.js";
+import * as phase from "../src/v2/energy-phase.js";
+import { electricalDefinitionsEqual } from "../src/v2/energy-helpers.js";
 import { circuit } from "./document-fixture.js";
 
 const resolver = createProjectSymbolResolver(
@@ -260,5 +268,34 @@ it("keeps a repeated row intact across filled and outline port variants", () => 
   for (const { prefix } of proposals()) {
     for (const edit of prefix)
       if (edit.kind === "move_instance") expect(edit.position.y).toBe(0);
+  }
+});
+
+it("shares implicit signatures only for the same immutable input and source membership within one plan", () => {
+  const doc = circuit({ a: "resistor" }, { net: ["a.1"] });
+  const fixed = freezeSnapshot(structuredClone(doc));
+  const empty = freezeSnapshot(circuit({}, {}));
+  const spy = vi.spyOn(phase, "resolveDocumentImplicitNetlistSignatures");
+  try {
+    const compare = () => electricalDefinitionsEqual(fixed, fixed, resolver);
+    reusePlanning(() => {
+      expect(compare()).toBe(true);
+      expect(compare()).toBe(true);
+      expect(spy).toHaveBeenCalledTimes(1);
+      electricalDefinitionsEqual(empty, fixed, resolver);
+      expect(spy).toHaveBeenCalledTimes(3);
+      expect(electricalDefinitionsEqual(doc, fixed, resolver)).toBe(true);
+      const instance = doc.instances[0];
+      if (!instance) throw Error("missing resistor");
+      instance.reference = "R1";
+      expect(electricalDefinitionsEqual(doc, fixed, resolver)).toBe(false);
+      expect(spy).toHaveBeenCalledTimes(5);
+      expect(electricalDefinitionsEqual(fixed, fixed, resolver, {})).toBe(true);
+      expect(spy).toHaveBeenCalledTimes(7);
+    });
+    expect(reusePlanning(compare)).toBe(true);
+    expect(spy).toHaveBeenCalledTimes(8);
+  } finally {
+    spy.mockRestore();
   }
 });
