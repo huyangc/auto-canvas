@@ -25,23 +25,20 @@ import { crossesInterior } from "../routing-audit.js";
 import { simplifyPolyline } from "./router-grid.js";
 import type { CompiledCircuitIR } from "./types.js";
 
-type Path = readonly Point[];
-type Run = {
-  wire: RouteBranch;
-  shape: NonNullable<ReturnType<typeof plannedGeometry>>;
-  a: string;
-  b: string;
-  crossings: number;
-};
-type Segment = { wire: RouteBranch; from: Point; to: Point };
-type Patch = { run: Run; path: Path; turns: number; saved: number };
-type Proposal = {
-  prefix: SchematicEdit[];
-  patches: Patch[];
-  drop: number;
-  turns: number;
-  saved: number;
-};
+import {
+  type Path,
+  type Run,
+  type Segment,
+  type Patch,
+  type Bundle,
+  originalCrossings,
+  projectedCrossings,
+  corridorPaths,
+  slidingSplices,
+  combinePaths,
+  bySavings,
+} from "./joint-routing.js";
+type Proposal = Bundle & { prefix: SchematicEdit[] };
 const owner = (e: RouteEndpoint) =>
   e.kind === "terminal" ? e.instanceId : e.junctionId;
 const maxTrials = 6200;
@@ -88,7 +85,12 @@ function* groups(ir: CompiledCircuitIR, incident: Map<string, Run[]>) {
 // Project the cut pins onto their destination and nearby bends. Combine
 // projections from different leads to place a module in both dimensions.
 // Crossed leads also get nearby corridors on either side of the old track.
-function offsets(runs: Run[], members: Set<string>, grid: number) {
+function offsets(
+  runs: Run[],
+  members: Set<string>,
+  grid: number,
+  joint: boolean,
+) {
   const xs = new Set<number>(),
     ys = new Set<number>();
   for (const { a, b, shape } of runs) {
@@ -132,6 +134,16 @@ function offsets(runs: Run[], members: Set<string>, grid: number) {
       }
     }
   }
+  // A neighbouring track can preserve the pin direction when exact
+  // alignment would pull another lead across a conductor.
+  if (joint)
+    for (const n of [1, -1, 2, -2, 3, -3]) {
+      const d = n * grid;
+      add(d, 0);
+      add(0, d);
+      for (const x of nearX) add(x + d, 0);
+      for (const y of nearY) add(0, y + d);
+    }
   return steps;
 }
 
@@ -168,16 +180,21 @@ function reconnect(
   grid: number,
   stationary: Bodies,
   fixed: Segment[],
-): Patch | undefined {
+  mode: "single" | "joint",
+): Patch[] {
+  const joint = mode === "joint";
   const { wire, shape, a, b } = run;
   const line = shape.centerline;
   const first = line[0],
     last = line.at(-1);
-  if (!first || !last) return;
+  if (!first || !last) return [];
   if (members.has(a) && members.has(b)) {
     const path = line.map(move);
-    if (blocked(run, path, stationary)) return;
-    return { run, path, turns: 0, saved: 0 };
+    if (blocked(run, path, stationary)) return [];
+    const cost = projectedCrossings(path, wire, fixed, mode);
+    return Number.isFinite(cost)
+      ? [{ run, path, turns: 0, saved: 0, cost }]
+      : [];
   }
   const from = members.has(a);
   const paths: Path[] = directPaths(
@@ -194,11 +211,28 @@ function reconnect(
       paths.push(from ? path : [...path].reverse());
     }
   }
+  if (joint) {
+    paths.push(
+      ...corridorPaths(
+        from ? move(first) : first,
+        from ? last : move(last),
+        line,
+        grid,
+      ),
+    );
+    for (const splice of slidingSplices(old, move))
+      paths.push(from ? splice : splice.reverse());
+  }
+  const options: Patch[] = [];
   let best: Patch | undefined;
   let score = -Infinity;
   let bestCrossings = Infinity;
   for (const path of paths) {
-    if (path.length < 2 || path.length > line.length + 1 || !simple(path))
+    if (
+      path.length < 2 ||
+      path.length > line.length + (joint ? 2 : 1) ||
+      !simple(path)
+    )
       continue;
     const corrected = correctedExits(wire, shape, path);
     if (corrected === undefined) continue;
@@ -207,73 +241,29 @@ function reconnect(
     const value = turns * grid * 5 + saved;
     // An equally short elbow on the other side may still be clear.
     // Reject contacts outright and break geometric ties by crossings.
-    if (value < score || blocked(run, path, stationary)) continue;
-    const cost = projectedCrossings(path, wire, fixed, true);
-    if (Number.isFinite(cost) && (value > score || cost < bestCrossings)) {
+    if ((!joint && value < score) || blocked(run, path, stationary)) continue;
+    if (
+      joint &&
+      options.some(
+        (o) =>
+          o.path.length === path.length &&
+          o.path.every((p, i) => p.x === path[i]?.x && p.y === path[i]?.y),
+      )
+    )
+      continue;
+    const cost = projectedCrossings(path, wire, fixed, mode);
+    if (!Number.isFinite(cost)) continue;
+    if (joint) options.push({ run, path, turns, saved, cost });
+    else if (value > score || cost < bestCrossings) {
       bestCrossings = cost;
       score = value;
-      best = { run, path, turns, saved };
+      best = { run, path, turns, saved, cost };
     }
   }
-  return best;
-}
-
-// Count each affected pair once, including crossings between two
-// boundary wires that are both reconnected by the same translation.
-function crossings(
-  paths: { run: Run; path: Path }[],
-  fixed: Segment[],
-  rejectTouches = false,
-) {
-  const prior: Segment[] = [];
-  let count = 0;
-  for (const {
-    run: { wire },
-    path,
-  } of paths) {
-    count +=
-      projectedCrossings(path, wire, fixed, rejectTouches) +
-      projectedCrossings(path, wire, prior, rejectTouches);
-    if (!Number.isFinite(count)) return Infinity;
-    for (let i = 1; i < path.length; i++) {
-      const from = path[i - 1],
-        to = path[i];
-      if (from && to) prior.push({ wire, from, to });
-    }
-  }
-  return count;
-}
-
-// A touch or overlap with a different net is never a crossing reduction.
-function projectedCrossings(
-  line: Path,
-  wire: RouteBranch,
-  segments: Segment[],
-  rejectTouches = false,
-) {
-  let count = 0;
-  for (let i = 1; i < line.length; i++) {
-    const a = line[i - 1],
-      b = line[i];
-    if (!a || !b) continue;
-    const left = Math.min(a.x, b.x),
-      right = Math.max(a.x, b.x),
-      top = Math.min(a.y, b.y),
-      bottom = Math.max(a.y, b.y);
-    for (const { wire: other, from, to } of segments) {
-      if (
-        wire.netId === other.netId ||
-        right < Math.min(from.x, to.x) ||
-        left > Math.max(from.x, to.x) ||
-        bottom < Math.min(from.y, to.y) ||
-        top > Math.max(from.y, to.y)
-      )
-        continue;
-      if (crossesInterior(a, b, from, to)) count++;
-      else if (rejectTouches) return Infinity;
-    }
-  }
-  return count;
+  if (!joint) return best ? [best] : [];
+  return options
+    .sort((a, b) => a.cost - b.cost || b.turns - a.turns || b.saved - a.saved)
+    .slice(0, 5);
 }
 
 // A straight shortcut can pull a load off its driver's pin column, or
@@ -320,12 +310,61 @@ function split(groups: string[][], members: Set<string>) {
   );
 }
 
+// Crossed boundary leads can also trade tracks without relocating the
+// devices. Both routes must be editable, even when one is kept intact.
+function crossedPairs(
+  incident: Map<string, Run[]>,
+  segments: Segment[],
+  boxes: Bodies,
+  grid: number,
+  stopped: () => boolean,
+) {
+  const changes: Proposal[] = [];
+  const runs = [...new Set([...incident.values()].flat())].filter(
+    (r) => r.crossings && r.shape.centerline.length >= 3,
+  );
+  const empty = new Set<string>();
+  for (const [i, a] of runs.entries()) {
+    for (const b of runs.slice(i + 1)) {
+      if (stopped()) return;
+      if (
+        a.wire.netId === b.wire.netId ||
+        !a.shape.segments.some((s) =>
+          b.shape.segments.some((t) =>
+            crossesInterior(s.from, s.to, t.from, t.to),
+          ),
+        )
+      )
+        continue;
+      const fixed = segments.filter(
+        (s) => s.wire !== a.wire && s.wire !== b.wire,
+      );
+      const pair = [a, b];
+      const choices = pair.map((run) =>
+        reconnect(run, empty, (p) => p, grid, boxes, fixed, "joint"),
+      );
+      const accepted = combinePaths(
+        choices,
+        originalCrossings(pair, fixed),
+        "joint",
+        stopped,
+      );
+      if (!accepted) return;
+      for (const { patches, drop, turns, saved } of accepted)
+        changes.push({ prefix: [], patches, drop, turns, saved });
+    }
+  }
+  return changes;
+}
+
 export function moduleFlowCandidatesV2(
   ir: CompiledCircuitIR,
   doc: SchematicDocument,
   resolver: SymbolResolver,
   stopped: () => boolean,
+  mode: "single" | "joint" = "single",
 ) {
+  const joint = mode === "joint";
   const empty: { routes: RouteBranch[]; prefix: SchematicEdit[] }[] = [];
   if (
     stopped() ||
@@ -397,9 +436,12 @@ export function moduleFlowCandidatesV2(
           segments,
         );
   const seen = new Set<string>();
-  const changes: Proposal[] = [];
   const grid = doc.presentation.grid;
   const boxes = visibleInstanceBounds(doc, resolver);
+  const changes = joint
+    ? crossedPairs(incident, segments, boxes, grid, stopped)
+    : [];
+  if (!changes) return empty;
   const instances = new Set(doc.instances.map((i) => i.id));
   let trials = 0;
   search: for (const ids of groups(ir, incident)) {
@@ -421,13 +463,14 @@ export function moduleFlowCandidatesV2(
     if (keepX && keepY) continue;
     const moving = new Set(runs.map((r) => r.wire));
     const fixed = segments.filter((s) => !moving.has(s.wire));
-    const before = crossings(
-      runs.map((run) => ({ run, path: run.shape.centerline })),
-      fixed,
-    );
+    const before = originalCrossings(runs, fixed);
     const bodies = boxes.filter((b) => members.has(b.id));
     const stationary = boxes.filter((b) => !members.has(b.id));
-    for (const { x, y } of offsets(runs, members, grid)) {
+    const maxLength = runs.reduce(
+      (sum, r) => sum + length(r.shape.centerline),
+      0,
+    );
+    for (const { x, y } of offsets(runs, members, grid, joint)) {
       if (stopped()) return empty;
       if ((x && keepX) || (y && keepY)) continue;
       if (++trials > maxTrials) break search;
@@ -442,19 +485,40 @@ export function moduleFlowCandidatesV2(
         })
       )
         continue;
-      const patches: Patch[] = [];
-      let turns = 0,
-        saved = 0;
-      for (const run of runs) {
-        const patch = reconnect(run, members, move, grid, stationary, fixed);
-        if (!patch) break;
-        turns += patch.turns;
-        saved += patch.saved;
-        patches.push(patch);
+      // Even unobstructed orthogonal paths cannot beat Manhattan distance.
+      if (joint) {
+        let lower = 0;
+        for (const run of runs) {
+          const line = run.shape.centerline;
+          const a = line[0],
+            b = line.at(-1);
+          if (!a || !b) continue;
+          const sign = Number(members.has(run.a)) - Number(members.has(run.b));
+          lower +=
+            Math.abs(a.x - b.x + x * sign) + Math.abs(a.y - b.y + y * sign);
+        }
+        if (lower > maxLength) continue;
       }
-      if (patches.length !== runs.length || saved < 0 || turns < 0) continue;
-      const drop = before - crossings(patches, fixed, true);
-      if (drop < 0 || (!drop && !turns)) continue;
+      const choices: Patch[][] = [];
+
+      for (const run of runs) {
+        const options = reconnect(
+          run,
+          members,
+          move,
+          grid,
+          stationary,
+          fixed,
+          mode,
+        );
+        if (!options.length) break;
+
+        choices.push(options);
+      }
+      if (choices.length !== runs.length) continue;
+      const accepted = combinePaths(choices, before, mode, stopped);
+      if (!accepted) return empty;
+      if (!accepted.length) continue;
       const prefix: SchematicEdit[] = [];
       for (const id of members) {
         const point = positions.get(id);
@@ -466,7 +530,8 @@ export function moduleFlowCandidatesV2(
             : { kind: "move_junction", junctionId: id, position },
         );
       }
-      changes.push({ prefix, patches, drop, turns, saved });
+      for (const { patches, drop, turns, saved } of accepted)
+        changes.push({ prefix, patches, drop, turns, saved });
     }
   }
   return rankedRoutes(changes, stopped);
@@ -475,9 +540,20 @@ export function moduleFlowCandidatesV2(
 function rankedRoutes(changes: Proposal[], stopped: () => boolean) {
   // Keep high-value crossings first but reserve probes for independent
   // shortcuts. A crowded track can generate many blocked proposals.
-  changes.sort(
-    (a, b) => b.drop - a.drop || b.turns - a.turns || b.saved - a.saved,
-  );
+  changes.sort(bySavings);
+  // Many corridors can share a displacement. Probe the best one at
+  // each position before spending more replays on the same move.
+  const seenMoves = new Set<SchematicEdit[]>();
+  const first: Proposal[] = [],
+    rest: Proposal[] = [];
+  for (const change of changes) {
+    if (seenMoves.has(change.prefix)) rest.push(change);
+    else {
+      seenMoves.add(change.prefix);
+      first.push(change);
+    }
+  }
+  changes = first.concat(rest);
   const crossings = changes.filter((c) => c.drop > 0),
     corners = changes.filter((c) => !c.drop);
   const proposals: { routes: RouteBranch[]; prefix: SchematicEdit[] }[] = [];

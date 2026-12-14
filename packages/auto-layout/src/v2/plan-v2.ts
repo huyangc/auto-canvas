@@ -565,18 +565,26 @@ export function planAutoLayoutV2(
               drawing.final.junctions.length > 128
             )
               return { kind: "passed" as const, result: drawing.result };
-            const { result } = improveSignalTracks(
-              document,
-              resolver,
-              drawing.result,
-              drawing.final,
-              stop,
-              ir.presentedSource,
-              0,
-              "R182",
-              preservePortSeats(resolver, stop),
-              (doc) => moduleFlowCandidatesV2(ir, doc, resolver, stop),
-            );
+            // Keep the verified single-path winner. Joint proposals have
+            // their own bounded replay pass and must improve that drawing.
+            let best = drawing;
+            for (const mode of ["single", "joint"] as const) {
+              if (stop()) break;
+              const next = improveSignalTracks(
+                document,
+                resolver,
+                best.result,
+                best.final,
+                stop,
+                ir.presentedSource,
+                0,
+                "R182",
+                preservePortSeats(resolver, stop),
+                (doc) => moduleFlowCandidatesV2(ir, doc, resolver, stop, mode),
+              );
+              best = { ...best, ...next };
+            }
+            const { result } = best;
             return { kind: "passed" as const, result };
           };
           const modules = matchedModulesV2(ir, winnerLayout.final);

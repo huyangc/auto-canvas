@@ -2359,6 +2359,23 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   of up to 14 objects with at most 20 incident branches. Share the R182
   limits of 70 probes, 20 replays and seven moves across two sweeps.
 
+  Keep this verified single-path result as the incumbent. Run a separate
+  bounded joint search with the same per-pass limits. Also consider
+  crossed pairs of editable bent leads without moving their endpoints.
+  Try neighbouring tracks, midpoint and existing bend tracks, and rigid
+  prefix translations with a sliding bend. Carry up to five distinct
+  alternatives per lead. A lead may gain two bends if the complete
+  transaction still satisfies the drawing guards.
+
+  Combine leads with the fewest options first. Count crossings with
+  stationary wires and previously chosen leads exactly once. Reject
+  contacts on unrelated nets. Discard partial choices when their
+  remaining leads cannot cover the length or turn deficit, or a crossing
+  increase is unavoidable. Keep the best twelve partial combinations
+  after each extension and up to three finished proposals per move.
+  Probe different displacements before retrying the same move. Keep a
+  change only after replay improves the incumbent under the same rules.
+
 - **Native V2 branch packing.** After the span trials, keep the routed
   topology and solve for simultaneous, whole-grid translations along X
   and then Y. Keep the members of each conducting column together in X,
