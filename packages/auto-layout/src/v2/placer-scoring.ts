@@ -903,5 +903,18 @@ export function measurePlacementProxyV2(
     collinearAbutmentPenalty(ir, pinCoords, pinOut) +
     (wireEst / Math.max(1, grid)) * 4 +
     aspectPen;
-  return { score, sigCross, railCross, bodyCrossPen, wireEst, bendEst };
+  return {
+    potInv,
+    oriViol,
+    symViol,
+    brokenStacks,
+    flowInv,
+    unalignedMir,
+    score,
+    sigCross,
+    railCross,
+    bodyCrossPen,
+    wireEst,
+    bendEst,
+  };
 }

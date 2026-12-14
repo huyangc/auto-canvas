@@ -1,0 +1,232 @@
+import {
+  constraints,
+  preservesStructure,
+  type Constraints,
+} from "./topology-constraints.js";
+import type { SymbolResolver } from "@icm/symbols";
+import {
+  placementLabelBoundsV2,
+  scorePlacementProxyV2,
+} from "./placer-scoring.js";
+import { placementSignatureV2 } from "./placer-small-exact.js";
+import { buildObstacleModel, countRoutingMetrics } from "./router-grid.js";
+import { routeVisualCostV2 } from "./router-rails.js";
+import {
+  type SearchMode,
+  type Estimate,
+  type Symmetry,
+  symmetry,
+  measure,
+  offsets,
+  savings,
+} from "./topology-cost.js";
+import { type Anchor, type Graph, connect } from "./topology-graph.js";
+import { type Action, moves, targets } from "./topology-moves.js";
+import { movedParts, routes } from "./topology-routes.js";
+import type {
+  CompiledCircuitIR,
+  PlacementCandidateV2,
+  RoutedLayoutV2,
+} from "./types.js";
+
+type Proposal = { move: Action; signature: string; gain: number };
+type Search = {
+  mode: SearchMode;
+  ir: CompiledCircuitIR;
+  sym: Symmetry;
+  guards: Constraints;
+  structure: ReturnType<typeof preservesStructure>;
+  stop: () => boolean;
+};
+
+function bestMove(
+  search: Search,
+  state: Estimate,
+  move: Action,
+  prior: number[],
+) {
+  const { ir, sym, stop } = search;
+  let best: Estimate | undefined,
+    gain = 0;
+  const change = movedParts(ir, state, move);
+  if (
+    !change ||
+    !search.guards.placement(change.parts) ||
+    offsets(change.parts, sym).some(
+      (v, i) => v > (prior[i] ?? -Infinity) + 1e-6,
+    )
+  )
+    return;
+  for (const trial of routes(ir, state, change, stop, search.mode)) {
+    if (stop()) break;
+    const graph = connect(ir, trial.parts, trial.trees, state.graph);
+    if (!graph || !search.guards.leads(graph)) continue;
+    const next = measure(ir, graph);
+    const delta = savings(state, next, ir.grid, search.mode);
+    if (delta > gain) {
+      if (!search.structure(state.graph.parts, trial.parts)) break;
+      gain = delta;
+      best = next;
+    }
+  }
+  return best && { next: best, gain };
+}
+
+function proposals(search: Search, state: Estimate, limit: number) {
+  const out: Proposal[] = [];
+  const { sym, ir, stop } = search;
+  const prior = offsets(state.graph.parts, sym);
+  for (const m of moves(
+    state,
+    ir.grid,
+    sym,
+    search.guards,
+    stop,
+    search.mode,
+  )) {
+    if (--limit < 0 || stop()) break;
+    const trial = bestMove(search, state, m.move, prior);
+    if (trial) out.push({ ...m, gain: trial.gain });
+  }
+  return out.sort((a, b) => b.gain - a.gain);
+}
+
+// Recheck every move against the combined graph. Disjoint placements
+// can still compete for the same corridor, port or symmetry axis.
+function combine(
+  search: Search,
+  state: Estimate,
+  choices: Proposal[],
+  failed: Set<string>,
+) {
+  const batch: Proposal[] = [],
+    used = new Set<Anchor | number>();
+  for (const proposal of choices) {
+    if (search.stop() || batch.length >= 10) break;
+    if (failed.has(proposal.signature)) continue;
+    const members = targets(proposal.move);
+    if (members.some((id) => used.has(id))) continue;
+    const prior = offsets(state.graph.parts, search.sym);
+    const trial = bestMove(search, state, proposal.move, prior);
+    if (!trial) continue;
+    for (const id of members) used.add(id);
+    batch.push(proposal);
+    state = trial.next;
+  }
+  return { state, batch };
+}
+
+function candidateForGraph(
+  ir: CompiledCircuitIR,
+  seed: PlacementCandidateV2,
+  graph: Graph,
+) {
+  const placements = new Map([...graph.parts].map(([id, p]) => [id, p.at]));
+  const reservedLabelBoxes = [];
+  for (const { instance, pose, at } of graph.parts.values()) {
+    const bounds = placementLabelBoundsV2(instance, pose, at.position);
+    if (bounds) reservedLabelBoxes.push(bounds);
+  }
+  return {
+    tag: "pin-topology",
+    placements,
+    reservedLabelBoxes,
+    addedMarkers: [],
+    ...(seed.localRailClusters
+      ? { localRailClusters: seed.localRailClusters }
+      : {}),
+    proxyEnergy: scorePlacementProxyV2(ir, placements, seed.localRailClusters),
+  };
+}
+
+function assemble(
+  ir: CompiledCircuitIR,
+  candidate: PlacementCandidateV2,
+  graph: Graph,
+  resolver: SymbolResolver,
+): RoutedLayoutV2 {
+  const routes = [...graph.trees.keys()];
+  const stats = countRoutingMetrics(
+    routes,
+    ir,
+    buildObstacleModel(ir, candidate, resolver),
+  );
+  return {
+    routes,
+    candidate,
+    ...stats,
+    unroutedNets: [],
+    routedEnergy: candidate.proxyEnergy + routeVisualCostV2(stats, ir.grid),
+  };
+}
+
+export type LayoutSearch = Generator<RoutedLayoutV2, void, boolean>;
+
+// Each accepted batch supplies the geometry for the next sweep. The
+// pre-emission pilot uses routing metrics, later starts use edit replay.
+export function* initialLayouts(
+  ir: CompiledCircuitIR,
+  initial: Graph,
+  seed: PlacementCandidateV2,
+  resolver: SymbolResolver,
+  stop: () => boolean,
+  guards = constraints(ir, initial, seed, resolver),
+  mode: SearchMode = "align",
+): LayoutSearch {
+  let best = measure(ir, initial);
+  if (!Number.isFinite(best.cost) || (!best.crossings && !best.bends)) return;
+  const search = {
+    ir,
+    stop,
+    mode,
+    sym: symmetry(ir, resolver),
+    guards,
+    structure: preservesStructure(ir, seed),
+  };
+  // A junction can move without changing the device coordinates.
+  const signatureOf = (candidate: PlacementCandidateV2, graph: Graph) =>
+    JSON.stringify([placementSignatureV2(candidate), [...graph.trees.keys()]]);
+  const seen = new Set([
+    signatureOf(candidateForGraph(ir, seed, initial), initial),
+  ]);
+  const failed = new Set<string>();
+
+  // Split rejected batches so that a crowded label at one end cannot
+  // veto an independent improvement at the opposite end.
+  function* verify({ batch, state }: ReturnType<typeof combine>): LayoutSearch {
+    if (!batch.length || stop()) return;
+    const candidate = candidateForGraph(ir, seed, state.graph);
+    const signature = signatureOf(candidate, state.graph);
+    if (!seen.has(signature)) {
+      seen.add(signature);
+      if (yield assemble(ir, candidate, state.graph, resolver)) {
+        best = state;
+        return;
+      }
+    }
+    if (batch.length === 1 && batch[0]) failed.add(batch[0].signature);
+    else if (!stop()) {
+      const mid = Math.ceil(batch.length / 2);
+      yield* verify(combine(search, best, batch.slice(0, mid), failed));
+      yield* verify(combine(search, best, batch.slice(mid), failed));
+    }
+  }
+  for (let sweep = 0; sweep < 3 && !stop(); sweep++) {
+    const start = best;
+    const offers = proposals(search, start, 3200).filter(
+      (p) => p.gain >= (sweep ? 0.25 : 0.04),
+    );
+    for (let retry = 0; retry < 3 && best === start && !stop(); retry++) {
+      const trial = combine(search, start, offers, failed);
+      if (!trial.batch.length) break;
+      yield* verify(trial);
+      if (best === start) {
+        const excluded = new Set(trial.batch.flatMap((p) => targets(p.move)));
+        for (const p of offers)
+          if (targets(p.move).some((id) => excluded.has(id)))
+            failed.add(p.signature);
+      }
+    }
+    if (start === best) break;
+  }
+}
