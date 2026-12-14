@@ -1,3 +1,4 @@
+import { intersectSegments } from "@icm/derived";
 import type { Point, RouteBranch } from "@icm/model";
 import { crossesInterior } from "../routing-audit.js";
 import type { plannedGeometry } from "../planning-reuse.js";
@@ -105,6 +106,15 @@ export function projectedCrossings(
         left > Math.max(from.x, to.x) ||
         bottom < Math.min(from.y, to.y) ||
         top > Math.max(from.y, to.y)
+      )
+        continue;
+      // Editable paths are orthogonal, but a stationary manual wire can
+      // be diagonal. Its bounding box alone cannot establish contact.
+      if (
+        mode === "joint" &&
+        from.x !== to.x &&
+        from.y !== to.y &&
+        !intersectSegments(a, b, from, to)
       )
         continue;
       if (wire.netId === other.netId) {
