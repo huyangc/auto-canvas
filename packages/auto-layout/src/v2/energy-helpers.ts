@@ -1,3 +1,4 @@
+import { planningMemo } from "../planning-reuse.js";
 import {
   deriveElectricalTopologyProjection,
   endpointKey,
@@ -9,6 +10,7 @@ import {
   resolveDocumentImplicitNetlistSignatures,
 } from "./energy-phase.js";
 import {
+  isFrozenSnapshot,
   foldNetName,
   projectScalarCellInterface,
   reflectOrientation,
@@ -737,21 +739,31 @@ export function electricalDefinitionsEqual(
     };
   };
 
-  const implicitBefore = resolveDocumentImplicitNetlistSignatures(
-    source,
-    projBefore,
-    logicalNetIdentityForBaseNet,
-    resolver,
-    project,
-  );
-  const implicitAfter = resolveDocumentImplicitNetlistSignatures(
-    after,
-    projAfter,
-    logicalNetIdentityForBaseNet,
-    resolver,
-    project,
-  );
-  if (canonicalJson(implicitBefore) !== canonicalJson(implicitAfter)) {
+  // One trial is checked against both the previous drawing and the input.
+  // Reuse a signature only within this plan and resolver. An added instance
+  // changes which terminals the source-id filter includes, so its signature
+  // must be recomputed for this comparison. Explicit projects have their
+  // own hierarchy and export context outside the snapshot key.
+  const signature = (doc: SchematicDocument, proj: Projection) => {
+    const compute = () =>
+      canonicalJson(
+        resolveDocumentImplicitNetlistSignatures(
+          doc,
+          proj,
+          logicalNetIdentityForBaseNet,
+          resolver,
+          project,
+        ),
+      );
+    if (
+      project ||
+      !isFrozenSnapshot(doc) ||
+      !doc.instances.every((i) => sourceIds.has(i.id))
+    )
+      return compute();
+    return planningMemo(doc, resolver, "implicit-netlist-signature", compute);
+  };
+  if (signature(source, projBefore) !== signature(after, projAfter)) {
     return false;
   }
 
