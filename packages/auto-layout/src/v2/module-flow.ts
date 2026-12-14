@@ -183,7 +183,7 @@ function reconnect(
   fixed: Segment[],
   mode: "single" | "joint",
   reserveReplay: () => boolean,
-  exit?: Point,
+  exit?: { outward: Point; correction: number },
 ): Patch[] {
   if (reserveReplay()) return [];
   const joint = mode === "joint";
@@ -246,14 +246,15 @@ function reconnect(
       if (
         !start ||
         !next ||
-        Math.sign(next.x - start.x) !== exit.x ||
-        Math.sign(next.y - start.y) !== exit.y
+        Math.sign(next.x - start.x) !== exit.outward.x ||
+        Math.sign(next.y - start.y) !== exit.outward.y
       )
         continue;
     }
     const corrected = correctedExits(wire, shape, path);
     if (corrected === undefined) continue;
-    const turns = line.length - path.length + corrected;
+    const turns =
+      line.length - path.length + corrected + (exit?.correction ?? 0);
     const saved = length(line) - length(path);
     const value = turns * grid * 5 + saved;
     // An equally short elbow on the other side may still be clear.

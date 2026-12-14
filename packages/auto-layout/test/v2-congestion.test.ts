@@ -7,6 +7,7 @@ import { proposedTracks, tracksPreserved } from "../src/shared-track.js";
 import { replayEdits } from "../src/transaction.js";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
 import { moduleFlowCandidatesV2 } from "../src/v2/module-flow.js";
+import { filterLegalPosesV2 } from "../src/v2/motif-poses.js";
 import { circuit } from "./document-fixture.js";
 
 const resolver = createProjectSymbolResolver(
@@ -117,7 +118,7 @@ function fixture(active: boolean) {
     );
     return tx.document;
   };
-  return { doc, search, straight };
+  return { doc, ir, search, straight };
 }
 
 it("reflects the gate across its channel while keeping both channel contacts fixed", () => {
@@ -221,4 +222,76 @@ it("preserves a shared gate column across a turn", () => {
     modes: ["auto", "auto", "auto", "auto"],
   });
   expect(search()).toEqual([]);
+});
+
+it("recognizes a tangential corner removed without changing wire heading or bend count", () => {
+  const { doc, search } = fixture(false);
+  doc.instances[1]!.placement!.position.y = -20;
+  doc.routes = [
+    createRoutePath({
+      id: "gate",
+      netId: "input",
+      start: pin("m", "1"),
+      end: pin("target", "P"),
+      bends: [],
+      modes: ["auto"],
+    }),
+  ];
+  const candidate = search().find((p) => p.routes[0]?.legs.length === 1);
+  if (!candidate) throw Error("missing passive pivot");
+  const after = proposedTracks(doc, candidate.prefix, candidate.routes);
+  expect(computeEnergyV2(doc, resolver).details.visibleCorners).toBe(1);
+  expect(computeEnergyV2(after, resolver).details.visibleCorners).toBe(0);
+});
+
+it("reflects a horizontal switch across the source-drain axis using its equivalent legal pose", () => {
+  const { ir, doc, straight } = fixture(true);
+  const device = doc.instances[0]!;
+  device.placement = { position: { x: 0, y: 0 }, rotation: 90, mirror: "none" };
+  ir.instances.get("m")!.poses = filterLegalPosesV2(
+    device,
+    "mos",
+    resolver,
+    new Set(),
+    false,
+    10,
+    undefined,
+    undefined,
+    undefined,
+    true,
+  );
+  doc.instances[1]!.placement = {
+    position: { x: 0, y: 120 },
+    rotation: 270,
+    mirror: "none",
+  };
+  doc.instances[2]!.placement = {
+    position: { x: 100, y: 10 },
+    rotation: 180,
+    mirror: "none",
+  };
+  doc.routes[0] = createRoutePath({
+    id: "gate",
+    netId: "input",
+    start: pin("m", "G"),
+    end: pin("target", "P"),
+    bends: [
+      { x: 0, y: -50 },
+      { x: -60, y: -50 },
+      { x: -60, y: 80 },
+      { x: 0, y: 80 },
+    ],
+    modes: ["auto", "auto", "auto", "auto", "auto"],
+  });
+  const after = straight();
+  expect(after.instances[0]?.placement).toMatchObject({
+    rotation: 270,
+    mirror: "horizontal",
+    position: { x: 0, y: 20 },
+  });
+  const contacts = (d: typeof doc) =>
+    pinPoints(d, resolver).filter(
+      (p) => p.instanceId === "m" && ["D", "S"].includes(p.pinName),
+    );
+  expect(contacts(after)).toEqual(contacts(doc));
 });

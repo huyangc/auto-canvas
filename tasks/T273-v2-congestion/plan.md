@@ -39,6 +39,16 @@ for generation or selection.
    Run all 2,088 inputs with matched hashes, budgets and seed. Report
    per-dataset results, the fixed bottom 50 and a second-seed sample.
 
+## Experiment decision
+
+On all 2,088 inputs, a separate initial floorplan trial using link
+interleaving and row inversions improved three drawings, removing four
+crossings and nine corners at the cost of an additional placement and
+routing run. Exchanging module sites improved none. Defer those initial
+ordering changes. Keep the post-route trials of channel reflection,
+passive rotation and simultaneous lead routing. Record final matched
+results, including the second seed and fixed bottom 50, on the PR.
+
 ## Acceptance
 
 ```sh
