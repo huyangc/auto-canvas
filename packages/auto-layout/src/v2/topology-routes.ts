@@ -1,0 +1,369 @@
+import type { Point } from "@icm/model";
+import { rectsOverlap } from "./placer-scoring.js";
+import {
+  type SearchMode,
+  type Segment,
+  type Estimate,
+  extraSpan,
+  turnAllowance,
+  nearBody,
+  nearby,
+  conflict,
+  gap,
+  segment,
+  spanCost,
+  turnCost,
+} from "./topology-cost.js";
+import {
+  type End,
+  type Lead,
+  type Part,
+  type Pin,
+  makePart,
+  terminals,
+  length,
+  key,
+  same,
+} from "./topology-graph.js";
+import type { Action } from "./topology-moves.js";
+import { paths, trees } from "./topology-trees.js";
+import type { CompiledCircuitIR, RoutedNetResultV2 } from "./types.js";
+
+type Tree = RoutedNetResultV2;
+type Allowance = { wire: number; turns: number; crossings: number };
+type Field = {
+  ir: CompiledCircuitIR;
+  parts: Part[];
+  fixed: Segment[];
+  stop: () => boolean;
+  left: Allowance;
+  mode: SearchMode;
+};
+
+// The simple paths can extend by one grid outside their endpoints.
+// Trees and retained detours can also use the old bends. Clip the
+// obstruction lists for this family before costing individual segments.
+function obstacles(field: Field, span: Iterable<Point>[]) {
+  const { ir, parts, fixed } = field;
+  if (fixed.length < 14) return field;
+  let x = Infinity,
+    y = Infinity,
+    right = -Infinity,
+    bottom = -Infinity;
+  for (const line of span)
+    for (const p of line) {
+      x = Math.min(x, p.x);
+      right = Math.max(right, p.x);
+      y = Math.min(y, p.y);
+      bottom = Math.max(bottom, p.y);
+    }
+  const pad = ir.grid;
+  const bounds = {
+    x: x - pad,
+    y: y - pad,
+    right: right + pad,
+    bottom: bottom + pad,
+  };
+  return {
+    fixed: fixed.filter((s) => nearby(bounds, s, pad)),
+    parts: parts.filter((p) => nearBody(bounds, p.box, pad * 0.75)),
+  };
+}
+
+function choose(
+  field: Field,
+  netId: string,
+  pins: Map<string, Pin>,
+  choices: Iterable<Point[][]>,
+  span: Iterable<Point>[],
+) {
+  const { ir, stop, left } = field;
+  const { fixed, parts } = obstacles(field, span);
+  const rail = ir.nets.get(netId)?.isRail;
+  if (rail === undefined) return;
+  let least = Infinity,
+    best: ({ lines: Point[][]; runs: Segment[] } & Allowance) | undefined;
+  trial: for (const lines of choices) {
+    if (stop()) return;
+    let cost = 0,
+      wire = 0,
+      turns = 0,
+      crossings = 0;
+    const runs: Segment[] = [];
+    for (const line of lines) {
+      const [start, first] = line;
+      const end = line.at(-1),
+        last = line.at(-2);
+      if (!start || !first || !end || !last) continue trial;
+      const a = pins.get(key(start)),
+        b = pins.get(key(end));
+      const count = line.length - 2 + turnCost(a, first) + turnCost(b, last);
+      turns += count;
+      cost += count;
+      if (cost >= least) continue trial;
+      for (let i = 1; i < line.length; i++) {
+        const x = line[i - 1],
+          y = line[i];
+        if (!x || !y || same(x, y) || (x.x !== y.x && x.y !== y.y))
+          continue trial;
+        const s = segment(x, y, netId, rail);
+        const run = length(x, y);
+        wire += run;
+        cost += (run / ir.grid) * spanCost;
+        if (cost >= least) continue trial;
+        for (const t of fixed) {
+          if (!nearby(s, t, ir.grid)) continue;
+          const penalty = conflict(s, t, ir.grid);
+          if (s.vertical !== t.vertical && penalty > 0) crossings++;
+          cost += penalty;
+          if (cost >= least) continue trial;
+        }
+        for (const t of runs)
+          if (!Number.isFinite(conflict(s, t, ir.grid))) continue trial;
+        for (const part of parts) {
+          if (!nearBody(s, part.box, 0.75 * ir.grid)) continue;
+          const id = part.instance.id;
+          if (
+            (id === a?.id && i === 1) ||
+            (id === b?.id && i === line.length - 1)
+          )
+            continue;
+          if (gap(s, part.box) <= 0) continue trial;
+          cost += 2;
+        }
+        runs.push(s);
+      }
+    }
+    if (cost < least) {
+      best = { lines, runs, wire, turns, crossings };
+      least = cost;
+    }
+  }
+  if (!best) return;
+  left.wire -= best.wire;
+  left.crossings -= best.crossings;
+  left.turns -= best.turns;
+  if (
+    left.wire < 0 ||
+    left.crossings < 0 ||
+    left.turns + turnAllowance(left.crossings, field.mode) < 0
+  )
+    return;
+  field.fixed.push(...best.runs);
+  return best.lines.map((line) => line.map(({ x, y }) => ({ x, y })));
+}
+
+export function movedParts(
+  ir: CompiledCircuitIR,
+  state: Estimate,
+  move: Action,
+) {
+  const { graph } = state;
+  if (!Array.isArray(move)) {
+    const leads = [...graph.trees.values()][move.treeIndex];
+    if (!leads?.length) return;
+    // Keep the contacts fixed. Compete sliding the existing runs
+    // against the same tree construction used after a placement change.
+    const affected = new Map<Lead, [End, End]>();
+    for (const lead of leads) affected.set(lead, [lead.a, lead.b]);
+    return {
+      parts: graph.parts,
+      affected,
+      changed: new Set<string>(),
+      joints: new Map<Point, Point>(),
+    };
+  }
+  const parts = new Map(graph.parts),
+    changed = new Set<string>(),
+    joints = new Map<Point, Point>();
+  for (const c of move) {
+    if ("tap" in c) {
+      const current = graph.taps.get(key(c.tap));
+      if (!current) return;
+      joints.set(current, c.at);
+    } else {
+      const base = parts.get(c.id);
+      if (
+        !base ||
+        base.instance.fixed ||
+        c.at.position.x % ir.grid ||
+        c.at.position.y % ir.grid
+      )
+        return;
+      if (
+        same(c.at.position, base.at.position) &&
+        c.at.rotation === base.at.rotation &&
+        c.at.mirror === base.at.mirror
+      )
+        continue;
+      const next = makePart(base.instance, c.at);
+      if (!next) return;
+      parts.set(c.id, next);
+      changed.add(c.id);
+    }
+  }
+  if (!changed.size && !joints.size) return;
+  for (const id of changed) {
+    const box = parts.get(id)?.box;
+    if (!box) return;
+    for (const [k, part] of parts)
+      if (id !== k && rectsOverlap(box, part.box, 0.85 * ir.grid)) return;
+  }
+  const endpoint = (p: End): End | undefined => {
+    if (p.outward)
+      return changed.has(p.id) ? parts.get(p.id)?.pins.get(p.name) : p;
+    const to = joints.get(p.id);
+    return to ? { ...to, id: to } : p;
+  };
+  const affected = new Map<Lead, [End, End]>();
+  const unchanged = (a: End, b: End) =>
+    a === b ||
+    (same(a, b) && a.outward && b.outward && same(a.outward, b.outward));
+  for (const id of [...changed, ...joints.keys()]) {
+    for (const lead of graph.incident.get(id) ?? []) {
+      const a = endpoint(lead.a),
+        b = endpoint(lead.b);
+      if (!a || !b || same(a, b)) return;
+      if (unchanged(a, lead.a) && unchanged(b, lead.b)) continue;
+      affected.set(lead, [a, b]);
+    }
+  }
+  if (!affected.size) return;
+  return { parts, changed, joints, affected };
+}
+
+function* single(a: End, b: End, line: Point[], grid: number) {
+  for (const path of paths(a, b, line, grid)) yield [path];
+}
+
+export function* routes(
+  ir: CompiledCircuitIR,
+  state: Estimate,
+  change: NonNullable<ReturnType<typeof movedParts>>,
+  stop: () => boolean,
+  mode: SearchMode,
+) {
+  const { changed, joints, affected, parts } = change;
+  const { graph, tracks } = state;
+  const active = new Set([...affected.keys()].map((e) => e.tree));
+  const field = (whole: boolean): Field | undefined => {
+    const fixed = tracks.filter((t) =>
+      whole ? !active.has(t.lead.tree) : !affected.has(t.lead),
+    );
+    for (const id of changed) {
+      const body = parts.get(id);
+      if (
+        !body ||
+        fixed.some(
+          (s) =>
+            s.lead.a.id !== id &&
+            s.lead.b.id !== id &&
+            gap(s, body.box) < 0.75 * ir.grid,
+        )
+      )
+        return;
+    }
+    // Only crossings incident to the removed tracks can disappear. Stop
+    // as soon as the replacement exceeds the same limits as savings().
+    const touched = (l: Lead) => (whole ? active.has(l.tree) : affected.has(l));
+    const left = {
+      crossings: 0,
+      turns: 0,
+      wire: extraSpan(state.wire, ir.grid, mode),
+    };
+    for (const [a, b] of state.pairs)
+      if (touched(a.lead) || touched(b.lead)) left.crossings++;
+    const count = (lead: Lead) => {
+      left.turns +=
+        lead.line.length -
+        2 +
+        turnCost(lead.a, lead.firstStep) +
+        turnCost(lead.b, lead.lastStep);
+      for (let i = 1; i < lead.line.length; i++) {
+        const a = lead.line[i - 1],
+          b = lead.line[i];
+        if (a && b) left.wire += length(a, b);
+      }
+    };
+    if (whole) {
+      for (const t of active)
+        for (const l of graph.trees.get(t) ?? []) count(l);
+    } else for (const l of affected.keys()) count(l);
+    return { ir, parts: [...parts.values()], stop, fixed, left, mode };
+  };
+
+  // Compete two models for the same placement. First slide existing
+  // branches and preserve all connectivity, then solve the affected trees
+  // afresh with their new pin locations. Never combine distinct rail trees.
+  function retain(world: Field) {
+    const lines = new Map<Point[], Point[]>();
+    for (const [lead, [a, b]] of affected) {
+      const pins = new Map<string, Pin>();
+      if (a.outward) pins.set(key(a), a);
+      if (b.outward) pins.set(key(b), b);
+      const line = choose(
+        world,
+        lead.tree.netId,
+        pins,
+        single(a, b, lead.line, ir.grid),
+        [[a, b], lead.line],
+      )?.[0];
+      if (!line) return;
+      lines.set(lead.line, line);
+    }
+    return [...graph.trees.keys()].map((tree) =>
+      active.has(tree)
+        ? {
+            ...tree,
+            polylines: tree.polylines.map((l) => lines.get(l) ?? l),
+            junctions: tree.junctions.map((p) => joints.get(p) ?? p),
+          }
+        : tree,
+    );
+  }
+  function replace(world: Field) {
+    const rebuilt = new Map<Tree, Tree>();
+    for (const tree of active) {
+      const leads = graph.trees.get(tree);
+      if (!leads) return;
+      const anchors = terminals(leads);
+      if (anchors.length < 2 || anchors.length > 14) return;
+      const contacts = new Map<string, Pin>();
+      for (const pin of anchors) {
+        const next = parts.get(pin.id)?.pins.get(pin.name);
+        if (!next || contacts.has(key(next))) return;
+        contacts.set(key(next), next);
+      }
+      const polylines = choose(
+        world,
+        tree.netId,
+        contacts,
+        trees(leads, anchors, contacts, ir.grid),
+        [contacts.values(), ...tree.polylines],
+      );
+      if (!polylines) return;
+      const taps = new Map<string, Point>();
+      for (const line of polylines) {
+        for (const p of [line[0], line.at(-1)]) {
+          if (p && !contacts.has(key(p))) taps.set(key(p), p);
+        }
+      }
+      rebuilt.set(tree, { ...tree, polylines, junctions: [...taps.values()] });
+    }
+    return [...graph.trees.keys()].map((tree) => rebuilt.get(tree) ?? tree);
+  }
+  const initial = field(false);
+  const kept = initial && retain(initial);
+  if (kept) yield { parts, trees: kept };
+  if (joints.size || active.size > 5 || stop()) return;
+  // A straight two-terminal lead has the very same paths in both models.
+  if (
+    [...active].every(
+      (t) => t.polylines.length === 1 && t.polylines[0]?.length === 2,
+    )
+  )
+    return;
+  const fresh = field(true);
+  const result = fresh && replace(fresh);
+  if (result) yield { parts, trees: result };
+}

@@ -2276,6 +2276,80 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   and finished alternatives against the finished original under the
   same integrity, energy, drafting and geometry checks as below.
 
+- **V2 pin-guided initial layouts.** Use the best provisional route as
+  a guide to place devices and junctions together. For an untimed
+  search, generate a complete alternative in memory before the
+  first edit transaction, label pass or local refinement. With at
+  least four evaluations, add a compact projection for a bent guide.
+  For a crossed guide also try the next distinct placement ranked by
+  route geometry. Allow up to two more sweeps when an early alignment
+  simplifies the path without adding crossings. Compare alternatives
+  only after the normal planner has a finished drawing. With a deadline,
+  defer the entire search until that drawing is available. Leave a 100 ms
+  reserve. A running geometry or scoring call cannot be preempted.
+
+  Work on the planner's own geometry. Connect terminals and taps within
+  each physical tree, keeping local markers on a shared net separate.
+  Project candidate pin coordinates onto other contacts and track
+  lines in the allowed poses. Move whole aligned sets or open a channel
+  by moving obstructing bodies and perpendicular connections together.
+  At a crossing, shorten one run or slide it beyond either end of the
+  other run. Prioritize heavily crossed and folded branches on large
+  graphs. Also consider reflected pairs, shared rows and attached loads.
+  Compare retaining the branch structure with rebuilding affected
+  trees from the new pin locations. On large graphs and during the
+  exploratory pass, reconsider crossed or folded trees even when
+  their pins have stayed put. Try attaching a leaf at a different
+  point on the same physical tree. Check each move against the
+  geometry left by earlier moves in its batch.
+
+  Estimate crossings, pin turns, wire length, tight gaps, port
+  obstructions and signal corridors before emitting edits. Reuse the
+  placement estimates for flow, conduction, stacks and symmetry.
+  Split rejected batches to isolate conflicts. Try a length-preserving
+  alternative if the original still wins. Also use the refined route
+  and the planner's finished drawing as independent starts. For at
+  most two rejected alignments that save turns but lengthen the wire,
+  try to recover the span in a compact batch.
+
+  Alternate alignment and compaction from the last verified drawing for
+  up to two rounds. Also try an exploratory pass and a final compaction.
+  A bent lead can move both its endpoints to a common track or translate
+  a group of neighbours on one side of the lead. Follow signal paths
+  without spreading across a common supply. Allow extra span temporarily
+  while exploring and check the packed drawing against the original
+  length limit. Skip repeated objectives on the same drawing.
+
+  Limit a start to three sweeps with up to 3,200 proposals per sweep and
+  ten moves per batch. Allow four to ten trials for each of the two main
+  starts according to the search budget and up to four per restart. On
+  larger drawings without annotations or drafting, rank the emitted
+  layouts first and refine at most three.
+
+  Skip fixed, constrained, grouped and partitioned layouts, recovery,
+  fewer than two evaluations, locked drafting, no-connects and coupled
+  inductors. Require a complete orthogonal guide on the grid with
+  ordinary pin contacts. Bound the graph to 96 instances including
+  presentation markers, 128 nets and 512 segments. Skip comparisons
+  above 256 routes, 128 junctions or 64 drafting objects.
+
+  Require the normal V2 edit replay and Gate 0 checks, unchanged terminal
+  partitions and drawing guards for a rerouted tree. Preserve established
+  input and output sides, through connections to blocks and receiving
+  gates, centred tails and T branches, repeated rows, parallel load
+  pitch and drafting ownership. If a free caption group loses its owner,
+  try a rigid translation with the owner. Check nearby offsets up to
+  four grids per axis if that seat is obstructed. Require the same
+  relative reference point on a nearby move of an arrow group. Reject
+  new wire contacts even if the net already touched the group. If a
+  new neighbour makes an instance caption ambiguous, search within two
+  grids of its seat. Keep its object anchor, text and angle. Leave
+  locked captions and name/value sets alone. Replay all drawing checks
+  after a change.
+  Accept only a strict improvement in both energy comparisons without
+  increasing absolute defects, including crossings, visible corners and
+  total wire length. Keep the last verified drawing on cancellation.
+
 - **V2 alternatives for long connections.** After finishing the native
   winner, try to shorten connections across columns or rows. Work from
   the selected placement, without consulting reference coordinates. Move

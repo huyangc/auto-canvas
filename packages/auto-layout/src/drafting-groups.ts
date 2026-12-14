@@ -84,16 +84,12 @@ export function draftingGroups(
       for (const j of remaining) {
         const a = ink[i]!.bounds,
           b = ink[j]!.bounds;
-        const reach = Math.max(
-          4,
-          Math.min(a.width, a.height, b.width, b.height) / 2,
-        );
         const related = [objects[i]!, objects[j]!].some(
           (o) =>
             o.anchor.kind === "object" &&
             [objects[i]!.id, objects[j]!.id].includes(o.anchor.objectId),
         );
-        if (related || distance(a, b) <= reach) {
+        if (related || touchingDraftingBounds(a, b)) {
           indices.push(j);
           remaining.delete(j);
         }
@@ -115,6 +111,27 @@ export function draftingGroups(
   if (selection)
     groups = groups.filter((g) => g.objects.some((o) => selection.has(o.id)));
   if (!groups.length) return groups;
+  const ownerOf = draftingOwnerReader(source, resolver);
+  for (const group of groups) {
+    const owner = ownerOf(group);
+    if (owner) group.owner = owner;
+  }
+  return groups;
+}
+
+export function touchingDraftingBounds(a: Rect, b: Rect) {
+  return (
+    distance(a, b) <=
+    Math.max(4, Math.min(a.width, a.height, b.width, b.height) / 2)
+  );
+}
+
+// Candidate caption positions and the final grouped drawing must use the
+// same distances, ownership radius, tie order and pin-contact rules.
+export function draftingOwnerReader(
+  source: SchematicDocument,
+  resolver: SymbolResolver,
+) {
   const keys = new Map<string, string>();
   const key = (id: string) => {
     if (!keys.has(id)) keys.set(id, netKey(source, id));
@@ -126,7 +143,9 @@ export function draftingGroups(
     isVisibleEndpoint(source, resolver, { kind: "terminal", ...pin }),
   );
   const reference = center(enclosingBox(source, resolver));
-  for (const group of groups) {
+  return (
+    group: Pick<DraftingGroup, "objects" | "bounds">,
+  ): Owner | undefined => {
     const owners: { owner: Owner; distance: number }[] = parts.map((p) => ({
       owner: { kind: "instance", id: p.id, point: center(p.bounds) },
       distance: distance(group.bounds, p.bounds),
@@ -185,7 +204,6 @@ export function draftingGroups(
       first &&
       first.distance <= 1.5 * Math.max(group.bounds.width, group.bounds.height)
     ) {
-      group.owner = first.owner;
       // A pseudo-port touching a pin follows that pin through mirroring or
       // rotation, not the symbol centre. Refine only an already-owned group:
       // this does not expand the ownership radius used by readability metrics.
@@ -217,16 +235,16 @@ export function draftingGroups(
       );
       if (touching.length === 1) {
         const pin = touching[0]!;
-        group.owner = {
+        return {
           kind: "instance",
           id: pin.instanceId,
           pinName: pin.pinName,
           point: pin.point,
         };
       }
+      return first.owner;
     }
-  }
-  return groups;
+  };
 }
 
 /** Missing or ambiguous electrical owners refuse the candidate, never guess a net. */

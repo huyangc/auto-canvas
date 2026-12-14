@@ -1,0 +1,301 @@
+import {
+  createLabelClearanceContext,
+  visibleInstanceBounds,
+} from "@icm/derived";
+import {
+  equalJsonValue,
+  type DraftingObject,
+  type Point,
+  type Rect,
+  type SchematicDocument,
+} from "@icm/model";
+import type { SymbolResolver } from "@icm/symbols";
+import {
+  draftingGroups,
+  draftingDisplacements,
+  draftingOwnerReader,
+  touchingDraftingBounds,
+  type DraftingGroup,
+} from "../drafting-groups.js";
+import { draftingBounds } from "../geometry.js";
+import { plannedGeometry } from "../planning-reuse.js";
+import { auditRouting } from "../routing-audit.js";
+import {
+  translateDraftingObject,
+  MAX_SCHEMATIC_EDITS_PER_TRANSACTION,
+} from "@icm/edit-engine";
+import { preview } from "../transaction.js";
+import { checkGate0Integrity } from "./energy.js";
+import type { EmitOutcomeV2 } from "./label-and-emit.js";
+import type { CompiledCircuitIR } from "./types.js";
+
+function ownerKey(owner: DraftingGroup["owner"]) {
+  return JSON.stringify([
+    owner?.kind,
+    owner?.kind === "instance"
+      ? [owner.id, owner.pinName ?? null]
+      : (owner?.net ?? null),
+  ]);
+}
+
+function ink(doc: SchematicDocument, resolver: SymbolResolver) {
+  const context = createLabelClearanceContext(doc, resolver);
+  const bounds = new Map(
+    visibleInstanceBounds(doc, resolver).map((b) => [b.id, b.bounds]),
+  );
+  const contacts = new Map<string, number>();
+  const wires = new Map(doc.routes.map((w) => [w.id, w]));
+  for (const { id, bounds: box } of draftingBounds(doc, resolver)) {
+    for (const obstacle of [
+      ...context.conflictsAt(box, id),
+      ...context.dotsAt(box),
+    ]) {
+      const wire = wires.get(obstacle);
+      if (wire) {
+        // Branch IDs are regenerated. Compare the actual part of the same
+        // net inside the drawing, in the object's own coordinates.
+        for (const { from: a, to: b } of plannedGeometry(doc, resolver, wire)
+          ?.segments ?? []) {
+          const x = Math.max(0, Math.min(a.x, b.x) - box.x);
+          const y = Math.max(0, Math.min(a.y, b.y) - box.y);
+          const right = Math.min(box.width, Math.max(a.x, b.x) - box.x);
+          const bottom = Math.min(box.height, Math.max(a.y, b.y) - box.y);
+          if (x <= right && y <= bottom) {
+            const relative = [x, y, right, bottom].map((n) =>
+              Math.round(n * 1e6),
+            );
+            contacts.set(JSON.stringify([id, wire.netId, ...relative]), 1);
+          }
+        }
+        const pair = JSON.stringify([id, "wire", wire.netId]);
+        contacts.set(pair, (contacts.get(pair) ?? 0) + 1);
+        continue;
+      }
+      const b = bounds.get(obstacle);
+      const width = b
+        ? Math.max(
+            0,
+            Math.min(box.x + box.width, b.x + b.width) - Math.max(box.x, b.x),
+          )
+        : 1;
+      const height = b
+        ? Math.max(
+            0,
+            Math.min(box.y + box.height, b.y + b.height) - Math.max(box.y, b.y),
+          )
+        : 1;
+      contacts.set(JSON.stringify([id, obstacle]), width * height);
+    }
+  }
+  const owners = draftingGroups(doc, resolver).map(({ objects, owner }) => [
+    objects.map((o) => o.id),
+    ownerKey(owner),
+  ]);
+  return {
+    owners,
+    contacts,
+    problems: auditRouting(doc, resolver).draftingProblems,
+  };
+}
+
+function free(o: DraftingObject) {
+  return (
+    !o.locked &&
+    o.anchor.kind === "free" &&
+    (o.kind !== "arrow" || (o.from.kind === "free" && o.to.kind === "free")) &&
+    ["text", "arrow", "rectangle", "construction-line"].includes(o.kind)
+  );
+}
+
+const translated = (box: Rect, d: Point) => ({
+  ...box,
+  x: box.x + d.x,
+  y: box.y + d.y,
+});
+const separation = (b: Rect, p: Point) =>
+  Math.hypot(
+    Math.max(b.x - p.x, p.x - b.x - b.width, 0),
+    Math.max(b.y - p.y, p.y - b.y - b.height, 0),
+  );
+
+// Keep a group rigid and near the same electrical object. Explore only
+// the neighbourhood of its predicted displacement. An arrow can slide
+// along its conductor only if the tip keeps its relative position.
+function captionSeats(
+  before: SchematicDocument,
+  after: SchematicDocument,
+  resolver: SymbolResolver,
+  groups: DraftingGroup[],
+  contacts: Map<string, number>,
+  stop: () => boolean,
+) {
+  const moving = new Set(groups.flatMap((g) => g.objects.map((o) => o.id)));
+  const stationary =
+    after.drafting?.objects.filter((o) => !moving.has(o.id)) ?? [];
+  const context = createLabelClearanceContext(
+    { ...after, drafting: { objects: stationary } },
+    resolver,
+  );
+  const prior = new Map(
+    draftingBounds(before, resolver).map((b) => [b.id, b.bounds]),
+  );
+  const occupied: Rect[] = [];
+  const nets = new Map(after.routes.map((w) => [w.id, w.netId]));
+  const ownerOf = draftingOwnerReader(after, resolver);
+  const grid = before.presentation.grid;
+  const offsets: Point[] = [];
+  for (let i = -8; i <= 8; i++)
+    for (let j = -8; j <= 8; j++)
+      offsets.push({ x: (i * grid) / 2, y: (j * grid) / 2 });
+  offsets.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
+  return (group: DraftingGroup, preferred: Point) => {
+    const { owner, objects, bounds } = group;
+    const keepPoint =
+      objects.some((o) => o.kind === "arrow") ||
+      (owner?.kind !== "instance" && objects.some((o) => o.kind !== "text"));
+    const movable = owner && !(owner.kind === "instance" && owner.pinName);
+    const key = ownerKey(owner);
+    for (const offset of movable ? offsets : [{ x: 0, y: 0 }]) {
+      if (stop()) return;
+      const d = {
+        x: Math.round(preferred.x + offset.x),
+        y: Math.round(preferred.y + offset.y),
+      };
+      const boxes: Rect[] = [];
+      for (const item of objects) {
+        const shape = prior.get(item.id);
+        if (!shape) return;
+        const box = translated(shape, d);
+        if (occupied.some((b) => touchingDraftingBounds(box, b))) break;
+        const hits = [
+          ...context.conflictsAt(box, item.id),
+          ...context.dotsAt(box),
+        ];
+        // Compare regenerated wires by net. The final ink check also
+        // verifies the exact clipped segments relative to the caption.
+        if (
+          hits.some(
+            (id) =>
+              !contacts.has(
+                JSON.stringify(
+                  nets.has(id)
+                    ? [item.id, "wire", nets.get(id)]
+                    : [item.id, id],
+                ),
+              ),
+          )
+        )
+          break;
+        boxes.push(box);
+      }
+      if (boxes.length !== objects.length) continue;
+      const box = translated(bounds, d);
+      const next = ownerOf({ bounds: box, objects });
+      if (key !== ownerKey(next)) continue;
+      if (owner && next) {
+        if (
+          keepPoint &&
+          Math.hypot(
+            next.point.x - owner.point.x - d.x,
+            next.point.y - owner.point.y - d.y,
+          ) > 1
+        )
+          continue;
+        if (
+          separation(box, next.point) >
+          separation(bounds, owner.point) + grid
+        )
+          continue;
+      }
+      occupied.push(...boxes);
+      return d;
+    }
+  };
+}
+
+export function preserveNotes(
+  before: SchematicDocument,
+  resolver: SymbolResolver,
+) {
+  const prior = before.drafting?.objects.length
+    ? ink(before, resolver)
+    : undefined;
+  const readable = (after: SchematicDocument) => {
+    if (!prior) return !after.drafting?.objects.length;
+    const next = ink(after, resolver);
+    return (
+      equalJsonValue(prior.owners, next.owners) &&
+      next.problems.length <= prior.problems.length &&
+      [...next.contacts].every(
+        ([pair, area]) => area <= (prior.contacts.get(pair) ?? -1) + 1e-6,
+      )
+    );
+  };
+
+  const follow = (
+    ir: CompiledCircuitIR,
+    trial: EmitOutcomeV2,
+    stop: () => boolean,
+  ) => {
+    if (stop()) return;
+    const after = trial.finalDocument;
+    if (readable(after)) return trial;
+    if (!prior || !before.drafting?.objects.length || stop()) return;
+    const originals = new Map(after.drafting?.objects.map((o) => [o.id, o]));
+    if (originals.size !== before.drafting.objects.length) return;
+    const groups = draftingGroups(before, resolver).filter((g) =>
+      g.objects.every((o) => {
+        const target = originals.get(o.id);
+        return target && target.kind === o.kind && free(o) && free(target);
+      }),
+    );
+    if (!groups.length) return;
+    const deltas = draftingDisplacements(before, after, resolver, groups);
+    if (!deltas || stop()) return;
+    const attempt = (seat?: ReturnType<typeof captionSeats>) => {
+      const edits = [...trial.result.edits];
+      for (const group of groups) {
+        const delta = deltas.get(group);
+        if (!delta) return;
+        const offset = seat ? seat(group, delta) : delta;
+        if (!offset) return;
+        for (const item of group.objects) {
+          const object = translateDraftingObject(
+            item,
+            offset,
+            before.presentation.grid,
+          );
+          if (!equalJsonValue(object, originals.get(item.id)))
+            edits.push({ kind: "upsert_drafting_object", object });
+        }
+      }
+      if (
+        edits.length === trial.result.edits.length ||
+        edits.length > MAX_SCHEMATIC_EDITS_PER_TRANSACTION ||
+        stop()
+      )
+        return;
+      const replay = preview(ir.source, resolver, edits);
+      if (!replay.ok || stop() || !readable(replay.document)) return;
+      const gate0 = checkGate0Integrity(
+        ir.presentedSource,
+        replay.document,
+        resolver,
+      );
+      if (gate0.ok)
+        return {
+          gate0,
+          result: { ...trial.result, edits },
+          finalDocument: replay.document,
+        };
+    };
+    // Prefer exact displacement. Only search nearby when the original
+    // owner or clearance cannot be recovered by following the motion.
+    const direct = attempt();
+    if (direct || stop()) return direct;
+    return attempt(
+      captionSeats(before, after, resolver, groups, prior.contacts, stop),
+    );
+  };
+  return { readable, follow };
+}

@@ -1,0 +1,392 @@
+import type { SchematicDocument } from "@icm/model";
+import type { SymbolResolver } from "@icm/symbols";
+import { checkedDrawing, drawingEnergy } from "../drawing-guards.js";
+import type { AutoLayoutOptions } from "../types.js";
+import { compareEnergyV2 } from "./energy.js";
+import type { EmitOutcomeV2 } from "./label-and-emit.js";
+import { type Drawing, clearCaptions } from "./topology-captions.js";
+import { preserveNotes } from "./topology-notes.js";
+import { type SearchMode, signalCost, spanCost } from "./topology-cost.js";
+import { constraints } from "./topology-constraints.js";
+import { placementSignatureV2 } from "./placer-small-exact.js";
+import {
+  feedback,
+  guideGraph,
+  supported,
+  largeLayout,
+} from "./topology-graph.js";
+import { initialLayouts, type LayoutSearch } from "./topology-search.js";
+import type { CompiledCircuitIR, RoutedLayoutV2 } from "./types.js";
+
+function eligible(
+  ir: CompiledCircuitIR,
+  layout: RoutedLayoutV2,
+  options: AutoLayoutOptions,
+) {
+  const doc = ir.source;
+  return (
+    (options.search?.evaluations ?? 24) >= 2 &&
+    !options.partition &&
+    !options.fixedInstanceIds?.size &&
+    !doc.constraints.length &&
+    !doc.layoutGroups.length &&
+    ir.instances.size >= 3 &&
+    ir.instances.size <= 96 &&
+    ir.nets.size <= 128 &&
+    ![...ir.instances.values()].some((i) => i.fixed) &&
+    !layout.candidate.addedMarkers.length &&
+    !layout.unroutedNets.length &&
+    !doc.noConnects.length &&
+    !doc.inductorCouplings?.length &&
+    (doc.drafting?.objects.length ?? 0) <= 64 &&
+    !doc.drafting?.objects.some((o) => o.locked) &&
+    supported(layout.routes, ir.grid)
+  );
+}
+
+// Run before the first edit. With a deadline, defer all optional work
+// until the normal planner has a usable drawing. If the leading guide
+// crosses, try one distinct placement as well as a compact projection.
+export function prepareTopologyV2(
+  ir: CompiledCircuitIR,
+  layouts: readonly RoutedLayoutV2[],
+  resolver: SymbolResolver,
+  options: AutoLayoutOptions,
+  stop: () => boolean,
+): RoutedLayoutV2[] {
+  const [root] = layouts;
+  if (
+    !root ||
+    options.search?.deadline !== undefined ||
+    stop() ||
+    !eligible(ir, root, options)
+  )
+    return [];
+  const guides = [root];
+  if (root.crossings && (options.search?.evaluations ?? 24) >= 4) {
+    const cost = (t: RoutedLayoutV2) =>
+      t.crossings * signalCost + t.bends + (t.wireLength / ir.grid) * spanCost;
+    const others = layouts
+      .slice(1)
+      .filter(
+        (t) => t.crossings <= root.crossings + 1 && eligible(ir, t, options),
+      );
+    others.sort((a, b) => cost(a) - cost(b) || a.routedEnergy - b.routedEnergy);
+    const seen = new Set([placementSignatureV2(root.candidate)]);
+    for (const other of others) {
+      if (stop() || guides.length >= 2) break;
+      const key = placementSignatureV2(other.candidate);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      guides.push(other);
+    }
+  }
+  const prepared: RoutedLayoutV2[] = [];
+  for (const guide of guides) {
+    if (stop()) break;
+    const next = project(ir, guide, resolver, options, stop);
+    if (next) prepared.push(next);
+  }
+  if (root.bends && (options.search?.evaluations ?? 24) >= 4 && !stop()) {
+    const compact = project(ir, root, resolver, options, stop, "compact");
+    if (compact) prepared.push(compact);
+  }
+  return prepared;
+}
+
+function project(
+  ir: CompiledCircuitIR,
+  guide: RoutedLayoutV2,
+  resolver: SymbolResolver,
+  options: AutoLayoutOptions,
+  stop: () => boolean,
+  mode: SearchMode = "align",
+) {
+  const graph = guideGraph(ir, guide);
+  if (!graph) return;
+  const search = initialLayouts(
+    ir,
+    graph,
+    guide.candidate,
+    resolver,
+    stop,
+    undefined,
+    mode,
+  );
+  const first = search.next();
+  if (first.done) return;
+  let tentative = first.value;
+  // An early projection can open a second alignment. Keep a complete
+  // layout at every step and never trade extra crossings for fewer bends.
+  if (
+    (options.search?.evaluations ?? 24) >= 4 &&
+    tentative.bends < guide.bends &&
+    tentative.crossings <= guide.crossings
+  ) {
+    for (let i = 0; i < 2 && !stop(); i++) {
+      const next = search.next(true);
+      if (
+        next.done ||
+        next.value.bends > tentative.bends ||
+        next.value.crossings > tentative.crossings
+      )
+        break;
+      tentative = next.value;
+    }
+  }
+  return stop() ? undefined : tentative;
+}
+
+export function topologyLayoutsV2(
+  ir: CompiledCircuitIR,
+  guide: RoutedLayoutV2,
+  prepared: readonly RoutedLayoutV2[],
+  original: Drawing,
+  resolver: SymbolResolver,
+  options: AutoLayoutOptions,
+  emit: (layout: RoutedLayoutV2) => EmitOutcomeV2 | null,
+  finish: (emitted: EmitOutcomeV2) => Drawing,
+  stopped: () => boolean,
+) {
+  const { evaluations = 24, deadline } = options.search ?? {};
+  const stop = () =>
+    stopped() || (deadline !== undefined && Date.now() + 100 >= deadline);
+  const doc = original.final,
+    seed = guide.candidate;
+  if (
+    stop() ||
+    !eligible(ir, guide, options) ||
+    doc.routes.length > 256 ||
+    doc.junctions.length > 128
+  )
+    return original;
+  const baseline = drawingEnergy(doc, resolver);
+  if (!baseline.details.visibleCorners && !baseline.details.crossings)
+    return original;
+  const prior = feedback(ir, seed, doc, resolver);
+  if (!prior || stop()) return original;
+  const guards = constraints(ir, prior, seed, resolver);
+  const { readable, follow } = preserveNotes(doc, resolver);
+  let best = original,
+    minimum = baseline;
+
+  // A table of geometry trials is shared by the independent starts, but
+  // each start can make progress on its own way to beating the incumbent.
+  const scores = new Map<string, number>();
+  // Without labels or drafting the emitted geometry is a useful early
+  // ranking for large graphs. Limit the more expensive refinement to a
+  // shortlist, starting with a drawing that already passes.
+  const shortlist =
+    ir.instances.size >= largeLayout &&
+    !doc.annotations.length &&
+    !doc.drafting?.objects.length;
+  const pending: { initial: EmitOutcomeV2; ready: boolean; total: number }[] =
+    [];
+  // Apply the same validation to fully refined and directly emitted
+  // alternatives. A rejected batch never becomes the new drawing.
+  const validate = (drawing: SchematicDocument) => {
+    if (stop()) return;
+    const next = drawingEnergy(drawing, resolver);
+    if (
+      next.total >= baseline.total ||
+      next.details.wireLength > baseline.details.wireLength ||
+      stop()
+    )
+      return;
+    const graph = feedback(ir, seed, drawing, resolver);
+    if (
+      !graph ||
+      !guards.placement(graph.parts) ||
+      !guards.leads(graph) ||
+      !readable(drawing) ||
+      stop()
+    )
+      return;
+    return checkedDrawing(
+      doc,
+      drawing,
+      ir.presentedSource,
+      resolver,
+      stop,
+      "v2-reroute",
+    );
+  };
+  let captions = 0;
+  const accept = (alternative: Drawing) => {
+    let next = validate(alternative.final);
+    // Only spend a caption retry on a drawing that can win. Arrangement
+    // and routes are frozen here. Retry the original replay with just
+    // the changed captions appended and check it from scratch.
+    if (!next && !stop() && doc.annotations.length && captions < 5) {
+      const { total, details } = drawingEnergy(alternative.final, resolver);
+      if (
+        total < minimum.total &&
+        details.wireLength <= baseline.details.wireLength &&
+        details.visibleCorners <= baseline.details.visibleCorners
+      ) {
+        const moved = clearCaptions(
+          ir.source,
+          doc,
+          alternative,
+          resolver,
+          stop,
+        );
+        if (moved) {
+          captions++;
+          alternative = moved;
+          next = validate(moved.final);
+        }
+      }
+    }
+    if (!next || stop()) return Infinity;
+    if (next.total < minimum.total && compareEnergyV2(next, minimum) < 0) {
+      best = alternative;
+      minimum = next;
+    }
+    return next.total;
+  };
+  const evaluate = (trial: RoutedLayoutV2) => {
+    const emitted = emit(trial);
+    if (
+      stop() ||
+      !emitted?.gate0.ok ||
+      !emitted.result.edits.length ||
+      emitted.result.diagnostics.some((d) => d.severity === "error")
+    )
+      return Infinity;
+    const initial = follow(ir, emitted, stop);
+    if (!initial) return Infinity;
+    const estimate = drawingEnergy(initial.finalDocument, resolver);
+    const a = baseline.details,
+      b = estimate.details;
+    if (
+      stop() ||
+      b.crossings > a.crossings ||
+      b.railCrossings > a.railCrossings ||
+      b.visibleCorners > a.visibleCorners + 1 ||
+      estimate.total > baseline.total * 1.08
+    )
+      return Infinity;
+    if (!shortlist) return accept(finish(initial));
+    const score =
+      b.visibleCorners <= a.visibleCorners
+        ? accept({ final: initial.finalDocument, result: initial.result })
+        : Infinity;
+    pending.push({
+      initial,
+      ready: Number.isFinite(score),
+      total: estimate.total,
+    });
+    return score;
+  };
+  let repairs = 0;
+  const scoreTrial = (
+    trial: RoutedLayoutV2,
+    allowCompaction = true,
+  ): number => {
+    const key = JSON.stringify([
+      placementSignatureV2(trial.candidate),
+      trial.routes,
+    ]);
+    const cached = scores.get(key);
+    if (cached !== undefined) return cached;
+    const score = evaluate(trial);
+    scores.set(key, score);
+    // An alignment may be too long to survive replay on its own. Try a
+    // single compact batch to recover the extra span before discarding it.
+    // The original trial still counts as rejected for its own search.
+    const a = baseline.details;
+    if (
+      allowCompaction &&
+      !Number.isFinite(score) &&
+      repairs < 2 &&
+      !stop() &&
+      trial.crossings <= a.crossings &&
+      trial.bends < a.visibleCorners &&
+      trial.wireLength > a.wireLength &&
+      trial.wireLength <= a.wireLength * 1.12
+    ) {
+      const graph = guideGraph(ir, trial);
+      if (graph) {
+        repairs++;
+        const step = initialLayouts(
+          ir,
+          graph,
+          trial.candidate,
+          resolver,
+          stop,
+          guards,
+          "compact",
+        ).next();
+        if (!step.done && !stop()) scoreTrial(step.value, false);
+      }
+    }
+    return score;
+  };
+  function run(search: LayoutSearch, limit: number) {
+    let frontier = baseline.total;
+    let choice = search.next();
+    while (!choice.done && limit > 0 && !stop()) {
+      const score = scoreTrial(choice.value);
+      if (--limit === 0 || stop()) break;
+      const better = score < frontier;
+      if (better) frontier = score;
+      choice = search.next(better);
+    }
+  }
+  const limit = Math.min(10, Math.max(4, evaluations));
+  for (const trial of prepared) {
+    if (stop()) break;
+    scoreTrial(trial);
+  }
+  if (!stop()) {
+    const graph = guideGraph(ir, guide);
+    if (graph)
+      run(initialLayouts(ir, graph, seed, resolver, stop, guards), limit);
+  }
+  if (!stop())
+    run(initialLayouts(ir, prior, seed, resolver, stop, guards), limit);
+  if (best === original && !stop()) {
+    run(
+      initialLayouts(ir, prior, seed, resolver, stop, guards, "compact"),
+      Math.min(4, limit),
+    );
+  }
+  // Closing an alignment can open the next channel. Alternate between
+  // shortening spans and removing turns from the last verified layout.
+  // On large unlabelled graphs compact before ranking for refinement.
+  const order: SearchMode[] = shortlist
+    ? ["compact", "align"]
+    : ["align", "compact"];
+  const tried = new Map<SearchMode, Drawing>();
+  for (const mode of [...order, ...order, "explore", "compact"] as const) {
+    if (stop()) break;
+    if (tried.get(mode) === best || (best === original && mode !== "explore"))
+      continue;
+    tried.set(mode, best);
+    const current = feedback(ir, seed, best.final, resolver);
+    if (!current) break;
+    const trials =
+      mode === "compact" || shortlist ? 4 : Math.min(4, Math.ceil(limit / 2));
+    run(
+      initialLayouts(ir, current, seed, resolver, stop, guards, mode),
+      trials,
+    );
+  }
+  if (shortlist) {
+    pending.sort(
+      (a, b) => a.total - b.total || Number(b.ready) - Number(a.ready),
+    );
+    const winner = pending.findIndex((p) => p.ready);
+    if (winner > 0) pending.unshift(...pending.splice(winner, 1));
+    // Once a complete drawing passes, reserve refinement for its
+    // strongest competitors. Allow more retries if none has passed yet.
+    const budget = winner < 0 ? evaluations : Math.ceil(evaluations / 2);
+    for (const { initial, total } of pending.slice(0, Math.min(3, budget))) {
+      if (stop()) break;
+      if (best === original || total <= minimum.total * 1.06)
+        accept(finish(initial));
+    }
+  }
+  return best;
+}

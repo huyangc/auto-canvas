@@ -1,3 +1,4 @@
+import { prepareTopologyV2, topologyLayoutsV2 } from "./topology.js";
 import { moduleFlowCandidatesV2 } from "./module-flow.js";
 import { preservePortSeats } from "../drawing-ports.js";
 import {
@@ -429,6 +430,11 @@ export function planAutoLayoutV2(
               a.crossings - b.crossings,
           );
 
+          const prepared =
+            !recovery && !allFixed && !fixed.size && layouts === routedList
+              ? prepareTopologyV2(ir, layouts, resolver, options, stopped)
+              : [];
+
           // Stage 4: Emit transaction edits, polish labels, and score with Energy v2 + Gate 0
           const emitClearLayout = (routed: RoutedLayoutV2) => {
             const emitted = emitAndPolishLayoutV2(
@@ -544,13 +550,27 @@ export function planAutoLayoutV2(
           if (
             stopped() ||
             options.partition ||
-            ir.instances.size > 64 ||
             (options.search?.evaluations ?? 24) < 2 ||
             ir.source.constraints.length ||
             ir.source.layoutGroups.length ||
             [...ir.instances.values()].some((i) => i.fixed)
           )
             return { kind: "passed" as const, result: winnerLayout.result };
+          const topology = (drawing: typeof original) => ({
+            kind: "passed" as const,
+            result: topologyLayoutsV2(
+              ir,
+              refined.routed,
+              prepared,
+              drawing,
+              resolver,
+              options,
+              emitClearLayout,
+              (o) => pack(finish(o)),
+              stopped,
+            ).result,
+          });
+          if (ir.instances.size > 64) return topology(winnerLayout);
           const finishFlow = (drawing: typeof original) => {
             const stop = () =>
               stopped() ||
@@ -564,7 +584,7 @@ export function planAutoLayoutV2(
               drawing.final.routes.length > 128 ||
               drawing.final.junctions.length > 128
             )
-              return { kind: "passed" as const, result: drawing.result };
+              return topology(drawing);
             // Keep each verified winner. Joint and orientation proposals have
             // their own bounded replay pass and must improve that drawing.
             let best = drawing;
@@ -592,8 +612,7 @@ export function planAutoLayoutV2(
               );
               best = { ...best, ...next };
             }
-            const { result } = best;
-            return { kind: "passed" as const, result };
+            return topology(best);
           };
           const modules = matchedModulesV2(ir, winnerLayout.final);
           if (!modules.length) return finishFlow(winnerLayout);
