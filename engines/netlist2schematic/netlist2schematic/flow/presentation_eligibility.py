@@ -45,6 +45,10 @@ def choose(results, selector, check):
         selected_candidate=selected[8],
         stop_reason=('no_verified_presentation' if not pending else checks[-1]['status']),
         final_independent_export_required=True, no_sa_or_astar=True)
+    if selected is not original and 'route_choice' in original_selection:
+        # Keep the attempted pair separate from the delivered drawing's rank.
+        selection['presentation_eligibility']['initial_route_choice'] = deepcopy(
+            original_selection['route_choice'])
     return selected, selection
 
 
