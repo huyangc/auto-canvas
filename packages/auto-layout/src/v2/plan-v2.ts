@@ -580,7 +580,15 @@ export function planAutoLayoutV2(
                 0,
                 "R182",
                 preservePortSeats(resolver, stop),
-                (doc) => moduleFlowCandidatesV2(ir, doc, resolver, stop, mode),
+                (doc) =>
+                  moduleFlowCandidatesV2(
+                    ir,
+                    doc,
+                    resolver,
+                    stop,
+                    mode,
+                    options.search?.deadline,
+                  ),
               );
               best = { ...best, ...next };
             }

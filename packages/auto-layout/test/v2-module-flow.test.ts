@@ -17,6 +17,7 @@ import { moduleFlowCandidatesV2 } from "../src/v2/module-flow.js";
 import { reusePlanning } from "../src/planning-reuse.js";
 import * as phase from "../src/v2/energy-phase.js";
 import { electricalDefinitionsEqual } from "../src/v2/energy-helpers.js";
+import { projectedCrossings } from "../src/v2/joint-routing.js";
 import { circuit } from "./document-fixture.js";
 
 const resolver = createProjectSymbolResolver(
@@ -162,8 +163,8 @@ function probeRoutes(position: Point) {
     doc,
     tap,
     propose: () => moduleFlowCandidatesV2(ir, doc, resolver, () => false),
-    joint: (stop = () => false) =>
-      moduleFlowCandidatesV2(ir, doc, resolver, stop, "joint"),
+    joint: (stop = () => false, deadline?: number) =>
+      moduleFlowCandidatesV2(ir, doc, resolver, stop, "joint", deadline),
   };
 }
 
@@ -404,8 +405,24 @@ it("chooses the two elbows as a bundle without moving their endpoints", () => {
   expect(doc).toEqual(snapshot);
   // Both vertical-first elbows would still intersect. At least the
   // lower wire has to take the alternative path for this to work.
+  const moves = options.map((p) => JSON.stringify(p.prefix));
+  const unique = new Set(moves);
+  expect(unique.size).toBeGreaterThan(1);
+  expect(new Set(moves.slice(0, unique.size)).size).toBe(unique.size);
   const change = options.find((p) => !p.prefix.length);
   if (!change) throw Error("no fixed-end pair");
+  // Enter the replay reserve just after evaluating the crossed pair.
+  const clock = vi
+    .spyOn(Date, "now")
+    .mockReturnValue(885)
+    .mockReturnValueOnce(800)
+    .mockReturnValueOnce(800);
+  try {
+    expect(joint(() => false, 1000)).toContainEqual(change);
+    expect(joint(() => false, 1000)).toEqual([]);
+  } finally {
+    clock.mockRestore();
+  }
   expect(change.routes.map((r) => r.legs.length)).toEqual([2, 2]);
   const tx = replayEdits(
     doc,
@@ -455,4 +472,30 @@ it("routes two loaded drivers with shared inputs through the public V2 planner",
   expect(details.crossings).toBe(0);
   expect(details.visibleCorners).toBeLessThan(8);
   expect(details.wireLength).toBeLessThanOrEqual(240);
+});
+
+it("distinguishes a stationary diagonal from its bounding box", () => {
+  const { doc } = crossing();
+  const wire = doc.routes[0],
+    other = doc.routes[1];
+  if (!wire || !other) throw Error("missing tracks");
+  const line = [
+    { x: 30, y: 10 },
+    { x: 50, y: 10 },
+  ];
+  for (const obstacle of [wire, other]) {
+    const segment = {
+      wire: obstacle,
+      from: { x: 0, y: 0 },
+      to: { x: 40, y: 40 },
+    };
+    expect(projectedCrossings(line, wire, [segment], "joint")).toBe(0);
+    const cut = [
+      { x: 0, y: 10 },
+      { x: 30, y: 10 },
+    ];
+    expect(projectedCrossings(cut, wire, [segment], "joint")).toBe(
+      obstacle === wire ? Infinity : 1,
+    );
+  }
 });

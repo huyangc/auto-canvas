@@ -2361,7 +2361,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
 
   Keep this verified single-path result as the incumbent. Run a separate
   bounded joint search with the same per-pass limits. Also consider
-  crossed pairs of editable bent leads without moving their endpoints.
+  up to 32 crossed pairs of editable bent leads per sweep without
+  moving their endpoints. Stop expanding joint candidates 120 ms before
+  the deadline to allow replay before the 80 ms reserve.
   Try neighbouring tracks, midpoint and existing bend tracks, and rigid
   prefix translations with a sliding bend. Carry up to five distinct
   alternatives per lead. A lead may gain two bends if the complete

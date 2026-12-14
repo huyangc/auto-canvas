@@ -318,8 +318,12 @@ function crossedPairs(
   boxes: Bodies,
   grid: number,
   stopped: () => boolean,
+  reserveReplay: () => boolean,
 ) {
   const changes: Proposal[] = [];
+  // Each pair can expand two sets of paths before the module search.
+  // Bound those expansions separately from downstream replay limits.
+  let pairsLeft = 32;
   const runs = [...new Set([...incident.values()].flat())].filter(
     (r) => r.crossings && r.shape.centerline.length >= 3,
   );
@@ -327,6 +331,7 @@ function crossedPairs(
   for (const [i, a] of runs.entries()) {
     for (const b of runs.slice(i + 1)) {
       if (stopped()) return;
+      if (!pairsLeft || reserveReplay()) return changes;
       if (
         a.wire.netId === b.wire.netId ||
         !a.shape.segments.some((s) =>
@@ -339,6 +344,7 @@ function crossedPairs(
       const fixed = segments.filter(
         (s) => s.wire !== a.wire && s.wire !== b.wire,
       );
+      pairsLeft--;
       const pair = [a, b];
       const choices = pair.map((run) =>
         reconnect(run, empty, (p) => p, grid, boxes, fixed, "joint"),
@@ -350,8 +356,10 @@ function crossedPairs(
         stopped,
       );
       if (!accepted) return;
+      // The shared prefix identifies retries of this specific pair.
+      const prefix: SchematicEdit[] = [];
       for (const { patches, drop, turns, saved } of accepted)
-        changes.push({ prefix: [], patches, drop, turns, saved });
+        changes.push({ prefix, patches, drop, turns, saved });
     }
   }
   return changes;
@@ -363,11 +371,17 @@ export function moduleFlowCandidatesV2(
   resolver: SymbolResolver,
   stopped: () => boolean,
   mode: "single" | "joint" = "single",
+  deadline?: number,
 ) {
   const joint = mode === "joint";
+  // Stop expanding early enough to replay the best completed bundles.
+  // Hard cancellation still discards unfinished work immediately.
+  const reserveReplay = () =>
+    joint && deadline !== undefined && Date.now() + 120 >= deadline;
   const empty: { routes: RouteBranch[]; prefix: SchematicEdit[] }[] = [];
   if (
     stopped() ||
+    reserveReplay() ||
     doc.routes.length > 128 ||
     doc.junctions.length > 128 ||
     doc.instances.length > 96
@@ -439,13 +453,14 @@ export function moduleFlowCandidatesV2(
   const grid = doc.presentation.grid;
   const boxes = visibleInstanceBounds(doc, resolver);
   const changes = joint
-    ? crossedPairs(incident, segments, boxes, grid, stopped)
+    ? crossedPairs(incident, segments, boxes, grid, stopped, reserveReplay)
     : [];
   if (!changes) return empty;
   const instances = new Set(doc.instances.map((i) => i.id));
   let trials = 0;
   search: for (const ids of groups(ir, incident)) {
     if (stopped()) return empty;
+    if (reserveReplay()) break;
     const members = new Set(ids);
     if (
       !members.size ||
@@ -472,6 +487,7 @@ export function moduleFlowCandidatesV2(
     );
     for (const { x, y } of offsets(runs, members, grid, joint)) {
       if (stopped()) return empty;
+      if (reserveReplay()) break search;
       if ((x && keepX) || (y && keepY)) continue;
       if (++trials > maxTrials) break search;
       const move = (p: Point) => ({ x: p.x + x, y: p.y + y });
@@ -500,7 +516,6 @@ export function moduleFlowCandidatesV2(
         if (lower > maxLength) continue;
       }
       const choices: Patch[][] = [];
-
       for (const run of runs) {
         const options = reconnect(
           run,
@@ -512,7 +527,6 @@ export function moduleFlowCandidatesV2(
           mode,
         );
         if (!options.length) break;
-
         choices.push(options);
       }
       if (choices.length !== runs.length) continue;
@@ -553,9 +567,6 @@ function rankedRoutes(changes: Proposal[], stopped: () => boolean) {
       first.push(change);
     }
   }
-  changes = first.concat(rest);
-  const crossings = changes.filter((c) => c.drop > 0),
-    corners = changes.filter((c) => !c.drop);
   const proposals: { routes: RouteBranch[]; prefix: SchematicEdit[] }[] = [];
   const take = (c?: Proposal) => {
     if (!c) return;
@@ -567,14 +578,18 @@ function rankedRoutes(changes: Proposal[], stopped: () => boolean) {
     }
     proposals.push({ prefix: c.prefix, routes });
   };
-  for (
-    let i = 0;
-    i < Math.max(crossings.length, corners.length) && proposals.length < 112;
-    i++
-  ) {
-    if (stopped()) return [];
-    take(crossings[i]);
-    take(corners[i]);
+  for (const tier of [first, rest]) {
+    const crossings = tier.filter((c) => c.drop > 0),
+      corners = tier.filter((c) => !c.drop);
+    for (
+      let i = 0;
+      i < Math.max(crossings.length, corners.length) && proposals.length < 112;
+      i++
+    ) {
+      if (stopped()) return [];
+      take(crossings[i]);
+      if (proposals.length < 112) take(corners[i]);
+    }
   }
   return proposals;
 }
