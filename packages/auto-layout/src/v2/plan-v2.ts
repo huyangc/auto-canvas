@@ -1,3 +1,7 @@
+import {
+  matchedModulesV2,
+  moduleRowCandidatesV2,
+} from "./placer-module-layout.js";
 import type { SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import { packBranchesV2 } from "./branch-packing.js";
@@ -517,19 +521,62 @@ export function planAutoLayoutV2(
             lockedDrafting,
             originals,
           );
-          if (!alternatives.length)
-            return { kind: "passed" as const, result: incumbent.result };
-          const { result } = bestRoutedDrawingV2(
+          const compare = (
+            seeds: PlacementCandidateV2[],
+            drawing: typeof original,
+          ) =>
+            !seeds.length || stopped()
+              ? drawing
+              : bestRoutedDrawingV2(
+                  ir,
+                  seeds.filter((c) => !draftingConflict(c.placements)),
+                  drawing,
+                  resolver,
+                  options,
+                  emitClearLayout,
+                  (o) => pack(finish(o)),
+                  stopped,
+                );
+          const winnerLayout = compare(alternatives, incumbent);
+          if (
+            stopped() ||
+            options.partition ||
+            ir.instances.size > 64 ||
+            (options.search?.evaluations ?? 24) < 2 ||
+            ir.source.constraints.length ||
+            ir.source.layoutGroups.length ||
+            [...ir.instances.values()].some((i) => i.fixed)
+          )
+            return { kind: "passed" as const, result: winnerLayout.result };
+          const modules = matchedModulesV2(ir, winnerLayout.final);
+          if (!modules.length)
+            return { kind: "passed" as const, result: winnerLayout.result };
+          const rows = moduleRowCandidatesV2(
             ir,
-            alternatives.filter((c) => !draftingConflict(c.placements)),
-            incumbent,
-            resolver,
+            winnerLayout.final,
             options,
-            emitClearLayout,
-            (o) => pack(finish(o)),
+            modules,
+            [...originals, ...alternatives, refined.routed.candidate],
             stopped,
           );
-          return { kind: "passed" as const, result };
+          const chosen = compare(rows, winnerLayout);
+          // A fresh route may change the axis or the matched rows.
+          for (const module of chosen === winnerLayout
+            ? modules
+            : matchedModulesV2(ir, chosen.final)) {
+            if (stopped()) break;
+            const next = packBranchesV2(
+              ir,
+              chosen,
+              resolver,
+              options,
+              stopped,
+              module,
+            );
+            if (next !== chosen)
+              return { kind: "passed" as const, result: next.result };
+          }
+          return { kind: "passed" as const, result: chosen.result };
         };
         let selected = selectLayouts(routedList);
         if (
