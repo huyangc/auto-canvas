@@ -55,26 +55,34 @@ function* sites(
 ) {
   const { id, poses, channel } = instance;
   if (channel) {
-    const flip = reflectOrientation(at, "left-right");
-    const pose = poses.find(
-      (p) => p.rotation === flip.rotation && p.mirror === flip.mirror,
+    const drain = old.pinOffsets.get(channel.drain)?.contact,
+      source = old.pinOffsets.get(channel.source)?.contact;
+    if (!drain || !source) return;
+    const flip = reflectOrientation(
+      at,
+      drain.y === source.y ? "top-bottom" : "left-right",
     );
-    const drain = old.pinOffsets.get(channel.drain),
-      next = pose?.pinOffsets.get(channel.drain);
-    if (!pose || !drain || !next) return;
-    const x = at.position.x + drain.contact.x - next.contact.x;
-    for (const name of [channel.drain, channel.source]) {
-      const a = old.pinOffsets.get(name),
-        b = pose.pinOffsets.get(name);
-      if (
-        !a ||
-        !b ||
-        at.position.x + a.contact.x !== x + b.contact.x ||
-        a.contact.y !== b.contact.y
-      )
-        return;
-    }
-    yield { pose, position: { x, y: at.position.y } };
+    // The legal pose list can express a vertical mirror as a half
+    // turn and a horizontal mirror.
+    const alt = reflectOrientation(
+      reflectOrientation(flip, "left-right"),
+      "top-bottom",
+    );
+    const pose =
+      poses.find(
+        (p) => p.rotation === flip.rotation && p.mirror === flip.mirror,
+      ) ??
+      poses.find(
+        (p) =>
+          p.rotation === (flip.rotation + 180) % 360 && p.mirror === alt.mirror,
+      );
+    const next = pose?.pinOffsets.get(channel.drain)?.contact,
+      other = pose?.pinOffsets.get(channel.source)?.contact;
+    if (!pose || !next || !other) return;
+    const dx = drain.x - next.x,
+      dy = drain.y - next.y;
+    if (other.x + dx !== source.x || other.y + dy !== source.y) return;
+    yield { pose, position: { x: at.position.x + dx, y: at.position.y + dy } };
   } else if (instance.kind === "passive" && old.pinOffsets.size === 2) {
     for (const pose of poses) {
       if (pose === old || pose.pinOffsets.size !== 2) continue;
@@ -126,7 +134,20 @@ function retarget(
   return {
     run: { ...run, shape: { ...run.shape, endpointConnections } },
     move: (p: Point) => ({ x: p.x + x - start.x, y: p.y + y - start.y }),
-    exit: turn && !keepSideways ? outward : undefined,
+    // correctedExits credits a changed wire heading. At a turned pin
+    // the new heading is compulsory. Replace that credit with the old
+    // departure corner, even if the wire itself didn't change direction.
+    exit:
+      turn && !keepSideways
+        ? {
+            outward,
+            correction:
+              Number(sideways(prev.outward)) -
+              Number(
+                Math.sign(dx) !== outward.x || Math.sign(dy) !== outward.y,
+              ),
+          }
+        : undefined,
     lower: Math.abs(x - end.remote.x) + Math.abs(y - end.remote.y),
   };
 }
