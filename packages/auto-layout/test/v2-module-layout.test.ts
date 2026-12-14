@@ -217,3 +217,39 @@ it("distinguishes a change inside the module from a whole-stage or unrelated mov
   tail.position.y -= ir.grid;
   expect(changedModulePitchV2(module, final, moved)).toBe(true);
 });
+
+it.each(["nmos", "pmos"])(
+  "contracts a %s module whose axis has no device or tap",
+  (symbol) => {
+    const doc = circuit(
+      { nl: symbol, rl: "resistor", nr: symbol, rr: "resistor" },
+      {
+        v0l: ["nl.D", "rl.1"],
+        v1: ["nl.S", "nr.S"],
+        v2: ["nl.G", "nr.G"],
+        feed: ["rl.2", "rr.2"],
+        v0r: ["nr.D", "rr.1"],
+      },
+    );
+    const plan = planAutoLayout(doc, resolver, options);
+    expect(
+      plan.diagnostics.filter(
+        (d) => d.severity === "error" || d.code === "AUTO_LAYOUT_V2_FALLBACK",
+      ),
+    ).toEqual([]);
+    const tx = replayEdits(doc, resolver, plan.edits);
+    if (!tx.ok) throw Error("transaction failed");
+    expect(checkGate0Integrity(doc, tx.document, resolver).reasons).toEqual([]);
+    const x = (id: string) => {
+      const at = tx.document.instances.find((i) => i.id === id)?.placement;
+      if (!at) throw Error(id);
+      return at.position.x;
+    };
+    expect(x("nl") + x("nr")).toBe(x("rl") + x("rr"));
+    const { details } = computeEnergyV2(tx.document, resolver);
+    expect(details.crossings).toBe(0);
+    expect(details.visibleCorners).toBeLessThanOrEqual(12);
+    // Treating the nearest pin as the margin leaves a 400-unit drawing.
+    expect(details.wireLength).toBeLessThan(400);
+  },
+);
