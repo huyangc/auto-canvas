@@ -194,11 +194,23 @@ export function proposedTracks(
   routes: RouteBranch[],
 ): SchematicDocument {
   const replaced = new Set(routes.map((r) => r.id));
-  const moves = new Map(
-    prefix.flatMap((e) =>
-      e.kind === "move_instance" ? [[e.instanceId, e.position] as const] : [],
-    ),
-  );
+  type Placement = NonNullable<
+    SchematicDocument["instances"][number]["placement"]
+  >;
+  const moves = new Map<string, Partial<Placement>>();
+  for (const e of prefix) {
+    if (
+      e.kind === "move_instance" ||
+      e.kind === "rotate_instance" ||
+      e.kind === "mirror_instance"
+    ) {
+      const patch = moves.get(e.instanceId) ?? {};
+      if (e.kind === "move_instance") patch.position = e.position;
+      if (e.kind === "rotate_instance") patch.rotation = e.rotation;
+      if (e.kind === "mirror_instance") patch.mirror = e.mirror;
+      moves.set(e.instanceId, patch);
+    }
+  }
   const taps = new Map(
     prefix.flatMap((e) =>
       e.kind === "move_junction" ? [[e.junctionId, e.position] as const] : [],
@@ -208,9 +220,9 @@ export function proposedTracks(
     ...before,
     instances: moves.size
       ? before.instances.map((i) => {
-          const position = moves.get(i.id);
-          return position && i.placement
-            ? { ...i, placement: { ...i.placement, position } }
+          const patch = moves.get(i.id);
+          return patch && i.placement
+            ? { ...i, placement: { ...i.placement, ...patch } }
             : i;
         })
       : before.instances,

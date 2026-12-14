@@ -2378,6 +2378,23 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   Probe different displacements before retrying the same move. Keep a
   change only after replay improves the incumbent under the same rules.
 
+  After the joint pass, search device orientations on the verified drawing.
+  Reflect a channel device only if both drain and source stay in place.
+  For two-pin passives, try a centre rotation, pivot on either contact
+  and project the new pins onto their remote endpoints. Stay within 20
+  grid steps in Manhattan distance. Preserve shared pin columns and rows
+  of three or more like symbols. Skip stage symmetry pairs, held devices,
+  self-loops and devices with any uneditable lead.
+
+  Reconnect all incident leads together, using the new terminal normals.
+  A turned pin must face the new lead unless the existing sideways heading
+  remains perpendicular. Preserve escape headings. Reject trials whose
+  combined Manhattan lower bound exceeds the original wire length. Try up
+  to 256 feasible sites per sweep with at most 16 leads each. Use the same
+  joint search, deadline reserve, replay limits and acceptance checks as
+  above. Preview position, rotation and mirror together and require the
+  replayed placement and paths to match that preview.
+
 - **Native V2 branch packing.** After the span trials, keep the routed
   topology and solve for simultaneous, whole-grid translations along X
   and then Y. Keep the members of each conducting column together in X,

@@ -565,10 +565,10 @@ export function planAutoLayoutV2(
               drawing.final.junctions.length > 128
             )
               return { kind: "passed" as const, result: drawing.result };
-            // Keep the verified single-path winner. Joint proposals have
+            // Keep each verified winner. Joint and orientation proposals have
             // their own bounded replay pass and must improve that drawing.
             let best = drawing;
-            for (const mode of ["single", "joint"] as const) {
+            for (const mode of ["single", "joint", "orient"] as const) {
               if (stop()) break;
               const next = improveSignalTracks(
                 document,
