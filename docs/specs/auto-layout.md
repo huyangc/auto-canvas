@@ -2304,6 +2304,37 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   Preserve the count of centred junctions. Continue checking individual
   identities for the local R182 and R183 moves.
 
+- **V2 matched branch layout.** After evaluating the initial layouts,
+  inspect the completed drawing for a common vertical axis in each
+  compiled symmetric stage. Require all pairs to be level, distinct in X
+  and reflected about the same axis. Consider the two stages with the
+  most pairs. Keep the original ordering on ties. Skip recovery, fixed,
+  partitioned, constrained or grouped inputs, fewer than two evaluations
+  and circuits with more than 64 instances.
+
+  At four evaluations allow one additional route, at eight or more allow
+  two. Compare matching rows and axis devices separately. Probe vertical
+  offsets of one to three grid steps in either direction, up to 96 trials.
+  Respect existing pin alignment clearance and potential checks. Deduplicate
+  against the ordinary finalists, routed retries, functional seeds and
+  refined placement. Route the best proxy in each category within the
+  limit. Skip this rerouting for changed instance sets, local marker or
+  port clusters, locked or non-text drafting, more than 128 terminals
+  overall or 32 per net. Reserve 80 ms for generation and apply the same
+  routing and acceptance checks as the initial layout comparison.
+
+  Reconstruct the axis after rerouting. For each candidate stage, replace
+  fully contained rigid groups with pair constraints. Keep column membership
+  in X and all rigid groups extending outside the stage. Move opposite
+  branches toward the axis by equal distances. Keep axis devices stationary
+  in X. Divide the available slack on a span straddling the axis equally
+  between its ends. Move a matched row together in Y. Try the usual
+  two-step and one-step clearances, then cap motion at three steps and
+  one step with single-step clearance. Use a single inward solve per
+  setting in X and both margins in Y. Preserve the branch packing
+  restrictions on channel geometry, replay and readability. Stop at
+  the first module with a verified improvement.
+
 - **Native V2 branch packing.** After the span trials, keep the routed
   topology and solve for simultaneous, whole-grid translations along X
   and then Y. Keep the members of each conducting column together in X,

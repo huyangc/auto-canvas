@@ -1,3 +1,4 @@
+import { type MatchedModuleV2 } from "./placer-module-layout.js";
 import { translateDraftingObject, type SchematicEdit } from "@icm/edit-engine";
 import { createLabelClearanceContext, pointOnSegment } from "@icm/derived";
 import { draftingBounds } from "../geometry.js";
@@ -26,6 +27,7 @@ type Drawing = { result: AutoLayoutResult; final: SchematicDocument };
 type Geometry = NonNullable<ReturnType<typeof channelGeometry>>;
 type Site = {
   position: number;
+  direction: number;
   shift: number;
   edges: { to: Site; slack: number }[];
 };
@@ -46,7 +48,10 @@ function solve(sites: Map<string, Site>, grid: number, stopped: () => boolean) {
   const margin = Math.min(...Array.from(sites.values(), (s) => s.position));
   const queue = new MinHeap<{ site: Site; f: number }>();
   for (const site of sites.values()) {
-    site.shift = Math.floor((site.position - margin) / grid);
+    site.shift = Math.min(
+      site.shift,
+      Math.floor((site.position - margin) / grid),
+    );
     queue.push({ site, f: site.shift });
   }
   while (queue.size) {
@@ -71,7 +76,12 @@ function packAxis(
   dir: 1 | -1,
   clearance: 1 | 2,
   stopped: () => boolean,
+  module?: MatchedModuleV2,
+  maxShift = Infinity,
 ) {
+  const center = axis === "x" ? module?.center : undefined;
+  const side = (p: number) =>
+    center === undefined ? dir : Math.sign(p - center);
   const other = axis === "x" ? "y" : "x";
   const grid = doc.presentation.grid;
   const sites = new Map<string, Site>();
@@ -82,15 +92,30 @@ function packAxis(
     const id = key(p);
     const existing = sites.get(id);
     if (existing) return existing;
-    const v: Site = { position: dir * p[axis], shift: 0, edges: [] };
+    const v: Site = {
+      position:
+        center === undefined ? dir * p[axis] : Math.abs(p[axis] - center),
+      direction: side(p[axis]),
+      shift: maxShift,
+      edges: [],
+    };
     sites.set(id, v);
     return v;
   }
   function edge(from: Site, to: Site, gap = 0) {
     if (from === to) return;
     const slack = Math.max(0, Math.floor(gap / grid));
-    if (dir === 1) from.edges.push({ to, slack });
-    else to.edges.push({ to: from, slack });
+    if (from.direction === to.direction) {
+      if (to.direction === 1) from.edges.push({ to, slack });
+      else to.edges.push({ to: from, slack });
+    } else if (from.direction < to.direction) {
+      // A span that straddles the axis pays for both movements.
+      // Share slack conservatively. The reverse edge is always satisfied.
+      const limit =
+        from.direction && to.direction ? Math.floor(slack / 2) : slack;
+      from.shift = Math.min(from.shift, limit);
+      to.shift = Math.min(to.shift, limit);
+    }
   }
   function tie(a: Site, b: Site) {
     edge(a, b);
@@ -114,7 +139,8 @@ function packAxis(
     if (!inst.placement) return;
     const at = site(inst.placement.position);
     parts.set(inst.id, at);
-    const row = alignmentFamily(inst.symbolId) + ":" + at.position;
+    const row =
+      alignmentFamily(inst.symbolId) + ":" + inst.placement.position[axis];
     const partner = aligned.get(row);
     if (partner) tie(partner, at);
     aligned.set(row, at);
@@ -141,13 +167,35 @@ function packAxis(
     axis === "x"
       ? ir.stages.flatMap((stage) => stage.columns.map((c) => c.members))
       : [];
-  for (const ids of [...geometry.rigid, ...columns]) {
+  // A rigid group extending outside this module remains whole. Only
+  // contained groups can use row constraints instead of rigid translation.
+  const rigid = module
+    ? geometry.rigid.filter((ids) => !ids.every((id) => module.members.has(id)))
+    : geometry.rigid;
+  for (const ids of [...rigid, ...columns]) {
     let first: Site | undefined;
     for (const id of ids) {
       const at = parts.get(id);
       if (!at) return;
       if (first) tie(first, at);
       else first = at;
+    }
+  }
+  if (module) {
+    if (axis === "x") {
+      for (const id of module.axis) {
+        const anchor = parts.get(id);
+        if (anchor) anchor.shift = 0;
+      }
+    }
+    for (const [l, r] of module.pairs) {
+      const a = parts.get(l),
+        b = parts.get(r);
+      if (!a || !b) return;
+      // Equal *distances* travelled by opposite branches, not equal
+      // translations. On the vertical pass keep matched devices level.
+      a.edges.push({ to: b, slack: 0 });
+      b.edges.push({ to: a, slack: 0 });
     }
   }
   for (const tap of doc.junctions) parts.set(tap.id, site(tap.position));
@@ -210,10 +258,23 @@ function packAxis(
     }
   }
   if (!solve(sites, grid, stopped)) return;
-  if (!spans.some((s) => !s.body && s.right.shift !== s.left.shift)) return;
+  if (
+    module &&
+    axis === "x" &&
+    !module.pairs.some(([a]) => parts.get(a)?.shift)
+  )
+    return;
+  if (
+    !spans.some(
+      (s) =>
+        !s.body &&
+        s.right.shift * s.right.direction !== s.left.shift * s.left.direction,
+    )
+  )
+    return;
   return (p: Point): Point => ({
     ...p,
-    [axis]: p[axis] - dir * (sites.get(key(p))?.shift ?? 0) * grid,
+    [axis]: p[axis] - side(p[axis]) * (sites.get(key(p))?.shift ?? 0) * grid,
   });
 }
 
@@ -325,6 +386,7 @@ export function packBranchesV2(
   resolver: SymbolResolver,
   options: AutoLayoutOptions,
   stopped: () => boolean,
+  module?: MatchedModuleV2,
 ) {
   const { deadline, evaluations = 24 } = options.search ?? {};
   const stop = () =>
@@ -358,13 +420,25 @@ export function packBranchesV2(
     const geometry = channelGeometry(best, resolver, stop);
     if (!geometry) break;
     // Try both margins before using the narrower single-track clearance.
-    for (const [dir, clearance] of [
+    const trials: readonly (readonly [1 | -1, 1 | 2, number?])[] = [
       [1, 2],
       [-1, 2],
       [1, 1],
       [-1, 1],
-    ] as const) {
+    ];
+    // A maximum shift can crowd a label or a junction. Retry the
+    // same constraints with smaller displacements before giving up.
+    const limited = [
+      [1, 1, 3],
+      [-1, 1, 3],
+      [1, 1, 1],
+      [-1, 1, 1],
+    ] as const;
+    for (const [dir, clearance, maxShift] of module
+      ? [...trials, ...limited]
+      : trials) {
       if (stop()) break;
+      if (module && axis === "x" && dir === -1) continue;
       const move = packAxis(
         ir,
         best.final,
@@ -373,6 +447,8 @@ export function packBranchesV2(
         dir,
         clearance,
         stop,
+        module,
+        maxShift,
       );
       if (!move || stop()) continue;
       const next = applyChannelMove(
