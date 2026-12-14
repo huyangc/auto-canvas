@@ -2338,6 +2338,27 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   the first verified improvement changing the module’s internal spacing.
   Carry a wire-only improvement forward to the next stage.
 
+- **Native V2 module flow.** After branch and row packing, try rigid
+  translations of stages, columns, feedback and bridge modules, adjacent
+  branches and their leaves. Translate internal wires with the group.
+  Preserve aligned pins on the same net in X and existing rows of three
+  or more like symbols in Y. Keep those axes fixed unless the entire
+  aligned group travels together.
+  Reconnect boundary pins using projections onto remote pins and bends
+  in both axes. On crossed paths also probe nearby grid corridors. Reject
+  occupied channels and alternate crossing and corner candidates in
+  decreasing order of projected savings. Use the actual drawing after
+  replay to decide which moves to keep. Require the R182 guards, port
+  and anchor preservation and a strict reduction of crossings or visible
+  corners without increasing either count or total wire length.
+
+  Use the native module eligibility checks. Skip drawings with drafting
+  objects, no-connect marks, coupled inductors, more than 96 instances,
+  128 junctions, 128 routes or 320 segments. Leave the last 80 ms of a
+  deadline to the caller. Per sweep, try at most 6,200 offsets on groups
+  of up to 14 objects with at most 20 incident branches. Share the R182
+  limits of 70 probes, 20 replays and seven moves across two sweeps.
+
 - **Native V2 branch packing.** After the span trials, keep the routed
   topology and solve for simultaneous, whole-grid translations along X
   and then Y. Keep the members of each conducting column together in X,

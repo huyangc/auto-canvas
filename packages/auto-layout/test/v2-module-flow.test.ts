@@ -1,0 +1,139 @@
+import { createEmptyProject, createRoutePath, type Point } from "@icm/model";
+import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
+import { expect, it } from "vitest";
+import {
+  checkGate0Integrity,
+  computeEnergyV2,
+  planAutoLayout,
+} from "../src/index.js";
+import { replayEdits } from "../src/transaction.js";
+import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
+import { moduleFlowCandidatesV2 } from "../src/v2/module-flow.js";
+import { circuit } from "./document-fixture.js";
+
+const resolver = createProjectSymbolResolver(
+  createEmptyProject("tracks", "Tracks"),
+  builtInSymbols,
+);
+const options = { engine: "v2" as const, search: { seed: 1, evaluations: 8 } };
+
+it("straightens the shared leads of two parallel drivers without adding crossings", () => {
+  const doc = circuit(
+    { nl: "inverter", rl: "resistor", nr: "inverter", rr: "resistor" },
+    {
+      v0: ["nl.Y", "rl.1", "nr.Y", "rr.1"],
+      v1: ["nl.A", "nr.A"],
+      feed: ["rl.2", "rr.2"],
+    },
+  );
+  const before = structuredClone(doc);
+  const plan = planAutoLayout(doc, resolver, options);
+  expect(
+    plan.diagnostics.filter(
+      (d) => d.severity === "error" || d.code === "AUTO_LAYOUT_V2_FALLBACK",
+    ),
+  ).toEqual([]);
+  expect(planAutoLayout(doc, resolver, options).edits).toEqual(plan.edits);
+  expect(doc).toEqual(before);
+  const tx = replayEdits(doc, resolver, plan.edits);
+  if (!tx.ok) throw Error("transaction failed");
+  expect(checkGate0Integrity(doc, tx.document, resolver).reasons).toEqual([]);
+  const { details } = computeEnergyV2(tx.document, resolver);
+  // The packed drawing starts with ten visible corners and 560 units of wire.
+  expect(details.visibleCorners).toBeLessThan(10);
+  expect(details.wireLength).toBeLessThanOrEqual(560);
+  expect(details.crossings).toBe(0);
+});
+
+function crossing() {
+  const doc = circuit(
+    { west: "port", east: "port", north: "port", south: "port" },
+    { signal: ["west.P", "east.P"], bar: ["north.P", "south.P"] },
+  );
+  doc.netlist = {
+    name: "crossing",
+    formalParameters: [],
+    terminals: doc.nets.flatMap(({ id, terminals }) =>
+      terminals.map(({ instanceId }) => ({
+        id: "cell-" + instanceId,
+        name: instanceId,
+        netId: id,
+        direction: "input" as const,
+        interfaceInstanceIds: [instanceId],
+      })),
+    ),
+  };
+  doc.presentation.grid = 10;
+  // Compile the input before adding the routed geometry under test.
+  const ir = compileCircuitV2(doc, resolver, options);
+  if ("error" in ir) throw Error(ir.error.message);
+
+  const place = (id: string, position: Point, rotation: 0 | 90 | 180 | 270) => {
+    const inst = doc.instances.find((i) => i.id === id);
+    if (!inst) throw Error(id);
+    inst.placement = { position, rotation, mirror: "none" };
+    return { kind: "terminal" as const, instanceId: id, pinName: "P" };
+  };
+  doc.routes.push(
+    createRoutePath({
+      id: "signal-line",
+      netId: "signal",
+      start: place("west", { x: -80, y: 0 }, 0),
+      end: place("east", { x: 80, y: 0 }, 180),
+      bends: [],
+      modes: ["auto"],
+    }),
+    createRoutePath({
+      id: "bar-line",
+      netId: "bar",
+      start: place("north", { x: 0, y: -20 }, 90),
+      end: place("south", { x: 0, y: 20 }, 270),
+      bends: [],
+      modes: ["locked"],
+    }),
+  );
+  const proposals = (stop = () => false) =>
+    moduleFlowCandidatesV2(ir, doc, resolver, stop);
+  return { doc, proposals };
+}
+
+it("moves a complete branch past a locked bar without touching its endpoints", () => {
+  const { doc, proposals } = crossing();
+  const old = structuredClone(doc);
+  const change = proposals().find((p) => p.prefix.length === 2);
+  if (!change) throw Error("missing corridor");
+  expect(change.prefix.map((e) => e.kind)).toEqual([
+    "move_instance",
+    "move_instance",
+  ]);
+  expect(change.routes.map((w) => w.id)).toEqual(["signal-line"]);
+  const tx = replayEdits(doc, resolver, [
+    ...change.prefix,
+    ...change.routes.map((route) => ({
+      kind: "set_route_path" as const,
+      route,
+    })),
+  ]);
+  if (!tx.ok) throw Error(JSON.stringify(tx.diagnostics));
+  expect(doc).toEqual(old);
+  expect(tx.document.instances.slice(2)).toEqual(doc.instances.slice(2));
+  expect(checkGate0Integrity(doc, tx.document, resolver).reasons).toEqual([]);
+  const before = computeEnergyV2(doc, resolver).details;
+  expect(before.crossings).toBe(1);
+  expect(computeEnergyV2(tx.document, resolver).details).toMatchObject({
+    crossings: 0,
+    visibleCorners: 0,
+    wireLength: before.wireLength,
+  });
+});
+
+it("honours cancellation and excludes locked branches from every proposal", () => {
+  const { doc, proposals } = crossing();
+  let polls = 0;
+  expect(proposals(() => ++polls >= 8)).toEqual([]);
+  expect(polls).toBe(8);
+  const leg = doc.routes[0]?.legs[0];
+  if (!leg) throw Error("missing leg");
+  leg.mode = "locked";
+  expect(proposals()).toEqual([]);
+});

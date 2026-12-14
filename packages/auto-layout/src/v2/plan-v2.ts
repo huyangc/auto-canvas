@@ -1,3 +1,5 @@
+import { moduleFlowCandidatesV2 } from "./module-flow.js";
+import { preservePortSeats } from "../drawing-ports.js";
 import {
   changedModulePitchV2,
   matchedModulesV2,
@@ -549,9 +551,36 @@ export function planAutoLayoutV2(
             [...ir.instances.values()].some((i) => i.fixed)
           )
             return { kind: "passed" as const, result: winnerLayout.result };
+          const finishFlow = (drawing: typeof original) => {
+            const stop = () =>
+              stopped() ||
+              (options.search?.deadline !== undefined &&
+                Date.now() + 80 >= options.search.deadline);
+            if (
+              stop() ||
+              drawing.final.drafting?.objects.length ||
+              drawing.final.noConnects.length ||
+              drawing.final.inductorCouplings?.length ||
+              drawing.final.routes.length > 128 ||
+              drawing.final.junctions.length > 128
+            )
+              return { kind: "passed" as const, result: drawing.result };
+            const { result } = improveSignalTracks(
+              document,
+              resolver,
+              drawing.result,
+              drawing.final,
+              stop,
+              ir.presentedSource,
+              0,
+              "R182",
+              preservePortSeats(resolver, stop),
+              (doc) => moduleFlowCandidatesV2(ir, doc, resolver, stop),
+            );
+            return { kind: "passed" as const, result };
+          };
           const modules = matchedModulesV2(ir, winnerLayout.final);
-          if (!modules.length)
-            return { kind: "passed" as const, result: winnerLayout.result };
+          if (!modules.length) return finishFlow(winnerLayout);
           const rows = moduleRowCandidatesV2(
             ir,
             winnerLayout.final,
@@ -577,12 +606,12 @@ export function planAutoLayoutV2(
             );
             if (next === packed) continue;
             if (changedModulePitchV2(module, packed.final, next.final))
-              return { kind: "passed" as const, result: next.result };
+              return finishFlow(next);
             // X can only succeed when a pair contracts. A wire-only or
             // rigid Y move keeps the other stage's X axis and pairs valid.
             packed = next;
           }
-          return { kind: "passed" as const, result: packed.result };
+          return finishFlow(packed);
         };
         let selected = selectLayouts(routedList);
         if (
