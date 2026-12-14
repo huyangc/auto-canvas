@@ -105,30 +105,58 @@ export function moduleRowCandidatesV2(
   const seen = new Set(previous.map(placementSignatureV2));
   const choices = new Map<string, PlacementCandidateV2>();
   let trials = 0;
-  candidates: for (const { pairs, axis } of modules) {
-    const rows = [...axis.map((id) => [id]), ...pairs];
-    for (const step of [-1, 1, -2, 2, -3, 3]) {
-      for (const ids of rows) {
-        if (stop()) return [];
-        if (++trials > 96) break candidates;
-        if (!ids.every((id) => placements.has(id))) continue;
-        const trial = translatePinAlignmentUnitV2(
-          ir,
-          seed,
-          ids,
-          "y",
-          step * ir.grid,
-        );
-        if (!trial) continue;
-        const tag = ids.length === 1 ? "module-axis" : "module-pair";
-        const best = choices.get(tag);
-        if (best && trial.candidate.proxyEnergy >= best.proxyEnergy) continue;
-        if (!seen.has(placementSignatureV2(trial.candidate)))
-          choices.set(tag, { ...trial.candidate, tag });
-      }
+  // Try a pitch across every stage before the next pitch. Even at the
+  // instance limit, the first sweep fits within the common 96 trials.
+  const rows = modules.flatMap(({ pairs, axis }) => [
+    ...axis.map((id) => [id]),
+    ...pairs,
+  ]);
+  candidates: for (const step of [-1, 1, -2, 2, -3, 3]) {
+    for (const ids of rows) {
+      if (stop()) break candidates;
+      if (++trials > 96) break candidates;
+      if (!ids.every((id) => placements.has(id))) continue;
+      const trial = translatePinAlignmentUnitV2(
+        ir,
+        seed,
+        ids,
+        "y",
+        step * ir.grid,
+      );
+      if (!trial) continue;
+      const tag = ids.length === 1 ? "module-axis" : "module-pair";
+      const best = choices.get(tag);
+      if (best && trial.candidate.proxyEnergy >= best.proxyEnergy) continue;
+      if (!seen.has(placementSignatureV2(trial.candidate)))
+        choices.set(tag, { ...trial.candidate, tag });
     }
   }
+  if (stopped()) return [];
   return [...choices.values()]
     .sort((a, b) => a.proxyEnergy - b.proxyEnergy)
     .slice(0, evaluations < 8 ? 1 : 2);
+}
+
+// Ignore a rigid translation or changes confined to another branch.
+// A second module can still benefit from its own inward solve.
+export function changedModulePitchV2(
+  module: MatchedModuleV2,
+  before: SchematicDocument,
+  after: SchematicDocument,
+) {
+  const origin = new Map(
+    before.instances.map((i) => [i.id, i.placement?.position]),
+  );
+  let dx: number | undefined, dy: number | undefined;
+  for (const { id, placement } of after.instances) {
+    if (!module.members.has(id)) continue;
+    const p = origin.get(id);
+    if (!p || !placement) continue;
+    const x = placement.position.x - p.x,
+      y = placement.position.y - p.y;
+    dx ??= x;
+    dy ??= y;
+    if (dx !== x || dy !== y) return true;
+  }
+  return false;
 }

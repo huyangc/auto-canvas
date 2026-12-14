@@ -1,4 +1,5 @@
 import {
+  changedModulePitchV2,
   matchedModulesV2,
   moduleRowCandidatesV2,
 } from "./placer-module-layout.js";
@@ -560,6 +561,7 @@ export function planAutoLayoutV2(
             stopped,
           );
           const chosen = compare(rows, winnerLayout);
+          let packed = chosen;
           // A fresh route may change the axis or the matched rows.
           for (const module of chosen === winnerLayout
             ? modules
@@ -567,16 +569,20 @@ export function planAutoLayoutV2(
             if (stopped()) break;
             const next = packBranchesV2(
               ir,
-              chosen,
+              packed,
               resolver,
               options,
               stopped,
               module,
             );
-            if (next !== chosen)
+            if (next === packed) continue;
+            if (changedModulePitchV2(module, packed.final, next.final))
               return { kind: "passed" as const, result: next.result };
+            // X can only succeed when a pair contracts. A wire-only or
+            // rigid Y move keeps the other stage's X axis and pairs valid.
+            packed = next;
           }
-          return { kind: "passed" as const, result: chosen.result };
+          return { kind: "passed" as const, result: packed.result };
         };
         let selected = selectLayouts(routedList);
         if (

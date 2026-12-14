@@ -2315,6 +2315,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   At four evaluations allow one additional route, at eight or more allow
   two. Compare matching rows and axis devices separately. Probe vertical
   offsets of one to three grid steps in either direction, up to 96 trials.
+  Try each offset across both stages before the next offset. Retain
+  completed proposals when reaching the generation reserve.
   Respect existing pin alignment clearance and potential checks. Deduplicate
   against the ordinary finalists, routed retries, functional seeds and
   refined placement. Route the best proxy in each category within the
@@ -2333,7 +2335,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   one step with single-step clearance. Use a single inward solve per
   setting in X and both margins in Y. Preserve the branch packing
   restrictions on channel geometry, replay and readability. Stop at
-  the first module with a verified improvement.
+  the first verified improvement changing the module’s internal spacing.
+  Carry a wire-only improvement forward to the next stage.
 
 - **Native V2 branch packing.** After the span trials, keep the routed
   topology and solve for simultaneous, whole-grid translations along X

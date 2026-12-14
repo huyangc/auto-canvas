@@ -1,6 +1,7 @@
 import { createEmptyProject } from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
-import { expect, it } from "vitest";
+import * as alignment from "../src/v2/placer-pin-alignment.js";
+import { expect, it, vi } from "vitest";
 import {
   checkGate0Integrity,
   computeEnergyV2,
@@ -9,6 +10,7 @@ import {
 import { replayEdits } from "../src/transaction.js";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
 import {
+  changedModulePitchV2,
   matchedModulesV2,
   moduleRowCandidatesV2,
 } from "../src/v2/placer-module-layout.js";
@@ -143,4 +145,75 @@ it("keeps optional row proposals paired, bounded, interruptible and separate fro
       }
   }
   expect(final).toEqual(before);
+});
+
+function example() {
+  const { doc, final } = route();
+  const ir = compileCircuitV2(doc, resolver, options);
+  if ("error" in ir) throw Error(ir.error.message);
+  const [module] = matchedModulesV2(ir, final);
+  if (!module) throw Error("missing module");
+  return { ir, final, module };
+}
+
+it("keeps a completed row when the next probe would spend the routing reserve", () => {
+  const { ir, final, module } = example();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(900);
+  const move = alignment.translatePinAlignmentUnitV2;
+  const trial = vi
+    .spyOn(alignment, "translatePinAlignmentUnitV2")
+    .mockImplementation((...args) => {
+      const value = move(...args);
+      if (value) clock.mockReturnValue(930);
+      return value;
+    });
+  try {
+    const seeds = moduleRowCandidatesV2(
+      ir,
+      final,
+      { search: { ...options.search, deadline: 1000 } },
+      [module],
+      [],
+      () => false,
+    );
+    expect(seeds).toHaveLength(1);
+    expect(clock()).toBe(930);
+  } finally {
+    trial.mockRestore();
+    clock.mockRestore();
+  }
+});
+it("tries the nearest displacement across both row groups before trying a second pitch", () => {
+  const { ir, final, module } = example();
+  const axis = { ...module, pairs: [] };
+  const pairs = { ...module, axis: [] };
+  expect(axis.axis.length).toBeGreaterThan(0);
+  const trial = vi.spyOn(alignment, "translatePinAlignmentUnitV2");
+  try {
+    moduleRowCandidatesV2(ir, final, options, [axis, pairs], [], () => false);
+    const first = trial.mock.calls.slice(
+      0,
+      axis.axis.length + pairs.pairs.length,
+    );
+    expect(first.map((call) => call[2])).toEqual([
+      ...axis.axis.map((id) => [id]),
+      ...pairs.pairs,
+    ]);
+    expect(first.every((call) => call[4] === -ir.grid)).toBe(true);
+    expect(trial.mock.calls.length).toBeLessThanOrEqual(96);
+  } finally {
+    trial.mockRestore();
+  }
+});
+it("distinguishes a change inside the module from a whole-stage or unrelated move", () => {
+  const { ir, final, module } = example();
+  const moved = structuredClone(final);
+  for (const { id, placement } of moved.instances)
+    if (placement && module.members.has(id))
+      placement.position.y += 2 * ir.grid;
+  expect(changedModulePitchV2(module, final, moved)).toBe(false);
+  const tail = moved.instances.find((i) => i.id === "t")?.placement;
+  if (!tail) throw Error("missing tail");
+  tail.position.y -= ir.grid;
+  expect(changedModulePitchV2(module, final, moved)).toBe(true);
 });
