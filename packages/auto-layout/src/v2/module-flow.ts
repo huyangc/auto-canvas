@@ -1,3 +1,4 @@
+import { orientationTrials } from "./congestion.js";
 import { alignmentFamily } from "../aligned-moves.js";
 import { visibleInstanceBounds } from "@icm/derived";
 import type { SchematicEdit } from "@icm/edit-engine";
@@ -182,6 +183,7 @@ function reconnect(
   fixed: Segment[],
   mode: "single" | "joint",
   reserveReplay: () => boolean,
+  exit?: Point,
 ): Patch[] {
   if (reserveReplay()) return [];
   const joint = mode === "joint";
@@ -237,6 +239,18 @@ function reconnect(
       !simple(path)
     )
       continue;
+    // After a turn, retaining the old heading can point into the body.
+    if (exit) {
+      const start = path.at(from ? 0 : -1),
+        next = path.at(from ? 1 : -2);
+      if (
+        !start ||
+        !next ||
+        Math.sign(next.x - start.x) !== exit.x ||
+        Math.sign(next.y - start.y) !== exit.y
+      )
+        continue;
+    }
     const corrected = correctedExits(wire, shape, path);
     if (corrected === undefined) continue;
     const turns = line.length - path.length + corrected;
@@ -276,7 +290,7 @@ function alignments(
   doc: SchematicDocument,
   points: ReturnType<typeof pinPoints>,
 ) {
-  const columns = new Map<string, string[]>(),
+  const columns = new Map<string, { instanceId: string; pinName: string }[]>(),
     rows = new Map<string, string[]>();
   const add = (sets: Map<string, string[]>, key: string, id: string) => {
     const group = sets.get(key) ?? [];
@@ -297,11 +311,25 @@ function alignments(
   for (const net of doc.nets) {
     for (const { instanceId, pinName } of net.terminals) {
       const pin = terminals.get(JSON.stringify([instanceId, pinName]));
-      if (pin) add(columns, JSON.stringify([net.id, pin.x]), instanceId);
+      if (!pin) continue;
+      const key = JSON.stringify([net.id, pin.x]);
+      const group = columns.get(key) ?? [];
+      group.push({ instanceId, pinName });
+      columns.set(key, group);
+    }
+  }
+  const shared = [...columns.values()].filter((col) => col.length >= 2);
+  const pins = new Map<string, Set<string>>();
+  for (const col of shared) {
+    for (const { instanceId, pinName } of col) {
+      const names = pins.get(instanceId) ?? new Set<string>();
+      names.add(pinName);
+      pins.set(instanceId, names);
     }
   }
   return {
-    x: [...columns.values()].filter((col) => col.length >= 2),
+    pins,
+    x: shared.map((col) => col.map((p) => p.instanceId)),
     y: [...rows.values()].filter((row) => row.length >= 3),
   };
 }
@@ -386,14 +414,14 @@ export function moduleFlowCandidatesV2(
   doc: SchematicDocument,
   resolver: SymbolResolver,
   stopped: () => boolean,
-  mode: "single" | "joint" = "single",
+  mode: "single" | "joint" | "orient" = "single",
   deadline?: number,
 ) {
   const joint = mode === "joint";
   // Stop expanding early enough to replay the best completed bundles.
   // Hard cancellation still discards unfinished work immediately.
   const reserveReplay = () =>
-    joint && deadline !== undefined && Date.now() + 120 >= deadline;
+    mode !== "single" && deadline !== undefined && Date.now() + 120 >= deadline;
   const empty: { routes: RouteBranch[]; prefix: SchematicEdit[] }[] = [];
   if (
     stopped() ||
@@ -457,6 +485,69 @@ export function moduleFlowCandidatesV2(
       incident.set(id, entries);
     }
   }
+  const grid = doc.presentation.grid;
+  const boxes = visibleInstanceBounds(doc, resolver);
+  if (mode === "orient") {
+    const changes: Proposal[] = [];
+    const stop = () => stopped() || reserveReplay();
+    const paired = new Set(
+      ir.stages.flatMap((s) => s.symmetry?.pairs.flat() ?? []),
+    );
+    let remaining = 256;
+    search: for (const { id, placement } of doc.instances) {
+      if (stop()) break;
+      const instance = ir.instances.get(id),
+        runs = incident.get(id);
+      if (
+        !instance ||
+        !placement ||
+        held.has(id) ||
+        paired.has(id) ||
+        !runs ||
+        runs.length > 16 ||
+        (!instance.channel && instance.kind !== "passive")
+      )
+        continue;
+      const members = new Set([id]);
+      const keepY = split(aligned.y, members);
+      const moving = new Set(runs.map((r) => r.wire));
+      const fixed = segments.filter((s) => !moving.has(s.wire));
+      const before = originalCrossings(runs, fixed);
+      const stationary = boxes.filter((b) => b.id !== id);
+      trial: for (const { prefix, leads } of orientationTrials(
+        instance,
+        placement,
+        runs,
+        grid,
+        keepY,
+        aligned.pins.get(id) ?? new Set(),
+        stop,
+      )) {
+        if (!remaining--) break search;
+        const choices: Patch[][] = [];
+        for (const { run, move, exit } of leads) {
+          const options = reconnect(
+            run,
+            members,
+            move,
+            grid,
+            stationary,
+            fixed,
+            "joint",
+            stop,
+            exit,
+          );
+          if (!options.length) continue trial;
+          choices.push(options);
+        }
+        const accepted = combinePaths(choices, before, "joint", stop);
+        if (!accepted) break search;
+        for (const { patches, drop, turns, saved } of accepted)
+          changes.push({ prefix, patches, drop, turns, saved });
+      }
+    }
+    return stopped() ? empty : rankedRoutes(changes, stopped);
+  }
   for (const [id, runs] of incident)
     for (const run of runs)
       if (run.a === id)
@@ -466,8 +557,6 @@ export function moduleFlowCandidatesV2(
           segments,
         );
   const seen = new Set<string>();
-  const grid = doc.presentation.grid;
-  const boxes = visibleInstanceBounds(doc, resolver);
   const changes = joint
     ? crossedPairs(incident, segments, boxes, grid, stopped, reserveReplay)
     : [];
