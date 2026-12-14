@@ -162,6 +162,8 @@ function probeRoutes(position: Point) {
     doc,
     tap,
     propose: () => moduleFlowCandidatesV2(ir, doc, resolver, () => false),
+    joint: (stop = () => false) =>
+      moduleFlowCandidatesV2(ir, doc, resolver, stop, "joint"),
   };
 }
 
@@ -298,4 +300,159 @@ it("shares implicit signatures only for the same immutable input and source memb
   } finally {
     spy.mockRestore();
   }
+});
+
+it("keeps a clear splice when both shorter elbows cross locked conductors", () => {
+  const { doc, tap, propose, joint } = probeRoutes({ x: 350, y: 200 });
+  doc.routes.push(
+    createRoutePath({
+      id: "lead",
+      netId: "upper",
+      start: tap("start", "upper", 0, 0),
+      end: tap("end", "upper", 200, 120),
+      bends: [
+        { x: 0, y: 40 },
+        { x: 100, y: 40 },
+        { x: 100, y: 120 },
+      ],
+      modes: ["auto", "auto", "auto", "auto"],
+    }),
+  );
+  for (const [id, x, y, u, v] of [
+    ["left", -20, 80, 20, 80],
+    ["right", 160, 20, 160, 60],
+  ] as const) {
+    doc.routes.push(
+      createRoutePath({
+        id,
+        netId: "lower",
+        start: tap(id + "a", "lower", x, y),
+        end: tap(id + "b", "lower", u, v),
+        bends: [],
+        modes: ["locked"],
+      }),
+    );
+  }
+  doc.routes.push(
+    createRoutePath({
+      id: "tail",
+      netId: "upper",
+      start: { kind: "junction", junctionId: "end" },
+      end: tap("hold", "upper", 260, 120),
+      bends: [],
+      modes: ["locked"],
+    }),
+  );
+  const splice = (options: ReturnType<typeof propose>) =>
+    options.find(
+      ({ prefix: [e] }) =>
+        e?.kind === "move_junction" &&
+        e.junctionId === "start" &&
+        e.position.x === 0 &&
+        e.position.y === 40,
+    );
+  expect(splice(propose())).toBeUndefined();
+  const change = splice(joint());
+  if (!change) throw Error("missing clear splice");
+  expect(change.routes).toHaveLength(1);
+  expect(change.routes[0]?.legs).toHaveLength(3);
+  const tx = replayEdits(doc, resolver, [
+    ...change.prefix,
+    ...change.routes.map((route) => ({
+      kind: "set_route_path" as const,
+      route,
+    })),
+  ]);
+  if (!tx.ok) throw Error(JSON.stringify(tx.diagnostics));
+  const before = computeEnergyV2(doc, resolver).details;
+  expect(computeEnergyV2(tx.document, resolver).details).toMatchObject({
+    crossings: 0,
+    visibleCorners: before.visibleCorners - 1,
+    wireLength: before.wireLength - 40,
+  });
+  expect(tx.document.routes.slice(1)).toEqual(doc.routes.slice(1));
+});
+it("chooses the two elbows as a bundle without moving their endpoints", () => {
+  const { doc, tap, joint } = probeRoutes({ x: 350, y: 200 });
+  doc.routes.push(
+    createRoutePath({
+      id: "lead",
+      netId: "upper",
+      start: tap("start", "upper", 0, 0),
+      end: tap("end", "upper", 100, 100),
+      bends: [
+        { x: 0, y: 120 },
+        { x: 100, y: 120 },
+      ],
+      modes: ["auto", "auto", "auto"],
+    }),
+    createRoutePath({
+      id: "other",
+      netId: "lower",
+      start: tap("c", "lower", 50, -20),
+      end: tap("d", "lower", -40, 40),
+      bends: [
+        { x: 50, y: 50 },
+        { x: -40, y: 50 },
+      ],
+      modes: ["auto", "auto", "auto"],
+    }),
+  );
+  const snapshot = structuredClone(doc);
+  const options = joint();
+  expect(options).toEqual(joint());
+  expect(doc).toEqual(snapshot);
+  // Both vertical-first elbows would still intersect. At least the
+  // lower wire has to take the alternative path for this to work.
+  const change = options.find((p) => !p.prefix.length);
+  if (!change) throw Error("no fixed-end pair");
+  expect(change.routes.map((r) => r.legs.length)).toEqual([2, 2]);
+  const tx = replayEdits(
+    doc,
+    resolver,
+    change.routes.map((route) => ({ kind: "set_route_path" as const, route })),
+  );
+  if (!tx.ok) throw Error(JSON.stringify(tx.diagnostics));
+  expect(tx.document.junctions).toEqual(doc.junctions);
+  expect(computeEnergyV2(doc, resolver).details).toMatchObject({
+    crossings: 1,
+    visibleCorners: 4,
+    wireLength: 410,
+  });
+  expect(computeEnergyV2(tx.document, resolver).details).toMatchObject({
+    crossings: 0,
+    visibleCorners: 2,
+    wireLength: 350,
+  });
+  let polls = 0;
+  expect(joint(() => ++polls >= 8)).toEqual([]);
+  expect(polls).toBe(8);
+});
+
+it("routes two loaded drivers with shared inputs through the public V2 planner", () => {
+  const doc = circuit(
+    { nl: "inverter", rl: "resistor", nr: "inverter", rr: "resistor" },
+    {
+      v0l: ["nl.Y", "rl.1"],
+      v1: ["nl.A", "nr.A"],
+      feed: ["rl.2", "rr.2"],
+      v0r: ["nr.Y", "rr.1"],
+    },
+  );
+  const before = structuredClone(doc);
+  const plan = planAutoLayout(doc, resolver, options);
+  expect(
+    plan.diagnostics.filter(
+      (d) => d.severity === "error" || d.code === "AUTO_LAYOUT_V2_FALLBACK",
+    ),
+  ).toEqual([]);
+  expect(doc).toEqual(before);
+  const tx = replayEdits(doc, resolver, plan.edits);
+  if (!tx.ok) throw Error("transaction failed");
+  expect(checkGate0Integrity(doc, tx.document, resolver).reasons).toEqual([]);
+  const { details } = computeEnergyV2(tx.document, resolver);
+  // The single-path pass leaves eight corners at the same wire length.
+  expect(details.crossings).toBe(0);
+  expect(details.visibleCorners).toBeLessThan(8);
+  expect(details.wireLength).toBeLessThanOrEqual(240);
 });
