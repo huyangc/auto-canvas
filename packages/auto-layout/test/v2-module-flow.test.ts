@@ -17,6 +17,7 @@ import { moduleFlowCandidatesV2 } from "../src/v2/module-flow.js";
 import { reusePlanning } from "../src/planning-reuse.js";
 import * as phase from "../src/v2/energy-phase.js";
 import { electricalDefinitionsEqual } from "../src/v2/energy-helpers.js";
+import * as routing from "../src/v2/joint-routing.js";
 import { projectedCrossings } from "../src/v2/joint-routing.js";
 import { circuit } from "./document-fixture.js";
 
@@ -412,15 +413,20 @@ it("chooses the two elbows as a bundle without moving their endpoints", () => {
   const change = options.find((p) => !p.prefix.length);
   if (!change) throw Error("no fixed-end pair");
   // Enter the replay reserve just after evaluating the crossed pair.
-  const clock = vi
-    .spyOn(Date, "now")
-    .mockReturnValue(885)
-    .mockReturnValueOnce(800)
-    .mockReturnValueOnce(800);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(800);
+  const combine = routing.combinePaths;
+  const expansion = vi
+    .spyOn(routing, "combinePaths")
+    .mockImplementationOnce((...args) => {
+      const paths = combine(...args);
+      clock.mockReturnValue(885);
+      return paths;
+    });
   try {
     expect(joint(() => false, 1000)).toContainEqual(change);
     expect(joint(() => false, 1000)).toEqual([]);
   } finally {
+    expansion.mockRestore();
     clock.mockRestore();
   }
   expect(change.routes.map((r) => r.legs.length)).toEqual([2, 2]);
@@ -490,6 +496,13 @@ it("distinguishes a stationary diagonal from its bounding box", () => {
       to: { x: 40, y: 40 },
     };
     expect(projectedCrossings(line, wire, [segment], "joint")).toBe(0);
+    const joined = [
+      { x: 0, y: 0 },
+      { x: 20, y: 0 },
+    ];
+    expect(projectedCrossings(joined, wire, [segment], "joint")).toBe(
+      obstacle === wire ? 0 : Infinity,
+    );
     const cut = [
       { x: 0, y: 10 },
       { x: 30, y: 10 },

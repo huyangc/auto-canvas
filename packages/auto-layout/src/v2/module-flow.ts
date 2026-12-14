@@ -181,7 +181,9 @@ function reconnect(
   stationary: Bodies,
   fixed: Segment[],
   mode: "single" | "joint",
+  reserveReplay: () => boolean,
 ): Patch[] {
+  if (reserveReplay()) return [];
   const joint = mode === "joint";
   const { wire, shape, a, b } = run;
   const line = shape.centerline;
@@ -228,6 +230,7 @@ function reconnect(
   let score = -Infinity;
   let bestCrossings = Infinity;
   for (const path of paths) {
+    if (reserveReplay()) return [];
     if (
       path.length < 2 ||
       path.length > line.length + (joint ? 2 : 1) ||
@@ -346,16 +349,29 @@ function crossedPairs(
       );
       pairsLeft--;
       const pair = [a, b];
-      const choices = pair.map((run) =>
-        reconnect(run, empty, (p) => p, grid, boxes, fixed, "joint"),
-      );
+      const choices: Patch[][] = [];
+      for (const run of pair) {
+        if (reserveReplay()) return changes;
+        choices.push(
+          reconnect(
+            run,
+            empty,
+            (p) => p,
+            grid,
+            boxes,
+            fixed,
+            "joint",
+            reserveReplay,
+          ),
+        );
+      }
       const accepted = combinePaths(
         choices,
         originalCrossings(pair, fixed),
         "joint",
-        stopped,
+        () => reserveReplay() || stopped(),
       );
-      if (!accepted) return;
+      if (!accepted) return reserveReplay() ? changes : undefined;
       // The shared prefix identifies retries of this specific pair.
       const prefix: SchematicEdit[] = [];
       for (const { patches, drop, turns, saved } of accepted)
@@ -525,13 +541,23 @@ export function moduleFlowCandidatesV2(
           stationary,
           fixed,
           mode,
+          reserveReplay,
         );
+        if (reserveReplay()) break search;
         if (!options.length) break;
         choices.push(options);
       }
       if (choices.length !== runs.length) continue;
-      const accepted = combinePaths(choices, before, mode, stopped);
-      if (!accepted) return empty;
+      const accepted = combinePaths(
+        choices,
+        before,
+        mode,
+        () => reserveReplay() || stopped(),
+      );
+      if (!accepted) {
+        if (reserveReplay()) break search;
+        return empty;
+      }
       if (!accepted.length) continue;
       const prefix: SchematicEdit[] = [];
       for (const id of members) {

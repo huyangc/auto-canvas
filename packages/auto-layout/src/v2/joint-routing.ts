@@ -110,13 +110,13 @@ export function projectedCrossings(
         continue;
       // Editable paths are orthogonal, but a stationary manual wire can
       // be diagonal. Its bounding box alone cannot establish contact.
-      if (
-        mode === "joint" &&
-        from.x !== to.x &&
-        from.y !== to.y &&
-        !intersectSegments(a, b, from, to)
-      )
-        continue;
+      if (mode === "joint" && from.x !== to.x && from.y !== to.y) {
+        if (!intersectSegments(a, b, from, to)) continue;
+        // A diagonal cannot overlap an orthogonal lead over a positive
+        // length. Let the contact audit decide shared endpoints.
+        if (wire.netId === other.netId && !crossesInterior(a, b, from, to))
+          continue;
+      }
       if (wire.netId === other.netId) {
         // Leave endpoint validation to the contact audit. Avoid occupying
         // beam slots with overlapping conductors or unjoined intersections.
@@ -181,6 +181,7 @@ export function combinePaths(
     if (stopped()) return;
     const next: State[] = [];
     for (const state of states) {
+      if (mode === "joint" && stopped()) return;
       for (const patch of options) {
         const turns = state.turns + patch.turns,
           saved = state.saved + patch.saved;
