@@ -10,6 +10,7 @@ from netlist2schematic.routing.sa_routing import RoutingValidationError
 from .alcoves import alcoves
 from .axis_reading import reading
 from .bands import bands
+from .bias_route import bias_route
 from .bridges import bridges
 from .bundles import bundles
 from .cascades import cascades
@@ -39,7 +40,7 @@ def proposal_sets(par, m, g, deadline):
     if broad(m, build(m, g)):
         sources.append(decks)
     if stages(m):
-        sources.append(bridges)
+        sources.extend((bias_route, bridges))
     if len(g.arms) > 1 and (split or len(g.joins) < len(g.arms) - 1):
         sources.append(forests)
     if len(m.vertical) > 1:
@@ -172,7 +173,7 @@ def projections(par, m, nets, index, g, options, deadline, stats):
     # spacing of the same one. Only the native validator can certify a route.
     # For a complete feedback stage the electrical cover is the only
     # proposal that follows all register phases. Give it a fair first pass.
-    presets = {"stage_cover": 0, "decks": 1}
+    presets = {"stage_cover": 0, "bias_route": 0, "decks": 1}
     ordered.sort(
         key=lambda row: (
             0 if row[0] < 2 and row[1] in presets else 1,
