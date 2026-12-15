@@ -4502,7 +4502,25 @@
         "task": "T274",
         "added": true
       }
+    },
+    "netlist2schematic/plugins/composition/stage_cover.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "a9bb1c75b4916048b62ef43076ef14b04a2476a9cf788fbcac937e3a475d254c",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "tests/test_stage_cover.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "0aff103a6eccafb754aa92dd488d74cd62ab018df911e5c64afd4227725f0975",
+        "task": "T274",
+        "added": true
+      }
     }
   },
-  "localChangesSha256": "974af9e1f68af3cd46b35150419e7044ba632499ec977c0b0931e9c07812acdb"
+  "localChangesSha256": "3cb92c5f2c6b2e659891d40251c2b35f37d61014c0a1bd5318ccd523eb5e6056"
 }

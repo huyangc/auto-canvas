@@ -611,6 +611,7 @@ Experimental CLI option, its tests and the paired review record. The default pat
 | `netlist2schematic/plugins/composition/search.py` | Local addition |
 | `netlist2schematic/plugins/composition/sections.py` | Local addition |
 | `netlist2schematic/plugins/composition/stacks.py` | Local addition |
+| `netlist2schematic/plugins/composition/stage_cover.py` | Local addition |
 | `netlist2schematic/plugins/composition/tiers.py` | Local addition |
 | `netlist2schematic/plugins/composition/topology.py` | Local addition |
 | `netlist2schematic/plugins/composition/towers.py` | Local addition |
@@ -620,6 +621,7 @@ Experimental CLI option, its tests and the paired review record. The default pat
 | `docs/rsi-eval100/composition-20261215.md` | Local addition |
 | `docs/rsi-eval100/composition-20261215.csv` | Local addition |
 | `tests/test_domain_measures.py` | Local addition |
+| `tests/test_stage_cover.py` | Local addition |
 | `tests/test_track_bounds.py` | Local addition |
 | `tests/test_run_bounds.py` | Local addition |
 | `netlist2schematic/routing/routing_rules.py` | Local override |
