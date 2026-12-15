@@ -1,4 +1,4 @@
-"""V8 evaluation. Apply the same independent port relations to both drawings."""
+"""V9 evaluation. Apply the same independent port relations to both drawings."""
 
 from collections import Counter, defaultdict
 
@@ -14,7 +14,27 @@ from .passages import (
 )
 from .topology import CONTROL
 
-VERSION = "branch-projection-8"
+VERSION = "branch-projection-9"
+
+
+def supply_alignment(levels):
+    """Compare only repeatable rows. A displaced singleton gets no discount.
+
+    Keep a separate reading of deviation from a single top rail. Two
+    distinct supply tiers require at least two connections apiece and
+    room for a complete active stack between them. The price for a
+    separate band is smaller, but nonzero. Numbers use drawing units.
+    """
+    counts = Counter(levels)
+    common = min(
+        counts,
+        key=lambda v: (-counts[v], sum(min(1.5, abs(s - v) / 95) for s in levels), v),
+    )
+    peaks = [h for h in counts if counts[h] > 1]
+    separate = len(peaks) >= 2 and max(peaks) - min(peaks) >= 300
+    for v in levels:
+        distance = min(1.5, abs(v - common) / 95)
+        yield distance, distance * (0.2 if separate and counts[v] > 1 else 1.0)
 
 
 def reading(m, p, g):
@@ -122,13 +142,9 @@ def reading(m, p, g):
             rail_levels[link[0]].append(y[i])
     for levels in rail_levels.values():
         if len(levels) > 1:
-            counts = Counter(levels)
-            common = min(
-                counts,
-                key=lambda y: (-counts[y], sum(min(1.5, abs(s - y) / 95) for s in levels), y),
-            )
-            for yf in levels:
-                add("supply", min(1.5, abs(yf - common) / 95))
+            for global_distance, regional in supply_alignment(levels):
+                add("supply", global_distance)
+                add("regional_supply", regional)
     # At a fork, one pole can legitimately align to either continuation.
     # Penalize loss of *all* straight continuations, not each side tap.
     through = defaultdict(set)
@@ -186,7 +202,8 @@ WEIGHTS = dict(
     flip=255,
     spine=102,
     fan=72,
-    supply=85,
+    supply=0,
+    regional_supply=85,
     trunk=160,
     service=87,
     axis=196,
