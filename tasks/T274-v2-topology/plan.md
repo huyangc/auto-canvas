@@ -316,3 +316,66 @@ unchanged. Cover interruption and retry in the current synthetic guard
 suite. Recheck the matched full-corpus run against both `f112ed09`
 and `0a6d62dd` without time limits. The additional bank with device
 names remains sealed until release.
+
+## Ninth PR review follow-up
+
+Address the two P2 findings on `96a5edfa` without changing the search.
+Include `packages/auto-layout/src/refine.ts` in the existing comparison
+scope. Give the internal comparison a way to stop between the two
+physical completeness checks, before soft scoring and between the two
+scores. An interruption cannot mean a tie. Do not cache a partial
+completeness count. Keep the existing signatures for ordinary callers,
+the order of the scores and the tolerance for floating-point ties.
+
+In topology-search.ts, separate obstacle construction from measurement
+and discard a proposal interrupted during assembly. Cover the boundaries
+with synthetic trials in both topology test files. Continue to treat a
+single synchronous query, such as computing one score, as one operation.
+There is no hard preemption inside a synchronous call.
+
+Keep the extra bank of 128 labelled circuits sealed. Freeze the build
+again, rerun the acceptance commands and check that unrestricted results
+for seed 1 agree with `96a5edfa`, `0a6d62dd` and `f112ed09` for every
+input. In a separate test on the same synthetic variants, interrupt
+real planner calls during emission and finishing. Verify the returned
+edits with replay and Gate 0.
+
+Check the same transition between whole-document operations along
+the V2 finishing path in `channel-compaction.ts`, `leading-edge.ts`,
+`signal-tracks.ts` and `v2/branch-packing.ts`. In particular, check
+between source and replay routing geometry, score comparisons and
+drafting reads in packing. Do not change the available moves or
+which checks a completed proposal must pass. Exercise these boundaries
+with the same synthetic guard suite.
+
+Investigate the three 5.3–5.5 second results in the last CI run.
+Measure independent local optimizations without changing test limits,
+the score, any search budget or the outputs of the untimed planner.
+Retain only changes with a reproducible benefit on general inputs.
+
+### Additional time for better initial placements
+
+The developer accepts up to 50% additional planning time for better
+drawings. Use the merged V2 baseline above, matched inputs and equal
+search settings. Check aggregate planning CPU on the corpus and the
+sum of wall times in the single-worker editor check. Report percentiles
+and any individual slowdown separately. Keep test timeouts, the public
+search controls and the cooperative reserve unchanged.
+
+After the ninth review corrections, test whether an additional early
+projection can open a channel by moving several related devices at once.
+Build the proposal from an unlabelled provisional route before emitting
+the first edit. Also investigate recovery of excess length in the
+projected geometry and the contribution of alternate channel choices.
+The proposal must earn selection on the original acceptance criteria.
+
+Use only aggregate measurements of the fixed 1,486 development inputs
+for this decision. Compare with both the reviewed search and the original
+baseline. An extra round should reduce total energy, have more improved
+than worsened outputs, preserve or reduce the total number of crossings
+and bends, and fit the time allowance. Stop after two unsuccessful
+rounds. Keep all previous improvements and per-input limits relative to
+the merged baseline. Do not change the split, evaluation or criteria in
+response to tail results. Save the new bank with device names until the
+chosen implementation is frozen. Run the complete acceptance protocol
+on the selected build.

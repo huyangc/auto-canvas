@@ -26,6 +26,7 @@ import { replayEdits } from "../src/transaction.js";
 import { emitAndPolishLayoutV2 } from "../src/v2/label-and-emit.js";
 import { captureMarkerAnchorsV2 } from "../src/v2/marker-anchors.js";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
+import * as grid from "../src/v2/router-grid.js";
 import * as phase from "../src/v2/energy-phase.js";
 import * as stageOps from "../src/v2/placer-stages.js";
 import { searchPlacementsV2 } from "../src/v2/placer-search.js";
@@ -1242,3 +1243,32 @@ it("keeps a timed trial stopped when the wall clock moves back", () => {
     clock.mockRestore();
   }
 });
+
+it.each(["obstacles", "metrics"] as const)(
+  "discards a topology proposal when %s consume the reserve",
+  (phase) => {
+    const { ir, guide } = firstGuide();
+    const graph = guideGraph(ir, guide);
+    if (!graph) throw Error("Missing guide");
+    const obstacles = vi.spyOn(grid, "buildObstacleModel");
+    const metrics = vi.spyOn(grid, "countRoutingMetrics");
+    try {
+      const stop = () =>
+        (phase === "obstacles" ? obstacles : metrics).mock.calls.length > 0;
+      const proposal = initialLayouts(
+        ir,
+        graph,
+        guide.candidate,
+        resolver,
+        stop,
+      ).next();
+      expect(obstacles).toHaveBeenCalledTimes(1);
+      expect(metrics).toHaveBeenCalledTimes(phase === "obstacles" ? 0 : 1);
+      expect(proposal.done).toBe(true);
+      expect(proposal.value).toBeUndefined();
+    } finally {
+      metrics.mockRestore();
+      obstacles.mockRestore();
+    }
+  },
+);

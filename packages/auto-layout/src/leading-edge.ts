@@ -134,6 +134,7 @@ function shortenOnce(
   )
     return drawing;
   const origin = enclosingBox(final, resolver);
+  if (stopped()) return drawing;
   const leading =
     pass === "R187"
       ? "linked"
@@ -142,6 +143,7 @@ function shortenOnce(
             .filter((b) => b.bounds.x === origin.x || b.bounds.y === origin.y)
             .map((b) => b.id),
         );
+  if (stopped()) return drawing;
   const before = auditWithPairs(final, resolver);
   if (stopped() || before.problems.length) return drawing;
   const validPorts = preservePortSeats(resolver, stopped);
@@ -170,6 +172,7 @@ function shortenOnce(
     const plan = restoreOrigin(origin, proposal, pass === "R185", resolver);
     if (
       !plan ||
+      stopped() ||
       // Planning may persist recognized groups. On a grouped input
       // only allow restoration of its exact existing placements.
       (source.layoutGroups.length &&
@@ -191,12 +194,15 @@ function shortenOnce(
       plan.move,
     );
     budget.replays--;
+    if (stopped()) break;
     const tx = replayEdits(source, resolver, edits);
     if (stopped() || !tx.ok || tx.document === source) continue;
     const after = freezeSnapshot(tx.document);
     if (
+      stopped() ||
       !tracksPreserved(plan.expected, after, resolver, routes) ||
-      !anchorsFollow(final, after, resolver)
+      !anchorsFollow(final, after, resolver, stopped) ||
+      stopped()
     )
       continue;
     const bounds = enclosingBox(after, resolver);
@@ -218,6 +224,7 @@ function shortenOnce(
       ) ||
       stopped() ||
       !valid(auditWithPairs(after, resolver)) ||
+      stopped() ||
       !validPorts(final, after) ||
       !checkedDrawing(final, after, gateSource, resolver, stopped, "R182") ||
       stopped()
@@ -227,11 +234,14 @@ function shortenOnce(
       { ...result, edits },
       draftingTranslation(result),
     );
+    const score = calibratedScore(
+      { final: after, result: next, choices: emptyChoices() },
+      resolver,
+    );
     if (
-      calibratedScore(
-        { final: after, result: next, choices: emptyChoices() },
-        resolver,
-      ) > calibratedScore({ ...drawing, choices: emptyChoices() }, resolver) ||
+      stopped() ||
+      score >
+        calibratedScore({ ...drawing, choices: emptyChoices() }, resolver) ||
       stopped()
     )
       continue;

@@ -162,7 +162,20 @@ export function compareCompleteness(
   a: LayoutRun,
   b: LayoutRun,
   resolver: SymbolResolver,
-): number {
+): number;
+export function compareCompleteness(
+  a: LayoutRun,
+  b: LayoutRun,
+  resolver: SymbolResolver,
+  stopped: (() => boolean) | undefined,
+): number | undefined;
+export function compareCompleteness(
+  a: LayoutRun,
+  b: LayoutRun,
+  resolver: SymbolResolver,
+  stopped?: () => boolean,
+): number | undefined {
+  if (stopped?.()) return;
   if ((a.final?.instances.length ?? b.final?.instances.length ?? 0) > 40)
     return 0;
   const count = (run: LayoutRun) => {
@@ -176,26 +189,53 @@ export function compareCompleteness(
       document,
       resolver,
       "physical-incompleteness",
-      () =>
-        floatingPins(document, resolver).length +
-        missingConnections(document, resolver),
+      () => {
+        const pins = floatingPins(document, resolver).length;
+        if (stopped?.()) return;
+        return pins + missingConnections(document, resolver);
+      },
+      (value) => value !== undefined,
     );
   };
-  const first = count(a),
-    second = count(b);
+  const first = count(a);
+  if (first === undefined || stopped?.()) return;
+  const second = count(b);
+  if (second === undefined || stopped?.()) return;
   return first === second ? 0 : first < second ? -1 : 1;
 }
 
-/** Negative means a wins; equal completeness uses the caller's soft score. */
+type RunScore = (run: LayoutRun, resolver: SymbolResolver) => number;
+
+/** Negative means a wins. An interrupted comparison has no ordering. */
 export function compareRuns(
   a: LayoutRun,
   b: LayoutRun,
   resolver: SymbolResolver,
-  score: (run: LayoutRun, resolver: SymbolResolver) => number = routedScore,
-): number {
-  const completeness = compareCompleteness(a, b, resolver);
-  if (completeness) return completeness;
-  const difference = score(a, resolver) - score(b, resolver);
+  score?: RunScore,
+): number;
+export function compareRuns(
+  a: LayoutRun,
+  b: LayoutRun,
+  resolver: SymbolResolver,
+  score: RunScore,
+  stopped: (() => boolean) | undefined,
+): number | undefined;
+export function compareRuns(
+  a: LayoutRun,
+  b: LayoutRun,
+  resolver: SymbolResolver,
+  score: RunScore = routedScore,
+  stopped?: () => boolean,
+): number | undefined {
+  const completeness = compareCompleteness(a, b, resolver, stopped);
+  if (completeness !== 0) return completeness;
+  // A score is a synchronous operation on one drawing. A timed caller
+  // can decline the next complete scan, even when the drawings tie.
+  if (stopped?.()) return;
+  const first = score(a, resolver);
+  if (stopped?.()) return;
+  const difference = first - score(b, resolver);
+  if (stopped?.()) return;
   // Equivalent rotated ink can differ by floating-point roundoff. Do not let
   // adding a constant drafting penalty change which of these ties wins.
   return (a.final?.instances.length ?? b.final?.instances.length ?? 0) <= 40 &&

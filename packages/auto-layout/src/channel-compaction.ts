@@ -87,12 +87,17 @@ export function channelGeometry(
       return;
     paths.set(wire.id, path.centerline);
   }
+  if (stopped()) return;
   const rigid = rigidDevices(doc, resolver, result.groups);
+  if (stopped()) return;
   const boxes = visibleInstanceBounds(doc, resolver);
+  if (stopped()) return;
   const pins = pinPoints(doc, resolver);
+  if (stopped()) return;
   const labels = doc.annotations.length
     ? createLabelClearanceContext(doc, resolver)
     : undefined;
+  if (stopped()) return;
   return { paths, rigid, boxes, pins, labels };
 }
 
@@ -244,17 +249,22 @@ export function anchorsFollow(
   before: SchematicDocument,
   after: SchematicDocument,
   resolver: SymbolResolver,
+  stopped?: () => boolean,
 ) {
-  if (before.annotations.length !== after.annotations.length) return false;
+  if (before.annotations.length !== after.annotations.length || stopped?.())
+    return false;
   let oldPaths: ReturnType<typeof resolveDocumentRoutingGeometry> | undefined;
   let newPaths: ReturnType<typeof resolveDocumentRoutingGeometry> | undefined;
   for (const [i, label] of before.annotations.entries()) {
     const { anchor } = label;
+    if (stopped?.()) return false;
     let expected = label;
     if (anchor.kind !== "free") {
       if (anchor.kind === "route") {
         oldPaths ??= resolveDocumentRoutingGeometry(before, resolver);
+        if (stopped?.()) return false;
         newPaths ??= resolveDocumentRoutingGeometry(after, resolver);
+        if (stopped?.()) return false;
       }
       const a = resolveVisualAnchor(before, resolver, anchor, oldPaths),
         b = resolveVisualAnchor(after, resolver, anchor, newPaths);
@@ -278,6 +288,7 @@ function followsCuts(
   after: SchematicDocument,
   resolver: SymbolResolver,
   plan: NonNullable<ReturnType<typeof planCuts>>,
+  stopped: () => boolean,
 ) {
   const { move, paths, labels } = plan;
   if (
@@ -299,10 +310,11 @@ function followsCuts(
       after.routes,
       doc.routes.map((w) => translateRoute(w, move)),
     ) ||
-    !anchorsFollow(doc, after, resolver)
+    !anchorsFollow(doc, after, resolver, stopped)
   )
     return false;
   for (const w of after.routes) {
+    if (stopped()) return false;
     const points = paths.get(w.id);
     if (
       !points ||
@@ -314,7 +326,9 @@ function followsCuts(
       return false;
   }
   if (labels) {
+    if (stopped()) return false;
     const next = createLabelClearanceContext(after, resolver);
+    if (stopped()) return false;
     if (next.visible.length !== labels.visible.length) return false;
     for (const [i, label] of labels.visible.entries()) {
       const a = labels.measure(label).inkBounds,
@@ -417,6 +431,7 @@ export function applyChannelMove(
   },
 ) {
   const { result, final } = drawing;
+  if (stopped()) return drawing;
   const edits = translatePlan(result.edits, plan.move);
   if (drafting) {
     if (
@@ -426,12 +441,16 @@ export function applyChannelMove(
       return drawing;
     edits.push(...drafting.edits);
   }
+  if (stopped()) return drawing;
   const tx = replayEdits(source, resolver, edits);
   if (stopped() || !tx.ok || tx.document === source) return drawing;
   const after = freezeSnapshot(tx.document);
   if (
-    !followsCuts(final, after, resolver, plan) ||
-    (drafting && !drafting.matches(after))
+    stopped() ||
+    !followsCuts(final, after, resolver, plan, stopped) ||
+    stopped() ||
+    (drafting && !drafting.matches(after)) ||
+    stopped()
   )
     return drawing;
   const before = auditWithPairs(final, resolver);
@@ -444,7 +463,9 @@ export function applyChannelMove(
     audit.crossingPairs > before.crossingPairs ||
     audit.wireLength >= before.wireLength ||
     !checkedDrawing(final, after, gateSource, resolver, stopped, "R183") ||
-    (checkPorts && !checkPorts(final, after))
+    stopped() ||
+    (checkPorts && !checkPorts(final, after)) ||
+    stopped()
   )
     return drawing;
   copyRuleEdits(result.edits, edits);

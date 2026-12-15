@@ -144,13 +144,13 @@ function assemble(
   candidate: PlacementCandidateV2,
   graph: Graph,
   resolver: SymbolResolver,
-): RoutedLayoutV2 {
+  stop: () => boolean,
+): RoutedLayoutV2 | undefined {
   const routes = [...graph.trees.keys()];
-  const stats = countRoutingMetrics(
-    routes,
-    ir,
-    buildObstacleModel(ir, candidate, resolver),
-  );
+  const obstacles = buildObstacleModel(ir, candidate, resolver);
+  if (stop()) return;
+  const stats = countRoutingMetrics(routes, ir, obstacles);
+  if (stop()) return;
   return {
     routes,
     candidate,
@@ -170,21 +170,26 @@ export function* initialLayouts(
   seed: PlacementCandidateV2,
   resolver: SymbolResolver,
   stop: () => boolean,
-  guards = constraints(ir, initial, seed, resolver),
+  guards?: Constraints,
   mode: SearchMode = "align",
 ): LayoutSearch {
+  if (stop()) return;
+  guards ??= constraints(ir, initial, seed, resolver);
   if (stop()) return;
   let best = measure(ir, initial);
   if (stop() || !Number.isFinite(best.cost) || (!best.crossings && !best.bends))
     return;
+  const sym = symmetry(ir, resolver);
+  if (stop()) return;
   const search = {
     ir,
     stop,
     mode,
-    sym: symmetry(ir, resolver),
+    sym,
     guards,
     structure: preservesStructure(ir, seed),
   };
+  if (stop()) return;
   // A junction can move without changing the device coordinates.
   const signatureOf = (candidate: PlacementCandidateV2, graph: Graph) =>
     JSON.stringify([placementSignatureV2(candidate), [...graph.trees.keys()]]);
@@ -202,7 +207,9 @@ export function* initialLayouts(
     if (!seen.has(signature)) {
       seen.add(signature);
       if (stop()) return;
-      if (yield assemble(ir, candidate, state.graph, resolver)) {
+      const proposal = assemble(ir, candidate, state.graph, resolver, stop);
+      if (!proposal || stop()) return;
+      if (yield proposal) {
         best = state;
         return;
       }
