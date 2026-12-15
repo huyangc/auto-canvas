@@ -11,8 +11,10 @@ from .axis_reading import reading
 from .bands import bands
 from .bridges import bridges
 from .bundles import bundles
+from .cascades import cascades
 from .channel_reading import stages
 from .forests import forests
+from .perimeter import perimeter
 from .ports import stations
 from .ribbons import ribbons
 from .search import estimate, shape
@@ -41,6 +43,8 @@ def proposal_sets(par, m, g, deadline):
         sources.append(stations)
     if len(m.vertical) != len(set(m.vertical.values())) or "voltage-source" in m.types:
         sources.append(bundles)
+    if len(m.vertical) == len(m.comps):
+        sources.extend((perimeter, cascades))
     for family in sources:
         end = min(deadline, perf_counter() + 0.17)
         yield family.__name__, family(par, m, g, end), end
@@ -65,6 +69,21 @@ def departures(scene):
     return pressure
 
 
+def shortlist(ranked):
+    """Give the cheapest unobstructed departure one try in the first wave.
+
+    A small-pitch rendering may win every estimate and yet leave no room for
+    diverging wires. Keep the estimate of the first choice and present an
+    alternate escape beside it without increasing the number of routes.
+    """
+    ordered = sorted(ranked, key=lambda q: q[0])
+    if ordered and ordered[0][3]:
+        free = next((i for i, item in enumerate(ordered) if not item[3]), None)
+        if free is not None and free > 1:
+            ordered.insert(1, ordered.pop(free))
+    return ordered
+
+
 def inventory(par, m, nets, index, g, options, deadline, stats):
     seen = set()
     for name, projections, end in proposal_sets(par, m, g, deadline):
@@ -86,18 +105,17 @@ def inventory(par, m, nets, index, g, options, deadline, stats):
             except (RoutingFailure, RoutingValidationError):
                 continue
             view = reading(m, pl, g)
-            predicted = (
-                estimate(m, pl, index, nets) + 2.25 * view["penalty"] + 285 * departures(scene)
-            )
-            items.append((predicted, pl, scene))
+            pressure = departures(scene)
+            predicted = estimate(m, pl, index, nets) + 2.25 * view["penalty"] + 285 * pressure
+            items.append((predicted, pl, scene, pressure))
         info["valid_shapes"] = len(items)
         count = Counter()
         ranked = []
-        for value, pl, scene in sorted(items, key=lambda q: q[0]):
+        for value, pl, scene, pressure in sorted(items, key=lambda q: q[0]):
             order = tuple(sorted(range(len(m.names)), key=pl.pos_of))
-            ranked.append((value + 75 * count[order], pl, scene))
+            ranked.append((value + 75 * count[order], pl, scene, pressure))
             count[order] += 1
-        for rank, (value, pl, scene) in enumerate(sorted(ranked, key=lambda q: q[0])[:10]):
+        for rank, (value, pl, scene, _) in enumerate(shortlist(ranked)[:10]):
             yield rank, name, value, pl, scene
 
 

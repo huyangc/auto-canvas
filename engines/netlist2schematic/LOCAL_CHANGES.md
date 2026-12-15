@@ -585,6 +585,7 @@ Experimental CLI option, its tests and the paired review record. The default pat
 | `netlist2schematic/plugins/composition/blocks.py` | Local addition |
 | `netlist2schematic/plugins/composition/bridges.py` | Local addition |
 | `netlist2schematic/plugins/composition/bundles.py` | Local addition |
+| `netlist2schematic/plugins/composition/cascades.py` | Local addition |
 | `netlist2schematic/plugins/composition/channel_reading.py` | Local addition |
 | `netlist2schematic/plugins/composition/choose.py` | Local addition |
 | `netlist2schematic/plugins/composition/compaction.py` | Local addition |
@@ -599,6 +600,7 @@ Experimental CLI option, its tests and the paired review record. The default pat
 | `netlist2schematic/plugins/composition/geometry.py` | Local addition |
 | `netlist2schematic/plugins/composition/ladders.py` | Local addition |
 | `netlist2schematic/plugins/composition/passages.py` | Local addition |
+| `netlist2schematic/plugins/composition/perimeter.py` | Local addition |
 | `netlist2schematic/plugins/composition/port_paths.py` | Local addition |
 | `netlist2schematic/plugins/composition/ports.py` | Local addition |
 | `netlist2schematic/plugins/composition/rank_projection.py` | Local addition |
@@ -616,6 +618,7 @@ Experimental CLI option, its tests and the paired review record. The default pat
 | `tests/test_role_retention.py` | Local addition |
 | `docs/rsi-eval100/composition-20261215.md` | Local addition |
 | `docs/rsi-eval100/composition-20261215.csv` | Local addition |
+| `tests/test_terminal_columns.py` | Local addition |
 | `tests/test_star_fanouts.py` | Local addition |
 | `tests/test_occupied_passages.py` | Local addition |
 | `netlist2schematic/plugins/power_rails/rail_core.py` | Local override |
