@@ -9,7 +9,11 @@ from bisect import bisect_left, bisect_right
 from heapq import heappop, heappush
 from time import perf_counter
 
-from netlist2schematic.routing.routing_rules import canonical_topology, check_deadline
+from netlist2schematic.routing.routing_rules import (
+    canonical_topology,
+    check_deadline,
+    on_segment,
+)
 from netlist2schematic.routing.sa_routing import (
     RoutingValidationError,
     validate_final_routes,
@@ -86,6 +90,11 @@ class Tracks:
         return blocked, no_turn, toll
 
     def join(self, pin, tree, masks, deadline):
+        # Opposing fixed stubs may meet inside the no-turn zone. This
+        # joins the same net without adding copper or changing either stub.
+        # The complete tree still has to pass the independent validator.
+        if any(on_segment(pin.escape, a, b) for a, b in tree):
+            return []
         blocked, no_turn, toll = masks
         w, n, o = self.w, self.n, self.scene.options
         start = self.position(pin.escape)

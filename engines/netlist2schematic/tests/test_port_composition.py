@@ -78,7 +78,10 @@ class TestPortComposition(unittest.TestCase):
         self.assertEqual([k for i, j, k in m.peers], ["fork"])
         self.assertEqual(len(chains(m)[0][0]), 2)
         rows = (
-            PAIR.replace(" p ", " sigX ").replace(" q ", " sigY ").replace("Mleft", "M94").splitlines()
+            PAIR.replace(" p ", " sigX ")
+            .replace(" q ", " sigY ")
+            .replace("Mleft", "M94")
+            .splitlines()
         )
         new = self.circuit("\n".join([rows[0], *rows[-2:0:-1], ".end"]))
         newcolors = dict(zip(new.names, new.keys))
@@ -104,11 +107,43 @@ class TestPortComposition(unittest.TestCase):
         self.assertTrue(all(len(group) == 1 for group, n in chains(m)))
 
     def test_conduction_cycle_and_custom_symbol_abstain(self):
-        self.assertIsNone(self.circuit("* cycle\nM1 b q a 0 nmos\nM2 a z b 0 nmos\nR3 b 0 1k\n.end"))
+        self.assertIsNone(
+            self.circuit("* cycle\nM1 b q a 0 nmos\nM2 a z b 0 nmos\nR3 b 0 1k\n.end")
+        )
         m = self.circuit()
         self.assertIsNone(
             compile_model(self.par, [dict(m.comps[0], geometry_symbol="user"), *m.comps[1:]])
         )
+
+    def test_join_existing_escapes_still_checks_the_whole_scene(self):
+        from netlist2schematic.plugins.composition.tracks import Tracks
+
+        m = self.circuit(
+            "* facing ports\nR1 vdd a 4k\nM1 a gate 0 0 nmos\nM2 b gate 0 0 nmos\n.end\n"
+        )
+        for pitch in (92, 96, 98, 88):
+            with self.subTest(pitch=pitch):
+                pl = placement(
+                    self.par,
+                    m.comps,
+                    {
+                        self.index["M1"]: (110, 200, 1),
+                        self.index["M2"]: (90 + pitch, 200, 0),
+                        self.index["R1"]: (100, 100, 0),
+                    },
+                )
+                scene = build_scene(self.par, self.nets, pl, self.index, self.opts)
+                tracks = Tracks(scene)
+                first, second = scene.pins["gate"]
+                path = tracks.join(
+                    second, [first.stub], tracks.masks("gate", {}), perf_counter() + 1
+                )
+                self.assertEqual(path == [], pitch <= 96)
+                result = solve(self.par, self.nets, pl, self.index, scene, perf_counter() + 1)
+                if pitch == 88:
+                    self.assertIsNone(result)  # Overlapping bodies still fail.
+                else:
+                    self.assertTrue(result[2]["valid"])
 
     def test_no_pair_through_ground(self):
         m = self.circuit(PAIR.replace(" t 0 nmos", " 0 0 nmos"))
@@ -132,7 +167,9 @@ class TestPortComposition(unittest.TestCase):
         self.assertNotEqual(q.pos_of(0), p.pos_of(0))
         for k, nodes in enumerate(m.nodes):
             for pin in nodes:
-                a, b = [tuple(x - y for x, y in zip(v.pin_world(k, pin), v.pos_of(k))) for v in (p, q)]
+                a, b = [
+                    tuple(x - y for x, y in zip(v.pin_world(k, pin), v.pos_of(k))) for v in (p, q)
+                ]
                 self.assertEqual(a, b)
 
     def test_nonbranching_arms_leave_hub_horizontally(self):
@@ -149,7 +186,9 @@ class TestPortComposition(unittest.TestCase):
         self.assertTrue(valid["valid"])
         self.assertEqual(valid["router"], "column-tracks-v1")
         with self.assertRaises(RoutingValidationError):
-            validate_final_routes(self.par, self.nets, pl, self.index, routes[1:], options=self.opts)
+            validate_final_routes(
+                self.par, self.nets, pl, self.index, routes[1:], options=self.opts
+            )
         scene = build_scene(self.par, self.nets, pl, self.index, RoutingOptions(max_nodes=1))
         self.assertIsNone(solve(self.par, self.nets, pl, self.index, scene, perf_counter() + 3))
 
@@ -163,7 +202,10 @@ class TestPortComposition(unittest.TestCase):
         row = ((), None, m.comps, self.nets, self.index, {}, None, None, "3")
         budget = Mock()
         budget.remaining.return_value = 0
-        for checker, expected in [(None, "formal_validation_required"), (Mock(), "publication_reserve")]:
+        for checker, expected in [
+            (None, "formal_validation_required"),
+            (Mock(), "publication_reserve"),
+        ]:
             chosen, _, report = compare(
                 row, {}, self.par, self.path, None, self.opts, "safe", 1, "strict", checker, budget
             )
@@ -176,7 +218,9 @@ class TestPortComposition(unittest.TestCase):
             run_flow.run(self.path, composition="typo")
         self.circuit()
         with self.assertRaisesRegex(ValueError, "composition auto requires"):
-            run_flow.run(self.path, out_dir=self.root / "out", composition="auto", passive_skeleton="off")
+            run_flow.run(
+                self.path, out_dir=self.root / "out", composition="auto", passive_skeleton="off"
+            )
 
     def test_zero_crossing_protection_independent_from_proxy(self):
         def stats(wl, x, q):
@@ -214,8 +258,12 @@ class TestPortComposition(unittest.TestCase):
         self.assertTrue(next(out.glob("*-formal.svg")).is_file())
         self.assertEqual(len(set(pl.cell_of)), len(self.model.names))
         validate_final_routes(par, nets, pl, ix, list(data["routes"].items()), options=self.opts)
-        with patch("netlist2schematic.plugins.composition.choose.search", side_effect=AssertionError):
+        with patch(
+            "netlist2schematic.plugins.composition.choose.search", side_effect=AssertionError
+        ):
             run_flow.simplify_placement(file, out_dir=self.root / "copy", simplify_routes="off")
-        copy = json.loads(next((self.root / "copy").glob("*-placement.json")).read_text(encoding="utf8"))
+        copy = json.loads(
+            next((self.root / "copy").glob("*-placement.json")).read_text(encoding="utf8")
+        )
         self.assertEqual(copy["placement"], data["placement"])
         self.assertEqual(copy["routes"], data["routes"])
