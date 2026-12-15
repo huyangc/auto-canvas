@@ -189,16 +189,22 @@ class SharedPlacementTests(unittest.TestCase):
 
 class BipolarFlowTests(unittest.TestCase):
     def test_default_candidates_save_real_bjt_pins_and_legacy_json_redraw_keeps_geometry(self):
+        self._check_bjt_export({}, {'2', '3', '4'})
+
+    def test_original_bjt_candidates_keep_their_export_contract(self):
+        self._check_bjt_export({'composition': 'off'}, {'2', '3'})
+
+    def _check_bjt_export(self, options, expected_ids):
         with tempfile.TemporaryDirectory() as temporary:
             root=Path(temporary);source=root/'input.cir'
             source.write_text('.model nq NPN\nQ1 oa ip tail nq\nQ2 ob im tail nq\n'
                 'I1 tail 0 1m\nR1 vdd oa 1k\nR2 vdd ob 1k\n.end\n',encoding='utf8')
             original=source.read_bytes()
             with redirect_stdout(io.StringIO()):
-                data=run(source,iterations=0,out_dir=root/'new',quality_seconds=8,fallback='off',simplify_routes='off')
+                data=run(source,iterations=0,out_dir=root/'new',quality_seconds=8,fallback='off',simplify_routes='off',**options)
             self.assertTrue(data['validation']['valid'])
             self.assertTrue((root/'new/input-formal.svg').is_file())
-            self.assertEqual({'2','3'},{str(c['candidate_id']) for c in data['quality']['candidates']})
+            self.assertEqual(expected_ids,{str(c['candidate_id']) for c in data['quality']['candidates']})
             record,=[r for r in data['structs'] if r['kind']=='differential_pair']
             self.assertEqual({'Q1','Q2'},set(record['devices']))
             saved=root/'new/input-placement.json'

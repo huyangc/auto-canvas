@@ -120,8 +120,9 @@ class PresentationEligibilityTests(unittest.TestCase):
         from netlist2schematic.routing import orthogonal_router
         root = Path(__file__).resolve().parents[1]
         source = root/'analog-canvas-main/netlists/native-rc-filters/circuit.spi'
+        # Isolate the export check. Disabling it also disables automatic composition.
         options = dict(iterations=0, seed=123, simplify_routes='off', formal_output='auto',
-                       formal_power_rails='off', time_seconds=20, quality_seconds=5,
+                       formal_power_rails='off', composition='off', time_seconds=20, quality_seconds=5,
                        repair_seconds=0, rescue_seconds=0, spacing_seconds=0)
         with tempfile.TemporaryDirectory() as tmp, redirect_stdout(StringIO()):
             with patch.dict('os.environ', {FLAG:'off'}), \
