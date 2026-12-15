@@ -4520,7 +4520,34 @@
         "task": "T274",
         "added": true
       }
+    },
+    "netlist2schematic/plugins/composition/deck_order.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "851bee76073e3a07d672a8c4d62a64cbd002cf19d9c8372a99737379cb082b9e",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/decks.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "2fd7191165b5053a424fcce9928b0c45eb6888900d505123f1f37c40796892dd",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "tests/test_decks.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "5decd0ce52e06442d9c3116aa18ec9714f2cd14cfe118b5069ee6b9025b17e2b",
+        "task": "T274",
+        "added": true
+      }
     }
   },
-  "localChangesSha256": "3cb92c5f2c6b2e659891d40251c2b35f37d61014c0a1bd5318ccd523eb5e6056"
+  "localChangesSha256": "cbce33f185e3a3253fc9837d63c2668e8038feb306c1c2b2966d11549c8bf084"
 }
