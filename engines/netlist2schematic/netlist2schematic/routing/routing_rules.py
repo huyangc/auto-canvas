@@ -635,6 +635,16 @@ def _audit_power_connections(scene, add, deadline):
                     markers=[list(marker['identity']), list(other['identity'])])
 
 
+def _within_wire_box(a, b, c, d, radius):
+    """Broad-phase only. Both runs are sorted on *both* axes by merge_runs.
+
+    Callers comparing against a stub use a pre-sorted copy of that stub.
+    Keep equality in the narrow phase, including an exact point contact.
+    """
+    return (c[0] - b[0] <= radius and a[0] - d[0] <= radius
+            and c[1] - b[1] <= radius and a[1] - d[1] <= radius)
+
+
 def analyze_routes(routed, scene, deadline=None):
     """Full wire separation contract, independent of arbitrary subdivisions."""
     routes = dict(routed)
@@ -673,6 +683,13 @@ def analyze_routes(routed, scene, deadline=None):
                     check_deadline(deadline, 'geometry_validation')
                 if not scene.body_allowed(net, a, b, component, rect):
                     add('body', (net,), a, component=component, segment=(a, b))
+    # Skip pairs separated by more than the widest active clearance.
+    # Do not use the search index, its computed obstacles or cached costs
+    # in validation. Topology and the narrow-phase checks stay independent.
+    radius = max(EPS, scene.options.center_spacing, scene.options.cross_clearance)
+    fixed = {net: [(a, b, (min(a[0], b[0]), min(a[1], b[1])),
+                    (max(a[0], b[0]), max(a[1], b[1]))) for a, b in segments]
+             for net, segments in scene.fixed_segments.items()}
     names = sorted(topologies)
     for i, net in enumerate(names):
         check_deadline(deadline, 'geometry_validation')
@@ -684,6 +701,8 @@ def analyze_routes(routed, scene, deadline=None):
                     operations += 1
                     if operations % 256 == 0:
                         check_deadline(deadline, 'geometry_validation')
+                    if not _within_wire_box(a, b, c, d, radius):
+                        continue
                     parallel = (a[0] == b[0]) == (c[0] == d[0])
                     distance = segment_distance(a, b, c, d)
                     if parallel:
@@ -720,11 +739,14 @@ def analyze_routes(routed, scene, deadline=None):
                                           (owner, net, second['pin_points'] | second['junction_points'])):
                 for point in points:
                     if any(point_segment_distance(point, a, b) < scene.options.cross_clearance - EPS
-                           for a, b in topologies[target]['runs']):
+                           for a, b in topologies[target]['runs']
+                           if _within_wire_box(point, point, a, b, radius)):
                         add('structure_clearance', (net, owner), point, owner=source)
             for source, target in ((net, owner), (owner, net)):
                 for a, b in topologies[source]['runs']:
-                    for c, d in scene.fixed_segments.get(target, ()):
+                    for c, d, lo, hi in fixed.get(target, ()):
+                        if not _within_wire_box(a, b, lo, hi, radius):
+                            continue
                         if segment_distance(a,b,c,d) < scene.options.center_spacing - EPS:
                             add('fixed_stub_clearance', (net,owner), c, segment=(a,b))
     return {'violations': violations, 'crossings': len(crossing_points),
