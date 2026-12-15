@@ -105,13 +105,21 @@ def build_case(archive_path, out_dir, *, gt=None, flow_result=None, title='候�
     else:
         panels.append('<article><h2>GT</h2><p>未提供参考图</p></article>')
     snapshots = {}
-    for identifier in ('2', '3'):
+    identifiers = ['2', '3']
+    if '4' in archive['snapshots'] or '4' in archive['candidates']:
+        identifiers.append('4')
+    for identifier in identifiers:
         record = archive['candidates'].get(identifier, dict(status='not_run'))
         saved = archive['snapshots'].get(identifier)
         item = dict(candidate_id=identifier, status=record['status'],
                     generation_seconds=record.get('elapsed_seconds'),
                     stages=record.get('stages', []), selected=identifier == archive.get('selected_candidate'))
+        if record.get('selection_outcome') == 'rejected':
+            item.update(selection_outcome='rejected', verdict=record.get('verdict'),
+                        projection_family=record.get('projection_family'))
         part = '<article><h2>候选' + identifier + (' · 已选中' if item['selected'] else '') + '</h2>'
+        if item.get('selection_outcome') == 'rejected':
+            part += '<p>未入选 · ' + escape(str(item.get('verdict') or '')) + '</p>'
         if saved is not None:
             path = Path(saved['path']).resolve()
             if not path.is_relative_to(archive_path.parent) or file_hash(path) != saved['sha256']:
@@ -186,7 +194,7 @@ def build_case(archive_path, out_dir, *, gt=None, flow_result=None, title='候�
     report['export_seconds'] = perf_counter() - started
     selection = report['selection'] or {}
     page = ('<!doctype html><html lang="zh"><meta charset="utf-8"><title>' + escape(title) + '</title>'
-        '<style>body{font:16px/1.6 system-ui;margin:24px;color:#203040}main{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}'
+        '<style>body{font:16px/1.6 system-ui;margin:24px;color:#203040}main{display:grid;grid-template-columns:repeat(' + str(len(panels)) + ',minmax(0,1fr));gap:12px}'
         'article{border:1px solid #cbd3dd;padding:12px}img{width:100%;height:600px;object-fit:contain}pre{white-space:pre-wrap}'
         '@media(max-width:1000px){main{grid-template-columns:repeat(2,minmax(0,1fr))}}</style>'
         '<h1>' + escape(title) + '</h1><p>'+origin_text+'未重新布局、布线或缩线。'

@@ -21,7 +21,8 @@ RETAINED = MappingProxyType({
     'NETLIST2SCHEMATIC_RSI_JOINT_ACCESS': 'host-local',
     'NETLIST2SCHEMATIC_RSI_NETWORK_ROWS': 'single-feed',
     'NETLIST2SCHEMATIC_RSI_BAY_CHANNEL': 'reserve',
-    'NETLIST2SCHEMATIC_RSI_CLEARANCE': 'off',
+    # Same finite-coordinate L-infinity distances. Final checks remain independent.
+    'NETLIST2SCHEMATIC_RSI_CLEARANCE': 'direct',
     # 'dense' limits the acceleration to sampled routing graphs. Timing can
     # affect the winning route even though the geometry checks are identical.
     'NETLIST2SCHEMATIC_RSI_SEARCH_INDEX': 'local',

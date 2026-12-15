@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 import json
+import os
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -213,7 +214,7 @@ class TestPortComposition(unittest.TestCase):
             self.assertEqual(expected, report["reason"])
 
     def test_scope_and_default(self):
-        self.assertEqual("off", inspect.signature(run_flow.run).parameters["composition"].default)
+        self.assertIsNone(inspect.signature(run_flow.run).parameters["composition"].default)
         with self.assertRaisesRegex(ValueError, "composition"):
             run_flow.run(self.path, composition="typo")
         self.circuit()
@@ -236,6 +237,51 @@ class TestPortComposition(unittest.TestCase):
         self.assertEqual(prefer(a, b), "better")
         self.assertEqual(decide(a, b), "keep_clear_drawing")
 
+    def test_rollback_and_incompatible_primary_modes_skip_projection(self):
+        from netlist2schematic.common.retained_strategies import DEFAULTS_FLAG
+
+        self.circuit(BANK)
+        for i, (options, env) in enumerate(
+            [
+                ({"composition": "off"}, {}),
+                ({"formal_output": "off"}, {}),
+                ({"column_layout": "off"}, {}),
+                ({"branch_layout": "off"}, {}),
+                ({}, {DEFAULTS_FLAG: "off"}),
+                ({"candidate_id": 2}, {}),
+            ]
+        ):
+            with (
+                self.subTest(options=options, env=env),
+                patch.dict(os.environ, env),
+                patch(
+                    "netlist2schematic.plugins.composition.choose.compare",
+                    side_effect=AssertionError("unexpected port-driven alternative"),
+                ),
+            ):
+                target = self.root / f"optout-{i}"
+                run_flow.run(
+                    self.path, iterations=20, simplify_seconds=0, out_dir=target, **options
+                )
+                data = json.loads(next(target.glob("*-placement.json")).read_text(encoding="utf8"))
+                self.assertNotEqual(str(data.get("candidate_id")), "4")
+                self.assertTrue(data["validation"]["valid"])
+
+    def test_clearance_kernel_default_is_reversible(self):
+        from netlist2schematic.common.retained_strategies import (
+            DEFAULTS_FLAG,
+            strategy_mode,
+        )
+        from netlist2schematic.routing.clearance_math import FLAG
+
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(strategy_mode(FLAG), "direct")
+            os.environ[DEFAULTS_FLAG] = "off"
+            self.assertEqual(strategy_mode(FLAG), "off")
+            os.environ[DEFAULTS_FLAG] = "on"
+            os.environ[FLAG] = "off"
+            self.assertEqual(strategy_mode(FLAG), "off")
+
     def test_formal_export_replay_and_capture(self):
         self.circuit(BANK)
         out = self.root / "out"
@@ -243,7 +289,6 @@ class TestPortComposition(unittest.TestCase):
             self.path,
             iterations=30,
             out_dir=out,
-            composition="auto",
             capture_candidates=True,
             simplify_seconds=0,
             time_seconds=45,
