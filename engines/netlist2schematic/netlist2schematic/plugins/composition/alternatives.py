@@ -7,6 +7,7 @@ from netlist2schematic.routing.orthogonal_router import RoutingFailure
 from netlist2schematic.routing.routing_rules import build_scene, static_shape_conflicts
 from netlist2schematic.routing.sa_routing import RoutingValidationError
 
+from .alcoves import alcoves
 from .axis_reading import reading
 from .bands import bands
 from .bridges import bridges
@@ -44,6 +45,8 @@ def proposal_sets(par, m, g, deadline):
     if len(m.vertical) != len(set(m.vertical.values())) or "voltage-source" in m.types:
         sources.append(bundles)
     if len(m.vertical) == len(m.comps):
+        if g.centers and split:
+            sources.append(alcoves)
         sources.extend((perimeter, cascades))
     for family in sources:
         end = min(deadline, perf_counter() + 0.17)

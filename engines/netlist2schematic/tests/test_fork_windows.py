@@ -2,8 +2,10 @@
 
 import unittest
 from copy import deepcopy
+from time import perf_counter
 
 from netlist2schematic.flow import run_flow
+from netlist2schematic.plugins.composition.alcoves import alcoves, frames
 from netlist2schematic.plugins.composition.arms import correspondence
 from netlist2schematic.plugins.composition.passages import fork_windows, interior_span
 from netlist2schematic.plugins.composition.topology import compile_model
@@ -58,3 +60,46 @@ class TestWindow(unittest.TestCase):
             cs[i]["nodes"]["G"] = "inlet"
         self.assertNotIn(frozenset((3, 4)), self.windows(cs))
         self.assertEqual(interior_span([], [], 5, 6, None), 0)
+
+    def test_two_alternatives_shunts_and_polarity(self):
+        for reverse in (False, True):
+            for order in (1, -1):
+                cs = fork()
+                for name, anchor in [("outA", "positive"), ("outB", "negative")]:
+                    cs.append(dict(id=name, symbol="capacitor", nodes={"1": anchor, "2": "0"}))
+                if reverse:
+                    for device in cs:
+                        device["symbol"] = {"pmos": "nmos", "nmos": "pmos"}.get(
+                            device["symbol"], device["symbol"]
+                        )
+                        device["nodes"] = {
+                            p: {"0": "vdd", "vdd": "0"}.get(n, n)
+                            for p, n in device["nodes"].items()
+                        }
+                m = compile_model(self.par, cs[::order])
+                g = correspondence(m)
+                self.assertEqual(len(list(frames(m, g))), 1)
+                self.assertFalse(list(alcoves(self.par, m, g, perf_counter() - 1)))
+                middle = set()
+                for pl in alcoves(self.par, m, g, perf_counter() + 1):
+                    self.assertEqual(len(pl.comp_at), len(cs))
+
+                    def x(name):
+                        i = m.names.index(name)
+                        return pl.pin_world(i, "D")[0] if i in m.gates else pl.pos_of(i)[0]
+
+                    self.assertEqual(x("a") + x("b"), 2 * x("feed"))
+                    self.assertEqual(x("left"), x("lf"))
+                    self.assertEqual(x("right"), x("rt"))
+                    self.assertLess(abs(x("outA") - x("left")), abs(x("outA") - x("right")))
+                    self.assertLess(abs(x("outB") - x("right")), abs(x("outB") - x("left")))
+                    middle.add(min(x("left"), x("right")) < x("feed") < max(x("left"), x("right")))
+                    for k, (_, n) in m.vertical.items():
+                        self.assertTrue(all(pl.pos_of(k)[1] < pl.pos_of(i)[1] for i in m.below[n]))
+                self.assertEqual(middle, {True, False})
+
+    def test_no_fork_on_unrelated_control(self):
+        cs = fork()
+        cs[1]["nodes"]["D"] = "external"
+        m = compile_model(self.par, cs)
+        self.assertEqual(list(frames(m, correspondence(m))), [])
