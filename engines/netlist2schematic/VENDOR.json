@@ -4201,7 +4201,34 @@
         "task": "T274",
         "added": true
       }
+    },
+    "netlist2schematic/plugins/composition/arms.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "abc1131a8f43e7bcb70a7969a47b41a21c8badc17424d8e90f562118af73a7c1",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/axis_reading.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "efcc50390e18744e423cc7846da3297cb6e2d980a159a372126a336174be8bc4",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "tests/test_projection.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "fd7c68f47b1c0fee4980451ca8843a985657da21cb60c3e3f334e63e36331bf9",
+        "task": "T274",
+        "added": true
+      }
     }
   },
-  "localChangesSha256": "087497f2174fa72bc51b473832f060437ac8202ef0b68b647336eb696286613c"
+  "localChangesSha256": "b81a6337c2485ef7f6a794cc4ae7ecc3cc70a55482b803a5bca3d5171d775b66"
 }
