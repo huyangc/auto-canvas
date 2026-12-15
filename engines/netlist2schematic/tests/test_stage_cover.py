@@ -88,3 +88,27 @@ class DriveOrder(unittest.TestCase):
         cs = cell()
         add(cs, "port", cs[0]["nodes"]["D"])
         self.assertFalse(stacks(compile_model(self.par, cs)))
+
+    def test_compact_estimate_cannot_hide_a_feasible_two_lane_assignment(self):
+        from netlist2schematic.plugins.composition.alternatives import shortlist
+        from netlist2schematic.plugins.composition.search import shape
+
+        # Couple both return paths in a single SCC. A cross-wired second
+        # driver changes row but never changes which drain drives the gate.
+        cs = cell()
+        for x in cs:
+            if (
+                x["nodes"]["G"] in ("Z", "Y")
+                and x["nodes"]["S"] in ("vdd", "0")
+                and x["symbol"] == "pmos"
+            ):
+                if x["nodes"]["D"] != "readout":
+                    x["nodes"]["G"] = {"Z": "Y", "Y": "Z"}[x["nodes"]["G"]]
+        m = compile_model(self.par, cs)
+        alternatives = list(stage_cover(self.par, m, None, perf_counter() + 1))
+        rows = [(-i, pl, None, 0) for i, pl in enumerate(alternatives)]
+        waves = shortlist(rows)
+        self.assertGreater(len(rows), 2)
+        self.assertCountEqual([q[1].reserve_stage_phase for q in waves[:2]], [0, 1])
+        self.assertNotEqual(shape(waves[0][1]), shape(waves[1][1]))
+        self.assertCountEqual([id(q[1]) for q in rows], [id(q[1]) for q in waves])
