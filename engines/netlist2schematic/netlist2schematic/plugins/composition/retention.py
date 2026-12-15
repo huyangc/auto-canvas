@@ -96,8 +96,17 @@ def protect(m, old, new, before, after):
         return hosts and arms and arms[0] < hosts[0] and arms[1] > hosts[1]
 
     for ids in attached_outputs(m):
-        if flanking(old, ids) and not flanking(new, ids):
-            lost("output_flanks", ids)
+        if flanking(old, ids):
+            if not flanking(new, ids):
+                lost("output_flanks", ids)
+            else:
+
+                def matching(p):
+                    a, b, u, v = (p.pos_of(i)[0] for i in ids)
+                    return (b - a) * (v - u) > 0
+
+                if matching(old) and not matching(new):
+                    lost("output_identity", ids)
     for k, ends in links(m):
         (a, ap), (b, bp) = ends
 

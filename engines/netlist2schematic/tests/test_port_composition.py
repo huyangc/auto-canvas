@@ -174,6 +174,9 @@ class TestPortComposition(unittest.TestCase):
         self.assertEqual("off", inspect.signature(run_flow.run).parameters["composition"].default)
         with self.assertRaisesRegex(ValueError, "composition"):
             run_flow.run(self.path, composition="typo")
+        self.circuit()
+        with self.assertRaisesRegex(ValueError, "composition auto requires"):
+            run_flow.run(self.path, out_dir=self.root / "out", composition="auto", passive_skeleton="off")
 
     def test_zero_crossing_protection_independent_from_proxy(self):
         def stats(wl, x, q):

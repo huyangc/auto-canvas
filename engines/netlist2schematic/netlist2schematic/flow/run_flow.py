@@ -140,6 +140,10 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
     if mode == 'baseline' or layout_style == 'legacy':
         from netlist2schematic.routing.routing_rules import RoutingOptions
         options = options or RoutingOptions(crossing_cost=500.0, bend_cost=30.0)
+    if composition == 'auto' and (policy == 'only' or mode != 'layered' or layout_style != 'structured'
+                                  or passive_skeleton != 'auto' or candidate_id is not None):
+        raise ValueError('composition auto requires a new layered structured run with '
+                         'passive_skeleton auto, unforced candidates and no forced bus')
     stages = []
     archive = None
     try:
