@@ -198,7 +198,9 @@ export function topologyLayoutsV2(
     const graph = feedback(ir, seed, drawing, resolver);
     if (
       !graph ||
+      stop() ||
       !guards.placement(graph.parts) ||
+      stop() ||
       !guards.leads(graph) ||
       stop() ||
       !readable(drawing) ||
@@ -214,19 +216,22 @@ export function topologyLayoutsV2(
       "v2-reroute",
     );
   };
-  let captions = 0;
+  let captionAttempts = 0;
   const accept = (alternative: Drawing) => {
     let next = validate(alternative.final);
     // Only spend a caption retry on a drawing that can win. Arrangement
     // and routes are frozen here. Retry the original replay with just
     // the changed captions appended and check it from scratch.
-    if (!next && !stop() && doc.annotations.length && captions < 5) {
+    if (!next && !stop() && doc.annotations.length && captionAttempts < 5) {
       const { total, details } = drawingEnergy(alternative.final, resolver);
       if (
         total < minimum.total &&
         details.wireLength <= baseline.details.wireLength &&
-        details.visibleCorners <= baseline.details.visibleCorners
+        details.visibleCorners <= baseline.details.visibleCorners &&
+        !stop()
       ) {
+        // An unsuccessful search can spend its full allowance of probes.
+        captionAttempts++;
         const moved = clearCaptions(
           ir.source,
           doc,
@@ -235,7 +240,6 @@ export function topologyLayoutsV2(
           stop,
         );
         if (moved) {
-          captions++;
           alternative = moved;
           next = validate(moved.final);
         }

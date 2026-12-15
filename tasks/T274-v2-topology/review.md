@@ -185,3 +185,30 @@ limits. The grid differential check again matched all 3,000 inputs.
 Repeat the frozen comparisons with both earlier revisions as additional
 controls. No placement policy or evaluation criterion changed to pursue
 a score on an opened cohort.
+
+## Round 6 — changes-requested
+
+The review of `139fb65b` reports two P2 issues. A stop check between
+the source and trial partition is missing, as are the checks before
+each unowned-group count in the fallback. A failed caption search
+can consume its full allowance of probes without counting as one of
+the five allowed searches. Both are within the planned scope.
+
+## Changes after round 6
+
+All four new checks failed on `139fb65b`. The sixth caption search ran
+despite the five-attempt limit. The source and replay partitions both
+ran when only the first was allowed. A rejected joint move followed
+by a fallback performed both ownership checks even when only zero or
+one was allowed. Each step now observes the existing reserve, and a
+caption search consumes one attempt when it starts. All 36 focused
+tests passed after the change.
+
+Four timing checks on the previous head ran over their limits on the
+first CI runner. The original checks passed on a rerun of the same
+commit and all 23 tests in the four affected files also passed locally.
+A separate experiment cached each net's resolved pins and span during
+routing. Across 19 stress and synthetic inputs, alternating run order
+twice, edit hashes and scores matched but CPU time changed by only
+0.06%. Discard that experiment. Preserve the original budgets and test
+timeouts.

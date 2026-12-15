@@ -10,6 +10,8 @@ import { createLabelClearanceContext } from "@icm/derived";
 import { draftingBounds } from "../src/geometry.js";
 import * as markerAnchors from "../src/v2/marker-anchors.js";
 import * as following from "../src/follow-drafting-groups.js";
+import * as drawings from "../src/drawing-guards.js";
+import * as captions from "../src/v2/topology-captions.js";
 import * as transactions from "../src/transaction.js";
 import * as integrity from "../src/v2/energy.js";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
@@ -1094,5 +1096,69 @@ it("evaluates each repeated annealing state once and keeps proposing steps", () 
     expect(seen).toEqual([2, 4]);
   } finally {
     mutation.mockRestore();
+  }
+});
+
+it("counts failed caption repairs against the five-search budget", () => {
+  const { doc, ir, guide } = firstGuide();
+  const anchors = captureMarkerAnchorsV2(doc, resolver);
+  const initial = emitAndPolishLayoutV2(ir, guide, resolver, options, anchors);
+  const [next] = prepareTopologyV2(ir, [guide], resolver, options, () => false);
+  if (!initial || !next) throw Error("Missing initial ladder layout");
+  const alternative = emitAndPolishLayoutV2(
+    ir,
+    next,
+    resolver,
+    options,
+    anchors,
+  );
+  if (!alternative) throw Error("Missing alternative");
+  const original = {
+    final: structuredClone(initial.finalDocument),
+    result: initial.result,
+  };
+  original.final.annotations.push({
+    id: "name",
+    kind: "instance-label",
+    content: { runs: [{ kind: "text", value: "R1" }] },
+    anchor: {
+      kind: "object",
+      objectId: "r0",
+      localOffset: { x: 26, y: 0 },
+      fallbackPosition: { x: 26, y: 0 },
+    },
+    alignment: "middle",
+    rotation: 0,
+    locked: false,
+  });
+  // Send six distinct placements to the same lower-energy ending.
+  // Rejection followed by a failed repair must still consume a retry.
+  const trials = Array.from({ length: 6 }, (_, i) => {
+    const trial = structuredClone(next);
+    for (const pose of trial.candidate.placements.values())
+      pose.position.x += i * ir.grid;
+    return trial;
+  });
+  const emit = vi.fn(() => alternative);
+  const check = vi.spyOn(drawings, "checkedDrawing").mockReturnValue(undefined);
+  const repair = vi.spyOn(captions, "clearCaptions").mockReturnValue(undefined);
+  try {
+    const result = topologyLayoutsV2(
+      ir,
+      guide,
+      trials,
+      original,
+      resolver,
+      options,
+      emit,
+      (o) => ({ final: o.finalDocument, result: o.result }),
+      () => emit.mock.calls.length > trials.length,
+    );
+    expect(emit.mock.calls.length).toBeGreaterThanOrEqual(6);
+    expect(result).toBe(original);
+    expect(repair).toHaveBeenCalledTimes(5);
+  } finally {
+    repair.mockRestore();
+    check.mockRestore();
   }
 });

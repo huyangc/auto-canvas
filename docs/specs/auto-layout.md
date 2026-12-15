@@ -2329,10 +2329,10 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   of the best remaining estimate. Keep the same validation boundary. Apply the
   100 ms reserve between trial emission stages, before marker moves,
   between marker replay and validation, while seating labels and
-  retrying drafting groups, during track and
-  drawing refinement and in packing. Check the remaining allowances
-  for length, turns and both signal and rail crossings separately
-  before ranking a path.
+  retrying drafting groups, between source and trial partition or
+  ownership checks, during track and drawing refinement and in packing.
+  Check the remaining allowances for length, turns and both signal and
+  rail crossings separately before ranking a path.
 
   Within one annealing search, reuse the placement cost for identical
   stage orders, poses, column steps, port choices and other state, while
@@ -2367,6 +2367,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   misses the caption. Keep nearby seats outside the
   grouping distance of stationary drafting objects. If a new neighbour
   makes an instance caption ambiguous, search within two grids of its seat.
+  Allow at most five caption repair attempts per topology pass, including
+  failed attempts. Limit each attempt to 8,192 seat probes.
   Keep its object anchor, text and angle. Leave locked captions and
   name/value sets alone. Replay all drawing checks after a change.
   Accept only a strict improvement in both energy comparisons without
