@@ -7,6 +7,12 @@ import { placement } from "../src/geometry.js";
 import * as drafting from "../src/drafting-groups.js";
 import * as refinement from "../src/refine.js";
 import * as derived from "@icm/derived";
+import { reusePlanning } from "../src/planning-reuse.js";
+import { readabilityRegressed } from "../src/readability.js";
+import { clearCaptions } from "../src/v2/topology-captions.js";
+import { checkedDrawing, tightGaps } from "../src/drawing-guards.js";
+import { compareLabelReadings } from "../src/drawing-labels.js";
+import { clearDraftingEdges } from "../src/clear-drafting-edges.js";
 import * as audit from "../src/routing-audit.js";
 import * as roles from "../src/net-roles.js";
 import * as deviceRoles from "../src/v2/energy-device-roles.js";
@@ -484,4 +490,138 @@ it("does not start a drafting audit after grouping uses the reserve", () => {
     routing.mockRestore();
     groups.mockRestore();
   }
+});
+
+it.each(["visual", "clearance"] as const)(
+  "does not scan a second drawing if the first %s scan exhausts the reserve",
+  (phase) => {
+    const before = ownedFrame();
+    const after = structuredClone(before);
+    const visual = vi.spyOn(derived, "diagnoseVisualQuality");
+    const clearance = vi.spyOn(derived, "diagnoseLabelClearance");
+    try {
+      const stop = () =>
+        (phase === "visual" ? visual : clearance).mock.calls.length > 0;
+      expect(
+        checkedDrawing(before, after, before, resolver, stop, "v2-reroute"),
+      ).toBeUndefined();
+      expect(visual).toHaveBeenCalledTimes(1);
+      expect(clearance).toHaveBeenCalledTimes(phase === "visual" ? 0 : 1);
+      expect(readabilityRegressed(before, after, resolver)).toBe(false);
+      expect(clearance).toHaveBeenCalledTimes(2);
+    } finally {
+      visual.mockRestore();
+      clearance.mockRestore();
+    }
+  },
+);
+
+function namedDevice() {
+  const doc = ownedFrame();
+  doc.annotations.push({
+    id: "name",
+    kind: "instance-label",
+    rotation: 0,
+    alignment: "middle",
+    locked: false,
+    anchor: {
+      kind: "object",
+      objectId: "gain",
+      localOffset: { x: -24, y: 0 },
+      fallbackPosition: { x: -24, y: 0 },
+    },
+    content: { runs: [{ kind: "text", value: "R1" }] },
+  });
+  return doc;
+}
+
+it("does not cache incomplete label readings as a successful match", () => {
+  const before = namedDevice(),
+    after = structuredClone(before);
+  const context = vi.spyOn(derived, "createLabelClearanceContext");
+  try {
+    reusePlanning(() => {
+      const stop = () => context.mock.calls.length > 0;
+      expect(
+        compareLabelReadings(before, after, resolver, stop),
+      ).toBeUndefined();
+      expect(context).toHaveBeenCalledTimes(1);
+      expect(compareLabelReadings(before, after, resolver)).toBe("same");
+      expect(context).toHaveBeenCalledTimes(3);
+      expect(compareLabelReadings(before, after, resolver)).toBe("same");
+      expect(context).toHaveBeenCalledTimes(3);
+    });
+  } finally {
+    context.mockRestore();
+  }
+});
+
+it("interrupts caption repair before creating a second label context", () => {
+  const before = namedDevice(),
+    after = structuredClone(before);
+  const result = { edits: [], diagnostics: [], groups: [] };
+  const context = vi.spyOn(derived, "createLabelClearanceContext");
+  try {
+    const stop = () => context.mock.calls.length > 0;
+    expect(
+      clearCaptions(before, before, { result, final: after }, resolver, stop),
+    ).toBeUndefined();
+    expect(context).toHaveBeenCalledTimes(1);
+  } finally {
+    context.mockRestore();
+  }
+});
+
+it("stops R184 before grouping captions if the clearance query consumes the reserve", () => {
+  const doc = ownedFrame();
+  doc.drafting = {
+    objects: [
+      {
+        id: "text",
+        kind: "text",
+        zIndex: 0,
+        locked: false,
+        rotation: 0,
+        alignment: "middle",
+        typographyToken: "label",
+        content: { runs: [{ kind: "text", value: "A" }] },
+        anchor: { kind: "free", position: { x: 24, y: 0 } },
+      },
+    ],
+  };
+  const result = {
+    edits: [
+      {
+        kind: "move_instance" as const,
+        instanceId: "gain",
+        position: { x: 100, y: 0 },
+      },
+    ],
+    diagnostics: [],
+    groups: [],
+  };
+  const replay = transactions.preview(doc, resolver, result.edits);
+  if (!replay.ok) throw Error("Drawing did not replay");
+  const drawing = { result, final: replay.document };
+  const context = vi.spyOn(derived, "createLabelClearanceContext");
+  const groups = vi.spyOn(drafting, "draftingGroups");
+  try {
+    const stop = () => context.mock.calls.length > 0;
+    expect(clearDraftingEdges(doc, resolver, drawing, stop, doc, 0)).toBe(
+      drawing,
+    );
+    expect(context).toHaveBeenCalledTimes(1);
+    expect(groups).not.toHaveBeenCalled();
+  } finally {
+    context.mockRestore();
+    groups.mockRestore();
+  }
+});
+
+it("retains only complete clearance scans in the planning cache", () => {
+  const doc = ownedFrame();
+  reusePlanning(() => {
+    expect(tightGaps(doc, resolver, () => true)).toBeUndefined();
+    expect(tightGaps(doc, resolver, () => false)).toBeInstanceOf(Map);
+  });
 });

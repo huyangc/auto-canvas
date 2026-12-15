@@ -232,6 +232,7 @@ export function clearStruckLabels(
   );
   const owner = createLabelOwnership(final, resolver),
     ctx = owner.context;
+  if (stopped()) return drawing;
   // A locked companion or a name/value group must keep its shared seat.
   const rows = new Map<string, number>();
   for (const { anchor } of final.annotations)
@@ -283,6 +284,7 @@ export function clearStruckLabels(
   pending.sort((a, b) => Number(a.captionOnly) - Number(b.captionOnly));
   if (!pending.length || stopped()) return drawing;
   const brokenGuides = captionGuides(final, ctx);
+  if (stopped()) return drawing;
   const before = createLabelOwnership(gateSource, resolver);
   if (stopped()) return drawing;
   const topology = deriveElectricalTopologyProjection(final, resolver);
@@ -518,9 +520,12 @@ export function clearStruckLabels(
     )
   )
     return drawing;
+  if (stopped()) return drawing;
   const replayed = createLabelOwnership(after, resolver),
     labels = replayed.context;
+  if (stopped()) return drawing;
   const actual = deriveElectricalTopologyProjection(after, resolver);
+  if (stopped()) return drawing;
   const wireHits = wiresAtInk(labels);
   for (const seat of seats.values()) {
     if (stopped()) return drawing;

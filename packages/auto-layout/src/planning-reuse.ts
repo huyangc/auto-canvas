@@ -26,6 +26,7 @@ export function planningMemo<T>(
   resolver: SymbolResolver,
   key: string,
   work: () => T,
+  complete?: (value: T) => boolean,
 ): T {
   if (!active) return work();
   let resolvers = active.get(document);
@@ -34,7 +35,9 @@ export function planningMemo<T>(
   if (!values) resolvers.set(resolver, (values = new Map()));
   if (values.has(key)) return values.get(key) as T;
   const value = work();
-  values.set(key, value);
+  // Interrupted geometry scans must be retried. Other callers can
+  // legitimately cache absence, so let the query decide what is complete.
+  if (!complete || complete(value)) values.set(key, value);
   return value;
 }
 

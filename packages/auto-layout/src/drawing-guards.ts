@@ -100,74 +100,80 @@ export function tightGaps(
   resolver: SymbolResolver,
   stopped: () => boolean,
 ) {
-  return planningMemo(doc, resolver, "drawingTightGaps", () => {
-    const limit = doc.presentation.grid * 0.75;
-    const boxes = visibleInstanceBounds(doc, resolver);
-    const gaps = new Map<string, number>();
-    function gap(a: Rect, b: Rect) {
-      return Math.max(
-        0,
-        a.x - b.x - b.width,
-        b.x - a.x - a.width,
-        a.y - b.y - b.height,
-        b.y - a.y - a.height,
-      );
-    }
-    for (const [i, body] of boxes.entries()) {
-      if (stopped()) return;
-      for (let j = 0; j < i; j++) {
-        const other = boxes[j];
-        if (!other) continue;
-        const d = gap(body.bounds, other.bounds);
-        if (d < limit) gaps.set(JSON.stringify([body.id, other.id]), d);
+  return planningMemo(
+    doc,
+    resolver,
+    "drawingTightGaps",
+    () => {
+      const limit = doc.presentation.grid * 0.75;
+      const boxes = visibleInstanceBounds(doc, resolver);
+      const gaps = new Map<string, number>();
+      function gap(a: Rect, b: Rect) {
+        return Math.max(
+          0,
+          a.x - b.x - b.width,
+          b.x - a.x - a.width,
+          a.y - b.y - b.height,
+          b.y - a.y - a.height,
+        );
       }
-    }
-    for (const wire of doc.routes) {
-      if (stopped()) return;
-      const [a, b] = routeEndpoints(wire);
-      const legs = plannedGeometry(doc, resolver, wire)?.segments.map(
-        ({ from, to }) => ({
-          from,
-          nx: from.y - to.y,
-          ny: to.x - from.x,
-          x: Math.min(from.x, to.x),
-          y: Math.min(from.y, to.y),
-          width: Math.abs(from.x - to.x),
-          height: Math.abs(from.y - to.y),
-        }),
-      );
-      if (!legs) return;
-      for (const { id, bounds } of boxes) {
-        if (
-          (a.kind === "terminal" && a.instanceId === id) ||
-          (b.kind === "terminal" && b.instanceId === id)
-        )
-          continue;
-        let d = limit;
-        for (const leg of legs) {
-          const axes = gap(leg, bounds);
-          if (axes >= d) continue;
-          const { nx, ny, from } = leg;
-          if (!nx || !ny) {
-            d = axes;
-            continue;
-          }
-          // Expand the box equally on both axes until it touches the
-          // segment. For a diagonal the segment normal is the third
-          // separating axis. A unit expansion adds |nx|+|ny| there.
-          const origin = nx * (bounds.x - from.x) + ny * (bounds.y - from.y);
-          const x = nx * bounds.width,
-            y = ny * bounds.height;
-          const lo = origin + Math.min(0, x) + Math.min(0, y);
-          const hi = origin + Math.max(0, x) + Math.max(0, y);
-          const normal = Math.max(lo, -hi) / (Math.abs(nx) + Math.abs(ny));
-          d = Math.min(d, Math.max(axes, normal));
+      for (const [i, body] of boxes.entries()) {
+        if (stopped()) return;
+        for (let j = 0; j < i; j++) {
+          const other = boxes[j];
+          if (!other) continue;
+          const d = gap(body.bounds, other.bounds);
+          if (d < limit) gaps.set(JSON.stringify([body.id, other.id]), d);
         }
-        if (d < limit) gaps.set(JSON.stringify(["wire", id, wire.id]), d);
       }
-    }
-    return gaps;
-  });
+      for (const wire of doc.routes) {
+        if (stopped()) return;
+        const [a, b] = routeEndpoints(wire);
+        const legs = plannedGeometry(doc, resolver, wire)?.segments.map(
+          ({ from, to }) => ({
+            from,
+            nx: from.y - to.y,
+            ny: to.x - from.x,
+            x: Math.min(from.x, to.x),
+            y: Math.min(from.y, to.y),
+            width: Math.abs(from.x - to.x),
+            height: Math.abs(from.y - to.y),
+          }),
+        );
+        if (!legs) return;
+        for (const { id, bounds } of boxes) {
+          if (
+            (a.kind === "terminal" && a.instanceId === id) ||
+            (b.kind === "terminal" && b.instanceId === id)
+          )
+            continue;
+          let d = limit;
+          for (const leg of legs) {
+            const axes = gap(leg, bounds);
+            if (axes >= d) continue;
+            const { nx, ny, from } = leg;
+            if (!nx || !ny) {
+              d = axes;
+              continue;
+            }
+            // Expand the box equally on both axes until it touches the
+            // segment. For a diagonal the segment normal is the third
+            // separating axis. A unit expansion adds |nx|+|ny| there.
+            const origin = nx * (bounds.x - from.x) + ny * (bounds.y - from.y);
+            const x = nx * bounds.width,
+              y = ny * bounds.height;
+            const lo = origin + Math.min(0, x) + Math.min(0, y);
+            const hi = origin + Math.max(0, x) + Math.max(0, y);
+            const normal = Math.max(lo, -hi) / (Math.abs(nx) + Math.abs(ny));
+            d = Math.min(d, Math.max(axes, normal));
+          }
+          if (d < limit) gaps.set(JSON.stringify(["wire", id, wire.id]), d);
+        }
+      }
+      return gaps;
+    },
+    (value) => value !== undefined,
+  );
 }
 
 // Run on the normalized source replay. A cheaper score must not conceal
@@ -181,13 +187,21 @@ export function checkedDrawing(
   pass:
     "R181" | "R182" | "R183" | "R184" | "R184-drafting" | "R186" | "v2-reroute",
 ) {
-  if (stopped() || readabilityRegressed(final, after, resolver)) return;
-  const rails = (d: SchematicDocument) =>
-    railCrossingMetrics(d, resolver, classifyNets(d, resolver).rails)
-      .violations;
+  if (
+    stopped() ||
+    readabilityRegressed(final, after, resolver, stopped) !== false
+  )
+    return;
+  const rails = (d: SchematicDocument) => {
+    const { rails } = classifyNets(d, resolver);
+    if (stopped()) return;
+    return railCrossingMetrics(d, resolver, rails).violations;
+  };
   if (stopped()) return;
   const railCount = rails(after);
-  if (stopped() || railCount > rails(final)) return;
+  if (railCount === undefined || stopped()) return;
+  const priorRails = rails(final);
+  if (priorRails === undefined || railCount > priorRails) return;
   if (stopped()) return;
   const clearance = parallelWireClearance(after, resolver);
   if (
@@ -208,10 +222,10 @@ export function checkedDrawing(
   if (stopped()) return;
   if (pass === "R182" || pass === "R183" || pass === "v2-reroute") {
     const gaps = tightGaps(after, resolver, stopped);
-    if (!gaps) return;
+    if (!gaps || stopped()) return;
     if (gaps.size) {
       const prior = tightGaps(final, resolver, stopped);
-      if (!prior) return;
+      if (!prior || stopped()) return;
       if (pass === "v2-reroute") {
         // A new wire tree can replace every segment id. Compare the shortest
         // clearances first, and never introduce an additional tight gap.
@@ -224,8 +238,10 @@ export function checkedDrawing(
         for (const [pair, d] of gaps)
           if (d + 1e-7 < (prior.get(pair) ?? Infinity)) return;
     }
+    if (stopped()) return;
     const centred = centredJunctions(final, resolver);
     if (centred.size) {
+      if (stopped()) return;
       const next = centredJunctions(after, resolver);
       if (pass === "v2-reroute") {
         if (next.size < centred.size) return;
@@ -233,19 +249,28 @@ export function checkedDrawing(
     }
     if (
       stopped() ||
-      !preservesDrawingReflections(final, after, resolver) ||
-      !preservesReadableRcBranches(final, after, resolver) ||
-      !retainsRcBends(
-        seriesRcReading(final, resolver),
-        seriesRcReading(after, resolver),
-      )
+      !preservesDrawingReflections(final, after, resolver, stopped) ||
+      stopped() ||
+      !preservesReadableRcBranches(
+        final,
+        after,
+        resolver,
+        undefined,
+        stopped,
+      ) ||
+      stopped()
     )
+      return;
+    const priorRc = seriesRcReading(final, resolver);
+    if (stopped() || !retainsRcBends(priorRc, seriesRcReading(after, resolver)))
       return;
   }
   if (stopped()) return;
   const labels =
-    pass === "R181" ? "same" : compareLabelReadings(final, after, resolver);
-  if (labels === "worse") return;
+    pass === "R181"
+      ? "same"
+      : compareLabelReadings(final, after, resolver, stopped);
+  if (!labels || labels === "worse") return;
   if (stopped()) return;
   // Reject already losing trials before the two full electrical checks.
   // Caption passes can win on exact ties. Keep those on their usual path.

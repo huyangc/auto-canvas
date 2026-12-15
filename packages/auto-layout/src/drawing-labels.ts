@@ -121,21 +121,33 @@ export function wiresAtInk(ctx: Context) {
   };
 }
 
-function labelReadings(doc: SchematicDocument, resolver: SymbolResolver) {
-  return planningMemo(doc, resolver, "drawingLabelReadings", () => {
-    const ctx = createLabelClearanceContext(doc, resolver);
-    const strokes = wiresAtInk(ctx);
-    const bodies = new Map(
-      visibleInstanceBounds(doc, resolver).map((b) => [b.id, b.bounds]),
-    );
-    let projection:
-      ReturnType<typeof deriveElectricalTopologyProjection> | undefined;
-    return new Map(
-      ctx.visible.map((a) => {
+function labelReadings(
+  doc: SchematicDocument,
+  resolver: SymbolResolver,
+  stopped?: () => boolean,
+) {
+  return planningMemo(
+    doc,
+    resolver,
+    "drawingLabelReadings",
+    () => {
+      const ctx = createLabelClearanceContext(doc, resolver);
+      if (stopped?.()) return;
+      const strokes = wiresAtInk(ctx);
+      if (stopped?.()) return;
+      const bodies = new Map(
+        visibleInstanceBounds(doc, resolver).map((b) => [b.id, b.bounds]),
+      );
+      let projection:
+        ReturnType<typeof deriveElectricalTopologyProjection> | undefined;
+      const entries = [];
+      for (const a of ctx.visible) {
+        if (stopped?.()) return;
         let piece: string | undefined;
         let pins: string[] | undefined;
         if (a.kind === "net-label" || a.kind === "power-label") {
           projection ??= deriveElectricalTopologyProjection(doc, resolver);
+          if (stopped?.()) return;
           piece = pieceOf(doc, resolver, projection, a, ctx.routing);
           if (piece) pins = terminalsOf(projection, piece);
         }
@@ -146,7 +158,7 @@ function labelReadings(doc: SchematicDocument, resolver: SymbolResolver) {
             : undefined;
         const findings = ctx.findingsAt(a);
         const wires = strokes(box);
-        return [
+        entries.push([
           a.id,
           {
             ...findings,
@@ -158,10 +170,13 @@ function labelReadings(doc: SchematicDocument, resolver: SymbolResolver) {
             margin: body ? captionMargin(box, body, bodies.values()) : Infinity,
             separated: body ? separated(ctx, box, body) : false,
           },
-        ];
-      }),
-    );
-  });
+        ] as const);
+      }
+      if (stopped?.()) return;
+      return new Map(entries);
+    },
+    (value) => value !== undefined,
+  );
 }
 
 // Preserving a count alone can trade the clearance of one label for
@@ -170,10 +185,14 @@ export function compareLabelReadings(
   before: SchematicDocument,
   after: SchematicDocument,
   resolver: SymbolResolver,
+  stopped?: () => boolean,
 ) {
+  if (stopped?.()) return;
   if (!before.annotations.length && !after.annotations.length) return "same";
-  const original = labelReadings(before, resolver);
-  const next = labelReadings(after, resolver);
+  const original = labelReadings(before, resolver, stopped);
+  if (!original || stopped?.()) return;
+  const next = labelReadings(after, resolver, stopped);
+  if (!next || stopped?.()) return;
   if (original.size !== next.size) return "worse";
   let clearer = false;
   for (const [id, prior] of original) {

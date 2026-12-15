@@ -244,3 +244,43 @@ editor and 51 slow tests. With the optional bridge enabled, a repeat
 passed 23 tests with the known RC golden and 25-cell timing failures.
 The first attempt also hit a worker start timeout. The RC project and
 SVG were identical to those generated on the baseline.
+
+## Round 8 — changes-requested
+
+The three P2 findings at `0a6d62dd` concern the transition from the
+incumbent to the trial in the readability and label comparisons and
+the transition from clearance to grouping in R184 drafting repair.
+The outer trial already rejects an interrupted drawing. A timed pass
+should also avoid starting the next document-level scan or retaining
+incomplete results for a later lookup.
+
+## Changes after round 8
+
+The new readability, caption and grouping checks reproduced all three
+findings on `0a6d62dd`. A completed count can be reused when the second
+document is interrupted. A partial clearance or label scan must be
+recomputed. All six new regressions failed before the fix and all 51
+focused tests passed afterwards. The same stop check guards the
+corresponding paired scans during optional caption refinement.
+
+With the revised planner, the first unplaced graph in each of 16
+synthetic families was tested both with and without names. One variant
+had no usable guide and both public planners refused it with the same
+diagnostic. The other 31 each improved under full planning. A separate
+probe of topology search and emission interrupted the 31 guides 1,085
+times. Every returned plan replayed and passed Gate 0. The earlier
+drawing was retained 565 times and a verified improvement 520 times.
+
+The full local suites passed 2,027 layout, 524 derived, 126 editor and
+51 slow checks. The optional Python bridge is separate. Two runs under
+load had the known golden and 25-cell failures plus a timeout waiting
+for the editable worker to start. Its RC project and SVG still match
+the baseline byte for byte. Repeat the bridge under lighter load and
+report that result on the PR.
+
+The previous CI job exceeded the existing five-second limit in the
+crossing tests. The push job on the unmodified base `e9275303`
+([run 49473684861](https://github.com/huyangc/auto-canvas/actions/runs/49473684861))
+also exceeded those limits and three symmetry timeouts. Locally, all
+23 checks in the four affected files passed with the original limits.
+Keep the CI gate and test budgets unchanged.

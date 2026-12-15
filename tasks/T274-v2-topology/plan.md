@@ -297,3 +297,22 @@ Keep the additional labelled validation bank sealed until after the
 revision is frozen. Compare the full seed 1 results to `f112ed09`,
 including edit hashes, refusals, fallback flags and every energy
 term. An untimed run must produce the same results.
+
+## Eighth PR review follow-up
+
+The latest review identifies the same cooperative stop rule at three
+boundaries in shared drawing comparisons. Address it in
+`packages/auto-layout/src/{readability,readability-selection,drawing-labels,drawing-guards,clear-drafting-edges}.ts`
+and the private caption retry. Stop before scanning the second document
+if the first consumed the reserve. Distinguish incomplete comparisons
+from a successful match or a label regression. Cache only complete
+answers for abortable reads in `planning-reuse.ts`. Leave the ordinary
+cache semantics for other queries in place.
+
+Also check the corresponding whole-drawing boundaries in
+`drawing-ports.ts`, `series-rc-layout.ts`, `clear-struck-labels.ts`
+and `caption-lines.ts`. Keep other callers' defaults and scoring
+unchanged. Cover interruption and retry in the current synthetic guard
+suite. Recheck the matched full-corpus run against both `f112ed09`
+and `0a6d62dd` without time limits. The additional bank with device
+names remains sealed until release.

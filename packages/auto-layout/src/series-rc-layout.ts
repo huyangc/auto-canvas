@@ -814,8 +814,10 @@ export function preservesReadableRcBranches(
   after: SchematicDocument,
   res: SymbolResolver,
   verifiedTranslation?: Point,
+  stopped?: () => boolean,
 ) {
   const { readable, unreadable } = observedBranches(before, res);
+  if (stopped?.()) return false;
   if (!readable.length) return true;
   const kept = new Map(
     observedBranches(after, res).readable.map((b) => [b.junction, b]),

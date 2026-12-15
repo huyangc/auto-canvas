@@ -396,7 +396,7 @@ function seatDraftingGroups(
   const audit = auditRouting(final, resolver, ownerOverlaps);
   if (
     stop?.() ||
-    (!improvesReadability(before.document, final, resolver) &&
+    (!improvesReadability(before.document, final, resolver, stop) &&
       (audit.crossings > oldAudit.crossings ||
         audit.bends > oldAudit.bends ||
         audit.wireLength > oldAudit.wireLength)) ||
