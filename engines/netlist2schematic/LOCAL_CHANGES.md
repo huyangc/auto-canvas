@@ -653,3 +653,5 @@ Port-driven alternative for new structured formal drawings, guarded by validated
 | `tests/test_channel_compaction.py` | Local addition |
 | `tests/test_projection.py` | Local addition |
 | `tests/test_axis_selection.py` | Local addition |
+| `docs/rsi-eval100/paired-projection-20261215.md` | Local addition |
+| `docs/rsi-eval100/paired-projection-20261215.csv` | Local addition |
