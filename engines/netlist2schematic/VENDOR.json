@@ -2257,8 +2257,8 @@
       "sha256": "0770312b62bc94627e36e8e119ca806cc16a532a5e7b4360c0a304674459b616",
       "upstreamBlob": "993472cf0f724f8199cacc1b391a3dd377102639",
       "local": {
-        "sha256": "e121e61587afe7ce981af36f24aa27c677cbec984176ef213ff952d3ece41c64",
-        "task": "T244; RSI-eval100; RSI-eval100-round3; Routing-reliability-20261212"
+        "sha256": "23fd626a84f87e8a18069642f26a0e91a6c3e0687744b7c893bc024140c9c503",
+        "task": "T244; RSI-eval100; RSI-eval100-round3; Routing-reliability-20261212; T274"
       }
     },
     "netlist2schematic/routing/sa_routing.py": {
@@ -4475,7 +4475,16 @@
         "task": "T274",
         "added": true
       }
+    },
+    "tests/test_run_bounds.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "493ece93d8e401a3bcf45d591e44fe34a00e376144ec8c29fbb85f12c33180c1",
+        "task": "T274",
+        "added": true
+      }
     }
   },
-  "localChangesSha256": "519aa989d84f6fd7973c0e2ef934c111dad891485e748a5a3a944ce1f85e7ca9"
+  "localChangesSha256": "48847745b7bc3c23f12f49f17a7d0cd3778d90ecb2c578aa70dc4a20ef7cd851"
 }
