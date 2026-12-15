@@ -1227,7 +1227,7 @@
       "sha256": "3db7a7145fe1a8fcd42f060297791200d0a17541374d479b3bf82dcc909bb58e",
       "upstreamBlob": "6129aa3462e00c44a6c9164158c8ac5363ccb8e1",
       "local": {
-        "sha256": "0f4a2e322945871d0b7d5926875ab43275552724215eda4036420987d2dd5c18",
+        "sha256": "15cdb6eec0b768cd2ef80e8c55c48d352edb57ed4c51acc4c7aca808b84cb1a2",
         "task": "RSI-eval100; RSI-round4; RSI-layout-round5; RSI-selection-taps; T274"
       }
     },
@@ -4026,7 +4026,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "9a1b40bd9448d923627f603465166f9fa7b6916d01960b2e7d42e911121e305f",
+        "sha256": "c774d759d28fe83acf8bb6c16a172474c03b0386d4875976396ccd1123a81228",
         "task": "T274",
         "added": true
       }
@@ -4282,7 +4282,34 @@
         "task": "T274",
         "added": true
       }
+    },
+    "netlist2schematic/plugins/composition/alternatives.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "8f7869d7348b7ff07ed5bb9cf561828a3009054c00d79de4135119205a0d1970",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/rank_projection.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "05fbd37a02c5e54d02825703fa96439c81b5deee1b4ef73fc28a8dc2189ad6bb",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "tests/test_axis_selection.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "15eaf20eb5ebe31cf7ecbb18c2455ace7400f7d85190b8bf23ca9ad094a304ac",
+        "task": "T274",
+        "added": true
+      }
     }
   },
-  "localChangesSha256": "71ffc21f68b528ff06a903c7a9979afba077011fba40c54e5896bf2fe21ba6b7"
+  "localChangesSha256": "47822429d3920ae41619e5f5a0e3847eedf8b98a08ee0fb8ed610c937e28d235"
 }

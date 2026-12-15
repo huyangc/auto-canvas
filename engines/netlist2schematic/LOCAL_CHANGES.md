@@ -577,6 +577,7 @@ Experimental CLI option, its tests and the paired review record. The default pat
 | `netlist2schematic/flow/candidate_pipeline.py` | Local override |
 | `netlist2schematic/flow/run_flow.py` | Local override |
 | `netlist2schematic/plugins/composition/__init__.py` | Local addition |
+| `netlist2schematic/plugins/composition/alternatives.py` | Local addition |
 | `netlist2schematic/plugins/composition/arms.py` | Local addition |
 | `netlist2schematic/plugins/composition/axis_reading.py` | Local addition |
 | `netlist2schematic/plugins/composition/bands.py` | Local addition |
@@ -593,6 +594,7 @@ Experimental CLI option, its tests and the paired review record. The default pat
 | `netlist2schematic/plugins/composition/ladders.py` | Local addition |
 | `netlist2schematic/plugins/composition/port_paths.py` | Local addition |
 | `netlist2schematic/plugins/composition/ports.py` | Local addition |
+| `netlist2schematic/plugins/composition/rank_projection.py` | Local addition |
 | `netlist2schematic/plugins/composition/reading.py` | Local addition |
 | `netlist2schematic/plugins/composition/retention.py` | Local addition |
 | `netlist2schematic/plugins/composition/ribbons.py` | Local addition |
@@ -607,3 +609,4 @@ Experimental CLI option, its tests and the paired review record. The default pat
 | `docs/rsi-eval100/composition-20261215.md` | Local addition |
 | `docs/rsi-eval100/composition-20261215.csv` | Local addition |
 | `tests/test_projection.py` | Local addition |
+| `tests/test_axis_selection.py` | Local addition |

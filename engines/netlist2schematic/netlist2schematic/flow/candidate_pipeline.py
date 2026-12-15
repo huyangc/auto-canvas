@@ -262,9 +262,10 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
                     record['presentation_validation'] = deepcopy(check)
     if composition == 'auto':
         from netlist2schematic.plugins.composition.choose import compare
+        archived_projection = [] if candidate_archive is not None else None
         selected, selection, experiment = compare(selected, selection, par, source, cell,
             options or RoutingOptions(), simplify_policy, simplify_seconds, route_tradeoff,
-            presentation_check, budget)
+            presentation_check, budget, archive=archived_projection)
         report['composition'] = experiment
         if selected[8] == '4':
             results.append(selected)
@@ -274,6 +275,10 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
             report['candidate_order'].append('4')
             cleanup = dict(policy='composition_after_primary_cleanup', primary=cleanup,
                            composition=experiment['cleanup'])
+        elif archived_projection:
+            # Keep the leading screened-out alternative for post-selection
+            # audit. It can never be used as the published result here.
+            results.extend(archived_projection)
     _, placement, comps, nets, index, metadata, routed, quality, identifier = selected
     report.update(selected_candidate=identifier, selected_stage=metadata.get('routing_stage', 'normal'),
                   reference_fallback_used=identifier == '1', selection=deepcopy(selection),

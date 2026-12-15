@@ -1,0 +1,117 @@
+"""Search independent port projections within one deadline and one validation policy."""
+
+from collections import Counter
+from time import perf_counter
+
+from netlist2schematic.routing.orthogonal_router import RoutingFailure
+from netlist2schematic.routing.routing_rules import build_scene, static_shape_conflicts
+from netlist2schematic.routing.sa_routing import RoutingValidationError
+
+from .axis_reading import reading
+from .bands import bands
+from .bundles import bundles
+from .ports import stations
+from .ribbons import ribbons
+from .search import estimate, shape
+from .tracks import solve
+
+
+def proposal_sets(par, m, g, deadline):
+    if not m.gates:
+        return
+    # Each family has its own structural evidence and no access to a
+    # previously generated drawing. Rows and columns are not interchangeable.
+    split = any(n not in m.rails and len(m.above[n]) + len(m.below[n]) >= 3 for n in m.depth)
+    sources = []
+    if g.arms:
+        sources.append(ribbons)
+        if split:
+            sources.append(bands)
+    if any((k not in m.gates) for k in range(len(m.comps))):
+        sources.append(stations)
+    if len(m.vertical) != len(set(m.vertical.values())) or "voltage-source" in m.types:
+        sources.append(bundles)
+    for family in sources:
+        end = min(deadline, perf_counter() + 0.17)
+        yield family.__name__, family(par, m, g, end), end
+
+
+def departures(scene):
+    # A pair of opposite-facing terminals belonging to distinct nets needs
+    # a channel for at least one bend. This is a priority, never a clearance.
+    sides = []
+    pressure = 0
+    for pins in scene.pins.values():
+        for p in pins:
+            if not p.direction[0]:
+                continue
+            pressure += sum(
+                q.direction[0] == -p.direction[0]
+                and p.point[1] == q.point[1]
+                and abs(p.escape[0] - q.escape[0]) < 17
+                for q in sides
+            )
+        sides.extend(q for q in pins if q.direction[0])
+    return pressure
+
+
+def inventory(par, m, nets, index, g, options, deadline, stats):
+    seen = set()
+    for name, projections, end in proposal_sets(par, m, g, deadline):
+        info = dict(shapes=0, valid_shapes=0, tried=0, complete=0)
+        stats[name] = info
+        items = []
+        for pl in projections:
+            if perf_counter() >= end or len(items) >= 60:
+                break
+            key = shape(pl)
+            if key in seen or len(pl.comp_at) != len(m.comps):
+                continue
+            seen.add(key)
+            info["shapes"] += 1
+            try:
+                scene = build_scene(par, nets, pl, index, options, deadline=deadline)
+                if static_shape_conflicts(scene, deadline=deadline):
+                    continue
+            except (RoutingFailure, RoutingValidationError):
+                continue
+            view = reading(m, pl, g)
+            predicted = (
+                estimate(m, pl, index, nets) + 2.25 * view["penalty"] + 285 * departures(scene)
+            )
+            items.append((predicted, pl, scene))
+        info["valid_shapes"] = len(items)
+        count = Counter()
+        ranked = []
+        for value, pl, scene in sorted(items, key=lambda q: q[0]):
+            order = tuple(sorted(range(len(m.names)), key=pl.pos_of))
+            ranked.append((value + 75 * count[order], pl, scene))
+            count[order] += 1
+        for rank, (value, pl, scene) in enumerate(sorted(ranked, key=lambda q: q[0])[:10]):
+            yield rank, name, value, pl, scene
+
+
+def projections(par, m, nets, index, g, options, deadline, stats):
+    cutoff = min(deadline, perf_counter() + 0.60)
+    ordered = sorted(
+        inventory(par, m, nets, index, g, options, cutoff, stats), key=lambda q: (q[0] // 2, q[2])
+    )
+    # Compare different arrangements before spending time on a second
+    # spacing of the same one. Only the native validator can certify a route.
+    best = float("inf")
+    for rank, name, predicted, pl, scene in ordered[:22]:
+        if perf_counter() >= deadline:
+            return
+        if rank >= 2 and predicted > best * 1.5 + 120:
+            continue
+        if sum(z["complete"] for z in stats.values()) >= 10:
+            return
+        stats[name]["tried"] += 1
+        try:
+            result = solve(par, nets, pl, index, scene, deadline)
+        except (RoutingFailure, RoutingValidationError):
+            continue
+        if result is not None:
+            stats[name]["complete"] += 1
+            best = min(best, predicted)
+            yield name, pl, result
