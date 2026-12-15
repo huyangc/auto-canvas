@@ -2350,7 +2350,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   input and output sides, through connections to blocks and receiving
   gates, centred tails and T branches, repeated rows, parallel load
   pitch and drafting ownership. If a free caption group loses its owner,
-  try a rigid translation with the owner. Check nearby offsets up to
+  try a rigid translation with the owner. Keep unowned groups in place
+  as obstacles during caption repair. Check nearby offsets up to
   four grids per axis if that seat is obstructed. Require the same
   relative reference point on a nearby move of an arrow group. Reject
   new wire contacts even if the net already touched the group. Check

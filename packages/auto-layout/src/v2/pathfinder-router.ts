@@ -253,14 +253,16 @@ function routeTree(
     horizontal = 2,
     vertical = 4,
     pass = 8,
-    known = 16;
+    known = 16,
+    inTree = 32;
   const occupancy = (vertex: number) => {
-    const cached = flags[vertex];
-    if (cached) return cached;
+    const cached = flags[vertex]!;
+    if (cached & known) return cached;
     const touched = congestion.nodeTouch.get(vertex);
     const h = congestion.horizPass.get(vertex);
     const v = congestion.vertPass.get(vertex);
     const value =
+      cached |
       known |
       (touched && touched.size > (touched.has(netId) ? 1 : 0) ? touch : 0) |
       (h && h.size > (h.has(netId) ? 1 : 0) ? horizontal : 0) |
@@ -269,17 +271,21 @@ function routeTree(
     flags[vertex] = value;
     return value;
   };
-  const treeVerts = new Set<number>([vKey(termNodes[0]!.ix, termNodes[0]!.iy)]);
+  // Grow this tree in insertion order. A newly joined vertex may not have
+  // been checked for congestion yet, so keep membership separate from known.
+  const treeList: Point[] = [];
+  const join = (vk: number) => {
+    if (flags[vk]! & inTree) return;
+    flags[vk] = flags[vk]! | inTree;
+    treeList.push({ x: xs[vk % W]!, y: ys[Math.floor(vk / W)]! });
+  };
+  join(vKey(termNodes[0]!.ix, termNodes[0]!.iy));
   const treeEdges: { horiz: boolean; lineIdx: number; stepIdx: number }[] = [];
   const remaining = termNodes.slice(1);
   let failed = false;
 
   const beginSearch = workspace?.beginSearch ?? pathSearches(gridGraph);
   const findPathToTree = (src: (typeof termNodes)[number]) => {
-    const treeList = [...treeVerts].map((vk) => ({
-      x: xs[vk % W]!,
-      y: ys[Math.floor(vk / W)]!,
-    }));
     const hDist = (ix: number, iy: number) => {
       let best = Infinity;
       const x = xs[ix]!;
@@ -322,7 +328,7 @@ function routeTree(
 
       const dir = cur.s % 3;
       const vk = (cur.s - dir) / 3;
-      if (dir !== 0 && treeVerts.has(vk)) {
+      if (dir !== 0 && flags[vk]! & inTree) {
         goalState = cur.s;
         break;
       }
@@ -388,7 +394,7 @@ function routeTree(
         )
           continue;
 
-        const isOwnTreeGoal = treeVerts.has(nVk);
+        const isOwnTreeGoal = (occupied & inTree) !== 0;
         if (
           strictLegal &&
           !isOwnTreeGoal &&
@@ -397,8 +403,7 @@ function routeTree(
           continue;
         }
 
-        if (isBend && strictLegal && occupancy(vk) & pass && !treeVerts.has(vk))
-          continue;
+        if (isBend && strictLegal && occupancy(vk) & pass) continue;
 
         const sdx = Math.sign(p1x - p0x);
         const sdy = Math.sign(p1y - p0y);
@@ -505,8 +510,8 @@ function routeTree(
       const horiz = iyA === iyB;
       const lineIdx = horiz ? iyA : ixA;
       const stepIdx = horiz ? Math.min(ixA, ixB) : Math.min(iyA, iyB);
-      treeVerts.add(vA);
-      treeVerts.add(vB);
+      join(vA);
+      join(vB);
       treeEdges.push({ horiz, lineIdx, stepIdx });
     }
     return true;
@@ -517,9 +522,9 @@ function routeTree(
     const priority = ({ ix, iy, outward }: (typeof pending)[number]) => {
       let distance = Infinity;
       let collinear = false;
-      for (const vk of treeVerts) {
-        const dx = xs[vk % W]! - xs[ix]!;
-        const dy = ys[Math.floor(vk / W)]! - ys[iy]!;
+      for (const point of treeList) {
+        const dx = point.x - xs[ix]!;
+        const dy = point.y - ys[iy]!;
         distance = Math.min(distance, Math.abs(dx) + Math.abs(dy));
         if (
           (dx === 0 || dy === 0) &&

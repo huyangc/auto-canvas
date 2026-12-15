@@ -6,7 +6,11 @@ import {
   matchedModulesV2,
   moduleRowCandidatesV2,
 } from "./placer-module-layout.js";
-import type { SchematicDocument } from "@icm/model";
+import {
+  freezeSnapshot,
+  isFrozenSnapshot,
+  type SchematicDocument,
+} from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import { packBranchesV2 } from "./branch-packing.js";
 import { generateFunctionalCandidatesV2 } from "./placer-functional.js";
@@ -312,6 +316,13 @@ export function planAutoLayoutV2(
           };
         }
 
+        // All trial integrity checks compare against the same presentation.
+        // Own this one snapshot so existing plan-scoped readers can reuse
+        // its electrical signature without freezing the caller's document.
+        if (!isFrozenSnapshot(compiled.presentedSource))
+          compiled.presentedSource = freezeSnapshot(
+            structuredClone(compiled.presentedSource),
+          );
         const probes = captureMarkerAnchorsV2(document, resolver);
         const { lockedDrafting, draftingConflict, finalDraftingConflict } =
           draftingClearanceV2(compiled, resolver, fixed);

@@ -246,11 +246,15 @@ export function preserveNotes(
     if (!prior || !before.drafting?.objects.length || stop()) return;
     const originals = new Map(after.drafting?.objects.map((o) => [o.id, o]));
     if (originals.size !== before.drafting.objects.length) return;
-    const groups = draftingGroups(before, resolver).filter((g) =>
-      g.objects.every((o) => {
-        const target = originals.get(o.id);
-        return target && target.kind === o.kind && free(o) && free(target);
-      }),
+    // Whole-layout translation also moves unowned ink with the sheet edge.
+    // A local caption repair must instead leave it in the obstacle set.
+    const groups = draftingGroups(before, resolver).filter(
+      (g) =>
+        g.owner &&
+        g.objects.every((o) => {
+          const target = originals.get(o.id);
+          return target && target.kind === o.kind && free(o) && free(target);
+        }),
     );
     if (!groups.length || stop()) return;
     const deltas = draftingDisplacements(before, after, resolver, groups);

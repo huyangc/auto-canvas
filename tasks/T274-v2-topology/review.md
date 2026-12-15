@@ -90,3 +90,41 @@ improved none of 66. Select one finalist to cap the cost per drawing.
 The trace estimates a change in aggregate development improvement from
 14.84% to 14.82%, with one fewer strict win. Compare both policies to
 the original main branch. No reserved input was used for this choice.
+
+## Round 3 — changes-requested
+
+Reviewed PR #278 at `83703779` against `133aada5`. The P2 requests
+keeping unowned drafting stationary when repairing a caption. The
+shared displacement helper skips those groups in the electrical loop,
+then assigns them a whole-drawing edge displacement in a second pass.
+Including them in a local repair can therefore move an unrelated title.
+Keep them as obstacles and limit the repair to groups with an owner.
+
+Two tests cover the direct and obstructed caption moves. The original
+implementation shifted the independent title by 100 and 50 units
+respectively. Both tests now pass without moving the title. The general
+edge-displacement logic is unchanged.
+
+CI also ran over five seconds in the large cascade (5.13 s) and a
+complementary clock placement (5.95 s). Timing samples across a mix
+of 19 placements, including unplaced synthetic graphs, showed 14% in
+Gate 0 and 20% in tree routing. Reusing the source-side evaluation on
+a private presentation snapshot leaves all electrical comparisons in
+place. Verify that the source stays mutable and that a later call sees
+edits.
+
+## Changes after round 3
+
+- Keep free titles and other ownerless drawing groups in the obstacle
+  set. Limit translations and seat retries to owned captions.
+- Accumulate pin extents directly and keep the ordered routing tree
+  separate from the per-point congestion bit. Cache the immutable
+  presentation's signature within the plan only. A three-part test
+  reproduced 21 reads of the same unplaced input before the change.
+  Each call now reads it once, and a second call sees the new reference.
+- The 19 stress and synthetic inputs produced the same edit hashes,
+  scores, crossing counts, bends and lengths in two alternating runs.
+  Summed thread CPU time fell from 133.82 to 123.26 seconds for these
+  last three accelerations. The separate grid comparison still matched
+  in all 3,000 trials. All 23 tests in the four affected timing suites
+  passed locally with their original budgets.
