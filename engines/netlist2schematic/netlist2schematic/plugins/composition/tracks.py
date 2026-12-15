@@ -20,6 +20,18 @@ from netlist2schematic.routing.sa_routing import (
 )
 
 
+def _turn_bounds(offsets, sides, axis, bend_cost):
+    """Lower bound on orthogonal travel plus unavoidable turns for this heading.
+
+    With no orthogonal displacement, an incompatible goal axis still costs
+    one turn. Outside the goal strip we must turn into the strip and may
+    also need to turn back. The final axis mismatch is charged at a goal.
+    """
+    straight = 0 if axis in sides else bend_cost
+    across = bend_cost if 1 - axis in sides else 2 * bend_cost
+    return [d + (across if d else straight) for d in offsets]
+
+
 class Tracks:
     def __init__(self, scene):
         self.scene = scene
@@ -116,6 +128,9 @@ class Tracks:
         yt, yb = min(i // w for i in goals), max(i // w for i in goals)
         hx = [max(self.x[xl] - x, x - self.x[xr], 0) for x in self.x]
         hy = [max(self.y[yt] - y, y - self.y[yb], 0) for y in self.y]
+        sides = set(goals.values())
+        horizontal = _turn_bounds(hy, sides, 0, o.bend_cost)
+        vertical = _turn_bounds(hx, sides, 1, o.bend_cost)
         queue = [(0, 0, begin)]
         dist, parent = {begin: 0}, {}
         best, target = float("inf"), None
@@ -158,7 +173,8 @@ class Tracks:
                     if value >= dist.get(state, 1e30):
                         continue
                     dist[state], parent[state] = value, code
-                    heappush(queue, (value + hx[j % w] + hy[j // w], value, state))
+                    bound = hy[q] + vertical[x] if k else hx[q] + horizontal[y]
+                    heappush(queue, (value + bound, value, state))
         if target is None:
             return None
         path = []
