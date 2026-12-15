@@ -943,7 +943,7 @@ export function emitAndPolishLayoutV2(
     stop,
   );
   if (stop?.()) return null;
-  const dGroups = draftingGroups(ir.source, resolver);
+  const dGroups = draftingGroups(ir.source, resolver, undefined, stop);
   if (dGroups.length) {
     if (stop?.()) return null;
     result = followDraftingGroups(
@@ -957,7 +957,8 @@ export function emitAndPolishLayoutV2(
     );
   }
   if (stop?.()) return null;
-  result = preserveDraftingInterfaces(ir.source, resolver, result);
+  result = preserveDraftingInterfaces(ir.source, resolver, result, stop);
+  if (stop?.()) return null;
 
   if (
     result.diagnostics.some((d) => d.severity === "error") &&
@@ -1015,5 +1016,5 @@ export function emitAndPolishLayoutV2(
     polished.document,
     resolver,
   );
-  return { result, gate0, finalDocument: polished.document };
+  return stop?.() ? null : { result, gate0, finalDocument: polished.document };
 }

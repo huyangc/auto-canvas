@@ -30,8 +30,11 @@ export function repairObjectNetLabelOwnershipV2(
   const replayed = preview(source, resolver, result.edits);
   if (!replayed.ok || stop?.()) return result;
   const beforeOwnership = createLabelOwnership(presentedSource, resolver);
+  if (stop?.()) return result;
   const ctx = createLabelClearanceContext(replayed.document, resolver);
+  if (stop?.()) return result;
   const afterOwnership = createLabelOwnership(replayed.document, resolver, ctx);
+  if (stop?.()) return result;
   const profile = resolveDocumentStyleProfile(replayed.document.presentation);
   const grid = replayed.document.presentation.grid;
   const repairEdits: SchematicEdit[] = [];
@@ -203,7 +206,7 @@ export function repairObjectNetLabelOwnershipV2(
     return result;
   }
   const checked = preview(source, resolver, [...result.edits, ...repairEdits]);
-  return checked.ok
+  return checked.ok && !stop?.()
     ? { ...result, edits: [...result.edits, ...repairEdits] }
     : result;
 }

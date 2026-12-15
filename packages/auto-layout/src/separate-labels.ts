@@ -35,7 +35,9 @@ export function separateLabels(
   if (!replay.ok || stop?.()) return result;
   const d = replay.document;
   const ctx = createLabelClearanceContext(d, resolver);
+  if (stop?.()) return result;
   const seatAllowed = cellPortLabelSeats(d, resolver, options.plannedCellPorts);
+  if (stop?.()) return result;
   const fixed = new Set(options.fixedInstanceIds);
   for (const owner of [...d.constraints, ...d.layoutGroups])
     if (owner.locked) for (const id of owner.objectIds) fixed.add(id);
@@ -89,6 +91,7 @@ export function separateLabels(
       for (let ix = -radius; ix <= radius; ix++)
         for (let iy = -radius; iy <= radius; iy++) {
           if (Math.max(Math.abs(ix), Math.abs(iy)) !== radius) continue;
+          if (stop?.()) return result;
           const { x, y } = integerPoint({
             x: old.position.x + ix * step,
             y: old.position.y + iy * step,

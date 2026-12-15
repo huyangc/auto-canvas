@@ -46,15 +46,20 @@ function railDatumMoves(
   document: SchematicDocument,
   resolver: SymbolResolver,
   probes: ReadonlySet<string>,
+  stop?: () => boolean,
 ) {
   const roles = classifyNets(document, resolver);
+  if (stop?.()) return [];
   const rails = deriveEffectiveRails(document, resolver, roles);
+  if (stop?.()) return [];
   const markers = new Set(
     document.instances
       .filter((i) => isMarkerV2(i, resolver))
       .map(({ id }) => id),
   );
+  if (stop?.()) return [];
   const boxes = visibleInstanceBounds(document, resolver);
+  if (stop?.()) return [];
   const core = boxes.filter(({ id }) => !markers.has(id));
   const exposed = document.instances.flatMap((instance) => {
     if (
@@ -96,6 +101,7 @@ function verticalDrop(
   resolver: SymbolResolver,
   marker: Instance,
   y: number,
+  stop?: () => boolean,
 ) {
   const routes = document.routes.filter((route) =>
     routeEndpoints(route).some(
@@ -116,12 +122,15 @@ function verticalDrop(
   const dy = y - marker.placement.position.y;
   if (!end || !next || end.x !== next.x || (end.y - next.y) * dy <= 0) return;
 
+  if (stop?.()) return;
   const crossings = auditRouting(document, resolver).crossings;
   // Prove the preview extended only this vertical leg.
   return (after: SchematicDocument) => {
     const nextGeometry = resolveDocumentRoutingGeometry(after, resolver);
     return (
+      !stop?.() &&
       auditRouting(after, resolver).crossings <= crossings &&
+      !stop?.() &&
       geometry.routes.size === nextGeometry.routes.size &&
       [...geometry.routes].every(([id, before]) => {
         const updated = nextGeometry.routes.get(id)?.centerline;
@@ -207,9 +216,10 @@ export function polishMarkerPositionsV2(
         .flat(2)
         .map(({ instanceId }) => instanceId),
     ]),
+    stop,
   )) {
     if (stop?.()) break;
-    const guard = verticalDrop(current, resolver, instance, y);
+    const guard = verticalDrop(current, resolver, instance, y, stop);
     if (guard && instance.placement)
       move(instance, { x: instance.placement.position.x, y }, guard);
   }

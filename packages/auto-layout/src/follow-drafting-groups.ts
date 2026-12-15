@@ -194,6 +194,7 @@ function seatDraftingGroups(
     placed.document,
     resolver,
     groups,
+    stop,
   );
   if (!deltas || stop?.()) return;
   const pins = groups.some(
@@ -416,7 +417,9 @@ function seatDraftingGroups(
     // apply. A remote unowned block cannot win by merely changing its span.
     if (stop?.() || !followingOnly || !groups.every((g) => g.owner)) return;
     const unowned = (document: SchematicDocument) =>
-      draftingGroups(document, resolver).filter((g) => !g.owner).length;
+      draftingGroups(document, resolver, undefined, stop).filter(
+        (g) => !g.owner,
+      ).length;
     const remaining = unowned(final);
     if (stop?.() || remaining >= unowned(before.document)) return;
   }

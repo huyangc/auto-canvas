@@ -275,3 +275,25 @@ Use the updated editor tests as part of local validation.
 ```sh
 pnpm test:local apps/editor/src/features/auto-layout --maxWorkers=2
 ```
+
+## Seventh PR review follow-up
+
+A private topology trial can still enter a new document-level operation
+after it consumes the 100 ms reserve. Extend the cancellation work to
+`packages/auto-layout/src/drafting-interface.ts`. Recheck after the
+frame preview, before the next whole-document label context or net
+projection, and between comparable operations during caption and
+marker validation. Cover the review findings with controlled stops
+and check that work without the optional stop retains its behaviour.
+
+Cancellation is cooperative. Let an individual synchronous operation
+such as a transaction replay or a geometry query finish. Check at
+document-level boundaries and when starting a new trial, retry or
+validation. Discard an interrupted trial, even if a subsequent clock
+reading moves backwards. Do not skip any check on an accepted drawing
+or change V1 or the scoring rules.
+
+Keep the additional labelled validation bank sealed until after the
+revision is frozen. Compare the full seed 1 results to `f112ed09`,
+including edit hashes, refusals, fallback flags and every energy
+term. An untimed run must produce the same results.

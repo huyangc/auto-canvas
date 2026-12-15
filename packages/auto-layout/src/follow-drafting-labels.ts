@@ -71,12 +71,18 @@ function labelTargets(
   source: SchematicDocument,
   final: SchematicDocument,
   resolver: SymbolResolver,
+  stop?: () => boolean,
 ) {
-  const dots = branchDots(source, resolver),
-    destinations = branchDots(final, resolver);
+  const dots = branchDots(source, resolver);
+  if (stop?.()) return;
+  const destinations = branchDots(final, resolver);
+  if (stop?.()) return;
   const parts = visibleInstanceBounds(source, resolver);
+  if (stop?.()) return;
   const sourceRouting = resolveDocumentRoutingGeometry(source, resolver);
+  if (stop?.()) return;
   const finalRouting = resolveDocumentRoutingGeometry(final, resolver);
+  if (stop?.()) return;
   const drawings = (source.drafting?.objects ?? [])
     .filter((o) => o.kind !== "text")
     .map(
@@ -200,6 +206,7 @@ export function placementDrafting(
   if (!layer?.objects.some((o) => localLabel(o) && o.anchor.kind !== "free"))
     return layer;
   const targetFor = labelTargets(source, source, resolver);
+  if (!targetFor) return layer;
   const routing = resolveDocumentRoutingGeometry(source, resolver);
   const objects = layer.objects.filter((o) => {
     if (!localLabel(o) || o.anchor.kind === "free") return true;
@@ -225,6 +232,7 @@ function seat(
   const origin = resolveAnchorTargetPosition(doc, target.id);
   if (!origin) return;
   const context = createLabelClearanceContext(doc, resolver);
+  if (stop?.()) return;
   const onObject = (at: Point): Text => ({
     ...text,
     anchor: {
@@ -269,6 +277,7 @@ function seat(
       (o) =>
         resolveDraftingObjectGeometry(doc, resolver, o, context.routing).bounds,
     );
+  if (stop?.()) return;
   const obstacles = [
     ...drawBounds,
     ...visibleInstanceBounds(doc, resolver).map((i) => i.bounds),
@@ -336,7 +345,8 @@ export function followDraftingLabels(
   const placed = preview(source, resolver, result.edits);
   if (!placed.ok || stop?.()) return result;
   let working = placed.document;
-  const targetFor = labelTargets(source, working, resolver);
+  const targetFor = labelTargets(source, working, resolver, stop);
+  if (!targetFor || stop?.()) return result;
   const routing = resolveDocumentRoutingGeometry(source, resolver);
   const extra: SchematicEdit[] = [];
   for (const text of labels) {
@@ -345,6 +355,7 @@ export function followDraftingLabels(
     if (ink.width > 4 * ink.height) continue;
     const target = targetFor(text, ink);
     if (!target) continue;
+    if (stop?.()) return result;
     const next = seat(text, target, working, resolver, stop);
     if (stop?.()) return result;
     if (
@@ -363,12 +374,13 @@ export function followDraftingLabels(
   const edits = [...result.edits, ...extra];
   const replay = preview(source, resolver, edits);
   if (!replay.ok || stop?.()) return result;
+  const problems = auditRouting(replay.document, resolver).draftingProblems;
+  if (stop?.()) return result;
   result.edits = edits;
   result.diagnostics = result.diagnostics.filter(
     (d) => d.code !== "AUTO_LAYOUT_DRAFTING_OVERLAP",
   );
-  for (const message of auditRouting(replay.document, resolver)
-    .draftingProblems)
+  for (const message of problems)
     result.diagnostics.push({
       severity: "warning",
       code: "AUTO_LAYOUT_DRAFTING_OVERLAP",

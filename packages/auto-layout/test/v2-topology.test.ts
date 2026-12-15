@@ -10,6 +10,7 @@ import { createLabelClearanceContext } from "@icm/derived";
 import { draftingBounds } from "../src/geometry.js";
 import * as markerAnchors from "../src/v2/marker-anchors.js";
 import * as following from "../src/follow-drafting-groups.js";
+import * as frames from "../src/drafting-interface.js";
 import * as drawings from "../src/drawing-guards.js";
 import * as captions from "../src/v2/topology-captions.js";
 import * as transactions from "../src/transaction.js";
@@ -1160,5 +1161,84 @@ it("counts failed caption repairs against the five-search budget", () => {
   } finally {
     repair.mockRestore();
     check.mockRestore();
+  }
+});
+
+it("drops a private trial if the frame replay enters the reserve", () => {
+  const doc = ladder();
+  const center = { x: 0, y: -500 };
+  doc.drafting = {
+    objects: [
+      {
+        id: "frame",
+        kind: "rectangle",
+        zIndex: 0,
+        locked: false,
+        center,
+        width: 80,
+        height: 60,
+        rotation: 0,
+        lineStyle: "solid",
+        anchor: { kind: "free", position: center },
+      },
+    ],
+  };
+  const { ir, guide } = firstGuide(doc);
+  const interfaces = vi.spyOn(frames, "preserveDraftingInterfaces");
+  const replay = transactions.preview;
+  let calls = 0;
+  const preview = vi
+    .spyOn(transactions, "preview")
+    .mockImplementation((...args) => {
+      const v = replay(...args);
+      if (interfaces.mock.calls.length) calls++;
+      return v;
+    });
+  const stop = () => calls > 0;
+  try {
+    expect(
+      emitAndPolishLayoutV2(ir, guide, resolver, options, [], stop),
+    ).toBeNull();
+    expect(interfaces).toHaveBeenCalledTimes(1);
+    expect(interfaces.mock.calls[0]?.[3]).toBe(stop);
+    expect(calls).toBe(1);
+  } finally {
+    preview.mockRestore();
+    interfaces.mockRestore();
+  }
+});
+
+it("keeps a timed trial stopped when the wall clock moves back", () => {
+  const { doc, ir, guide } = firstGuide();
+  const anchors = captureMarkerAnchorsV2(doc, resolver);
+  const initial = emitAndPolishLayoutV2(ir, guide, resolver, options, anchors);
+  if (!initial?.gate0.ok) throw Error("Missing initial drawing");
+  const original = { final: initial.finalDocument, result: initial.result };
+  const clock = vi.spyOn(Date, "now").mockReturnValue(899);
+  let trials = 0;
+  try {
+    const result = topologyLayoutsV2(
+      ir,
+      guide,
+      [guide],
+      original,
+      resolver,
+      { ...options, search: { ...options.search, deadline: 1000 } },
+      (_, stop) => {
+        trials++;
+        clock.mockReturnValueOnce(900);
+        expect(stop()).toBe(true);
+        expect(stop()).toBe(true);
+        return null;
+      },
+      () => {
+        throw Error("Unexpected refinement");
+      },
+      () => false,
+    );
+    expect(trials).toBe(1);
+    expect(result).toBe(original);
+  } finally {
+    clock.mockRestore();
   }
 });
