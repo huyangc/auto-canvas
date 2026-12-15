@@ -1376,6 +1376,8 @@ def main(argv=None, default_mode='layered'):
             saved=bool(args.simplify_placement or args.reroute_placement))
         _validate_passive_skeleton(args.passive_skeleton,args.mode,args.layout_style,args.passive_layout,
             args.structure_layout,args.symmetry_layout,args.region_layout,args.readability_layout,args.attachment_layout,args.passive_embedding)
+        if args.composition == 'auto' and (args.simplify_placement or args.reroute_placement):
+            parser.error('saved-layout operations preserve coordinates and cannot request composition')
         if args.passive_skeleton!='off' and (args.simplify_placement or args.reroute_placement):
             parser.error('saved-layout operations preserve coordinates; they cannot request passive skeleton layout')
         if args.passive_embedding != 'off' and (args.simplify_placement or args.reroute_placement):
