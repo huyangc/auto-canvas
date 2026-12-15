@@ -1,9 +1,10 @@
 """Fixed-pair multi-objective preference. Supports are shared across candidates."""
 
 from .axis_reading import reading
+from .channel_reading import coupling_cost, traces
 from .comparison import decide, describe_stage
 
-VERSION = "preserve-and-project-5.1"
+VERSION = "preserve-and-project-6"
 
 
 def control_taps(m, pl):
@@ -22,12 +23,14 @@ def control_taps(m, pl):
     return dict(support=hits, error=round(error, 3))
 
 
-def describe_projection(m, p, metrics, g):
+def describe_projection(m, p, metrics, g, routes=None):
     return dict(
         active=len(m.gates),
         roles=reading(m, p, g),
         early=describe_stage(m, p, metrics),
         tap=control_taps(m, p),
+        channels=coupling_cost(m, p),
+        trace=traces(m, p, routes) if routes is not None else None,
     )
 
 
@@ -44,8 +47,27 @@ def concern(old, new):
     cross = y["crossings"] - x["crossings"]
     gain = old["roles"]["penalty"] - new["roles"]["penalty"]
     geometry = aa["organization"] - bb["organization"]
+    if not x["crossings"] and not x["bends"] and bends > 0:
+        return "unbroken_original"
     if not new["active"]:
         return None
+    if old["channels"]["source"] + 1.25 < new["channels"]["source"]:
+        return "lost_drive"
+    if old["channels"]["coupling"] + 1.0 < new["channels"]["coupling"]:
+        return "moved_channel"
+    if old["trace"] and new["trace"]:
+        extra = new["trace"]["exterior"] - old["trace"]["exterior"]
+        detour = new["trace"]["excursion"] - old["trace"]["excursion"]
+        if extra > max(300, x["wirelength"] * 0.14) and (bends > 1 or cross > 0):
+            return "outer_turn"
+        if detour > max(310, x["wirelength"] * 0.16) and bends > 0 and length > 0:
+            return "extra_trace"
+    if up("mirror") > 1.7 and up("series") >= 0:
+        return "split_mirror"
+    if up("tail_span") > 0.36 and up("unused") > 0.35 and (bends > 0 or length > 0):
+        return "stretch"
+    if up("unused") > 1.45 and up("tail_span") > 0.38:
+        return "drift"
     # Loss of corresponding identities cannot be offset by cosmetic details.
     if up("flip") > 0 or up("reverse") > 0:
         return "wrong_turn"
@@ -94,6 +116,17 @@ def priority(p):
     m = s["metrics"]
     return (
         p["tap"]["error"] * 142
+        + p["channels"]["coupling"] * 140
+        + p["channels"]["source"] * 150
+        + (
+            (
+                p["trace"]["exterior"] * 0.45
+                + p["trace"]["worst"] * 0.24
+                + p["trace"]["excursion"] * 0.24
+            )
+            if p["trace"]
+            else 0
+        )
         + p["roles"]["penalty"] * 1.55
         + s["organization"] * 0.98
         + 97 * s["stage_errors"]
@@ -114,6 +147,14 @@ def choose(old, new):
     gain = old["roles"]["penalty"] - new["roles"]["penalty"]
     if not new["active"]:
         return "improved" if orig == "better" else "no_channel_gain"
+    channels = old["channels"]["coupling"] - new["channels"]["coupling"]
+    if (
+        channels >= 0.52
+        and margin > 105
+        and gain >= -50
+        and after["stage_errors"] <= before["stage_errors"]
+    ):
+        return "improved"
     if orig == "better" and margin > 24:
         return "improved"
     if (

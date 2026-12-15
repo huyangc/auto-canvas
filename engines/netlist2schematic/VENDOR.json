@@ -4206,7 +4206,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "abc1131a8f43e7bcb70a7969a47b41a21c8badc17424d8e90f562118af73a7c1",
+        "sha256": "7033afcfcba578e611b0c32035a26f31486f06ca883e8b683cb763d981b26da9",
         "task": "T274",
         "added": true
       }
@@ -4215,7 +4215,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "efcc50390e18744e423cc7846da3297cb6e2d980a159a372126a336174be8bc4",
+        "sha256": "9dd2e6cfd3a0201d4be68614c506bd43f0e9f7f71df303a9a25de70f56bb4d14",
         "task": "T274",
         "added": true
       }
@@ -4296,7 +4296,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "05fbd37a02c5e54d02825703fa96439c81b5deee1b4ef73fc28a8dc2189ad6bb",
+        "sha256": "e58c3a527f479474d88eb80147c821b49b99687a0b1cda97686660ddfd41a6f2",
         "task": "T274",
         "added": true
       }
@@ -4327,7 +4327,25 @@
         "task": "T274",
         "added": true
       }
+    },
+    "netlist2schematic/plugins/composition/channel_reading.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "241f7332febad82dd50e32e90256d752c3b968aefdacce76ab62fc99090af441",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "tests/test_channel_reading.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "4269e1a05e95822b226ffa31ddaf919cc101be672651b0692fe1b203b9ea6ca4",
+        "task": "T274",
+        "added": true
+      }
     }
   },
-  "localChangesSha256": "b6ffeff9238c51e3a152f961e79c3db9bf28f4dabfcbfa8edeed222c66f3be0d"
+  "localChangesSha256": "34b86bcc8a1ee7fc6db301b77b4bbe652a4cd32be517a4ce2cd22e0be42f4705"
 }

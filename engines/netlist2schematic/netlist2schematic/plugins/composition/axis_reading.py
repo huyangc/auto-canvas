@@ -1,11 +1,11 @@
-"""V5 evaluation. Apply the same independent port relations to both drawings."""
+"""V6 evaluation. Apply the same independent port relations to both drawings."""
 
 from collections import Counter, defaultdict
 
 from .arms import frame_contacts, links
 from .topology import CONTROL
 
-VERSION = "branch-projection-5"
+VERSION = "branch-projection-6"
 
 
 def reading(m, p, g):
@@ -40,15 +40,18 @@ def reading(m, p, g):
                     i not in (left, right)
                     and x[left] < x[i] < x[right]
                     and abs(y[i] - y[left]) < 42
+                    and abs(y[i] - y[right]) < 42
                     for i in m.gates
                 ),
             )
             add("distance", max(0, pitch - 165) / 100)
         if left in m.gates:
-            if arm.origin == "cross" or (m.gates[left] == m.gates[right] and pitch < 182):
-                add("face", 1 - face[left] + face[right])
+            if arm.origin == "cross" or (
+                m.gates[left] == m.gates[right] and m.gates[left] not in m.rails
+            ):
+                add("face", 1 if pitch == 0 else 1 - face[left] + face[right])
             elif arm.origin == "fork" and m.gates[left] != m.gates[right]:
-                add("face", face[left] + 1 - face[right])
+                add("face", 1 if pitch == 0 else face[left] + 1 - face[right])
     for h in g.joins:
         a, b = g.arms[h.top].members
         i, j = g.arms[h.bottom].members[:: (-1 if h.flipped else 1)]

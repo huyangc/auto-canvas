@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
-from itertools import combinations
+from itertools import combinations, product
 
 from .topology import CONTROL
 
@@ -181,7 +181,69 @@ def correspondence(m):
                     continue
                 junction = "common"
             joins.append(Join(a, b, x != u, junction))
-    return Graph(arms, joins, centers, len(ambiguous - seen))
+    return reinforce(m, Graph(arms, joins, centers, len(ambiguous - seen)))
+
+
+def reinforce(m, g):
+    """A divider may inject another conduction leg at a matched tap.
+    A common gate at *corresponding* taps can disambiguate an extension;
+    one common gate without the two tap roles cannot.
+    """
+    used = {i for e in g.arms for i in e.members} | {k for _, _, k in g.centers}
+    arms = list(g.arms)
+    joins = list(g.joins)
+    while True:
+        pending = {}
+        claims = defaultdict(set)
+        for j, a in enumerate(arms):
+            for end in (0, 1):
+                u, v = a.ends(m, end)
+                if u == v or u in m.rails or v in m.rails:
+                    continue
+                pool = m.below if end else m.above
+                left, right = (
+                    [k for k in pool[n] if k in m.gates and k not in used] for n in (u, v)
+                )
+                if not left or not right:
+                    continue
+                opts = [
+                    (i, k)
+                    for i, k in product(left, right)
+                    if m.types[i] == m.types[k]
+                    and (
+                        (m.gates[i] == m.gates[k] and m.gates[i] not in m.rails)
+                        or (len(left) == len(right) == 1 and (m.types[a.members[0]] == m.types[i]))
+                    )
+                ]
+                if len(opts) != 1:
+                    continue
+                pair = opts[0]
+                key = frozenset(pair)
+                for i in pair:
+                    claims[i].add(key)
+                pending.setdefault(key, []).append((pair, j, end))
+        extra = False
+        for key, cuts in sorted(pending.items(), key=lambda it: local_key(m, it[0])):
+            if any(len(claims[k]) > 1 for k in key):
+                continue
+            pair = cuts[0][0]
+            ix = len(arms)
+            arms.append(Arm(pair, "arm"))
+            for cells, j, end in cuts:
+                nodes = arms[j].ends(m, end)
+                direct = all(len(m.above[n]) == len(m.below[n]) == 1 for n in nodes)
+                joins.append(
+                    Join(
+                        j if end else ix,
+                        ix if end else j,
+                        pair != cells,
+                        "through" if direct else "forked",
+                    )
+                )
+            extra = True
+            used.update(pair)
+        if not extra:
+            return Graph(arms, joins, g.centers, g.uncertain)
 
 
 def frame_contacts(m):
