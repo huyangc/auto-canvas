@@ -1,12 +1,20 @@
-"""V7 evaluation. Apply the same independent port relations to both drawings."""
+"""V8 evaluation. Apply the same independent port relations to both drawings."""
 
 from collections import Counter, defaultdict
 
 from .arms import frame_contacts, links
-from .passages import dual_commands, feedback_pairs, occupied, receivers, shared_feeds
+from .passages import (
+    dual_commands,
+    feedback_pairs,
+    fork_windows,
+    interior_span,
+    occupied,
+    receivers,
+    shared_feeds,
+)
 from .topology import CONTROL
 
-VERSION = "branch-projection-7"
+VERSION = "branch-projection-8"
 
 
 def reading(m, p, g):
@@ -77,10 +85,12 @@ def reading(m, p, g):
             add("bank", min(0.84, span / 240))
         if relayed or role == 0:
             add("swap", int((x[u] - x[v]) * (x[j] - x[k]) < 0))
+    spans_by_pair = dict(fork_windows(m, g))
     for i, j, kind in m.peers:
         if kind != "gate" or sum(p in CONTROL for k, p in m.taps[m.gates[i]]) != 2:
             continue
-        add("mirror", max(0, abs(x[i] - x[j]) - 146) / 120)
+        bay = interior_span(x, y, i, j, spans_by_pair.get(frozenset((i, j))))
+        add("mirror", max(0, abs(x[i] - x[j]) - 146 - bay) / 120)
     for a, e, k in g.centers:
         i, j = g.arms[a].members
         add("axis", min(1.5, abs(x[i] + x[j] - 2 * x[k]) / 200))

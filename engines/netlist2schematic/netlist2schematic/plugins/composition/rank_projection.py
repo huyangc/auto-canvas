@@ -4,7 +4,7 @@ from .axis_reading import reading
 from .channel_reading import coupling_cost, traces
 from .comparison import decide, describe_stage
 
-VERSION = "preserve-and-project-7"
+VERSION = "preserve-and-project-8"
 
 
 def control_taps(m, pl):
