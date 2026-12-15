@@ -49,3 +49,44 @@ among 488 scored drawings and a 13.89% drop. These are retests of the
 original groups. The additional 128 unplaced topologies, unseen until
 the reviewed revision was frozen, had 125 improvements and an 18.70%
 drop. Neither the evaluation code nor any input IDs are used by V2.
+
+## Round 2 — changes-requested
+
+Reviewed PR #278 at `857a9039447736880a4fc24a1b6c62f633513ad4` against
+`133aada5`. The independent review is on the PR.
+
+1. P2 in topology.ts. Carry the reserve through emission. Stop between
+   stages such as label seating and final replay if a trial has exhausted
+   the remaining time.
+2. P2 in topology-routes.ts. Enforce separate crossing allowances for
+   signals and rails before ranking. A path that exchanges a rail
+   crossing for a signal crossing will fail the final comparison.
+3. P2 in topology-notes.ts. Include stationary ink in the grouping test
+   when choosing a nearby caption displacement.
+
+The Check job also timed out in three tests of the crossing-reduction
+suite (5.07–6.07 seconds for a five-second limit). Keep those tests and
+the limits unchanged. Isolate deterministic speedups from any change
+to the unlabelled shortlist.
+
+## Changes after round 2
+
+Four synthetic checks reproduced the three review findings. They now
+pass. The emitter can discard the private trial between stages without
+changing the normal layout path. The lead search accounts for both
+directions of a signal/rail crossing exchange. The caption search uses
+the same grouping distance for stationary ink as for other moving groups.
+
+For the runner timeouts, evaluate a repeated annealing state only once
+within that search. Do not skip transitions or progress reports. Cache
+only static pin and edge information between negotiation passes. Keep
+congestion and arrival data separate. Prune paths whose lower bounds
+already exceed the same final budgets.
+
+In a development-only trace (1,486 inputs, 1,470 scored), the first
+finishing pass on drawings without annotations or drafting improved
+339 of 686 trials. A second pass improved three of 94, and a third
+improved none of 66. Select one finalist to cap the cost per drawing.
+The trace estimates a change in aggregate development improvement from
+14.84% to 14.82%, with one fewer strict win. Compare both policies to
+the original main branch. No reserved input was used for this choice.

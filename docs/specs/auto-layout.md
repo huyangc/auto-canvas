@@ -2324,11 +2324,19 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   ten moves per batch. Allow four to ten trials for each of the two main
   starts according to the search budget and up to four per restart. On
   drawings without annotations or drafting, rank the emitted layouts
-  first and refine at most three, regardless of drawing size. Check
-  every accepted drawing at the same validation boundary. Apply the
-  100 ms reserve to track refinement, drawing refinement and packing.
-  Rank a path only if its length, turns and crossings fit the remaining
-  allowance for the affected trees.
+  first and refine at most one finalist. Prefer the least total energy
+  among verified improvements. If none passes directly, allow refinement
+  of the best remaining estimate. Keep the same validation boundary. Apply the
+  100 ms reserve between trial emission stages, during track and
+  drawing refinement and in packing. Check the remaining allowances
+  for length, turns and both signal and rail crossings separately
+  before ranking a path.
+
+  Within one annealing search, reuse the placement cost for identical
+  stage orders, poses, column steps, port choices and other state, while
+  keeping the step count and random transitions. Within one routing grid,
+  reuse static pin information by physical net. Clear arrival states for
+  every terminal search and read fresh congestion for every tree.
 
   Skip fixed, constrained, grouped and partitioned layouts, recovery,
   fewer than two evaluations, locked drafting, no-connects and coupled
@@ -2347,8 +2355,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   relative reference point on a nearby move of an arrow group. Reject
   new wire contacts even if the net already touched the group. Check
   clipped segments at each nearby offset and skip a seat with changed
-  contacts before trying the next one. If a new neighbour makes an
-  instance caption ambiguous, search within two grids of its seat.
+  contacts before trying the next one. Keep nearby seats outside the
+  grouping distance of stationary drafting objects. If a new neighbour
+  makes an instance caption ambiguous, search within two grids of its seat.
   Keep its object anchor, text and angle. Leave locked captions and
   name/value sets alone. Replay all drawing checks after a change.
   Accept only a strict improvement in both energy comparisons without

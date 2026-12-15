@@ -154,7 +154,11 @@ function captionSeats(
   const prior = new Map(
     draftingBounds(before, resolver).map((b) => [b.id, b.bounds]),
   );
-  const occupied: Rect[] = [];
+  // A nearby object can join the caption's drafting group even without
+  // touching its visible ink. Use the replayed geometry for fixed objects.
+  const occupied = draftingBounds(after, resolver)
+    .filter(({ id }) => !moving.has(id))
+    .map(({ bounds }) => bounds);
   const read = contactReader(after, resolver, context);
   const ownerOf = draftingOwnerReader(after, resolver);
   const grid = before.presentation.grid;
@@ -248,7 +252,7 @@ export function preserveNotes(
         return target && target.kind === o.kind && free(o) && free(target);
       }),
     );
-    if (!groups.length) return;
+    if (!groups.length || stop()) return;
     const deltas = draftingDisplacements(before, after, resolver, groups);
     if (!deltas || stop()) return;
     const attempt = (seat?: ReturnType<typeof captionSeats>) => {
@@ -275,7 +279,7 @@ export function preserveNotes(
       )
         return;
       const replay = preview(ir.source, resolver, edits);
-      if (!replay.ok || stop() || !readable(replay.document)) return;
+      if (!replay.ok || stop() || !readable(replay.document) || stop()) return;
       const gate0 = checkGate0Integrity(
         ir.presentedSource,
         replay.document,

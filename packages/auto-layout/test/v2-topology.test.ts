@@ -17,7 +17,12 @@ import { replayEdits } from "../src/transaction.js";
 import { emitAndPolishLayoutV2 } from "../src/v2/label-and-emit.js";
 import { captureMarkerAnchorsV2 } from "../src/v2/marker-anchors.js";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
-import { generatePlacementCandidatesV2 } from "../src/v2/parametric-placer.js";
+import * as stageOps from "../src/v2/placer-stages.js";
+import { searchPlacementsV2 } from "../src/v2/placer-search.js";
+import {
+  generatePlacementCandidatesV2,
+  realizeCoordinatesV2,
+} from "../src/v2/parametric-placer.js";
 import {
   buildStaticEdgeTable,
   type CongestionMap,
@@ -25,6 +30,9 @@ import {
 import { routeLayoutV2, routeNetOnGraph } from "../src/v2/pathfinder-router.js";
 import { prepareTopologyV2, topologyLayoutsV2 } from "../src/v2/topology.js";
 import { preserveNotes } from "../src/v2/topology-notes.js";
+import * as seating from "../src/seat-labels.js";
+import * as separation from "../src/separate-labels.js";
+import { draftingGroups } from "../src/drafting-groups.js";
 import { circuit } from "./document-fixture.js";
 
 const resolver = createProjectSymbolResolver(
@@ -461,10 +469,20 @@ it("straightens a folded input without pulling an aligned port farther away", ()
   expect(computeEnergyV2(tx.document, resolver).details.visibleCorners).toBe(0);
 });
 
-it("keeps a feasible detour when the cheapest path would add a crossing", () => {
+function detour(railAt?: "other" | "upper") {
   const doc = circuit(
-    { a: "resistor", b: "resistor", c: "resistor", d: "resistor" },
-    { line: ["a.1", "b.1"], other: ["c.1", "d.1"] },
+    {
+      a: "resistor",
+      b: "resistor",
+      c: "resistor",
+      d: "resistor",
+      ...(railAt ? { e: "resistor", f: "resistor" } : {}),
+    },
+    {
+      line: ["a.1", "b.1"],
+      other: ["c.1", "d.1"],
+      ...(railAt ? { upper: ["e.1", "f.1"] } : {}),
+    },
   );
   const ir = compileCircuitV2(doc, resolver, options);
   if ("error" in ir) throw Error(ir.error.message);
@@ -484,6 +502,25 @@ it("keeps a feasible detour when the cheapest path would add a crossing", () => 
     layout("c", { position: { x: 80, y: -30 }, rotation: 180, mirror: "none" }),
     layout("d", { position: { x: 80, y: 30 }, rotation: 0, mirror: "none" }),
   ]);
+  if (railAt) {
+    const rail = ir.nets.get(railAt);
+    if (!rail) throw Error("Missing rail");
+    rail.isRail = true;
+    parts.set(
+      ...layout("e", {
+        position: { x: 80, y: 90 },
+        rotation: 180,
+        mirror: "none",
+      }),
+    );
+    parts.set(
+      ...layout("f", {
+        position: { x: 80, y: 150 },
+        rotation: 0,
+        mirror: "none",
+      }),
+    );
+  }
   const line = [
     { x: 0, y: 0 },
     { x: 0, y: 120 },
@@ -503,88 +540,193 @@ it("keeps a feasible detour when the cheapest path would add a crossing", () => 
         ],
       ],
     },
+    ...(railAt
+      ? [
+          {
+            netId: "upper",
+            octilinear: [],
+            junctions: [],
+            polylines: [
+              [
+                { x: 80, y: 110 },
+                { x: 80, y: 130 },
+              ],
+            ],
+          },
+        ]
+      : []),
   ]);
   if (!graph) throw Error("Missing graph");
   const state = measure(ir, graph);
-  expect(state.crossings).toBe(0);
-  // A direct connection is cheaper than four turns, but the original
-  // path remains available without consuming a crossing.
   const change = movedParts(ir, state, { treeIndex: 0 });
   if (!change) throw Error("Expected a tree to reroute");
   const attempts = [...routes(ir, state, change, () => false, "align")];
+  return { state, line, attempts };
+}
+
+it("keeps a feasible detour when the cheapest path would add a crossing", () => {
+  const { state, line, attempts } = detour();
+  expect(state.crossings).toBe(0);
+  // A direct connection is cheaper than four turns, but the original
+  // path remains available without consuming a crossing.
   expect(attempts[0]?.trees[0]?.polylines).toEqual([line]);
 });
 
-it("tries another caption seat when the same net changes direction inside the ink", () => {
-  const before = circuit(
-    { a: "resistor", b: "resistor" },
-    { wire: ["a.1", "b.2"] },
-  );
-  const [a, b] = before.instances;
-  if (!a || !b) throw Error("Expected a pair");
-  a.placement = { position: { x: -100, y: 0 }, rotation: 90, mirror: "none" };
-  b.placement = { position: { x: 100, y: 0 }, rotation: 90, mirror: "none" };
-  before.routes.push({
-    id: "trace",
-    netId: "wire",
-    start: { kind: "terminal", instanceId: "a", pinName: "1" },
-    legs: [
-      {
-        id: "leg",
-        to: {
-          kind: "endpoint",
-          endpoint: { kind: "terminal", instanceId: "b", pinName: "2" },
+it.each(["upper", "other"] as const)(
+  "keeps rail and signal crossing limits separate (rail on %s)",
+  (railAt) => {
+    const { state, line, attempts } = detour(railAt);
+    expect(state.crossings).toBe(1);
+    expect(state.railCrossings).toBe(railAt === "upper" ? 1 : 0);
+    // Each route crosses one net, but straightening would spend a
+    // crossing of a different kind and fail the final comparison.
+    expect(attempts[0]?.trees[0]?.polylines).toEqual([line]);
+  },
+);
+
+it.each([false, true])(
+  "tries another caption seat when the same net changes direction inside the ink (stationary group=%s)",
+  (stationary) => {
+    const before = circuit(
+      { a: "resistor", b: "resistor" },
+      { wire: ["a.1", "b.2"] },
+    );
+    const [a, b] = before.instances;
+    if (!a || !b) throw Error("Expected a pair");
+    a.placement = { position: { x: -100, y: 0 }, rotation: 90, mirror: "none" };
+    b.placement = { position: { x: 100, y: 0 }, rotation: 90, mirror: "none" };
+    before.routes.push({
+      id: "trace",
+      netId: "wire",
+      start: { kind: "terminal", instanceId: "a", pinName: "1" },
+      legs: [
+        {
+          id: "leg",
+          to: {
+            kind: "endpoint",
+            endpoint: { kind: "terminal", instanceId: "b", pinName: "2" },
+          },
+          mode: "manual",
         },
-        mode: "manual",
-      },
-    ],
-  });
-  before.drafting = {
-    objects: [
-      {
-        id: "note",
-        kind: "text",
-        zIndex: 0,
+      ],
+    });
+    before.drafting = {
+      objects: [
+        {
+          id: "note",
+          kind: "text",
+          zIndex: 0,
+          locked: false,
+          rotation: 0,
+          alignment: "middle",
+          typographyToken: "label",
+          content: { runs: [{ kind: "text", value: "A" }] },
+          anchor: { kind: "free", position: { x: 0, y: 5 } },
+        },
+      ],
+    };
+    if (stationary) {
+      const center = { x: -21, y: 5 };
+      before.drafting.objects.push({
+        id: "stationary",
+        kind: "circle",
+        zIndex: 1,
         locked: false,
-        rotation: 0,
-        alignment: "middle",
-        typographyToken: "label",
-        content: { runs: [{ kind: "text", value: "A" }] },
-        anchor: { kind: "free", position: { x: 0, y: 5 } },
+        center,
+        radius: 4,
+        lineStyle: "solid",
+        anchor: { kind: "free", position: center },
+      });
+      expect(draftingGroups(before, resolver)).toHaveLength(2);
+    }
+    const after = structuredClone(before);
+    const [p, q] = after.instances;
+    if (!p || !q) throw Error("Missing moved devices");
+    p.placement = { position: { x: 0, y: 100 }, rotation: 0, mirror: "none" };
+    q.placement = { position: { x: 0, y: -100 }, rotation: 0, mirror: "none" };
+    const ir = compileCircuitV2(after, resolver, options);
+    if ("error" in ir) throw Error(ir.error.message);
+    const checks = preserveNotes(before, resolver);
+    const gate0 = checkGate0Integrity(after, after, resolver);
+    expect(checks.readable(after)).toBe(false);
+    const fixed = checks.follow(
+      ir,
+      {
+        result: { edits: [], diagnostics: [], groups: [] },
+        finalDocument: after,
+        gate0,
       },
-    ],
-  };
-  const after = structuredClone(before);
-  const [p, q] = after.instances;
-  if (!p || !q) throw Error("Missing moved devices");
-  p.placement = { position: { x: 0, y: 100 }, rotation: 0, mirror: "none" };
-  q.placement = { position: { x: 0, y: -100 }, rotation: 0, mirror: "none" };
-  const ir = compileCircuitV2(after, resolver, options);
-  if ("error" in ir) throw Error(ir.error.message);
-  const checks = preserveNotes(before, resolver);
-  const gate0 = checkGate0Integrity(after, after, resolver);
-  expect(checks.readable(after)).toBe(false);
-  const fixed = checks.follow(
+      () => false,
+    );
+    if (!fixed) throw Error("Expected a clear seat beside the wire");
+    const replay = replayEdits(after, resolver, fixed.result.edits);
+    if (!replay.ok) throw Error("Caption replay failed");
+    expect(checks.readable(replay.document)).toBe(true);
+    expect(fixed.gate0.ok).toBe(true);
+    expect(replay.document.routes).toEqual(after.routes);
+    const anchor = replay.document.drafting?.objects[0]?.anchor;
+    if (anchor?.kind !== "free") throw Error("Lost free caption");
+    if (stationary) {
+      expect(draftingGroups(replay.document, resolver)).toHaveLength(2);
+      expect(replay.document.drafting?.objects[1]).toEqual(
+        before.drafting.objects[1],
+      );
+    }
+    expect(Math.abs(anchor.position.x)).toBeGreaterThan(5);
+    expect(Math.abs(anchor.position.x)).toBeLessThanOrEqual(
+      4 * after.presentation.grid,
+    );
+  },
+);
+
+it("stops a trial between seating and the next label pass when the reserve starts", () => {
+  const { doc, ir, guide } = firstGuide();
+  const anchors = captureMarkerAnchorsV2(doc, resolver);
+  const initial = emitAndPolishLayoutV2(ir, guide, resolver, options, anchors);
+  if (!initial?.gate0.ok) throw Error("Missing guide drawing");
+  const original = { final: initial.finalDocument, result: initial.result };
+  const prepared = prepareTopologyV2(
     ir,
-    {
-      result: { edits: [], diagnostics: [], groups: [] },
-      finalDocument: after,
-      gate0,
-    },
+    [guide],
+    resolver,
+    options,
     () => false,
   );
-  if (!fixed) throw Error("Expected a clear seat beside the wire");
-  const replay = replayEdits(after, resolver, fixed.result.edits);
-  if (!replay.ok) throw Error("Caption replay failed");
-  expect(checks.readable(replay.document)).toBe(true);
-  expect(fixed.gate0.ok).toBe(true);
-  expect(replay.document.routes).toEqual(after.routes);
-  const anchor = replay.document.drafting?.objects[0]?.anchor;
-  if (anchor?.kind !== "free") throw Error("Lost free caption");
-  expect(Math.abs(anchor.position.x)).toBeGreaterThan(5);
-  expect(Math.abs(anchor.position.x)).toBeLessThanOrEqual(
-    4 * after.presentation.grid,
-  );
+  expect(prepared.length).toBeGreaterThan(0);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(899);
+  const seat = seating.seatLabels;
+  const first = vi
+    .spyOn(seating, "seatLabels")
+    .mockImplementation((...args) => {
+      const result = seat(...args);
+      clock.mockReturnValue(900);
+      return result;
+    });
+  const separate = vi.spyOn(separation, "separateLabels");
+  try {
+    const timed = { ...options, search: { ...options.search, deadline: 1000 } };
+    const result = topologyLayoutsV2(
+      ir,
+      guide,
+      prepared,
+      original,
+      resolver,
+      timed,
+      (trial, stop) =>
+        emitAndPolishLayoutV2(ir, trial, resolver, timed, anchors, stop),
+      () => {
+        throw Error("Unexpected refinement");
+      },
+      () => false,
+    );
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(separate).not.toHaveBeenCalled();
+    expect(result).toBe(original);
+  } finally {
+    first.mockRestore();
+    separate.mockRestore();
+    clock.mockRestore();
+  }
 });
 
 it.each([false, true])(
@@ -630,7 +772,7 @@ it.each([false, true])(
         () => false,
       );
       expect(calls).toBeGreaterThan(0);
-      expect(calls).toBeLessThanOrEqual(timed ? 1 : 3);
+      expect(calls).toBeLessThanOrEqual(1);
       expect(checkGate0Integrity(doc, result.final, resolver).ok).toBe(true);
     } finally {
       clock.mockRestore();
@@ -712,4 +854,46 @@ it("starts each branch search with fresh distances and preserves tie order", () 
   expect(avoided.polylines.flat()).not.toContainEqual(origin);
   congestion.nodeTouch.delete(centre);
   expect(route(() => true)).toEqual({ failed: false, polylines: branches });
+});
+
+it("evaluates each repeated annealing state once and keeps proposing steps", () => {
+  const ir = compileCircuitV2(ladder(), resolver, options);
+  if ("error" in ir) throw Error(ir.error.message);
+  const initial = stageOps.buildInitialState(ir, "flow");
+  const column = initial.colYSteps.keys().next().value;
+  if (column === undefined) throw Error("Missing column");
+  const pending = new WeakSet<stageOps.TopologyState>();
+  const seen: number[] = [];
+  let proposals = 0;
+  const mutation = vi
+    .spyOn(stageOps, "mutateTopology")
+    .mockImplementation(() => {
+      const next = structuredClone(initial);
+      next.colYSteps.set(column, ++proposals % 2 ? 2 : 4);
+      pending.add(next);
+      return next;
+    });
+  const progress = vi.fn();
+  try {
+    const result = searchPlacementsV2(
+      ir,
+      { ...options, search: { ...options.search, onProgress: progress } },
+      (state, tight, axes) => {
+        if (pending.delete(state)) seen.push(state.colYSteps.get(column) ?? 0);
+        return realizeCoordinatesV2(
+          axes ? { ...ir, sharedStageAxes: axes } : ir,
+          state,
+          [],
+          [],
+          tight,
+        );
+      },
+    );
+    expect(result.length).toBeGreaterThan(0);
+    expect(proposals).toBeGreaterThan(100);
+    expect(progress.mock.calls.length).toBeGreaterThan(2);
+    expect(seen).toEqual([2, 4]);
+  } finally {
+    mutation.mockRestore();
+  }
 });

@@ -144,7 +144,7 @@ export function topologyLayoutsV2(
   original: Drawing,
   resolver: SymbolResolver,
   options: AutoLayoutOptions,
-  emit: (layout: RoutedLayoutV2) => EmitOutcomeV2 | null,
+  emit: (layout: RoutedLayoutV2, stop: () => boolean) => EmitOutcomeV2 | null,
   finish: (emitted: EmitOutcomeV2, stop: () => boolean) => Drawing,
   stopped: () => boolean,
 ) {
@@ -161,11 +161,15 @@ export function topologyLayoutsV2(
   )
     return original;
   const baseline = drawingEnergy(doc, resolver);
-  if (!baseline.details.visibleCorners && !baseline.details.crossings)
+  if (
+    stop() ||
+    (!baseline.details.visibleCorners && !baseline.details.crossings)
+  )
     return original;
   const prior = feedback(ir, seed, doc, resolver);
   if (!prior || stop()) return original;
   const guards = constraints(ir, prior, seed, resolver);
+  if (stop()) return original;
   const { readable, follow } = preserveNotes(doc, resolver);
   let best = original,
     minimum = baseline;
@@ -175,11 +179,11 @@ export function topologyLayoutsV2(
   const scores = new Map<string, number>();
   // Without captions, rank all trials on actual emitted geometry. Repeating
   // track refinement and packing for every trial dominates even small
-  // graphs. Finish only a shortlist, starting with a drawing that passes.
-  const shortlist = !doc.annotations.length && !doc.drafting?.objects.length;
-  const large = shortlist && ir.instances.size >= largeLayout;
-  const pending: { initial: EmitOutcomeV2; ready: boolean; total: number }[] =
-    [];
+  // graphs. Send a single finalist through that pipeline.
+  const rankFirst = !doc.annotations.length && !doc.drafting?.objects.length;
+  const large = rankFirst && ir.instances.size >= largeLayout;
+  let finalist:
+    { initial: EmitOutcomeV2; ready: boolean; total: number } | undefined;
   // Apply the same validation to fully refined and directly emitted
   // alternatives. A rejected batch never becomes the new drawing.
   const validate = (drawing: SchematicDocument) => {
@@ -196,6 +200,7 @@ export function topologyLayoutsV2(
       !graph ||
       !guards.placement(graph.parts) ||
       !guards.leads(graph) ||
+      stop() ||
       !readable(drawing) ||
       stop()
     )
@@ -244,7 +249,8 @@ export function topologyLayoutsV2(
     return next.total;
   };
   const evaluate = (trial: RoutedLayoutV2) => {
-    const emitted = emit(trial);
+    if (stop()) return Infinity;
+    const emitted = emit(trial, stop);
     if (
       stop() ||
       !emitted?.gate0.ok ||
@@ -253,7 +259,7 @@ export function topologyLayoutsV2(
     )
       return Infinity;
     const initial = follow(ir, emitted, stop);
-    if (!initial) return Infinity;
+    if (!initial || stop()) return Infinity;
     const estimate = drawingEnergy(initial.finalDocument, resolver);
     const a = baseline.details,
       b = estimate.details;
@@ -265,16 +271,21 @@ export function topologyLayoutsV2(
       estimate.total > baseline.total * 1.08
     )
       return Infinity;
-    if (!shortlist) return accept(finish(initial, stop));
+    if (!rankFirst) return accept(finish(initial, stop));
     const score =
       b.visibleCorners <= a.visibleCorners
         ? accept({ final: initial.finalDocument, result: initial.result })
         : Infinity;
-    pending.push({
-      initial,
-      ready: Number.isFinite(score),
-      total: estimate.total,
-    });
+    // Prefer the lowest-energy drawing that passes as emitted. Keep
+    // the best near miss for refinement only while none have passed.
+    const ready = Number.isFinite(score);
+    if (
+      !finalist ||
+      (ready && !finalist.ready) ||
+      (ready === finalist.ready && estimate.total < finalist.total)
+    ) {
+      finalist = { initial, ready, total: estimate.total };
+    }
     return score;
   };
   let repairs = 0;
@@ -282,6 +293,7 @@ export function topologyLayoutsV2(
     trial: RoutedLayoutV2,
     allowCompaction = true,
   ): number => {
+    if (stop()) return Infinity;
     const key = JSON.stringify([
       placementSignatureV2(trial.candidate),
       trial.routes,
@@ -371,20 +383,11 @@ export function topologyLayoutsV2(
       trials,
     );
   }
-  if (shortlist) {
-    pending.sort(
-      (a, b) => a.total - b.total || Number(b.ready) - Number(a.ready),
-    );
-    const winner = pending.findIndex((p) => p.ready);
-    if (winner > 0) pending.unshift(...pending.splice(winner, 1));
-    // Once a complete drawing passes, reserve refinement for its
-    // strongest competitors. Allow more retries if none has passed yet.
-    const budget = winner < 0 ? evaluations : Math.ceil(evaluations / 2);
-    for (const { initial, total } of pending.slice(0, Math.min(3, budget))) {
-      if (stop()) break;
-      if (best === original || total <= minimum.total * 1.06)
-        accept(finish(initial, stop));
-    }
-  }
+  if (
+    finalist &&
+    !stop() &&
+    (best === original || finalist.total <= minimum.total * 1.06)
+  )
+    accept(finish(finalist.initial, stop));
   return best;
 }

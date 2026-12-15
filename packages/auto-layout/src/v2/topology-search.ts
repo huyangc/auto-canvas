@@ -173,8 +173,10 @@ export function* initialLayouts(
   guards = constraints(ir, initial, seed, resolver),
   mode: SearchMode = "align",
 ): LayoutSearch {
+  if (stop()) return;
   let best = measure(ir, initial);
-  if (!Number.isFinite(best.cost) || (!best.crossings && !best.bends)) return;
+  if (stop() || !Number.isFinite(best.cost) || (!best.crossings && !best.bends))
+    return;
   const search = {
     ir,
     stop,
@@ -199,6 +201,7 @@ export function* initialLayouts(
     const signature = signatureOf(candidate, state.graph);
     if (!seen.has(signature)) {
       seen.add(signature);
+      if (stop()) return;
       if (yield assemble(ir, candidate, state.graph, resolver)) {
         best = state;
         return;

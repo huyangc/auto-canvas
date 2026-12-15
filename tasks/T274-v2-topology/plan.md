@@ -25,7 +25,7 @@ competition even when the order of the stages is already right.
 
 ## Scope
 
-- `packages/auto-layout/src/v2/{topology,topology-*,plan-v2,placer-*,parametric-placer,route-span,pathfinder-router}.ts` for independent initial placement, projection, bounded routing and verified selection
+- `packages/auto-layout/src/v2/{topology,topology-*,plan-v2,placer-*,parametric-placer,route-span,pathfinder-router,label-and-emit}.ts` for independent initial placement, projection, bounded routing and verified selection
 - `packages/auto-layout/src/drafting-groups.ts` to share the existing
   geometric owner lookup between grouping and candidate caption placement.
   Keep the ownership rules and V1 behaviour intact.
@@ -124,3 +124,36 @@ priority order identical. Verify via the existing router tests, a
 four-terminal cancellation and congestion regression, differential
 testing on 3,000 weighted grids and paired edit hashes over all 2,088
 inputs with and without the router acceleration.
+
+## Second PR review follow-up
+
+Cover the three P2 findings from the review of `857a9039`. The 100 ms
+reserve also applies to the work between stages of trial emission.
+Thread the optional stop predicate through label-and-emit.ts for
+topology trials only, keeping the original emission path intact.
+Enforce signal and rail crossing budgets independently when ranking
+paths. Avoid merging with stationary ink while searching caption seats.
+Use synthetic regressions for all three. Recheck the same validation
+commands, frozen split, seeds, control experiments and per-input limits
+after these corrections. Use an additional unseen bank of unplaced
+topologies after freezing this revision. Do not select any changes by
+performance on previously revealed groups.
+
+### Remaining CI performance
+
+The second CI run no longer timed out in the symmetry and repeated-stage
+suites. Three routing tests exceeded five seconds. Investigate repeated
+work on all 1,486 development inputs. Compare CPU usage across the
+existing suites and general cases without changing test settings.
+Within the existing scope, reuse immutable pin geometry during routing
+and reuse deterministic annealing state scores. Preserve random
+transitions and progress events. Check partial route bounds before
+checking obstacles. Measure the marginal contribution of the second and
+third finishing passes on unlabelled trials before reducing the shortlist.
+Verify the deterministic accelerations against a control with the same
+shortlist and no accelerations across all inputs. Do not use scores
+from the reserved groups to select a policy.
+
+Use one finishing pass after ranking all eligible unlabelled trials.
+Record the measured tradeoff in the review. The differential control
+keeps the same finalist policy and the three correctness fixes.
