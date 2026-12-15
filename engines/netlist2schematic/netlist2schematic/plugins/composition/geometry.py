@@ -1,7 +1,6 @@
 """Turn an ordered set of paths into device coordinates using the true pin geometry."""
 import random
 from itertools import product
-from statistics import mean
 from time import perf_counter
 
 from .stacks import columns, order_stacks, stack_cover
@@ -135,6 +134,15 @@ def bridge(par, m, slots, i, reverse):
     if not left and not right:
         return None
     points = set(offset_points(left+right))
+    for ux, uy, ax, ay in left+right:
+        if ay:
+            for gap in (36, 48):
+                for n in (-1, 1):
+                    points.add((ux+n*100, uy+ay*gap))
+    if active and left:
+        # Keep a tied-source/drain control device outside its signal spine.
+        # Its common bias net may legitimately span two outer columns.
+        right = []
     for (x, y, u, v), (a, b, j, k) in product(left, right):
         points.add(((x+a)/2, (y+b)/2))
         if v and k:
@@ -166,6 +174,9 @@ def bridge(par, m, slots, i, reverse):
                 heading = next(p1["direction"] for p1 in par.GEO_DOC[t]["orientations"][o]["pins"]
                                if p1["name"] == p)
                 c += min(wire_cost((x+dx,y+dy), target, par.DIR_VEC[heading]) for target in group)
+            if active and left:
+                mean_x = sum(v[0] for v in slots.values())/len(slots)
+                c += 200*int((x-mean_x)*(1 if o == 1 else -1) > 0)
             choices.append((c, -x if reverse else x, y, o, x))
     if choices:
         _, _, y, o, x = min(choices)
@@ -188,12 +199,15 @@ def complete(par, m, slots, reverse):
 
 
 def arrangements(par, m, deadline):
+    from .ladders import passive_ladder, common_terminal
+    yield from passive_ladder(par, m)
+    yield from common_terminal(par, m)
     chains, owner, floating = stack_cover(m)
     orders = order_stacks(m, chains, owner, floating, deadline)
     seen = set()
     for order in orders:
         x = columns(order, floating)
-        for reverse, (dx, dy) in product([False, True], [(124,116), (144,136)]):
+        for reverse, (dx, dy) in product([False, True], [(106,100), (124,116), (148,144)]):
             if perf_counter() >= deadline:
                 return
             xs = {i: 120+snap(x[k]*dx) for i, k in owner.items()}
