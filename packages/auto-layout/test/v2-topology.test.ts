@@ -2,7 +2,11 @@ import type { Placement } from "../src/types.js";
 import * as graphOps from "../src/v2/topology-graph.js";
 import * as projections from "../src/v2/topology-search.js";
 import * as costs from "../src/v2/topology-cost.js";
-import { constraints } from "../src/v2/topology-constraints.js";
+import * as scoring from "../src/v2/placer-scoring.js";
+import {
+  constraints,
+  preservesStructure,
+} from "../src/v2/topology-constraints.js";
 import { measure } from "../src/v2/topology-cost.js";
 import { movedParts, routes } from "../src/v2/topology-routes.js";
 import { connect, makePart, guideGraph } from "../src/v2/topology-graph.js";
@@ -817,6 +821,115 @@ it.each([false, true])(
     );
   },
 );
+
+function captionBesideWire(gap: number, shift = 0, hop = false) {
+  const doc = circuit({}, { signal: [], crossing: [] });
+  doc.drafting = {
+    objects: [
+      {
+        id: "caption",
+        kind: "text",
+        zIndex: 0,
+        locked: false,
+        rotation: 0,
+        alignment: "middle",
+        typographyToken: "label",
+        content: { runs: [{ kind: "text", value: "Return" }] },
+        anchor: { kind: "free", position: { x: shift, y: 0 } },
+      },
+    ],
+  };
+  const box = draftingBounds(doc, resolver)[0]?.bounds;
+  if (!box) throw Error("Missing caption bounds");
+  function line(netId: string, x: number, y: number, dx: number, dy: number) {
+    const a = netId + "-a",
+      b = netId + "-b";
+    doc.junctions.push(
+      { id: a, netId, position: { x, y } },
+      { id: b, netId, position: { x: x + dx, y: y + dy } },
+    );
+    doc.routes.push(
+      createRoutePath({
+        id: netId + shift,
+        netId,
+        start: { kind: "junction", junctionId: a },
+        end: { kind: "junction", junctionId: b },
+        bends: [],
+        modes: ["manual"],
+      }),
+    );
+  }
+  const y = box.y + box.height + gap;
+  line("signal", box.x - 80, y, box.width + 160, 0);
+  if (hop) {
+    doc.presentation.crossingStyle = "hop";
+    line("crossing", box.x - 2, y - 120, 0, 240);
+  }
+  const context = createLabelClearanceContext(doc, resolver);
+  expect(context.conflictsAt(box, "caption")).toEqual([]);
+  expect(context.dotsAt(box)).toEqual([]);
+  const hits = context.wireInkAt(box);
+  const pieces = context.wireInkContactsAt(box);
+  expect([...new Set(pieces.map((piece) => piece.id))].sort()).toEqual(hits);
+  if (pieces[0]) {
+    // Contact records must not expose the underlying spatial index.
+    const snapshot = structuredClone(pieces);
+    pieces[0].bounds.x += 200;
+    expect(context.wireInkContactsAt(box)).toEqual(snapshot);
+    expect(context.wireInkAt(box)).toEqual(hits);
+  }
+  return { doc, hits };
+}
+
+it.each([
+  { hop: false, clear: 2, overlap: 0.25 },
+  { hop: true, clear: 6, overlap: 2.5 },
+])(
+  "protects free captions from painted wire contact outside the centreline (hop=$hop)",
+  ({ hop, clear, overlap }) => {
+    const before = captionBesideWire(clear, 0, hop);
+    const after = captionBesideWire(overlap, 0, hop);
+    expect(before.hits).toEqual([]);
+    expect(after.hits).toEqual(["signal0"]);
+    expect(preserveNotes(before.doc, resolver).readable(after.doc)).toBe(false);
+    const existing = preserveNotes(after.doc, resolver);
+    expect(existing.readable(captionBesideWire(overlap, 60, hop).doc)).toBe(
+      true,
+    );
+    expect(existing.readable(before.doc)).toBe(true);
+  },
+);
+
+it("rejects a painted wire edge spreading farther over the same caption", () => {
+  const before = captionBesideWire(0.4);
+  const after = captionBesideWire(0.1);
+  expect(before.hits).toEqual(["signal0"]);
+  expect(after.hits).toEqual(before.hits);
+  expect(preserveNotes(before.doc, resolver).readable(after.doc)).toBe(false);
+});
+
+it("stops before a second uncached placement score at the reserve", () => {
+  const { ir, guide } = firstGuide();
+  const graph = guideGraph(ir, guide);
+  if (!graph) throw Error("Missing ladder graph");
+  const score = vi.spyOn(scoring, "measurePlacementProxyV2");
+  try {
+    const trial = new Map(graph.parts);
+    const compare = preservesStructure(
+      ir,
+      guide.candidate,
+      () => score.mock.calls.length > 0,
+    );
+    const accepted = compare(graph.parts, trial);
+    expect(score).toHaveBeenCalledTimes(1);
+    expect(accepted).toBe(false);
+    const full = preservesStructure(ir, guide.candidate, () => false);
+    expect(full(graph.parts, trial)).toBe(true);
+    expect(score).toHaveBeenCalledTimes(3);
+  } finally {
+    score.mockRestore();
+  }
+});
 
 it("keeps same-net junction dots on the same part of a caption", () => {
   function scene(side: number, translate: number) {

@@ -367,6 +367,7 @@ export type Constraints = ReturnType<typeof constraints>;
 export function preservesStructure(
   ir: CompiledCircuitIR,
   seed: PlacementCandidateV2,
+  stop: () => boolean,
 ) {
   const known = new WeakMap<Parts, number[]>();
   function values(parts: Parts) {
@@ -386,7 +387,9 @@ export function preservesStructure(
     return scores;
   }
   return (before: Parts, after: Parts) => {
+    if (stop()) return false;
     const prior = values(before);
+    if (stop()) return false;
     return values(after).every((n, i) => n <= (prior[i] ?? -Infinity));
   };
 }

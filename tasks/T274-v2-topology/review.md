@@ -420,3 +420,23 @@ The 1,085 injected interruptions left 523 verified improvements and
 Main advanced to `b1531221` during the run. Only the separate Python
 engine changed. The `packages` tree on main remains
 `8b730866186808e8a2eee7f38f300690407f6ab3`.
+
+## Round 11 — changes-requested
+
+The independent review on `32647d07` reported 93 passing tests across
+five suites. Both P2 findings are actionable. A wire hop or stroke edge
+can touch a caption without crossing its centreline box. A pair of
+uncached placement scores can also run without a reserve check between
+the two scans. These are correctness fixes. Keep the frozen search
+decisions and the development evidence for the reviewed build.
+
+Reproduced all four failures with synthetic fixtures before changing
+production code. An offset caption cleared the electrical centreline
+in all three contact tests. A stroke edge, a raised crossing arc or a
+larger overlap on the same net was incorrectly accepted. The fourth
+test observed two placement scans instead of one. The new contact
+reader uses the same positive-area hit test as the conductor index and
+retains clipped centreline and dot comparisons. Translation with the
+same contact is still accepted when branch IDs change. Check the reserve
+between placement scores. All four tests now pass, as do the other
+178 tests in the topology, visibility and drawing clarity suites.

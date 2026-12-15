@@ -484,6 +484,8 @@ export function createLabelClearanceContext(
     drawnCrossings: (a: Point, b: Point) => conductorInk().crossings(a, b),
     /** Positive-area contact with the rendered conductor stroke. */
     wireInkAt: (box: Rect) => conductorInk().at(box),
+    /** Bounds of each painted piece hitting the box, before clipping. */
+    wireInkContactsAt: (box: Rect) => conductorInk().contactsAt(box),
     accept: (a: Annotation) => moved.set(a.id, measure(a).inkBounds),
   };
 }

@@ -201,7 +201,7 @@ export function* initialLayouts(
     mode,
     sym,
     guards,
-    structure: preservesStructure(ir, seed),
+    structure: preservesStructure(ir, seed, stop),
   };
   if (stop()) return;
   // A junction can move without changing the device coordinates.
