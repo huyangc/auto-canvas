@@ -618,6 +618,7 @@ Experimental CLI option, its tests and the paired review record. The default pat
 | `tests/test_role_retention.py` | Local addition |
 | `docs/rsi-eval100/composition-20261215.md` | Local addition |
 | `docs/rsi-eval100/composition-20261215.csv` | Local addition |
+| `tests/test_fork_windows.py` | Local addition |
 | `tests/test_terminal_columns.py` | Local addition |
 | `tests/test_star_fanouts.py` | Local addition |
 | `tests/test_occupied_passages.py` | Local addition |

@@ -148,3 +148,65 @@ def dual_commands(m):
                     if start not in m.gates:
                         break
                 visited.clear()
+
+
+def fork_windows(m, g):
+    """Index paired flanks sharing the two distinct branch nodes of a fork.
+
+    Both flanks must have the same control. A diode connected reference
+    still represents a current mirror and receives no allowance for space.
+    """
+    neighbors = defaultdict(set)
+    for h in g.joins:
+        if h.junction != "common":
+            neighbors[h.top].add(h.bottom)
+            neighbors[h.bottom].add(h.top)
+    centers = {k for k, _, _ in g.centers if g.arms[k].origin == "fork"}
+    done = set()
+    for k in centers:
+        if k in done:
+            continue
+        group = {k}
+        stack = [k]
+        while stack:
+            for n in neighbors[stack.pop()] - group:
+                stack.append(n)
+                group.add(n)
+        done.update(group)
+        if len(group & centers) != 1:
+            continue
+        posts = [g.arms[a].members for a in group - {k} if set(g.arms[a].members) <= m.gates.keys()]
+        if len(posts) < 2:
+            continue
+        for other in group - {k}:
+            a, b = g.arms[other].members
+            if not {a, b} <= m.gates.keys() or m.gates[a] != m.gates[b]:
+                continue
+            if any(m.gates[i] in m.vertical[i] for i in (a, b)):
+                continue
+            yield frozenset((a, b)), (g.arms[k].members, posts)
+
+
+def interior_span(x, y, i, j, window):
+    """How much separation is legitimately occupied by a centered, related pair?"""
+    if not window:
+        return 0
+    crossbar, posts = window
+    a, b = sorted(crossbar, key=x.__getitem__)
+    left, right = sorted((i, j), key=x.__getitem__)
+    # A fork for which the flanks wander into adjoining regions is
+    # still expensive, even if a single row looks centered.
+    for u, v in posts:
+        lo, hi = sorted((x[u], x[v]))
+        if abs(lo - x[left]) > 16 or abs(hi - x[right]) > 16:
+            return 0
+    if abs(y[a] - y[b]) > 10 or abs(y[i] - y[j]) > 10:
+        return 0
+    if abs(x[i] + x[j] - x[a] - x[b]) > 48:
+        return 0
+    span = x[b] - x[a]
+    if not 66 <= span <= 162:
+        return 0
+    if min(x[a] - x[left], x[right] - x[b]) < 60:
+        return 0
+    return min(158, span + 48)
