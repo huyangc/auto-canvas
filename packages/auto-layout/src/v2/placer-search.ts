@@ -44,6 +44,20 @@ function createRng(seed: number) {
   };
 }
 
+// A rejected mutation can propose the same topology on many steps.
+// Retain every map key and value, including ids that contain delimiters.
+// Spacing and shared axes are constant within the annealing loop.
+function annealingKey(state: TopologyState) {
+  return JSON.stringify({
+    ...state,
+    colYSteps: [...state.colYSteps],
+    poseIndex: [...state.poseIndex],
+    feedbackAbove: [...state.feedbackAbove],
+    portEdgeSide: [...state.portEdgeSide],
+    flippedHorizontalPorts: [...state.flippedHorizontalPorts],
+  });
+}
+
 interface PlacementTrial {
   state: TopologyState;
   candidate: PlacementCandidateV2;
@@ -236,28 +250,38 @@ export function searchPlacementsV2(
         basins.length,
     );
     const t0 = 600;
+    // One cost per distinct trial, bounded by the existing step limit.
+    // Realize it once, but keep all transitions, RNG draws and progress.
+    const scores = new Map<string, number>();
     const deadline = options.search?.deadline;
 
     for (const [basin, start] of basins.entries()) {
       let curState = start.state;
-      let curCand = start.candidate;
+      let current = start.candidate.proxyEnergy;
       for (let step = 0; step < basinSteps; step++) {
         if (options.search?.signal?.aborted) break;
         if (deadline !== undefined && Date.now() >= deadline) break;
 
         const propState = mutateTopology(ir, curState, rng);
-        const propCand = realize(propState);
-        addCandidate(propCand);
+        const key = annealingKey(propState);
+        let score = scores.get(key);
+        if (score === undefined) {
+          const candidate = realize(propState);
+          score = candidate.proxyEnergy;
+          scores.set(key, score);
+          addCandidate(candidate);
+          // A repeated trial cannot improve the best since its first visit.
+          if (score < bestCand.proxyEnergy) {
+            bestCand = candidate;
+            bestState = propState;
+          }
+        }
 
-        const delta = propCand.proxyEnergy - curCand.proxyEnergy;
+        const delta = score - current;
         const temp = t0 * Math.pow(0.01, step / basinSteps);
         if (delta <= 0 || rng() < Math.exp(-delta / Math.max(1, temp))) {
           curState = propState;
-          curCand = propCand;
-        }
-        if (propCand.proxyEnergy < bestCand.proxyEnergy) {
-          bestCand = propCand;
-          bestState = propState;
+          current = score;
         }
         if (options.search?.onProgress && step % 30 === 0) {
           options.search.onProgress({
@@ -273,7 +297,7 @@ export function searchPlacementsV2(
               ),
             ),
             best: bestCand.proxyEnergy,
-            current: curCand.proxyEnergy,
+            current,
           });
         }
       }

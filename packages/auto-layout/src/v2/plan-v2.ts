@@ -436,14 +436,19 @@ export function planAutoLayoutV2(
               : [];
 
           // Stage 4: Emit transaction edits, polish labels, and score with Energy v2 + Gate 0
-          const emitClearLayout = (routed: RoutedLayoutV2) => {
+          const emitClearLayout = (
+            routed: RoutedLayoutV2,
+            stop?: () => boolean,
+          ) => {
             const emitted = emitAndPolishLayoutV2(
               ir,
               routed,
               resolver,
               options,
               probes,
+              stop,
             );
+            if (stop?.()) return null;
             const conflict = emitted && finalDraftingConflict(emitted);
             if (emitted && conflict) {
               emitted.gate0.ok = false;

@@ -61,28 +61,19 @@ function pathSearches(grid: RoutingGrid) {
   };
 }
 
-/** @internal Router tests pin single-net geometry without a shared grid. */
-export const routeNetOnGraph = routeTree.bind(undefined, undefined);
-
-function routeTree(
-  workspace: ReturnType<typeof pathSearches> | undefined,
+// A placement has one fixed terminal list for each physical net. The
+// negotiated passes only change congestion, costs and routing order.
+// Keep pin escape, keep-out and static clearance data local to this grid.
+function pinGeometry(
   netId: string,
   isRail: boolean,
   terminals: RoutingPin[],
   gridGraph: RoutingGrid,
   edgeTable: StaticEdgeTable,
   obstacles: ObstacleModel,
-  congestion: CongestionMap,
   gridSize: number,
-  presentFactor: number,
-  strictLegal: boolean,
-  maxExpansionsOverride?: number,
-  limits?: SignalEnvelopeV2,
   baseNetId?: string,
-  polish = false,
-  exempt?: CrossingExemptionV2,
-  canContinue?: () => boolean,
-): { polylines: Point[][]; failed: boolean } {
+) {
   const { xs, ys, xIdx, yIdx } = gridGraph;
   const W = xs.length;
   const H = ys.length;
@@ -110,55 +101,23 @@ function routeTree(
     return keepOutCache[vertex] === 2 ? 600 : 0;
   };
 
-  // Congestion changes between nets but stays constant while a tree
-  // grows. Cache occupancy per vertex, across both arrival directions
-  // and all terminals. Keep the actual owner sets for crossing costs.
-  const flags = new Uint8Array(W * H);
-  const touch = 1,
-    horizontal = 2,
-    vertical = 4,
-    pass = 8,
-    known = 16;
-  const occupancy = (vertex: number) => {
-    const cached = flags[vertex];
-    if (cached) return cached;
-    const touched = congestion.nodeTouch.get(vertex);
-    const h = congestion.horizPass.get(vertex);
-    const v = congestion.vertPass.get(vertex);
-    const value =
-      known |
-      (touched && touched.size > (touched.has(netId) ? 1 : 0) ? touch : 0) |
-      (h && h.size > (h.has(netId) ? 1 : 0) ? horizontal : 0) |
-      (v && v.size > (v.has(netId) ? 1 : 0) ? vertical : 0) |
-      (h?.size || v?.size ? pass : 0);
-    flags[vertex] = value;
-    return value;
-  };
-  const ownPinPts = terminals.flatMap((t) => [t.contact, t.landing]);
+  const ownPinPts: Point[] = [];
+  const termNodes: { ix: number; iy: number; outward: Point }[] = [];
   const ownLandingMap = new Map<number, RoutingPin[]>();
   for (const t of terminals) {
+    ownPinPts.push(t.contact, t.landing);
     const ix = xIdx.get(t.landing.x);
     const iy = yIdx.get(t.landing.y);
     if (ix === undefined || iy === undefined) continue;
     const vk = vKey(ix, iy);
-    const list = ownLandingMap.get(vk) ?? [];
-    list.push(t);
-    ownLandingMap.set(vk, list);
-  }
-
-  const termNodes: { ix: number; iy: number; outward: Point }[] = [];
-  const seenT = new Set<number>();
-  for (const t of terminals) {
-    const ix = xIdx.get(t.landing.x);
-    const iy = yIdx.get(t.landing.y);
-    if (ix === undefined || iy === undefined) continue;
-    const vk = vKey(ix, iy);
-    if (!seenT.has(vk)) {
-      seenT.add(vk);
+    const list = ownLandingMap.get(vk);
+    if (list) list.push(t);
+    else {
+      ownLandingMap.set(vk, [t]);
       termNodes.push({ ix, iy, outward: t.outward });
     }
   }
-  if (termNodes.length < 2) return { polylines: [], failed: false };
+  if (termNodes.length < 2) return;
 
   // Seed Steiner root at terminal nearest bounding-box centroid
   const cx = termNodes.reduce((s, t) => s + xs[t.ix]!, 0) / termNodes.length;
@@ -221,11 +180,6 @@ function routeTree(
     return ok;
   };
 
-  const treeVerts = new Set<number>([vKey(termNodes[0]!.ix, termNodes[0]!.iy)]);
-  const treeEdges: { horiz: boolean; lineIdx: number; stepIdx: number }[] = [];
-  const remaining = termNodes.slice(1);
-  let failed = false;
-
   const termBox =
     !isRail && terminals.length >= 2
       ? {
@@ -235,7 +189,92 @@ function routeTree(
           maxY: Math.max(...terminals.map((t) => t.landing.y)),
         }
       : undefined;
-  const beginSearch = workspace ?? pathSearches(gridGraph);
+
+  return { termNodes, ownLandingMap, exteriorPenalty, unitClear, termBox };
+}
+
+type Workspace = {
+  beginSearch: ReturnType<typeof pathSearches>;
+  geometry: Map<string, NonNullable<ReturnType<typeof pinGeometry>>>;
+};
+
+/** @internal Router tests pin single-net geometry without a shared grid. */
+export const routeNetOnGraph = routeTree.bind(undefined, undefined);
+
+function routeTree(
+  workspace: Workspace | undefined,
+  netId: string,
+  isRail: boolean,
+  terminals: RoutingPin[],
+  gridGraph: RoutingGrid,
+  edgeTable: StaticEdgeTable,
+  obstacles: ObstacleModel,
+  congestion: CongestionMap,
+  gridSize: number,
+  presentFactor: number,
+  strictLegal: boolean,
+  maxExpansionsOverride?: number,
+  limits?: SignalEnvelopeV2,
+  baseNetId?: string,
+  polish = false,
+  exempt?: CrossingExemptionV2,
+  canContinue?: () => boolean,
+): { polylines: Point[][]; failed: boolean } {
+  const { xs, ys } = gridGraph;
+  const W = xs.length;
+  const H = ys.length;
+  const vKey = (ix: number, iy: number) => iy * W + ix;
+  let pins = workspace?.geometry.get(netId);
+  if (!pins) {
+    pins = pinGeometry(
+      netId,
+      isRail,
+      terminals,
+      gridGraph,
+      edgeTable,
+      obstacles,
+      gridSize,
+      baseNetId,
+    );
+    if (!pins) return { polylines: [], failed: false };
+    // Per grid point, at most two edge bytes and one port-clearance
+    // byte. Bound the retained lookup tables to three MiB per placement.
+    if (workspace && (workspace.geometry.size + 1) * W * H <= 1024 * 1024)
+      workspace.geometry.set(netId, pins);
+  }
+  const { termNodes, ownLandingMap, exteriorPenalty, unitClear, termBox } =
+    pins;
+
+  // Congestion changes between nets but stays constant while a tree
+  // grows. Cache occupancy per vertex, across both arrival directions
+  // and all terminals. Keep the actual owner sets for crossing costs.
+  const flags = new Uint8Array(W * H);
+  const touch = 1,
+    horizontal = 2,
+    vertical = 4,
+    pass = 8,
+    known = 16;
+  const occupancy = (vertex: number) => {
+    const cached = flags[vertex];
+    if (cached) return cached;
+    const touched = congestion.nodeTouch.get(vertex);
+    const h = congestion.horizPass.get(vertex);
+    const v = congestion.vertPass.get(vertex);
+    const value =
+      known |
+      (touched && touched.size > (touched.has(netId) ? 1 : 0) ? touch : 0) |
+      (h && h.size > (h.has(netId) ? 1 : 0) ? horizontal : 0) |
+      (v && v.size > (v.has(netId) ? 1 : 0) ? vertical : 0) |
+      (h?.size || v?.size ? pass : 0);
+    flags[vertex] = value;
+    return value;
+  };
+  const treeVerts = new Set<number>([vKey(termNodes[0]!.ix, termNodes[0]!.iy)]);
+  const treeEdges: { horiz: boolean; lineIdx: number; stepIdx: number }[] = [];
+  const remaining = termNodes.slice(1);
+  let failed = false;
+
+  const beginSearch = workspace?.beginSearch ?? pathSearches(gridGraph);
   const findPathToTree = (src: (typeof termNodes)[number]) => {
     const treeList = [...treeVerts].map((vk) => ({
       x: xs[vk % W]!,
@@ -823,7 +862,10 @@ export function routeLayoutV2(
   const gridGraph = buildRoutingGrid(ir, obstacles);
   const edgeTable = buildStaticEdgeTable(gridGraph, obstacles, ir.grid);
 
-  const routeHere = routeTree.bind(undefined, pathSearches(gridGraph));
+  const routeHere = routeTree.bind(undefined, {
+    beginSearch: pathSearches(gridGraph),
+    geometry: new Map(),
+  });
   const routeKeys = new Set(ir.nets.keys());
   const netList: RoutingNetV2[] = [...ir.nets.values()]
     .flatMap((net): RoutingNetV2[] => {

@@ -545,7 +545,11 @@ export function emitAndPolishLayoutV2(
   resolver: SymbolResolver,
   options: AutoLayoutOptions,
   probes: readonly MarkerAnchorV2[] = [],
+  // Optional topology trials must be able to stop between stages. A
+  // partial replay never replaces the planner's verified incumbent.
+  stop?: () => boolean,
 ): EmitOutcomeV2 | null {
+  if (stop?.()) return null;
   const reserved = new Set<string>([
     ...documentObjectIds(ir.source),
     ...documentObjectIds(ir.cleaned),
@@ -605,9 +609,10 @@ export function emitAndPolishLayoutV2(
     }
   }
 
-  if (edits.length > MAX_SCHEMATIC_EDITS_PER_TRANSACTION) return null;
+  if (edits.length > MAX_SCHEMATIC_EDITS_PER_TRANSACTION || stop?.())
+    return null;
   const placedPreview = preview(ir.source, resolver, edits);
-  if (!placedPreview.ok) return null;
+  if (!placedPreview.ok || stop?.()) return null;
 
   const { edits: markerEdits, extraTerminalsByNet } = emitAddedMarkers(
     ir,
@@ -620,23 +625,26 @@ export function emitAndPolishLayoutV2(
     edits.push(...markerEdits);
     if (edits.length > MAX_SCHEMATIC_EDITS_PER_TRANSACTION) return null;
   }
+  if (stop?.()) return null;
   const afterMarkerPreview = markerEdits.length
     ? preview(ir.source, resolver, edits)
     : placedPreview;
-  if (!afterMarkerPreview.ok) return null;
+  if (!afterMarkerPreview.ok || stop?.()) return null;
 
   // Strip transform-materialized contact routes from the transient routing base doc only
   // (not from `edits` — whole-list replay replaces them when routed wires connect endpoints).
   const transientContactClear = afterMarkerPreview.document.routes.map(
     (r): SchematicEdit => ({ kind: "remove_route_geometry", routeId: r.id }),
   );
+  if (stop?.()) return null;
   const routingBase = transientContactClear.length
     ? preview(afterMarkerPreview.document, resolver, transientContactClear)
     : afterMarkerPreview;
-  if (!routingBase.ok) return null;
+  if (!routingBase.ok || stop?.()) return null;
 
   // Map extra markers as explicit routes to their hosts if not covered in routed.routes
   for (const r of routed.routes) {
+    if (stop?.()) return null;
     const netInfo = ir.nets.get(r.netId);
     if (!netInfo) continue;
     const allTerms = [
@@ -656,10 +664,11 @@ export function emitAndPolishLayoutV2(
     );
     edits.push(...netEdits);
   }
-  if (edits.length > MAX_SCHEMATIC_EDITS_PER_TRANSACTION) return null;
+  if (edits.length > MAX_SCHEMATIC_EDITS_PER_TRANSACTION || stop?.())
+    return null;
 
   let replay = preview(ir.source, resolver, edits);
-  if (!replay.ok) return null;
+  if (!replay.ok || stop?.()) return null;
 
   // Targeted planRouteNet rescue only for any still-disconnected nets
   const missing = unconnectedNets(replay.document, resolver);
@@ -668,6 +677,7 @@ export function emitAndPolishLayoutV2(
       compareIds,
     );
     for (const netId of missingNetIds) {
+      if (stop?.()) return null;
       const group = ir.frozenPinGroups.find((g) => g.netId === netId);
       if (
         !group ||
@@ -683,6 +693,7 @@ export function emitAndPolishLayoutV2(
       );
       if (visiblePins.length < 2) continue;
       try {
+        if (stop?.()) return null;
         const rescue = planRouteNet(
           replay.document,
           resolver,
@@ -695,10 +706,12 @@ export function emitAndPolishLayoutV2(
           edits.length + rescue.edits.length <=
             MAX_SCHEMATIC_EDITS_PER_TRANSACTION
         ) {
+          if (stop?.()) return null;
           const next = preview(ir.source, resolver, [
             ...edits,
             ...rescue.edits,
           ]);
+          if (stop?.()) return null;
           if (
             next.ok &&
             auditRouting(next.document, resolver).unsafeProblems.length === 0
@@ -714,6 +727,7 @@ export function emitAndPolishLayoutV2(
   }
 
   // Repair any bulk-dashed implicit direct contact routes created by transform reconciliation
+  if (stop?.()) return null;
   const bulkRepairs = repairBulkContactRoutes(
     ir.source,
     replay.document,
@@ -724,6 +738,7 @@ export function emitAndPolishLayoutV2(
     bulkRepairs.length &&
     edits.length + bulkRepairs.length <= MAX_SCHEMATIC_EDITS_PER_TRANSACTION
   ) {
+    if (stop?.()) return null;
     const next = preview(ir.source, resolver, [...edits, ...bulkRepairs]);
     if (next.ok) {
       edits.push(...bulkRepairs);
@@ -732,6 +747,7 @@ export function emitAndPolishLayoutV2(
   }
 
   // Synthesize singleton power stubs (`needsPowerStub`) so power claims & labels retain a route host
+  if (stop?.()) return null;
   const stubGroups = ir.frozenPinGroups.filter(
     (g) =>
       g.needsPowerStub &&
@@ -739,6 +755,7 @@ export function emitAndPolishLayoutV2(
   );
   const stubNets = new Set<string>();
   for (const sg of stubGroups) {
+    if (stop?.()) return null;
     const pin = sg.pins[0];
     if (!pin) continue;
     const conn = resolveEndpointConnection(replay.document, resolver, {
@@ -765,6 +782,7 @@ export function emitAndPolishLayoutV2(
     ];
     for (const freeEnd of candidates) {
       try {
+        if (stop?.()) return null;
         const stub = planWireBatch(
           replay.document,
           resolver,
@@ -777,7 +795,9 @@ export function emitAndPolishLayoutV2(
           { keepClear: true, netScope: "base" },
         );
         if (typeof stub === "string") continue;
+        if (stop?.()) return null;
         const next = preview(ir.source, resolver, [...edits, ...stub.edits]);
+        if (stop?.()) return null;
         if (
           next.ok &&
           auditRouting(next.document, resolver).unsafeProblems.length === 0
@@ -794,8 +814,10 @@ export function emitAndPolishLayoutV2(
   }
 
   // R162: restore drawn MOS bulk leads if the source explicitly drew them
+  if (stop?.()) return null;
   const drawnBodies = sourceBodyLeads(ir.source);
   if (drawnBodies.size > 0) {
+    if (stop?.()) return null;
     const leads = routeVisibleBulkConnections(
       ir.source,
       replay.document,
@@ -806,7 +828,9 @@ export function emitAndPolishLayoutV2(
       leads.edits.length &&
       edits.length + leads.edits.length <= MAX_SCHEMATIC_EDITS_PER_TRANSACTION
     ) {
+      if (stop?.()) return null;
       const next = preview(ir.source, resolver, [...edits, ...leads.edits]);
+      if (stop?.()) return null;
       if (
         next.ok &&
         auditRouting(next.document, resolver).unsafeProblems.length === 0
@@ -817,6 +841,7 @@ export function emitAndPolishLayoutV2(
     }
   }
 
+  if (stop?.()) return null;
   const claims = transferPowerClaims(
     ir.source,
     replay.document,
@@ -827,6 +852,7 @@ export function emitAndPolishLayoutV2(
     claims.length &&
     edits.length + claims.length <= MAX_SCHEMATIC_EDITS_PER_TRANSACTION
   ) {
+    if (stop?.()) return null;
     const next = preview(ir.source, resolver, [...edits, ...claims]);
     if (next.ok) {
       edits.push(...claims);
@@ -834,6 +860,7 @@ export function emitAndPolishLayoutV2(
     }
   }
 
+  if (stop?.()) return null;
   const anchors = reanchorLabels(
     replay.document,
     resolver,
@@ -844,6 +871,7 @@ export function emitAndPolishLayoutV2(
     anchors.length &&
     edits.length + anchors.length <= MAX_SCHEMATIC_EDITS_PER_TRANSACTION
   ) {
+    if (stop?.()) return null;
     const next = preview(ir.source, resolver, [...edits, ...anchors]);
     if (next.ok) {
       edits.push(...anchors);
@@ -851,6 +879,7 @@ export function emitAndPolishLayoutV2(
     }
   }
 
+  if (stop?.()) return null;
   const fixedLabels = new Set(options.fixedInstanceIds ?? []);
   for (const owner of [...ir.source.layoutGroups, ...ir.source.constraints]) {
     if (owner.locked) for (const id of owner.objectIds) fixedLabels.add(id);
@@ -868,6 +897,7 @@ export function emitAndPolishLayoutV2(
     seated.length &&
     edits.length + seated.length <= MAX_SCHEMATIC_EDITS_PER_TRANSACTION
   ) {
+    if (stop?.()) return null;
     const next = preview(ir.source, resolver, [...edits, ...seated]);
     if (next.ok) {
       edits.push(...seated);
@@ -881,8 +911,11 @@ export function emitAndPolishLayoutV2(
     diagnostics: [...ir.earlyDiagnostics],
   };
 
+  if (stop?.()) return null;
   result = separateLabels(ir.source, resolver, result, options, true, true);
+  if (stop?.()) return null;
   result = followNetLabels(ir.source, resolver, result, options);
+  if (stop?.()) return null;
   result = repairObjectNetLabelOwnershipV2(
     ir.presentedSource,
     ir.source,
@@ -890,11 +923,15 @@ export function emitAndPolishLayoutV2(
     result,
     stubNets,
   );
+  if (stop?.()) return null;
   result = followDraftingLabels(ir.source, resolver, result, options.partition);
+  if (stop?.()) return null;
   const dGroups = draftingGroups(ir.source, resolver);
   if (dGroups.length) {
+    if (stop?.()) return null;
     result = followDraftingGroups(ir.source, resolver, result, result, dGroups);
   }
+  if (stop?.()) return null;
   result = preserveDraftingInterfaces(ir.source, resolver, result);
 
   if (
@@ -925,9 +962,10 @@ export function emitAndPolishLayoutV2(
     };
   }
 
-  if (result.edits.length > MAX_SCHEMATIC_EDITS_PER_TRANSACTION) return null;
+  if (result.edits.length > MAX_SCHEMATIC_EDITS_PER_TRANSACTION || stop?.())
+    return null;
   const finalPreview = preview(ir.source, resolver, result.edits);
-  if (!finalPreview.ok) return null;
+  if (!finalPreview.ok || stop?.()) return null;
 
   const polished = polishMarkerPositionsV2(
     ir.source,
@@ -943,7 +981,9 @@ export function emitAndPolishLayoutV2(
     result = { ...result, edits: [...result.edits, ...polished.edits] };
 
   // Ensure topology projection stays valid & verify Gate 0
+  if (stop?.()) return null;
   deriveElectricalTopologyProjection(polished.document, resolver);
+  if (stop?.()) return null;
   const gate0 = checkGate0Integrity(
     ir.presentedSource,
     polished.document,

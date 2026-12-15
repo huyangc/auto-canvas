@@ -30,7 +30,12 @@ import { paths, trees } from "./topology-trees.js";
 import type { CompiledCircuitIR, RoutedNetResultV2 } from "./types.js";
 
 type Tree = RoutedNetResultV2;
-type Allowance = { wire: number; turns: number; crossings: number };
+type Allowance = {
+  wire: number;
+  turns: number;
+  rails: number;
+  signals: number;
+};
 type Field = {
   ir: CompiledCircuitIR;
   parts: Part[];
@@ -88,7 +93,8 @@ function choose(
     let cost = 0,
       wire = 0,
       turns = 0,
-      crossings = 0;
+      rails = 0,
+      signals = 0;
     const runs: Segment[] = [];
     for (const line of lines) {
       const [start, first] = line;
@@ -100,21 +106,39 @@ function choose(
       const count = line.length - 2 + turnCost(a, first) + turnCost(b, last);
       turns += count;
       cost += count;
-      if (cost >= least) continue trial;
+      // Before scanning obstacles, the remaining line must at least
+      // cover its Manhattan span. Crossings can only consume more turns.
+      if (
+        cost >= least ||
+        wire + length(start, end) > left.wire ||
+        turns >
+          left.turns +
+            turnAllowance(
+              left.rails - rails + left.signals - signals,
+              field.mode,
+            )
+      )
+        continue trial;
       for (let i = 1; i < line.length; i++) {
         const x = line[i - 1],
           y = line[i];
         if (!x || !y || same(x, y) || (x.x !== y.x && x.y !== y.y))
           continue trial;
-        const s = segment(x, y, netId, rail);
         const run = length(x, y);
         wire += run;
         cost += (run / ir.grid) * spanCost;
-        if (cost >= least) continue trial;
+        if (cost >= least || wire > left.wire) continue trial;
+        const s = segment(x, y, netId, rail);
         for (const t of fixed) {
           if (!nearby(s, t, ir.grid)) continue;
           const penalty = conflict(s, t, ir.grid);
-          if (s.vertical !== t.vertical && penalty > 0) crossings++;
+          // As in savings(), crossing a rail cannot buy an extra signal
+          // crossing, or vice versa. Both counts can only grow on this path.
+          if (s.vertical !== t.vertical && penalty > 0) {
+            if (s.rail || t.rail) {
+              if (++rails > left.rails) continue trial;
+            } else if (++signals > left.signals) continue trial;
+          }
           cost += penalty;
           if (cost >= least) continue trial;
         }
@@ -139,17 +163,18 @@ function choose(
     if (
       cost < least &&
       wire <= left.wire &&
-      crossings <= left.crossings &&
       turns <=
-        left.turns + turnAllowance(left.crossings - crossings, field.mode)
+        left.turns +
+          turnAllowance(left.rails - rails + left.signals - signals, field.mode)
     ) {
-      best = { lines, runs, wire, turns, crossings };
+      best = { lines, runs, wire, turns, rails, signals };
       least = cost;
     }
   }
   if (!best) return;
   left.wire -= best.wire;
-  left.crossings -= best.crossings;
+  left.rails -= best.rails;
+  left.signals -= best.signals;
   left.turns -= best.turns;
   field.fixed.push(...best.runs);
   return best.lines.map((line) => line.map(({ x, y }) => ({ x, y })));
@@ -269,12 +294,16 @@ export function* routes(
     // as soon as the replacement exceeds the same limits as savings().
     const touched = (l: Lead) => (whole ? active.has(l.tree) : affected.has(l));
     const left = {
-      crossings: 0,
+      rails: 0,
+      signals: 0,
       turns: 0,
       wire: extraSpan(state.wire, ir.grid, mode),
     };
-    for (const [a, b] of state.pairs)
-      if (touched(a.lead) || touched(b.lead)) left.crossings++;
+    for (const [a, b] of state.pairs) {
+      if (!touched(a.lead) && !touched(b.lead)) continue;
+      if (a.rail || b.rail) left.rails++;
+      else left.signals++;
+    }
     const count = (lead: Lead) => {
       left.turns +=
         lead.line.length -
