@@ -288,4 +288,72 @@ describe("useDialogDrag", () => {
     expect(dialog.style.left).toBe("392px");
     expect(dialog.style.top).toBe("292px");
   });
+
+  it("preserves original width when pinning a narrow-viewport dialog whose percentage width widens", async () => {
+    Object.defineProperty(window, "innerWidth", {
+      value: 500,
+      configurable: true,
+    });
+    Object.defineProperty(window, "innerHeight", {
+      value: 800,
+      configurable: true,
+    });
+    let releaseDrag: (() => void) | undefined;
+
+    function NarrowDialog() {
+      const dialogRef = useRef<HTMLElement>(null);
+      const drag = useDialogDrag(dialogRef);
+      releaseDrag = drag.release;
+      return createElement(
+        "section",
+        { ref: dialogRef, role: "dialog" },
+        createElement("header", drag.handleProps, "Connect Agent"),
+      );
+    }
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root!.render(createElement(NarrowDialog)));
+
+    const dialog = host.querySelector<HTMLElement>('[role="dialog"]')!;
+    const header = dialog.querySelector<HTMLElement>("header")!;
+    // Before pinning: 460px wide inside padded backdrop. Switching to fixed without
+    // an explicit width makes `width: 100%` jump to 500px; pin() must lock 460px.
+    vi.spyOn(dialog, "getBoundingClientRect").mockImplementation(() => {
+      const fixed = dialog.style.position === "fixed";
+      const width =
+        fixed && dialog.style.width
+          ? Number.parseFloat(dialog.style.width)
+          : fixed
+            ? 500
+            : 460;
+      const left = fixed ? Number.parseFloat(dialog.style.left) : 20;
+      const top = fixed ? Number.parseFloat(dialog.style.top) : 100;
+      return {
+        left,
+        top,
+        right: left + width,
+        bottom: top + 300,
+        width,
+        height: 300,
+        x: left,
+        y: top,
+        toJSON: () => ({}),
+      };
+    });
+
+    await act(async () => {
+      header.dispatchEvent(
+        pointerEvent("pointerdown", { clientX: 60, clientY: 120 }),
+      );
+      window.dispatchEvent(
+        pointerEvent("pointerup", { clientX: 60, clientY: 120 }),
+      );
+    });
+    expect(dialog.style.width).toBe("460px");
+
+    await act(async () => releaseDrag?.());
+    expect(dialog.style.width).toBe("");
+  });
 });
