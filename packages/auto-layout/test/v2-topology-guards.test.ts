@@ -4,6 +4,8 @@ import { expect, it, vi } from "vitest";
 import { draftingGroups } from "../src/drafting-groups.js";
 import { followDraftingGroups } from "../src/follow-drafting-groups.js";
 import * as geometry from "../src/geometry.js";
+import * as engine from "@icm/edit-engine";
+import { routeVisibleBulkConnections } from "../src/route.js";
 import * as aligned from "../src/aligned-moves.js";
 import {
   anchorsFollow,
@@ -814,3 +816,71 @@ it("stops lead shortening before auditing a drawing when the bounds use the rese
     bounds.mockRestore();
   }
 });
+
+function bodyPair() {
+  const doc = circuit(
+    { left: "nmos", right: "nmos", gnd: "ground" },
+    {
+      leftSource: ["left.S", "left.B"],
+      rightSource: ["right.S", "right.B"],
+      ground: ["gnd.0"],
+    },
+  );
+  doc.mosBulkDefaults = { nmosNetId: "ground" };
+  for (const [i, instance] of doc.instances.entries()) {
+    instance.placement = placement(240 * i, 0);
+    if (instance.symbolId === "nmos")
+      instance.symbolVariantId = "textbook-3terminal";
+  }
+  return doc;
+}
+
+it("retains both restored body wires without a trial deadline", () => {
+  const doc = bodyPair();
+  const leads = routeVisibleBulkConnections(
+    doc,
+    doc,
+    resolver,
+    new Set(["left", "right"]),
+  );
+  expect(leads.routed.map((r) => r.pin.instanceId)).toEqual(["left", "right"]);
+  expect(leads.unrouted).toEqual([]);
+  expect(leads.edits.length).toBeGreaterThan(0);
+});
+
+it.each(["membership", "route", "preview", "audit"] as const)(
+  "halts body lead recovery after the first %s read",
+  (step) => {
+    const doc = bodyPair();
+    const snapshot = structuredClone(doc);
+    const membership = vi.spyOn(derived, "deriveElectricalTopologyProjection");
+    const route = vi.spyOn(engine, "planWireBatch");
+    const preview = vi.spyOn(transactions, "preview");
+    const check = vi.spyOn(audit, "auditRouting");
+    try {
+      const stop = () =>
+        ({ membership, route, preview, audit: check })[step].mock.calls.length >
+        0;
+      const leads = routeVisibleBulkConnections(
+        doc,
+        doc,
+        resolver,
+        new Set(["left", "right"]),
+        stop,
+      );
+      expect(stop()).toBe(true);
+      expect(route).toHaveBeenCalledTimes(step === "membership" ? 0 : 1);
+      expect(preview).toHaveBeenCalledTimes(
+        step === "preview" || step === "audit" ? 1 : 0,
+      );
+      expect(check).toHaveBeenCalledTimes(step === "audit" ? 1 : 0);
+      expect(leads).toBeUndefined();
+      expect(doc).toEqual(snapshot);
+    } finally {
+      check.mockRestore();
+      preview.mockRestore();
+      route.mockRestore();
+      membership.mockRestore();
+    }
+  },
+);

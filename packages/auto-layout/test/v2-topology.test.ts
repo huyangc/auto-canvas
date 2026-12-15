@@ -1,4 +1,8 @@
 import type { Placement } from "../src/types.js";
+import * as graphOps from "../src/v2/topology-graph.js";
+import * as projections from "../src/v2/topology-search.js";
+import * as costs from "../src/v2/topology-cost.js";
+import { constraints } from "../src/v2/topology-constraints.js";
 import { measure } from "../src/v2/topology-cost.js";
 import { movedParts, routes } from "../src/v2/topology-routes.js";
 import { connect, makePart, guideGraph } from "../src/v2/topology-graph.js";
@@ -192,6 +196,75 @@ it("changes several unplaced devices before label seating and emits a complete d
   expect(checkGate0Integrity(doc, replay.document, resolver).reasons).toEqual(
     [],
   );
+});
+
+it("tries distinct placements for a bent guide without a crossing", () => {
+  const { doc, ir, guide } = firstGuide();
+  expect(guide.crossings).toBe(0);
+  expect(guide.bends).toBeGreaterThan(0);
+  const other = generatePlacementCandidatesV2(ir, options)
+    .slice(1)
+    .map((candidate) => routeLayoutV2(ir, candidate, resolver, options));
+  const project = (guides: (typeof guide)[]) =>
+    prepareTopologyV2(ir, guides, resolver, options, () => false);
+  const key = (t: typeof guide) => JSON.stringify([...t.candidate.placements]);
+  const single = new Set(project([guide]).map(key));
+  const all = project([guide, ...other]);
+  const extra = all.filter((t) => !single.has(key(t)));
+  expect(extra.length).toBeGreaterThanOrEqual(2);
+  // Duplicates must not consume another provisional placement slot.
+  expect(project([guide, guide, ...other, ...other])).toEqual(all);
+  for (const trial of extra) {
+    const emitted = emitAndPolishLayoutV2(
+      ir,
+      trial,
+      resolver,
+      options,
+      captureMarkerAnchorsV2(doc, resolver),
+    );
+    if (!emitted) throw Error("Missing alternate placement");
+    expect(emitted.gate0.reasons).toEqual([]);
+    const tx = replayEdits(doc, resolver, emitted.result.edits);
+    if (!tx.ok) throw Error("Alternate placement replay failed");
+    expect(checkGate0Integrity(doc, tx.document, resolver).reasons).toEqual([]);
+  }
+});
+
+it("opens a shorter channel before emitting the ladder's first edit", () => {
+  const { doc, ir, guide } = firstGuide();
+  const candidates = prepareTopologyV2(
+    ir,
+    [guide],
+    resolver,
+    options,
+    () => false,
+  );
+  const [aligned, packed] = candidates;
+  if (!aligned || !packed) throw Error("Missing initial projections");
+  const shorter = candidates.find(
+    (t) =>
+      t.crossings === 0 &&
+      t.bends <= Math.min(aligned.bends, packed.bends) &&
+      t.wireLength < Math.min(aligned.wireLength, packed.wireLength),
+  );
+  if (!shorter) throw Error("No shorter common channel");
+  expect(doc.instances.every((p) => p.placement === null)).toBe(true);
+  const trial = emitAndPolishLayoutV2(
+    ir,
+    shorter,
+    resolver,
+    options,
+    captureMarkerAnchorsV2(doc, resolver),
+  );
+  if (!trial) throw Error("Missing channel trial");
+  expect(trial.gate0.reasons).toEqual([]);
+  const tx = replayEdits(doc, resolver, trial.result.edits);
+  if (!tx.ok) throw Error("Replay failed");
+  expect(checkGate0Integrity(doc, tx.document, resolver).reasons).toEqual([]);
+  const { details } = computeEnergyV2(tx.document, resolver);
+  expect(details.crossings).toBe(0);
+  expect(details.visibleCorners).toBeLessThanOrEqual(packed.bends);
+  expect(details.wireLength).toBeLessThan(packed.wireLength);
 });
 
 it.each([false, true])(
@@ -882,6 +955,53 @@ it("discards a trial interrupted in the first group preview before a retry", () 
   }
 });
 
+it("keeps the shared channel available after the first exploratory pass", () => {
+  const { doc, ir, guide } = firstGuide();
+  const anchors = captureMarkerAnchorsV2(doc, resolver);
+  const initial = emitAndPolishLayoutV2(ir, guide, resolver, options, anchors);
+  if (!initial?.gate0.ok) throw Error("Missing initial ladder drawing");
+  const original = { final: initial.finalDocument, result: initial.result };
+  const prepared = prepareTopologyV2(
+    ir,
+    [guide],
+    resolver,
+    options,
+    () => false,
+  );
+  const shared = prepared.at(-1);
+  if (!shared) throw Error("Missing common channel");
+  // Reject each candidate. Searching once from the original must not
+  // drop the independent channel or retry the same input indefinitely.
+  const search = vi.spyOn(projections, "initialLayouts");
+  const seen: boolean[] = [];
+  try {
+    const result = topologyLayoutsV2(
+      ir,
+      guide,
+      prepared,
+      original,
+      resolver,
+      options,
+      (trial) => {
+        if (trial === shared)
+          seen.push(search.mock.calls.some((call) => call[6] === "explore"));
+        return null;
+      },
+      () => {
+        throw Error("Unexpected refinement");
+      },
+      () => false,
+    );
+    expect(result).toBe(original);
+    expect(seen).toEqual([true]);
+    expect(
+      search.mock.calls.filter((call) => call[6] === "explore"),
+    ).toHaveLength(1);
+  } finally {
+    search.mockRestore();
+  }
+});
+
 it("stops a trial between seating and the next label pass when the reserve starts", () => {
   const { doc, ir, guide } = firstGuide();
   const anchors = captureMarkerAnchorsV2(doc, resolver);
@@ -1269,6 +1389,43 @@ it.each(["obstacles", "metrics"] as const)(
     } finally {
       metrics.mockRestore();
       obstacles.mockRestore();
+    }
+  },
+);
+
+it.each(["connect", "leads"] as const)(
+  "does not measure a projected graph after %s uses the reserve",
+  (step) => {
+    const { ir, guide } = firstGuide();
+    const graph = guideGraph(ir, guide);
+    if (!graph) throw Error("Missing guide");
+    const guards = constraints(ir, graph, guide.candidate, resolver);
+    const connect = vi.spyOn(graphOps, "connect");
+    const leads = vi.spyOn(guards, "leads");
+    const read = vi.spyOn(costs, "measure");
+    try {
+      const stop = () =>
+        (step === "connect" ? connect : leads).mock.results.some(
+          (r) => r.value,
+        );
+      const proposal = initialLayouts(
+        ir,
+        graph,
+        guide.candidate,
+        resolver,
+        stop,
+        guards,
+      ).next();
+      expect(stop()).toBe(true);
+      expect(proposal.done).toBe(true);
+      if (step === "connect") expect(leads).not.toHaveBeenCalled();
+      // Only the starting geometry has been measured.
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(read.mock.calls[0]?.[1]).toBe(graph);
+    } finally {
+      read.mockRestore();
+      leads.mockRestore();
+      connect.mockRestore();
     }
   },
 );

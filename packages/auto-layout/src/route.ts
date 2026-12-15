@@ -165,10 +165,13 @@ export interface PinGroup {
 export function freezePinGroups(
   document: SchematicDocument,
   resolver: SymbolResolver,
-  options: { includeBulk?: boolean } = {},
+  options: { includeBulk?: boolean; stopped?: () => boolean } = {},
 ): PinGroup[] {
+  const { stopped } = options;
   const projection = deriveElectricalTopologyProjection(document, resolver);
+  if (stopped?.()) return [];
   const names = resolveDocumentLogicalNets(document);
+  if (stopped?.()) return [];
   const groups = new Map<string, PinGroup>();
   for (const instance of [...document.instances].sort((a, b) =>
     compareIds(a.id, b.id),
@@ -199,7 +202,9 @@ export function freezePinGroups(
       groups.set(netId, group);
     }
   }
+  if (stopped?.()) return [];
   const contacts = touchingPins(document, resolver);
+  if (stopped?.()) return [];
   const removed = new Set(
     [...document.routes, ...document.junctions].map((o) => o.id),
   );
@@ -1893,6 +1898,13 @@ export function repairBulkContactRoutes(
   return edits;
 }
 
+type BodyLeads = {
+  document: SchematicDocument;
+  edits: SchematicEdit[];
+  routed: { pin: TerminalRef; netId: string }[];
+  unrouted: { pin: TerminalRef; netId: string }[];
+};
+
 /** R162: wire each listed MOS body (instance ids whose B lead the source
  * draws) again on the given layout, after ordinary routing. Each body not
  * already joined to its frozen group gets one clearance-checked wire to the
@@ -1905,21 +1917,40 @@ export function routeVisibleBulkConnections(
   document: SchematicDocument,
   resolver: SymbolResolver,
   bodies: ReadonlySet<string>,
-): {
-  document: SchematicDocument;
-  edits: SchematicEdit[];
-  routed: { pin: TerminalRef; netId: string }[];
-  unrouted: { pin: TerminalRef; netId: string }[];
-} {
+): BodyLeads;
+export function routeVisibleBulkConnections(
+  original: SchematicDocument,
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  bodies: ReadonlySet<string>,
+  stopped: (() => boolean) | undefined,
+): BodyLeads | undefined;
+export function routeVisibleBulkConnections(
+  original: SchematicDocument,
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  bodies: ReadonlySet<string>,
+  stopped?: () => boolean,
+): BodyLeads | undefined {
+  // Discard the entire private repair if interrupted, including any leads
+  // already restored. Never report unvisited bodies as routed or missing.
+  let interrupted = false;
+  const stop = () => (interrupted ||= stopped?.() === true);
+  if (stop()) return;
   let working = document;
   const edits: SchematicEdit[] = [];
   const routed: { pin: TerminalRef; netId: string }[] = [];
   const unrouted: { pin: TerminalRef; netId: string }[] = [];
-  const frozen = freezePinGroups(original, resolver, { includeBulk: true });
+  const frozen = freezePinGroups(original, resolver, {
+    includeBulk: true,
+    stopped: stop,
+  });
+  if (stop()) return;
   const required = original.instances.filter(
     (i) => isMos(i.symbolId) && bodies.has(i.id),
   );
   for (const instance of required) {
+    if (stop()) return;
     const from = {
       kind: "terminal" as const,
       instanceId: instance.id,
@@ -1928,6 +1959,7 @@ export function routeVisibleBulkConnections(
     const group = frozen.find((g) => g.pins.some((p) => samePin(p, from)));
     if (!group) continue;
     const topology = deriveElectricalTopologyProjection(working, resolver);
+    if (stop()) return;
     const physical = (pin: TerminalRef) =>
       topology.endpointToPhysicalComponent.get(
         endpointKey({ kind: "terminal", ...pin }),
@@ -1946,7 +1978,9 @@ export function routeVisibleBulkConnections(
     const others = ordinary.length ? ordinary : peers;
     if (!others.length || others.some((p) => physical(p) === physical(from)))
       continue;
+    if (stop()) return;
     const points = pinPoints(working, resolver);
+    if (stop()) return;
     const point = (p: TerminalRef) => points.find((q) => samePin(p, q))?.point;
     const start = point(from);
     if (!start) {
@@ -1973,6 +2007,7 @@ export function routeVisibleBulkConnections(
       | { document: SchematicDocument; edits: SchematicEdit[]; cost: number[] }
       | undefined;
     for (const tier of tiers) {
+      if (stop()) return;
       if (best) break;
       const targets = tier
         .filter((p) => point(p))
@@ -1986,6 +2021,7 @@ export function routeVisibleBulkConnections(
             ),
         );
       for (const target of targets.slice(0, 4)) {
+        if (stop()) return;
         const wire = freshWirePlan(
           working,
           documentObjectIds(original),
@@ -1996,30 +2032,36 @@ export function routeVisibleBulkConnections(
             endpointKey({ kind: "terminal", ...target }),
           ],
           (id) =>
-            planWireBatch(
-              working,
-              resolver,
-              {
-                id,
-                from: { kind: "endpoint", endpoint: from },
-                to: {
-                  kind: "endpoint",
-                  endpoint: { kind: "terminal", ...target },
-                },
-              },
-              MAX_SCHEMATIC_EDITS_PER_TRANSACTION,
-              { keepClear: true, netScope: "base" },
-            ),
+            stop()
+              ? "Body routing interrupted"
+              : planWireBatch(
+                  working,
+                  resolver,
+                  {
+                    id,
+                    from: { kind: "endpoint", endpoint: from },
+                    to: {
+                      kind: "endpoint",
+                      endpoint: { kind: "terminal", ...target },
+                    },
+                  },
+                  MAX_SCHEMATIC_EDITS_PER_TRANSACTION,
+                  { keepClear: true, netScope: "base" },
+                ),
         );
+        if (stop()) return;
         if (typeof wire === "string") continue;
         const next = preview(working, resolver, wire.edits);
+        if (stop()) return;
         if (!next.ok) continue;
         const audit = auditRouting(next.document, resolver);
+        if (stop()) return;
         if (audit.unsafeProblems.length) continue;
         const projection = deriveElectricalTopologyProjection(
           next.document,
           resolver,
         );
+        if (stop()) return;
         if (
           projection.endpointToPhysicalComponent.get(endpointKey(from)) !==
           projection.endpointToPhysicalComponent.get(
@@ -2043,6 +2085,7 @@ export function routeVisibleBulkConnections(
         if (ownSource(target)) break;
       }
     }
+    if (stop()) return;
     if (!best) {
       unrouted.push({ pin: from, netId: group.netId });
       continue;
@@ -2051,5 +2094,6 @@ export function routeVisibleBulkConnections(
     working = best.document;
     routed.push({ pin: from, netId: group.netId });
   }
+  if (stop()) return;
   return { document: working, edits, routed, unrouted };
 }

@@ -318,3 +318,105 @@ the CPU reduction was 0.26%, with 16 of 38 faster. Discard the experiment.
 Do not relax the test limits. In an interruption probe, the new build
 matched all 32 full planning results on the earlier synthetic variants.
 The 1,085 interrupted emissions all produced valid replays.
+
+## Round 10 — changes-requested
+
+The independent review on `ba4c64fd` confirmed the 65 focused tests,
+and identified two P2 issues affecting deadline responsiveness. A
+trial can start measuring a graph after rebuilding it or checking its
+leads consumed the reserve. Restoring explicit MOS body wires can also
+start another repair or preview after reaching the reserve.
+
+Reproduced both boundaries with synthetic inputs. Recheck after
+rebuilding the graph and after checking its leads. Propagate the
+optional stop through visible body routing, including the projection,
+target, preview and audit steps. Discard the whole private repair if
+interrupted. The ordinary four-argument call still returns a complete
+result. All 78 topology and visible-body tests passed with these fixes.
+The previous PR run exceeded the five-second limit on a complementary
+clock test (5.60 s). Keep the limit and all routing checks.
+
+## Extra search time
+
+The developer allowed a 50% increase in planning time. Keep
+`133aada5` as the original baseline and `ba4c64fd` as the reference for
+the incremental effect. Replaying the latter on all 2,088 inputs matched
+all edits, states and energy terms in each of the three preceding builds.
+Select variants using only paired aggregate results from the 1,486
+development inputs. Of these, 1,470 can be scored. The remaining 16
+refusals stay in the timing comparison. Use the same seed, evaluations,
+inputs, energy and integrity gates on both sides.
+
+The table gives wins, losses and changes relative to the previous
+selected strategy. The CPU column is the ratio of summed planner-thread
+time to the original baseline. Negative changes in counts and length
+are improvements.
+
+| Change                                                     | Wins | Losses | Crossings | Visible corners | Length |   CPU | Decision |
+| ---------------------------------------------------------- | ---: | -----: | --------: | --------------: | -----: | ----: | -------- |
+| Try a common channel from the cheapest initial geometry    |   41 |     31 |        -4 |             -44 |   +890 | 1.291 | Keep     |
+| Repeat exploration and compaction after geometry changes   |  210 |      4 |       -18 |            -148 |  -3410 | 1.322 | Keep     |
+| Add a compact projection when the early channel is long    |    6 |     10 |        -1 |              -4 |   +410 | 1.318 | Drop     |
+| Allow up to four exploration and compaction rounds         |   85 |      2 |        -6 |             -26 |  -1850 | 1.330 | Keep     |
+| Compare the early channel after the first full exploration |   33 |     24 |        -4 |              -5 |  -1770 | 1.335 | Keep     |
+| Offer a second placement for bends and compare immediately |   42 |     37 |        +4 |              -8 |   +690 | 1.335 | Drop     |
+| Offer the second placement and defer the common channel    |   19 |      2 |         0 |             -14 |  -1040 | 1.355 | Keep     |
+| Add a third distinct guide to that shortlist               |   21 |     14 |        -2 |             -15 |  -1210 | 1.367 | Keep     |
+| Try one more distinct placement (four total)               |   16 |     17 |        -4 |              -3 |   +170 | 1.377 | Drop     |
+| Also defer alignment of the secondary guides               |   18 |     12 |         0 |              +4 |   +930 | 1.364 | Drop     |
+
+The synthetic unplaced ladder and feedback chain failed the new
+pre-emission tests without the extra projection. The shorter ladder
+kept two bends and reduced length from 590 to 510. The feedback chain
+went from four bends to three before label seating. Its final length
+also went from 1,050 to 1,030 after repeating the channel search.
+
+The new ordering test failed when the shared track could preempt the
+original starts. It passed after deferring the comparison, including
+when every trial is rejected. The three slow checks still pass. This
+change also reduced the number of drawings worse than the pre-extension
+implementation from 32 to 3 in the development run. The 19 additional
+synthetic and stress fixtures had deterministic edits on each of two
+alternating runs for the baseline, pre-extension and four-round builds.
+
+A test using an uncrossed ladder reproduced the missing guide and
+confirmed the second projection was usable. The third distinct
+placement produced another candidate with valid edit replay. Removing
+the two most improved development drawings from each comparison still
+left aggregate energy savings of 925 and 636 respectively. The machine
+slept during these two development runs. Their timing data uses thread
+CPU. Do not use elapsed times from these runs. Check the subsequent
+serial measurements for system sleep.
+
+Stop after these two consecutive unsuccessful trials. The fourth
+placement improved fewer drawings than it worsened. Omitting the
+five largest gains also reversed its net energy change. Delaying all
+secondary projections increased total energy and visible corners.
+
+Freeze the three-guide strategy. Compared with the pre-extension
+search it improved 257 development drawings and worsened 15, saved
+34 crossings, 252 visible corners and 8,390 units of wire. The net
+energy saving was 6,208, or 4,899 after excluding the five largest
+gains. This adds 0.457 percentage points to the reduction from the
+original baseline, making the total 15.18% in development. These are
+development measurements only. Verify the exact selected edit hashes
+again during the full run and keep the two new validation banks out
+of all search decisions. Run an additional full comparison retaining
+only pre-emission projections on both versions to measure their effect
+apart from later restarts.
+
+All 81 focused topology and visible-body tests and the three slow
+topology tests passed with the chosen implementation. No timeouts
+were changed.
+
+Before rebasing, the 2,051 layout tests, 126 editor layout tests,
+524 derived tests and 51 default slow tests passed. The latter skipped
+25 optional Python bridge tests. Enabling them separately produced
+23 passes and the previously recorded RC snapshot and 25-cell budget
+failures. The RC file and SVG matched the old base byte for byte.
+The 1,085 injected interruptions left 523 verified improvements and
+562 original drawings. All 3,000 routing comparisons passed.
+
+Main advanced to `b1531221` during the run. Only the separate Python
+engine changed. The `packages` tree on main remains
+`8b730866186808e8a2eee7f38f300690407f6ab3`.
