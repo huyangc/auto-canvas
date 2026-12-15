@@ -57,6 +57,7 @@ export function alignCaptionLines(
 
   const owner = createLabelOwnership(final, resolver);
   const ctx = owner.context;
+  if (stopped()) return drawing;
   const { lines } = captionLines(final, ctx);
   if (!lines.length || stopped()) return drawing;
   const bodies = new Map(
@@ -228,6 +229,7 @@ export function alignCaptionLines(
   )
     return drawing;
   const after = freezeSnapshot(tx.document);
+  if (stopped()) return drawing;
   const actual = createLabelOwnership(after, resolver);
   for (const a of seats.values()) {
     const box = actual.context.measure(a).inkBounds;
@@ -245,12 +247,15 @@ export function alignCaptionLines(
     { ...result, edits },
     draftingTranslation(result),
   );
+  if (stopped()) return drawing;
+  const score = calibratedScore(
+    { result: next, final: after, choices: emptyChoices() },
+    resolver,
+  );
   if (
     stopped() ||
-    calibratedScore(
-      { result: next, final: after, choices: emptyChoices() },
-      resolver,
-    ) > calibratedScore({ ...drawing, choices: emptyChoices() }, resolver) ||
+    score >
+      calibratedScore({ ...drawing, choices: emptyChoices() }, resolver) ||
     stopped()
   )
     return drawing;

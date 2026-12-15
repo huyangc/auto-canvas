@@ -69,8 +69,11 @@ export function clearDraftingEdges(
     return drawing;
 
   const ctx = createLabelClearanceContext(final, resolver);
+  if (stopped()) return drawing;
   const strokes = wiresAtInk(ctx);
-  const groups = draftingGroups(final, resolver);
+  if (stopped()) return drawing;
+  const groups = draftingGroups(final, resolver, undefined, stopped);
+  if (stopped()) return drawing;
   const candidates = groups.filter(
     ({ objects, bounds, owner }) =>
       objects.length === 1 &&
@@ -81,11 +84,14 @@ export function clearDraftingEdges(
   );
   if (!candidates.length || stopped()) return drawing;
 
-  const original = draftingGroups(source, resolver);
-  const sourceStrokes = wiresAtInk(
-    createLabelClearanceContext(source, resolver),
-  );
+  const original = draftingGroups(source, resolver, undefined, stopped);
+  if (stopped()) return drawing;
+  const sourceContext = createLabelClearanceContext(source, resolver);
+  if (stopped()) return drawing;
+  const sourceStrokes = wiresAtInk(sourceContext);
+  if (stopped()) return drawing;
   const oldBodies = visibleInstanceBounds(source, resolver);
+  if (stopped()) return drawing;
   const bodies = visibleInstanceBounds(final, resolver);
   const held = new Set(
     [...source.layoutGroups, ...source.constraints].flatMap((g) => g.objectIds),
@@ -169,7 +175,8 @@ export function clearDraftingEdges(
 
   // Also check that two simultaneous shifts did not join drafting groups
   // or change the nearest conductor. Recompute ink from the replay.
-  const actual = draftingGroups(after, resolver);
+  if (stopped()) return drawing;
+  const actual = draftingGroups(after, resolver, undefined, stopped);
   for (const [id, seat] of seats) {
     const group = actual.find(
       (g) => g.objects.length === 1 && g.objects[0]?.id === id,
@@ -191,13 +198,22 @@ export function clearDraftingEdges(
     ),
     final: after,
   };
+  if (stopped()) return drawing;
+  const priorProblems = auditRouting(final, resolver).draftingProblems;
   if (
     stopped() ||
     !equalJsonValue(
-      auditRouting(final, resolver).draftingProblems,
+      priorProblems,
       auditRouting(after, resolver).draftingProblems,
     ) ||
-    cost(next) > cost(drawing) ||
+    stopped()
+  )
+    return drawing;
+  const score = cost(next);
+  if (
+    stopped() ||
+    score > cost(drawing) ||
+    stopped() ||
     !checkedDrawing(
       final,
       after,

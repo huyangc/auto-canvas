@@ -16,12 +16,26 @@ const cache = new WeakMap<
 export function readabilityCounts(
   document: SchematicDocument,
   resolver: SymbolResolver,
-): Counts {
+): Counts;
+export function readabilityCounts(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  stopped: (() => boolean) | undefined,
+): Counts | undefined;
+export function readabilityCounts(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  stopped?: () => boolean,
+): Counts | undefined {
+  if (stopped?.()) return;
   const cached = cache.get(document);
   if (cached?.resolver === resolver) return cached.counts;
   return timePhase("readability", () => {
     const visual = diagnoseVisualQuality(document, resolver);
+    if (stopped?.()) return;
     const clearance = diagnoseLabelClearance(document, resolver);
+    // Both queries are complete. Keep this document's counts even if
+    // there is no time left to start the second document.
     const counts = {
       labelOverlaps: visual.filter((d) => d.code === "VISUAL_LABEL_OVERLAP")
         .length,
@@ -41,9 +55,12 @@ export function readabilityRegressed(
   before: SchematicDocument,
   after: SchematicDocument,
   resolver: SymbolResolver,
+  stopped?: () => boolean,
 ) {
-  const a = readabilityCounts(before, resolver),
-    b = readabilityCounts(after, resolver);
+  const a = readabilityCounts(before, resolver, stopped);
+  if (!a || stopped?.()) return;
+  const b = readabilityCounts(after, resolver, stopped);
+  if (!b || stopped?.()) return;
   return (
     b.labelOverlaps > a.labelOverlaps ||
     b.labelClearance > a.labelClearance ||

@@ -33,7 +33,7 @@ export function clearCaptions(
   if (
     stop() ||
     !doc.annotations.length ||
-    compareLabelReadings(before, doc, resolver) !== "worse" ||
+    compareLabelReadings(before, doc, resolver, stop) !== "worse" ||
     stop()
   )
     return;

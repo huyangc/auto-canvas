@@ -98,6 +98,7 @@ export function preservesDrawingReflections(
   before: SchematicDocument,
   after: SchematicDocument,
   resolver: SymbolResolver,
+  stopped?: () => boolean,
 ) {
   if (
     before.instances.some((i) => !i.placement) ||
@@ -112,6 +113,7 @@ export function preservesDrawingReflections(
     if (!groups.length) return;
     return { groups, ...reflectedShape(before, resolver, groups) };
   });
+  if (stopped?.()) return false;
   if (!initial) return true;
   const next = reflectedShape(after, resolver, initial.groups);
   // Both measurements are in the original component and pair order.

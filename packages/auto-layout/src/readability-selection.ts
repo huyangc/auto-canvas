@@ -41,15 +41,21 @@ export function improvesReadability(
   before: SchematicDocument,
   after: SchematicDocument,
   resolver: SymbolResolver,
+  stopped?: () => boolean,
 ): boolean {
   if (
     before.instances.length > 40 ||
     after.instances.length > 40 ||
-    !(readabilityTerm(after, resolver) < readabilityTerm(before, resolver))
+    stopped?.()
   )
     return false;
+  const next = readabilityTerm(after, resolver);
+  if (stopped?.() || !(next < readabilityTerm(before, resolver)) || stopped?.())
+    return false;
   const baseline = readingTaskMetrics(before, resolver);
+  if (stopped?.()) return false;
   const candidate = readingTaskMetrics(after, resolver);
+  if (stopped?.()) return false;
   const change = compareReadingTasks(baseline, candidate);
   // With no recognized task in either drawing, use the frozen composite.
   // Lost opportunities or a harder reading task do not earn an exception.
