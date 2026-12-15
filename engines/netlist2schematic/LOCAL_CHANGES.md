@@ -567,3 +567,34 @@ repository checker. An upstream update must reconcile these local additions.
 | `tests/test_branch_tap.py` | Local addition |
 | `tests/test_retained_defaults.py` | Local addition |
 | `tests/test_route_choice.py` | Local addition |
+
+## T274 port-driven composition
+
+Experimental CLI option, its tests and the paired review record. The default path is unchanged.
+
+| Path | Change |
+| --- | --- |
+| `netlist2schematic/flow/candidate_pipeline.py` | Local override |
+| `netlist2schematic/flow/run_flow.py` | Local override |
+| `netlist2schematic/plugins/composition/__init__.py` | Local addition |
+| `netlist2schematic/plugins/composition/blocks.py` | Local addition |
+| `netlist2schematic/plugins/composition/choose.py` | Local addition |
+| `netlist2schematic/plugins/composition/comparison.py` | Local addition |
+| `netlist2schematic/plugins/composition/compress.py` | Local addition |
+| `netlist2schematic/plugins/composition/corridors.py` | Local addition |
+| `netlist2schematic/plugins/composition/criterion.py` | Local addition |
+| `netlist2schematic/plugins/composition/domains.py` | Local addition |
+| `netlist2schematic/plugins/composition/fold.py` | Local addition |
+| `netlist2schematic/plugins/composition/geometry.py` | Local addition |
+| `netlist2schematic/plugins/composition/ladders.py` | Local addition |
+| `netlist2schematic/plugins/composition/reading.py` | Local addition |
+| `netlist2schematic/plugins/composition/retention.py` | Local addition |
+| `netlist2schematic/plugins/composition/search.py` | Local addition |
+| `netlist2schematic/plugins/composition/sections.py` | Local addition |
+| `netlist2schematic/plugins/composition/stacks.py` | Local addition |
+| `netlist2schematic/plugins/composition/topology.py` | Local addition |
+| `netlist2schematic/plugins/composition/tracks.py` | Local addition |
+| `tests/test_port_composition.py` | Local addition |
+| `tests/test_role_retention.py` | Local addition |
+| `docs/rsi-eval100/composition-20261215.md` | Local addition |
+| `docs/rsi-eval100/composition-20261215.csv` | Local addition |
