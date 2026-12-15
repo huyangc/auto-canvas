@@ -4291,7 +4291,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "b66c138f513cde8c56519c555641277eb4d4915640c626d56fbbab5947046dad",
+        "sha256": "3e58d580095223daf0aa0789545b6285c50c9f4232428fa9d59608b36a3e4440",
         "task": "T274",
         "added": true
       }
@@ -4574,7 +4574,25 @@
         "task": "T274",
         "added": true
       }
+    },
+    "netlist2schematic/plugins/composition/bias_route.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "52d090b3efb4b3e6d5ffdbb01def0a6e634567dcf31e56e7b100323b8a4b874e",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "tests/test_bias_route.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "ea6466de6b48e5a1e447a04c1375e6b1a2a061ec162693279027e6826668c64a",
+        "task": "T274",
+        "added": true
+      }
     }
   },
-  "localChangesSha256": "6c3cf34410d3fc6e630db34105290e8f3b5676b823d81bc62284a3f474809ce3"
+  "localChangesSha256": "7a7ef1dd255f3ad2102bc59dbfe5ef3e6b5b9f7bd65c46ee6d2d0f992c37649d"
 }
