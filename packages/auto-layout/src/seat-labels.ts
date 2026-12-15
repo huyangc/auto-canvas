@@ -22,9 +22,10 @@ export function seatLabels(
   resolver: SymbolResolver,
   placed: ReadonlySet<string>,
   plannedCellPorts?: ReadonlySet<string>,
+  stop?: () => boolean,
 ): SchematicEdit[] {
   return timePhase("seating", () =>
-    arrange(document, resolver, placed, plannedCellPorts),
+    arrange(document, resolver, placed, plannedCellPorts, stop),
   );
 }
 
@@ -33,7 +34,9 @@ function arrange(
   resolver: SymbolResolver,
   placed: ReadonlySet<string>,
   plannedCellPorts?: ReadonlySet<string>,
+  stop?: () => boolean,
 ): SchematicEdit[] {
+  if (stop?.()) return [];
   const context = createLabelClearanceContext(document, resolver);
   const profile = resolveDocumentStyleProfile(document.presentation);
   const groups = new Map<string, Annotation[]>();
@@ -64,6 +67,7 @@ function arrange(
     };
   };
   for (const [id, group] of groups) {
+    if (stop?.()) return [];
     group.sort((a, b) => compareIds(a.id, b.id));
     const instance = document.instances.find((i) => i.id === id);
     if (!instance?.placement) continue;
@@ -227,10 +231,12 @@ function arrange(
     );
     let changed = false;
     for (const id of order) {
+      if (stop?.()) return [];
       const group = groups.get(id)!;
       let best = candidates.get(id)![0] ?? group.map((a) => current.get(a.id)!);
       let bestScore = score(best);
       for (const candidate of candidates.get(id)!) {
+        if (stop?.()) return [];
         const value = score(candidate);
         if (compare(value, bestScore) < 0) {
           best = candidate;

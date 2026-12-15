@@ -218,3 +218,20 @@ as an additional reference to measure the untimed effect of the fix.
 ```sh
 pnpm test:local packages/derived --maxWorkers=3
 ```
+
+## Fifth PR review follow-up
+
+Protect R161 frame contacts throughout topology repair and selection
+by comparing the final drawing with the original source. For centred
+junctions, preserve the terminal groups on all three branches, including
+the stem reached through another junction. A different centred tee on
+the same net cannot replace it.
+
+Add optional cancellation checks in
+`packages/auto-layout/src/{follow-drafting-groups,follow-drafting-labels,net-label-seat,seat-labels,separate-labels,v2/label-repair}.ts`.
+These are the shared helpers called while emitting a private trial.
+Check before new retries, preview calls and expensive validation
+stages. Keep normal V1 and V2 calls unchanged. Test these changes and
+the drawing guards in `packages/auto-layout/test/v2-topology-guards.test.ts`.
+Rerun the same checks, independent controls and all input cohorts.
+Do not select geometric thresholds or change scoring based on retests.

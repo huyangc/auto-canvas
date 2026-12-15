@@ -2328,7 +2328,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   among verified improvements. If none passes directly, allow refinement
   of the best remaining estimate. Keep the same validation boundary. Apply the
   100 ms reserve between trial emission stages, before marker moves,
-  between marker replay and validation, during track and
+  between marker replay and validation, while seating labels and
+  retrying drafting groups, during track and
   drawing refinement and in packing. Check the remaining allowances
   for length, turns and both signal and rail crossings separately
   before ranking a path.
@@ -2350,7 +2351,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   partitions and drawing guards for a rerouted tree. Preserve established
   input and output sides, through connections to blocks and receiving
   gates, centred tails and T branches, repeated rows, parallel load
-  pitch and drafting ownership. If a free caption group loses its owner,
+  pitch and drafting ownership. Match a centred T by its axis and
+  the terminals reached through the stem and each arm, even when
+  another junction is on the same branch. Recheck R161 against the
+  source after caption repair and again on the final trial.
+  If a free caption group loses its owner,
   try a rigid translation with the owner. Keep unowned groups in place
   as obstacles during caption repair. Check nearby offsets up to
   four grids per axis if that seat is obstructed. Require the same

@@ -271,6 +271,7 @@ export function followNetLabels(
   resolver: SymbolResolver,
   result: AutoLayoutResult,
   options: AutoLayoutOptions,
+  stop?: () => boolean,
 ): AutoLayoutResult {
   if (
     !result.edits.length ||
@@ -287,13 +288,14 @@ export function followNetLabels(
     ) ||
     result.diagnostics.some((d) => d.severity === "error") ||
     // A stopped search returns what it has; it does not start new work.
+    stop?.() ||
     options.search?.signal?.aborted ||
     (options.search?.deadline !== undefined &&
       Date.now() >= options.search.deadline)
   )
     return result;
   const replay = preview(source, resolver, result.edits);
-  if (!replay.ok) return result;
+  if (!replay.ok || stop?.()) return result;
   const final = replay.document;
   const context = createLabelClearanceContext(final, resolver);
   const ownership = createLabelOwnership(final, resolver, context);
@@ -326,6 +328,7 @@ export function followNetLabels(
   /** The ink box each written label was judged at. */
   const judgedAt = new Map<string, Rect>();
   for (const label of pending) {
+    if (stop?.()) return result;
     if (
       result.edits.length + edits.length >=
       MAX_SCHEMATIC_EDITS_PER_TRANSACTION
@@ -380,16 +383,17 @@ export function followNetLabels(
       endOnPiece,
       write,
       original ? pins : undefined,
+      stop,
     );
     if (!seat) continue;
     context.accept(seat.judged);
     judgedAt.set(seat.judged.id, context.measure(seat.judged).inkBounds);
     edits.push(upsert(seat.written));
   }
-  if (!edits.length) return result;
+  if (!edits.length || stop?.()) return result;
   const all = [...result.edits, ...edits];
   const finished = preview(source, resolver, all);
-  if (!finished.ok) return result;
+  if (!finished.ok || stop?.()) return result;
   // Every written label must be drawn where it was judged. The engine stores
   // each drawn Route normalised (collinear and zero-length legs merged, leg
   // ids handed out by bends), which `write` does not follow, so a seat can
@@ -399,6 +403,7 @@ export function followNetLabels(
   // reads.
   const replayed = createLabelClearanceContext(finished.document, resolver);
   for (const [id, box] of judgedAt) {
+    if (stop?.()) return result;
     const label = finished.document.annotations.find((a) => a.id === id);
     if (!label) return result;
     const anchor = label.anchor;
@@ -451,6 +456,7 @@ function seatOnNet(
   endOnPiece: (endpoint: RouteEndpoint) => boolean,
   write: (seat: Annotation) => Annotation | undefined,
   pins?: ReadonlySet<string>,
+  stop?: () => boolean,
 ): { judged: Annotation; written: Annotation } | undefined {
   const netId = ownership.netOf(label);
   const rotation = label.rotation ?? 0;
@@ -568,6 +574,7 @@ function seatOnNet(
   });
   for (const geometry of geometries)
     for (const segment of geometry.segments) {
+      if (stop?.()) return;
       const length = Math.hypot(
         segment.to.x - segment.from.x,
         segment.to.y - segment.from.y,
@@ -575,6 +582,7 @@ function seatOnNet(
       if (length < ownership.grid) continue;
       for (const t of stations(length, ownership.grid))
         for (const direction of DIRECTIONS) {
+          if (stop?.()) return;
           const look = netLabelLook(
             direction,
             segment.from,
@@ -648,6 +656,7 @@ function seatOnNet(
     spots.push([0, level, "middle"]);
   for (const pin of seatPins)
     for (const [along, level, alignment] of spots) {
+      if (stop?.()) return;
       // Upright text runs along x; text turned to 270 runs up along y.
       const offset =
         rotation === 0 ? { x: along, y: level } : { x: level, y: -along };

@@ -17,6 +17,7 @@ import {
   touchingDraftingBounds,
   type DraftingGroup,
 } from "../drafting-groups.js";
+import { detachedDraftingInterfaces } from "../drafting-interface.js";
 import { draftingBounds } from "../geometry.js";
 import { plannedGeometry } from "../planning-reuse.js";
 import { auditRouting } from "../routing-audit.js";
@@ -225,11 +226,17 @@ function captionSeats(
 export function preserveNotes(
   before: SchematicDocument,
   resolver: SymbolResolver,
+  source = before,
 ) {
+  const frames = source.drafting?.objects.some((o) => o.kind === "rectangle");
   const prior = before.drafting?.objects.length
     ? ink(before, resolver)
     : undefined;
   const readable = (after: SchematicDocument) => {
+    // R161 applies after caption and route repairs as well as during emission.
+    // Frame contacts come from the input, not an intermediate placement.
+    if (frames && detachedDraftingInterfaces(source, after, resolver).length)
+      return false;
     if (!prior) return !after.drafting?.objects.length;
     const next = ink(after, resolver);
     return (

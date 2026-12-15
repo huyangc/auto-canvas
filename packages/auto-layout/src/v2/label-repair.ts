@@ -24,9 +24,11 @@ export function repairObjectNetLabelOwnershipV2(
   resolver: SymbolResolver,
   result: AutoLayoutResult,
   stubNets: ReadonlySet<string>,
+  stop?: () => boolean,
 ): AutoLayoutResult {
+  if (stop?.()) return result;
   const replayed = preview(source, resolver, result.edits);
-  if (!replayed.ok) return result;
+  if (!replayed.ok || stop?.()) return result;
   const beforeOwnership = createLabelOwnership(presentedSource, resolver);
   const ctx = createLabelClearanceContext(replayed.document, resolver);
   const afterOwnership = createLabelOwnership(replayed.document, resolver, ctx);
@@ -41,6 +43,7 @@ export function repairObjectNetLabelOwnershipV2(
       .flatMap((owner) => owner.objectIds),
   );
   for (const original of replayed.document.annotations) {
+    if (stop?.()) return result;
     if (original.locked || locked.has(original.id)) continue;
     const rotation = uprightLabelRotationV2(original);
     const a = rotation === undefined ? original : { ...original, rotation };
@@ -152,6 +155,7 @@ export function repairObjectNetLabelOwnershipV2(
     let chosen: Annotation | undefined;
     for (const allowStruck of port ? [false] : [false, true]) {
       for (const p of rawSlots) {
+        if (stop?.()) return result;
         const cand: Annotation = {
           ...a,
           alignment: p.alignment,
@@ -191,6 +195,7 @@ export function repairObjectNetLabelOwnershipV2(
     ctx.accept(chosen);
   }
   if (
+    stop?.() ||
     !repairEdits.length ||
     result.edits.length + repairEdits.length >
       MAX_SCHEMATIC_EDITS_PER_TRANSACTION
