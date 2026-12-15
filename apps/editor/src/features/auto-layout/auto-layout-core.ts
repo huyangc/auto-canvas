@@ -25,7 +25,8 @@ export function runAutoLayout(
   post: (message: AutoLayoutWorkerMessage) => void,
   plan: typeof planAutoLayout = planAutoLayout,
 ): void {
-  const { runId, project, documentIds, presentation, engine } = request;
+  const { runId, project, documentIds, presentation, engine, maxInstances } =
+    request;
   try {
     const documents = documentIds.map((id) =>
       project.documents.find((item) => item.id === id),
@@ -69,7 +70,23 @@ export function runAutoLayout(
           },
         });
       let result: ReturnType<typeof planAutoLayout>;
-      if (cells === 1) result = planOne();
+      if (
+        maxInstances !== undefined &&
+        document!.instances.length > maxInstances
+      ) {
+        result = {
+          edits: [],
+          groups: [],
+          diagnostics: [
+            {
+              severity: "error",
+              code: "AUTO_LAYOUT_TOO_LARGE",
+              rule: "R3",
+              message: `Auto layout supports at most ${maxInstances} instances`,
+            },
+          ],
+        };
+      } else if (cells === 1) result = planOne();
       else
         try {
           result = planOne();

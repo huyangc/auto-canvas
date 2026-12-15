@@ -65,7 +65,7 @@ function pointerEvent(
 }
 
 describe("EngineComparisonDialog", () => {
-  it("exposes a draggable header and opens a zoomable lightbox with algorithm switching", async () => {
+  it("exposes a draggable header alongside zoomable algorithm previews", async () => {
     const onChoose = vi.fn();
     const comparison = makeComparison();
     const host = document.createElement("div");
@@ -132,111 +132,20 @@ describe("EngineComparisonDialog", () => {
     expect(dialog.style.left).toBe("250px");
     expect(dialog.style.top).toBe("160px");
 
-    // Clicking a preview opens the zoomed lightbox.
-    const triggers = host.querySelectorAll<HTMLButtonElement>(
-      ".engine-comparison-preview-trigger",
-    );
-    expect(triggers).toHaveLength(2);
-    await act(async () => {
-      triggers[0]!.click();
-    });
-
-    const lightbox = host.querySelector<HTMLDialogElement>(
-      '[data-testid="engine-comparison-lightbox"]',
-    )!;
-    expect(lightbox).not.toBeNull();
-    expect(
-      lightbox
-        .querySelector(".engine-comparison-lightbox-header")
-        ?.hasAttribute("data-dialog-drag-handle"),
-    ).toBe(true);
-    expect(
-      lightbox.querySelector('[data-testid="engine-comparison-zoom-value"]')
-        ?.textContent,
-    ).toBe("100%");
-
-    // Zoom in via button and wheel, then reset.
-    const zoomIn = lightbox.querySelector<HTMLButtonElement>(
+    // Both previews render with interactive ZoomablePreview controls.
+    const zoomInButtons = host.querySelectorAll<HTMLButtonElement>(
       'button[aria-label="Zoom in"]',
-    )!;
-    const zoomOut = lightbox.querySelector<HTMLButtonElement>(
-      'button[aria-label="Zoom out"]',
-    )!;
-    const reset = lightbox.querySelector<HTMLButtonElement>(
-      'button[aria-label="Reset zoom"]',
-    )!;
+    );
+    const outputs = host.querySelectorAll<HTMLOutputElement>(
+      ".zoomable-preview-tools output",
+    );
+    expect(zoomInButtons).toHaveLength(2);
+    expect(outputs[0]?.textContent).toBe("100%");
 
     await act(async () => {
-      zoomIn.click();
+      zoomInButtons[0]!.click();
     });
-    expect(
-      lightbox.querySelector('[data-testid="engine-comparison-zoom-value"]')
-        ?.textContent,
-    ).toBe("125%");
-    expect(
-      lightbox.querySelector<HTMLElement>(".engine-comparison-lightbox-stage")
-        ?.style.width,
-    ).toBe("125%");
-
-    // Wheel zoom in further.
-    const viewport = lightbox.querySelector<HTMLElement>(
-      '[data-testid="engine-comparison-lightbox-viewport"]',
-    )!;
-    await act(async () => {
-      viewport.dispatchEvent(
-        new WheelEvent("wheel", {
-          bubbles: true,
-          cancelable: true,
-          deltaY: -100,
-        }),
-      );
-    });
-    expect(
-      lightbox.querySelector('[data-testid="engine-comparison-zoom-value"]')
-        ?.textContent,
-    ).toBe("156%");
-
-    // Switch to Algorithm B inside the lightbox while preserving zoom.
-    const algoB = [
-      ...lightbox.querySelectorAll<HTMLButtonElement>("button"),
-    ].find((btn) => btn.textContent === "Algorithm B")!;
-    await act(async () => {
-      algoB.click();
-    });
-    expect(algoB.getAttribute("aria-pressed")).toBe("true");
-    expect(
-      lightbox.querySelector("#engine-comparison-lightbox-title")?.textContent,
-    ).toContain("Algorithm B");
-    expect(
-      lightbox.querySelector('[data-testid="engine-comparison-zoom-value"]')
-        ?.textContent,
-    ).toBe("156%");
-
-    // Zoom out and reset work cleanly.
-    await act(async () => {
-      zoomOut.click();
-    });
-    expect(
-      lightbox.querySelector('[data-testid="engine-comparison-zoom-value"]')
-        ?.textContent,
-    ).toBe("125%");
-    await act(async () => {
-      reset.click();
-    });
-    expect(
-      lightbox.querySelector('[data-testid="engine-comparison-zoom-value"]')
-        ?.textContent,
-    ).toBe("100%");
-
-    // Pressing Escape inside the lightbox closes only the lightbox, not the comparison dialog.
-    await act(async () => {
-      lightbox.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-      );
-    });
-    expect(
-      host.querySelector('[data-testid="engine-comparison-lightbox"]'),
-    ).toBeNull();
+    expect(outputs[0]?.textContent).toBe("150%");
     expect(onChoose).not.toHaveBeenCalled();
   });
 });

@@ -26,6 +26,8 @@ export interface AutoLayoutWorkerRequest {
   presentation?: "netlist";
   /** Select layout engine version; defaults to "v1". */
   engine?: "v1" | "v2";
+  /** Optional per-Cell instance limit (R3: 120 for Algorithm A in the editor). */
+  maxInstances?: number;
   /**
    * Omitted: the planner's default bounded search for each Document, computed
    * in the worker so the editor's main bundle imports planner types only.

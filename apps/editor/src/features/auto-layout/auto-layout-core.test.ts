@@ -424,5 +424,57 @@ XM6 net1 vb2 0 0 sky130_fd_pr__nfet_01v8 l=0.15 w=1 nf=1 m=1
         expect(last.results[0]!.result.edits.length).toBeGreaterThan(0);
       }
     }, 60_000);
+
+    it("refuses >maxInstances Cells in v2 while preserving multi-Cell progress and error isolation", async () => {
+      const project = await importNetlistProject(resistorChainNetlist(121));
+      const top = project.documents.find(
+        (d) => d.id === project.topDocumentId,
+      )!;
+      const chain = project.documents.find(
+        (d) => d.id !== project.topDocumentId,
+      )!;
+      expect(chain.instances.length).toBeGreaterThan(120);
+
+      const messages: AutoLayoutWorkerMessage[] = [];
+      runAutoLayout(
+        {
+          type: "plan",
+          runId: 14,
+          project,
+          documentIds: [top.id, chain.id],
+          presentation: "netlist",
+          engine: "v2",
+          maxInstances: 120,
+          search: QUICK,
+        },
+        (message) => messages.push(message),
+        () => {
+          throw new Error("planner boom");
+        },
+      );
+      const progress = messages.filter((m) => m.type === "progress");
+      expect(progress.map((p) => [p.cell, p.cells])).toEqual([
+        [1, 2],
+        [2, 2],
+      ]);
+      const last = messages.at(-1);
+      expect(last?.type).toBe("result");
+      if (last?.type === "result") {
+        expect(last.results).toHaveLength(2);
+        expect(last.results[0]!.result.diagnostics).toEqual([
+          expect.objectContaining({
+            severity: "error",
+            code: "AUTO_LAYOUT_PLANNER_FAILED",
+          }),
+        ]);
+        expect(last.results[1]!.result.diagnostics).toEqual([
+          expect.objectContaining({
+            severity: "error",
+            code: "AUTO_LAYOUT_TOO_LARGE",
+            rule: "R3",
+          }),
+        ]);
+      }
+    }, 60_000);
   });
 });

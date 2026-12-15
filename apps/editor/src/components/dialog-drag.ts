@@ -130,9 +130,14 @@ function pin(
   style.left = `${rect.left}px`;
   style.top = `${rect.top}px`;
   const pinned = element.getBoundingClientRect();
+  const baseWidth = rect.right - rect.left;
+  if (baseWidth > 0 && Math.abs(pinned.width - baseWidth) > 0.5) {
+    style.width = `${baseWidth}px`;
+  }
+  const afterWidth = element.getBoundingClientRect();
   const origin = {
-    x: pinned.left - rect.left,
-    y: pinned.top - rect.top,
+    x: afterWidth.left - rect.left,
+    y: afterWidth.top - rect.top,
   };
   if (origin.x !== 0 || origin.y !== 0) {
     style.left = `${rect.left - origin.x}px`;
@@ -148,6 +153,7 @@ function unpin(element: HTMLElement) {
   style.removeProperty("margin");
   style.removeProperty("left");
   style.removeProperty("top");
+  style.removeProperty("width");
 }
 
 function place(

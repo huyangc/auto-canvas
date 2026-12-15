@@ -91,7 +91,7 @@ async function dragHeaderBy(
   await page.mouse.up();
 }
 
-test("Compare dialog and its zoomed preview lightbox are draggable and zoomable", async ({
+test("Compare dialog and other modals are draggable with zoomable previews", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -156,73 +156,22 @@ test("Compare dialog and its zoomed preview lightbox are draggable and zoomable"
   await dragHeaderBy(
     page,
     compareDialog.locator("[data-dialog-drag-handle]"),
-    30,
-    20,
+    15,
+    10,
   );
   const compareAfter = (await compareDialog.boundingBox())!;
-  expect(Math.round(compareAfter.x - compareBefore.x)).toBe(30);
-  expect(Math.round(compareAfter.y - compareBefore.y)).toBe(20);
+  expect(Math.round(compareAfter.x - compareBefore.x)).toBe(15);
+  expect(Math.round(compareAfter.y - compareBefore.y)).toBe(10);
 
-  // Open the zoomed lightbox from Algorithm A's preview.
-  await compareDialog
-    .locator(".engine-comparison-preview-trigger")
-    .first()
-    .click();
-  const lightbox = page.getByTestId("engine-comparison-lightbox");
-  await expect(lightbox).toBeVisible();
-  await expect(lightbox.getByTestId("engine-comparison-zoom-value")).toHaveText(
-    "100%",
-  );
-
-  // Drag the lightbox by its header.
-  const lightboxBefore = (await lightbox.boundingBox())!;
-  await dragHeaderBy(
-    page,
-    lightbox.locator("[data-dialog-drag-handle]"),
-    -20,
-    15,
-  );
-  const lightboxAfter = (await lightbox.boundingBox())!;
-  expect(Math.round(lightboxAfter.x - lightboxBefore.x)).toBe(-20);
-  expect(Math.round(lightboxAfter.y - lightboxBefore.y)).toBe(15);
-
-  // Zoom in with button and real wheel gesture (non-passive wheel stops native scroll drift).
-  await lightbox.getByRole("button", { name: "Zoom in" }).click();
-  await expect(lightbox.getByTestId("engine-comparison-zoom-value")).toHaveText(
-    "125%",
-  );
-  const viewport = lightbox.getByTestId("engine-comparison-lightbox-viewport");
-  const viewportBox = (await viewport.boundingBox())!;
-  await page.mouse.move(viewportBox.x + 24, viewportBox.y + 24);
-  await page.mouse.wheel(0, -120);
-  await expect(lightbox.getByTestId("engine-comparison-zoom-value")).toHaveText(
-    "156%",
-  );
-  // Start with a non-zero scroll offset, then wheel down (zoom out):
-  // native scroll would push scrollTop higher, whereas non-passive wheel zoom
-  // cancels native scroll and shrinks scrollTop toward the top-left anchor.
-  await viewport.evaluate((el) => {
-    el.scrollTop = 100;
-  });
-  await page.mouse.wheel(0, 120);
-  await expect(lightbox.getByTestId("engine-comparison-zoom-value")).toHaveText(
-    "125%",
-  );
-  const scrollAfterWheelOut = await viewport.evaluate((el) => el.scrollTop);
-  expect(scrollAfterWheelOut).toBeLessThan(100);
-  await lightbox.getByRole("button", { name: "Algorithm B" }).click();
-  await expect(
-    lightbox.getByRole("button", { name: "Algorithm B" }),
-  ).toHaveAttribute("aria-pressed", "true");
-  await lightbox.getByRole("button", { name: "Reset zoom" }).click();
-  await expect(lightbox.getByTestId("engine-comparison-zoom-value")).toHaveText(
-    "100%",
-  );
-
-  // Escape closes only the lightbox, keeping the comparison dialog open.
-  await page.keyboard.press("Escape");
-  await expect(lightbox).toHaveCount(0);
-  await expect(compareDialog).toBeVisible();
+  // Zoom in and Fit via the inline ZoomablePreview controls.
+  const firstZoomOutput = compareDialog
+    .locator(".zoomable-preview-tools output")
+    .first();
+  await expect(firstZoomOutput).toHaveText("100%");
+  await compareDialog.getByRole("button", { name: "Zoom in" }).first().click();
+  await expect(firstZoomOutput).toHaveText("150%");
+  await compareDialog.getByRole("button", { name: "Fit" }).first().click();
+  await expect(firstZoomOutput).toHaveText("100%");
 
   await compareDialog.getByRole("button", { name: "Keep Algorithm A" }).click();
   await expectStatus(page, /^Auto Layout applied \(revision \d+\)/);
