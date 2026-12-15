@@ -289,6 +289,7 @@ export function topologyLayoutsV2(
       stop() ||
       b.crossings > a.crossings ||
       b.railCrossings > a.railCrossings ||
+      b.signalCrossings > a.signalCrossings ||
       b.visibleCorners > a.visibleCorners + 1 ||
       estimate.total > baseline.total * 1.08
     )

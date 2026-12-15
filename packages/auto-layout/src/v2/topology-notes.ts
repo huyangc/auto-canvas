@@ -131,17 +131,29 @@ function ink(
   const read = contactReader(doc, resolver, context, stop);
   if (stop?.()) return;
   const contacts = new Map<string, number>();
+  const boxes = new Map<string, Rect>();
   for (const { id, bounds } of draftingBounds(doc, resolver)) {
+    boxes.set(id, bounds);
     if (stop?.()) return;
     if (!read(id, bounds, contacts)) return;
   }
   if (stop?.()) return;
-  const owners = draftingGroups(doc, resolver, undefined, stop).map(
-    ({ objects, owner }) => [objects.map((o) => o.id), ownerKey(owner)],
+  const groups = draftingGroups(doc, resolver, undefined, stop);
+  if (stop?.()) return;
+  const stationary = groups.flatMap((g) =>
+    g.owner
+      ? []
+      : g.objects.map((object) => ({ object, bounds: boxes.get(object.id) })),
   );
+  const owners = groups.map(({ objects, owner }) => [
+    objects.map((o) => o.id),
+    ownerKey(owner),
+  ]);
   if (stop?.()) return;
   return {
     owners,
+    groups,
+    stationary,
     contacts,
     problems: auditRouting(doc, resolver).draftingProblems,
   };
@@ -284,6 +296,7 @@ export function preserveNotes(
     if (!next || stop?.()) return false;
     return (
       equalJsonValue(prior.owners, next.owners) &&
+      equalJsonValue(prior.stationary, next.stationary) &&
       next.problems.length <= prior.problems.length &&
       allowed(next.contacts, prior.contacts)
     );
@@ -295,14 +308,46 @@ export function preserveNotes(
     stop: () => boolean,
   ) => {
     if (stop()) return;
-    const after = trial.finalDocument;
-    if (readable(after, stop)) return trial;
-    if (!prior || !before.drafting?.objects.length || stop()) return;
+    let after = trial.finalDocument;
+    if (!prior || !before.drafting?.objects.length)
+      return readable(after, stop) ? trial : undefined;
     const originals = new Map(after.drafting?.objects.map((o) => [o.id, o]));
     if (originals.size !== before.drafting.objects.length) return;
-    // Whole-layout translation also moves unowned ink with the sheet edge.
-    // A local caption repair must instead leave it in the obstacle set.
-    const groups = draftingGroups(before, resolver, undefined, stop).filter(
+
+    // Ordinary whole-sheet emission follows the circuit edge. A topology
+    // alternative instead builds on the incumbent, which can itself have
+    // moved from the input. Restore its independent ink before testing
+    // clearance or using that ink as an obstacle for a nearby caption.
+    const anchored = [...trial.result.edits];
+    for (const { object } of prior.stationary) {
+      if (stop()) return;
+      const current = originals.get(object.id);
+      if (current?.kind !== object.kind) return;
+      if (!equalJsonValue(current, object))
+        anchored.push({ kind: "upsert_drafting_object", object });
+    }
+    const restored = anchored.length !== trial.result.edits.length;
+    if (restored) {
+      if (anchored.length > MAX_SCHEMATIC_EDITS_PER_TRANSACTION || stop())
+        return;
+      const replay = preview(ir.source, resolver, anchored);
+      if (!replay.ok || stop()) return;
+      after = replay.document;
+    }
+    const checked = (doc: SchematicDocument, edits: typeof anchored) => {
+      if (stop()) return;
+      const gate0 = checkGate0Integrity(ir.presentedSource, doc, resolver);
+      if (gate0.ok && !stop())
+        return {
+          gate0,
+          result: { ...trial.result, edits },
+          finalDocument: doc,
+        };
+    };
+    if (readable(after, stop))
+      return restored ? checked(after, anchored) : trial;
+    if (stop()) return;
+    const groups = prior.groups.filter(
       (g) =>
         g.owner &&
         g.objects.every((o) => {
@@ -314,7 +359,7 @@ export function preserveNotes(
     const deltas = draftingDisplacements(before, after, resolver, groups, stop);
     if (!deltas || stop()) return;
     const attempt = (seat?: ReturnType<typeof captionSeats>) => {
-      const edits = [...trial.result.edits];
+      const edits = [...anchored];
       for (const group of groups) {
         if (stop()) return;
         const delta = deltas.get(group);
@@ -332,7 +377,7 @@ export function preserveNotes(
         }
       }
       if (
-        edits.length === trial.result.edits.length ||
+        edits.length === anchored.length ||
         edits.length > MAX_SCHEMATIC_EDITS_PER_TRANSACTION ||
         stop()
       )
@@ -340,17 +385,7 @@ export function preserveNotes(
       const replay = preview(ir.source, resolver, edits);
       if (!replay.ok || stop() || !readable(replay.document, stop) || stop())
         return;
-      const gate0 = checkGate0Integrity(
-        ir.presentedSource,
-        replay.document,
-        resolver,
-      );
-      if (gate0.ok)
-        return {
-          gate0,
-          result: { ...trial.result, edits },
-          finalDocument: replay.document,
-        };
+      return checked(replay.document, edits);
     };
     // Prefer exact displacement. Only search nearby when the original
     // owner or clearance cannot be recovered by following the motion.
