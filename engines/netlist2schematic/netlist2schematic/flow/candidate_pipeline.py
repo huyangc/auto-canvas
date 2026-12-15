@@ -205,19 +205,6 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
     for identifier in ('2', '3', '1'):
         if identifier == '1' and (results or fallback_policy != 'auto'):
             break
-        if identifier == '1' and composition == 'auto' and presentation_check is not None:
-            # At this point both structured candidates failed. An independent
-            # synthesis may still fit within the original per-diagram cap.
-            from netlist2schematic.plugins.composition.choose import compare
-            check_source()
-            restored, restored_selection, attempt = compare(None, {}, par, source, cell,
-                options or RoutingOptions(), simplify_policy, simplify_seconds,
-                route_tradeoff, presentation_check, budget)
-            check_source()
-            report['projection_recovery'] = attempt
-            if restored is not None:
-                _accept(restored[1:7], '4')
-                break
         report['candidate_order'].append(identifier)
         if candidate_archive is not None:
             candidate_archive.begin(identifier)
@@ -239,6 +226,20 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
             # Reuse the already detached pipeline result for optional evidence.
             # Candidate capture must not write files before the next allocation.
             candidate_archive.record(tuple(results[-1][1:7]) if result is not None else None, record)
+
+    # Never borrow time from the failure-only reference. Projection
+    # recovery has access only to surplus time after its whole pipeline.
+    if (not results and fallback_policy == 'auto' and composition == 'auto'
+            and presentation_check is not None):
+        from netlist2schematic.plugins.composition.choose import compare
+        check_source()
+        restored, restored_selection, attempt = compare(None, {}, par, source, cell,
+            options or RoutingOptions(), simplify_policy, simplify_seconds,
+            route_tradeoff, presentation_check, budget)
+        check_source()
+        report['projection_recovery'] = attempt
+        if restored is not None:
+            _accept(restored[1:7], '4')
 
     if not results and restored is None:
         check_source()
@@ -280,7 +281,7 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
                         record['presentation_validation'] = deepcopy(check)
     if composition == 'auto':
         from netlist2schematic.plugins.composition.choose import compare
-        archived_projection = [] if candidate_archive is not None else None
+        archived_projection = []
         if restored is not None:
             experiment = report.pop('projection_recovery')
         else:
@@ -297,9 +298,25 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
             cleanup = dict(policy='composition_after_primary_cleanup', primary=cleanup,
                            composition=experiment['cleanup'])
         elif archived_projection:
-            # Keep the leading screened-out alternative for post-selection
-            # audit. It can never be used as the published result here.
-            results.extend(archived_projection)
+            # compare() offers the first cleaned (uncontracted) projection
+            # for inspection. Match that exact snapshot to its own verdict.
+            row = archived_projection[0]
+            _accept(row[1:7], '4')
+            first = experiment['choices'][0]
+            record = dict(candidate_id='4', status='valid', routing_stage='normal',
+                          selected=False, selection_outcome='rejected',
+                          reason=experiment['reason'], projection_family=first['family'],
+                          verdict=first['verdict'], choice_index=0,
+                          elapsed_seconds=experiment['elapsed_seconds'],
+                          metrics=deepcopy(row[6][1]), score=row[7]['score'],
+                          stages=deepcopy(experiment['stages']))
+            if 'presentation' in first:
+                record['presentation_validation'] = deepcopy(first['presentation'])
+            if 'retention' in first:
+                record['retention'] = deepcopy(first['retention'])
+            results.append(row)
+            records.append(record)
+            report['candidate_order'].append('4')
     _, placement, comps, nets, index, metadata, routed, quality, identifier = selected
     report.update(selected_candidate=identifier, selected_stage=metadata.get('routing_stage', 'normal'),
                   reference_fallback_used=identifier == '1', selection=deepcopy(selection),

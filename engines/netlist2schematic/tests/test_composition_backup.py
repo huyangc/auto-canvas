@@ -2,6 +2,8 @@
 
 import json
 import unittest
+from contextlib import redirect_stderr
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -35,15 +37,15 @@ class ProjectionRecovery(unittest.TestCase):
         )
 
     @patch("netlist2schematic.flow.run_flow._normal_result")
-    def test_from_fresh_netlist_only_after_both_fail(self, normal):
+    def test_recovery_only_after_both_primary_and_reference_failed(self, normal):
         normal.side_effect = RoutingFailure("exhausted", {"reason": "no_route"})
         self.runflow()
-        self.assertEqual(normal.call_count, 2)
+        self.assertEqual(normal.call_count, 3)
         report = json.loads((self.out / "pair-placement.json").read_text("utf8"))
         self.assertEqual(set(report["placement"]), {"Ma", "Mb", "Iret", "Ra", "Rb"})
         self.assertTrue(report["validation"]["valid"])
         p = report["candidate_pipeline"]
-        self.assertEqual(p["candidate_order"], ["2", "3", "4"])
+        self.assertEqual(p["candidate_order"], ["2", "3", "1", "4"])
         self.assertEqual(p["composition"]["recovery"], "routing")
         self.assertTrue((self.out / "pair-formal.svg").exists())
         self.assertEqual(p["selection"]["presentation_eligibility"]["checks"][0]["status"], "valid")
@@ -73,6 +75,56 @@ class ProjectionRecovery(unittest.TestCase):
             ):
                 with self.assertRaises(type(error)):
                     self.runflow()
+
+    def test_reference_gets_its_turn_before_any_projection_search(self):
+        native = run_flow._normal_result
+        seen = []
+
+        def normal(*args, **kwargs):
+            seen.append("normal")
+            if len(seen) <= 2:
+                raise RoutingFailure("exhausted", {"reason": "no_route"})
+            return native(*args, **kwargs)
+
+        def exclude(selected, selection, *a, **kwargs):
+            self.assertIsNotNone(selected)
+            self.assertEqual(selected[8], "1")
+            seen.append("compare")
+            return selected, selection, {"reason": "test_no_alternative"}
+
+        with (
+            patch.object(run_flow, "_normal_result", side_effect=normal),
+            patch("netlist2schematic.plugins.composition.choose.compare", side_effect=exclude),
+        ):
+            self.runflow()
+        self.assertEqual(seen, ["normal"] * 3 + ["compare"])
+        report = json.loads((self.out / "pair-placement.json").read_text("utf8"))
+        self.assertEqual(report["candidate_pipeline"]["selected_candidate"], "1")
+
+    def test_rejected_projection_has_its_own_record(self):
+        with patch(
+            "netlist2schematic.plugins.composition.choose.choose",
+            return_value="test_prefer_incumbent",
+        ):
+            self.runflow()
+        manifest = json.loads((self.out / "candidates/manifest.json").read_text("utf8"))
+        self.assertNotEqual(manifest["selected_candidate"], "4")
+        self.assertTrue(set(manifest["snapshots"]) <= set(manifest["candidates"]))
+        fourth = manifest["candidates"]["4"]
+        self.assertEqual(fourth["selection_outcome"], "rejected")
+        self.assertEqual(fourth["verdict"], "test_prefer_incumbent")
+        self.assertEqual(fourth["reason"], "no_publishable_gain")
+        other = json.loads(Path(manifest["snapshots"]["4"]["path"]).read_text("utf8"))
+        self.assertTrue(other["validation"]["valid"])
+        self.assertEqual(fourth["metrics"], other["metrics"])
+
+    def test_replay_rejects_new_composition(self):
+        for mode in ("--reroute-placement", "--simplify-placement"):
+            with self.subTest(mode=mode), redirect_stderr(StringIO()) as stderr:
+                with self.assertRaises(SystemExit) as error:
+                    run_flow.main([mode, "saved.json", "--composition", "auto"])
+                self.assertEqual(error.exception.code, 2)
+                self.assertIn("cannot request composition", stderr.getvalue())
 
     def test_lettering_refusal_never_skipped(self):
         par = run_flow.load_local("place_and_route", "place-and-route.py")
