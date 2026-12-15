@@ -4129,7 +4129,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "4f98dbf016c504615c009a496ed329a533e4a5aef8c736495eb350d00d064610",
+        "sha256": "5eeeb7c99084b19455e1ee357f01010e64ef8bd14ee6f11eac3bd9c9c254a8c1",
         "task": "T274",
         "added": true
       }
@@ -4412,7 +4412,25 @@
         "task": "T274",
         "added": true
       }
+    },
+    "netlist2schematic/plugins/composition/fanouts.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "a5ce880901ccb026a66b6556d3f1862d5d28c8c7628563c9f9fb1076e7e278d6",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "tests/test_star_fanouts.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "334075c4467a0d4819540a9f0e24646fabf7290cd22e5050c79681e45222983f",
+        "task": "T274",
+        "added": true
+      }
     }
   },
-  "localChangesSha256": "0435c77f364fd6fc0bb4f7c56d98eb543ce9d7bc943fce9e28e32828ca5360c0"
+  "localChangesSha256": "4a0d8ffddc9f2916c2f78dc638c1a0a4d1e39248b543cc893fd98eee14d5b862"
 }
