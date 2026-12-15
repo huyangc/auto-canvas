@@ -574,6 +574,7 @@ Experimental CLI option, its tests and the paired review record. The default pat
 
 | Path | Change |
 | --- | --- |
+| `netlist2schematic/flow/presentation_eligibility.py` | Local addition |
 | `netlist2schematic/flow/candidate_pipeline.py` | Local override |
 | `netlist2schematic/flow/run_flow.py` | Local override |
 | `netlist2schematic/plugins/composition/__init__.py` | Local addition |
@@ -582,6 +583,7 @@ Experimental CLI option, its tests and the paired review record. The default pat
 | `netlist2schematic/plugins/composition/axis_reading.py` | Local addition |
 | `netlist2schematic/plugins/composition/bands.py` | Local addition |
 | `netlist2schematic/plugins/composition/blocks.py` | Local addition |
+| `netlist2schematic/plugins/composition/bridges.py` | Local addition |
 | `netlist2schematic/plugins/composition/bundles.py` | Local addition |
 | `netlist2schematic/plugins/composition/channel_reading.py` | Local addition |
 | `netlist2schematic/plugins/composition/choose.py` | Local addition |
@@ -592,6 +594,7 @@ Experimental CLI option, its tests and the paired review record. The default pat
 | `netlist2schematic/plugins/composition/criterion.py` | Local addition |
 | `netlist2schematic/plugins/composition/domains.py` | Local addition |
 | `netlist2schematic/plugins/composition/fold.py` | Local addition |
+| `netlist2schematic/plugins/composition/forests.py` | Local addition |
 | `netlist2schematic/plugins/composition/geometry.py` | Local addition |
 | `netlist2schematic/plugins/composition/ladders.py` | Local addition |
 | `netlist2schematic/plugins/composition/port_paths.py` | Local addition |
@@ -605,11 +608,13 @@ Experimental CLI option, its tests and the paired review record. The default pat
 | `netlist2schematic/plugins/composition/stacks.py` | Local addition |
 | `netlist2schematic/plugins/composition/tiers.py` | Local addition |
 | `netlist2schematic/plugins/composition/topology.py` | Local addition |
+| `netlist2schematic/plugins/composition/towers.py` | Local addition |
 | `netlist2schematic/plugins/composition/tracks.py` | Local addition |
 | `tests/test_port_composition.py` | Local addition |
 | `tests/test_role_retention.py` | Local addition |
 | `docs/rsi-eval100/composition-20261215.md` | Local addition |
 | `docs/rsi-eval100/composition-20261215.csv` | Local addition |
+| `tests/test_transverse_projection.py` | Local addition |
 | `tests/test_channel_reading.py` | Local addition |
 | `tests/test_channel_compaction.py` | Local addition |
 | `tests/test_projection.py` | Local addition |

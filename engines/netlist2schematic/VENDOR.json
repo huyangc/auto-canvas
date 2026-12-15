@@ -1252,8 +1252,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "4e493dc3da80b6c178dad59321d8c2c23640881d3d43ca04930cc7474d4b1c2f",
-        "task": "RSI-layout-round5; RSI-selection-taps",
+        "sha256": "21e51c84756064f59bb1bbb02252113f16df283c1b28898ca74405e8fd581a98",
+        "task": "RSI-layout-round5; RSI-selection-taps; T274",
         "added": true
       }
     },
@@ -4026,7 +4026,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "c774d759d28fe83acf8bb6c16a172474c03b0386d4875976396ccd1123a81228",
+        "sha256": "94327ab7ded4f1a9bcd1b702694d3a3248e545d171b82604aa038ecc3a690e69",
         "task": "T274",
         "added": true
       }
@@ -4287,7 +4287,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "8f7869d7348b7ff07ed5bb9cf561828a3009054c00d79de4135119205a0d1970",
+        "sha256": "c3b38d748c008c34343eeb9f001eb3ad70fc92a928b46c70ba050837a0e0309d",
         "task": "T274",
         "added": true
       }
@@ -4345,7 +4345,43 @@
         "task": "T274",
         "added": true
       }
+    },
+    "netlist2schematic/plugins/composition/bridges.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "17eb2233dde45474c0679403da40b961c82a594d4aa6c6ecd3a48ed62f96ede9",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/forests.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "53093462388cd4c37432f6474fb532d027bc94e68d7b25bad3fde5af711856df",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/towers.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "ee1458f9d4fda5895490bb43e46130ae5111b6be17b20c51c073902a10df7e0f",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "tests/test_transverse_projection.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "3568c1a569e3b139f69fb7f33a47ad505003745d132cbb1d6d5506e3e4b1037d",
+        "task": "T274",
+        "added": true
+      }
     }
   },
-  "localChangesSha256": "34b86bcc8a1ee7fc6db301b77b4bbe652a4cd32be517a4ce2cd22e0be42f4705"
+  "localChangesSha256": "d3932f042321acdfc0215fdcd3c7344dbd93d70c570626d0896b1743d2ceffbf"
 }
