@@ -4309,7 +4309,25 @@
         "task": "T274",
         "added": true
       }
+    },
+    "netlist2schematic/plugins/composition/compaction.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "e09c8a5fb1cd5e1270eef4ce3fc88bf3092bad91ea07eb1ed7bde872081bfb3c",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "tests/test_channel_compaction.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "ec9b3e94129c9d01193437d776bb2f16aad4e794d4abeb442e7da5b51c827fbf",
+        "task": "T274",
+        "added": true
+      }
     }
   },
-  "localChangesSha256": "47822429d3920ae41619e5f5a0e3847eedf8b98a08ee0fb8ed610c937e28d235"
+  "localChangesSha256": "b6ffeff9238c51e3a152f961e79c3db9bf28f4dabfcbfa8edeed222c66f3be0d"
 }
