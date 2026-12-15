@@ -570,7 +570,7 @@ repository checker. An upstream update must reconcile these local additions.
 
 ## T274 port-driven composition
 
-Experimental CLI option, its tests and the paired review record. The default path is unchanged.
+Port-driven alternative for new structured formal drawings, guarded by validated selection. Use --composition off to bypass it. Includes tests and paired evaluation.
 
 | Path | Change |
 | --- | --- |
@@ -626,6 +626,9 @@ Experimental CLI option, its tests and the paired review record. The default pat
 | `tests/test_role_retention.py` | Local addition |
 | `docs/rsi-eval100/composition-20261215.md` | Local addition |
 | `docs/rsi-eval100/composition-20261215.csv` | Local addition |
+| `tools/rsi_candidate_review.py` | Local addition |
+| `tests/test_candidate_archive.py` | Local addition |
+| `netlist2schematic/common/retained_strategies.py` | Local addition |
 | `tests/test_replicas.py` | Local addition |
 | `tests/test_signal_precedence.py` | Local addition |
 | `tests/test_driven_sections.py` | Local addition |

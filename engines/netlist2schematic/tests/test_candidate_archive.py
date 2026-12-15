@@ -137,7 +137,8 @@ class CandidateArchiveEndToEndTests(unittest.TestCase):
             with patch.object(run_flow, '_normal_result', side_effect=fail_primary):
                 result = run_flow.run(source, out_dir=root/'captured', iterations=0, seed=123,
                     simplify_routes='off', formal_output='auto', time_seconds=20, quality_seconds=5,
-                    repair_seconds=0, rescue_seconds=0, spacing_seconds=0, capture_candidates=True)
+                    repair_seconds=0, rescue_seconds=0, spacing_seconds=0, capture_candidates=True,
+                    composition='off')
             self.assertEqual(result['candidate_pipeline']['selected_candidate'], '1')
             report = build_case(root/'captured/candidates/manifest.json', root/'review',
                                 flow_result=root/'captured/flow-result.json')
@@ -145,12 +146,28 @@ class CandidateArchiveEndToEndTests(unittest.TestCase):
             self.assertEqual(report['delivery']['selected_candidate'], '1')
             self.assertTrue(report['delivery']['same_native_geometry_as_selected'])
 
+    def test_default_review_includes_actual_fourth_candidate(self):
+        source = ROOT / 'analog-canvas-main/netlists/native-rc-filters/circuit.spi'
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()):
+            root = Path(tmp)
+            run_flow.run(source, out_dir=root/'captured', iterations=0, seed=123,
+                         simplify_routes='off', time_seconds=20, quality_seconds=5,
+                         formal_power_rails='off', capture_candidates=True)
+            archive = root/'captured/candidates/manifest.json'
+            with patch('netlist2schematic.plugins.composition.choose.search',
+                       side_effect=AssertionError('Review cannot propose a new layout')):
+                report = build_case(archive, root/'review', flow_result=root/'captured/flow-result.json')
+            self.assertEqual(set(report['candidates']), {'2', '3', '4'})
+            self.assertEqual(report['candidates']['4']['status'], 'independently_valid')
+            self.assertIn('候选4', (root/'review/index.html').read_text(encoding='utf8'))
+            self.assertTrue(report['delivery']['same_native_geometry_as_selected'])
+
     def test_capture_preserves_output_and_export_revalidates_without_search(self):
         source = ROOT / 'analog-canvas-main/netlists/native-rc-filters/circuit.spi'
         with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()):
             root = Path(tmp)
             options = dict(iterations=0, seed=123, simplify_routes='off', formal_output='auto',
-                           formal_power_rails='off',
+                           formal_power_rails='off', composition='off',
                            time_seconds=20, quality_seconds=5, repair_seconds=0,
                            rescue_seconds=0, spacing_seconds=0)
             before = run_flow.run(source, out_dir=root/'ordinary', **options)
