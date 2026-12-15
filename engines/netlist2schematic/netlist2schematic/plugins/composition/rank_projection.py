@@ -4,7 +4,7 @@ from .axis_reading import reading
 from .channel_reading import coupling_cost, traces
 from .comparison import decide, describe_stage
 
-VERSION = "preserve-and-project-9"
+VERSION = "preserve-and-project-10"
 
 
 def control_taps(m, pl):
@@ -64,6 +64,19 @@ def concern(old, new):
             return "extra_trace"
         if detour > 240 and extra > 70 and new["trace"]["worst"] > 245 and bends >= 0:
             return "long_perimeter"
+    if up("direction") > 0 or up("control_axis") > 0.55:
+        return "lost_stage_order"
+    if up("entrance") > 0.50 and up("inner") >= 0 and up("flip") >= 0:
+        return "hidden_entrance"
+    # Do not dismantle an intact horizontal signal chain to reduce
+    # aggregate distances on a diagram which is already easy to trace.
+    if (
+        up("narrow") > 0
+        and up("supply") - up("regional_supply") > 1
+        and x["crossings"] * 2 < new["active"]
+        and x["bends"] < 2 * new["active"]
+    ):
+        return "split_row"
     if up("receiver") > 0.66:
         return "staggered_receivers"
     if up("command") > 0 and gain < 110:

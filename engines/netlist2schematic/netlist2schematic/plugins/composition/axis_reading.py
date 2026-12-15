@@ -1,10 +1,9 @@
-"""V9 evaluation. Apply the same independent port relations to both drawings."""
+"""V10 evaluation. Apply the same independent port relations to both drawings."""
 
 from collections import Counter, defaultdict
 
 from .arms import frame_contacts, links
 from .passages import (
-    dual_commands,
     feedback_pairs,
     fork_windows,
     interior_span,
@@ -12,9 +11,10 @@ from .passages import (
     receivers,
     shared_feeds,
 )
+from .signal_order import frontage
 from .topology import CONTROL
 
-VERSION = "branch-projection-9"
+VERSION = "branch-projection-10"
 
 
 def supply_alignment(levels):
@@ -125,8 +125,7 @@ def reading(m, p, g):
         add("tail_span", max(0, abs(y[k] - (y[i] + y[j]) / 2) - 137) / 100)
     for i, j in receivers(m):
         add("receiver", min(1, abs(y[i] - y[j]) / 95))
-    for i, j in dual_commands(m):
-        add("command", int(face[i] != face[j]))
+    frontage(m, g, x, y, face, add)
     for i, j, n in frame_contacts(m):
         if i not in m.gates or j not in m.gates:
             if i in m.gates or j in m.gates:
@@ -189,6 +188,11 @@ def reading(m, p, g):
 
 
 WEIGHTS = dict(
+    entrance=98,
+    direction=284,
+    control_axis=145,
+    inlet=76,
+    narrow=114,
     passage=88,
     receiver=180,
     command=128,
