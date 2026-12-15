@@ -147,9 +147,13 @@ export function CellManagerDialog({
   const dialogRef = useRef<HTMLElement>(null);
   const dialogDrag = useDialogDrag(dialogRef);
   const leaveDialogRef = useRef<HTMLElement>(null);
-  const leaveDialogDrag = useDialogDrag(leaveDialogRef);
+  const leaveDialogDrag = useDialogDrag(leaveDialogRef, {
+    boundsRef: dialogRef,
+  });
   const actionDialogRef = useRef<HTMLElement>(null);
-  const actionDialogDrag = useDialogDrag(actionDialogRef);
+  const actionDialogDrag = useDialogDrag(actionDialogRef, {
+    boundsRef: dialogRef,
+  });
   const [selectedId, setSelectedId] = useState(activeDocumentId);
   const [resourceKind, setResourceKind] = useState<"local" | "external">(
     "local",

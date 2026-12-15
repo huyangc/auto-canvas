@@ -16,6 +16,110 @@ export interface EngineChooser {
 }
 export const unavailableNote = "Algorithm B unavailable — used Algorithm A";
 
+/** R3 instance limit for Algorithm A in the editor (mirrors v1's refusal). */
+const ALGORITHM_A_MAX_INSTANCES = 120;
+
+function tooLargeCellResult(documentId: string): AutoLayoutCellResult {
+  return {
+    documentId,
+    milliseconds: 0,
+    result: {
+      edits: [],
+      groups: [],
+      diagnostics: [
+        {
+          severity: "error",
+          code: "AUTO_LAYOUT_TOO_LARGE",
+          rule: "R3",
+          message: `Auto layout supports at most ${ALGORITHM_A_MAX_INSTANCES} instances`,
+        },
+      ],
+    },
+  };
+}
+
+/**
+ * Wraps the local Algorithm A worker so every run (single-engine, Compare
+ * A-side, and fallbacks) executes on the `v2` planner while preserving R3's
+ * 120-instance refusal boundary per Cell.
+ */
+export function createAlgorithmAWorker(
+  create: () => AutoLayoutWorker | null,
+): AutoLayoutWorker | null {
+  const delegate = create();
+  if (!delegate) return null;
+  let stopped = false;
+  const wrapper: AutoLayoutWorker = {
+    onmessage: null,
+    onerror: null,
+    postMessage(request) {
+      const localRequest: AutoLayoutWorkerRequest = {
+        ...request,
+        engine: request.engine ?? "v2",
+      };
+      const oversized = new Set<string>();
+      const eligibleIds: string[] = [];
+      for (const id of localRequest.documentIds) {
+        const doc = localRequest.project.documents.find((d) => d.id === id);
+        if (doc && doc.instances.length > ALGORITHM_A_MAX_INSTANCES) {
+          oversized.add(id);
+        } else {
+          eligibleIds.push(id);
+        }
+      }
+      if (oversized.size === 0) {
+        delegate.onmessage = (event) => {
+          if (!stopped) wrapper.onmessage?.(event);
+        };
+        delegate.onerror = (event) => {
+          if (!stopped) wrapper.onerror?.(event);
+        };
+        delegate.postMessage(localRequest);
+        return;
+      }
+      if (eligibleIds.length === 0) {
+        const results = localRequest.documentIds.map(tooLargeCellResult);
+        void Promise.resolve().then(() => {
+          if (!stopped) {
+            wrapper.onmessage?.({
+              data: { type: "result", runId: localRequest.runId, results },
+            });
+          }
+        });
+        return;
+      }
+      delegate.onmessage = ({ data }) => {
+        if (stopped) return;
+        if (data.type === "result" && data.runId === localRequest.runId) {
+          const byId = new Map(
+            data.results.map((row) => [row.documentId, row]),
+          );
+          const results: AutoLayoutCellResult[] = [];
+          for (const id of localRequest.documentIds) {
+            if (oversized.has(id)) results.push(tooLargeCellResult(id));
+            else {
+              const row = byId.get(id);
+              if (row) results.push(row);
+            }
+          }
+          wrapper.onmessage?.({ data: { ...data, results } });
+          return;
+        }
+        wrapper.onmessage?.({ data });
+      };
+      delegate.onerror = (event) => {
+        if (!stopped) wrapper.onerror?.(event);
+      };
+      delegate.postMessage({ ...localRequest, documentIds: eligibleIds });
+    },
+    terminate() {
+      stopped = true;
+      delegate.terminate();
+    },
+  };
+  return wrapper;
+}
+
 export function createBothEnginesWorker(
   existing: () => AutoLayoutWorker | null,
   server: () => AutoLayoutWorker,
@@ -26,15 +130,7 @@ export function createBothEnginesWorker(
   let stopped = false;
 
   async function compare(request: AutoLayoutWorkerRequest) {
-    const localRequest: AutoLayoutWorkerRequest = {
-      ...request,
-      engine: request.engine ?? "v2",
-    };
-    const run = (
-      create: () => AutoLayoutWorker | null,
-      delegateRequest: AutoLayoutWorkerRequest,
-      remote: boolean,
-    ) =>
+    const run = (create: () => AutoLayoutWorker | null, remote: boolean) =>
       new Promise<AutoLayoutCellResult[]>((resolve, reject) => {
         const delegate = create();
         if (!delegate) throw new Error("Web Workers are unavailable");
@@ -69,11 +165,11 @@ export function createBothEnginesWorker(
             }
           }
         };
-        delegate.postMessage(delegateRequest);
+        delegate.postMessage(request);
       });
     const [builtIn, n2s] = await Promise.allSettled([
-      run(existing, localRequest, false),
-      run(server, request, true),
+      run(() => createAlgorithmAWorker(existing), false),
+      run(server, true),
     ]);
     if (stopped) return;
     const runId = request.runId;

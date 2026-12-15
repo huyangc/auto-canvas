@@ -201,4 +201,91 @@ describe("useDialogDrag", () => {
     expect(dialog.style.position).toBe("");
     expect(dialog.style.left).toBe("");
   });
+
+  it("clamps a nested dialog to its clipping container boundsRef", async () => {
+    Object.defineProperty(window, "innerWidth", {
+      value: 1600,
+      configurable: true,
+    });
+    Object.defineProperty(window, "innerHeight", {
+      value: 1000,
+      configurable: true,
+    });
+
+    function NestedDialog() {
+      const containerRef = useRef<HTMLDivElement>(null);
+      const dialogRef = useRef<HTMLElement>(null);
+      const drag = useDialogDrag(dialogRef, { boundsRef: containerRef });
+      return createElement(
+        "div",
+        { ref: containerRef, "data-testid": "container" },
+        createElement(
+          "section",
+          { ref: dialogRef, role: "dialog" },
+          createElement("header", drag.handleProps, "Nested"),
+        ),
+      );
+    }
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root!.render(createElement(NestedDialog)));
+
+    const container = host.querySelector<HTMLDivElement>(
+      '[data-testid="container"]',
+    )!;
+    const dialog = host.querySelector<HTMLElement>('[role="dialog"]')!;
+    const header = dialog.querySelector<HTMLElement>("header")!;
+
+    // Parent container occupies [200..900] × [100..600]; dialog starts at [350..650] × [250..450].
+    const cbOrigin = { x: 200, y: 100 };
+    vi.spyOn(container, "getBoundingClientRect").mockReturnValue({
+      left: 200,
+      top: 100,
+      right: 900,
+      bottom: 600,
+      width: 700,
+      height: 500,
+      x: 200,
+      y: 100,
+      toJSON: () => ({}),
+    });
+    vi.spyOn(dialog, "getBoundingClientRect").mockImplementation(() => {
+      const left =
+        dialog.style.position === "fixed"
+          ? cbOrigin.x + Number.parseFloat(dialog.style.left)
+          : 350;
+      const top =
+        dialog.style.position === "fixed"
+          ? cbOrigin.y + Number.parseFloat(dialog.style.top)
+          : 250;
+      return {
+        left,
+        top,
+        right: left + 300,
+        bottom: top + 200,
+        width: 300,
+        height: 200,
+        x: left,
+        y: top,
+        toJSON: () => ({}),
+      };
+    });
+
+    // Dragging far past the parent's right/bottom edge stops 8px inside container (900 - 8 - 300 = 592 -> style 392; 600 - 8 - 200 = 392 -> style 292).
+    await act(async () => {
+      header.dispatchEvent(
+        pointerEvent("pointerdown", { clientX: 400, clientY: 270 }),
+      );
+      window.dispatchEvent(
+        pointerEvent("pointermove", { clientX: 1200, clientY: 900 }),
+      );
+      window.dispatchEvent(
+        pointerEvent("pointerup", { clientX: 1200, clientY: 900 }),
+      );
+    });
+    expect(dialog.style.left).toBe("392px");
+    expect(dialog.style.top).toBe("292px");
+  });
 });

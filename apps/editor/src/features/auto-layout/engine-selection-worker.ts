@@ -1,5 +1,6 @@
 import { layoutEngineSetting } from "../../accounts/layout-engine-setting";
 import {
+  createAlgorithmAWorker,
   createBothEnginesWorker,
   unavailableNote,
   type EngineChooser,
@@ -49,7 +50,7 @@ export function createEngineSelectionWorker({
     function launch() {
       delegate =
         engine === "existing"
-          ? existing()
+          ? createAlgorithmAWorker(existing)
           : engine === "netlist2schematic"
             ? server()
             : createBothEnginesWorker(existing, server, chooser, (text) => {
@@ -92,11 +93,7 @@ export function createEngineSelectionWorker({
           if (note) onNote(note);
         }
       };
-      delegate.postMessage(
-        engine === "existing"
-          ? { ...request, engine: request.engine ?? "v2" }
-          : request,
-      );
+      delegate.postMessage(request);
     }
     launch();
   }
