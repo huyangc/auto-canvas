@@ -69,6 +69,10 @@ class TestRoleRetention(unittest.TestCase):
             b = Drawing([sign * x for x in (0, 100, 200, 300)], [0, 0, 100, 100])
             self.assertEqual(issues(m, a, b), {"output_flanks"})
             self.assertFalse(issues(m, b, a))
+            crossed = Drawing([0, 100, 200, -100], [0, 0, 100, 100])
+            mirrored = Drawing([100, 0, 200, -100], [0, 0, 100, 100])
+            self.assertEqual(issues(m, a, crossed), {"output_identity"})
+            self.assertFalse(issues(m, a, mirrored))
 
     def test_ambiguous_control_load_does_not_force_wings(self):
         m = model("nmos p g down", "nmos q g down", "nmos up p x", "nmos up q y", "nmos up q z")

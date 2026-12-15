@@ -106,7 +106,9 @@ def compare(selected, selection, par, source, cell, options, policy, seconds, tr
         report["choices"].append(attempt)
         if verdict != "better":
             continue
-        if budget.remaining(reserve=7.0) <= 0:
+        # Leave the full rail allowance (5 s) and rendering slack in
+        # addition to the 7 s needed by the independent final export.
+        if budget.remaining(reserve=14.0) <= 0:
             return finish("publication_reserve")
         checked = check(row)
         attempt["presentation"] = checked
