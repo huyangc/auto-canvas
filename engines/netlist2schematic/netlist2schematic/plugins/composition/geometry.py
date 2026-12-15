@@ -217,10 +217,14 @@ def arrangements(par, m, deadline):
     chains, owner, floating = stack_cover(m)
     orders = order_stacks(m, chains, owner, floating, deadline)
     seen = set()
+    from .blocks import cross_block,midpoint_bands
+    references=list(spine_orders(m,chains,owner,orders))
+    yield from cross_block(par,m,chains,owner,floating,paths)
+    yield from midpoint_bands(par,m,owner,floating,references,paths)
     from .domains import reflections, shaped
     nested=list(reflections(m,chains,owner,floating,orders))
     nested.extend(folded_orders(m,chains,owner,floating,orders))
-    for order in dict.fromkeys([*nested,*spine_orders(m,chains,owner,orders),*orders]):
+    for order in dict.fromkeys([*nested,*references,*orders]):
         x = columns(order, floating)
         for reverse, (dx, dy) in product([False, True], [(106,100), (124,116), (148,144)]):
             if perf_counter() >= deadline:

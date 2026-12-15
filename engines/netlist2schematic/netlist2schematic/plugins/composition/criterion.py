@@ -71,7 +71,9 @@ def prefer(a,b):
     gain=a['organization']-b['organization']
     if dx>2 or (dx>0 and old['crossings']==0 and gain<140):
         return "crossing_regression"
-    if db>max(4,.35*old['bends']) and gain<300:
+    centered = (a['v1']['raw'].get('tail',0)-b['v1']['raw'].get('tail',0)>=.8
+                and dx<0 and dl<.06*old['wirelength'] and db<=7)
+    if not centered and db>max(4,.35*old['bends']) and gain<300:
         return "bend_regression"
     if dl>max(88,.28*old['wirelength']):
         return "length_regression"
