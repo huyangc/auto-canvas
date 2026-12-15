@@ -10,6 +10,7 @@ from netlist2schematic.routing.sa_routing import RoutingValidationError
 from .alternatives import projections
 from .arms import correspondence
 from .axis_reading import VERSION as SCORE_VERSION
+from .compaction import tighten
 from .rank_projection import VERSION, choose, describe_projection, priority
 from .retention import VERSION as RETENTION
 from .retention import protect
@@ -94,7 +95,7 @@ def compare(
     if model is None:
         return finish("unsupported_incidence")
     graph = correspondence(model)
-    baseline = describe_projection(model, selected[1], selected[6][1], graph)
+    baseline = describe_projection(model, selected[1], selected[6][1], graph, selected[6][0])
     report["baseline"] = baseline
     report["correspondence"] = [
         dict(role=a.origin, members=[model.names[k] for k in a.members]) for a in graph.arms
@@ -129,7 +130,7 @@ def compare(
 
     distinct = {}
     for family, pl, result, cost in proposals:
-        before = describe_projection(model, pl, result[1], graph)
+        before = describe_projection(model, pl, result[1], graph, result[0])
         value = priority(before) if model.gates else cost
         signature = shape(pl)
         if signature not in distinct or value < distinct[signature][0]:
@@ -144,13 +145,36 @@ def compare(
     # Diverse stage hypotheses first, with the best raw scoring projection
     # always included. All candidates face the identical final audit.
     for row in pool:
-        if len(shortlist) >= 3:
+        if len(shortlist) >= 4:
             break
         if not any(row is v for v in shortlist):
             shortlist.append(row)
     eligible = []
-    for _, family, pl, result in shortlist[:3]:
-        remaining = min(0.8, started + 6.0 - perf_counter(), budget.remaining(reserve=14.0))
+
+    # Keep the raw projection even if a contracted option is available.
+    # Both versions share the same deadline. A changed drawing has its
+    # own cleanup and fingerprint, never a re-use of the parent's check.
+    def assess(family, row, cleanup, contracted=False):
+        after = describe_projection(model, row[1], row[6][1], graph, row[6][0])
+        verdict = choose(baseline, after)
+        audit = {
+            "family": family,
+            "compacted": contracted,
+            "measurement": after,
+            "verdict": verdict,
+            "priority": round(priority(after), 3),
+        }
+        report["choices"].append(audit)
+        if verdict != "improved":
+            return
+        issues = protect(model, selected[1], row[1], baseline["early"], after["early"])
+        audit["retention"] = {"version": RETENTION, "issues": issues}
+        if not issues:
+            eligible.append((priority(after), audit, row, cleanup))
+
+    cutoff = started + 6.0
+    for _, family, pl, result in shortlist[:4]:
+        remaining = min(0.70, cutoff - perf_counter(), budget.remaining(reserve=14.0))
         if remaining <= 0:
             break
         row = candidate(par, selected, pl, result)
@@ -158,23 +182,50 @@ def compare(
             source, cell, par, [row], [], options, policy, seconds, tradeoff, budget_limit=remaining
         )
         row = rows[0]
-        after = describe_projection(model, pl, row[6][1], graph)
-        verdict = choose(baseline, after)
-        audit = {
-            "family": family,
-            "measurement": after,
-            "verdict": verdict,
-            "priority": round(priority(after), 3),
-        }
-        report["choices"].append(audit)
         if archive is not None and not archive:
             archive.append(row)
-        if verdict != "improved":
+        assess(family, row, cleanup)
+        if not model.gates:
             continue
-        issues = protect(model, selected[1], pl, baseline["early"], after["early"])
-        audit["retention"] = {"version": RETENTION, "issues": issues}
-        if not issues:
-            eligible.append((priority(after), audit, row, cleanup))
+        end = min(cutoff, perf_counter() + min(0.14, budget.remaining(reserve=14.0)))
+        try:
+            for trial, session in tighten(
+                par, model, pl, selected[3], selected[4], row[6], options, end
+            ):
+                proposal = candidate(par, selected, trial, session)
+                remaining = min(0.20, cutoff - perf_counter(), budget.remaining(reserve=14.0))
+                if remaining <= 0:
+                    break
+                data = proposal[5]
+                # Keep the pre-compaction record separate. Its numbers and
+                # route hash describe the parent and must never be replayed
+                # as evidence about the final drawing.
+                data["channel_compaction"] = {
+                    "version": session[2]["router"],
+                    "parent_cleanup_seconds": cleanup.get("elapsed_seconds"),
+                    "before": deepcopy(row[6][1]),
+                    "after": deepcopy(session[1]),
+                }
+                revised, reviewed = _clean_primary_results(
+                    source,
+                    cell,
+                    par,
+                    [proposal],
+                    [],
+                    options,
+                    policy,
+                    seconds,
+                    tradeoff,
+                    budget_limit=remaining,
+                )
+                assessed = revised[0]
+                first, last = row[6][1], assessed[6][1]
+                if all(last[key] <= first[key] for key in ("wirelength", "crossings", "bends")):
+                    reviewed["after_compaction"] = deepcopy(session[1])
+                    assess(family, assessed, reviewed, True)
+                break
+        except (RoutingFailure, RoutingValidationError):
+            continue
 
     for _, audit, row, cleanup in sorted(eligible, key=lambda z: z[0]):
         if budget.remaining(reserve=14.0) <= 0:
@@ -183,7 +234,14 @@ def compare(
         audit["presentation"] = checked
         if checked["status"] != "valid":
             continue
-        report.update(cleanup=cleanup, family=audit["family"])
+        risk = checked.get("assignment")
+        if audit["compacted"] and (not risk or risk["ambiguous"] or risk["far"]):
+            audit["verdict"] = "badge_space"
+            continue
+        if risk and risk["ambiguous"]:
+            audit["verdict"] = "ambiguous_label"
+            continue
+        report.update(cleanup=cleanup, family=audit["family"], compacted=audit["compacted"])
         row[5]["composition_family"] = audit["family"]
         decision = {
             "policy": VERSION,

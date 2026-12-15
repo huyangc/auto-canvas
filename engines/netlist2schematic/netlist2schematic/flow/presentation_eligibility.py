@@ -88,12 +88,15 @@ def checker(source, cell, par, seed, budget, power_rails, source_hash):
                     return dict(status='not_checked', reason='final_publication_reserve',
                                 elapsed_seconds=perf_counter()-started)
                 try:
-                    generate(path, stage/'formal', power_rails=power_rails,
+                    manifest=generate(path, stage/'formal', power_rails=power_rails,
                              rail_seconds=min(5., available), title=source.stem)
                 except ValueError as error:
                     outcome = dict(status='failed', reason=str(error))
                 else:
                     outcome = dict(status='valid')
+                    if row[8] == '4' and row[5].get('passive_layout_policy') == 'port-sections':
+                        from netlist2schematic.plugins.composition.compaction import label_risk
+                        outcome['assignment'] = label_risk(row[1], row[4], manifest['style']['labels'])
         except OSError as error:
             # Temporary creation, export and cleanup are all optional I/O.
             # Their failure must not prevent independent native publication.

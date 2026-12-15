@@ -9,10 +9,14 @@ from netlist2schematic.routing.sa_routing import RoutingValidationError
 
 from .axis_reading import reading
 from .bands import bands
+from .bridges import bridges
 from .bundles import bundles
+from .channel_reading import stages
+from .forests import forests
 from .ports import stations
 from .ribbons import ribbons
 from .search import estimate, shape
+from .towers import towers
 from .tracks import solve
 
 
@@ -23,6 +27,12 @@ def proposal_sets(par, m, g, deadline):
     # previously generated drawing. Rows and columns are not interchangeable.
     split = any(n not in m.rails and len(m.above[n]) + len(m.below[n]) >= 3 for n in m.depth)
     sources = []
+    if stages(m):
+        sources.append(bridges)
+    if len(g.arms) > 1 and (split or len(g.joins) < len(g.arms) - 1):
+        sources.append(forests)
+    if len(m.vertical) > 1:
+        sources.append(towers)
     if g.arms:
         sources.append(ribbons)
         if split:
@@ -92,19 +102,19 @@ def inventory(par, m, nets, index, g, options, deadline, stats):
 
 
 def projections(par, m, nets, index, g, options, deadline, stats):
-    cutoff = min(deadline, perf_counter() + 0.60)
+    cutoff = min(deadline, perf_counter() + 0.87)
     ordered = sorted(
         inventory(par, m, nets, index, g, options, cutoff, stats), key=lambda q: (q[0] // 2, q[2])
     )
     # Compare different arrangements before spending time on a second
     # spacing of the same one. Only the native validator can certify a route.
     best = float("inf")
-    for rank, name, predicted, pl, scene in ordered[:22]:
+    for rank, name, predicted, pl, scene in ordered[:27]:
         if perf_counter() >= deadline:
             return
         if rank >= 2 and predicted > best * 1.5 + 120:
             continue
-        if sum(z["complete"] for z in stats.values()) >= 10:
+        if sum(z["complete"] for z in stats.values()) >= 12:
             return
         stats[name]["tried"] += 1
         try:
