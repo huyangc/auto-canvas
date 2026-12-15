@@ -265,9 +265,8 @@ export function createWireInkIndex(
     );
   }
   const index = buildBoundsSpatialIndex(patches, doc.presentation.grid * 8);
-  const at = (box: Rect) => {
-    if (box.width <= 0 || box.height <= 0) return [];
-    const ids = new Set<string>();
+  const visit = (box: Rect, hit: (item: Patch) => void) => {
+    if (box.width <= 0 || box.height <= 0) return;
     for (const item of index.queryBounds(box)) {
       const b = item.bounds;
       if (
@@ -276,11 +275,26 @@ export function createWireInkIndex(
         box.x < b.x + b.width &&
         box.y < b.y + b.height &&
         (!item.meets || item.meets(box))
-      ) {
-        for (const id of item.ids) ids.add(id);
-      }
+      )
+        hit(item);
     }
+  };
+  const at = (box: Rect) => {
+    const ids = new Set<string>();
+    visit(box, (item) => {
+      for (const id of item.ids) ids.add(id);
+    });
     return [...ids].sort();
+  };
+  // Keep the same hit test as at(), including hop sectors and dash
+  // gaps. Only callers tracking the location of a contact need copies.
+  const contactsAt = (box: Rect) => {
+    const contacts: { id: string; bounds: Rect }[] = [];
+    visit(box, (item) => {
+      for (const id of item.ids)
+        contacts.push({ id, bounds: { ...item.bounds } });
+    });
+    return contacts;
   };
   const crossings = (from: Point, to: Point) => {
     const span = {
@@ -294,5 +308,5 @@ export function createWireInkIndex(
       if (item.crosses?.(from, to)) for (const id of item.ids) ids.add(id);
     return [...ids].sort();
   };
-  return { at, crossings };
+  return { at, contactsAt, crossings };
 }

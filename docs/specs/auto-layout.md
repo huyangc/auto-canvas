@@ -2344,7 +2344,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   projection or drafting audit. Check between explicit MOS body
   repairs, before new routing attempts and before replaying or auditing
   them. Check the rebuilt graph and its leads before starting the next
-  measurement. An in-flight synchronous operation can finish. Discard
+  measurement. Check between the reference and proposed placement
+  scores, even on a cache miss. A synchronous operation can finish. Discard
   an interrupted trial even if the clock moves back.
   Check the remaining allowances for length, turns and both signal and
   rail crossings separately before ranking a path.
@@ -2377,9 +2378,12 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   relative reference point on a nearby move of an arrow group. Reject
   new wire contacts even if the net already touched the group. Check
   clipped segments at each nearby offset and skip a seat with changed
-  contacts before trying the next one. Compare junction dots separately
-  by net and position relative to the ink, even if the wire centreline
-  misses the caption. Keep nearby seats outside the
+  contacts before trying the next one. In addition to the electrical
+  centreline, check the painted path including stroke edges, dash gaps
+  and crossing arcs. For each piece that hits the caption, compare
+  its bounds clipped to the caption by net and relative position.
+  Compare junction dots separately by net and position relative to
+  the ink, even if the wire centreline misses the caption. Keep nearby seats outside the
   grouping distance of stationary drafting objects. If a new neighbour
   makes an instance caption ambiguous, search within two grids of its seat.
   Allow at most five caption repair attempts per topology pass, including

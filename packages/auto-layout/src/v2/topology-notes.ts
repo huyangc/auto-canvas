@@ -39,17 +39,40 @@ function ownerKey(owner: DraftingGroup["owner"]) {
   ]);
 }
 
+function clipped(box: Rect, ax: number, ay: number, bx: number, by: number) {
+  const x = Math.max(0, Math.min(ax, bx) - box.x);
+  const y = Math.max(0, Math.min(ay, by) - box.y);
+  const right = Math.min(box.width, Math.max(ax, bx) - box.x);
+  const bottom = Math.min(box.height, Math.max(ay, by) - box.y);
+  if (x <= right && y <= bottom)
+    return [x, y, right, bottom].map((n) => Math.round(n * 1e6));
+}
+
 function contactReader(
   doc: SchematicDocument,
   resolver: SymbolResolver,
   context: ReturnType<typeof createLabelClearanceContext>,
+  stop?: () => boolean,
 ) {
   const bounds = new Map(
     visibleInstanceBounds(doc, resolver).map((b) => [b.id, b.bounds]),
   );
   const wires = new Map(doc.routes.map((w) => [w.id, w]));
   return (id: string, box: Rect, contacts: Map<string, number>) => {
+    // A hop or the edge of a stroke may be the only thing touching
+    // this caption. Compare each painted patch in caption coordinates
+    // so an existing contact cannot mask a new one on the same net.
+    const ink = context.wireInkContactsAt(box);
+    if (stop?.()) return false;
+    for (const { id: wireId, bounds: b } of ink) {
+      const wire = wires.get(wireId);
+      if (!wire) continue;
+      const local = clipped(box, b.x, b.y, b.x + b.width, b.y + b.height);
+      if (local)
+        contacts.set(JSON.stringify([id, "stroke", wire.netId, ...local]), 1);
+    }
     const dots = context.dotContactsAt(box);
+    if (stop?.()) return false;
     for (const { netId, point } of dots.points) {
       const dx = Math.round((point.x - box.x) * 1e6);
       const dy = Math.round((point.y - box.y) * 1e6);
@@ -57,22 +80,16 @@ function contactReader(
       contacts.set(key, (contacts.get(key) ?? 0) + 1);
     }
     for (const obstacle of [...context.conflictsAt(box, id), ...dots.ids]) {
+      if (stop?.()) return false;
       const wire = wires.get(obstacle);
       if (wire) {
         // Branch IDs are regenerated. Compare the actual part of the same
         // net inside the drawing, in the object's own coordinates.
         for (const { from: a, to: b } of plannedGeometry(doc, resolver, wire)
           ?.segments ?? []) {
-          const x = Math.max(0, Math.min(a.x, b.x) - box.x);
-          const y = Math.max(0, Math.min(a.y, b.y) - box.y);
-          const right = Math.min(box.width, Math.max(a.x, b.x) - box.x);
-          const bottom = Math.min(box.height, Math.max(a.y, b.y) - box.y);
-          if (x <= right && y <= bottom) {
-            const relative = [x, y, right, bottom].map((n) =>
-              Math.round(n * 1e6),
-            );
+          const relative = clipped(box, a.x, a.y, b.x, b.y);
+          if (relative)
             contacts.set(JSON.stringify([id, wire.netId, ...relative]), 1);
-          }
         }
         const pair = JSON.stringify([id, "wire", wire.netId]);
         contacts.set(pair, (contacts.get(pair) ?? 0) + 1);
@@ -93,6 +110,7 @@ function contactReader(
         : 1;
       contacts.set(JSON.stringify([id, obstacle]), width * height);
     }
+    return !stop?.();
   };
 }
 
@@ -110,12 +128,12 @@ function ink(
   if (stop?.()) return;
   const context = createLabelClearanceContext(doc, resolver);
   if (stop?.()) return;
-  const read = contactReader(doc, resolver, context);
+  const read = contactReader(doc, resolver, context, stop);
   if (stop?.()) return;
   const contacts = new Map<string, number>();
   for (const { id, bounds } of draftingBounds(doc, resolver)) {
     if (stop?.()) return;
-    read(id, bounds, contacts);
+    if (!read(id, bounds, contacts)) return;
   }
   if (stop?.()) return;
   const owners = draftingGroups(doc, resolver, undefined, stop).map(
@@ -178,7 +196,7 @@ function captionSeats(
     .filter(({ id }) => !moving.has(id))
     .map(({ bounds }) => bounds);
   if (stop()) return;
-  const read = contactReader(after, resolver, context);
+  const read = contactReader(after, resolver, context, stop);
   if (stop()) return;
   const ownerOf = draftingOwnerReader(after, resolver, stop);
   if (!ownerOf || stop()) return;
@@ -210,7 +228,7 @@ function captionSeats(
         // Do the same relative segment check as the final replay here.
         // Even the same net can run through a different part of the ink.
         const hits = new Map<string, number>();
-        read(item.id, box, hits);
+        if (!read(item.id, box, hits)) return;
         if (!allowed(hits, contacts)) break;
         boxes.push(box);
       }

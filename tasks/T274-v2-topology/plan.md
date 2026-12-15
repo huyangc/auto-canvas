@@ -460,3 +460,25 @@ file changes are confined to `engines/netlist2schematic`. Verify that
 the source and compiled JavaScript inputs of the V2 experiments remain
 identical. Keep the original V2 baseline and the frozen splits. Repeat
 the optional Python bridge checks on the updated engine as well.
+
+## Eleventh PR review follow-up
+
+Preserve the chosen three-guide search without further tuning. The
+review of `32647d07` found two correctness gaps. Compare the actual
+painted stroke when checking drafting captions, in addition to the
+existing clipped centreline and junction dot checks. Use the same
+derived hit test as `wireInkAt`. Cover solid stroke edges, raised
+wire hops, rigid translations, regenerated branch IDs and a contact
+moving on a previously touching net. Keep electrical contacts and
+scoring unchanged. Include `packages/derived/src/wire-ink.ts` and
+`packages/derived/src/label-clearance.ts` for a read-only view of
+the bounds of the ink patches which pass that test. Retain the public
+behaviour of the existing ID-only query.
+
+Pass the cooperative stop into the structure comparison and recheck
+the reserve between placement scores. Verify that a stopped baseline
+scan cannot start another full placement scan, using a synthetic graph
+and the real estimator. Rerun the acceptance checks. Separately check
+the selected development build before the corrections and the output
+of the corrected release on all inputs, including the two reserved
+batches that have not yet been scored.
