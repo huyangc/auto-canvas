@@ -7,8 +7,10 @@ from netlist2schematic.layout.layout_quality import evaluate_quality
 from netlist2schematic.routing.orthogonal_router import RoutingFailure
 from netlist2schematic.routing.sa_routing import RoutingValidationError
 
-from .comparison import VERSION, decide, describe_stage
+from .comparison import VERSION as SCORE_VERSION
+from .comparison import decide, describe_stage
 from .criterion import prefer
+from .retention import VERSION, protect
 from .search import search
 from .topology import compile_model
 
@@ -50,7 +52,13 @@ def compare(selected, selection, par, source, cell, options, policy, seconds, tr
 
     started = perf_counter()
     incumbent = selected[8]
-    report = {"version": VERSION, "incumbent": incumbent, "stages": [], "choices": []}
+    report = {
+        "version": VERSION,
+        "ranking_version": SCORE_VERSION,
+        "incumbent": incumbent,
+        "stages": [],
+        "choices": [],
+    }
 
     def finish(reason, winner=selected, decision=selection):
         report.update(
@@ -104,6 +112,12 @@ def compare(selected, selection, par, source, cell, options, policy, seconds, tr
         attempt["presentation"] = checked
         if checked["status"] != "valid":
             continue
+        # Compare the exact two eligible drawings. No additional search on
+        # veto, so this check can be audited independently of the ranking.
+        issues = protect(model, selected[1], pl, baseline, traits)
+        attempt["retention"] = {"version": VERSION, "issues": issues}
+        if issues:
+            return finish("preserved_existing_roles")
         report["cleanup"] = cleanup
         decision = {
             "policy": VERSION,
