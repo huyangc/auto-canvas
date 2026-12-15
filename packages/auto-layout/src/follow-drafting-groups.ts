@@ -136,6 +136,7 @@ export function followDraftingGroups(
   candidate: AutoLayoutResult,
   groups: DraftingGroup[],
   finish?: (result: AutoLayoutResult) => AutoLayoutResult,
+  stop?: () => boolean,
 ): AutoLayoutResult {
   const seated = seatDraftingGroups(
     source,
@@ -144,7 +145,10 @@ export function followDraftingGroups(
     candidate,
     groups,
     finish,
+    false,
+    stop,
   );
+  if (stop?.()) return base;
   if (seated) return seated;
   let result = base;
   const free = groups.filter((g) => !g.owner);
@@ -152,7 +156,8 @@ export function followDraftingGroups(
     ...groups.filter((g) => g.owner).map((g) => [g]),
     ...(free.length ? [free] : []),
   ];
-  for (const batch of batches)
+  for (const batch of batches) {
+    if (stop?.()) return base;
     result =
       seatDraftingGroups(
         source,
@@ -162,7 +167,9 @@ export function followDraftingGroups(
         batch,
         undefined,
         true,
+        stop,
       ) ?? result;
+  }
   return result;
 }
 
@@ -174,18 +181,21 @@ function seatDraftingGroups(
   groups: DraftingGroup[],
   finish?: (result: AutoLayoutResult) => AutoLayoutResult,
   followingOnly = false,
+  stop?: () => boolean,
 ): AutoLayoutResult | undefined {
-  if (candidate.diagnostics.some((d) => d.severity === "error")) return;
-  const before = preview(source, resolver, base.edits),
-    placed = preview(source, resolver, candidate.edits);
-  if (!before.ok || !placed.ok) return;
+  if (stop?.() || candidate.diagnostics.some((d) => d.severity === "error"))
+    return;
+  const before = preview(source, resolver, base.edits);
+  if (!before.ok || stop?.()) return;
+  const placed = preview(source, resolver, candidate.edits);
+  if (!placed.ok || stop?.()) return;
   const deltas = draftingDisplacements(
     source,
     placed.document,
     resolver,
     groups,
   );
-  if (!deltas) return;
+  if (!deltas || stop?.()) return;
   const pins = groups.some(
     (g) => g.owner?.kind === "instance" && g.owner.pinName,
   )
@@ -220,6 +230,7 @@ function seatDraftingGroups(
       ),
     },
   };
+  if (stop?.()) return;
   const context = createLabelClearanceContext(working, resolver);
   const occupied = draftingBounds(working, resolver).map((b) => b.bounds);
   const extra: SchematicEdit[] = [];
@@ -229,6 +240,7 @@ function seatDraftingGroups(
     ...(free.length ? [free] : []),
   ];
   for (const batch of batches) {
+    if (stop?.()) return;
     const step = Math.max(4, source.presentation.grid);
     const offsets: Point[] = [];
     for (let x = -4; x <= 4; x++)
@@ -236,6 +248,7 @@ function seatDraftingGroups(
     offsets.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
     let seated = false;
     for (const offset of offsets) {
+      if (stop?.()) return;
       // Clearance must not move a pin annotation across to another pin. Keep
       // the translated input contact closest to its own pin (or shared contact).
       if (
@@ -277,6 +290,7 @@ function seatDraftingGroups(
           if (!moved) return;
           objects.push(moved);
         }
+      if (stop?.()) return;
       const trial = {
         ...working,
         drafting: { objects: [...working.drafting.objects, ...objects] },
@@ -285,6 +299,7 @@ function seatDraftingGroups(
       const boxes = draftingBounds(trial, resolver).filter((b) =>
         ids.has(b.id),
       );
+      if (stop?.()) return;
       if (
         boxes.some(
           (b) =>
@@ -320,7 +335,7 @@ function seatDraftingGroups(
     if (!seated) return;
   }
   let edits = [...candidate.edits, ...extra];
-  if (edits.length > MAX_SCHEMATIC_EDITS_PER_TRANSACTION) return;
+  if (edits.length > MAX_SCHEMATIC_EDITS_PER_TRANSACTION || stop?.()) return;
   if (finish) {
     // Finishing may mutate its result. A rejected trial must not rewrite base.
     const trial = {
@@ -339,6 +354,7 @@ function seatDraftingGroups(
     );
     edits = candidate.edits;
   }
+  if (stop?.()) return;
   if (followingOnly) {
     // R150 may overwrite a caption recovered by the base's finishing pass.
     // Recover only standalone captions; never split a rigid drawing group.
@@ -351,24 +367,33 @@ function seatDraftingGroups(
       { ...source, drafting: { objects: captions } },
       resolver,
       { ...structuredClone(candidate), edits },
+      undefined,
+      stop,
     );
     edits = candidate.edits;
   }
-  if (candidate.diagnostics.some((d) => d.severity === "error")) return;
+  if (stop?.() || candidate.diagnostics.some((d) => d.severity === "error"))
+    return;
   const replay = preview(source, resolver, edits);
   if (
     !replay.ok ||
+    stop?.() ||
     terminalPartition(source, resolver) !==
       terminalPartition(replay.document, resolver)
   )
     return;
   const final = replay.document;
-  const limits = routedGuards(before.document, resolver),
-    counts = routedGuards(final, resolver);
+  if (stop?.()) return;
+  const limits = routedGuards(before.document, resolver);
+  if (stop?.()) return;
+  const counts = routedGuards(final, resolver);
   if (Object.entries(counts).some(([k, v]) => v > (limits[k] ?? 0))) return;
-  const oldAudit = auditRouting(before.document, resolver),
-    audit = auditRouting(final, resolver, ownerOverlaps);
+  if (stop?.()) return;
+  const oldAudit = auditRouting(before.document, resolver);
+  if (stop?.()) return;
+  const audit = auditRouting(final, resolver, ownerOverlaps);
   if (
+    stop?.() ||
     (!improvesReadability(before.document, final, resolver) &&
       (audit.crossings > oldAudit.crossings ||
         audit.bends > oldAudit.bends ||
@@ -383,6 +408,7 @@ function seatDraftingGroups(
     final: before.document,
     choices: emptyChoices(),
   };
+  if (stop?.()) return;
   if (compareRuns(run, reference, resolver, calibratedScore) > 0) {
     // On unchanged electrical ink, attaching a stranded group takes priority
     // over visible-span compaction. All routing and visual guards above still
@@ -392,6 +418,7 @@ function seatDraftingGroups(
       draftingGroups(document, resolver).filter((g) => !g.owner).length;
     if (unowned(final) >= unowned(before.document)) return;
   }
+  if (stop?.()) return;
   result.edits = edits;
   result.diagnostics = result.diagnostics.filter(
     (d) => d.code !== "AUTO_LAYOUT_DRAFTING_OVERLAP",

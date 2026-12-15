@@ -220,6 +220,7 @@ function seat(
   target: Target,
   doc: SchematicDocument,
   resolver: SymbolResolver,
+  stop?: () => boolean,
 ): Text | undefined {
   const origin = resolveAnchorTargetPosition(doc, target.id);
   if (!origin) return;
@@ -274,6 +275,7 @@ function seat(
   ];
   const seen = new Set<string>();
   for (const p of candidates) {
+    if (stop?.()) return;
     const k = p.x + "," + p.y;
     if (seen.has(k)) continue;
     seen.add(k);
@@ -321,6 +323,7 @@ export function followDraftingLabels(
   resolver: SymbolResolver,
   result: AutoLayoutResult,
   partition?: LayoutPartition,
+  stop?: () => boolean,
 ): AutoLayoutResult {
   const labels = source.drafting?.objects.filter(localLabel);
   if (
@@ -329,18 +332,21 @@ export function followDraftingLabels(
     result.diagnostics.some((d) => d.severity === "error")
   )
     return result;
+  if (stop?.()) return result;
   const placed = preview(source, resolver, result.edits);
-  if (!placed.ok) return result;
+  if (!placed.ok || stop?.()) return result;
   let working = placed.document;
   const targetFor = labelTargets(source, working, resolver);
   const routing = resolveDocumentRoutingGeometry(source, resolver);
   const extra: SchematicEdit[] = [];
   for (const text of labels) {
+    if (stop?.()) return result;
     const ink = resolveDraftingTextInkBounds(source, resolver, text, routing);
     if (ink.width > 4 * ink.height) continue;
     const target = targetFor(text, ink);
     if (!target) continue;
-    const next = seat(text, target, working, resolver);
+    const next = seat(text, target, working, resolver, stop);
+    if (stop?.()) return result;
     if (
       !next ||
       extra.length + result.edits.length >= MAX_SCHEMATIC_EDITS_PER_TRANSACTION
@@ -353,10 +359,10 @@ export function followDraftingLabels(
       extra.push(edit);
     }
   }
-  if (!extra.length) return result;
+  if (!extra.length || stop?.()) return result;
   const edits = [...result.edits, ...extra];
   const replay = preview(source, resolver, edits);
-  if (!replay.ok) return result;
+  if (!replay.ok || stop?.()) return result;
   result.edits = edits;
   result.diagnostics = result.diagnostics.filter(
     (d) => d.code !== "AUTO_LAYOUT_DRAFTING_OVERLAP",

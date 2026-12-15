@@ -156,3 +156,32 @@ tests, 124 editor tests and 51 default slow tests passed locally.
 Recheck the frozen build with an additional 128 graphs, eight from
 each of the 16 structural families. The generator rejects any previous
 fingerprint before planning. The results have no role in selection.
+
+## Round 5 — changes-requested
+
+Both CI jobs for `00731293` passed. The independent review found two P2
+issues and one P3. A local caption move can detach a functional frame
+after emission has already checked it. Drafting retries can start new
+work after the time reserve. A centred T with another junction at the
+end of its stem can be confused with another T on the same axis and net.
+Use independent synthetic drawings and retain the original guards.
+
+## Changes after round 5
+
+Four synthetic checks reproduced the three findings on `00731293`.
+The final check now compares open wire ends and drafting frames to
+the original document after any caption repair. Each centred junction
+keeps its stem and the terminal sets of its three branches. Reflected
+arms can still trade places. A retry interrupted after either replay
+now returns to the verified drawing. The label and drafting helpers
+use the same optional stop check as the emitter. A fifth integration
+test interrupts a private emission after its first group preview and
+checks that it is discarded without a second preview.
+
+All 32 focused checks passed. The full local suites passed 2,008 layout,
+524 derived, 124 editor and 51 default slow tests. The four previous
+timing suites passed another run of all 23 checks at their original
+limits. The grid differential check again matched all 3,000 inputs.
+Repeat the frozen comparisons with both earlier revisions as additional
+controls. No placement policy or evaluation criterion changed to pursue
+a score on an opened cohort.

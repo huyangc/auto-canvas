@@ -170,7 +170,7 @@ export function topologyLayoutsV2(
   if (!prior || stop()) return original;
   const guards = constraints(ir, prior, seed, resolver);
   if (stop()) return original;
-  const { readable, follow } = preserveNotes(doc, resolver);
+  const { readable, follow } = preserveNotes(doc, resolver, ir.source);
   let best = original,
     minimum = baseline;
 

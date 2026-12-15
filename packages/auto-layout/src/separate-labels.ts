@@ -22,15 +22,17 @@ export function separateLabels(
   options: AutoLayoutOptions & { plannedCellPorts?: ReadonlySet<string> },
   separateRunOns = false,
   clearWires = false,
+  stop?: () => boolean,
 ) {
   if (
+    stop?.() ||
     !result.edits.length ||
     !document.annotations.length ||
     result.diagnostics.some((d) => d.severity === "error")
   )
     return result;
   const replay = preview(document, resolver, result.edits);
-  if (!replay.ok) return result;
+  if (!replay.ok || stop?.()) return result;
   const d = replay.document;
   const ctx = createLabelClearanceContext(d, resolver);
   const seatAllowed = cellPortLabelSeats(d, resolver, options.plannedCellPorts);
@@ -54,6 +56,7 @@ export function separateLabels(
   if (!queue.length || !runRule("R73-separate")) return result;
   const edits: SchematicEdit[] = [];
   for (const a of queue) {
+    if (stop?.()) return result;
     if (
       result.edits.length + edits.length >=
       MAX_SCHEMATIC_EDITS_PER_TRANSACTION
@@ -82,6 +85,7 @@ export function separateLabels(
     let best: Annotation | undefined,
       bestCost = Infinity;
     for (let radius = 1; radius <= 8; radius++) {
+      if (stop?.()) return result;
       for (let ix = -radius; ix <= radius; ix++)
         for (let iy = -radius; iy <= radius; iy++) {
           if (Math.max(Math.abs(ix), Math.abs(iy)) !== radius) continue;
@@ -121,10 +125,10 @@ export function separateLabels(
       edits.push({ kind: "upsert_schematic_annotation", annotation: best });
     }
   }
-  if (!edits.length) return result;
+  if (!edits.length || stop?.()) return result;
   const all = [...result.edits, ...edits],
     final = preview(document, resolver, all);
-  if (!final.ok) return result;
+  if (!final.ok || stop?.()) return result;
   retainedRule("R73-separate", edits);
   result.edits = all;
   const metrics = refinementMetrics(result);

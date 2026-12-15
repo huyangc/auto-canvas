@@ -4,6 +4,7 @@ import { parallelAttachments } from "../stages.js";
 import { measurePlacementProxyV2 } from "./placer-scoring.js";
 import {
   type Anchor,
+  type End,
   type Graph,
   type Part,
   straightGroups,
@@ -110,10 +111,29 @@ function tailAxes(ir: CompiledCircuitIR, parts: Parts) {
   return axes;
 }
 
-// A centred T can rotate to a different stem while the total count
-// stays constant. Keep the axis and the terminal carried by the stem.
+// A stem may run to a second junction. Identify each side by the pins
+// reached without crossing the centre, not by the junction's coordinates.
+// Pin identity matters here because graph.incident indexes a whole device.
+function branchPins(graph: Graph, centre: End, first: End) {
+  const seen = new Set([centre, first]);
+  const pending = [first];
+  const pins: string[] = [];
+  for (const end of pending) {
+    if (end.outward) pins.push(JSON.stringify([end.id, end.name]));
+    for (const link of graph.incident.get(end.id) ?? []) {
+      const next =
+        link.a === end ? link.b : link.b === end ? link.a : undefined;
+      if (!next || seen.has(next)) continue;
+      seen.add(next);
+      pending.push(next);
+    }
+  }
+  return JSON.stringify(pins.sort());
+}
+
+// Preserve the axis and stem. The two reflected arms can trade sides.
 function centred(graph: Graph) {
-  const ids = new Set<string>();
+  const ids = new Map<string, number>();
   for (const tap of graph.taps.values()) {
     const links = graph.incident.get(tap);
     if (links?.length !== 3) continue;
@@ -138,14 +158,15 @@ function centred(graph: Graph) {
           );
         })
       ) {
-        const endpoint = path.end;
-        ids.add(
-          JSON.stringify([
-            stem.tree.netId,
-            across,
-            endpoint.outward ? [endpoint.id, endpoint.name] : null,
-          ]),
-        );
+        const pins = (end: End) => branchPins(graph, path.start, end);
+        const key = JSON.stringify([
+          stem.tree.netId,
+          across,
+          path.end.outward ? [path.end.id, path.end.name] : null,
+          pins(path.end),
+          [pins(left.end), pins(right.end)].sort(),
+        ]);
+        ids.set(key, (ids.get(key) ?? 0) + 1);
         break;
       }
     }
@@ -200,7 +221,7 @@ function entrances(ir: CompiledCircuitIR, graph: Graph) {
   if (arms.size)
     guards.push((next) => {
       const kept = centred(next);
-      return [...arms].every((key) => kept.has(key));
+      return [...arms].every(([key, n]) => (kept.get(key) ?? 0) >= n);
     });
   for (const [id, part] of graph.parts) {
     const leads = graph.incident.get(id);

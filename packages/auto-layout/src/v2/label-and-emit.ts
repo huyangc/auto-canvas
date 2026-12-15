@@ -892,6 +892,8 @@ export function emitAndPolishLayoutV2(
         (id) => !fixedLabels.has(id),
       ),
     ),
+    undefined,
+    stop,
   );
   if (
     seated.length &&
@@ -912,9 +914,17 @@ export function emitAndPolishLayoutV2(
   };
 
   if (stop?.()) return null;
-  result = separateLabels(ir.source, resolver, result, options, true, true);
+  result = separateLabels(
+    ir.source,
+    resolver,
+    result,
+    options,
+    true,
+    true,
+    stop,
+  );
   if (stop?.()) return null;
-  result = followNetLabels(ir.source, resolver, result, options);
+  result = followNetLabels(ir.source, resolver, result, options, stop);
   if (stop?.()) return null;
   result = repairObjectNetLabelOwnershipV2(
     ir.presentedSource,
@@ -922,14 +932,29 @@ export function emitAndPolishLayoutV2(
     resolver,
     result,
     stubNets,
+    stop,
   );
   if (stop?.()) return null;
-  result = followDraftingLabels(ir.source, resolver, result, options.partition);
+  result = followDraftingLabels(
+    ir.source,
+    resolver,
+    result,
+    options.partition,
+    stop,
+  );
   if (stop?.()) return null;
   const dGroups = draftingGroups(ir.source, resolver);
   if (dGroups.length) {
     if (stop?.()) return null;
-    result = followDraftingGroups(ir.source, resolver, result, result, dGroups);
+    result = followDraftingGroups(
+      ir.source,
+      resolver,
+      result,
+      result,
+      dGroups,
+      undefined,
+      stop,
+    );
   }
   if (stop?.()) return null;
   result = preserveDraftingInterfaces(ir.source, resolver, result);

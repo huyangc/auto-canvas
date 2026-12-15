@@ -9,6 +9,7 @@ import { createEmptyProject, createRoutePath } from "@icm/model";
 import { createLabelClearanceContext } from "@icm/derived";
 import { draftingBounds } from "../src/geometry.js";
 import * as markerAnchors from "../src/v2/marker-anchors.js";
+import * as following from "../src/follow-drafting-groups.js";
 import * as transactions from "../src/transaction.js";
 import * as integrity from "../src/v2/energy.js";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
@@ -830,6 +831,52 @@ it.each(["position", "preview"] as const)(
     }
   },
 );
+
+it("discards a trial interrupted in the first group preview before a retry", () => {
+  const doc = ladder();
+  doc.drafting = {
+    objects: [
+      {
+        id: "note",
+        kind: "text",
+        zIndex: 0,
+        locked: false,
+        rotation: 0,
+        alignment: "middle",
+        typographyToken: "label",
+        content: { runs: [{ kind: "text", value: "Independent drawing" }] },
+        anchor: { kind: "free", position: { x: 0, y: -500 } },
+      },
+    ],
+  };
+  const { ir, guide } = firstGuide(doc);
+  const groups = vi.spyOn(following, "followDraftingGroups");
+  const replay = transactions.preview;
+  let count = 0;
+  const preview = vi
+    .spyOn(transactions, "preview")
+    .mockImplementation((...args) => {
+      const next = replay(...args);
+      if (groups.mock.calls.length) count++;
+      return next;
+    });
+  try {
+    const interrupted = emitAndPolishLayoutV2(
+      ir,
+      guide,
+      resolver,
+      options,
+      [],
+      () => count > 0,
+    );
+    expect(groups).toHaveBeenCalledTimes(1);
+    expect(count).toBe(1);
+    expect(interrupted).toBeNull();
+  } finally {
+    preview.mockRestore();
+    groups.mockRestore();
+  }
+});
 
 it("stops a trial between seating and the next label pass when the reserve starts", () => {
   const { doc, ir, guide } = firstGuide();
