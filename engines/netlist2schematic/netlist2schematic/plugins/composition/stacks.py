@@ -1,6 +1,6 @@
 """Vertical path cover and global horizontal ordering of transistor columns."""
 from collections import defaultdict
-from itertools import permutations
+from itertools import combinations, permutations
 from time import perf_counter
 
 from .topology import ACTIVE, CONTROL
@@ -43,10 +43,18 @@ def stack_cover(m):
     owner = {i: k for k, chain in enumerate(chains) for i in chain}
     floating = {}
     for i, fan in centered:
-        if len(chains[owner[i]]) == 1:
+        if len(chains[owner[i]]) == 1 and owner[i] not in [owner[h] for h in fan]:
             floating[owner[i]] = tuple(owner[x] for x in fan)
-    anchors = set(v for group in floating.values() for v in group)
-    return chains, owner, {k: group for k, group in floating.items() if k not in anchors}
+    # Nested forks inherit the coordinate of their own children, even
+    # when those children are themselves shared tail sources.
+    ordered = {}
+    while floating:
+        ready = [i for i, group in floating.items() if not set(group) & floating.keys()]
+        if not ready:
+            break
+        for i in ready:
+            ordered[i] = floating.pop(i)
+    return chains, owner, ordered
 
 
 def columns(order, floating):
@@ -76,7 +84,7 @@ def objective(m, owner, floating):
                 targets.append((next(iter(conduct)), g))
     for i, j, kind in m.peers:
         if i in owner and j in owner and owner[i] != owner[j]:
-            bonds.append((owner[i], owner[j], {"cross":6, "fork":5, "gate":2.6}[kind]))
+            bonds.append((owner[i], owner[j], {"cross":9, "fork":8, "gate":2.6}[kind]))
     # A bridge is local even if it contains several series members.
     neighbors = defaultdict(set)
     for i in m.links:
@@ -90,9 +98,20 @@ def objective(m, owner, floating):
                 hosts.update(owner[h] for h in neighbors[j] if h in owner)
         if len(hosts) > 1:
             spans.append((tuple(hosts), 1.15))
+    inputs = {owner[i] for i in m.gates if i in owner and m.gates[i] not in m.rails
+              and len(m.taps[m.gates[i]]) == 1}
+    diffuser = {owner[i] for i, j, kind in m.peers if kind == "fork" and i in owner}
+    diffuser.update(owner[j] for i, j, kind in m.peers if kind == "fork" and j in owner)
+    shared = defaultdict(list)
+    for k in floating:
+        i = next(i for i in m.vertical if owner[i] == k)
+        u, v = m.vertical[i]
+        shared[m.depth[u]+m.depth[v]].append(k)
+    by_tier = [tuple(pair) for group in shared.values() for pair in combinations(group,2)]
     def cost(order):
         x = columns(order, floating)
-        total = 0.
+        total = sum((1 if k in diffuser else .12)*x[k] for k in inputs)
+        total += sum(12 * max(0, 1.25-abs(x[i]-x[j])) for i,j in by_tier)
         for group, w in spans:
             xs = [x[j] for j in group]
             width = max(xs)-min(xs)
