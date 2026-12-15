@@ -823,7 +823,9 @@ export function emitAndPolishLayoutV2(
       replay.document,
       resolver,
       drawnBodies,
+      stop,
     );
+    if (!leads || stop?.()) return null;
     if (
       leads.edits.length &&
       edits.length + leads.edits.length <= MAX_SCHEMATIC_EDITS_PER_TRANSACTION

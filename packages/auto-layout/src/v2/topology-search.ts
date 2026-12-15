@@ -48,23 +48,35 @@ function bestMove(
   const { ir, sym, stop } = search;
   let best: Estimate | undefined,
     gain = 0;
+  if (stop()) return;
   const change = movedParts(ir, state, move);
   if (
     !change ||
+    stop() ||
     !search.guards.placement(change.parts) ||
+    stop() ||
     offsets(change.parts, sym).some(
       (v, i) => v > (prior[i] ?? -Infinity) + 1e-6,
     )
   )
     return;
+  if (stop()) return;
   for (const trial of routes(ir, state, change, stop, search.mode)) {
-    if (stop()) break;
+    if (stop()) return;
     const graph = connect(ir, trial.parts, trial.trees, state.graph);
-    if (!graph || !search.guards.leads(graph)) continue;
+    if (stop()) return;
+    if (!graph) continue;
+    const valid = search.guards.leads(graph);
+    // A complete measurement compares segment pairs across the graph.
+    // Only start it if the lead checks left time for another scan.
+    if (stop()) return;
+    if (!valid) continue;
     const next = measure(ir, graph);
+    if (stop()) return;
     const delta = savings(state, next, ir.grid, search.mode);
     if (delta > gain) {
       if (!search.structure(state.graph.parts, trial.parts)) break;
+      if (stop()) return;
       gain = delta;
       best = next;
     }
@@ -76,6 +88,7 @@ function proposals(search: Search, state: Estimate, limit: number) {
   const out: Proposal[] = [];
   const { sym, ir, stop } = search;
   const prior = offsets(state.graph.parts, sym);
+  if (stop()) return out;
   for (const m of moves(
     state,
     ir.grid,
@@ -86,6 +99,7 @@ function proposals(search: Search, state: Estimate, limit: number) {
   )) {
     if (--limit < 0 || stop()) break;
     const trial = bestMove(search, state, m.move, prior);
+    if (stop()) return [];
     if (trial) out.push({ ...m, gain: trial.gain });
   }
   return out.sort((a, b) => b.gain - a.gain);
@@ -196,6 +210,7 @@ export function* initialLayouts(
   const seen = new Set([
     signatureOf(candidateForGraph(ir, seed, initial), initial),
   ]);
+  if (stop()) return;
   const failed = new Set<string>();
 
   // Split rejected batches so that a crowded label at one end cannot
@@ -203,6 +218,7 @@ export function* initialLayouts(
   function* verify({ batch, state }: ReturnType<typeof combine>): LayoutSearch {
     if (!batch.length || stop()) return;
     const candidate = candidateForGraph(ir, seed, state.graph);
+    if (stop()) return;
     const signature = signatureOf(candidate, state.graph);
     if (!seen.has(signature)) {
       seen.add(signature);

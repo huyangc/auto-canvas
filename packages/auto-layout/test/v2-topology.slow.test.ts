@@ -96,13 +96,24 @@ it("uncrosses a chain from distinct starts before any label or edit pass", () =>
   );
   expect(layouts).toEqual(snapshot);
   expect(alternatives.length).toBeGreaterThan(1);
-  expect(alternatives.length).toBeLessThanOrEqual(3);
+  // Three alignments, one packing pass and one shared-track projection.
+  expect(alternatives.length).toBeLessThanOrEqual(5);
   const distinct = new Set(
     alternatives.map((t) => JSON.stringify([...t.candidate.placements])),
   );
   expect(distinct.size).toBeGreaterThan(1);
   const clean = alternatives.find((t) => !t.crossings && t.bends < first.bends);
   if (!clean) throw Error("No uncrossed initial projection");
+  // The extra shared channel should also remove a turn from the
+  // uncrossed guide before any label positioning or local refinement.
+  expect(
+    alternatives.some(
+      (t) =>
+        !t.crossings &&
+        t.bends < clean.bends &&
+        t.wireLength <= clean.wireLength,
+    ),
+  ).toBe(true);
   const probes = captureMarkerAnchorsV2(doc, resolver);
   const emitted = emitAndPolishLayoutV2(ir, clean, resolver, options, probes);
   if (!emitted) throw Error("Emission failed");
@@ -132,6 +143,12 @@ it.each([2, 8])(
     expect(details.crossings).toBe(0);
     expect(details.visibleCorners).toBeLessThan(12);
     expect(details.wireLength).toBeLessThanOrEqual(1590);
+    if (evaluations === 8) {
+      // Packing the first shared channel opens another one. With just
+      // one exploration round, the full drawing still measures 1,050.
+      expect(details.visibleCorners).toBeLessThanOrEqual(3);
+      expect(details.wireLength).toBeLessThan(1050);
+    }
   },
   30_000,
 );

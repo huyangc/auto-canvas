@@ -18,6 +18,8 @@ import {
 import { initialLayouts, type LayoutSearch } from "./topology-search.js";
 import type { CompiledCircuitIR, RoutedLayoutV2 } from "./types.js";
 
+type Projection = RoutedLayoutV2 & { sharedTrack?: true };
+
 function eligible(
   ir: CompiledCircuitIR,
   layout: RoutedLayoutV2,
@@ -45,15 +47,15 @@ function eligible(
 }
 
 // Run before the first edit. With a deadline, defer all optional work
-// until the normal planner has a usable drawing. If the leading guide
-// crosses, try one distinct placement as well as a compact projection.
+// until the normal planner has a usable drawing. A long return can
+// justify a different placement even when the guide has no crossings.
 export function prepareTopologyV2(
   ir: CompiledCircuitIR,
   layouts: readonly RoutedLayoutV2[],
   resolver: SymbolResolver,
   options: AutoLayoutOptions,
   stop: () => boolean,
-): RoutedLayoutV2[] {
+): Projection[] {
   const [root] = layouts;
   if (
     !root ||
@@ -63,9 +65,10 @@ export function prepareTopologyV2(
   )
     return [];
   const guides = [root];
-  if (root.crossings && (options.search?.evaluations ?? 24) >= 4) {
-    const cost = (t: RoutedLayoutV2) =>
-      t.crossings * signalCost + t.bends + (t.wireLength / ir.grid) * spanCost;
+  const cost = (t: RoutedLayoutV2) =>
+    t.crossings * signalCost + t.bends + (t.wireLength / ir.grid) * spanCost;
+  const needsChannel = root.bends > 0 || root.crossings > 0;
+  if (needsChannel && (options.search?.evaluations ?? 24) >= 4) {
     const others = layouts
       .slice(1)
       .filter(
@@ -74,14 +77,14 @@ export function prepareTopologyV2(
     others.sort((a, b) => cost(a) - cost(b) || a.routedEnergy - b.routedEnergy);
     const seen = new Set([placementSignatureV2(root.candidate)]);
     for (const other of others) {
-      if (stop() || guides.length >= 2) break;
+      if (stop() || guides.length >= 3) break;
       const key = placementSignatureV2(other.candidate);
       if (seen.has(key)) continue;
       seen.add(key);
       guides.push(other);
     }
   }
-  const prepared: RoutedLayoutV2[] = [];
+  const prepared: Projection[] = [];
   for (const guide of guides) {
     if (stop()) break;
     const next = project(ir, guide, resolver, options, stop);
@@ -90,6 +93,14 @@ export function prepareTopologyV2(
   if (root.bends && (options.search?.evaluations ?? 24) >= 4 && !stop()) {
     const compact = project(ir, root, resolver, options, stop, "compact");
     if (compact) prepared.push(compact);
+  }
+  // Start the wider two-sided moves from the simplest provisional
+  // geometry. An earlier alignment can open a track, but it may also
+  // have made an avoidable detour. Keep the original in the comparison.
+  if (!stop() && needsChannel) {
+    const start = prepared.reduce((a, b) => (cost(a) <= cost(b) ? a : b), root);
+    const wide = project(ir, start, resolver, options, stop, "explore");
+    if (wide) prepared.push({ ...wide, sharedTrack: true });
   }
   return prepared;
 }
@@ -140,7 +151,7 @@ function project(
 export function topologyLayoutsV2(
   ir: CompiledCircuitIR,
   guide: RoutedLayoutV2,
-  prepared: readonly RoutedLayoutV2[],
+  prepared: readonly Projection[],
   original: Drawing,
   resolver: SymbolResolver,
   options: AutoLayoutOptions,
@@ -356,9 +367,11 @@ export function topologyLayoutsV2(
     }
   }
   const limit = Math.min(10, Math.max(4, evaluations));
+  const shared: RoutedLayoutV2[] = [];
   for (const trial of prepared) {
     if (stop()) break;
-    scoreTrial(trial);
+    if (trial.sharedTrack) shared.push(trial);
+    else scoreTrial(trial);
   }
   if (!stop()) {
     const graph = guideGraph(ir, guide);
@@ -379,9 +392,23 @@ export function topologyLayoutsV2(
   const order: SearchMode[] = large
     ? ["compact", "align"]
     : ["align", "compact"];
+  // Give the original alignments a chance to settle before the wider
+  // projection can change the starting point of the next search.
+  const schedule: (SearchMode | RoutedLayoutV2)[] = [...order, ...order];
+  // A shorter return can make a previously blocked channel available.
+  // Only repeat a search when its last verified starting drawing changed.
+  for (let round = 0; round < 4; round++) {
+    if (round === 1) schedule.push(...shared);
+    schedule.push("explore", "compact");
+  }
   const tried = new Map<SearchMode, Drawing>();
-  for (const mode of [...order, ...order, "explore", "compact"] as const) {
+  for (const step of schedule) {
     if (stop()) break;
+    if (typeof step !== "string") {
+      scoreTrial(step);
+      continue;
+    }
+    const mode = step;
     if (tried.get(mode) === best || (best === original && mode !== "explore"))
       continue;
     tried.set(mode, best);

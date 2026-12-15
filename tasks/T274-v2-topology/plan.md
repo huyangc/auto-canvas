@@ -379,3 +379,84 @@ the merged baseline. Do not change the split, evaluation or criteria in
 response to tail results. Save the new bank with device names until the
 chosen implementation is frozen. Run the complete acceptance protocol
 on the selected build.
+
+## Tenth PR review follow-up
+
+Stop a topology trial before checking the leads of a newly connected
+graph or measuring an interrupted graph. Keep the same rule between
+placement, constraint, assembly and scoring steps.
+
+Also include `packages/auto-layout/src/route.ts` for the optional
+stop check on visible MOS body leads. Pass it from the V2 emitter and
+stop between successive repairs, routing attempts, replays and audits.
+The ordinary caller must continue to receive the same full result.
+Do not accept an interrupted partial repair. Use synthetic graphs
+and compare the unlimited results with the preceding frozen build.
+Keep public options, V1, budgets and evaluation rules unchanged.
+
+## Extra projection and restart checks
+
+In the untimed search, examine a shared channel from the cheapest
+provisional guide or projection. Include the original guide in that
+choice. Keep the two earlier alignment starts and one compact start.
+If the new channel lengthens the path, investigate a single compact
+follow-up. Also try another exploratory and compact round from the last
+verified drawing. Revisit an objective only after the drawing changes.
+Bound any further trials with a small fixed number of rounds, including
+when no external deadline is set. Keep the original budget for each
+individual start and all replay, collision and score checks.
+
+Update the candidate-count assertion introduced by T274 in
+`v2-topology.slow.test.ts` to account for the additional projection
+and any adopted packing step. Retain a finite bound and add a stronger
+pre-emission quality check for the feedback chain. Cover the shorter
+unlabelled alignment on the synthetic ladder. Keep the existing final
+drawing and timeout assertions. Check the additional work in the
+presence of cancellation, fixed placements and deadlines.
+
+Record energy, crossings, bends, length and paired CPU for each variant
+on all 1,486 development inputs. Keep the fixed tail, the independent
+group and all other original inputs out of this decision. For fresh
+verification, use 128 unplaced circuits with device names and another
+128 without names from the same sixteen families. Check that their
+fingerprints are disjoint from each other, the corpus and all 640 older
+synthetic circuits. Score neither batch until the search is frozen.
+Report the change from `ba4c64fd` separately from the comparison with
+the merged baseline. Disable only the extra search in a control run to
+check every untimed edit hash against the preceding review revision.
+
+Check whether the new projection should compete immediately or after
+the conventional starts have had a chance to improve. Also examine
+using the next distinct placement for bent guides with no crossings.
+Use the same development criteria and stop after two unsuccessful
+rounds. Add two timing checks to the planned single-worker measurement.
+Run its 94 inputs again with both the circuit order and within-pair
+order reversed. Measure the fixed 50 separately, after the freeze.
+
+If the two trials interact, test the combination under the same
+rules. Check whether a further distinct provisional placement warrants
+the additional work. Bound the shortlist explicitly and retain the
+original at every decision. Keep the early common channel separate
+until the conventional starts have each had a chance to settle.
+Test the order of comparison and that rejection cannot lead to a loop.
+For a larger adopted shortlist, update the T274 slow test's projection
+count to the number of distinct guide slots plus the compact and
+common-channel proposals. Keep all geometry and timing assertions.
+Also report the energy change after excluding the two largest gains
+from each incremental comparison. Never select from individual records.
+
+Use a single common projection for the shortlist, including the
+original and up to three different routed placements. Test whether
+it helps to defer the secondary alignments until the leading guide
+has been explored. Check the additional placement slots with synthetic
+uncrossed but bent guides and duplicate placements. No additional
+routing passes for the original placement generator. Keep evaluating
+each complete drawing against the original under the existing rules.
+
+## Main branch update during validation
+
+Rebase the task onto `b1531221` and repeat acceptance. The 83 intervening
+file changes are confined to `engines/netlist2schematic`. Verify that
+the source and compiled JavaScript inputs of the V2 experiments remain
+identical. Keep the original V2 baseline and the frozen splits. Repeat
+the optional Python bridge checks on the updated engine as well.

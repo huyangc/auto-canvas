@@ -2281,12 +2281,20 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   search, generate a complete alternative in memory before the
   first edit transaction, label pass or local refinement. With at
   least four evaluations, add a compact projection for a bent guide.
-  For a crossed guide also try the next distinct placement ranked by
-  route geometry. Allow up to two more sweeps when an early alignment
-  simplifies the path without adding crossings. Compare alternatives
-  only after the normal planner has a finished drawing. With a deadline,
-  defer the entire search until that drawing is available. Leave a 100 ms
-  reserve. A running geometry or scoring call cannot be preempted.
+  At the same budget, a bend or crossing also allows up to two more
+  distinct provisional placements, ranked by route geometry. When
+  the leading guide has a bend or crossing, try a common channel for
+  both ends of a branch. Compare the original guide and all projections
+  so far by crossings, bends and grid length, with the same weights as
+  guide selection. Use the lowest-cost one to find the common channel.
+  Keep at most five initial projections. Allow up to two more sweeps
+  when an early alignment simplifies the path without adding crossings.
+  Wait for a complete drawing from the normal planner before comparing
+  alternatives. Generate the common channel early but compare it after
+  the first round of exploration and compaction. With a deadline,
+  defer the entire search until a complete drawing is available.
+  Leave a 100 ms reserve. A running geometry or scoring call cannot
+  be preempted.
 
   Work on the planner's own geometry. Connect terminals and taps within
   each physical tree, keeping local markers on a shared net separate.
@@ -2313,7 +2321,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   try to recover the span in a compact batch.
 
   Alternate alignment and compaction from the last verified drawing for
-  up to two rounds. Also try an exploratory pass and a final compaction.
+  up to two rounds. Allow up to four more rounds of exploration and
+  compaction, repeating an objective only on a new verified drawing.
   A bent lead can move both its endpoints to a common track or translate
   a group of neighbours on one side of the lead. Follow signal paths
   without spreading across a common supply. Allow extra span temporarily
@@ -2332,8 +2341,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   retrying drafting groups, between source and trial partition or
   ownership checks, during track and drawing refinement and in packing.
   Recheck after frame replay and before a new label context, topology
-  projection or drafting audit. An in-flight synchronous operation can
-  finish. Discard an interrupted trial even if the clock moves back.
+  projection or drafting audit. Check between explicit MOS body
+  repairs, before new routing attempts and before replaying or auditing
+  them. Check the rebuilt graph and its leads before starting the next
+  measurement. An in-flight synchronous operation can finish. Discard
+  an interrupted trial even if the clock moves back.
   Check the remaining allowances for length, turns and both signal and
   rail crossings separately before ranking a path.
 
