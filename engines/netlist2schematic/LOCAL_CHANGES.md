@@ -625,6 +625,7 @@ Experimental CLI option, its tests and the paired review record. The default pat
 | `tests/test_domain_measures.py` | Local addition |
 | `tests/test_decks.py` | Local addition |
 | `tests/test_stage_cover.py` | Local addition |
+| `tests/test_composition_backup.py` | Local addition |
 | `tests/test_track_bounds.py` | Local addition |
 | `tests/test_run_bounds.py` | Local addition |
 | `netlist2schematic/routing/routing_rules.py` | Local override |

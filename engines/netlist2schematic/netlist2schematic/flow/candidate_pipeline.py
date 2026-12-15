@@ -200,9 +200,24 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
         report['recovery_experiment'] = dict(version='keep-normal-success-v1',
             scope='skip_failed_secondary_recovery_only_after_verified_normal_success',
             normal_candidates_unchanged=True)
+    from netlist2schematic.routing.routing_rules import RoutingOptions
+    restored = None
     for identifier in ('2', '3', '1'):
         if identifier == '1' and (results or fallback_policy != 'auto'):
             break
+        if identifier == '1' and composition == 'auto' and presentation_check is not None:
+            # At this point both structured candidates failed. An independent
+            # synthesis may still fit within the original per-diagram cap.
+            from netlist2schematic.plugins.composition.choose import compare
+            check_source()
+            restored, restored_selection, attempt = compare(None, {}, par, source, cell,
+                options or RoutingOptions(), simplify_policy, simplify_seconds,
+                route_tradeoff, presentation_check, budget)
+            check_source()
+            report['projection_recovery'] = attempt
+            if restored is not None:
+                _accept(restored[1:7], '4')
+                break
         report['candidate_order'].append(identifier)
         if candidate_archive is not None:
             candidate_archive.begin(identifier)
@@ -225,7 +240,7 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
             # Candidate capture must not write files before the next allocation.
             candidate_archive.record(tuple(results[-1][1:7]) if result is not None else None, record)
 
-    if not results:
+    if not results and restored is None:
         check_source()
         report.update(selected_candidate=None, selected_stage=None,
                       stop_reason='no_verified_layout_preserving_route',
@@ -238,34 +253,40 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
 
     # Cleanup is shared and performed before selection, so the winner is based
     # on the same final wires that will be saved, rather than stale SA scores.
-    from netlist2schematic.flow.aesthetic_flow import _clean_primary_results
-    from netlist2schematic.flow.candidate_selection import select_result
-    from netlist2schematic.routing.routing_rules import RoutingOptions
-    results, cleanup = _clean_primary_results(source, cell, par, results, records,
-        options or RoutingOptions(), simplify_policy, simplify_seconds, route_tradeoff,
-        budget_limit=budget.remaining(reserve=5.))
-    if branch_layout == 'auto':
-        from netlist2schematic.plugins.organization.branch_layout import select_results
-        # Optional reranking must leave the same publication reserve as cleanup.
-        choice_deadline = perf_counter() + budget.remaining(reserve=5.)
-        selector = lambda values: select_results(values, choice_deadline=choice_deadline)
+    if restored is not None:
+        selected, selection = restored, restored_selection
+        cleanup = dict(policy='no_verified_primary', candidate_ids=[])
     else:
-        selector = lambda values: select_result(values, stage='after_shared_route_simplification')
-    if presentation_check is None:
-        selected, selection = selector(results)
-    else:
-        from netlist2schematic.flow.presentation_eligibility import choose
-        selected, selection = choose(results, selector, presentation_check)
-        for check in selection['presentation_eligibility']['checks']:
-            for record in records:
-                if record['candidate_id'] == check['candidate_id']:
-                    record['presentation_validation'] = deepcopy(check)
+        from netlist2schematic.flow.aesthetic_flow import _clean_primary_results
+        from netlist2schematic.flow.candidate_selection import select_result
+        results, cleanup = _clean_primary_results(source, cell, par, results, records,
+            options or RoutingOptions(), simplify_policy, simplify_seconds, route_tradeoff,
+            budget_limit=budget.remaining(reserve=5.))
+        if branch_layout == 'auto':
+            from netlist2schematic.plugins.organization.branch_layout import select_results
+            # Optional reranking must leave the same publication reserve as cleanup.
+            choice_deadline = perf_counter() + budget.remaining(reserve=5.)
+            selector = lambda values: select_results(values, choice_deadline=choice_deadline)
+        else:
+            selector = lambda values: select_result(values, stage='after_shared_route_simplification')
+        if presentation_check is None:
+            selected, selection = selector(results)
+        else:
+            from netlist2schematic.flow.presentation_eligibility import choose
+            selected, selection = choose(results, selector, presentation_check)
+            for check in selection['presentation_eligibility']['checks']:
+                for record in records:
+                    if record['candidate_id'] == check['candidate_id']:
+                        record['presentation_validation'] = deepcopy(check)
     if composition == 'auto':
         from netlist2schematic.plugins.composition.choose import compare
         archived_projection = [] if candidate_archive is not None else None
-        selected, selection, experiment = compare(selected, selection, par, source, cell,
-            options or RoutingOptions(), simplify_policy, simplify_seconds, route_tradeoff,
-            presentation_check, budget, archive=archived_projection)
+        if restored is not None:
+            experiment = report.pop('projection_recovery')
+        else:
+            selected, selection, experiment = compare(selected, selection, par, source, cell,
+                options or RoutingOptions(), simplify_policy, simplify_seconds, route_tradeoff,
+                presentation_check, budget, archive=archived_projection)
         report['composition'] = experiment
         if selected[8] == '4':
             results.append(selected)

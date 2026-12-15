@@ -14,12 +14,16 @@ from .bridges import bridges
 from .bundles import bundles
 from .cascades import cascades
 from .channel_reading import stages
+from .comparison import describe_stage
+from .decks import broad, decks
 from .forests import forests
 from .perimeter import perimeter
 from .ports import stations
+from .retention import local_sets
 from .ribbons import ribbons
 from .search import estimate, shape
-from .towers import towers
+from .stage_cover import stage_cover
+from .towers import build, towers
 from .tracks import solve
 
 
@@ -30,6 +34,10 @@ def proposal_sets(par, m, g, deadline):
     # previously generated drawing. Rows and columns are not interchangeable.
     split = any(n not in m.rails and len(m.above[n]) + len(m.below[n]) >= 3 for n in m.depth)
     sources = []
+    if len(m.gates) == len(m.comps):
+        sources.append(stage_cover)
+    if broad(m, build(m, g)):
+        sources.append(decks)
     if stages(m):
         sources.append(bridges)
     if len(g.arms) > 1 and (split or len(g.joins) < len(g.arms) - 1):
@@ -49,7 +57,7 @@ def proposal_sets(par, m, g, deadline):
             sources.append(alcoves)
         sources.extend((perimeter, cascades))
     for family in sources:
-        end = min(deadline, perf_counter() + 0.17)
+        end = min(deadline, perf_counter() + (0.62 if family is decks else 0.17))
         yield family.__name__, family(par, m, g, end), end
 
 
@@ -87,6 +95,25 @@ def shortlist(ranked):
     return ordered
 
 
+def peer_overlap(m, pl):
+    """Provisional horizontal order only. Final preservation uses both drawings."""
+    x = {}
+    y = {}
+    for i in m.gates:
+        x[i], y[i] = pl.pos_of(i)
+    overlap = 0
+    for _, ids in local_sets(m):
+        if len(ids) != 2:
+            continue
+        a, b = ids
+        left, right = sorted((x[a], x[b]))
+        if y[a] != y[b] or any(
+            k not in ids and left < x[k] < right and y[k] == y[a] for k in m.gates
+        ):
+            overlap += 1
+    return overlap
+
+
 def inventory(par, m, nets, index, g, options, deadline, stats):
     seen = set()
     for name, projections, end in proposal_sets(par, m, g, deadline):
@@ -94,7 +121,7 @@ def inventory(par, m, nets, index, g, options, deadline, stats):
         stats[name] = info
         items = []
         for pl in projections:
-            if perf_counter() >= end or len(items) >= 60:
+            if perf_counter() >= end or len(items) >= (94 if name == "decks" else 60):
                 break
             key = shape(pl)
             if key in seen or len(pl.comp_at) != len(m.comps):
@@ -110,6 +137,14 @@ def inventory(par, m, nets, index, g, options, deadline, stats):
             view = reading(m, pl, g)
             pressure = departures(scene)
             predicted = estimate(m, pl, index, nets) + 2.25 * view["penalty"] + 285 * pressure
+            if name == "decks":
+                overlap = peer_overlap(m, pl)
+                # Compare both entry directions when there is a compensated receiver.
+                # Penalize an occupied local interval before spending a routing attempt.
+                predicted += 2300 * overlap
+                if m.links:
+                    empty = dict(wirelength=0, crossings=0, bends=0)
+                    predicted += 950 * describe_stage(m, pl, empty)["stage_errors"]
             items.append((predicted, pl, scene, pressure))
         info["valid_shapes"] = len(items)
         count = Counter()
@@ -129,6 +164,15 @@ def projections(par, m, nets, index, g, options, deadline, stats):
     )
     # Compare different arrangements before spending time on a second
     # spacing of the same one. Only the native validator can certify a route.
+    # For a complete feedback stage the electrical cover is the only
+    # proposal that follows all register phases. Give it a fair first pass.
+    presets = {"stage_cover": 0, "decks": 1}
+    ordered.sort(
+        key=lambda row: (
+            0 if row[0] < 2 and row[1] in presets else 1,
+            presets.get(row[1], 2) if row[0] < 2 else 2,
+        )
+    )
     best = float("inf")
     for rank, name, predicted, pl, scene in ordered[:27]:
         if perf_counter() >= deadline:

@@ -1,4 +1,4 @@
-"""A separate bounded projection after the normal flow has a deliverable."""
+"""Bounded synthesis from connectivity. Require independent publication approval."""
 
 from copy import deepcopy
 from time import perf_counter
@@ -19,7 +19,7 @@ from .topology import compile_model
 
 
 def candidate(par, parent, pl, result):
-    _, _, comps, nets, index, original = parent[:6]
+    comps, nets, index, original = parent[2:6]
     from netlist2schematic.flow.run_flow import _saved_positions
 
     # Transfer only electrical metadata. The old grid, poses, selection
@@ -51,6 +51,31 @@ def candidate(par, parent, pl, result):
     return key, pl, comps, nets, index, data, result, quality, "4"
 
 
+def connectivity(source, cell):
+    """Build the same visible components as structured placement, without an SA pose."""
+    from netlist2schematic.layout import structured_placement as sp
+
+    devices = sp.parse_netlist(source, cell=cell)
+    doc = sp.to_document(devices)
+    comps, nets = list(doc["components"]), dict(doc["nets"])
+    index = {c["id"]: i for i, c in enumerate(comps)}
+    levels = sp.dl.compute_levels(devices)
+    active = {
+        net
+        for d in devices.values()
+        if sp._active(d)
+        for net in (d.get("d"), d.get("s"), d.get("c"), d.get("e"))
+        if net is not None
+    }
+    meta = dict(
+        levels=levels["device_levels"],
+        structs=sp._structures(devices),
+        sym_pairs=[],
+        attach=sp.legacy.attach_info(devices, levels["net_levels"], active),
+    )
+    return (None, None, comps, nets, index, meta)
+
+
 def compare(
     selected,
     selection,
@@ -70,32 +95,47 @@ def compare(
     from netlist2schematic.flow.aesthetic_flow import _clean_primary_results
 
     started = perf_counter()
+    missing = selected is None
+    unreadable = (
+        selection.get("presentation_eligibility", {}).get("stop_reason")
+        == "no_verified_presentation"
+    )
+    recovery = missing or unreadable
+    reserve = 4.75 if recovery else 14.0
     report = {
         "version": VERSION,
         "ranking_version": SCORE_VERSION,
-        "incumbent": selected[8],
+        "incumbent": None if missing else selected[8],
+        "recovery": "routing" if missing else "labels" if unreadable else None,
         "stages": [],
         "choices": [],
     }
 
     def finish(reason, winner=selected, decision=selection):
         report.update(
-            reason=reason, selected=winner[8], elapsed_seconds=round(perf_counter() - started, 6)
+            reason=reason,
+            selected=winner[8] if winner else None,
+            elapsed_seconds=round(perf_counter() - started, 6),
         )
         return winner, decision, report
 
     if check is None:
         return finish("formal_validation_required")
-    available = budget.remaining(reserve=14.0)
+    available = budget.remaining(reserve=reserve)
     if available < 0.25:
         return finish("publication_reserve")
-    if any(c.get("fixed") for c in selected[2]):
+    connection = connectivity(source, cell) if missing else selected
+    if any(c.get("fixed") for c in connection[2]):
         return finish("fixed_component")
-    model = compile_model(par, selected[2])
+    model = compile_model(par, connection[2])
     if model is None:
         return finish("unsupported_incidence")
     graph = correspondence(model)
-    baseline = describe_projection(model, selected[1], selected[6][1], graph, selected[6][0])
+    baseline = (
+        None
+        if missing
+        else describe_projection(model, selected[1], selected[6][1], graph, selected[6][0])
+    )
     report["baseline"] = baseline
     report["correspondence"] = [
         dict(role=a.origin, members=[model.names[k] for k in a.members]) for a in graph.arms
@@ -103,11 +143,17 @@ def compare(
     stats = {"stage": "incidence_columns"}
     report["stages"].append(stats)
     proposals = []
-    deadline = started + min(4.0, available)
+    from .decks import broad
+    from .towers import build
+
+    wide = bool(model.gates) and broad(model, build(model, graph))
+    window = 6 if wide else 4
+    # Always leave enough time for a small final cleanup and formal trial.
+    deadline = started + min(window, available * (0.78 if recovery else 1.0))
     try:
-        stop = min(deadline, started + (1.7 if model.gates else 3.5))
+        stop = min(deadline, started + (0.52 if wide else 1.7 if model.gates else 3.5))
         for value, pl, result, _ in search(
-            par, model, selected[3], selected[4], options, stop, stats
+            par, model, connection[3], connection[4], options, stop, stats
         ):
             proposals.append(("columns", pl, result, value))
     except (RoutingFailure, RoutingValidationError) as error:
@@ -119,7 +165,14 @@ def compare(
         report["stages"].append(summary)
         try:
             for name, pl, result in projections(
-                par, model, selected[3], selected[4], graph, options, deadline, summary["families"]
+                par,
+                model,
+                connection[3],
+                connection[4],
+                graph,
+                options,
+                deadline,
+                summary["families"],
             ):
                 proposals.append((name, pl, result, None))
         except (RoutingFailure, RoutingValidationError) as error:
@@ -156,7 +209,7 @@ def compare(
     # own cleanup and fingerprint, never a re-use of the parent's check.
     def assess(family, row, cleanup, contracted=False):
         after = describe_projection(model, row[1], row[6][1], graph, row[6][0])
-        verdict = choose(baseline, after)
+        verdict = "first_complete_drawing" if recovery else choose(baseline, after)
         audit = {
             "family": family,
             "compacted": contracted,
@@ -165,6 +218,9 @@ def compare(
             "priority": round(priority(after), 3),
         }
         report["choices"].append(audit)
+        if recovery:
+            eligible.append((priority(after), audit, row, cleanup))
+            return
         if verdict != "improved":
             return
         issues = protect(model, selected[1], row[1], baseline["early"], after["early"])
@@ -172,12 +228,16 @@ def compare(
         if not issues:
             eligible.append((priority(after), audit, row, cleanup))
 
-    cutoff = started + 6.0
+    cutoff = started + window + (1.0 if recovery else 2.0)
     for _, family, pl, result in shortlist[:4]:
-        remaining = min(0.70, cutoff - perf_counter(), budget.remaining(reserve=14.0))
+        remaining = min(
+            0.28 if recovery else 0.70,
+            cutoff - perf_counter(),
+            budget.remaining(reserve=reserve) - (0.52 if recovery else 0.0),
+        )
         if remaining <= 0:
             break
-        row = candidate(par, selected, pl, result)
+        row = candidate(par, connection, pl, result)
         rows, cleanup = _clean_primary_results(
             source, cell, par, [row], [], options, policy, seconds, tradeoff, budget_limit=remaining
         )
@@ -185,15 +245,15 @@ def compare(
         if archive is not None and not archive:
             archive.append(row)
         assess(family, row, cleanup)
-        if not model.gates:
+        if recovery or not model.gates:
             continue
-        end = min(cutoff, perf_counter() + min(0.14, budget.remaining(reserve=14.0)))
+        end = min(cutoff, perf_counter() + min(0.14, budget.remaining(reserve=reserve)))
         try:
             for trial, session in tighten(
-                par, model, pl, selected[3], selected[4], row[6], options, end
+                par, model, pl, connection[3], connection[4], row[6], options, end
             ):
-                proposal = candidate(par, selected, trial, session)
-                remaining = min(0.20, cutoff - perf_counter(), budget.remaining(reserve=14.0))
+                proposal = candidate(par, connection, trial, session)
+                remaining = min(0.20, cutoff - perf_counter(), budget.remaining(reserve=reserve))
                 if remaining <= 0:
                     break
                 data = proposal[5]
@@ -228,7 +288,7 @@ def compare(
             continue
 
     for _, audit, row, cleanup in sorted(eligible, key=lambda z: z[0]):
-        if budget.remaining(reserve=14.0) <= 0:
+        if budget.remaining(reserve=reserve) <= 0:
             return finish("publication_reserve")
         checked = check(row)
         audit["presentation"] = checked
@@ -254,7 +314,9 @@ def compare(
                 "checks": [dict(candidate_id="4", **checked)],
                 "final_independent_export_required": True,
             },
-            "reason": "port_projection_improvement_under_trace_guards",
+            "reason": "first_verified_presentation"
+            if recovery
+            else "port_projection_improvement_under_trace_guards",
         }
         return finish("adopted", row, decision)
     return finish("no_publishable_gain")
