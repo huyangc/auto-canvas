@@ -614,6 +614,8 @@ Experimental CLI option, its tests and the paired review record. The default pat
 | `tests/test_role_retention.py` | Local addition |
 | `docs/rsi-eval100/composition-20261215.md` | Local addition |
 | `docs/rsi-eval100/composition-20261215.csv` | Local addition |
+| `netlist2schematic/plugins/power_rails/rail_core.py` | Local override |
+| `tests/test_supply_clearance.py` | Local addition |
 | `tests/test_transverse_projection.py` | Local addition |
 | `tests/test_channel_reading.py` | Local addition |
 | `tests/test_channel_compaction.py` | Local addition |

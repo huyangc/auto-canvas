@@ -14,7 +14,7 @@ from time import perf_counter
 from netlist2schematic.routing.routing_rules import (
     EPS, Pin, analyze_routes, canonical_topology, check_deadline, _escape,
     _inflate, _in_corridor, segment_distance, segment_hits_rect,
-    static_shape_conflicts,
+    static_shape_conflicts, merge_runs,
 )
 from netlist2schematic.rendering.sa_render import _overlap, _text_box
 
@@ -195,6 +195,27 @@ def validate_view(scene, routed, terminals, geometry, view, hints, *, scale, dea
                 for net in rebuilt.power_nets for a, b in canonical_topology(rebuilt.fixed_segments.get(net, ()))['runs'])}
 
 
+def _signal_clearance(runs, proposed, spacing, deadline=None):
+    """Necessary condition only. The full view verifier is still authoritative.
+
+    Both inputs are canonical orthogonal segments with sorted endpoints.
+    A proposed supply line becomes a fixed segment. The final verifier checks
+    its distance to each foreign signal run, even for perpendicular crossings.
+    Moving the supply's label cannot fix such a violation.
+    """
+    limit = spacing - EPS
+    for a, b in proposed:
+        check_deadline(deadline, 'power_rail_planning')
+        for c, d in runs:
+            # Reject only with the same distance function as analyze_routes.
+            if (a[0]-d[0] > spacing or c[0]-b[0] > spacing or
+                    a[1]-d[1] > spacing or c[1]-b[1] > spacing):
+                continue
+            if segment_distance(a, b, c, d) < limit:
+                return False
+    return True
+
+
 def build_view(scene, routed, terminals, geometry, hints, *, scale, seconds=5):
     from netlist2schematic.routing.orthogonal_router import RoutingFailure
     if type(seconds) not in (int, float) or not isfinite(seconds) or seconds < 0:
@@ -231,6 +252,7 @@ def build_view(scene, routed, terminals, geometry, hints, *, scale, seconds=5):
     used, attempted, rejected = set(), 0, Counter()
     stop = 'candidates_exhausted'
     try:
+        signal_runs = None
         for net, members in candidates:
             ids = [(p['component_id'], p['pin']) for p in members]
             if used.intersection(ids):
@@ -257,6 +279,15 @@ def build_view(scene, routed, terminals, geometry, hints, *, scale, seconds=5):
                     except ValueError as exc:
                         rejected[str(exc)] += 1
                         continue
+                    if net in scene.power_nets:
+                        if signal_runs is None:
+                            signal_runs = [s for name, lines in dict(routed).items()
+                                           if name not in scene.power_nets
+                                           for s in merge_runs(lines, deadline=deadline)]
+                        if not _signal_clearance(signal_runs, shape['segments'],
+                                                 scene.options.center_spacing, deadline):
+                            rejected['Shared-supply geometry: fixed_stub_clearance'] += 1
+                            continue
                     group['segments'] = [[list(a),list(b)] for a,b in shape['segments']]
                     rect = shape['rect']
                     # Nearby alternatives on either side or above the true glyph.
