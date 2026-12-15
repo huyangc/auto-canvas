@@ -4224,11 +4224,65 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "fd7c68f47b1c0fee4980451ca8843a985657da21cb60c3e3f334e63e36331bf9",
+        "sha256": "de8d5e28cbc03d39b313b9e26bb4e8922255aba0db278b2fed50a6d1c66cfa12",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/bands.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "3751a4880d6b241ebe44322423a30c9deb9fb6a0f96d6e628167dbded76dc97e",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/bundles.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "162e7b8662e4c2ff5b908083fc2b3736f6ed0431167379876b8070f0dd6cb297",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/port_paths.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "557c9905fb956005105eaf43f7f4d5281c8882f57d524b3b93410691b813fa8d",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/ports.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "e9f43fb3d150230f9988964d700f043ba0ef98c38701c77f207a049156c4a3d5",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/ribbons.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "20fe2b327e60289a03735f9ce8ad7f814adf80ca918c682538a577ff2022cfa8",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/tiers.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "e22ecb6e9a6f85e0ca71d65cad826c8d896b7c706a3f8468c00ce86870fcdb9d",
         "task": "T274",
         "added": true
       }
     }
   },
-  "localChangesSha256": "b81a6337c2485ef7f6a794cc4ae7ecc3cc70a55482b803a5bca3d5171d775b66"
+  "localChangesSha256": "71ffc21f68b528ff06a903c7a9979afba077011fba40c54e5896bf2fe21ba6b7"
 }

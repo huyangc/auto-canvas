@@ -579,7 +579,9 @@ Experimental CLI option, its tests and the paired review record. The default pat
 | `netlist2schematic/plugins/composition/__init__.py` | Local addition |
 | `netlist2schematic/plugins/composition/arms.py` | Local addition |
 | `netlist2schematic/plugins/composition/axis_reading.py` | Local addition |
+| `netlist2schematic/plugins/composition/bands.py` | Local addition |
 | `netlist2schematic/plugins/composition/blocks.py` | Local addition |
+| `netlist2schematic/plugins/composition/bundles.py` | Local addition |
 | `netlist2schematic/plugins/composition/choose.py` | Local addition |
 | `netlist2schematic/plugins/composition/comparison.py` | Local addition |
 | `netlist2schematic/plugins/composition/compress.py` | Local addition |
@@ -589,11 +591,15 @@ Experimental CLI option, its tests and the paired review record. The default pat
 | `netlist2schematic/plugins/composition/fold.py` | Local addition |
 | `netlist2schematic/plugins/composition/geometry.py` | Local addition |
 | `netlist2schematic/plugins/composition/ladders.py` | Local addition |
+| `netlist2schematic/plugins/composition/port_paths.py` | Local addition |
+| `netlist2schematic/plugins/composition/ports.py` | Local addition |
 | `netlist2schematic/plugins/composition/reading.py` | Local addition |
 | `netlist2schematic/plugins/composition/retention.py` | Local addition |
+| `netlist2schematic/plugins/composition/ribbons.py` | Local addition |
 | `netlist2schematic/plugins/composition/search.py` | Local addition |
 | `netlist2schematic/plugins/composition/sections.py` | Local addition |
 | `netlist2schematic/plugins/composition/stacks.py` | Local addition |
+| `netlist2schematic/plugins/composition/tiers.py` | Local addition |
 | `netlist2schematic/plugins/composition/topology.py` | Local addition |
 | `netlist2schematic/plugins/composition/tracks.py` | Local addition |
 | `tests/test_port_composition.py` | Local addition |
