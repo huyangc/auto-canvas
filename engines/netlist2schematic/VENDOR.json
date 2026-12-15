@@ -4291,7 +4291,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "5be822d31be9230fe82fe9994da7a71e0e0098ad5cea8b339dfa99d266c21923",
+        "sha256": "d6432b07c96a5e74ab1cb43688d6c9dd40936d21ab29f6ba7cb60d23c268c855",
         "task": "T274",
         "added": true
       }
@@ -4462,11 +4462,20 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "b1e175d3d44731de55ae8d9f0c0b6cb05d2e6c8820f7d58c3a7982edd5285e04",
+        "sha256": "45676cbe56b260c63cbd2b030e8a268bd6bb072e37702a7254ae97c6ad9e42a1",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/alcoves.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "f04c075da9c6eb21c89dc6af00d36bfc7daa7cda8e830ff48149094314cbfc7b",
         "task": "T274",
         "added": true
       }
     }
   },
-  "localChangesSha256": "023e52c10cc17497a3ebddc938593922095a1c10fa954352819c016084ef3dd0"
+  "localChangesSha256": "519aa989d84f6fd7973c0e2ef934c111dad891485e748a5a3a944ce1f85e7ca9"
 }

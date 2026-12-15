@@ -578,6 +578,7 @@ Experimental CLI option, its tests and the paired review record. The default pat
 | `netlist2schematic/flow/candidate_pipeline.py` | Local override |
 | `netlist2schematic/flow/run_flow.py` | Local override |
 | `netlist2schematic/plugins/composition/__init__.py` | Local addition |
+| `netlist2schematic/plugins/composition/alcoves.py` | Local addition |
 | `netlist2schematic/plugins/composition/alternatives.py` | Local addition |
 | `netlist2schematic/plugins/composition/arms.py` | Local addition |
 | `netlist2schematic/plugins/composition/axis_reading.py` | Local addition |
