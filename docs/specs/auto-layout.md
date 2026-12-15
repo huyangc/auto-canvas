@@ -2348,7 +2348,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   scores, even on a cache miss. A synchronous operation can finish. Discard
   an interrupted trial even if the clock moves back.
   Check the remaining allowances for length, turns and both signal and
-  rail crossings separately before ranking a path.
+  rail crossings separately before ranking a path. Check each type
+  of crossing on the emitted drawing as well, before it can take
+  the single refinement slot.
 
   Within one annealing search, reuse the placement cost for identical
   stage orders, poses, column steps, port choices and other state, while
@@ -2372,8 +2374,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   another junction is on the same branch. Recheck R161 against the
   source after caption repair and again on the final trial.
   If a free caption group loses its owner,
-  try a rigid translation with the owner. Keep unowned groups in place
-  as obstacles during caption repair. Check nearby offsets up to
+  try a rigid translation with the owner. Restore unowned groups to
+  the incumbent's positions after ordinary sheet emission, before
+  accepting a clear trial or using them as caption obstacles. Check
+  the objects and resolved bounds again on the final replay. Reject
+  a trial if this introduces an obstruction. Check nearby offsets up to
   four grids per axis if that seat is obstructed. Require the same
   relative reference point on a nearby move of an arrow group. Reject
   new wire contacts even if the net already touched the group. Check

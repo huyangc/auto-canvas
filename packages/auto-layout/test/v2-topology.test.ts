@@ -1542,3 +1542,205 @@ it.each(["connect", "leads"] as const)(
     }
   },
 );
+
+it("restores an independent sheet title before accepting an otherwise clear topology trial", () => {
+  const doc = circuit({ stage: "resistor" }, {});
+  const [stage] = doc.instances;
+  if (!stage) throw Error("Missing stage");
+  stage.placement = { position: { x: 0, y: 0 }, rotation: 0, mirror: "none" };
+  doc.drafting = {
+    objects: [
+      {
+        kind: "text",
+        id: "title",
+        zIndex: 0,
+        locked: false,
+        rotation: 0,
+        alignment: "middle",
+        typographyToken: "label",
+        content: { runs: [{ kind: "text", value: "Gain stage" }] },
+        anchor: { kind: "free", position: { x: 0, y: -300 } },
+      },
+    ],
+  };
+  const ir = compileCircuitV2(doc, resolver, options);
+  if ("error" in ir) throw Error(ir.error.message);
+  const groups = draftingGroups(doc, resolver);
+  expect(groups).toHaveLength(1);
+  expect(groups[0]?.owner).toBeUndefined();
+  const sheet = (x: number) => {
+    const layout = {
+      edits: [
+        {
+          kind: "move_instance" as const,
+          instanceId: stage.id,
+          position: { x, y: 0 },
+        },
+      ],
+      diagnostics: [],
+      groups: [],
+    };
+    const result = following.followDraftingGroups(
+      doc,
+      resolver,
+      layout,
+      layout,
+      groups,
+    );
+    const tx = replayEdits(doc, resolver, result.edits);
+    if (!tx.ok) throw Error("Sheet replay failed");
+    expect(tx.document.drafting?.objects[0]?.anchor).toEqual({
+      kind: "free",
+      position: { x, y: -300 },
+    });
+    return {
+      result,
+      finalDocument: tx.document,
+      gate0: checkGate0Integrity(doc, tx.document, resolver),
+    };
+  };
+  const incumbent = sheet(100);
+  const trial = sheet(200);
+  const notes = preserveNotes(incumbent.finalDocument, resolver, doc);
+  const fixed = notes.follow(ir, trial, () => false);
+  if (!fixed?.gate0.ok) throw Error("Missing corrected title");
+  const replay = replayEdits(doc, resolver, fixed.result.edits);
+  if (!replay.ok) throw Error("Correction replay failed");
+  expect(replay.document).toEqual(fixed.finalDocument);
+  expect(replay.document.instances).toEqual(trial.finalDocument.instances);
+  expect(replay.document.drafting).toEqual(incumbent.finalDocument.drafting);
+  expect(notes.readable(replay.document)).toBe(true);
+  expect(notes.readable(trial.finalDocument)).toBe(false);
+  // Restoring the title would cover the component. Reject that sheet.
+  const moved = sheet(400);
+  const edits = [
+    ...moved.result.edits,
+    {
+      kind: "move_instance" as const,
+      instanceId: stage.id,
+      position: { x: 100, y: -300 },
+    },
+  ];
+  const obstructed = replayEdits(doc, resolver, edits);
+  if (!obstructed.ok) throw Error("Obstruction replay failed");
+  const conflict = {
+    result: { ...moved.result, edits },
+    gate0: checkGate0Integrity(doc, obstructed.document, resolver),
+    finalDocument: obstructed.document,
+  };
+  expect(conflict.gate0.ok).toBe(true);
+  expect(notes.follow(ir, conflict, () => false)).toBeUndefined();
+  const preview = vi.spyOn(transactions, "preview");
+  const audit = vi.spyOn(integrity, "checkGate0Integrity");
+  try {
+    expect(
+      notes.follow(ir, trial, () => preview.mock.calls.length > 0),
+    ).toBeUndefined();
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(audit).not.toHaveBeenCalled();
+  } finally {
+    preview.mockRestore();
+    audit.mockRestore();
+  }
+});
+
+it("does not spend the unlabelled refinement slot on a new signal crossing", () => {
+  const doc = circuit(
+    {
+      a: "resistor",
+      b: "resistor",
+      c: "resistor",
+      d: "resistor",
+      e: "resistor",
+      g: "ground",
+    },
+    { run: ["a.1", "b.1"], other: ["c.1", "d.1"], ground: ["e.1", "g.0"] },
+  );
+  // The long horizontal run crosses the inner pair. Swap the two
+  // vertical pairs to exchange its ground crossing for a signal one.
+  const poses: Record<string, [number, number, 0 | 90 | 180]> = {
+    a: [-20, 0, 90],
+    b: [220, 0, 90],
+    c: [300, -100, 180],
+    d: [300, 100, 0],
+    e: [100, -100, 180],
+    g: [100, 100, 0],
+  };
+  for (const part of doc.instances) {
+    const pose = poses[part.id];
+    if (!pose) throw Error("Missing pose");
+    const [x, y, rotation] = pose;
+    part.placement = {
+      position: { x, y },
+      rotation,
+      mirror: part.id === "b" ? "horizontal" : "none",
+    };
+  }
+  for (const { id, terminals } of doc.nets) {
+    const [a, b] = terminals;
+    if (!a || !b) throw Error("Missing endpoints");
+    doc.routes.push(
+      createRoutePath({
+        id: "wire-" + id,
+        netId: id,
+        start: { kind: "terminal", ...a },
+        end: { kind: "terminal", ...b },
+        bends: [],
+        modes: ["manual"],
+      }),
+    );
+  }
+  const { ir, guide } = firstGuide(doc);
+  const edits = doc.instances.slice(2).map((part) => {
+    if (!part.placement) throw Error("Missing placement");
+    const { x, y } = part.placement.position;
+    return {
+      kind: "move_instance" as const,
+      instanceId: part.id,
+      position: { x: 400 - x, y },
+    };
+  });
+  const tx = replayEdits(doc, resolver, edits);
+  if (!tx.ok) throw Error("Pair swap replay failed");
+  const gate0 = checkGate0Integrity(doc, tx.document, resolver);
+  expect(gate0.reasons).toEqual([]);
+  const a = computeEnergyV2(doc, resolver),
+    b = computeEnergyV2(tx.document, resolver);
+  expect(a.details).toMatchObject({
+    crossings: 1,
+    railCrossings: 1,
+    signalCrossings: 0,
+  });
+  expect(b.details).toMatchObject({
+    crossings: 1,
+    railCrossings: 0,
+    signalCrossings: 1,
+  });
+  expect(b.total).toBeLessThan(a.total);
+  const base = {
+    final: doc,
+    result: { edits: [], diagnostics: [], groups: [] },
+  };
+  const swapped = {
+    finalDocument: tx.document,
+    gate0,
+    result: { ...base.result, edits },
+  };
+  const emit = vi.fn(() => swapped);
+  const finish = vi.fn(() => base);
+  expect(
+    topologyLayoutsV2(
+      ir,
+      guide,
+      [guide],
+      base,
+      resolver,
+      options,
+      emit,
+      finish,
+      () => false,
+    ),
+  ).toBe(base);
+  expect(emit).toHaveBeenCalled();
+  expect(finish).not.toHaveBeenCalled();
+});

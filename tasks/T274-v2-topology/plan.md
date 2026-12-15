@@ -482,3 +482,30 @@ and the real estimator. Rerun the acceptance checks. Separately check
 the selected development build before the corrections and the output
 of the corrected release on all inputs, including the two reserved
 batches that have not yet been scored.
+
+## Twelfth PR review follow-up
+
+Check the two gaps on `6675db19` with synthetic drawings. Ordinary
+whole-sheet placement can move independent drafting with the edge of
+the circuit. Restore unowned ink to its position in the incumbent
+when evaluating a topology alternative. Do this before accepting an
+otherwise clear trial or moving device captions. Check the stationary
+objects again at final replay and preserve ordinary sheet behaviour
+outside this search. Refuse a trial if the restored ink is obstructed
+or the repair would exceed the edit limit.
+
+Use separate signal and power crossing limits on the emitted drawing
+before it can take the single refinement slot, as well as in path
+selection and final acceptance. Leave the shortlisted guides, restart
+counts, scoring and budgets frozen. Repeat acceptance including the
+independent checks and the two sealed batches. Compare with the
+previous reviewed outputs for all inputs.
+
+As a further check on the 50% time allowance, run the same
+single-worker timing protocol on all 2,088 editor requests after the
+94-case, reverse-order and fixed-50 measurements. Compare every edit,
+status and score with the editor run. Use the same per-pair order as
+the first run. Report elapsed time, median, P95 and the number over
+1.5 times the original. Retain the original CPU and 94-case targets.
+Run no other local planner during the timing sessions. Exclude sleep
+interruptions by checking the system log and both clocks.

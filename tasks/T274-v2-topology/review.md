@@ -440,3 +440,29 @@ retains clipped centreline and dot comparisons. Translation with the
 same contact is still accepted when branch IDs change. Check the reserve
 between placement scores. All four tests now pass, as do the other
 178 tests in the topology, visibility and drawing clarity suites.
+
+## Round 12 — changes-requested
+
+The independent review of `6675db19` covered 82 topology and slow
+tests. The local caption movement already excluded unowned drafting,
+but an earlier sheet displacement could move the title before that
+code ran. An unchanged ownership key could hide this change. The
+path search and final guard checked both types of crossing, while
+the intermediate ranking checked only total and rail crossings.
+A signal crossing replacing a power crossing could use up the sole
+refinement slot. Both points concern validation, not guide selection.
+
+Reproduced both issues with the actual sheet follower, energy
+measurement and edit engine. The unowned title moved from 100 to
+200 along the horizontal axis. The signal crossing scored better and
+received the refinement slot. The revised trial restores independent
+ink before repair, verifies its resolved bounds at final replay and
+rejects an obstruction at that position. A stop immediately after
+the restoration replay skips the audit. Both regressions and all 184
+tests across the four relevant suites passed. The 3,000 routing
+comparisons still matched.
+
+On the previous head CI timed out on 15 tests including the MCP schema
+and the large cascade. The same ten files run serially passed all 212
+tests under their original limits, including the cascade in 2.97 s.
+Leave the timing assertions and CI checks unchanged.
