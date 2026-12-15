@@ -113,7 +113,7 @@ def passive_arcs(links, nodes, rails, edges, gate_nets, types):
 def compile_model(par, comps):
     """Use visible terminal roles. Ambiguous rails and conduction cycles abstain."""
     types = [c["symbol"] for c in comps]
-    if len(comps) < 3 or len(comps) > 32 or set(types) - ACTIVE - TWO:
+    if len(comps) < 3 or len(comps) > 48 or set(types) - ACTIVE - TWO:
         return None
     if any(c.get("geometry_symbol", c["symbol"]) != c["symbol"] for c in comps):
         return None
@@ -182,7 +182,10 @@ def compile_model(par, comps):
             peers.append((i, j, "gate"))
         elif si == sj and si not in rails and di != dj and gi != gj:
             hosts = above[si] if types[i] in POS else below[si]
-            if hosts and sum(nodes[k].get(source) == si and types[k] == types[i] for k in gates) == 2:
+            if (
+                hosts
+                and sum(nodes[k].get(source) == si and types[k] == types[i] for k in gates) == 2
+            ):
                 peers.append((i, j, "fork"))
     return Model(
         comps,

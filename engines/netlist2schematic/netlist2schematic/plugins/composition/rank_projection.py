@@ -4,7 +4,7 @@ from .axis_reading import reading
 from .channel_reading import coupling_cost, traces
 from .comparison import decide, describe_stage
 
-VERSION = "preserve-and-project-8"
+VERSION = "preserve-and-project-9"
 
 
 def control_taps(m, pl):
@@ -162,6 +162,22 @@ def choose(old, new):
         and gain >= -50
         and after["stage_errors"] <= before["stage_errors"]
     ):
+        return "improved"
+    if (
+        gain >= 125
+        and margin > priority(old) * 0.12
+        and after["stage_errors"] == before["stage_errors"] == 0
+        and before["metrics"]["crossings"] >= 4
+        and before["metrics"]["bends"] >= 8
+        and all(
+            after["metrics"][k] <= before["metrics"][k] * factor
+            for k, factor in (("wirelength", 1), ("bends", 0.8), ("crossings", 0.75))
+        )
+    ):
+        # Multi-stage circuits can gain an entire legible signal path
+        # while paying for a less compact global bounding box. Only take
+        # this branch when *both* trace counts fall materially. All above
+        # guards, and the separate intact-peer test, still apply.
         return "improved"
     if orig == "better" and margin > 24:
         return "improved"
