@@ -626,6 +626,8 @@ Port-driven alternative for new structured formal drawings, guarded by validated
 | `tests/test_role_retention.py` | Local addition |
 | `docs/rsi-eval100/composition-20261215.md` | Local addition |
 | `docs/rsi-eval100/composition-20261215.csv` | Local addition |
+| `tests/test_presentation_eligibility.py` | Local addition |
+| `tests/test_shared_transistor_topology.py` | Local override |
 | `tools/rsi_candidate_review.py` | Local addition |
 | `tests/test_candidate_archive.py` | Local addition |
 | `netlist2schematic/common/retained_strategies.py` | Local addition |

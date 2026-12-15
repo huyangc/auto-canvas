@@ -3104,8 +3104,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "e0c25b7df3fade959261775db0e12e2fcd78276eae6b652b41d71316325b0e22",
-        "task": "RSI-layout-round5",
+        "sha256": "c5301301ad453ce3c7a72b2874e73f53551191223e22efbbdee359c173467644",
+        "task": "RSI-layout-round5; T274",
         "added": true
       }
     },
@@ -3552,7 +3552,11 @@
     },
     "tests/test_shared_transistor_topology.py": {
       "sha256": "705f646dff52c8bd225520171b362b37ccf3597cfddaa58dfad0217f0fb0288a",
-      "upstreamBlob": "78c6be932df0750edfff51df646c94fead4b06b8"
+      "upstreamBlob": "78c6be932df0750edfff51df646c94fead4b06b8",
+      "local": {
+        "sha256": "0703a712e3bd17be151fa261bc93624ec269218667f19e189960d4de8ca5cafa",
+        "task": "T274"
+      }
     },
     "tests/test_signal_marker_policy.py": {
       "sha256": "5093499c7eaf811f1a0396b9c880ec3db0d15838f18824bddbd58f680634d574",
@@ -4630,5 +4634,5 @@
       }
     }
   },
-  "localChangesSha256": "23121398ae170b760f41a166b66a6cf8e4db521a33cfb1f33444d2500c614c9f"
+  "localChangesSha256": "2369e364b90229248876f9dfb0f1b85a40001c0e86f09ff7e17888af2a978218"
 }
