@@ -1,4 +1,5 @@
 """Vertical path cover and global horizontal ordering of transistor columns."""
+
 from collections import defaultdict
 from itertools import combinations, permutations
 from time import perf_counter
@@ -18,25 +19,37 @@ def stack_cover(m):
             continue
         if len(left) == 1 or len(right) == 1:
             single, fan = (left, right) if len(left) == 1 else (right, left)
-            if (len(fan) > 1 and (frozenset(fan) in fork or
-                    (len({m.types[i] for i in fan}) == 1 and
-                     not any(m.types[i] == m.types[single[0]] for i in fan)
-                     and len({m.vertical[i] for i in fan}) == len(fan)))):
+            if len(fan) > 1 and (
+                frozenset(fan) in fork
+                or (
+                    len({m.types[i] for i in fan}) == 1
+                    and not any(m.types[i] == m.types[single[0]] for i in fan)
+                    and len({m.vertical[i] for i in fan}) == len(fan)
+                )
+            ):
                 centered.append((single[0], fan))
                 continue
+
         def priority(pair):
             i, j = pair
             a, b = m.types[i], m.types[j]
-            return (a == b, a in ACTIVE and b in ACTIVE,
-                    (a in ACTIVE) == (b in ACTIVE), 
-                    any(kind=="cross" and (j in (x,y) or i in (x,y)) for x,y,kind in m.peers),  a not in {"capacitor", "diode"},
-                    b not in {"capacitor", "diode"}, m.keys[i], m.keys[j])
+            return (
+                a == b,
+                a in ACTIVE and b in ACTIVE,
+                (a in ACTIVE) == (b in ACTIVE),
+                any(kind == "cross" and (j in (x, y) or i in (x, y)) for x, y, kind in m.peers),
+                a not in {"capacitor", "diode"},
+                b not in {"capacitor", "diode"},
+                m.keys[i],
+                m.keys[j],
+            )
+
         for i, j in sorted(((x, y) for x in left for y in right), key=priority, reverse=True):
             if i not in next_edge and j not in previous:
                 next_edge[i] = j
                 previous.add(j)
     chains = []
-    for i in sorted(set(m.vertical)-previous, key=lambda k: m.keys[k]):
+    for i in sorted(set(m.vertical) - previous, key=lambda k: m.keys[k]):
         chain = [i]
         while chain[-1] in next_edge:
             chain.append(next_edge[chain[-1]])
@@ -85,7 +98,7 @@ def objective(m, owner, floating):
                 targets.append((next(iter(conduct)), g))
     for i, j, kind in m.peers:
         if i in owner and j in owner and owner[i] != owner[j]:
-            bonds.append((owner[i], owner[j], {"cross":9, "fork":8, "gate":2.6}[kind]))
+            bonds.append((owner[i], owner[j], {"cross": 9, "fork": 8, "gate": 2.6}[kind]))
     # A bridge is local even if it contains several series members.
     neighbors = defaultdict(set)
     for i in m.links:
@@ -99,28 +112,33 @@ def objective(m, owner, floating):
                 hosts.update(owner[h] for h in neighbors[j] if h in owner)
         if len(hosts) > 1:
             spans.append((tuple(hosts), 1.15))
-    inputs = {owner[i] for i in m.gates if i in owner and m.gates[i] not in m.rails
-              and len(m.taps[m.gates[i]]) == 1}
+    inputs = {
+        owner[i]
+        for i in m.gates
+        if i in owner and m.gates[i] not in m.rails and len(m.taps[m.gates[i]]) == 1
+    }
     diffuser = {owner[i] for i, j, kind in m.peers if kind == "fork" and i in owner}
     diffuser.update(owner[j] for i, j, kind in m.peers if kind == "fork" and j in owner)
     shared = defaultdict(list)
     for k in floating:
         i = next(i for i in m.vertical if owner[i] == k)
         u, v = m.vertical[i]
-        shared[m.depth[u]+m.depth[v]].append(k)
-    by_tier = [tuple(pair) for group in shared.values() for pair in combinations(group,2)]
+        shared[m.depth[u] + m.depth[v]].append(k)
+    by_tier = [tuple(pair) for group in shared.values() for pair in combinations(group, 2)]
+
     def cost(order):
         x = columns(order, floating)
-        total = sum((1 if k in diffuser else .12)*x[k] for k in inputs)
-        total += sum(12 * max(0, 1.25-abs(x[i]-x[j])) for i,j in by_tier)
+        total = sum((1 if k in diffuser else 0.12) * x[k] for k in inputs)
+        total += sum(12 * max(0, 1.25 - abs(x[i] - x[j])) for i, j in by_tier)
         for group, w in spans:
             xs = [x[j] for j in group]
-            width = max(xs)-min(xs)
-            total += w * (width + .4*max(0, width-len(group)+1)**2)
-        total += sum(w*abs(x[a]-x[b]) for a, b, w in bonds)
-        total += sum(.65*(x[a] > x[b]) for a, b in targets)
-        total += sum(.75*min(x[k], len(order)-1-x[k]) for k in exposed)
+            width = max(xs) - min(xs)
+            total += w * (width + 0.4 * max(0, width - len(group) + 1) ** 2)
+        total += sum(w * abs(x[a] - x[b]) for a, b, w in bonds)
+        total += sum(0.65 * (x[a] > x[b]) for a, b in targets)
+        total += sum(0.75 * min(x[k], len(order) - 1 - x[k]) for k in exposed)
         return total
+
     return cost
 
 
@@ -135,7 +153,7 @@ def order_stacks(m, chains, owner, floating, deadline):
                 break
             seen[test] = cost(test)
     else:
-        starts = (order, order[::-1], tuple(sorted(order, key=lambda k:-len(chains[k]))))
+        starts = (order, order[::-1], tuple(sorted(order, key=lambda k: -len(chains[k]))))
         for start in starts:
             now = start
             for _ in range(8):
@@ -144,9 +162,9 @@ def order_stacks(m, chains, owner, floating, deadline):
                 for j, k in enumerate(now):
                     if perf_counter() >= deadline:
                         break
-                    rest = now[:j]+now[j+1:]
+                    rest = now[:j] + now[j + 1 :]
                     for i in range(len(now)):
-                        trial = rest[:i]+(k,)+rest[i:]
+                        trial = rest[:i] + (k,) + rest[i:]
                         if trial not in seen:
                             seen[trial] = cost(trial)
                         if seen[trial] < score:
@@ -155,4 +173,3 @@ def order_stacks(m, chains, owner, floating, deadline):
                     break
                 now = best
     return sorted(seen, key=lambda k: (seen[k], k))[:12]
-
