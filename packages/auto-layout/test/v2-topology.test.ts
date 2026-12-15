@@ -17,6 +17,7 @@ import { replayEdits } from "../src/transaction.js";
 import { emitAndPolishLayoutV2 } from "../src/v2/label-and-emit.js";
 import { captureMarkerAnchorsV2 } from "../src/v2/marker-anchors.js";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
+import * as phase from "../src/v2/energy-phase.js";
 import * as stageOps from "../src/v2/placer-stages.js";
 import { searchPlacementsV2 } from "../src/v2/placer-search.js";
 import {
@@ -100,6 +101,37 @@ it("seats both taps of an unplaced RC ladder without a long folded return", () =
   expect(details.crossings).toBe(0);
   expect(details.visibleCorners).toBeLessThan(8);
   expect(details.wireLength).toBeLessThanOrEqual(520);
+});
+
+it("shares the presentation snapshot inside a plan and reads later input edits", () => {
+  const doc = circuit(
+    { a: "resistor", b: "resistor", c: "capacitor" },
+    { in: ["a.1", "c.2"], x: ["a.2", "b.1"], y: ["b.2", "c.1"] },
+  );
+  const spy = vi.spyOn(phase, "resolveDocumentImplicitNetlistSignatures");
+  const inputs = () =>
+    spy.mock.calls
+      .map(([source]) => source)
+      .filter((source) => source.instances.every((i) => !i.placement));
+  try {
+    const first = planAutoLayout(doc, resolver, options);
+    expect(first.edits.length).toBeGreaterThan(0);
+    const [before] = inputs();
+    expect(inputs()).toHaveLength(1);
+    expect(before).not.toBe(doc);
+    expect(Object.isFrozen(before?.instances[0])).toBe(true);
+    const host = doc.instances[0];
+    if (!host) throw Error("Expected input device");
+    host.reference = "R42";
+    expect(before?.instances[0]?.reference).not.toBe(host.reference);
+    spy.mockClear();
+    const second = planAutoLayout(doc, resolver, options);
+    expect(second.edits.length).toBeGreaterThan(0);
+    expect(inputs()).toHaveLength(1);
+    expect(inputs()[0]?.instances[0]?.reference).toBe(host.reference);
+  } finally {
+    spy.mockRestore();
+  }
 });
 
 function firstGuide(doc = ladder()) {
@@ -247,9 +279,14 @@ it("leaves the initial route alone on fixed, short, timed or cancelled searches"
   );
 });
 
-it.each([false, true])(
-  "keeps a caption group with its device after replay, including a blocked seat (%s)",
-  (blocked) => {
+it.each([
+  { blocked: false, title: false },
+  { blocked: true, title: false },
+  { blocked: false, title: true },
+  { blocked: true, title: true },
+])(
+  "moves only the device caption after replay (blocked=$blocked, independent title=$title)",
+  ({ blocked, title }) => {
     const doc = circuit({ gain: "resistor" }, {});
     const [gain] = doc.instances;
     if (!gain) throw Error("Missing host");
@@ -273,6 +310,20 @@ it.each([false, true])(
         anchor: { kind: "free" as const, position: { x, y: 0 } },
       })),
     };
+    if (title) {
+      const [text] = doc.drafting.objects;
+      if (text?.kind !== "text") throw Error("Missing caption");
+      doc.drafting.objects.push({
+        ...text,
+        id: "title",
+        content: { runs: [{ kind: "text", value: "Gain stage" }] },
+        anchor: { kind: "free", position: { x: 0, y: -300 } },
+      });
+      expect(draftingGroups(doc, resolver).map((g) => g.owner?.kind)).toEqual([
+        "instance",
+        undefined,
+      ]);
+    }
     const ir = compileCircuitV2(doc, resolver, options);
     if ("error" in ir) throw Error(ir.error.message);
     const edits = [
@@ -309,11 +360,16 @@ it.each([false, true])(
       );
     } else expect([x, y]).toEqual([120, 0]);
     expect(result.finalDocument.drafting?.objects).toEqual(
-      doc.drafting.objects.map((o, i) => ({
-        ...o,
-        anchor: { kind: "free", position: { x: x + 12 * i, y } },
-      })),
+      doc.drafting.objects.map((o, i) =>
+        o.id === "title"
+          ? o
+          : {
+              ...o,
+              anchor: { kind: "free", position: { x: x + 12 * i, y } },
+            },
+      ),
     );
+    expect(result.result.edits).toHaveLength(3);
     expect(result.gate0.reasons).toEqual([]);
   },
 );

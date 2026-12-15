@@ -31,19 +31,21 @@ export function rectAt(rect: DerivedRect, pos: Point): DerivedRect {
 /** Enclose the body and the full pin escape segments used by the router. */
 export function placementEscapeBoundsV2(pose: PoseOptionV2, position: Point) {
   const box = rectAt(pose.hitBounds, position);
-  const pins = [...pose.pinOffsets.values()]
-    .filter(({ visible }) => visible)
-    .flatMap(({ contact, landing }) => [contact, landing]);
-  const xs = pins.map(({ x }) => x + position.x);
-  const ys = pins.map(({ y }) => y + position.y);
-  const x = Math.min(box.x, ...xs);
-  const y = Math.min(box.y, ...ys);
-  return {
-    x,
-    y,
-    width: Math.max(box.x + box.width, ...xs) - x,
-    height: Math.max(box.y + box.height, ...ys) - y,
-  };
+  let { x, y } = box;
+  let right = x + box.width,
+    bottom = y + box.height;
+  for (const { visible, contact, landing } of pose.pinOffsets.values()) {
+    if (!visible) continue;
+    const cx = contact.x + position.x,
+      cy = contact.y + position.y,
+      lx = landing.x + position.x,
+      ly = landing.y + position.y;
+    x = Math.min(x, cx, lx);
+    y = Math.min(y, cy, ly);
+    right = Math.max(right, cx, lx);
+    bottom = Math.max(bottom, cy, ly);
+  }
+  return { x, y, width: right - x, height: bottom - y };
 }
 
 export function rectsOverlap(a: DerivedRect, b: DerivedRect, pad = 0): boolean {

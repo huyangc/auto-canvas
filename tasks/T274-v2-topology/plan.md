@@ -157,3 +157,41 @@ from the reserved groups to select a policy.
 Use one finishing pass after ranking all eligible unlabelled trials.
 Record the measured tradeoff in the review. The differential control
 keeps the same finalist policy and the three correctness fixes.
+
+## Third PR review follow-up
+
+Keep free drafting without a geometric owner stationary during topology
+caption repair. Test the direct translation and the nearby-seat search
+with a separate title and a device caption. Preserve the general
+whole-drawing displacement helper and its use outside topology trials.
+Keep the split, acceptance checks, seeds and measurements unchanged.
+
+### Repeated work during validation
+
+Two existing timing checks on `83703779` took 5.13 and 5.95 seconds
+on the CI runner. Keep the same five-second checks. Profile the
+planner and test small changes under the same search policy.
+
+- In plan-v2.ts give the existing read-only checks an owned, frozen
+  presentation snapshot. Do not freeze caller data. Share only within
+  the current plan and resolver. Keep the original mutable source for
+  edits.
+- In placer-scoring.ts accumulate the pin and body extents without
+  arrays of temporary coordinates. Keep contact, landing and visibility
+  semantics. In pathfinder-router.ts reuse the grid index to test whether
+  a point is on the current tree. Keep all search and tie order.
+- Repeat the grid and whole-library differential checks against a
+  control without these accelerations. The control must include the
+  independent-title correction. Run the following suite at its standard
+  limit in addition to the previous commands.
+
+```sh
+pnpm test:local packages/auto-layout/test/v2-round22-macro-floorplan.test.ts --maxWorkers=1 --reporter=verbose
+```
+
+For this revision, add another 128 unplaced circuits with fingerprints
+disjoint from all previous inputs. In a sensitivity check, remove from
+the original test fold any topology that occurs outside that fold
+when pin names and symbol identities are hidden. Separately repeat
+with only the two degree distributions. Neither subset is for tuning.
+Compare all original cases and seeds as before.
