@@ -114,10 +114,11 @@ def stage_cover(par, m, g, deadline):
     order = packets(m)
     if not order:
         return
+    split = any(len(paths) > 1 and layer == 1 for _, layer, paths in order)
     height = max(len(a) + len(b) for x, y, v in order for _, a, b in v)
     # Perturb only the lateral fan-in and pitch. All original pins and
     # electrical junctions still go through normal scene construction.
-    for pitch, step in [(146, 100), (128, 98), (172, 108), (120, 96)]:
+    for track_index, (pitch, step) in enumerate([(146, 100), (128, 98), (172, 108), (120, 96)]):
         for mode in (0, 1, 2):
             for phase in (0, 1):
                 if perf_counter() >= deadline:
@@ -158,4 +159,9 @@ def stage_cover(par, m, g, deadline):
                     for j in m.below[b]
                 ):
                     continue
-                yield placement(par, m.comps, seats)
+                pl = placement(par, m.comps, seats)
+                # Keep both lane assignments at the natural pitch on the first pass.
+                # Compact grids can dominate the estimate while blocking both returns.
+                if split and not track_index and not mode:
+                    pl.reserve_stage_phase = phase
+                yield pl

@@ -92,7 +92,13 @@ def shortlist(ranked):
         free = next((i for i, item in enumerate(ordered) if not item[3]), None)
         if free is not None and free > 1:
             ordered.insert(1, ordered.pop(free))
-    return ordered
+
+    # A recurrent pair of parallel lanes needs one pass per phase before
+    # using a smaller pitch. The same packet cannot consume both slots.
+    def phase(item):
+        return getattr(item[1], "reserve_stage_phase", 2)
+
+    return sorted(ordered, key=phase)
 
 
 def peer_overlap(m, pl):
