@@ -63,11 +63,11 @@ def passive_ladder(par, m):
                     arms = sorted(legs[n, side], key=lambda i:m.types[i], reverse=bool(part % 2))
                     for j, i in enumerate(arms):
                         slots[i] = slot(par, m, i, n, "north" if side == 1 else "south",
-                                        anchors[n]+80*(j-(len(arms)-1)/2), side*72)
-                x += (width-1)*80+142
+                                        anchors[n]+80*(j-(len(arms)-1)/2), side*82)
+                x += (width-1)*80+120
             for a, b in zip(order, order[1:]):
                 i = graph[a][b]["device"]
-                slots[i] = slot(par, m, i, a, "west", (anchors[a]+anchors[b])/2, 0)
+                slots[i] = slot(par, m, i, a, "west", (anchors[a]+anchors[b]+40*(max(1,len(legs[a,1]),len(legs[a,-1]))-max(1,len(legs[b,1]),len(legs[b,-1]))))/2, 0)
             for a, b in graph.edges:
                 i = graph[a][b]["device"]
                 if i not in slots:
@@ -143,7 +143,7 @@ def common_terminal(par, m):
                     continue
             x = anchor+side*68 if len(group)>1 or n != gate else anchor
             assign(i,n, "east" if side < 0 else "west", x, y)
-            anchor, n = x + side*72, target
+            anchor, n = x + side*82, target
     if not free:
         yield placement(par,m.comps,slots)
 

@@ -4,7 +4,6 @@ A point can be usable for straight travel but unavailable for a turn or branch.
 All proposed trees go through the independent native validator before selection.
 """
 from bisect import bisect_left, bisect_right
-from dataclasses import asdict
 from heapq import heappop, heappush
 from time import perf_counter
 
@@ -21,6 +20,9 @@ class Tracks:
         for k in (0, 1):
             coords = {v[k] for ps in scene.pins.values() for p in ps for v in p.stub}
             lo, hi = int(scene.bounds[k])-60, int(scene.bounds[k+2])+60
+            if hi-lo > 10*scene.options.max_nodes:
+                self.n=scene.options.max_nodes+1
+                return
             coords.update(range(lo//10*10, hi+10, 10))
             for v in list(coords - set(range(lo//10*10, hi+10, 10))):
                 coords.update((v-12, v+12))
@@ -28,6 +30,8 @@ class Tracks:
         self.x, self.y = self.axes
         self.w = len(self.x)
         self.n = self.w * len(self.y)
+        if self.n > scene.options.max_nodes:
+            return
         self.lookup = [{x: i for i, x in enumerate(axis)} for axis in self.axes]
         self.bodies = bytearray(self.n)
         for _, box in scene.body_rects:
@@ -156,6 +160,8 @@ class Tracks:
         for net in order:
             check_deadline(deadline, 'composition_track_net')
             pins = sorted(self.scene.pins[net], key=lambda p: p.point)
+            # Prioritize shared vertical signal spines over control stubs.
+            pins=sorted(pins,key=lambda p: -sum(other.point[0]==p.point[0] for other in pins))
             tree = [pins.pop(0).stub]
             if pins:
                 masks = self.masks(net, complete)
