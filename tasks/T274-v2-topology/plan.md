@@ -235,3 +235,43 @@ stages. Keep normal V1 and V2 calls unchanged. Test these changes and
 the drawing guards in `packages/auto-layout/test/v2-topology-guards.test.ts`.
 Rerun the same checks, independent controls and all input cohorts.
 Do not select geometric thresholds or change scoring based on retests.
+
+## Sixth PR review follow-up
+
+Count failed local caption searches towards the existing cap of five
+per topology pass. Validate the limit with a synthetic circuit and
+unsuccessful caption trials. Split drafting validation at expensive
+boundaries so an interrupted private trial cannot proceed from the
+source partition to the replay partition, or from run comparison to
+one or both of the ownership checks. Exercise those boundaries with
+synthetic frame contacts in the existing guard tests.
+
+Keep the same validation protocol and compare against `139fb65b`
+as another intermediate reference. The cap must apply uniformly.
+Repeat all three ablations and the complete regression checks without
+changing placement heuristics or scoring.
+
+Run one additional validation bank after the implementation is frozen.
+For each of the 16 unplaced graph families, select eight new structures
+from a fresh sequence. Exclude all fingerprints from the 2,088 inputs
+and the previous 640 synthetic drawings. Attach an instance name to
+each non-marker device using a deterministic local offset. Keep this
+bank separate to report performance on labelled drawings. Execute
+the same drawings twice and compare the recorded results byte for byte.
+Use it for reporting only.
+
+### Editor entry point after the main branch update
+
+PR #276 changed the editor's Algorithm A worker while these checks
+were running. Rebase onto `e9275303` and repeat acceptance. The
+`packages` tree at that commit is identical to `133aada5`. Keep the
+matched planner baseline and all frozen cohorts. For the editor run
+and latency measurements, send a request with no engine, size limit
+or search override through `createAlgorithmAWorker` to `runAutoLayout`.
+Check that the delegate receives V2 and the standard 120-instance
+limit. Inject the two planners in turn under that same editor code.
+Use the updated editor tests as part of local validation.
+
+```sh
+pnpm test:local apps/editor/src/features/auto-layout --maxWorkers=2
+```

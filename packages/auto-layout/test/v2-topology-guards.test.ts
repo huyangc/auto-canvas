@@ -4,6 +4,8 @@ import { expect, it, vi } from "vitest";
 import { draftingGroups } from "../src/drafting-groups.js";
 import { followDraftingGroups } from "../src/follow-drafting-groups.js";
 import { placement } from "../src/geometry.js";
+import * as drafting from "../src/drafting-groups.js";
+import * as refinement from "../src/refine.js";
 import * as transactions from "../src/transaction.js";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
 import { connect, makePart, type Part } from "../src/v2/topology-graph.js";
@@ -169,3 +171,87 @@ it("protects the same centred T when its stem reaches another junction on that n
   expect(guards.leads(layout(100, 100, 0))).toBe(true);
   expect(guards.leads(layout(130, 100, 0))).toBe(false);
 });
+
+function ownedFrame() {
+  const doc = circuit({ gain: "resistor" }, {});
+  const [gain] = doc.instances;
+  if (!gain) throw Error("Missing device");
+  gain.placement = placement(0, 0);
+  const center = { x: 40, y: 0 };
+  doc.drafting = {
+    objects: [
+      {
+        id: "frame",
+        kind: "rectangle",
+        locked: false,
+        zIndex: 0,
+        anchor: { kind: "free", position: center },
+        center,
+        width: 40,
+        height: 40,
+        rotation: 0,
+        lineStyle: "solid",
+      },
+    ],
+  };
+  return doc;
+}
+
+it("does not start the replay partition if the source partition uses the reserve", () => {
+  const doc = ownedFrame();
+  const groups = draftingGroups(doc, resolver);
+  const base = { edits: [], diagnostics: [], groups: [] };
+  const partition = vi.spyOn(transactions, "terminalPartition");
+  try {
+    const result = followDraftingGroups(
+      doc,
+      resolver,
+      base,
+      structuredClone(base),
+      groups,
+      undefined,
+      () => partition.mock.calls.length > 0,
+    );
+    expect(result).toBe(base);
+    expect(partition).toHaveBeenCalledTimes(1);
+    expect(partition.mock.calls[0]?.[0]).toBe(doc);
+  } finally {
+    partition.mockRestore();
+  }
+});
+
+it.each([0, 1])(
+  "stops after the fallback comparison and %i ownership checks",
+  (limit) => {
+    const doc = ownedFrame();
+    const groups = draftingGroups(doc, resolver);
+    expect(groups[0]?.owner).toBeDefined();
+    const base = { edits: [], diagnostics: [], groups: [] };
+    const count = vi.spyOn(drafting, "draftingGroups");
+    const comparison = vi
+      .spyOn(refinement, "compareRuns")
+      .mockImplementation(() => {
+        // Exclude drafting reads that precede the ownership tie-break.
+        count.mockClear();
+        return 1;
+      });
+    try {
+      const result = followDraftingGroups(
+        doc,
+        resolver,
+        base,
+        structuredClone(base),
+        groups,
+        undefined,
+        () =>
+          comparison.mock.calls.length >= 2 && count.mock.calls.length >= limit,
+      );
+      expect(result).toBe(base);
+      expect(comparison).toHaveBeenCalledTimes(2);
+      expect(count).toHaveBeenCalledTimes(limit);
+    } finally {
+      count.mockRestore();
+      comparison.mockRestore();
+    }
+  },
+);

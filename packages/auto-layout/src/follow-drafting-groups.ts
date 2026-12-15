@@ -210,7 +210,9 @@ function seatDraftingGroups(
   // Preserve authored overlap with an instance owner, but never license a
   // newly introduced overlap or a collision with another device or its labels.
   const ownerOverlaps = new Map<string, string>();
+  if (stop?.()) return;
   const sourceParts = visibleInstanceBounds(source, resolver);
+  if (stop?.()) return;
   const sourceInk = draftingBounds(source, resolver);
   for (const group of groups) {
     if (group.owner?.kind !== "instance") continue;
@@ -232,6 +234,7 @@ function seatDraftingGroups(
   };
   if (stop?.()) return;
   const context = createLabelClearanceContext(working, resolver);
+  if (stop?.()) return;
   const occupied = draftingBounds(working, resolver).map((b) => b.bounds);
   const extra: SchematicEdit[] = [];
   const free = groups.filter((g) => !g.owner);
@@ -343,15 +346,15 @@ function seatDraftingGroups(
       final: working,
       choices: emptyChoices(),
     };
-    candidate = finish(
-      selectRoutingAlternative(
-        trial,
-        trial,
-        resolver,
-        refinementMetrics(candidate)?.strategy,
-        candidate,
-      ),
+    const selected = selectRoutingAlternative(
+      trial,
+      trial,
+      resolver,
+      refinementMetrics(candidate)?.strategy,
+      candidate,
     );
+    if (stop?.()) return;
+    candidate = finish(selected);
     edits = candidate.edits;
   }
   if (stop?.()) return;
@@ -375,14 +378,12 @@ function seatDraftingGroups(
   if (stop?.() || candidate.diagnostics.some((d) => d.severity === "error"))
     return;
   const replay = preview(source, resolver, edits);
-  if (
-    !replay.ok ||
-    stop?.() ||
-    terminalPartition(source, resolver) !==
-      terminalPartition(replay.document, resolver)
-  )
-    return;
+  if (!replay.ok || stop?.()) return;
   const final = replay.document;
+  // Each side may require a full topology projection. Check between
+  // documents even if both projections usually hit the planning cache.
+  const partition = terminalPartition(source, resolver);
+  if (stop?.() || partition !== terminalPartition(final, resolver)) return;
   if (stop?.()) return;
   const limits = routedGuards(before.document, resolver);
   if (stop?.()) return;
@@ -413,10 +414,11 @@ function seatDraftingGroups(
     // On unchanged electrical ink, attaching a stranded group takes priority
     // over visible-span compaction. All routing and visual guards above still
     // apply. A remote unowned block cannot win by merely changing its span.
-    if (!followingOnly || !groups.every((g) => g.owner)) return;
+    if (stop?.() || !followingOnly || !groups.every((g) => g.owner)) return;
     const unowned = (document: SchematicDocument) =>
       draftingGroups(document, resolver).filter((g) => !g.owner).length;
-    if (unowned(final) >= unowned(before.document)) return;
+    const remaining = unowned(final);
+    if (stop?.() || remaining >= unowned(before.document)) return;
   }
   if (stop?.()) return;
   result.edits = edits;
