@@ -128,3 +128,31 @@ edits.
   last three accelerations. The separate grid comparison still matched
   in all 3,000 trials. All 23 tests in the four affected timing suites
   passed locally with their original budgets.
+
+## Round 4 — changes-requested
+
+The independent review of PR #278 at `843ad796` raised two P2s.
+Marker polishing could start further marker moves or costly checks
+after a topology trial reached its reserve. Also, the same number of
+nearby branches on one net did not prove that their junction dot was
+still at the same point relative to the caption. Keep the previous
+wire checks and distinguish dot positions. Both CI jobs passed at
+this revision.
+
+## Changes after round 4
+
+The three synthetic checks reproduced the findings. Two stop the
+planner after marker positioning or marker replay. Both used to
+start the next marker. The emitter now observes its reserve inside
+the batch and discards the interrupted trial before accepting it.
+The third keeps a horizontal line clear of the text while moving
+the junction dot along its edge. A dot on a new part of the text
+now fails. A rigid translation of the ink and dot still passes.
+The derived context uses the same distance and rail exclusions for
+the original wire ID query and the dot position query.
+
+All 27 topology tests, 2,003 layout tests including them, 524 derived
+tests, 124 editor tests and 51 default slow tests passed locally.
+Recheck the frozen build with an additional 128 graphs, eight from
+each of the 16 structural families. The generator rejects any previous
+fingerprint before planning. The results have no role in selection.

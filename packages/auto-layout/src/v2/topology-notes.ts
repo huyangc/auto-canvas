@@ -48,10 +48,14 @@ function contactReader(
   );
   const wires = new Map(doc.routes.map((w) => [w.id, w]));
   return (id: string, box: Rect, contacts: Map<string, number>) => {
-    for (const obstacle of [
-      ...context.conflictsAt(box, id),
-      ...context.dotsAt(box),
-    ]) {
+    const dots = context.dotContactsAt(box);
+    for (const { netId, point } of dots.points) {
+      const dx = Math.round((point.x - box.x) * 1e6);
+      const dy = Math.round((point.y - box.y) * 1e6);
+      const key = JSON.stringify([id, "dot", netId, dx, dy]);
+      contacts.set(key, (contacts.get(key) ?? 0) + 1);
+    }
+    for (const obstacle of [...context.conflictsAt(box, id), ...dots.ids]) {
       const wire = wires.get(obstacle);
       if (wire) {
         // Branch IDs are regenerated. Compare the actual part of the same

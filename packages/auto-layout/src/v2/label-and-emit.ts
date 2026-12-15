@@ -976,12 +976,13 @@ export function emitAndPolishLayoutV2(
     probes,
     fixedLabels,
     routed.candidate.localRailClusters,
+    stop,
   );
+  if (stop?.()) return null;
   if (polished.edits.length)
     result = { ...result, edits: [...result.edits, ...polished.edits] };
 
   // Ensure topology projection stays valid & verify Gate 0
-  if (stop?.()) return null;
   deriveElectricalTopologyProjection(polished.document, resolver);
   if (stop?.()) return null;
   const gate0 = checkGate0Integrity(

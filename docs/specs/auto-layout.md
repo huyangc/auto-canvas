@@ -2327,7 +2327,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   first and refine at most one finalist. Prefer the least total energy
   among verified improvements. If none passes directly, allow refinement
   of the best remaining estimate. Keep the same validation boundary. Apply the
-  100 ms reserve between trial emission stages, during track and
+  100 ms reserve between trial emission stages, before marker moves,
+  between marker replay and validation, during track and
   drawing refinement and in packing. Check the remaining allowances
   for length, turns and both signal and rail crossings separately
   before ranking a path.
@@ -2356,7 +2357,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   relative reference point on a nearby move of an arrow group. Reject
   new wire contacts even if the net already touched the group. Check
   clipped segments at each nearby offset and skip a seat with changed
-  contacts before trying the next one. Keep nearby seats outside the
+  contacts before trying the next one. Compare junction dots separately
+  by net and position relative to the ink, even if the wire centreline
+  misses the caption. Keep nearby seats outside the
   grouping distance of stationary drafting objects. If a new neighbour
   makes an instance caption ambiguous, search within two grids of its seat.
   Keep its object anchor, text and angle. Leave locked captions and

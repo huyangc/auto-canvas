@@ -195,3 +195,26 @@ the original test fold any topology that occurs outside that fold
 when pin names and symbol identities are hidden. Separately repeat
 with only the two degree distributions. Neither subset is for tuning.
 Compare all original cases and seeds as before.
+
+## Fourth PR review follow-up
+
+Cover the two P2 findings at `843ad796` with synthetic regressions.
+In addition to the existing paths, change
+`packages/auto-layout/src/v2/marker-polish.ts` to observe the optional
+trial stop check before moves, previews and validation. Keep ordinary
+emission and the rollback to a verified layout intact.
+
+In `packages/derived/src/label-clearance.ts`, expose the position and
+net of nearby junction dots alongside the existing wire ID query. This
+keeps the dot classification, reach and rail exclusions in their owning
+module. In topology-notes.ts compare the dot's position relative to the
+caption both when choosing a seat and during replay. Keep wire contact
+checks too. Do not change the label-clearance or energy rules.
+
+Run the existing checks and the derived suite. Repeat the frozen
+comparisons without new optimization decisions. Use the prior revision
+as an additional reference to measure the untimed effect of the fix.
+
+```sh
+pnpm test:local packages/derived --maxWorkers=3
+```
