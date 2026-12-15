@@ -75,7 +75,10 @@ def passive_ladder(par, m):
                     slots[i] = slot(par, m, i, a, "west" if anchors[a]<anchors[b] else "east",
                                     (anchors[a]+anchors[b])/2, 100 if top_busy else -100)
             x += 32
-        yield placement(par, m.comps, slots)
+        pl=placement(par, m.comps, slots)
+        if len(components)>1 and not internal.edges:
+            pl.folded_panel=True
+        yield pl
 
 
 def common_terminal(par, m):

@@ -40,7 +40,7 @@ def branch_asymmetry(m,pl):
         return pl.pos_of(k)[0]
     penalty=0
     for i,j,kind in m.peers:
-        if kind not in ('cross','fork'):
+        if kind!='cross':
             continue
         sides=[]
         for own in (i,j):
@@ -95,6 +95,8 @@ def search(par, m, nets, index, options, deadline, report, *, trials=24):
         val += global_cost(m,pl)+branch_asymmetry(m,pl)
         if getattr(pl,'gate_access',False) or getattr(pl,'folded_panel',False):
             val-=600
+        if getattr(pl,'paired_columns',False):
+            val-=540
         if getattr(pl,'corridor',False):
             val-=280
         # Opposing unrelated stubs can seal a whole inter-column channel.
@@ -127,6 +129,7 @@ def search(par, m, nets, index, options, deadline, report, *, trials=24):
     for val,pl,scene,assessed,compact in sorted(by_order, key=lambda c:c[0]):
         ordered.append((lanes[compact],pl,scene,assessed))
         lanes[compact]+=2 if compact else 1
+    best=None
     for _, pl, scene, assessed in sorted(ordered,key=lambda c:c[0])[:trials]:
         if report["completed"] >= 9:
             break
@@ -140,11 +143,42 @@ def search(par, m, nets, index, options, deadline, report, *, trials=24):
         if result is not None:
             report["completed"] += 1
             score=describe(m,pl,result[1])["cost"]
+            if getattr(pl,"paired_columns",False):
+                score -= 280
             if getattr(pl,"folded_panel",False):
                 score -= 320
             # Reward reflected branch pairs as a shape prior. Do not
             # conflate this with the independently reported reading score.
             if m.gates:
                 score+=branch_asymmetry(m,pl)
+            if best is None or score<best[0]:
+                best=(score,pl)
             yield score, pl, result, assessed
+    if best is None:
+        return
+    from .compress import contracts
+    from .fold import squeeze
+    seed=best[1]
+    tight=list(contracts(par,m,seed))+[squeeze(par,m,seed,x,y) for x,y in ((.95,.84),(.87,1),(.96,.92))]
+    for pl in tight:
+        if perf_counter()>=deadline or report["tried"]>=trials:
+            return
+        if shape(pl) in seen and not m.gates:
+            continue
+        if len(pl.comp_at)!=len(m.comps):
+            continue
+        report["tried"]+=1
+        try:
+            scene=build_scene(par,nets,pl,index,options,deadline=deadline)
+            if static_shape_conflicts(scene,deadline=deadline):
+                continue
+            result=solve(par,nets,pl,index,scene,deadline)
+        except (RoutingFailure,RoutingValidationError):
+            continue
+        if result is None:
+            continue
+        report["completed"]+=1
+        priority=describe(m,pl,result[1])["cost"]+branch_asymmetry(m,pl)
+        priority-=280*getattr(seed,"paired_columns",False)+320*getattr(seed,"folded_panel",False)
+        yield priority,pl,result,measure(m,pl)
 

@@ -70,7 +70,7 @@ def reserve(par, m, xs, ys, reverse, paths):
                     xs[k]+=extra
                 elif xs[k]==mid:
                     xs[k]+=snap(extra/2)
-        height = 152 if max(len(m.below[u]),len(m.below[v]))>1 else 136
+        height = 128 if max(len(m.below[u]),len(m.below[v]))>1 else 136
         if any(kind=="cross" and i in m.vertical and m.gates[i] in (u,v)
                for i,j,kind in m.peers):
             height=208 if any(m.types[k]=="inductor" for k,n in group) else 170
