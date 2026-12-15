@@ -21,6 +21,7 @@ from .driven_sections import driven_sections
 from .forests import forests
 from .perimeter import perimeter
 from .ports import stations
+from .replicas import replicas
 from .retention import local_sets
 from .ribbons import ribbons
 from .search import estimate, shape
@@ -38,6 +39,8 @@ def proposal_sets(par, m, g, deadline):
     sources = []
     if len(m.gates) == len(m.comps):
         sources.extend((stage_cover, driven_sections))
+    if g.centers:
+        sources.append(replicas)
     if broad(m, build(m, g)):
         sources.append(decks)
     if stages(m):
@@ -174,7 +177,7 @@ def projections(par, m, nets, index, g, options, deadline, stats):
     # spacing of the same one. Only the native validator can certify a route.
     # For a complete feedback stage the electrical cover is the only
     # proposal that follows all register phases. Give it a fair first pass.
-    presets = {"stage_cover": 0, "bias_route": 0, "driven_sections": 1, "decks": 1}
+    presets = {"stage_cover": 0, "bias_route": 0, "driven_sections": 1, "replicas": 0, "decks": 1}
     ordered.sort(
         key=lambda row: (
             0 if row[0] < 2 and row[1] in presets else 1,

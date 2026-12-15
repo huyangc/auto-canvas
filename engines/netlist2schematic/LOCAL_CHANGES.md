@@ -610,6 +610,7 @@ Experimental CLI option, its tests and the paired review record. The default pat
 | `netlist2schematic/plugins/composition/ports.py` | Local addition |
 | `netlist2schematic/plugins/composition/rank_projection.py` | Local addition |
 | `netlist2schematic/plugins/composition/reading.py` | Local addition |
+| `netlist2schematic/plugins/composition/replicas.py` | Local addition |
 | `netlist2schematic/plugins/composition/retention.py` | Local addition |
 | `netlist2schematic/plugins/composition/ribbons.py` | Local addition |
 | `netlist2schematic/plugins/composition/search.py` | Local addition |
@@ -625,6 +626,7 @@ Experimental CLI option, its tests and the paired review record. The default pat
 | `tests/test_role_retention.py` | Local addition |
 | `docs/rsi-eval100/composition-20261215.md` | Local addition |
 | `docs/rsi-eval100/composition-20261215.csv` | Local addition |
+| `tests/test_replicas.py` | Local addition |
 | `tests/test_signal_precedence.py` | Local addition |
 | `tests/test_driven_sections.py` | Local addition |
 | `tests/test_bias_route.py` | Local addition |
