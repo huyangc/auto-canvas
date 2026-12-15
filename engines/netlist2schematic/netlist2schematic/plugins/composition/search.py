@@ -64,7 +64,12 @@ def branch_asymmetry(m, pl):
 
 
 def packed(par, m, cutoff):
+    from .fanouts import fanouts
     from .fold import squeeze
+
+    if not m.gates:
+        for pl in fanouts(par, m, cutoff):
+            yield pl, False
 
     for pl in arrangements(par, m, cutoff):
         yield pl, False
@@ -96,7 +101,9 @@ def search(par, m, nets, index, options, deadline, report, *, trials=24):
         from .corridors import parallel
 
         axes = {
-            i: pl.pin_world(i, "D" if "D" in m.nodes[i] else "C")[0] if i in m.gates else pl.pos_of(i)[0]
+            i: pl.pin_world(i, "D" if "D" in m.nodes[i] else "C")[0]
+            if i in m.gates
+            else pl.pos_of(i)[0]
             for i in m.vertical
         }
         val += global_cost(m, pl) + branch_asymmetry(m, pl)

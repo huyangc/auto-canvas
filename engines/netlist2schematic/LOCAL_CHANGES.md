@@ -593,6 +593,7 @@ Experimental CLI option, its tests and the paired review record. The default pat
 | `netlist2schematic/plugins/composition/corridors.py` | Local addition |
 | `netlist2schematic/plugins/composition/criterion.py` | Local addition |
 | `netlist2schematic/plugins/composition/domains.py` | Local addition |
+| `netlist2schematic/plugins/composition/fanouts.py` | Local addition |
 | `netlist2schematic/plugins/composition/fold.py` | Local addition |
 | `netlist2schematic/plugins/composition/forests.py` | Local addition |
 | `netlist2schematic/plugins/composition/geometry.py` | Local addition |
@@ -615,6 +616,7 @@ Experimental CLI option, its tests and the paired review record. The default pat
 | `tests/test_role_retention.py` | Local addition |
 | `docs/rsi-eval100/composition-20261215.md` | Local addition |
 | `docs/rsi-eval100/composition-20261215.csv` | Local addition |
+| `tests/test_star_fanouts.py` | Local addition |
 | `tests/test_occupied_passages.py` | Local addition |
 | `netlist2schematic/plugins/power_rails/rail_core.py` | Local override |
 | `tests/test_supply_clearance.py` | Local addition |
