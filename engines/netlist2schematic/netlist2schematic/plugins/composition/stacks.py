@@ -28,7 +28,8 @@ def stack_cover(m):
             i, j = pair
             a, b = m.types[i], m.types[j]
             return (a == b, a in ACTIVE and b in ACTIVE,
-                    (a in ACTIVE) == (b in ACTIVE), a not in {"capacitor", "diode"},
+                    (a in ACTIVE) == (b in ACTIVE), 
+                    any(kind=="cross" and (j in (x,y) or i in (x,y)) for x,y,kind in m.peers),  a not in {"capacitor", "diode"},
                     b not in {"capacitor", "diode"}, m.keys[i], m.keys[j])
         for i, j in sorted(((x, y) for x in left for y in right), key=priority, reverse=True):
             if i not in next_edge and j not in previous:

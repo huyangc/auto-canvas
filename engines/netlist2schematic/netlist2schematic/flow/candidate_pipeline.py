@@ -176,7 +176,8 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
                    spacing_scale=1.5, fallback_seconds=60, fallback_policy='auto',
                    rescue_policy='auto', finishing_reserve=10, simplify_policy='safe',
                    simplify_seconds=5, route_tradeoff='strict', branch_layout='off',
-                   recovery_experiment=None, candidate_archive=None, presentation_check=None):
+                   recovery_experiment=None, candidate_archive=None, presentation_check=None,
+                   composition='off'):
     """Finish both primary pipelines; candidate 1 is failure-only.
 
     Exhaustion preserves diagnostics instead of replacing the active framework
@@ -259,6 +260,20 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
             for record in records:
                 if record['candidate_id'] == check['candidate_id']:
                     record['presentation_validation'] = deepcopy(check)
+    if composition == 'auto':
+        from netlist2schematic.plugins.composition.choose import compare
+        selected, selection, experiment = compare(selected, selection, par, source, cell,
+            options or RoutingOptions(), simplify_policy, simplify_seconds, route_tradeoff,
+            presentation_check, budget)
+        report['composition'] = experiment
+        if selected[8] == '4':
+            results.append(selected)
+            records.append(dict(candidate_id='4', status='valid', routing_stage='normal',
+                elapsed_seconds=experiment['elapsed_seconds'], metrics=deepcopy(selected[6][1]),
+                score=selected[7]['score'], stages=deepcopy(experiment['stages'])))
+            report['candidate_order'].append('4')
+            cleanup = dict(policy='composition_after_primary_cleanup', primary=cleanup,
+                           composition=experiment['cleanup'])
     _, placement, comps, nets, index, metadata, routed, quality, identifier = selected
     report.update(selected_candidate=identifier, selected_stage=metadata.get('routing_stage', 'normal'),
                   reference_fallback_used=identifier == '1', selection=deepcopy(selection),

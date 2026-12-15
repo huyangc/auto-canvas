@@ -43,7 +43,11 @@ def vertical_center(m, i):
 
 def core(par, m, xs, ys, reverse):
     slots = {}
+    from .sections import fork_faces
+    phases=fork_faces(m,xs,ys)
     for i, (a, b) in m.vertical.items():
+        if i not in xs:
+            continue
         t, table = m.types[i], m.nodes[i]
         x, y = xs[i], ys[i]
         if i not in m.gates:
@@ -63,7 +67,7 @@ def core(par, m, xs, ys, reverse):
             if relation in ("cross", "gate") and ys[other] == y and len(close) <= 1:
                 face = int(xs[other] > x)
                 break
-            if relation == "fork" and not targets:
+            if relation == "fork" and not any(xs[j] != x for j, p in targets):
                 face = int(xs[other] < x)
         if face is None and targets:
             taps = close or targets
@@ -71,6 +75,8 @@ def core(par, m, xs, ys, reverse):
                 other = min((j for j, p in taps if xs[j] != x),
                             key=lambda j: abs(ys[j]-y)+abs(xs[j]-x))
                 face = int(xs[other] > x)
+        if i in phases and not reverse:
+            face=phases[i]
         if face is None:
             face = int(reverse)
         pin = "D" if "D" in table else "C"
@@ -185,7 +191,7 @@ def bridge(par, m, slots, i, reverse):
 
 
 def complete(par, m, slots, reverse):
-    links = sorted(m.links, key=lambda i: m.keys[i], reverse=reverse)
+    links = sorted((k for k in m.links if k not in slots), key=lambda i: m.keys[i], reverse=reverse)
     while links:
         def strength(i):
             return sum(any(k in slots for k, _ in m.taps[n]) for n in set(m.nodes[i].values()))
@@ -200,18 +206,35 @@ def complete(par, m, slots, reverse):
 
 def arrangements(par, m, deadline):
     from .ladders import passive_ladder, common_terminal
+    from .sections import access, spine_orders
+    from .fold import folded_orders, panel
+    yield from panel(par,m)
+    yield from access(par,m)
     yield from passive_ladder(par, m)
     yield from common_terminal(par, m)
+    from .corridors import chains as bridges, reserve
+    paths = bridges(m)
     chains, owner, floating = stack_cover(m)
     orders = order_stacks(m, chains, owner, floating, deadline)
     seen = set()
-    for order in orders:
+    from .domains import reflections, shaped
+    nested=list(reflections(m,chains,owner,floating,orders))
+    nested.extend(folded_orders(m,chains,owner,floating,orders))
+    for order in dict.fromkeys([*nested,*spine_orders(m,chains,owner,orders),*orders]):
         x = columns(order, floating)
         for reverse, (dx, dy) in product([False, True], [(106,100), (124,116), (148,144)]):
             if perf_counter() >= deadline:
                 return
             xs = {i: 120+snap(x[k]*dx) for i, k in owner.items()}
             ys = {i: 100+snap((vertical_center(m, i)-.5)*dy) for i in owner}
+            if reverse:
+                ys = shaped(m,xs,ys)
+            if paths:
+                frame = reserve(par,m,xs,ys,reverse,paths)
+                if frame and len({pt[:2] for pt in frame.values()})==len(frame):
+                    result=placement(par,m.comps,frame)
+                    result.corridor=True
+                    yield result
             slots = complete(par, m, core(par, m, xs, ys, reverse), reverse)
             if not slots or len({(x0,y0) for x0,y0,_ in slots.values()}) != len(slots):
                 continue

@@ -6,6 +6,8 @@ from netlist2schematic.routing.orthogonal_router import RoutingFailure
 from netlist2schematic.routing.sa_routing import RoutingValidationError
 
 from .geometry import arrangements
+from .domains import assembly,global_cost
+from .criterion import describe
 from .reading import trace_cost, measure
 from .tracks import solve
 
@@ -31,12 +33,48 @@ def shape(pl):
     return tuple((*pl.pos_of(i), o) for i, o in enumerate(pl.orient))
 
 
-def search(par, m, nets, index, options, deadline, report, *, trials=8):
+def branch_asymmetry(m,pl):
+    def axis(k):
+        if k in m.gates:
+            return pl.pin_world(k,'D' if 'D' in m.nodes[k] else 'C')[0]
+        return pl.pos_of(k)[0]
+    penalty=0
+    for i,j,kind in m.peers:
+        if kind not in ('cross','fork'):
+            continue
+        sides=[]
+        for own in (i,j):
+            net=m.nodes[own].get('D',m.nodes[own].get('C'))
+            grouped={}
+            for k,p in m.taps[net]:
+                if k!=own and p not in ('G','B'):
+                    grouped.setdefault((m.types[k],p),[]).append(k)
+            sides.append(grouped)
+        for key,left in sides[0].items():
+            right=sides[1].get(key,())
+            if len(left)==len(right)==1 and left!=right:
+                a,b=left[0],right[0]
+                penalty += min(340,abs(axis(a)+axis(b)-axis(i)-axis(j)))
+                penalty += min(128,abs(pl.pos_of(a)[1]-pl.pos_of(b)[1]))
+                if (axis(a)-axis(b))*(axis(i)-axis(j))<0:
+                    penalty += 90
+    return penalty
+
+
+def packed(par,m,cutoff):
+    from .fold import squeeze
+    for pl in arrangements(par,m,cutoff):
+        yield pl,False
+        if perf_counter() < cutoff:
+            yield squeeze(par,m,pl,.88,.89),True
+
+
+def search(par, m, nets, index, options, deadline, report, *, trials=24):
     choices = []
     report.update(tried=0, completed=0, shapes=0, feasible=0)
     seen = set()
-    cutoff = min(deadline, perf_counter()+.38)
-    for pl in arrangements(par, m, cutoff):
+    cutoff = min(deadline, perf_counter()+.75)
+    for pl, compact in packed(par, m, cutoff):
         if perf_counter() >= deadline:
             return
         key = shape(pl)
@@ -52,9 +90,46 @@ def search(par, m, nets, index, options, deadline, report, *, trials=8):
             continue
         assessed = measure(m, pl)
         val = estimate(m, pl, index, nets) + assessed["penalty"]
-        choices.append((val, pl, scene, assessed))
+        from .corridors import parallel
+        axes = {i: pl.pin_world(i,"D" if "D" in m.nodes[i] else "C")[0] if i in m.gates else pl.pos_of(i)[0] for i in m.vertical}
+        val += global_cost(m,pl)+branch_asymmetry(m,pl)
+        if getattr(pl,'gate_access',False) or getattr(pl,'folded_panel',False):
+            val-=600
+        if getattr(pl,'corridor',False):
+            val-=280
+        # Opposing unrelated stubs can seal a whole inter-column channel.
+        entries=[]
+        for pins in scene.pins.values():
+            for p in pins:
+                if not p.direction[0]:
+                    continue
+                for q in entries:
+                    if p.direction[0] == -q.direction[0] and p.point[1] == q.point[1] and abs(p.escape[0]-q.escape[0])<17:
+                        val+=310
+            entries.extend(pins)
+        if not assembly(m,axes,{i:pl.pos_of(i)[1] for i in m.vertical}):
+            val += 320
+        val += 130*parallel(m,axes,{i:pl.pos_of(i)[1] for i in m.vertical})
+        choices.append((val, pl, scene, assessed, compact))
     report["feasible"] = len(choices)
-    for _, pl, scene, assessed in sorted(choices, key=lambda c:c[0])[:trials]:
+    # Compare different families before spending all the time on one
+    # ordering with several almost identical spacings.
+    ordered = []
+    counts = {}
+    lanes = {True:0,False:0}
+    by_order = []
+    for val,pl,scene,assessed,compact in sorted(choices, key=lambda c:c[0]):
+        key = (compact,tuple(sorted(index.values(),key=lambda i:pl.pos_of(i)[0])),
+               tuple(pl.orient[k] for k in m.links))
+        count=counts.get(key,0)
+        by_order.append((val+56*count,pl,scene,assessed,compact))
+        counts[key]=count+1
+    for val,pl,scene,assessed,compact in sorted(by_order, key=lambda c:c[0]):
+        ordered.append((lanes[compact],pl,scene,assessed))
+        lanes[compact]+=2 if compact else 1
+    for _, pl, scene, assessed in sorted(ordered,key=lambda c:c[0])[:trials]:
+        if report["completed"] >= 9:
+            break
         if perf_counter() >= deadline:
             return
         report["tried"] += 1
@@ -64,6 +139,12 @@ def search(par, m, nets, index, options, deadline, report, *, trials=8):
             continue
         if result is not None:
             report["completed"] += 1
-            score = trace_cost(result[1])+assessed["penalty"]
+            score=describe(m,pl,result[1])["cost"]
+            if getattr(pl,"folded_panel",False):
+                score -= 320
+            # Reward reflected branch pairs as a shape prior. Do not
+            # conflate this with the independently reported reading score.
+            if m.gates:
+                score+=branch_asymmetry(m,pl)
             yield score, pl, result, assessed
 

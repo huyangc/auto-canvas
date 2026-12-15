@@ -42,7 +42,10 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
         region_layout='off', route_tradeoff='strict', readability_layout='off', readability_phase=5,
         attachment_layout='off', column_layout=None, passive_embedding='off', passive_skeleton=None,
         power_rails='off', formal_output='auto', formal_power_rails='auto', branch_layout=None,
-        time_seconds=DEFAULT_SECONDS, repair_seconds=REPAIR_SECONDS, capture_candidates=False):
+        time_seconds=DEFAULT_SECONDS, repair_seconds=REPAIR_SECONDS, capture_candidates=False,
+        composition='off'):
+    if composition not in ('auto', 'off'):
+        raise ValueError('composition must be auto or off')
     budget = DiagramBudget(time_seconds)
     quality_seconds = NORMAL_SECONDS if quality_seconds is None else quality_seconds
     rescue_seconds = RESCUE_SECONDS if rescue_seconds is None else rescue_seconds
@@ -181,6 +184,7 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
                 finishing_reserve=finishing_reserve, simplify_policy=simplify_routes,
                 simplify_seconds=simplify_seconds, route_tradeoff=route_tradeoff,
                 branch_layout=branch_layout,
+                **({'composition':'auto'} if composition == 'auto' else {}),
                 **({'presentation_check': presentation_check} if presentation_check is not None else {}),
                 **({'candidate_archive': archive} if archive is not None else {}))
         else:
@@ -1283,6 +1287,8 @@ def main(argv=None, default_mode='layered'):
                         help='Joint host/attachment placement in candidates 2/3; all also places source devices')
     parser.add_argument('--column-layout', choices=('off', 'auto'), default=None,
                         help='Conduction columns in candidates 2/3; default auto for new structured layouts, off for saved/legacy/other layout experiments')
+    parser.add_argument('--composition', choices=('auto', 'off'), default='off',
+                        help='Compare an experimental port-driven layout on new structured drawings with formal output')
     parser.add_argument('--branch-layout', choices=('off', 'auto'), default=None,
                         help='Topology-based columns and regions before SA in candidates 2/3, all sizes; default auto for new structured layouts with columns, off for saved/legacy/other layout experiments')
     parser.add_argument('--passive-embedding', choices=('off', 'auto'), default='off',
@@ -1425,6 +1431,7 @@ def main(argv=None, default_mode='layered'):
                 attachment_layout=args.attachment_layout,
                 column_layout=args.column_layout,
                 branch_layout=args.branch_layout,
+                **({'composition':args.composition} if args.composition != 'off' else {}),
                 **({'passive_embedding':args.passive_embedding} if args.passive_embedding != 'off' else {}),
                 passive_skeleton=args.passive_skeleton,
                 structure_phase=args.structure_phase,

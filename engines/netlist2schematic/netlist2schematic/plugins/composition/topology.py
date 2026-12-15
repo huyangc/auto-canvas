@@ -77,7 +77,9 @@ def passive_arcs(links, nodes, rails, edges, gate_nets, types):
             for u, v in ((a, b), (b, a)):
                 if u in rails or v in rails:
                     continue
-                if (u in bottom and u not in top and v in top and v not in bottom
+                if (u,v) in edges.values() and types[i] in {"capacitor", "resistor", "inductor"}:
+                    changes[i] = u,v
+                elif (u in bottom and u not in top and v in top and v not in bottom
                         and types[i] in {"resistor", "inductor", "current-source", "voltage-source"}):
                     changes[i] = u, v
                 elif (u in bottom and v in top and v not in bottom and v in gate_nets
