@@ -2331,6 +2331,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   between marker replay and validation, while seating labels and
   retrying drafting groups, between source and trial partition or
   ownership checks, during track and drawing refinement and in packing.
+  Recheck after frame replay and before a new label context, topology
+  projection or drafting audit. An in-flight synchronous operation can
+  finish. Discard an interrupted trial even if the clock moves back.
   Check the remaining allowances for length, turns and both signal and
   rail crossings separately before ranking a path.
 

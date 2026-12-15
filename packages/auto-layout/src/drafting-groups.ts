@@ -72,12 +72,14 @@ export function draftingGroups(
   source: SchematicDocument,
   resolver: SymbolResolver,
   selection?: ReadonlySet<string>,
+  stop?: () => boolean,
 ): DraftingGroup[] {
   const objects = source.drafting?.objects ?? [];
   const ink = draftingBounds(source, resolver);
   const remaining = new Set(objects.map((_, i) => i));
   let groups: DraftingGroup[] = [];
   while (remaining.size) {
+    if (stop?.()) return [];
     const indices = [remaining.values().next().value!];
     remaining.delete(indices[0]!);
     for (const i of indices)
@@ -111,8 +113,11 @@ export function draftingGroups(
   if (selection)
     groups = groups.filter((g) => g.objects.some((o) => selection.has(o.id)));
   if (!groups.length) return groups;
-  const ownerOf = draftingOwnerReader(source, resolver);
+  if (stop?.()) return [];
+  const ownerOf = draftingOwnerReader(source, resolver, stop);
+  if (!ownerOf) return [];
   for (const group of groups) {
+    if (stop?.()) return [];
     const owner = ownerOf(group);
     if (owner) group.owner = owner;
   }
@@ -131,6 +136,7 @@ export function touchingDraftingBounds(a: Rect, b: Rect) {
 export function draftingOwnerReader(
   source: SchematicDocument,
   resolver: SymbolResolver,
+  stop?: () => boolean,
 ) {
   const keys = new Map<string, string>();
   const key = (id: string) => {
@@ -138,10 +144,13 @@ export function draftingOwnerReader(
     return keys.get(id)!;
   };
   const parts = visibleInstanceBounds(source, resolver);
+  if (stop?.()) return;
   const routing = resolveDocumentRoutingGeometry(source, resolver);
+  if (stop?.()) return;
   const pins = pinPoints(source, resolver).filter((pin) =>
     isVisibleEndpoint(source, resolver, { kind: "terminal", ...pin }),
   );
+  if (stop?.()) return;
   const reference = center(enclosingBox(source, resolver));
   return (
     group: Pick<DraftingGroup, "objects" | "bounds">,
@@ -253,14 +262,20 @@ export function draftingDisplacements(
   final: SchematicDocument,
   resolver: SymbolResolver,
   groups: DraftingGroup[],
+  stop?: () => boolean,
 ): Map<DraftingGroup, Point> | undefined {
-  const oldBox = enclosingBox(source, resolver),
-    nextBox = enclosingBox(final, resolver);
+  const oldBox = enclosingBox(source, resolver);
+  if (stop?.()) return;
+  const nextBox = enclosingBox(final, resolver);
+  if (stop?.()) return;
   const parts = visibleInstanceBounds(final, resolver);
+  if (stop?.()) return;
   const sourceParts = visibleInstanceBounds(source, resolver);
+  if (stop?.()) return;
   const routing = resolveDocumentRoutingGeometry(final, resolver);
   const deltas = new Map<DraftingGroup, Point>();
   for (const group of groups) {
+    if (stop?.()) return;
     const owner = group.owner;
     if (!owner) continue;
     if (owner.kind === "instance") {

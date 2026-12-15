@@ -37,13 +37,17 @@ export function clearCaptions(
     stop()
   )
     return;
-  const ctx = createLabelClearanceContext(doc, resolver),
-    wires = wiresAtInk(ctx),
-    guides = captionGuides(doc, ctx);
+  const ctx = createLabelClearanceContext(doc, resolver);
+  if (stop()) return;
+  const wires = wiresAtInk(ctx);
+  if (stop()) return;
+  const guides = captionGuides(doc, ctx);
+  if (stop()) return;
   const grid = doc.presentation.grid;
   const bodies = new Map(
     visibleInstanceBounds(doc, resolver).map((b) => [b.id, b.bounds]),
   );
+  if (stop()) return;
   const owners = new Map<string, number>();
   for (const { anchor } of doc.annotations) {
     if (anchor.kind === "object")
@@ -135,6 +139,6 @@ export function clearCaptions(
   )
     return;
   const next = preview(source, resolver, edits);
-  if (next.ok)
+  if (next.ok && !stop())
     return { final: next.document, result: { ...drawing.result, edits } };
 }

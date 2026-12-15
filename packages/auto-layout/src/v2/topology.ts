@@ -149,8 +149,14 @@ export function topologyLayoutsV2(
   stopped: () => boolean,
 ) {
   const { evaluations = 24, deadline } = options.search ?? {};
-  const stop = () =>
-    stopped() || (deadline !== undefined && Date.now() + 100 >= deadline);
+  // A helper may have returned a partial result on interruption. Never
+  // resume the trial, even if a later wall-clock reading moves backwards.
+  let interrupted = false;
+  const stop = () => {
+    interrupted ||=
+      stopped() || (deadline !== undefined && Date.now() + 100 >= deadline);
+    return interrupted;
+  };
   const doc = original.final,
     seed = guide.candidate;
   if (
@@ -170,7 +176,8 @@ export function topologyLayoutsV2(
   if (!prior || stop()) return original;
   const guards = constraints(ir, prior, seed, resolver);
   if (stop()) return original;
-  const { readable, follow } = preserveNotes(doc, resolver, ir.source);
+  const { readable, follow } = preserveNotes(doc, resolver, ir.source, stop);
+  if (stop()) return original;
   let best = original,
     minimum = baseline;
 

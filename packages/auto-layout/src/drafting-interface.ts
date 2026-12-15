@@ -14,6 +14,7 @@ function missingInterfaces(
   source: SchematicDocument,
   after: SchematicDocument,
   resolver: SymbolResolver,
+  stop?: () => boolean,
 ) {
   const signature = (d: SchematicDocument, net: string) =>
     JSON.stringify(
@@ -38,11 +39,15 @@ function missingInterfaces(
           : [];
       }),
     );
-  const oldEnds = endpoints(source),
-    nextEnds = endpoints(after);
+  if (stop?.()) return;
+  const oldEnds = endpoints(source);
+  if (stop?.()) return;
+  const nextEnds = endpoints(after);
+  if (stop?.()) return;
   const lost: { id: string; net: string }[] = [];
   for (const object of source.drafting?.objects ?? []) {
     if (object.kind !== "rectangle") continue;
+    if (stop?.()) return;
     const shape = resolveDraftingObjectGeometry(source, resolver, object);
     if (shape.kind !== "rectangle" || !shape.width || !shape.height) continue;
     const local = (p: Point) => {
@@ -69,6 +74,7 @@ function missingInterfaces(
     });
     // A lone annotation box beside one wire is not a multi-net functional block.
     if (new Set(attached.map((e) => e.net)).size < 2) continue;
+    if (stop?.()) return;
     const nextObject = after.drafting?.objects.find((o) => o.id === object.id);
     const nextShape =
       nextObject && resolveDraftingObjectGeometry(after, resolver, nextObject);
@@ -98,14 +104,16 @@ function missingInterfaces(
   return lost;
 }
 
+// An interrupted check is distinct from a drawing with no missing contacts.
 export function detachedDraftingInterfaces(
   source: SchematicDocument,
   after: SchematicDocument,
   resolver: SymbolResolver,
-): string[] {
-  return [
-    ...new Set(missingInterfaces(source, after, resolver).map((m) => m.id)),
-  ];
+  stop?: () => boolean,
+): string[] | undefined {
+  const lost = missingInterfaces(source, after, resolver, stop);
+  if (!lost || stop?.()) return;
+  return [...new Set(lost.map((m) => m.id))];
 }
 
 /** R161: until frames take part in placement, a plan that would detach a
@@ -114,13 +122,21 @@ export function preserveDraftingInterfaces(
   source: SchematicDocument,
   resolver: SymbolResolver,
   candidate: AutoLayoutResult,
+  stop?: () => boolean,
 ): AutoLayoutResult {
-  if (!source.drafting?.objects.some((o) => o.kind === "rectangle"))
+  if (stop?.() || !source.drafting?.objects.some((o) => o.kind === "rectangle"))
     return candidate;
   const after = preview(source, resolver, candidate.edits);
-  if (!after.ok) return candidate;
-  const lost = detachedDraftingInterfaces(source, after.document, resolver);
-  if (!lost.length) return candidate;
+  // The caller discards an interrupted trial. Do not start a new R161
+  // geometry check if replay exhausted the time reserved for it.
+  if (!after.ok || stop?.()) return candidate;
+  const lost = detachedDraftingInterfaces(
+    source,
+    after.document,
+    resolver,
+    stop,
+  );
+  if (!lost?.length) return candidate;
   return {
     edits: [],
     groups: [],

@@ -38,6 +38,7 @@ function arrange(
 ): SchematicEdit[] {
   if (stop?.()) return [];
   const context = createLabelClearanceContext(document, resolver);
+  if (stop?.()) return [];
   const profile = resolveDocumentStyleProfile(document.presentation);
   const groups = new Map<string, Annotation[]>();
   for (const a of context.visible) {

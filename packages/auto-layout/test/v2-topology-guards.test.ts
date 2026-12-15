@@ -6,6 +6,16 @@ import { followDraftingGroups } from "../src/follow-drafting-groups.js";
 import { placement } from "../src/geometry.js";
 import * as drafting from "../src/drafting-groups.js";
 import * as refinement from "../src/refine.js";
+import * as derived from "@icm/derived";
+import * as audit from "../src/routing-audit.js";
+import * as roles from "../src/net-roles.js";
+import * as deviceRoles from "../src/v2/energy-device-roles.js";
+import { polishMarkerPositionsV2 } from "../src/v2/marker-polish.js";
+import { followDraftingLabels } from "../src/follow-drafting-labels.js";
+import * as ownership from "../src/label-ownership.js";
+import { followNetLabels } from "../src/net-label-seat.js";
+import { repairObjectNetLabelOwnershipV2 } from "../src/v2/label-repair.js";
+import { preserveDraftingInterfaces } from "../src/drafting-interface.js";
 import * as transactions from "../src/transaction.js";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
 import { connect, makePart, type Part } from "../src/v2/topology-graph.js";
@@ -23,6 +33,17 @@ function framed(offset: number, gap: number) {
     { a: "port", b: "port" },
     { upper: ["a.P"], lower: ["b.P"] },
   );
+  doc.netlist = {
+    name: "frame",
+    formalParameters: [],
+    terminals: ["upper", "lower"].map((netId, i) => ({
+      id: "pin-" + netId,
+      name: netId,
+      netId,
+      direction: "passive" as const,
+      interfaceInstanceIds: [i ? "b" : "a"],
+    })),
+  };
   const center = { x: offset + gap, y: 0 };
   doc.drafting = {
     objects: [
@@ -255,3 +276,212 @@ it.each([0, 1])(
     }
   },
 );
+
+it("stops between the frame replay and the R161 interface check", () => {
+  const doc = framed(0, 0);
+  const candidate = {
+    edits: [{ kind: "remove_route_geometry" as const, routeId: "stub-upper" }],
+    groups: [],
+    diagnostics: [],
+  };
+  expect(
+    preserveDraftingInterfaces(doc, resolver, candidate).diagnostics[0]?.code,
+  ).toBe("AUTO_LAYOUT_DRAFTING_INTERFACE_UNSUPPORTED");
+  const replay = vi.spyOn(transactions, "preview");
+  try {
+    const result = preserveDraftingInterfaces(
+      doc,
+      resolver,
+      candidate,
+      () => replay.mock.calls.length > 0,
+    );
+    expect(replay).toHaveBeenCalledTimes(1);
+    expect(result).toBe(candidate);
+  } finally {
+    replay.mockRestore();
+  }
+});
+
+it("stops before reading trial label ownership when the source read uses the reserve", () => {
+  const doc = ownedFrame();
+  const base = { edits: [], groups: [], diagnostics: [] };
+  const owners = vi.spyOn(ownership, "createLabelOwnership");
+  try {
+    expect(
+      repairObjectNetLabelOwnershipV2(
+        doc,
+        doc,
+        resolver,
+        base,
+        new Set(),
+        () => owners.mock.calls.length > 0,
+      ),
+    ).toBe(base);
+    expect(owners).toHaveBeenCalledTimes(1);
+  } finally {
+    owners.mockRestore();
+  }
+});
+
+it.each([0, 1])(
+  "stops net-label repair after the source read and %i topology projections",
+  (limit) => {
+    const doc = framed(0, 0);
+    const label = {
+      id: "name",
+      kind: "net-label" as const,
+      netId: "upper",
+      binding: { kind: "net-name" as const, netId: "upper" },
+      anchor: { kind: "free" as const, position: { x: -100, y: -28 } },
+      alignment: "start" as const,
+      rotation: 0 as const,
+      locked: false,
+    };
+    doc.annotations.push(label);
+    doc.connectivityEvidence.push({
+      id: "claim",
+      kind: "name-claim",
+      name: "OUT",
+      netId: "upper",
+      scope: "local",
+      owner: { kind: "net-label", annotationId: label.id },
+    });
+    const candidate = {
+      edits: [
+        {
+          kind: "upsert_schematic_annotation" as const,
+          annotation: {
+            ...label,
+            anchor: { ...label.anchor, position: { x: -100, y: 180 } },
+          },
+        },
+      ],
+      groups: [],
+      diagnostics: [],
+    };
+    const tx = transactions.preview(doc, resolver, candidate.edits);
+    if (!tx.ok) throw Error(JSON.stringify(tx.diagnostics));
+    expect(
+      ownership.labelOwnership(tx.document, resolver).length,
+    ).toBeGreaterThan(0);
+    const before = structuredClone(candidate);
+    const read = ownership.createLabelOwnership;
+    const projection = vi.spyOn(derived, "deriveElectricalTopologyProjection");
+    let ready = false;
+    const owners = vi
+      .spyOn(ownership, "createLabelOwnership")
+      .mockImplementation((...args) => {
+        const value = read(...args);
+        if (args[0] === doc) {
+          projection.mockClear();
+          ready = true;
+        }
+        return value;
+      });
+    try {
+      const result = followNetLabels(
+        doc,
+        resolver,
+        candidate,
+        {},
+        () => ready && projection.mock.calls.length >= limit,
+      );
+      expect(ready).toBe(true);
+      expect(result).toEqual(before);
+      expect(projection).toHaveBeenCalledTimes(limit);
+    } finally {
+      owners.mockRestore();
+      projection.mockRestore();
+    }
+  },
+);
+
+it("stops after classifying nets before computing the marker rail layout", () => {
+  const doc = ownedFrame();
+  const classify = vi.spyOn(roles, "classifyNets");
+  const rails = vi.spyOn(deviceRoles, "deriveEffectiveRails");
+  try {
+    const result = polishMarkerPositionsV2(
+      doc,
+      doc,
+      doc,
+      resolver,
+      [],
+      [],
+      new Set(),
+      undefined,
+      () => classify.mock.calls.length > 0,
+    );
+    expect(result.document).toBe(doc);
+    expect(result.edits).toEqual([]);
+    expect(classify).toHaveBeenCalledTimes(1);
+    expect(rails).not.toHaveBeenCalled();
+  } finally {
+    rails.mockRestore();
+    classify.mockRestore();
+  }
+});
+
+it("stops before the second contact query when locating free drafting text", () => {
+  const doc = ownedFrame();
+  doc.drafting = {
+    objects: [
+      {
+        id: "text",
+        kind: "text",
+        zIndex: 0,
+        locked: false,
+        rotation: 0,
+        alignment: "middle",
+        typographyToken: "label",
+        content: { runs: [{ kind: "text", value: "A" }] },
+        anchor: { kind: "free", position: { x: 24, y: 0 } },
+      },
+    ],
+  };
+  const candidate = {
+    edits: [
+      {
+        kind: "move_instance" as const,
+        instanceId: "gain",
+        position: { x: 100, y: 0 },
+      },
+    ],
+    diagnostics: [],
+    groups: [],
+  };
+  const contacts = vi.spyOn(derived, "deriveDocumentContactEvidence");
+  try {
+    const result = followDraftingLabels(
+      doc,
+      resolver,
+      candidate,
+      undefined,
+      () => contacts.mock.calls.length > 0,
+    );
+    expect(result).toBe(candidate);
+    expect(contacts).toHaveBeenCalledTimes(1);
+  } finally {
+    contacts.mockRestore();
+  }
+});
+
+it("does not start a drafting audit after grouping uses the reserve", () => {
+  const doc = ownedFrame();
+  const groups = vi.spyOn(drafting, "draftingGroups");
+  const routing = vi.spyOn(audit, "auditRouting");
+  try {
+    const notes = preserveNotes(
+      doc,
+      resolver,
+      doc,
+      () => groups.mock.calls.length > 0,
+    );
+    expect(notes.readable(doc)).toBe(false);
+    expect(groups).toHaveBeenCalledTimes(1);
+    expect(routing).not.toHaveBeenCalled();
+  } finally {
+    routing.mockRestore();
+    groups.mockRestore();
+  }
+});

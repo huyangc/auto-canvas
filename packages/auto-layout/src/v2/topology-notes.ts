@@ -42,7 +42,7 @@ function ownerKey(owner: DraftingGroup["owner"]) {
 function contactReader(
   doc: SchematicDocument,
   resolver: SymbolResolver,
-  context = createLabelClearanceContext(doc, resolver),
+  context: ReturnType<typeof createLabelClearanceContext>,
 ) {
   const bounds = new Map(
     visibleInstanceBounds(doc, resolver).map((b) => [b.id, b.bounds]),
@@ -102,15 +102,26 @@ function allowed(contacts: Map<string, number>, prior: Map<string, number>) {
   return true;
 }
 
-function ink(doc: SchematicDocument, resolver: SymbolResolver) {
-  const read = contactReader(doc, resolver);
+function ink(
+  doc: SchematicDocument,
+  resolver: SymbolResolver,
+  stop?: () => boolean,
+) {
+  if (stop?.()) return;
+  const context = createLabelClearanceContext(doc, resolver);
+  if (stop?.()) return;
+  const read = contactReader(doc, resolver, context);
+  if (stop?.()) return;
   const contacts = new Map<string, number>();
-  for (const { id, bounds } of draftingBounds(doc, resolver))
+  for (const { id, bounds } of draftingBounds(doc, resolver)) {
+    if (stop?.()) return;
     read(id, bounds, contacts);
-  const owners = draftingGroups(doc, resolver).map(({ objects, owner }) => [
-    objects.map((o) => o.id),
-    ownerKey(owner),
-  ]);
+  }
+  if (stop?.()) return;
+  const owners = draftingGroups(doc, resolver, undefined, stop).map(
+    ({ objects, owner }) => [objects.map((o) => o.id), ownerKey(owner)],
+  );
+  if (stop?.()) return;
   return {
     owners,
     contacts,
@@ -156,16 +167,21 @@ function captionSeats(
     { ...after, drafting: { objects: stationary } },
     resolver,
   );
+  if (stop()) return;
   const prior = new Map(
     draftingBounds(before, resolver).map((b) => [b.id, b.bounds]),
   );
   // A nearby object can join the caption's drafting group even without
   // touching its visible ink. Use the replayed geometry for fixed objects.
+  if (stop()) return;
   const occupied = draftingBounds(after, resolver)
     .filter(({ id }) => !moving.has(id))
     .map(({ bounds }) => bounds);
+  if (stop()) return;
   const read = contactReader(after, resolver, context);
-  const ownerOf = draftingOwnerReader(after, resolver);
+  if (stop()) return;
+  const ownerOf = draftingOwnerReader(after, resolver, stop);
+  if (!ownerOf || stop()) return;
   const grid = before.presentation.grid;
   const offsets: Point[] = [];
   for (let i = -8; i <= 8; i++)
@@ -227,18 +243,27 @@ export function preserveNotes(
   before: SchematicDocument,
   resolver: SymbolResolver,
   source = before,
+  stopped?: () => boolean,
 ) {
   const frames = source.drafting?.objects.some((o) => o.kind === "rectangle");
   const prior = before.drafting?.objects.length
-    ? ink(before, resolver)
+    ? ink(before, resolver, stopped)
     : undefined;
-  const readable = (after: SchematicDocument) => {
+  const readable = (after: SchematicDocument, stop = stopped) => {
+    if (stop?.()) return false;
     // R161 applies after caption and route repairs as well as during emission.
     // Frame contacts come from the input, not an intermediate placement.
-    if (frames && detachedDraftingInterfaces(source, after, resolver).length)
+    if (
+      frames &&
+      detachedDraftingInterfaces(source, after, resolver, stop)?.length !== 0
+    )
       return false;
-    if (!prior) return !after.drafting?.objects.length;
-    const next = ink(after, resolver);
+    if (!prior)
+      return (
+        !before.drafting?.objects.length && !after.drafting?.objects.length
+      );
+    const next = ink(after, resolver, stop);
+    if (!next || stop?.()) return false;
     return (
       equalJsonValue(prior.owners, next.owners) &&
       next.problems.length <= prior.problems.length &&
@@ -253,13 +278,13 @@ export function preserveNotes(
   ) => {
     if (stop()) return;
     const after = trial.finalDocument;
-    if (readable(after)) return trial;
+    if (readable(after, stop)) return trial;
     if (!prior || !before.drafting?.objects.length || stop()) return;
     const originals = new Map(after.drafting?.objects.map((o) => [o.id, o]));
     if (originals.size !== before.drafting.objects.length) return;
     // Whole-layout translation also moves unowned ink with the sheet edge.
     // A local caption repair must instead leave it in the obstacle set.
-    const groups = draftingGroups(before, resolver).filter(
+    const groups = draftingGroups(before, resolver, undefined, stop).filter(
       (g) =>
         g.owner &&
         g.objects.every((o) => {
@@ -268,11 +293,12 @@ export function preserveNotes(
         }),
     );
     if (!groups.length || stop()) return;
-    const deltas = draftingDisplacements(before, after, resolver, groups);
+    const deltas = draftingDisplacements(before, after, resolver, groups, stop);
     if (!deltas || stop()) return;
     const attempt = (seat?: ReturnType<typeof captionSeats>) => {
       const edits = [...trial.result.edits];
       for (const group of groups) {
+        if (stop()) return;
         const delta = deltas.get(group);
         if (!delta) return;
         const offset = seat ? seat(group, delta) : delta;
@@ -294,7 +320,8 @@ export function preserveNotes(
       )
         return;
       const replay = preview(ir.source, resolver, edits);
-      if (!replay.ok || stop() || !readable(replay.document) || stop()) return;
+      if (!replay.ok || stop() || !readable(replay.document, stop) || stop())
+        return;
       const gate0 = checkGate0Integrity(
         ir.presentedSource,
         replay.document,
@@ -311,9 +338,15 @@ export function preserveNotes(
     // owner or clearance cannot be recovered by following the motion.
     const direct = attempt();
     if (direct || stop()) return direct;
-    return attempt(
-      captionSeats(before, after, resolver, groups, prior.contacts, stop),
+    const seat = captionSeats(
+      before,
+      after,
+      resolver,
+      groups,
+      prior.contacts,
+      stop,
     );
+    return seat && !stop() ? attempt(seat) : undefined;
   };
   return { readable, follow };
 }

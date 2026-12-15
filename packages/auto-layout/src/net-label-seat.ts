@@ -298,7 +298,9 @@ export function followNetLabels(
   if (!replay.ok || stop?.()) return result;
   const final = replay.document;
   const context = createLabelClearanceContext(final, resolver);
+  if (stop?.()) return result;
   const ownership = createLabelOwnership(final, resolver, context);
+  if (stop?.()) return result;
   // Labels a layout group or constraint holds stay with their owner.
   const held = new Set(
     [...source.layoutGroups, ...source.constraints].flatMap((o) => o.objectIds),
@@ -306,6 +308,7 @@ export function followNetLabels(
   const pending = context.visible
     .filter(
       (a) =>
+        !stop?.() &&
         ownership.reads(a) &&
         !a.locked &&
         !held.has(a.id) &&
@@ -318,10 +321,13 @@ export function followNetLabels(
         ownership.flagAt(a),
     )
     .sort((a, b) => compareIds(a.id, b.id));
-  if (!pending.length) return result;
+  if (!pending.length || stop?.()) return result;
   const before = createLabelOwnership(source, resolver);
+  if (stop?.()) return result;
   const sourceTopology = deriveElectricalTopologyProjection(source, resolver);
+  if (stop?.()) return result;
   const topology = deriveElectricalTopologyProjection(final, resolver);
+  if (stop?.()) return result;
   const sourceById = new Map(source.annotations.map((a) => [a.id, a]));
   const write = drawnSeatWriter(source, resolver, result.edits, final, context);
   const edits: SchematicEdit[] = [];
@@ -373,6 +379,7 @@ export function followNetLabels(
       );
       return piece !== undefined && pieces.has(piece);
     };
+    if (stop?.()) return result;
     const seat = seatOnNet(
       final,
       ownership,
@@ -425,6 +432,7 @@ export function followNetLabels(
     )
       return result;
   }
+  if (stop?.()) return result;
   result.edits = all;
   const metrics = refinementMetrics(result);
   if (metrics)
@@ -635,6 +643,7 @@ function seatOnNet(
   // joined by name or abutting) has no other seat, and a label drawn at a
   // pin stays there. Text stands beside the pin across its row, or centred
   // over or under it, up to a grid from it.
+  if (stop?.()) return;
   const box = context.measure(label).inkBounds;
   const near = ownership.ownPins(netId, box);
   // Pins of another Base Net joined by name are another piece: a label

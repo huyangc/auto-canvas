@@ -212,3 +212,35 @@ routing. Across 19 stress and synthetic inputs, alternating run order
 twice, edit hashes and scores matched but CPU time changed by only
 0.06%. Discard that experiment. Preserve the original budgets and test
 timeouts.
+
+## Round 7 — changes-requested
+
+The independent review on `f112ed09` found three P2 gaps. Frame
+validation can start after the R161 preview uses the remaining
+time. Label repair builds replay-side data even when the source
+ownership read exhausted the budget. Reseating a net label can
+also project both documents after the source ownership read.
+
+## Changes after round 7
+
+Both CI jobs passed on `f112ed09`. Eight synthetic checks reproduced
+the review issues and related interruptions. A detached frame still
+causes R161 refusal in a normal call. A private trial that stops at
+frame replay is discarded before R161, and one interrupted between
+frame reads cannot claim a completed check. The ownership repair,
+wire-label projections, marker classification, drafting contacts and
+caption audit now observe the reserve between document-level operations.
+
+A ninth test advances a controlled clock to the reserve and then moves
+it back. Once a helper has stopped, the candidate can contain unfinished
+work. The planner now remembers the interruption through the entire
+topology pass. All 45 focused tests passed after the changes. The 3,000
+weighted-grid trials also matched the reference. The reference runs
+and full evaluation retain the original scoring and budgets.
+
+The original timing suites passed 23 checks, with no change in their
+budgets. The full local runs passed 2,021 layout, 524 derived, 126
+editor and 51 slow tests. With the optional bridge enabled, a repeat
+passed 23 tests with the known RC golden and 25-cell timing failures.
+The first attempt also hit a worker start timeout. The RC project and
+SVG were identical to those generated on the baseline.
