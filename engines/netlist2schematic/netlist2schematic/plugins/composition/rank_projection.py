@@ -4,7 +4,7 @@ from .axis_reading import reading
 from .channel_reading import coupling_cost, traces
 from .comparison import decide, describe_stage
 
-VERSION = "preserve-and-project-6"
+VERSION = "preserve-and-project-7"
 
 
 def control_taps(m, pl):
@@ -62,6 +62,14 @@ def concern(old, new):
             return "outer_turn"
         if detour > max(310, x["wirelength"] * 0.16) and bends > 0 and length > 0:
             return "extra_trace"
+        if detour > 240 and extra > 70 and new["trace"]["worst"] > 245 and bends >= 0:
+            return "long_perimeter"
+    if up("receiver") > 0.66:
+        return "staggered_receivers"
+    if up("command") > 0 and gain < 110:
+        return "split_controls"
+    if bends >= 3 and length > x["wirelength"] * 0.08 and gain < 150 and cross >= 0:
+        return "visible_detour"
     if up("mirror") > 1.7 and up("series") >= 0:
         return "split_mirror"
     if up("tail_span") > 0.36 and up("unused") > 0.35 and (bends > 0 or length > 0):
@@ -93,7 +101,7 @@ def concern(old, new):
         and (length >= 0 or cross >= 0)
     ):
         return "long_columns"
-    if up("axis") > 0.49 and gain < 380:
+    if up("axis") > 0.49 and (gain < 380 or up("axis") >= 1):
         return "moved_feed"
     if gain < -65 and new["active"] >= 3 and aa["stage_errors"] <= bb["stage_errors"]:
         return "lost_roles"

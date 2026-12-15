@@ -1,11 +1,12 @@
-"""V6 evaluation. Apply the same independent port relations to both drawings."""
+"""V7 evaluation. Apply the same independent port relations to both drawings."""
 
 from collections import Counter, defaultdict
 
 from .arms import frame_contacts, links
+from .passages import dual_commands, feedback_pairs, occupied, receivers, shared_feeds
 from .topology import CONTROL
 
-VERSION = "branch-projection-6"
+VERSION = "branch-projection-7"
 
 
 def reading(m, p, g):
@@ -84,15 +85,27 @@ def reading(m, p, g):
         i, j = g.arms[a].members
         add("axis", min(1.5, abs(x[i] + x[j] - 2 * x[k]) / 200))
         add("tail_span", max(0, abs(y[k] - (y[i] + y[j]) / 2) - 137) / 100)
+    spans = {}
+    for arc in feedback_pairs(m):
+        credit = occupied(m, p, x, y, arc)
+        spans[arc[0]] = credit
+        add("passage", int(not credit))
+    for i, j, k in shared_feeds(m, g):
+        add("axis", min(1.5, abs(x[i] + x[j] - 2 * x[k]) / 200))
+        add("tail_span", max(0, abs(y[k] - (y[i] + y[j]) / 2) - 137) / 100)
+    for i, j in receivers(m):
+        add("receiver", min(1, abs(y[i] - y[j]) / 95))
+    for i, j in dual_commands(m):
+        add("command", int(face[i] != face[j]))
     for i, j, n in frame_contacts(m):
         if i not in m.gates or j not in m.gates:
             if i in m.gates or j in m.gates:
                 add("service", min(1.4, abs(x[i] - x[j]) / 115))
-                add("unused", max(0, abs(y[i] - y[j]) - 150) / 100)
+                add("unused", max(0, abs(y[i] - y[j]) - spans.get(n, 0) - 150) / 100)
         if i in m.gates and j in m.gates:
             add("series", min(1.5, abs(x[i] - x[j]) / 100))
             add("reverse", int(y[i] >= y[j]))
-            add("unused", max(0, abs(y[i] - y[j]) - 156) / 100)
+            add("unused", max(0, abs(y[i] - y[j]) - spans.get(n, 0) - 156) / 100)
     rail_levels = defaultdict(list)
     for i, link in m.vertical.items():
         if link[0] in m.rails:
@@ -133,7 +146,7 @@ def reading(m, p, g):
                     if h != i
                 ]
                 if dist:
-                    add("drift", max(0, min(dist) - 115) / 100)
+                    add("drift", max(0, min(dist) - spans.get(net, 0) - 115) / 100)
     for i, gate in m.gates.items():
         if gate in m.rails or len(m.taps[gate]) != 1:
             continue
@@ -150,6 +163,9 @@ def reading(m, p, g):
 
 
 WEIGHTS = dict(
+    passage=88,
+    receiver=180,
+    command=128,
     bank=126,
     swap=120,
     mirror=64,
