@@ -322,3 +322,96 @@ it("preserves both failures", async () => {
   );
   expect(h.chooser.choose).not.toHaveBeenCalled();
 });
+
+it("refuses Cells above 120 instances in Algorithm A while laying out eligible Cells in the same run", async () => {
+  const smallDoc = project.documents[0]!;
+  const bigDoc = createEmptyDocument("oversized-cell", "chain");
+  bigDoc.instances = Array.from({ length: 121 }, (_, i) => ({
+    id: `R${i + 1}`,
+    symbolId: "resistor",
+    reference: `R${i + 1}`,
+    placement: null,
+    parameters: {},
+  }));
+  const mixedRequest: AutoLayoutWorkerRequest = {
+    type: "plan",
+    runId: 9,
+    project: { ...project, documents: [smallDoc, bigDoc] },
+    documentIds: [smallDoc.id, bigDoc.id],
+  };
+
+  // Single-engine Algorithm A: only the eligible Cell is posted to v2; the oversized Cell gets AUTO_LAYOUT_TOO_LARGE.
+  const single = harness("existing");
+  await single.start(mixedRequest);
+  expect(single.built.postMessage).toHaveBeenCalledExactlyOnceWith({
+    ...mixedRequest,
+    documentIds: [smallDoc.id],
+    engine: "v2",
+  });
+  single.built.onmessage!({ data: result(11) });
+  expect(single.receive).toHaveBeenCalledExactlyOnceWith({
+    data: {
+      type: "result",
+      runId: 9,
+      results: [
+        result(11).results[0],
+        expect.objectContaining({
+          documentId: bigDoc.id,
+          result: expect.objectContaining({
+            edits: [],
+            diagnostics: [
+              expect.objectContaining({
+                severity: "error",
+                code: "AUTO_LAYOUT_TOO_LARGE",
+                rule: "R3",
+              }),
+            ],
+          }),
+        }),
+      ],
+    },
+  });
+
+  // All-oversized request in Compare mode: Algorithm A refuses without posting to v2, and falls back to Algorithm B when B succeeds.
+  const onlyBig: AutoLayoutWorkerRequest = {
+    type: "plan",
+    runId: 9,
+    project: { ...project, documents: [bigDoc] },
+    documentIds: [bigDoc.id],
+  };
+  const compare = harness("both");
+  await compare.start(onlyBig);
+  expect(compare.built.postMessage).not.toHaveBeenCalled();
+  expect(compare.remote.postMessage).toHaveBeenCalledExactlyOnceWith(onlyBig);
+  compare.remote.onmessage!({
+    data: {
+      type: "result",
+      runId: 9,
+      results: [
+        {
+          documentId: bigDoc.id,
+          milliseconds: 15,
+          result: { groups: [], diagnostics: [], edits: [] },
+        },
+      ],
+    },
+  });
+  await vi.waitFor(() =>
+    expect(compare.receive).toHaveBeenCalledWith({
+      data: {
+        type: "result",
+        runId: 9,
+        results: [
+          {
+            documentId: bigDoc.id,
+            milliseconds: 15,
+            result: { groups: [], diagnostics: [], edits: [] },
+          },
+        ],
+      },
+    }),
+  );
+  expect(compare.onNote).toHaveBeenCalledWith(
+    "Algorithm A failed: Auto layout supports at most 120 instances — used Algorithm B",
+  );
+});

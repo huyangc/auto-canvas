@@ -50,35 +50,45 @@ function clampAxis(
   candidate: number,
   start: number,
   end: number,
-  size: number,
+  minEdge: number,
+  maxEdge: number,
   margin: number,
 ): number {
-  const min = margin - start;
-  const max = size - margin - end;
+  const min = minEdge + margin - start;
+  const max = maxEdge - margin - end;
   if (min > max) return 0;
   return Math.min(max, Math.max(min, candidate));
 }
 
-/** Keep the dragged window inside the viewport, `margin` from each edge. */
+/**
+ * Keep the dragged window inside the visible bounds (either the viewport or
+ * a clipping container's rect), `margin` from each edge.
+ */
 export function clampDragOffset(
   candidate: DragOffset,
   baseRect: DragRect,
-  viewport: DragViewport,
+  bounds: DragViewport | DragRect,
   margin: number,
 ): DragOffset {
+  const minX = "left" in bounds ? bounds.left : 0;
+  const maxX = "right" in bounds ? bounds.right : bounds.width;
+  const minY = "top" in bounds ? bounds.top : 0;
+  const maxY = "bottom" in bounds ? bounds.bottom : bounds.height;
   return {
     x: clampAxis(
       candidate.x,
       baseRect.left,
       baseRect.right,
-      viewport.width,
+      minX,
+      maxX,
       margin,
     ),
     y: clampAxis(
       candidate.y,
       baseRect.top,
       baseRect.bottom,
-      viewport.height,
+      minY,
+      maxY,
       margin,
     ),
   };
@@ -150,8 +160,27 @@ function place(
   element.style.top = `${rect.top + offset.y - containingOrigin.y}px`;
 }
 
-function viewportSize(): DragViewport {
-  return { width: window.innerWidth, height: window.innerHeight };
+function clampBounds(boundsElement: HTMLElement | null | undefined): DragRect {
+  const viewport: DragRect = {
+    left: 0,
+    top: 0,
+    right: window.innerWidth,
+    bottom: window.innerHeight,
+  };
+  if (!boundsElement) return viewport;
+  const rect = boundsElement.getBoundingClientRect();
+  return {
+    left: Math.max(viewport.left, rect.left),
+    top: Math.max(viewport.top, rect.top),
+    right: Math.min(viewport.right, rect.right),
+    bottom: Math.min(viewport.bottom, rect.bottom),
+  };
+}
+
+export interface DialogDragOptions {
+  margin?: number;
+  /** Optional clipping container whose visible rect constrains dragging. */
+  boundsRef?: RefObject<HTMLElement | null>;
 }
 
 export interface DialogDragHandleProps {
@@ -176,8 +205,14 @@ export interface DialogDrag {
  */
 export function useDialogDrag(
   dialogRef: RefObject<HTMLElement | null>,
-  margin: number = DRAG_MARGIN,
+  marginOrOptions: number | DialogDragOptions = DRAG_MARGIN,
 ): DialogDrag {
+  const margin =
+    typeof marginOrOptions === "number"
+      ? marginOrOptions
+      : (marginOrOptions.margin ?? DRAG_MARGIN);
+  const boundsRef =
+    typeof marginOrOptions === "number" ? undefined : marginOrOptions.boundsRef;
   const offset = useRef<DragOffset>({ x: 0, y: 0 });
   /** Viewport origin of the element's `position: fixed` containing block. */
   const containingOrigin = useRef<DragOffset>({ x: 0, y: 0 });
@@ -215,12 +250,12 @@ export function useDialogDrag(
     const next = clampDragOffset(
       offset.current,
       baseRect,
-      viewportSize(),
+      clampBounds(boundsRef?.current),
       margin,
     );
     offset.current = next;
     place(dialog, baseRect, next, containingOrigin.current);
-  }, [dialogRef, margin]);
+  }, [boundsRef, dialogRef, margin]);
   useEffect(() => {
     window.addEventListener("resize", reclamp);
     return () => window.removeEventListener("resize", reclamp);
@@ -274,7 +309,7 @@ export function useDialogDrag(
             y: origin.y + moveEvent.clientY - startY,
           },
           current,
-          viewportSize(),
+          clampBounds(boundsRef?.current),
           margin,
         );
         offset.current = next;
@@ -305,7 +340,7 @@ export function useDialogDrag(
       dialog.classList.add("is-dragging");
       stopDrag.current = stop;
     },
-    [dialogRef, margin, reclamp],
+    [boundsRef, dialogRef, margin, reclamp],
   );
 
   const handleProps = useMemo<DialogDragHandleProps>(

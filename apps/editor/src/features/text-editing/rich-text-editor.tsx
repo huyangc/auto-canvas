@@ -31,7 +31,6 @@ import {
   toEditableHtml,
 } from "./editable-dom";
 import { fractionFromSelection } from "./fraction-selection";
-import { useDialogDrag } from "../../components/dialog-drag";
 
 export interface RichTextEditorProps {
   targetKey: string;
@@ -454,8 +453,6 @@ export function RichTextEditor({
   const shellRef = useRef<HTMLDivElement>(null);
   const editableRef = useRef<HTMLDivElement>(null);
   const sourceInputRef = useRef<HTMLTextAreaElement>(null);
-  const formulaPopoverRef = useRef<HTMLDivElement>(null);
-  const formulaDialogDrag = useDialogDrag(formulaPopoverRef);
   const formulaSourceRef = useRef<HTMLTextAreaElement>(null);
   const formulaMathfieldRef = useRef<FormulaMathfieldHandle>(null);
   const selectionRangeRef = useRef<Range | null>(null);
@@ -1324,15 +1321,11 @@ export function RichTextEditor({
       </div>
       {formulaOpen && !sourceOnly ? (
         <div
-          ref={formulaPopoverRef}
           className="rich-text-formula-popover"
           role="dialog"
           aria-label="Formula"
         >
-          <div
-            className="rich-text-formula-header"
-            {...formulaDialogDrag.handleProps}
-          >
+          <div className="rich-text-formula-header">
             <div>
               <strong>LaTeX</strong>
               <span>Type the source directly; preview updates below</span>
