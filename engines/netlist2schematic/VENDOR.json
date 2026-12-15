@@ -1227,8 +1227,8 @@
       "sha256": "3db7a7145fe1a8fcd42f060297791200d0a17541374d479b3bf82dcc909bb58e",
       "upstreamBlob": "6129aa3462e00c44a6c9164158c8ac5363ccb8e1",
       "local": {
-        "sha256": "28cda60f63f29b012b1999e7afcd5dd878e00341d1227a7947ba86f54a363c96",
-        "task": "RSI-eval100; RSI-round4; RSI-layout-round5; RSI-selection-taps"
+        "sha256": "0f4a2e322945871d0b7d5926875ab43275552724215eda4036420987d2dd5c18",
+        "task": "RSI-eval100; RSI-round4; RSI-layout-round5; RSI-selection-taps; T274"
       }
     },
     "netlist2schematic/flow/candidate_selection.py": {
@@ -1274,8 +1274,8 @@
       "sha256": "fb9b83398f382028e149ee112bf26341b0bce11369472192ee55ffb5a716ed43",
       "upstreamBlob": "21f871ba0316790f218c3826ef0db8855ff050ce",
       "local": {
-        "sha256": "fa15dc884522f114f4a0d2c539715272ae25961d52ec845f3c6e887397cd972f",
-        "task": "RSI-eval100; RSI-round4; RSI-layout-round5"
+        "sha256": "012fda101c921b7eca7ee8c17857a40292b99905de7db1ae19857828b746913c",
+        "task": "RSI-eval100; RSI-round4; RSI-layout-round5; T274"
       }
     },
     "netlist2schematic/layout/__init__.py": {
@@ -4003,7 +4003,205 @@
     "tools/structure_gallery_cases.py": {
       "sha256": "75e46f31eebf5bf57ae2e14b498623fd29c2b13e281155aebb3b86a308e8dac8",
       "upstreamBlob": "0bba9d16d032e5245e59278f0b7c7ed6617cfff8"
+    },
+    "netlist2schematic/plugins/composition/__init__.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "6faf0b773824cc658a8ab856dfa785d68d0a3572d06a5acf5d7245251e4a9670",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/blocks.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "b47629479d384f22014d1759d990e079b4824f57a1d132f7c7567061fda72792",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/choose.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "3ccd39d642bc4db2ca1d6714a0443209333ae888e8d11c4745d3320953705c88",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/comparison.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "56fe21d71c650b8e20e3aafa2b3f7d24c75a016ff2a93a7110e1a6ad83c79544",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/compress.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "e13151b431181cd223cea8c6b4af6bd09e13a72dc3aa01992d748518592366ae",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/corridors.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "574fd76e4e1e4d35f67a225598033984c9d51a31da15b4e03b22659b8572107b",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/criterion.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "9cd5c94361b30290be04740d30543f0e91e7a0e59b1e884c9a5d9b6a132c6430",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/domains.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "c8d9d91d4c1f4377db4bfe477d938bda817f65245832c4ace3d181a6e919393c",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/fold.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "d493d3ba953ab63405a0a89947dc39d0f02ecacc74f8d22f8cbb68cdc2b4d466",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/geometry.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "2e49673a90a33214aeb1656ebf48add60bd78e2ce8a65c2a1ed816697bfd0590",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/ladders.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "bcbdef74a17c5312685cc26a37fe39c38d40c47a9ae6240e36eca52f094997f1",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/reading.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "7ee2f2e10c71e47f28b398179120899ec5d8841232722fbd878c6d4facd61f9d",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/retention.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "6c0535766291654bc1e0b2c251cf644a52d472e6a75568d5f1c1f7672f1fafe3",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/search.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "4f98dbf016c504615c009a496ed329a533e4a5aef8c736495eb350d00d064610",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/sections.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "35215f292404f73ac44340dadfa2863b3f7a23b7999259b2ae5488d37b4685ae",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/stacks.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "c874fe7ef5fea68ec4c135636f420e215f673e0e966e9811f58ccca9e7cf30b0",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/topology.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "a8ef1207022a1dfa1a773ce94ed82f51f20a639fd7d12a790534738b942b621a",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "netlist2schematic/plugins/composition/tracks.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "4833e6f48b39be5b61797d21fefcd6874ed90f63702e6ae9b6439ab4ef3dadc2",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "tests/test_port_composition.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "132f12ebcf5565f1a6d99f8356a0cb7c1d381d641c144d2dd71ac3876160144b",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "tests/test_role_retention.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "9a4b17f5ba07174b3eecc90900a8a9367eb8b5df5cf87168fd48aa00977cea8a",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "docs/rsi-eval100/composition-20261215.md": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "44302314679ad04f2d1c50e253f714f5f0ed2c440d802170078319d67a603a15",
+        "task": "T274",
+        "added": true
+      }
+    },
+    "docs/rsi-eval100/composition-20261215.csv": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "56446dfbbc6b6214e8f916c4cfc09d5ec964c3512164b9c08873966bab8afc2f",
+        "task": "T274",
+        "added": true
+      }
     }
   },
-  "localChangesSha256": "1d204c7991f12491ef0e53dfb72193252d17d4f99ee238acd2ed60825c8d1058"
+  "localChangesSha256": "087497f2174fa72bc51b473832f060437ac8202ef0b68b647336eb696286613c"
 }
