@@ -153,6 +153,7 @@ export function polishMarkerPositionsV2(
   probes: readonly MarkerAnchorV2[],
   fixed: ReadonlySet<string>,
   localRails: PlacementCandidateV2["localRailClusters"],
+  stop?: () => boolean,
 ) {
   let current = document;
   const accepted: SchematicEdit[] = [];
@@ -163,6 +164,7 @@ export function polishMarkerPositionsV2(
     guard?: (next: SchematicDocument) => boolean,
   ) => {
     if (
+      stop?.() ||
       fixed.has(instance.id) ||
       !instance.placement ||
       samePoint(instance.placement.position, position) ||
@@ -175,20 +177,26 @@ export function polishMarkerPositionsV2(
       position,
     };
     const next = preview(source, resolver, [...edits, ...accepted, edit]);
+    if (!next.ok || stop?.()) return;
+    if (guard && (!guard(next.document) || stop?.())) return;
     if (
-      !next.ok ||
-      (guard && !guard(next.document)) ||
-      !checkGate0Integrity(presentedSource, next.document, resolver).ok
+      !checkGate0Integrity(presentedSource, next.document, resolver).ok ||
+      stop?.()
     )
       return;
     conflicts ??= clearanceConflicts(current, resolver);
+    if (stop?.()) return;
     const after = clearanceConflicts(next.document, resolver);
+    if (stop?.()) return;
     if ([...after].some((conflict) => !conflicts?.has(conflict))) return;
     accepted.push(edit);
     current = next.document;
     conflicts = after;
   };
 
+  // A timed private trial can expire inside a move. Do not start another
+  // replay or validation. The emitter discards the entire interrupted trial.
+  if (stop?.()) return { edits: accepted, document: current };
   for (const { instance, y } of railDatumMoves(
     current,
     resolver,
@@ -200,11 +208,13 @@ export function polishMarkerPositionsV2(
         .map(({ instanceId }) => instanceId),
     ]),
   )) {
+    if (stop?.()) break;
     const guard = verticalDrop(current, resolver, instance, y);
     if (guard && instance.placement)
       move(instance, { x: instance.placement.position.x, y }, guard);
   }
   for (const probe of probes) {
+    if (stop?.()) break;
     const instance = current.instances.find(({ id }) => id === probe.markerId);
     const position = markerAnchorPositionV2(current, resolver, probe);
     if (instance && position) move(instance, position);

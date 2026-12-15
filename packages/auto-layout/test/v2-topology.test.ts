@@ -5,7 +5,12 @@ import { connect, makePart, guideGraph } from "../src/v2/topology-graph.js";
 import { initialLayouts } from "../src/v2/topology-search.js";
 import { compareLabelReadings } from "../src/drawing-labels.js";
 import { clearCaptions } from "../src/v2/topology-captions.js";
-import { createEmptyProject } from "@icm/model";
+import { createEmptyProject, createRoutePath } from "@icm/model";
+import { createLabelClearanceContext } from "@icm/derived";
+import { draftingBounds } from "../src/geometry.js";
+import * as markerAnchors from "../src/v2/marker-anchors.js";
+import * as transactions from "../src/transaction.js";
+import * as integrity from "../src/v2/energy.js";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { expect, it, vi } from "vitest";
 import {
@@ -732,6 +737,97 @@ it.each([false, true])(
     expect(Math.abs(anchor.position.x)).toBeLessThanOrEqual(
       4 * after.presentation.grid,
     );
+  },
+);
+
+it("keeps same-net junction dots on the same part of a caption", () => {
+  function scene(side: number, translate: number) {
+    const doc = circuit({}, { signal: [] });
+    doc.drafting = {
+      objects: [
+        {
+          id: "caption",
+          kind: "text",
+          zIndex: 0,
+          locked: false,
+          rotation: 0,
+          alignment: "middle",
+          typographyToken: "label",
+          content: { runs: [{ kind: "text", value: "Output" }] },
+          anchor: { kind: "free", position: { x: translate, y: 0 } },
+        },
+      ],
+    };
+    const box = draftingBounds(doc, resolver)[0]?.bounds;
+    if (!box) throw Error("Missing text bounds");
+    const x = box.x + side * box.width;
+    const y = box.y + box.height + 1.25;
+    doc.junctions.push({ id: "tap", netId: "signal", position: { x, y } });
+    for (const [id, dx, dy] of [
+      ["a", -120, 0],
+      ["b", 120, 0],
+      ["c", 0, 120],
+    ] as const) {
+      doc.junctions.push({
+        id,
+        netId: "signal",
+        position: { x: x + dx, y: y + dy },
+      });
+      doc.routes.push(
+        createRoutePath({
+          id: "line" + id,
+          netId: "signal",
+          start: { kind: "junction", junctionId: "tap" },
+          end: { kind: "junction", junctionId: id },
+          bends: [],
+          modes: ["manual"],
+        }),
+      );
+    }
+    const ctx = createLabelClearanceContext(doc, resolver);
+    expect(ctx.dotsAt(box)).toHaveLength(3);
+    expect(ctx.conflictsAt(box, "caption")).toEqual([]);
+    return doc;
+  }
+  const checks = preserveNotes(scene(0.25, 0), resolver);
+  expect(checks.readable(scene(0.25, 60))).toBe(true);
+  expect(checks.readable(scene(0.75, 0))).toBe(false);
+});
+
+it.each(["position", "preview"] as const)(
+  "stops before another marker validation or move after the reserve starts during %s",
+  (stage) => {
+    const { ir, guide } = firstGuide();
+    const probes = ["a", "z"].map((markerId) => ({
+      markerId,
+      anchor: { kind: "instance" as const, id: "r0" },
+      offset: { x: 400, y: 0 },
+    }));
+    const position = vi.spyOn(markerAnchors, "markerAnchorPositionV2");
+    const replay = transactions.preview;
+    let started = 0;
+    const preview = vi
+      .spyOn(transactions, "preview")
+      .mockImplementation((...args) => {
+        const result = replay(...args);
+        if (position.mock.calls.length) started++;
+        return result;
+      });
+    const verify = vi.spyOn(integrity, "checkGate0Integrity");
+    const stop = () =>
+      stage === "position" ? position.mock.calls.length > 0 : started > 0;
+    try {
+      expect(
+        emitAndPolishLayoutV2(ir, guide, resolver, options, probes, stop),
+      ).toBeNull();
+      expect(position).toHaveBeenCalledTimes(1);
+      expect(started).toBe(stage === "position" ? 0 : 1);
+      expect(verify).not.toHaveBeenCalled();
+    } finally {
+      verify.mockRestore();
+      preview.mockRestore();
+      position.mockRestore();
+    }
   },
 );
 

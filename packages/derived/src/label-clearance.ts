@@ -171,24 +171,32 @@ export function createLabelClearanceContext(
       ? [
           {
             point: contact.point,
+            netId: contact.netId,
             ids: routeIds.length ? routeIds : [contact.id],
           },
         ]
       : [];
   });
+  // A dot can touch a caption even when its wires miss the ink. Keep
+  // each position, including separate dots on the same physical net.
+  const dotContactsAt = (box: Rect) => {
+    const ids = new Set<string>();
+    const points: { netId: string; point: Point }[] = [];
+    for (const dot of dots) {
+      const { x, y } = dot.point;
+      const gap = Math.hypot(
+        Math.max(0, box.x - x, x - box.x - box.width),
+        Math.max(0, box.y - y, y - box.y - box.height),
+      );
+      if (gap < dotReach) {
+        for (const id of dot.ids) ids.add(id);
+        points.push({ netId: dot.netId, point: { x, y } });
+      }
+    }
+    return { ids: [...ids], points };
+  };
   /** The wires whose junction dots come within a line's space of `box`. */
-  const dotsAt = (box: Rect) => [
-    ...new Set(
-      dots.flatMap((dot) =>
-        Math.hypot(
-          Math.max(0, box.x - dot.point.x, dot.point.x - box.x - box.width),
-          Math.max(0, box.y - dot.point.y, dot.point.y - box.y - box.height),
-        ) < dotReach
-          ? dot.ids
-          : [],
-      ),
-    ),
-  ];
+  const dotsAt = (box: Rect) => dotContactsAt(box).ids;
   // A handful of accepted moves in this pass. Avoid rebuilding all geometry
   // for each candidate, and ignore stale index entries for already moved text.
   const moved = new Map<string, Rect>();
@@ -469,6 +477,7 @@ export function createLabelClearanceContext(
     /** Wires crossing this box on the displayed path, including hops. */
     drawnWiresAt: (box: Rect) => wiresAt(box, true),
     dotsAt,
+    dotContactsAt,
     enclosedAt,
     crossings,
     /** Caption sightline on the painted main path, including hop sectors. */
