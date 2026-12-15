@@ -38,14 +38,16 @@ function ownerKey(owner: DraftingGroup["owner"]) {
   ]);
 }
 
-function ink(doc: SchematicDocument, resolver: SymbolResolver) {
-  const context = createLabelClearanceContext(doc, resolver);
+function contactReader(
+  doc: SchematicDocument,
+  resolver: SymbolResolver,
+  context = createLabelClearanceContext(doc, resolver),
+) {
   const bounds = new Map(
     visibleInstanceBounds(doc, resolver).map((b) => [b.id, b.bounds]),
   );
-  const contacts = new Map<string, number>();
   const wires = new Map(doc.routes.map((w) => [w.id, w]));
-  for (const { id, bounds: box } of draftingBounds(doc, resolver)) {
+  return (id: string, box: Rect, contacts: Map<string, number>) => {
     for (const obstacle of [
       ...context.conflictsAt(box, id),
       ...context.dotsAt(box),
@@ -86,7 +88,20 @@ function ink(doc: SchematicDocument, resolver: SymbolResolver) {
         : 1;
       contacts.set(JSON.stringify([id, obstacle]), width * height);
     }
-  }
+  };
+}
+
+function allowed(contacts: Map<string, number>, prior: Map<string, number>) {
+  for (const [pair, area] of contacts)
+    if (area > (prior.get(pair) ?? -1) + 1e-6) return false;
+  return true;
+}
+
+function ink(doc: SchematicDocument, resolver: SymbolResolver) {
+  const read = contactReader(doc, resolver);
+  const contacts = new Map<string, number>();
+  for (const { id, bounds } of draftingBounds(doc, resolver))
+    read(id, bounds, contacts);
   const owners = draftingGroups(doc, resolver).map(({ objects, owner }) => [
     objects.map((o) => o.id),
     ownerKey(owner),
@@ -140,7 +155,7 @@ function captionSeats(
     draftingBounds(before, resolver).map((b) => [b.id, b.bounds]),
   );
   const occupied: Rect[] = [];
-  const nets = new Map(after.routes.map((w) => [w.id, w.netId]));
+  const read = contactReader(after, resolver, context);
   const ownerOf = draftingOwnerReader(after, resolver);
   const grid = before.presentation.grid;
   const offsets: Point[] = [];
@@ -167,25 +182,11 @@ function captionSeats(
         if (!shape) return;
         const box = translated(shape, d);
         if (occupied.some((b) => touchingDraftingBounds(box, b))) break;
-        const hits = [
-          ...context.conflictsAt(box, item.id),
-          ...context.dotsAt(box),
-        ];
-        // Compare regenerated wires by net. The final ink check also
-        // verifies the exact clipped segments relative to the caption.
-        if (
-          hits.some(
-            (id) =>
-              !contacts.has(
-                JSON.stringify(
-                  nets.has(id)
-                    ? [item.id, "wire", nets.get(id)]
-                    : [item.id, id],
-                ),
-              ),
-          )
-        )
-          break;
+        // Do the same relative segment check as the final replay here.
+        // Even the same net can run through a different part of the ink.
+        const hits = new Map<string, number>();
+        read(item.id, box, hits);
+        if (!allowed(hits, contacts)) break;
         boxes.push(box);
       }
       if (boxes.length !== objects.length) continue;
@@ -226,9 +227,7 @@ export function preserveNotes(
     return (
       equalJsonValue(prior.owners, next.owners) &&
       next.problems.length <= prior.problems.length &&
-      [...next.contacts].every(
-        ([pair, area]) => area <= (prior.contacts.get(pair) ?? -1) + 1e-6,
-      )
+      allowed(next.contacts, prior.contacts)
     );
   };
 

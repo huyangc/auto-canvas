@@ -25,13 +25,13 @@ competition even when the order of the stages is already right.
 
 ## Scope
 
-- `packages/auto-layout/src/v2/{topology,topology-*,plan-v2,placer-*,parametric-placer,route-span}.ts` for independent initial placement, projection, bounded routing and verified selection
+- `packages/auto-layout/src/v2/{topology,topology-*,plan-v2,placer-*,parametric-placer,route-span,pathfinder-router}.ts` for independent initial placement, projection, bounded routing and verified selection
 - `packages/auto-layout/src/drafting-groups.ts` to share the existing
   geometric owner lookup between grouping and candidate caption placement.
   Keep the ownership rules and V1 behaviour intact.
 - `packages/auto-layout/test/v2-topology{,.slow}.test.ts`
   (keep the more expensive four-stage feedback benchmark in the slow suite)
-- `docs/specs/auto-layout.md` and this plan
+- `docs/specs/auto-layout.md`, this plan and the review record
 
 Keep V1, API, scoring, electrical and transaction checks, existing tests,
 timeouts, fallback and fixed or constrained behaviour unchanged. No
@@ -91,3 +91,36 @@ Target a reduction of at least 10% in aggregate Energy V2 with at least
 and inspect the paired effect distribution and routing metrics. Verify
 all 2,088 inputs. No new refusals, fallbacks or per-drawing increases in
 energy, crossings, visible corners or total wire length.
+
+## First PR review follow-up
+
+The original run used seeds 1 and 42. Additional sensitivity measurements
+use the consecutive seeds 2, 3 and 4 on all inputs. The first two seeds
+remain the pre-specified measurements. Keep the same split throughout.
+
+For PR #278, cover the three findings in review.md with synthetic tests.
+Measure why the CI geometry tests time out and bound redundant work.
+Use the same routing limits for all inputs and retain the existing test
+timeouts. Evaluate performance changes on general development inputs
+and do not select a revision by its results on the opened tails. Lock
+the follow-up implementation before rerunning every comparison above.
+Include a new set of previously unseen topologies for the revised build.
+
+Also run the three affected suites together without changing their
+time limits.
+
+```sh
+pnpm test:local packages/auto-layout/test/v2-round12b-layout.test.ts packages/auto-layout/test/v2-round24-crossing-reduction.test.ts packages/auto-layout/test/v2-symmetry-chirality.test.ts --maxWorkers=1 --reporter=verbose
+```
+
+### Routing cost of the additional placement search
+
+CPU sampling during the CI investigation showed the graph router
+accounted for 36% of samples in the slow examples. In pathfinder-router.ts
+reuse arrival states within one placement, avoid per-expansion neighbour
+arrays and skip paths already dominated by the length and bend lower
+bound. Keep costs, tie-breaking, expansion limits, cancellation and
+priority order identical. Verify via the existing router tests, a
+four-terminal cancellation and congestion regression, differential
+testing on 3,000 weighted grids and paired edit hashes over all 2,088
+inputs with and without the router acceleration.

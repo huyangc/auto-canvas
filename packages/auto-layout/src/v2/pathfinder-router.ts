@@ -37,7 +37,35 @@ import type {
   RoutedLayoutV2,
 } from "./types.js";
 
-export function routeNetOnGraph(
+type Visit = {
+  h: number;
+  s: number;
+  g: number;
+  f: number;
+  previous: number | undefined;
+};
+
+// The same grid is searched once per new terminal and again during
+// negotiation. Index visits by vertex and arrival axis. Only reset
+// entries reached in the previous search. Keep scratch local to the
+// placement and avoid a dense allocation on unusually large pin grids.
+function pathSearches(grid: RoutingGrid) {
+  const size = 3 * grid.xs.length * grid.ys.length;
+  const visits =
+    size <= 3 * 400 * 400 ? new Array<Visit | undefined>(size) : [];
+  const touched: number[] = [];
+  return () => {
+    for (const s of touched) visits[s] = undefined;
+    touched.length = 0;
+    return { visits, touched };
+  };
+}
+
+/** @internal Router tests pin single-net geometry without a shared grid. */
+export const routeNetOnGraph = routeTree.bind(undefined, undefined);
+
+function routeTree(
+  workspace: ReturnType<typeof pathSearches> | undefined,
   netId: string,
   isRail: boolean,
   terminals: RoutingPin[],
@@ -82,6 +110,30 @@ export function routeNetOnGraph(
     return keepOutCache[vertex] === 2 ? 600 : 0;
   };
 
+  // Congestion changes between nets but stays constant while a tree
+  // grows. Cache occupancy per vertex, across both arrival directions
+  // and all terminals. Keep the actual owner sets for crossing costs.
+  const flags = new Uint8Array(W * H);
+  const touch = 1,
+    horizontal = 2,
+    vertical = 4,
+    pass = 8,
+    known = 16;
+  const occupancy = (vertex: number) => {
+    const cached = flags[vertex];
+    if (cached) return cached;
+    const touched = congestion.nodeTouch.get(vertex);
+    const h = congestion.horizPass.get(vertex);
+    const v = congestion.vertPass.get(vertex);
+    const value =
+      known |
+      (touched && touched.size > (touched.has(netId) ? 1 : 0) ? touch : 0) |
+      (h && h.size > (h.has(netId) ? 1 : 0) ? horizontal : 0) |
+      (v && v.size > (v.has(netId) ? 1 : 0) ? vertical : 0) |
+      (h?.size || v?.size ? pass : 0);
+    flags[vertex] = value;
+    return value;
+  };
   const ownPinPts = terminals.flatMap((t) => [t.contact, t.landing]);
   const ownLandingMap = new Map<number, RoutingPin[]>();
   for (const t of terminals) {
@@ -123,8 +175,11 @@ export function routeNetOnGraph(
     horiz: boolean,
     lineIdx: number,
     stepIdx: number,
+    eId: number,
   ): boolean => {
-    const eId = unitEdgeId(horiz, lineIdx, stepIdx, W, H);
+    // Unoccupied edges do not require a pin-escape or stroke test.
+    if (!edgeTable.pinHits[eId] && !edgeTable.hitBodies[eId])
+      return !edgeTable.hardInkBlocked[eId];
     const c = edgeClearCache[eId]!;
     if (c !== 0) return c === 1;
     const p0 = horiz
@@ -180,29 +235,38 @@ export function routeNetOnGraph(
           maxY: Math.max(...terminals.map((t) => t.landing.y)),
         }
       : undefined;
+  const beginSearch = workspace ?? pathSearches(gridGraph);
   const findPathToTree = (src: (typeof termNodes)[number]) => {
     const treeList = [...treeVerts].map((vk) => ({
-      ix: vk % W,
-      iy: Math.floor(vk / W),
+      x: xs[vk % W]!,
+      y: ys[Math.floor(vk / W)]!,
     }));
     const hDist = (ix: number, iy: number) => {
       let best = Infinity;
       const x = xs[ix]!;
       const y = ys[iy]!;
       for (const t of treeList) {
-        const d = Math.abs(x - xs[t.ix]!) + Math.abs(y - ys[t.iy]!);
+        const d = Math.abs(x - t.x) + Math.abs(y - t.y);
         if (d < best) best = d;
       }
       return best;
     };
 
-    const heap = new MinHeap<{ s: number; g: number; f: number }>();
-    const dist = new Map<number, number>();
-    const prev = new Map<number, number>();
+    const heap = new MinHeap<Visit>();
+    const { visits, touched } = beginSearch();
     const startVk = vKey(src.ix, src.iy);
     const s0 = startVk * 3;
-    dist.set(s0, 0);
-    heap.push({ s: s0, g: 0, f: hDist(src.ix, src.iy) });
+    const initialDistance = hDist(src.ix, src.iy);
+    const first = {
+      s: s0,
+      g: 0,
+      f: initialDistance,
+      h: initialDistance,
+      previous: undefined,
+    };
+    visits[s0] = first;
+    touched.push(s0);
+    heap.push(first);
 
     let goalState: number | undefined;
     let expansions = 0;
@@ -214,7 +278,7 @@ export function routeNetOnGraph(
       if (canContinue && expansions % 128 === 0 && !canContinue()) return false;
       const cur = heap.pop()!;
       expansions++;
-      const curDist = dist.get(cur.s);
+      const curDist = visits[cur.s]?.g;
       if (curDist === undefined || cur.g > curDist + 1e-6) continue;
 
       const dir = cur.s % 3;
@@ -229,86 +293,50 @@ export function routeNetOnGraph(
       const p0x = xs[ix]!;
       const p0y = ys[iy]!;
 
-      const neighbors: {
-        nix: number;
-        niy: number;
-        ndir: 1 | 2;
-        horiz: boolean;
-        lineIdx: number;
-        stepIdx: number;
-        len: number;
-      }[] = [];
-      if (ix > 0) {
-        neighbors.push({
-          nix: ix - 1,
-          niy: iy,
-          ndir: 1,
-          horiz: true,
-          lineIdx: iy,
-          stepIdx: ix - 1,
-          len: p0x - xs[ix - 1]!,
-        });
-      }
-      if (ix + 1 < W) {
-        neighbors.push({
-          nix: ix + 1,
-          niy: iy,
-          ndir: 1,
-          horiz: true,
-          lineIdx: iy,
-          stepIdx: ix,
-          len: xs[ix + 1]! - p0x,
-        });
-      }
-      if (iy > 0) {
-        neighbors.push({
-          nix: ix,
-          niy: iy - 1,
-          ndir: 2,
-          horiz: false,
-          lineIdx: ix,
-          stepIdx: iy - 1,
-          len: p0y - ys[iy - 1]!,
-        });
-      }
-      if (iy + 1 < H) {
-        neighbors.push({
-          nix: ix,
-          niy: iy + 1,
-          ndir: 2,
-          horiz: false,
-          lineIdx: ix,
-          stepIdx: iy,
-          len: ys[iy + 1]! - p0y,
-        });
-      }
-
-      for (const nb of neighbors) {
-        const nVk = vKey(nb.nix, nb.niy);
-        // Re-entering the start would let a route bypass the pin-exit cost.
+      // Preserve the previous left/right/up/down insertion order for ties.
+      for (let direction = 0; direction < 4; direction++) {
+        const horiz = direction < 2;
+        const step = direction % 2 === 0 ? -1 : 1;
+        const nix = horiz ? ix + step : ix;
+        const niy = horiz ? iy : iy + step;
+        if (nix < 0 || nix >= W || niy < 0 || niy >= H) continue;
+        const nVk = vKey(nix, niy);
+        // Re-entering the start would bypass the pin-exit cost.
         if (nVk === startVk) continue;
-        if (!unitClear(nb.horiz, nb.lineIdx, nb.stepIdx)) continue;
-
-        const eId = unitEdgeId(nb.horiz, nb.lineIdx, nb.stepIdx, W, H);
+        const p1x = xs[nix]!,
+          p1y = ys[niy]!;
+        const len = horiz ? Math.abs(p1x - p0x) : Math.abs(p1y - p0y);
+        const ndir = horiz ? 1 : 2;
+        const isBend = dir !== 0 && dir !== ndir;
+        const ns = nVk * 3 + ndir;
+        const prior = visits[ns];
+        // Every other penalty is nonnegative. A known visit that already
+        // beats this lower bound cannot be improved by testing obstacles.
+        if (
+          prior &&
+          presentFactor >= 0 &&
+          cur.g + (len + (isBend ? bendCost : 0)) >= prior.g - 1e-6
+        )
+          continue;
+        const lineIdx = horiz ? iy : ix;
+        const stepIdx = horiz ? Math.min(ix, nix) : Math.min(iy, niy);
+        const eId = unitEdgeId(horiz, lineIdx, stepIdx, W, H);
+        if (!unitClear(horiz, lineIdx, stepIdx, eId)) continue;
         const edgeOwners = congestion.edges[eId];
         const foreignEdgeCount = edgeOwners
           ? edgeOwners.size - (edgeOwners.has(netId) ? 1 : 0)
           : 0;
         if (strictLegal && foreignEdgeCount > 0) continue;
 
-        const nTouch = congestion.nodeTouch.get(nVk);
-        const nForeignTouch = nTouch
-          ? nTouch.size > (nTouch.has(netId) ? 1 : 0)
-          : false;
-        const nPassSame = nb.horiz
-          ? congestion.horizPass.get(nVk)
-          : congestion.vertPass.get(nVk);
-        const nForeignSameAxis = nPassSame
-          ? nPassSame.size > (nPassSame.has(netId) ? 1 : 0)
-          : false;
-        const nPassCross = nb.horiz
-          ? congestion.vertPass.get(nVk)
-          : congestion.horizPass.get(nVk);
+        const occupied = occupancy(nVk);
+        const nForeignTouch = (occupied & touch) !== 0;
+        const nForeignSameAxis =
+          (occupied & (horiz ? horizontal : vertical)) !== 0;
+        const nPassCross = !(occupied & pass)
+          ? undefined
+          : horiz
+            ? congestion.vertPass.get(nVk)
+            : congestion.horizPass.get(nVk);
 
         if (
           baseNetId &&
@@ -330,17 +358,9 @@ export function routeNetOnGraph(
           continue;
         }
 
-        const isBend = dir !== 0 && dir !== nb.ndir;
-        if (isBend) {
-          const curH = congestion.horizPass.get(vk)?.size ?? 0;
-          const curV = congestion.vertPass.get(vk)?.size ?? 0;
-          if (strictLegal && (curH > 0 || curV > 0) && !treeVerts.has(vk)) {
-            continue;
-          }
-        }
+        if (isBend && strictLegal && occupancy(vk) & pass && !treeVerts.has(vk))
+          continue;
 
-        const p1x = xs[nb.nix]!;
-        const p1y = ys[nb.niy]!;
         const sdx = Math.sign(p1x - p0x);
         const sdy = Math.sign(p1y - p0y);
         const isFirstEsc =
@@ -357,15 +377,11 @@ export function routeNetOnGraph(
         const sidewaysStart = dir === 0 && !isFirstEsc;
         const sidewaysEnd = Boolean(targetOuts?.length && !isLastEsc);
         let cost =
-          nb.len +
+          len +
           (isFirstEsc || isLastEsc ? 0 : edgeTable.softPenalty[eId]!) +
           exteriorPenalty(nVk, p1x, p1y);
-        if (
-          nb.horiz &&
-          limits &&
-          (p0y < limits.ceiling || p0y > limits.floor)
-        ) {
-          cost += 5000 * nb.len;
+        if (horiz && limits && (p0y < limits.ceiling || p0y > limits.floor)) {
+          cost += 5000 * len;
         }
         if (termBox) {
           const mx = (p0x + p1x) / 2;
@@ -377,8 +393,8 @@ export function routeNetOnGraph(
             termBox.minY - my,
             my - termBox.maxY,
           );
-          if (exc > 5 * gridSize) cost += 45 * nb.len;
-          else if (exc > 2 * gridSize) cost += 7 * nb.len;
+          if (exc > 5 * gridSize) cost += 45 * len;
+          else if (exc > 2 * gridSize) cost += 7 * len;
         }
         if (isBend) cost += bendCost;
         if (sidewaysStart) {
@@ -393,36 +409,39 @@ export function routeNetOnGraph(
             ? bendCost
             : 38 * gridSize;
         }
-        cost += computeSymmetricCrossingCost(
-          netId,
-          isRail,
-          nVk,
-          nPassCross,
-          congestion,
-          gridSize,
-          presentFactor,
-          polish,
-          exempt,
-          1.4,
-        );
+        if (nPassCross)
+          cost += computeSymmetricCrossingCost(
+            netId,
+            isRail,
+            nVk,
+            nPassCross,
+            congestion,
+            gridSize,
+            presentFactor,
+            polish,
+            exempt,
+            1.4,
+          );
         const hist = congestion.history[eId]!;
         if (foreignEdgeCount > 0 || nForeignTouch || nForeignSameAxis) {
           cost +=
-            nb.len *
+            len *
             presentFactor *
             (1 + foreignEdgeCount + (nForeignTouch ? 2 : 0)) *
             hist;
         } else if (hist > 1) {
-          cost += nb.len * 0.15 * (hist - 1);
+          cost += len * 0.15 * (hist - 1);
         }
 
-        const ns = nVk * 3 + nb.ndir;
         const ng = cur.g + cost;
-        const bestPrev = dist.get(ns);
-        if (bestPrev === undefined || ng < bestPrev - 1e-6) {
-          dist.set(ns, ng);
-          prev.set(ns, cur.s);
-          heap.push({ s: ns, g: ng, f: ng + hDist(nb.nix, nb.niy) });
+        if (prior === undefined || ng < prior.g - 1e-6) {
+          if (!prior) touched.push(ns);
+          // Both arrival axes target the same tree for this search only.
+          const h =
+            prior?.h ?? visits[ns + (horiz ? 1 : -1)]?.h ?? hDist(nix, niy);
+          const node = { s: ns, g: ng, f: ng + h, h, previous: cur.s };
+          visits[ns] = node;
+          heap.push(node);
         }
       }
     }
@@ -432,7 +451,7 @@ export function routeNetOnGraph(
     let s: number | undefined = goalState;
     while (s !== undefined) {
       pathStates.push(s);
-      s = prev.get(s);
+      s = visits[s]?.previous;
     }
     pathStates.reverse();
     for (let i = 1; i < pathStates.length; i++) {
@@ -804,6 +823,7 @@ export function routeLayoutV2(
   const gridGraph = buildRoutingGrid(ir, obstacles);
   const edgeTable = buildStaticEdgeTable(gridGraph, obstacles, ir.grid);
 
+  const routeHere = routeTree.bind(undefined, pathSearches(gridGraph));
   const routeKeys = new Set(ir.nets.keys());
   const netList: RoutingNetV2[] = [...ir.nets.values()]
     .flatMap((net): RoutingNetV2[] => {
@@ -883,7 +903,7 @@ export function routeLayoutV2(
           }
         : options,
       mode,
-      routeNetOnGraph,
+      routeHere,
       (...args) => straightenNetPolylines(...args, ir.grid),
       reverseSignals,
       crossingLast,
