@@ -145,7 +145,7 @@ export function topologyLayoutsV2(
   resolver: SymbolResolver,
   options: AutoLayoutOptions,
   emit: (layout: RoutedLayoutV2) => EmitOutcomeV2 | null,
-  finish: (emitted: EmitOutcomeV2) => Drawing,
+  finish: (emitted: EmitOutcomeV2, stop: () => boolean) => Drawing,
   stopped: () => boolean,
 ) {
   const { evaluations = 24, deadline } = options.search ?? {};
@@ -173,13 +173,11 @@ export function topologyLayoutsV2(
   // A table of geometry trials is shared by the independent starts, but
   // each start can make progress on its own way to beating the incumbent.
   const scores = new Map<string, number>();
-  // Without labels or drafting the emitted geometry is a useful early
-  // ranking for large graphs. Limit the more expensive refinement to a
-  // shortlist, starting with a drawing that already passes.
-  const shortlist =
-    ir.instances.size >= largeLayout &&
-    !doc.annotations.length &&
-    !doc.drafting?.objects.length;
+  // Without captions, rank all trials on actual emitted geometry. Repeating
+  // track refinement and packing for every trial dominates even small
+  // graphs. Finish only a shortlist, starting with a drawing that passes.
+  const shortlist = !doc.annotations.length && !doc.drafting?.objects.length;
+  const large = shortlist && ir.instances.size >= largeLayout;
   const pending: { initial: EmitOutcomeV2; ready: boolean; total: number }[] =
     [];
   // Apply the same validation to fully refined and directly emitted
@@ -267,7 +265,7 @@ export function topologyLayoutsV2(
       estimate.total > baseline.total * 1.08
     )
       return Infinity;
-    if (!shortlist) return accept(finish(initial));
+    if (!shortlist) return accept(finish(initial, stop));
     const score =
       b.visibleCorners <= a.visibleCorners
         ? accept({ final: initial.finalDocument, result: initial.result })
@@ -355,7 +353,7 @@ export function topologyLayoutsV2(
   // Closing an alignment can open the next channel. Alternate between
   // shortening spans and removing turns from the last verified layout.
   // On large unlabelled graphs compact before ranking for refinement.
-  const order: SearchMode[] = shortlist
+  const order: SearchMode[] = large
     ? ["compact", "align"]
     : ["align", "compact"];
   const tried = new Map<SearchMode, Drawing>();
@@ -367,7 +365,7 @@ export function topologyLayoutsV2(
     const current = feedback(ir, seed, best.final, resolver);
     if (!current) break;
     const trials =
-      mode === "compact" || shortlist ? 4 : Math.min(4, Math.ceil(limit / 2));
+      mode === "compact" || large ? 4 : Math.min(4, Math.ceil(limit / 2));
     run(
       initialLayouts(ir, current, seed, resolver, stop, guards, mode),
       trials,
@@ -385,7 +383,7 @@ export function topologyLayoutsV2(
     for (const { initial, total } of pending.slice(0, Math.min(3, budget))) {
       if (stop()) break;
       if (best === original || total <= minimum.total * 1.06)
-        accept(finish(initial));
+        accept(finish(initial, stop));
     }
   }
   return best;

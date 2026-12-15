@@ -1,10 +1,13 @@
-import { guideGraph } from "../src/v2/topology-graph.js";
+import type { Placement } from "../src/types.js";
+import { measure } from "../src/v2/topology-cost.js";
+import { movedParts, routes } from "../src/v2/topology-routes.js";
+import { connect, makePart, guideGraph } from "../src/v2/topology-graph.js";
 import { initialLayouts } from "../src/v2/topology-search.js";
 import { compareLabelReadings } from "../src/drawing-labels.js";
 import { clearCaptions } from "../src/v2/topology-captions.js";
 import { createEmptyProject } from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
   checkGate0Integrity,
   computeEnergyV2,
@@ -15,8 +18,12 @@ import { emitAndPolishLayoutV2 } from "../src/v2/label-and-emit.js";
 import { captureMarkerAnchorsV2 } from "../src/v2/marker-anchors.js";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
 import { generatePlacementCandidatesV2 } from "../src/v2/parametric-placer.js";
-import { routeLayoutV2 } from "../src/v2/pathfinder-router.js";
-import { prepareTopologyV2 } from "../src/v2/topology.js";
+import {
+  buildStaticEdgeTable,
+  type CongestionMap,
+} from "../src/v2/router-grid.js";
+import { routeLayoutV2, routeNetOnGraph } from "../src/v2/pathfinder-router.js";
+import { prepareTopologyV2, topologyLayoutsV2 } from "../src/v2/topology.js";
 import { preserveNotes } from "../src/v2/topology-notes.js";
 import { circuit } from "./document-fixture.js";
 
@@ -452,4 +459,257 @@ it("straightens a folded input without pulling an aligned port farther away", ()
   if (!tx.ok) throw Error("Replay failed");
   expect(checkGate0Integrity(doc, tx.document, resolver).reasons).toEqual([]);
   expect(computeEnergyV2(tx.document, resolver).details.visibleCorners).toBe(0);
+});
+
+it("keeps a feasible detour when the cheapest path would add a crossing", () => {
+  const doc = circuit(
+    { a: "resistor", b: "resistor", c: "resistor", d: "resistor" },
+    { line: ["a.1", "b.1"], other: ["c.1", "d.1"] },
+  );
+  const ir = compileCircuitV2(doc, resolver, options);
+  if ("error" in ir) throw Error(ir.error.message);
+  const layout = (id: string, at: Placement) => {
+    const device = ir.instances.get(id);
+    const part = device && makePart(device, at);
+    if (!part) throw Error("Missing device pose");
+    return [id, part] as const;
+  };
+  const parts = new Map([
+    layout("a", { position: { x: -20, y: 0 }, rotation: 90, mirror: "none" }),
+    layout("b", {
+      position: { x: 180, y: 0 },
+      rotation: 90,
+      mirror: "horizontal",
+    }),
+    layout("c", { position: { x: 80, y: -30 }, rotation: 180, mirror: "none" }),
+    layout("d", { position: { x: 80, y: 30 }, rotation: 0, mirror: "none" }),
+  ]);
+  const line = [
+    { x: 0, y: 0 },
+    { x: 0, y: 120 },
+    { x: 160, y: 120 },
+    { x: 160, y: 0 },
+  ];
+  const graph = connect(ir, parts, [
+    { netId: "line", octilinear: [], junctions: [], polylines: [line] },
+    {
+      netId: "other",
+      octilinear: [],
+      junctions: [],
+      polylines: [
+        [
+          { x: 80, y: -10 },
+          { x: 80, y: 10 },
+        ],
+      ],
+    },
+  ]);
+  if (!graph) throw Error("Missing graph");
+  const state = measure(ir, graph);
+  expect(state.crossings).toBe(0);
+  // A direct connection is cheaper than four turns, but the original
+  // path remains available without consuming a crossing.
+  const change = movedParts(ir, state, { treeIndex: 0 });
+  if (!change) throw Error("Expected a tree to reroute");
+  const attempts = [...routes(ir, state, change, () => false, "align")];
+  expect(attempts[0]?.trees[0]?.polylines).toEqual([line]);
+});
+
+it("tries another caption seat when the same net changes direction inside the ink", () => {
+  const before = circuit(
+    { a: "resistor", b: "resistor" },
+    { wire: ["a.1", "b.2"] },
+  );
+  const [a, b] = before.instances;
+  if (!a || !b) throw Error("Expected a pair");
+  a.placement = { position: { x: -100, y: 0 }, rotation: 90, mirror: "none" };
+  b.placement = { position: { x: 100, y: 0 }, rotation: 90, mirror: "none" };
+  before.routes.push({
+    id: "trace",
+    netId: "wire",
+    start: { kind: "terminal", instanceId: "a", pinName: "1" },
+    legs: [
+      {
+        id: "leg",
+        to: {
+          kind: "endpoint",
+          endpoint: { kind: "terminal", instanceId: "b", pinName: "2" },
+        },
+        mode: "manual",
+      },
+    ],
+  });
+  before.drafting = {
+    objects: [
+      {
+        id: "note",
+        kind: "text",
+        zIndex: 0,
+        locked: false,
+        rotation: 0,
+        alignment: "middle",
+        typographyToken: "label",
+        content: { runs: [{ kind: "text", value: "A" }] },
+        anchor: { kind: "free", position: { x: 0, y: 5 } },
+      },
+    ],
+  };
+  const after = structuredClone(before);
+  const [p, q] = after.instances;
+  if (!p || !q) throw Error("Missing moved devices");
+  p.placement = { position: { x: 0, y: 100 }, rotation: 0, mirror: "none" };
+  q.placement = { position: { x: 0, y: -100 }, rotation: 0, mirror: "none" };
+  const ir = compileCircuitV2(after, resolver, options);
+  if ("error" in ir) throw Error(ir.error.message);
+  const checks = preserveNotes(before, resolver);
+  const gate0 = checkGate0Integrity(after, after, resolver);
+  expect(checks.readable(after)).toBe(false);
+  const fixed = checks.follow(
+    ir,
+    {
+      result: { edits: [], diagnostics: [], groups: [] },
+      finalDocument: after,
+      gate0,
+    },
+    () => false,
+  );
+  if (!fixed) throw Error("Expected a clear seat beside the wire");
+  const replay = replayEdits(after, resolver, fixed.result.edits);
+  if (!replay.ok) throw Error("Caption replay failed");
+  expect(checks.readable(replay.document)).toBe(true);
+  expect(fixed.gate0.ok).toBe(true);
+  expect(replay.document.routes).toEqual(after.routes);
+  const anchor = replay.document.drafting?.objects[0]?.anchor;
+  if (anchor?.kind !== "free") throw Error("Lost free caption");
+  expect(Math.abs(anchor.position.x)).toBeGreaterThan(5);
+  expect(Math.abs(anchor.position.x)).toBeLessThanOrEqual(
+    4 * after.presentation.grid,
+  );
+});
+
+it.each([false, true])(
+  "bounds expensive finishing of unlabelled proposals and carries the time reserve (timed=%s)",
+  (timed) => {
+    const { doc, ir, guide } = firstGuide();
+    const anchors = captureMarkerAnchorsV2(doc, resolver);
+    const emit = (candidate: typeof guide) =>
+      emitAndPolishLayoutV2(ir, candidate, resolver, options, anchors);
+    const initial = emit(guide);
+    if (!initial?.gate0.ok) throw Error("Missing initial drawing");
+    const original = { final: initial.finalDocument, result: initial.result };
+    const prepared = prepareTopologyV2(
+      ir,
+      [guide],
+      resolver,
+      options,
+      () => false,
+    );
+    const clock = vi.spyOn(Date, "now").mockReturnValue(100);
+    let calls = 0;
+    try {
+      const result = topologyLayoutsV2(
+        ir,
+        guide,
+        prepared,
+        original,
+        resolver,
+        timed
+          ? { ...options, search: { ...options.search, deadline: 1000 } }
+          : options,
+        emit,
+        (o, stop?: () => boolean) => {
+          calls++;
+          if (timed) {
+            clock.mockReturnValue(899);
+            expect(stop?.()).toBe(false);
+            clock.mockReturnValue(900);
+            expect(stop?.()).toBe(true);
+          }
+          return { result: o.result, final: o.finalDocument };
+        },
+        () => false,
+      );
+      expect(calls).toBeGreaterThan(0);
+      expect(calls).toBeLessThanOrEqual(timed ? 1 : 3);
+      expect(checkGate0Integrity(doc, result.final, resolver).ok).toBe(true);
+    } finally {
+      clock.mockRestore();
+    }
+  },
+);
+
+it("starts each branch search with fresh distances and preserves tie order", () => {
+  const tracks = [-60, -40, -20, 0, 20, 40, 60];
+  const index = new Map(tracks.map((x, i) => [x, i]));
+  const graph = { xs: tracks, ys: tracks, xIdx: index, yIdx: index };
+  const obstacles = {
+    bodies: [],
+    pins: [],
+    labelBoxes: [],
+    draftingBoxes: [],
+    foreignPortExteriors: () => [],
+  };
+  const table = buildStaticEdgeTable(graph, obstacles, 10);
+  const congestion: CongestionMap = {
+    edges: new Array(table.totalEdges),
+    history: new Float64Array(table.totalEdges).fill(1),
+    horizPass: new Map(),
+    vertPass: new Map(),
+    nodeTouch: new Map(),
+    footprints: new Map(),
+    localRailBases: new Map(),
+    railCrossingCost: 96,
+    railNets: new Set(),
+    crossHistory: new Map(),
+  };
+  function pin(x: number, y: number) {
+    const landing = { x, y };
+    return {
+      contact: landing,
+      landing,
+      outward: { x: -Math.sign(x), y: -Math.sign(y) },
+    };
+  }
+  const pins = [pin(-60, 0), pin(60, 0), pin(0, -60), pin(0, 60)];
+  const route = (canContinue: () => boolean) =>
+    routeNetOnGraph(
+      "line",
+      false,
+      pins,
+      graph,
+      table,
+      obstacles,
+      congestion,
+      10,
+      1,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      false,
+      undefined,
+      canContinue,
+    );
+
+  const origin = { x: 0, y: 0 };
+  const branches = [
+    [{ x: 0, y: -60 }, origin],
+    [{ x: -60, y: 0 }, origin],
+    [origin, { x: 60, y: 0 }],
+    [origin, { x: 0, y: 60 }],
+  ];
+  let calls = 0;
+  expect(route(() => ++calls < 3)).toEqual({
+    failed: true,
+    polylines: branches.slice(0, 3),
+  });
+  expect(calls).toBe(3);
+  expect(route(() => true)).toEqual({ failed: false, polylines: branches });
+  const centre = 3 * tracks.length + 3;
+  congestion.nodeTouch.set(centre, new Set(["foreign"]));
+  const avoided = route(() => true);
+  expect(avoided.failed).toBe(false);
+  expect(avoided.polylines.flat()).not.toContainEqual(origin);
+  congestion.nodeTouch.delete(centre);
+  expect(route(() => true)).toEqual({ failed: false, polylines: branches });
 });

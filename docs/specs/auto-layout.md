@@ -2323,8 +2323,12 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   Limit a start to three sweeps with up to 3,200 proposals per sweep and
   ten moves per batch. Allow four to ten trials for each of the two main
   starts according to the search budget and up to four per restart. On
-  larger drawings without annotations or drafting, rank the emitted
-  layouts first and refine at most three.
+  drawings without annotations or drafting, rank the emitted layouts
+  first and refine at most three, regardless of drawing size. Check
+  every accepted drawing at the same validation boundary. Apply the
+  100 ms reserve to track refinement, drawing refinement and packing.
+  Rank a path only if its length, turns and crossings fit the remaining
+  allowance for the affected trees.
 
   Skip fixed, constrained, grouped and partitioned layouts, recovery,
   fewer than two evaluations, locked drafting, no-connects and coupled
@@ -2341,11 +2345,12 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   try a rigid translation with the owner. Check nearby offsets up to
   four grids per axis if that seat is obstructed. Require the same
   relative reference point on a nearby move of an arrow group. Reject
-  new wire contacts even if the net already touched the group. If a
-  new neighbour makes an instance caption ambiguous, search within two
-  grids of its seat. Keep its object anchor, text and angle. Leave
-  locked captions and name/value sets alone. Replay all drawing checks
-  after a change.
+  new wire contacts even if the net already touched the group. Check
+  clipped segments at each nearby offset and skip a seat with changed
+  contacts before trying the next one. If a new neighbour makes an
+  instance caption ambiguous, search within two grids of its seat.
+  Keep its object anchor, text and angle. Leave locked captions and
+  name/value sets alone. Replay all drawing checks after a change.
   Accept only a strict improvement in both energy comparisons without
   increasing absolute defects, including crossings, visible corners and
   total wire length. Keep the last verified drawing on cancellation.

@@ -486,13 +486,13 @@ export function planAutoLayoutV2(
             : refined.outcome;
           if ((options.search?.evaluations ?? 24) <= 0 || fixed.size)
             return { kind: "passed" as const, result: winner.result };
-          const finish = (winner: EmitOutcomeV2) => {
+          const finish = (winner: EmitOutcomeV2, stop = stopped) => {
             const tracks = improveSignalTracks(
               document,
               resolver,
               winner.result,
               winner.finalDocument,
-              stopped,
+              stop,
               ir.presentedSource,
             );
             return refineDrawing(
@@ -500,7 +500,7 @@ export function planAutoLayoutV2(
               resolver,
               tracks.result,
               tracks.final,
-              stopped,
+              stop,
               ir.presentedSource,
             );
           };
@@ -517,8 +517,8 @@ export function planAutoLayoutV2(
             finish,
             stopped,
           );
-          const pack = (drawing: typeof original) =>
-            packBranchesV2(ir, drawing, resolver, options, stopped);
+          const pack = (drawing: typeof original, stop = stopped) =>
+            packBranchesV2(ir, drawing, resolver, options, stop);
           const incumbent = pack(routedWinner);
           if (layouts !== routedList || stopped())
             return { kind: "passed" as const, result: incumbent.result };
@@ -566,7 +566,7 @@ export function planAutoLayoutV2(
               resolver,
               options,
               emitClearLayout,
-              (o) => pack(finish(o)),
+              (o, stop) => pack(finish(o, stop), stop),
               stopped,
             ).result,
           });

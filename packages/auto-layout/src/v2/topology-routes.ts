@@ -134,7 +134,15 @@ function choose(
         runs.push(s);
       }
     }
-    if (cost < least) {
+    // A cheaper path that overspends the remaining budget cannot be
+    // used as a bound. A longer detour may be the only feasible route.
+    if (
+      cost < least &&
+      wire <= left.wire &&
+      crossings <= left.crossings &&
+      turns <=
+        left.turns + turnAllowance(left.crossings - crossings, field.mode)
+    ) {
       best = { lines, runs, wire, turns, crossings };
       least = cost;
     }
@@ -143,12 +151,6 @@ function choose(
   left.wire -= best.wire;
   left.crossings -= best.crossings;
   left.turns -= best.turns;
-  if (
-    left.wire < 0 ||
-    left.crossings < 0 ||
-    left.turns + turnAllowance(left.crossings, field.mode) < 0
-  )
-    return;
   field.fixed.push(...best.runs);
   return best.lines.map((line) => line.map(({ x, y }) => ({ x, y })));
 }
