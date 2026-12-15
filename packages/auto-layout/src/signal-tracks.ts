@@ -139,6 +139,7 @@ export function improveSignalTracks(
       probes--;
       const proposed = proposedTracks(final, prefix, routes);
       if (shorten && !movesClear(final, proposed, resolver, prefix)) continue;
+      if (stopped()) break;
       if (ambiguousContact(proposed, resolver, routes, stopped)) continue;
       if (stopped()) break;
       if (shorten) {
@@ -149,6 +150,7 @@ export function improveSignalTracks(
         if (
           !local.ok ||
           !promising(auditWithPairs(local.document, resolver)) ||
+          stopped() ||
           ambiguousContact(local.document, resolver, routes, stopped)
         )
           continue;
@@ -161,8 +163,9 @@ export function improveSignalTracks(
       if (!tx.ok || tx.document === source) continue;
       // Full replay detaches the document. Sharing its immutable snapshot
       // lets the audit, both integrity checks and scoring reuse geometry.
-      const after = freezeSnapshot(tx.document),
-        audit = auditWithPairs(after, resolver);
+      const after = freezeSnapshot(tx.document);
+      if (stopped()) break;
+      const audit = auditWithPairs(after, resolver);
       if (stopped()) break;
       if (!promising(audit)) continue;
       if (
@@ -179,13 +182,14 @@ export function improveSignalTracks(
         stopped,
         revisit ? "R182" : pass,
       );
-      if (!next || (ports && !ports(final, after))) continue;
+      if (!next || stopped() || (ports && !ports(final, after))) continue;
+      if (stopped()) break;
       if (moduleMoves) {
         const prior = drawingEnergy(final, resolver).details;
         if (
           (next.details.crossings >= prior.crossings &&
             next.details.visibleCorners >= prior.visibleCorners) ||
-          !anchorsFollow(final, after, resolver)
+          !anchorsFollow(final, after, resolver, stopped)
         )
           continue;
       }
@@ -196,19 +200,26 @@ export function improveSignalTracks(
       if (revisit) {
         // A late slide must retain the earlier compaction, all caption
         // attachments and the calibrated cost of the finished drawing.
-        if (stopped() || !anchorsFollow(final, after, resolver)) continue;
+        if (!anchorsFollow(final, after, resolver, stopped)) continue;
+        if (stopped()) break;
         const bounds = enclosingBox(final, resolver);
+        if (stopped()) break;
         const proposedBounds = enclosingBox(after, resolver);
         if (
           bounds.x !== proposedBounds.x ||
           bounds.y !== proposedBounds.y ||
           proposedBounds.width > bounds.width ||
           proposedBounds.height > bounds.height ||
+          stopped()
+        )
+          continue;
+        const score = calibratedScore(
+          { result: candidate, final: after, choices: emptyChoices() },
+          resolver,
+        );
+        if (
           stopped() ||
-          calibratedScore(
-            { result: candidate, final: after, choices: emptyChoices() },
-            resolver,
-          ) >
+          score >
             calibratedScore(
               { result, final, choices: emptyChoices() },
               resolver,

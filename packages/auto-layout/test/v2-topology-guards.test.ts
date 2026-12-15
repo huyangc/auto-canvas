@@ -3,8 +3,18 @@ import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { expect, it, vi } from "vitest";
 import { draftingGroups } from "../src/drafting-groups.js";
 import { followDraftingGroups } from "../src/follow-drafting-groups.js";
+import * as geometry from "../src/geometry.js";
+import * as aligned from "../src/aligned-moves.js";
+import {
+  anchorsFollow,
+  applyChannelMove,
+  channelGeometry,
+} from "../src/channel-compaction.js";
+import { shortenLeads } from "../src/leading-edge.js";
 import { placement } from "../src/geometry.js";
 import * as drafting from "../src/drafting-groups.js";
+import { emptyChoices } from "../src/layout-choices.js";
+import * as scoring from "../src/routed-search-score.js";
 import * as refinement from "../src/refine.js";
 import * as derived from "@icm/derived";
 import { reusePlanning } from "../src/planning-reuse.js";
@@ -624,4 +634,183 @@ it("retains only complete clearance scans in the planning cache", () => {
     expect(tightGaps(doc, resolver, () => true)).toBeUndefined();
     expect(tightGaps(doc, resolver, () => false)).toBeInstanceOf(Map);
   });
+});
+
+it.each([1, 2, 3, 4, 5])(
+  "interrupts the drafting comparison after scan %i and retries incomplete counts",
+  (limit) => {
+    const a = {
+      final: ownedFrame(),
+      result: { edits: [], diagnostics: [], groups: [] },
+      choices: emptyChoices(),
+    };
+    const b = structuredClone(a);
+    const pins = vi.spyOn(audit, "floatingPins");
+    const missing = vi.spyOn(audit, "missingConnections");
+    const score = vi.fn(() => 0);
+    try {
+      reusePlanning(() => {
+        const scans = () =>
+          pins.mock.calls.length +
+          missing.mock.calls.length +
+          score.mock.calls.length;
+        const comparison = refinement.compareRuns(
+          a,
+          b,
+          resolver,
+          score,
+          () => scans() >= limit,
+        );
+        expect(scans()).toBe(limit);
+        expect(comparison).toBeUndefined();
+        // Completed counts survive a retry, a lone pin read does not.
+        expect(refinement.compareRuns(a, b, resolver, score)).toBe(0);
+        expect(pins).toHaveBeenCalledTimes(limit === 1 || limit === 3 ? 3 : 2);
+        expect(missing).toHaveBeenCalledTimes(2);
+      });
+    } finally {
+      missing.mockRestore();
+      pins.mockRestore();
+    }
+  },
+);
+
+it("does not score the reference after the drafting candidate uses the reserve", () => {
+  const doc = ownedFrame();
+  const groups = draftingGroups(doc, resolver);
+  const base = { edits: [], diagnostics: [], groups: [] };
+  const score = vi.spyOn(scoring, "calibratedScore");
+  try {
+    const result = followDraftingGroups(
+      doc,
+      resolver,
+      base,
+      structuredClone(base),
+      groups,
+      undefined,
+      () => score.mock.calls.length > 0,
+    );
+    expect(result).toBe(base);
+    expect(score).toHaveBeenCalledTimes(1);
+  } finally {
+    score.mockRestore();
+  }
+});
+
+it.each(["groups", "bounds", "pins"] as const)(
+  "stops before the next channel query when reading %s uses the reserve",
+  (step) => {
+    const doc = namedDevice();
+    const rigid = vi.spyOn(aligned, "rigidDevices");
+    const bodies = vi.spyOn(derived, "visibleInstanceBounds");
+    const pins = vi.spyOn(geometry, "pinPoints");
+    const ctx = vi.spyOn(derived, "createLabelClearanceContext");
+    try {
+      const stop = () =>
+        ({ groups: rigid, bounds: bodies, pins })[step].mock.calls.length > 0;
+      const result = { edits: [], groups: [], diagnostics: [] };
+      const observed = channelGeometry({ final: doc, result }, resolver, stop);
+      expect(ctx).not.toHaveBeenCalled();
+      expect(rigid).toHaveBeenCalledTimes(1);
+      expect(bodies).toHaveBeenCalledTimes(step === "groups" ? 0 : 1);
+      expect(pins).toHaveBeenCalledTimes(step === "pins" ? 1 : 0);
+      expect(observed).toBeUndefined();
+    } finally {
+      ctx.mockRestore();
+      pins.mockRestore();
+      bodies.mockRestore();
+      rigid.mockRestore();
+    }
+  },
+);
+
+it("checks the reserve between old and new routing geometry for a route anchor", () => {
+  const before = framed(0, 0);
+  const wire = before.routes[0],
+    leg = wire?.legs[0];
+  const name = namedDevice().annotations[0];
+  if (!name || !wire || !leg) throw Error("Missing route or annotation");
+  before.annotations.push({
+    ...name,
+    anchor: {
+      kind: "route",
+      routeId: wire.id,
+      legId: leg.id,
+      t: 0.5,
+      normalOffset: 0,
+      direction: "forward",
+      orientation: "horizontal",
+      fallbackPosition: { x: -80, y: -20 },
+    },
+  });
+  const after = structuredClone(before);
+  expect(anchorsFollow(before, after, resolver)).toBe(true);
+  const routes = vi.spyOn(derived, "resolveDocumentRoutingGeometry");
+  try {
+    const valid = anchorsFollow(
+      before,
+      after,
+      resolver,
+      () => routes.mock.calls.length > 0,
+    );
+    expect(routes).toHaveBeenCalledTimes(1);
+    expect(valid).toBe(false);
+  } finally {
+    routes.mockRestore();
+  }
+});
+
+it("does not start a packed replay when preparing notes uses the reserve", () => {
+  const doc = ownedFrame();
+  const result = { edits: [], groups: [], diagnostics: [] };
+  const drawing = { final: doc, result };
+  const tx = vi.spyOn(transactions, "replayEdits");
+  try {
+    const compact = applyChannelMove(
+      doc,
+      resolver,
+      drawing,
+      () => true,
+      doc,
+      { move: (p) => p, paths: new Map(), labels: undefined },
+      undefined,
+      { edits: [], matches: () => true },
+    );
+    expect(tx).not.toHaveBeenCalled();
+    expect(compact).toBe(drawing);
+  } finally {
+    tx.mockRestore();
+  }
+});
+
+it("stops lead shortening before auditing a drawing when the bounds use the reserve", () => {
+  const doc = framed(0, 0);
+  delete doc.drafting;
+  const wire = doc.routes[0];
+  if (!wire) throw Error("Missing wire");
+  const result = {
+    edits: [{ kind: "set_route_path" as const, route: wire }],
+    groups: [],
+    diagnostics: [],
+  };
+  const drawing = { final: doc, result };
+  const bounds = vi.spyOn(geometry, "enclosingBox");
+  const check = vi.spyOn(audit, "auditWithPairs");
+  try {
+    const next = shortenLeads(
+      doc,
+      resolver,
+      drawing,
+      () => bounds.mock.calls.length > 0,
+      doc,
+      0,
+      "R185",
+    );
+    expect(bounds).toHaveBeenCalledTimes(1);
+    expect(check).not.toHaveBeenCalled();
+    expect(next).toBe(drawing);
+  } finally {
+    check.mockRestore();
+    bounds.mockRestore();
+  }
 });

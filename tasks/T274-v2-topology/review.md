@@ -284,3 +284,37 @@ crossing tests. The push job on the unmodified base `e9275303`
 also exceeded those limits and three symmetry timeouts. Locally, all
 23 checks in the four affected files passed with the original limits.
 Keep the CI gate and test budgets unchanged.
+
+## Round 9 — changes-requested
+
+On `96a5edfa` the independent review reports two P2 issues. The
+drafting comparison can proceed to the next completeness check or
+score when the preceding read has used the reserve. Assembly of a
+projected layout can start a pairwise route scan after constructing
+the obstacle model. The previous bridge run under lower load passed
+23 tests, leaving only the known RC golden and 25-cell failures.
+
+## Changes after round 9
+
+The completeness comparison, soft score and topology assembly tests
+reproduced both findings on `96a5edfa`. Each completeness read can now
+finish independently. Once interrupted the comparison has no ordering
+and no incomplete count is retained. Assembly checks the reserve after
+both the obstacle model and route measurement. Six additional checks
+covered the same issue during drawing refinement, including paired
+routing geometries for an anchored label. In total 14 new checks failed
+on the previous code and all 65 focused tests passed after the changes.
+
+All 2,041 layout, 126 editor, 524 derived and 51 default slow tests
+passed locally. Another 23 tests in the four timing suites passed at
+their original limits. The optional Python bridge again hit a worker
+startup timeout under concurrent load as well as the two baseline
+failures. The RC project and SVG still match the baseline byte for byte.
+
+The previous CI job timed out on three tests at 5.31–5.45 seconds.
+An isolated heap and path pruning experiment matched all 3,000 random
+grids. In two alternating passes over 19 stress and synthetic circuits
+the CPU reduction was 0.26%, with 16 of 38 faster. Discard the experiment.
+Do not relax the test limits. In an interruption probe, the new build
+matched all 32 full planning results on the earlier synthetic variants.
+The 1,085 interrupted emissions all produced valid replays.

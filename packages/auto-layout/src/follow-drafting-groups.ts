@@ -411,7 +411,9 @@ function seatDraftingGroups(
     choices: emptyChoices(),
   };
   if (stop?.()) return;
-  if (compareRuns(run, reference, resolver, calibratedScore) > 0) {
+  const order = compareRuns(run, reference, resolver, calibratedScore, stop);
+  if (order === undefined) return;
+  if (order > 0) {
     // On unchanged electrical ink, attaching a stranded group takes priority
     // over visible-span compaction. All routing and visual guards above still
     // apply. A remote unowned block cannot win by merely changing its span.

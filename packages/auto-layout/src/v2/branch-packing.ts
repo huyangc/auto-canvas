@@ -329,8 +329,10 @@ function moveNotes(
   resolver: SymbolResolver,
   paths: Geometry["paths"],
   move: (p: Point) => Point,
+  stop: () => boolean,
 ) {
-  const groups = draftingGroups(doc, resolver);
+  const groups = draftingGroups(doc, resolver, undefined, stop);
+  if (stop()) return;
   const edits: SchematicEdit[] = [];
   const expected = new Map<string, DraftingObject>();
   const owners = groups.map(({ objects, owner }) => {
@@ -363,7 +365,9 @@ function moveNotes(
         ink.some((o) => !equalJsonValue(o, expected.get(o.id)))
       )
         return false;
+      if (stop()) return false;
       const context = createLabelClearanceContext(after, resolver);
+      if (stop()) return false;
       if (
         draftingBounds(after, resolver).some(
           (b) =>
@@ -372,13 +376,14 @@ function moveNotes(
         )
       )
         return false;
-      const next = draftingGroups(after, resolver).map(
+      if (stop()) return false;
+      const next = draftingGroups(after, resolver, undefined, stop).map(
         ({ objects, owner }) => ({
           ids: objects.map((o) => o.id),
           owner: owner && identity(owner, { x: 0, y: 0 }),
         }),
       );
-      return equalJsonValue(owners, next);
+      return !stop() && equalJsonValue(owners, next);
     },
   };
 }
@@ -465,6 +470,10 @@ export function packBranchesV2(
         maxShift,
       );
       if (!move || stop()) continue;
+      const notes = ink.length
+        ? moveNotes(best.final, resolver, geometry.paths, move, stop)
+        : undefined;
+      if ((ink.length && !notes) || stop()) break;
       const next = applyChannelMove(
         ir.source,
         resolver,
@@ -473,9 +482,7 @@ export function packBranchesV2(
         ir.presentedSource,
         { move, paths: geometry.paths, labels: geometry.labels },
         ports,
-        ink.length
-          ? moveNotes(best.final, resolver, geometry.paths, move)
-          : undefined,
+        notes,
       );
       if (next !== best) {
         best = next;
