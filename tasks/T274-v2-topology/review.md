@@ -1600,3 +1600,126 @@ was the known RC snapshot at plan.slow.test.ts:147. In both runs
 the RC project and SVG matched the previously verified main branch
 bytes and passed the electrical check. No fixtures or limits were
 changed. Report final full-corpus results on the PR.
+
+## Thirty-fifth PR review
+
+The independent review of `c266a98c` found a P2 delivery gap before
+drawing refinement. A cancellation at that boundary on all 295
+drawings with drafting reached 287 V2 finishes and eight fallbacks.
+Four finishes produced different verified signal edits. All four
+returned the previous edits after cancellation. This reproducible
+loss warrants a fix. Test a separate unselected trial to guard
+against prematurely publishing its internal improvements.
+
+A further reproduction with a capacitor, resistor and capacitor in
+a ring exposed the same gap during post-route placement refinement.
+When cancelled after a successful move, the previous drawing was
+returned. Retain the verified improvement after checking clearance
+against locked drafting. Do not save a provisional move that fails
+this outer check.
+
+### Changes and verification
+
+The normal V2 entry point now gives the incumbent a delivery
+callback when the caller sets a deadline or cancellation signal
+and the drawing has drafting objects. The post-route search
+passes accepted placements through locked-object clearance before
+that callback. The signal pass reports accepted moves, and the
+caption passes report each changed drawing. An interrupted warning
+check still leaves the previous complete pair in place. Neither a
+span trial nor a placement trial can publish its own finishing
+steps. V1 and untimed delivery keep their existing behaviour.
+
+Five new regressions exercise these boundaries. The signal
+callback and delivery tests failed on `c266a98c`. Interrupting
+an actual post-route improvement also reproduced the loss before
+the corresponding fix. The control tests verify that a shortened
+trial awaiting comparison and a placement inside a locked title
+do not displace the incumbent. The two topology suites passed
+203 tests and the signal suite passed 19. All four focused files
+passed 306 tests. The eleven timing-sensitive files passed 272
+tests serially. Symmetry tests took 11.56, 5.76 and 5.48 seconds.
+The large cascade and latch took 1.91 and 1.89 seconds. The full
+layout suite passed 2,182 tests, editor layout 126, derived geometry
+524 and routing 26. Build, typecheck, format, lint, dead code,
+links, generators, vendor checks and diff checks passed.
+
+On 295 inputs with drafting, interrupt the first accepted
+post-route placement in `c266a98c` and the revised planner.
+The same 69 improvements cleared the outer check. The earlier
+version returned none of them. The revised version returned all
+69, including 19 with changed warnings. On drawings without
+an improvement the probe stopped before the next phase. The
+comparison reached 287 native V2 plans with eight fallbacks.
+In a separate run on the same inputs, stop between the signal
+and caption passes. Both versions selected four signal changes.
+The parent lost all four on cancellation and the revision
+retained all four. The other 283 native outputs agreed. Each
+returned drawing was replayed and independently checked for
+electrical integrity and drafting warnings. These observations
+measure interruption behaviour, not normal scoring gains.
+
+A separate cancellation probe on the same 295 inputs stopped at
+the first caption improvement, or at the end of that phase when
+there was none. It retained 106 label repairs, eight drafting-edge
+changes and one alignment. The other 172 native plans kept their
+edits. Every delivered result agreed with its warning audit.
+All 15 cases that lost a completed reroute in `f16f185b` retained
+that reroute before packing. The counts include seven additional
+post-route checkpoints on three of these inputs.
+
+Compared with `c266a98c`, routing, overlap, and label probes
+matched on 2,088 original inputs and 2,064 stored replays. The
+probes verified 35,941 interrupted full audit attempts, 8,166
+wire overlap interruptions, 236,469 label stop and retry pairs,
+and 3,291 interruptions in label repair on 1,097 labelled
+replays. All 3,000 weighted router grids and the 19 stress
+drawings matched. The independent build check covered all 700
+compiled files. Only three modules changed. All frozen candidate
+schedules and comparison controls matched.
+
+On all 295 inputs, the topology handoff probe still retained
+251 improvements over `fcf1e821`, with 23 updated warning sets.
+All four delivery probes passed on all 295 drawings. In particular,
+an interrupted optional warning check preserved the previous
+complete pair in all 273 triggered plans. With the signal present
+and no interruption, edits and warnings matched `c266a98c`.
+The 1,085 interrupted topology trials retained 520 improvements
+and 565 originals. At the full entry point 279 interruptions
+retained 239 improvements and 40 originals. Both uninterrupted
+32-drawing controls matched the previous commit.
+
+The full local build and `pnpm test:local --maxWorkers=4` passed
+11,572 tests with seven skipped using an isolated PostgreSQL 16
+cluster. Running the three timing-sensitive suites separately
+passed 18 tests. The macro-floorplan suite passed all five tests.
+On the previous commit GitHub Actions had 16 and 15 timing failures
+in two attempts. The full Vitest run on the second runner took
+663 seconds compared with 433 seconds on the preceding successful
+check. Each failure was a timeout or elapsed-time assertion.
+No test limit or CI setting changed.
+
+V1 output and status matched on all 661 inputs, including 16
+refusals and 13 existing integrity failures. The two unplaced
+CircuitThink runs matched the parent. Of the 100 inputs 96 improved
+over the merged baseline, including 58 of 61 with independent
+unmarked connectivity. The parent passed its full 2,088-input
+comparison with 38 of 50 improvements in the fixed group, 11.90
+percent lower energy in that group and 14.33 percent lower energy
+across all 2,064 scored inputs. Report the new head's full paired
+quality, independent checks and single-worker timing on the PR.
+
+Five synthetic banks reproduced the earlier results on 640
+distinct fingerprints. A total of 626 improved and aggregate
+energy fell by 21.88 percent. After renaming and permuting
+inputs, 123 of 128 improved.
+
+The default slow suite passed 51 tests, skipping 25 optional
+bridge tests. With Python 3.14 and NetworkX 3.7, the first run
+passed 23 of 25. The check waiting for the Python PID passed on
+rerun at its original timeout. The rerun passed 24 of 25. The
+remaining RC fixture assertion at `plan.slow.test.ts:147` is also
+present on main. Both the native project and the SVG were
+byte-identical to the previously checked main outputs in both
+runs. The electrical equivalence check passed. All original
+fixtures, assertions, time limits and CI settings were retained.

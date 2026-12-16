@@ -2466,7 +2466,10 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   winner, preserving the R150 allowance for existing overlaps with
   the original instance owner. A timed plan completes the first valid
   drawing and its warnings together before optional refinement. Keep
-  the last checked pair between searches. Save a rerouted winner before
+  the last checked pair between searches. Retain a post-route placement
+  improvement only after checking its clearance from locked drafting.
+  Save each verified signal track or caption change to the incumbent
+  before the next probe or refinement. Save a rerouted winner before
   packing and any completed module improvement before repacking.
   When a search selects a new drawing, retain it with its warnings
   before starting another trial. An improvement inside an unaccepted

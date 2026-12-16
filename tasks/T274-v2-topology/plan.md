@@ -967,3 +967,23 @@ Cover both findings in the existing topology suites. Update the
 layout specification and record results. Recheck the frozen
 controls, complete acceptance, independent inputs and timing.
 Keep scoring, candidate order, limits, V1 and existing tests intact.
+
+## Thirty-fifth PR review follow-up
+
+In `packages/auto-layout/src/v2/plan-v2.ts` and `src/signal-tracks.ts`,
+retain a verified signal slide before continuing work on a timed
+incumbent with drafting. Check the transitions to caption refinement
+for the same issue. Keep all inner trial edits private until the
+outer comparison accepts the drawing. Cover acceptance, interruption
+and trial isolation in `test/signal-tracks.test.ts` and
+`test/v2-topology.test.ts`. Document the delivery rule and record
+verification in this task. Repeat the frozen controls, independent
+checks, full corpus and timing. Keep scheduling, budgets, V1,
+scoring, fixtures and test limits unchanged.
+
+Also close the equivalent gap in `src/v2/post-route-refine.ts`.
+A three-component circuit shows that cancellation after an accepted
+move can lose the lower-energy drawing. Pass the result to timed
+delivery only after the outer clearance check for locked drafting.
+Test both a real improvement and a conflicting provisional result.
+Keep the default post-route search and the LLM entry point unchanged.

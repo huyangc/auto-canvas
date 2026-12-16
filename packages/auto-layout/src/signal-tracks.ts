@@ -38,6 +38,11 @@ import { signalTrackCandidates } from "./track-candidates.js";
 import { preview, replayEdits, type ReplayCheck } from "./transaction.js";
 import type { AutoLayoutResult } from "./types.js";
 
+type OnWinner = (drawing: {
+  result: AutoLayoutResult;
+  final: SchematicDocument;
+}) => void;
+
 const trackLimits = {
   R181: { probes: 36, replays: 12, changes: 3 },
   R182: { probes: 56, replays: 16, changes: 5 },
@@ -62,6 +67,7 @@ export function improveSignalTracks(
     prefix: SchematicEdit[];
   }>,
   acceptReplay?: ReplayCheck,
+  onWinner?: OnWinner,
 ) {
   const revisit = pass === "R188";
   const shorten = pass !== "R181";
@@ -243,6 +249,7 @@ export function improveSignalTracks(
       changes++;
       final = after;
       before = audit;
+      onWinner?.({ result, final });
       for (const route of routes) moved.add(route.id);
     }
   };
@@ -270,6 +277,7 @@ export function refineDrawing(
   reservedEdits = 0,
   checkPorts?: PortCheck,
   acceptReplay?: ReplayCheck,
+  onWinner?: OnWinner,
 ) {
   let drawing = { result, final };
   const drafting = source.drafting?.objects.length;
@@ -321,6 +329,7 @@ export function refineDrawing(
       gateSource,
       reservedEdits,
     );
+    if (cleared !== drawing) onWinner?.(cleared);
     const polished = drafting
       ? clearDraftingEdges(
           source,
@@ -331,6 +340,7 @@ export function refineDrawing(
           reservedEdits,
         )
       : cleared;
+    if (polished !== cleared) onWinner?.(polished);
     retainedRule("R184", polished.result.edits, drawing.result.edits);
     drawing = polished;
   }
@@ -359,6 +369,7 @@ export function refineDrawing(
       gateSource,
       reservedEdits,
     );
+    if (aligned !== drawing) onWinner?.(aligned);
     retainedRule("R186", aligned.result.edits, drawing.result.edits);
     drawing = aligned;
   }
