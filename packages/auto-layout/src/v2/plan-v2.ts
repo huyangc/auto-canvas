@@ -23,7 +23,12 @@ import { netlistPresentation } from "../netlist-presentation.js";
 import { improveSignalTracks, refineDrawing } from "../signal-tracks.js";
 import { reusePlanning } from "../planning-reuse.js";
 import { timePlanning } from "../timing.js";
-import { replayEdits, reusePreviews } from "../transaction.js";
+import {
+  replayEdits,
+  reusePreviews,
+  type ReplayCheck,
+} from "../transaction.js";
+import { comparable } from "./topology-graph.js";
 import type {
   AutoLayoutOptions,
   AutoLayoutResult,
@@ -530,7 +535,11 @@ export function planAutoLayoutV2(
             : refined.outcome;
           if ((options.search?.evaluations ?? 24) <= 0 || fixed.size)
             return passed(winner);
-          const finish = (winner: EmitOutcomeV2, stop = stopped) => {
+          const finish = (
+            winner: EmitOutcomeV2,
+            stop = stopped,
+            acceptReplay?: ReplayCheck,
+          ) => {
             const tracks = improveSignalTracks(
               document,
               resolver,
@@ -538,6 +547,11 @@ export function planAutoLayoutV2(
               winner.finalDocument,
               stop,
               ir.presentedSource,
+              0,
+              "R181",
+              undefined,
+              undefined,
+              acceptReplay,
             );
             return refineDrawing(
               document,
@@ -546,6 +560,9 @@ export function planAutoLayoutV2(
               tracks.final,
               stop,
               ir.presentedSource,
+              0,
+              undefined,
+              acceptReplay,
             );
           };
           const original = finish(winner);
@@ -560,8 +577,20 @@ export function planAutoLayoutV2(
             finish,
             stopped,
           );
-          const pack = (drawing: typeof original, stop = stopped) =>
-            packBranchesV2(ir, drawing, resolver, options, stop);
+          const pack = (
+            drawing: typeof original,
+            stop = stopped,
+            acceptReplay?: ReplayCheck,
+          ) =>
+            packBranchesV2(
+              ir,
+              drawing,
+              resolver,
+              options,
+              stop,
+              undefined,
+              acceptReplay,
+            );
           const incumbent = pack(routedWinner);
           if (layouts !== routedList || stopped()) return passed(incumbent);
           // Build independent initial layouts from the unplaced circuit.
@@ -608,7 +637,8 @@ export function planAutoLayoutV2(
                 resolver,
                 options,
                 emitClearLayout,
-                (o, stop) => pack(finish(o, stop), stop),
+                (o, stop) =>
+                  pack(finish(o, stop, comparable), stop, comparable),
                 stopped,
               ),
             );

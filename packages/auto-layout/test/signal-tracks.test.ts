@@ -1,4 +1,5 @@
 import * as energy from "../src/v2/energy.js";
+import { comparable } from "../src/v2/topology-graph.js";
 import { expect, it, vi } from "vitest";
 import * as candidates from "../src/track-candidates.js";
 import * as planning from "../src/planning-reuse.js";
@@ -578,3 +579,59 @@ it("returns the accepted source replay for refinement metrics", () => {
     replay.mockRestore();
   }
 });
+
+it.each(["preview", "replayEdits"] as const)(
+  "keeps an oversized track %s out of trial validation",
+  (call) => {
+    const { doc, final, result } = fixture(false);
+    const real = transactions[call];
+    const tx = vi
+      .spyOn(transactions, call)
+      .mockImplementation(
+        (...args: Parameters<typeof transactions.preview>) => {
+          const response = real(...args);
+          if (!response.ok) return response;
+          const enlarged = structuredClone(response.document);
+          const wire = enlarged.routes[0]!;
+          while (enlarged.junctions.length <= 128) {
+            const i = enlarged.junctions.length;
+            enlarged.junctions.push({
+              id: "tap-" + i,
+              netId: wire.netId,
+              position: { x: 20 * i, y: 5000 },
+            });
+          }
+          return { ...response, document: enlarged };
+        },
+      );
+    const inspect = vi.spyOn(audit, "auditWithPairs");
+    const check = vi.spyOn(energy, "checkTrialGate0V2");
+    try {
+      const kept = improveSignalTracks(
+        doc,
+        resolver,
+        result,
+        final,
+        () => false,
+        doc,
+        0,
+        "R181",
+        undefined,
+        undefined,
+        comparable,
+      );
+      expect(tx).toHaveBeenCalled();
+      expect(inspect.mock.calls.some(([drawing]) => !comparable(drawing))).toBe(
+        false,
+      );
+      expect(check.mock.calls.some(([, drawing]) => !comparable(drawing))).toBe(
+        false,
+      );
+      expect(kept.result).toBe(result);
+    } finally {
+      tx.mockRestore();
+      inspect.mockRestore();
+      check.mockRestore();
+    }
+  },
+);

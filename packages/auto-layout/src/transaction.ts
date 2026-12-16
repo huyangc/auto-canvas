@@ -19,6 +19,9 @@ import {
 } from "./rail-marker-identity.js";
 import type { PinGroup } from "./route.js";
 
+/** A private trial may bound the drawings it can afford to validate. */
+export type ReplayCheck = (doc: SchematicDocument) => boolean;
+
 // These snapshots are read-only inside planning. Scope reuse to one synchronous
 // public call, so edits to a caller's document or resolver can never stale it.
 type Preview = ReturnType<typeof executeTransaction>;

@@ -830,6 +830,7 @@ export function emitAndPolishLayoutV2(
       resolver,
       drawnBodies,
       stop,
+      stop ? comparable : undefined,
     );
     if (!leads || stop?.()) return null;
     if (

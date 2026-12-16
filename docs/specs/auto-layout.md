@@ -2347,7 +2347,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   conflict ranking and between clearance reads while seating labels and
   retrying drafting groups. Check between contact and junction dot
   queries for each object, including after processing the previous
-  contacts. Check before moving to the next object in a group, before
+  contacts. While collecting drafting intersections check between
+  objects, instances and routes. Cache only complete contact lists.
+  Check before moving to the next object in a group, before
   retrying Base Net pin lookups on the Logical Net in either drawing,
   after port clearance before scanning net ownership, between
   visible annotations when validating a marker, between
@@ -2388,8 +2390,10 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   64 drafting objects on the incumbent, emitted and finished drawings.
   For a topology trial, apply these limits from the routed replay onward,
   including before auditing repairs, before and after marker polishing
-  and before validating a replayed caption move. Ordinary V2 emission
-  does not use this comparison limit.
+  and before validating a replayed caption move. Check individual MOS
+  body-lead repairs, track previews, source replays, lead shortening
+  and channel or branch moves before their internal validation. Ordinary
+  emission and refinement do not use this comparison limit.
 
   Require the normal V2 edit replay and Gate 0 checks, unchanged terminal
   partitions and drawing guards for a rerouted tree. Preserve established

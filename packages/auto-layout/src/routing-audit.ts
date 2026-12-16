@@ -626,24 +626,41 @@ function draftingContacts(
   ink: ReturnType<typeof draftingBounds>,
   boxes: ReturnType<typeof visibleInstanceBounds>,
   routes: readonly AuditRoute[],
+): DraftingContact[];
+function draftingContacts(
+  ink: ReturnType<typeof draftingBounds>,
+  boxes: ReturnType<typeof visibleInstanceBounds>,
+  routes: readonly AuditRoute[],
+  stop: (() => boolean) | undefined,
+): DraftingContact[] | undefined;
+function draftingContacts(
+  ink: ReturnType<typeof draftingBounds>,
+  boxes: ReturnType<typeof visibleInstanceBounds>,
+  routes: readonly AuditRoute[],
+  stop?: () => boolean,
 ) {
   const hits: DraftingContact[] = [];
   for (const { id, bounds } of ink) {
-    for (const box of boxes)
+    if (stop?.()) return;
+    for (const box of boxes) {
+      if (stop?.()) return;
       if (boxesIntersect(box.bounds, bounds))
         hits.push({
           objectId: id,
           instanceId: box.id,
           message: `Instance ${box.id} intersects drafting ${id}`,
         });
-    for (const { route, geometry } of routes)
+    }
+    for (const { route, geometry } of routes) {
+      if (stop?.()) return;
       if (geometry.segments.some((s) => entersBox(s.from, s.to, bounds, 0)))
         hits.push({
           objectId: id,
           message: `Route ${route.id} intersects drafting ${id}`,
         });
+    }
   }
-  return hits;
+  return stop?.() ? undefined : hits;
 }
 
 function draftingMessages(
@@ -681,11 +698,13 @@ export function auditDrafting(
         if (geometry) routes.push({ route, geometry });
       }
       if (stop?.()) return;
-      return draftingContacts(ink, boxes, routes);
+      return draftingContacts(ink, boxes, routes, stop);
     },
     (value) => value !== undefined,
   );
-  if (hits && !stop?.()) return draftingMessages(hits, owners);
+  if (!hits || stop?.()) return;
+  const messages = draftingMessages(hits, owners);
+  if (!stop?.()) return messages;
 }
 
 /** Replace only the R10 warnings describing drafting ink on this replay. */

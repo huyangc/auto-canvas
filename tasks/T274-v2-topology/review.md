@@ -773,3 +773,50 @@ from 85.460 to 83.957 seconds in total (1.76%), but only 0.43% across
 the seven existing stress drawings, with individual slowdowns.
 These savings do not resolve the timing variability. Do not add
 this cache to the product.
+
+## Round 21 — changes-requested
+
+Independent review passed 135 focused tests. An inner MOS body-lead
+replay and an inner track adjustment can still start validation before
+the emitter or selection boundary sees that their outputs exceed the
+comparison limits. Also, the lightweight drafting audit could scan all
+remaining objects after the reserve expired on one of them.
+
+### Fix and verification
+
+CI on `64b679cf` reported four timing failures: 30.824 and 16.264
+seconds in the two symmetry tests, 5.687 seconds in the large cascade
+and a timeout in the clocked latch. The engine checks passed. No
+functional assertion failed. Keep the original limits and CI unchanged.
+
+Five new tests failed before the fix. The local and source replays of
+a signal-track move now skip an oversized drawing before inspection,
+and a body repair that crosses a limit aborts the private trial. The
+same optional predicate guards the other geometry-changing refinements.
+The untimed emitter still supports large drawings. Contact scans now
+stop between boxes and routes. A retry in the same planning call
+recomputes interrupted contacts and reuses the complete answer.
+
+Both topology files passed 133 tests. The four focused files passed
+236 tests. All 235 tests in the ten timing-sensitive files passed
+serially with the original limits. The two symmetry tests took 10.44
+and 5.91 seconds, the large cascade 2.27 and the latch 1.46 seconds.
+The layout, editor layout and derived suites passed 2,111, 126 and 524
+tests respectively. The signal-track suite also passed all 18 tests.
+All static, documentation, component and vendor checks passed.
+
+The slow run passed 51 tests and skipped 25 optional Python tests.
+Separately Python 3.14 with NetworkX 3.7 passed 24 of 25. Only
+the known RC assertion at plan.slow.test.ts:147 failed. Both
+generated files match the main branch byte for byte and the result
+is electrically equivalent.
+
+All 700 compiled files matched the snapshot. All 3,000 weighted
+routing checks matched. All 19 stress drawings kept the previous
+edit hashes, energies and routing metrics. Gate 0 reports on all
+2,088 unmodified inputs matched on the baseline, the public path
+and the uninterrupted private path. All 1,085 partial searches
+under injected cancellation replayed safely. Of these, 522 retained
+a verified improvement and 563 retained the input. Edits and scores
+for both arms on 100 separate unplaced CircuitThink inputs matched
+the previous measurement.

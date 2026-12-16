@@ -61,6 +61,7 @@ import {
   restorePinGroups,
   terminalPartition,
   lostNameClaim,
+  type ReplayCheck,
 } from "./transaction.js";
 import {
   assignRailHosts,
@@ -1924,6 +1925,7 @@ export function routeVisibleBulkConnections(
   resolver: SymbolResolver,
   bodies: ReadonlySet<string>,
   stopped: (() => boolean) | undefined,
+  acceptReplay?: ReplayCheck,
 ): BodyLeads | undefined;
 export function routeVisibleBulkConnections(
   original: SchematicDocument,
@@ -1931,6 +1933,7 @@ export function routeVisibleBulkConnections(
   resolver: SymbolResolver,
   bodies: ReadonlySet<string>,
   stopped?: () => boolean,
+  acceptReplay?: ReplayCheck,
 ): BodyLeads | undefined {
   // Discard the entire private repair if interrupted, including any leads
   // already restored. Never report unvisited bodies as routed or missing.
@@ -2054,6 +2057,7 @@ export function routeVisibleBulkConnections(
         const next = preview(working, resolver, wire.edits);
         if (stop()) return;
         if (!next.ok) continue;
+        if (acceptReplay && !acceptReplay(next.document)) return;
         const audit = auditRouting(next.document, resolver);
         if (stop()) return;
         if (audit.unsafeProblems.length) continue;

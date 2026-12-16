@@ -707,3 +707,26 @@ selection boundary. Update the specification and review record.
 Use the same acceptance commands and verification protocol. Include
 all shared size checks in both arms of the ablations. Keep the
 choice of placement strategy, source groups and baseline fixed.
+
+## Twenty-first PR review follow-up
+
+Address the three P2 issues on `64b679cf`. Pass the existing topology
+replay size predicate down to nested validations. In
+packages/auto-layout/src use a shared predicate type in transaction.ts.
+Pass it from v2/label-and-emit.ts into the private body-lead pass in
+route.ts. Pass it from v2/plan-v2.ts through signal-tracks.ts to the
+local and source replays and through the other geometry-changing
+passes in channel-compaction.ts, leading-edge.ts and v2/branch-packing.ts.
+Check before auditing proposals and replays. An oversized candidate
+cannot displace the accepted drawing. Keep the limits off ordinary
+refinement, V1 and public wire routing.
+
+In routing-audit.ts check the time between objects and before
+switching from instance to route contacts during interruptible
+drafting checks. Keep incomplete contact lists out of the planning
+memo and keep public routing audits complete. Update the specification
+and review record. Add tests in test/signal-tracks.test.ts and
+test/v2-topology{,-guards}.test.ts for size guards on both replays
+and body repairs and for contact interruption, retry and reuse.
+Repeat the existing acceptance and control checks. Keep the search,
+public scoring and validation, cohorts and budgets fixed.

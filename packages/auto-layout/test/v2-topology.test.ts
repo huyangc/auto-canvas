@@ -22,6 +22,7 @@ import {
   runErcChecks,
 } from "@icm/derived";
 import { draftingBounds } from "../src/geometry.js";
+import * as geometry from "../src/geometry.js";
 import * as audits from "../src/routing-audit.js";
 import * as planning from "../src/planning-reuse.js";
 import * as markerAnchors from "../src/v2/marker-anchors.js";
@@ -2446,6 +2447,53 @@ it.each(["routes", "junctions", "drafting"] as const)(
       polish.mockRestore();
       replay.mockRestore();
       ready.mockRestore();
+    }
+  },
+);
+
+it.each(["boxes", "routes"] as const)(
+  "discards partial drafting contacts when interrupted in %s",
+  (phase) => {
+    const { doc } = draftingReplay();
+    const boxes = vi.spyOn(geometry, "boxesIntersect");
+    let reads = 0;
+    const real = planning.plannedGeometry;
+    const path = vi
+      .spyOn(planning, "plannedGeometry")
+      .mockImplementation((...args) => {
+        const original = real(...args);
+        if (!original) return original;
+        return {
+          ...original,
+          get segments() {
+            reads++;
+            return original.segments;
+          },
+        };
+      });
+    try {
+      planning.reusePlanning(() => {
+        const stop = () =>
+          phase === "boxes" ? boxes.mock.calls.length > 0 : reads > 0;
+        expect(
+          audits.auditDrafting(doc, resolver, undefined, stop),
+        ).toBeUndefined();
+        expect(boxes).toHaveBeenCalledTimes(phase === "boxes" ? 1 : 2);
+        expect(reads).toBe(phase === "boxes" ? 0 : 1);
+        const complete = [
+          "Instance a intersects drafting authored",
+          "Route branch intersects drafting caption",
+        ];
+        expect(audits.auditDrafting(doc, resolver)).toEqual(complete);
+        expect(path).toHaveBeenCalledTimes(2);
+        expect(
+          audits.auditDrafting(doc, resolver, undefined, () => false),
+        ).toEqual(complete);
+        expect(path).toHaveBeenCalledTimes(2);
+      });
+    } finally {
+      boxes.mockRestore();
+      path.mockRestore();
     }
   },
 );

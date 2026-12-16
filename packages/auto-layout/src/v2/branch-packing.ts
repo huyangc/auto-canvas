@@ -1,3 +1,4 @@
+import type { ReplayCheck } from "../transaction.js";
 import { type MatchedModuleV2 } from "./placer-module-layout.js";
 import { translateDraftingObject, type SchematicEdit } from "@icm/edit-engine";
 import { createLabelClearanceContext, pointOnSegment } from "@icm/derived";
@@ -413,6 +414,7 @@ export function packBranchesV2(
   options: AutoLayoutOptions,
   stopped: () => boolean,
   module?: MatchedModuleV2,
+  acceptReplay?: ReplayCheck,
 ) {
   const { deadline, evaluations = 24 } = options.search ?? {};
   const stop = () =>
@@ -490,6 +492,7 @@ export function packBranchesV2(
         { move, paths: geometry.paths, labels: geometry.labels },
         ports,
         notes,
+        acceptReplay,
       );
       if (next !== best) {
         best = next;
