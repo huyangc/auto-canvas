@@ -107,10 +107,10 @@ export function separated(ctx: Context, label: Rect, body: Rect) {
 // Keep the optional spacing preference separate from actual contact.
 // An expanded centreline box can include space beyond a flat cap or
 // inside a dash gap. Neither alone is evidence of a repaired strike.
-export function wiresAtInk(ctx: Context) {
+export function wiresAtInk(ctx: Context, stopped?: () => boolean) {
   return (box: Rect, minimum = 0) => {
     const ink = ctx.wireInkAt(box);
-    if (!minimum) return ink;
+    if (!minimum || stopped?.()) return ink;
     const near = ctx.drawnWiresAt({
       x: box.x - minimum,
       y: box.y - minimum,
@@ -156,8 +156,11 @@ function labelReadings(
           a.anchor.kind === "object"
             ? bodies.get(a.anchor.objectId)
             : undefined;
+        if (stopped?.()) return;
         const findings = ctx.findingsAt(a);
+        if (stopped?.()) return;
         const wires = strokes(box);
+        if (stopped?.()) return;
         entries.push([
           a.id,
           {

@@ -1,4 +1,5 @@
 import {
+  type createLabelClearanceContext,
   deriveDocumentContactEvidence,
   endpointKey,
   isVisibleEndpoint,
@@ -70,6 +71,24 @@ export interface DraftingGroup {
   owner?: Owner;
 }
 
+/** A seat is usable only after both independent queries finish. Only
+ * ordinary contacts can inherit an authored owner overlap, never a dot. */
+export function draftingBoxClear(
+  context: Pick<
+    ReturnType<typeof createLabelClearanceContext>,
+    "conflictsAt" | "dotsAt"
+  >,
+  bounds: Rect,
+  id: string,
+  stop?: () => boolean,
+  allowedOwner?: string,
+): boolean {
+  if (stop?.()) return false;
+  const hits = context.conflictsAt(bounds, id);
+  if (stop?.() || hits.some((hit) => hit !== allowedOwner)) return false;
+  return context.dotsAt(bounds).length === 0 && !stop?.();
+}
+
 /** R150 exempts only an existing overlap with the original instance owner. */
 export function authoredOwnerOverlaps(
   source: SchematicDocument,
@@ -83,10 +102,12 @@ export function authoredOwnerOverlaps(
   if (stop?.()) return;
   const sourceInk = draftingBounds(source, resolver);
   for (const group of groups) {
+    if (stop?.()) return;
     if (group.owner?.kind !== "instance") continue;
     const owner = group.owner;
     const part = sourceParts.find((p) => p.id === owner.id);
     for (const object of group.objects) {
+      if (stop?.()) return;
       const ink = sourceInk.find((b) => b.id === object.id);
       if (part && ink && boxesIntersect(part.bounds, ink.bounds))
         ownerOverlaps.set(object.id, owner.id);
@@ -113,7 +134,8 @@ export function draftingGroups(
     if (stop?.()) return [];
     const indices = [remaining.values().next().value!];
     remaining.delete(indices[0]!);
-    for (const i of indices)
+    for (const i of indices) {
+      if (stop?.()) return [];
       for (const j of remaining) {
         const a = ink[i]!.bounds,
           b = ink[j]!.bounds;
@@ -127,6 +149,7 @@ export function draftingGroups(
           remaining.delete(j);
         }
       }
+    }
     const members = indices.map((i) => objects[i]!);
     const locked = members.some(
       (o) =>

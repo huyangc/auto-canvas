@@ -61,6 +61,7 @@ export function repairObjectNetLabelOwnershipV2(
     ) {
       // The stub retains the label's Net. Move its text away from the
       // conducting lead, within one grid step of the existing seat.
+      if (stop?.()) return result;
       const { position } = a.anchor;
       const candidate = [-grid, grid]
         .map((offset): Annotation => ({
@@ -70,7 +71,8 @@ export function repairObjectNetLabelOwnershipV2(
             position: integerPoint({ x: position.x, y: position.y + offset }),
           },
         }))
-        .find((seat) => ctx.clearAt(seat));
+        .find((seat) => !stop?.() && ctx.clearAt(seat));
+      if (stop?.()) return result;
       if (candidate) {
         repairEdits.push({
           kind: "upsert_schematic_annotation",
@@ -80,6 +82,7 @@ export function repairObjectNetLabelOwnershipV2(
         continue;
       }
     }
+    if (stop?.()) return result;
     const objectId = a.anchor.kind === "object" ? a.anchor.objectId : undefined;
     const inst =
       objectId !== undefined
@@ -95,6 +98,7 @@ export function repairObjectNetLabelOwnershipV2(
         (a.kind === "net-label" &&
           inst !== undefined &&
           afterOwnership.flagAt(a)));
+    if (stop?.()) return result;
     if (!reseat || !inst?.placement) {
       if (a !== original)
         repairEdits.push({
@@ -173,7 +177,9 @@ export function repairObjectNetLabelOwnershipV2(
           },
         };
         const box = ctx.measure(cand).inkBounds;
+        if (stop?.()) return result;
         if (afterOwnership.flagAt(cand, box)) continue;
+        if (stop?.()) return result;
         if (port) {
           if (!ctx.clearAt(cand, box)) continue;
         } else {
@@ -189,7 +195,9 @@ export function repairObjectNetLabelOwnershipV2(
       }
       if (chosen) break;
     }
+    if (stop?.()) return result;
     chosen ??= a !== original && (!port || ctx.clearAt(a)) ? a : undefined;
+    if (stop?.()) return result;
     if (!chosen) continue;
     repairEdits.push({
       kind: "upsert_schematic_annotation",

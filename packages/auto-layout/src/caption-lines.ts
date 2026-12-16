@@ -77,6 +77,7 @@ export function alignCaptionLines(
   let probes = 4096;
 
   function member(a: Annotation) {
+    if (stopped()) return;
     const { anchor } = a;
     if (
       anchor.kind !== "object" ||
@@ -94,20 +95,21 @@ export function alignCaptionLines(
     if (!body) return;
     const { inkBounds: old, position } = ctx.measure(a);
     if (
+      stopped() ||
       ctx.findingsAt(a).struck.length ||
+      stopped() ||
       ctx.wireInkAt(old).length ||
-      owner.flagAt(a)
+      stopped() ||
+      owner.flagAt(a) ||
+      stopped()
     )
       return;
     const original = originals.get(a.id);
-    if (
-      original &&
-      (original.locked ||
-        (before ??= createLabelOwnership(gateSource, resolver)).flagAt(
-          original,
-        ))
-    )
-      return;
+    if (original) {
+      if (original.locked) return;
+      before ??= createLabelOwnership(gateSource, resolver);
+      if (stopped() || before.flagAt(original) || stopped()) return;
+    }
     const needsHelp =
       captionMargin(old, body, bodies.values()) <= CAPTION_TIE ||
       separated(ctx, old, body);
@@ -122,6 +124,7 @@ export function alignCaptionLines(
     ignore: Set<string>,
     port: boolean,
   ) {
+    if (stopped()) return;
     const { a, anchor, old, body, position, needsHelp, reach } = m;
     const seat: Annotation = {
       ...a,
@@ -154,6 +157,7 @@ export function alignCaptionLines(
       (!needsHelp && next > reach + grid / 3) ||
       (port && oppositePortSide(body, old, box)) ||
       captionMargin(box, body, bodies.values()) < grid / 5 ||
+      stopped() ||
       separated(ctx, box, body)
     )
       return;
@@ -164,13 +168,14 @@ export function alignCaptionLines(
       width: box.width + 2 * pad,
       height: box.height + 2 * pad,
     };
+    if (stopped() || !ctx.clearAt(seat, box, ignore)) return;
+    if (stopped() || ctx.wireInkAt(box).length) return;
+    if (stopped() || owner.flagAt(seat, box)) return;
+    if (stopped() || ctx.enclosedAt(box)) return;
+    if (stopped() || ctx.struckAt(near, a.id).length) return;
+    if (stopped() || ctx.drawnWiresAt(near).length) return;
     if (
-      !ctx.clearAt(seat, box, ignore) ||
-      ctx.wireInkAt(box).length ||
-      owner.flagAt(seat, box) ||
-      ctx.enclosedAt(box) ||
-      ctx.struckAt(near, a.id).length ||
-      ctx.drawnWiresAt(near).length ||
+      stopped() ||
       ctx.labelsWithin(box, a.id, grid / 2).some((id) => !ignore.has(id))
     )
       return;
@@ -203,6 +208,7 @@ export function alignCaptionLines(
         );
         if (!trial.every((s): s is Annotation => !!s)) continue;
         for (const seat of trial) {
+          if (stopped()) return drawing;
           seats.set(seat.id, seat);
           ctx.accept(seat);
         }
@@ -232,11 +238,14 @@ export function alignCaptionLines(
   if (stopped()) return drawing;
   const actual = createLabelOwnership(after, resolver);
   for (const a of seats.values()) {
+    if (stopped()) return drawing;
     const box = actual.context.measure(a).inkBounds;
     if (
       stopped() ||
       !actual.context.clearAt(a, box) ||
+      stopped() ||
       actual.flagAt(a, box) ||
+      stopped() ||
       !equalJsonValue(box, ctx.measure(a).inkBounds)
     )
       return drawing;

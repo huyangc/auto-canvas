@@ -32,6 +32,9 @@ import * as deviceRoles from "../src/v2/energy-device-roles.js";
 import { polishMarkerPositionsV2 } from "../src/v2/marker-polish.js";
 import { followDraftingLabels } from "../src/follow-drafting-labels.js";
 import * as ownership from "../src/label-ownership.js";
+import { alignCaptionLines } from "../src/caption-lines.js";
+import { clearStruckLabels } from "../src/clear-struck-labels.js";
+import { separateLabels } from "../src/separate-labels.js";
 import { seatLabels } from "../src/seat-labels.js";
 import { followNetLabels } from "../src/net-label-seat.js";
 import { repairObjectNetLabelOwnershipV2 } from "../src/v2/label-repair.js";
@@ -927,3 +930,267 @@ it.each([1, 2])(
     }
   },
 );
+
+it.each([1, 2, 3])(
+  "stops inside a rigid drafting group after clearance query %i",
+  (limit) => {
+    const doc = ownedFrame();
+    const frame = doc.drafting?.objects[0];
+    if (frame?.kind !== "rectangle") throw Error("Missing frame");
+    const center = { x: frame.center.x + 40, y: frame.center.y };
+    doc.drafting!.objects.push({
+      ...frame,
+      id: "adjacent",
+      center,
+      anchor: { kind: "free", position: center },
+    });
+    const groups = draftingGroups(doc, resolver);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.objects).toHaveLength(2);
+    const ctx = createLabelClearanceContext(
+      { ...doc, drafting: { objects: [] } },
+      resolver,
+    );
+    const hits = vi.spyOn(ctx, "conflictsAt");
+    const dots = vi.spyOn(ctx, "dotsAt");
+    const context = vi
+      .spyOn(derived, "createLabelClearanceContext")
+      .mockReturnValue(ctx);
+    const base = { edits: [], diagnostics: [], groups: [] };
+    const candidate = structuredClone(base);
+    const original = structuredClone(doc);
+    const finish = vi.fn(() => candidate);
+    try {
+      const stop = () =>
+        hits.mock.calls.length + dots.mock.calls.length >= limit;
+      expect(
+        followDraftingGroups(
+          doc,
+          resolver,
+          base,
+          candidate,
+          groups,
+          finish,
+          stop,
+        ),
+      ).toBe(base);
+      expect(hits).toHaveBeenCalledTimes(Math.ceil(limit / 2));
+      expect(dots).toHaveBeenCalledTimes(Math.floor(limit / 2));
+      expect(context).toHaveBeenCalledTimes(1);
+      expect(finish).not.toHaveBeenCalled();
+      expect(candidate).toEqual(base);
+      expect(doc).toEqual(original);
+    } finally {
+      context.mockRestore();
+      hits.mockRestore();
+      dots.mockRestore();
+    }
+  },
+);
+
+it.each(["findings", "ink"] as const)(
+  "stops a caption comparison after the %s read and recomputes on retry",
+  (stage) => {
+    const doc = namedDevice(),
+      next = structuredClone(doc);
+    const ctx = createLabelClearanceContext(doc, resolver);
+    const findings = vi.spyOn(ctx, "findingsAt");
+    const ink = vi.spyOn(ctx, "wireInkAt");
+    const line = vi.spyOn(ctx, "drawnCrossings");
+    const context = vi
+      .spyOn(derived, "createLabelClearanceContext")
+      .mockReturnValueOnce(ctx);
+    try {
+      reusePlanning(() => {
+        const stop = () =>
+          (stage === "ink" ? ink : findings).mock.calls.length > 0;
+        expect(compareLabelReadings(doc, next, resolver, stop)).toBeUndefined();
+        expect(findings).toHaveBeenCalledTimes(1);
+        expect(ink).toHaveBeenCalledTimes(stage === "ink" ? 1 : 0);
+        expect(line).not.toHaveBeenCalled();
+        expect(compareLabelReadings(doc, next, resolver)).toBe("same");
+        expect(context).toHaveBeenCalledTimes(3);
+      });
+    } finally {
+      context.mockRestore();
+      findings.mockRestore();
+      ink.mockRestore();
+      line.mockRestore();
+    }
+  },
+);
+
+it("stops marker validation between annotations in one drawing", () => {
+  const doc = namedDevice();
+  doc.instances.push({
+    id: "marker",
+    symbolId: "ground",
+    placement: placement(200, 200),
+  });
+  const name = doc.annotations[0];
+  if (!name) throw Error("Missing label");
+  doc.annotations.push({
+    ...name,
+    id: "other",
+    anchor: {
+      kind: "object",
+      objectId: "gain",
+      localOffset: { x: -24, y: 40 },
+      fallbackPosition: { x: -24, y: 40 },
+    },
+  });
+  const probe = {
+    markerId: "marker",
+    anchor: { kind: "instance" as const, id: "gain" },
+    offset: { x: 300, y: 200 },
+  };
+  const ctx = createLabelClearanceContext(doc, resolver);
+  expect(ctx.visible).toHaveLength(2);
+  const struck = vi.spyOn(ctx, "struckAt");
+  const context = vi
+    .spyOn(derived, "createLabelClearanceContext")
+    .mockReturnValue(ctx);
+  try {
+    const result = polishMarkerPositionsV2(
+      doc,
+      doc,
+      doc,
+      resolver,
+      [],
+      [probe],
+      new Set(),
+      undefined,
+      () => struck.mock.calls.length > 0,
+    );
+    expect(struck).toHaveBeenCalledTimes(1);
+    expect(result.edits).toEqual([]);
+    expect(result.document).toBe(doc);
+  } finally {
+    context.mockRestore();
+    struck.mockRestore();
+  }
+});
+
+it.each(["separation", "struck labels", "caption lines"] as const)(
+  "discards %s without querying more labels after the first collision read",
+  (pass) => {
+    const doc = circuit({ a: "resistor", b: "resistor" }, {});
+    for (const [i, instance] of doc.instances.entries()) {
+      const y = i * 200;
+      instance.placement = placement(0, y);
+      doc.annotations.push({
+        id: "name-" + instance.id,
+        kind: "instance-label",
+        rotation: 0,
+        alignment: "middle",
+        locked: false,
+        anchor: {
+          kind: "object",
+          objectId: instance.id,
+          localOffset: { x: -40, y: 0 },
+          fallbackPosition: { x: -40, y },
+        },
+        content: { runs: [{ kind: "text", value: "R" + i }] },
+      });
+    }
+    const result = {
+      edits: [
+        {
+          kind: "move_instance" as const,
+          instanceId: "b",
+          position: { x: 0, y: 210 },
+        },
+      ],
+      diagnostics: [],
+      groups: [],
+    };
+    const replay = transactions.preview(doc, resolver, result.edits);
+    if (!replay.ok) throw Error("Labels did not replay");
+    const drawing = { result, final: replay.document };
+    const original = structuredClone(result);
+    const ctx = createLabelClearanceContext(drawing.final, resolver);
+    const first = vi.spyOn(ctx, "overlapsAt");
+    const findings = vi.spyOn(ctx, "findingsAt");
+    const struck = vi.spyOn(ctx, "struckAt");
+    const ink = vi.spyOn(ctx, "wireInkAt");
+    const crossing = vi.spyOn(ctx, "drawnCrossings");
+    const context = vi
+      .spyOn(derived, "createLabelClearanceContext")
+      .mockReturnValue(ctx);
+    try {
+      const stop = () =>
+        first.mock.calls.length + findings.mock.calls.length > 0;
+      if (pass === "separation") {
+        expect(
+          separateLabels(doc, resolver, result, {}, true, true, stop),
+        ).toBe(result);
+      } else {
+        const run =
+          pass === "struck labels" ? clearStruckLabels : alignCaptionLines;
+        expect(run(doc, resolver, drawing, stop, doc, 0)).toBe(drawing);
+      }
+      expect(first.mock.calls.length + findings.mock.calls.length).toBe(1);
+      expect(struck).not.toHaveBeenCalled();
+      expect(ink).not.toHaveBeenCalled();
+      expect(crossing).not.toHaveBeenCalled();
+      expect(result).toEqual(original);
+    } finally {
+      context.mockRestore();
+      first.mockRestore();
+      findings.mockRestore();
+      struck.mockRestore();
+      ink.mockRestore();
+      crossing.mockRestore();
+    }
+  },
+);
+
+it("stops before trying power label offsets when a strike check used the reserve", () => {
+  const doc = ownedFrame();
+  doc.nets.push({
+    id: "supply",
+    terminals: [{ instanceId: "gain", pinName: "1" }],
+  });
+  doc.annotations.push({
+    id: "power",
+    kind: "power-label",
+    netId: "supply",
+    locked: false,
+    alignment: "middle",
+    rotation: 0,
+    anchor: { kind: "free", position: { x: 0, y: 0 } },
+    content: { runs: [{ kind: "text", value: "VDD" }] },
+  });
+  const ctx = createLabelClearanceContext(doc, resolver);
+  const label = ctx.visible[0];
+  if (!label) throw Error("Missing power label");
+  expect(ctx.struckAt(ctx.measure(label).inkBounds, label.id)).toContain(
+    "gain",
+  );
+  const strikes = vi.spyOn(ctx, "struckAt");
+  const clear = vi.spyOn(ctx, "clearAt");
+  const context = vi
+    .spyOn(derived, "createLabelClearanceContext")
+    .mockReturnValue(ctx);
+  const base = { edits: [], groups: [], diagnostics: [] };
+  try {
+    const stop = () => strikes.mock.calls.length > 0;
+    expect(
+      repairObjectNetLabelOwnershipV2(
+        doc,
+        doc,
+        resolver,
+        base,
+        new Set(["supply"]),
+        stop,
+      ),
+    ).toBe(base);
+    expect(strikes).toHaveBeenCalledTimes(1);
+    expect(clear).not.toHaveBeenCalled();
+    expect(base.edits).toEqual([]);
+  } finally {
+    context.mockRestore();
+    strikes.mockRestore();
+    clear.mockRestore();
+  }
+});

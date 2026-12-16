@@ -39,7 +39,7 @@ export function clearCaptions(
     return;
   const ctx = createLabelClearanceContext(doc, resolver);
   if (stop()) return;
-  const wires = wiresAtInk(ctx);
+  const wires = wiresAtInk(ctx, stop);
   if (stop()) return;
   const guides = captionGuides(doc, ctx);
   if (stop()) return;
@@ -80,13 +80,18 @@ export function clearCaptions(
     const body = bodies.get(anchor.objectId);
     if (!body) continue;
     const { position, inkBounds: old } = ctx.measure(a);
-    const away = gap(old, body),
-      struck = ctx.findingsAt(a).struck.length > 0,
-      inside = ctx.enclosedAt(old);
+    if (stop()) return;
+    const away = gap(old, body);
+    const struck = ctx.findingsAt(a).struck.length > 0;
+    if (stop()) return;
+    const inside = ctx.enclosedAt(old);
+    if (stop()) return;
     if (
       captionMargin(old, body, bodies.values()) >= grid / 5 &&
       !separated(ctx, old, body) &&
+      !stop() &&
       ctx.clearAt(a, old) &&
+      !stop() &&
       !wires(old).length
     )
       continue;
@@ -114,13 +119,14 @@ export function clearCaptions(
       if (
         reach > Math.max(1.5 * grid, away) ||
         (!struck && guides(a, seat, body, old, box)) ||
-        captionMargin(box, body, bodies.values()) < grid / 5 ||
-        !ctx.clearAt(seat, box) ||
-        (!inside && ctx.enclosedAt(box)) ||
-        wires(box, 1).length ||
-        separated(ctx, box, body)
+        captionMargin(box, body, bodies.values()) < grid / 5
       )
         continue;
+      if (stop() || !ctx.clearAt(seat, box)) continue;
+      if (stop() || (!inside && ctx.enclosedAt(box))) continue;
+      if (stop() || wires(box, 1).length) continue;
+      if (stop() || separated(ctx, box, body)) continue;
+      if (stop()) return;
       const score =
         d + reach + ctx.labelsWithin(box, a.id, grid / 2).length * grid;
       if (score < cost) {
@@ -128,6 +134,7 @@ export function clearCaptions(
         choice = seat;
       }
     }
+    if (stop()) return;
     if (!choice) continue;
     ctx.accept(choice);
     edits.push({ kind: "upsert_schematic_annotation", annotation: choice });

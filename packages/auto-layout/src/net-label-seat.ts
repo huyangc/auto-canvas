@@ -392,6 +392,7 @@ export function followNetLabels(
       original ? pins : undefined,
       stop,
     );
+    if (stop?.()) return result;
     if (!seat) continue;
     context.accept(seat.judged);
     judgedAt.set(seat.judged.id, context.measure(seat.judged).inkBounds);
@@ -524,9 +525,11 @@ function seatOnNet(
   const routes = new Set(final.routes.map((r) => r.id));
   // A label clear of wires is not moved onto one: that trades a misread
   // name for text drawn over a wire.
+  if (stop?.()) return;
   const clear = !context
     .findingsAt(label, context.measure(label).inkBounds)
     .struck.some((id) => routes.has(id));
+  if (stop?.()) return;
   // A power label names its rail from the rail's outer side: above a
   // supply rail, below a ground rail.
   const outward =
@@ -539,10 +542,11 @@ function seatOnNet(
     { cost: number[]; seat: Annotation; written: Annotation } | undefined;
   let order = 0;
   const consider = (seat: Annotation, railY?: number) => {
-    if (!onPiece(seat)) return;
+    if (stop?.() || !onPiece(seat)) return;
     const box = context.measure(seat).inkBounds;
-    if (ownership.flagAt(seat, box)) return;
+    if (stop?.() || ownership.flagAt(seat, box) || stop?.()) return;
     const findings = context.findingsAt(seat, box);
+    if (stop?.()) return;
     // Never over another label, free text or a part's symbol.
     if (
       findings.overlapped.length ||
@@ -561,6 +565,7 @@ function seatOnNet(
       order++,
     ];
     // A seat the plan's edits cannot name where it was judged is no seat.
+    if (stop?.()) return;
     const written = write(seat);
     if (written && (!best || lexicographicLess(cost, best.cost)))
       best = { cost, seat, written };
@@ -604,6 +609,7 @@ function seatOnNet(
             segment.from.y === segment.to.y &&
             look.rotation === 0;
           for (const side of [1, -1]) {
+            if (stop?.()) return;
             const normalOffset = railRow
               ? side > 0
                 ? netLabelSideOffset(segment.from, segment.to, rowOffsets.over)

@@ -24,6 +24,7 @@ import {
   type SchematicDocument,
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
+import { draftingBoxClear } from "./drafting-groups.js";
 import { boxesIntersect } from "./geometry.js";
 import { emptyChoices } from "./layout-choices.js";
 import { refinementMetrics, routedScore } from "./refine.js";
@@ -230,7 +231,7 @@ function seat(
   stop?: () => boolean,
 ): Text | undefined {
   const origin = resolveAnchorTargetPosition(doc, target.id);
-  if (!origin) return;
+  if (!origin || stop?.()) return;
   const context = createLabelClearanceContext(doc, resolver);
   if (stop?.()) return;
   const onObject = (at: Point): Text => ({
@@ -252,6 +253,7 @@ function seat(
     sampleText,
     context.routing,
   );
+  if (stop?.()) return;
   const inkCenter = center(sample);
   const v = target.preferred,
     step = Math.max(4, Math.ceil(sample.height / 2));
@@ -295,13 +297,13 @@ function seat(
     };
     if (
       obstacles.some((b) => boxesIntersect(b, box)) ||
-      context.conflictsAt(box, text.id).length ||
-      context.dotsAt(box).length
+      !draftingBoxClear(context, box, text.id, stop)
     )
       continue;
     if (!target.segments) return onObject(p);
     // Persist the actual conductor, including a branch that now lands on a pin.
     for (const segment of target.segments) {
+      if (stop?.()) return;
       const hit = projectPointToRouteSegment(p, segment);
       if (!hit) continue;
       const dx = segment.to.x - segment.from.x,

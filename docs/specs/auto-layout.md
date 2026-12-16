@@ -2343,9 +2343,12 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   of the best remaining estimate. Keep the same validation boundary. Apply the
   100 ms reserve between trial emission stages, before marker moves,
   between marker replay and validation, between label groups during
-  conflict ranking and between their clearance reads while seating labels and
-  retrying drafting groups, between source and trial partition or
-  ownership checks, during track and drawing refinement and in packing.
+  conflict ranking and between clearance reads while seating labels and
+  retrying drafting groups. Check between contact and junction dot
+  queries for each object, and before the next object in a group.
+  Check between visible annotations when validating a marker, between
+  source and trial partition or ownership checks, during track and
+  drawing refinement and in packing.
   Recheck after frame replay and before a new label context, topology
   projection or drafting audit. Check between explicit MOS body
   repairs, before new routing attempts and before replaying or auditing
