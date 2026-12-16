@@ -261,7 +261,12 @@ export function topologyLayoutsV2(
       }
     }
     if (!next || stop()) return Infinity;
-    if (next.total < minimum.total && compareEnergyV2(next, minimum) < 0) {
+    // checkedDrawing already requires both improvements against the
+    // original. A previous winner must not impose a new routing floor.
+    if (
+      next.total < minimum.total ||
+      (next.total === minimum.total && compareEnergyV2(next, minimum) < 0)
+    ) {
       best = alternative;
       minimum = next;
     }

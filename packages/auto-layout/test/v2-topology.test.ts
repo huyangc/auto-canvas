@@ -2587,3 +2587,91 @@ it.each(["boxes", "routes"] as const)(
     }
   },
 );
+
+it.each([
+  [false, false],
+  [true, false],
+  [false, true],
+  [true, true],
+] as const)(
+  "ranks verified layouts by total energy regardless of order (reverse=%s, tie=%s)",
+  (reverse, tie) => {
+    const { doc, ir, guide } = firstGuide();
+    const anchors = captureMarkerAnchorsV2(doc, resolver);
+    const initial = emitAndPolishLayoutV2(
+      ir,
+      guide,
+      resolver,
+      options,
+      anchors,
+    );
+    const [next] = prepareTopologyV2(
+      ir,
+      [guide],
+      resolver,
+      options,
+      () => false,
+    );
+    if (!initial || !next) throw Error("Missing initial ladder layout");
+    const alternative = emitAndPolishLayoutV2(
+      ir,
+      next,
+      resolver,
+      options,
+      anchors,
+    );
+    if (!alternative) throw Error("Missing alternative");
+    const original = {
+      final: structuredClone(initial.finalDocument),
+      result: initial.result,
+    };
+    // A wins on routing. B wins or ties on total. Both beat the same
+    // original drawing in both comparisons. Reuse a real, lower-energy
+    // geometry and isolate the ranking of the two verified results.
+    const a = alternative;
+    const b = structuredClone(a);
+    const prior = drawings.drawingEnergy(original.final, resolver);
+    const bestRoute = {
+      ...prior,
+      route: prior.route - 2,
+      total: prior.total - 2,
+    };
+    const bestTotal = {
+      ...prior,
+      route: prior.route - 1,
+      space: prior.space - (tie ? 1 : 2),
+      total: prior.total - (tie ? 2 : 3),
+    };
+    const order = reverse ? [b, a] : [a, b];
+    const trials = order.map((_, i) => {
+      const trial = structuredClone(next);
+      for (const pose of trial.candidate.placements.values())
+        pose.position.x += i * ir.grid;
+      return trial;
+    });
+    const emit = vi.fn(() => order.shift() ?? null);
+    const checked = vi
+      .spyOn(drawings, "checkedDrawing")
+      .mockImplementation((before, after) => {
+        expect(before).toBe(original.final);
+        return after === b.finalDocument ? bestTotal : bestRoute;
+      });
+    try {
+      const winner = topologyLayoutsV2(
+        ir,
+        guide,
+        trials,
+        original,
+        resolver,
+        options,
+        emit,
+        (o) => ({ final: o.finalDocument, result: o.result }),
+        () => emit.mock.calls.length > 2,
+      );
+      expect(checked).toHaveBeenCalledTimes(2);
+      expect(winner.final).toBe(tie ? a.finalDocument : b.finalDocument);
+    } finally {
+      checked.mockRestore();
+    }
+  },
+);

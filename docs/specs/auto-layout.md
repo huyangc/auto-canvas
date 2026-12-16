@@ -2340,7 +2340,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   starts according to the search budget and up to four per restart. On
   drawings without annotations or drafting, rank the emitted layouts
   first and refine at most one finalist. Prefer the least total energy
-  among verified improvements. If none passes directly, allow refinement
+  among verified improvements, using the ordered comparison to break
+  a tie in total energy. If none passes directly, allow refinement
   of the best remaining estimate. Keep the same validation boundary. Apply the
   100 ms reserve between trial emission stages, before marker moves,
   between marker replay and validation, between label groups during
@@ -2435,7 +2436,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   Compare junction dots separately by net and position relative to
   the ink, even if the wire centreline misses the caption. A new branch
   at the same dot counts as a wire contact only if it reaches the ink.
-  Refresh R10 drafting warnings on a repaired replay and on a finished
+  For a contact-only check, scan drafting intersections with the
+  trial reserve before committing label edits and warnings. Refresh
+  R10 drafting warnings on a repaired replay and on a finished
   winner, preserving the R150 allowance for existing overlaps with
   the original instance owner. Keep nearby seats outside the
   grouping distance of stationary drafting objects. If a new neighbour
@@ -2444,7 +2447,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   failed attempts. Limit each attempt to 8,192 seat probes.
   Keep its object anchor, text and angle. Leave locked captions and
   name/value sets alone. Replay all drawing checks after a change.
-  Accept only a strict improvement in both energy comparisons without
+  Require both energy comparisons to improve strictly against the
+  original drawing. Rank passing trials by total energy without
   increasing absolute defects, including crossings, visible corners and
   total wire length. Keep the last verified drawing on cancellation.
 

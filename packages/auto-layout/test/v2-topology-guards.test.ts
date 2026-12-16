@@ -464,7 +464,7 @@ it("stops after classifying nets before computing the marker rail layout", () =>
   }
 });
 
-it("stops before the second contact query when locating free drafting text", () => {
+function freeDraftingText(x = 24) {
   const doc = ownedFrame();
   doc.drafting = {
     objects: [
@@ -477,7 +477,7 @@ it("stops before the second contact query when locating free drafting text", () 
         alignment: "middle",
         typographyToken: "label",
         content: { runs: [{ kind: "text", value: "A" }] },
-        anchor: { kind: "free", position: { x: 24, y: 0 } },
+        anchor: { kind: "free", position: { x, y: 0 } },
       },
     ],
   };
@@ -492,6 +492,11 @@ it("stops before the second contact query when locating free drafting text", () 
     diagnostics: [],
     groups: [],
   };
+  return { doc, candidate };
+}
+
+it("stops before the second contact query when locating free drafting text", () => {
+  const { doc, candidate } = freeDraftingText();
   const contacts = vi.spyOn(derived, "deriveDocumentContactEvidence");
   try {
     const result = followDraftingLabels(
@@ -1793,3 +1798,42 @@ it.each([1, 3])(
     }
   },
 );
+
+it("interrupts a moved caption audit before committing edits and retries without a full audit", () => {
+  // Within half a text height of the visible edge of the resistor.
+  const { doc, candidate } = freeDraftingText(10);
+  const before = structuredClone(candidate);
+  const read = vi.spyOn(audit, "auditDrafting");
+  const full = vi.spyOn(audit, "auditRouting");
+  try {
+    const stop = () => read.mock.calls.length > 0;
+    const interrupted = followDraftingLabels(
+      doc,
+      resolver,
+      candidate,
+      undefined,
+      stop,
+    );
+    expect(read).toHaveBeenCalledOnce();
+    expect(read.mock.calls[0]?.[3]).toBe(stop);
+    expect(interrupted).toEqual(before);
+    expect(candidate).toEqual(before);
+    const retry = followDraftingLabels(
+      doc,
+      resolver,
+      candidate,
+      undefined,
+      () => false,
+    );
+    expect(retry.edits.length).toBeGreaterThan(before.edits.length);
+    expect(full).not.toHaveBeenCalled();
+    const placed = transactions.preview(doc, resolver, retry.edits);
+    if (!placed.ok) throw Error("Failed caption retry");
+    expect(retry.diagnostics.map((d) => d.message)).toEqual(
+      audit.auditRouting(placed.document, resolver).draftingProblems,
+    );
+  } finally {
+    read.mockRestore();
+    full.mockRestore();
+  }
+});

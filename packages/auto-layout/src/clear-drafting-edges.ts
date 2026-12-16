@@ -21,7 +21,7 @@ import { checkedDrawing } from "./drawing-guards.js";
 import { gap, wiresAtInk } from "./drawing-labels.js";
 import { emptyChoices } from "./layout-choices.js";
 import { calibratedScore } from "./routed-search-score.js";
-import { auditRouting } from "./routing-audit.js";
+import { auditDrafting } from "./routing-audit.js";
 import { replayEdits } from "./transaction.js";
 import type { AutoLayoutResult } from "./types.js";
 
@@ -94,7 +94,7 @@ export function clearDraftingEdges(
   if (stopped()) return drawing;
   const sourceContext = createLabelClearanceContext(source, resolver);
   if (stopped()) return drawing;
-  const sourceStrokes = wiresAtInk(sourceContext);
+  const sourceStrokes = wiresAtInk(sourceContext, stopped);
   if (stopped()) return drawing;
   const oldBodies = visibleInstanceBounds(source, resolver);
   if (stopped()) return drawing;
@@ -207,16 +207,12 @@ export function clearDraftingEdges(
     final: after,
   };
   if (stopped()) return drawing;
-  const priorProblems = auditRouting(final, resolver).draftingProblems;
-  if (
-    stopped() ||
-    !equalJsonValue(
-      priorProblems,
-      auditRouting(after, resolver).draftingProblems,
-    ) ||
-    stopped()
-  )
+  const priorProblems = auditDrafting(final, resolver, undefined, stopped);
+  if (!priorProblems || stopped()) return drawing;
+  const problems = auditDrafting(after, resolver, undefined, stopped);
+  if (!problems || stopped() || !equalJsonValue(priorProblems, problems))
     return drawing;
+  if (stopped()) return drawing;
   const score = cost(next);
   if (
     stopped() ||
