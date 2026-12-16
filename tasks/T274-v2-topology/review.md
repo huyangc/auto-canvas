@@ -466,3 +466,39 @@ On the previous head CI timed out on 15 tests including the MCP schema
 and the large cascade. The same ten files run serially passed all 212
 tests under their original limits, including the cascade in 2.97 s.
 Leave the timing assertions and CI checks unchanged.
+
+## Round 13 — changes-requested
+
+The independent reviewer ran the full layout suite on `d86e0422`
+and raised a P2 and a P3. The repair replay copied diagnostics for a
+previous position. A caption cleared of a conductor could still report
+that intersection. The relative dot contact was already recorded by
+net and position, but its incident routes could also count as wire
+contacts without crossing the caption. Cover both observations while
+retaining all previous rejection cases and deadlines.
+
+Reproduced stale warnings with both stationary-group variants and
+a missing warning when restoring a sheet title. A junction with a
+fourth spoke outside the text failed the contact guard. After repair,
+only a centreline touching the ink contributes to the wire count. An
+actual overlap, a changed stroke and a changed relative dot location
+are still checked. Recompute drafting warnings on repaired trials.
+Interruption before or during the extra audit discards the trial.
+
+A separate check of all 2,064 delivered plans showed a related issue
+on native V2 paths that skip topology search. Of 295 drawings with
+drafting, 27 on the original V2 and 40 on the last review head had a
+missing or stale warning. Reproduced the missing R10 at the public
+planner with fixed devices and a locked rectangle. Use the final
+verified drawing for every successful native selection, and the
+source for R150 owner exemptions. Preserve the edits and unrelated
+diagnostics. On both sets of saved drawings the resulting warnings
+matched the routing audit on every replay. Repeat the check after
+regeneration. No search parameter or layout choice used these results.
+
+All five regressions failed before their corresponding fixes and
+passed afterwards. The four related suites passed 186 tests. All 214
+tests in the ten previously timeout-affected files passed serially
+with the original limits. The layout suite passed 2,059 tests.
+Routing and interruption results matched across all 3,000 weighted
+grids for the baseline, control and candidate builds.

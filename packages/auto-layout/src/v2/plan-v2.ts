@@ -1,4 +1,6 @@
 import { prepareTopologyV2, topologyLayoutsV2 } from "./topology.js";
+import { refreshDraftingWarningsV2 } from "./topology-notes.js";
+import type { Drawing } from "./topology-captions.js";
 import { moduleFlowCandidatesV2 } from "./module-flow.js";
 import { preservePortSeats } from "../drawing-ports.js";
 import {
@@ -482,10 +484,26 @@ export function planAutoLayoutV2(
             }
             return selected;
           }
+          // A route can change after emission and a sheet can bypass
+          // topology search. Derive delivery diagnostics from the selected
+          // drawing, without replaying edits or changing the ranking.
+          const passed = (drawing: Drawing | EmitOutcomeV2) => {
+            const final =
+              "final" in drawing ? drawing.final : drawing.finalDocument;
+            const result = refreshDraftingWarningsV2(
+              ir.source,
+              resolver,
+              final,
+              drawing.result,
+            );
+            return {
+              kind: "passed" as const,
+              result: result ?? drawing.result,
+            };
+          };
           // Recovery has spent its two-seed budget. Return the ranked,
           // validated drawing before optional trials can exhaust a deadline.
-          if (allFixed || recovery)
-            return { kind: "passed" as const, result: selected.outcome.result };
+          if (allFixed || recovery) return passed(selected.outcome);
           const refined = refineRoutedLayoutV2(
             ir,
             {
@@ -501,7 +519,7 @@ export function planAutoLayoutV2(
             ? selected.outcome
             : refined.outcome;
           if ((options.search?.evaluations ?? 24) <= 0 || fixed.size)
-            return { kind: "passed" as const, result: winner.result };
+            return passed(winner);
           const finish = (winner: EmitOutcomeV2, stop = stopped) => {
             const tracks = improveSignalTracks(
               document,
@@ -521,8 +539,7 @@ export function planAutoLayoutV2(
             );
           };
           const original = finish(winner);
-          if (winner !== refined.outcome)
-            return { kind: "passed" as const, result: original.result };
+          if (winner !== refined.outcome) return passed(original);
           const routedWinner = improveRouteSpanV2(
             ir,
             refined.routed.candidate,
@@ -536,8 +553,7 @@ export function planAutoLayoutV2(
           const pack = (drawing: typeof original, stop = stopped) =>
             packBranchesV2(ir, drawing, resolver, options, stop);
           const incumbent = pack(routedWinner);
-          if (layouts !== routedList || stopped())
-            return { kind: "passed" as const, result: incumbent.result };
+          if (layouts !== routedList || stopped()) return passed(incumbent);
           // Build independent initial layouts from the unplaced circuit.
           // Even generation is optional until the incumbent is secure.
           const alternatives = generateFunctionalCandidatesV2(
@@ -571,21 +587,21 @@ export function planAutoLayoutV2(
             ir.source.layoutGroups.length ||
             [...ir.instances.values()].some((i) => i.fixed)
           )
-            return { kind: "passed" as const, result: winnerLayout.result };
-          const topology = (drawing: typeof original) => ({
-            kind: "passed" as const,
-            result: topologyLayoutsV2(
-              ir,
-              refined.routed,
-              prepared,
-              drawing,
-              resolver,
-              options,
-              emitClearLayout,
-              (o, stop) => pack(finish(o, stop), stop),
-              stopped,
-            ).result,
-          });
+            return passed(winnerLayout);
+          const topology = (drawing: typeof original) =>
+            passed(
+              topologyLayoutsV2(
+                ir,
+                refined.routed,
+                prepared,
+                drawing,
+                resolver,
+                options,
+                emitClearLayout,
+                (o, stop) => pack(finish(o, stop), stop),
+                stopped,
+              ),
+            );
           if (ir.instances.size > 64) return topology(winnerLayout);
           const finishFlow = (drawing: typeof original) => {
             const stop = () =>

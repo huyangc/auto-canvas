@@ -11,6 +11,7 @@ import {
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import {
+  authoredOwnerOverlaps,
   draftingGroups,
   draftingDisplacements,
   draftingOwnerReader,
@@ -19,8 +20,10 @@ import {
 } from "../drafting-groups.js";
 import { detachedDraftingInterfaces } from "../drafting-interface.js";
 import { draftingBounds } from "../geometry.js";
-import { plannedGeometry } from "../planning-reuse.js";
-import { auditRouting } from "../routing-audit.js";
+import { plannedGeometry, planningMemo } from "../planning-reuse.js";
+import { copyRefinementMetrics } from "../refine.js";
+import { auditRouting, draftingDiagnostics } from "../routing-audit.js";
+import type { AutoLayoutResult } from "../types.js";
 import {
   translateDraftingObject,
   MAX_SCHEMATIC_EDITS_PER_TRANSACTION,
@@ -79,7 +82,9 @@ function contactReader(
       const key = JSON.stringify([id, "dot", netId, dx, dy]);
       contacts.set(key, (contacts.get(key) ?? 0) + 1);
     }
-    for (const obstacle of [...context.conflictsAt(box, id), ...dots.ids]) {
+    // The dot above is one contact however many branches meet there.
+    // Count a branch separately only if its centreline touches the ink.
+    for (const obstacle of context.conflictsAt(box, id)) {
       if (stop?.()) return false;
       const wire = wires.get(obstacle);
       if (wire) {
@@ -269,6 +274,38 @@ function captionSeats(
   };
 }
 
+/** R10 describes the actual replay. The input determines the R150
+ * exception, even when an intermediate drawing has moved the owner.
+ * A private repair can stop here. Delivered drawings require a result. */
+export function refreshDraftingWarningsV2(
+  source: SchematicDocument,
+  resolver: SymbolResolver,
+  after: SchematicDocument,
+  result: AutoLayoutResult,
+  stop?: () => boolean,
+) {
+  if (!after.drafting?.objects.length) return result;
+  if (stop?.()) return;
+  const overlaps = planningMemo(
+    source,
+    resolver,
+    "v2-authored-owner-overlaps",
+    () => {
+      const groups = draftingGroups(source, resolver, undefined, stop);
+      if (stop?.()) return;
+      return authoredOwnerOverlaps(source, resolver, groups, stop);
+    },
+    (value) => value !== undefined,
+  );
+  if (!overlaps || stop?.()) return;
+  const { draftingProblems } = auditRouting(after, resolver, overlaps);
+  if (stop?.()) return;
+  const diagnostics = draftingDiagnostics(result.diagnostics, draftingProblems);
+  return diagnostics === result.diagnostics
+    ? result
+    : copyRefinementMetrics(result, { ...result, diagnostics });
+}
+
 export function preserveNotes(
   before: SchematicDocument,
   resolver: SymbolResolver,
@@ -337,12 +374,15 @@ export function preserveNotes(
     const checked = (doc: SchematicDocument, edits: typeof anchored) => {
       if (stop()) return;
       const gate0 = checkGate0Integrity(ir.presentedSource, doc, resolver);
-      if (gate0.ok && !stop())
-        return {
-          gate0,
-          result: { ...trial.result, edits },
-          finalDocument: doc,
-        };
+      if (!gate0.ok || stop()) return;
+      const result = refreshDraftingWarningsV2(
+        source,
+        resolver,
+        doc,
+        { ...trial.result, edits },
+        stop,
+      );
+      if (result) return { gate0, result, finalDocument: doc };
     };
     if (readable(after, stop))
       return restored ? checked(after, anchored) : trial;

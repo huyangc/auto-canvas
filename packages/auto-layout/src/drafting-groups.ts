@@ -15,7 +15,12 @@ import type {
   SchematicDocument,
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
-import { draftingBounds, enclosingBox, pinPoints } from "./geometry.js";
+import {
+  boxesIntersect,
+  draftingBounds,
+  enclosingBox,
+  pinPoints,
+} from "./geometry.js";
 
 const center = (b: Rect): Point => ({
   x: b.x + b.width / 2,
@@ -62,6 +67,31 @@ export interface DraftingGroup {
   objects: DraftingObject[];
   bounds: Rect;
   owner?: Owner;
+}
+
+/** R150 exempts only an existing overlap with the original instance owner. */
+export function authoredOwnerOverlaps(
+  source: SchematicDocument,
+  resolver: SymbolResolver,
+  groups: readonly DraftingGroup[],
+  stop?: () => boolean,
+) {
+  const ownerOverlaps = new Map<string, string>();
+  if (stop?.()) return;
+  const sourceParts = visibleInstanceBounds(source, resolver);
+  if (stop?.()) return;
+  const sourceInk = draftingBounds(source, resolver);
+  for (const group of groups) {
+    if (group.owner?.kind !== "instance") continue;
+    const owner = group.owner;
+    const part = sourceParts.find((p) => p.id === owner.id);
+    for (const object of group.objects) {
+      const ink = sourceInk.find((b) => b.id === object.id);
+      if (part && ink && boxesIntersect(part.bounds, ink.bounds))
+        ownerOverlaps.set(object.id, owner.id);
+    }
+  }
+  return ownerOverlaps;
 }
 
 /** R150: connected ink components, followed by nearest geometric ownership.
