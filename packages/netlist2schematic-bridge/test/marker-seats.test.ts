@@ -8,7 +8,8 @@ import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { markerSeats } from "../src/marker-seats.js";
 import { fixture } from "./apply-fixture.js";
 
-function scene(y: number) {
+function scene(y: number, cap = false) {
+  const pinName = cap ? "P" : "0";
   const doc = createEmptyDocument("doc", "doc");
   doc.presentation.grid = 2;
   doc.instances = [
@@ -19,8 +20,12 @@ function scene(y: number) {
     },
     {
       id: "cap",
-      symbolId: "ground",
-      placement: { position: { x: 0, y: 40 }, rotation: 0, mirror: "none" },
+      symbolId: cap ? "vdd-port" : "ground",
+      placement: {
+        position: { x: 0, y: cap ? 64 : 40 },
+        rotation: cap ? 180 : 0,
+        mirror: "none",
+      },
     },
   ];
   doc.nets = [
@@ -28,7 +33,7 @@ function scene(y: number) {
       id: "rail",
       terminals: [
         { instanceId: "host", pinName: "2" },
-        { instanceId: "cap", pinName: "0" },
+        { instanceId: "cap", pinName },
       ],
     },
     { id: "signal", terminals: [] },
@@ -59,7 +64,7 @@ function scene(y: number) {
     route("lead", "rail", host, {
       kind: "terminal",
       instanceId: "cap",
-      pinName: "0",
+      pinName,
     }),
     route(
       "cross",
@@ -78,7 +83,12 @@ function scene(y: number) {
     {
       transactionId: "plan",
       powerMarkers: [
-        { instanceId: "cap", pinName: "0", netId: "rail", style: "ground" },
+        {
+          instanceId: "cap",
+          pinName,
+          netId: "rail",
+          style: cap ? "negative-cap" : "ground",
+        },
       ],
       pinEscapes: [{ endpoint: host, position: { x: 0, y: 12 } }],
     },
@@ -108,4 +118,12 @@ it("leaves an audit-clean drawing in place", () => {
   const { doc, result } = scene(60);
   expect(result.document).toBe(doc);
   expect(result.attempts).toBe(0);
+});
+it("fits a taller native rail cap without moving its host or the selected signal", () => {
+  const { doc, result } = scene(54, true);
+  expect(result.audit.unsafeProblems).toEqual([]);
+  expect(result.actions[0]?.position).toEqual({ x: 0, y: 52 });
+  expect(result.document.instances[0]).toEqual(doc.instances[0]);
+  expect(result.document.routes[1]).toEqual(doc.routes[1]);
+  expect(result.document.nets).toEqual(doc.nets);
 });

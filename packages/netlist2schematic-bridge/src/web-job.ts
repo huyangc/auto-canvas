@@ -1,10 +1,4 @@
-import {
-  existsSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { netlistPresentation, type AutoLayoutResult } from "@icm/auto-layout";
 import { CURRENT_MODEL_SCHEMA_VERSION } from "@icm/model";
@@ -16,6 +10,7 @@ import {
 } from "@icm/project-protocol";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { layoutDocument } from "./run.js";
+import { hasEngineSelection } from "./drafts.js";
 import { browserResult, verifyWebWinner } from "./web-result.js";
 
 /** One Document in a completed job. Refused Documents carry an error diagnostic. */
@@ -125,7 +120,7 @@ async function run(folder: string, signal: AbortSignal) {
         : undefined;
     const diagnostics = [...(presentation?.diagnostics ?? [])];
 
-    let winnerPublished = false;
+    let refusedSelection = false;
     async function attempt(
       withSymbols?: ReturnType<typeof netlistPresentation>,
     ): Promise<Pick<WebJobCellResult, "result" | "resultKind">> {
@@ -224,10 +219,8 @@ async function run(folder: string, signal: AbortSignal) {
         const message = refusalMessage(outDir, error);
         // Retrying the engine without rails is allowed only before it has
         // selected a drawing. A refused winner must leave the canvas intact.
-        winnerPublished = existsSync(
-          join(outDir, "engine-result", "flow-winner.json"),
-        );
-        if (withSymbols && !winnerPublished)
+        refusedSelection = hasEngineSelection(join(outDir, "engine-result"));
+        if (withSymbols && !refusedSelection)
           rmSync(outDir, { recursive: true, force: true });
         signal.throwIfAborted();
         return {
@@ -293,7 +286,7 @@ async function run(folder: string, signal: AbortSignal) {
     const presentedDraft = item.resultKind === "editable_draft";
     if (
       withSymbols &&
-      !winnerPublished &&
+      !refusedSelection &&
       (!item.resultKind || (presentedDraft && performance.now() < cellDeadline))
     ) {
       diagnostics.push({
@@ -301,16 +294,25 @@ async function run(folder: string, signal: AbortSignal) {
         code: "AUTO_LAYOUT_NETLIST_PRESENTATION_DROPPED",
         rule: "R165",
         message: presentedDraft
-          ? "Routing with rail symbols was incomplete. Retried the layout without them and completed it."
+          ? "Routing with rail symbols was incomplete. Retried the layout without them."
           : "Rail symbols could not be placed. Retried the layout without them.",
       });
       try {
         const plain = await attempt();
-        if (!presentedDraft || plain.resultKind === "complete") item = plain;
+        // Once the plain run has selected a drawing, even a refusal owns the
+        // outcome. Never send an older draft in place of that selection.
+        if (
+          !presentedDraft ||
+          plain.resultKind === "complete" ||
+          refusedSelection
+        )
+          item = plain;
       } finally {
         if (presentedDraft) {
           const unused =
-            item.resultKind === "complete" ? prefix + "-presented" : prefix;
+            item.resultKind === "editable_draft"
+              ? prefix
+              : prefix + "-presented";
           rmSync(join(folder, unused), { recursive: true, force: true });
         }
       }
