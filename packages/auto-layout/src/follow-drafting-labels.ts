@@ -28,7 +28,7 @@ import { draftingBoxClear } from "./drafting-groups.js";
 import { boxesIntersect } from "./geometry.js";
 import { emptyChoices } from "./layout-choices.js";
 import { refinementMetrics, routedScore } from "./refine.js";
-import { auditRouting } from "./routing-audit.js";
+import { auditDrafting, draftingDiagnostics } from "./routing-audit.js";
 import { preview } from "./transaction.js";
 import type { AutoLayoutResult, LayoutPartition } from "./types.js";
 
@@ -67,6 +67,23 @@ type Target = {
   preferred: Point;
   segments?: ResolvedRouteSegment[];
 };
+function nonTextBounds(
+  doc: SchematicDocument,
+  resolver: SymbolResolver,
+  routing: ReturnType<typeof resolveDocumentRoutingGeometry>,
+  stop?: () => boolean,
+) {
+  const boxes: Rect[] = [];
+  for (const object of doc.drafting?.objects ?? []) {
+    if (stop?.()) return;
+    if (object.kind !== "text")
+      boxes.push(
+        resolveDraftingObjectGeometry(doc, resolver, object, routing).bounds,
+      );
+  }
+  if (!stop?.()) return boxes;
+}
+
 /** Use source ink and connectivity before the router replaces branch junctions. */
 function labelTargets(
   source: SchematicDocument,
@@ -84,13 +101,8 @@ function labelTargets(
   if (stop?.()) return;
   const finalRouting = resolveDocumentRoutingGeometry(final, resolver);
   if (stop?.()) return;
-  const drawings = (source.drafting?.objects ?? [])
-    .filter((o) => o.kind !== "text")
-    .map(
-      (o) =>
-        resolveDraftingObjectGeometry(source, resolver, o, sourceRouting)
-          .bounds,
-    );
+  const drawings = nonTextBounds(source, resolver, sourceRouting, stop);
+  if (!drawings) return;
   return (text: Text, ink: Rect): Target | undefined => {
     const at = center(ink),
       reach = ink.height;
@@ -161,14 +173,15 @@ function labelTargets(
     }
     if (anchor.kind !== "free" || withinReach) return;
     // A wire caption can lie beside a device. Avoid inferring device ownership there.
-    if (
-      [...sourceRouting.routes.values()].some(
-        (route) =>
-          (nearestRouteSegment(route, at)?.distanceSquared ?? Infinity) <=
-          reach * reach,
+    for (const route of sourceRouting.routes.values()) {
+      if (stop?.()) return;
+      if (
+        (nearestRouteSegment(route, at)?.distanceSquared ?? Infinity) <=
+        reach * reach
       )
-    )
-      return;
+        return;
+    }
+    if (stop?.()) return;
     const neighbors = parts
       .map(({ id, bounds: b }) => ({
         id,
@@ -273,13 +286,8 @@ function seat(
             y: Math.round(pivot.y + y + dy),
           });
   candidates.sort((a, b) => distance(a, preferred) - distance(b, preferred));
-  const drawBounds = (doc.drafting?.objects ?? [])
-    .filter((o) => o.kind !== "text")
-    .map(
-      (o) =>
-        resolveDraftingObjectGeometry(doc, resolver, o, context.routing).bounds,
-    );
-  if (stop?.()) return;
+  const drawBounds = nonTextBounds(doc, resolver, context.routing, stop);
+  if (!drawBounds) return;
   const obstacles = [
     ...drawBounds,
     ...visibleInstanceBounds(doc, resolver).map((i) => i.bounds),
@@ -354,6 +362,7 @@ export function followDraftingLabels(
   for (const text of labels) {
     if (stop?.()) return result;
     const ink = resolveDraftingTextInkBounds(source, resolver, text, routing);
+    if (stop?.()) return result;
     if (ink.width > 4 * ink.height) continue;
     const target = targetFor(text, ink);
     if (!target) continue;
@@ -367,6 +376,7 @@ export function followDraftingLabels(
       continue;
     const edit = { kind: "upsert_drafting_object" as const, object: next };
     const updated = preview(working, resolver, [edit]);
+    if (stop?.()) return result;
     if (updated.ok) {
       working = updated.document;
       extra.push(edit);
@@ -376,19 +386,12 @@ export function followDraftingLabels(
   const edits = [...result.edits, ...extra];
   const replay = preview(source, resolver, edits);
   if (!replay.ok || stop?.()) return result;
-  const problems = auditRouting(replay.document, resolver).draftingProblems;
+  const problems = auditDrafting(replay.document, resolver, undefined, stop);
+  if (!problems || stop?.()) return result;
+  const diagnostics = draftingDiagnostics(result.diagnostics, problems);
   if (stop?.()) return result;
   result.edits = edits;
-  result.diagnostics = result.diagnostics.filter(
-    (d) => d.code !== "AUTO_LAYOUT_DRAFTING_OVERLAP",
-  );
-  for (const message of problems)
-    result.diagnostics.push({
-      severity: "warning",
-      code: "AUTO_LAYOUT_DRAFTING_OVERLAP",
-      rule: "R10",
-      message,
-    });
+  result.diagnostics = diagnostics;
   const metrics = refinementMetrics(result);
   if (metrics)
     metrics.score = routedScore(

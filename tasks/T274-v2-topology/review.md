@@ -922,3 +922,45 @@ synthetic tests were running, then 24 of 25 in isolation. The
 known RC fixture comparison at plan.slow.test.ts:147. Both the project
 and SVG matched the main branch outputs byte for byte in both runs.
 Electrical equivalence passed.
+
+## Round 24 — changes-requested
+
+The independent review passed the 145 topology tests. The free label
+repair only needs drafting intersections but starts a full routing
+audit. Also, a second layout can beat the original in both energy
+comparisons and have a lower total than the first winner, only to be
+discarded on the additional tier comparison with that winner.
+
+### Fix and verification
+
+CI for `511c1813` passed on its first attempt. The Check job passed
+11,513 tests, with seven skipped, in a 424.80 second test run. The
+Netlist2schematic job passed.
+
+Run five new regressions in both the previous archived sources and
+the new code. Two orders cover unequal totals and two cover tied
+totals. Before the fix, one order in each pair selected the wrong
+verified candidate. A fifth test stopped a moved label during its
+contact audit and checked the unmodified result and the retry. All
+five pass after the fix. Both strict comparisons, absolute defects
+and electrical guards remain checked against the original drawing.
+
+Both topology files passed 150 tests. The four focused files passed
+253, and the ten timing-sensitive files 244. The two symmetry tests
+took 14.48 and 5.96 seconds, the cascade 1.99 and the latch 2.49
+seconds. The layout, editor layout and derived suites passed 2,128,
+126 and 524 tests respectively. All 18 signal-track tests passed.
+All static, component and vendor checks passed. All 51 slow tests
+passed, with 25 optional Python checks skipped.
+
+All 700 compiled files matched the snapshot. All 3,000 weighted
+routing tests matched. All 19 stress drawings kept their previous
+edit hashes, energies and routing metrics. All 2,088 original-input
+Gate 0 reports matched. All 1,085 injected interruptions passed
+replay and Gate 0. Of these, 522 retained a verified improvement
+and 563 kept the original.
+
+The separate Python 3.14 and NetworkX 3.7 run passed 24 of 25.
+Only the RC snapshot at plan.slow.test.ts:147 failed. Electrical
+equivalence passed. The project and SVG remain byte-identical to
+the main branch outputs.

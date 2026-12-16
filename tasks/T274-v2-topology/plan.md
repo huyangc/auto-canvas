@@ -770,3 +770,22 @@ measurement tests in v2-topology{,-guards}.test.ts. Update the
 specification and review record. Repeat full acceptance. Apply the
 same correctness fixes to all comparison builds, keeping the frozen
 search schedules and the same input cohorts.
+
+## Twenty-fourth PR review follow-up
+
+Resolve the two P2 findings on `511c1813`. In packages/auto-layout/src
+use auditDrafting for contact-only reads in follow-drafting-labels.ts
+and clear-drafting-edges.ts. Pass the reserve through these queries.
+Do not publish partial diagnostics or edits. Check before starting
+another object or wire lookup. Keep full audit and scoring calls where
+electrical, routing or calibrated metrics are actually needed.
+
+In v2/topology.ts keep both strict comparisons and all drawing guards
+against the same original drawing. Among eligible results rank by total
+energy and use the existing ordered comparison to break a total tie.
+Keep the search schedule, early cuts, scoring formula and evaluation
+cohorts fixed. Update docs/specs/auto-layout.md and review evidence.
+
+Test both trial orders and cancellation of a moved caption with retry
+in v2-topology{,-guards}.test.ts. Rerun the existing full verification.
+Apply the same winner selection rule to every comparison arm.
