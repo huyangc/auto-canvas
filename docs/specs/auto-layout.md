@@ -442,7 +442,9 @@ pins }` lists, never Net ids. `planRouteNet` groups the frozen pins by physical
   `AUTO_LAYOUT_DRAFTING_OVERLAP` warning. Derive native V2 warnings from
   the final drawing, including fixed layouts and results that bypass
   optional search. Retain the R150 exemption for an object's original
-  overlap with its instance owner.
+  overlap with its instance owner. Share the drawing's unfiltered
+  contacts inside the plan. Apply exemptions per read, without
+  repeating electrical or route-pair checks for the warning list.
 - **Name claims.** Every input `name-claim` must survive with its name, scope
   and power domain; the partition check cannot see a lost name. A claim that
   cannot move to a new Route of its Net makes the planner return no edits and

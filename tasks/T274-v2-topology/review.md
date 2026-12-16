@@ -502,3 +502,29 @@ tests in the ten previously timeout-affected files passed serially
 with the original limits. The layout suite passed 2,059 tests.
 Routing and interruption results matched across all 3,000 weighted
 grids for the baseline, control and candidate builds.
+
+## Round 14 — changes-requested
+
+The reviewer ran the 83 focused tests on `00323b38` and identified a
+quadratic second routing scan when generating R10 diagnostics with
+owner exemptions. A normal audit memo cannot tell which overlaps a
+caller may preserve. Cache each hit with its object and instance
+identity instead. A warning refresh should not repeat pin checks or
+pair comparisons on a verified drawing.
+
+The regression counted one full routing audit when refreshing a
+warning with an owner exemption. The corrected refresh counted zero.
+The full audit and the drafting-only query now share ordered contacts.
+Both call orders, changes to the exemption map and a retry after an
+interrupted geometry read passed. The four relevant suites passed
+188 tests, including 85 focused topology and guard tests. The ten
+files with earlier CI timeouts passed all 216 tests serially.
+The layout suite passed 2,061 tests. The 3,000 weighted routing
+comparisons preserved route and cancellation results.
+
+On all 295 saved drawings with drafting, results matched the full
+audit with and without owner allowances. Of these, 136 had allowances.
+After two warmups, four alternating reads on those drawings took
+48.335 ms of thread CPU using the uncached full audit versus 0.543 ms
+reading the shared contacts. This isolates the warning read. Use the
+complete paired planner measurements to evaluate the time limit.

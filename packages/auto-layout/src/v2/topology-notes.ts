@@ -22,7 +22,7 @@ import { detachedDraftingInterfaces } from "../drafting-interface.js";
 import { draftingBounds } from "../geometry.js";
 import { plannedGeometry, planningMemo } from "../planning-reuse.js";
 import { copyRefinementMetrics } from "../refine.js";
-import { auditRouting, draftingDiagnostics } from "../routing-audit.js";
+import { auditDrafting, draftingDiagnostics } from "../routing-audit.js";
 import type { AutoLayoutResult } from "../types.js";
 import {
   translateDraftingObject,
@@ -155,13 +155,9 @@ function ink(
     ownerKey(owner),
   ]);
   if (stop?.()) return;
-  return {
-    owners,
-    groups,
-    stationary,
-    contacts,
-    problems: auditRouting(doc, resolver).draftingProblems,
-  };
+  const problems = auditDrafting(doc, resolver, undefined, stop);
+  if (!problems || stop?.()) return;
+  return { owners, groups, stationary, contacts, problems };
 }
 
 function free(o: DraftingObject) {
@@ -298,8 +294,8 @@ export function refreshDraftingWarningsV2(
     (value) => value !== undefined,
   );
   if (!overlaps || stop?.()) return;
-  const { draftingProblems } = auditRouting(after, resolver, overlaps);
-  if (stop?.()) return;
+  const draftingProblems = auditDrafting(after, resolver, overlaps, stop);
+  if (!draftingProblems || stop?.()) return;
   const diagnostics = draftingDiagnostics(result.diagnostics, draftingProblems);
   return diagnostics === result.diagnostics
     ? result

@@ -17,6 +17,7 @@ import { createEmptyProject, createRoutePath } from "@icm/model";
 import { createLabelClearanceContext } from "@icm/derived";
 import { draftingBounds } from "../src/geometry.js";
 import * as audits from "../src/routing-audit.js";
+import * as planning from "../src/planning-reuse.js";
 import * as markerAnchors from "../src/v2/marker-anchors.js";
 import * as following from "../src/follow-drafting-groups.js";
 import * as frames from "../src/drafting-interface.js";
@@ -1634,7 +1635,7 @@ it("reports a wire crossing fixed drafting even without a topology search", () =
   ]);
 });
 
-it("reports drafting warnings for remaining wires but not an authored owner overlap", () => {
+function draftingReplay() {
   const doc = circuit(
     { a: "resistor", b: "resistor" },
     { wire: ["a.1", "b.2"] },
@@ -1670,6 +1671,54 @@ it("reports drafting warnings for remaining wires but not an authored owner over
   doc.drafting = {
     objects: [note("authored", -100, 0), note("caption", 0, 5), title],
   };
+  return { doc, title, note };
+}
+
+it.each([false, true])(
+  "shares drafting hits without sharing R150 exemptions (full audit first=%s)",
+  (fullFirst) => {
+    const { doc } = draftingReplay();
+    const overlap = "Instance a intersects drafting authored";
+    const trace = "Route branch intersects drafting caption";
+    const owner = new Map([["authored", "a"]]);
+    const geometry = vi.spyOn(planning, "plannedGeometry");
+    try {
+      planning.reusePlanning(() => {
+        if (fullFirst)
+          expect(
+            audits.auditRouting(doc, resolver, owner).draftingProblems,
+          ).toEqual([trace]);
+        else
+          expect(audits.auditDrafting(doc, resolver, owner)).toEqual([trace]);
+        geometry.mockClear();
+        expect(audits.auditDrafting(doc, resolver)).toEqual([overlap, trace]);
+        // A route remains a route even if its ID is in the owner map.
+        owner.set("caption", "branch");
+        expect(audits.auditDrafting(doc, resolver, owner)).toEqual([trace]);
+        expect(geometry).not.toHaveBeenCalled();
+        expect(audits.auditRouting(doc, resolver).draftingProblems).toEqual([
+          overlap,
+          trace,
+        ]);
+      });
+      geometry.mockClear();
+      planning.reusePlanning(() => {
+        const stop = () => geometry.mock.calls.length > 0;
+        expect(
+          audits.auditDrafting(doc, resolver, owner, stop),
+        ).toBeUndefined();
+        expect(geometry).toHaveBeenCalledOnce();
+        expect(audits.auditDrafting(doc, resolver)).toEqual([overlap, trace]);
+        expect(geometry).toHaveBeenCalledTimes(2);
+      });
+    } finally {
+      geometry.mockRestore();
+    }
+  },
+);
+
+it("reports drafting warnings for remaining wires but not an authored owner overlap", () => {
+  const { doc, title, note } = draftingReplay();
   const ir = compileCircuitV2(doc, resolver, options);
   if ("error" in ir) throw Error(ir.error.message);
   expect(audits.auditRouting(doc, resolver).draftingProblems).toEqual([
@@ -1701,7 +1750,15 @@ it("reports drafting warnings for remaining wires but not an authored owner over
     },
   ]);
   expect(trial.result.diagnostics).toEqual([]);
-  const audit = vi.spyOn(audits, "auditRouting");
+  const full = vi.spyOn(audits, "auditRouting");
+  try {
+    const updated = refreshDraftingWarningsV2(doc, resolver, doc, trial.result);
+    expect(updated?.diagnostics).toEqual(fixed?.result.diagnostics);
+    expect(full).not.toHaveBeenCalled();
+  } finally {
+    full.mockRestore();
+  }
+  const audit = vi.spyOn(audits, "auditDrafting");
   try {
     expect(
       refreshDraftingWarningsV2(
