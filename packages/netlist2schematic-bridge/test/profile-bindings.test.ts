@@ -83,7 +83,7 @@ it("refuses the generated symbol of a two-pin Project Cell", () => {
     "vout",
   ]);
   expect(() => compileSnapshot(snapshot)).toThrow(
-    "Unsupported native device class: None",
+    `This sheet contains a Project Cell (Xchild). Open “${child.name}” and run Auto Layout there.`,
   );
 });
 

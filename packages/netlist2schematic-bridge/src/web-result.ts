@@ -11,7 +11,7 @@ import {
   type CircuitProject,
   type SchematicDocument,
 } from "@icm/model";
-import { compareElectricalGraphs, projectElectricalGraph } from "@icm/netlist";
+import { checkElectrical } from "./electrical-check.js";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { verifyDrawingFollow } from "./drawing-follow.js";
@@ -22,13 +22,7 @@ import { verifyVisibleRouting } from "./visible-routing.js";
 import { verifyVisibleSupplies } from "./visible-supplies.js";
 
 function equivalent(a: CircuitProject, b: CircuitProject) {
-  const before = projectElectricalGraph(a);
-  const after = projectElectricalGraph(b);
-  return (
-    before.status === "ready" &&
-    after.status === "ready" &&
-    compareElectricalGraphs(before.graph, after.graph) === "equal"
-  );
+  return checkElectrical(a, b).equal;
 }
 
 /** Verify the exact transaction the editor will apply to its posted Document. */

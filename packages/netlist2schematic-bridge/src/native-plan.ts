@@ -1,5 +1,6 @@
 import {
   ConnectionGraph,
+  deriveDocumentContactEvidence,
   endpointKey,
   hasExplicitMosBulkRoute,
   isMosBulkTerminal,
@@ -96,6 +97,12 @@ export interface NativePlanCandidates extends NativePlan {
 
 export interface NativePlan {
   protocolVersion: 1;
+  formalLabels?: {
+    instanceId: string;
+    x: number;
+    y: number;
+    anchor: "start" | "middle" | "end";
+  }[];
   source: Snapshot["source"];
   resultKind: "complete" | "editable_draft";
   draft: unknown | null;
@@ -500,6 +507,10 @@ function planOnGrid(
         edits.push({ kind: "move_instance", instanceId, position });
     }
   }
+  const formalLabels = wire.components.flatMap(({ instance_id, label }) =>
+    label ? [{ instanceId: instance_id, ...label }] : [],
+  );
+  const formal = formalLabels.length > 0;
   for (const component of wire.components) {
     const id = component.instance_id;
     place(id, component.position, component.rotation, component.mirror);
@@ -509,16 +520,23 @@ function planOnGrid(
           a.binding?.kind === "instance-reference" &&
           a.binding.instanceId === id,
       )
-    )
-      edits.push(
-        labelEdit(
-          id,
-          "instance-label",
-          { kind: "instance-reference", instanceId: id },
-          component.position,
-          { x: 24, y: -8 },
-        ),
+    ) {
+      const seat = component.label;
+      const label = labelEdit(
+        id,
+        "instance-label",
+        { kind: "instance-reference", instanceId: id },
+        component.position,
+        seat
+          ? {
+              x: Math.round(seat.x - component.position.x),
+              y: Math.round(seat.y - component.position.y),
+            }
+          : { x: 24, y: -8 },
       );
+      if (seat) label.annotation.alignment = seat.anchor;
+      edits.push(label);
+    }
     const nativePinNames =
       profile.components[component.engine_id]?.native_pin_names;
     for (const pin of component.pins) {
@@ -611,6 +629,39 @@ function planOnGrid(
     snapshot.project,
     builtInSymbols,
   );
+  // Moving a marker away from a direct contact makes the editor restore
+  // that connection with a wire. Reserve its own device exit before
+  // assigning any unbound markers, so that wire is already in the plan.
+  const reserved = new Map<
+    WirePlan["power"][number],
+    Profile["markers"][number]
+  >();
+  if (pools.size) {
+    for (const { netId, endpoints } of deriveDocumentContactEvidence(
+      doc,
+      resolver,
+    ).contacts) {
+      const pool = pools.get(netId);
+      if (!pool?.length) continue;
+      const touches = (id: string, pin: string) =>
+        endpoints.some(
+          (e) =>
+            e.kind === "terminal" && e.instanceId === id && e.pinName === pin,
+        );
+      const item = power.find((p) => {
+        const comp = profile.components[p.component_id];
+        return (
+          comp &&
+          !reserved.has(p) &&
+          p.net === profile.net_names[netId] &&
+          touches(comp.instance_id, comp.native_pin_names?.[p.pin] ?? p.pin)
+        );
+      });
+      if (!item) continue;
+      const i = pool.findIndex((m) => touches(m.instance_id, m.pin));
+      if (i !== -1) reserved.set(item, pool.splice(i, 1)[0]!);
+    }
+  }
   const reusedMarkerNets = new Set<string>();
   for (const item of power) {
     const netId = nativeNet(item.net),
@@ -622,7 +673,7 @@ function planOnGrid(
       group && group.baseNetIds.length > 1
         ? group.name === "0" || group.powerDomain === "ground"
         : item.symbol === "ground" && item.net === "0";
-    const marker = pools.get(netId)?.shift();
+    const marker = reserved.get(item) ?? pools.get(netId)?.shift();
     append(powerRoutes, item.net, ...item.segments);
     if (protectedFormals.has(netId)) {
       if (marker) {
@@ -758,6 +809,29 @@ function planOnGrid(
       reusedMarkerNets.add(netId);
       if (markerNameClaim(doc, netId, group?.name ?? "", id))
         namedNets.add(netId);
+      else if (
+        ground &&
+        group?.powerDomain === "ground" &&
+        group.name === "0" &&
+        group.baseNetIds.length === 1 &&
+        group.scope === "global"
+      ) {
+        // An imported global declaration alone owns no physical endpoint.
+        // Give each reused ground its existing net's name, just like a new cap.
+        namedNets.add(netId);
+        edits.push({
+          kind: "upsert_connectivity_evidence",
+          evidence: {
+            id: stableId("claim", id),
+            kind: "name-claim",
+            netId,
+            name: group.name,
+            owner: { kind: "power-marker", objectId: id },
+            scope: group.scope ?? "global",
+            powerDomain: "ground",
+          },
+        });
+      }
       if (instances.get(id)?.symbolId === symbolId) {
         const selected = snapshot.symbols[id]?.pins.find(
           (p) => p.name === marker.pin,
@@ -803,6 +877,14 @@ function planOnGrid(
         : translate(readPoint(item.anchor), pin.landing, negative ? 1 : -1);
     place(id, origin, negative ? 180 : 0, "none", symbolId);
     const capLabelOffset = { x: 14, y: negative ? 4 : -4 };
+    if (formal && !ground) {
+      formalLabels.push({
+        instanceId: id,
+        x: origin.x + capLabelOffset.x,
+        y: origin.y + capLabelOffset.y,
+        anchor: "start",
+      });
+    }
     if (
       !ground &&
       !doc.annotations.some(
@@ -1023,11 +1105,30 @@ function planOnGrid(
       origin = translate(anchor, local, -1),
       id = port.instance_id;
     place(id, origin, rotation, "none");
+    const terminalName = scalarCellTerminals(doc.netlist).find(
+      (t) => t.id === port.terminal_id,
+    )?.name;
+    if (formal)
+      formalLabels.push({
+        instanceId: id,
+        x: anchor.x + direction.x * 10,
+        y: anchor.y + (direction.y < 0 ? -9 : direction.y > 0 ? 18 : 5),
+        anchor: direction.x < 0 ? "end" : direction.x > 0 ? "start" : "middle",
+      });
     if (
       !doc.annotations.some(
         (a) =>
-          a.binding?.kind === "cell-terminal-name" &&
-          a.binding.terminalId === port.terminal_id,
+          (a.binding?.kind === "cell-terminal-name" &&
+            a.binding.terminalId === port.terminal_id) ||
+          (formal &&
+            terminalName &&
+            a.visible !== false &&
+            a.anchor.kind === "object" &&
+            a.anchor.objectId === id &&
+            a.binding?.kind === "net-name" &&
+            a.binding.netId === port.net_id &&
+            foldNetName(resolveAnnotationName(doc, a)) ===
+              foldNetName(terminalName)),
       )
     )
       edits.push(
@@ -1224,6 +1325,7 @@ function planOnGrid(
     protocolVersion: 1,
     source: { ...profile.source },
     resultKind: draft ? "editable_draft" : "complete",
+    ...(formal ? { formalLabels } : {}),
     draft: draft ? parsePythonJson(pythonJsonDumps(wire.draft ?? null)) : null,
     projectId: profile.project_id,
     documentId: doc.id,

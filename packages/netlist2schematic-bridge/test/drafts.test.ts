@@ -347,6 +347,78 @@ it.each([
   expect(() => choosePayloads(dir, wire.source_hash!)).toThrow(message);
 });
 
+it.each(["1", "2", "3", "4"])(
+  "honors a verified final %s over a lower-cost checkpoint",
+  (id) => {
+    const dir = temporary(),
+      wire = draft(),
+      digest = wire.source_hash!;
+    const winner = join(dir, "flow-winner.json");
+    const complete = {
+      ...wire,
+      result_kind: "complete",
+      validation: { valid: true, complete: true, geometry_valid: true },
+    };
+    writeFileSync(
+      join(dir, "candidate-2-wire-plan.json"),
+      JSON.stringify({
+        ...complete,
+        selected_candidate: "2",
+        metrics: { bends: 0, crossings: 0, wirelength: 1 },
+      }),
+    );
+    const pipeline = {
+      candidate_order: ["2", "3", id],
+      selected_candidate: id,
+      candidates: [{ candidate_id: id, status: "valid" }],
+      reference_fallback_used: id === "1",
+      composition: { selected: id === "4" ? "4" : null },
+    };
+    const selected = {
+      ...complete,
+      selected_candidate: id,
+      candidate_pipeline: pipeline,
+      metrics: { bends: 5, crossings: 1, wirelength: 400 },
+    };
+    writeFileSync(winner, JSON.stringify(selected));
+    expect(chooseEditableWire(dir, digest).metrics.wirelength).toBe(400);
+    writeFileSync(
+      join(dir, "editable-engine-report.json"),
+      JSON.stringify({ wire_plan: winner, selected_candidate: id }),
+    );
+    expect(chooseEditableWire(dir, digest).selected_candidate).toBe(id);
+    for (const bad of [
+      { source_hash: "stale" },
+      { validation: { valid: true } },
+      { result_kind: "editable_draft" },
+      { candidate_pipeline: { ...pipeline, selected_candidate: "other" } },
+      { candidate_pipeline: { ...pipeline, candidates: [] } },
+      ...(id === "1"
+        ? [
+            {
+              candidate_pipeline: {
+                ...pipeline,
+                reference_fallback_used: false,
+              },
+            },
+          ]
+        : []),
+      ...(id === "4"
+        ? [{ candidate_pipeline: { ...pipeline, composition: {} } }]
+        : []),
+    ]) {
+      writeFileSync(winner, JSON.stringify({ ...selected, ...bad }));
+      expect(() => chooseEditableWire(dir, digest)).toThrow(
+        "Stale or unverified flow winner",
+      );
+    }
+    rmSync(winner);
+    expect(() => chooseEditableWire(dir, digest)).toThrow(
+      "Missing published flow winner",
+    );
+  },
+);
+
 it("honors the sidecar selection and rejects escaped or stale overrides", () => {
   const dir = temporary(),
     wire = draft(),

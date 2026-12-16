@@ -37,7 +37,8 @@ def _failed(exc):
 
 def _run_one(identifier, normal, *, budget, stages, check_source, normal_seconds,
              repair_seconds, rescue_seconds, spacing_seconds, spacing_scale,
-             rescue_policy, fallback_policy, finishing_reserve, allow_recovery=True):
+             rescue_policy, fallback_policy, finishing_reserve, allow_recovery=True,
+             on_checkpoint=None, layout_budget=None):
     from netlist2schematic.flow import run_flow
     from netlist2schematic.recovery import primary_recovery
     from netlist2schematic.recovery.spacing_retry import retry_spacing
@@ -80,6 +81,8 @@ def _run_one(identifier, normal, *, budget, stages, check_source, normal_seconds
         details = dict(status='skipped', reason='time_budget')
     append('normal', normal_seconds, seconds, began, details)
     check_source()
+    if on_checkpoint is not None and rows:
+        on_checkpoint(identifier, rows=deepcopy(rows))
 
     if result is None and not allow_recovery:
         # An earlier candidate has a fully validated normal drawing. Keep this
@@ -102,7 +105,8 @@ def _run_one(identifier, normal, *, budget, stages, check_source, normal_seconds
             try:
                 result, report, rows = primary_recovery.repair(
                     rows, deadline=perf_counter()+seconds, candidate_ids=(identifier,),
-                    budget_source='independent_candidate_stage')
+                    budget_source='independent_candidate_stage',
+                    **({'layout_budget': layout_budget} if layout_budget is not None else {}))
                 result = _accept(result, identifier)
             except FAILURES as exc:
                 result = None
@@ -114,6 +118,8 @@ def _run_one(identifier, normal, *, budget, stages, check_source, normal_seconds
                                                     'disabled' if repair_seconds == 0 else 'time_budget'))
         append('primary_repair', repair_seconds, seconds, began, details)
         check_source()
+        if on_checkpoint is not None and seconds > 0 and result is None and rows:
+            on_checkpoint(identifier, rows=deepcopy(rows))
 
     if result is None:
         began = perf_counter()
@@ -177,7 +183,7 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
                    rescue_policy='auto', finishing_reserve=10, simplify_policy='safe',
                    simplify_seconds=5, route_tradeoff='strict', branch_layout='off',
                    recovery_experiment=None, candidate_archive=None, presentation_check=None,
-                   composition='off'):
+                   composition='off', on_checkpoint=None, layout_budget=None):
     """Finish both primary pipelines; candidate 1 is failure-only.
 
     Exhaustion preserves diagnostics instead of replacing the active framework
@@ -215,6 +221,8 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
             rescue_seconds=rescue_seconds, spacing_seconds=spacing_seconds, spacing_scale=spacing_scale,
             rescue_policy=rescue_policy, fallback_policy=fallback_policy,
             finishing_reserve=finishing_reserve,
+            **({'layout_budget': layout_budget} if layout_budget is not None else {}),
+            **({'on_checkpoint': on_checkpoint} if on_checkpoint is not None else {}),
             allow_recovery=not (recovery_experiment == 'keep-normal-success' and normal_incumbent))
         records.append(record)
         if result is not None:
@@ -222,6 +230,8 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
             quality = deepcopy(metadata['quality']['details'])
             key = (quality['score'], result[5][1]['crossings'], result[5][1]['wirelength'], identifier)
             results.append(deepcopy((key, *result[:5], result[5], quality, identifier)))
+            if on_checkpoint is not None:
+                on_checkpoint(identifier, result=deepcopy(result))
         if candidate_archive is not None:
             # Reuse the already detached pipeline result for optional evidence.
             # Candidate capture must not write files before the next allocation.

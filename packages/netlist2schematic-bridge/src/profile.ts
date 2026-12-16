@@ -1,4 +1,5 @@
 import type { Instance, SchematicDocument, SymbolDefinition } from "@icm/model";
+import { deviceDescriptor } from "@icm/devices";
 import { hierarchicalSymbolId } from "@icm/symbols";
 import { netsRequiringVisibleContact } from "./device-nets.js";
 import type { Snapshot } from "./snapshot.js";
@@ -203,9 +204,32 @@ function deviceFor(
   cellSymbolIds: ReadonlySet<string>,
 ): Device {
   const binding = instance.netlist?.binding;
-  const electrical = snapshot.project.componentDefinitions?.find(
+  const local = snapshot.project.componentDefinitions?.find(
     (d) => d.symbol.id === instance.symbolId,
-  )?.electrical;
+  );
+  // Raw example files can omit the definitions embedded by the project
+  // writer. An external MOS also needs an explicit D/G/S/B master interface.
+  // Only the layout uses this class. Keep the authored master and parameters.
+  const builtin =
+    !local && !resolved.builtInSubcircuit
+      ? deviceDescriptor(instance.symbolId)
+      : undefined;
+  const mosMaster =
+    builtin?.deviceClass === "mos" &&
+    binding?.kind === "external-subcircuit" &&
+    snapshot.project.externalSubcircuitDefinitions?.some(
+      (d) =>
+        d.id === binding.definitionId &&
+        samePins(
+          d.terminals.map((t) => t.name),
+          ["D", "G", "S", "B"],
+        ),
+    );
+  const electrical = local
+    ? local.electrical
+    : !binding || mosMaster
+      ? builtin
+      : undefined;
   const descriptor = resolved.builtInSubcircuit;
   if (electrical?.targetPolicy === "child-cell")
     throw new Error(`Unsupported native instance binding: ${instance.id}`);
@@ -253,6 +277,15 @@ function deviceFor(
     return { prefix: "E", canonical: "opamp", pins, nativeOpamp };
   const entry = kind && simple.get(kind);
   const drawn = resolved.pins.map((pin) => pin.name);
+  if (cellSymbolIds.has(instance.symbolId)) {
+    const cell = snapshot.project.documents.find(
+      (d) =>
+        d.netlist && hierarchicalSymbolId(d.netlist.name) === instance.symbolId,
+    );
+    throw new Error(
+      `This sheet contains a Project Cell (${instance.id}). Open “${cell?.name ?? instance.symbolId}” and run Auto Layout there.`,
+    );
+  }
   const subcircuit =
     binding?.kind === "subcircuit" ||
     binding?.kind === "external-subcircuit" ||
@@ -263,7 +296,6 @@ function deviceFor(
       (kind === "inductor" && drawn.length > 2) ||
       (subcircuit && !(entry && samePins(drawn, entry[1]))) ||
       (!binding && !kind && descriptor && descriptor.target !== "opamp")) &&
-    !cellSymbolIds.has(instance.symbolId) &&
     drawn.length &&
     new Set(drawn).size === drawn.length &&
     [...connectedPins].every((pin) => drawn.includes(pin))

@@ -261,7 +261,7 @@ export function annotationFollow(
   source: SchematicDocument,
   seated: SchematicDocument,
   resolver: SymbolResolver,
-  plan: Pick<NativePlan, "edits" | "powerMarkers">,
+  plan: Pick<NativePlan, "edits" | "powerMarkers" | "formalLabels">,
 ): FollowChange[] {
   const current = new Map(seated.annotations.map((a) => [a.id, a]));
   const junctionNets = new Map(source.junctions.map((j) => [j.id, j.netId]));
@@ -495,6 +495,17 @@ export function annotationFollow(
       }
       return false;
     };
+    // For a unique verified rail, keep the author's formatted label on its
+    // actual cap. Remove only the generated duplicate in the same transaction.
+    if (
+      plan.formalLabels &&
+      original.kind === "power-label" &&
+      !original.locked &&
+      matching.length === 1 &&
+      matching[0] &&
+      trySeats([matching[0].anchor])
+    )
+      continue;
     if (trySeats(nearSeat(preferred, original.markerKind))) continue;
     // Moving the head back from a bend can put its caption beside a body.
     // Give the caption two more offset steps while keeping the same shaft.

@@ -24,6 +24,7 @@ import {
 import type { SymbolResolver } from "@icm/symbols";
 import { annotationClearance } from "./annotation-clearance.js";
 import { annotationFollow, drawnGeometry } from "./annotation-follow.js";
+import { formalLabelEdits } from "./formal-labels.js";
 import {
   draftingFollow,
   outsideDraftingFrame,
@@ -298,6 +299,7 @@ export function followDrawing(
     if (free.size) followFreeLabels(free);
   }
   apply(draftingFollow(source, current, resolver));
+  apply(formalLabelEdits(source, current, resolver, plan));
   // Even a strict seat may meet a stroke. Measure the final ink once all
   // accepted moves and fallbacks have been replayed, including zero-edit seats.
   for (const id of markerInkOverlaps(current, resolver, plan)) {

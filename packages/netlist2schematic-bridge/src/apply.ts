@@ -12,7 +12,7 @@ import {
   type CircuitProject,
   type SchematicDocument,
 } from "@icm/model";
-import { projectElectricalGraph, compareElectricalGraphs } from "@icm/netlist";
+import { checkElectrical } from "./electrical-check.js";
 import { parseProject, serializeProject } from "@icm/project-protocol";
 import { renderDocumentSvg } from "@icm/render-svg";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
@@ -373,6 +373,49 @@ function applyOnGrid(
   };
 }
 
+// The editor retargets a cell default to the lexically first fragment after
+// splitting a named supply. Require a new fragment of the original formal
+// supply, with its old conductor, terminal and hidden B membership intact.
+function sameSplitDefault(
+  source: SchematicDocument,
+  saved: SchematicDocument,
+  instanceId: string,
+  kind: "nmos" | "pmos",
+  from: string,
+  to: string,
+) {
+  const field = kind === "nmos" ? "nmosNetId" : "pmosNetId";
+  if (
+    source.mosBulkDefaults?.[field] !== from ||
+    saved.mosBulkDefaults?.[field] !== to ||
+    source.nets.some((n) => n.id === to)
+  )
+    return false;
+  const before =
+    resolveCommittedDocumentLogicalNets(source).byBaseNetId.get(from);
+  const after = resolveCommittedDocumentLogicalNets(saved).byBaseNetId.get(to);
+  return Boolean(
+    before?.name &&
+    after &&
+    !before.conflicts.length &&
+    !after.conflicts.length &&
+    before.baseNetIds.length === 1 &&
+    after.baseNetIds.includes(from) &&
+    before.name === after.name &&
+    before.scope === after.scope &&
+    before.powerDomain === after.powerDomain &&
+    before.formalTerminalIds.length === 1 &&
+    after.formalTerminalIds.length === 1 &&
+    before.formalTerminalIds[0] === after.formalTerminalIds[0] &&
+    saved.netlist?.terminals.some(
+      (p) => p.netId === from && p.id === before.formalTerminalIds[0],
+    ) &&
+    saved.nets
+      .find((n) => n.id === to)
+      ?.terminals.some((t) => t.instanceId === instanceId && t.pinName === "B"),
+  );
+}
+
 function verifyNativeDrawing(
   project: CircuitProject,
   document: SchematicDocument,
@@ -404,20 +447,24 @@ function verifyNativeDrawing(
     ...project,
     documents: project.documents.map((d) => (d.id === documentId ? after : d)),
   };
-  const beforeGraph = projectElectricalGraph(project);
-  const afterGraph = projectElectricalGraph(next);
-  if (
-    beforeGraph.status !== "ready" ||
-    afterGraph.status !== "ready" ||
-    compareElectricalGraphs(beforeGraph.graph, afterGraph.graph) !== "equal"
-  ) {
+  const comparison = checkElectrical(project, next);
+  if (!comparison.equal) {
+    const { before: beforeGraph, after: afterGraph } = comparison;
     const failure = {
       status: "failed",
       code: "NATIVE_ELECTRICAL_EQUIVALENCE_FAILED",
       documentId,
       message:
-        "Native electrical connectivity or exported terminal order changed; the drawing was preserved.",
+        comparison.status === "different"
+          ? "Native electrical connectivity, model parameters or exported terminal order changed; the drawing was preserved."
+          : "Electrical equivalence could not be verified. The drawing was preserved.",
       details: {
+        method: comparison.method,
+        comparison: comparison.status,
+        beforeReason:
+          beforeGraph.status === "uncheckable" ? beforeGraph.reason : undefined,
+        afterReason:
+          afterGraph.status === "uncheckable" ? afterGraph.reason : undefined,
         beforeStatus: beforeGraph.status,
         afterStatus: afterGraph.status,
         beforePorts: (beforeGraph.status === "ready"
@@ -432,23 +479,23 @@ function verifyNativeDrawing(
     };
     throw new Error(failure.code + ": " + failure.message, { cause: failure });
   }
-  const beforeCell = projectElectricalGraph({
-    ...project,
-    topDocumentId: documentId,
-  });
-  const afterCell = projectElectricalGraph({
-    ...next,
-    topDocumentId: documentId,
-  });
   if (
-    beforeCell.status !== "ready" ||
-    afterCell.status !== "ready" ||
-    compareElectricalGraphs(beforeCell.graph, afterCell.graph) !== "equal"
+    project.topDocumentId !== documentId &&
+    !checkElectrical(
+      { ...project, topDocumentId: documentId },
+      { ...next, topDocumentId: documentId },
+    ).equal
   )
     throw new Error("NATIVE_CELL_ELECTRICAL_EQUIVALENCE_FAILED");
   const serialized = serializeProject(next);
   const roundtrip = parseProject(serialized);
-  for (const untouched of project.documents.filter(
+  // Saving sorts Base Net memberships (not the ordered Cell interface).
+  // Compare untouched documents on the same side of that codec boundary.
+  const baseline =
+    project.documents.length > 1
+      ? parseProject(serializeProject(project))
+      : project;
+  for (const untouched of baseline.documents.filter(
     (d) => d.id !== documentId,
   )) {
     const copy = roundtrip.documents.find((d) => d.id === untouched.id);
@@ -462,14 +509,26 @@ function verifyNativeDrawing(
   verifyMarkerPlacements(project, document, saved);
   const savedResolver = createProjectSymbolResolver(roundtrip, builtInSymbols);
   for (const instance of document.instances) {
-    if (!mosBulkKind(instance)) continue;
+    const kind = mosBulkKind(instance);
+    if (!kind) continue;
     const binding = saved.instances.find(
       (i) => i.id === instance.id,
     )?.mosBulkBinding;
-    if (
-      binding?.origin !== instance.mosBulkBinding?.origin ||
-      binding?.netId !== instance.mosBulkBinding?.netId
-    )
+    const originalBinding = instance.mosBulkBinding;
+    const sameNet =
+      binding?.netId === originalBinding?.netId ||
+      (!draft &&
+        binding?.origin === "cell-default" &&
+        originalBinding?.origin === "cell-default" &&
+        sameSplitDefault(
+          document,
+          saved,
+          instance.id,
+          kind,
+          originalBinding.netId,
+          binding.netId,
+        ));
+    if (binding?.origin !== originalBinding?.origin || !sameNet)
       throw new Error(`NATIVE_MOS_BULK_BINDING_CHANGED: ${instance.id}.B`);
     const body = {
       kind: "terminal",
@@ -503,11 +562,7 @@ function verifyNativeDrawing(
         `NATIVE_PIN_GEOMETRY_MISMATCH: ${JSON.stringify(pin.endpoint)}`,
       );
   }
-  const graph = projectElectricalGraph(roundtrip);
-  if (
-    graph.status !== "ready" ||
-    compareElectricalGraphs(beforeGraph.graph, graph.graph) !== "equal"
-  )
+  if (!checkElectrical(project, roundtrip).equal)
     throw new Error("NATIVE_ROUNDTRIP_ELECTRICAL_MISMATCH");
   const audit = auditRouting(saved, savedResolver);
   if (audit.unsafeProblems.length)
