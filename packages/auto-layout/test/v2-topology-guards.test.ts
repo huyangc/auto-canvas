@@ -348,7 +348,7 @@ it("stops between the frame replay and the R161 interface check", () => {
 });
 
 it("stops before reading trial label ownership when the source read uses the reserve", () => {
-  const doc = ownedFrame();
+  const { doc } = displacedNetLabel();
   const base = { edits: [], groups: [], diagnostics: [] };
   const owners = vi.spyOn(ownership, "createLabelOwnership");
   try {
@@ -2376,3 +2376,69 @@ it.each([
     }
   },
 );
+
+it.each(["source", "trial"])(
+  "stops object-label repair at the first %s pin and retries from scratch",
+  (side) => {
+    const { doc, candidate } = displacedNetLabel();
+    const full = repairObjectNetLabelOwnershipV2(
+      doc,
+      doc,
+      resolver,
+      candidate,
+      new Set(),
+    );
+    const pristine = structuredClone(candidate);
+    const context = vi.spyOn(derived, "createLabelClearanceContext");
+    const pins = vi.spyOn(derived, "resolveEndpointPoint");
+    const target = () =>
+      pins.mock.calls.filter(
+        ([input]) => (input === doc) === (side === "source"),
+      );
+    try {
+      expect(
+        repairObjectNetLabelOwnershipV2(
+          doc,
+          doc,
+          resolver,
+          candidate,
+          new Set(),
+          () => target().length > 0,
+        ),
+      ).toBe(candidate);
+      expect(target()).toHaveLength(1);
+      expect(context).toHaveBeenCalledTimes(side === "source" ? 0 : 1);
+      expect(candidate).toEqual(pristine);
+      expect(
+        repairObjectNetLabelOwnershipV2(
+          doc,
+          doc,
+          resolver,
+          candidate,
+          new Set(),
+          () => false,
+        ),
+      ).toEqual(full);
+    } finally {
+      pins.mockRestore();
+      context.mockRestore();
+    }
+  },
+);
+
+it("skips ownership and clearance when the replay has no annotations", () => {
+  const doc = ownedFrame();
+  const base = { edits: [], groups: [], diagnostics: [] };
+  const reader = vi.spyOn(ownership, "createLabelOwnership");
+  const context = vi.spyOn(derived, "createLabelClearanceContext");
+  try {
+    expect(
+      repairObjectNetLabelOwnershipV2(doc, doc, resolver, base, new Set()),
+    ).toBe(base);
+    expect(reader).not.toHaveBeenCalled();
+    expect(context).not.toHaveBeenCalled();
+  } finally {
+    context.mockRestore();
+    reader.mockRestore();
+  }
+});

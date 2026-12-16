@@ -918,3 +918,23 @@ first hit using the existing projection and reach. Preserve the
 untimed decision. Cover first and last hits, interruption on one
 polyline and a complete retry. Validate on synthetic route geometry
 and on existing drawings before running the full protocol.
+
+## Thirty-second PR review follow-up
+
+In `src/label-ownership.ts` share the interruptible feature reader
+between reports and repairs. In `src/v2/label-repair.ts`,
+`src/net-label-seat.ts`, `src/caption-lines.ts` and
+`src/clear-struck-labels.ts` pass the existing stop predicate
+through source and replay ownership. Only the seating side needs
+a full clearance context. Exercise both sides with real labels in
+`test/v2-topology-guards.test.ts`. Keep the existing assertion that
+interruption after the source read never starts the trial read.
+
+In `src/v2/plan-v2.ts` pair the first required valid drawing with
+complete R10 diagnostics before optional work on a timed sheet.
+Keep a completed pair across optional rounds. Discard incomplete
+diagnostics and the corresponding trial on interruption. Test abort,
+deadline, replay and retry in `test/v2-topology.test.ts`. All
+paths above are relative to `packages/auto-layout`. Update the
+specification and review record. Repeat full acceptance without
+changing placement, scoring, budgets, time limits or cohort membership.

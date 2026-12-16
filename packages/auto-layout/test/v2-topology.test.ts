@@ -1,4 +1,6 @@
 import type { Placement } from "../src/types.js";
+import * as notes from "../src/v2/topology-notes.js";
+import * as postRoute from "../src/v2/post-route-refine.js";
 import * as graphOps from "../src/v2/topology-graph.js";
 import * as projections from "../src/v2/topology-search.js";
 import * as costs from "../src/v2/topology-cost.js";
@@ -2839,3 +2841,101 @@ it.each(["boxes", "routes", "pins"] as const)(
     }
   },
 );
+
+it.each(["abort", "deadline", "clock rollback"])(
+  "keeps complete drafting diagnostics without a new scan after %s",
+  (mode) => {
+    const { doc } = draftingReplay();
+    const original = structuredClone(doc);
+    const controller = new AbortController();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+    const refresh = vi.spyOn(notes, "refreshDraftingWarningsV2");
+    let completed = 0;
+    const refine = vi
+      .spyOn(postRoute, "refineRoutedLayoutV2")
+      .mockImplementation((_ir, initial) => {
+        completed = refresh.mock.calls.length;
+        if (mode === "abort") controller.abort();
+        else if (mode === "clock rollback") clock.mockReturnValueOnce(10000);
+        else clock.mockReturnValue(10000);
+        return initial;
+      });
+    try {
+      const result = planAutoLayout(doc, resolver, {
+        ...options,
+        search: {
+          ...options.search,
+          ...(mode === "abort"
+            ? { signal: controller.signal }
+            : { deadline: 10000 }),
+        },
+      });
+      expect(refine).toHaveBeenCalledOnce();
+      expect(completed).toBeGreaterThan(0);
+      expect(refresh).toHaveBeenCalledTimes(completed);
+      expect(result).toEqual(refresh.mock.results[completed - 1]?.value);
+      expect(result.edits.length).toBeGreaterThan(0);
+      expect(doc).toEqual(original);
+      const tx = replayEdits(doc, resolver, result.edits);
+      if (!tx.ok) throw Error("Invalid incumbent replay");
+      expect(checkGate0Integrity(doc, tx.document, resolver).ok).toBe(true);
+      expect(
+        refreshDraftingWarningsV2(doc, resolver, tx.document, result),
+      ).toEqual(result);
+    } finally {
+      refine.mockRestore();
+      refresh.mockRestore();
+      clock.mockRestore();
+    }
+  },
+);
+
+it("discards a drawing if its optional drafting audit is interrupted", () => {
+  const { doc } = draftingReplay();
+  const full = planAutoLayout(doc, resolver, options);
+  const controller = new AbortController();
+  let optional = false;
+  const read = audits.auditDrafting;
+  const audit = vi
+    .spyOn(audits, "auditDrafting")
+    .mockImplementation((...args) => {
+      if (optional) controller.abort();
+      return read(...args);
+    });
+  const refresh = vi.spyOn(notes, "refreshDraftingWarningsV2");
+  const refine = vi
+    .spyOn(postRoute, "refineRoutedLayoutV2")
+    .mockImplementation((_ir, initial) => {
+      optional = true;
+      // A second valid replay with a distinct result must earn its own warnings.
+      return {
+        ...initial,
+        outcome: {
+          ...initial.outcome,
+          finalDocument: structuredClone(initial.outcome.finalDocument),
+          result: structuredClone(initial.outcome.result),
+        },
+      };
+    });
+  try {
+    const result = planAutoLayout(doc, resolver, {
+      ...options,
+      search: { ...options.search, signal: controller.signal },
+    });
+    expect(controller.signal.aborted).toBe(true);
+    expect(refresh.mock.results.at(-1)?.value).toBeUndefined();
+    expect(result).toBe(refresh.mock.results[0]?.value);
+    expect(result.edits.length).toBeGreaterThan(0);
+    expect(replayEdits(doc, resolver, result.edits).ok).toBe(true);
+  } finally {
+    refine.mockRestore();
+    refresh.mockRestore();
+    audit.mockRestore();
+  }
+  expect(
+    planAutoLayout(doc, resolver, {
+      ...options,
+      search: { ...options.search, signal: new AbortController().signal },
+    }),
+  ).toEqual(full);
+});

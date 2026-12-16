@@ -1334,3 +1334,86 @@ hashes, energies and routing metrics. All 2,088 original-input
 integrity reports matched. All 1,085 interrupted trials passed
 replay and Gate 0, keeping 522 verified improvements and 563
 originals.
+
+## Round 32 — changes-requested
+
+The independent review of `ee87e804` passed 187 topology tests
+and found two P2 issues. Label repair could finish a long source
+ownership scan after running out of time. The planner could also
+begin a full drafting audit after exhausting optional search.
+Both can delay a timed response. The delivered R10 warnings still
+need to describe the same drawing as the returned edits.
+
+The isolated Python 3.14 / NetworkX 3.7 bridge run passed 24 of 25.
+Both timing checks passed. Only the existing RC fixture discrepancy
+remained.
+
+### Fix and verification
+
+Source ownership uses the same pin and route features as Gate 0,
+without preparing collision indexes. Repairs on the replay keep their
+clearance context and share the interruptible feature builder. A replay
+without annotations skips both reads. If a timed drawing contains
+drafting, prepare the required first valid result and its warnings
+together. Keep that pair until a later result has completed the same
+check. An expired clock or cancellation blocks another optional audit.
+An untimed search still checks only the final delivery.
+
+Six regressions reproduced both issues and unnecessary work on an
+unlabelled replay at `ee87e804`. All passed after the change. A
+seventh test checks time moving backwards. The previous source
+interruption test now uses a labelled drawing and still requires a
+single reader call.
+
+All 2,088 inputs and 2,064 saved drawings had the same ownership
+reports. The 913 drawings with electrical labels agreed with an
+independent read from the full clearance context. All 236,469
+single-check interruptions discarded the partial verdict and
+returned identical results on retry. Seating matched on the 1,097
+saved drawings with annotations. A separate replay of object label
+repair on those drawings, allowing all free power labels to be
+considered for stub repair, matched with and without a stop signal.
+All 3,291 early, middle and late interruptions retained the input
+edits. Retries matched.
+
+Both topology suites passed 194 tests. The four focused files passed
+297 tests and the eleven timing-sensitive files passed 266 tests
+serially. The symmetry cases took 8.23, 3.98 and 3.88 seconds, the
+latch 1.70 and the cascade 1.48 seconds. The full layout run passed
+2,172 tests, editor layout 126, derived 524, routing 26 and signal
+tracks 18. The build, static checks, documentation, component and
+vendor checks passed. The previous CI run on `ee87e804` failed on
+one timing assertion and nine on its retry. Limits are unchanged.
+
+On the 295 saved inputs with drafting, three live planning runs
+per input replayed successfully, passed Gate 0 and matched the
+independently computed contacts on each returned drawing. Eight
+used the existing fallback. Of 287 native plans, all 287 stopped
+when cancelled at the first completed result. Another 273 had
+a subsequent optional audit to interrupt. They returned the
+previous edits and warnings together. With a signal present but
+never triggered, 273 native plans changed their edits after the
+first result and 36 changed their warning sets.
+
+All 700 compiled files matched the worktree. Only the six intended
+modules changed. The search schedule, projections and controls were
+checked against the frozen versions. All 3,000 weighted grid
+comparisons, 19 stress drawings and 2,088 input integrity checks
+matched. All 1,085 interrupted topology trials replayed and passed
+Gate 0, with 522 improvements retained and 563 unchanged drawings.
+The 279 interruptions sampled through the full planner retained 239
+improvements and 40 originals. Only stop-check counts and positions
+changed in these two sweeps. The 32 uninterrupted counterparts matched.
+
+The V1 baseline matched on all 661 inputs, including 16 refusals
+and 13 unchanged Gate 0 failures. Two runs on all 100 unplaced
+CircuitThink netlists matched one another and the preceding revision.
+There were 96 improvements, including 58 of the 61 netlists with
+independent unmarked connectivity.
+
+The slow run passed 51 tests, skipping 25 optional bridge tests.
+With Python 3.14 and NetworkX 3.7 the bridge passed 24 of 25. Only
+the known RC snapshot at plan.slow.test.ts:147 failed. The project
+and SVG still matched the previously verified main branch outputs
+byte for byte, and electrical equivalence passed. Keep the original
+fixture and test limits. Record final full-corpus results on the PR.

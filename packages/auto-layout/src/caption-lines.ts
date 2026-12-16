@@ -55,9 +55,9 @@ export function alignCaptionLines(
   )
     return drawing;
 
-  const owner = createLabelOwnership(final, resolver);
-  const ctx = owner.context;
-  if (stopped()) return drawing;
+  const owner = createLabelOwnership(final, resolver, undefined, stopped);
+  if (!owner || stopped()) return drawing;
+  const { context: ctx, flagAt } = owner;
   const lines = captionLines(final, ctx, stopped)?.lines;
   if (!lines?.length || stopped()) return drawing;
   const bodies = new Map(
@@ -76,7 +76,7 @@ export function alignCaptionLines(
   }
   const grid = final.presentation.grid;
   const seats = new Map<string, Annotation>();
-  let before: ReturnType<typeof createLabelOwnership> | undefined;
+  let before: Pick<typeof owner, "flagAt"> | undefined;
   let probes = 4096;
 
   function member(a: Annotation) {
@@ -103,15 +103,15 @@ export function alignCaptionLines(
       stopped() ||
       ctx.wireInkAt(old).length ||
       stopped() ||
-      owner.flagAt(a) ||
+      flagAt(a) ||
       stopped()
     )
       return;
     const original = originals.get(a.id);
     if (original) {
       if (original.locked) return;
-      before ??= createLabelOwnership(gateSource, resolver);
-      if (stopped() || before.flagAt(original) || stopped()) return;
+      before ??= createLabelOwnership(gateSource, resolver, "source", stopped);
+      if (!before || stopped() || before.flagAt(original) || stopped()) return;
     }
     const margin = captionMargin(old, body, bodies.values());
     if (stopped()) return;
@@ -174,7 +174,7 @@ export function alignCaptionLines(
     };
     if (stopped() || !ctx.clearAt(seat, box, ignore)) return;
     if (stopped() || ctx.wireInkAt(box).length) return;
-    if (stopped() || owner.flagAt(seat, box)) return;
+    if (stopped() || flagAt(seat, box)) return;
     if (stopped() || ctx.enclosedAt(box)) return;
     if (stopped() || ctx.struckAt(near, a.id).length) return;
     if (stopped() || ctx.drawnWiresAt(near).length) return;
@@ -241,7 +241,8 @@ export function alignCaptionLines(
     return drawing;
   const after = freezeSnapshot(tx.document);
   if (stopped()) return drawing;
-  const actual = createLabelOwnership(after, resolver);
+  const actual = createLabelOwnership(after, resolver, undefined, stopped);
+  if (!actual || stopped()) return drawing;
   for (const a of seats.values()) {
     if (stopped()) return drawing;
     const box = actual.context.measure(a).inkBounds;

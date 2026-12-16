@@ -112,6 +112,11 @@ function segmentBoxDistance(from: Point, to: Point, box: Rect) {
 }
 
 type Context = ReturnType<typeof createLabelClearanceContext>;
+type ReadContext = Pick<Context, "routing" | "measure">;
+type Ownership = NonNullable<ReturnType<typeof buildOwnership<Context>>>;
+export type SourceOwnership = NonNullable<
+  ReturnType<typeof buildOwnership<ReadContext>>
+>;
 
 /**
  * The label-ownership read model of one Document (docs/testing/readability.md,
@@ -123,14 +128,74 @@ type Context = ReturnType<typeof createLabelClearanceContext>;
 export function createLabelOwnership(
   document: SchematicDocument,
   resolver: SymbolResolver,
-  context: Context = createLabelClearanceContext(document, resolver),
+  context: "source",
+  stop: (() => boolean) | undefined,
+): SourceOwnership | undefined;
+export function createLabelOwnership(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  context: Context | undefined,
+  stop: (() => boolean) | undefined,
+): Ownership | undefined;
+export function createLabelOwnership(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  context?: Context,
+): Ownership;
+export function createLabelOwnership(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  context?: Context | "source",
+  stop?: () => boolean,
 ) {
-  const ownership = buildOwnership(document, resolver, context);
-  if (!ownership) throw new Error("Untimed label ownership was interrupted");
+  if (stop?.()) return;
+  if (context === "source") return readOwnership(document, resolver, stop);
+  context ??= createLabelClearanceContext(document, resolver);
+  if (stop?.()) return;
+  const ownership = buildOwnership(
+    document,
+    resolver,
+    context,
+    undefined,
+    stop,
+  );
+  if (!ownership && !stop)
+    throw new Error("Untimed label ownership was interrupted");
   return ownership;
 }
 
-function buildOwnership<C extends Pick<Context, "routing" | "measure">>(
+// Source labels are read in place. Only a drawing that can receive
+// new seats needs the clearance indexes and all other captions' ink.
+function readOwnership(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  stop: (() => boolean) | undefined,
+  logical = resolveDocumentLogicalNets(document),
+) {
+  if (stop?.()) return;
+  const style = resolveDocumentStyleProfile(document.presentation);
+  if (stop?.()) return;
+  const routing = resolveDocumentRoutingGeometry(document, resolver);
+  if (stop?.()) return;
+  const measure = (label: Annotation) =>
+    resolveAnnotationPresentation(
+      document,
+      resolver,
+      label,
+      style,
+      routing,
+      logical,
+    );
+  return buildOwnership(
+    document,
+    resolver,
+    { routing, measure },
+    logical,
+    stop,
+  );
+}
+
+function buildOwnership<C extends ReadContext>(
   document: SchematicDocument,
   resolver: SymbolResolver,
   context: C,
@@ -175,6 +240,7 @@ function buildOwnership<C extends Pick<Context, "routing" | "measure">>(
     annotation.kind === "net-label" ||
     (annotation.kind === "power-label" && !caption(annotation));
   const features: Feature[] = [];
+  const pins: Feature[] = [];
   for (const geometry of context.routing.routes.values()) {
     if (stop?.()) return;
     for (const segment of geometry.segments) {
@@ -216,7 +282,7 @@ function buildOwnership<C extends Pick<Context, "routing" | "measure">>(
       });
       if (stop?.()) return;
       if (!point) continue;
-      features.push({
+      const feature: Feature = {
         net: logicalId(netId),
         netId,
         kind: "pin",
@@ -224,7 +290,9 @@ function buildOwnership<C extends Pick<Context, "routing" | "measure">>(
         point,
         pin: { instanceId: instance.id, pinName: pin.name },
         distance: (box) => pointBoxDistance(point, box),
-      });
+      };
+      features.push(feature);
+      pins.push(feature);
     }
   }
   /** The Base Net a Net or power label names, if any. */
@@ -291,22 +359,23 @@ function buildOwnership<C extends Pick<Context, "routing" | "measure">>(
    */
   const ownPins = (netId: string, box: Rect, logical = false) => {
     const own = logicalId(netId);
-    return features
-      .filter(
-        (f) =>
-          f.kind === "pin" && (logical ? f.net === own : f.netId === netId),
-      )
-      .map((f) => ({
+    const matches = [];
+    for (const f of pins) {
+      if (stop?.()) return [];
+      if (logical ? f.net !== own : f.netId !== netId) continue;
+      matches.push({
         id: f.id,
         point: f.point!,
         terminal: f.pin!,
         distance: f.distance(box),
-      }))
-      .sort((a, b) => a.distance - b.distance || compareIds(a.id, b.id));
+      });
+    }
+    return matches.sort(
+      (a, b) => a.distance - b.distance || compareIds(a.id, b.id),
+    );
   };
   /** Each pin's point by `instance.pin` id. */
-  const pinPoint = (id: string) =>
-    features.find((f) => f.kind === "pin" && f.id === id)?.point;
+  const pinPoint = (id: string) => pins.find((f) => f.id === id)?.point;
   /** Whether a wire or a pin of `netId`'s Logical Net is nearest `box`. */
   const nearestOwnKind = (netId: string, box: Rect) =>
     nearest(netId, box)?.own?.feature.kind;
@@ -381,26 +450,7 @@ export function labelOwnership(
   }
   if (stop?.()) return;
   if (!visible.length) return [];
-  const style = resolveDocumentStyleProfile(document.presentation);
-  if (stop?.()) return;
-  const routing = resolveDocumentRoutingGeometry(document, resolver);
-  if (stop?.()) return;
-  const measure = (label: Annotation) =>
-    resolveAnnotationPresentation(
-      document,
-      resolver,
-      label,
-      style,
-      routing,
-      logical,
-    );
-  const ownership = buildOwnership(
-    document,
-    resolver,
-    { routing, measure },
-    logical,
-    stop,
-  );
+  const ownership = readOwnership(document, resolver, stop, logical);
   if (!ownership || stop?.()) return;
   const flags: LabelOwnershipFlag[] = [];
   for (const annotation of visible) {
