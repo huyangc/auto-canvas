@@ -1,6 +1,10 @@
 import {
   createLabelClearanceContext,
+  isSchematicAnnotationVisible,
+  resolveAnnotationPresentation,
   resolveDocumentLogicalNets,
+  resolveDocumentRoutingGeometry,
+  resolveDocumentStyleProfile,
   resolveEndpointPoint,
 } from "@icm/derived";
 import type { Annotation, Point, Rect, SchematicDocument } from "@icm/model";
@@ -126,14 +130,13 @@ export function createLabelOwnership(
   return ownership;
 }
 
-function buildOwnership(
+function buildOwnership<C extends Pick<Context, "routing" | "measure">>(
   document: SchematicDocument,
   resolver: SymbolResolver,
-  context: Context,
+  context: C,
+  logical = resolveDocumentLogicalNets(document),
   stop?: () => boolean,
 ) {
-  if (stop?.()) return;
-  const logical = resolveDocumentLogicalNets(document);
   if (stop?.()) return;
   const logicalId = (netId: string) =>
     logical.byBaseNetId.get(netId)?.id ?? netId;
@@ -348,21 +351,59 @@ export function labelOwnership(
   // when the caller's signal only fires during one distance read.
   let interrupted = false;
   const stop = stopped && (() => (interrupted ||= stopped()));
-  let hasLabels = false;
+  const labels: Annotation[] = [];
   for (const annotation of document.annotations) {
     if (stop?.()) return;
-    if (annotation.kind === "net-label" || annotation.kind === "power-label") {
-      hasLabels = true;
-      break;
-    }
+    if (annotation.kind === "net-label" || annotation.kind === "power-label")
+      labels.push(annotation);
   }
   if (stop?.()) return;
-  if (!hasLabels) return [];
-  const context = createLabelClearanceContext(document, resolver);
-  const ownership = buildOwnership(document, resolver, context, stop);
+  if (!labels.length) return [];
+
+  // A verdict needs the same visible ink as placement but no spatial
+  // index. The full clearance context would measure unrelated text and
+  // build all collision indexes before the first trial stop check.
+  const logical = resolveDocumentLogicalNets(document);
+  if (stop?.()) return;
+  const visible: Annotation[] = [];
+  for (const label of labels) {
+    if (stop?.()) return;
+    if (
+      isSchematicAnnotationVisible(
+        document,
+        label,
+        logical,
+        undefined,
+        resolver,
+      )
+    )
+      visible.push(label);
+  }
+  if (stop?.()) return;
+  if (!visible.length) return [];
+  const style = resolveDocumentStyleProfile(document.presentation);
+  if (stop?.()) return;
+  const routing = resolveDocumentRoutingGeometry(document, resolver);
+  if (stop?.()) return;
+  const measure = (label: Annotation) =>
+    resolveAnnotationPresentation(
+      document,
+      resolver,
+      label,
+      style,
+      routing,
+      logical,
+    );
+  const ownership = buildOwnership(
+    document,
+    resolver,
+    { routing, measure },
+    logical,
+    stop,
+  );
   if (!ownership || stop?.()) return;
   const flags: LabelOwnershipFlag[] = [];
-  for (const annotation of context.visible) {
+  for (const annotation of visible) {
     if (stop?.()) return;
     const flag = ownership.flagAt(annotation);
     if (stop?.()) return;

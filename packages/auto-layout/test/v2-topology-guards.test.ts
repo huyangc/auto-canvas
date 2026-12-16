@@ -2162,10 +2162,12 @@ it.each([1, 2])(
 );
 
 it.each([
-  ["source", "context"],
+  ["source", "routing"],
+  ["source", "visibility"],
   ["source", "pin"],
   ["source", "label"],
-  ["trial", "context"],
+  ["trial", "routing"],
+  ["trial", "visibility"],
   ["trial", "pin"],
   ["trial", "label"],
 ] as const)(
@@ -2187,7 +2189,9 @@ it.each([
     const full = checkGate0Integrity(doc, after, resolver);
     const ctx = createLabelClearanceContext(target, resolver);
     expect(ctx.visible.length).toBeGreaterThan(1);
-    const measure = vi.spyOn(ctx, "measure");
+    const measure = vi.spyOn(derived, "resolveAnnotationPresentation");
+    const visible = vi.spyOn(derived, "isSchematicAnnotationVisible");
+    const routing = vi.spyOn(derived, "resolveDocumentRoutingGeometry");
     const pin = vi.spyOn(derived, "resolveEndpointPoint");
     const context = vi.spyOn(derived, "createLabelClearanceContext");
     const real = ownership.labelOwnership;
@@ -2198,20 +2202,24 @@ it.each([
         if (args[0] === target) {
           context.mockClear();
           pin.mockClear();
-          context.mockReturnValueOnce(ctx);
+          measure.mockClear();
+          visible.mockClear();
+          routing.mockClear();
           armed = true;
         }
         return real(...args);
       });
     try {
-      const watch =
-        phase === "context" ? context : phase === "pin" ? pin : measure;
+      const watch = { routing, pin, visibility: visible, label: measure }[
+        phase
+      ];
       const stop = () => armed && watch.mock.calls.length > 0;
       expect(checkTrialGate0V2(doc, after, resolver, stop)).toBeUndefined();
       expect(watch).toHaveBeenCalledOnce();
       expect(scan).toHaveBeenCalledTimes(which === "source" ? 1 : 2);
       expect(measure).toHaveBeenCalledTimes(phase === "label" ? 1 : 0);
-      if (phase === "context") expect(pin).not.toHaveBeenCalled();
+      expect(context).not.toHaveBeenCalled();
+      if (phase === "routing") expect(pin).not.toHaveBeenCalled();
       expect(checkTrialGate0V2(doc, after, resolver, () => false)).toEqual(
         full,
       );
@@ -2219,8 +2227,43 @@ it.each([
     } finally {
       scan.mockRestore();
       context.mockRestore();
+      visible.mockRestore();
+      routing.mockRestore();
       pin.mockRestore();
       measure.mockRestore();
     }
   },
 );
+
+it("reads only visible electrical labels without building a clearance index", () => {
+  const { doc } = displacedNetLabel();
+  const label = doc.annotations[0];
+  const name = namedDevice().annotations[0];
+  if (!label || !name || name.anchor.kind !== "object")
+    throw Error("Missing labels");
+  doc.annotations.push(
+    { ...label, id: "hidden", visible: false },
+    { ...name, id: "reference", anchor: { ...name.anchor, objectId: "a" } },
+  );
+  const reader = createLabelOwnership(doc, resolver);
+  const expected = reader.context.visible.flatMap((a) => {
+    const flag = reader.flagAt(a);
+    return flag ? [flag] : [];
+  });
+  expect(reader.context.visible).toHaveLength(2);
+  const context = vi.spyOn(derived, "createLabelClearanceContext");
+  const measure = vi.spyOn(derived, "resolveAnnotationPresentation");
+  try {
+    expect(ownership.labelOwnership(doc, resolver)).toEqual(expected);
+    expect(context).not.toHaveBeenCalled();
+    expect(measure).toHaveBeenCalledOnce();
+    expect(measure.mock.calls[0]?.[2].id).toBe(label.id);
+    expect(ownership.labelOwnership(doc, resolver, () => false)).toEqual(
+      expected,
+    );
+    expect(measure).toHaveBeenCalledTimes(2);
+  } finally {
+    measure.mockRestore();
+    context.mockRestore();
+  }
+});
