@@ -952,3 +952,18 @@ full overlap counts and clean retries. Use the two existing
 topology test files, update the specification and record results.
 Keep untimed checks, scoring, search policy, deadlines, timeouts
 and evaluation inputs unchanged. Repeat full verification.
+
+## Thirty-fourth PR review follow-up
+
+In `packages/auto-layout/src/routing-audit.ts`, interrupt a full
+trial audit between comparisons within long routes, including
+the bounds prefilter and overlap resolution. Never cache a
+partial audit. In `src/v2/{topology,plan-v2,route-span,branch-packing}.ts`
+pass a delivery callback to searches selecting a complete replacement
+for the incumbent. Save a candidate and its own R10 warnings once
+selected, before a later optional trial can abort. Keep edits from
+nested refinement private until the outer search accepts them.
+Cover both findings in the existing topology suites. Update the
+layout specification and record results. Recheck the frozen
+controls, complete acceptance, independent inputs and timing.
+Keep scoring, candidate order, limits, V1 and existing tests intact.

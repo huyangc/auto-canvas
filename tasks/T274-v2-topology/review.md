@@ -1500,3 +1500,103 @@ the known RC snapshot at plan.slow.test.ts:147 failed. The project
 and SVG matched the previously verified main branch outputs byte
 for byte, and electrical equivalence passed. Keep the original
 fixture and test limits. Record final full-corpus results on the PR.
+
+## Thirty-fourth PR review
+
+The independent review of `fcf1e821` passed the local layout suite.
+Both P2 findings concern time-limited plans. The full routing audit
+has a separate pair loop from Gate 0. Delivery at the end of a
+search may be too late when a previous trial already produced a
+verified winner. Check the other searches that select complete
+drawings as well. An internal improvement to a trial is insufficient
+to replace the delivered drawing before its outer comparison.
+
+### Changes and verification
+
+At the outer topology, span and packing comparisons, pass every
+accepted replacement to the existing delivery check. The callback
+can only save a complete drawing with its own R10 warnings. Packing
+inside a trial has no access to this callback. Untimed delivery
+still performs only the final warning check. A full trial routing
+audit now checks before rejecting route pairs by bounds, before
+filtering segment pairs by distance, during symbol intersections
+and when resolving touches on shared spans.
+
+Two tests failed on `fcf1e821` and passed after the changes. On a
+ladder with an independent title, cancellation just after topology
+returned 24 earlier edits instead of the 28 chosen by the real
+search. The test verifies delivery, replay, Gate 0 and diagnostics.
+With two 33-segment wires, the full routing audit previously missed
+a stop halfway through the number of segment pairs. The interrupted
+call now returns no report. A retry recomputes the complete report
+including all 33 overlaps. A further read matches it.
+
+The public and trial routing checks agreed with `fcf1e821` for
+2,088 input documents and 2,064 stored drawings. At 35,941
+sampled stop positions the audit returned no report. All retries
+and cached reads matched. The wire overlap check passed 8,166
+interruptions on the 2,722 drawings with multiple routes. A
+separate probe passed 128 interruptions on 12 pairs of wires, up
+to 511 by 513 segments. The label checks passed 236,469 stop and
+retry pairs. The 1,097 annotated replays matched for seating and
+repair, including 3,291 further interruption and retry pairs.
+
+The two topology files passed 199 tests. The four focused files
+passed 302 and the eleven timing-sensitive files passed 268
+serially. The three symmetry tests took 11.11, 5.48 and 4.81
+seconds. The latch and cascade took 2.10 and 1.86 seconds. All
+original limits stand. The full layout suite passed 2,177 tests,
+editor layout 126, derived geometry 524, routing 26 and signal
+tracks 18. Build, static, documentation, vendor and component
+checks passed. On the preceding commit the main CI check passed
+11,565 tests. The separate Python job expected exactly 3 seconds
+and saw 2.999999999999943. Its rerun passed without changes.
+
+For each of 295 inputs with drafting, compare the first accepted
+topology improvement in the two builds and trigger an immediate
+abort. Both produced the same winning edits on 251 inputs. The
+old build delivered the previous drawing for all 251. The new
+build delivered the winner every time, including 23 changed warning
+sets. The remaining 44 did not reach this trigger and had identical
+outputs. All 590 live plans were replayed, checked with Gate 0,
+rescored, and independently checked for R10 warnings. This is an
+interruption experiment, not an estimate of cancellation frequency.
+
+Four separate live passes on all 295 inputs covered cancellation
+after the first complete result, interruption during an optional
+warning check, cancellation before packing, and an uninterrupted
+signal. All 1,180 passed replay, Gate 0 and the independent R10
+check. Eight retained the existing fallback. The 287 native plans
+delivered the first complete pair on immediate cancellation, and
+273 again delivered it when the next check was interrupted.
+The 15 span improvements were retained. All completed plans with
+a signal had the same edits and warnings as in `fcf1e821`.
+
+All 700 compiled files matched the worktree. The intended changes
+affect five modules. On all placement and timing arms the driver
+matches the previous one after removing the new callback argument
+and its invocation. All 3,000 weighted grids, 19 stress drawings
+and 2,088 input integrity results matched.
+The 1,085 interrupted topology trials retained 520 improvements
+and 565 originals. Interruptions through the full planner retained
+239 improvements and 40 originals. Query positions changed while
+both sets of 32 uninterrupted outputs matched the parent build.
+
+All 661 V1 results matched, including 16 refusals and 13 existing
+Gate 0 failures. Two runs on the 100 unplaced CircuitThink inputs
+reproduced the previous results. Of these 96 improved, including
+58 of the 61 inputs with independent unmarked connectivity.
+Five synthetic banks reproduced all 640 drawings and retained 626
+improvements. The shuffled, renamed inputs retained 123 of 128.
+The entire paired run of the parent passed the predeclared targets,
+with 38 improvements in the fixed 50, a total energy reduction of
+11.90 percent and no regressions on the full corpus.
+
+The local slow run passed 51 tests and skipped 25 optional Python
+bridge tests. Enabling Python 3.14 with NetworkX 3.7 passed 23 of
+25 on the first run. The wait for the Python PID in the cancellation
+test passed on retry. The only remaining failure in the full rerun
+was the known RC snapshot at plan.slow.test.ts:147. In both runs
+the RC project and SVG matched the previously verified main branch
+bytes and passed the electrical check. No fixtures or limits were
+changed. Report final full-corpus results on the PR.

@@ -759,7 +759,7 @@ export function auditWithPairs(
         compute,
         (value) => value !== undefined,
       );
-  if (!stop?.()) return result;
+  if (result && !stop?.()) return result;
 }
 
 function computeAuditRouting(
@@ -820,6 +820,7 @@ function computeAuditRouting(
       )
         continue;
       for (const segment of geometry.segments) {
+        if (stop?.()) return;
         if (!entersBox(segment.from, segment.to, box.bounds)) continue;
         // Some symbol envelopes extend beyond their pins (notably coils).
         // Permit only a straight outward escape from this part's own pin.
@@ -908,6 +909,7 @@ function computeAuditRouting(
     if (stop?.()) return;
     const a = routes[i]!;
     for (const b of routes.slice(i + 1)) {
+      if (stop?.()) return;
       if (
         a.bounds.right < b.bounds.left ||
         b.bounds.right < a.bounds.left ||
@@ -918,7 +920,6 @@ function computeAuditRouting(
       // `crossingsByNet`, the rerouter's candidate list, compares
       // representative Net ids; keep the same rule for crossings or the two
       // disagree about which Nets have something to reroute.
-      if (stop?.()) return;
       const countsCrossing = a.route.netId !== b.route.netId;
       const comparesContacts = !sameNets(a.route, b.route);
       if (!countsCrossing && !comparesContacts) continue;
@@ -927,6 +928,7 @@ function computeAuditRouting(
       let touchPoints: Set<Point> | undefined;
       for (const p of a.geometry.segments)
         for (const q of b.geometry.segments) {
+          if (stop?.()) return;
           // Padded bounds first: segments that miss cannot overlap, cross or
           // touch, and long Routes with overlapping envelopes pay nothing more
           // for their distant pairs.
@@ -969,20 +971,26 @@ function computeAuditRouting(
         }
       // An adjoining leg also meets the shared span at its boundary. Wait
       // until every overlap is known so segment order cannot double-count it.
-      if (
-        touchPoints &&
-        [...touchPoints].some(
-          (point) =>
-            !overlaps?.some(
-              ([p, q]) =>
-                pointOnSegment(point, p.from, p.to, contactTolerance) &&
-                pointOnSegment(point, q.from, q.to, contactTolerance),
-            ),
-        )
-      )
+      if (!touchPoints) continue;
+      for (const point of touchPoints) {
+        if (stop?.()) return;
+        let covered = false;
+        for (const [p, q] of overlaps ?? []) {
+          if (stop?.()) return;
+          if (
+            pointOnSegment(point, p.from, p.to, contactTolerance) &&
+            pointOnSegment(point, q.from, q.to, contactTolerance)
+          ) {
+            covered = true;
+            break;
+          }
+        }
+        if (covered) continue;
         unsafeProblems.push(
           `Routes ${a.route.id}/${b.route.id} of different Nets touch`,
         );
+        break;
+      }
     }
   }
   if (stop?.()) return;
