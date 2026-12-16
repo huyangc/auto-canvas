@@ -35,7 +35,7 @@ import {
 } from "./shared-track.js";
 import { drawingCandidates, movesClear } from "./drawing-candidates.js";
 import { signalTrackCandidates } from "./track-candidates.js";
-import { preview, replayEdits } from "./transaction.js";
+import { preview, replayEdits, type ReplayCheck } from "./transaction.js";
 import type { AutoLayoutResult } from "./types.js";
 
 const trackLimits = {
@@ -61,6 +61,7 @@ export function improveSignalTracks(
     routes: SchematicDocument["routes"];
     prefix: SchematicEdit[];
   }>,
+  acceptReplay?: ReplayCheck,
 ) {
   const revisit = pass === "R188";
   const shorten = pass !== "R181";
@@ -68,6 +69,7 @@ export function improveSignalTracks(
   const limit = MAX_SCHEMATIC_EDITS_PER_TRANSACTION - reservedEdits;
   if (
     stopped() ||
+    (acceptReplay && !acceptReplay(final)) ||
     !result.edits.length ||
     (shorten &&
       (final.instances.length > 512 ||
@@ -138,6 +140,7 @@ export function improveSignalTracks(
       // source replay. R181 can create a tap, so also normalize its delta.
       probes--;
       const proposed = proposedTracks(final, prefix, routes);
+      if (acceptReplay && !acceptReplay(proposed)) continue;
       if (shorten && !movesClear(final, proposed, resolver, prefix)) continue;
       if (stopped()) break;
       if (ambiguousContact(proposed, resolver, routes, stopped)) continue;
@@ -149,6 +152,7 @@ export function improveSignalTracks(
         if (stopped()) break;
         if (
           !local.ok ||
+          (acceptReplay && !acceptReplay(local.document)) ||
           !promising(auditWithPairs(local.document, resolver)) ||
           stopped() ||
           ambiguousContact(local.document, resolver, routes, stopped)
@@ -161,6 +165,7 @@ export function improveSignalTracks(
       const tx = replayEdits(source, resolver, edits);
       if (stopped()) break;
       if (!tx.ok || tx.document === source) continue;
+      if (acceptReplay && !acceptReplay(tx.document)) continue;
       // Full replay detaches the document. Sharing its immutable snapshot
       // lets the audit, both integrity checks and scoring reuse geometry.
       const after = freezeSnapshot(tx.document);
@@ -258,6 +263,7 @@ export function refineDrawing(
   gateSource = source,
   reservedEdits = 0,
   checkPorts?: PortCheck,
+  acceptReplay?: ReplayCheck,
 ) {
   let drawing = { result, final };
   const drafting = source.drafting?.objects.length;
@@ -271,6 +277,7 @@ export function refineDrawing(
       stopped,
       gateSource,
       checkPorts,
+      acceptReplay,
     );
     retainedRule("R183", compact.result.edits, drawing.result.edits);
     drawing = compact;
@@ -286,6 +293,8 @@ export function refineDrawing(
       reservedEdits,
       pass,
       checkPorts,
+      undefined,
+      acceptReplay,
     );
     retainedRule(pass, shifted.result.edits, drawing.result.edits);
     drawing = shifted;
@@ -330,6 +339,7 @@ export function refineDrawing(
         gateSource,
         reservedEdits,
         pass,
+        acceptReplay,
       );
       retainedRule(pass, compact.result.edits, drawing.result.edits);
       drawing = compact;

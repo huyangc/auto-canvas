@@ -30,7 +30,7 @@ import {
   proposedTracks,
   tracksPreserved,
 } from "./shared-track.js";
-import { replayEdits } from "./transaction.js";
+import { replayEdits, type ReplayCheck } from "./transaction.js";
 import type { AutoLayoutResult } from "./types.js";
 
 type Drawing = { result: AutoLayoutResult; final: SchematicDocument };
@@ -88,6 +88,7 @@ export function shortenLeads(
   gateSource: SchematicDocument,
   reserved: number,
   pass: "R185" | "R187",
+  acceptReplay?: ReplayCheck,
 ) {
   const budget = { probes: 32, replays: 6 };
   // A slide can release another short lead. Rebuild from the accepted
@@ -106,6 +107,7 @@ export function shortenLeads(
       reserved,
       pass,
       budget,
+      acceptReplay,
     );
     if (next === drawing) break;
     drawing = next;
@@ -122,6 +124,7 @@ function shortenOnce(
   reserved: number,
   pass: "R185" | "R187",
   budget: { probes: number; replays: number },
+  acceptReplay?: ReplayCheck,
 ) {
   const { result, final } = drawing;
   const limit = MAX_SCHEMATIC_EDITS_PER_TRANSACTION - reserved;
@@ -169,6 +172,7 @@ function shortenOnce(
       continue;
     budget.probes--;
     const proposal = proposedTracks(final, prefix, routes);
+    if (acceptReplay && !acceptReplay(proposal)) continue;
     const plan = restoreOrigin(origin, proposal, pass === "R185", resolver);
     if (
       !plan ||
@@ -197,6 +201,7 @@ function shortenOnce(
     if (stopped()) break;
     const tx = replayEdits(source, resolver, edits);
     if (stopped() || !tx.ok || tx.document === source) continue;
+    if (acceptReplay && !acceptReplay(tx.document)) continue;
     const after = freezeSnapshot(tx.document);
     if (
       stopped() ||

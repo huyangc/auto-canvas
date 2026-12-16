@@ -44,7 +44,12 @@ import { repairObjectNetLabelOwnershipV2 } from "../src/v2/label-repair.js";
 import { preserveDraftingInterfaces } from "../src/drafting-interface.js";
 import * as transactions from "../src/transaction.js";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
-import { connect, makePart, type Part } from "../src/v2/topology-graph.js";
+import {
+  comparable,
+  connect,
+  makePart,
+  type Part,
+} from "../src/v2/topology-graph.js";
 import { constraints } from "../src/v2/topology-constraints.js";
 import { preserveNotes } from "../src/v2/topology-notes.js";
 import { checkGate0Integrity, planAutoLayout } from "../src/index.js";
@@ -1583,5 +1588,46 @@ it("stops packing between source and replay anchor resolution", () => {
     expect(read).toHaveBeenCalledTimes(4);
   } finally {
     read.mockRestore();
+  }
+});
+
+it("rejects an oversized body replay before routing and electrical audits", () => {
+  const doc = bodyPair();
+  const real = transactions.preview;
+  const preview = vi
+    .spyOn(transactions, "preview")
+    .mockImplementation((...args) => {
+      const response = real(...args);
+      if (!response.ok) return response;
+      const enlarged = structuredClone(response.document);
+      const wire = enlarged.routes[0]!;
+      while (enlarged.routes.length <= 256) {
+        enlarged.routes.push({ ...wire, id: "lead-" + enlarged.routes.length });
+      }
+      return { ...response, document: enlarged };
+    });
+  const inspect = vi.spyOn(audit, "auditRouting");
+  const project = vi.spyOn(derived, "deriveElectricalTopologyProjection");
+  try {
+    const leads = routeVisibleBulkConnections(
+      doc,
+      doc,
+      resolver,
+      new Set(["left", "right"]),
+      () => false,
+      comparable,
+    );
+    expect(preview).toHaveBeenCalled();
+    expect(inspect.mock.calls.some(([drawing]) => !comparable(drawing))).toBe(
+      false,
+    );
+    expect(project.mock.calls.some(([drawing]) => !comparable(drawing))).toBe(
+      false,
+    );
+    expect(leads).toBeUndefined();
+  } finally {
+    preview.mockRestore();
+    inspect.mockRestore();
+    project.mockRestore();
   }
 });

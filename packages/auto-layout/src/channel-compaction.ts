@@ -27,7 +27,7 @@ import { pinPoints, integerPoint } from "./geometry.js";
 import { plannedGeometry } from "./planning-reuse.js";
 import { auditWithPairs } from "./routing-audit.js";
 import { copyRuleEdits } from "./rule-trace.js";
-import { replayEdits } from "./transaction.js";
+import { replayEdits, type ReplayCheck } from "./transaction.js";
 import type { AutoLayoutResult } from "./types.js";
 
 type Span = { low: number; high: number; wireEnd?: number };
@@ -410,6 +410,7 @@ export function closeChannels(
   stopped: () => boolean,
   gateSource: SchematicDocument,
   checkPorts?: PortCheck,
+  acceptReplay?: ReplayCheck,
 ) {
   if (stopped() || source.layoutGroups.length || !canCompact(drawing))
     return drawing;
@@ -423,6 +424,8 @@ export function closeChannels(
     gateSource,
     plan,
     checkPorts,
+    undefined,
+    acceptReplay,
   );
 }
 
@@ -438,6 +441,7 @@ export function applyChannelMove(
     edits: SchematicEdit[];
     matches: (after: SchematicDocument) => boolean;
   },
+  acceptReplay?: ReplayCheck,
 ) {
   const { result, final } = drawing;
   if (stopped()) return drawing;
@@ -453,6 +457,7 @@ export function applyChannelMove(
   if (stopped()) return drawing;
   const tx = replayEdits(source, resolver, edits);
   if (stopped() || !tx.ok || tx.document === source) return drawing;
+  if (acceptReplay && !acceptReplay(tx.document)) return drawing;
   const after = freezeSnapshot(tx.document);
   if (
     stopped() ||
