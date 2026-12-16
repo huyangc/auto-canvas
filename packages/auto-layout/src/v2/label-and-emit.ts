@@ -31,7 +31,7 @@ import { isMos } from "../net-roles.js";
 import { railMarkerClaim } from "../rail-marker-identity.js";
 import { compareIds } from "../recognize.js";
 import { routeVisibleBulkConnections, transferPowerClaims } from "../route.js";
-import { auditRouting, unconnectedNets } from "../routing-audit.js";
+import { auditWithPairs, unconnectedNets } from "../routing-audit.js";
 import { seatLabels } from "../seat-labels.js";
 import { separateLabels } from "../separate-labels.js";
 import { preview } from "../transaction.js";
@@ -715,7 +715,8 @@ export function emitAndPolishLayoutV2(
           if (discard(next)) return null;
           if (
             next.ok &&
-            auditRouting(next.document, resolver).unsafeProblems.length === 0
+            auditWithPairs(next.document, resolver, undefined, stop)
+              ?.unsafeProblems.length === 0
           ) {
             edits.push(...rescue.edits);
             replay = next;
@@ -785,7 +786,8 @@ export function emitAndPolishLayoutV2(
         if (discard(next)) return null;
         if (
           next.ok &&
-          auditRouting(next.document, resolver).unsafeProblems.length === 0
+          auditWithPairs(next.document, resolver, undefined, stop)
+            ?.unsafeProblems.length === 0
         ) {
           edits.push(...stub.edits);
           stubNets.add(sg.netId);
@@ -821,7 +823,8 @@ export function emitAndPolishLayoutV2(
       if (discard(next)) return null;
       if (
         next.ok &&
-        auditRouting(next.document, resolver).unsafeProblems.length === 0
+        auditWithPairs(next.document, resolver, undefined, stop)?.unsafeProblems
+          .length === 0
       ) {
         edits.push(...leads.edits);
         replay = next;

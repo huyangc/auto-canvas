@@ -893,7 +893,7 @@ it.each(["membership", "route", "preview", "audit"] as const)(
     const membership = vi.spyOn(derived, "deriveElectricalTopologyProjection");
     const route = vi.spyOn(engine, "planWireBatch");
     const preview = vi.spyOn(transactions, "preview");
-    const check = vi.spyOn(audit, "auditRouting");
+    const check = vi.spyOn(audit, "auditWithPairs");
     try {
       const stop = () =>
         ({ membership, route, preview, audit: check })[step].mock.calls.length >
@@ -1623,7 +1623,7 @@ it("rejects an oversized body replay before routing and electrical audits", () =
       }
       return { ...response, document: enlarged };
     });
-  const inspect = vi.spyOn(audit, "auditRouting");
+  const inspect = vi.spyOn(audit, "auditWithPairs");
   const project = vi.spyOn(derived, "deriveElectricalTopologyProjection");
   try {
     const leads = routeVisibleBulkConnections(
@@ -2034,6 +2034,38 @@ it.each(["topology", "line", "strike"] as const)(
       compare.mockRestore();
       margin.mockRestore();
       sightline.mockRestore();
+    }
+  },
+);
+
+it.each([1, 2])(
+  "passes the trial reserve into drafting group audit %i",
+  (limit) => {
+    const doc = ownedFrame();
+    const groups = draftingGroups(doc, resolver);
+    const base = { edits: [], diagnostics: [], groups: [] };
+    const full = vi.spyOn(audit, "auditWithPairs");
+    const score = vi.spyOn(scoring, "calibratedScore");
+    try {
+      const stop = () => full.mock.calls.length >= limit;
+      expect(
+        followDraftingGroups(
+          doc,
+          resolver,
+          base,
+          structuredClone(base),
+          groups,
+          undefined,
+          stop,
+        ),
+      ).toBe(base);
+      expect(full).toHaveBeenCalledTimes(limit);
+      expect(full.mock.calls.at(-1)?.[3]).toBe(stop);
+      expect(full.mock.results.at(-1)?.value).toBeUndefined();
+      expect(score).not.toHaveBeenCalled();
+    } finally {
+      full.mockRestore();
+      score.mockRestore();
     }
   },
 );

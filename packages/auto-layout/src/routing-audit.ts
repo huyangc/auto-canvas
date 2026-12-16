@@ -211,6 +211,7 @@ function visiblePinContacts(
   document: SchematicDocument,
   resolver: SymbolResolver,
   routes: AuditRoute[],
+  stop?: () => boolean,
 ) {
   const problems = new Map<string, string[]>();
   if (!routes.length) return problems;
@@ -221,6 +222,7 @@ function visiblePinContacts(
   // Route endpoints already have their exact artwork contact points.
   const points = new Map<string, Point>();
   for (const { geometry } of routes) {
+    if (stop?.()) return;
     const { from, to } = geometry.endpointConnections;
     for (const connection of [from, to])
       if (connection.endpoint.kind === "terminal")
@@ -231,13 +233,17 @@ function visiblePinContacts(
   }
   // One visible aggregate pin serves every member's Base Net.
   const baseNets = new Map<string, Set<string>>();
-  for (const net of document.nets)
+  for (const net of document.nets) {
+    if (stop?.()) return;
     for (const { instanceId, pinName } of net.terminals) {
+      if (stop?.()) return;
       const key = pinKey(instanceId, pinName);
       const ids = baseNets.get(key);
       if (ids) ids.add(net.id);
       else baseNets.set(key, new Set([net.id]));
     }
+  }
+  if (stop?.()) return;
   const noConnects = new Set(
     document.noConnects
       .filter(({ endpoint }) => !endpoint.memberId)
@@ -261,12 +267,14 @@ function visiblePinContacts(
   };
   const pins: AuditPin[] = [];
   for (const instance of document.instances) {
+    if (stop?.()) return;
     if (!instance.placement) continue;
     const symbol = resolver.resolve(
       instance.symbolId,
       instance.symbolVariantId,
     );
     for (const pin of symbol?.definition.pins ?? []) {
+      if (stop?.()) return;
       const endpoint = {
         kind: "terminal",
         instanceId: instance.id,
@@ -288,6 +296,7 @@ function visiblePinContacts(
   }
   // Equal coordinates are contiguous. Axis-aligned wires visit just their
   // column or row, including the tolerance at fractional artwork contacts.
+  if (stop?.()) return;
   const byX = pins.sort((a, b) => a.point.x - b.point.x);
   const byY = [...pins].sort((a, b) => a.point.y - b.point.y);
   // Visibility is a property of the pin, so one check per pin is enough even
@@ -303,8 +312,10 @@ function visiblePinContacts(
     return value;
   };
   for (const { route, geometry } of routes) {
+    if (stop?.()) return;
     const touched = new Set<(typeof pins)[number]>();
     for (const { from, to } of geometry.segments) {
+      if (stop?.()) return;
       const dx = Math.abs(to.x - from.x),
         dy = Math.abs(to.y - from.y);
       if (!dx && !dy) continue;
@@ -339,13 +350,14 @@ function visiblePinContacts(
       }
     }
     if (!touched.size) continue;
-    const messages = [...touched]
-      .sort((a, b) => a.order - b.order)
-      .filter(({ endpoint }) => isVisible(endpoint))
-      .map(
-        ({ endpoint }) =>
+    const messages: string[] = [];
+    for (const { endpoint } of [...touched].sort((a, b) => a.order - b.order)) {
+      if (stop?.()) return;
+      if (isVisible(endpoint))
+        messages.push(
           `Route ${route.id} touches pin ${endpoint.instanceId}.${endpoint.pinName} of another Net`,
-      );
+        );
+    }
     if (messages.length) problems.set(route.id, messages);
   }
   return problems;
@@ -626,17 +638,6 @@ function draftingContacts(
   ink: ReturnType<typeof draftingBounds>,
   boxes: ReturnType<typeof visibleInstanceBounds>,
   routes: readonly AuditRoute[],
-): DraftingContact[];
-function draftingContacts(
-  ink: ReturnType<typeof draftingBounds>,
-  boxes: ReturnType<typeof visibleInstanceBounds>,
-  routes: readonly AuditRoute[],
-  stop: (() => boolean) | undefined,
-): DraftingContact[] | undefined;
-function draftingContacts(
-  ink: ReturnType<typeof draftingBounds>,
-  boxes: ReturnType<typeof visibleInstanceBounds>,
-  routes: readonly AuditRoute[],
   stop?: () => boolean,
 ) {
   const hits: DraftingContact[] = [];
@@ -666,11 +667,14 @@ function draftingContacts(
 function draftingMessages(
   hits: readonly DraftingContact[],
   owners?: ReadonlyMap<string, string>,
+  stop?: () => boolean,
 ) {
   const problems: string[] = [];
-  for (const { objectId, instanceId, message } of hits)
+  for (const { objectId, instanceId, message } of hits) {
+    if (stop?.()) return;
     if (instanceId === undefined || instanceId !== owners?.get(objectId))
       problems.push(message);
+  }
   return problems;
 }
 
@@ -703,7 +707,7 @@ export function auditDrafting(
     (value) => value !== undefined,
   );
   if (!hits || stop?.()) return;
-  const messages = draftingMessages(hits, owners);
+  const messages = draftingMessages(hits, owners, stop);
   if (!stop?.()) return messages;
 }
 
@@ -729,53 +733,85 @@ export function auditRouting(
 ) {
   // The public audit is persisted in native validation reports. Keep the
   // planner-only pair count out of that format.
-  const { crossingPairs: _pairs, ...audit } = auditWithPairs(
-    document,
-    resolver,
-    preservedDraftingOwners,
-  );
+  const full = auditWithPairs(document, resolver, preservedDraftingOwners);
+  if (!full) throw new Error("Untimed routing audit was interrupted");
+  const { crossingPairs: _pairs, ...audit } = full;
   return audit;
 }
 
+/** Internal trial audit. A stopped read cannot satisfy a guard or enter
+ * either cache. Only unfiltered contacts are shared across R150 owners. */
 export function auditWithPairs(
   document: SchematicDocument,
   resolver: SymbolResolver,
   preservedDraftingOwners: ReadonlyMap<string, string> = new Map(),
+  stop?: () => boolean,
 ) {
-  if (preservedDraftingOwners.size)
-    return computeAuditRouting(document, resolver, preservedDraftingOwners);
-  return planningMemo(document, resolver, "auditRouting", () =>
-    computeAuditRouting(document, resolver, preservedDraftingOwners),
-  );
+  if (stop?.()) return;
+  const compute = () =>
+    computeAuditRouting(document, resolver, preservedDraftingOwners, stop);
+  const result = preservedDraftingOwners.size
+    ? compute()
+    : planningMemo(
+        document,
+        resolver,
+        "auditRouting",
+        compute,
+        (value) => value !== undefined,
+      );
+  if (!stop?.()) return result;
 }
 
 function computeAuditRouting(
   document: SchematicDocument,
   resolver: SymbolResolver,
-  preservedDraftingOwners: ReadonlyMap<string, string> = new Map(),
+  preservedDraftingOwners: ReadonlyMap<string, string>,
+  stop?: () => boolean,
 ) {
-  const routes = document.routes.flatMap((r) => {
-    const geometry = plannedGeometry(document, resolver, r);
-    return geometry
-      ? [{ route: r, geometry, bounds: routeBounds(geometry) }]
-      : [];
-  });
+  const routes: (AuditRoute & { bounds: ReturnType<typeof routeBounds> })[] =
+    [];
+  for (const route of document.routes) {
+    if (stop?.()) return;
+    const geometry = plannedGeometry(document, resolver, route);
+    if (stop?.()) return;
+    if (geometry)
+      routes.push({ route, geometry, bounds: routeBounds(geometry) });
+  }
+  if (stop?.()) return;
   const unsafeProblems: string[] = [];
   const boxes = visibleInstanceBounds(document, resolver);
-  const draftingProblems = document.drafting?.objects.length
-    ? draftingMessages(
-        planningMemo(document, resolver, draftingKey, () =>
-          draftingContacts(draftingBounds(document, resolver), boxes, routes),
-        ),
-        preservedDraftingOwners,
+  if (stop?.()) return;
+  const hits = document.drafting?.objects.length
+    ? planningMemo(
+        document,
+        resolver,
+        draftingKey,
+        () =>
+          draftingContacts(
+            draftingBounds(document, resolver),
+            boxes,
+            routes,
+            stop,
+          ),
+        (value) => value !== undefined,
       )
     : [];
-  const pinContacts = visiblePinContacts(document, resolver, routes);
+  if (!hits || stop?.()) return;
+  const draftingProblems = draftingMessages(
+    hits,
+    preservedDraftingOwners,
+    stop,
+  );
+  if (!draftingProblems || stop?.()) return;
+  const pinContacts = visiblePinContacts(document, resolver, routes, stop);
+  if (!pinContacts || stop?.()) return;
   for (const { route, geometry, bounds } of routes) {
+    if (stop?.()) return;
     const contacts = pinContacts.get(route.id);
     if (contacts) unsafeProblems.push(...contacts);
     const ends = routeEndpoints(route);
     for (const box of boxes) {
+      if (stop?.()) return;
       if (
         bounds.right < box.bounds.x ||
         bounds.bottom < box.bounds.y ||
@@ -866,8 +902,10 @@ function computeAuditRouting(
     if (busA && busB) return orderedToken(a) === orderedToken(b);
     return netToken(a) === netToken(b);
   };
+  if (stop?.()) return;
   const touchesWithoutJoin = createTouchCheck(document, resolver);
   for (let i = 0; i < routes.length; i++) {
+    if (stop?.()) return;
     const a = routes[i]!;
     for (const b of routes.slice(i + 1)) {
       if (
@@ -880,6 +918,7 @@ function computeAuditRouting(
       // `crossingsByNet`, the rerouter's candidate list, compares
       // representative Net ids; keep the same rule for crossings or the two
       // disagree about which Nets have something to reroute.
+      if (stop?.()) return;
       const countsCrossing = a.route.netId !== b.route.netId;
       const comparesContacts = !sameNets(a.route, b.route);
       if (!countsCrossing && !comparesContacts) continue;
@@ -946,7 +985,8 @@ function computeAuditRouting(
         );
     }
   }
-  return {
+  if (stop?.()) return;
+  const report = {
     draftingProblems,
     unsafeProblems,
     problems: [...draftingProblems, ...unsafeProblems],
@@ -975,4 +1015,5 @@ function computeAuditRouting(
       0,
     ),
   };
+  if (!stop?.()) return report;
 }

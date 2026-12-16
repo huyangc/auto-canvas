@@ -2762,3 +2762,80 @@ it("does not audit a dashed body contact already in the routed drawing", () => {
     preview.mockRestore();
   }
 });
+
+it.each(["boxes", "routes", "pins"] as const)(
+  "interrupts the full routing audit in %s and retries without caching a partial verdict",
+  (phase) => {
+    const { doc } = draftingReplay();
+    const owner = new Map([["authored", "a"]]);
+    const expected = audits.auditRouting(doc, resolver);
+    const boxes = vi.spyOn(geometry, "boxesIntersect");
+    let routes = 0,
+      pins = 0;
+    const real = planning.plannedGeometry;
+    const path = vi
+      .spyOn(planning, "plannedGeometry")
+      .mockImplementation((...args) => {
+        const original = real(...args);
+        if (!original) return original;
+        return {
+          ...original,
+          get segments() {
+            // routeBounds precedes the first drawing intersection.
+            if (boxes.mock.calls.length) routes++;
+            return original.segments;
+          },
+          get endpointConnections() {
+            pins++;
+            return original.endpointConnections;
+          },
+        };
+      });
+    try {
+      planning.reusePlanning(() => {
+        if (phase === "pins") {
+          expect(audits.auditDrafting(doc, resolver)).toEqual(
+            expected.draftingProblems,
+          );
+          boxes.mockClear();
+          path.mockClear();
+        }
+        const stop = () =>
+          (phase === "boxes"
+            ? boxes.mock.calls.length
+            : phase === "routes"
+              ? routes
+              : pins) > 0;
+        expect(
+          audits.auditWithPairs(
+            doc,
+            resolver,
+            phase === "routes" ? owner : undefined,
+            stop,
+          ),
+        ).toBeUndefined();
+        expect(pins).toBe(phase === "pins" ? 1 : 0);
+        expect(boxes).toHaveBeenCalledTimes(
+          phase === "boxes" ? 1 : phase === "routes" ? 2 : 0,
+        );
+        if (phase !== "pins") expect(routes).toBe(phase === "boxes" ? 0 : 1);
+        expect(path).toHaveBeenCalledOnce();
+        expect(audits.auditRouting(doc, resolver)).toEqual(expected);
+        expect(path).toHaveBeenCalledTimes(2);
+        expect(audits.auditDrafting(doc, resolver, owner)).toEqual([
+          "Route branch intersects drafting caption",
+        ]);
+        expect(
+          audits.auditWithPairs(doc, resolver, undefined, () => true),
+        ).toBeUndefined();
+        expect(
+          audits.auditWithPairs(doc, resolver, undefined, () => false),
+        ).toMatchObject(expected);
+        expect(path).toHaveBeenCalledTimes(2);
+      });
+    } finally {
+      boxes.mockRestore();
+      path.mockRestore();
+    }
+  },
+);

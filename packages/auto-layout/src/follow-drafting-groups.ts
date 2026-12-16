@@ -41,7 +41,7 @@ import {
 } from "./refine.js";
 import { calibratedScore, routedGuards } from "./routed-search-score.js";
 import { improvesReadability } from "./readability-selection.js";
-import { auditRouting, draftingDiagnostics } from "./routing-audit.js";
+import { auditWithPairs, draftingDiagnostics } from "./routing-audit.js";
 import { preview, terminalPartition } from "./transaction.js";
 import type { AutoLayoutResult } from "./types.js";
 
@@ -381,10 +381,11 @@ function seatDraftingGroups(
   const counts = routedGuards(final, resolver);
   if (Object.entries(counts).some(([k, v]) => v > (limits[k] ?? 0))) return;
   if (stop?.()) return;
-  const oldAudit = auditRouting(before.document, resolver);
-  if (stop?.()) return;
-  const audit = auditRouting(final, resolver, ownerOverlaps);
+  const oldAudit = auditWithPairs(before.document, resolver, undefined, stop);
+  if (!oldAudit || stop?.()) return;
+  const audit = auditWithPairs(final, resolver, ownerOverlaps, stop);
   if (
+    !audit ||
     stop?.() ||
     (!improvesReadability(before.document, final, resolver, stop) &&
       (audit.crossings > oldAudit.crossings ||

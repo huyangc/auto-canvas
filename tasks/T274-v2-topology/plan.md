@@ -847,3 +847,25 @@ the ordinary untimed behaviour and the existing clearance thresholds.
 Add interrupted read and retry coverage in test/v2-topology-guards.test.ts
 and update the specification and review evidence. Keep the same scoring,
 proposals, budgets, search schedule, CI and cohorts. Rerun acceptance.
+
+## Twenty-eighth PR review follow-up
+
+Address the P2 finding on `6083381b`. In packages/auto-layout/src
+make the planner's full auditWithPairs path in routing-audit.ts
+interruptible. Pass the reserve into the shared drafting contact
+scan and stop before a pin or route check when it returns no result.
+Check during route, pin and pair collection. Keep only complete results
+in both planning caches and preserve caller-specific exemptions. Keep
+the public auditRouting arguments and report unchanged.
+
+Use the interruptible path for both documents in follow-drafting-groups.ts
+and for direct audits in the same optional emitter and refinement path
+in v2/label-and-emit.ts, v2/marker-polish.ts, route.ts (body leads),
+signal-tracks.ts, channel-compaction.ts and leading-edge.ts. Leave the
+public score, verification and completed output rules intact. Keep
+the frozen schedules, budgets, acceptance groups and test limits.
+
+Test both cache orders, stops during a full audit, retry and propagation
+in test/v2-topology{,-guards}.test.ts. Point the existing body lead
+spies at the planner's new call without changing the assertions. Update
+the specification and review record. Repeat full acceptance.
