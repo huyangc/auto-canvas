@@ -178,6 +178,7 @@ export function drawnSeatWriter(
   edits: SchematicEdit[],
   final: SchematicDocument,
   context: Ownership["context"],
+  stop?: () => boolean,
 ) {
   // The engine reads an upserted label's leg on the Routes as the edits draw
   // them, and only at the transaction's end rejoins each Net's Routes at
@@ -203,11 +204,12 @@ export function drawnSeatWriter(
     return centerlines.get(route.id);
   };
   return (seat: Annotation): Annotation | undefined => {
+    if (stop?.()) return;
     const anchor = seat.anchor;
     if (anchor.kind !== "route") return seat;
     const judged = context.routing.routes.get(anchor.routeId);
     const leg = judged?.segments.find((s) => s.address.legId === anchor.legId);
-    if (!judged || !leg) return undefined;
+    if (!judged || !leg || stop?.()) return undefined;
     // Avoid a parameter -> point -> parameter round trip on a retained
     // leg. Projection can perturb t even for integer grid coordinates.
     const original = drawn.get(anchor.routeId);
@@ -215,7 +217,9 @@ export function drawnSeatWriter(
     // onto other legs strictly interior to avoid choosing a junction arm.
     if (original?.netId === judged.netId && anchor.t >= 0 && anchor.t <= 1) {
       const index = original.legs.findIndex((l) => l.id === anchor.legId);
+      if (stop?.()) return;
       const points = index >= 0 ? centerline(original) : undefined;
+      if (stop?.()) return;
       const start = points?.[index],
         end = points?.[index + 1];
       if (
@@ -236,10 +240,13 @@ export function drawnSeatWriter(
     // The drawn Route of its Net through that point; rejoining may have
     // given the finished Route another id.
     for (const route of drawn.values()) {
+      if (stop?.()) return;
       if (route.netId !== judged.netId) continue;
       const points = centerline(route);
+      if (stop?.()) return;
       if (!points) continue;
       for (const [i, leg] of route.legs.entries()) {
+        if (stop?.()) return;
         const from = points[i],
           to = points[i + 1];
         if (!from || !to) break;
@@ -329,7 +336,14 @@ export function followNetLabels(
   const topology = deriveElectricalTopologyProjection(final, resolver);
   if (stop?.()) return result;
   const sourceById = new Map(source.annotations.map((a) => [a.id, a]));
-  const write = drawnSeatWriter(source, resolver, result.edits, final, context);
+  const write = drawnSeatWriter(
+    source,
+    resolver,
+    result.edits,
+    final,
+    context,
+    stop,
+  );
   const edits: SchematicEdit[] = [];
   /** The ink box each written label was judged at. */
   const judgedAt = new Map<string, Rect>();
@@ -426,6 +440,7 @@ export function followNetLabels(
         ?.segments.some((s) => s.address.legId === anchor.legId)
     )
       return result;
+    if (stop?.()) return result;
     const ink = replayed.measure(label).inkBounds;
     if (
       Math.max(
@@ -504,7 +519,9 @@ function seatOnNet(
     byPin = before.nearestOwnKind(sourceNet, bounds) === "pin";
     if (stop?.()) return;
   }
+  if (stop?.()) return;
   const home = node ?? context.measure(label).position;
+  if (stop?.()) return;
   const profile = resolveDocumentStyleProfile(final.presentation);
   const scale = label.sizeScale ?? 1;
   const baseline = netLabelBaselineAboveWire(
@@ -513,6 +530,7 @@ function seatOnNet(
     scale,
   );
   const cap = netLabelCapHeight(profile, scale);
+  if (stop?.()) return;
   // A power label is set in its own type, larger than a Net label's: over
   // or under a horizontal wire its baseline stands where its own ink keeps
   // a Net label's clearance from the wire.
@@ -523,6 +541,7 @@ function seatOnNet(
           anchor: { kind: "free", position: { x: 0, y: 0 } },
         }).inkBounds
       : undefined;
+  if (stop?.()) return;
   const rowOffsets = ink && {
     over: Math.ceil(NET_LABEL_INK_ABOVE_WIRE + ink.y + ink.height),
     under: Math.ceil(NET_LABEL_INK_ABOVE_WIRE - ink.y),
@@ -576,6 +595,7 @@ function seatOnNet(
     // A seat the plan's edits cannot name where it was judged is no seat.
     if (stop?.()) return;
     const written = write(seat);
+    if (stop?.()) return;
     if (written && (!best || lexicographicLess(cost, best.cost)))
       best = { cost, seat, written };
   };

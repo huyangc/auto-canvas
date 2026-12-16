@@ -39,7 +39,7 @@ import { alignCaptionLines } from "../src/caption-lines.js";
 import { clearStruckLabels } from "../src/clear-struck-labels.js";
 import { separateLabels } from "../src/separate-labels.js";
 import { seatLabels } from "../src/seat-labels.js";
-import { followNetLabels } from "../src/net-label-seat.js";
+import { drawnSeatWriter, followNetLabels } from "../src/net-label-seat.js";
 import { repairObjectNetLabelOwnershipV2 } from "../src/v2/label-repair.js";
 import { preserveDraftingInterfaces } from "../src/drafting-interface.js";
 import * as transactions from "../src/transaction.js";
@@ -1631,3 +1631,135 @@ it("rejects an oversized body replay before routing and electrical audits", () =
     project.mockRestore();
   }
 });
+
+it("stops a drafting owner search before projecting the remaining segments", () => {
+  const doc = framed(0, 0);
+  const group = {
+    bounds: { x: -100, y: -25, width: 30, height: 10 },
+    objects: [],
+  };
+  const projection = vi.spyOn(derived, "projectPointToRouteSegment");
+  try {
+    let cancel = false;
+    const stop = () => cancel && projection.mock.calls.length > 0;
+    const ownerOf = drafting.draftingOwnerReader(doc, resolver, stop);
+    if (!ownerOf) throw Error("Missing owner reader");
+    projection.mockClear();
+    cancel = true;
+    expect(ownerOf(group)).toBeUndefined();
+    expect(projection).toHaveBeenCalledOnce();
+    cancel = false;
+    expect(ownerOf(group)).toMatchObject({ kind: "route", id: "stub-upper" });
+    expect(ownerOf(group)).toEqual(
+      drafting.draftingOwnerReader(doc, resolver)?.(group),
+    );
+  } finally {
+    projection.mockRestore();
+  }
+});
+
+it("discards the partial drafting displacement after a projection", () => {
+  const doc = framed(0, 0);
+  const group = {
+    bounds: { x: -100, y: -25, width: 30, height: 10 },
+    objects: [],
+  };
+  const owner = drafting.draftingOwnerReader(doc, resolver)?.(group);
+  if (owner?.kind !== "route") throw Error("Missing wire owner");
+  const named = { ...group, owner };
+  const projection = vi.spyOn(derived, "projectPointToRouteSegment");
+  try {
+    const stop = () => projection.mock.calls.length > 0;
+    expect(
+      drafting.draftingDisplacements(doc, doc, resolver, [named], stop),
+    ).toBeUndefined();
+    expect(projection).toHaveBeenCalledOnce();
+    expect(
+      drafting.draftingDisplacements(doc, doc, resolver, [named])?.get(named),
+    ).toEqual({ x: 0, y: 0 });
+  } finally {
+    projection.mockRestore();
+  }
+});
+
+it.each(["same leg", "moved leg", "renumbered leg"] as const)(
+  "interrupts a drawn seat search after resolving one centerline (%s)",
+  (mode) => {
+    const { doc: final } = displacedNetLabel();
+    const wire = final.routes[0],
+      other = final.routes[1],
+      label = final.annotations[0];
+    const leg = wire?.legs[0];
+    if (!wire || !leg || !label || !other) throw Error("Missing seat fixture");
+    const seat = {
+      ...label,
+      anchor: {
+        kind: "route" as const,
+        routeId: wire.id,
+        legId: leg.id,
+        t: 0.5,
+        normalOffset: 0,
+        direction: "forward" as const,
+        orientation: "horizontal" as const,
+        fallbackPosition: { x: -80, y: -20 },
+      },
+    };
+    const source = structuredClone(final);
+    if (mode !== "same leg") {
+      // The drawn leg runs along a different row. The next route is
+      // the one holding the seat before normalization.
+      const [left, right] = ["left", "right"].map((id, i) => {
+        source.junctions.push({
+          id,
+          netId: wire.netId,
+          position: { x: -140 + 100 * i, y: -60 },
+          role: "route-anchor",
+        });
+        return { kind: "junction" as const, junctionId: id };
+      });
+      if (!left || !right) throw Error("Missing junctions");
+      const first = createRoutePath({
+        id: wire.id,
+        netId: wire.netId,
+        start: left,
+        end: right,
+        bends: [],
+        modes: ["manual"],
+      });
+      if (mode === "renumbered leg")
+        first.legs = first.legs.map((l) => ({ ...l, id: "earlier-" + l.id }));
+      source.routes = [
+        first,
+        createRoutePath({
+          id: "target",
+          netId: wire.netId,
+          start: wire.start,
+          end: { kind: "junction", junctionId: "end-upper" },
+          bends: [],
+          modes: ["manual"],
+        }),
+        other,
+      ];
+    }
+    const context = createLabelClearanceContext(final, resolver);
+    const read = vi.spyOn(derived, "resolveRouteGeometry");
+    try {
+      let cancel = true;
+      const stop = () => cancel && read.mock.calls.length > 0;
+      const write = drawnSeatWriter(source, resolver, [], final, context, stop);
+      expect(write(seat)).toBeUndefined();
+      expect(read).toHaveBeenCalledOnce();
+      cancel = false;
+      const retry = write(seat);
+      expect(retry?.anchor).toMatchObject({
+        routeId: mode === "same leg" ? wire.id : "target",
+        t: 0.5,
+      });
+      expect(retry).toEqual(
+        drawnSeatWriter(source, resolver, [], final, context)(seat),
+      );
+    } finally {
+      read.mockRestore();
+    }
+  },
+);

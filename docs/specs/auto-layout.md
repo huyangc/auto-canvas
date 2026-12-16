@@ -2349,6 +2349,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   queries for each object, including after processing the previous
   contacts. While collecting drafting intersections check between
   objects, instances and routes. Cache only complete contact lists.
+  Check between segment projections when locating a drafting group or
+  following its owner. When writing an anchor against the drawn routes,
+  check between centerline lookups even if normalization changed the leg.
   Check before moving to the next object in a group, before
   retrying Base Net pin lookups on the Logical Net in either drawing,
   after port clearance before scanning net ownership, between
