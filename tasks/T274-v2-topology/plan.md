@@ -657,3 +657,32 @@ its existing test while retaining its assertions. Update the reserve
 contract and review record. No changes to the search choices, energy,
 acceptance cohorts or time limits. Repeat the full checks on the new
 build, including the existing independent timing and quality protocol.
+
+## Nineteenth PR review follow-up
+
+Resolve the P2 and P3 findings on `a6205d8f`. In packages/auto-layout/src,
+keep the public Gate 0 API and report unchanged. Share the implementation
+with an interruptible internal check in v2/energy.ts that returns no
+report on abort. Check between the source and candidate physical and
+logical partitions (including transaction.ts), definition signatures
+(v2/energy-helpers.ts), label ownership and ERC reads. Check between
+visual, routing, contact and wire-pair scans (v2/energy-symbol-ink.ts).
+Do not cache partial data. Route the existing reserve through emission,
+marker polish, caption replay and drawing guards in v2/label-and-emit.ts,
+v2/marker-polish.ts, v2/topology-notes.ts and drawing-guards.ts.
+Untimed validation must keep all its checks, reasons and ordering.
+
+In v2/plan-v2.ts deliver the same lightweight drafting warnings on a
+valid empty or single-instance sheet as on other native V2 drawings.
+Keep the no-op edit list empty and the R150 owner exemption intact.
+Document both contracts in docs/specs/auto-layout.md. Add synthetic
+regressions in test/v2-topology{,-guards}.test.ts. Adjust the three
+existing internal Gate 0 spies there and in test/signal-tracks.test.ts
+to track the interruptible call, preserving their assertions.
+
+Check the interrupted, uninterrupted and retry paths. Rerun the
+signal-track suite and all existing acceptance commands, controlled
+comparisons and timing on the updated build. Keep the search policy,
+energy, baseline, splits and limits frozen. Report the contribution of
+each start on the same source-isolated groups as an additional check,
+without using those results to select the strategy.

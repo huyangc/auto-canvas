@@ -440,8 +440,9 @@ pins }` lists, never Net ids. `planRouteNet` groups the frozen pins by physical
   markers sharing a host are never wired to each other. The router does not
   know drafting objects: a Route that crosses one is reported as an
   `AUTO_LAYOUT_DRAFTING_OVERLAP` warning. Derive native V2 warnings from
-  the final drawing, including fixed layouts and results that bypass
-  optional search. Retain the R150 exemption for an object's original
+  the final drawing, including fixed layouts, unchanged empty or
+  single-instance sheets and results that bypass optional search.
+  Retain the R150 exemption for an object's original
   overlap with its instance owner. Share the drawing's unfiltered
   contacts inside the plan. Apply exemptions per read, without
   repeating electrical or route-pair checks for the warning list.
@@ -2351,7 +2352,12 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   after port clearance before scanning net ownership, between
   visible annotations when validating a marker, between
   source and trial partition or ownership checks, during track and
-  drawing refinement and in packing.
+  drawing refinement and in packing. Apply the same reserve inside
+  trial Gate 0 between visual and wire audits, between the source and
+  candidate topology projections, signatures and label reads, and
+  before the next connectivity index or ERC scan. An interrupted
+  check has no report and cannot validate an edit. Public Gate 0
+  validation still reads the entire drawing.
   Recheck after frame replay and before a new label context, topology
   projection or drafting audit. Check between explicit MOS body
   repairs, before new routing attempts and before replaying or auditing

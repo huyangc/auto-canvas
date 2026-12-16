@@ -45,6 +45,8 @@ import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
 import { connect, makePart, type Part } from "../src/v2/topology-graph.js";
 import { constraints } from "../src/v2/topology-constraints.js";
 import { preserveNotes } from "../src/v2/topology-notes.js";
+import { checkGate0Integrity, planAutoLayout } from "../src/index.js";
+import { checkTrialGate0V2 } from "../src/v2/energy.js";
 import { circuit } from "./document-fixture.js";
 
 const resolver = createProjectSymbolResolver(
@@ -1403,3 +1405,66 @@ it("stops a free label repair between the pin and conductor scans", () => {
     owners.mockRestore();
   }
 });
+
+it("reports wire ink on a valid one-instance sheet without adding edits", () => {
+  const doc = framed(0, -60);
+  doc.instances.pop();
+  doc.routes.pop();
+  doc.junctions.pop();
+  doc.nets.pop();
+  delete doc.netlist;
+  const original = structuredClone(doc);
+  expect(checkGate0Integrity(doc, doc, resolver).reasons).toEqual([]);
+  const { draftingProblems } = audit.auditRouting(doc, resolver);
+  expect(draftingProblems).toEqual([
+    "Route stub-upper intersects drafting frame",
+  ]);
+  const result = planAutoLayout(doc, resolver, { engine: "v2" });
+  expect(result.edits).toEqual([]);
+  expect(result.groups).toEqual([]);
+  expect(doc).toEqual(original);
+  expect(result.diagnostics).toEqual([
+    {
+      code: "AUTO_LAYOUT_DRAFTING_OVERLAP",
+      rule: "R10",
+      severity: "warning",
+      message: draftingProblems[0],
+    },
+  ]);
+  expect(planAutoLayout(circuit({}, {}), resolver, { engine: "v2" })).toEqual({
+    edits: [],
+    groups: [],
+    diagnostics: [],
+  });
+});
+
+it.each([false, true])(
+  "discards a single stop pulse anywhere in Gate 0 and retries (changed definition=%s)",
+  (changed) => {
+    const source = framed(0, 0);
+    const after = structuredClone(source);
+    const part = after.instances[0];
+    if (!part) throw Error("Missing port");
+    if (changed) part.reference = "Other";
+    const expected = checkGate0Integrity(source, after, resolver);
+    expect(expected.electricalDefinitionEquivalent).toBe(!changed);
+    const read = (stop: () => boolean) =>
+      checkTrialGate0V2(source, after, resolver, stop);
+    let checks = 0;
+    expect(
+      read(() => {
+        checks++;
+        return false;
+      }),
+    ).toEqual(expected);
+    expect(checks).toBeGreaterThan(0);
+    reusePlanning(() => {
+      for (let at = 1; at <= checks; at++) {
+        let calls = 0;
+        expect(read(() => ++calls === at)).toBeUndefined();
+        expect(calls).toBe(at);
+      }
+      expect(read(() => false)).toEqual(expected);
+    });
+  },
+);

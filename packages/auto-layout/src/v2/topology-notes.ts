@@ -32,7 +32,7 @@ import {
   MAX_SCHEMATIC_EDITS_PER_TRANSACTION,
 } from "@icm/edit-engine";
 import { preview } from "../transaction.js";
-import { checkGate0Integrity } from "./energy.js";
+import { checkTrialGate0V2 } from "./energy.js";
 import type { EmitOutcomeV2 } from "./label-and-emit.js";
 import type { CompiledCircuitIR } from "./types.js";
 
@@ -450,8 +450,8 @@ export function preserveNotes(
     }
     const checked = (doc: SchematicDocument, edits: typeof anchored) => {
       if (stop()) return;
-      const gate0 = checkGate0Integrity(ir.presentedSource, doc, resolver);
-      if (!gate0.ok || stop()) return;
+      const gate0 = checkTrialGate0V2(ir.presentedSource, doc, resolver, stop);
+      if (!gate0?.ok || stop()) return;
       const result = refreshDraftingWarningsV2(
         source,
         resolver,

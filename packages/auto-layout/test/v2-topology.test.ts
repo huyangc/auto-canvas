@@ -15,7 +15,12 @@ import { initialLayouts } from "../src/v2/topology-search.js";
 import { compareLabelReadings } from "../src/drawing-labels.js";
 import { clearCaptions } from "../src/v2/topology-captions.js";
 import { createEmptyProject, createRoutePath } from "@icm/model";
-import { createLabelClearanceContext } from "@icm/derived";
+import {
+  buildProjectConnectivityIndex,
+  createLabelClearanceContext,
+  deriveElectricalTopologyProjection,
+  runErcChecks,
+} from "@icm/derived";
 import { draftingBounds } from "../src/geometry.js";
 import * as audits from "../src/routing-audit.js";
 import * as planning from "../src/planning-reuse.js";
@@ -26,6 +31,10 @@ import * as drawings from "../src/drawing-guards.js";
 import * as captions from "../src/v2/topology-captions.js";
 import * as transactions from "../src/transaction.js";
 import * as integrity from "../src/v2/energy.js";
+import * as derived from "@icm/derived";
+import * as definitions from "../src/v2/energy-helpers.js";
+import * as ownership from "../src/label-ownership.js";
+import * as wireAudit from "../src/v2/energy-symbol-ink.js";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { expect, it, vi } from "vitest";
 import {
@@ -1041,7 +1050,7 @@ it.each(["position", "preview"] as const)(
         if (position.mock.calls.length) started++;
         return result;
       });
-    const verify = vi.spyOn(integrity, "checkGate0Integrity");
+    const verify = vi.spyOn(integrity, "checkTrialGate0V2");
     const stop = () =>
       stage === "position" ? position.mock.calls.length > 0 : started > 0;
     try {
@@ -1874,7 +1883,7 @@ it("restores an independent sheet title before accepting an otherwise clear topo
   expect(conflict.gate0.ok).toBe(true);
   expect(notes.follow(ir, conflict, () => false)).toBeUndefined();
   const preview = vi.spyOn(transactions, "preview");
-  const audit = vi.spyOn(integrity, "checkGate0Integrity");
+  const audit = vi.spyOn(integrity, "checkTrialGate0V2");
   try {
     expect(
       notes.follow(ir, trial, () => preview.mock.calls.length > 0),
@@ -2239,6 +2248,118 @@ it.each(["routes", "junctions"] as const)(
     } finally {
       search.mockRestore();
       energy.mockRestore();
+    }
+  },
+);
+
+it.each([
+  "source labels",
+  "trial labels",
+  "source index",
+  "source ERC",
+  "trial index",
+] as const)(
+  "stops inside Gate 0 after %s without beginning the next scan",
+  (stage) => {
+    const { ir, guide } = firstGuide();
+    // Arm the probes at the electrical comparison, after all label repair.
+    const compare = vi.spyOn(definitions, "electricalDefinitionsEqual");
+    const scans: string[] = [];
+    const read = ownership.labelOwnership;
+    const index = buildProjectConnectivityIndex;
+    const run = runErcChecks;
+    const labels = vi
+      .spyOn(ownership, "labelOwnership")
+      .mockImplementation((...args) => {
+        if (compare.mock.calls.length)
+          scans.push(
+            args[0] === ir.presentedSource ? "source labels" : "trial labels",
+          );
+        return read(...args);
+      });
+    const connectivity = vi
+      .spyOn(derived, "buildProjectConnectivityIndex")
+      .mockImplementation((...args) => {
+        if (compare.mock.calls.length)
+          scans.push(
+            args[0].documents[0] === ir.presentedSource
+              ? "source index"
+              : "trial index",
+          );
+        return index(...args);
+      });
+    const erc = vi
+      .spyOn(derived, "runErcChecks")
+      .mockImplementation((...args) => {
+        if (compare.mock.calls.length)
+          scans.push(
+            args[0].documents[0] === ir.presentedSource
+              ? "source ERC"
+              : "trial ERC",
+          );
+        return run(...args);
+      });
+    const expected = [
+      "source labels",
+      "trial labels",
+      "source index",
+      "source ERC",
+      "trial index",
+      "trial ERC",
+    ];
+    try {
+      const stop = () => scans.includes(stage);
+      expect(
+        emitAndPolishLayoutV2(ir, guide, resolver, options, [], stop),
+      ).toBeNull();
+      expect(scans).toEqual(expected.slice(0, expected.indexOf(stage) + 1));
+      scans.length = 0;
+      compare.mockClear();
+      const emitted = emitAndPolishLayoutV2(ir, guide, resolver, options);
+      if (!emitted) throw Error("Missing retry");
+      expect(scans.slice(0, expected.length)).toEqual(expected);
+      expect(emitted.gate0).toEqual(
+        checkGate0Integrity(
+          ir.presentedSource,
+          emitted.finalDocument,
+          resolver,
+        ),
+      );
+    } finally {
+      erc.mockRestore();
+      connectivity.mockRestore();
+      labels.mockRestore();
+      compare.mockRestore();
+    }
+  },
+);
+
+it.each(["physical", "logical", "electrical"] as const)(
+  "stops inside Gate 0 between the %s topology projections",
+  (stage) => {
+    const { ir, guide } = firstGuide();
+    const wire = vi.spyOn(wireAudit, "measureWireIntegrityV2");
+    const project = deriveElectricalTopologyProjection;
+    const reads: string[] = [];
+    const projections = vi
+      .spyOn(derived, "deriveElectricalTopologyProjection")
+      .mockImplementation((...args) => {
+        if (wire.mock.results.some((call) => call.type === "return"))
+          reads.push(args[0] === ir.presentedSource ? "source" : "trial");
+        return project(...args);
+      });
+    try {
+      const count = { physical: 1, logical: 3, electrical: 5 }[stage];
+      const stop = () => reads.length >= count;
+      expect(
+        emitAndPolishLayoutV2(ir, guide, resolver, options, [], stop),
+      ).toBeNull();
+      expect(reads).toEqual(
+        ["source", "trial", "source", "trial", "source"].slice(0, count),
+      );
+    } finally {
+      projections.mockRestore();
+      wire.mockRestore();
     }
   },
 );

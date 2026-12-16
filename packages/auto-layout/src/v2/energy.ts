@@ -101,9 +101,12 @@ function logicalPartitionsEqual(
   source: SchematicDocument,
   after: SchematicDocument,
   resolver: SymbolResolver,
+  stop?: () => boolean,
 ): boolean {
   const projBefore = deriveElectricalTopologyProjection(source, resolver);
+  if (stop?.()) return false;
   const projAfter = deriveElectricalTopologyProjection(after, resolver);
+  if (stop?.()) return false;
   const keys = source.instances.flatMap((i) =>
     (
       resolver.resolve(i.symbolId, i.symbolVariantId)?.definition.pins ?? []
@@ -122,24 +125,31 @@ function logicalPartitionsEqual(
     }
     return JSON.stringify([...groups.values()].map((g) => g.sort()).sort());
   };
-  return partition(projBefore) === partition(projAfter);
+  if (stop?.()) return false;
+  const original = partition(projBefore);
+  return !stop?.() && original === partition(projAfter);
 }
 
 function ercSignatures(
   document: SchematicDocument,
   resolver: SymbolResolver,
-): { sigs: Set<string>; list: { code: string; sig: string }[] } {
+  stop?: () => boolean,
+) {
   const project = {
     ...createEmptyProject("gate0", document.name || document.id, document.id),
     documents: [document],
   };
+  if (stop?.()) return;
   const index = buildProjectConnectivityIndex(project, resolver);
+  if (stop?.()) return;
   const junctionPos = new Map(
     document.junctions.map((j) => [j.id, j.position]),
   );
   const sigs = new Set<string>();
   const list: { code: string; sig: string }[] = [];
+  if (stop?.()) return;
   for (const d of runErcChecks(project, index, resolver)) {
+    if (stop?.()) return;
     const primaryKey = `${d.primary.kind}:${d.primary.objectId}`;
     const relatedKey = [...d.related]
       .map((r) => `${r.kind}:${r.objectId}`)
@@ -170,24 +180,55 @@ export function checkGate0Integrity(
   resolver: SymbolResolver,
   project?: Pick<CircuitProject, "componentDefinitions">,
 ): Gate0Report {
+  // Public validation has no deadline and always produces a complete report.
+  const report = checkTrialGate0V2(source, after, resolver, undefined, project);
+  if (!report) throw new Error("Untimed Gate 0 validation was interrupted");
+  return report;
+}
+
+/** A stopped scan has no verdict. Never count it as a failed electrical
+ * comparison or accept a partially validated drawing. */
+export function checkTrialGate0V2(
+  source: SchematicDocument,
+  after: SchematicDocument,
+  resolver: SymbolResolver,
+  stopped?: () => boolean,
+  project?: Pick<CircuitProject, "componentDefinitions">,
+): Gate0Report | undefined {
+  // A comparison can notice a single stop pulse inside a paired read.
+  // Keep it latched until this entire trial is discarded.
+  let expired = false;
+  const stop = stopped && (() => (expired ||= stopped()));
+  if (stop?.()) return;
   const missing = missingConnections(after, resolver);
+  if (stop?.()) return;
   const floating = floatingPins(after, resolver).length;
+  if (stop?.()) return;
   const visual = diagnoseVisualQuality(after, resolver);
-  const { wireThroughSymbol, unsafeProblems } = measureWireIntegrityV2(
+  if (stop?.()) return;
+  const wires = measureWireIntegrityV2(after, resolver, visual, stop);
+  if (!wires || stop?.()) return;
+  const { wireThroughSymbol, unsafeProblems } = wires;
+  const baseEquivalent = equivalentTerminals(source, after, resolver, stop);
+  if (stop?.()) return;
+  const logicalEquivalent = logicalPartitionsEqual(
+    source,
     after,
     resolver,
-    visual,
+    stop,
   );
-  const baseEquivalent = equivalentTerminals(source, after, resolver);
-  const logicalEquivalent = logicalPartitionsEqual(source, after, resolver);
+  if (stop?.()) return;
   const terminalEquivalent = baseEquivalent && logicalEquivalent;
   const electricalDefEq = electricalDefinitionsEqual(
     source,
     after,
     resolver,
     project,
+    stop,
   );
+  if (stop?.()) return;
   const lostClaim = lostNameClaim(source, after);
+  if (stop?.()) return;
   const criticalVisualViolations: Record<string, number> = {};
   for (const code of CRITICAL_VISUAL_CODES) {
     criticalVisualViolations[code] =
@@ -200,13 +241,18 @@ export function checkGate0Integrity(
     l.reason === "foreign-closer"
       ? `${l.annotationId}\u0000foreign-closer\u0000${l.foreignNetId ?? ""}`
       : `${l.annotationId}\u0000${l.reason}`;
+  if (stop?.()) return;
   const sourceLabels = new Set(labelOwnership(source, resolver).map(labelSig));
+  if (stop?.()) return;
   const introducedLabelOwnership = labelOwnership(after, resolver).filter(
     (l) => !sourceLabels.has(labelSig(l)),
   ).length;
 
-  const sourceErc = ercSignatures(source, resolver);
-  const afterErc = ercSignatures(after, resolver);
+  if (stop?.()) return;
+  const sourceErc = ercSignatures(source, resolver, stop);
+  if (!sourceErc || stop?.()) return;
+  const afterErc = ercSignatures(after, resolver, stop);
+  if (!afterErc || stop?.()) return;
   const introducedByCode = new Map<string, number>();
   let introducedErcCount = 0;
   for (const item of afterErc.list) {
@@ -244,6 +290,7 @@ export function checkGate0Integrity(
     reasons.push(`introducedLabelOwnership=${introducedLabelOwnership}`);
   }
   reasons.push(...introducedErcReasons);
+  if (stop?.()) return;
   return {
     ok: reasons.length === 0,
     missingConnections: missing,

@@ -19,7 +19,7 @@ import { readabilityRegressed } from "./readability.js";
 import { routedGuards } from "./routed-search-score.js";
 import { terminalPartition } from "./transaction.js";
 import {
-  checkGate0Integrity,
+  checkTrialGate0V2,
   compareEnergyV2,
   computeEnergyV2,
 } from "./v2/energy.js";
@@ -290,8 +290,10 @@ export function checkedDrawing(
   }
   const partition = terminalPartition(final, resolver);
   if (stopped() || partition !== terminalPartition(after, resolver)) return;
-  if (stopped() || !checkGate0Integrity(final, after, resolver).ok) return;
-  if (stopped() || !checkGate0Integrity(gateSource, after, resolver).ok) return;
+  if (stopped() || !checkTrialGate0V2(final, after, resolver, stopped)?.ok)
+    return;
+  if (stopped() || !checkTrialGate0V2(gateSource, after, resolver, stopped)?.ok)
+    return;
   if (stopped()) return;
   const energy = drawingEnergy(final, resolver);
   if (stopped()) return;
@@ -312,8 +314,10 @@ export function checkedDrawing(
   // exact tie require proof that one of these defects was repaired.
   if (pass === "R184" && !stopped() && equalJsonValue(next, energy)) {
     if (labels === "clearer") return next;
-    const prior = checkGate0Integrity(gateSource, final, resolver);
-    return !stopped() && prior.introducedLabelOwnership > 0 ? next : undefined;
+    const prior = checkTrialGate0V2(gateSource, final, resolver, stopped);
+    return prior && !stopped() && prior.introducedLabelOwnership > 0
+      ? next
+      : undefined;
   }
   if (
     stopped() ||

@@ -289,7 +289,17 @@ export function planAutoLayoutV2(
           (options.presentation !== "netlist" || !document.instances.length) &&
           checkGate0Integrity(document, document, resolver).ok
         ) {
-          return { edits: [], groups: [], diagnostics: [] };
+          // A valid drawing can already have a wire crossing drafting ink.
+          // Report it on the unchanged sheet without emitting any edits.
+          const result: AutoLayoutResult = {
+            edits: [],
+            groups: [],
+            diagnostics: [],
+          };
+          return (
+            refreshDraftingWarningsV2(document, resolver, document, result) ??
+            result
+          );
         }
 
         // Partition mode delegates cleanly until native v2 partition constraints land

@@ -679,3 +679,47 @@ commit. The snapshots and tests are unchanged.
 Across 1,085 injected interruptions, 522 trials preserved a verified
 improvement and 563 retained the incumbent. All passed replay and
 Gate 0.
+
+## Round 19 — changes-requested
+
+The two CI jobs passed on `a6205d8f` with 11,477 tests passing in Check.
+The independent review ran 111 focused tests and found two omissions.
+Timed Gate 0 validation could start further scans after a source
+ownership read exhausted the reserve (P2). A valid one-instance
+drawing could bypass the final drafting warning check (P3).
+
+### Fix and verification
+
+All nine regressions failed on the reviewed commit. The five label and
+ERC checks, three paired projections and the one-instance warning test
+pass after the fix. Two further tests inject a single stop pulse at
+every check during validation. The incomplete report is discarded in
+each case. A full retry matches public Gate 0 both on an unchanged
+circuit and on one with a changed device definition. The three existing
+spies now observe the internal trial check with their original call
+counts. The 16 signal-track tests pass.
+
+Compared the full public Gate 0 reports on all 2,088 original inputs
+using the baseline and revised builds, and compared the new trial
+check with no interruption. All reports matched, including all reasons
+on the 1,699 inputs that did not yet pass before layout. The other
+389 inputs passed on all three paths.
+
+The two topology files passed 122 tests. Four related suites passed
+225, and the ten timing-sensitive suites passed 230 serially with the
+original five-second cascade limit (1.56 s measured). Regular suites
+passed 2,098 layout, 126 editor layout and 524 derived tests. Static
+checks passed after using named imports to capture the original
+implementations in the new spies. No linter settings or exclusions
+changed. The 19 stress drawings kept their edit hashes and routing
+metrics. All 3,000 weighted routing comparisons matched and all 700
+compiled files matched the frozen snapshot. Across 1,085 interrupted
+trials, 522 kept a verified improvement and 563 the original solution,
+all with successful replay and Gate 0.
+
+All 51 regular slow checks passed. The 25 optional Python bridge
+checks were skipped in that run. Python 3.14 with NetworkX 3.7 passed
+24 checks separately. Only the known RC assertion at plan.slow.test.ts:147
+failed. The native drawing is electrically equivalent and both project
+and SVG are byte-identical to the main branch outputs. The snapshots,
+limits and existing assertions are unchanged.

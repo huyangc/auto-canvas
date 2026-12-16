@@ -115,9 +115,12 @@ export function equivalentTerminals(
   before: SchematicDocument,
   after: SchematicDocument,
   resolver: SymbolResolver,
+  stop?: () => boolean,
 ): boolean {
   const a = deriveElectricalTopologyProjection(before, resolver);
+  if (stop?.()) return false;
   const b = deriveElectricalTopologyProjection(after, resolver);
+  if (stop?.()) return false;
   const originals = new Set(before.instances.map((i) => i.id));
   const keys = before.instances.flatMap((i) => {
     const kept = after.instances.find((j) => j.id === i.id);
@@ -144,8 +147,11 @@ export function equivalentTerminals(
     }
     return JSON.stringify([...groups.values()].map((g) => g.sort()).sort());
   };
-  if (partition(a) !== partition(b)) return false;
+  if (stop?.()) return false;
+  const original = partition(a);
+  if (stop?.() || original !== partition(b) || stop?.()) return false;
   for (const added of after.instances.filter((i) => !originals.has(i.id))) {
+    if (stop?.()) return false;
     if (!isPowerMarker(added.symbolId)) return false;
     const pins = resolver.resolve(added.symbolId, added.symbolVariantId)
       ?.definition.pins;
@@ -176,6 +182,7 @@ export function equivalentTerminals(
         .filter((key) => b.endpointToBaseNet.get(key) === net)
         .flatMap((key) => a.endpointToBaseNet.get(key) ?? []),
     );
+    if (stop?.()) return false;
     const authorized = before.connectivityEvidence.some((oldClaim) => {
       if (
         oldClaim.kind !== "name-claim" ||
