@@ -964,3 +964,52 @@ The separate Python 3.14 and NetworkX 3.7 run passed 24 of 25.
 Only the RC snapshot at plan.slow.test.ts:147 failed. Electrical
 equivalence passed. The project and SVG remain byte-identical to
 the main branch outputs.
+
+## Round 25 — changes-requested
+
+One equal-total choice was still decided by arrival order. The only
+finalist could differ from the directly accepted winner. Capture the
+drawing sent for refinement and verify both orders with and without
+a total tie.
+
+The other concern is about running past the reserve in bulk contact
+repair. In V2 that helper cannot reach an audit or replacement. It
+tests for a replayed route id absent from the routed drawing, and
+both arguments are the same object. Only V1 passes different drawings.
+Remove the empty comparison from V2 and retain the actual V1 repair.
+
+### Fix and verification
+
+CI on `902bf460` exceeded 13 time limits across eight files.
+Twelve tests timed out and the cascade assertion took 6.85 seconds.
+The engine job passed. Test limits and CI are unchanged.
+
+The four order tests now rerun without cancellation, with identical
+preliminary and verified scores for each candidate. A tied pair in
+reverse order sent the wrong finalist for refinement on the old code.
+After the fix both orders select and refine the same verified winner.
+The additional ordinary and optional emission test detected the two
+empty comparisons. A separate dashed contact test confirmed no audit
+or preview is possible on identical inputs. All six tests passed.
+
+Both topology files passed 152 tests and the four focused files 255.
+All 246 tests in the ten timing-sensitive files passed serially. The
+two symmetry tests took 13.97 and 6.27 seconds, the cascade 2.43 and
+the latch 2.52 seconds. The full layout, editor layout and derived
+runs passed 2,130, 126 and 524 respectively, with another run of all
+18 signal-track checks passing. All static, documentation, component
+and vendor checks passed.
+
+The slow tests passed 51, with 25 optional Python checks skipped.
+Python 3.14 with NetworkX 3.7 passed 24 of 25. Only the RC snapshot
+at plan.slow.test.ts:147 failed. Electrical equivalence passed, and
+the project and SVG match main branch output byte for byte.
+
+All 700 compiled files matched the snapshot. All 3,000 weighted
+route comparisons matched. All 19 stress drawings kept their edit
+hashes, energies and routing metrics. The 2,088 original-input
+integrity reports all matched. All 1,085 interrupted trials passed replay and
+Gate 0, retaining 522 verified improvements and 563 originals. The
+661 V1 replays matched the baseline. The 100 unplaced CircuitThink
+inputs matched across repeats, with 96 improvements. Of the 61 with
+independent unmarked connectivity, 58 improved.

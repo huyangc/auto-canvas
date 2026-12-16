@@ -789,3 +789,22 @@ cohorts fixed. Update docs/specs/auto-layout.md and review evidence.
 Test both trial orders and cancellation of a moved caption with retry
 in v2-topology{,-guards}.test.ts. Rerun the existing full verification.
 Apply the same winner selection rule to every comparison arm.
+
+## Twenty-fifth PR review follow-up
+
+For `902bf460`, keep the direct winning verified layout and the single
+refinement choice consistent in packages/auto-layout/src/v2/topology.ts.
+Let the direct winner determine the verified finalist, including ties in
+total energy. Use the same comparison on estimates only while there is
+no verified winner. Retain the existing admission checks, trial budgets
+and one refinement slot. Extend the two-order tests through refinement
+in test/v2-topology.test.ts while keeping the cancellation checks.
+
+The second finding describes an unreachable branch. Both V2 arguments
+to repairBulkContactRoutes are the same replay, so every id is present
+on both sides. Remove this redundant comparison in v2/label-and-emit.ts,
+explain why, and test the absence of repairs for identical documents
+and the absence of this comparison in the V2 emitter. Keep V1, the
+separate visible lead pass and electrical validation unchanged.
+Update the specification and review evidence. Run the existing full
+acceptance including the same final selection in every control arm.

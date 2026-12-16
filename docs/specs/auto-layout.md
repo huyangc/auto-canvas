@@ -2341,8 +2341,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   drawings without annotations or drafting, rank the emitted layouts
   first and refine at most one finalist. Prefer the least total energy
   among verified improvements, using the ordered comparison to break
-  a tie in total energy. If none passes directly, allow refinement
-  of the best remaining estimate. Keep the same validation boundary. Apply the
+  a tie in total energy. Refine that verified winner. If none passes
+  directly, apply the same tie-break to the best remaining estimate
+  for refinement. Keep the same validation boundary. Apply the
   100 ms reserve between trial emission stages, before marker moves,
   between marker replay and validation, between label groups during
   conflict ranking and between clearance reads while seating labels and

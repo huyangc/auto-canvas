@@ -30,11 +30,7 @@ import { followNetLabels } from "../net-label-seat.js";
 import { isMos } from "../net-roles.js";
 import { railMarkerClaim } from "../rail-marker-identity.js";
 import { compareIds } from "../recognize.js";
-import {
-  repairBulkContactRoutes,
-  routeVisibleBulkConnections,
-  transferPowerClaims,
-} from "../route.js";
+import { routeVisibleBulkConnections, transferPowerClaims } from "../route.js";
 import { auditRouting, unconnectedNets } from "../routing-audit.js";
 import { seatLabels } from "../seat-labels.js";
 import { separateLabels } from "../separate-labels.js";
@@ -731,26 +727,9 @@ export function emitAndPolishLayoutV2(
     }
   }
 
-  // Repair any bulk-dashed implicit direct contact routes created by transform reconciliation
-  if (stop?.()) return null;
-  const bulkRepairs = repairBulkContactRoutes(
-    ir.source,
-    replay.document,
-    replay.document,
-    resolver,
-  );
-  if (
-    bulkRepairs.length &&
-    edits.length + bulkRepairs.length <= MAX_SCHEMATIC_EDITS_PER_TRANSACTION
-  ) {
-    if (stop?.()) return null;
-    const next = preview(ir.source, resolver, [...edits, ...bulkRepairs]);
-    if (discard(next)) return null;
-    if (next.ok) {
-      edits.push(...bulkRepairs);
-      replay = next;
-    }
-  }
+  // The V1 implicit-contact diff requires two different drawings.
+  // V2 has only this replay, so comparing its route ids with themselves
+  // cannot discover a repair. Explicit body leads are restored below.
 
   // Synthesize singleton power stubs (`needsPowerStub`) so power claims & labels retain a route host
   if (stop?.()) return null;

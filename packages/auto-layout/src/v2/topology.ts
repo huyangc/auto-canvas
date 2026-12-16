@@ -196,8 +196,10 @@ export function topologyLayoutsV2(
   // graphs. Send a single finalist through that pipeline.
   const rankFirst = !doc.annotations.length && !doc.drafting?.objects.length;
   const large = rankFirst && ir.instances.size >= largeLayout;
-  let finalist:
-    { initial: EmitOutcomeV2; ready: boolean; total: number } | undefined;
+  const preferred = (next: typeof baseline, current: typeof baseline) =>
+    next.total < current.total ||
+    (next.total === current.total && compareEnergyV2(next, current) < 0);
+  let finalist: { initial: EmitOutcomeV2; energy: typeof baseline } | undefined;
   // Apply the same validation to fully refined and directly emitted
   // alternatives. A rejected batch never becomes the new drawing.
   const validate = (drawing: SchematicDocument) => {
@@ -263,10 +265,7 @@ export function topologyLayoutsV2(
     if (!next || stop()) return Infinity;
     // checkedDrawing already requires both improvements against the
     // original. A previous winner must not impose a new routing floor.
-    if (
-      next.total < minimum.total ||
-      (next.total === minimum.total && compareEnergyV2(next, minimum) < 0)
-    ) {
+    if (preferred(next, minimum)) {
       best = alternative;
       minimum = next;
     }
@@ -298,19 +297,20 @@ export function topologyLayoutsV2(
     )
       return Infinity;
     if (!rankFirst) return accept(finish(initial, stop));
+    const previous = best;
     const score =
       b.visibleCorners <= a.visibleCorners
         ? accept({ final: initial.finalDocument, result: initial.result })
         : Infinity;
-    // Prefer the lowest-energy drawing that passes as emitted. Keep
-    // the best near miss for refinement only while none have passed.
-    const ready = Number.isFinite(score);
-    if (
-      !finalist ||
-      (ready && !finalist.ready) ||
-      (ready === finalist.ready && estimate.total < finalist.total)
+    // Send the actual verified winner to refinement. Never choose a
+    // different finalist by re-ranking the estimates after a total tie.
+    if (best !== previous) {
+      finalist = { initial, energy: minimum };
+    } else if (
+      best === original &&
+      (!finalist || preferred(estimate, finalist.energy))
     ) {
-      finalist = { initial, ready, total: estimate.total };
+      finalist = { initial, energy: estimate };
     }
     return score;
   };
@@ -428,7 +428,7 @@ export function topologyLayoutsV2(
   if (
     finalist &&
     !stop() &&
-    (best === original || finalist.total <= minimum.total * 1.06)
+    (best === original || finalist.energy.total <= minimum.total * 1.06)
   )
     accept(finish(finalist.initial, stop));
   return best;
