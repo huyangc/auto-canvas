@@ -40,7 +40,7 @@ import { seatLabels } from "../seat-labels.js";
 import { separateLabels } from "../separate-labels.js";
 import { preview } from "../transaction.js";
 import type { AutoLayoutOptions, AutoLayoutResult } from "../types.js";
-import { checkGate0Integrity } from "./energy.js";
+import { checkTrialGate0V2 } from "./energy.js";
 import type { MarkerAnchorV2 } from "./marker-anchors.js";
 import { polishMarkerPositionsV2 } from "./marker-polish.js";
 import { repairObjectNetLabelOwnershipV2 } from "./label-repair.js";
@@ -1013,10 +1013,13 @@ export function emitAndPolishLayoutV2(
   // Ensure topology projection stays valid & verify Gate 0
   deriveElectricalTopologyProjection(polished.document, resolver);
   if (stop?.()) return null;
-  const gate0 = checkGate0Integrity(
+  const gate0 = checkTrialGate0V2(
     ir.presentedSource,
     polished.document,
     resolver,
+    stop,
   );
-  return stop?.() ? null : { result, gate0, finalDocument: polished.document };
+  return !gate0 || stop?.()
+    ? null
+    : { result, gate0, finalDocument: polished.document };
 }

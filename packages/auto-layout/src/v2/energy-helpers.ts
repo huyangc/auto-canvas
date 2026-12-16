@@ -634,9 +634,12 @@ export function electricalDefinitionsEqual(
   after: SchematicDocument,
   resolver: SymbolResolver,
   project?: Pick<CircuitProject, "componentDefinitions">,
+  stop?: () => boolean,
 ): boolean {
   const projBefore = deriveElectricalTopologyProjection(source, resolver);
+  if (stop?.()) return false;
   const projAfter = deriveElectricalTopologyProjection(after, resolver);
+  if (stop?.()) return false;
   const sourceIds = new Set(source.instances.map((i) => i.id));
   const afterById = new Map(after.instances.map((i) => [i.id, i]));
   const srcNetIds = new Set(source.nets.map((n) => n.id));
@@ -763,11 +766,23 @@ export function electricalDefinitionsEqual(
       return compute();
     return planningMemo(doc, resolver, "implicit-netlist-signature", compute);
   };
-  if (signature(source, projBefore) !== signature(after, projAfter)) {
+  // A complete source signature is reusable even if the following
+  // comparison has to stop. Never start its counterpart after expiry.
+  const same = (before: () => string, next: () => string) => {
+    if (stop?.()) return false;
+    const original = before();
+    return !stop?.() && original === next();
+  };
+  if (
+    !same(
+      () => signature(source, projBefore),
+      () => signature(after, projAfter),
+    )
+  )
     return false;
-  }
 
   for (const inst of source.instances) {
+    if (stop?.()) return false;
     const kept = afterById.get(inst.id);
     if (!kept) return false;
     if (
@@ -777,13 +792,15 @@ export function electricalDefinitionsEqual(
     ) {
       return false;
     }
+    const netlist = canonicalJson(
+      normInstNetlist(source, srcNetIds, projBefore, inst.netlist),
+    );
     if (
-      canonicalJson(
-        normInstNetlist(source, srcNetIds, projBefore, inst.netlist),
-      ) !==
-      canonicalJson(
-        normInstNetlist(after, afterNetIds, projAfter, kept.netlist),
-      )
+      stop?.() ||
+      netlist !==
+        canonicalJson(
+          normInstNetlist(after, afterNetIds, projAfter, kept.netlist),
+        )
     ) {
       return false;
     }
@@ -800,21 +817,24 @@ export function electricalDefinitionsEqual(
       if (inst.mosBulkBinding.origin !== kept.mosBulkBinding.origin) {
         return false;
       }
+      if (stop?.()) return false;
+      const bulk = canonicalJson(
+        logicalNetIdentityForBaseNet(
+          projBefore,
+          source,
+          inst.mosBulkBinding.netId,
+        ),
+      );
       if (
-        canonicalJson(
-          logicalNetIdentityForBaseNet(
-            projBefore,
-            source,
-            inst.mosBulkBinding.netId,
-          ),
-        ) !==
-        canonicalJson(
-          logicalNetIdentityForBaseNet(
-            projAfter,
-            after,
-            kept.mosBulkBinding.netId,
-          ),
-        )
+        stop?.() ||
+        bulk !==
+          canonicalJson(
+            logicalNetIdentityForBaseNet(
+              projAfter,
+              after,
+              kept.mosBulkBinding.netId,
+            ),
+          )
       ) {
         return false;
       }
@@ -822,6 +842,7 @@ export function electricalDefinitionsEqual(
   }
 
   for (const added of after.instances) {
+    if (stop?.()) return false;
     if (
       !sourceIds.has(added.id) &&
       (added.netlist !== undefined ||
@@ -832,7 +853,8 @@ export function electricalDefinitionsEqual(
     }
   }
 
-  if (Boolean(source.netlist) !== Boolean(after.netlist)) return false;
+  if (stop?.() || Boolean(source.netlist) !== Boolean(after.netlist))
+    return false;
   if (source.netlist && after.netlist) {
     if (source.netlist.name !== after.netlist.name) return false;
     if (
@@ -863,8 +885,10 @@ export function electricalDefinitionsEqual(
           : undefined,
       }));
     if (
-      canonicalJson(normOrderedTerms(source, projBefore)) !==
-      canonicalJson(normOrderedTerms(after, projAfter))
+      !same(
+        () => canonicalJson(normOrderedTerms(source, projBefore)),
+        () => canonicalJson(normOrderedTerms(after, projAfter)),
+      )
     ) {
       return false;
     }
@@ -889,8 +913,10 @@ export function electricalDefinitionsEqual(
       };
     };
     if (
-      canonicalJson(normScalarIface(source, projBefore)) !==
-      canonicalJson(normScalarIface(after, projAfter))
+      !same(
+        () => canonicalJson(normScalarIface(source, projBefore)),
+        () => canonicalJson(normScalarIface(after, projAfter)),
+      )
     ) {
       return false;
     }
@@ -907,8 +933,12 @@ export function electricalDefinitionsEqual(
       if (
         a &&
         b &&
-        canonicalJson(logicalNetIdentityForBaseNet(projBefore, source, a)) !==
-          canonicalJson(logicalNetIdentityForBaseNet(projAfter, after, b))
+        !same(
+          () =>
+            canonicalJson(logicalNetIdentityForBaseNet(projBefore, source, a)),
+          () =>
+            canonicalJson(logicalNetIdentityForBaseNet(projAfter, after, b)),
+        )
       ) {
         return false;
       }
@@ -925,9 +955,13 @@ export function electricalDefinitionsEqual(
       couplings
         .map((c) => ({ id: c.id, name: c.name, members: c.members, k: c.k }))
         .sort((a, b) => compareIds(a.id, b.id));
+    const beforeCouplings = source.inductorCouplings;
+    const afterCouplings = after.inductorCouplings;
     if (
-      canonicalJson(normCouplings(source.inductorCouplings)) !==
-      canonicalJson(normCouplings(after.inductorCouplings))
+      !same(
+        () => canonicalJson(normCouplings(beforeCouplings)),
+        () => canonicalJson(normCouplings(afterCouplings)),
+      )
     ) {
       return false;
     }
@@ -936,11 +970,15 @@ export function electricalDefinitionsEqual(
   const noConnectSigs = (doc: SchematicDocument) =>
     doc.noConnects.map((nc) => endpointKey(nc.endpoint)).sort(compareIds);
   if (
-    canonicalJson(noConnectSigs(source)) !== canonicalJson(noConnectSigs(after))
+    !same(
+      () => canonicalJson(noConnectSigs(source)),
+      () => canonicalJson(noConnectSigs(after)),
+    )
   ) {
     return false;
   }
 
+  if (stop?.()) return false;
   const nonMarkerSourceIds = new Set(
     source.instances
       .filter((i) => !isMarkerV2(i, resolver, project))
@@ -972,8 +1010,8 @@ export function electricalDefinitionsEqual(
         ];
       })
       .sort(compareIds);
-  return (
-    canonicalJson(logicalNetGroupSigs(source)) ===
-    canonicalJson(logicalNetGroupSigs(after))
+  return same(
+    () => canonicalJson(logicalNetGroupSigs(source)),
+    () => canonicalJson(logicalNetGroupSigs(after)),
   );
 }

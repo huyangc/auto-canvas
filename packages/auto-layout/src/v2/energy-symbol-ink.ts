@@ -223,6 +223,7 @@ export function measureWireIntegrityV2(
   document: SchematicDocument,
   resolver: SymbolResolver,
   visual: readonly VisualDiagnostic[],
+  stop?: () => boolean,
 ) {
   const candidates = visual.filter(
     ({ code }) => code === "VISUAL_WIRE_THROUGH_SYMBOL",
@@ -278,8 +279,11 @@ export function measureWireIntegrityV2(
     });
     return [{ id: instance.id, ink }];
   });
+  if (stop?.()) return;
   const routing = resolveDocumentRoutingGeometry(document, resolver);
+  if (stop?.()) return;
   const contacts = deriveDocumentContactEvidence(document, resolver, routing);
+  if (stop?.()) return;
   const terminals = (pin: EndpointConnection) => {
     const endpoints = contacts.byEndpointKey.get(endpointKey(pin.endpoint))
       ?.endpoints ?? [pin.endpoint];
@@ -320,9 +324,11 @@ export function measureWireIntegrityV2(
     },
   ).length;
 
+  if (stop?.()) return;
   const routes = [...routing.routes.values()];
   let foreignRouteOverlaps = 0;
   for (const [index, route] of routes.entries()) {
+    if (stop?.()) return;
     for (const other of routes.slice(index + 1)) {
       if (route.netId === other.netId) continue;
       for (const segment of route.segments)

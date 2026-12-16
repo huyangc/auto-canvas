@@ -20,7 +20,7 @@ import { devicePins } from "../placement-connectivity.js";
 import { auditRouting } from "../routing-audit.js";
 import { preview } from "../transaction.js";
 import { deriveEffectiveRails, isMarkerV2 } from "./energy-device-roles.js";
-import { checkGate0Integrity } from "./energy.js";
+import { checkTrialGate0V2 } from "./energy.js";
 import {
   markerAnchorPositionV2,
   type MarkerAnchorV2,
@@ -193,7 +193,7 @@ export function polishMarkerPositionsV2(
     if (!next.ok || stop?.()) return;
     if (guard && (!guard(next.document) || stop?.())) return;
     if (
-      !checkGate0Integrity(presentedSource, next.document, resolver).ok ||
+      !checkTrialGate0V2(presentedSource, next.document, resolver, stop)?.ok ||
       stop?.()
     )
       return;

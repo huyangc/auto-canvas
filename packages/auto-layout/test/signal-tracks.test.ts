@@ -543,7 +543,7 @@ it("reserves the netlist presentation prefix at the exact edit limit", () => {
 
 it("does not start another Gate 0 check after expiry in the first one", () => {
   const { doc, result, final } = fixture(false);
-  const gate = vi.spyOn(energy, "checkGate0Integrity");
+  const gate = vi.spyOn(energy, "checkTrialGate0V2");
   try {
     improveSignalTracks(
       doc,
