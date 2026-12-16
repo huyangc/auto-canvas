@@ -829,3 +829,21 @@ Add cancellation and retry tests for both drawings and readings in
 test/v2-topology-guards.test.ts. Update the specification and review
 record. Repeat the existing acceptance. Preserve the frozen search,
 scoring, selection, cohorts and deadlines.
+
+## Twenty-seventh PR review follow-up
+
+Handle the two P2 reserve findings on `52cfaaf4`. In
+packages/auto-layout/src/v2/topology-notes.ts stop after physical
+projection and during construction of the terminal, component, route
+and junction indexes. Publish a planning cache entry only after the
+entire index has been read. Do not change how trees are identified,
+including separate branches on the same Base Net. Recheck when moving
+from the bounds of visible instances to collecting wire contacts.
+
+In v2/topology-captions.ts check the reserve between measuring the
+caption margin and querying the painted path to its owner. Check the
+same transition in caption-lines.ts and clear-struck-labels.ts. Keep
+the ordinary untimed behaviour and the existing clearance thresholds.
+Add interrupted read and retry coverage in test/v2-topology-guards.test.ts
+and update the specification and review evidence. Keep the same scoring,
+proposals, budgets, search schedule, CI and cohorts. Rerun acceptance.

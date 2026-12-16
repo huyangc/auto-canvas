@@ -1068,3 +1068,58 @@ originals. All 661 V1 replays matched the baseline, including refusals
 and invalid inputs. On the 100 unplaced CircuitThink inputs both
 runs matched, with 96 improvements. Of 61 with independent unmarked
 connectivity, 58 improved.
+
+## Round 27 — changes-requested
+
+The independent reviewer passed 2,136 regular layout tests. A timed
+drafting check could finish all conductor signatures after the physical
+projection had used the reserve. The topology caption retry could read
+a wire sightline after measuring the owner margin had exhausted the
+reserve. The same sequence is possible when moving a line of labels
+and when clearing a struck label.
+
+### Fix and verification
+
+On `52cfaaf4` CI exceeded 17 time limits across ten files, including
+the MCP resource check. The cascade assertion took 7.39 seconds.
+The separate engine job passed. Timeouts and CI are unchanged.
+
+Five interrupted index tests failed on that revision. Four read all
+eight physical keys instead of stopping after 0, 1, 3 or 7. Stopping
+on the final lookup also exposed a cached index that was not retried.
+In each of three caption passes a sightline was read after the owner
+margin had already used up the reserve. All eight new tests passed
+after the fix. The projection import in the new test follows the
+existing distinction between calling a named function and spying on
+the module. Dead code analysis passed without a configuration change.
+
+In 1,180 comparisons using 295 drawings with drafting from the earlier
+replay, attachment and readability decisions agreed with the previous
+version. Interrupting 10, 50 and 90 percent of the way through the
+queries on each replay produced 885 interrupted decisions. Each retry
+in the same planning cache matched an uninterrupted read.
+
+Both topology suites passed 166 tests. The four focused files passed
+269 tests. The eleven timing-sensitive files passed 259 tests in series.
+The two symmetry tests took 10.07 and 4.37 seconds, the cascade
+1.57 and the latch 1.63 seconds. The full layout package passed
+2,144 tests, editor layout 126 and derived 524. The separate routing
+and signal-track runs passed 26 and 18 respectively. The standard slow
+suite passed 51, with 25 optional checks skipped. The build, static,
+documentation, component and vendor checks passed.
+
+The additional Python 3.14 and NetworkX 3.7 run passed 24 of 25,
+including the 25-cell and cancellation cases. Only the known RC
+snapshot at plan.slow.test.ts:147 failed. Electrical equivalence
+passed and both the project and SVG were byte-identical to the
+main branch outputs.
+
+All 700 compiled files matched the snapshot. All 3,000 weighted
+route comparisons matched. The 19 stress drawings retained edit
+hashes, energies and routing metrics. All 2,088 original-input
+integrity reports matched. All 1,085 interrupted trials passed
+replay and Gate 0, keeping 522 verified improvements and 563
+originals. All 661 V1 replays matched the baseline, including refusals
+and invalid inputs. Both runs on the 100 unplaced CircuitThink
+netlists matched the preceding revision, with 96 improvements.
+Of 61 with independent unmarked connectivity, 58 improved.

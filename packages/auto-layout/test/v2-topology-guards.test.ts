@@ -20,10 +20,14 @@ import * as drafting from "../src/drafting-groups.js";
 import { emptyChoices } from "../src/layout-choices.js";
 import * as scoring from "../src/routed-search-score.js";
 import * as refinement from "../src/refine.js";
-import { createLabelClearanceContext } from "@icm/derived";
+import {
+  createLabelClearanceContext,
+  deriveElectricalTopologyProjection,
+} from "@icm/derived";
 import * as derived from "@icm/derived";
 import { reusePlanning } from "../src/planning-reuse.js";
 import { readabilityRegressed } from "../src/readability.js";
+import * as labelGeometry from "../src/drawing-labels.js";
 import { clearCaptions } from "../src/v2/topology-captions.js";
 import { checkedDrawing, tightGaps } from "../src/drawing-guards.js";
 import {
@@ -1959,3 +1963,77 @@ it("indexes frame junctions once and abandons an incomplete index", () => {
   ]);
   expect(reads).toBe(source.junctions.length);
 });
+
+it.each([0, 1, 3, 7, 8])(
+  "stops drafting tree indexing at physical lookup %i and retries the entire index",
+  (limit) => {
+    const doc = framed(0, 0);
+    const topology = deriveElectricalTopologyProjection(doc, resolver);
+    const components = new Map(topology.endpointToPhysicalComponent);
+    const lookup = vi.spyOn(components, "get");
+    const projection = vi
+      .spyOn(derived, "deriveElectricalTopologyProjection")
+      .mockReturnValueOnce({
+        ...topology,
+        endpointToPhysicalComponent: components,
+      });
+    const bounds = vi.spyOn(derived, "visibleInstanceBounds");
+    try {
+      reusePlanning(() => {
+        // Two pins, four route endpoints and two junctions.
+        const stop = () =>
+          projection.mock.calls.length > 0 && lookup.mock.calls.length >= limit;
+        const interrupted = preserveNotes(doc, resolver, doc, stop);
+        expect(interrupted.readable(doc)).toBe(false);
+        expect(lookup).toHaveBeenCalledTimes(limit);
+        expect(bounds).not.toHaveBeenCalled();
+        expect(preserveNotes(doc, resolver).readable(doc)).toBe(true);
+        expect(projection).toHaveBeenCalledTimes(2);
+        expect(preserveNotes(doc, resolver).readable(doc)).toBe(true);
+        expect(projection).toHaveBeenCalledTimes(2);
+      });
+    } finally {
+      projection.mockRestore();
+      lookup.mockRestore();
+      bounds.mockRestore();
+    }
+  },
+);
+
+it.each(["topology", "line", "strike"] as const)(
+  "stops the %s caption pass between the margin and the sightline",
+  (pass) => {
+    const drawing = channelLabels();
+    const doc = drawing.final;
+    if (pass === "strike") doc.annotations = doc.annotations.slice(0, 1);
+    const original = structuredClone(drawing);
+    const compare = vi
+      .spyOn(labelGeometry, "compareLabelReadings")
+      .mockReturnValue("worse");
+    const margin = vi
+      .spyOn(labelGeometry, "captionMargin")
+      .mockReturnValue(Infinity);
+    const sightline = vi.spyOn(labelGeometry, "separated");
+    // The strike pass first ranks ambiguous names, then tries a new seat.
+    if (pass === "strike") margin.mockReturnValueOnce(-1);
+    try {
+      const limit = pass === "strike" ? 2 : 1;
+      const stop = () => margin.mock.calls.length >= limit;
+      if (pass === "topology") {
+        expect(
+          clearCaptions(doc, doc, drawing, resolver, stop),
+        ).toBeUndefined();
+      } else {
+        const run = pass === "line" ? alignCaptionLines : clearStruckLabels;
+        expect(run(doc, resolver, drawing, stop, doc, 0)).toBe(drawing);
+      }
+      expect(margin).toHaveBeenCalledTimes(limit);
+      expect(sightline).toHaveBeenCalledTimes(limit - 1);
+      expect(drawing).toEqual(original);
+    } finally {
+      compare.mockRestore();
+      margin.mockRestore();
+      sightline.mockRestore();
+    }
+  },
+);

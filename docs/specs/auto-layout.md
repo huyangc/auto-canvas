@@ -2347,10 +2347,13 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   100 ms reserve between trial emission stages, before marker moves,
   between marker replay and validation, between label groups during
   conflict ranking and between clearance reads while seating labels and
-  retrying drafting groups. Check between contact and junction dot
-  queries for each object, including after processing the previous
-  contacts. While collecting drafting intersections check between
-  objects, instances and routes. Cache only complete contact lists.
+  retrying drafting groups. Check between an owner margin and a
+  wire sightline query. When identifying a drafting object's physical
+  tree, check after projection and while reading its terminals, routes
+  and junctions. Cache only a complete index. Check between contact
+  and junction dot queries for each object, including after processing
+  the previous contacts. While collecting drafting intersections check
+  between objects, instances and routes. Cache only complete contact lists.
   While reconstructing feedback, check between route measurements and
   before resolving physical components and connecting the graph. Check
   between caption measurements on both axes and discard partial groups.
@@ -2372,11 +2375,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   validation still reads the entire drawing.
   Check between endpoint reads in both drawings when verifying a
   frame, and between resolving a label binding, reading its terminals
-  and measuring label ink. Recheck after frame replay and before
-  a new label context, topology
-  projection or drafting audit. Check between explicit MOS body
-  repairs, before new routing attempts and before replaying or auditing
-  them. Check the rebuilt graph and its leads before starting the next
+  and measuring label ink. Recheck after frame replay and before a
+  new label context, topology projection or drafting audit. Check between
+  explicit MOS body repairs, before new routing attempts and before
+  replaying or auditing them. Check the rebuilt graph and its leads
+  before starting the next
   measurement. Check between the reference and proposed placement
   scores, even on a cache miss. A synchronous operation can finish. Discard
   an interrupted trial even if the clock moves back.

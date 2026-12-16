@@ -40,45 +40,75 @@ import type { CompiledCircuitIR } from "./types.js";
 // Rebuilding a branch can change route, junction and component IDs.
 // Only use these IDs to look up the actual terminal set on this replay.
 // A Base Net may have several separate local ground or supply trees.
-function conductorKeys(doc: SchematicDocument, resolver: SymbolResolver) {
-  return planningMemo(doc, resolver, "topology-conductors", () => {
-    const { endpointToPhysicalComponent, routeIncidence } =
-      deriveElectricalTopologyProjection(doc, resolver);
-    const terminals = new Map<string, string[]>();
-    for (const net of doc.nets)
-      for (const pin of net.terminals) {
-        const key = endpointKey({ kind: "terminal", ...pin });
-        const part = endpointToPhysicalComponent.get(key);
-        if (!part) continue;
-        const members = terminals.get(part) ?? [];
-        members.push(key);
-        terminals.set(part, members);
+function conductorKeys(
+  doc: SchematicDocument,
+  resolver: SymbolResolver,
+  stop?: () => boolean,
+) {
+  if (stop?.()) return;
+  return planningMemo(
+    doc,
+    resolver,
+    "topology-conductors",
+    () => {
+      const { endpointToPhysicalComponent, routeIncidence } =
+        deriveElectricalTopologyProjection(doc, resolver);
+      if (stop?.()) return;
+      const terminals = new Map<string, string[]>();
+      for (const net of doc.nets) {
+        if (stop?.()) return;
+        for (const pin of net.terminals) {
+          if (stop?.()) return;
+          const key = endpointKey({ kind: "terminal", ...pin });
+          const part = endpointToPhysicalComponent.get(key);
+          if (!part) continue;
+          const members = terminals.get(part) ?? [];
+          members.push(key);
+          terminals.set(part, members);
+        }
       }
-    const byComponent = new Map(
-      [...terminals].map(([part, keys]) => [part, JSON.stringify(keys.sort())]),
-    );
-    const tree = (endpoint: string | undefined) => {
-      const part = endpoint && endpointToPhysicalComponent.get(endpoint);
-      return part && byComponent.get(part);
-    };
-    const signature = (keys: readonly string[]) =>
-      JSON.stringify([...new Set(keys.map(tree))].sort());
-    const route = new Map<string, string>();
-    for (const [id, keys] of routeIncidence) route.set(id, signature(keys));
-    const junction = new Map<string, string>();
-    for (const node of doc.junctions)
-      junction.set(
-        node.id,
-        signature(
+      const byComponent = new Map<string, string>();
+      for (const [part, keys] of terminals) {
+        if (stop?.()) return;
+        byComponent.set(part, JSON.stringify(keys.sort()));
+      }
+      const tree = (endpoint: string | undefined) => {
+        const part = endpoint && endpointToPhysicalComponent.get(endpoint);
+        return part && byComponent.get(part);
+      };
+      const signature = (keys: readonly string[]) => {
+        const trees = new Set<string | undefined>();
+        for (const key of keys) {
+          if (stop?.()) return;
+          trees.add(tree(key));
+        }
+        if (!stop?.()) return JSON.stringify([...trees].sort());
+      };
+      const route = new Map<string, string>();
+      for (const [id, keys] of routeIncidence) {
+        if (stop?.()) return;
+        const value = signature(keys);
+        if (value === undefined) return;
+        route.set(id, value);
+      }
+      const junction = new Map<string, string>();
+      for (const node of doc.junctions) {
+        if (stop?.()) return;
+        const value = signature(
           junctionElectricalEndpoints(node).map(({ endpoint }) =>
             endpointKey(endpoint),
           ),
-        ),
-      );
-    return { route, junction, tree };
-  });
+        );
+        if (value === undefined) return;
+        junction.set(node.id, value);
+      }
+      if (!stop?.()) return { route, junction, tree };
+    },
+    // A stopped index must not look like a tree with missing members.
+    (value) => value !== undefined,
+  );
 }
-type Conductors = ReturnType<typeof conductorKeys>;
+type Conductors = NonNullable<ReturnType<typeof conductorKeys>>;
 
 function ownerKey(owner: DraftingGroup["owner"], trees: Conductors) {
   return JSON.stringify([
@@ -110,6 +140,7 @@ function contactReader(
   const bounds = new Map(
     visibleInstanceBounds(doc, resolver).map((b) => [b.id, b.bounds]),
   );
+  if (stop?.()) return;
   const wires = new Map(doc.routes.map((w) => [w.id, w]));
   const wireKey = (w: SchematicDocument["routes"][number]) => [
     w.netId,
@@ -193,10 +224,14 @@ function contactReader(
   };
 }
 
-function allowed(contacts: Map<string, number>, prior: Map<string, number>) {
+function allowed(
+  contacts: Map<string, number>,
+  prior: Map<string, number>,
+  stop?: () => boolean,
+) {
   for (const [pair, area] of contacts)
-    if (area > (prior.get(pair) ?? -1) + 1e-6) return false;
-  return true;
+    if (stop?.() || area > (prior.get(pair) ?? -1) + 1e-6) return false;
+  return !stop?.();
 }
 
 function ink(
@@ -207,10 +242,10 @@ function ink(
   if (stop?.()) return;
   const context = createLabelClearanceContext(doc, resolver);
   if (stop?.()) return;
-  const trees = conductorKeys(doc, resolver);
-  if (stop?.()) return;
+  const trees = conductorKeys(doc, resolver, stop);
+  if (!trees || stop?.()) return;
   const read = contactReader(doc, resolver, context, trees, stop);
-  if (stop?.()) return;
+  if (!read || stop?.()) return;
   const contacts = new Map<string, number>();
   const boxes = new Map<string, Rect>();
   for (const { id, bounds } of draftingBounds(doc, resolver)) {
@@ -289,7 +324,7 @@ function captionSeats(
     .map(({ bounds }) => bounds);
   if (stop()) return;
   const read = contactReader(after, resolver, context, nextTrees, stop);
-  if (stop()) return;
+  if (!read || stop()) return;
   const ownerOf = draftingOwnerReader(after, resolver, stop);
   if (!ownerOf || stop()) return;
   const grid = before.presentation.grid;
@@ -322,7 +357,7 @@ function captionSeats(
         // Even the same net can run through a different part of the ink.
         const hits = new Map<string, number>();
         if (!read(item.id, box, hits)) return;
-        if (!allowed(hits, contacts)) break;
+        if (!allowed(hits, contacts, stop)) break;
         boxes.push(box);
       }
       if (boxes.length !== objects.length) continue;
@@ -413,7 +448,7 @@ export function preserveNotes(
       equalJsonValue(prior.owners, next.owners) &&
       equalJsonValue(prior.stationary, next.stationary) &&
       next.problems.length <= prior.problems.length &&
-      allowed(next.contacts, prior.contacts)
+      allowed(next.contacts, prior.contacts, stop)
     );
   };
 
@@ -475,8 +510,8 @@ export function preserveNotes(
         }),
     );
     if (!groups.length || stop()) return;
-    const nextTrees = conductorKeys(after, resolver);
-    if (stop()) return;
+    const nextTrees = conductorKeys(after, resolver, stop);
+    if (!nextTrees || stop()) return;
     const deltas = draftingDisplacements(
       before,
       after,
