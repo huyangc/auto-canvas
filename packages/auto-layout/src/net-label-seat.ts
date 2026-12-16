@@ -29,7 +29,10 @@ import {
 } from "@icm/edit-engine";
 import type { SymbolResolver } from "@icm/symbols";
 import { integerPoint } from "./geometry.js";
-import { createLabelOwnership } from "./label-ownership.js";
+import {
+  createLabelOwnership,
+  type SourceOwnership,
+} from "./label-ownership.js";
 import { compareIds } from "./recognize.js";
 import { preview } from "./transaction.js";
 import type { AutoLayoutOptions, AutoLayoutResult } from "./types.js";
@@ -311,8 +314,8 @@ export function followNetLabels(
   const final = replay.document;
   const context = createLabelClearanceContext(final, resolver);
   if (stop?.()) return result;
-  const ownership = createLabelOwnership(final, resolver, context);
-  if (stop?.()) return result;
+  const ownership = createLabelOwnership(final, resolver, context, stop);
+  if (!ownership || stop?.()) return result;
   // Labels a layout group or constraint holds stay with their owner.
   const held = new Set(
     [...source.layoutGroups, ...source.constraints].flatMap((o) => o.objectIds),
@@ -334,8 +337,8 @@ export function followNetLabels(
     )
     .sort((a, b) => compareIds(a.id, b.id));
   if (!pending.length || stop?.()) return result;
-  const before = createLabelOwnership(source, resolver);
-  if (stop?.()) return result;
+  const before = createLabelOwnership(source, resolver, "source", stop);
+  if (!before || stop?.()) return result;
   const sourceTopology = deriveElectricalTopologyProjection(source, resolver);
   if (stop?.()) return result;
   const topology = deriveElectricalTopologyProjection(final, resolver);
@@ -483,7 +486,7 @@ export function followNetLabels(
 function seatOnNet(
   final: SchematicDocument,
   ownership: Ownership,
-  before: Ownership,
+  before: SourceOwnership,
   original: Annotation | undefined,
   label: Annotation,
   onPiece: (seat: Annotation) => boolean,

@@ -2377,7 +2377,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   retrying Base Net pin lookups on the Logical Net in either drawing,
   after port clearance before scanning net ownership, between
   visible annotations when validating a marker, between
-  source and trial partition or ownership checks, during track and
+  source and trial partition or ownership checks, within the ownership
+  reads between wire segments, pins and feature distances, during track and
   drawing refinement and in packing. While packing, check before each
   label and between source and replay anchor and ink measurements.
   Apply the same reserve inside
@@ -2460,7 +2461,12 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   trial reserve before committing label edits and warnings. Refresh
   R10 drafting warnings on a repaired replay and on a finished
   winner, preserving the R150 allowance for existing overlaps with
-  the original instance owner. Keep nearby seats outside the
+  the original instance owner. A timed plan completes the first valid
+  drawing and its warnings together before optional refinement. Keep
+  the last checked pair between searches. On cancellation or expiry,
+  discard an incomplete pair without starting a new warning scan.
+  An untimed plan needs only the final delivery check.
+  Keep nearby seats outside the
   grouping distance of stationary drafting objects. If a new neighbour
   makes an instance caption ambiguous, search within two grids of its seat.
   Allow at most five caption repair attempts per topology pass, including

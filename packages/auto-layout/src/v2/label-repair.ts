@@ -24,17 +24,31 @@ export function repairObjectNetLabelOwnershipV2(
   resolver: SymbolResolver,
   result: AutoLayoutResult,
   stubNets: ReadonlySet<string>,
-  stop?: () => boolean,
+  stopped?: () => boolean,
 ): AutoLayoutResult {
+  // A partial nearest-feature read can otherwise look like a clear label.
+  let interrupted = false;
+  const stop = stopped && (() => (interrupted ||= stopped()));
   if (stop?.()) return result;
   const replayed = preview(source, resolver, result.edits);
-  if (!replayed.ok || stop?.()) return result;
-  const beforeOwnership = createLabelOwnership(presentedSource, resolver);
-  if (stop?.()) return result;
+  if (!replayed.ok || stop?.() || !replayed.document.annotations.length)
+    return result;
+  const beforeOwnership = createLabelOwnership(
+    presentedSource,
+    resolver,
+    "source",
+    stop,
+  );
+  if (!beforeOwnership || stop?.()) return result;
   const ctx = createLabelClearanceContext(replayed.document, resolver);
   if (stop?.()) return result;
-  const afterOwnership = createLabelOwnership(replayed.document, resolver, ctx);
-  if (stop?.()) return result;
+  const afterOwnership = createLabelOwnership(
+    replayed.document,
+    resolver,
+    ctx,
+    stop,
+  );
+  if (!afterOwnership || stop?.()) return result;
   const profile = resolveDocumentStyleProfile(replayed.document.presentation);
   const grid = replayed.document.presentation.grid;
   const repairEdits: SchematicEdit[] = [];

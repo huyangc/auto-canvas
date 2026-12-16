@@ -246,9 +246,9 @@ export function clearStruckLabels(
   const held = new Set(
     [...source.layoutGroups, ...source.constraints].flatMap((g) => g.objectIds),
   );
-  const owner = createLabelOwnership(final, resolver),
-    ctx = owner.context;
-  if (stopped()) return drawing;
+  const owner = createLabelOwnership(final, resolver, undefined, stopped);
+  if (!owner || stopped()) return drawing;
+  const ctx = owner.context;
   // A locked companion or a name/value group must keep its shared seat.
   const rows = new Map<string, number>();
   for (const { anchor } of final.annotations)
@@ -306,8 +306,8 @@ export function clearStruckLabels(
   if (!pending.length || stopped()) return drawing;
   const brokenGuides = captionGuides(final, ctx, stopped);
   if (!brokenGuides || stopped()) return drawing;
-  const before = createLabelOwnership(gateSource, resolver);
-  if (stopped()) return drawing;
+  const before = createLabelOwnership(gateSource, resolver, "source", stopped);
+  if (!before || stopped()) return drawing;
   const topology = deriveElectricalTopologyProjection(final, resolver);
   if (stopped()) return drawing;
   const originalTopology = deriveElectricalTopologyProjection(
@@ -574,9 +574,9 @@ export function clearStruckLabels(
   )
     return drawing;
   if (stopped()) return drawing;
-  const replayed = createLabelOwnership(after, resolver),
-    labels = replayed.context;
-  if (stopped()) return drawing;
+  const replayed = createLabelOwnership(after, resolver, undefined, stopped);
+  if (!replayed || stopped()) return drawing;
+  const labels = replayed.context;
   const actual = deriveElectricalTopologyProjection(after, resolver);
   if (stopped()) return drawing;
   const wireHits = wiresAtInk(labels, stopped);

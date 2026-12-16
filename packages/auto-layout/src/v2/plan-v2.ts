@@ -250,6 +250,54 @@ function fixedPlacementCandidate(
   };
 }
 
+/** The first valid drawing must have complete R10 warnings even on
+ * a zero budget. Once it is ready, an interrupted audit can only
+ * discard an optional improvement, never separate edits from warnings. */
+function drawingDelivery(
+  source: SchematicDocument,
+  resolver: SymbolResolver,
+  stop?: () => boolean,
+) {
+  type Candidate = Drawing | EmitOutcomeV2;
+  let saved:
+    | {
+        final: SchematicDocument;
+        input: AutoLayoutResult;
+        result: AutoLayoutResult;
+      }
+    | undefined;
+  const complete = (drawing: Candidate) => {
+    const final = "final" in drawing ? drawing.final : drawing.finalDocument;
+    if (
+      saved &&
+      ((saved.final === final && saved.input === drawing.result) || stop?.())
+    )
+      return saved.result;
+    const result = refreshDraftingWarningsV2(
+      source,
+      resolver,
+      final,
+      drawing.result,
+      saved ? stop : undefined,
+    );
+    if (!result) return saved?.result ?? drawing.result;
+    saved = { final, input: drawing.result, result };
+    return result;
+  };
+  // Untimed plans audit only the final drawing. A timed plan keeps
+  // the last complete pair before entering another optional search.
+  const retain = (drawing: Candidate) => {
+    if (!stop || !source.drafting?.objects.length) return false;
+    complete(drawing);
+    return stop();
+  };
+  const passed = (drawing: Candidate) => ({
+    kind: "passed" as const,
+    result: complete(drawing),
+  });
+  return { retain, passed };
+}
+
 /**
  * Clean-room 4-stage first-principles auto-layout engine (`v2`).
  *
@@ -435,10 +483,14 @@ export function planAutoLayoutV2(
           routeCandidates(generateCandidates(retry).slice(0, retryLimit));
         }
 
+        // An interrupted audit has no usable verdict, even if the wall
+        // clock moves back before delivery.
+        let interrupted = false;
         const stopped = () =>
-          !!options.search?.signal?.aborted ||
-          (options.search?.deadline !== undefined &&
-            Date.now() >= options.search.deadline);
+          (interrupted ||=
+            !!options.search?.signal?.aborted ||
+            (options.search?.deadline !== undefined &&
+              Date.now() >= options.search.deadline));
         // Capture retries before selection sorts the routed list. These
         // signatures participate in deduplication before the route cap.
         const originals = [
@@ -499,26 +551,17 @@ export function planAutoLayoutV2(
             }
             return selected;
           }
-          // A route can change after emission and a sheet can bypass
-          // topology search. Derive delivery diagnostics from the selected
-          // drawing, without replaying edits or changing the ranking.
-          const passed = (drawing: Drawing | EmitOutcomeV2) => {
-            const final =
-              "final" in drawing ? drawing.final : drawing.finalDocument;
-            const result = refreshDraftingWarningsV2(
-              ir.source,
-              resolver,
-              final,
-              drawing.result,
-            );
-            return {
-              kind: "passed" as const,
-              result: result ?? drawing.result,
-            };
-          };
+          const { retain, passed } = drawingDelivery(
+            ir.source,
+            resolver,
+            options.search?.deadline !== undefined || options.search?.signal
+              ? stopped
+              : undefined,
+          );
           // Recovery has spent its two-seed budget. Return the ranked,
           // validated drawing before optional trials can exhaust a deadline.
           if (allFixed || recovery) return passed(selected.outcome);
+          if (retain(selected.outcome)) return passed(selected.outcome);
           const refined = refineRoutedLayoutV2(
             ir,
             {
@@ -565,8 +608,10 @@ export function planAutoLayoutV2(
               acceptReplay,
             );
           };
+          if (retain(winner)) return passed(winner);
           const original = finish(winner);
           if (winner !== refined.outcome) return passed(original);
+          if (retain(original)) return passed(original);
           const routedWinner = improveRouteSpanV2(
             ir,
             refined.routed.candidate,
@@ -595,6 +640,7 @@ export function planAutoLayoutV2(
           if (layouts !== routedList || stopped()) return passed(incumbent);
           // Build independent initial layouts from the unplaced circuit.
           // Even generation is optional until the incumbent is secure.
+          if (retain(incumbent)) return passed(incumbent);
           const alternatives = generateFunctionalCandidatesV2(
             compiled,
             options,
@@ -619,6 +665,7 @@ export function planAutoLayoutV2(
                 );
           const winnerLayout = compare(alternatives, incumbent);
           if (
+            retain(winnerLayout) ||
             stopped() ||
             options.partition ||
             (options.search?.evaluations ?? 24) < 2 ||
@@ -627,8 +674,9 @@ export function planAutoLayoutV2(
             [...ir.instances.values()].some((i) => i.fixed)
           )
             return passed(winnerLayout);
-          const topology = (drawing: typeof original) =>
-            passed(
+          const topology = (drawing: typeof original) => {
+            if (retain(drawing)) return passed(drawing);
+            return passed(
               topologyLayoutsV2(
                 ir,
                 refined.routed,
@@ -642,6 +690,7 @@ export function planAutoLayoutV2(
                 stopped,
               ),
             );
+          };
           if (ir.instances.size > 64) return topology(winnerLayout);
           const finishFlow = (drawing: typeof original) => {
             const stop = () =>
