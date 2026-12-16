@@ -156,6 +156,67 @@ it.skipIf(!available)(
   340000,
 );
 
+it.skipIf(!available || process.platform === "win32")(
+  "does not replace a refused winner with a checkpoint or a second plain layout",
+  async () => {
+    const folder = mkdtempSync(join(tmpdir(), "n2s-web-winner-"));
+    const shim = join(folder, "winner");
+    const fixture = join(
+      import.meta.dirname,
+      "fixtures/native-rc-filters/engine-wire-plan.json",
+    );
+    // The engine boundary supplies an invalid winner and an undamaged
+    // checkpoint. Exercise the actual adapter, worker and rejection path.
+    writeFileSync(
+      shim,
+      `#!/usr/bin/env python3
+import json, pathlib, sys
+out = pathlib.Path(sys.argv[sys.argv.index('--out-dir') + 1])
+out.mkdir()
+profile = json.loads(pathlib.Path(sys.argv[sys.argv.index('--profile') + 1]).read_text())
+wire = json.loads(pathlib.Path(${JSON.stringify(fixture)}).read_text())
+wire.update(source_hash=profile["source"]["sha256"], selected_candidate="3", result_kind="complete")
+wire["validation"].update(complete=True, geometry_valid=True, valid=True)
+(out / 'candidate-3-wire-plan.json').write_text(json.dumps(wire))
+wire.update(selected_candidate="4", candidate_pipeline=dict(selected_candidate="4",
+    candidate_order=["2","3","4"],composition=dict(selected="4"),
+    candidates=[dict(candidate_id="4",status="valid")]))
+wire["components"][0]["position"]["x"] += 100
+(out / 'flow-winner.json').write_text(json.dumps(wire))
+`,
+      { mode: 0o755 },
+    );
+    const { child, done } = start(folder, {
+      presentation: "netlist",
+      python: shim,
+    });
+    try {
+      expect(await done).toBe(0);
+      const [result] = JSON.parse(
+        readFileSync(join(folder, "results.json"), "utf8"),
+      );
+      expect(result.result.edits).toEqual([]);
+      expect(result.result.diagnostics[0].code).toBe(
+        "NETLIST2SCHEMATIC_REFUSED",
+      );
+      const first = join(folder, "cell-1-presented");
+      const report = JSON.parse(
+        readFileSync(join(first, "adapter-report.json"), "utf8"),
+      );
+      expect(report.engine_selection.candidate).toBe("4");
+      expect(
+        existsSync(join(first, "logs/native-apply-and-verify-alternate.log")),
+      ).toBe(false);
+      expect(existsSync(join(folder, "cell-1"))).toBe(false);
+    } finally {
+      child.kill("SIGTERM");
+      await done;
+      rmSync(folder, { recursive: true, force: true });
+    }
+  },
+  60000,
+);
+
 it.skipIf(!available).each(["placed", "refused", "over reservation"])(
   "applies one verified RC transaction (rail symbols %s)",
   async (outcome) => {
@@ -230,6 +291,16 @@ it.skipIf(!available).each(["placed", "refused", "over reservation"])(
       );
       expect(doc.routes.length).toBeGreaterThan(0);
       const out = join(folder, forceRefusal ? "cell-1" : "cell-1-presented");
+      const selection = JSON.parse(
+        readFileSync(join(out, "adapter-report.json"), "utf8"),
+      );
+      const winner = JSON.parse(
+        readFileSync(join(out, "engine-result/flow-winner.json"), "utf8"),
+      );
+      expect(selection.engine_selection.candidate).toBe(
+        winner.selected_candidate,
+      );
+      expect(selection.selected_candidate).toBe(winner.selected_candidate);
       const report = JSON.parse(
         readFileSync(join(out, "browser-result.json"), "utf8"),
       );

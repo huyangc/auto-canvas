@@ -518,6 +518,20 @@ async function runDocument(
         { reserve: Math.max(2, finishing - 1), allowTimeout: true },
       );
       wire = chooseEditableWire(core, inputHash);
+      if (options.webTerminalOrder) {
+        if (
+          wire.result_kind !== "editable_draft" &&
+          !existsSync(join(core, "flow-winner.json"))
+        )
+          throw new Error(
+            "A checkpoint cannot replace an unpublished web layout winner",
+          );
+        report.engine_selection = {
+          candidate: wire.selected_candidate,
+          kind: wire.result_kind,
+          port_strategy: "original",
+        };
+      }
       writeJson(wirePath, wire);
     } else {
       await execute(
@@ -589,11 +603,13 @@ async function runDocument(
         candidate: WirePlan,
         destination: string,
         candidatePlan: string,
+        reseatSignalPorts = false,
       ) {
         let plan;
         try {
           plan = buildNativePlan(snapshot, profile, candidate, {
             allowDraft: editable,
+            reseatSignalPorts,
           });
         } catch (error) {
           if (error instanceof Error)
@@ -622,7 +638,11 @@ async function runDocument(
           {
             native: true,
             reserve: 1,
-            logSuffix: destination === privateDir ? "" : "-alternate",
+            logSuffix: reseatSignalPorts
+              ? "-ports"
+              : destination === privateDir
+                ? ""
+                : "-alternate",
           },
         );
         if (plan.junctionGridFallback) {
@@ -659,13 +679,25 @@ async function runDocument(
           !remaining(1)
         )
           throw refuse();
-        const alternate = choosePayloads(core, inputHash, wire);
+        // A web request owns one immutable engine result. Only the leads
+        // added by the editor can be planned again. Non-web callers keep
+        // their existing editable checkpoint recovery policy.
+        const retryPorts = options.webTerminalOrder !== undefined;
+        if (retryPorts && !profile.ports.length) throw refuse();
+        const alternate = retryPorts
+          ? wire
+          : choosePayloads(core, inputHash, wire);
         if (!alternate || !remaining(1)) throw refuse();
         verifiedDir = join(privateDir, "alternate");
         mkdirSync(verifiedDir);
         const alternatePlan = join(verifiedDir, "native-plan.json");
         try {
-          plan = await verify(alternate, verifiedDir, alternatePlan);
+          plan = await verify(
+            alternate,
+            verifiedDir,
+            alternatePlan,
+            retryPorts,
+          );
         } catch (error) {
           if (
             error instanceof NativeRefusal ||
@@ -674,9 +706,17 @@ async function runDocument(
             throw refuse();
           throw error;
         }
-        wire = alternate;
+        if (retryPorts) {
+          report.engine_selection = {
+            candidate: wire.selected_candidate,
+            kind: wire.result_kind,
+            port_strategy: "reseated",
+          };
+        } else {
+          wire = alternate;
+          writeJson(wirePath, wire);
+        }
         renameSync(alternatePlan, planPath);
-        writeJson(wirePath, wire);
       }
       const validation: LayoutReport["validation"] = JSON.parse(
         readFileSync(join(verifiedDir, "native-validation.json"), "utf8"),

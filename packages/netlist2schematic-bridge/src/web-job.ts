@@ -1,4 +1,10 @@
-import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 import { netlistPresentation, type AutoLayoutResult } from "@icm/auto-layout";
 import { CURRENT_MODEL_SCHEMA_VERSION } from "@icm/model";
@@ -10,7 +16,7 @@ import {
 } from "@icm/project-protocol";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { layoutDocument } from "./run.js";
-import { browserResult } from "./web-result.js";
+import { browserResult, verifyWebWinner } from "./web-result.js";
 
 /** One Document in a completed job. Refused Documents carry an error diagnostic. */
 export interface WebJobCellResult {
@@ -119,6 +125,7 @@ async function run(folder: string, signal: AbortSignal) {
         : undefined;
     const diagnostics = [...(presentation?.diagnostics ?? [])];
 
+    let winnerPublished = false;
     async function attempt(
       withSymbols?: ReturnType<typeof netlistPresentation>,
     ): Promise<Pick<WebJobCellResult, "result" | "resultKind">> {
@@ -178,14 +185,29 @@ async function run(folder: string, signal: AbortSignal) {
         });
         signal.throwIfAborted();
         progress(cell, name + "-atomic-verify");
+        const expected = parseProject(
+          readFileSync(report.native_project, "utf8"),
+        );
+        const plan = read(join(outDir, "native-plan.json"));
+        if (report.complete) {
+          const saved = expected.documents.find((d) => d.id === documentId);
+          if (!saved) throw new Error("WEB_ENGINE_DOCUMENT_MISSING");
+          verifyWebWinner(
+            read(join(outDir, "engine-result", "flow-winner.json")),
+            report.selected_candidate,
+            read(join(outDir, "private", "adapter-profile.json")).net_names,
+            plan,
+            saved,
+          );
+        }
         const verified = browserResult({
           project,
           bytes: input,
           presentation: withSymbols,
           documentId,
-          plan: read(join(outDir, "native-plan.json")),
+          plan,
           validation: report.validation,
-          expected: parseProject(readFileSync(report.native_project, "utf8")),
+          expected,
           allowDraft: report.status === "editable_draft",
         });
         if (performance.now() > deadline)
@@ -200,7 +222,13 @@ async function run(folder: string, signal: AbortSignal) {
         return { result: verified.result, resultKind: verified.resultKind };
       } catch (error) {
         const message = refusalMessage(outDir, error);
-        if (withSymbols) rmSync(outDir, { recursive: true, force: true });
+        // Retrying the engine without rails is allowed only before it has
+        // selected a drawing. A refused winner must leave the canvas intact.
+        winnerPublished = existsSync(
+          join(outDir, "engine-result", "flow-winner.json"),
+        );
+        if (withSymbols && !winnerPublished)
+          rmSync(outDir, { recursive: true, force: true });
         signal.throwIfAborted();
         return {
           result: {
@@ -226,6 +254,28 @@ async function run(folder: string, signal: AbortSignal) {
       }
     }
     let withSymbols = presentation?.edits.length ? presentation : undefined;
+    // An unused supply Cell Pin has no device to host a cap. Retain the
+    // original interface instead of inventing an electrical connection.
+    if (
+      withSymbols?.edits.some(
+        (edit) =>
+          edit.kind === "set_instance_symbol" &&
+          document.nets.some(
+            (net) =>
+              net.terminals.length === 1 &&
+              net.terminals[0]?.instanceId === edit.instanceId,
+          ),
+      )
+    ) {
+      withSymbols = undefined;
+      diagnostics.push({
+        severity: "warning",
+        code: "AUTO_LAYOUT_NETLIST_PRESENTATION_DROPPED",
+        rule: "R165",
+        message:
+          "An unused supply port has no device pin. Kept the original netlist symbols.",
+      });
+    }
     if (
       wantsPresentation &&
       (!presentation || (withSymbols && !timeForPresentation()))
@@ -243,6 +293,7 @@ async function run(folder: string, signal: AbortSignal) {
     const presentedDraft = item.resultKind === "editable_draft";
     if (
       withSymbols &&
+      !winnerPublished &&
       (!item.resultKind || (presentedDraft && performance.now() < cellDeadline))
     ) {
       diagnostics.push({

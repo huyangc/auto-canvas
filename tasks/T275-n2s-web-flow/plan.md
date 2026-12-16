@@ -31,7 +31,8 @@ engines, model definitions, or the global graph comparison policy.
 ## Steps
 
 1. Run the engine entry point once. Validate and export the actual winner.
-   Retain time-bounded partial results, native alternates and source guards.
+   Retain time-bounded partial results and source guards. For the web editor,
+   keep the engine winner even if the first native transaction fails.
 2. Compare exact ordered netlist IR for generated parameterized primitives
    where graph expansion cannot decide. Check replay and serialization too.
 3. Check formal presentation against what a native edit can preserve.
@@ -49,3 +50,12 @@ engines, model definitions, or the global graph comparison policy.
 - Python bridge tests with the engine and bridge python directories on PYTHONPATH
 - Confirm the original example is editable, and wrong parameters, rewiring,
   stale selections and invalid drafts are rejected. Inspect a real candidate 4.
+
+## Web winner fidelity follow-up
+
+Keep the published engine choice through rail presentation and native replay.
+Only editor-added signal ports and their leads may be re-seated after a refusal.
+Preserve the previous drawing if the same winner cannot pass all checks.
+Compare the imported netlists against the 352 recorded engine outputs,
+including device transforms, signal coverage and real editor transactions.
+Leave algorithm A and the core layout, routing and selection policies unchanged.

@@ -6,6 +6,7 @@ import {
   isMosBulkTerminal,
   resolveEndpointConnection,
   resolveAnnotationName,
+  visibleInstanceBounds,
   visibleSymbolInkBounds,
 } from "@icm/derived";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
@@ -58,6 +59,7 @@ import {
 } from "./split-label.js";
 import { NEAR_CAP_LABEL } from "./label-nearness.js";
 import { SupplyGlyphs, supplySymbol } from "./supply-glyphs.js";
+import { signalPortLeaf } from "./signal-port.js";
 import {
   continuation,
   extendTree,
@@ -329,19 +331,27 @@ export function buildNativePlan(
   snapshot: Snapshot,
   profile: Profile,
   wire: WirePlan,
-  { allowDraft = false } = {},
+  { allowDraft = false, reseatSignalPorts = false } = {},
 ): NativePlanCandidates {
   let needsFallback = false;
   let preferred: NativePlanCandidates;
+  const build = (onSubgrid?: () => void) =>
+    planOnGrid(
+      snapshot,
+      profile,
+      wire,
+      { allowDraft, reseatSignalPorts },
+      onSubgrid,
+    );
   try {
-    preferred = planOnGrid(snapshot, profile, wire, allowDraft, () => {
+    preferred = build(() => {
       needsFallback = true;
     });
   } catch (first) {
     // A dependent formal-port replan can itself refuse the coarse grid.
     if (!needsFallback) throw first;
     try {
-      return planOnGrid(snapshot, profile, wire, allowDraft);
+      return build();
     } catch {
       throw first;
     }
@@ -350,12 +360,7 @@ export function buildNativePlan(
     // Rebuild from the same input so formal supply edits and transaction IDs
     // match the placement-grid planner. Either candidate can be unbuildable.
     try {
-      preferred.junctionGridFallback = planOnGrid(
-        snapshot,
-        profile,
-        wire,
-        allowDraft,
-      );
+      preferred.junctionGridFallback = build();
     } catch {
       // The preferred plan can still verify.
     }
@@ -367,10 +372,11 @@ function planOnGrid(
   snapshot: Snapshot,
   profile: Profile,
   wire: WirePlan,
-  allowDraft: boolean,
+  options: { allowDraft: boolean; reseatSignalPorts: boolean },
   onSubgrid?: () => void,
   candidateGrid?: number,
 ): NativePlan {
+  const { allowDraft, reseatSignalPorts } = options;
   const draft = wire.result_kind === "editable_draft";
   const safeDraft =
     draft &&
@@ -659,7 +665,9 @@ function planOnGrid(
       });
       if (!item) continue;
       const i = pool.findIndex((m) => touches(m.instance_id, m.pin));
-      if (i !== -1) reserved.set(item, pool.splice(i, 1)[0]!);
+      if (i === -1) continue;
+      const [match] = pool.splice(i, 1);
+      if (match) reserved.set(item, match);
     }
   }
   const reusedMarkerNets = new Set<string>();
@@ -1025,6 +1033,23 @@ function planOnGrid(
   }
 
   const counts = new Map<string, number>();
+  const bodies = reseatSignalPorts
+    ? visibleInstanceBounds(
+        {
+          ...doc,
+          instances: [
+            ...doc.instances.flatMap((i) => {
+              const placement = placed.get(i.id);
+              return placement ? [{ ...i, placement }] : [];
+            }),
+            ...edits.flatMap((edit) =>
+              edit.kind === "add_instance" ? [edit.instance] : [],
+            ),
+          ],
+        },
+        resolver,
+      ).map((item) => item.bounds)
+    : undefined;
   for (const port of profile.ports) {
     const alias = profile.net_names[port.net_id];
     if (alias === undefined)
@@ -1045,17 +1070,36 @@ function planOnGrid(
         compareText(b.pin.name, a.pin.name);
       return order < 0 ? b : a;
     });
-    const direction = position(directions[pin.direction]),
+    const initialDirection = position(directions[pin.direction]),
       raw = port.symbol.pins[0],
       source = integerPoint(readPoint(pin.at));
     if (!raw) throw new Error("Missing formal signal pin: " + port.instance_id);
-    const rotation = facing(position(directions[raw.direction]), {
-        x: -direction.x,
-        y: -direction.y,
-      }),
-      local = rotate(raw.landing, rotation);
+    const initialRotation = facing(position(directions[raw.direction]), {
+      x: -initialDirection.x,
+      y: -initialDirection.y,
+    });
     const box = port.symbol.definition.viewBox,
       span = Math.max(48, Math.trunc(Math.max(box.width, box.height)) + 24);
+    const segments = signalRoutes.get(alias) ?? [];
+    const leaf =
+      bodies &&
+      signalPortLeaf({
+        source,
+        direction: initialDirection,
+        lines: segments,
+        others: [...signalRoutes, ...powerRoutes].flatMap(([other, paths]) =>
+          other === alias ? [] : paths,
+        ),
+        bodies,
+        box,
+        landing: raw.landing,
+        rotation: initialRotation,
+        pitch: grid,
+      });
+    if (leaf) bodies?.push(leaf.bounds);
+    const direction = leaf?.direction ?? initialDirection,
+      rotation = leaf?.rotation ?? initialRotation,
+      local = rotate(raw.landing, rotation);
     const number = counts.get(alias) ?? 0;
     counts.set(alias, number + 1);
     const offset =
@@ -1097,11 +1141,12 @@ function planOnGrid(
           ),
       );
     }
-    const chosen =
-      [0, 1, -1, 2, -2, 3, -3]
-        .map((d) => offset + d * step)
-        .find((v) => !blocked(seat(v))) ?? offset;
-    const anchor = seat(chosen),
+    const chosen = leaf
+      ? 0
+      : ([0, 1, -1, 2, -2, 3, -3]
+          .map((d) => offset + d * step)
+          .find((v) => !blocked(seat(v))) ?? offset);
+    const anchor = leaf?.anchor ?? seat(chosen),
       origin = translate(anchor, local, -1),
       id = port.instance_id;
     place(id, origin, rotation, "none");
@@ -1146,7 +1191,6 @@ function planOnGrid(
       mirror: "none",
     });
     recordPin(alias, anchor, endpoint, artwork);
-    const segments = signalRoutes.get(alias) ?? [];
     const path: Point[] = [];
     if (chosen) {
       const exit = pin.escape
@@ -1157,7 +1201,7 @@ function planOnGrid(
         direction.x ? { x: exit.x, y: anchor.y } : { x: anchor.x, y: exit.y },
       );
     }
-    extendTree(source, [...path, anchor], segments);
+    extendTree(leaf?.tap ?? source, [...path, anchor], segments);
     signalRoutes.set(alias, segments);
     powerMarkers.push({
       instanceId: id,
@@ -1202,7 +1246,7 @@ function planOnGrid(
     grid !== supplyGrid &&
     powerMarkers.some((marker) => marker.style === "formal-power-port")
   )
-    return planOnGrid(snapshot, profile, wire, allowDraft, onSubgrid, grid);
+    return planOnGrid(snapshot, profile, wire, options, onSubgrid, grid);
   if (grid !== originalGrid) {
     if (edits[0]?.kind === "set_document_grid") edits[0].grid = grid;
     else edits.unshift({ kind: "set_document_grid", grid });
