@@ -439,7 +439,10 @@ pins }` lists, never Net ids. `planRouteNet` groups the frozen pins by physical
   the marker pin and its R6a host pin, planned with clearance checks, so
   markers sharing a host are never wired to each other. The router does not
   know drafting objects: a Route that crosses one is reported as an
-  `AUTO_LAYOUT_DRAFTING_OVERLAP` warning.
+  `AUTO_LAYOUT_DRAFTING_OVERLAP` warning. Derive native V2 warnings from
+  the final drawing, including fixed layouts and results that bypass
+  optional search. Retain the R150 exemption for an object's original
+  overlap with its instance owner.
 - **Name claims.** Every input `name-claim` must survive with its name, scope
   and power domain; the partition check cannot see a lost name. A claim that
   cannot move to a new Route of its Net makes the planner return no edits and
@@ -2388,7 +2391,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   and crossing arcs. For each piece that hits the caption, compare
   its bounds clipped to the caption by net and relative position.
   Compare junction dots separately by net and position relative to
-  the ink, even if the wire centreline misses the caption. Keep nearby seats outside the
+  the ink, even if the wire centreline misses the caption. A new branch
+  at the same dot counts as a wire contact only if it reaches the ink.
+  Refresh R10 drafting warnings on a repaired replay and on a finished
+  winner, preserving the R150 allowance for existing overlaps with
+  the original instance owner. Keep nearby seats outside the
   grouping distance of stationary drafting objects. If a new neighbour
   makes an instance caption ambiguous, search within two grids of its seat.
   Allow at most five caption repair attempts per topology pass, including

@@ -16,6 +16,7 @@ import { clearCaptions } from "../src/v2/topology-captions.js";
 import { createEmptyProject, createRoutePath } from "@icm/model";
 import { createLabelClearanceContext } from "@icm/derived";
 import { draftingBounds } from "../src/geometry.js";
+import * as audits from "../src/routing-audit.js";
 import * as markerAnchors from "../src/v2/marker-anchors.js";
 import * as following from "../src/follow-drafting-groups.js";
 import * as frames from "../src/drafting-interface.js";
@@ -48,7 +49,10 @@ import {
 } from "../src/v2/router-grid.js";
 import { routeLayoutV2, routeNetOnGraph } from "../src/v2/pathfinder-router.js";
 import { prepareTopologyV2, topologyLayoutsV2 } from "../src/v2/topology.js";
-import { preserveNotes } from "../src/v2/topology-notes.js";
+import {
+  preserveNotes,
+  refreshDraftingWarningsV2,
+} from "../src/v2/topology-notes.js";
 import * as seating from "../src/seat-labels.js";
 import * as separation from "../src/separate-labels.js";
 import { draftingGroups } from "../src/drafting-groups.js";
@@ -792,10 +796,27 @@ it.each([false, true])(
     const checks = preserveNotes(before, resolver);
     const gate0 = checkGate0Integrity(after, after, resolver);
     expect(checks.readable(after)).toBe(false);
+    const problems = audits.auditRouting(after, resolver).draftingProblems;
+    expect(problems).toEqual(["Route trace intersects drafting note"]);
+    const unrelated = {
+      severity: "warning" as const,
+      code: "AUTO_LAYOUT_FLOATING_PIN",
+      rule: "R14",
+      message: "Unconnected input",
+    };
+    const diagnostics = [
+      unrelated,
+      ...problems.map((message) => ({
+        severity: "warning" as const,
+        code: "AUTO_LAYOUT_DRAFTING_OVERLAP",
+        rule: "R10",
+        message,
+      })),
+    ];
     const fixed = checks.follow(
       ir,
       {
-        result: { edits: [], diagnostics: [], groups: [] },
+        result: { edits: [], diagnostics, groups: [] },
         finalDocument: after,
         gate0,
       },
@@ -807,6 +828,11 @@ it.each([false, true])(
     expect(checks.readable(replay.document)).toBe(true);
     expect(fixed.gate0.ok).toBe(true);
     expect(replay.document.routes).toEqual(after.routes);
+    expect(
+      audits.auditRouting(replay.document, resolver).draftingProblems,
+    ).toEqual([]);
+    expect(fixed.result.diagnostics).toEqual([unrelated]);
+    expect(diagnostics).toHaveLength(2);
     const anchor = replay.document.drafting?.objects[0]?.anchor;
     if (anchor?.kind !== "free") throw Error("Lost free caption");
     if (stationary) {
@@ -932,7 +958,7 @@ it("stops before a second uncached placement score at the reserve", () => {
 });
 
 it("keeps same-net junction dots on the same part of a caption", () => {
-  function scene(side: number, translate: number) {
+  function scene(side: number | "corner", translate: number, fourth = false) {
     const doc = circuit({}, { signal: [] });
     doc.drafting = {
       objects: [
@@ -951,14 +977,16 @@ it("keeps same-net junction dots on the same part of a caption", () => {
     };
     const box = draftingBounds(doc, resolver)[0]?.bounds;
     if (!box) throw Error("Missing text bounds");
-    const x = box.x + side * box.width;
+    const x = box.x + (side === "corner" ? -1.25 : side * box.width);
     const y = box.y + box.height + 1.25;
     doc.junctions.push({ id: "tap", netId: "signal", position: { x, y } });
     for (const [id, dx, dy] of [
       ["a", -120, 0],
       ["b", 120, 0],
       ["c", 0, 120],
+      ["d", 0, -120],
     ] as const) {
+      if (id === "d" && !fourth) continue;
       doc.junctions.push({
         id,
         netId: "signal",
@@ -976,13 +1004,20 @@ it("keeps same-net junction dots on the same part of a caption", () => {
       );
     }
     const ctx = createLabelClearanceContext(doc, resolver);
-    expect(ctx.dotsAt(box)).toHaveLength(3);
+    if (fourth) expect(ctx.dotsAt(box)).toHaveLength(4);
+    else expect(ctx.dotsAt(box)).toHaveLength(3);
+    expect(ctx.dotContactsAt(box).points).toHaveLength(1);
     expect(ctx.conflictsAt(box, "caption")).toEqual([]);
+    if (side === "corner") expect(ctx.wireInkContactsAt(box)).toEqual([]);
     return doc;
   }
   const checks = preserveNotes(scene(0.25, 0), resolver);
   expect(checks.readable(scene(0.25, 60))).toBe(true);
   expect(checks.readable(scene(0.75, 0))).toBe(false);
+  // Only the dot reaches the corner. A fourth spoke misses the text too.
+  const corner = preserveNotes(scene("corner", 0), resolver);
+  expect(corner.readable(scene("corner", 0, true))).toBe(true);
+  expect(corner.readable(scene(0.25, 0))).toBe(false);
 });
 
 it.each(["position", "preview"] as const)(
@@ -1542,6 +1577,156 @@ it.each(["connect", "leads"] as const)(
     }
   },
 );
+
+it("reports a wire crossing fixed drafting even without a topology search", () => {
+  const doc = circuit(
+    { a: "resistor", b: "resistor" },
+    { wire: ["a.1", "b.2"] },
+  );
+  for (const [i, part] of doc.instances.entries())
+    part.placement = {
+      position: { x: i ? 100 : -100, y: 0 },
+      rotation: 90,
+      mirror: "none",
+    };
+  const center = { x: 0, y: 0 };
+  doc.drafting = {
+    objects: [
+      {
+        id: "note",
+        kind: "rectangle",
+        locked: true,
+        zIndex: 0,
+        anchor: { kind: "free", position: center },
+        center,
+        width: 20,
+        height: 20,
+        rotation: 0,
+        lineStyle: "solid",
+      },
+    ],
+  };
+  const result = planAutoLayout(doc, resolver, {
+    ...options,
+    fixedInstanceIds: new Set(["a", "b"]),
+  });
+  expect(
+    result.diagnostics.filter(
+      (d) => d.severity === "error" || d.code === "AUTO_LAYOUT_V2_FALLBACK",
+    ),
+  ).toEqual([]);
+  const tx = replayEdits(doc, resolver, result.edits);
+  if (!tx.ok) throw Error("Failed to replay fixed drawing");
+  expect(tx.document.drafting).toEqual(doc.drafting);
+  const { draftingProblems } = audits.auditRouting(tx.document, resolver);
+  expect(draftingProblems).toEqual([
+    expect.stringMatching(/^Route .* intersects drafting note$/),
+  ]);
+  expect(
+    result.diagnostics.filter((d) => d.code === "AUTO_LAYOUT_DRAFTING_OVERLAP"),
+  ).toEqual([
+    {
+      rule: "R10",
+      code: "AUTO_LAYOUT_DRAFTING_OVERLAP",
+      severity: "warning",
+      message: draftingProblems[0],
+    },
+  ]);
+});
+
+it("reports drafting warnings for remaining wires but not an authored owner overlap", () => {
+  const doc = circuit(
+    { a: "resistor", b: "resistor" },
+    { wire: ["a.1", "b.2"] },
+  );
+  for (const [i, part] of doc.instances.entries())
+    part.placement = {
+      position: { x: i ? 100 : -100, y: 0 },
+      rotation: 90,
+      mirror: "none",
+    };
+  doc.routes.push(
+    createRoutePath({
+      id: "branch",
+      netId: "wire",
+      start: { kind: "terminal", instanceId: "a", pinName: "1" },
+      end: { kind: "terminal", instanceId: "b", pinName: "2" },
+      bends: [],
+      modes: ["manual"],
+    }),
+  );
+  const note = (id: string, x: number, y: number) => ({
+    id,
+    kind: "text" as const,
+    zIndex: 0,
+    locked: false,
+    rotation: 0 as const,
+    typographyToken: "label" as const,
+    alignment: "middle" as const,
+    content: { runs: [{ kind: "text" as const, value: "A" }] },
+    anchor: { kind: "free" as const, position: { x, y } },
+  });
+  const title = note("title", 0, -300);
+  doc.drafting = {
+    objects: [note("authored", -100, 0), note("caption", 0, 5), title],
+  };
+  const ir = compileCircuitV2(doc, resolver, options);
+  if ("error" in ir) throw Error(ir.error.message);
+  expect(audits.auditRouting(doc, resolver).draftingProblems).toEqual([
+    "Instance a intersects drafting authored",
+    "Route branch intersects drafting caption",
+  ]);
+  const edits = [
+    {
+      kind: "upsert_drafting_object" as const,
+      object: note("title", 100, -300),
+    },
+  ];
+  const tx = replayEdits(doc, resolver, edits);
+  if (!tx.ok) throw Error("Failed to replay moved title");
+  const trial = {
+    result: { edits, groups: [], diagnostics: [] },
+    finalDocument: tx.document,
+    gate0: checkGate0Integrity(doc, tx.document, resolver),
+  };
+  const checks = preserveNotes(doc, resolver);
+  const fixed = checks.follow(ir, trial, () => false);
+  expect(fixed?.finalDocument.drafting?.objects).toContainEqual(title);
+  expect(fixed?.result.diagnostics).toEqual([
+    {
+      severity: "warning",
+      code: "AUTO_LAYOUT_DRAFTING_OVERLAP",
+      rule: "R10",
+      message: "Route branch intersects drafting caption",
+    },
+  ]);
+  expect(trial.result.diagnostics).toEqual([]);
+  const audit = vi.spyOn(audits, "auditRouting");
+  try {
+    expect(
+      refreshDraftingWarningsV2(
+        doc,
+        resolver,
+        tx.document,
+        trial.result,
+        () => true,
+      ),
+    ).toBeUndefined();
+    expect(audit).not.toHaveBeenCalled();
+    expect(
+      refreshDraftingWarningsV2(
+        doc,
+        resolver,
+        tx.document,
+        trial.result,
+        () => audit.mock.calls.length > 0,
+      ),
+    ).toBeUndefined();
+    expect(audit).toHaveBeenCalledOnce();
+  } finally {
+    audit.mockRestore();
+  }
+});
 
 it("restores an independent sheet title before accepting an otherwise clear topology trial", () => {
   const doc = circuit({ stage: "resistor" }, {});

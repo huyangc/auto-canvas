@@ -509,3 +509,39 @@ the first run. Report elapsed time, median, P95 and the number over
 1.5 times the original. Retain the original CPU and 94-case targets.
 Run no other local planner during the timing sessions. Exclude sleep
 interruptions by checking the system log and both clocks.
+
+## Thirteenth PR review follow-up
+
+Address the two comments on `d86e0422`. When a topology proposal
+repairs a group or restores independent drafting, replace its R10
+drafting warnings with the audit of the replay. Check again when the
+finished candidate wins. Preserve unrelated diagnostics and the R150
+exception for a device's authored overlap. Reuse the ownership rule
+from follow-drafting-groups.ts. Include drafting-groups.ts and
+routing-audit.ts for the shared lookup and warning formatter.
+
+Keep a junction dot contact separate from a wire intersecting the
+caption. Changing the number of incident routes without moving the dot
+or touching the caption should be permitted by the contact check.
+Retain the relative dot position, clipped path and painted ink checks.
+Exercise actual transaction replay on synthetic drawings and check
+cancellation between the new stages. Rerun acceptance unchanged.
+
+Keep all search choices, scoring and data splits frozen. Report the
+results after additionally removing cross-fold Gallery and SPICE
+identifiers and their graph relatives. Repeat the external CircuitThink
+check on all 100 unplaced netlists, without importing coordinates.
+Treat previously opened groups as retests. A sleep affected the
+additional full single-worker editor timing. Discard that partial
+measurement and time all requests from the start on the revised head.
+
+Independent of the replay examples, compare the warnings on all
+returned plans with the geometry of the final drawings. On the
+previous branch head 40 of the 295 accepted inputs with drafting
+had an unreported intersection or a stale warning. The original V2
+also disagreed on 27 drawings. Some skip the topology pass entirely.
+Update plan-v2.ts to derive R10 drafting warnings at the common
+native success boundary, including an ordinary winner retained after
+optional search. Cover the public API with a synthetic diagram. Keep
+all rejection, fallback, fixed placement and ranking rules unchanged.
+The correction must leave accepted edits intact.

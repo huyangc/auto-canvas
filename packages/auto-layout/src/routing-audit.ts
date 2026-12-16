@@ -17,6 +17,7 @@ import type { SymbolResolver } from "@icm/symbols";
 import { boxesIntersect, draftingBounds } from "./geometry.js";
 import { isPowerMarker, railMarkerClaim } from "./rail-marker-identity.js";
 import { isMosBulk } from "./net-roles.js";
+import type { AutoLayoutDiagnostic } from "./types.js";
 
 /** Enumerate the same non-bulk symbol pins for both connectivity measures. */
 function connectionPins(document: SchematicDocument, resolver: SymbolResolver) {
@@ -610,6 +611,20 @@ export function crossingsByNet(
     }
   }
   return new Map([...points].map(([id, crossings]) => [id, crossings.size]));
+}
+
+/** Replace only the R10 warnings describing drafting ink on this replay. */
+export function draftingDiagnostics(
+  diagnostics: AutoLayoutDiagnostic[],
+  problems: readonly string[],
+) {
+  const code = "AUTO_LAYOUT_DRAFTING_OVERLAP";
+  if (!problems.length && !diagnostics.some((d) => d.code === code))
+    return diagnostics;
+  const next = diagnostics.filter((d) => d.code !== code);
+  for (const message of problems)
+    next.push({ severity: "warning", code, rule: "R10", message });
+  return next;
 }
 
 /** Committed-result audit shared by corpus tests and the review artifact. */

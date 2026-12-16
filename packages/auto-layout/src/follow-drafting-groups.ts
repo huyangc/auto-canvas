@@ -5,7 +5,6 @@ import {
   resolveAnchorTargetPosition,
   resolveDocumentRoutingGeometry,
   resolveVisualAnchor,
-  visibleInstanceBounds,
 } from "@icm/derived";
 import {
   MAX_SCHEMATIC_EDITS_PER_TRANSACTION,
@@ -20,6 +19,7 @@ import type {
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import {
+  authoredOwnerOverlaps,
   draftingDisplacements,
   draftingGroups,
   type DraftingGroup,
@@ -40,7 +40,7 @@ import {
 } from "./refine.js";
 import { calibratedScore, routedGuards } from "./routed-search-score.js";
 import { improvesReadability } from "./readability-selection.js";
-import { auditRouting } from "./routing-audit.js";
+import { auditRouting, draftingDiagnostics } from "./routing-audit.js";
 import { preview, terminalPartition } from "./transaction.js";
 import type { AutoLayoutResult } from "./types.js";
 
@@ -208,23 +208,8 @@ function seatDraftingGroups(
       )
     : [];
   const moving = new Set(groups.flatMap((g) => g.objects.map((o) => o.id)));
-  // Preserve authored overlap with an instance owner, but never license a
-  // newly introduced overlap or a collision with another device or its labels.
-  const ownerOverlaps = new Map<string, string>();
-  if (stop?.()) return;
-  const sourceParts = visibleInstanceBounds(source, resolver);
-  if (stop?.()) return;
-  const sourceInk = draftingBounds(source, resolver);
-  for (const group of groups) {
-    if (group.owner?.kind !== "instance") continue;
-    const owner = group.owner;
-    const part = sourceParts.find((p) => p.id === owner.id);
-    for (const object of group.objects) {
-      const ink = sourceInk.find((b) => b.id === object.id);
-      if (part && ink && boxesIntersect(part.bounds, ink.bounds))
-        ownerOverlaps.set(object.id, owner.id);
-    }
-  }
+  const ownerOverlaps = authoredOwnerOverlaps(source, resolver, groups, stop);
+  if (!ownerOverlaps) return;
   let working = {
     ...placed.document,
     drafting: {
@@ -427,16 +412,10 @@ function seatDraftingGroups(
   }
   if (stop?.()) return;
   result.edits = edits;
-  result.diagnostics = result.diagnostics.filter(
-    (d) => d.code !== "AUTO_LAYOUT_DRAFTING_OVERLAP",
+  result.diagnostics = draftingDiagnostics(
+    result.diagnostics,
+    audit.draftingProblems,
   );
-  for (const message of audit.draftingProblems)
-    result.diagnostics.push({
-      severity: "warning",
-      code: "AUTO_LAYOUT_DRAFTING_OVERLAP",
-      rule: "R10",
-      message,
-    });
   if (followingOnly) retainRefinementMetrics(run, base, resolver);
   else {
     const metrics = refinementMetrics(result);
