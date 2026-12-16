@@ -173,6 +173,7 @@ export function draftingGroups(
   for (const group of groups) {
     if (stop?.()) return [];
     const owner = ownerOf(group);
+    if (stop?.()) return [];
     if (owner) group.owner = owner;
   }
   return groups;
@@ -201,19 +202,25 @@ export function draftingOwnerReader(
   if (stop?.()) return;
   const routing = resolveDocumentRoutingGeometry(source, resolver);
   if (stop?.()) return;
-  const pins = pinPoints(source, resolver).filter((pin) =>
-    isVisibleEndpoint(source, resolver, { kind: "terminal", ...pin }),
-  );
+  const pins: ReturnType<typeof pinPoints> = [];
+  for (const pin of pinPoints(source, resolver)) {
+    if (stop?.()) return;
+    if (isVisibleEndpoint(source, resolver, { kind: "terminal", ...pin }))
+      pins.push(pin);
+  }
   if (stop?.()) return;
   const reference = center(enclosingBox(source, resolver));
+  if (stop?.()) return;
   return (
     group: Pick<DraftingGroup, "objects" | "bounds">,
   ): Owner | undefined => {
+    if (stop?.()) return;
     const owners: { owner: Owner; distance: number }[] = parts.map((p) => ({
       owner: { kind: "instance", id: p.id, point: center(p.bounds) },
       distance: distance(group.bounds, p.bounds),
     }));
-    for (const junction of source.junctions)
+    for (const junction of source.junctions) {
+      if (stop?.()) return;
       owners.push({
         owner: {
           kind: "junction",
@@ -225,45 +232,47 @@ export function draftingOwnerReader(
         },
         distance: distance(group.bounds, pointBox(junction.position)),
       });
-    for (const route of source.routes)
+    }
+    // Measure segment-to-ink distance from the centre and all four corners.
+    const b = group.bounds;
+    const samples = [
+      center(b),
+      { x: b.x, y: b.y },
+      { x: b.x + b.width, y: b.y },
+      { x: b.x, y: b.y + b.height },
+      { x: b.x + b.width, y: b.y + b.height },
+    ];
+    for (const route of source.routes) {
+      if (stop?.()) return;
       for (const segment of routing.routes.get(route.id)?.segments ?? []) {
-        // Projection of the centre plus all four corners measures segment-to-ink
-        // distance, including a conductor running through a group's envelope.
-        const b = group.bounds;
-        const samples = [
-          center(b),
-          { x: b.x, y: b.y },
-          { x: b.x + b.width, y: b.y },
-          { x: b.x, y: b.y + b.height },
-          { x: b.x + b.width, y: b.y + b.height },
-        ];
-        const hits = samples
-          .flatMap((p) => {
-            const hit = projectPointToRouteSegment(p, segment);
-            return hit
-              ? [
-                  {
-                    point: hit.point,
-                    distance: distance(b, pointBox(hit.point)),
-                  },
-                ]
-              : [];
-          })
-          .sort((a, b) => a.distance - b.distance);
-        if (hits[0])
+        // Retain the first nearest projection, as in the stable owner sort.
+        let nearest: { point: Point; distance: number } | undefined;
+        for (const p of samples) {
+          if (stop?.()) return;
+          const hit = projectPointToRouteSegment(p, segment);
+          if (!hit) continue;
+          const gap = distance(b, pointBox(hit.point));
+          if (!nearest || gap < nearest.distance)
+            nearest = { point: hit.point, distance: gap };
+        }
+        if (stop?.()) return;
+        if (nearest)
           owners.push({
             owner: {
               kind: "route",
               id: route.id,
               net: key(route.netId),
               netId: route.netId,
-              point: hits[0].point,
+              point: nearest.point,
               reference,
             },
-            distance: hits[0].distance,
+            distance: nearest.distance,
           });
       }
+    }
+    if (stop?.()) return;
     owners.sort((a, b) => a.distance - b.distance);
+    if (stop?.()) return;
     const first = owners[0];
     if (
       first &&
@@ -272,16 +281,19 @@ export function draftingOwnerReader(
       // A pseudo-port touching a pin follows that pin through mirroring or
       // rotation, not the symbol centre. Refine only an already-owned group:
       // this does not expand the ownership radius used by readability metrics.
-      const circles = group.objects.flatMap((object) => {
-        if (object.kind !== "circle") return [];
+      const circles: { center: Point; radius: number }[] = [];
+      for (const object of group.objects) {
+        if (stop?.()) return;
+        if (object.kind !== "circle") continue;
         const shape = resolveDraftingObjectGeometry(
           source,
           resolver,
           object,
           routing,
         );
-        return shape.kind === "circle" ? [shape] : [];
-      });
+        if (shape.kind === "circle") circles.push(shape);
+      }
+      if (stop?.()) return;
       const touching = pins.filter(
         (pin) =>
           circles.some(
@@ -298,6 +310,7 @@ export function draftingOwnerReader(
               pin.point.y - first.owner.point.y,
             ) < 1e-6),
       );
+      if (stop?.()) return;
       if (touching.length === 1) {
         const pin = touching[0]!;
         return {
@@ -334,6 +347,7 @@ export function draftingDisplacements(
   const sourceParts = visibleInstanceBounds(source, resolver);
   if (stop?.()) return;
   const routing = resolveDocumentRoutingGeometry(final, resolver);
+  if (stop?.()) return;
   const deltas = new Map<DraftingGroup, Point>();
   for (const group of groups) {
     if (stop?.()) return;
@@ -349,7 +363,7 @@ export function draftingDisplacements(
             pinName: owner.pinName,
           })
         : center(part.bounds);
-      if (!point) return;
+      if (!point || stop?.()) return;
       deltas.set(group, subtract(point, owner.point));
       continue;
     }
@@ -370,31 +384,38 @@ export function draftingDisplacements(
     if (nets.length !== 1) return;
     const shift = subtract(center(nextBox), owner.reference);
     const expected = { x: owner.point.x + shift.x, y: owner.point.y + shift.y };
-    const points =
-      owner.kind === "junction"
-        ? final.junctions
-            .filter(
-              (j) =>
-                j.netId === nets[0]!.id &&
-                (!sameTree || sameTree(owner, "junction", j.id)),
-            )
-            .map((j) => j.position)
-        : [];
+    const points: Point[] = [];
+    if (owner.kind === "junction")
+      for (const j of final.junctions) {
+        if (stop?.()) return;
+        if (
+          j.netId === nets[0]!.id &&
+          (!sameTree || sameTree(owner, "junction", j.id))
+        )
+          points.push(j.position);
+      }
     if (!points.length)
-      for (const route of final.routes.filter(
-        (r) =>
-          r.netId === nets[0]!.id &&
-          (!sameTree || sameTree(owner, "route", r.id)),
-      ))
+      for (const route of final.routes) {
+        if (stop?.()) return;
+        if (
+          route.netId !== nets[0]!.id ||
+          (sameTree && !sameTree(owner, "route", route.id))
+        )
+          continue;
+        if (stop?.()) return;
         for (const segment of routing.routes.get(route.id)?.segments ?? []) {
+          if (stop?.()) return;
           const hit = projectPointToRouteSegment(expected, segment);
           if (hit) points.push(hit.point);
         }
+      }
+    if (stop?.()) return;
     points.sort(
       (a, b) =>
         Math.hypot(a.x - expected.x, a.y - expected.y) -
         Math.hypot(b.x - expected.x, b.y - expected.y),
     );
+    if (stop?.()) return;
     // R140 may collapse the entire conductor onto a licensed pin contact.
     if (!points.length)
       points.push(
@@ -404,6 +425,7 @@ export function draftingDisplacements(
           )
           .map((c) => c.point),
       );
+    if (stop?.()) return;
     // A one-terminal Net needs no route after layout. Its authored wire end
     // still denotes that pin: carry the ink to the surviving terminal rather
     // than refusing every drafting group because the old stub disappeared.
@@ -414,7 +436,7 @@ export function draftingDisplacements(
       });
       if (point) points.push(point);
     }
-    if (!points[0]) return;
+    if (!points[0] || stop?.()) return;
     deltas.set(group, subtract(points[0], owner.point));
   }
   // All unowned ink is one rigid block. Keep its original edge gap on the
@@ -453,5 +475,5 @@ export function draftingDisplacements(
     delta[side.axis] = side.next - side.old;
     for (const group of free) deltas.set(group, delta);
   }
-  return deltas;
+  if (!stop?.()) return deltas;
 }

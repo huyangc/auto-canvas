@@ -820,3 +820,51 @@ under injected cancellation replayed safely. Of these, 522 retained
 a verified improvement and 563 retained the input. Edits and scores
 for both arms on 100 separate unplaced CircuitThink inputs matched
 the previous measurement.
+
+## Round 22 — changes-requested
+
+The independent review passed 133 topology and 18 other layout tests.
+When a timeout occurs within a single drafting-owner scan, another
+segment can still be projected. Remapping an anchor written against a
+different route can still resolve the next route after the reserve runs
+out. The outer trial discards the result but does extra work.
+
+### Fix and verification
+
+The CI runner for `de5cf6a3` exceeded existing limits for 15 tests
+in nine files, including the offline MCP schema test. The engine job
+passed. Do not change the CI configuration or test limits.
+
+Five regression tests failed on the archived sources of that commit
+and passed after the fix. Cancel during projection when reading an
+owner or following it. Cancel after one centerline resolution on the
+original leg, a displaced leg or a renumbered leg. Repeat each query
+without cancellation. Check the exact owner, displacement and drawn
+leg selected after retry.
+
+On the previous full replay set, compare source and final groups,
+overlap exceptions, owner displacements and 25 trial seats per
+group. All 46,750 positions across 1,870 groups on 295 drawings
+agreed with the previous reader. All 351 route-anchored annotations
+on 246 drawings matched the previous writer. The nearest of the five
+sample projections still uses the original tie order.
+
+Both topology files passed 138 tests, the four focused files 241
+and the ten time-sensitive files 235. The two symmetry tests took
+10.60 and 4.71 seconds, the cascade 1.70 and the latch 1.62 seconds.
+The layout, editor layout and derived suites passed 2,116, 126 and
+524 tests respectively. The separate signal-track run passed 18.
+All static, documentation, component and vendor checks passed.
+
+The slow run passed 51 tests and skipped 25 optional Python tests.
+Separately Python 3.14 with NetworkX 3.7 passed 24 of 25 tests.
+The RC assertion at plan.slow.test.ts:147 still differs from the
+fixture. Both generated files match the main branch byte for byte
+and the result is electrically equivalent.
+
+All 700 compiled files matched the snapshot. All 3,000 weighted
+route comparisons matched. All 19 stress drawings kept the previous
+edit hashes, energies and routing metrics. All 2,088 original-input
+Gate 0 reports matched. All 1,085 interrupted trials passed replay and
+Gate 0. Of these, 522 retained a verified improvement and 563 kept
+the original.

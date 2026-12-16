@@ -730,3 +730,19 @@ test/v2-topology{,-guards}.test.ts for size guards on both replays
 and body repairs and for contact interruption, retry and reuse.
 Repeat the existing acceptance and control checks. Keep the search,
 public scoring and validation, cohorts and budgets fixed.
+
+## Twenty-second PR review follow-up
+
+Resolve the two P2 findings on `de5cf6a3`. Check the trial reserve in
+packages/auto-layout/src/drafting-groups.ts while finding a caption's
+owner and following the same tree on another drawing. Stop before
+another route, projection or geometry query. Do not treat a partial
+search as an unowned group. In net-label-seat.ts stop between route
+lookups while remapping an anchor, including when the drawn leg
+changes at normalization. Pass the same predicate from the other
+writer call in clear-struck-labels.ts. Keep untimed order and results.
+
+Update the specification and review evidence. Exercise cancellation
+and uninterrupted retries of both searches in v2-topology-guards.test.ts.
+Repeat the same acceptance and comparison commands. Do not change
+placement proposals, scoring, cohorts, limits, timeouts or CI.

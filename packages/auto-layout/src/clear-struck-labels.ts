@@ -519,16 +519,24 @@ export function clearStruckLabels(
   if (!seats.size || stopped()) return drawing;
   // The transaction sees each annotation before it joins the routes.
   // Translate the anchor to the drawn leg and verify the normalized seat below.
-  const write = drawnSeatWriter(source, resolver, result.edits, final, ctx);
+  const write = drawnSeatWriter(
+    source,
+    resolver,
+    result.edits,
+    final,
+    ctx,
+    stopped,
+  );
   const edits = [...result.edits];
   const remapped = new Set<string>();
   for (const seat of seats.values()) {
     if (stopped()) return drawing;
     const annotation = write(seat);
-    if (!annotation) return drawing;
+    if (!annotation || stopped()) return drawing;
     if (annotation !== seat) remapped.add(seat.id);
     edits.push({ kind: "upsert_schematic_annotation", annotation });
   }
+  if (stopped()) return drawing;
   const tx = replayEdits(source, resolver, edits);
   if (!tx.ok || stopped() || tx.document === source) return drawing;
   const after = freezeSnapshot(tx.document);
