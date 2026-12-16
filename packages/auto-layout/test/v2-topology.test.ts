@@ -8,6 +8,7 @@ import {
   preservesStructure,
 } from "../src/v2/topology-constraints.js";
 import { measure } from "../src/v2/topology-cost.js";
+import * as routing from "../src/route.js";
 import * as trialRoutes from "../src/v2/topology-routes.js";
 import { movedParts, routes } from "../src/v2/topology-routes.js";
 import { connect, makePart, guideGraph } from "../src/v2/topology-graph.js";
@@ -2649,7 +2650,16 @@ it.each([
         pose.position.x += i * ir.grid;
       return trial;
     });
-    const emit = vi.fn(() => order.shift() ?? null);
+    const queue = [...order];
+    const emit = vi.fn(() => queue.shift() ?? null);
+    const read = drawings.drawingEnergy;
+    const measured = vi
+      .spyOn(drawings, "drawingEnergy")
+      .mockImplementation((d, r) => {
+        if (d === a.finalDocument) return bestRoute;
+        if (d === b.finalDocument) return bestTotal;
+        return read(d, r);
+      });
     const checked = vi
       .spyOn(drawings, "checkedDrawing")
       .mockImplementation((before, after) => {
@@ -2669,9 +2679,86 @@ it.each([
         () => emit.mock.calls.length > 2,
       );
       expect(checked).toHaveBeenCalledTimes(2);
-      expect(winner.final).toBe(tie ? a.finalDocument : b.finalDocument);
+      const chosen = tie ? a : b;
+      expect(winner.final).toBe(chosen.finalDocument);
+
+      // Repeat without cancellation. Only the selected verified
+      // drawing may enter the single refinement slot.
+      checked.mockClear();
+      queue.push(...order);
+      const finish = vi.fn((o: typeof a) => ({
+        final: o.finalDocument,
+        result: o.result,
+      }));
+      const refined = topologyLayoutsV2(
+        ir,
+        guide,
+        trials,
+        original,
+        resolver,
+        options,
+        emit,
+        finish,
+        () => false,
+      );
+      expect(finish).toHaveBeenCalledOnce();
+      expect(finish.mock.calls[0]?.[0].finalDocument).toBe(
+        chosen.finalDocument,
+      );
+      expect(checked).toHaveBeenCalledTimes(3);
+      expect(refined.final).toBe(chosen.finalDocument);
     } finally {
+      measured.mockRestore();
       checked.mockRestore();
     }
   },
 );
+
+it("omits the empty bulk-contact diff in optional and ordinary V2 emission", () => {
+  const { doc, ir, guide } = firstGuide();
+  const anchors = captureMarkerAnchorsV2(doc, resolver);
+  const repair = vi.spyOn(routing, "repairBulkContactRoutes");
+  try {
+    for (const stop of [undefined, () => false]) {
+      const out = emitAndPolishLayoutV2(
+        ir,
+        guide,
+        resolver,
+        options,
+        anchors,
+        stop,
+      );
+      expect(out?.gate0.ok).toBe(true);
+    }
+    expect(repair).not.toHaveBeenCalled();
+  } finally {
+    repair.mockRestore();
+  }
+});
+
+it("does not audit a dashed body contact already in the routed drawing", () => {
+  const doc = circuit({ m: "nmos" }, { body: ["m.S", "m.B"] });
+  doc.routes.push(
+    createRoutePath({
+      id: "body",
+      netId: "body",
+      start: { kind: "terminal", instanceId: "m", pinName: "B" },
+      end: { kind: "terminal", instanceId: "m", pinName: "S" },
+      bends: [],
+      modes: ["manual"],
+      presentation: "bulk-dashed",
+    }),
+  );
+  const audit = vi.spyOn(audits, "auditRouting");
+  const preview = vi.spyOn(transactions, "preview");
+  try {
+    expect(routing.repairBulkContactRoutes(doc, doc, doc, resolver)).toEqual(
+      [],
+    );
+    expect(audit).not.toHaveBeenCalled();
+    expect(preview).not.toHaveBeenCalled();
+  } finally {
+    audit.mockRestore();
+    preview.mockRestore();
+  }
+});
