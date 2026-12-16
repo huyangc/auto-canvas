@@ -31,6 +31,7 @@ import * as roles from "../src/net-roles.js";
 import * as deviceRoles from "../src/v2/energy-device-roles.js";
 import { polishMarkerPositionsV2 } from "../src/v2/marker-polish.js";
 import { followDraftingLabels } from "../src/follow-drafting-labels.js";
+import { createLabelOwnership } from "../src/label-ownership.js";
 import * as ownership from "../src/label-ownership.js";
 import { alignCaptionLines } from "../src/caption-lines.js";
 import { clearStruckLabels } from "../src/clear-struck-labels.js";
@@ -1194,3 +1195,65 @@ it("stops before trying power label offsets when a strike check used the reserve
     clear.mockRestore();
   }
 });
+
+it.each(["port", "port-filled"])(
+  "checks the reserve after a clear %s label before scanning its net",
+  (symbolId) => {
+    const doc = framed(0, 0);
+    const port = doc.instances[0];
+    if (!port) throw Error("Missing port");
+    port.symbolId = symbolId;
+    doc.annotations.push({
+      id: "name",
+      kind: "net-label",
+      netId: "upper",
+      rotation: 0,
+      locked: false,
+      alignment: "middle",
+      anchor: {
+        kind: "object",
+        objectId: port.id,
+        localOffset: { x: 0, y: -60 },
+        fallbackPosition: { x: -150, y: -80 },
+      },
+      content: { runs: [{ kind: "text", value: "input" }] },
+    });
+    const ctx = createLabelClearanceContext(doc, resolver);
+    const label = ctx.visible[0];
+    if (!label) throw Error("Missing net label");
+    expect(ctx.clearAt(label)).toBe(true);
+    const reader = createLabelOwnership(doc, resolver, ctx);
+    const clear = vi.spyOn(ctx, "clearAt");
+    const scan = vi.spyOn(reader, "flagAt");
+    const context = vi
+      .spyOn(derived, "createLabelClearanceContext")
+      .mockReturnValue(ctx);
+    const owners = vi
+      .spyOn(ownership, "createLabelOwnership")
+      .mockReturnValue(reader);
+    const base = { edits: [], groups: [], diagnostics: [] };
+    try {
+      const stop = () => clear.mock.calls.length > 0;
+      expect(
+        repairObjectNetLabelOwnershipV2(
+          doc,
+          doc,
+          resolver,
+          base,
+          new Set(),
+          stop,
+        ),
+      ).toBe(base);
+      expect(clear).toHaveBeenCalledTimes(1);
+      expect(scan).not.toHaveBeenCalled();
+      expect(base.edits).toEqual([]);
+      repairObjectNetLabelOwnershipV2(doc, doc, resolver, base, new Set());
+      expect(scan).toHaveBeenCalled();
+    } finally {
+      owners.mockRestore();
+      context.mockRestore();
+      clear.mockRestore();
+      scan.mockRestore();
+    }
+  },
+);

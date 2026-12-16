@@ -90,14 +90,19 @@ export function repairObjectNetLabelOwnershipV2(
         : undefined;
     const port =
       inst !== undefined && ["port", "port-filled"].includes(inst.symbolId);
+    const visible = visibleIds.has(a.id);
+    const blockedPort =
+      visible &&
+      port &&
+      !locked.has(inst.id) &&
+      (rotation !== undefined || !ctx.clearAt(a));
+    if (stop?.()) return result;
     const reseat =
-      visibleIds.has(a.id) &&
-      ((port &&
-        !locked.has(inst.id) &&
-        (rotation !== undefined || !ctx.clearAt(a))) ||
-        (a.kind === "net-label" &&
-          inst !== undefined &&
-          afterOwnership.flagAt(a)));
+      blockedPort ||
+      (visible &&
+        a.kind === "net-label" &&
+        inst !== undefined &&
+        afterOwnership.flagAt(a));
     if (stop?.()) return result;
     if (!reseat || !inst?.placement) {
       if (a !== original)

@@ -20,7 +20,12 @@ import {
   offsets,
   savings,
 } from "./topology-cost.js";
-import { type Anchor, type Graph, connect } from "./topology-graph.js";
+import {
+  type Anchor,
+  type Graph,
+  connect,
+  supported,
+} from "./topology-graph.js";
 import { type Action, moves, targets } from "./topology-moves.js";
 import { movedParts, routes } from "./topology-routes.js";
 import type {
@@ -62,6 +67,10 @@ function bestMove(
     return;
   if (stop()) return;
   for (const trial of routes(ir, state, change, stop, search.mode)) {
+    if (stop()) return;
+    // Removing a crossing can add bends. Bound the entire replacement
+    // before building incidence lists or scoring pairs of segments.
+    if (!supported(trial.trees, ir.grid, state.graph)) continue;
     if (stop()) return;
     const graph = connect(ir, trial.parts, trial.trees, state.graph);
     if (stop()) return;

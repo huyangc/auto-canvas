@@ -598,3 +598,42 @@ generation checks passed.
 In the interruption sweep all 1,085 returned drawings replayed
 successfully and passed Gate 0. Of those, 523 retained a verified
 improvement and 562 retained the starting drawing.
+
+## Round 17 — changes-requested
+
+The two focused files passed all 99 tests in independent review of
+`4125e6e9`. Both P2 findings identify missing checks. New paths can
+grow beyond the original 512 segments before pairwise scoring. A
+clear port label bound to a net can start an ownership scan when
+the preceding clearance read has consumed the time reserve.
+
+Added six tests. The 512-segment boundary already worked. The other
+five cases reproduced both review findings and a related size issue.
+A 513-segment replacement reached the graph builder. A replay with
+257 routes or 129 junctions reached energy measurement. Both styles
+of port started an ownership scan after a clear label consumed the
+reserve. The revised guards stop before those operations. Each
+uninterrupted retry still reads the label's ownership.
+
+The topology suites passed 105 tests. The four related files passed
+208 tests, and the ten files with previous timeouts passed 222 tests
+serially, including the 5 s cascade check in 1.53 s. All 19 stress
+drawings retained their edit hashes, energies and routing metrics.
+The 3,000 weighted routing comparisons matched. All 700 compiled
+files matched the frozen build. The ablation drivers were checked
+against the pre-review versions after applying the same graph limits
+to every driver. No search choice changed.
+
+The regular tests passed 2,081 layout, 126 editor layout and 524
+derived assertions. The slow suite passed 51 and skipped the 25
+optional bridge tests. The initial Python 3.14 / NetworkX 3.7 run
+under concurrent load passed 23 of 25, with the two existing baseline
+failures recorded in T266. The RC output was electrically equivalent
+and matched the main branch project and SVG byte for byte. The other
+failure was the timing-sensitive 25-cell job. Keep both original
+assertions and check the optional suite again under lower load.
+
+All 1,085 interrupted trials passed replay and Gate 0. They retained
+a verified improvement in 522 trials and the original drawing in 563.
+The cut points include fractions of the total query count, which can
+move when the number of reserve checks changes.
