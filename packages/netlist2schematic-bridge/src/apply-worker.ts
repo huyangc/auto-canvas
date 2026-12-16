@@ -2,7 +2,7 @@ import { pathToFileURL } from "node:url";
 // The supervisor owns cancellation, the 60-second native budget and publication.
 // Only the private staging directory is writable from this apply step.
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { snapshotDocument, type Snapshot } from "./snapshot.js";
 import type { CircuitProject } from "@icm/model";
 import type { NativePlanCandidates } from "./native-plan.js";
@@ -67,6 +67,14 @@ export function applyFiles(args: string[]) {
       bytes: readFileSync(sourcePath),
       plan,
       svg: true,
+      ...(flags.includes("--web-terminal-order") && {
+        webTerminalOrder: JSON.parse(
+          readFileSync(
+            join(dirname(snapshotPath), "web-terminal-order.json"),
+            "utf8",
+          ),
+        ),
+      }),
       allowDraft: flags.includes("--allow-draft"),
       reservedEdits: Number(
         flags

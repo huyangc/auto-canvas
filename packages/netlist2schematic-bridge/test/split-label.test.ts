@@ -145,6 +145,82 @@ function scatteredVdd(localLabel: boolean) {
   return { doc, input, saved: parseProject(result.serialized).documents[0]! };
 }
 
+it("keeps the editor's primary VDD fragment when the codec reorders terminals", () => {
+  const { doc, input } = scatteredVdd(true);
+  const rail = vddRail(doc);
+  // Put the voltage source before the resistor. Saving the same project
+  // restores the resistor first, so a file-only replay binds a different ID.
+  rail.terminals.unshift(
+    rail.terminals.splice(
+      rail.terminals.findIndex((t) => t.instanceId === "VDD"),
+      1,
+    )[0]!,
+  );
+  const original = structuredClone(doc);
+  const replay = (native: ReturnType<typeof applyNativePlan>) =>
+    browserResult({
+      ...input,
+      expected: native.project,
+      validation: native.report,
+    });
+  expect(() => replay(applyNativePlan(input))).toThrow(
+    "WEB_ATOMIC_DRAWING_MISMATCH",
+  );
+  const native = applyNativePlan({ ...input, webTerminalOrder: doc });
+  expect(replay(native)).toMatchObject({
+    resultKind: "complete",
+    validation: {
+      electricalEquivalent: true,
+      geometryValid: true,
+      atomicTransaction: true,
+    },
+  });
+  expect(doc).toEqual(original);
+  const label = native.project.documents[0]!.annotations.find(
+    (a) => a.id === "authored-VDD",
+  )!;
+  label.rotation = 90;
+  expect(() => replay(native)).toThrow("WEB_ATOMIC_DRAWING_MISMATCH");
+});
+
+it.each([
+  "revision",
+  "other document",
+  "duplicate net",
+  "missing pin",
+  "duplicate pin",
+  "foreign pin",
+])("rejects a stale web terminal order (%s)", (change) => {
+  const { doc, plan } = commonSource();
+  const input = plan();
+  const order = structuredClone(doc);
+  const rail = vddRail(order);
+  const other = order.nets.find((n) => n !== rail && n.terminals.length)!;
+  switch (change) {
+    case "revision":
+      order.revision++;
+      break;
+    case "other document":
+      order.id += "-other";
+      break;
+    case "duplicate net":
+      other.id = rail.id;
+      break;
+    case "missing pin":
+      rail.terminals.pop();
+      break;
+    case "duplicate pin":
+      rail.terminals[0] = rail.terminals[1]!;
+      break;
+    case "foreign pin":
+      rail.terminals[0] = other.terminals[0]!;
+      break;
+  }
+  expect(() => applyNativePlan({ ...input, webTerminalOrder: order })).toThrow(
+    "STALE_INPUT",
+  );
+});
+
 it.each([false, true])(
   "exports scattered VDD markers on the formal supply Pin's Logical Net (authored local label %s)",
   (localLabel) => {

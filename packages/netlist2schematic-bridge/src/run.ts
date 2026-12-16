@@ -27,7 +27,7 @@ import { sha256 } from "./python-json.js";
 import type { Snapshot, Direction } from "./snapshot.js";
 import { compileSnapshot } from "./profile.js";
 import { buildNativePlan } from "./native-plan.js";
-import type { applyNativePlan } from "./apply.js";
+import type { applyNativePlan, WebTerminalOrder } from "./apply.js";
 import { stageEngine, writeJson } from "./stage.js";
 import { chooseEditableWire, choosePayloads, parseWirePlan } from "./drafts.js";
 import { takeSnapshot } from "./apply-worker.js";
@@ -195,6 +195,8 @@ export type LayoutOptions = Input &
     python?: string;
     /** Presentation edits the editor will prepend to the native transaction. */
     reservedEdits?: number;
+    /** Only native replay needs the editor's original Base Net member order. */
+    webTerminalOrder?: WebTerminalOrder;
     engineSeconds?: number;
     iterations?: number;
     seed?: number;
@@ -578,6 +580,11 @@ async function runDocument(
         native_svg = join(out, stem + "-layout.svg");
       if (!path && !editable) writeFileSync(source, bytes);
       const planPath = join(out, "native-plan.json");
+      if (options.webTerminalOrder)
+        writeFileSync(
+          join(privateDir, "web-terminal-order.json"),
+          JSON.stringify(options.webTerminalOrder),
+        );
       async function verify(
         candidate: WirePlan,
         destination: string,
@@ -603,6 +610,7 @@ async function runDocument(
             source,
             destination,
             native_project,
+            ...(options.webTerminalOrder ? ["--web-terminal-order"] : []),
             ...(options.reservedEdits
               ? [`--reserved-edits=${options.reservedEdits}`]
               : []),
