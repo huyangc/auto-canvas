@@ -415,6 +415,7 @@ export function packBranchesV2(
   stopped: () => boolean,
   module?: MatchedModuleV2,
   acceptReplay?: ReplayCheck,
+  onWinner?: (drawing: Drawing) => void,
 ) {
   const { deadline, evaluations = 24 } = options.search ?? {};
   const stop = () =>
@@ -496,6 +497,7 @@ export function packBranchesV2(
       );
       if (next !== best) {
         best = next;
+        onWinner?.(best);
         break;
       }
     }

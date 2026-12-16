@@ -1,5 +1,6 @@
 import type { Placement } from "../src/types.js";
 import * as notes from "../src/v2/topology-notes.js";
+import * as topology from "../src/v2/topology.js";
 import * as packing from "../src/v2/branch-packing.js";
 import * as spans from "../src/v2/route-span.js";
 import * as postRoute from "../src/v2/post-route-refine.js";
@@ -2988,5 +2989,39 @@ it("retains the verified reroute and its R10 warnings if packing stops", () => {
   } finally {
     pack.mockRestore();
     span.mockRestore();
+  }
+});
+
+it("delivers the last accepted topology drawing if the search is cancelled", () => {
+  const doc = ladder();
+  doc.drafting = { objects: [draftingReplay().title] };
+  const controller = new AbortController();
+  const search = topology.topologyLayoutsV2;
+  const trial = vi
+    .spyOn(topology, "topologyLayoutsV2")
+    .mockImplementation((...args) => {
+      const winner = search(...args);
+      expect(winner).not.toBe(args[3]);
+      // The top-level planner cannot start a warning audit after this point.
+      controller.abort();
+      return winner;
+    });
+  try {
+    const result = planAutoLayout(doc, resolver, {
+      ...options,
+      search: { ...options.search, evaluations: 4, signal: controller.signal },
+    });
+    expect(trial).toHaveBeenCalledOnce();
+    const winner = trial.mock.results[0]?.value;
+    if (!winner) throw Error("Missing verified topology drawing");
+    expect(result.edits).toEqual(winner.result.edits);
+    const replay = replayEdits(doc, resolver, result.edits);
+    if (!replay.ok) throw Error("Cannot replay the delivered edits");
+    expect(checkGate0Integrity(doc, replay.document, resolver).ok).toBe(true);
+    expect(result).toEqual(
+      refreshDraftingWarningsV2(doc, resolver, replay.document, winner.result),
+    );
+  } finally {
+    trial.mockRestore();
   }
 });

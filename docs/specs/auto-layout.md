@@ -2387,7 +2387,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   candidate topology projections, signatures and label reads, and
   before the next connectivity index or ERC scan. An interrupted
   check has no report and cannot validate an edit. Public Gate 0
-  validation still reads the entire drawing.
+  validation still reads the entire drawing. In a full trial routing audit
+  check between segment pairs before filtering by distance, between
+  symbol intersections and when resolving touches against overlaps.
   Check between endpoint reads in both drawings when verifying a
   frame, and between resolving a label binding, reading its terminals
   and measuring label ink. Recheck after frame replay and before a
@@ -2466,6 +2468,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   drawing and its warnings together before optional refinement. Keep
   the last checked pair between searches. Save a rerouted winner before
   packing and any completed module improvement before repacking.
+  When a search selects a new drawing, retain it with its warnings
+  before starting another trial. An improvement inside an unaccepted
+  trial does not qualify for delivery.
   On cancellation or expiry,
   discard an incomplete pair without starting a new warning scan.
   An untimed plan needs only the final delivery check.

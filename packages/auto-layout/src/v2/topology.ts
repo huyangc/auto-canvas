@@ -159,6 +159,7 @@ export function topologyLayoutsV2(
   emit: (layout: RoutedLayoutV2, stop: () => boolean) => EmitOutcomeV2 | null,
   finish: (emitted: EmitOutcomeV2, stop: () => boolean) => Drawing,
   stopped: () => boolean,
+  onWinner?: (drawing: Drawing) => void,
 ) {
   const { evaluations = 24, deadline } = options.search ?? {};
   // A helper may have returned a partial result on interruption. Never
@@ -268,6 +269,7 @@ export function topologyLayoutsV2(
     if (preferred(next, minimum)) {
       best = alternative;
       minimum = next;
+      onWinner?.(best);
     }
     return next.total;
   };

@@ -209,6 +209,7 @@ export function improveRouteSpanV2(
   emit: (layout: RoutedLayoutV2) => EmitOutcomeV2 | null,
   finish: (outcome: EmitOutcomeV2) => Drawing,
   stopped: () => boolean,
+  onWinner?: (drawing: Drawing) => void,
 ) {
   const evaluations = options.search?.evaluations ?? 24;
   const deadline = options.search?.deadline;
@@ -242,6 +243,7 @@ export function improveRouteSpanV2(
     emit,
     finish,
     stopped,
+    onWinner,
     energy,
   );
 }
@@ -254,6 +256,7 @@ export function bestRoutedDrawingV2(
   emit: (layout: RoutedLayoutV2) => EmitOutcomeV2 | null,
   finish: (outcome: EmitOutcomeV2) => Drawing,
   stopped: () => boolean,
+  onWinner?: (drawing: Drawing) => void,
   energy = drawingEnergy(original.final, resolver),
 ) {
   const deadline = options.search?.deadline;
@@ -290,6 +293,7 @@ export function bestRoutedDrawingV2(
       continue;
     best = drawing;
     minimum = next;
+    onWinner?.(best);
   }
   return best;
 }

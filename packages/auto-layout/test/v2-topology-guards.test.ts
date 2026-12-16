@@ -2486,3 +2486,56 @@ it.each([false, true])(
     }
   },
 );
+
+it("stops the full routing audit within one pair of long wires and retries", () => {
+  const doc = circuit({}, { upper: [], lower: [] });
+  // The envelopes overlap, but most pairs of segments are far apart.
+  // Skipping a pair in the bounding-box prefilter still costs work.
+  const count = 33;
+  for (const netId of ["upper", "lower"]) {
+    const start = netId + "-start";
+    const end = netId + "-end";
+    const points = Array.from({ length: count + 1 }, (_, i) => ({
+      x: Math.ceil(i / 2) * 20,
+      y: Math.floor(i / 2) * 20,
+    }));
+    const from = points.shift();
+    const to = points.pop();
+    if (!from || !to) throw Error("Missing route endpoints");
+    doc.junctions.push(
+      { id: start, netId, position: from, role: "route-anchor" },
+      { id: end, netId, position: to, role: "route-anchor" },
+    );
+    doc.routes.push(
+      createRoutePath({
+        id: netId + "-wire",
+        netId,
+        start: { kind: "junction", junctionId: start },
+        end: { kind: "junction", junctionId: end },
+        bends: points,
+        modes: Array(count).fill("manual"),
+      }),
+    );
+  }
+  const expected = audit.auditWithPairs(doc, resolver);
+  expect(
+    expected?.unsafeProblems.filter((p) => p.endsWith("overlap")),
+  ).toHaveLength(count);
+  reusePlanning(() => {
+    let probes = 0;
+    const limit = Math.floor((count * count) / 2);
+    expect(
+      audit.auditWithPairs(doc, resolver, undefined, () => ++probes === limit),
+    ).toBeUndefined();
+    expect(probes).toBe(limit);
+    probes = 0;
+    expect(
+      audit.auditWithPairs(doc, resolver, undefined, () => {
+        probes++;
+        return false;
+      }),
+    ).toEqual(expected);
+    expect(probes).toBeGreaterThanOrEqual(count * count);
+    expect(audit.auditWithPairs(doc, resolver)).toEqual(expected);
+  });
+});

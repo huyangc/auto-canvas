@@ -5,6 +5,7 @@ import { moduleFlowCandidatesV2 } from "./module-flow.js";
 import { preservePortSeats } from "../drawing-ports.js";
 import {
   changedModulePitchV2,
+  type MatchedModuleV2,
   matchedModulesV2,
   moduleRowCandidatesV2,
 } from "./placer-module-layout.js";
@@ -621,15 +622,29 @@ export function planAutoLayoutV2(
             emitClearLayout,
             finish,
             stopped,
+            retain,
           );
-          const pack = (
-            drawing: typeof original,
+          const pack = (drawing: Drawing, module?: MatchedModuleV2) =>
+            packBranchesV2(
+              ir,
+              drawing,
+              resolver,
+              options,
+              stopped,
+              module,
+              undefined,
+              retain,
+            );
+          // An inner packing step can improve a trial that still loses
+          // the outer comparison. Only the outer search may retain it.
+          const finishTrial = (
+            outcome: EmitOutcomeV2,
             stop = stopped,
             acceptReplay?: ReplayCheck,
           ) =>
             packBranchesV2(
               ir,
-              drawing,
+              finish(outcome, stop, acceptReplay),
               resolver,
               options,
               stop,
@@ -661,8 +676,9 @@ export function planAutoLayoutV2(
                   resolver,
                   options,
                   emitClearLayout,
-                  (o) => pack(finish(o)),
+                  finishTrial,
                   stopped,
+                  retain,
                 );
           const winnerLayout = compare(alternatives, incumbent);
           if (
@@ -686,9 +702,9 @@ export function planAutoLayoutV2(
                 resolver,
                 options,
                 emitClearLayout,
-                (o, stop) =>
-                  pack(finish(o, stop, comparable), stop, comparable),
+                (o, stop) => finishTrial(o, stop, comparable),
                 stopped,
+                retain,
               ),
             );
           };
@@ -754,14 +770,7 @@ export function planAutoLayoutV2(
             ? modules
             : matchedModulesV2(ir, chosen.final)) {
             if (stopped()) break;
-            const next = packBranchesV2(
-              ir,
-              packed,
-              resolver,
-              options,
-              stopped,
-              module,
-            );
+            const next = pack(packed, module);
             if (next === packed) continue;
             if (retain(next)) return passed(next);
             if (changedModulePitchV2(module, packed.final, next.final))
