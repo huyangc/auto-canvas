@@ -9,7 +9,11 @@ import {
   type Rect,
   type SchematicDocument,
 } from "@icm/model";
-import { draftingGroups, type DraftingGroup } from "../drafting-groups.js";
+import {
+  draftingBoxClear,
+  draftingGroups,
+  type DraftingGroup,
+} from "../drafting-groups.js";
 
 import type { SymbolResolver } from "@icm/symbols";
 import {
@@ -370,9 +374,7 @@ function moveNotes(
       if (stop()) return false;
       if (
         draftingBounds(after, resolver).some(
-          (b) =>
-            context.conflictsAt(b.bounds, b.id).length ||
-            context.dotsAt(b.bounds).length,
+          (b) => !draftingBoxClear(context, b.bounds, b.id, stop),
         )
       )
         return false;

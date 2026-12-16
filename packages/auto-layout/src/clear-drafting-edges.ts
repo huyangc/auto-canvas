@@ -12,7 +12,7 @@ import {
   type SchematicDocument,
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
-import { draftingGroups } from "./drafting-groups.js";
+import { draftingBoxClear, draftingGroups } from "./drafting-groups.js";
 import {
   draftingTranslation,
   withDraftingTranslation,
@@ -70,18 +70,24 @@ export function clearDraftingEdges(
 
   const ctx = createLabelClearanceContext(final, resolver);
   if (stopped()) return drawing;
-  const strokes = wiresAtInk(ctx);
+  const strokes = wiresAtInk(ctx, stopped);
   if (stopped()) return drawing;
   const groups = draftingGroups(final, resolver, undefined, stopped);
   if (stopped()) return drawing;
-  const candidates = groups.filter(
-    ({ objects, bounds, owner }) =>
-      objects.length === 1 &&
-      objects.every(caption) &&
-      owner?.kind === "route" &&
-      !ctx.wiresAt(bounds).length &&
-      strokes(bounds).length === 1,
-  );
+  const candidates = [];
+  for (const group of groups) {
+    if (stopped()) return drawing;
+    const { objects, bounds, owner } = group;
+    if (
+      objects.length !== 1 ||
+      !objects.every(caption) ||
+      owner?.kind !== "route" ||
+      ctx.wiresAt(bounds).length
+    )
+      continue;
+    if (stopped()) return drawing;
+    if (strokes(bounds).length === 1) candidates.push(group);
+  }
   if (!candidates.length || stopped()) return drawing;
 
   const original = draftingGroups(source, resolver, undefined, stopped);
@@ -124,6 +130,7 @@ export function clearDraftingEdges(
       bodies.some((b) => !gap(b.bounds, bounds))
     )
       continue;
+    if (stopped()) return drawing;
     const [wire] = strokes(bounds);
     if (!wire || ctx.routing.routes.get(wire)?.netId !== owner.netId) continue;
 
@@ -134,15 +141,16 @@ export function clearDraftingEdges(
         [-step, 0],
         [step, 0],
       ] as const) {
+        if (stopped()) return drawing;
         const box = { ...bounds, x: bounds.x + x, y: bounds.y + y };
         if (
           strokes(box, NET_LABEL_INK_ABOVE_WIRE / 2).length ||
-          ctx.conflictsAt(box, a.id).length ||
-          ctx.dotsAt(box).length ||
+          !draftingBoxClear(ctx, box, a.id, stopped) ||
           ctx.labelsWithin(box, a.id, 1).length ||
           bodies.some((b) => gap(b.bounds, box) < 1)
         )
           continue;
+        if (stopped()) return drawing;
         const p = a.anchor.position;
         const note: Text = {
           ...a,

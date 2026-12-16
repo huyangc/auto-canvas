@@ -593,3 +593,27 @@ quality decisions, corpus membership and timing limits. Check the
 large-layout timing failure against the unchanged time limit,
 including the reproducible layout, deterministic routing and CPU
 cost of general workloads. Do not tune the layout to a fixture.
+
+## Sixteenth PR review follow-up
+
+On `cbd89ccf`, a clear conflict scan could be followed by a junction
+dot scan and further objects in the same group after the reserve was
+exhausted. Treat a stopped clearance check as an unusable seat. Share
+the checks across group seating, individual drafting labels, drawing
+edge repair and branch packing. Keep the original overlap exemption
+for conflicts with the owner only. A dot remains an obstacle.
+
+Update drafting-groups.ts, follow-drafting-groups.ts,
+follow-drafting-labels.ts, clear-drafting-edges.ts and
+v2/branch-packing.ts. Check the equivalent boundaries in
+drawing-labels.ts and v2/marker-polish.ts, including interruption
+before the next visible annotation. Inspect the optional trial paths
+in caption-lines.ts, clear-struck-labels.ts, separate-labels.ts,
+net-label-seat.ts, v2/label-repair.ts and v2/topology-captions.ts for
+the same unbounded or repeated reads. Keep interrupted readings out
+of memoized comparisons. These paths are in packages/auto-layout/src.
+Update the V2 specification and v2-topology-guards.test.ts. Verify
+with synthetic groups, real contact queries, and replay. Run the
+existing full acceptance, independent and timing checks on the
+resulting build. Keep scoring, search choices, existing time limits,
+untimed results and the selection protocol unchanged.

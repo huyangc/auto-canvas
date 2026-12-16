@@ -563,3 +563,38 @@ failures under concurrent load passed on the dedicated bridge rerun
 with Python 3.14 and NetworkX 3.7. It passed 24 of 25, leaving only
 the known RC golden mismatch. The generated project and SVG match
 the main branch byte for byte and pass electrical equivalence.
+
+## Round 16 — changes-requested
+
+Both CI jobs passed on `cbd89ccf` with 11,455 tests passing in Check.
+The independent reviewer ran the two focused files (89 passed).
+One P2 finding remains. During a trial, a call to conflictsAt that
+used the reserve could leave dotsAt and the rest of the group to run
+before the next stop check.
+
+All ten regressions in this round failed before their corresponding
+fixes. With two touching objects, the first three interruption points
+used to trigger four queries each. The planner now performs one, two
+and three respectively, and never commits a partial group. Seating,
+edge repair and packing use the same check. The authored owner
+allowance does not suppress junction dots.
+
+The other tests cover the wire ink and sightline reads of a caption
+comparison, a second annotation during marker validation, separating
+captions, repairing struck labels, aligning rows and seating power
+labels. An interrupted comparison is recomputed on retry. All 99
+focused tests passed. Four related files passed 202 tests. The ten
+files with earlier timeouts passed 218 tests serially, including the
+large cascade in 1.78 s with the original 5 s limit. All 19 stress
+drawings reproduced both previous edit hashes and scores. All 3,000
+weighted grid comparisons matched. The regular suites passed 2,075
+layout, 126 editor layout and 524 derived tests. The slow suite passed
+51 and skipped the 25 optional bridge tests. With Python 3.14 and
+NetworkX 3.7, 24 passed. The same RC golden mismatch remains with
+no change in electrical equivalence, project bytes or SVG bytes
+relative to main. Type checking, lint, dead code, documentation and
+generation checks passed.
+
+In the interruption sweep all 1,085 returned drawings replayed
+successfully and passed Gate 0. Of those, 523 retained a verified
+improvement and 562 retained the starting drawing.

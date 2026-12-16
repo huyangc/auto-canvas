@@ -20,6 +20,7 @@ import type {
 import type { SymbolResolver } from "@icm/symbols";
 import {
   authoredOwnerOverlaps,
+  draftingBoxClear,
   draftingDisplacements,
   draftingGroups,
   type DraftingGroup,
@@ -264,6 +265,7 @@ function seatDraftingGroups(
       const objects: DraftingObject[] = [];
       for (const group of batch)
         for (const object of group.objects) {
+          if (stop?.()) return;
           const preferred = deltas.get(group)!;
           const moved = movedObject(
             object,
@@ -292,14 +294,17 @@ function seatDraftingGroups(
       if (
         boxes.some(
           (b) =>
-            context
-              .conflictsAt(b.bounds, b.id)
-              .some((id) => id !== ownerOverlaps.get(b.id)) ||
-            context.dotsAt(b.bounds).length ||
-            occupied.some((o) => boxesIntersect(o, b.bounds)),
+            !draftingBoxClear(
+              context,
+              b.bounds,
+              b.id,
+              stop,
+              ownerOverlaps.get(b.id),
+            ) || occupied.some((o) => boxesIntersect(o, b.bounds)),
         )
       )
         continue;
+      if (stop?.()) return;
       working = trial;
       occupied.push(...boxes.map((b) => b.bounds));
       extra.push(

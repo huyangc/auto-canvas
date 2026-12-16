@@ -67,19 +67,24 @@ export function separateLabels(
     if (a.anchor.kind !== "object") continue;
     const origin = owners.get(a.anchor.objectId);
     if (!origin) continue;
-    const old = ctx.measure(a),
-      hits = ctx.overlapsAt(old.inkBounds, a.id);
-    if (
-      (!seatAllowed || seatAllowed(a, old.inkBounds)) &&
-      !hits.length &&
-      !(
-        clearWires &&
-        (ctx.struckAt(old.inkBounds, a.id).length ||
-          ctx.ownerGapAt(a, old.inkBounds) !== undefined)
-      ) &&
-      !(separateRunOns && ctx.runsOnAt(a, old.inkBounds).length)
-    )
-      continue;
+    const old = ctx.measure(a);
+    if (stop?.()) return result;
+    const hits = ctx.overlapsAt(old.inkBounds, a.id);
+    if (stop?.()) return result;
+    if (!hits.length && (!seatAllowed || seatAllowed(a, old.inkBounds))) {
+      const struck = clearWires && ctx.struckAt(old.inkBounds, a.id).length > 0;
+      if (stop?.()) return result;
+      const gap =
+        clearWires && !struck && ctx.ownerGapAt(a, old.inkBounds) !== undefined;
+      if (stop?.()) return result;
+      if (
+        !struck &&
+        !gap &&
+        !(separateRunOns && ctx.runsOnAt(a, old.inkBounds).length)
+      )
+        continue;
+    }
+    if (stop?.()) return result;
     const step = Math.max(2, d.presentation.grid / 2);
     // Search around the usual seat. Prefer clear ink, then stay close to the
     // device and the original seat. Preserve the binding, alignment and anchor.
@@ -105,13 +110,17 @@ export function separateLabels(
             },
           };
           const box = ctx.measure(candidate).inkBounds;
+          if (stop?.()) return result;
           if (
             (seatAllowed && !seatAllowed(candidate, box)) ||
-            ctx.overlapsAt(box, a.id).length ||
-            (separateRunOns && ctx.runsOnAt(candidate, box).length)
+            ctx.overlapsAt(box, a.id).length
           )
             continue;
+          if (stop?.()) return result;
+          if (separateRunOns && ctx.runsOnAt(candidate, box).length) continue;
+          if (stop?.()) return result;
           const struck = ctx.struckAt(box, a.id);
+          if (stop?.()) return result;
           if (struck.some((id) => !current.struck.includes(id))) continue;
           const gap = ctx.ownerGapAt(candidate, box) ?? 0;
           const cost =
@@ -123,6 +132,7 @@ export function separateLabels(
         }
       if (bestCost <= step * (radius + 1)) break;
     }
+    if (stop?.()) return result;
     if (best) {
       ctx.accept(best);
       edits.push({ kind: "upsert_schematic_annotation", annotation: best });

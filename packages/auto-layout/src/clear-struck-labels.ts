@@ -238,7 +238,7 @@ export function clearStruckLabels(
   for (const { anchor } of final.annotations)
     if (anchor.kind === "object")
       rows.set(anchor.objectId, (rows.get(anchor.objectId) ?? 0) + 1);
-  const strokes = wiresAtInk(ctx);
+  const strokes = wiresAtInk(ctx, stopped);
   const eligible = ctx.visible
     .filter(
       (a) =>
@@ -267,10 +267,14 @@ export function clearStruckLabels(
       a.anchor.kind === "object" ? owners.get(a.anchor.objectId) : undefined;
     if (a.anchor.kind === "object" && !body) return [];
     const box = ctx.measure(a).inkBounds;
+    if (stopped()) return [];
     const strikes = ctx.findingsAt(a).struck;
+    if (stopped()) return [];
     const struck = strikes.length > 0;
     const across = body ? separated(ctx, box, body.bounds) : false;
+    if (stopped()) return [];
     const touching = strokes(box).length > 0;
+    if (stopped()) return [];
     const directHit = touching || strikes.some((id) => owners.has(id));
     const captionOnly = !struck && !owner.flagAt(a) && !touching;
     const ambiguous =
@@ -293,6 +297,7 @@ export function clearStruckLabels(
     gateSource,
     resolver,
   );
+  if (stopped()) return drawing;
   const piece = (a: Annotation) =>
     pieceOf(final, resolver, topology, a, ctx.routing);
   const originals = new Map(gateSource.annotations.map((a) => [a.id, a]));
@@ -305,7 +310,9 @@ export function clearStruckLabels(
   const wirePenalty = (box: Rect) => {
     if (!strokes(box, Math.max(stroke, NET_LABEL_INK_ABOVE_WIRE)).length)
       return 0;
+    if (stopped()) return Infinity;
     if (!strokes(box, stroke).length) return 2 * grid;
+    if (stopped()) return Infinity;
     return strokes(box).length ? Infinity : 4 * grid;
   };
   let probes = 32768;
@@ -322,7 +329,9 @@ export function clearStruckLabels(
     if (seats.size >= limit || probes <= 0) break;
     const original = originals.get(a.id);
     if (original && (original.locked || before.flagAt(original))) continue;
+    if (stopped()) return drawing;
     const misread = owner.flagAt(a) !== undefined;
+    if (stopped()) return drawing;
     // R15 leaves a freed power name at the nearest pin when its
     // replacement stub has no horizontal leg. Keep that attachment
     // unless the result actually misidentifies the named supply.
@@ -389,6 +398,7 @@ export function clearStruckLabels(
             choices.push({ ...a, rotation: 270, alignment });
     }
     for (const choice of choices) {
+      if (stopped()) return drawing;
       if (best || probes <= 0) break;
       // Rank translations in the chosen orientation. Measuring from the
       // old corner would charge an in-place turn for the change of shape.
@@ -420,8 +430,11 @@ export function clearStruckLabels(
         if (
           distance > range + 1e-6 ||
           distance >= cost ||
+          stopped() ||
           !ctx.clearAt(seat, box) ||
+          stopped() ||
           owner.flagAt(seat, box) ||
+          stopped() ||
           (!body && piece(seat) !== current)
         )
           continue;
@@ -442,7 +455,9 @@ export function clearStruckLabels(
         if (captionOnly && broken) continue;
         const screened = body && separated(ctx, box, body.bounds);
         if (screened && (captionOnly || (!across && !directHit))) continue;
+        if (stopped()) return drawing;
         const enclosed = body && ctx.enclosedAt(box);
+        if (stopped()) return drawing;
         const pad = NET_LABEL_INK_ABOVE_WIRE / 2;
         const crowded =
           ctx.struckAt(
@@ -454,7 +469,9 @@ export function clearStruckLabels(
             },
             a.id,
           ).length > 0;
+        if (stopped()) return drawing;
         const nearbyLabels = ctx.labelsWithin(box, a.id, grid / 2).length;
+        if (stopped()) return drawing;
         if (captionOnly && (enclosed || crowded || nearbyLabels)) continue;
         const score =
           distance +
@@ -473,6 +490,7 @@ export function clearStruckLabels(
         }
       }
     }
+    if (stopped()) return drawing;
     if (best) {
       seats.set(a.id, best);
       ctx.accept(best);
@@ -533,8 +551,11 @@ export function clearStruckLabels(
     if (
       !at ||
       !labels.clearAt(at) ||
+      stopped() ||
       wireHits(labels.measure(at).inkBounds).length > 0 ||
+      stopped() ||
       replayed.flagAt(at) ||
+      stopped() ||
       (at.anchor.kind !== "object" &&
         pieceOf(after, resolver, actual, at, labels.routing) !== piece(seat)) ||
       !sameInk(

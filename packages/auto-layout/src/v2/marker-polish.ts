@@ -31,15 +31,19 @@ const samePoint = (a: Point, b: Point) => a.x === b.x && a.y === b.y;
 function clearanceConflicts(
   document: SchematicDocument,
   resolver: SymbolResolver,
+  stop?: () => boolean,
 ) {
   const ctx = createLabelClearanceContext(document, resolver);
-  return new Set(
-    ctx.visible.flatMap((annotation) =>
-      ctx
-        .struckAt(ctx.measure(annotation).inkBounds, annotation.id)
-        .map((id) => JSON.stringify([annotation.id, id])),
-    ),
-  );
+  const conflicts = new Set<string>();
+  for (const annotation of ctx.visible) {
+    if (stop?.()) return;
+    const box = ctx.measure(annotation).inkBounds;
+    if (stop?.()) return;
+    const hits = ctx.struckAt(box, annotation.id);
+    if (stop?.()) return;
+    for (const id of hits) conflicts.add(JSON.stringify([annotation.id, id]));
+  }
+  return conflicts;
 }
 
 function railDatumMoves(
@@ -166,7 +170,7 @@ export function polishMarkerPositionsV2(
 ) {
   let current = document;
   const accepted: SchematicEdit[] = [];
-  let conflicts: ReturnType<typeof clearanceConflicts> | undefined;
+  let conflicts: Set<string> | undefined;
   const move = (
     instance: Instance,
     position: Point,
@@ -193,11 +197,11 @@ export function polishMarkerPositionsV2(
       stop?.()
     )
       return;
-    conflicts ??= clearanceConflicts(current, resolver);
-    if (stop?.()) return;
-    const after = clearanceConflicts(next.document, resolver);
-    if (stop?.()) return;
-    if ([...after].some((conflict) => !conflicts?.has(conflict))) return;
+    conflicts ??= clearanceConflicts(current, resolver, stop);
+    if (!conflicts || stop?.()) return;
+    const after = clearanceConflicts(next.document, resolver, stop);
+    if (!after || stop?.()) return;
+    for (const conflict of after) if (!conflicts.has(conflict)) return;
     accepted.push(edit);
     current = next.document;
     conflicts = after;
