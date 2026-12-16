@@ -545,3 +545,21 @@ native success boundary, including an ordinary winner retained after
 optional search. Cover the public API with a synthetic diagram. Keep
 all rejection, fallback, fixed placement and ranking rules unchanged.
 The correction must leave accepted edits intact.
+
+## Fourteenth PR review follow-up
+
+Address the P2 on `00323b38`. A nonempty R150 owner map makes the
+full routing audit scan route pairs again. For final R10 warnings
+and the topology caption guard, read only drafting intersections.
+Use one implementation in routing-audit.ts for the full and partial
+audits. Share unfiltered contacts in a single planning scope, apply
+owner exemptions per call and never retain an interrupted result.
+Keep the route, pin, crossing and electrical checks in the full audit.
+Keep the serialized audit and all diagnostics identical.
+
+Cover the extra scan, contact identity, interrupted reads and owner
+filtering in v2-topology.test.ts. Update the specification, the review
+record and v2/topology-notes.ts. Repeat the local and corpus checks
+with the same frozen builds for all control strategies. Check the
+warning sequence on all five seeds and the editor-default requests.
+Do not change the strategies, stops, limits or scores.

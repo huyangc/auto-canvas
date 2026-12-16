@@ -613,6 +613,81 @@ export function crossingsByNet(
   return new Map([...points].map(([id, crossings]) => [id, crossings.size]));
 }
 
+// The R150 exemption depends on the caller. Share only unfiltered
+// contacts within one plan, and keep IDs separate from diagnostic text.
+const draftingKey = "draftingContacts";
+type DraftingContact = {
+  objectId: string;
+  instanceId?: string;
+  message: string;
+};
+
+function draftingContacts(
+  ink: ReturnType<typeof draftingBounds>,
+  boxes: ReturnType<typeof visibleInstanceBounds>,
+  routes: readonly AuditRoute[],
+) {
+  const hits: DraftingContact[] = [];
+  for (const { id, bounds } of ink) {
+    for (const box of boxes)
+      if (boxesIntersect(box.bounds, bounds))
+        hits.push({
+          objectId: id,
+          instanceId: box.id,
+          message: `Instance ${box.id} intersects drafting ${id}`,
+        });
+    for (const { route, geometry } of routes)
+      if (geometry.segments.some((s) => entersBox(s.from, s.to, bounds, 0)))
+        hits.push({
+          objectId: id,
+          message: `Route ${route.id} intersects drafting ${id}`,
+        });
+  }
+  return hits;
+}
+
+function draftingMessages(
+  hits: readonly DraftingContact[],
+  owners?: ReadonlyMap<string, string>,
+) {
+  const problems: string[] = [];
+  for (const { objectId, instanceId, message } of hits)
+    if (instanceId === undefined || instanceId !== owners?.get(objectId))
+      problems.push(message);
+  return problems;
+}
+
+/** Read R10 contacts without checking electrical connectivity or route pairs. */
+export function auditDrafting(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  owners?: ReadonlyMap<string, string>,
+  stop?: () => boolean,
+) {
+  if (stop?.()) return;
+  if (!document.drafting?.objects.length) return [];
+  const hits = planningMemo(
+    document,
+    resolver,
+    draftingKey,
+    () => {
+      const ink = draftingBounds(document, resolver);
+      if (stop?.()) return;
+      const boxes = visibleInstanceBounds(document, resolver);
+      const routes: AuditRoute[] = [];
+      for (const route of document.routes) {
+        if (stop?.()) return;
+        const geometry = plannedGeometry(document, resolver, route);
+        if (geometry) routes.push({ route, geometry });
+      }
+      if (stop?.()) return;
+      return draftingContacts(ink, boxes, routes);
+    },
+    (value) => value !== undefined,
+  );
+  if (hits && !stop?.()) return draftingMessages(hits, owners);
+}
+
 /** Replace only the R10 warnings describing drafting ink on this replay. */
 export function draftingDiagnostics(
   diagnostics: AutoLayoutDiagnostic[],
@@ -666,24 +741,16 @@ function computeAuditRouting(
       ? [{ route: r, geometry, bounds: routeBounds(geometry) }]
       : [];
   });
-  // Kept apart by origin: messages hold object ids, so text cannot classify.
-  const draftingProblems: string[] = [];
   const unsafeProblems: string[] = [];
   const boxes = visibleInstanceBounds(document, resolver);
-  const drafting = document.drafting?.objects.length
-    ? draftingBounds(document, resolver)
-    : [];
-  for (const { id, bounds } of drafting) {
-    for (const box of boxes)
-      if (
-        box.id !== preservedDraftingOwners.get(id) &&
-        boxesIntersect(box.bounds, bounds)
+  const draftingProblems = document.drafting?.objects.length
+    ? draftingMessages(
+        planningMemo(document, resolver, draftingKey, () =>
+          draftingContacts(draftingBounds(document, resolver), boxes, routes),
+        ),
+        preservedDraftingOwners,
       )
-        draftingProblems.push(`Instance ${box.id} intersects drafting ${id}`);
-    for (const { route, geometry } of routes)
-      if (geometry.segments.some((s) => entersBox(s.from, s.to, bounds, 0)))
-        draftingProblems.push(`Route ${route.id} intersects drafting ${id}`);
-  }
+    : [];
   const pinContacts = visiblePinContacts(document, resolver, routes);
   for (const { route, geometry, bounds } of routes) {
     const contacts = pinContacts.get(route.id);
