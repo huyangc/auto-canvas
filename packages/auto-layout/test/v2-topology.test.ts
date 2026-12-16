@@ -288,27 +288,117 @@ it("opens a shorter channel before emitting the ladder's first edit", () => {
   expect(details.wireLength).toBeLessThan(packed.wireLength);
 });
 
+function ladderWithMarkers(declared: boolean) {
+  const doc = ladder();
+  doc.instances.push({ id: "g2", symbolId: "ground", placement: null });
+  const rail = doc.nets.find((n) => n.id === "GND");
+  if (!rail) throw Error("Missing ground");
+  rail.terminals.push({ instanceId: "g2", pinName: "0" });
+  if (declared)
+    doc.connectivityEvidence.push(
+      { id: "src", kind: "spice-source", netId: "GND", sourceNetId: "GND" },
+      {
+        id: "claim",
+        kind: "name-claim",
+        netId: "GND",
+        name: "GND",
+        scope: "global",
+        powerDomain: "ground",
+        owner: { kind: "global-declaration", sourceNetId: "GND" },
+      },
+    );
+  return doc;
+}
+
+function railReplay() {
+  const { doc, ir, guide } = firstGuide(ladderWithMarkers(true));
+  const emitted = emitAndPolishLayoutV2(
+    ir,
+    guide,
+    resolver,
+    options,
+    captureMarkerAnchorsV2(doc, resolver),
+  );
+  if (!emitted?.gate0.ok) throw Error("Missing rail drawing");
+  return { ir, seed: guide.candidate, replay: emitted.finalDocument };
+}
+
+it.each(["swapped", "absent"] as const)(
+  "reads the replayed rail trees with %s guide membership",
+  (mode) => {
+    const { ir, seed, replay } = railReplay();
+    const expected = seed.localRailClusters?.get("GND");
+    const [a, b] = expected ?? [];
+    if (!a?.[0] || !a[1] || !b?.[0] || !b[1])
+      throw Error("Missing rail clusters");
+    const other = new Map(seed.localRailClusters);
+    if (mode === "swapped")
+      other.set("GND", [
+        [a[0], b[1]],
+        [b[0], a[1]],
+      ]);
+    else other.delete("GND");
+    const alternate = { ...seed, localRailClusters: other };
+    const snapshot = structuredClone(other);
+    const graph = graphOps.feedback(
+      ir,
+      alternate,
+      replay,
+      resolver,
+      () => false,
+    );
+    if (!graph) throw Error("Valid local marker drawing was rejected");
+    const trees = [...graph.trees.keys()].filter((t) => t.netId === "GND");
+    expect(trees).toHaveLength(2);
+    expect(trees.map((t) => t.terminals)).toEqual(
+      expect.arrayContaining(expected!),
+    );
+    const proxy = vi.spyOn(scoring, "scorePlacementProxyV2");
+    try {
+      initialLayouts(ir, graph, alternate, resolver, () => false).next();
+      expect(proxy).toHaveBeenCalled();
+      for (const [, , clusters] of proxy.mock.calls)
+        expect(clusters?.get("GND")).toEqual(expect.arrayContaining(expected!));
+      expect(other).toEqual(snapshot);
+    } finally {
+      proxy.mockRestore();
+    }
+  },
+);
+
+it.each(["first route", "final route", "rail projection"] as const)(
+  "interrupts feedback on the %s without starting another read",
+  (phase) => {
+    const { ir, seed, replay } = railReplay();
+    const route = vi.spyOn(planning, "plannedGeometry");
+    const physical = vi.spyOn(derived, "deriveElectricalTopologyProjection");
+    try {
+      const stop = () =>
+        phase === "rail projection"
+          ? physical.mock.calls.length > 0
+          : route.mock.calls.length >=
+            (phase === "first route" ? 1 : replay.routes.length);
+      expect(
+        graphOps.feedback(ir, seed, replay, resolver, stop),
+      ).toBeUndefined();
+      expect(route).toHaveBeenCalledTimes(
+        phase === "first route" ? 1 : replay.routes.length,
+      );
+      expect(physical).toHaveBeenCalledTimes(
+        phase === "rail projection" ? 1 : 0,
+      );
+      expect(graphOps.feedback(ir, seed, replay, resolver)).toBeDefined();
+    } finally {
+      route.mockRestore();
+      physical.mockRestore();
+    }
+  },
+);
+
 it.each([false, true])(
   "keeps physical ground trees consistent with their global name claim (%s)",
   (declared) => {
-    const doc = ladder();
-    doc.instances.push({ id: "g2", symbolId: "ground", placement: null });
-    const rail = doc.nets.find((n) => n.id === "GND");
-    if (!rail) throw Error("Missing ground");
-    rail.terminals.push({ instanceId: "g2", pinName: "0" });
-    if (declared)
-      doc.connectivityEvidence.push(
-        { id: "src", kind: "spice-source", netId: "GND", sourceNetId: "GND" },
-        {
-          id: "claim",
-          kind: "name-claim",
-          netId: "GND",
-          name: "GND",
-          scope: "global",
-          powerDomain: "ground",
-          owner: { kind: "global-declaration", sourceNetId: "GND" },
-        },
-      );
+    const doc = ladderWithMarkers(declared);
     const { ir, guide } = firstGuide(doc);
     const [next] = prepareTopologyV2(
       ir,

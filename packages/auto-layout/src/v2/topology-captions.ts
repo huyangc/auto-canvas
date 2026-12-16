@@ -41,8 +41,8 @@ export function clearCaptions(
   if (stop()) return;
   const wires = wiresAtInk(ctx, stop);
   if (stop()) return;
-  const guides = captionGuides(doc, ctx);
-  if (stop()) return;
+  const guides = captionGuides(doc, ctx, stop);
+  if (!guides || stop()) return;
   const grid = doc.presentation.grid;
   const bodies = new Map(
     visibleInstanceBounds(doc, resolver).map((b) => [b.id, b.bounds]),
@@ -50,9 +50,11 @@ export function clearCaptions(
   if (stop()) return;
   const owners = new Map<string, number>();
   for (const { anchor } of doc.annotations) {
+    if (stop()) return;
     if (anchor.kind === "object")
       owners.set(anchor.objectId, (owners.get(anchor.objectId) ?? 0) + 1);
   }
+  if (stop()) return;
   const edits = [...drawing.result.edits];
   // Scan in distance order. Cap both the radius and the probe count
   // independently of the document's grid setting.
@@ -115,6 +117,7 @@ export function clearCaptions(
         },
       };
       const box = ctx.measure(seat).inkBounds;
+      if (stop()) return;
       const reach = gap(box, body);
       if (
         reach > Math.max(1.5 * grid, away) ||

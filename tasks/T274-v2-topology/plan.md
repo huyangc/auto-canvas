@@ -746,3 +746,27 @@ Update the specification and review evidence. Exercise cancellation
 and uninterrupted retries of both searches in v2-topology-guards.test.ts.
 Repeat the same acceptance and comparison commands. Do not change
 placement proposals, scoring, cohorts, limits, timeouts or CI.
+
+## Twenty-third PR review follow-up
+
+Resolve three P2 findings on `8df345da`. In packages/auto-layout/src
+use the replay's physical components for local marker membership in
+v2/topology-graph.ts. A different guide may supply stable ordering
+but must not join two independent trees or decide which host belongs
+to a marker. Pass the reconstructed clusters through v2/topology-search.ts
+for structure checks, proxy costs and emission. Preserve the previous
+search budget, ordering of unchanged trees, scoring, safety checks and
+refusal of unsupported drawings.
+
+Pass the reserve from v2/topology.ts to feedback reconstruction.
+Stop before a new route read, before physical projection and before
+graph connection. In drawing-labels.ts check the reserve during
+caption grouping and before returning guides. Use the interruptible
+path from v2/topology-captions.ts, caption-lines.ts and
+clear-struck-labels.ts. Complete untimed grouping as before.
+
+Add crossed marker assignment, replay cancellation, retry and caption
+measurement tests in v2-topology{,-guards}.test.ts. Update the
+specification and review record. Repeat full acceptance. Apply the
+same correctness fixes to all comparison builds, keeping the frozen
+search schedules and the same input cohorts.

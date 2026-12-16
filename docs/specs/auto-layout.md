@@ -2349,6 +2349,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   queries for each object, including after processing the previous
   contacts. While collecting drafting intersections check between
   objects, instances and routes. Cache only complete contact lists.
+  While reconstructing feedback, check between route measurements and
+  before resolving physical components and connecting the graph. Check
+  between caption measurements on both axes and discard partial groups.
   Check between segment projections when locating a drafting group or
   following its owner. When writing an anchor against the drawn routes,
   check between centerline lookups even if normalization changed the leg.
@@ -2403,7 +2406,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   input and output sides, through connections to blocks and receiving
   gates, centred tails and T branches, repeated rows, parallel load
   pitch and drafting ownership. Identify the physical tree of each
-  wire and junction by the terminals connected to it. Keep separate
+  wire and junction by the terminals connected to it. When rebuilding
+  a local rail from a replay, use its physical components to associate
+  each host with its marker, including for proxy scoring and emission.
+  The provisional guide may order the trees but cannot assign their
+  membership to a different drawing. Keep separate
   local trees of the same Base Net distinct when following a caption,
   comparing its owner and checking its wire, stroke and dot contacts.
   Recreating branch and junction IDs on the same tree is allowed.

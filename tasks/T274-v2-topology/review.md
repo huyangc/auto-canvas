@@ -868,3 +868,57 @@ edit hashes, energies and routing metrics. All 2,088 original-input
 Gate 0 reports matched. All 1,085 interrupted trials passed replay and
 Gate 0. Of these, 522 retained a verified improvement and 563 kept
 the original.
+
+## Round 23 — changes-requested
+
+Independent review passed all 2,116 regular layout tests. A replay
+can come from another placement. Reconstructing it with the guide's
+local rail membership may reject valid trees. Two loops can keep
+reading route geometry or caption positions after the reserve expires.
+
+### Fix and verification
+
+The `8df345da` CI run again exceeded 15 timings in nine files.
+For comparison, the main branch run 49549538207 exceeded eight
+limits, including the same large cascade and latch. All previous
+engine jobs completed successfully. Keep the tests, limits and CI
+settings intact.
+
+The seven new tests failed before this fix. Two exercise a guide
+whose rail hosts are swapped or absent. The physical components of
+the replay now control the membership of each tree and the proxy
+score. Guide order breaks ties only. Three tests check interruption
+at the first or last route read and at the physical projection.
+Two more stop caption grouping on the first and second axes.
+Uninterrupted queries still run after a cancellation.
+
+Also checked the 2,045 native V2 replays from the previously saved
+full run. Of 1,237 drawings with a local marker policy, 1,235 had
+multiple components on a common rail. Rotate the host assignments
+in the guide for each of these drawings while retaining the original
+drawing. The previous feedback reader rejected all 1,235 mismatches.
+The new reader reconstructed all 11,753 trees with 11,771 host pins.
+This is a deliberately perturbed input count. It does not measure
+how often real searches encounter a different guide.
+
+Both topology files passed 145 tests, the four focused files 248 and
+the ten timing-sensitive files 240. The two symmetry tests took 15.78
+and 6.78 seconds, the cascade 2.37 and the latch 2.59 seconds. The
+layout, editor layout and derived suites passed 2,123, 126 and 524
+tests respectively. The separate signal-track run passed 18. All
+static checks, component and vendor checks and 51 slow tests passed.
+The slow run skipped 25 optional Python tests.
+
+All 700 compiled files matched the snapshot. All 3,000 weighted route
+comparisons matched. All 19 stress drawings kept the previous edit
+hashes, energies and routing metrics. All 2,088 original-input Gate 0
+reports matched. All 1,085 injected interruptions passed replay and
+Gate 0. Of these, 522 retained a verified improvement and 563 kept the
+original.
+
+Python 3.14 and NetworkX 3.7 passed 23 of 25 on the first run while
+synthetic tests were running, then 24 of 25 in isolation. The
+25-cell budget test passed on the second run. Both runs failed the
+known RC fixture comparison at plan.slow.test.ts:147. Both the project
+and SVG matched the main branch outputs byte for byte in both runs.
+Electrical equivalence passed.

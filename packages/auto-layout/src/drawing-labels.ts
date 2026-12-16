@@ -35,15 +35,32 @@ export const CAPTION_TIE = 1e-7;
 // A name can be easy to read by itself and still interrupt a column
 // of port names or the shared baseline of a differential pair. Match
 // both the device axis and the text axis before preserving a line.
-export function captionLines(doc: SchematicDocument, ctx: Context) {
+type Line = { axis: "x" | "y"; family: string; members: Annotation[] };
+type CaptionLines = { families: Map<string, string>; lines: Line[] };
+
+export function captionLines(
+  doc: SchematicDocument,
+  ctx: Context,
+): CaptionLines;
+export function captionLines(
+  doc: SchematicDocument,
+  ctx: Context,
+  stop: (() => boolean) | undefined,
+): CaptionLines | undefined;
+export function captionLines(
+  doc: SchematicDocument,
+  ctx: Context,
+  stop?: () => boolean,
+) {
+  if (stop?.()) return;
   const families = new Map(
     doc.instances.map((i) => [i.id, alignmentFamily(i.symbolId)]),
   );
-  type Line = { axis: "x" | "y"; family: string; members: Annotation[] };
   const lines: Line[] = [];
   for (const axis of ["x", "y"] as const) {
     const groups = new Map<string, Line>();
     for (const a of ctx.visible) {
+      if (stop?.()) return;
       if (a.anchor.kind !== "object") continue;
       const family = families.get(a.anchor.objectId);
       if (!family) continue;
@@ -59,10 +76,12 @@ export function captionLines(doc: SchematicDocument, ctx: Context) {
       if (group) group.members.push(a);
       else groups.set(key, { axis, family, members: [a] });
     }
-    for (const line of groups.values())
+    for (const line of groups.values()) {
+      if (stop?.()) return;
       if (line.members.length > 1) lines.push(line);
+    }
   }
-  return { families, lines };
+  if (!stop?.()) return { families, lines };
 }
 
 export function oppositePortSide(body: Rect, old: Rect, box: Rect) {
@@ -73,11 +92,21 @@ export function oppositePortSide(body: Rect, old: Rect, box: Rect) {
       old[axis] >= body[axis] + body[size]);
   return opposite("x", "width") || opposite("y", "height");
 }
-export function captionGuides(doc: SchematicDocument, ctx: Context) {
-  const { families, lines } = captionLines(doc, ctx);
+export function captionGuides(
+  doc: SchematicDocument,
+  ctx: Context,
+  stop?: () => boolean,
+) {
+  const grouping = captionLines(doc, ctx, stop);
+  if (!grouping) return;
+  const { families, lines } = grouping;
   const shared = { x: new Set<string>(), y: new Set<string>() };
   for (const { axis, members } of lines)
-    for (const a of members) shared[axis].add(a.id);
+    for (const a of members) {
+      if (stop?.()) return;
+      shared[axis].add(a.id);
+    }
+  if (stop?.()) return;
   return (
     a: Annotation,
     seat: Annotation,

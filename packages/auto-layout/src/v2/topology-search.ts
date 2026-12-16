@@ -197,6 +197,9 @@ export function* initialLayouts(
   mode: SearchMode = "align",
 ): LayoutSearch {
   if (stop()) return;
+  // Keep the marker assignment of this start through scoring and emission.
+  if (initial.replayedRails)
+    seed = { ...seed, localRailClusters: initial.replayedRails };
   guards ??= constraints(ir, initial, seed, resolver);
   if (stop()) return;
   let best = measure(ir, initial);
