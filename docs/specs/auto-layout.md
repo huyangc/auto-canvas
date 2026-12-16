@@ -2355,9 +2355,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   An interrupted read is not an empty list of defects. Check between
   an owner margin and a wire sightline query. When identifying a
   drafting object's physical tree, check after projection and while
-  reading its terminals, routes
-  and junctions. Cache only a complete index. Check between contact
-  and junction dot queries for each object, including after processing
+  reading its terminals, routes and junctions. Cache only a complete
+  index. Check between contact and junction dot queries for each
+  object, including after processing
   the previous contacts. While collecting drafting intersections check
   between objects, instances and routes. Apply this also in the full
   planner routing audit, including both replays of a drafting group.
@@ -2368,8 +2368,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   before resolving physical components and connecting the graph. Check
   between caption measurements on both axes and discard partial groups.
   Check between segment projections when locating a drafting group or
-  following its owner. When writing an anchor against the drawn routes,
-  check between centerline lookups even if normalization changed the leg.
+  following its owner. For free text, check between projections even
+  on a single source route. A single hit within reach is enough to
+  rule out device ownership. When writing an anchor against the drawn
+  routes, check between centerline lookups even if normalization
+  changed the leg.
   Check before moving to the next object in a group, before
   retrying Base Net pin lookups on the Logical Net in either drawing,
   after port clearance before scanning net ownership, between

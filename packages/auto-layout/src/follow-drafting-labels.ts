@@ -3,7 +3,6 @@ import {
   createLabelClearanceContext,
   deriveDocumentContactEvidence,
   endpointKey,
-  nearestRouteSegment,
   projectPointToRouteSegment,
   resolveDraftingObjectGeometry,
   type ResolvedRouteSegment,
@@ -172,14 +171,17 @@ function labelTargets(
       };
     }
     if (anchor.kind !== "free" || withinReach) return;
-    // A wire caption can lie beside a device. Avoid inferring device ownership there.
+    // Source routes are not limited by the provisional layout's segment
+    // budget. One hit rules out device ownership, so never sort all the
+    // projections of a long wire or start the next after interruption.
+    const limit = reach * reach;
     for (const route of sourceRouting.routes.values()) {
       if (stop?.()) return;
-      if (
-        (nearestRouteSegment(route, at)?.distanceSquared ?? Infinity) <=
-        reach * reach
-      )
-        return;
+      for (const segment of route.segments) {
+        if (stop?.()) return;
+        const hit = projectPointToRouteSegment(at, segment);
+        if (hit && hit.distanceSquared <= limit) return;
+      }
     }
     if (stop?.()) return;
     const neighbors = parts

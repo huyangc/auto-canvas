@@ -1282,3 +1282,55 @@ originals. All 661 V1 replays matched the baseline. Both runs on
 the 100 unplaced CircuitThink netlists matched the preceding revision,
 with 96 improvements. Of 61 with independent unmarked connectivity,
 58 improved.
+
+## Round 31 — changes-requested
+
+The independent review of `c3ec02e7` found one P2 issue. Free text
+ownership invokes a nearest-segment query for each source route.
+A single input route need not fit the size limit on provisional
+layouts. A timed trial can project and sort every segment of that
+route before its next stop check.
+
+### Fix and verification
+
+Both CI jobs on `c3ec02e7` passed on the first attempt. The regular
+suite passed 11,551 tests and skipped seven.
+
+Free captions use the same projected distance and inclusive reach
+as before. One qualifying segment ends the search. Check the reserve
+before each projection. Four regression tests with valid previews
+failed on `c3ec02e7` and passed with this change. They cover first and
+last hits and stopping after one or two projections on a single route.
+
+Applied both implementations to existing layout edits for all 295
+replays with drafting objects. Of those, 279 source drawings had
+free text and 239 had both free text and a multi-segment wire. The
+old and new results matched with and without a stop signal. Across
+813 interruptions the input edits were preserved, and complete
+retries matched. Synthetic routes of 3, 5, 33, 513 and 1,025
+segments showed one additional check per additional segment.
+Interruptions at the first, middle and last checks preserved the
+edits and all retries matched the original result.
+
+Both topology suites passed 187 tests. The four focused files
+passed 290 tests and the eleven timing-sensitive files passed 262
+tests serially. The symmetry cases took 14.37, 6.02 and 5.55
+seconds, the latch 2.10 and the cascade 2.30 seconds. The full layout
+run passed 2,165 tests, editor layout 126, derived 524, routing 26
+and signal tracks 18. The build, static checks, documentation,
+component and vendor checks passed.
+
+The slow run passed 51, skipping 25 optional Python tests. Running
+the bridge explicitly with Python 3.14 and NetworkX 3.7 during
+parallel verification passed 22 of 25. The engine cancellation and
+25-cell budget assertions failed under load. The RC snapshot still
+differed from the fixture. The actual project and SVG matched the
+main branch output byte for byte. Electrical equivalence passed.
+Report the isolated rerun separately on the PR.
+
+All 700 compiled files matched the snapshot. All 3,000 weighted
+route comparisons matched. The 19 stress drawings retained edit
+hashes, energies and routing metrics. All 2,088 original-input
+integrity reports matched. All 1,085 interrupted trials passed
+replay and Gate 0, keeping 522 verified improvements and 563
+originals.

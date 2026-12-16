@@ -907,3 +907,14 @@ documents, hidden labels and unrelated captions. Check that a flag
 scan never creates a clearance index. Update the specification and
 review log. Repeat acceptance without changing thresholds, timing
 or the evaluation protocol.
+
+## Thirty-first PR review follow-up
+
+Check the topology reserve between projections on one authored
+route in `packages/auto-layout/src/follow-drafting-labels.ts`.
+A free caption within reach of any wire must not follow a device.
+The position of the nearest segment is irrelevant. Stop on the
+first hit using the existing projection and reach. Preserve the
+untimed decision. Cover first and last hits, interruption on one
+polyline and a complete retry. Validate on synthetic route geometry
+and on existing drawings before running the full protocol.
