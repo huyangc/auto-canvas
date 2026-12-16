@@ -96,6 +96,7 @@ export function choosePayloads(
   folder: string,
   digest: string,
   exclude?: WirePlan,
+  draftsOnly = false,
 ) {
   let best:
     { wire: WirePlan; key: ReturnType<typeof selectionKey> } | undefined;
@@ -105,6 +106,7 @@ export function choosePayloads(
       readCandidate(folder, join(folder, file)),
       digest,
     );
+    if (draftsOnly && wire.result_kind !== "editable_draft") continue;
     if (
       exclude &&
       String(wire.selected_candidate) === String(exclude.selected_candidate)
@@ -148,7 +150,20 @@ function readWinner(folder: string, digest: string, expected?: unknown) {
   return wire;
 }
 
-export function chooseEditableWire(folder: string, digest: string) {
+// The core saves its selected placement before the bridge exports the wire
+// plan. A timeout or a failed export in that interval must not unlock it.
+export function hasEngineSelection(folder: string) {
+  return (
+    existsSync(join(folder, "layout-input-placement.json")) ||
+    existsSync(join(folder, "flow-winner.json"))
+  );
+}
+
+export function chooseEditableWire(
+  folder: string,
+  digest: string,
+  { web = false } = {},
+) {
   const winner = join(folder, "flow-winner.json");
   const summary = join(folder, "editable-engine-report.json");
   const report = existsSync(summary)
@@ -164,9 +179,12 @@ export function chooseEditableWire(folder: string, digest: string) {
       throw new Error("Stale candidate selection");
     return readWinner(folder, digest, report?.selected_candidate);
   }
-  if (report?.wire_plan && resolve(report.wire_plan) === resolve(winner))
+  if (
+    (report?.wire_plan && resolve(report.wire_plan) === resolve(winner)) ||
+    (web && hasEngineSelection(folder))
+  )
     throw new Error("Missing published flow winner");
-  const checkpoint = choosePayloads(folder, digest);
+  const checkpoint = choosePayloads(folder, digest, undefined, web);
   if (!checkpoint)
     throw new Error(
       "No safe full-device layout was available for manual routing",
@@ -182,6 +200,7 @@ export function chooseEditableWire(folder: string, digest: string) {
         digest,
         "Stale candidate selection",
       );
+      if (web && selected.result_kind !== "editable_draft") return checkpoint;
       return selected.result_kind === "editable_draft" &&
         checkpoint.result_kind !== "editable_draft"
         ? checkpoint

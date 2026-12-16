@@ -320,7 +320,7 @@ it.skipIf(!available).each(["placed", "refused", "over reservation"])(
 
 it
   .skipIf(!available || process.platform === "win32")
-  .each(["complete", "draft", "refused"])(
+  .each(["complete", "draft", "refused", "interrupted-export"])(
   "retries a presented RC draft and keeps the selected output (plain %s)",
   async (plainOutcome) => {
     const folder = mkdtempSync(join(tmpdir(), "n2s-web-draft-retry-"));
@@ -343,6 +343,10 @@ if out.parent.name == 'cell-1':
         os.execvp(python, [python, *sys.argv[1:]])
     if ${JSON.stringify(plainOutcome)} == 'refused':
         sys.exit(1)
+    if ${JSON.stringify(plainOutcome)} == 'interrupted-export':
+        out.mkdir()
+        (out / 'layout-input-placement.json').write_text('{}')
+        sys.exit(124)
 profile = pathlib.Path(sys.argv[sys.argv.index('--profile') + 1])
 wire = json.loads(pathlib.Path(${JSON.stringify(fixture)}).read_text())
 wire['source_hash'] = json.loads(profile.read_text())['source']['sha256']
@@ -363,6 +367,20 @@ sys.exit(124)
       );
       const complete = plainOutcome === "complete";
       expect(existsSync(join(folder, "plain-started"))).toBe(true);
+      if (plainOutcome === "interrupted-export") {
+        expect(row.resultKind).toBeUndefined();
+        expect(row.result.edits).toEqual([]);
+        expect(row.result.diagnostics[0].code).toBe(
+          "NETLIST2SCHEMATIC_REFUSED",
+        );
+        expect(existsSync(join(folder, "cell-1-presented"))).toBe(false);
+        expect(
+          existsSync(
+            join(folder, "cell-1/engine-result/layout-input-placement.json"),
+          ),
+        ).toBe(true);
+        return;
+      }
       expect(row.resultKind).toBe(complete ? "complete" : "editable_draft");
       expect(row.result.diagnostics).toEqual([
         complete

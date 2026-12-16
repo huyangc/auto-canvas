@@ -35,6 +35,38 @@ afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
 });
 
+it("limits an interrupted web run to drafts until a saved selection locks the drawing", () => {
+  const dir = temporary();
+  const partial = draft();
+  const digest = partial.source_hash!;
+  const full = join(dir, "candidate-3-wire-plan.json");
+  writeFileSync(
+    full,
+    JSON.stringify({
+      ...partial,
+      result_kind: "complete",
+      selected_candidate: "3",
+      metrics: { bends: 2, crossings: 0, wirelength: 180 },
+      validation: { geometry_valid: true, valid: true, complete: true },
+    }),
+  );
+  const web = () => chooseEditableWire(dir, digest, { web: true });
+  expect(web).toThrow("No safe full-device layout");
+  writeFileSync(
+    join(dir, "candidate-2-wire-plan.json"),
+    JSON.stringify(partial),
+  );
+  expect(chooseEditableWire(dir, digest).selected_candidate).toBe("3");
+  expect(web().result_kind).toBe("editable_draft");
+  writeFileSync(
+    join(dir, "editable-engine-report.json"),
+    JSON.stringify({ wire_plan: full }),
+  );
+  expect(web().result_kind).toBe("editable_draft");
+  writeFileSync(join(dir, "layout-input-placement.json"), "{}");
+  expect(web).toThrow("Missing published flow winner");
+});
+
 it.each(["native-rc-filters", "wired-rc-filters"])(
   "round-trips the upstream %s draft with only the two signal flightlines",
   (name) => {

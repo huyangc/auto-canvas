@@ -53,8 +53,11 @@ engines, model definitions, or the global graph comparison policy.
 
 ## Web winner fidelity follow-up
 
-Keep the published engine choice through rail presentation and native replay.
-Only editor-added signal ports and their leads may be re-seated after a refusal.
+Keep the selected engine drawing through export, rail presentation and native replay.
+An adapter retry can move editor-added signal ports and their leads. Native
+supply symbols and their short leads can still be fitted to the editor's symbol
+bounds. Preserve the host terminals, all device poses and core signal routes.
+Only an interrupted run without a selected drawing may return a verified draft.
 Preserve the previous drawing if the same winner cannot pass all checks.
 Compare the imported netlists against the 352 recorded engine outputs,
 including device transforms, signal coverage and real editor transactions.

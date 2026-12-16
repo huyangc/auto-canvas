@@ -517,15 +517,10 @@ async function runDocument(
         seconds + 1,
         { reserve: Math.max(2, finishing - 1), allowTimeout: true },
       );
-      wire = chooseEditableWire(core, inputHash);
+      wire = chooseEditableWire(core, inputHash, {
+        web: options.webTerminalOrder !== undefined,
+      });
       if (options.webTerminalOrder) {
-        if (
-          wire.result_kind !== "editable_draft" &&
-          !existsSync(join(core, "flow-winner.json"))
-        )
-          throw new Error(
-            "A checkpoint cannot replace an unpublished web layout winner",
-          );
         report.engine_selection = {
           candidate: wire.selected_candidate,
           kind: wire.result_kind,
