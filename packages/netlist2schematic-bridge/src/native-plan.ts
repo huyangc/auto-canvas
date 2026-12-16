@@ -1033,7 +1033,7 @@ function planOnGrid(
   }
 
   const counts = new Map<string, number>();
-  const bodies = reseatSignalPorts
+  const footprints = reseatSignalPorts
     ? visibleInstanceBounds(
         {
           ...doc,
@@ -1048,8 +1048,9 @@ function planOnGrid(
           ],
         },
         resolver,
-      ).map((item) => item.bounds)
+      )
     : undefined;
+  const bodies = footprints?.map((item) => item.bounds);
   for (const port of profile.ports) {
     const alias = profile.net_names[port.net_id];
     if (alias === undefined)
@@ -1063,7 +1064,7 @@ function planOnGrid(
     const preferred = ({ pin, component }: Host) =>
       wanted.includes(pin.name) &&
       !(pin.name === "B" && component.engine_id.startsWith("M"));
-    const { pin } = choices.reduce((a, b) => {
+    const { pin, component } = choices.reduce((a, b) => {
       const order =
         Number(preferred(a)) - Number(preferred(b)) ||
         compareText(b.component.instance_id, a.component.instance_id) ||
@@ -1091,6 +1092,8 @@ function planOnGrid(
           other === alias ? [] : paths,
         ),
         bodies,
+        host: footprints?.find((item) => item.id === component.instance_id)
+          ?.bounds,
         box,
         landing: raw.landing,
         rotation: initialRotation,

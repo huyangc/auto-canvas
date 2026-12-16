@@ -57,7 +57,8 @@ Keep the selected engine drawing through export, rail presentation and native re
 An adapter retry can move editor-added signal ports and their leads. Native
 supply symbols and their short leads can still be fitted to the editor's symbol
 bounds. Preserve the host terminals, all device poses and core signal routes.
-Only an interrupted run without a selected drawing may return a verified draft.
+After candidate exhaustion, retain only an explicitly selected manual draft.
+Only an interrupted run without a selection may rank partial checkpoints.
 Preserve the previous drawing if the same winner cannot pass all checks.
 Compare the imported netlists against the 352 recorded engine outputs,
 including device transforms, signal coverage and real editor transactions.

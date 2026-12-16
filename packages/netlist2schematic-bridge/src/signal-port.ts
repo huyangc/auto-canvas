@@ -48,6 +48,7 @@ export function signalPortLeaf({
   lines,
   others,
   bodies,
+  host,
   box,
   landing,
   rotation,
@@ -58,6 +59,7 @@ export function signalPortLeaf({
   lines: Segment[];
   others: Segment[];
   bodies: Rect[];
+  host?: Rect | undefined;
   box: Rect;
   landing: Point;
   rotation: Rotation;
@@ -91,6 +93,24 @@ export function signalPortLeaf({
   );
   const obstacles = [...tree, ...other].map(extent);
   const foreign = other.map(extent);
+  // An unwired terminal may be just inside the padding of its own symbol.
+  // Allow only the outward exit through the nearest face. The port body
+  // still has to clear that host and every other obstacle.
+  const exit =
+    host && isolated && overlaps(extent([source, source]), host, 0)
+      ? ([
+          [host.x + host.width - source.x, direction.x],
+          [source.x - host.x, -direction.x],
+          [host.y + host.height - source.y, direction.y],
+          [source.y - host.y, -direction.y],
+        ] as const)
+      : undefined;
+  const ownExit = exit?.some(
+    ([gap, outward]) =>
+      outward === 1 &&
+      gap <= Math.max(4, pitch) &&
+      exit.every(([otherGap]) => gap <= otherGap),
+  );
   for (const tap of ordered) {
     for (const turn of turns) {
       if (same(tap, source) && turn !== 0) continue;
@@ -105,7 +125,13 @@ export function signalPortLeaf({
         });
         const bounds = { ...shape, ...translate(anchor, shape) };
         const lead = extent([tap, anchor]);
-        if (bodies.some((b) => overlaps(bounds, b, 2) || overlaps(lead, b, 0)))
+        if (
+          bodies.some(
+            (b) =>
+              overlaps(bounds, b, 2) ||
+              (overlaps(lead, b, 0) && !(ownExit && b === host)),
+          )
+        )
           continue;
         if (obstacles.some((b) => overlaps(bounds, b, 2))) continue;
         if (foreign.some((b) => overlaps(lead, b, 2))) continue;

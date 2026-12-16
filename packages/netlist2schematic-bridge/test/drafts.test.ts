@@ -50,7 +50,8 @@ it("limits an interrupted web run to drafts until a saved selection locks the dr
       validation: { geometry_valid: true, valid: true, complete: true },
     }),
   );
-  const web = () => chooseEditableWire(dir, digest, { web: true });
+  const web = () =>
+    chooseEditableWire(dir, digest, { web: true, interrupted: true });
   expect(web).toThrow("No safe full-device layout");
   writeFileSync(
     join(dir, "candidate-2-wire-plan.json"),
@@ -58,11 +59,28 @@ it("limits an interrupted web run to drafts until a saved selection locks the dr
   );
   expect(chooseEditableWire(dir, digest).selected_candidate).toBe("3");
   expect(web().result_kind).toBe("editable_draft");
+  const normal = () => chooseEditableWire(dir, digest, { web: true });
+  expect(normal).toThrow("No engine-selected web drawing");
+  writeFileSync(
+    join(dir, "editable-engine-report.json"),
+    JSON.stringify({
+      status: "editable_draft",
+      selected_candidate: partial.selected_candidate,
+      wire_plan: join(dir, "candidate-2-wire-plan.json"),
+    }),
+  );
+  expect(normal().result_kind).toBe("editable_draft");
   writeFileSync(
     join(dir, "editable-engine-report.json"),
     JSON.stringify({ wire_plan: full }),
   );
   expect(web().result_kind).toBe("editable_draft");
+  writeFileSync(
+    join(dir, "flow-selection.json"),
+    JSON.stringify({ selected_candidate: "4", source_hash: digest }),
+  );
+  expect(web).toThrow("Missing published flow winner");
+  rmSync(join(dir, "flow-selection.json"));
   writeFileSync(join(dir, "layout-input-placement.json"), "{}");
   expect(web).toThrow("Missing published flow winner");
 });
@@ -414,6 +432,21 @@ it.each(["1", "2", "3", "4"])(
     };
     writeFileSync(winner, JSON.stringify(selected));
     expect(chooseEditableWire(dir, digest).metrics.wirelength).toBe(400);
+    const decision = join(dir, "flow-selection.json");
+    writeFileSync(
+      decision,
+      JSON.stringify({ source_hash: digest, selected_candidate: "other" }),
+    );
+    expect(() => chooseEditableWire(dir, digest, { web: true })).toThrow(
+      "differs from the engine selection",
+    );
+    writeFileSync(
+      decision,
+      JSON.stringify({ source_hash: digest, selected_candidate: id }),
+    );
+    expect(
+      chooseEditableWire(dir, digest, { web: true }).selected_candidate,
+    ).toBe(id);
     writeFileSync(
       join(dir, "editable-engine-report.json"),
       JSON.stringify({ wire_plan: winner, selected_candidate: id }),
