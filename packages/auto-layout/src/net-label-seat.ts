@@ -130,13 +130,18 @@ export function pieceOf(
 }
 
 /** The terminal keys of `piece` on a Document with `topology`. */
-export const terminalsOf = (
+export function terminalsOf(
   topology: ElectricalTopologyProjection,
   piece: string,
-) =>
-  [...topology.endpointToPhysicalComponent]
-    .filter(([key, owner]) => owner === piece && key.startsWith("terminal:"))
-    .map(([key]) => key);
+  stopped?: () => boolean,
+) {
+  const pins: string[] = [];
+  for (const [key, owner] of topology.endpointToPhysicalComponent) {
+    if (stopped?.()) return;
+    if (owner === piece && key.startsWith("terminal:")) pins.push(key);
+  }
+  if (!stopped?.()) return pins;
+}
 
 /** Whether `label` names a ground rail: below the rail is its outer side. */
 const namesGround = (document: SchematicDocument, label: Annotation) =>
@@ -367,11 +372,12 @@ export function followNetLabels(
       ? pieceOf(source, resolver, sourceTopology, original)
       : undefined;
     if (stop?.()) return result;
-    const pins = new Set(
-      named ? terminalsOf(sourceTopology, named) : ([] as string[]),
-    );
+    const terminals = named ? terminalsOf(sourceTopology, named, stop) : [];
+    if (!terminals || stop?.()) return result;
+    const pins = new Set(terminals);
     if (original)
       for (const key of pins) {
+        if (stop?.()) return result;
         const piece = topology.endpointToPhysicalComponent.get(key);
         if (piece) pieces.add(piece);
       }

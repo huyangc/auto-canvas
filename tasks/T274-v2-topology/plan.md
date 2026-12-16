@@ -808,3 +808,24 @@ and the absence of this comparison in the V2 emitter. Keep V1, the
 separate visible lead pass and electrical validation unchanged.
 Update the specification and review evidence. Run the existing full
 acceptance including the same final selection in every control arm.
+
+## Twenty-sixth PR review follow-up
+
+Handle the two reserve findings on `575e2ff1`. In
+packages/auto-layout/src/drafting-interface.ts check for interruption
+during source and trial endpoint collection. Count resolved endpoints
+once per drawing and share a net's terminal signature within that
+drawing only. Index the drawing's instances and junctions so a
+segmented wire does not require a full junction scan per endpoint.
+Stop during indexing and discard the partial index. Keep the open-end
+count, net identity, position tolerance and frame attachment rules
+unchanged.
+
+In drawing-labels.ts stop between binding resolution, collecting the
+conductor's terminals and measuring ink. Check between terminal reads
+in net-label-seat.ts and guard the related lookups in
+clear-struck-labels.ts. Do not commit a partial answer or reuse one.
+Add cancellation and retry tests for both drawings and readings in
+test/v2-topology-guards.test.ts. Update the specification and review
+record. Repeat the existing acceptance. Preserve the frozen search,
+scoring, selection, cohorts and deadlines.

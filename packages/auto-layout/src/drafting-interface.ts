@@ -16,39 +16,75 @@ function missingInterfaces(
   resolver: SymbolResolver,
   stop?: () => boolean,
 ) {
-  const signature = (d: SchematicDocument, net: string) =>
-    JSON.stringify(
-      d.nets
-        .find((n) => n.id === net)
-        ?.terminals.map((t) => endpointKey({ kind: "terminal", ...t }))
-        .sort() ?? [],
-    );
-  const endpoints = (d: SchematicDocument) =>
-    d.routes.flatMap((r) =>
-      routeEndpoints(r).flatMap((e) => {
-        const point = resolveEndpointPoint(d, resolver, e);
-        return point
-          ? [
-              {
-                key: endpointKey(e),
-                point,
-                net: signature(d, r.netId),
-                junction: e.kind === "junction",
-              },
-            ]
-          : [];
-      }),
-    );
+  // A heavily segmented source may exceed the optional trial limits.
+  // Index only resolved endpoints. Reuse a Net's signature within one
+  // drawing and count junction incidence in the same pass.
+  const byId = <T extends { id: string }>(items: readonly T[]) => {
+    const index = new Map<string, T>();
+    for (const item of items) {
+      if (stop?.()) return;
+      const id = item.id;
+      if (!index.has(id)) index.set(id, item);
+    }
+    if (!stop?.()) return index;
+  };
+  const endpoints = (d: SchematicDocument) => {
+    const records: {
+      key: string;
+      point: Point;
+      net: string;
+      junction: boolean;
+    }[] = [];
+    const count = new Map<string, number>();
+    const byNet = new Map<string, Point[]>();
+    const signatures = new Map<string, string>();
+    if (!d.routes.length) return { records, count, byNet };
+    const nets = byId(d.nets);
+    if (!nets) return;
+    const instancesById = byId(d.instances);
+    if (!instancesById) return;
+    const junctionsById = byId(d.junctions);
+    if (!junctionsById) return;
+    const lookup = { instancesById, junctionsById };
+    for (const route of d.routes) {
+      if (stop?.()) return;
+      for (const end of routeEndpoints(route)) {
+        if (stop?.()) return;
+        const point = resolveEndpointPoint(d, resolver, end, lookup);
+        if (stop?.()) return;
+        if (!point) continue;
+        let net = signatures.get(route.netId);
+        if (net === undefined) {
+          const pins: string[] = [];
+          for (const terminal of nets.get(route.netId)?.terminals ?? []) {
+            if (stop?.()) return;
+            pins.push(endpointKey({ kind: "terminal", ...terminal }));
+          }
+          if (stop?.()) return;
+          net = JSON.stringify(pins.sort());
+          signatures.set(route.netId, net);
+        }
+        const key = endpointKey(end);
+        count.set(key, (count.get(key) ?? 0) + 1);
+        records.push({ key, point, net, junction: end.kind === "junction" });
+        const points = byNet.get(net) ?? [];
+        points.push(point);
+        byNet.set(net, points);
+      }
+    }
+    return { records, count, byNet };
+  };
   if (stop?.()) return;
   const oldEnds = endpoints(source);
-  if (stop?.()) return;
+  if (!oldEnds || stop?.()) return;
   const nextEnds = endpoints(after);
-  if (stop?.()) return;
+  if (!nextEnds || stop?.()) return;
   const lost: { id: string; net: string }[] = [];
   for (const object of source.drafting?.objects ?? []) {
-    if (object.kind !== "rectangle") continue;
     if (stop?.()) return;
+    if (object.kind !== "rectangle") continue;
     const shape = resolveDraftingObjectGeometry(source, resolver, object);
+    if (stop?.()) return;
     if (shape.kind !== "rectangle" || !shape.width || !shape.height) continue;
     const local = (p: Point) => {
       const angle = (-shape.rotation * Math.PI) / 180;
@@ -59,31 +95,32 @@ function missingInterfaces(
         y: (x * Math.sin(angle) + y * Math.cos(angle)) / shape.height,
       };
     };
-    const attached = oldEnds.filter((e) => {
-      if (
-        !e.junction ||
-        e.net === "[]" ||
-        oldEnds.filter((o) => o.key === e.key).length !== 1
-      )
-        return false;
+    const attached = [];
+    for (const e of oldEnds.records) {
+      if (stop?.()) return;
+      if (!e.junction || e.net === "[]" || oldEnds.count.get(e.key) !== 1)
+        continue;
       const p = local(e.point);
-      return (
+      if (
         (Math.abs(Math.abs(p.x) - 0.5) < 1e-6 && Math.abs(p.y) <= 0.5 + 1e-6) ||
         (Math.abs(Math.abs(p.y) - 0.5) < 1e-6 && Math.abs(p.x) <= 0.5 + 1e-6)
-      );
-    });
+      )
+        attached.push(e);
+    }
     // A lone annotation box beside one wire is not a multi-net functional block.
     if (new Set(attached.map((e) => e.net)).size < 2) continue;
     if (stop?.()) return;
     const nextObject = after.drafting?.objects.find((o) => o.id === object.id);
     const nextShape =
       nextObject && resolveDraftingObjectGeometry(after, resolver, nextObject);
+    if (stop?.()) return;
     if (nextShape?.kind !== "rectangle") {
       lost.push({ id: object.id, net: "" });
       continue;
     }
     const angle = (nextShape.rotation * Math.PI) / 180;
     for (const e of attached) {
+      if (stop?.()) return;
       const p = local(e.point),
         x = p.x * nextShape.width,
         y = p.y * nextShape.height;
@@ -91,17 +128,18 @@ function missingInterfaces(
         x: nextShape.center.x + x * Math.cos(angle) - y * Math.sin(angle),
         y: nextShape.center.y + x * Math.sin(angle) + y * Math.cos(angle),
       };
-      if (
-        !nextEnds.some(
-          (n) =>
-            n.net === e.net &&
-            Math.hypot(n.point.x - point.x, n.point.y - point.y) < 1e-6,
-        )
-      )
-        lost.push({ id: object.id, net: e.net });
+      let matched = false;
+      for (const target of nextEnds.byNet.get(e.net) ?? []) {
+        if (stop?.()) return;
+        if (Math.hypot(target.x - point.x, target.y - point.y) < 1e-6) {
+          matched = true;
+          break;
+        }
+      }
+      if (!matched) lost.push({ id: object.id, net: e.net });
     }
   }
-  return lost;
+  if (!stop?.()) return lost;
 }
 
 // An interrupted check is distinct from a drawing with no missing contacts.

@@ -374,15 +374,19 @@ export function clearStruckLabels(
         before.context.routing,
       );
       if (stopped()) return drawing;
+      if (!named) continue;
+      const terminals = terminalsOf(originalTopology, named, stopped);
+      if (!terminals || stopped()) return drawing;
       if (
-        !named ||
-        !terminalsOf(originalTopology, named).some(
+        !terminals.some(
           (pin) => topology.endpointToPhysicalComponent.get(pin) === current,
         )
       )
         continue;
     }
+    if (stopped()) return drawing;
     const old = ctx.measure(a).inkBounds;
+    if (stopped()) return drawing;
     let best: Annotation | undefined,
       cost = Infinity;
     // Captions on power markers stay local. A reference may cross
@@ -458,6 +462,7 @@ export function clearStruckLabels(
           (!body && piece(seat) !== current)
         )
           continue;
+        if (stopped()) return drawing;
         // The owner's ink must remain the closest symbol, and within a
         // short reach unless the existing anchor was already more distant.
         const reach = body ? gap(box, body.bounds) : 0;
@@ -572,26 +577,26 @@ export function clearStruckLabels(
   if (stopped()) return drawing;
   const actual = deriveElectricalTopologyProjection(after, resolver);
   if (stopped()) return drawing;
-  const wireHits = wiresAtInk(labels);
+  const wireHits = wiresAtInk(labels, stopped);
   for (const seat of seats.values()) {
     if (stopped()) return drawing;
     const at = labels.visible.find((a) => a.id === seat.id);
+    if (!at || stopped() || !labels.clearAt(at) || stopped()) return drawing;
+    const box = labels.measure(at).inkBounds;
     if (
-      !at ||
-      !labels.clearAt(at) ||
       stopped() ||
-      wireHits(labels.measure(at).inkBounds).length > 0 ||
+      wireHits(box).length > 0 ||
       stopped() ||
       replayed.flagAt(at) ||
-      stopped() ||
-      (at.anchor.kind !== "object" &&
-        pieceOf(after, resolver, actual, at, labels.routing) !== piece(seat)) ||
-      !sameInk(
-        ctx.measure(seat).inkBounds,
-        labels.measure(at).inkBounds,
-        remapped.has(seat.id),
-      )
+      stopped()
     )
+      return drawing;
+    if (at.anchor.kind !== "object") {
+      const actualPiece = pieceOf(after, resolver, actual, at, labels.routing);
+      if (stopped() || actualPiece !== piece(seat) || stopped()) return drawing;
+    }
+    const expected = ctx.measure(seat).inkBounds;
+    if (stopped() || !sameInk(expected, box, remapped.has(seat.id)))
       return drawing;
   }
   if (!checkedDrawing(final, after, gateSource, resolver, stopped, "R184"))
