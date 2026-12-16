@@ -21,6 +21,7 @@ import { auditRouting } from "../routing-audit.js";
 import { preview } from "../transaction.js";
 import { deriveEffectiveRails, isMarkerV2 } from "./energy-device-roles.js";
 import { checkTrialGate0V2 } from "./energy.js";
+import { comparable } from "./topology-graph.js";
 import {
   markerAnchorPositionV2,
   type MarkerAnchorV2,
@@ -190,7 +191,7 @@ export function polishMarkerPositionsV2(
       position,
     };
     const next = preview(source, resolver, [...edits, ...accepted, edit]);
-    if (!next.ok || stop?.()) return;
+    if (!next.ok || stop?.() || (stop && !comparable(next.document))) return;
     if (guard && (!guard(next.document) || stop?.())) return;
     if (
       !checkTrialGate0V2(presentedSource, next.document, resolver, stop)?.ok ||

@@ -14,6 +14,16 @@ import type {
 
 // Above this size the planner needs to share a sweep across devices.
 export const largeLayout = 22;
+
+// Emission and refinement can split a wire or insert a junction.
+export function comparable(doc: SchematicDocument) {
+  return (
+    doc.routes.length <= 256 &&
+    doc.junctions.length <= 128 &&
+    (doc.drafting?.objects.length ?? 0) <= 64
+  );
+}
+
 export type Axis = "x" | "y";
 export const axes = ["x", "y"] as const;
 export const other = (a: Axis): Axis => (a === "x" ? "y" : "x");

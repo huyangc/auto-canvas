@@ -10,6 +10,7 @@ import { type SearchMode, signalCost, spanCost } from "./topology-cost.js";
 import { constraints } from "./topology-constraints.js";
 import { placementSignatureV2 } from "./placer-small-exact.js";
 import {
+  comparable,
   feedback,
   guideGraph,
   supported,
@@ -19,15 +20,6 @@ import { initialLayouts, type LayoutSearch } from "./topology-search.js";
 import type { CompiledCircuitIR, RoutedLayoutV2 } from "./types.js";
 
 type Projection = RoutedLayoutV2 & { sharedTrack?: true };
-
-// Emission and refinement can split a wire or insert a junction.
-function comparable(doc: SchematicDocument) {
-  return (
-    doc.routes.length <= 256 &&
-    doc.junctions.length <= 128 &&
-    (doc.drafting?.objects.length ?? 0) <= 64
-  );
-}
 
 function eligible(
   ir: CompiledCircuitIR,

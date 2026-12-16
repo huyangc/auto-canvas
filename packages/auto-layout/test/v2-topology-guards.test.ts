@@ -11,7 +11,9 @@ import {
   anchorsFollow,
   applyChannelMove,
   channelGeometry,
+  closeChannels,
 } from "../src/channel-compaction.js";
+import { packBranchesV2 } from "../src/v2/branch-packing.js";
 import { shortenLeads } from "../src/leading-edge.js";
 import { placement } from "../src/geometry.js";
 import * as drafting from "../src/drafting-groups.js";
@@ -1468,3 +1470,118 @@ it.each([false, true])(
     });
   },
 );
+
+function channelLabels() {
+  const doc = framed(0, 0);
+  delete doc.drafting;
+  const template = namedDevice().annotations[0];
+  const route = doc.routes[0];
+  if (!route || !template) throw Error("Missing channel fixture");
+  doc.annotations = doc.instances.map(({ id }, i) => ({
+    ...template,
+    id: "name-" + id,
+    anchor: {
+      kind: "object",
+      objectId: id,
+      localOffset: { x: -30, y: 0 },
+      fallbackPosition: { x: -180, y: i ? 20 : -20 },
+    },
+  }));
+  const result = {
+    edits: [{ kind: "set_route_path" as const, route }],
+    groups: [],
+    diagnostics: [],
+  };
+  return { final: doc, result };
+}
+
+it.each(["source", "replay"] as const)(
+  "stops channel verification after the first %s label measurement",
+  (phase) => {
+    const drawing = channelLabels();
+    const doc = drawing.final;
+    const after = structuredClone(doc);
+    const geometry = channelGeometry(drawing, resolver, () => false);
+    if (!geometry?.labels) throw Error("Missing labels");
+    const before = geometry.labels;
+    const trial = createLabelClearanceContext(after, resolver);
+    expect(before.visible).toHaveLength(2);
+    expect(trial.visible).toHaveLength(2);
+    const first = vi.spyOn(before, "measure");
+    const second = vi.spyOn(trial, "measure");
+    const replay = vi.spyOn(transactions, "replayEdits");
+    const ctx = vi
+      .spyOn(derived, "createLabelClearanceContext")
+      .mockReturnValue(trial);
+    const next = vi.spyOn(audit, "auditWithPairs");
+    try {
+      const stop = () =>
+        (phase === "source" ? first : second).mock.calls.length > 0;
+      const result = applyChannelMove(doc, resolver, drawing, stop, doc, {
+        move: (p) => p,
+        paths: geometry.paths,
+        labels: before,
+      });
+      expect(result).toBe(drawing);
+      expect(replay).toHaveBeenCalledTimes(1);
+      expect(first).toHaveBeenCalledTimes(1);
+      expect(second).toHaveBeenCalledTimes(phase === "source" ? 0 : 1);
+      expect(next).not.toHaveBeenCalled();
+    } finally {
+      next.mockRestore();
+      ctx.mockRestore();
+      replay.mockRestore();
+      second.mockRestore();
+      first.mockRestore();
+    }
+  },
+);
+
+it.each(["channels", "branches"] as const)(
+  "stops measuring label spans while packing %s",
+  (mode) => {
+    const drawing = channelLabels();
+    const doc = drawing.final;
+    const ir = compileCircuitV2(doc, resolver, {});
+    if ("error" in ir) throw Error(ir.error.message);
+    const ctx = createLabelClearanceContext(doc, resolver);
+    const first = vi.spyOn(ctx, "measure");
+    const read = vi
+      .spyOn(derived, "createLabelClearanceContext")
+      .mockReturnValue(ctx);
+    const replay = vi.spyOn(transactions, "replayEdits");
+    try {
+      const stop = () => first.mock.calls.length > 0;
+      const result =
+        mode === "channels"
+          ? closeChannels(doc, resolver, drawing, stop, doc)
+          : packBranchesV2(ir, drawing, resolver, {}, stop);
+      expect(result).toBe(drawing);
+      expect(first).toHaveBeenCalledTimes(1);
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(replay).not.toHaveBeenCalled();
+    } finally {
+      replay.mockRestore();
+      read.mockRestore();
+      first.mockRestore();
+    }
+  },
+);
+
+it("stops packing between source and replay anchor resolution", () => {
+  const doc = channelLabels().final;
+  const after = structuredClone(doc);
+  const read = vi.spyOn(derived, "resolveVisualAnchor");
+  try {
+    expect(
+      anchorsFollow(doc, after, resolver, () => read.mock.calls.length > 0),
+    ).toBe(false);
+    expect(read).toHaveBeenCalledOnce();
+    expect(read.mock.calls[0]?.[0]).toBe(doc);
+    read.mockClear();
+    expect(anchorsFollow(doc, after, resolver)).toBe(true);
+    expect(read).toHaveBeenCalledTimes(4);
+  } finally {
+    read.mockRestore();
+  }
+});

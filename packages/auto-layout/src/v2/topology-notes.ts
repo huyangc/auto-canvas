@@ -33,6 +33,7 @@ import {
 } from "@icm/edit-engine";
 import { preview } from "../transaction.js";
 import { checkTrialGate0V2 } from "./energy.js";
+import { comparable } from "./topology-graph.js";
 import type { EmitOutcomeV2 } from "./label-and-emit.js";
 import type { CompiledCircuitIR } from "./types.js";
 
@@ -423,6 +424,7 @@ export function preserveNotes(
   ) => {
     if (stop()) return;
     let after = trial.finalDocument;
+    if (!comparable(after)) return;
     if (!prior || !before.drafting?.objects.length)
       return readable(after, stop) ? trial : undefined;
     const originals = new Map(after.drafting?.objects.map((o) => [o.id, o]));
@@ -445,7 +447,7 @@ export function preserveNotes(
       if (anchored.length > MAX_SCHEMATIC_EDITS_PER_TRANSACTION || stop())
         return;
       const replay = preview(ir.source, resolver, anchored);
-      if (!replay.ok || stop()) return;
+      if (!replay.ok || stop() || !comparable(replay.document)) return;
       after = replay.document;
     }
     const checked = (doc: SchematicDocument, edits: typeof anchored) => {
@@ -511,7 +513,13 @@ export function preserveNotes(
       )
         return;
       const replay = preview(ir.source, resolver, edits);
-      if (!replay.ok || stop() || !readable(replay.document, stop) || stop())
+      if (
+        !replay.ok ||
+        stop() ||
+        !comparable(replay.document) ||
+        !readable(replay.document, stop) ||
+        stop()
+      )
         return;
       return checked(replay.document, edits);
     };
