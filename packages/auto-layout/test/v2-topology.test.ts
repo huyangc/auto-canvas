@@ -27,6 +27,7 @@ import * as planning from "../src/planning-reuse.js";
 import * as markerAnchors from "../src/v2/marker-anchors.js";
 import * as following from "../src/follow-drafting-groups.js";
 import * as frames from "../src/drafting-interface.js";
+import * as markers from "../src/v2/marker-polish.js";
 import * as drawings from "../src/drawing-guards.js";
 import * as captions from "../src/v2/topology-captions.js";
 import * as transactions from "../src/transaction.js";
@@ -2360,6 +2361,91 @@ it.each(["physical", "logical", "electrical"] as const)(
     } finally {
       projections.mockRestore();
       wire.mockRestore();
+    }
+  },
+);
+
+it.each(["routes", "junctions", "drafting"] as const)(
+  "checks replayed %s before marker work and Gate 0 in the real emitter",
+  (kind) => {
+    const { ir, guide } = firstGuide();
+    const regular = emitAndPolishLayoutV2(ir, guide, resolver, options);
+    if (!regular?.gate0.ok) throw Error("Missing normal drawing");
+    const enlarged = structuredClone(regular.finalDocument);
+    const wire = enlarged.routes[0];
+    if (!wire) throw Error("Missing route");
+    if (kind === "routes") {
+      while (enlarged.routes.length <= 256)
+        enlarged.routes.push({ ...wire, id: "wire-" + enlarged.routes.length });
+    } else if (kind === "junctions") {
+      while (enlarged.junctions.length <= 128)
+        enlarged.junctions.push({
+          id: "tap-" + enlarged.junctions.length,
+          netId: wire.netId,
+          position: { x: enlarged.junctions.length * ir.grid, y: 2000 },
+        });
+    } else {
+      enlarged.drafting = {
+        objects: Array.from({ length: 65 }, (_, i) => {
+          const center = { x: 3000 + 100 * i, y: 4000 };
+          return {
+            kind: "rectangle" as const,
+            id: "frame-" + i,
+            center,
+            anchor: { kind: "free" as const, position: center },
+            locked: false,
+            zIndex: 0,
+            width: 20,
+            height: 20,
+            rotation: 0 as const,
+            lineStyle: "solid" as const,
+          };
+        }),
+      };
+    }
+    const limit = structuredClone(enlarged);
+    if (kind === "drafting") limit.drafting?.objects.pop();
+    else limit[kind].pop();
+    expect(graphOps.comparable(limit)).toBe(true);
+    expect(graphOps.comparable(enlarged)).toBe(false);
+    const read = transactions.preview;
+    const ready = vi.spyOn(frames, "preserveDraftingInterfaces");
+    const replay = vi
+      .spyOn(transactions, "preview")
+      .mockImplementation((...args) =>
+        ready.mock.results.some((entry) => entry.type === "return")
+          ? { ok: true, document: enlarged, diagnostics: [] }
+          : read(...args),
+      );
+    const polish = vi.spyOn(markers, "polishMarkerPositionsV2");
+    const gate = vi
+      .spyOn(integrity, "checkTrialGate0V2")
+      .mockReturnValue(regular.gate0);
+    try {
+      const emit = (stop?: () => boolean) =>
+        emitAndPolishLayoutV2(ir, guide, resolver, options, [], stop);
+      // First, replace just the final transaction preview.
+      const before = emit(() => false);
+      expect(ready).toHaveBeenCalledOnce();
+      expect(polish).not.toHaveBeenCalled();
+      expect(gate).not.toHaveBeenCalled();
+      expect(before).toBeNull();
+
+      // Now the transaction fits, but a marker pass returns an oversized sheet.
+      replay.mockRestore();
+      polish.mockReturnValue({ document: enlarged, edits: [] });
+      expect(emit(() => false)).toBeNull();
+      expect(polish).toHaveBeenCalledOnce();
+      expect(gate).not.toHaveBeenCalled();
+
+      // The normal planner is still allowed to validate a large result.
+      expect(emit()?.finalDocument).toBe(enlarged);
+      expect(gate).toHaveBeenCalledOnce();
+    } finally {
+      gate.mockRestore();
+      polish.mockRestore();
+      replay.mockRestore();
+      ready.mockRestore();
     }
   },
 );

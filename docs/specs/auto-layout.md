@@ -2352,7 +2352,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   after port clearance before scanning net ownership, between
   visible annotations when validating a marker, between
   source and trial partition or ownership checks, during track and
-  drawing refinement and in packing. Apply the same reserve inside
+  drawing refinement and in packing. While packing, check before each
+  label and between source and replay anchor and ink measurements.
+  Apply the same reserve inside
   trial Gate 0 between visual and wire audits, between the source and
   candidate topology projections, signatures and label reads, and
   before the next connectivity index or ERC scan. An interrupted
@@ -2384,6 +2386,10 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   graph, including unchanged trees, before connecting and scoring a
   replacement. Skip comparisons above 256 routes, 128 junctions or
   64 drafting objects on the incumbent, emitted and finished drawings.
+  For a topology trial, apply these limits from the routed replay onward,
+  including before auditing repairs, before and after marker polishing
+  and before validating a replayed caption move. Ordinary V2 emission
+  does not use this comparison limit.
 
   Require the normal V2 edit replay and Gate 0 checks, unchanged terminal
   partitions and drawing guards for a rerouted tree. Preserve established

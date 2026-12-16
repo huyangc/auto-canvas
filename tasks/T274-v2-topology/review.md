@@ -723,3 +723,53 @@ checks were skipped in that run. Python 3.14 with NetworkX 3.7 passed
 failed. The native drawing is electrically equivalent and both project
 and SVG are byte-identical to the main branch outputs. The snapshots,
 limits and existing assertions are unchanged.
+
+## Round 20 — changes-requested
+
+The independent reviewer passed the 122 focused topology tests and
+identified two P2 gaps. The emitted drawing was checked for size
+only after its marker pass and Gate 0. The packing verification
+could measure the next visible label after the previous measurement
+used up the reserve.
+
+### Fix and verification
+
+The first CI run on `fe98335d` exceeded the five-second limit for a
+latch. A retry on the same commit exceeded that limit for the latch
+and the cascade. No other assertions failed. Keep all limits, tests
+and CI settings intact.
+
+Seven tests reproduced the two review findings before the fix. The
+emitter tests replace the final replay and then the polished output,
+checking all three size boundaries. The exact maxima are accepted.
+An oversized optional replay stops before polishing and an oversized
+polished drawing stops before Gate 0. The normal emitter still
+validates the large sheet. Four tests check the paired ink reads and
+span construction in both packing paths. A further test checks anchor
+resolution and retries the uninterrupted path.
+
+Both topology files passed 130 tests. All 233 tests in the four
+focused files passed. The ten timing-sensitive suites also passed
+233 tests serially. The latch took 1.51 s and the cascade 2.29 s.
+The normal test runs passed 2,106 layout, 126 editor layout and 524
+derived tests, plus the separate 16 signal-track tests. All static,
+documentation and generated-output checks passed. The 51 slow checks
+passed, with the 25 optional Python checks skipped. Separately Python
+3.14 with NetworkX 3.7 passed 24 checks. Only the known RC assertion
+at plan.slow.test.ts:147 failed. The project and SVG still match the
+main branch outputs byte for byte and electrical equivalence passed.
+
+All 700 compiled files matched the snapshot and all 3,000 weighted
+route comparisons matched. All 19 stress drawings retained both
+previous edit hashes and scores. All 2,088 original-input Gate 0
+reports matched. Of 1,085 interrupted trials, 522 kept a verified
+improvement and 563 kept the original, with replay and Gate 0 intact.
+
+A separate timing probe compared the frozen build with a temporary
+cache for completed visual, wire, ownership and ERC checks on immutable
+sheets. Across the 19 stress and synthetic drawings in alternating
+order twice, all edit hashes and scores matched. Planning CPU fell
+from 85.460 to 83.957 seconds in total (1.76%), but only 0.43% across
+the seven existing stress drawings, with individual slowdowns.
+These savings do not resolve the timing variability. Do not add
+this cache to the product.

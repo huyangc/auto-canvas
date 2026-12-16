@@ -686,3 +686,24 @@ comparisons and timing on the updated build. Keep the search policy,
 energy, baseline, splits and limits frozen. Report the contribution of
 each start on the same source-isolated groups as an additional check,
 without using those results to select the strategy.
+
+## Twentieth PR review follow-up
+
+Resolve the P2 findings on `fe98335d` without changing any search
+choices, size thresholds or time limits. In packages/auto-layout/src/v2
+share the existing comparison predicate between topology.ts and
+topology-graph.ts. Apply it to optional trials from the first routed
+preview through the final replay, before auditing a repaired route,
+before and after marker polishing and on replayed caption repairs
+(label-and-emit.ts, marker-polish.ts, topology-notes.ts). Keep normal
+emission and public validation available for large drawings.
+
+In src/channel-compaction.ts and src/v2/branch-packing.ts check the
+reserve while building label spans and between paired anchor and
+ink measurements. Avoid starting more groups or another axis on
+interruption. Add regressions in test/v2-topology{,-guards}.test.ts
+that exercise the real emitter, as well as the earlier tests of the
+selection boundary. Update the specification and review record.
+Use the same acceptance commands and verification protocol. Include
+all shared size checks in both arms of the ablations. Keep the
+choice of placement strategy, source groups and baseline fixed.

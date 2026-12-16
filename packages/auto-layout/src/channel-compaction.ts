@@ -130,7 +130,9 @@ function planCuts(
     }
     if (labels)
       for (const label of labels.visible) {
+        if (stopped()) return;
         const b = labels.measure(label).inkBounds;
+        if (stopped()) return;
         const anchor = label.anchor;
         const body = anchor.kind === "object" && bodies.get(anchor.objectId);
         if (body) expand(body, b[k], b[k] + b[size]);
@@ -173,9 +175,10 @@ function planCuts(
       spans.push({ low: p[k], high: p[k] });
     return compression([...spans, ...bodies.values()], doc.presentation.grid);
   }
-  const x = axis("x", "width"),
-    y = axis("y", "height");
-  if (!x && !y) return;
+  const x = axis("x", "width");
+  if (stopped()) return;
+  const y = axis("y", "height");
+  if (stopped() || (!x && !y)) return;
   const move: Move = (p) => ({ x: x?.(p.x) ?? p.x, y: y?.(p.y) ?? p.y });
   return { move, paths, labels };
 }
@@ -266,9 +269,10 @@ export function anchorsFollow(
         newPaths ??= resolveDocumentRoutingGeometry(after, resolver);
         if (stopped?.()) return false;
       }
-      const a = resolveVisualAnchor(before, resolver, anchor, oldPaths),
-        b = resolveVisualAnchor(after, resolver, anchor, newPaths);
-      if (!a.resolved || !b.resolved) return false;
+      const a = resolveVisualAnchor(before, resolver, anchor, oldPaths);
+      if (stopped?.()) return false;
+      const b = resolveVisualAnchor(after, resolver, anchor, newPaths);
+      if (stopped?.() || !a.resolved || !b.resolved) return false;
       const p = anchor.fallbackPosition;
       const fallbackPosition = integerPoint({
         x: p.x + (b.position.x - a.position.x),
@@ -302,10 +306,12 @@ function followsCuts(
         },
       })),
     ) ||
+    stopped() ||
     !equalJsonValue(
       after.junctions,
       doc.junctions.map((j) => ({ ...j, position: move(j.position) })),
     ) ||
+    stopped() ||
     !equalJsonValue(
       after.routes,
       doc.routes.map((w) => translateRoute(w, move)),
@@ -331,11 +337,14 @@ function followsCuts(
     if (stopped()) return false;
     if (next.visible.length !== labels.visible.length) return false;
     for (const [i, label] of labels.visible.entries()) {
-      const a = labels.measure(label).inkBounds,
-        seat = next.visible[i];
+      if (stopped()) return false;
+      const a = labels.measure(label).inkBounds;
+      if (stopped()) return false;
+      const seat = next.visible[i];
       if (seat?.id !== label.id) return false;
-      const b = next.measure(seat).inkBounds,
-        p = move(a);
+      const b = next.measure(seat).inkBounds;
+      if (stopped()) return false;
+      const p = move(a);
       if (
         Math.abs(p.x - b.x) > 1e-6 ||
         Math.abs(p.y - b.y) > 1e-6 ||
@@ -457,6 +466,7 @@ export function applyChannelMove(
   if (stopped() || before.problems.length) return drawing;
   const audit = auditWithPairs(after, resolver);
   if (
+    stopped() ||
     audit.problems.length ||
     audit.bends > before.bends ||
     audit.crossings > before.crossings ||

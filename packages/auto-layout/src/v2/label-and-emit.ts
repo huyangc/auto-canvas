@@ -41,6 +41,7 @@ import { separateLabels } from "../separate-labels.js";
 import { preview } from "../transaction.js";
 import type { AutoLayoutOptions, AutoLayoutResult } from "../types.js";
 import { checkTrialGate0V2 } from "./energy.js";
+import { comparable } from "./topology-graph.js";
 import type { MarkerAnchorV2 } from "./marker-anchors.js";
 import { polishMarkerPositionsV2 } from "./marker-polish.js";
 import { repairObjectNetLabelOwnershipV2 } from "./label-repair.js";
@@ -667,8 +668,12 @@ export function emitAndPolishLayoutV2(
   if (edits.length > MAX_SCHEMATIC_EDITS_PER_TRANSACTION || stop?.())
     return null;
 
+  // Only the optional topology emitter supplies a stop predicate. Check the
+  // routed replay, not the input routes that placement is about to replace.
+  const discard = (tx: ReturnType<typeof preview>) =>
+    stop && (stop() || (tx.ok && !comparable(tx.document)));
   let replay = preview(ir.source, resolver, edits);
-  if (!replay.ok || stop?.()) return null;
+  if (!replay.ok || discard(replay)) return null;
 
   // Targeted planRouteNet rescue only for any still-disconnected nets
   const missing = unconnectedNets(replay.document, resolver);
@@ -711,7 +716,7 @@ export function emitAndPolishLayoutV2(
             ...edits,
             ...rescue.edits,
           ]);
-          if (stop?.()) return null;
+          if (discard(next)) return null;
           if (
             next.ok &&
             auditRouting(next.document, resolver).unsafeProblems.length === 0
@@ -740,6 +745,7 @@ export function emitAndPolishLayoutV2(
   ) {
     if (stop?.()) return null;
     const next = preview(ir.source, resolver, [...edits, ...bulkRepairs]);
+    if (discard(next)) return null;
     if (next.ok) {
       edits.push(...bulkRepairs);
       replay = next;
@@ -797,7 +803,7 @@ export function emitAndPolishLayoutV2(
         if (typeof stub === "string") continue;
         if (stop?.()) return null;
         const next = preview(ir.source, resolver, [...edits, ...stub.edits]);
-        if (stop?.()) return null;
+        if (discard(next)) return null;
         if (
           next.ok &&
           auditRouting(next.document, resolver).unsafeProblems.length === 0
@@ -832,7 +838,7 @@ export function emitAndPolishLayoutV2(
     ) {
       if (stop?.()) return null;
       const next = preview(ir.source, resolver, [...edits, ...leads.edits]);
-      if (stop?.()) return null;
+      if (discard(next)) return null;
       if (
         next.ok &&
         auditRouting(next.document, resolver).unsafeProblems.length === 0
@@ -856,6 +862,7 @@ export function emitAndPolishLayoutV2(
   ) {
     if (stop?.()) return null;
     const next = preview(ir.source, resolver, [...edits, ...claims]);
+    if (discard(next)) return null;
     if (next.ok) {
       edits.push(...claims);
       replay = next;
@@ -875,6 +882,7 @@ export function emitAndPolishLayoutV2(
   ) {
     if (stop?.()) return null;
     const next = preview(ir.source, resolver, [...edits, ...anchors]);
+    if (discard(next)) return null;
     if (next.ok) {
       edits.push(...anchors);
       replay = next;
@@ -903,6 +911,7 @@ export function emitAndPolishLayoutV2(
   ) {
     if (stop?.()) return null;
     const next = preview(ir.source, resolver, [...edits, ...seated]);
+    if (discard(next)) return null;
     if (next.ok) {
       edits.push(...seated);
       replay = next;
@@ -993,7 +1002,7 @@ export function emitAndPolishLayoutV2(
   if (result.edits.length > MAX_SCHEMATIC_EDITS_PER_TRANSACTION || stop?.())
     return null;
   const finalPreview = preview(ir.source, resolver, result.edits);
-  if (!finalPreview.ok || stop?.()) return null;
+  if (!finalPreview.ok || discard(finalPreview)) return null;
 
   const polished = polishMarkerPositionsV2(
     ir.source,
@@ -1006,7 +1015,7 @@ export function emitAndPolishLayoutV2(
     routed.candidate.localRailClusters,
     stop,
   );
-  if (stop?.()) return null;
+  if (stop && (stop() || !comparable(polished.document))) return null;
   if (polished.edits.length)
     result = { ...result, edits: [...result.edits, ...polished.edits] };
 

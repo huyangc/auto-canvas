@@ -220,16 +220,18 @@ function packAxis(
   const { labels } = geometry;
   if (labels)
     for (const label of labels.visible) {
-      if (label.anchor.kind !== "object") return;
+      if (stopped() || label.anchor.kind !== "object") return;
       const at = parts.get(label.anchor.objectId);
       if (!at) return;
       const box = labels.measure(label).inkBounds;
+      if (stopped()) return;
       tie(at, site(box, at));
       body(at, box);
     }
   // Keep each existing lane straight. A lead can contract but never
   // lengthen or reverse. Keep two tracks for recognized feedback contacts.
   for (const path of geometry.paths.values()) {
+    if (stopped()) return;
     for (const [i, p] of path.entries()) {
       const q = path[i + 1];
       if (!q) break;
@@ -339,14 +341,22 @@ function moveNotes(
   if (stop()) return;
   const edits: SchematicEdit[] = [];
   const expected = new Map<string, DraftingObject>();
-  const owners = groups.map(({ objects, owner }) => {
-    const anchor = noteAnchor(doc, paths, owner, move);
+  const signature = ({ objects, owner }: DraftingGroup, delta: Point) => ({
+    ids: objects.map((o) => o.id),
+    owner: owner && identity(owner, delta),
+  });
+  const owners: ReturnType<typeof signature>[] = [];
+  for (const group of groups) {
+    if (stop()) return;
+    const anchor = noteAnchor(doc, paths, group.owner, move);
+    if (stop()) return;
     const target = anchor && move(anchor);
     const delta =
       target && anchor
         ? { x: target.x - anchor.x, y: target.y - anchor.y }
         : { x: 0, y: 0 };
-    for (const obj of objects) {
+    for (const obj of group.objects) {
+      if (stop()) return;
       const object =
         delta.x || delta.y
           ? translateDraftingObject(obj, delta, doc.presentation.grid)
@@ -355,11 +365,9 @@ function moveNotes(
         edits.push({ kind: "upsert_drafting_object", object });
       expected.set(obj.id, object);
     }
-    return {
-      ids: objects.map((o) => o.id),
-      owner: owner && identity(owner, delta),
-    };
-  });
+    owners.push(signature(group, delta));
+  }
+  if (stop()) return;
   return {
     edits,
     matches: (after: SchematicDocument) => {
@@ -379,12 +387,9 @@ function moveNotes(
       )
         return false;
       if (stop()) return false;
-      const next = draftingGroups(after, resolver, undefined, stop).map(
-        ({ objects, owner }) => ({
-          ids: objects.map((o) => o.id),
-          owner: owner && identity(owner, { x: 0, y: 0 }),
-        }),
-      );
+      const afterGroups = draftingGroups(after, resolver, undefined, stop);
+      if (stop()) return false;
+      const next = afterGroups.map((group) => signature(group, { x: 0, y: 0 }));
       return !stop() && equalJsonValue(owners, next);
     },
   };
