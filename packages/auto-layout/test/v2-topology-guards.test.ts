@@ -2267,3 +2267,112 @@ it("reads only visible electrical labels without building a clearance index", ()
     context.mockRestore();
   }
 });
+
+function captionBesideWire(x: number, y: number) {
+  const { doc, candidate } = freeDraftingText(10);
+  const wire = circuit(
+    { left: "port", right: "port" },
+    {
+      signal: ["left.P", "right.P"],
+    },
+  );
+  const [left, right] = wire.instances;
+  if (!left || !right) throw Error("Missing wire ends");
+  left.placement = placement(-130, y);
+  right.placement = placement(220, y + 60);
+  doc.instances.push(left, right);
+  doc.netlist = {
+    name: "wire",
+    formalParameters: [],
+    terminals: [
+      {
+        id: "signal-pin",
+        name: "signal",
+        netId: "signal",
+        direction: "passive",
+        interfaceInstanceIds: [left.id, right.id],
+      },
+    ],
+  };
+  doc.nets.push(...wire.nets);
+  doc.routes.push(
+    createRoutePath({
+      id: "nearby",
+      netId: "signal",
+      start: { kind: "terminal", instanceId: "left", pinName: "P" },
+      end: { kind: "terminal", instanceId: "right", pinName: "P" },
+      bends: [
+        { x, y },
+        { x, y: y + 60 },
+      ],
+      modes: ["manual", "manual", "manual"],
+    }),
+  );
+  expect(transactions.preview(doc, resolver, candidate.edits).ok).toBe(true);
+  return { doc, candidate };
+}
+
+it.each([1, 2])(
+  "interrupts free caption ownership after %i projections on one source route",
+  (limit) => {
+    const { doc, candidate } = captionBesideWire(50, -180);
+    const before = structuredClone(candidate);
+    const projection = vi.spyOn(derived, "projectPointToRouteSegment");
+    try {
+      const stop = () => projection.mock.calls.length >= limit;
+      const result = followDraftingLabels(
+        doc,
+        resolver,
+        candidate,
+        undefined,
+        stop,
+      );
+      expect(projection).toHaveBeenCalledTimes(limit);
+      expect(result).toEqual(before);
+      expect(candidate).toEqual(before);
+      projection.mockClear();
+      const retry = followDraftingLabels(
+        doc,
+        resolver,
+        candidate,
+        undefined,
+        () => false,
+      );
+      expect(projection).toHaveBeenCalledTimes(3);
+      expect(retry.edits.length).toBeGreaterThan(before.edits.length);
+      expect(retry).toEqual(
+        followDraftingLabels(doc, resolver, structuredClone(before)),
+      );
+    } finally {
+      projection.mockRestore();
+    }
+  },
+);
+
+it.each([
+  { x: 50, y: 0, hit: 1 },
+  { x: -50, y: -60, hit: 3 },
+])(
+  "keeps a free caption on wire segment $hit without scanning past it",
+  ({ x, y, hit }) => {
+    const { doc, candidate } = captionBesideWire(x, y);
+    const before = structuredClone(candidate);
+    const projection = vi.spyOn(derived, "projectPointToRouteSegment");
+    try {
+      const result = followDraftingLabels(
+        doc,
+        resolver,
+        candidate,
+        undefined,
+        () => false,
+      );
+      expect(result).toEqual(before);
+      expect(projection).toHaveBeenCalledTimes(hit);
+      expect(
+        followDraftingLabels(doc, resolver, structuredClone(before)),
+      ).toEqual(before);
+    } finally {
+      projection.mockRestore();
+    }
+  },
+);
