@@ -118,9 +118,11 @@ function contactReader(
     // A hop or the edge of a stroke may be the only thing touching
     // this caption. Compare each painted patch in caption coordinates
     // so an existing contact cannot mask a new one on the same net.
+    if (stop?.()) return false;
     const ink = context.wireInkContactsAt(box);
     if (stop?.()) return false;
     for (const { id: wireId, bounds: b } of ink) {
+      if (stop?.()) return false;
       const wire = wires.get(wireId);
       if (!wire) continue;
       const local = clipped(box, b.x, b.y, b.x + b.width, b.y + b.height);
@@ -130,9 +132,12 @@ function contactReader(
           1,
         );
     }
+    // Processing the previous contacts can consume the reserve too.
+    if (stop?.()) return false;
     const dots = context.dotContactsAt(box);
     if (stop?.()) return false;
     for (const { netId, point, endpoint } of dots.points) {
+      if (stop?.()) return false;
       const dx = Math.round((point.x - box.x) * 1e6);
       const dy = Math.round((point.y - box.y) * 1e6);
       const key = JSON.stringify([
@@ -147,6 +152,7 @@ function contactReader(
     }
     // The dot above is one contact however many branches meet there.
     // Count a branch separately only if its centreline touches the ink.
+    if (stop?.()) return false;
     for (const obstacle of context.conflictsAt(box, id)) {
       if (stop?.()) return false;
       const wire = wires.get(obstacle);
@@ -155,6 +161,7 @@ function contactReader(
         // net inside the drawing, in the object's own coordinates.
         for (const { from: a, to: b } of plannedGeometry(doc, resolver, wire)
           ?.segments ?? []) {
+          if (stop?.()) return false;
           const relative = clipped(box, a.x, a.y, b.x, b.y);
           if (relative)
             contacts.set(
@@ -264,6 +271,7 @@ function captionSeats(
   const moving = new Set(groups.flatMap((g) => g.objects.map((o) => o.id)));
   const stationary =
     after.drafting?.objects.filter((o) => !moving.has(o.id)) ?? [];
+  if (stop()) return;
   const context = createLabelClearanceContext(
     { ...after, drafting: { objects: stationary } },
     resolver,
@@ -304,6 +312,7 @@ function captionSeats(
       };
       const boxes: Rect[] = [];
       for (const item of objects) {
+        if (stop()) return;
         const shape = prior.get(item.id);
         if (!shape) return;
         const box = translated(shape, d);
@@ -317,7 +326,9 @@ function captionSeats(
       }
       if (boxes.length !== objects.length) continue;
       const box = translated(bounds, d);
+      if (stop()) return;
       const next = ownerOf({ bounds: box, objects });
+      if (stop()) return;
       if (key !== ownerKey(next, nextTrees)) continue;
       if (owner && next) {
         if (
@@ -483,6 +494,7 @@ export function preserveNotes(
         const offset = seat ? seat(group, delta) : delta;
         if (!offset) return;
         for (const item of group.objects) {
+          if (stop()) return;
           const object = translateDraftingObject(
             item,
             offset,

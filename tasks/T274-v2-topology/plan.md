@@ -637,3 +637,23 @@ query in v2-topology.test.ts and v2-topology-guards.test.ts. Run the
 same validation protocol, including the ablations with matching
 review checks. Keep the search, budgets, scoring, baseline and all
 corpus splits frozen. Check for any change in untimed results.
+
+## Eighteenth PR review follow-up
+
+Resolve the two P2 findings on `1a350631` in
+packages/auto-layout/src. In v2/topology-notes.ts, check the reserve
+after processing the previous ink or dot contacts and before the next
+clearance query. Cover processing inside a group and repeated contact
+reads in the seat search as well as on replay. In net-label-seat.ts,
+guard the Base Net and Logical Net pin scans separately in both source
+and trial drawings. Check before starting a new ownership, membership
+or clearance read. Keep the first matching pin and the same fallback
+order. Check the corresponding conductor search in clear-struck-labels.ts
+and the measured power label in v2/label-repair.ts.
+
+Extend v2-topology-guards.test.ts with synthetic interrupted queries
+and an uninterrupted retry. Share the original net-label fixture with
+its existing test while retaining its assertions. Update the reserve
+contract and review record. No changes to the search choices, energy,
+acceptance cohorts or time limits. Repeat the full checks on the new
+build, including the existing independent timing and quality protocol.

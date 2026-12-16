@@ -344,6 +344,7 @@ export function followNetLabels(
     // A label its source drawing already misreads is input, not layout. A
     // label the planner added (R14) has no source and is judged on the result.
     if (original && before.flagAt(original)) continue;
+    if (stop?.()) return result;
     // The drawn piece the label names: in the source, the piece it is drawn
     // on; found in the result by the pins it joins. A Net drawn in pieces
     // joined by name needs its label on each piece.
@@ -351,6 +352,7 @@ export function followNetLabels(
     const named = original
       ? pieceOf(source, resolver, sourceTopology, original)
       : undefined;
+    if (stop?.()) return result;
     const pins = new Set(
       named ? terminalsOf(sourceTopology, named) : ([] as string[]),
     );
@@ -363,6 +365,7 @@ export function followNetLabels(
       const piece = pieceOf(final, resolver, topology, label, context.routing);
       if (piece) pieces.add(piece);
     }
+    if (stop?.()) return result;
     if (!pieces.size) continue;
     // When the layout splits that piece, the label stays on the result piece
     // it names now: leaving it would leave that piece unnamed.
@@ -395,6 +398,7 @@ export function followNetLabels(
     if (stop?.()) return result;
     if (!seat) continue;
     context.accept(seat.judged);
+    if (stop?.()) return result;
     judgedAt.set(seat.judged.id, context.measure(seat.judged).inkBounds);
     edits.push(upsert(seat.written));
   }
@@ -473,30 +477,33 @@ function seatOnNet(
   const { context } = ownership;
   // Where the label stood on its Net in the source: the pin of its piece
   // nearest its ink. A label drawn at a node stays at that node.
-  const nodeOf = (logical: boolean) =>
-    original
-      ? before
-          .ownPins(
-            before.netOf(original) ?? netId,
-            before.context.measure(original).inkBounds,
-            logical,
-          )
-          .filter(
-            (pin) =>
-              !pins ||
-              pins.has(endpointKey({ kind: "terminal", ...pin.terminal })),
-          )
-          .map((pin) => ownership.pinPoint(pin.id))
-          .find((point) => point !== undefined)
-      : undefined;
-  const node = nodeOf(false) ?? nodeOf(true);
-  // A label drawn by a pin keeps to a pin; one drawn by a wire, to a wire.
-  const byPin =
-    !original ||
-    before.nearestOwnKind(
-      before.netOf(original) ?? netId,
-      before.context.measure(original).inkBounds,
-    ) === "pin";
+  let node: Point | undefined;
+  let byPin = true;
+  if (original) {
+    const sourceNet = before.netOf(original) ?? netId;
+    const bounds = before.context.measure(original).inkBounds;
+    // Exhaust the physical piece first. Each fallback walks and sorts a
+    // different set of pins, even when the previous lookup found none.
+    for (const logical of [false, true]) {
+      if (stop?.()) return;
+      const nearby = before.ownPins(sourceNet, bounds, logical);
+      if (stop?.()) return;
+      for (const pin of nearby) {
+        if (
+          pins &&
+          !pins.has(endpointKey({ kind: "terminal", ...pin.terminal }))
+        )
+          continue;
+        if (stop?.()) return;
+        node = ownership.pinPoint(pin.id);
+        if (node) break;
+      }
+      if (node) break;
+    }
+    if (stop?.()) return;
+    byPin = before.nearestOwnKind(sourceNet, bounds) === "pin";
+    if (stop?.()) return;
+  }
   const home = node ?? context.measure(label).position;
   const profile = resolveDocumentStyleProfile(final.presentation);
   const scale = label.sizeScale ?? 1;
@@ -526,8 +533,10 @@ function seatOnNet(
   // A label clear of wires is not moved onto one: that trades a misread
   // name for text drawn over a wire.
   if (stop?.()) return;
+  const labelBox = context.measure(label).inkBounds;
+  if (stop?.()) return;
   const clear = !context
-    .findingsAt(label, context.measure(label).inkBounds)
+    .findingsAt(label, labelBox)
     .struck.some((id) => routes.has(id));
   if (stop?.()) return;
   // A power label names its rail from the rail's outer side: above a
@@ -542,7 +551,7 @@ function seatOnNet(
     { cost: number[]; seat: Annotation; written: Annotation } | undefined;
   let order = 0;
   const consider = (seat: Annotation, railY?: number) => {
-    if (stop?.() || !onPiece(seat)) return;
+    if (stop?.() || !onPiece(seat) || stop?.()) return;
     const box = context.measure(seat).inkBounds;
     if (stop?.() || ownership.flagAt(seat, box) || stop?.()) return;
     const findings = context.findingsAt(seat, box);
@@ -554,7 +563,7 @@ function seatOnNet(
     )
       return;
     const across = findings.struck.filter((id) => routes.has(id)).length;
-    if (clear && across) return;
+    if ((clear && across) || stop?.()) return;
     const cost = [
       across,
       // Text a grid from other text reads as one line with it.
@@ -650,13 +659,17 @@ function seatOnNet(
   // pin stays there. Text stands beside the pin across its row, or centred
   // over or under it, up to a grid from it.
   if (stop?.()) return;
-  const box = context.measure(label).inkBounds;
-  const near = ownership.ownPins(netId, box);
+  let near = ownership.ownPins(netId, labelBox);
+  if (stop?.()) return;
   // Pins of another Base Net joined by name are another piece: a label
   // there names that piece, so its Logical Net's pins pass the same filter.
-  const seatPins = (
-    near.length ? near : ownership.ownPins(netId, box, true)
-  ).filter((pin) => endOnPiece({ kind: "terminal", ...pin.terminal }));
+  if (!near.length) {
+    near = ownership.ownPins(netId, labelBox, true);
+    if (stop?.()) return;
+  }
+  const seatPins = near.filter((pin) =>
+    endOnPiece({ kind: "terminal", ...pin.terminal }),
+  );
   const half = ownership.grid / 2;
   const spots: Array<[number, number, Annotation["alignment"]]> = [];
   for (const reach of [half, ownership.grid])
