@@ -17,6 +17,10 @@ class Checkpoints:
         self.check_source = check_source
         self.events = []
 
+    def selected(self, identifier):
+        write_atomic(self.folder / 'flow-selection.json', dict(
+            selected_candidate=str(identifier), source_hash=self.profile['source']['sha256']))
+
     def __call__(self, identifier, *, rows=None, result=None):
         from netlist2schematic.routing.orthogonal_router import RoutingFailure
         from netlist2schematic.routing.routing_rules import RoutingOptions
@@ -59,7 +63,10 @@ class Checkpoints:
                 not payload['validation'].get('geometry_valid')):
             raise ValueError('Foreign or unverified candidate checkpoint')
         payload['source_hash'] = self.profile['source']['sha256']
-        path = self.folder / f'candidate-{identifier}-wire-plan.json'
+        # A repaired candidate may have both a partial and a complete result.
+        # Until the core chooses, only the partial one is a web draft.
+        suffix = '-draft' if payload['result_kind'] == 'editable_draft' else ''
+        path = self.folder / f'candidate-{identifier}{suffix}-wire-plan.json'
         if path.is_file():
             previous = json.loads(path.read_text(encoding='utf8'))
             if previous['source_hash'] != payload['source_hash']:

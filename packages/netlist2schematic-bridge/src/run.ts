@@ -415,6 +415,7 @@ async function runDocument(
         throw new NativeRefusal(message);
       throw new Error(message);
     }
+    return code;
   }
   const worker = fileURLToPath(
     new URL("../dist/apply-worker.js", import.meta.url),
@@ -495,7 +496,7 @@ async function runDocument(
       const seconds = Math.min(240, remaining(finishing));
       if (seconds <= 0)
         throw new Error("No time remains for either primary candidate");
-      await execute(
+      const exit = await execute(
         "core-flow",
         [
           fileURLToPath(new URL("../python/engine_runner.py", import.meta.url)),
@@ -519,6 +520,7 @@ async function runDocument(
       );
       wire = chooseEditableWire(core, inputHash, {
         web: options.webTerminalOrder !== undefined,
+        interrupted: exit === 124,
       });
       if (options.webTerminalOrder) {
         report.engine_selection = {

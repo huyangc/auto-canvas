@@ -83,6 +83,26 @@ class WebFlowTests(unittest.TestCase):
         saved = json.loads((self.dir / 'candidate-2-wire-plan.json').read_text())
         self.assertEqual(saved['metrics']['bends'], 5)
 
+    def test_draft_survives_a_complete_checkpoint_for_the_same_candidate(self):
+        item = dict(selected_candidate='2', validation={'geometry_valid': True})
+        self.observer.write('2', dict(item, result_kind='editable_draft'))
+        self.observer.write('2', dict(item, result_kind='complete'))
+        for suffix, kind in [('-draft', 'editable_draft'), ('', 'complete')]:
+            path = self.dir / f'candidate-2{suffix}-wire-plan.json'
+            self.assertEqual(json.loads(path.read_text())['result_kind'], kind)
+
+    def test_selection_survives_a_presentation_failure(self):
+        args = self.setup_flow()
+        def interrupted(source, **kwargs):
+            kwargs['on_checkpoint'].selected('4')
+            raise TimeoutError('render interrupted')
+        with patch.object(run_flow, 'run', side_effect=interrupted):
+            with self.assertRaises(TimeoutError):
+                run(args)
+        self.assertEqual(json.loads((args.out_dir / 'flow-selection.json').read_text()),
+                         dict(selected_candidate='4', source_hash='abc'))
+        self.assertFalse((args.out_dir / 'flow-winner.json').exists())
+
     def setup_flow(self):
         import sys
         self.addCleanup(setattr, sys, 'path', sys.path.copy())

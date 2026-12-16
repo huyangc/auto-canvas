@@ -32,6 +32,18 @@ it("continues an existing short stub without leaving an unused tail", () => {
   expect(seat.anchor.y).toBe(0);
 });
 
+it("exits an isolated host through its nearest pin face only", () => {
+  const input = branch();
+  input.lines = [];
+  input.host = input.bodies[0];
+  expect(signalPortLeaf(input).tap).toEqual(input.source);
+  expect(() =>
+    signalPortLeaf({ ...input, direction: { x: -1, y: 0 } }),
+  ).toThrow("No clear");
+  input.bodies.push({ x: 7, y: -1, width: 1, height: 2 });
+  expect(() => signalPortLeaf(input)).toThrow("No clear");
+});
+
 it("checks the entire added lead against foreign wires, same-net returns and symbols", () => {
   const input = branch();
   input.others.push([

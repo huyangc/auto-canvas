@@ -154,6 +154,7 @@ function readWinner(folder: string, digest: string, expected?: unknown) {
 // plan. A timeout or a failed export in that interval must not unlock it.
 export function hasEngineSelection(folder: string) {
   return (
+    existsSync(join(folder, "flow-selection.json")) ||
     existsSync(join(folder, "layout-input-placement.json")) ||
     existsSync(join(folder, "flow-winner.json"))
   );
@@ -162,7 +163,7 @@ export function hasEngineSelection(folder: string) {
 export function chooseEditableWire(
   folder: string,
   digest: string,
-  { web = false } = {},
+  { web = false, interrupted = false } = {},
 ) {
   const winner = join(folder, "flow-winner.json");
   const summary = join(folder, "editable-engine-report.json");
@@ -177,13 +178,39 @@ export function chooseEditableWire(
       (!report.wire_plan || resolve(report.wire_plan) !== resolve(winner))
     )
       throw new Error("Stale candidate selection");
-    return readWinner(folder, digest, report?.selected_candidate);
+    const result = readWinner(folder, digest, report?.selected_candidate);
+    const decision = join(folder, "flow-selection.json");
+    if (existsSync(decision)) {
+      const saved = JSON.parse(readFileSync(decision, "utf8"));
+      if (
+        saved.source_hash !== digest ||
+        saved.selected_candidate !== String(result.selected_candidate)
+      )
+        throw new Error("Published winner differs from the engine selection");
+    }
+    return result;
   }
   if (
     (report?.wire_plan && resolve(report.wire_plan) === resolve(winner)) ||
     (web && hasEngineSelection(folder))
   )
     throw new Error("Missing published flow winner");
+  // A normal exit may explicitly nominate a verified partial drawing for
+  // manual routing. Only a timed-out run may leave the choice unspecified.
+  if (web && !interrupted) {
+    if (report?.status !== "editable_draft" || !report.wire_plan)
+      throw new Error("No engine-selected web drawing");
+    const partial = checkCandidate(
+      readCandidate(folder, resolve(report.wire_plan)),
+      digest,
+    );
+    if (
+      partial.result_kind !== "editable_draft" ||
+      String(partial.selected_candidate) !== String(report.selected_candidate)
+    )
+      throw new Error("Stale web draft selection");
+    return partial;
+  }
   const checkpoint = choosePayloads(folder, digest, undefined, web);
   if (!checkpoint)
     throw new Error(

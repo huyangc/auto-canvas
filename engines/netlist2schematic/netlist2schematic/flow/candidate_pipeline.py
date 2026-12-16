@@ -328,6 +328,11 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
             records.append(record)
             report['candidate_order'].append('4')
     _, placement, comps, nets, index, metadata, routed, quality, identifier = selected
+    # Notify embedding callers before presentation or export can time out.
+    # The observer receives only the immutable decision, never the live layout.
+    notify_selection = getattr(on_checkpoint, 'selected', None)
+    if notify_selection is not None:
+        notify_selection(identifier)
     report.update(selected_candidate=identifier, selected_stage=metadata.get('routing_stage', 'normal'),
                   reference_fallback_used=identifier == '1', selection=deepcopy(selection),
                   stop_reason='verified_candidates_compared',
