@@ -1,4 +1,4 @@
-import { createEmptyProject, createRoutePath } from "@icm/model";
+import { createEmptyProject, createRoutePath, routeEnd } from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { expect, it, vi } from "vitest";
 import { draftingGroups } from "../src/drafting-groups.js";
@@ -65,6 +65,7 @@ import {
 import { constraints } from "../src/v2/topology-constraints.js";
 import { preserveNotes } from "../src/v2/topology-notes.js";
 import { checkGate0Integrity, planAutoLayout } from "../src/index.js";
+import { measureWireIntegrityV2 } from "../src/v2/energy-symbol-ink.js";
 import { checkTrialGate0V2 } from "../src/v2/energy.js";
 import { circuit } from "./document-fixture.js";
 
@@ -2442,3 +2443,46 @@ it("skips ownership and clearance when the replay has no annotations", () => {
     reader.mockRestore();
   }
 });
+
+it.each([false, true])(
+  "interrupts Gate 0 inside a wire pair with the longer route first=%s",
+  (longFirst) => {
+    const doc = framed(0, 0);
+    const [top, bottom] = doc.routes;
+    if (!top || !bottom) throw Error("Missing test wires");
+    // Only the middle leg overlaps the other net. An early stop must
+    // not return a clean verdict or a partial count.
+    const long = createRoutePath({
+      id: bottom.id,
+      netId: bottom.netId,
+      start: bottom.start,
+      end: routeEnd(bottom),
+      bends: [
+        { x: -130, y: 20 },
+        { x: -130, y: -20 },
+        { x: -90, y: -20 },
+        { x: -90, y: 20 },
+      ],
+      modes: Array(5).fill("manual"),
+    });
+    doc.routes = longFirst ? [long, top] : [top, long];
+    const read = (stop?: () => boolean) =>
+      measureWireIntegrityV2(doc, resolver, [], stop);
+    const full = read();
+    expect(full).toEqual({ wireThroughSymbol: 0, unsafeProblems: 1 });
+    const compare = vi.spyOn(derived, "intersectSegments");
+    try {
+      for (const limit of [1, 3]) {
+        compare.mockClear();
+        expect(read(() => compare.mock.calls.length >= limit)).toBeUndefined();
+        expect(compare).toHaveBeenCalledTimes(limit);
+        compare.mockClear();
+        expect(read(() => false)).toEqual(full);
+        expect(compare).toHaveBeenCalledTimes(5);
+      }
+      expect(read()).toEqual(full);
+    } finally {
+      compare.mockRestore();
+    }
+  },
+);

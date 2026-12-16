@@ -1,5 +1,7 @@
 import type { Placement } from "../src/types.js";
 import * as notes from "../src/v2/topology-notes.js";
+import * as packing from "../src/v2/branch-packing.js";
+import * as spans from "../src/v2/route-span.js";
 import * as postRoute from "../src/v2/post-route-refine.js";
 import * as graphOps from "../src/v2/topology-graph.js";
 import * as projections from "../src/v2/topology-search.js";
@@ -2938,4 +2940,53 @@ it("discards a drawing if its optional drafting audit is interrupted", () => {
       search: { ...options.search, signal: new AbortController().signal },
     }),
   ).toEqual(full);
+});
+
+it("retains the verified reroute and its R10 warnings if packing stops", () => {
+  const { doc, note } = draftingReplay();
+  const controller = new AbortController();
+  // Supply a distinct, replayable span winner with an actual wire hit.
+  // The test isolates delivery from the heuristic that picks the span.
+  const edits = [
+    {
+      kind: "upsert_drafting_object" as const,
+      object: note("title", 100, -300),
+    },
+  ];
+  const tx = replayEdits(doc, resolver, edits);
+  if (!tx.ok) throw Error("Missing reroute replay");
+  expect(checkGate0Integrity(doc, tx.document, resolver).ok).toBe(true);
+  const trial = {
+    result: { edits, diagnostics: [], groups: [] },
+    final: tx.document,
+  };
+  const expected = refreshDraftingWarningsV2(
+    doc,
+    resolver,
+    tx.document,
+    trial.result,
+  );
+  expect(expected?.diagnostics.map((d) => d.message)).toEqual([
+    "Route branch intersects drafting caption",
+  ]);
+  const span = vi.spyOn(spans, "improveRouteSpanV2").mockReturnValue(trial);
+  const pack = vi
+    .spyOn(packing, "packBranchesV2")
+    .mockImplementation((_ir, drawing) => {
+      controller.abort();
+      return drawing;
+    });
+  try {
+    const result = planAutoLayout(doc, resolver, {
+      ...options,
+      search: { ...options.search, signal: controller.signal },
+    });
+    expect(span).toHaveBeenCalledOnce();
+    expect(pack.mock.calls[0]?.[1]).toBe(trial);
+    expect(result).toEqual(expected);
+    expect(trial.result.diagnostics).toEqual([]);
+  } finally {
+    pack.mockRestore();
+    span.mockRestore();
+  }
 });

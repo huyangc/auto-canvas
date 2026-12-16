@@ -2382,7 +2382,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   drawing refinement and in packing. While packing, check before each
   label and between source and replay anchor and ink measurements.
   Apply the same reserve inside
-  trial Gate 0 between visual and wire audits, between the source and
+  trial Gate 0 between visual and wire audits, between segment pairs
+  even within two long routes on different nets, between the source and
   candidate topology projections, signatures and label reads, and
   before the next connectivity index or ERC scan. An interrupted
   check has no report and cannot validate an edit. Public Gate 0
@@ -2463,7 +2464,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   winner, preserving the R150 allowance for existing overlaps with
   the original instance owner. A timed plan completes the first valid
   drawing and its warnings together before optional refinement. Keep
-  the last checked pair between searches. On cancellation or expiry,
+  the last checked pair between searches. Save a rerouted winner before
+  packing and any completed module improvement before repacking.
+  On cancellation or expiry,
   discard an incomplete pair without starting a new warning scan.
   An untimed plan needs only the final delivery check.
   Keep nearby seats outside the
