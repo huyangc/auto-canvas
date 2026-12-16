@@ -889,3 +889,21 @@ Add interrupted, repeated and measurement-count coverage in
 test/v2-topology-guards.test.ts. Update the specification and review
 record. Repeat full acceptance with the same settings, cohorts and
 search schedule. Keep V1 output, diagnostics and scores unchanged.
+
+## Thirtieth PR review follow-up
+
+Address the remaining eager Gate 0 scan on `205f6bb8`. In
+packages/auto-layout/src/label-ownership.ts separate the narrow
+read used to flag net and power labels from the full clearance
+context used to move them. Reuse the existing logical nets, routing,
+visibility rule, style and annotation presentation. Check the
+reserve between these reads. Keep the public flag list and complete
+Gate 0 report. Preserve the planner's full context for arranging labels.
+
+In test/v2-topology-guards.test.ts move the existing stop probes to
+the actual routing and annotation presentation calls, retaining the
+pin, retry and public validation assertions. Cover visibility on both
+documents, hidden labels and unrelated captions. Check that a flag
+scan never creates a clearance index. Update the specification and
+review log. Repeat acceptance without changing thresholds, timing
+or the evaluation protocol.
