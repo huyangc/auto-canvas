@@ -62,6 +62,10 @@ export function sourceProject(
   return project;
 }
 
+function terminalKey(t: { instanceId: string; pinName: string }) {
+  return JSON.stringify([t.instanceId, t.pinName]);
+}
+
 /**
  * @internal Electrical equivalence cannot see changes between same-named
  * conductors. Complete plans allow a source conductor to split. Draft plans
@@ -72,20 +76,19 @@ export function verifyAuthoredDivisions(
   saved: SchematicDocument,
   { preserveMembership = false } = {},
 ) {
-  const key = (t: { instanceId: string; pinName: string }) =>
-    JSON.stringify([t.instanceId, t.pinName]);
   const origin = new Map<string, string>();
   for (const net of source.nets)
-    for (const t of net.terminals) origin.set(key(t), net.id);
+    for (const t of net.terminals) origin.set(terminalKey(t), net.id);
   const logical = preserveMembership
     ? resolveCommittedDocumentLogicalNets(saved).byBaseNetId
     : undefined;
   const owners = new Map<string, string>();
   for (const net of saved.nets) {
     const group = logical?.get(net.id);
-    if (group) for (const pin of net.terminals) owners.set(key(pin), group.id);
+    if (group)
+      for (const pin of net.terminals) owners.set(terminalKey(pin), group.id);
     const sources = new Set(
-      net.terminals.flatMap((t) => origin.get(key(t)) ?? []),
+      net.terminals.flatMap((t) => origin.get(terminalKey(t)) ?? []),
     );
     if (sources.size > 1)
       throw new Error(`NATIVE_AUTHORED_DIVISION_CHANGED: ${net.id}`);
@@ -93,7 +96,7 @@ export function verifyAuthoredDivisions(
   if (preserveMembership)
     for (const net of source.nets) {
       const savedIds = new Set(
-        net.terminals.map((pin) => owners.get(key(pin))),
+        net.terminals.map((pin) => owners.get(terminalKey(pin))),
       );
       if (savedIds.has(undefined) || savedIds.size > 1)
         throw new Error(`NATIVE_AUTHORED_DIVISION_CHANGED: ${net.id}`);
@@ -121,6 +124,42 @@ function verifyMarkerPlacements(
   }
 }
 
+export type WebTerminalOrder = Pick<
+  SchematicDocument,
+  "id" | "revision" | "nets"
+>;
+
+// On a split, the editor keeps the original ID on the first terminal's
+// fragment. Reorder only members from the freshly decoded, hashed source.
+// Neither cell interface order nor any membership comes from the web hint.
+function restoreWebTerminalOrder(
+  doc: SchematicDocument,
+  order: WebTerminalOrder,
+) {
+  const stale = () =>
+    new Error("STALE_INPUT: web terminal order does not match the source");
+  if (
+    doc.id !== order.id ||
+    doc.revision !== order.revision ||
+    doc.nets.length !== order.nets.length
+  )
+    throw stale();
+  const byId = new Map(order.nets.map((n) => [n.id, n.terminals]));
+  if (byId.size !== doc.nets.length) throw stale();
+  for (const net of doc.nets) {
+    const requested = byId.get(net.id);
+    if (!requested || requested.length !== net.terminals.length) throw stale();
+    const members = new Map(net.terminals.map((t) => [terminalKey(t), t]));
+    net.terminals = requested.map((pin) => {
+      const id = terminalKey(pin);
+      const original = members.get(id);
+      if (!original) throw stale();
+      members.delete(id);
+      return original;
+    });
+  }
+}
+
 interface ApplyOptions {
   project: CircuitProject;
   bytes: Uint8Array;
@@ -129,6 +168,7 @@ interface ApplyOptions {
   svg: boolean;
   allowDraft?: boolean;
   reservedEdits?: number;
+  webTerminalOrder?: WebTerminalOrder;
 }
 
 export function applyNativePlan(options: ApplyOptions) {
@@ -136,6 +176,8 @@ export function applyNativePlan(options: ApplyOptions) {
   const project = sourceProject(bytes, options.project);
   const document = project.documents.find((d) => d.id === documentId);
   if (!document) throw new Error(`Unknown Document ${documentId}`);
+  if (options.webTerminalOrder !== undefined)
+    restoreWebTerminalOrder(document, options.webTerminalOrder);
   const sourceSha256 = sha256(bytes);
   const checkSource = (plan: NativePlan) => {
     if (plan.resultKind === "editable_draft" && !allowDraft)

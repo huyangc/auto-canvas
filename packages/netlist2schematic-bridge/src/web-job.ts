@@ -153,8 +153,12 @@ async function run(folder: string, signal: AbortSignal) {
           throw new Error(
             "The web layout total budget is exhausted before " + name,
           );
+        // The portable codec canonicalizes Base Net members. The editor
+        // partitions conductors using the order in the live document.
+        const { id, revision, nets } = withSymbols?.document ?? document;
         const report = await layoutDocument({
           projectPath: source,
+          webTerminalOrder: { id, revision, nets },
           onSpawn(pid) {
             liveGroups.add(pid);
             saveGroups();
