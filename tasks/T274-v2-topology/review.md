@@ -528,3 +528,38 @@ After two warmups, four alternating reads on those drawings took
 48.335 ms of thread CPU using the uncached full audit versus 0.543 ms
 reading the shared contacts. This isolates the warning read. Use the
 complete paired planner measurements to evaluate the time limit.
+
+## Round 15 — changes-requested
+
+The independent reviewer passed the 2,061 regular layout tests and
+reported two P2 issues. Ordering label groups used an uninterrupted
+map over their scores. A free caption could also remain in place
+while two different local power branches exchanged positions. The
+owner key used all Base Net terminals and could mask this change.
+
+The remote Check job passed 11,450 tests and timed out on one
+elapsed-time assertion. The large cascade took 5.36 s against a
+5 s limit. Keep the original assertion and measure the new revision
+on that test as part of general validation.
+
+The four new tests failed on the preceding revision. With three
+label groups the planner made all three clearance queries even when
+the first or second had exhausted the reserve. It now stops after
+one or two respectively and returns no label edits. Both versions of
+the disconnected-ground example used to accept a swapped owner.
+Matching physical terminal sets now rejects the swap while permitting
+new route and junction IDs. Replaying the corrected edits preserves
+the wiring and placements and moves the caption with its own branch.
+
+The four related files passed all 192 tests. All 218 tests in the ten
+files with previous timeouts passed in sequence, including the 5 s
+cascade check in 1.72 s. The 19 regression and synthetic circuits
+produced identical edits and scores on both runs, taking 54.54 s and
+54.62 s of thread CPU in total. All 3,000 weighted routing and
+cancellation comparisons matched. The normal suites passed 2,065
+layout, 126 editor layout and 524 derived tests. The regular slow
+run passed 51 and skipped 25 optional bridge tests. Two timing
+failures under concurrent load passed on the dedicated bridge rerun
+with Python 3.14 and NetworkX 3.7. It passed 24 of 25, leaving only
+the known RC golden mismatch. The generated project and SVG match
+the main branch byte for byte and pass electrical equivalence.

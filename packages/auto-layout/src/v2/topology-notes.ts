@@ -1,9 +1,12 @@
 import {
   createLabelClearanceContext,
+  deriveElectricalTopologyProjection,
+  endpointKey,
   visibleInstanceBounds,
 } from "@icm/derived";
 import {
   equalJsonValue,
+  junctionElectricalEndpoints,
   type DraftingObject,
   type Point,
   type Rect,
@@ -33,12 +36,57 @@ import { checkGate0Integrity } from "./energy.js";
 import type { EmitOutcomeV2 } from "./label-and-emit.js";
 import type { CompiledCircuitIR } from "./types.js";
 
-function ownerKey(owner: DraftingGroup["owner"]) {
+// Rebuilding a branch can change route, junction and component IDs.
+// Only use these IDs to look up the actual terminal set on this replay.
+// A Base Net may have several separate local ground or supply trees.
+function conductorKeys(doc: SchematicDocument, resolver: SymbolResolver) {
+  return planningMemo(doc, resolver, "topology-conductors", () => {
+    const { endpointToPhysicalComponent, routeIncidence } =
+      deriveElectricalTopologyProjection(doc, resolver);
+    const terminals = new Map<string, string[]>();
+    for (const net of doc.nets)
+      for (const pin of net.terminals) {
+        const key = endpointKey({ kind: "terminal", ...pin });
+        const part = endpointToPhysicalComponent.get(key);
+        if (!part) continue;
+        const members = terminals.get(part) ?? [];
+        members.push(key);
+        terminals.set(part, members);
+      }
+    const byComponent = new Map(
+      [...terminals].map(([part, keys]) => [part, JSON.stringify(keys.sort())]),
+    );
+    const tree = (endpoint: string | undefined) => {
+      const part = endpoint && endpointToPhysicalComponent.get(endpoint);
+      return part && byComponent.get(part);
+    };
+    const signature = (keys: readonly string[]) =>
+      JSON.stringify([...new Set(keys.map(tree))].sort());
+    const route = new Map<string, string>();
+    for (const [id, keys] of routeIncidence) route.set(id, signature(keys));
+    const junction = new Map<string, string>();
+    for (const node of doc.junctions)
+      junction.set(
+        node.id,
+        signature(
+          junctionElectricalEndpoints(node).map(({ endpoint }) =>
+            endpointKey(endpoint),
+          ),
+        ),
+      );
+    return { route, junction, tree };
+  });
+}
+type Conductors = ReturnType<typeof conductorKeys>;
+
+function ownerKey(owner: DraftingGroup["owner"], trees: Conductors) {
   return JSON.stringify([
     owner?.kind,
     owner?.kind === "instance"
       ? [owner.id, owner.pinName ?? null]
-      : (owner?.net ?? null),
+      : owner
+        ? [owner.net, trees[owner.kind].get(owner.id)]
+        : null,
   ]);
 }
 
@@ -55,12 +103,17 @@ function contactReader(
   doc: SchematicDocument,
   resolver: SymbolResolver,
   context: ReturnType<typeof createLabelClearanceContext>,
+  trees: Conductors,
   stop?: () => boolean,
 ) {
   const bounds = new Map(
     visibleInstanceBounds(doc, resolver).map((b) => [b.id, b.bounds]),
   );
   const wires = new Map(doc.routes.map((w) => [w.id, w]));
+  const wireKey = (w: SchematicDocument["routes"][number]) => [
+    w.netId,
+    trees.route.get(w.id),
+  ];
   return (id: string, box: Rect, contacts: Map<string, number>) => {
     // A hop or the edge of a stroke may be the only thing touching
     // this caption. Compare each painted patch in caption coordinates
@@ -72,14 +125,24 @@ function contactReader(
       if (!wire) continue;
       const local = clipped(box, b.x, b.y, b.x + b.width, b.y + b.height);
       if (local)
-        contacts.set(JSON.stringify([id, "stroke", wire.netId, ...local]), 1);
+        contacts.set(
+          JSON.stringify([id, "stroke", ...wireKey(wire), ...local]),
+          1,
+        );
     }
     const dots = context.dotContactsAt(box);
     if (stop?.()) return false;
-    for (const { netId, point } of dots.points) {
+    for (const { netId, point, endpoint } of dots.points) {
       const dx = Math.round((point.x - box.x) * 1e6);
       const dy = Math.round((point.y - box.y) * 1e6);
-      const key = JSON.stringify([id, "dot", netId, dx, dy]);
+      const key = JSON.stringify([
+        id,
+        "dot",
+        netId,
+        trees.tree(endpoint),
+        dx,
+        dy,
+      ]);
       contacts.set(key, (contacts.get(key) ?? 0) + 1);
     }
     // The dot above is one contact however many branches meet there.
@@ -94,9 +157,12 @@ function contactReader(
           ?.segments ?? []) {
           const relative = clipped(box, a.x, a.y, b.x, b.y);
           if (relative)
-            contacts.set(JSON.stringify([id, wire.netId, ...relative]), 1);
+            contacts.set(
+              JSON.stringify([id, "segment", ...wireKey(wire), ...relative]),
+              1,
+            );
         }
-        const pair = JSON.stringify([id, "wire", wire.netId]);
+        const pair = JSON.stringify([id, "wire", ...wireKey(wire)]);
         contacts.set(pair, (contacts.get(pair) ?? 0) + 1);
         continue;
       }
@@ -133,7 +199,9 @@ function ink(
   if (stop?.()) return;
   const context = createLabelClearanceContext(doc, resolver);
   if (stop?.()) return;
-  const read = contactReader(doc, resolver, context, stop);
+  const trees = conductorKeys(doc, resolver);
+  if (stop?.()) return;
+  const read = contactReader(doc, resolver, context, trees, stop);
   if (stop?.()) return;
   const contacts = new Map<string, number>();
   const boxes = new Map<string, Rect>();
@@ -152,12 +220,12 @@ function ink(
   );
   const owners = groups.map(({ objects, owner }) => [
     objects.map((o) => o.id),
-    ownerKey(owner),
+    ownerKey(owner, trees),
   ]);
   if (stop?.()) return;
   const problems = auditDrafting(doc, resolver, undefined, stop);
   if (!problems || stop?.()) return;
-  return { owners, groups, stationary, contacts, problems };
+  return { owners, groups, stationary, contacts, problems, trees };
 }
 
 function free(o: DraftingObject) {
@@ -189,6 +257,8 @@ function captionSeats(
   resolver: SymbolResolver,
   groups: DraftingGroup[],
   contacts: Map<string, number>,
+  priorTrees: Conductors,
+  nextTrees: Conductors,
   stop: () => boolean,
 ) {
   const moving = new Set(groups.flatMap((g) => g.objects.map((o) => o.id)));
@@ -209,7 +279,7 @@ function captionSeats(
     .filter(({ id }) => !moving.has(id))
     .map(({ bounds }) => bounds);
   if (stop()) return;
-  const read = contactReader(after, resolver, context, stop);
+  const read = contactReader(after, resolver, context, nextTrees, stop);
   if (stop()) return;
   const ownerOf = draftingOwnerReader(after, resolver, stop);
   if (!ownerOf || stop()) return;
@@ -225,7 +295,7 @@ function captionSeats(
       objects.some((o) => o.kind === "arrow") ||
       (owner?.kind !== "instance" && objects.some((o) => o.kind !== "text"));
     const movable = owner && !(owner.kind === "instance" && owner.pinName);
-    const key = ownerKey(owner);
+    const key = ownerKey(owner, priorTrees);
     for (const offset of movable ? offsets : [{ x: 0, y: 0 }]) {
       if (stop()) return;
       const d = {
@@ -248,7 +318,7 @@ function captionSeats(
       if (boxes.length !== objects.length) continue;
       const box = translated(bounds, d);
       const next = ownerOf({ bounds: box, objects });
-      if (key !== ownerKey(next)) continue;
+      if (key !== ownerKey(next, nextTrees)) continue;
       if (owner && next) {
         if (
           keepPoint &&
@@ -392,7 +462,17 @@ export function preserveNotes(
         }),
     );
     if (!groups.length || stop()) return;
-    const deltas = draftingDisplacements(before, after, resolver, groups, stop);
+    const nextTrees = conductorKeys(after, resolver);
+    if (stop()) return;
+    const deltas = draftingDisplacements(
+      before,
+      after,
+      resolver,
+      groups,
+      stop,
+      (owner, kind, id) =>
+        prior.trees[owner.kind].get(owner.id) === nextTrees[kind].get(id),
+    );
     if (!deltas || stop()) return;
     const attempt = (seat?: ReturnType<typeof captionSeats>) => {
       const edits = [...anchored];
@@ -433,6 +513,8 @@ export function preserveNotes(
       resolver,
       groups,
       prior.contacts,
+      prior.trees,
+      nextTrees,
       stop,
     );
     return seat && !stop() ? attempt(seat) : undefined;

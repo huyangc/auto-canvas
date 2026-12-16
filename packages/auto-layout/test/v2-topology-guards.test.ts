@@ -18,6 +18,7 @@ import * as drafting from "../src/drafting-groups.js";
 import { emptyChoices } from "../src/layout-choices.js";
 import * as scoring from "../src/routed-search-score.js";
 import * as refinement from "../src/refine.js";
+import { createLabelClearanceContext } from "@icm/derived";
 import * as derived from "@icm/derived";
 import { reusePlanning } from "../src/planning-reuse.js";
 import { readabilityRegressed } from "../src/readability.js";
@@ -31,6 +32,7 @@ import * as deviceRoles from "../src/v2/energy-device-roles.js";
 import { polishMarkerPositionsV2 } from "../src/v2/marker-polish.js";
 import { followDraftingLabels } from "../src/follow-drafting-labels.js";
 import * as ownership from "../src/label-ownership.js";
+import { seatLabels } from "../src/seat-labels.js";
 import { followNetLabels } from "../src/net-label-seat.js";
 import { repairObjectNetLabelOwnershipV2 } from "../src/v2/label-repair.js";
 import { preserveDraftingInterfaces } from "../src/drafting-interface.js";
@@ -881,6 +883,47 @@ it.each(["membership", "route", "preview", "audit"] as const)(
       preview.mockRestore();
       route.mockRestore();
       membership.mockRestore();
+    }
+  },
+);
+
+it.each([1, 2])(
+  "stops ordering conflicts when clearance read %i consumes the reserve",
+  (limit) => {
+    const doc = circuit({ a: "resistor", b: "resistor", c: "resistor" }, {});
+    for (const [i, part] of doc.instances.entries()) {
+      part.placement = placement(i * 100, 0);
+      doc.annotations.push({
+        id: "label-" + part.id,
+        kind: "instance-label",
+        rotation: 0,
+        alignment: "middle",
+        locked: false,
+        anchor: {
+          kind: "object",
+          objectId: part.id,
+          localOffset: { x: 20, y: 0 },
+          fallbackPosition: { x: 20 + i * 100, y: 0 },
+        },
+        content: { runs: [{ kind: "text", value: part.id }] },
+      });
+    }
+    const original = structuredClone(doc);
+    const scene = createLabelClearanceContext(doc, resolver);
+    const clearance = vi.spyOn(scene, "findingsAt");
+    const context = vi
+      .spyOn(derived, "createLabelClearanceContext")
+      .mockReturnValue(scene);
+    try {
+      const stop = () => clearance.mock.calls.length >= limit;
+      expect(
+        seatLabels(doc, resolver, new Set(["a", "b", "c"]), undefined, stop),
+      ).toEqual([]);
+      expect(clearance).toHaveBeenCalledTimes(limit);
+      expect(doc).toEqual(original);
+    } finally {
+      context.mockRestore();
+      clearance.mockRestore();
     }
   },
 );

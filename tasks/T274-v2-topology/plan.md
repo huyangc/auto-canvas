@@ -563,3 +563,33 @@ record and v2/topology-notes.ts. Repeat the local and corpus checks
 with the same frozen builds for all control strategies. Check the
 warning sequence on all five seeds and the editor-default requests.
 Do not change the strategies, stops, limits or scores.
+
+## Fifteenth PR review follow-up
+
+Correct the two P2 findings on `b4cd77da`. In seat-labels.ts check
+cancellation when ranking conflicts, scoring each seat, and accepting
+members. Never start another group's clearance read once the reserve
+is reached. Limit these checks to the existing cooperative callbacks.
+
+In v2/topology-notes.ts use the derived electrical projection to
+compare physical trees by their terminal sets, including separate
+local supplies on a shared Base Net. Apply the same identity when
+checking owners on a final replay and searching for a free caption
+seat. Preserve the existing instance and pin keys. Recreated branches
+and junctions on the same tree must be allowed. Keep distinct trees
+separate when comparing both painted paths and junction dots. In
+drafting-groups.ts retain the actual route or junction selected by the
+existing geometric owner lookup. Allow the topology displacement
+search to stay within that conductor. Keep ordinary ownership and V1
+behaviour unchanged. The new dot contact reader in
+packages/derived/src/label-clearance.ts may expose a contact endpoint
+for this comparison. Keep the existing clearance API and drawing
+format unchanged.
+
+Add focused regressions to v2-topology.test.ts and
+v2-topology-guards.test.ts, update the specification and repeat
+the acceptance plan. Retain all budgets, frozen control sets,
+quality decisions, corpus membership and timing limits. Check the
+large-layout timing failure against the unchanged time limit,
+including the reproducible layout, deterministic routing and CPU
+cost of general workloads. Do not tune the layout to a fixture.

@@ -17,6 +17,7 @@ import {
   contactRequiresJunctionDot,
   deriveDocumentContactEvidence,
 } from "./contact.js";
+import { endpointKey } from "./endpoint.js";
 import { instanceLabelInkBounds } from "./instance-label-placement.js";
 import {
   drawnFreeTexts,
@@ -172,6 +173,9 @@ export function createLabelClearanceContext(
           {
             point: contact.point,
             netId: contact.netId,
+            endpoint: contact.endpoints[0]
+              ? endpointKey(contact.endpoints[0])
+              : undefined,
             ids: routeIds.length ? routeIds : [contact.id],
           },
         ]
@@ -181,7 +185,11 @@ export function createLabelClearanceContext(
   // each position, including separate dots on the same physical net.
   const dotContactsAt = (box: Rect) => {
     const ids = new Set<string>();
-    const points: { netId: string; point: Point }[] = [];
+    const points: {
+      netId: string;
+      point: Point;
+      endpoint: string | undefined;
+    }[] = [];
     for (const dot of dots) {
       const { x, y } = dot.point;
       const gap = Math.hypot(
@@ -190,7 +198,11 @@ export function createLabelClearanceContext(
       );
       if (gap < dotReach) {
         for (const id of dot.ids) ids.add(id);
-        points.push({ netId: dot.netId, point: { x, y } });
+        points.push({
+          netId: dot.netId,
+          point: { x, y },
+          endpoint: dot.endpoint,
+        });
       }
     }
     return { ids: [...ids], points };
