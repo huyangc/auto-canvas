@@ -147,10 +147,11 @@ function shortenOnce(
             .map((b) => b.id),
         );
   if (stopped()) return drawing;
-  const before = auditWithPairs(final, resolver);
-  if (stopped() || before.problems.length) return drawing;
+  const before = auditWithPairs(final, resolver, undefined, stopped);
+  if (!before || stopped() || before.problems.length) return drawing;
   const validPorts = preservePortSeats(resolver, stopped);
   const valid = (trial: ReturnType<typeof auditWithPairs>) =>
+    trial !== undefined &&
     !trial.problems.length &&
     trial.bends <= before.bends &&
     trial.crossings <= before.crossings &&
@@ -185,7 +186,7 @@ function shortenOnce(
       stopped() ||
       ambiguousContact(proposal, resolver, routes, stopped) ||
       stopped() ||
-      !valid(auditWithPairs(proposal, resolver))
+      !valid(auditWithPairs(proposal, resolver, undefined, stopped))
     )
       continue;
     if (stopped()) break;
@@ -228,7 +229,7 @@ function shortenOnce(
         stopped,
       ) ||
       stopped() ||
-      !valid(auditWithPairs(after, resolver)) ||
+      !valid(auditWithPairs(after, resolver, undefined, stopped)) ||
       stopped() ||
       !validPorts(final, after) ||
       !checkedDrawing(final, after, gateSource, resolver, stopped, "R182") ||

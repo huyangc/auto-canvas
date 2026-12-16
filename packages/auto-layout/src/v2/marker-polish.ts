@@ -17,7 +17,7 @@ import {
 import type { SymbolResolver } from "@icm/symbols";
 import { classifyNets } from "../net-roles.js";
 import { devicePins } from "../placement-connectivity.js";
-import { auditRouting } from "../routing-audit.js";
+import { auditWithPairs } from "../routing-audit.js";
 import { preview } from "../transaction.js";
 import { deriveEffectiveRails, isMarkerV2 } from "./energy-device-roles.js";
 import { checkTrialGate0V2 } from "./energy.js";
@@ -128,13 +128,17 @@ function verticalDrop(
   if (!end || !next || end.x !== next.x || (end.y - next.y) * dy <= 0) return;
 
   if (stop?.()) return;
-  const crossings = auditRouting(document, resolver).crossings;
+  const before = auditWithPairs(document, resolver, undefined, stop);
+  if (!before || stop?.()) return;
   // Prove the preview extended only this vertical leg.
   return (after: SchematicDocument) => {
+    if (stop?.()) return false;
     const nextGeometry = resolveDocumentRoutingGeometry(after, resolver);
+    if (stop?.()) return false;
+    const trial = auditWithPairs(after, resolver, undefined, stop);
     return (
-      !stop?.() &&
-      auditRouting(after, resolver).crossings <= crossings &&
+      trial !== undefined &&
+      trial.crossings <= before.crossings &&
       !stop?.() &&
       geometry.routes.size === nextGeometry.routes.size &&
       [...geometry.routes].every(([id, before]) => {

@@ -2353,7 +2353,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   and junctions. Cache only a complete index. Check between contact
   and junction dot queries for each object, including after processing
   the previous contacts. While collecting drafting intersections check
-  between objects, instances and routes. Cache only complete contact lists.
+  between objects, instances and routes. Apply this also in the full
+  planner routing audit, including both replays of a drafting group.
+  Stop before pin checks after an interrupted contact scan. Cache only
+  complete contact lists and completed reports. The public routing
+  audit has no stop condition and always returns the full report.
   While reconstructing feedback, check between route measurements and
   before resolving physical components and connecting the graph. Check
   between caption measurements on both axes and discard partial groups.

@@ -1123,3 +1123,54 @@ originals. All 661 V1 replays matched the baseline, including refusals
 and invalid inputs. Both runs on the 100 unplaced CircuitThink
 netlists matched the preceding revision, with 96 improvements.
 Of 61 with independent unmarked connectivity, 58 improved.
+
+## Round 28 — changes-requested
+
+The independent review passed 2,144 regular layout tests. A new replay
+in followDraftingGroups can miss the shared drafting contact cache.
+A full audit was not passing the stop predicate to that scan, so the
+planner could continue into the pin audit after interruption.
+
+### Fix and verification
+
+CI on `6083381b` passed the engine job. The only failure in Check
+was the 5-second transmission-gate latch test, at 5.13 seconds.
+Timeouts and CI did not change.
+
+All five new tests failed on that revision and now pass. Two check
+that the reserve reaches the full audit on each side of a drafting
+move. Three interrupt the instance, route and pin reads, with and
+without an owner exemption and a prefilled contact cache. A new
+trial cannot read a partial result as a successful verdict. Body
+lead tests observe the same operations through the internal audit
+entry point. The public routing audit still has no deadline.
+
+The public reports and internal pair counts agreed with the previous
+version on all 2,088 original inputs and 2,064 saved V2 replays.
+On the 295 replays with drafting, interrupting each of the 243,499
+individual stop checks yielded no verdict. Every retry in the same
+planning cache agreed with an uninterrupted audit, including the
+separate drafting contact list.
+
+Both topology files passed 171 tests and the four focused files passed
+274 tests. Eleven timing-sensitive files passed 262 serial tests.
+The two symmetry tests took 11.53 and 4.93 seconds, the cascade
+1.67 and the latch 1.76 seconds. The complete layout suite passed
+2,149 tests, editor layout 126, derived 524, routing 26 and the
+separate signal-track run 18. Static, component, vendor, documentation
+and build checks passed.
+
+The slow run passed 51 with 25 optional checks skipped. With Python
+3.14 and NetworkX 3.7, cancellation and the 25-cell budget test
+failed under load and passed on the isolated run. Of the 25 tests,
+24 then passed. The remaining RC snapshot difference at
+plan.slow.test.ts:147 reproduced the known baseline issue. Electrical
+equivalence passed and the project and SVG were byte-identical to
+main branch output.
+
+All 700 compiled files matched the snapshot. All 3,000 weighted
+route comparisons matched. The 19 stress drawings retained edit
+hashes, energies and routing metrics. All 2,088 original-input
+integrity reports matched. All 1,085 interrupted trials passed
+replay and Gate 0, keeping 522 verified improvements and 563
+originals.

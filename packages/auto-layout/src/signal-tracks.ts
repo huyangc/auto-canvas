@@ -79,7 +79,9 @@ export function improveSignalTracks(
     result.diagnostics.some((d) => d.severity === "error")
   )
     return { result, final };
-  let before = auditWithPairs(final, resolver);
+  const initial = auditWithPairs(final, resolver, undefined, stopped);
+  if (!initial) return { result, final };
+  let before = initial;
   // Drafting ink is reported separately from electrical hazards. Keep
   // existing warning sets intact and never introduce a new intersection.
   if (stopped() || (!before.bends && !shorten) || before.problems.length)
@@ -88,6 +90,7 @@ export function improveSignalTracks(
   // Check both the incremental preview and the normalized source replay
   // against the current incumbent, which changes after each accepted move.
   const promising = (audit: ReturnType<typeof auditWithPairs>) => {
+    if (!audit) return false;
     const drop = before.crossings - audit.crossings;
     const extra = audit.wireLength - before.wireLength;
     return (
@@ -146,14 +149,17 @@ export function improveSignalTracks(
       if (ambiguousContact(proposed, resolver, routes, stopped)) continue;
       if (stopped()) break;
       if (shorten) {
-        if (!promising(auditWithPairs(proposed, resolver))) continue;
+        if (!promising(auditWithPairs(proposed, resolver, undefined, stopped)))
+          continue;
       } else {
         const local = preview(final, resolver, delta);
         if (stopped()) break;
         if (
           !local.ok ||
           (acceptReplay && !acceptReplay(local.document)) ||
-          !promising(auditWithPairs(local.document, resolver)) ||
+          !promising(
+            auditWithPairs(local.document, resolver, undefined, stopped),
+          ) ||
           stopped() ||
           ambiguousContact(local.document, resolver, routes, stopped)
         )
@@ -170,8 +176,8 @@ export function improveSignalTracks(
       // lets the audit, both integrity checks and scoring reuse geometry.
       const after = freezeSnapshot(tx.document);
       if (stopped()) break;
-      const audit = auditWithPairs(after, resolver);
-      if (stopped()) break;
+      const audit = auditWithPairs(after, resolver, undefined, stopped);
+      if (!audit || stopped()) break;
       if (!promising(audit)) continue;
       if (
         !tracksPreserved(proposed, after, resolver, routes) ||

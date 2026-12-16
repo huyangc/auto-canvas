@@ -51,6 +51,7 @@ import { railMarkerClaim } from "./rail-marker-identity.js";
 import { compareIds, recognizeSubstructures } from "./recognize.js";
 import {
   auditRouting,
+  auditWithPairs,
   floatingPins,
   crossingsByNet,
   missingConnections,
@@ -2058,8 +2059,8 @@ export function routeVisibleBulkConnections(
         if (stop()) return;
         if (!next.ok) continue;
         if (acceptReplay && !acceptReplay(next.document)) return;
-        const audit = auditRouting(next.document, resolver);
-        if (stop()) return;
+        const audit = auditWithPairs(next.document, resolver, undefined, stop);
+        if (!audit || stop()) return;
         if (audit.unsafeProblems.length) continue;
         const projection = deriveElectricalTopologyProjection(
           next.document,

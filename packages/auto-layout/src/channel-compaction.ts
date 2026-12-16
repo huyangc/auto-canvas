@@ -467,10 +467,11 @@ export function applyChannelMove(
     stopped()
   )
     return drawing;
-  const before = auditWithPairs(final, resolver);
-  if (stopped() || before.problems.length) return drawing;
-  const audit = auditWithPairs(after, resolver);
+  const before = auditWithPairs(final, resolver, undefined, stopped);
+  if (!before || stopped() || before.problems.length) return drawing;
+  const audit = auditWithPairs(after, resolver, undefined, stopped);
   if (
+    !audit ||
     stopped() ||
     audit.problems.length ||
     audit.bends > before.bends ||
