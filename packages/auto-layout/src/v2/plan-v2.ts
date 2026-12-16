@@ -636,6 +636,7 @@ export function planAutoLayoutV2(
               undefined,
               acceptReplay,
             );
+          if (retain(routedWinner)) return passed(routedWinner);
           const incumbent = pack(routedWinner);
           if (layouts !== routedList || stopped()) return passed(incumbent);
           // Build independent initial layouts from the unplaced circuit.
@@ -746,6 +747,7 @@ export function planAutoLayoutV2(
             stopped,
           );
           const chosen = compare(rows, winnerLayout);
+          if (retain(chosen)) return passed(chosen);
           let packed = chosen;
           // A fresh route may change the axis or the matched rows.
           for (const module of chosen === winnerLayout
@@ -761,6 +763,7 @@ export function planAutoLayoutV2(
               module,
             );
             if (next === packed) continue;
+            if (retain(next)) return passed(next);
             if (changedModulePitchV2(module, packed.final, next.final))
               return finishFlow(next);
             // X can only succeed when a pair contracts. A wire-only or

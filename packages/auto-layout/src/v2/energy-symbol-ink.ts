@@ -329,13 +329,19 @@ export function measureWireIntegrityV2(
   let foreignRouteOverlaps = 0;
   for (const [index, route] of routes.entries()) {
     if (stop?.()) return;
-    for (const other of routes.slice(index + 1)) {
+    for (let i = index + 1; i < routes.length; i++) {
+      if (stop?.()) return;
+      const other = routes[i]!;
       if (route.netId === other.netId) continue;
-      for (const segment of route.segments)
-        for (const candidate of other.segments)
+      for (const segment of route.segments) {
+        for (const candidate of other.segments) {
+          if (stop?.()) return;
           if (overlaps(segment, candidate)) foreignRouteOverlaps++;
+        }
+      }
     }
   }
+  if (stop?.()) return;
   return {
     wireThroughSymbol,
     unsafeProblems: wireThroughSymbol + foreignRouteOverlaps,

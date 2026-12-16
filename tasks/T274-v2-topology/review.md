@@ -1417,3 +1417,86 @@ the known RC snapshot at plan.slow.test.ts:147 failed. The project
 and SVG still matched the previously verified main branch outputs
 byte for byte, and electrical equivalence passed. Keep the original
 fixture and test limits. Record final full-corpus results on the PR.
+
+## Round 33 — changes-requested
+
+Independent review on `f16f185b` passed 194 topology tests and
+18 focused tests. Two P2 findings are actionable. A timed plan
+can start packing before retaining the latest reroute and its
+warnings. Gate 0 can compare all pairs of segments on two wires
+without checking the trial reserve. Neither issue changes the
+untimed objective or calls for a new search experiment.
+
+### Changes and verification
+
+Save the drawing with its R10 warnings before packing a span
+improvement, before packing matched modules and after any module
+improvement. Reuse the existing result when that pair has not changed.
+The untimed path keeps its single final warning check. During trial
+Gate 0 check the stop predicate between foreign-net segment pairs
+and after the last pair. Leave the public verdict unchanged.
+
+Three tests reproduced the findings on `f16f185b`. An interrupted
+pack returned ten older edits instead of the single replayed edit.
+With the longer wire first or second, five intersections ran even
+when the signal fired after one. Both orderings now stop exactly
+after the first or third comparison, discard partial results and
+recover the original overlap count on retry. A separate probe used
+twelve pairs of synthetic wires up to 511 by 513 segments, including
+coincident wires and a same-net control. All 128 interrupts passed.
+
+The wire overlap audit agreed on all 2,088 sources and 2,064 saved
+drawings. On the 2,722 with multiple routes all 8,166 interruptions
+discarded the report and retried successfully. The paired, two-pass
+CPU totals for this scan with a deadline were 2.94 and 3.23 seconds
+on this machine. Measure the planner end to end separately.
+Label checks matched on the same 4,152 drawings with 236,469
+interruptions and retries. All 1,097 annotated replays matched for
+seating and label repair. Another 3,291 repair interruptions kept
+the incoming edits and matched on retry.
+
+Both topology suites passed 197 tests. The four focused files passed
+300 and the eleven timing-sensitive files passed 267 serially. The
+three symmetry tests took 8.19, 3.78 and 3.49 seconds. The latch and
+cascade each took 1.44 seconds. The full layout run passed 2,175
+tests, editor layout 126, derived 524, routing 26 and signal tracks 18.
+The build, type, static, docs, component and vendor checks passed.
+The preceding commit failed 16 CI timing checks. Test limits and CI
+are unchanged.
+
+All four live passes on the 295 inputs with drafting replayed,
+passed Gate 0 and matched independently recomputed warnings. Eight
+used the existing fallback. All 287 native plans retained their
+first pair on immediate cancellation. Of these, 273 had a later
+audit to interrupt. The third pass cancelled before packing. On
+all 15 inputs with a new span winner, the older build lost that
+winner. The new output matched the verified reroute on every one.
+With a signal present but never triggered, 273 returned different
+edits from their first result and 36 changed their warning sets.
+
+All 700 compiled files matched the worktree. Only the two intended
+modules changed. The search schedule, projections and controls were
+checked against the frozen versions. All 3,000 weighted grid
+comparisons, 19 stress drawings and 2,088 input integrity checks
+matched. All 1,085 interrupted topology trials replayed and passed
+Gate 0, with 520 improvements retained and 565 unchanged drawings.
+The 279 interruptions through the full planner retained 239
+improvements and 40 originals. Both sets of 32 uninterrupted
+outputs matched the preceding revision. Query counts changed,
+so the two sweeps do not sample identical stages.
+
+The V1 baseline matched on all 661 inputs, including 16 refusals
+and 13 unchanged Gate 0 failures. Two runs on 100 unplaced
+CircuitThink netlists matched one another and the preceding revision.
+There were 96 improvements, including 58 of the 61 netlists with
+independent unmarked connectivity.
+The five synthetic banks reproduced all 640 results twice with 626
+improvements. Renaming and shuffling the first 128 retained 123
+improvements. No row-level results entered the layout search.
+
+The slow run passed 51 tests, skipping 25 optional bridge tests.
+With Python 3.14 and NetworkX 3.7 the bridge passed 24 of 25. Only
+the known RC snapshot at plan.slow.test.ts:147 failed. The project
+and SVG matched the previously verified main branch outputs byte
+for byte, and electrical equivalence passed. Keep the original
+fixture and test limits. Record final full-corpus results on the PR.

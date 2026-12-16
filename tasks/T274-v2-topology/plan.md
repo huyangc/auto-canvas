@@ -938,3 +938,17 @@ deadline, replay and retry in `test/v2-topology.test.ts`. All
 paths above are relative to `packages/auto-layout`. Update the
 specification and review record. Repeat full acceptance without
 changing placement, scoring, budgets, time limits or cohort membership.
+
+## Thirty-third PR review follow-up
+
+In `packages/auto-layout/src/v2/plan-v2.ts`, retain any completed
+reroute and its R10 warnings before branch packing, including
+equivalent boundaries when packing matched modules. Cover a
+cancellation in the following phase with a real transaction and
+independently checked warnings. In `src/v2/energy-symbol-ink.ts`
+check the existing trial stop predicate while comparing two
+polylines. Verify interruption on both axes of the nested scan,
+full overlap counts and clean retries. Use the two existing
+topology test files, update the specification and record results.
+Keep untimed checks, scoring, search policy, deadlines, timeouts
+and evaluation inputs unchanged. Repeat full verification.
