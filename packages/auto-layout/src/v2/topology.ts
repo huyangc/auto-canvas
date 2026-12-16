@@ -179,7 +179,7 @@ export function topologyLayoutsV2(
     (!baseline.details.visibleCorners && !baseline.details.crossings)
   )
     return original;
-  const prior = feedback(ir, seed, doc, resolver);
+  const prior = feedback(ir, seed, doc, resolver, stop);
   if (!prior || stop()) return original;
   const guards = constraints(ir, prior, seed, resolver);
   if (stop()) return original;
@@ -209,7 +209,7 @@ export function topologyLayoutsV2(
       stop()
     )
       return;
-    const graph = feedback(ir, seed, drawing, resolver);
+    const graph = feedback(ir, seed, drawing, resolver, stop);
     if (
       !graph ||
       stop() ||
@@ -411,7 +411,7 @@ export function topologyLayoutsV2(
     if (tried.get(mode) === best || (best === original && mode !== "explore"))
       continue;
     tried.set(mode, best);
-    const current = feedback(ir, seed, best.final, resolver);
+    const current = feedback(ir, seed, best.final, resolver, stop);
     if (!current) break;
     const trials =
       mode === "compact" || large ? 4 : Math.min(4, Math.ceil(limit / 2));

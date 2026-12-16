@@ -1,11 +1,17 @@
 import type { DerivedRect, Point, SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
+import {
+  deriveElectricalTopologyProjection,
+  endpointKey,
+  type ElectricalTopologyProjection,
+} from "@icm/derived";
 import { plannedGeometry } from "../planning-reuse.js";
 import type { Placement } from "../types.js";
 import { placementEscapeBoundsV2, poseOf } from "./placer-scoring.js";
 import type {
   CompiledCircuitIR,
   CompiledInstanceV2,
+  CompiledNetV2,
   PoseOptionV2,
   PlacementCandidateV2,
   RoutedLayoutV2,
@@ -72,6 +78,8 @@ export type Graph = {
   incident: Map<Anchor, Lead[]>;
   trees: Map<RoutedNetResultV2, Lead[]>;
   taps: Map<string, Point>;
+  /** A replay can have different local marker assignments from the guide. */
+  replayedRails?: PlacementCandidateV2["localRailClusters"];
 };
 
 export function makePart(
@@ -256,6 +264,52 @@ export function supported(
   return true;
 }
 
+type RailTerminals = CompiledNetV2["terminals"];
+
+// Keep the old visit order where possible, but take membership from
+// physical connectivity on the replay. A common name is not a wire.
+function markerTrees(
+  ir: CompiledCircuitIR,
+  net: CompiledNetV2,
+  seed: PlacementCandidateV2,
+  projection: ElectricalTopologyProjection,
+  stop?: () => boolean,
+) {
+  const pinKey = (t: RailTerminals[number]) =>
+    endpointKey({
+      kind: "terminal",
+      instanceId: t.instanceId,
+      pinName: t.pinName,
+    });
+  const order = new Map(
+    seed.localRailClusters
+      ?.get(net.netId)
+      ?.flat()
+      .map((t, i) => [pinKey(t), i]),
+  );
+  const rank = (t: RailTerminals[number]) => order.get(pinKey(t)) ?? order.size;
+  const isMarker = (t: RailTerminals[number]) =>
+    ir.instances.get(t.instanceId)?.symbolId === net.markerSymbolId;
+  const trees = new Map<string, RailTerminals>();
+  // Marker-first is also the contract of the placement cost model.
+  const terminals = net.terminals.toSorted(
+    (a, b) => Number(isMarker(b)) - Number(isMarker(a)) || rank(a) - rank(b),
+  );
+  for (const t of terminals) {
+    if (stop?.()) return;
+    const part = projection.endpointToPhysicalComponent.get(pinKey(t));
+    if (!part) return;
+    const members = trees.get(part) ?? [];
+    members.push(t);
+    trees.set(part, members);
+  }
+  if (trees.size > 1)
+    for (const members of trees.values()) {
+      if (stop?.() || members.filter(isMarker).length !== 1) return;
+    }
+  return trees;
+}
+
 // Read only the planner's own tentative drawing. Keep the partition of
 // each multi-marker net. Never connect two trees just because they share
 // a power claim.
@@ -264,33 +318,76 @@ export function feedback(
   seed: PlacementCandidateV2,
   doc: SchematicDocument,
   resolver: SymbolResolver,
+  stop?: () => boolean,
 ) {
+  if (stop?.()) return;
   const placements = new Map(
     doc.instances.flatMap((i) =>
       i.placement ? [[i.id, i.placement] as const] : [],
     ),
   );
-  if (placements.size !== ir.instances.size) return;
+  if (stop?.() || placements.size !== ir.instances.size) return;
   const parts = graphParts(ir, placements);
   if (!parts) return;
   const groups = new Map<string, Point[][]>();
+  const routeIds = new Map<Point[], string>();
+  let segments = 0;
   for (const wire of doc.routes) {
+    if (stop?.()) return;
     const line = plannedGeometry(doc, resolver, wire)?.centerline;
-    if (!line || line.length < 2) return;
+    if (!line || line.length < 2 || stop?.()) return;
+    segments += line.length - 1;
+    if (segments > 512) return;
     const lines = groups.get(wire.netId) ?? [];
-    lines.push([...line]);
+    const copy = [...line];
+    lines.push(copy);
+    routeIds.set(copy, wire.id);
     groups.set(wire.netId, lines);
   }
   const routes: RoutedNetResultV2[] = [];
+  const replayedRails = new Map<string, RailTerminals[]>();
+  let projection: ElectricalTopologyProjection | undefined;
   for (const [netId, lines] of groups) {
+    if (stop?.()) return;
     const net = ir.nets.get(netId);
     if (!net) return;
-    const clusters = seed.localRailClusters?.get(netId);
+    let clusters: Map<string, RailTerminals> | undefined;
+    const components = new Map<Point[], string>();
+    if (net.policy === "local-markers") {
+      projection ??= deriveElectricalTopologyProjection(doc, resolver);
+      if (stop?.()) return;
+      const trees = markerTrees(ir, net, seed, projection, stop);
+      if (!trees || stop?.()) return;
+      // A fully joined rail uses one ordinary tree.
+      if (trees.size > 1) {
+        clusters = trees;
+        replayedRails.set(netId, [...trees.values()]);
+        for (const line of lines) {
+          if (stop?.()) return;
+          const id = routeIds.get(line);
+          const ends = id && projection.routeIncidence.get(id);
+          if (!ends || !ends.length) return;
+          for (const endpoint of ends) {
+            const part = projection.endpointToPhysicalComponent.get(endpoint);
+            if (
+              !part ||
+              !trees.has(part) ||
+              (components.has(line) && components.get(line) !== part)
+            )
+              return;
+            components.set(line, part);
+          }
+        }
+      }
+    }
     const pending = new Set(lines);
     const joints = doc.junctions
       .filter((j) => j.netId === netId)
       .map((j) => j.position);
-    for (const terminals of clusters ?? [net.terminals]) {
+    for (const [component, terminals] of clusters ?? [
+      [undefined, net.terminals] as const,
+    ]) {
+      if (stop?.()) return;
       const points = new Set<string>();
       for (const t of terminals) {
         const pin = parts.get(t.instanceId)?.pins.get(t.pinName);
@@ -302,6 +399,9 @@ export function feedback(
       do {
         size = pending.size;
         for (const line of pending) {
+          if (stop?.()) return;
+          if (component !== undefined && components.get(line) !== component)
+            continue;
           const start = line[0],
             end = line.at(-1);
           if (!start || !end) return;
@@ -325,7 +425,12 @@ export function feedback(
     }
     if (pending.size) return;
   }
-  if (supported(routes, ir.grid)) return connect(ir, parts, routes);
+  if (stop?.() || !supported(routes, ir.grid) || stop?.()) return;
+  const graph = connect(ir, parts, routes);
+  if (!graph || stop?.()) return;
+  if (projection || seed.localRailClusters?.size)
+    graph.replayedRails = replayedRails;
+  return graph;
 }
 
 export function guideGraph(ir: CompiledCircuitIR, guide: RoutedLayoutV2) {

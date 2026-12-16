@@ -26,7 +26,11 @@ import { reusePlanning } from "../src/planning-reuse.js";
 import { readabilityRegressed } from "../src/readability.js";
 import { clearCaptions } from "../src/v2/topology-captions.js";
 import { checkedDrawing, tightGaps } from "../src/drawing-guards.js";
-import { compareLabelReadings } from "../src/drawing-labels.js";
+import {
+  captionLines,
+  captionGuides,
+  compareLabelReadings,
+} from "../src/drawing-labels.js";
 import { clearDraftingEdges } from "../src/clear-drafting-edges.js";
 import * as audit from "../src/routing-audit.js";
 import * as roles from "../src/net-roles.js";
@@ -1760,6 +1764,32 @@ it.each(["same leg", "moved leg", "renumbered leg"] as const)(
       );
     } finally {
       read.mockRestore();
+    }
+  },
+);
+
+it.each([1, 3])(
+  "stops caption grouping after %i measurements without sharing partial guides",
+  (limit) => {
+    const doc = namedDevice();
+    const a = doc.annotations[0];
+    if (!a) throw Error("Missing caption");
+    doc.annotations.push({ ...a, id: "second" });
+    const ctx = createLabelClearanceContext(doc, resolver);
+    const measured = vi.spyOn(ctx, "measure");
+    try {
+      const stop = () => measured.mock.calls.length >= limit;
+      expect(captionGuides(doc, ctx, stop)).toBeUndefined();
+      expect(measured).toHaveBeenCalledTimes(limit);
+      measured.mockClear();
+      expect(captionLines(doc, ctx, stop)).toBeUndefined();
+      expect(measured).toHaveBeenCalledTimes(limit);
+      const retry = captionLines(doc, ctx, () => false);
+      expect(retry?.lines.map((line) => line.axis)).toEqual(["x", "y"]);
+      expect(retry).toEqual(captionLines(doc, ctx));
+      expect(captionGuides(doc, ctx, () => false)).toBeTypeOf("function");
+    } finally {
+      measured.mockRestore();
     }
   },
 );

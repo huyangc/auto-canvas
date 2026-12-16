@@ -58,19 +58,22 @@ export function alignCaptionLines(
   const owner = createLabelOwnership(final, resolver);
   const ctx = owner.context;
   if (stopped()) return drawing;
-  const { lines } = captionLines(final, ctx);
-  if (!lines.length || stopped()) return drawing;
+  const lines = captionLines(final, ctx, stopped)?.lines;
+  if (!lines?.length || stopped()) return drawing;
   const bodies = new Map(
     visibleInstanceBounds(final, resolver).map((b) => [b.id, b.bounds]),
   );
+  if (stopped()) return drawing;
   const originals = new Map(gateSource.annotations.map((a) => [a.id, a]));
   const held = new Set(
     [...source.layoutGroups, ...source.constraints].flatMap((g) => g.objectIds),
   );
   const counts = new Map<string, number>();
-  for (const { anchor } of final.annotations)
+  for (const { anchor } of final.annotations) {
+    if (stopped()) return drawing;
     if (anchor.kind === "object")
       counts.set(anchor.objectId, (counts.get(anchor.objectId) ?? 0) + 1);
+  }
   const grid = final.presentation.grid;
   const seats = new Map<string, Annotation>();
   let before: ReturnType<typeof createLabelOwnership> | undefined;

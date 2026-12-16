@@ -303,8 +303,8 @@ export function clearStruckLabels(
   // before moving other captions closer to their owners.
   pending.sort((a, b) => Number(a.captionOnly) - Number(b.captionOnly));
   if (!pending.length || stopped()) return drawing;
-  const brokenGuides = captionGuides(final, ctx);
-  if (stopped()) return drawing;
+  const brokenGuides = captionGuides(final, ctx, stopped);
+  if (!brokenGuides || stopped()) return drawing;
   const before = createLabelOwnership(gateSource, resolver);
   if (stopped()) return drawing;
   const topology = deriveElectricalTopologyProjection(final, resolver);
