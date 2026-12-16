@@ -113,9 +113,9 @@ export function alignCaptionLines(
       before ??= createLabelOwnership(gateSource, resolver);
       if (stopped() || before.flagAt(original) || stopped()) return;
     }
-    const needsHelp =
-      captionMargin(old, body, bodies.values()) <= CAPTION_TIE ||
-      separated(ctx, old, body);
+    const margin = captionMargin(old, body, bodies.values());
+    if (stopped()) return;
+    const needsHelp = margin <= CAPTION_TIE || separated(ctx, old, body);
     const reach = gap(old, body);
     return { a, anchor, old, body, position, needsHelp, reach };
   }
@@ -144,6 +144,7 @@ export function alignCaptionLines(
       },
     };
     const { inkBounds: box, position: at } = ctx.measure(seat);
+    if (stopped()) return;
     // captionLines groups every member sharing this coordinate and
     // offset. At an L corner the other guide uses only the perpendicular
     // coordinate and offset. Leave both fixed, even for a rotated owner.
@@ -227,6 +228,7 @@ export function alignCaptionLines(
       annotation,
     })),
   ];
+  if (stopped()) return drawing;
   const tx = replayEdits(source, resolver, edits);
   if (
     !tx.ok ||

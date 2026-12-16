@@ -293,6 +293,7 @@ export function clearStruckLabels(
     if (stopped()) return [];
     const directHit = touching || strikes.some((id) => owners.has(id));
     const captionOnly = !struck && !owner.flagAt(a) && !touching;
+    if (stopped()) return [];
     const ambiguous =
       body && captionMargin(box, body.bounds, bounds) <= CAPTION_TIE;
     return !captionOnly || across || ambiguous
@@ -478,6 +479,7 @@ export function clearStruckLabels(
           continue;
         const broken = body ? brokenGuides(a, seat, body.bounds, old, box) : 0;
         if (captionOnly && broken) continue;
+        if (stopped()) return drawing;
         const screened = body && separated(ctx, box, body.bounds);
         if (screened && (captionOnly || (!across && !directHit))) continue;
         if (stopped()) return drawing;

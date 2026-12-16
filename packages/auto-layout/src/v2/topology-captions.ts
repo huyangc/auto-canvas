@@ -90,6 +90,7 @@ export function clearCaptions(
     if (stop()) return;
     if (
       captionMargin(old, body, bodies.values()) >= grid / 5 &&
+      !stop() &&
       !separated(ctx, old, body) &&
       !stop() &&
       ctx.clearAt(a, old) &&
@@ -122,6 +123,7 @@ export function clearCaptions(
       if (
         reach > Math.max(1.5 * grid, away) ||
         (!struck && guides(a, seat, body, old, box)) ||
+        stop() ||
         captionMargin(box, body, bodies.values()) < grid / 5
       )
         continue;
