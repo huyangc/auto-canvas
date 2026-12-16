@@ -1986,3 +1986,128 @@ it("does not spend the unlabelled refinement slot on a new signal crossing", () 
   expect(emit).toHaveBeenCalled();
   expect(finish).not.toHaveBeenCalled();
 });
+
+it.each([false, true])(
+  "keeps a nearby caption with its own physical ground tree (junction=%s)",
+  (junction) => {
+    function scene(swap: boolean, suffix: string, captionX = 16) {
+      const doc = circuit(
+        { r0: "resistor", g0: "ground", r1: "resistor", g1: "ground" },
+        { GND: ["g0.0", "r0.2", "g1.0", "r1.2"] },
+      );
+      doc.connectivityEvidence.push(
+        {
+          id: "source",
+          kind: "spice-source",
+          netId: "GND",
+          sourceNetId: "GND",
+        },
+        {
+          id: "name",
+          kind: "name-claim",
+          netId: "GND",
+          name: "GND",
+          scope: "global",
+          powerDomain: "ground",
+          owner: { kind: "global-declaration", sourceNetId: "GND" },
+        },
+      );
+      for (let i = 0; i < 2; i++) {
+        const x = (Number(swap) ^ i) * 200;
+        const a = doc.instances[2 * i],
+          b = doc.instances[2 * i + 1];
+        if (!a || !b) throw Error("Missing rail terminals");
+        a.placement = { position: { x, y: -140 }, rotation: 0, mirror: "none" };
+        b.placement = { position: { x, y: 140 }, rotation: 0, mirror: "none" };
+        const head = {
+          kind: "terminal" as const,
+          instanceId: a.id,
+          pinName: "2",
+        };
+        const foot = {
+          kind: "terminal" as const,
+          instanceId: b.id,
+          pinName: "0",
+        };
+        const tap = {
+          kind: "junction" as const,
+          junctionId: "tap" + i + suffix,
+        };
+        if (junction)
+          doc.junctions.push({
+            id: tap.junctionId,
+            netId: "GND",
+            position: { x, y: 0 },
+          });
+        const path = junction ? [head, tap, foot] : [head, foot];
+        for (let j = 1; j < path.length; j++)
+          doc.routes.push(
+            createRoutePath({
+              id: "wire" + i + "-" + j + suffix,
+              netId: "GND",
+              start: path[j - 1]!,
+              end: path[j]!,
+              bends: [],
+              modes: ["manual"],
+            }),
+          );
+      }
+      doc.drafting = {
+        objects: [
+          {
+            id: "caption",
+            kind: "text",
+            alignment: "middle",
+            zIndex: 0,
+            locked: false,
+            rotation: 0,
+            typographyToken: "label",
+            content: { runs: [{ kind: "text", value: "A" }] },
+            anchor: { kind: "free", position: { x: captionX, y: 5 } },
+          },
+        ],
+      };
+      expect(draftingGroups(doc, resolver)[0]?.owner?.kind).toBe(
+        junction ? "junction" : "route",
+      );
+      const box = draftingBounds(doc, resolver)[0]!.bounds;
+      const context = createLabelClearanceContext(doc, resolver);
+      expect(context.conflictsAt(box, "caption")).toEqual([]);
+      expect(context.wireInkContactsAt(box)).toEqual([]);
+      expect(context.dotsAt(box)).toEqual([]);
+      return doc;
+    }
+    const input = scene(false, "-old");
+    const checks = preserveNotes(input, resolver);
+    expect(checks.readable(scene(false, "-recreated"))).toBe(true);
+    expect(checks.readable(scene(true, "-moved", 216))).toBe(true);
+    const swapped = scene(true, "-other");
+    expect(transactions.terminalPartition(input, resolver)).toEqual(
+      transactions.terminalPartition(swapped, resolver),
+    );
+    expect(checks.readable(swapped)).toBe(false);
+    const ir = compileCircuitV2(swapped, resolver, options);
+    if ("error" in ir) throw Error(ir.error.message);
+    const gate0 = checkGate0Integrity(swapped, swapped, resolver);
+    expect(gate0.reasons).toEqual([]);
+    const fixed = checks.follow(
+      ir,
+      {
+        result: { edits: [], diagnostics: [], groups: [] },
+        finalDocument: swapped,
+        gate0,
+      },
+      () => false,
+    );
+    if (!fixed)
+      throw Error("Expected the caption to follow the original branch");
+    const replay = replayEdits(swapped, resolver, fixed.result.edits);
+    if (!replay.ok) throw Error("Physical owner replay rejected");
+    expect(checks.readable(replay.document)).toBe(true);
+    expect(replay.document.drafting).toEqual(
+      scene(true, "-moved", 216).drafting,
+    );
+    expect(replay.document.routes).toEqual(swapped.routes);
+    expect(replay.document.instances).toEqual(swapped.instances);
+  },
+);

@@ -2342,7 +2342,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   among verified improvements. If none passes directly, allow refinement
   of the best remaining estimate. Keep the same validation boundary. Apply the
   100 ms reserve between trial emission stages, before marker moves,
-  between marker replay and validation, while seating labels and
+  between marker replay and validation, between label groups during
+  conflict ranking and between their clearance reads while seating labels and
   retrying drafting groups, between source and trial partition or
   ownership checks, during track and drawing refinement and in packing.
   Recheck after frame replay and before a new label context, topology
@@ -2374,7 +2375,12 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   partitions and drawing guards for a rerouted tree. Preserve established
   input and output sides, through connections to blocks and receiving
   gates, centred tails and T branches, repeated rows, parallel load
-  pitch and drafting ownership. Match a centred T by its axis and
+  pitch and drafting ownership. Identify the physical tree of each
+  wire and junction by the terminals connected to it. Keep separate
+  local trees of the same Base Net distinct when following a caption,
+  comparing its owner and checking its wire, stroke and dot contacts.
+  Recreating branch and junction IDs on the same tree is allowed.
+  Match a centred T by its axis and
   the terminals reached through the stem and each arm, even when
   another junction is on the same branch. Recheck R161 against the
   source after caption repair and again on the final trial.

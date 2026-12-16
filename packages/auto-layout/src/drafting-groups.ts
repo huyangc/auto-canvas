@@ -58,6 +58,7 @@ type Owner =
   | { kind: "instance"; id: string; point: Point; pinName?: string }
   | {
       kind: "route" | "junction";
+      id: string;
       net: string;
       netId: string;
       point: Point;
@@ -193,6 +194,7 @@ export function draftingOwnerReader(
       owners.push({
         owner: {
           kind: "junction",
+          id: junction.id,
           net: key(junction.netId),
           netId: junction.netId,
           point: junction.position,
@@ -229,6 +231,7 @@ export function draftingOwnerReader(
           owners.push({
             owner: {
               kind: "route",
+              id: route.id,
               net: key(route.netId),
               netId: route.netId,
               point: hits[0].point,
@@ -293,6 +296,11 @@ export function draftingDisplacements(
   resolver: SymbolResolver,
   groups: DraftingGroup[],
   stop?: () => boolean,
+  sameTree?: (
+    owner: Exclude<Owner, { kind: "instance" }>,
+    kind: "junction" | "route",
+    id: string,
+  ) => boolean,
 ): Map<DraftingGroup, Point> | undefined {
   const oldBox = enclosingBox(source, resolver);
   if (stop?.()) return;
@@ -342,11 +350,19 @@ export function draftingDisplacements(
     const points =
       owner.kind === "junction"
         ? final.junctions
-            .filter((j) => j.netId === nets[0]!.id)
+            .filter(
+              (j) =>
+                j.netId === nets[0]!.id &&
+                (!sameTree || sameTree(owner, "junction", j.id)),
+            )
             .map((j) => j.position)
         : [];
     if (!points.length)
-      for (const route of final.routes.filter((r) => r.netId === nets[0]!.id))
+      for (const route of final.routes.filter(
+        (r) =>
+          r.netId === nets[0]!.id &&
+          (!sameTree || sameTree(owner, "route", r.id)),
+      ))
         for (const segment of routing.routes.get(route.id)?.segments ?? []) {
           const hit = projectPointToRouteSegment(expected, segment);
           if (hit) points.push(hit.point);

@@ -166,14 +166,19 @@ function arrange(
     candidates.set(id, options);
     for (const a of group) current.set(a.id, a);
   }
+  if (stop?.()) return [];
   const wires = new Set(document.routes.map((r) => r.id));
   const portSeat = cellPortLabelSeats(document, resolver, plannedCellPorts);
-  const score = (group: Annotation[]): number[] => {
+  if (stop?.()) return [];
+  const score = (group: Annotation[]): number[] | undefined => {
     const own = new Set(group.map((a) => a.id));
     const result = [0, 0, 0, 0, 0];
     for (const a of group) {
+      if (stop?.()) return;
       const box = context.measure(a).inkBounds;
+      if (stop?.()) return;
       const findings = context.findingsAt(a, box, own);
+      if (stop?.()) return;
       if (portSeat && !portSeat(a, box)) result[3]!++;
       result[0]! += findings.overlapped.length;
       result[1]! += findings.struck.filter((id) => wires.has(id)).length;
@@ -187,7 +192,8 @@ function arrange(
       }
     }
     // Count candidate members against each other, never their stale index entries.
-    for (let i = 0; i < group.length; i++)
+    for (let i = 0; i < group.length; i++) {
+      if (stop?.()) return;
       for (let j = i + 1; j < group.length; j++) {
         const a = context.measure(group[i]!).inkBounds,
           b = context.measure(group[j]!).inkBounds;
@@ -199,6 +205,7 @@ function arrange(
         )
           result[0]!++;
       }
+    }
     return result;
   };
   const compare = (a: number[], b: number[]) => {
@@ -215,16 +222,19 @@ function arrange(
   )
     for (const options of candidates.values())
       for (const annotation of options[0] ?? []) {
+        if (stop?.()) return [];
         current.set(annotation.id, annotation);
         context.accept(annotation);
       }
   for (let pass = 0; pass < 2; pass++) {
-    const conflicts = new Map(
-      [...candidates.keys()].map((id) => [
-        id,
-        score(groups.get(id)!.map((a) => current.get(a.id)!)),
-      ]),
-    );
+    const conflicts = new Map<string, number[]>();
+    for (const id of candidates.keys()) {
+      if (stop?.()) return [];
+      const costs = score(groups.get(id)!.map((a) => current.get(a.id)!));
+      if (!costs) return [];
+      conflicts.set(id, costs);
+    }
+    if (stop?.()) return [];
     const order = [...candidates.keys()].sort(
       (a, b) =>
         compare(conflicts.get(b)!.slice(0, 3), conflicts.get(a)!.slice(0, 3)) ||
@@ -236,15 +246,18 @@ function arrange(
       const group = groups.get(id)!;
       let best = candidates.get(id)![0] ?? group.map((a) => current.get(a.id)!);
       let bestScore = score(best);
+      if (!bestScore) return [];
       for (const candidate of candidates.get(id)!) {
         if (stop?.()) return [];
         const value = score(candidate);
+        if (!value) return [];
         if (compare(value, bestScore) < 0) {
           best = candidate;
           bestScore = value;
         }
       }
       for (const a of best) {
+        if (stop?.()) return [];
         if (a !== current.get(a.id)) changed = true;
         current.set(a.id, a);
         context.accept(a);
@@ -252,6 +265,7 @@ function arrange(
     }
     if (!changed) break;
   }
+  if (stop?.()) return [];
   return [...current.values()]
     .filter(
       (a) =>
