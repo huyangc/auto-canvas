@@ -2,6 +2,7 @@ import type { Placement } from "../src/types.js";
 import * as notes from "../src/v2/topology-notes.js";
 import * as topology from "../src/v2/topology.js";
 import * as packing from "../src/v2/branch-packing.js";
+import * as tracks from "../src/signal-tracks.js";
 import * as spans from "../src/v2/route-span.js";
 import * as postRoute from "../src/v2/post-route-refine.js";
 import * as graphOps from "../src/v2/topology-graph.js";
@@ -3023,5 +3024,159 @@ it("delivers the last accepted topology drawing if the search is cancelled", () 
     );
   } finally {
     trial.mockRestore();
+  }
+});
+
+it.each(["incumbent", "trial"] as const)(
+  "delivers a verified signal track only on the incumbent (finishing %s)",
+  (stage) => {
+    const { doc, title } = draftingReplay();
+    doc.drafting = { objects: [title] };
+    const pins = geometry.pinPoints(doc, resolver);
+    const route = createRoutePath({
+      id: "branch",
+      netId: "wire",
+      start: { kind: "terminal", instanceId: "a", pinName: "1" },
+      end: { kind: "terminal", instanceId: "b", pinName: "2" },
+      bends: doc.nets[0]!.terminals.map(({ instanceId, pinName }) => {
+        const pin = pins.find(
+          (p) => p.instanceId === instanceId && p.pinName === pinName,
+        )!;
+        return { x: pin.point.x, y: -80 };
+      }),
+      modes: ["manual", "manual", "manual"],
+    });
+    const edits = [{ kind: "set_route_path" as const, route }];
+    const tx = replayEdits(doc, resolver, edits);
+    if (!tx.ok) throw Error("Invalid track replay");
+    const detour = {
+      result: { edits, diagnostics: [], groups: [] },
+      finalDocument: tx.document,
+      gate0: checkGate0Integrity(doc, tx.document, resolver),
+    };
+    expect(detour.gate0.ok).toBe(true);
+    const controller = new AbortController();
+    const first = vi
+      .spyOn(postRoute, "refineRoutedLayoutV2")
+      .mockImplementation((_ir, initial) =>
+        stage === "incumbent" ? { ...initial, outcome: detour } : initial,
+      );
+    // Keep the real track search and interrupt the next step. The same
+    // improvement in a trial still needs to win the outer comparison.
+    let interrupt = stage === "incumbent";
+    const span = vi
+      .spyOn(spans, "improveRouteSpanV2")
+      .mockImplementation(
+        (_ir, _seed, incumbent, _resolver, _options, _emit, finish) => {
+          interrupt = true;
+          finish(detour);
+          return incumbent;
+        },
+      );
+    const read = tracks.refineDrawing;
+    const refine = vi
+      .spyOn(tracks, "refineDrawing")
+      .mockImplementation((...args) => {
+        if (interrupt) controller.abort();
+        return read(...args);
+      });
+    try {
+      const result = planAutoLayout(doc, resolver, {
+        ...options,
+        search: { ...options.search, signal: controller.signal },
+      });
+      expect(controller.signal.aborted).toBe(true);
+      expect(refine).toHaveBeenCalledTimes(stage === "incumbent" ? 1 : 2);
+      const improved = refine.mock.calls.at(-1)!;
+      expect(improved[2].edits).not.toEqual(edits);
+      expect(
+        audits.auditRouting(improved[3], resolver).wireLength,
+      ).toBeLessThan(audits.auditRouting(tx.document, resolver).wireLength);
+      const expected =
+        stage === "incumbent" ? improved[2] : span.mock.calls[0]![2].result;
+      if (stage === "trial")
+        expect(expected.edits).not.toEqual(improved[2].edits);
+      expect(result.edits).toEqual(expected.edits);
+      const replay = replayEdits(doc, resolver, result.edits);
+      if (!replay.ok) throw Error("Cannot replay the retained track");
+      expect(checkGate0Integrity(doc, replay.document, resolver).ok).toBe(true);
+      expect(result).toEqual(
+        refreshDraftingWarningsV2(doc, resolver, replay.document, expected),
+      );
+    } finally {
+      refine.mockRestore();
+      span.mockRestore();
+      first.mockRestore();
+    }
+  },
+);
+
+it("retains a cleared post-route improvement if the next move is cancelled", () => {
+  const doc = circuit(
+    { r0: "capacitor", r1: "resistor", r2: "capacitor" },
+    { n0: ["r0.1", "r2.1"], n1: ["r0.2", "r1.1"], n2: ["r1.2", "r2.2"] },
+  );
+  doc.drafting = { objects: [draftingReplay().title] };
+  const controller = new AbortController();
+  const search = postRoute.refineRoutedLayoutV2;
+  const refine = vi
+    .spyOn(postRoute, "refineRoutedLayoutV2")
+    .mockImplementation((...args) => {
+      const best = search(...args);
+      expect(best.energy.total).toBeLessThan(args[1].energy.total);
+      controller.abort();
+      return best;
+    });
+  try {
+    const result = planAutoLayout(doc, resolver, {
+      ...options,
+      search: { ...options.search, evaluations: 4, signal: controller.signal },
+    });
+    expect(refine).toHaveBeenCalledOnce();
+    const best = refine.mock.results[0]?.value?.outcome;
+    if (!best) throw Error("Missing verified post-route result");
+    expect(result.edits).toEqual(best.result.edits);
+    const tx = replayEdits(doc, resolver, result.edits);
+    if (!tx.ok) throw Error("Invalid post-route replay");
+    expect(checkGate0Integrity(doc, tx.document, resolver).ok).toBe(true);
+    expect(result).toEqual(
+      refreshDraftingWarningsV2(doc, resolver, tx.document, best.result),
+    );
+  } finally {
+    refine.mockRestore();
+  }
+});
+
+it("rejects a post-route winner inside locked drafting before delivery", () => {
+  const { doc, title } = draftingReplay();
+  doc.drafting = { objects: [{ ...title, locked: true }] };
+  const controller = new AbortController();
+  const refine = vi
+    .spyOn(postRoute, "refineRoutedLayoutV2")
+    .mockImplementation(
+      (_ir, initial, _resolver, _options, _probes, onWinner) => {
+        const outcome = structuredClone(initial.outcome);
+        const placement = outcome.finalDocument.instances[0]!.placement!;
+        // Model a provisional improvement before the outer clearance check.
+        placement.position = { ...title.anchor.position };
+        onWinner?.(outcome);
+        controller.abort();
+        return { ...initial, outcome };
+      },
+    );
+  const refresh = vi.spyOn(notes, "refreshDraftingWarningsV2");
+  try {
+    const result = planAutoLayout(doc, resolver, {
+      ...options,
+      search: { ...options.search, signal: controller.signal },
+    });
+    expect(refine).toHaveBeenCalledOnce();
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(result).toBe(refresh.mock.results[0]?.value);
+    expect(result.edits.length).toBeGreaterThan(0);
+    expect(replayEdits(doc, resolver, result.edits).ok).toBe(true);
+  } finally {
+    refresh.mockRestore();
+    refine.mockRestore();
   }
 });

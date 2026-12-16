@@ -432,6 +432,7 @@ export function refineRoutedLayoutV2(
   resolver: SymbolResolver,
   options: AutoLayoutOptions,
   probes: readonly MarkerAnchorV2[] = [],
+  onWinner?: (outcome: EmitOutcomeV2) => void,
 ): EvaluatedLayoutV2 {
   const markers = new Set(
     ir.cleaned.instances
@@ -481,6 +482,7 @@ export function refineRoutedLayoutV2(
     )
       return false;
     best = { routed, outcome, energy };
+    onWinner?.(outcome);
     return true;
   };
 

@@ -296,7 +296,9 @@ function drawingDelivery(
     kind: "passed" as const,
     result: complete(drawing),
   });
-  return { retain, passed };
+  const checkpoint =
+    stop && source.drafting?.objects.length ? retain : undefined;
+  return { retain, passed, checkpoint };
 }
 
 /**
@@ -552,7 +554,7 @@ export function planAutoLayoutV2(
             }
             return selected;
           }
-          const { retain, passed } = drawingDelivery(
+          const { retain, passed, checkpoint } = drawingDelivery(
             ir.source,
             resolver,
             options.search?.deadline !== undefined || options.search?.signal
@@ -573,6 +575,11 @@ export function planAutoLayoutV2(
             resolver,
             options,
             probes,
+            checkpoint
+              ? (outcome) => {
+                  if (!finalDraftingConflict(outcome)) checkpoint(outcome);
+                }
+              : undefined,
           );
           const winner = finalDraftingConflict(refined.outcome)
             ? selected.outcome
@@ -583,6 +590,7 @@ export function planAutoLayoutV2(
             winner: EmitOutcomeV2,
             stop = stopped,
             acceptReplay?: ReplayCheck,
+            onWinner?: (drawing: Drawing) => void,
           ) => {
             const tracks = improveSignalTracks(
               document,
@@ -596,6 +604,7 @@ export function planAutoLayoutV2(
               undefined,
               undefined,
               acceptReplay,
+              onWinner,
             );
             return refineDrawing(
               document,
@@ -607,10 +616,13 @@ export function planAutoLayoutV2(
               0,
               undefined,
               acceptReplay,
+              onWinner,
             );
           };
           if (retain(winner)) return passed(winner);
-          const original = finish(winner);
+          // Only this finish works on the incumbent. A span or layout
+          // trial must still pass its outer comparison before delivery.
+          const original = finish(winner, stopped, undefined, checkpoint);
           if (winner !== refined.outcome) return passed(original);
           if (retain(original)) return passed(original);
           const routedWinner = improveRouteSpanV2(

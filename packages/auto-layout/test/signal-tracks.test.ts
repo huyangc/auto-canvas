@@ -635,3 +635,28 @@ it.each(["preview", "replayEdits"] as const)(
     }
   },
 );
+
+it("reports an accepted signal slide before probing another track", () => {
+  const { doc, result, final, replay } = fixture(false);
+  const keep = vi.fn();
+  const winner = improveSignalTracks(
+    doc,
+    resolver,
+    result,
+    final,
+    () => keep.mock.calls.length > 0,
+    doc,
+    0,
+    "R181",
+    undefined,
+    undefined,
+    undefined,
+    keep,
+  );
+  expect(keep).toHaveBeenCalledOnce();
+  expect(keep).toHaveBeenCalledWith(winner);
+  expect(auditRouting(winner.final, resolver).crossings).toBe(0);
+  expect(checkGate0Integrity(final, replay(winner.result), resolver).ok).toBe(
+    true,
+  );
+});
