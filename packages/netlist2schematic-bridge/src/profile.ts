@@ -50,6 +50,8 @@ export interface Profile {
   source: Snapshot["source"];
   components: Record<string, Component>;
   net_names: Record<string, string>;
+  /** Private layout-only nodes for contacts with no authored net. */
+  floating_nodes?: string[];
   markers: Marker[];
   ports: Port[];
   definitions: Record<string, Definition>;
@@ -519,10 +521,13 @@ export function compileSnapshot(snapshot: Snapshot): Profile {
       return id === undefined ? undefined : names[id];
     };
     const nodeOrder = device.nativeOpamp ? ["IN+", "IN-", "OUT"] : pins;
-    const nodes = nodeOrder.map(
-      (pin) =>
-        aliasFor(pin) ?? synthetic("floating_" + suffix([instance.id, pin])),
-    );
+    const nodes = nodeOrder.map((pin) => {
+      const connected = aliasFor(pin);
+      if (connected !== undefined) return connected;
+      const floating = synthetic("floating_" + suffix([instance.id, pin]));
+      (profile.floating_nodes ??= []).push(floating);
+      return floating;
+    });
     for (const node of nodes) contactNodes.add(node);
     const drawnBulk = prefix === "M" && pins.includes("B");
     if (prefix === "M" && !drawnBulk) {

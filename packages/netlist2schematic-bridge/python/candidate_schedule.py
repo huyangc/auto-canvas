@@ -17,6 +17,9 @@ class Checkpoints:
         self.check_source = check_source
         self.events = []
 
+    def reserve_finish(self, seconds):
+        self.deadline = min(self.deadline, perf_counter() + max(0., seconds))
+
     def selected(self, identifier):
         write_atomic(self.folder / 'flow-selection.json', dict(
             selected_candidate=str(identifier), source_hash=self.profile['source']['sha256']))
@@ -27,7 +30,7 @@ class Checkpoints:
 
         # Reference and composition are eligible only as verified final
         # selections. Never turn either into a draft or an ad-hoc alternate.
-        if identifier not in ('2', '3'):
+        if identifier not in ('2', '3') or perf_counter() >= self.deadline:
             return
         self.check_source()
         if result is not None:

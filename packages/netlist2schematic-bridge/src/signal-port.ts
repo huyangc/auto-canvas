@@ -9,6 +9,7 @@ import {
   rotate,
   same,
   translate,
+  wireGraph,
   type Line,
   type Segment,
 } from "./native-geometry.js";
@@ -74,8 +75,15 @@ export function signalPortLeaf({
   // this pin to a different disconnected component.
   const isolated = !tree.some((line) => on(source, ...line));
   if (isolated) add(source);
-  else
+  else {
+    const graph = wireGraph(tree, [source], "Non-orthogonal port tree");
+    const root = graph.get(key(source));
+    const reachable = new Set(root ? [root] : []);
+    for (const vertex of reachable)
+      for (const next of vertex.neighbors) reachable.add(next);
     for (const [a, b] of tree) {
+      const start = graph.get(key(a));
+      if (!start || !reachable.has(start)) continue;
       add(a);
       add(b);
       const step = Math.max(pitch, Math.ceil(16 / pitch) * pitch);
@@ -88,6 +96,7 @@ export function signalPortLeaf({
           });
       }
     }
+  }
   const ordered = [...taps.values()].sort(
     (a, b) => distance(a, source) - distance(b, source) || comparePoint(a, b),
   );

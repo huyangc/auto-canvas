@@ -81,7 +81,7 @@ def _run_one(identifier, normal, *, budget, stages, check_source, normal_seconds
         details = dict(status='skipped', reason='time_budget')
     append('normal', normal_seconds, seconds, began, details)
     check_source()
-    if on_checkpoint is not None and rows:
+    if on_checkpoint is not None and rows and budget.remaining(finishing_reserve) > 0:
         on_checkpoint(identifier, rows=deepcopy(rows))
 
     if result is None and not allow_recovery:
@@ -118,7 +118,8 @@ def _run_one(identifier, normal, *, budget, stages, check_source, normal_seconds
                                                     'disabled' if repair_seconds == 0 else 'time_budget'))
         append('primary_repair', repair_seconds, seconds, began, details)
         check_source()
-        if on_checkpoint is not None and seconds > 0 and result is None and rows:
+        if (on_checkpoint is not None and seconds > 0 and result is None and rows
+                and budget.remaining(finishing_reserve) > 0):
             on_checkpoint(identifier, rows=deepcopy(rows))
 
     if result is None:
@@ -190,6 +191,9 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
     with a bus drawing. Explicit legacy bus construction is a separate entry.
     """
     started = perf_counter()
+    reserve_finish = getattr(on_checkpoint, 'reserve_finish', None)
+    if reserve_finish is not None:
+        reserve_finish(budget.remaining(finishing_reserve))
     # Keep both normal candidates. Once either has a verified normal result,
     # avoid spending recovery budgets on a failed secondary candidate.
     if recovery_experiment is None:
@@ -230,7 +234,7 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
             quality = deepcopy(metadata['quality']['details'])
             key = (quality['score'], result[5][1]['crossings'], result[5][1]['wirelength'], identifier)
             results.append(deepcopy((key, *result[:5], result[5], quality, identifier)))
-            if on_checkpoint is not None:
+            if on_checkpoint is not None and budget.remaining(finishing_reserve) > 0:
                 on_checkpoint(identifier, result=deepcopy(result))
         if candidate_archive is not None:
             # Reuse the already detached pipeline result for optional evidence.
