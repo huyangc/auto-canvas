@@ -1,3 +1,5 @@
+import { boxesIntersect, draftingBounds } from "@icm/auto-layout";
+import { annotationClearance } from "../src/annotation-clearance.js";
 import {
   hasExplicitMosBulkRoute,
   isVisibleEndpoint,
@@ -26,6 +28,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, expect, it } from "vitest";
 import { layoutDocument, planDocument } from "../src/run.js";
+import { browserResult } from "../src/web-result.js";
+import { sha256 } from "../src/python-json.js";
 
 const python = process.env.AUTO_CANVAS_N2S_PYTHON || "python3";
 const available =
@@ -50,6 +54,178 @@ beforeAll(() => {
 const projectPath = join(
   import.meta.dirname,
   "fixtures/native-rc-filters/project.icproj.json",
+);
+
+it
+  .skipIf(!available)
+  .each([
+    "two-stage-op-amp",
+    "current-mirror-loaded-differential-pair",
+    "simulation-rc",
+    "simulation-rlc",
+    "fully-differential-two-stage-op-amp",
+    "five-transistor-ota-sky130",
+  ])(
+  "applies the engine winner as real editable objects in %s",
+  async (name) => {
+    const outDir = mkdtempSync(join(tmpdir(), "n2s-native-flow-"));
+    const input = join(
+      import.meta.dirname,
+      "../../../apps/editor/src/examples",
+      name + ".icproj.json",
+    );
+    const bytes = readFileSync(input);
+    const project = parseProject(bytes.toString());
+    const documentId =
+      name === "five-transistor-ota-sky130"
+        ? project.documents.find((d) => d.name === "ota_5t")!.id
+        : project.topDocumentId;
+    const json = (name: string) =>
+      JSON.parse(readFileSync(join(outDir, name), "utf8"));
+    try {
+      const report = await layoutDocument({
+        projectPath: input,
+        documentId,
+        outDir,
+        python,
+        resultPolicy: "editable",
+        layoutBudget: "adaptive",
+      });
+      const winning = json("engine-result/layout-input-placement.json");
+      expect(report).toMatchObject({
+        status: "valid",
+        complete: true,
+        selected_candidate: winning.candidate_pipeline.selected_candidate,
+        validation: { electricalEquivalent: true },
+      });
+      const expected = parseProject(
+        readFileSync(report.native_project, "utf8"),
+      );
+      const result = browserResult({
+        project,
+        bytes,
+        documentId,
+        plan: json("native-plan.json"),
+        validation: report.validation,
+        expected,
+      });
+      expect(result.resultKind).toBe("complete");
+      expect(result.result.edits.length).toBeGreaterThan(0);
+      const saved = expected.documents.find((d) => d.id === documentId)!;
+      if (name === "five-transistor-ota-sky130") {
+        const original = project.documents.find((d) => d.id === documentId)!;
+        const resolver = createProjectSymbolResolver(expected, builtInSymbols);
+        const ink = annotationClearance(saved, resolver);
+        const caps = draftingBounds(saved, resolver);
+        expect(caps.length).toBeGreaterThan(0);
+        const plan: NativePlan = json("native-plan.json");
+        const signalPorts = new Set(
+          plan.powerMarkers
+            .filter((marker) => marker.style === "signal-port")
+            .map((marker) => marker.instanceId),
+        );
+        expect(signalPorts.size).toBeGreaterThan(0);
+        for (const label of saved.annotations) {
+          if (
+            label.binding?.kind !== "cell-terminal-name" ||
+            label.anchor.kind !== "object" ||
+            !signalPorts.has(label.anchor.objectId)
+          )
+            continue;
+          const box = ink.measure(label).inkBounds;
+          expect(
+            caps.some((c) => boxesIntersect(c.bounds, box)),
+            label.id,
+          ).toBe(false);
+        }
+        const groups = resolveCommittedDocumentLogicalNets(saved).byBaseNetId;
+        for (const device of original.instances) {
+          if (device.mosBulkBinding?.origin !== "cell-default") continue;
+          const old = device.mosBulkBinding.netId;
+          const next = saved.instances.find(
+            (i) => i.id === device.id,
+          )!.mosBulkBinding!;
+          expect(next.origin).toBe("cell-default");
+          expect(groups.get(next.netId)?.baseNetIds).toContain(old);
+          expect(groups.get(next.netId)?.conflicts).toEqual([]);
+        }
+      }
+      // The simulation worksheets also contain free explanatory paragraphs.
+      // Those can retain their own warning. No port or rail label may fail.
+      for (const d of result.result.diagnostics) {
+        if (d.code === "AUTO_LAYOUT_DRAWING_FOLLOW")
+          expect(
+            saved.drafting?.objects.some((o) =>
+              d.message.endsWith("(" + o.id + ")"),
+            ),
+          ).toBe(true);
+      }
+      for (const port of saved.instances.filter((i) => i.symbolId === "port")) {
+        const labels = saved.annotations.filter(
+          (a) =>
+            a.anchor.kind === "object" &&
+            a.anchor.objectId === port.id &&
+            a.visible !== false,
+        );
+        expect(labels).toMatchObject([{ rotation: 0 }]);
+      }
+      expect(readFileSync(input)).toEqual(bytes);
+      if (name === "current-mirror-loaded-differential-pair") {
+        const cap = saved.instances.find((i) => i.symbolId === "vdd-port")!;
+        const supply = saved.annotations.filter(
+          (a) =>
+            a.binding?.kind === "net-name" &&
+            a.binding.netId ===
+              saved.nets.find((n) =>
+                n.terminals.some((t) => t.instanceId === cap.id),
+              )?.id,
+        );
+        expect(supply).toMatchObject([
+          { kind: "power-label", anchor: { kind: "object", objectId: cap.id } },
+        ]);
+        const wire = json("engine-result/flow-winner.json");
+        expect(wire.selected_candidate).toBe("4");
+        expect(
+          wire.power.filter(
+            (item: { symbol: string }) => item.symbol === "vdd-port",
+          ),
+        ).toMatchObject([{ segments: expect.any(Array) }]);
+        const engine = join(outDir, "private/engine");
+        const cli = spawnSync(
+          python,
+          [
+            "-B",
+            join(engine, "run_flow.py"),
+            join(engine, "layout-input.cir"),
+            "--out-dir",
+            join(outDir, "reference"),
+            "--iterations",
+            "20000",
+            "--seed",
+            "20261029",
+            "--time-seconds",
+            "240",
+          ],
+          {
+            encoding: "utf8",
+            env: {
+              ...process.env,
+              ANALOG_CANVAS_ROOT: join(engine, "analog-canvas-main"),
+            },
+          },
+        );
+        expect(cli.status, cli.stderr).toBe(0);
+        const reference = json("reference/layout-input-placement.json");
+        expect(winning.candidate_id).toBe(reference.candidate_id);
+        expect(winning.placement).toEqual(reference.placement);
+        expect(winning.routes).toEqual(reference.routes);
+        expect(winning.metrics).toEqual(reference.metrics);
+      }
+    } finally {
+      rmSync(outDir, { recursive: true, force: true });
+    }
+  },
+  600000,
 );
 it.skipIf(!available)(
   "returns the verified RC wire plan and preserves the source bytes",
@@ -144,23 +320,14 @@ it.skipIf(!available)(
       });
       expect(report.status).toBe("valid");
       expect(report.validation.electricalEquivalent).toBe(true);
-      expect(readFileSync(report.native_project, "utf8")).toBe(
-        readFileSync(
-          join(
-            import.meta.dirname,
-            "fixtures/native-rc-filters/layout.icproj.json.golden",
-          ),
-          "utf8",
-        ),
+      // The recorded T229 wire plan is still checked byte-for-byte by apply.test.ts.
+      // A live CLI run produces a different placement. Pin its two artifacts
+      // independently to the unmodified main checkout at b1531221.
+      expect(sha256(readFileSync(report.native_project))).toBe(
+        "086278e6475c2a30c707776ae15ec860a5789f9a8698d831698f2a8d996075b3",
       );
-      expect(readFileSync(report.native_svg, "utf8")).toBe(
-        readFileSync(
-          join(
-            import.meta.dirname,
-            "fixtures/native-rc-filters/layout.svg.golden",
-          ),
-          "utf8",
-        ),
+      expect(sha256(readFileSync(report.native_svg))).toBe(
+        "57bd19578e4b298b97667b61b006f4a12590a696e3437d62f9023cc0232a594f",
       );
       expect(
         JSON.parse(

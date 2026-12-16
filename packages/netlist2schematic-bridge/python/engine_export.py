@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter
+from hashlib import sha256
 import json
 from pathlib import Path
 import sys
@@ -67,6 +69,78 @@ def export_context(par, placement, comps, nets, index, routes, metrics, checked,
     return result
 
 
+def apply_formal_view(path, profile, wire):
+    """Use the verified rail topology and label seats, not SVG artwork."""
+    from netlist2schematic.plugins.formal_output import formal_output as formal
+    from netlist2schematic.plugins.power_rails import power_rails
+
+    delivery = path.parent / 'flow-result.json'
+    if not delivery.is_file():
+        return
+    info = json.loads(delivery.read_text(encoding='utf8'))
+    display = info['display']
+    if display['status'] != 'valid':
+        return
+    record = Path(display['record']).resolve()
+    digest = sha256(path.read_bytes()).hexdigest()
+    if (not record.is_relative_to((path.parent / 'formal').resolve())
+            or info['native_sha256'] != digest or not info['native_valid']):
+        raise ValueError('Formal result does not belong to this placement')
+    view = json.loads(record.read_text(encoding='utf8'))
+    if (view['format'] != formal.FORMAT or view['version'] != formal.VERSION
+            or formal._digest(formal._snapshot(view)) != view['snapshot_sha256']
+            or view['original_file_sha256'] != digest):
+        raise ValueError('Invalid formal drawing snapshot')
+    labels = {label['component']: label for label in view['style']['labels']
+              if label['kind'] == 'component'}
+    for component in wire['components']:
+        label = labels.get(component['engine_id'])
+        if label is not None:
+            component['label'] = {k: label[k] for k in ('x', 'y', 'anchor')}
+
+    power = view['power_snapshot']
+    if not power or not power['view']['groups']:
+        return
+    context = power_rails._load_context(path)
+    formal._check_power(power, context)
+    available = Counter(item['net'] for item in wire['power'])
+    authored = Counter(profile['net_names'][marker['net_id']] for marker in profile['markers'])
+    by_pin = {(item['component_id'], item['pin']): item for item in wire['power']}
+    for group in power['view']['groups']:
+        net = group['net']
+        keys = [tuple(port) for port in group['ports']]
+        # Never orphan an authored symbol, or fold separate native nets.
+        if available[net] - len(keys) + 1 < authored[net]:
+            continue
+        if not all(by_pin[key]['net'] == net and by_pin[key]['symbol'] == 'vdd-port'
+                   for key in keys):
+            raise ValueError('Supply group does not match native inputs')
+        first = by_pin[keys[0]]
+        anchor = group['anchor']
+        origin = [a - offset for a, offset in zip(anchor, context['geometry']['pin'])]
+        first.update(anchor=anchor, origin=origin, segments=group['segments'])
+        for key in keys[1:]:
+            del by_pin[key]
+        available[net] -= len(keys) - 1
+    wire['power'] = list(by_pin.values())
+
+
+def export_saved(placement_path, profile):
+    """Reopen and independently verify the exact placement the flow published."""
+    from netlist2schematic.common.sa_saved import load_placement, saved_routing_options
+    from netlist2schematic.routing.sa_routing import validate_final_routes
+    data, source, par, placement, comps, nets, index = load_placement(placement_path)
+    options = saved_routing_options(data)
+    routes, metrics, checked = validate_final_routes(par, nets, placement, index,
+        list(data['routes'].items()), options=options)
+    if not checked['valid']:
+        raise ValueError('Core layout failed independent verification')
+    result = export_context(par, placement, comps, nets, index, routes, metrics, checked,
+                            profile, options, data)
+    apply_formal_view(placement_path, profile, result)
+    return result
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--engine-root', type=Path, required=True)
@@ -75,20 +149,11 @@ def main(argv=None):
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args(argv)
     sys.path.insert(0, str(args.engine_root.resolve()))
-    from netlist2schematic.common.sa_saved import load_placement, saved_routing_options
-    from netlist2schematic.routing.sa_routing import validate_final_routes
-    data, source, par, placement, comps, nets, index = load_placement(args.placement)
-    options = saved_routing_options(data)
-    routes, metrics, checked = validate_final_routes(par, nets, placement, index,
-        list(data['routes'].items()), options=options)
-    if not checked['valid']:
-        raise ValueError('Core layout failed independent verification')
     profile = json.loads(args.profile.read_text(encoding='utf-8'))
-    result = export_context(par, placement, comps, nets, index, routes, metrics, checked,
-                            profile, options, data)
+    result = export_saved(args.placement, profile)
     args.output.write_bytes((json.dumps(result, ensure_ascii=False, indent=2)+'\n').encode('utf-8'))
     print(json.dumps(dict(status='valid', components=len(result['components']), power_markers=len(result['power']),
-                         selected_candidate=result['selected_candidate'], metrics=metrics)))
+                         selected_candidate=result['selected_candidate'], metrics=result['metrics'])))
 
 
 if __name__ == '__main__':

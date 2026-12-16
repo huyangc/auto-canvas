@@ -43,7 +43,8 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
         attachment_layout='off', column_layout=None, passive_embedding='off', passive_skeleton=None,
         power_rails='off', formal_output='auto', formal_power_rails='auto', branch_layout=None,
         time_seconds=DEFAULT_SECONDS, repair_seconds=REPAIR_SECONDS, capture_candidates=False,
-        composition=None):
+        composition=None, layout_budget=None, on_checkpoint=None):
+    """Run the default pipeline. Optional observers receive detached progress only."""
     if composition not in (None, 'auto', 'off'):
         raise ValueError('composition must be auto or off')
     budget = DiagramBudget(time_seconds)
@@ -170,7 +171,8 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
                     route_tradeoff=route_tradeoff, attachment_layout=attachment_layout,
                     branch_layout=branch_layout, passive_skeleton=passive_skeleton,
                     column_layout=column_layout, simplify_policy='off',
-                    capture_failed_candidate=True)
+                    capture_failed_candidate=True,
+                    **({'layout_budget': layout_budget} if layout_budget is not None else {}))
             from netlist2schematic.common.retained_strategies import DEFAULTS_FLAG, strategy_mode
             from netlist2schematic.flow.presentation_eligibility import FLAG, checker
             presentation_policy = strategy_mode(FLAG)
@@ -195,6 +197,8 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
                 finishing_reserve=finishing_reserve, simplify_policy=simplify_routes,
                 simplify_seconds=simplify_seconds, route_tradeoff=route_tradeoff,
                 branch_layout=branch_layout,
+                **({'layout_budget':layout_budget} if layout_budget is not None else {}),
+                **({'on_checkpoint': on_checkpoint} if on_checkpoint is not None else {}),
                 **({'composition':'auto'} if composition == 'auto' else {}),
                 **({'presentation_check': presentation_check} if presentation_check is not None else {}),
                 **({'candidate_archive': archive} if archive is not None else {}))

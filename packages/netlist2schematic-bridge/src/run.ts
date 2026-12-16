@@ -57,6 +57,7 @@ export interface WirePlan {
   components: {
     engine_id: string;
     instance_id: string;
+    label?: { x: number; y: number; anchor: "start" | "middle" | "end" };
     position: { x: number; y: number };
     rotation: Rotation;
     mirror: "none" | "horizontal" | "vertical" | "both";
@@ -273,7 +274,7 @@ async function runDocument(
     throw new Error(
       "Adaptive layout budget requires the editable result policy",
     );
-  // Editable mode runs a fixed schedule inside totalSeconds.
+  // Editable mode runs the same engine under an end-to-end request deadline.
   if (editable && options.engineSeconds !== undefined)
     throw new Error(
       "The editable result policy takes totalSeconds, not engineSeconds",

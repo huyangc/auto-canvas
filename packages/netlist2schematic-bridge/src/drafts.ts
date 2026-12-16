@@ -78,8 +78,7 @@ function readCandidate(folder: string, file: string) {
   return parseWirePlan(readFileSync(path, "utf8"));
 }
 
-// Every editable result, checkpoint or sidecar selection, must come from
-// candidate 2 or 3 of this input and carry verified geometry.
+// Only primary candidates may supply an interrupted-run checkpoint.
 function checkCandidate(
   wire: WirePlan,
   digest: string,
@@ -117,15 +116,63 @@ export function choosePayloads(
   return best?.wire;
 }
 
+function readWinner(folder: string, digest: string, expected?: unknown) {
+  const wire = readCandidate(folder, join(folder, "flow-winner.json"));
+  const id = String(wire.selected_candidate);
+  const pipeline = wire.candidate_pipeline as
+    | {
+        selected_candidate?: string;
+        candidate_order?: string[];
+        candidates?: { candidate_id: string; status: string }[];
+        reference_fallback_used?: boolean;
+        composition?: { selected?: string };
+      }
+    | undefined;
+  if (
+    wire.source_hash !== digest ||
+    !["1", "2", "3", "4"].includes(id) ||
+    wire.result_kind !== "complete" ||
+    wire.validation?.valid !== true ||
+    wire.validation.geometry_valid !== true ||
+    wire.validation.complete !== true ||
+    (expected !== undefined && id !== String(expected)) ||
+    pipeline?.selected_candidate !== id ||
+    !pipeline.candidate_order?.includes(id) ||
+    !pipeline.candidates?.some(
+      (row) => row.candidate_id === id && row.status === "valid",
+    ) ||
+    (id === "1" && !pipeline.reference_fallback_used) ||
+    (id === "4" && pipeline.composition?.selected !== id)
+  )
+    throw new Error("Stale or unverified flow winner");
+  return wire;
+}
+
 export function chooseEditableWire(folder: string, digest: string) {
+  const winner = join(folder, "flow-winner.json");
+  const summary = join(folder, "editable-engine-report.json");
+  const report = existsSync(summary)
+    ? JSON.parse(readFileSync(summary, "utf8"))
+    : undefined;
+  // Atomic publication may finish just before the supervisor's deadline.
+  // A verified engine winner takes precedence even without a 2/3 checkpoint.
+  if (existsSync(winner)) {
+    if (
+      report &&
+      (!report.wire_plan || resolve(report.wire_plan) !== resolve(winner))
+    )
+      throw new Error("Stale candidate selection");
+    return readWinner(folder, digest, report?.selected_candidate);
+  }
+  if (report?.wire_plan && resolve(report.wire_plan) === resolve(winner))
+    throw new Error("Missing published flow winner");
   const checkpoint = choosePayloads(folder, digest);
   if (!checkpoint)
     throw new Error(
       "No safe full-device layout was available for manual routing",
     );
-  const summary = join(folder, "editable-engine-report.json");
-  if (existsSync(summary)) {
-    const { wire_plan } = JSON.parse(readFileSync(summary, "utf8"));
+  if (report) {
+    const { wire_plan } = report;
     if (
       wire_plan &&
       statSync(resolve(wire_plan), { throwIfNoEntry: false })?.isFile()
