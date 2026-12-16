@@ -10,7 +10,7 @@ import {
   type InstanceLabelPlacement,
 } from "@icm/derived";
 import type { SchematicEdit } from "@icm/edit-engine";
-import type { Annotation, SchematicDocument } from "@icm/model";
+import type { Annotation, Point, Rect, SchematicDocument } from "@icm/model";
 import { resolveInstanceSymbol, type SymbolResolver } from "@icm/symbols";
 import { compareIds } from "./recognize.js";
 import { timePhase } from "./timing.js";
@@ -42,6 +42,7 @@ function arrange(
   const profile = resolveDocumentStyleProfile(document.presentation);
   const groups = new Map<string, Annotation[]>();
   for (const a of context.visible) {
+    if (stop?.()) return [];
     if (a.anchor.kind !== "object" || !placed.has(a.anchor.objectId)) continue;
     const group = groups.get(a.anchor.objectId) ?? [];
     group.push(a);
@@ -96,11 +97,22 @@ function arrange(
         for (const a of group) current.set(a.id, a);
         continue;
       }
+      // All side candidates below use the same unmodified positions.
+      const positions: { label: Annotation; position: Point }[] = [];
+      let from: Point | undefined;
+      for (const a of group) {
+        if (!a.locked && values <= 1) continue;
+        if (stop?.()) return [];
+        const position = context.measure(a).position;
+        positions.push({ label: a, position });
+        if (a === leader) from = position;
+      }
       for (const side of INSTANCE_LABEL_SIDES) {
+        if (stop?.()) return [];
         // A locked member pins its whole name/value group to its current side.
         if (
-          group.some(
-            (a) =>
+          positions.some(
+            ({ label: a, position }) =>
               a.locked &&
               instanceLabelSlotAt(
                 instance,
@@ -108,7 +120,7 @@ function arrange(
                 objectStyleProfile(profile, a),
                 document.presentation.grid,
                 {
-                  position: context.measure(a).position,
+                  position,
                   alignment: a.alignment,
                 },
                 a.sizeScale,
@@ -116,7 +128,7 @@ function arrange(
           )
         )
           continue;
-        if (values > 1 && leader) {
+        if (values > 1 && leader && from) {
           const p = placeUprightInstanceLabel(
             instance,
             resolved,
@@ -128,12 +140,10 @@ function arrange(
             "reference",
           );
           if (!p) continue;
-          const from = context.measure(leader).position;
           const dx = p.position.x - from.x,
             dy = p.position.y - from.y;
           options.push(
-            group.map((a) => {
-              const q = context.measure(a).position;
+            positions.map(({ label: a, position: q }) => {
               return at(a, {
                 position: { x: q.x + dx, y: q.y + dy },
                 alignment: a === leader ? p.alignment : a.alignment,
@@ -172,41 +182,43 @@ function arrange(
   if (stop?.()) return [];
   const score = (group: Annotation[]): number[] | undefined => {
     const own = new Set(group.map((a) => a.id));
-    const result = [0, 0, 0, 0, 0];
+    const result: [number, number, number, number, number] = [0, 0, 0, 0, 0];
+    const boxes: Rect[] = [];
     for (const a of group) {
       if (stop?.()) return;
-      const box = context.measure(a).inkBounds;
+      const { inkBounds: box, position } = context.measure(a);
+      boxes.push(box);
       if (stop?.()) return;
       const findings = context.findingsAt(a, box, own);
       if (stop?.()) return;
-      if (portSeat && !portSeat(a, box)) result[3]!++;
-      result[0]! += findings.overlapped.length;
-      result[1]! += findings.struck.filter((id) => wires.has(id)).length;
-      result[2]! += findings.struck.filter((id) => !wires.has(id)).length;
+      if (portSeat && !portSeat(a, box)) result[3]++;
+      if (stop?.()) return;
+      result[0] += findings.overlapped.length;
+      result[1] += findings.struck.filter((id) => wires.has(id)).length;
+      result[2] += findings.struck.filter((id) => !wires.has(id)).length;
       if (a.anchor.kind === "object") {
         const ownerId = a.anchor.objectId;
         const origin = document.instances.find((i) => i.id === ownerId)!
           .placement!.position;
-        const p = context.measure(a).position;
-        result[4]! += Math.hypot(p.x - origin.x, p.y - origin.y);
+        result[4] += Math.hypot(position.x - origin.x, position.y - origin.y);
       }
     }
     // Count candidate members against each other, never their stale index entries.
-    for (let i = 0; i < group.length; i++) {
-      if (stop?.()) return;
-      for (let j = i + 1; j < group.length; j++) {
-        const a = context.measure(group[i]!).inkBounds,
-          b = context.measure(group[j]!).inkBounds;
+    for (let i = 0; i < boxes.length; i++) {
+      const a = boxes[i]!;
+      for (let j = i + 1; j < boxes.length; j++) {
+        if (stop?.()) return;
+        const b = boxes[j]!;
         if (
           a.x < b.x + b.width &&
           a.x + a.width > b.x &&
           a.y < b.y + b.height &&
           a.y + a.height > b.y
         )
-          result[0]!++;
+          result[0]++;
       }
     }
-    return result;
+    if (!stop?.()) return result;
   };
   const compare = (a: number[], b: number[]) => {
     for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i]! - b[i]!;

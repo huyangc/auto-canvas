@@ -2347,7 +2347,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   100 ms reserve between trial emission stages, before marker moves,
   between marker replay and validation, between label groups during
   conflict ranking and between clearance reads while seating labels and
-  retrying drafting groups. Check between an owner margin and a
+  retrying drafting groups. Use a single measurement for each member
+  in a group score. Check between positions and pairs. For trial
+  Gate 0, check within each label ownership model and between annotation
+  measurements. An interrupted read is not an empty list of defects.
+  Check between an owner margin and a
   wire sightline query. When identifying a drafting object's physical
   tree, check after projection and while reading its terminals, routes
   and junctions. Cache only a complete index. Check between contact

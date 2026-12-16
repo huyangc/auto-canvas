@@ -121,7 +121,20 @@ export function createLabelOwnership(
   resolver: SymbolResolver,
   context: Context = createLabelClearanceContext(document, resolver),
 ) {
+  const ownership = buildOwnership(document, resolver, context);
+  if (!ownership) throw new Error("Untimed label ownership was interrupted");
+  return ownership;
+}
+
+function buildOwnership(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  context: Context,
+  stop?: () => boolean,
+) {
+  if (stop?.()) return;
   const logical = resolveDocumentLogicalNets(document);
+  if (stop?.()) return;
   const logicalId = (netId: string) =>
     logical.byBaseNetId.get(netId)?.id ?? netId;
   const grid = document.presentation.grid;
@@ -159,8 +172,10 @@ export function createLabelOwnership(
     annotation.kind === "net-label" ||
     (annotation.kind === "power-label" && !caption(annotation));
   const features: Feature[] = [];
-  for (const geometry of context.routing.routes.values())
-    for (const segment of geometry.segments)
+  for (const geometry of context.routing.routes.values()) {
+    if (stop?.()) return;
+    for (const segment of geometry.segments) {
+      if (stop?.()) return;
       features.push({
         net: logicalId(geometry.netId),
         netId: geometry.netId,
@@ -168,11 +183,18 @@ export function createLabelOwnership(
         id: geometry.routeId,
         distance: (box) => segmentBoxDistance(segment.from, segment.to, box),
       });
+    }
+  }
   const netOfPin = new Map<string, string>();
-  for (const net of document.nets)
-    for (const terminal of net.terminals)
+  for (const net of document.nets) {
+    if (stop?.()) return;
+    for (const terminal of net.terminals) {
+      if (stop?.()) return;
       netOfPin.set(`${terminal.instanceId}\u0000${terminal.pinName}`, net.id);
+    }
+  }
   for (const instance of document.instances) {
+    if (stop?.()) return;
     if (!instance.placement) continue;
     const resolved = resolver.resolve(
       instance.symbolId,
@@ -181,6 +203,7 @@ export function createLabelOwnership(
     if (!resolved) continue;
     const hidden = new Set(resolved.variant?.hiddenPinNames ?? []);
     for (const pin of resolved.definition.pins) {
+      if (stop?.()) return;
       const netId = netOfPin.get(`${instance.id}\u0000${pin.name}`);
       if (hidden.has(pin.name) || !netId) continue;
       const point = resolveEndpointPoint(document, resolver, {
@@ -188,6 +211,7 @@ export function createLabelOwnership(
         instanceId: instance.id,
         pinName: pin.name,
       });
+      if (stop?.()) return;
       if (!point) continue;
       features.push({
         net: logicalId(netId),
@@ -211,6 +235,7 @@ export function createLabelOwnership(
     let ownNearest: { distance: number; feature: Feature } | undefined,
       foreignNearest: { distance: number; feature: Feature } | undefined;
     for (const feature of features) {
+      if (stop?.()) return;
       const distance = feature.distance(box);
       if (feature.net === own) {
         if (!ownNearest || distance < ownNearest.distance)
@@ -223,11 +248,15 @@ export function createLabelOwnership(
   /** The flag `annotation` raises with its ink at `box`; undefined when it reads as its Net's. */
   const flagAt = (
     annotation: Annotation,
-    box: Rect = context.measure(annotation).inkBounds,
+    box?: Rect,
   ): LabelOwnershipFlag | undefined => {
     const netId = netOf(annotation);
-    if (!reads(annotation) || !netId) return undefined;
-    const { own, foreign } = nearest(netId, box);
+    if (!reads(annotation) || !netId || stop?.()) return undefined;
+    box ??= context.measure(annotation).inkBounds;
+    if (stop?.()) return;
+    const closest = nearest(netId, box);
+    if (!closest) return;
+    const { own, foreign } = closest;
     const ownDistance = own?.distance ?? Infinity;
     const foreignCloser =
       foreign !== undefined && foreign.distance < ownDistance - epsilon;
@@ -277,7 +306,8 @@ export function createLabelOwnership(
     features.find((f) => f.kind === "pin" && f.id === id)?.point;
   /** Whether a wire or a pin of `netId`'s Logical Net is nearest `box`. */
   const nearestOwnKind = (netId: string, box: Rect) =>
-    nearest(netId, box).own?.feature.kind;
+    nearest(netId, box)?.own?.feature.kind;
+  if (stop?.()) return;
   return {
     context,
     grid,
@@ -303,16 +333,40 @@ export function createLabelOwnership(
 export function labelOwnership(
   document: SchematicDocument,
   resolver: SymbolResolver,
-): LabelOwnershipFlag[] {
-  if (
-    !document.annotations.some(
-      (a) => a.kind === "net-label" || a.kind === "power-label",
-    )
-  )
-    return [];
-  const ownership = createLabelOwnership(document, resolver);
-  return ownership.context.visible.flatMap((annotation) => {
+): LabelOwnershipFlag[];
+export function labelOwnership(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  stopped: (() => boolean) | undefined,
+): LabelOwnershipFlag[] | undefined;
+export function labelOwnership(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  stopped?: () => boolean,
+) {
+  // A missing flag is meaningful, so remember an interruption even
+  // when the caller's signal only fires during one distance read.
+  let interrupted = false;
+  const stop = stopped && (() => (interrupted ||= stopped()));
+  let hasLabels = false;
+  for (const annotation of document.annotations) {
+    if (stop?.()) return;
+    if (annotation.kind === "net-label" || annotation.kind === "power-label") {
+      hasLabels = true;
+      break;
+    }
+  }
+  if (stop?.()) return;
+  if (!hasLabels) return [];
+  const context = createLabelClearanceContext(document, resolver);
+  const ownership = buildOwnership(document, resolver, context, stop);
+  if (!ownership || stop?.()) return;
+  const flags: LabelOwnershipFlag[] = [];
+  for (const annotation of context.visible) {
+    if (stop?.()) return;
     const flag = ownership.flagAt(annotation);
-    return flag ? [flag] : [];
-  });
+    if (stop?.()) return;
+    if (flag) flags.push(flag);
+  }
+  if (!stop?.()) return flags;
 }

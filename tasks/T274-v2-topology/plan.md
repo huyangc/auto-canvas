@@ -869,3 +869,23 @@ Test both cache orders, stops during a full audit, retry and propagation
 in test/v2-topology{,-guards}.test.ts. Point the existing body lead
 spies at the planner's new call without changing the assertions. Update
 the specification and review record. Repeat full acceptance.
+
+## Twenty-ninth PR review follow-up
+
+Resolve the two P2 findings on `a53020d5`. In
+packages/auto-layout/src/seat-labels.ts measure a member only once
+per group score. Use the same ink bounds for the individual and
+pairwise checks. Check for interruption when reading locked and
+multi-row positions and comparing pairs. Preserve candidate order,
+conflict counts and the distance tie-break.
+
+In label-ownership.ts give Gate 0 an interruptible version of the
+existing ownership read, including the read model and the individual
+label measurements. In v2/energy.ts propagate the trial stop on both
+documents and discard any incomplete read without a verdict. Keep
+public Gate 0 and untimed label results complete.
+
+Add interrupted, repeated and measurement-count coverage in
+test/v2-topology-guards.test.ts. Update the specification and review
+record. Repeat full acceptance with the same settings, cohorts and
+search schedule. Keep V1 output, diagnostics and scores unchanged.
