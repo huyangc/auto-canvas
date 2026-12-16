@@ -45,7 +45,11 @@ import { separateLabels } from "../src/separate-labels.js";
 import { seatLabels } from "../src/seat-labels.js";
 import { drawnSeatWriter, followNetLabels } from "../src/net-label-seat.js";
 import { repairObjectNetLabelOwnershipV2 } from "../src/v2/label-repair.js";
-import { preserveDraftingInterfaces } from "../src/drafting-interface.js";
+import {
+  detachedDraftingInterfaces,
+  preserveDraftingInterfaces,
+} from "../src/drafting-interface.js";
+import * as netLabels from "../src/net-label-seat.js";
 import * as transactions from "../src/transaction.js";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
 import {
@@ -1836,4 +1840,122 @@ it("interrupts a moved caption audit before committing edits and retries without
     read.mockRestore();
     full.mockRestore();
   }
+});
+
+it.each([1, 5])(
+  "interrupts frame endpoint collection after read %i and retries from scratch",
+  (limit) => {
+    const source = framed(0, 0);
+    const after = framed(100, 10);
+    const read = vi.spyOn(derived, "resolveEndpointPoint");
+    const frame = vi.spyOn(derived, "resolveDraftingObjectGeometry");
+    try {
+      const stop = () => read.mock.calls.length >= limit;
+      expect(
+        detachedDraftingInterfaces(source, after, resolver, stop),
+      ).toBeUndefined();
+      expect(read).toHaveBeenCalledTimes(limit);
+      expect(frame).not.toHaveBeenCalled();
+      expect(detachedDraftingInterfaces(source, after, resolver)).toEqual([
+        "frame",
+      ]);
+      expect(
+        detachedDraftingInterfaces(
+          source,
+          framed(100, 0),
+          resolver,
+          () => false,
+        ),
+      ).toEqual([]);
+    } finally {
+      read.mockRestore();
+      frame.mockRestore();
+    }
+  },
+);
+
+it("counts frame contacts per endpoint, excluding a junction with two incident wires", () => {
+  const source = framed(0, 0);
+  const first = source.routes[0];
+  if (!first) throw Error("Missing frame wire");
+  const after = framed(0, 10);
+  expect(detachedDraftingInterfaces(source, after, resolver)).toEqual([
+    "frame",
+  ]);
+  source.junctions.push({
+    id: "extension",
+    netId: first.netId,
+    position: { x: -40, y: -70 },
+    role: "route-anchor",
+  });
+  source.routes.push(
+    createRoutePath({
+      id: "second",
+      netId: first.netId,
+      start: { kind: "junction", junctionId: "end-upper" },
+      end: { kind: "junction", junctionId: "extension" },
+      bends: [],
+      modes: ["manual"],
+    }),
+  );
+  expect(detachedDraftingInterfaces(source, after, resolver)).toEqual([]);
+});
+
+it.each(["binding", "terminals"] as const)(
+  "honours the reserve after looking up a label's %s, then recomputes",
+  (phase) => {
+    const { doc } = displacedNetLabel();
+    const after = structuredClone(doc);
+    const ctx = createLabelClearanceContext(doc, resolver);
+    const context = vi
+      .spyOn(derived, "createLabelClearanceContext")
+      .mockReturnValueOnce(ctx);
+    const measure = vi.spyOn(ctx, "measure");
+    const binding = vi.spyOn(netLabels, "pieceOf");
+    const terminals = vi.spyOn(netLabels, "terminalsOf");
+    try {
+      reusePlanning(() => {
+        const stop = () =>
+          (phase === "binding" ? binding : terminals).mock.calls.length > 0;
+        expect(
+          compareLabelReadings(doc, after, resolver, stop),
+        ).toBeUndefined();
+        expect(binding).toHaveBeenCalledOnce();
+        expect(terminals).toHaveBeenCalledTimes(phase === "binding" ? 0 : 1);
+        expect(measure).not.toHaveBeenCalled();
+        expect(compareLabelReadings(doc, after, resolver)).toBe("same");
+        expect(binding).toHaveBeenCalledTimes(3);
+        expect(compareLabelReadings(doc, after, resolver)).toBe("same");
+        expect(binding).toHaveBeenCalledTimes(3);
+      });
+    } finally {
+      measure.mockRestore();
+      context.mockRestore();
+      binding.mockRestore();
+      terminals.mockRestore();
+    }
+  },
+);
+
+it("indexes frame junctions once and abandons an incomplete index", () => {
+  const source = framed(0, 0);
+  const after = framed(100, 10);
+  let reads = 0;
+  // Reverse the list so that a linear search reads past the first item.
+  source.junctions = [...source.junctions].reverse().map((junction) => ({
+    ...junction,
+    get id() {
+      reads++;
+      return junction.id;
+    },
+  }));
+  expect(
+    detachedDraftingInterfaces(source, after, resolver, () => reads > 0),
+  ).toBeUndefined();
+  expect(reads).toBe(1);
+  reads = 0;
+  expect(detachedDraftingInterfaces(source, after, resolver)).toEqual([
+    "frame",
+  ]);
+  expect(reads).toBe(source.junctions.length);
 });

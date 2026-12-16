@@ -1013,3 +1013,58 @@ Gate 0, retaining 522 verified improvements and 563 originals. The
 661 V1 replays matched the baseline. The 100 unplaced CircuitThink
 inputs matched across repeats, with 96 improvements. Of the 61 with
 independent unmarked connectivity, 58 improved.
+
+## Round 26 — changes-requested
+
+The independent review passed all 152 topology tests. In the frame
+check either drawing could continue resolving endpoints after running
+out of time. The source drawing can exceed the trial geometry limits.
+Also a binding read could exhaust the reserve before collecting the
+terminals or measuring a label.
+
+### Fix and verification
+
+CI on `575e2ff1` exceeded 14 time limits across eight files.
+Thirteen tests timed out and the cascade assertion took 8.48 seconds.
+The engine job passed. No timeout or CI settings changed.
+
+Four new tests failed on that revision. The two frame reads continued
+to the end of a drawing, and the label reads continued past binding
+or terminal resolution. A fifth test exercises the junction incidence
+rule. After the first fix, a sixth test exposed a repeated linear
+junction scan. The final version indexes by id once per drawing and
+checks the reserve during indexing. All six tests pass, including
+uninterrupted retries with no partial index or label results.
+
+The frame checks matched in 1,180 comparisons across the 295 saved
+drawings with drafting objects, including moved frames. In a separate
+stress check with two wires split into 2,000 routes, median per-check
+thread CPU decreased from 188 to 2 ms. Each sample averaged an attached
+and a detached frame, three samples after one warmup. This measures
+only the interface check.
+
+Both topology suites passed 158 tests, the four focused files 261
+and the ten timing-sensitive files 246 serially. The two symmetry
+tests took 15.51 and 6.67 seconds, the cascade 2.50 and the latch
+2.35 seconds. All 26 routing tests, 2,136 layout tests, 126 editor
+tests, 524 derived tests and the separate 18 signal-track checks
+passed. The standard slow run passed 51 with 25 optional checks
+skipped. All static, documentation, component and vendor checks passed.
+
+Python 3.14 with NetworkX 3.7 passed 24 of 25 on the quiet run.
+Under load, the 25-cell test also missed its budget, both with a
+draft and with no result. The cancellation check on the earlier
+unindexed build missed its deadline once. Both timing checks passed
+on the final run. The only remaining difference was the known RC
+snapshot at plan.slow.test.ts:147. Electrical equivalence passed and
+the project and SVG matched main branch output byte for byte.
+
+All 700 compiled files matched the snapshot. All 3,000 weighted
+route comparisons matched. The 19 stress drawings retained edit
+hashes, energies and routing metrics. All 2,088 original-input
+integrity reports matched. All 1,085 interrupted trials passed
+replay and Gate 0, keeping 522 verified improvements and 563
+originals. All 661 V1 replays matched the baseline, including refusals
+and invalid inputs. On the 100 unplaced CircuitThink inputs both
+runs matched, with 96 improvements. Of 61 with independent unmarked
+connectivity, 58 improved.

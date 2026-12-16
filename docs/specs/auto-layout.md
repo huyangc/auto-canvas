@@ -2370,7 +2370,10 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   before the next connectivity index or ERC scan. An interrupted
   check has no report and cannot validate an edit. Public Gate 0
   validation still reads the entire drawing.
-  Recheck after frame replay and before a new label context, topology
+  Check between endpoint reads in both drawings when verifying a
+  frame, and between resolving a label binding, reading its terminals
+  and measuring label ink. Recheck after frame replay and before
+  a new label context, topology
   projection or drafting audit. Check between explicit MOS body
   repairs, before new routing attempts and before replaying or auditing
   them. Check the rebuilt graph and its leads before starting the next

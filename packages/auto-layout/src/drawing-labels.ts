@@ -162,7 +162,7 @@ function labelReadings(
     () => {
       const ctx = createLabelClearanceContext(doc, resolver);
       if (stopped?.()) return;
-      const strokes = wiresAtInk(ctx);
+      const strokes = wiresAtInk(ctx, stopped);
       if (stopped?.()) return;
       const bodies = new Map(
         visibleInstanceBounds(doc, resolver).map((b) => [b.id, b.bounds]),
@@ -178,7 +178,11 @@ function labelReadings(
           projection ??= deriveElectricalTopologyProjection(doc, resolver);
           if (stopped?.()) return;
           piece = pieceOf(doc, resolver, projection, a, ctx.routing);
-          if (piece) pins = terminalsOf(projection, piece);
+          if (stopped?.()) return;
+          if (piece) {
+            pins = terminalsOf(projection, piece, stopped);
+            if (!pins || stopped?.()) return;
+          }
         }
         const box = ctx.measure(a).inkBounds;
         const body =
@@ -190,6 +194,10 @@ function labelReadings(
         if (stopped?.()) return;
         const wires = strokes(box);
         if (stopped?.()) return;
+        const margin = body
+          ? captionMargin(box, body, bodies.values())
+          : Infinity;
+        if (stopped?.()) return;
         entries.push([
           a.id,
           {
@@ -199,7 +207,7 @@ function labelReadings(
             pins,
             piece,
             wires,
-            margin: body ? captionMargin(box, body, bodies.values()) : Infinity,
+            margin,
             separated: body ? separated(ctx, box, body) : false,
           },
         ] as const);
@@ -228,6 +236,7 @@ export function compareLabelReadings(
   if (original.size !== next.size) return "worse";
   let clearer = false;
   for (const [id, prior] of original) {
+    if (stopped?.()) return;
     const actual = next.get(id);
     if (!actual) return "worse";
     // A neighbour must never become the closest device or draw level.
@@ -258,5 +267,5 @@ export function compareLabelReadings(
     )
       clearer = true;
   }
-  return clearer ? "clearer" : "same";
+  if (!stopped?.()) return clearer ? "clearer" : "same";
 }
