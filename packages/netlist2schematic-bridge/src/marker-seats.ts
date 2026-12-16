@@ -212,6 +212,14 @@ export function markerSeats(
       [span, span],
       [-span, -span],
       [span, -span],
+      // A small nudge may leave a crossing on the cap stem while a whole
+      // symbol move would overshoot the pin. Try intermediate rail seats.
+      ...(marker.style === "positive-cap" || marker.style === "negative-cap"
+        ? [8, 12, 16].flatMap((step) => [
+            [0, step],
+            [0, -step],
+          ])
+        : []),
     ] as [number, number][];
     function endpointPoint(endpoint: RouteEndpoint) {
       const point = resolveEndpointPoint(current, resolver, endpoint);

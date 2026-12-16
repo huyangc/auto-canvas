@@ -20,6 +20,50 @@ import { draftMembership, type NativePlanCandidates } from "./native-plan.js";
 import { sha256 } from "./python-json.js";
 import { verifyVisibleRouting } from "./visible-routing.js";
 import { verifyVisibleSupplies } from "./visible-supplies.js";
+import type { WirePlan } from "./run.js";
+import type { Profile } from "./profile.js";
+
+// Check the saved selection independently of the adapter report. The editor
+// may split wires at junctions and add port leads; verifyVisibleRouting then
+// checks that the actual drawing covers every interval in this reference.
+export function verifyWebWinner(
+  winner: WirePlan,
+  selected: WirePlan["selected_candidate"],
+  names: Profile["net_names"],
+  plan: NativePlanCandidates,
+  document: SchematicDocument,
+) {
+  if (
+    winner.result_kind !== "complete" ||
+    winner.source_hash !== plan.source.sha256 ||
+    winner.selected_candidate !== selected ||
+    plan.resultKind !== "complete"
+  )
+    throw new Error("WEB_ENGINE_WINNER_MISMATCH");
+  const placed = new Map(document.instances.map((i) => [i.id, i.placement]));
+  for (const part of winner.components) {
+    const pose = placed.get(part.instance_id);
+    if (
+      !pose ||
+      pose.rotation !== part.rotation ||
+      pose.mirror !== part.mirror ||
+      pose.position.x !== part.position.x ||
+      pose.position.y !== part.position.y
+    )
+      throw new Error("WEB_ENGINE_PLACEMENT_MISMATCH: " + part.instance_id);
+  }
+  const byName = new Map(
+    Object.entries(names).map(([id, alias]) => [alias, id]),
+  );
+  for (const [alias, segments] of Object.entries(winner.routes)) {
+    const id = byName.get(alias);
+    if (
+      !id ||
+      !isDeepStrictEqual(plan.signalGeometry[id]?.coreSegments, segments)
+    )
+      throw new Error("WEB_ENGINE_ROUTE_MISMATCH: " + alias);
+  }
+}
 
 function equivalent(a: CircuitProject, b: CircuitProject) {
   return checkElectrical(a, b).equal;
