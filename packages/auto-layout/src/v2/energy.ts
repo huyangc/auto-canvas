@@ -16,7 +16,7 @@ import {
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import { pinPoints } from "../geometry.js";
-import { labelOwnership } from "../label-ownership.js";
+import { labelOwnership, type LabelOwnershipFlag } from "../label-ownership.js";
 import { devicePins } from "../placement-connectivity.js";
 import { readabilityCounts } from "../readability.js";
 import {
@@ -237,16 +237,26 @@ export function checkTrialGate0V2(
         : visual.filter((d) => d.code === code).length;
   }
   const unplaced = after.instances.filter((i) => !i.placement).length;
-  const labelSig = (l: ReturnType<typeof labelOwnership>[number]) =>
+  const labelSig = (l: LabelOwnershipFlag) =>
     l.reason === "foreign-closer"
       ? `${l.annotationId}\u0000foreign-closer\u0000${l.foreignNetId ?? ""}`
       : `${l.annotationId}\u0000${l.reason}`;
   if (stop?.()) return;
-  const sourceLabels = new Set(labelOwnership(source, resolver).map(labelSig));
+  const prior = labelOwnership(source, resolver, stop);
+  if (!prior || stop?.()) return;
+  const sourceLabels = new Set<string>();
+  for (const label of prior) {
+    if (stop?.()) return;
+    sourceLabels.add(labelSig(label));
+  }
   if (stop?.()) return;
-  const introducedLabelOwnership = labelOwnership(after, resolver).filter(
-    (l) => !sourceLabels.has(labelSig(l)),
-  ).length;
+  const trial = labelOwnership(after, resolver, stop);
+  if (!trial || stop?.()) return;
+  let introducedLabelOwnership = 0;
+  for (const label of trial) {
+    if (stop?.()) return;
+    if (!sourceLabels.has(labelSig(label))) introducedLabelOwnership++;
+  }
 
   if (stop?.()) return;
   const sourceErc = ercSignatures(source, resolver, stop);

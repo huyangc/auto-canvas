@@ -1174,3 +1174,57 @@ hashes, energies and routing metrics. All 2,088 original-input
 integrity reports matched. All 1,085 interrupted trials passed
 replay and Gate 0, keeping 522 verified improvements and 563
 originals.
+
+## Round 29 — changes-requested
+
+The independent review passed 171 topology tests. Scoring a group
+repeated both measurements for each pair and did not check the
+reserve again until the next row. Gate 0 checked the reserve between
+documents but not while building the label ownership model or
+reading the visible labels on one document.
+
+### Fix and verification
+
+On `a53020d5`, CI passed the engine job. Two tests exceeded their
+five-second limits. The cascade assertion took 5.16 seconds and the
+latch test took 5.04 seconds. Timeouts and CI are unchanged.
+
+Nine added tests pass. Two rigid-position tests originally read 40
+positions instead of stopping after one or two. Six ownership checks
+continued into a second read on the source or replay. The pair test
+now counts coordinate reads only after the final clearance query
+returns, since that query reads coordinates too. It checks a stop
+inside one row and one measurement per scored group member on retry.
+
+Ownership flags agreed with the preceding version on 2,088 original
+inputs and 2,064 saved replays. All 1,097 saved layouts with labels
+produced identical label seating edits. On the 913 documents with
+net or power labels, a single stop at each of the 245,811 query
+positions yielded no verdict and a complete retry matched every time.
+For a synthetic group of 128 labels with a leader, median per-call
+thread CPU went from 17.06 to 14.32 ms over six alternating runs
+after warmup. This measures only label seating.
+
+Both topology suites passed 180 tests, the four focused files
+passed 283 tests and the eleven timing-sensitive files passed 262
+tests serially. The symmetry cases took 11.96 and 5.29 seconds,
+the latch 1.98 and the cascade 2.11 seconds. The full layout run
+passed 2,158 tests, editor layout 126, derived 524, routing 26 and
+signal tracks 18. The build, static checks, documentation, component
+and vendor checks all passed.
+
+The slow run passed 51, skipping the optional 25. With Python 3.14
+and NetworkX 3.7, 24 of 25 passed. The RC snapshot assertion at
+plan.slow.test.ts:147 reproduced the known baseline difference.
+Electrical equivalence passed and the project and SVG matched the
+main branch outputs byte for byte.
+
+All 700 compiled files matched the snapshot. All 3,000 weighted
+route comparisons matched. The 19 stress drawings retained edit
+hashes, energies and routing metrics. All 2,088 original-input
+integrity reports matched. All 1,085 interrupted trials passed
+replay and Gate 0, keeping 522 verified improvements and 563
+originals. All 661 V1 replays matched the baseline. Both runs on the
+100 unplaced CircuitThink netlists matched the preceding revision,
+with 96 improvements. Of 61 with independent unmarked connectivity,
+58 improved.

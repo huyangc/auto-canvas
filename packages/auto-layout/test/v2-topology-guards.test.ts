@@ -2069,3 +2069,158 @@ it.each([1, 2])(
     }
   },
 );
+
+function valueGroup(withName: boolean) {
+  const doc = namedDevice();
+  const name = doc.annotations[0];
+  if (!name || name.anchor.kind !== "object") throw Error("No name");
+  const anchor = name.anchor;
+  doc.annotations = Array.from({ length: 8 }, (_, index) => ({
+    ...name,
+    id: "v" + index,
+    kind: "instance-value" as const,
+    anchor: {
+      ...anchor,
+      localOffset: { x: -40, y: index * 20 },
+      fallbackPosition: { x: -40, y: index * 20 },
+    },
+  }));
+  if (withName) doc.annotations.unshift(name);
+  return doc;
+}
+
+it("measures each value once per group score and stops within a row of pairs", () => {
+  const doc = valueGroup(false);
+  const original = structuredClone(doc);
+  const placed = new Set(["gain"]);
+  const ctx = createLabelClearanceContext(doc, resolver);
+  const actual = ctx.measure;
+  const check = ctx.findingsAt;
+  let completed = 0;
+  const findings = vi.spyOn(ctx, "findingsAt").mockImplementation((...args) => {
+    const result = check(...args);
+    // A clearance query reads x too. Start counting only after the last one.
+    completed++;
+    return result;
+  });
+  let reads = 0;
+  const measure = vi.spyOn(ctx, "measure").mockImplementation((...args) => {
+    const value = actual(...args);
+    return {
+      ...value,
+      inkBounds: {
+        ...value.inkBounds,
+        get x() {
+          if (completed === doc.annotations.length) reads++;
+          return value.inkBounds.x;
+        },
+      },
+    };
+  });
+  const context = vi
+    .spyOn(derived, "createLabelClearanceContext")
+    .mockReturnValue(ctx);
+  try {
+    const stop = () => reads > 0;
+    expect(seatLabels(doc, resolver, placed, undefined, stop)).toEqual([]);
+    expect(reads).toBeGreaterThan(0);
+    expect(reads).toBeLessThanOrEqual(4);
+    expect(measure).toHaveBeenCalledTimes(doc.annotations.length);
+    findings.mockClear();
+    measure.mockClear();
+    expect(seatLabels(doc, resolver, placed)).toEqual([]);
+    expect(findings.mock.calls.length).toBeGreaterThan(doc.annotations.length);
+    expect(measure).toHaveBeenCalledTimes(findings.mock.calls.length);
+    expect(doc).toEqual(original);
+  } finally {
+    context.mockRestore();
+    measure.mockRestore();
+    findings.mockRestore();
+  }
+});
+
+it.each([1, 2])(
+  "stops reading a rigid label group after position %i",
+  (limit) => {
+    const doc = valueGroup(true);
+    const ctx = createLabelClearanceContext(doc, resolver);
+    const measure = vi.spyOn(ctx, "measure");
+    const context = vi
+      .spyOn(derived, "createLabelClearanceContext")
+      .mockReturnValueOnce(ctx);
+    try {
+      const stop = () => measure.mock.calls.length >= limit;
+      expect(
+        seatLabels(doc, resolver, new Set(["gain"]), undefined, stop),
+      ).toEqual([]);
+      expect(measure).toHaveBeenCalledTimes(limit);
+    } finally {
+      context.mockRestore();
+      measure.mockRestore();
+    }
+  },
+);
+
+it.each([
+  ["source", "context"],
+  ["source", "pin"],
+  ["source", "label"],
+  ["trial", "context"],
+  ["trial", "pin"],
+  ["trial", "label"],
+] as const)(
+  "interrupts Gate 0 in its %s ownership scan at the first %s",
+  (which, phase) => {
+    const { doc } = displacedNetLabel();
+    doc.annotations.push({
+      id: "power",
+      kind: "power-label",
+      netId: "lower",
+      locked: false,
+      alignment: "start",
+      rotation: 0,
+      anchor: { kind: "free", position: { x: 140, y: 180 } },
+      content: { runs: [{ kind: "text", value: "VDD" }] },
+    });
+    const after = structuredClone(doc);
+    const target = which === "source" ? doc : after;
+    const full = checkGate0Integrity(doc, after, resolver);
+    const ctx = createLabelClearanceContext(target, resolver);
+    expect(ctx.visible.length).toBeGreaterThan(1);
+    const measure = vi.spyOn(ctx, "measure");
+    const pin = vi.spyOn(derived, "resolveEndpointPoint");
+    const context = vi.spyOn(derived, "createLabelClearanceContext");
+    const real = ownership.labelOwnership;
+    let armed = false;
+    const scan = vi
+      .spyOn(ownership, "labelOwnership")
+      .mockImplementation((...args) => {
+        if (args[0] === target) {
+          context.mockClear();
+          pin.mockClear();
+          context.mockReturnValueOnce(ctx);
+          armed = true;
+        }
+        return real(...args);
+      });
+    try {
+      const watch =
+        phase === "context" ? context : phase === "pin" ? pin : measure;
+      const stop = () => armed && watch.mock.calls.length > 0;
+      expect(checkTrialGate0V2(doc, after, resolver, stop)).toBeUndefined();
+      expect(watch).toHaveBeenCalledOnce();
+      expect(scan).toHaveBeenCalledTimes(which === "source" ? 1 : 2);
+      expect(measure).toHaveBeenCalledTimes(phase === "label" ? 1 : 0);
+      if (phase === "context") expect(pin).not.toHaveBeenCalled();
+      expect(checkTrialGate0V2(doc, after, resolver, () => false)).toEqual(
+        full,
+      );
+      expect(checkGate0Integrity(doc, after, resolver)).toEqual(full);
+    } finally {
+      scan.mockRestore();
+      context.mockRestore();
+      pin.mockRestore();
+      measure.mockRestore();
+    }
+  },
+);
