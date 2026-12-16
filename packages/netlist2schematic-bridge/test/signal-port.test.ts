@@ -3,6 +3,7 @@ import { parseProject } from "@icm/project-protocol";
 import { applyNativePlan } from "../src/apply.js";
 import { buildNativePlan } from "../src/native-plan.js";
 import { signalPortLeaf } from "../src/signal-port.js";
+import { compileSnapshot } from "../src/profile.js";
 import { browserResult, verifyWebWinner } from "../src/web-result.js";
 import { fixture } from "./apply-fixture.js";
 
@@ -77,6 +78,33 @@ it("rejects an enclosed signal without changing any engine route", () => {
   expect(input).toEqual(before);
 });
 
+it("does not jump to a disconnected fragment of the same net in a draft", () => {
+  const input = branch();
+  input.bodies.push({ x: 6, y: -50, width: 80, height: 100 });
+  input.lines.push([
+    [120, 0],
+    [190, 0],
+  ]);
+  expect(() => signalPortLeaf(input)).toThrow("No clear");
+});
+
+it("records the layout-only alias of a deliberately unconnected pin", () => {
+  const { snapshot } = fixture();
+  const doc = snapshot.project.documents.find(
+    (d) => d.id === snapshot.documentId,
+  )!;
+  for (const net of doc.nets)
+    net.terminals = net.terminals.filter(
+      (t) => t.instanceId !== "R1" || t.pinName !== "1",
+    );
+  const compiled = compileSnapshot(snapshot);
+  expect(compiled.floating_nodes).toHaveLength(1);
+  const alias = compiled.floating_nodes?.[0] ?? "";
+  expect(alias).toMatch(/^floating_/);
+  expect(compiled.netlist).toContain(alias);
+  expect(Object.values(compiled.net_names)).not.toContain(alias);
+});
+
 it("replays port-only edits with unchanged device poses, pin order and core intervals", () => {
   const { snapshot, profile, wire, read } = fixture("formal-port");
   const original = JSON.stringify(wire);
@@ -118,6 +146,15 @@ it("replays port-only edits with unchanged device poses, pin order and core inte
     verifyWebWinner(winner, id, profile.net_names, plan, doc);
   expect(() => check()).not.toThrow();
   expect(() => check("2")).toThrow("WEB_ENGINE_WINNER_MISMATCH");
+  const open = { ...winner, routes: { ...winner.routes, floating_open: [] } };
+  expect(() =>
+    verifyWebWinner(open, "4", profile.net_names, plan, doc, ["floating_open"]),
+  ).not.toThrow();
+  expect(() =>
+    verifyWebWinner(open, "4", profile.net_names, plan, doc, [
+      "floating_other",
+    ]),
+  ).toThrow("WEB_ENGINE_ROUTE_MISMATCH");
   const pose = doc.instances.find(
     (i) => i.id === wire.components[0]!.instance_id,
   )!.placement!;

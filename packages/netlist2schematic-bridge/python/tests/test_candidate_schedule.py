@@ -72,6 +72,17 @@ class WebFlowTests(unittest.TestCase):
             self.assertEqual(draft.call_count, 4)
         self.assertFalse(list(self.dir.iterdir()))
 
+    def test_reserve_stops_capture_but_not_the_final_decision(self):
+        self.observer.reserve_finish(0)
+        self.observer.reserve_finish(30)
+        with patch('candidate_schedule.make_draft') as draft, patch('candidate_schedule.export_context') as export:
+            self.observer('2', rows=[dict(candidate_id='2', context={})])
+            self.observer('3', result=(None, [], {}, {}, {}, ([], {}, {'valid': True})))
+            draft.assert_not_called()
+            export.assert_not_called()
+        self.observer.selected('3')
+        self.assertEqual([p.name for p in self.dir.iterdir()], ['flow-selection.json'])
+
     def test_complete_checkpoint_survives_stale_or_partial_replacement(self):
         complete = dict(selected_candidate='2', validation={'geometry_valid': True},
                         result_kind='complete', metrics=dict(bends=5, crossings=1, wirelength=123))

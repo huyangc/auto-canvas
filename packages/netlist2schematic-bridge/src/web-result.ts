@@ -32,6 +32,7 @@ export function verifyWebWinner(
   names: Profile["net_names"],
   plan: NativePlanCandidates,
   document: SchematicDocument,
+  floatingNodes: readonly string[] = [],
 ) {
   if (
     winner.result_kind !== "complete" ||
@@ -57,6 +58,9 @@ export function verifyWebWinner(
   );
   for (const [alias, segments] of Object.entries(winner.routes)) {
     const id = byName.get(alias);
+    // No native wire exists for an intentionally open contact. The name
+    // alone is never evidence: an authored net can also start with "floating_".
+    if (id === undefined && floatingNodes.includes(alias)) continue;
     if (
       !id ||
       !isDeepStrictEqual(plan.signalGeometry[id]?.coreSegments, segments)

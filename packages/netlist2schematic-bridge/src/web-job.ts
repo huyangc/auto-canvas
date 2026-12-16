@@ -187,12 +187,14 @@ async function run(folder: string, signal: AbortSignal) {
         if (report.complete) {
           const saved = expected.documents.find((d) => d.id === documentId);
           if (!saved) throw new Error("WEB_ENGINE_DOCUMENT_MISSING");
+          const profile = read(join(outDir, "private", "adapter-profile.json"));
           verifyWebWinner(
             read(join(outDir, "engine-result", "flow-winner.json")),
             report.selected_candidate,
-            read(join(outDir, "private", "adapter-profile.json")).net_names,
+            profile.net_names,
             plan,
             saved,
+            profile.floating_nodes,
           );
         }
         const verified = browserResult({

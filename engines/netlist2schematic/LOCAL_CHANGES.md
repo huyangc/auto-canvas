@@ -5,7 +5,7 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 | Task | File | Change |
 | --- | --- | --- |
 | T275 | `netlist2schematic/flow/run_flow.py` | Expose optional progress snapshots and the existing layout budget to embedding callers. |
-| T275 | `netlist2schematic/flow/candidate_pipeline.py` | Emit detached checkpoints and the pre-render selection ID to observers and pass the requested placement budget into repair. |
+| T275 | `netlist2schematic/flow/candidate_pipeline.py` | Bound optional detached checkpoints by the time before the finishing reserve. Notify observers of the pre-render selection ID and pass the requested placement budget into repair. |
 | T243 | `netlist2schematic/netlist/netlist_core.py` | Read private Y layout cards and project the supplied footprint and ordered pin connections into the document and net index. |
 | T243 | `netlist2schematic/layout/structured_placement.py` | Include each visible footprint terminal in placement connectivity. |
 | T243 | `netlist2schematic/layout/place_layered.py` | Use the passive row rule for two contacts and anchor larger footprints on their first signal net. |
