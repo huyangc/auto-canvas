@@ -218,22 +218,27 @@ export function straightGroups(graph: Graph, axis: Axis) {
   return sets;
 }
 
-export function supported(routes: RoutedNetResultV2[], grid: number) {
+export function supported(
+  routes: RoutedNetResultV2[],
+  grid: number,
+  previous?: Graph,
+) {
   let segments = 0;
   for (const tree of routes) {
     if (tree.octilinear.length) return false;
+    // Immutable trees passed the coordinate checks on the previous
+    // graph. Their segments still consume space in this trial.
+    const reused = previous?.trees.has(tree);
     for (const line of tree.polylines) {
       if (line.length < 2) return false;
+      segments += line.length - 1;
+      if (segments > 512) return false;
+      if (reused) continue;
       for (const [i, p] of line.entries()) {
         if (p.x % grid || p.y % grid) return false;
         if (!i) continue;
         const last = line[i - 1];
-        if (
-          !last ||
-          ++segments > 512 ||
-          same(last, p) ||
-          (last.x !== p.x && last.y !== p.y)
-        )
+        if (!last || same(last, p) || (last.x !== p.x && last.y !== p.y))
           return false;
       }
     }

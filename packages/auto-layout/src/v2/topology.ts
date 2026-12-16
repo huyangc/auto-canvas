@@ -20,6 +20,15 @@ import type { CompiledCircuitIR, RoutedLayoutV2 } from "./types.js";
 
 type Projection = RoutedLayoutV2 & { sharedTrack?: true };
 
+// Emission and refinement can split a wire or insert a junction.
+function comparable(doc: SchematicDocument) {
+  return (
+    doc.routes.length <= 256 &&
+    doc.junctions.length <= 128 &&
+    (doc.drafting?.objects.length ?? 0) <= 64
+  );
+}
+
 function eligible(
   ir: CompiledCircuitIR,
   layout: RoutedLayoutV2,
@@ -170,12 +179,7 @@ export function topologyLayoutsV2(
   };
   const doc = original.final,
     seed = guide.candidate;
-  if (
-    stop() ||
-    !eligible(ir, guide, options) ||
-    doc.routes.length > 256 ||
-    doc.junctions.length > 128
-  )
+  if (stop() || !eligible(ir, guide, options) || !comparable(doc))
     return original;
   const baseline = drawingEnergy(doc, resolver);
   if (
@@ -236,6 +240,7 @@ export function topologyLayoutsV2(
   };
   let captionAttempts = 0;
   const accept = (alternative: Drawing) => {
+    if (!comparable(alternative.final)) return Infinity;
     let next = validate(alternative.final);
     // Only spend a caption retry on a drawing that can win. Arrangement
     // and routes are frozen here. Retry the original replay with just
@@ -276,6 +281,7 @@ export function topologyLayoutsV2(
     if (
       stop() ||
       !emitted?.gate0.ok ||
+      !comparable(emitted.finalDocument) ||
       !emitted.result.edits.length ||
       emitted.result.diagnostics.some((d) => d.severity === "error")
     )
@@ -316,7 +322,7 @@ export function topologyLayoutsV2(
     trial: RoutedLayoutV2,
     allowCompaction = true,
   ): number => {
-    if (stop()) return Infinity;
+    if (stop() || !supported(trial.routes, ir.grid)) return Infinity;
     const key = JSON.stringify([
       placementSignatureV2(trial.candidate),
       trial.routes,

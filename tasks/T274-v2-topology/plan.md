@@ -617,3 +617,23 @@ with synthetic groups, real contact queries, and replay. Run the
 existing full acceptance, independent and timing checks on the
 resulting build. Keep scoring, search choices, existing time limits,
 untimed results and the selection protocol unchanged.
+
+## Seventeenth PR review follow-up
+
+Apply the 512-segment cap to each proposal before connecting the
+rerouted trees or starting pairwise measurement. Check the total
+across all trees, counting all unchanged branches. Continue to
+admit exactly 512 segments. Keep the common eligibility rules in
+topology-graph.ts and apply them in topology-search.ts. Check the
+route, junction and drafting comparison limits at trial emission and
+after finishing as well as on the incumbent in topology.ts. A trial
+outside the limits cannot win a refinement slot. In label-repair.ts,
+check the reserve between reading a port label's clearance and reading
+its net ownership. All four files are in packages/auto-layout/src/v2.
+
+Document the boundaries in docs/specs/auto-layout.md. Exercise both
+sides of the cap and cancellation during a successful clearance
+query in v2-topology.test.ts and v2-topology-guards.test.ts. Run the
+same validation protocol, including the ablations with matching
+review checks. Keep the search, budgets, scoring, baseline and all
+corpus splits frozen. Check for any change in untimed results.

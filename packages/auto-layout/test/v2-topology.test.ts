@@ -8,6 +8,7 @@ import {
   preservesStructure,
 } from "../src/v2/topology-constraints.js";
 import { measure } from "../src/v2/topology-cost.js";
+import * as trialRoutes from "../src/v2/topology-routes.js";
 import { movedParts, routes } from "../src/v2/topology-routes.js";
 import { connect, makePart, guideGraph } from "../src/v2/topology-graph.js";
 import { initialLayouts } from "../src/v2/topology-search.js";
@@ -2109,5 +2110,135 @@ it.each([false, true])(
     );
     expect(replay.document.routes).toEqual(swapped.routes);
     expect(replay.document.instances).toEqual(swapped.instances);
+  },
+);
+
+it.each([512, 513])(
+  "counts reused branches before connecting a rebuilt graph with %i segments",
+  (size) => {
+    const { ir, guide } = firstGuide();
+    const graph = guideGraph(ir, guide);
+    if (!graph) throw Error("Missing guide");
+    const trees = [...graph.trees.keys()];
+    const tree = trees[0];
+    const line = tree?.polylines[0];
+    if (!tree || !line?.[0] || !line[1] || trees.length < 2)
+      throw Error("Missing branch");
+    const segments = trees
+      .flatMap((t) => t.polylines)
+      .reduce((n, l) => n + l.length - 1, 0);
+    const extra = size - segments;
+    const a = line[0],
+      b = line[1];
+    const shift = (p: typeof a, i: number) =>
+      a.x === b.x
+        ? { x: p.x + i * ir.grid, y: p.y }
+        : { x: p.x, y: p.y + i * ir.grid };
+    // Only one branch changes. The extra orthogonal detour still
+    // terminates on the original pins. The other trees keep their IDs.
+    const replacement = [
+      a,
+      ...Array.from({ length: extra - 1 }, (_, i) => shift(a, i + 1)),
+      shift(b, extra - 1),
+      ...line.slice(1),
+    ];
+    trees[0] = {
+      ...tree,
+      polylines: [replacement, ...tree.polylines.slice(1)],
+    };
+    expect(
+      trees.flatMap((t) => t.polylines).reduce((n, l) => n + l.length - 1, 0),
+    ).toBe(size);
+    let done = false;
+    const rebuild = vi
+      .spyOn(trialRoutes, "routes")
+      .mockImplementation(function* () {
+        yield { parts: graph.parts, trees };
+        done = true;
+      });
+    const connect = vi.spyOn(graphOps, "connect");
+    const read = vi.spyOn(costs, "measure");
+    try {
+      const stop = () => done || connect.mock.calls.length > 0;
+      expect(
+        initialLayouts(ir, graph, guide.candidate, resolver, stop).next().done,
+      ).toBe(true);
+      expect(rebuild).toHaveBeenCalledTimes(1);
+      expect(connect).toHaveBeenCalledTimes(size === 512 ? 1 : 0);
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(read.mock.calls[0]?.[1]).toBe(graph);
+    } finally {
+      read.mockRestore();
+      connect.mockRestore();
+      rebuild.mockRestore();
+    }
+  },
+);
+
+it.each(["routes", "junctions"] as const)(
+  "skips scoring excessive %s after emission and after finishing",
+  (kind) => {
+    const { doc, ir, guide } = firstGuide();
+    const anchors = captureMarkerAnchorsV2(doc, resolver);
+    const initial = emitAndPolishLayoutV2(
+      ir,
+      guide,
+      resolver,
+      options,
+      anchors,
+    );
+    if (!initial?.gate0.ok) throw Error("Missing drawing");
+    const original = { final: initial.finalDocument, result: initial.result };
+    const enlarged = structuredClone(original.final);
+    const route = enlarged.routes[0];
+    if (!route) throw Error("Missing wire");
+    if (kind === "routes") {
+      while (enlarged.routes.length <= 256)
+        enlarged.routes.push({
+          ...route,
+          id: "extra-wire-" + enlarged.routes.length,
+        });
+    } else {
+      while (enlarged.junctions.length <= 128)
+        enlarged.junctions.push({
+          id: "extra-tap-" + enlarged.junctions.length,
+          netId: route.netId,
+          position: { x: enlarged.junctions.length * ir.grid, y: 2000 },
+        });
+    }
+    const energy = vi.spyOn(drawings, "drawingEnergy");
+    const search = vi
+      .spyOn(projections, "initialLayouts")
+      .mockImplementation(function* () {
+        return;
+      });
+    try {
+      for (const during of ["emit", "finish"]) {
+        const emit = vi.fn(() =>
+          during === "emit" ? { ...initial, finalDocument: enlarged } : initial,
+        );
+        const finish = vi.fn(() => ({ ...original, final: enlarged }));
+        const selected = topologyLayoutsV2(
+          ir,
+          guide,
+          [guide],
+          original,
+          resolver,
+          options,
+          emit,
+          finish,
+          () => false,
+        );
+        expect(selected).toBe(original);
+        expect(emit).toHaveBeenCalledTimes(1);
+        expect(
+          energy.mock.calls.some(([drawing]) => drawing === enlarged),
+        ).toBe(false);
+        expect(finish).toHaveBeenCalledTimes(during === "emit" ? 0 : 1);
+      }
+    } finally {
+      search.mockRestore();
+      energy.mockRestore();
+    }
   },
 );

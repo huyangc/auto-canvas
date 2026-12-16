@@ -2346,7 +2346,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   conflict ranking and between clearance reads while seating labels and
   retrying drafting groups. Check between contact and junction dot
   queries for each object, and before the next object in a group.
-  Check between visible annotations when validating a marker, between
+  Check after port clearance before scanning net ownership, between
+  visible annotations when validating a marker, between
   source and trial partition or ownership checks, during track and
   drawing refinement and in packing.
   Recheck after frame replay and before a new label context, topology
@@ -2371,8 +2372,10 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   fewer than two evaluations, locked drafting, no-connects and coupled
   inductors. Require a complete orthogonal guide on the grid with
   ordinary pin contacts. Bound the graph to 96 instances including
-  presentation markers, 128 nets and 512 segments. Skip comparisons
-  above 256 routes, 128 junctions or 64 drafting objects.
+  presentation markers, 128 nets and 512 segments. Count the complete
+  graph, including unchanged trees, before connecting and scoring a
+  replacement. Skip comparisons above 256 routes, 128 junctions or
+  64 drafting objects on the incumbent, emitted and finished drawings.
 
   Require the normal V2 edit replay and Gate 0 checks, unchanged terminal
   partitions and drawing guards for a rerouted tree. Preserve established
