@@ -637,3 +637,45 @@ All 1,085 interrupted trials passed replay and Gate 0. They retained
 a verified improvement in 522 trials and the original drawing in 563.
 The cut points include fractions of the total query count, which can
 move when the number of reserve checks changes.
+
+## Round 18 — changes-requested
+
+Check passed 11,471 tests and the engine job passed on `1a350631`.
+Independent review passed the 2,081 layout tests and identified two
+P2 issues. Processing painted contacts between queries can use up the
+reserve before the dot or conflict query starts. A Base Net pin lookup
+that uses the last available time can also be followed by a second
+lookup on the Logical Net.
+
+### Fix and verification
+
+The six new interruption tests failed on the reviewed code. They pass
+after the fix alongside the original three related checks. A contact
+can consume the reserve after a query returns, so read the clock again
+between processing the contact and starting the next query. In either
+drawing, a failed physical pin search now checks before the logical
+search. An uninterrupted retry still takes the same fallback. Also
+check between free-label pin and conductor scans and between measuring
+and checking a power label.
+
+The two topology files passed 111 tests. The four related suites passed
+214 and the ten timing-sensitive suites passed 222 serially. The
+five-second cascade check took 1.43 s. The regular suites passed 2,087
+layout, 126 editor layout and 524 derived tests. Type checking, formatting,
+lint, dead code, vendor and generated documentation checks passed.
+All 19 stress drawings matched both earlier runs in edit hash, energy
+and routing metrics. All 3,000 weighted routing comparisons matched.
+All 700 compiled files matched the frozen build. No changes to the
+search policy, time limits or evaluation cohorts.
+
+The slow suite passed 51 and skipped the 25 optional bridge tests.
+With Python 3.14 and NetworkX 3.7 the bridge passed 24, including the
+25-cell job. Only the known RC snapshot assertion failed at
+plan.slow.test.ts:147. Both the project and SVG matched the main
+branch outputs byte for byte and electrical equivalence passed.
+The same results were obtained under lower load on the preceding
+commit. The snapshots and tests are unchanged.
+
+Across 1,085 injected interruptions, 522 trials preserved a verified
+improvement and 563 retained the incumbent. All passed replay and
+Gate 0.

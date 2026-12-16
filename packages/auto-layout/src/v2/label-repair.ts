@@ -38,6 +38,10 @@ export function repairObjectNetLabelOwnershipV2(
   const profile = resolveDocumentStyleProfile(replayed.document.presentation);
   const grid = replayed.document.presentation.grid;
   const repairEdits: SchematicEdit[] = [];
+  const struck = (a: Annotation) => {
+    const bounds = ctx.measure(a).inkBounds;
+    return !stop?.() && ctx.struckAt(bounds, a.id).length > 0;
+  };
 
   const visibleIds = new Set(ctx.visible.map((a) => a.id));
   const locked = new Set(
@@ -57,7 +61,7 @@ export function repairObjectNetLabelOwnershipV2(
       stubNets.has(a.netId) &&
       visibleIds.has(a.id) &&
       !locked.has(a.id) &&
-      ctx.struckAt(ctx.measure(a).inkBounds, a.id).length
+      struck(a)
     ) {
       // The stub retains the label's Net. Move its text away from the
       // conducting lead, within one grid step of the existing seat.
@@ -121,6 +125,7 @@ export function repairObjectNetLabelOwnershipV2(
       beforeOwnership.flagAt(beforeAnn)
     )
       continue;
+    if (stop?.()) return result;
     const resolved = resolveInstanceSymbol(resolver, inst);
     if (!resolved) {
       if (a !== original)

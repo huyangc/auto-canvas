@@ -101,13 +101,25 @@ function* beside(ink: Rect, body: Rect, grid: number) {
 // R15a may have no reproducible route attachment (for example a
 // normalized split), or the free text may have a non-standard rotation.
 // Fit the measured ink beside points of its Base Net without re-binding.
-function* conductorPoints(a: Annotation, owner: Ownership) {
+function* conductorPoints(
+  a: Annotation,
+  owner: Ownership,
+  stopped: () => boolean,
+) {
   const net = owner.netOf(a);
   if (!net) return;
   const { context: ctx, grid } = owner;
-  for (const pin of owner.ownPins(net, ctx.measure(a).inkBounds))
+  const bounds = ctx.measure(a).inkBounds;
+  if (stopped()) return;
+  const pins = owner.ownPins(net, bounds);
+  if (stopped()) return;
+  for (const pin of pins) {
+    if (stopped()) return;
     yield pin.point;
+  }
+  if (stopped()) return;
   for (const route of ctx.routing.routes.values()) {
+    if (stopped()) return;
     if (route.netId !== net) continue;
     for (const { from, to } of route.segments) {
       const dx = to.x - from.x,
@@ -128,10 +140,12 @@ function* neighbours(
   local: readonly Point[],
   repair: boolean,
   turned: boolean,
+  stopped: () => boolean,
   body?: Rect,
 ): Generator<Annotation> {
   // Rotation changes the ink without needing to reproject the anchor.
   if (turned) yield a;
+  if (stopped()) return;
   const anchor = a.anchor;
   const { context: ctx, grid } = owner;
   if (anchor.kind === "route") {
@@ -179,7 +193,9 @@ function* neighbours(
     if (repair) {
       const box = ctx.measure(a).inkBounds;
       let points = 128;
-      for (const point of conductorPoints(a, owner)) {
+      if (stopped()) return;
+      for (const point of conductorPoints(a, owner, stopped)) {
+        if (stopped()) return;
         if (points-- <= 0) break;
         shifts.push(...beside(box, { ...point, width: 0, height: 0 }, grid));
       }
@@ -347,6 +363,7 @@ export function clearStruckLabels(
     const shortLeg =
       a.anchor.kind === "route" && (struck || touching || misread);
     const current = body ? undefined : piece(a);
+    if (stopped()) return drawing;
     if (!body && !current) continue;
     if (!body && original) {
       const named = pieceOf(
@@ -356,6 +373,7 @@ export function clearStruckLabels(
         original,
         before.context.routing,
       );
+      if (stopped()) return drawing;
       if (
         !named ||
         !terminalsOf(originalTopology, named).some(
@@ -404,12 +422,14 @@ export function clearStruckLabels(
       // old corner would charge an in-place turn for the change of shape.
       const turned = choice.rotation !== a.rotation;
       const origin = turned ? ctx.measure(choice).inkBounds : old;
+      if (stopped()) return drawing;
       for (const seat of neighbours(
         choice,
         owner,
         local,
         repair,
         turned,
+        stopped,
         body?.bounds,
       )) {
         if (probes-- <= 0) break;

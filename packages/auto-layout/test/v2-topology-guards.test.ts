@@ -347,47 +347,52 @@ it("stops before reading trial label ownership when the source read uses the res
   }
 });
 
+function displacedNetLabel() {
+  const doc = framed(0, 0);
+  const label = {
+    id: "name",
+    kind: "net-label" as const,
+    netId: "upper",
+    binding: { kind: "net-name" as const, netId: "upper" },
+    anchor: { kind: "free" as const, position: { x: -100, y: -28 } },
+    alignment: "start" as const,
+    rotation: 0 as const,
+    locked: false,
+  };
+  doc.annotations.push(label);
+  doc.connectivityEvidence.push({
+    id: "claim",
+    kind: "name-claim",
+    name: "OUT",
+    netId: "upper",
+    scope: "local",
+    owner: { kind: "net-label", annotationId: label.id },
+  });
+  const candidate = {
+    edits: [
+      {
+        kind: "upsert_schematic_annotation" as const,
+        annotation: {
+          ...label,
+          anchor: { ...label.anchor, position: { x: -100, y: 180 } },
+        },
+      },
+    ],
+    groups: [],
+    diagnostics: [],
+  };
+  const tx = transactions.preview(doc, resolver, candidate.edits);
+  if (!tx.ok) throw Error(JSON.stringify(tx.diagnostics));
+  expect(
+    ownership.labelOwnership(tx.document, resolver).length,
+  ).toBeGreaterThan(0);
+  return { doc, candidate };
+}
+
 it.each([0, 1])(
   "stops net-label repair after the source read and %i topology projections",
   (limit) => {
-    const doc = framed(0, 0);
-    const label = {
-      id: "name",
-      kind: "net-label" as const,
-      netId: "upper",
-      binding: { kind: "net-name" as const, netId: "upper" },
-      anchor: { kind: "free" as const, position: { x: -100, y: -28 } },
-      alignment: "start" as const,
-      rotation: 0 as const,
-      locked: false,
-    };
-    doc.annotations.push(label);
-    doc.connectivityEvidence.push({
-      id: "claim",
-      kind: "name-claim",
-      name: "OUT",
-      netId: "upper",
-      scope: "local",
-      owner: { kind: "net-label", annotationId: label.id },
-    });
-    const candidate = {
-      edits: [
-        {
-          kind: "upsert_schematic_annotation" as const,
-          annotation: {
-            ...label,
-            anchor: { ...label.anchor, position: { x: -100, y: 180 } },
-          },
-        },
-      ],
-      groups: [],
-      diagnostics: [],
-    };
-    const tx = transactions.preview(doc, resolver, candidate.edits);
-    if (!tx.ok) throw Error(JSON.stringify(tx.diagnostics));
-    expect(
-      ownership.labelOwnership(tx.document, resolver).length,
-    ).toBeGreaterThan(0);
+    const { doc, candidate } = displacedNetLabel();
     const before = structuredClone(candidate);
     const read = ownership.createLabelOwnership;
     const projection = vi.spyOn(derived, "deriveElectricalTopologyProjection");
@@ -1146,55 +1151,62 @@ it.each(["separation", "struck labels", "caption lines"] as const)(
   },
 );
 
-it("stops before trying power label offsets when a strike check used the reserve", () => {
-  const doc = ownedFrame();
-  doc.nets.push({
-    id: "supply",
-    terminals: [{ instanceId: "gain", pinName: "1" }],
-  });
-  doc.annotations.push({
-    id: "power",
-    kind: "power-label",
-    netId: "supply",
-    locked: false,
-    alignment: "middle",
-    rotation: 0,
-    anchor: { kind: "free", position: { x: 0, y: 0 } },
-    content: { runs: [{ kind: "text", value: "VDD" }] },
-  });
-  const ctx = createLabelClearanceContext(doc, resolver);
-  const label = ctx.visible[0];
-  if (!label) throw Error("Missing power label");
-  expect(ctx.struckAt(ctx.measure(label).inkBounds, label.id)).toContain(
-    "gain",
-  );
-  const strikes = vi.spyOn(ctx, "struckAt");
-  const clear = vi.spyOn(ctx, "clearAt");
-  const context = vi
-    .spyOn(derived, "createLabelClearanceContext")
-    .mockReturnValue(ctx);
-  const base = { edits: [], groups: [], diagnostics: [] };
-  try {
-    const stop = () => strikes.mock.calls.length > 0;
-    expect(
-      repairObjectNetLabelOwnershipV2(
-        doc,
-        doc,
-        resolver,
-        base,
-        new Set(["supply"]),
-        stop,
-      ),
-    ).toBe(base);
-    expect(strikes).toHaveBeenCalledTimes(1);
-    expect(clear).not.toHaveBeenCalled();
-    expect(base.edits).toEqual([]);
-  } finally {
-    context.mockRestore();
-    strikes.mockRestore();
-    clear.mockRestore();
-  }
-});
+it.each(["measure", "strike"] as const)(
+  "stops before trying power label offsets when the %s check used the reserve",
+  (phase) => {
+    const doc = ownedFrame();
+    doc.nets.push({
+      id: "supply",
+      terminals: [{ instanceId: "gain", pinName: "1" }],
+    });
+    doc.annotations.push({
+      id: "power",
+      kind: "power-label",
+      netId: "supply",
+      locked: false,
+      alignment: "middle",
+      rotation: 0,
+      anchor: { kind: "free", position: { x: 0, y: 0 } },
+      content: { runs: [{ kind: "text", value: "VDD" }] },
+    });
+    const ctx = createLabelClearanceContext(doc, resolver);
+    const label = ctx.visible[0];
+    if (!label) throw Error("Missing power label");
+    expect(ctx.struckAt(ctx.measure(label).inkBounds, label.id)).toContain(
+      "gain",
+    );
+    const measured = vi.spyOn(ctx, "measure");
+    const strikes = vi.spyOn(ctx, "struckAt");
+    const clear = vi.spyOn(ctx, "clearAt");
+    const context = vi
+      .spyOn(derived, "createLabelClearanceContext")
+      .mockReturnValue(ctx);
+    const base = { edits: [], groups: [], diagnostics: [] };
+    try {
+      const stop = () =>
+        (phase === "measure" ? measured : strikes).mock.calls.length > 0;
+      expect(
+        repairObjectNetLabelOwnershipV2(
+          doc,
+          doc,
+          resolver,
+          base,
+          new Set(["supply"]),
+          stop,
+        ),
+      ).toBe(base);
+      expect(measured).toHaveBeenCalledTimes(1);
+      expect(strikes).toHaveBeenCalledTimes(phase === "strike" ? 1 : 0);
+      expect(clear).not.toHaveBeenCalled();
+      expect(base.edits).toEqual([]);
+    } finally {
+      context.mockRestore();
+      strikes.mockRestore();
+      measured.mockRestore();
+      clear.mockRestore();
+    }
+  },
+);
 
 it.each(["port", "port-filled"])(
   "checks the reserve after a clear %s label before scanning its net",
@@ -1257,3 +1269,137 @@ it.each(["port", "port-filled"])(
     }
   },
 );
+
+it.each(["ink", "dots"] as const)(
+  "checks time after processing %s before the next drafting scan",
+  (stage) => {
+    const doc = framed(0, 0);
+    const route = doc.routes[0];
+    if (!route) throw Error("Missing wire");
+    const ctx = createLabelClearanceContext(doc, resolver);
+    let expired = false;
+    // Expire when the caller reads a contact, after the query returned.
+    const ink = vi.spyOn(ctx, "wireInkContactsAt").mockImplementation((box) => [
+      {
+        id: route.id,
+        get bounds() {
+          if (stage === "ink") expired = true;
+          return box;
+        },
+      },
+    ]);
+    const dots = vi.spyOn(ctx, "dotContactsAt").mockImplementation((box) => ({
+      ids: [route.id],
+      points: [
+        {
+          netId: route.netId,
+          endpoint: undefined,
+          get point() {
+            if (stage === "dots") expired = true;
+            return { x: box.x, y: box.y };
+          },
+        },
+      ],
+    }));
+    const conflicts = vi.spyOn(ctx, "conflictsAt");
+    const context = vi
+      .spyOn(derived, "createLabelClearanceContext")
+      .mockReturnValueOnce(ctx);
+    try {
+      const original = structuredClone(doc);
+      const check = preserveNotes(doc, resolver, doc, () => expired);
+      expect(expired).toBe(true);
+      expect(ink).toHaveBeenCalledTimes(1);
+      expect(dots).toHaveBeenCalledTimes(stage === "ink" ? 0 : 1);
+      expect(conflicts).not.toHaveBeenCalled();
+      expect(check.readable(doc)).toBe(false);
+      expect(doc).toEqual(original);
+      expect(preserveNotes(doc, resolver).readable(doc)).toBe(true);
+    } finally {
+      context.mockRestore();
+      conflicts.mockRestore();
+      dots.mockRestore();
+      ink.mockRestore();
+    }
+  },
+);
+
+it.each(["source", "trial"] as const)(
+  "does not scan the logical net after the %s pin search runs out of time",
+  (stage) => {
+    const { doc, candidate } = displacedNetLabel();
+    const prior = structuredClone(candidate);
+    const read = ownership.createLabelOwnership;
+    const calls: string[] = [];
+    const owners = vi
+      .spyOn(ownership, "createLabelOwnership")
+      .mockImplementation((...args) => {
+        const value = read(...args);
+        if ((args[0] === doc) !== (stage === "source")) return value;
+        return {
+          ...value,
+          ownPins: (id, box, logical) => {
+            calls.push(logical ? "logical" : "base");
+            // A named piece can have no visible pin of its own.
+            return logical ? value.ownPins(id, box, true) : [];
+          },
+          nearestOwnKind: (id, box) => {
+            calls.push("nearest");
+            return value.nearestOwnKind(id, box);
+          },
+        };
+      });
+    try {
+      const stop = () => calls.length > 0;
+      expect(followNetLabels(doc, resolver, candidate, {}, stop)).toBe(
+        candidate,
+      );
+      expect(calls).toEqual(["base"]);
+      expect(candidate).toEqual(prior);
+      calls.length = 0;
+      followNetLabels(doc, resolver, structuredClone(candidate), {});
+      expect(calls.slice(0, 2)).toEqual(["base", "logical"]);
+    } finally {
+      owners.mockRestore();
+    }
+  },
+);
+
+it("stops a free label repair between the pin and conductor scans", () => {
+  const { doc, candidate } = displacedNetLabel();
+  const next = transactions.preview(doc, resolver, candidate.edits);
+  if (!next.ok) throw Error("Missing trial");
+  const drawing = { final: next.document, result: candidate };
+  const read = ownership.createLabelOwnership;
+  let expired = false;
+  let laterScans = 0;
+  const owners = vi
+    .spyOn(ownership, "createLabelOwnership")
+    .mockImplementation((...args) => {
+      const actual = read(...args);
+      if (args[0] !== drawing.final) return actual;
+      return {
+        ...actual,
+        ownPins: () => {
+          expired = true;
+          return [];
+        },
+        context: {
+          ...actual.context,
+          get routing() {
+            if (expired) laterScans++;
+            return actual.context.routing;
+          },
+        },
+      };
+    });
+  try {
+    expect(
+      clearStruckLabels(doc, resolver, drawing, () => expired, doc, 0),
+    ).toBe(drawing);
+    expect(expired).toBe(true);
+    expect(laterScans).toBe(0);
+  } finally {
+    owners.mockRestore();
+  }
+});

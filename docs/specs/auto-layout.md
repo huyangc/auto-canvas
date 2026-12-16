@@ -2345,8 +2345,10 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   between marker replay and validation, between label groups during
   conflict ranking and between clearance reads while seating labels and
   retrying drafting groups. Check between contact and junction dot
-  queries for each object, and before the next object in a group.
-  Check after port clearance before scanning net ownership, between
+  queries for each object, including after processing the previous
+  contacts. Check before moving to the next object in a group, before
+  retrying Base Net pin lookups on the Logical Net in either drawing,
+  after port clearance before scanning net ownership, between
   visible annotations when validating a marker, between
   source and trial partition or ownership checks, during track and
   drawing refinement and in packing.
