@@ -391,10 +391,37 @@ it("routes Alt+W (and desktop Cmd/Ctrl+W) to closeActiveTab without switching Au
   expect(closeActiveTab).toHaveBeenCalledTimes(2);
   expect(calls).toEqual([]);
 
+  // Held Alt+W key-repeat events are consumed without closing a second tab.
+  const repeatedAltW = press({ key: "w", altKey: true, repeat: true });
+  expect(repeatedAltW.defaultPrevented).toBe(true);
+  expect(closeActiveTab).toHaveBeenCalledTimes(2);
+
+  // Triggering from inside an open menu captures its summary so Keep open restores focus there.
+  const menu = document.createElement("details");
+  menu.className = "project-menu command-menu";
+  menu.setAttribute("open", "");
+  const summary = document.createElement("summary");
+  summary.textContent = "File";
+  const menuItem = document.createElement("button");
+  menuItem.textContent = "Save";
+  menu.append(summary, menuItem);
+  document.body.append(menu);
+  menuItem.focus();
+  const fromMenu = new KeyboardEvent("keydown", {
+    key: "w",
+    altKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  menuItem.dispatchEvent(fromMenu);
+  expect(fromMenu.defaultPrevented).toBe(true);
+  expect(closeActiveTab).toHaveBeenLastCalledWith(summary);
+  menu.remove();
+
   // Web ignores Ctrl/Cmd+W.
   const webCtrlW = press({ key: "w", ctrlKey: true });
   expect(webCtrlW.defaultPrevented).toBe(false);
-  expect(closeActiveTab).toHaveBeenCalledTimes(2);
+  expect(closeActiveTab).toHaveBeenCalledTimes(3);
 
   // Modal dialogs block close-tab shortcut.
   const dialog = document.createElement("dialog");
@@ -402,7 +429,7 @@ it("routes Alt+W (and desktop Cmd/Ctrl+W) to closeActiveTab without switching Au
   document.body.append(dialog);
   const behindDialog = press({ key: "w", altKey: true });
   expect(behindDialog.defaultPrevented).toBe(false);
-  expect(closeActiveTab).toHaveBeenCalledTimes(2);
+  expect(closeActiveTab).toHaveBeenCalledTimes(3);
   dialog.remove();
 
   // Desktop builds also accept Cmd/Ctrl+W.
@@ -410,12 +437,12 @@ it("routes Alt+W (and desktop Cmd/Ctrl+W) to closeActiveTab without switching Au
   await act(async () => render());
   const desktopCmdW = press({ key: "w", metaKey: true });
   expect(desktopCmdW.defaultPrevented).toBe(true);
-  expect(closeActiveTab).toHaveBeenCalledTimes(3);
+  expect(closeActiveTab).toHaveBeenCalledTimes(4);
 
   // Landing screen with no open project ignores Alt+W.
   Object.assign(dependencies, { canCloseTab: false });
   await act(async () => render());
   const onLanding = press({ key: "w", altKey: true });
   expect(onLanding.defaultPrevented).toBe(false);
-  expect(closeActiveTab).toHaveBeenCalledTimes(3);
+  expect(closeActiveTab).toHaveBeenCalledTimes(4);
 });

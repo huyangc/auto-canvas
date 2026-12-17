@@ -592,11 +592,12 @@ function createEditorShortcutHandler({
       );
       return;
     }
-    dispatchShortcut(shortcut);
+    dispatchShortcut(shortcut, event.repeat);
   }
 
   function dispatchShortcut(
     shortcut: NonNullable<ReturnType<typeof resolveEditorShortcut>>,
+    repeat = false,
   ): void {
     switch (shortcut.kind) {
       case "run-command":
@@ -617,14 +618,21 @@ function createEditorShortcutHandler({
       case "open":
         projectInputRef.current?.click();
         return;
-      case "close-tab":
-        dismissOpenCommandMenus();
-        closeActiveTab?.(
+      case "close-tab": {
+        // One shortcut press closes at most one project tab even if held past key-repeat delay.
+        if (repeat) return;
+        const active =
           globalThis.document.activeElement instanceof HTMLElement
             ? globalThis.document.activeElement
-            : null,
-        );
+            : null;
+        const trigger =
+          active
+            ?.closest(".command-menu, .project-menu, .header-account-menu")
+            ?.querySelector<HTMLElement>("summary") ?? active;
+        dismissOpenCommandMenus();
+        closeActiveTab?.(trigger);
         return;
+      }
       case "turn-net-labels":
         turnNetLabels();
         return;

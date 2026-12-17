@@ -191,7 +191,12 @@ export function resolveEditorShortcut(
   }
   if (commandModifier && key === "s") return { kind: "save" };
   if (commandModifier && key === "o") return { kind: "open" };
-  const isWKey = key === "w" || event.code === "KeyW";
+  // Prefer the logical key when it is an ASCII letter so Alt+Z on AZERTY
+  // (code KeyW, key "z") never closes a tab; keep the physical KeyW fallback
+  // for macOS Option+W, which reports a non-letter character such as "∑".
+  const isWKey =
+    key === "w" ||
+    (event.altKey && !/^[a-z]$/u.test(key) && event.code === "KeyW");
   if (
     context.canCloseTab &&
     isWKey &&

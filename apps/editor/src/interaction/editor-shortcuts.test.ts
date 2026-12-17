@@ -621,6 +621,10 @@ describe("close-tab shortcut", () => {
     expect(
       resolve("∑", { canCloseTab: true }, { altKey: true, code: "KeyW" }),
     ).toEqual({ kind: "close-tab" });
+    // AZERTY Alt+Z reports logical key "z" on physical KeyW and must not close.
+    expect(
+      resolve("z", { canCloseTab: true }, { altKey: true, code: "KeyW" }),
+    ).toBeNull();
     expect(
       resolve(
         "w",
