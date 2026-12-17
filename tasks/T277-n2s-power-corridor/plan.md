@@ -43,6 +43,17 @@ presentation is verified before publication and checked again during export.
    lengths, crossings, bends, time, validity, placement and candidate decisions.
    Enable only measured improvements, recheck the defaults and deploy locally.
 
+### Bounded signal repair experiment
+
+An external cost applied during global search changed 15 of 34 pilot layouts
+and increased crossings from 314 to 405. Discard that approach. Try reconnecting
+the separated pieces of an existing tree inside the supplies instead. Where
+the only obstacle is insufficient clearance across a horizontal gap, test a
+small uniform increase of that gap within the same cleanup budget. Preserve
+all logical rows, columns, orientations, fixed objects and within-row positions.
+The extra space is eligible only on a fresh candidate and only if the resulting
+signal drawing pays for the extra length. Frozen placements remain frozen.
+
 ## Acceptance
 
 ```bash

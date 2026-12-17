@@ -48,6 +48,10 @@ class Tracks:
             for v in list(coords - set(range(lo // 10 * 10, hi + 10, 10))):
                 coords.update((v - 12, v + 12))
             self.axes.append(sorted(coords))
+        self._build_planes(scene)
+
+    def _build_planes(self, scene):
+        """Share exact obstacles and landing geometry with local tree repair."""
         self.x, self.y = self.axes
         self.w = len(self.x)
         self.n = self.w * len(self.y)
