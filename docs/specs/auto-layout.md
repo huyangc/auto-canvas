@@ -2489,6 +2489,83 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   increasing absolute defects, including crossings, visible corners and
   total wire length. Keep the last verified drawing on cancellation.
 
+- **V2 local feedback and functional branches.** Keep the ordinary
+  pin-guided winner. Use it as the reference for a separate placement
+  search. For untimed guides with 3–21 instances and at least one bend
+  or crossing, also prepare one independent branch placement from the
+  leading route before the first edit. This is in addition to the five
+  pin-guided projections. Compare it only after the ordinary winner has
+  completed. The search from the finished drawing uses the existing
+  limits up to 96 instances, eligibility checks, 100 ms reserve and
+  interruption rules.
+
+  Try a common track for up to three two-terminal passives in series
+  on signal nets. Measure each symbol between its actual contacts.
+  Try alternative poses around a signal pin. A channel can face the
+  other way while keeping its two conduction contacts fixed. Move
+  straight connections, attached loads, taps and corresponding branches
+  together. Propagate shifts only as far as available space requires.
+  Discard a shift that needs more than 48 queue entries. Prioritize
+  returns, crossed leads and bends when choosing pivots. Permit up to
+  four additional obstructed leads to be rerouted with the moved devices.
+  If retaining the branches fails, also try rebuilding just the failed
+  physical tree when it has two to ten polylines and other trees moved.
+
+  For each active feedback component in the directed signal graph,
+  protect wire length, turns including pin escapes and crossings on its
+  non-rail feedback trees. Include a tree only if it connects distinct
+  devices in that component. Count a crossing once per affected
+  component. Preserve each established forward direction and allow a
+  vertical relation to become forward.
+
+  Compare the control contacts of recognized same-polarity pairs and
+  mirror groups. Follow a pair by one hop through the same channel
+  terminal on both sides if they drive a unique other control on each
+  of two distinct non-rail signals. Skip pass switches and ambiguous
+  fanout. Do not infer electrical equivalence. Keep or reduce the
+  vertical offset for one-to-one pairs including those receivers.
+  For larger bias groups, protect level contacts and offsets within one
+  grid step. In groups of at least three, preserve the left-to-right
+  order of controls that already share a row. Apply the same local
+  protection to adjacent copies on a signal tree with at least three
+  matching contacts on non-channel devices or pass switches. Keep the
+  order of aligned copies. A shared supply alone does not establish
+  such a relationship.
+
+  Allow at most three sweeps of 8,192 distinct proposals per branch
+  search. Compare up to eight emitted trials from the first search,
+  with up to four more only if none of the first eight were accepted.
+  Then try the independent early placement if available. After an
+  improvement, try alignment, compaction, a second branch search,
+  alignment and compaction with at most four trials each. Repeat an
+  objective only on a new verified drawing. Alignment and compaction
+  retain their 3,200-proposal cap. Share the single unlabelled refinement
+  slot, two span recovery attempts and five caption repairs across the
+  ordinary and branch searches.
+
+  If the first sweep stalls after rejecting an entire batch, try
+  at most six distinct standalone candidates among its top 64 moves.
+  They must already save crossings, turns or wire without increasing
+  any of those three estimates. The same emission cap applies.
+  Recheck the emitted drawing against the ordinary winner, including
+  both energy comparisons, absolute defects, drafting, terminal
+  partitions and Gate 0.
+
+  After topology selection, untimed plans without annotations or
+  drafting objects can also close unused space between functional
+  branches. Rebuild the placement and feedback limits from the
+  verified winner, including newly aligned contacts. Sweep
+  both axes over device bounds with their pins, load attachments and
+  wire vertices. Allow a cut inside an inferred group if it preserves
+  placement, reflection, ports, connectivity and the functional
+  relationships. Leave at least two grid steps in each trimmed gap.
+  Apply one monotone translation to all affected edits. Try all gaps,
+  then either axis in descending order of estimated wire savings, then
+  the best individual gap. Skip duplicates and stop on the first
+  verified contraction. Replay with the existing channel checks,
+  including both energy comparisons against the selected drawing.
+  Keep the selected edits intact if any requirement fails.
+
 - **V2 alternatives for long connections.** After finishing the native
   winner, try to shorten connections across columns or rows. Work from
   the selected placement, without consulting reference coordinates. Move

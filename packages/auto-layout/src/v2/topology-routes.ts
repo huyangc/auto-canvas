@@ -293,30 +293,56 @@ export function* routes(
   change: NonNullable<ReturnType<typeof movedParts>>,
   stop: () => boolean,
   mode: SearchMode,
+  joint = false,
 ) {
-  const { changed, joints, affected, parts } = change;
+  const { changed, joints, parts } = change;
+  const affected = joint ? new Map(change.affected) : change.affected;
   const { graph, tracks } = state;
-  const active = new Set([...affected.keys()].map((e) => e.tree));
-  const field = (whole: boolean): Field | undefined => {
-    const fixed = tracks.filter((t) =>
-      whole ? !active.has(t.lead.tree) : !affected.has(t.lead),
-    );
+  if (joint) {
+    // Moving both sides of a return can require routing a third wire
+    // around the new device position. Charge that wire to this same
+    // trial, with the same endpoints, turn limits and crossing limits.
+    const limit = affected.size + 4;
     for (const id of changed) {
       const body = parts.get(id);
-      if (
-        !body ||
-        fixed.some(
-          (s) =>
-            s.lead.a.id !== id &&
-            s.lead.b.id !== id &&
-            gap(s, body.box) < 0.75 * ir.grid,
+      if (!body || stop()) return;
+      for (const s of tracks) {
+        const lead = s.lead;
+        if (
+          lead.a.id === id ||
+          lead.b.id === id ||
+          affected.has(lead) ||
+          gap(s, body.box) >= 0.75 * ir.grid
         )
-      )
-        return;
+          continue;
+        if (affected.size >= limit) return;
+        affected.set(lead, [lead.a, lead.b]);
+      }
     }
+  }
+  const active = new Set([...affected.keys()].map((e) => e.tree));
+  const field = (whole: boolean, renew?: Tree): Field | undefined => {
+    const touched = (l: Lead) =>
+      whole ? active.has(l.tree) : l.tree === renew || affected.has(l);
+    const fixed = tracks.filter((t) => !touched(t.lead));
+    // The joint scan above already transferred every obstructed
+    // lead into the affected set, including for a partial rebuild.
+    if (!joint)
+      for (const id of changed) {
+        const body = parts.get(id);
+        if (
+          !body ||
+          fixed.some(
+            (s) =>
+              s.lead.a.id !== id &&
+              s.lead.b.id !== id &&
+              gap(s, body.box) < 0.75 * ir.grid,
+          )
+        )
+          return;
+      }
     // Only crossings incident to the removed tracks can disappear. Stop
     // as soon as the replacement exceeds the same limits as savings().
-    const touched = (l: Lead) => (whole ? active.has(l.tree) : affected.has(l));
     const left = {
       rails: 0,
       signals: 0,
@@ -343,22 +369,32 @@ export function* routes(
     if (whole) {
       for (const t of active)
         for (const l of graph.trees.get(t) ?? []) count(l);
-    } else for (const l of affected.keys()) count(l);
+    } else {
+      for (const l of affected.keys()) count(l);
+      if (renew)
+        for (const l of graph.trees.get(renew) ?? [])
+          if (!affected.has(l)) count(l);
+    }
     return { ir, parts: [...parts.values()], stop, fixed, left, mode };
   };
 
   // Compete two models for the same placement. First slide existing
   // branches and preserve all connectivity, then solve the affected trees
   // afresh with their new pin locations. Never combine distinct rail trees.
-  function retain(world: Field) {
+  let failed: Tree | undefined;
+  function retain(world: Field, renew?: Tree) {
     const lines = new Map<Point[], Point[]>();
     for (const [lead, [a, b]] of affected) {
+      if (lead.tree === renew) continue;
       const line = choose(world, lead.tree.netId, {
         a,
         b,
         line: lead.line,
       })?.[0];
-      if (!line) return;
+      if (!line) {
+        failed = lead.tree;
+        return;
+      }
       lines.set(lead.line, line);
     }
     return [...graph.trees.keys()].map((tree) =>
@@ -371,9 +407,10 @@ export function* routes(
         : tree,
     );
   }
-  function replace(world: Field) {
+  function replace(world: Field, only?: Tree) {
     const rebuilt = new Map<Tree, Tree>();
     for (const tree of active) {
+      if (only && tree !== only) continue;
       const leads = graph.trees.get(tree);
       if (!leads) return;
       const anchors = terminals(leads);
@@ -410,6 +447,30 @@ export function* routes(
   const initial = field(false);
   const kept = initial && retain(initial);
   if (kept) yield { parts, trees: kept };
+  // A changed pose can invalidate just one tap on a multi-terminal
+  // tree. Try retaining the other branches and rebuilding only that
+  // physical tree. Never share wire or crossing allowance across trials.
+  const renew = failed;
+  if (
+    joint &&
+    renew &&
+    active.size > 1 &&
+    renew.polylines.length > 1 &&
+    renew.polylines.length <= 10 &&
+    !stop()
+  ) {
+    const world = field(false, renew);
+    const kept = world && retain(world, renew);
+    const fresh = kept && world && !stop() && replace(world, renew);
+    if (kept && fresh && !stop()) {
+      const index = [...graph.trees.keys()].indexOf(renew);
+      const tree = fresh[index];
+      if (tree) {
+        kept[index] = tree;
+        yield { parts, trees: kept };
+      }
+    }
+  }
   if (joints.size || active.size > 5 || stop()) return;
   // A straight two-terminal lead has the very same paths in both models.
   if (

@@ -1,3 +1,5 @@
+import { tightenBranches } from "./functional-spacing.js";
+import { functionalRelations, feedbackLimit } from "./functional-relations.js";
 import type { SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import { checkedDrawing, drawingEnergy } from "../drawing-guards.js";
@@ -149,6 +151,92 @@ function project(
   return stop() ? undefined : tentative;
 }
 
+// Small feedback circuits can lose a useful orientation during the
+// first alignment. Keep one independent branch placement from the raw
+// route before any emission. It has to beat the completed drawing.
+export function prepareBranchesV2(
+  ir: CompiledCircuitIR,
+  guide: RoutedLayoutV2 | undefined,
+  resolver: SymbolResolver,
+  options: AutoLayoutOptions,
+  stop: () => boolean,
+) {
+  if (
+    !guide ||
+    options.search?.deadline !== undefined ||
+    ir.instances.size >= largeLayout ||
+    (!guide.bends && !guide.crossings) ||
+    stop() ||
+    !eligible(ir, guide, options)
+  )
+    return;
+  const graph = guideGraph(ir, guide);
+  if (!graph || stop()) return;
+  const related = functionalRelations(ir, graph, stop);
+  if (!related || stop()) return;
+  const offers = initialLayouts(
+    ir,
+    graph,
+    guide.candidate,
+    resolver,
+    stop,
+    undefined,
+    { goal: "branches", related },
+  );
+  let trial = offers.next();
+  let best: RoutedLayoutV2 | undefined;
+  while (!trial.done && !stop()) {
+    const next = trial.value;
+    if (best && (next.crossings > best.crossings || next.bends > best.bends))
+      break;
+    best = next;
+    trial = offers.next(true);
+  }
+  return stop() ? undefined : best;
+}
+
+// This final pass translates an already selected edit sequence. Keep it
+// separate from the topology chooser, which must return exactly one of
+// the accepted emissions or its original drawing. A timed plan reserves
+// the end of its budget for delivery.
+export function finishBranchSpacingV2(
+  ir: CompiledCircuitIR,
+  guide: RoutedLayoutV2,
+  selected: Drawing,
+  resolver: SymbolResolver,
+  options: AutoLayoutOptions,
+  stop: () => boolean,
+) {
+  if (
+    options.search?.deadline !== undefined ||
+    stop() ||
+    !eligible(ir, guide, options) ||
+    !comparable(selected.final)
+  )
+    return selected;
+  const compact = tightenBranches(
+    ir,
+    selected,
+    guide.candidate,
+    resolver,
+    stop,
+  );
+  return compact && !stop() ? compact : selected;
+}
+
+type SearchContext = {
+  refined: boolean;
+  captionAttempts: number;
+  repairs: number;
+  ir: CompiledCircuitIR;
+  guide: RoutedLayoutV2;
+  resolver: SymbolResolver;
+  emit: (layout: RoutedLayoutV2, stop: () => boolean) => EmitOutcomeV2 | null;
+  finish: (emitted: EmitOutcomeV2, stop: () => boolean) => Drawing;
+  stop: () => boolean;
+  onWinner: ((drawing: Drawing) => void) | undefined;
+};
+
 export function topologyLayoutsV2(
   ir: CompiledCircuitIR,
   guide: RoutedLayoutV2,
@@ -160,6 +248,7 @@ export function topologyLayoutsV2(
   finish: (emitted: EmitOutcomeV2, stop: () => boolean) => Drawing,
   stopped: () => boolean,
   onWinner?: (drawing: Drawing) => void,
+  earlyBranch?: RoutedLayoutV2,
 ) {
   const { evaluations = 24, deadline } = options.search ?? {};
   // A helper may have returned a partial result on interruption. Never
@@ -170,10 +259,44 @@ export function topologyLayoutsV2(
       stopped() || (deadline !== undefined && Date.now() + 100 >= deadline);
     return interrupted;
   };
+  if (stop() || !eligible(ir, guide, options) || !comparable(original.final))
+    return original;
+  const context = {
+    ir,
+    guide,
+    resolver,
+    emit,
+    finish,
+    stop,
+    onWinner,
+    refined: false,
+    captionAttempts: 0,
+    repairs: 0,
+  };
+  const prior = searchLayouts(context, original, evaluations, prepared, false);
+  if (stop() || !comparable(prior.final)) return prior;
+  // Start a fresh comparison against the actual winner, including
+  // its physical rail membership, caption owners and pin alignments.
+  return searchLayouts(
+    context,
+    prior,
+    evaluations,
+    earlyBranch ? [earlyBranch] : [],
+    true,
+  );
+}
+
+function searchLayouts(
+  context: SearchContext,
+  original: Drawing,
+  evaluations: number,
+  prepared: readonly Projection[],
+  joint: boolean,
+) {
+  const { ir, guide, resolver, emit, finish, stop, onWinner } = context;
+  if (stop()) return original;
   const doc = original.final,
     seed = guide.candidate;
-  if (stop() || !eligible(ir, guide, options) || !comparable(doc))
-    return original;
   const baseline = drawingEnergy(doc, resolver);
   if (
     stop() ||
@@ -184,6 +307,12 @@ export function topologyLayoutsV2(
   if (!prior || stop()) return original;
   const guards = constraints(ir, prior, seed, resolver);
   if (stop()) return original;
+  const related = joint ? functionalRelations(ir, prior, stop) : undefined;
+  if (stop() || (joint && !related)) return original;
+  const keepsFeedback = joint
+    ? feedbackLimit(ir, prior, resolver, stop)
+    : undefined;
+  if (stop() || (joint && !keepsFeedback)) return original;
   const { readable, follow } = preserveNotes(doc, resolver, ir.source, stop);
   if (stop()) return original;
   let best = original,
@@ -220,6 +349,10 @@ export function topologyLayoutsV2(
       stop() ||
       !guards.leads(graph) ||
       stop() ||
+      (related && !related.placement(graph.parts)) ||
+      stop() ||
+      (keepsFeedback && !keepsFeedback(graph)) ||
+      stop() ||
       !readable(drawing) ||
       stop()
     )
@@ -233,14 +366,18 @@ export function topologyLayoutsV2(
       "v2-reroute",
     );
   };
-  let captionAttempts = 0;
   const accept = (alternative: Drawing) => {
     if (!comparable(alternative.final)) return Infinity;
     let next = validate(alternative.final);
     // Only spend a caption retry on a drawing that can win. Arrangement
     // and routes are frozen here. Retry the original replay with just
     // the changed captions appended and check it from scratch.
-    if (!next && !stop() && doc.annotations.length && captionAttempts < 5) {
+    if (
+      !next &&
+      !stop() &&
+      doc.annotations.length &&
+      context.captionAttempts < 5
+    ) {
       const { total, details } = drawingEnergy(alternative.final, resolver);
       if (
         total < minimum.total &&
@@ -249,7 +386,7 @@ export function topologyLayoutsV2(
         !stop()
       ) {
         // An unsuccessful search can spend its full allowance of probes.
-        captionAttempts++;
+        context.captionAttempts++;
         const moved = clearCaptions(
           ir.source,
           doc,
@@ -316,7 +453,6 @@ export function topologyLayoutsV2(
     }
     return score;
   };
-  let repairs = 0;
   const scoreTrial = (
     trial: RoutedLayoutV2,
     allowCompaction = true,
@@ -337,7 +473,7 @@ export function topologyLayoutsV2(
     if (
       allowCompaction &&
       !Number.isFinite(score) &&
-      repairs < 2 &&
+      context.repairs < 2 &&
       !stop() &&
       trial.crossings <= a.crossings &&
       trial.bends < a.visibleCorners &&
@@ -346,7 +482,7 @@ export function topologyLayoutsV2(
     ) {
       const graph = guideGraph(ir, trial);
       if (graph) {
-        repairs++;
+        context.repairs++;
         const step = initialLayouts(
           ir,
           graph,
@@ -354,23 +490,88 @@ export function topologyLayoutsV2(
           resolver,
           stop,
           guards,
-          "compact",
+          related ? { goal: "compact", related } : "compact",
         ).next();
         if (!step.done && !stop()) scoreTrial(step.value, false);
       }
     }
     return score;
   };
-  function run(search: LayoutSearch, limit: number) {
+  function run(search: LayoutSearch, limit: number, reserve = 0) {
     let frontier = baseline.total;
     let choice = search.next();
     while (!choice.done && limit > 0 && !stop()) {
       const score = scoreTrial(choice.value);
-      if (--limit === 0 || stop()) break;
+      if (stop()) break;
       const better = score < frontier;
       if (better) frontier = score;
+      if (--limit === 0) {
+        // Spend the reserve only when every trial so far was rejected.
+        // Leave the original sequence intact after any accepted drawing.
+        if (!reserve || best !== original) break;
+        limit = reserve;
+        reserve = 0;
+      }
       choice = search.next(better);
     }
+  }
+  // Both searches share one unlabelled refinement. Keep the ordinary
+  // winner fully comparable with the same budget as before.
+  function refineFinalist() {
+    if (
+      finalist &&
+      !context.refined &&
+      !stop() &&
+      (best === original || finalist.energy.total <= minimum.total * 1.06)
+    ) {
+      context.refined = true;
+      accept(finish(finalist.initial, stop));
+    }
+  }
+  if (related) {
+    run(
+      initialLayouts(ir, prior, seed, resolver, stop, guards, {
+        goal: "branches",
+        related,
+      }),
+      8,
+      4,
+    );
+    for (const alternative of prepared) {
+      if (stop()) return best;
+      if (
+        alternative.crossings <= baseline.details.crossings &&
+        alternative.bends <= baseline.details.visibleCorners + 1
+      )
+        scoreTrial(alternative);
+    }
+    // A new pose can open a path that was blocked on the last pass.
+    // Try each objective only on a new verified drawing. Stop after
+    // at most two branch searches, each with alignment and compaction.
+    const tried = new Map<string, Drawing>();
+    if (best !== original)
+      for (const mode of [
+        "align",
+        "compact",
+        "branches",
+        "align",
+        "compact",
+      ] as const) {
+        if (tried.get(mode) === best) continue;
+        tried.set(mode, best);
+        if (stop()) return best;
+        const current = feedback(ir, seed, best.final, resolver, stop);
+        if (!current || stop()) return best;
+        run(
+          initialLayouts(ir, current, seed, resolver, stop, guards, {
+            goal: mode,
+            related,
+          }),
+          4,
+        );
+      }
+    refineFinalist();
+    return best;
   }
   const limit = Math.min(10, Math.max(4, evaluations));
   const shared: RoutedLayoutV2[] = [];
@@ -427,11 +628,6 @@ export function topologyLayoutsV2(
       trials,
     );
   }
-  if (
-    finalist &&
-    !stop() &&
-    (best === original || finalist.energy.total <= minimum.total * 1.06)
-  )
-    accept(finish(finalist.initial, stop));
+  refineFinalist();
   return best;
 }

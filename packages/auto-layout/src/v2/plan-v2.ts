@@ -1,4 +1,9 @@
-import { prepareTopologyV2, topologyLayoutsV2 } from "./topology.js";
+import {
+  finishBranchSpacingV2,
+  prepareBranchesV2,
+  prepareTopologyV2,
+  topologyLayoutsV2,
+} from "./topology.js";
 import { refreshDraftingWarningsV2 } from "./topology-notes.js";
 import type { Drawing } from "./topology-captions.js";
 import { moduleFlowCandidatesV2 } from "./module-flow.js";
@@ -513,11 +518,14 @@ export function planAutoLayoutV2(
               a.crossings - b.crossings,
           );
 
-          const prepared =
-            !recovery && !allFixed && !fixed.size && layouts === routedList
-              ? prepareTopologyV2(ir, layouts, resolver, options, stopped)
-              : [];
-
+          const canProject =
+            !recovery && !allFixed && !fixed.size && layouts === routedList;
+          const prepared = canProject
+            ? prepareTopologyV2(ir, layouts, resolver, options, stopped)
+            : [];
+          const earlyBranch = canProject
+            ? prepareBranchesV2(ir, layouts[0], resolver, options, stopped)
+            : undefined;
           // Stage 4: Emit transaction edits, polish labels, and score with Energy v2 + Gate 0
           const emitClearLayout = (
             routed: RoutedLayoutV2,
@@ -705,18 +713,27 @@ export function planAutoLayoutV2(
             return passed(winnerLayout);
           const topology = (drawing: typeof original) => {
             if (retain(drawing)) return passed(drawing);
+            const chosenTopology = topologyLayoutsV2(
+              ir,
+              refined.routed,
+              prepared,
+              drawing,
+              resolver,
+              options,
+              emitClearLayout,
+              (o, stop) => finishTrial(o, stop, comparable),
+              stopped,
+              retain,
+              earlyBranch,
+            );
             return passed(
-              topologyLayoutsV2(
+              finishBranchSpacingV2(
                 ir,
                 refined.routed,
-                prepared,
-                drawing,
+                chosenTopology,
                 resolver,
                 options,
-                emitClearLayout,
-                (o, stop) => finishTrial(o, stop, comparable),
                 stopped,
-                retain,
               ),
             );
           };
