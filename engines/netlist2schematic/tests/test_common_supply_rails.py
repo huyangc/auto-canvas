@@ -32,6 +32,18 @@ def supply_pair(xs=(0, 150), *, bottom=True, heights=None, names=None):
 
 
 class CommonRailsTests(unittest.TestCase):
+    def test_dense_obstacle_scan_observes_deadline_during_one_track(self):
+        from netlist2schematic.plugins.power_rails import common_rails as planner
+        from netlist2schematic.routing.orthogonal_router import RoutingFailure
+        scene, _, ports, _, _ = supply_pair()
+        obstacles = [(-1, (700, 700, 800, 800))] * 1000
+        with patch('netlist2schematic.routing.routing_rules.perf_counter',
+                   side_effect=[0, 0, 2]), patch.object(planner, 'segment_hits_rect',
+                                                       return_value=False) as test:
+            with self.assertRaises(RoutingFailure):
+                list(planner._runs(ports, 1, 130, obstacles, 100, scene.options, 600, deadline=1))
+        self.assertEqual(test.call_count, 64)
+
     def plan(self, values, seconds=2):
         previous = deepcopy(values)
         with patch('netlist2schematic.routing.orthogonal_router._find_path',
