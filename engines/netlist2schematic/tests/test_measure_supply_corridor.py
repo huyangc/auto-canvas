@@ -45,6 +45,27 @@ class MeasureCorridorTests(TestCase):
         pic['components'][0]['pins'][1]['net'] = 'vee'
         self.assertEqual(measure(pic)['symbol_returns'], [])
 
+    def test_resolve_split_ground_by_native_style_without_changing_pin_reference(self):
+        pic = drawing([((0, 70), (0, 105)), ((0, 105), (70, 105)), ((70, 105), (70, 70))])
+        pic['power'][0]['anchor'] = [50, 20]
+        pic['power'][1].update(anchor=[50, 90], origin=[50, 110])
+        profile = dict(net_names={'high': 'vdd', 'low': 'vss'})
+        marker = dict(netId='low', style='negative-cap')
+        plan = dict(powerMarkers=[dict(netId='high', style='positive-cap'),
+                                  dict(netId='low', style='formal-power-port')],
+                    powerPresentation=dict(glyphs=[marker]))
+        cap = measure(pic, plan=plan, profile=profile)
+        self.assertEqual(cap['symbol_returns'], [])
+        marker['style'] = 'ground'
+        ground = measure(pic, plan=plan, profile=profile)
+        self.assertEqual(ground['symbol_basis'], 'native-plan')
+        self.assertEqual(ground['symbol_returns'][0]['ref'], 100)
+        self.assertEqual(ground['signal_returns'], cap['signal_returns'])
+        self.assertEqual(measure(pic)['symbol_basis'], 'nominal')
+        plan['powerPresentation']['glyphs'] = []
+        with self.assertRaisesRegex(ValueError, 'marker counts'):
+            measure(pic, plan=plan, profile=profile)
+
     def test_supply_lines_are_excluded_and_distinct_domains_remain_separate(self):
         pic = drawing([])
         pic['power'].append(dict(net='gnd', symbol='ground', origin=[110, 105]))

@@ -131,6 +131,24 @@ class SignalCorridorTests(unittest.TestCase):
                 formal_svg.has_nearby_names(scene, args[2], routes, 'far', perf_counter()+5)
             self.assertLessEqual(visit.call_count, 64)
 
+    def test_label_deadline_interrupts_pool_construction_before_solver(self):
+        from time import perf_counter
+        from netlist2schematic.rendering import formal_svg
+        from netlist2schematic.routing.orthogonal_router import RoutingFailure
+        args = fixture()
+        scene = build_scene(*args[:4])
+
+        def expire_in_pool(deadline, stage):
+            if bounds.call_count:
+                check_deadline(0., stage)
+
+        with patch.object(formal_svg, 'text_bounds', wraps=formal_svg.text_bounds) as bounds, \
+                patch('netlist2schematic.routing.routing_rules.check_deadline',
+                      side_effect=expire_in_pool):
+            with self.assertRaises(RoutingFailure):
+                formal_svg.has_nearby_names(scene, args[2], args[4][0], 'drive', perf_counter()+5)
+            self.assertLessEqual(bounds.call_count, 64)
+
     def test_atomic_rollback_including_shifts_on_bad_geometry_or_names(self):
         args = fixture()
         bad = RoutingValidationError('interference', {})

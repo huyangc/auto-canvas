@@ -1,7 +1,9 @@
 """Measure signal returns in a verified native bridge winner.
 
-Run with one or more flow-winner.json exports. This is a geometric diagnostic,
-not a replacement for electrical, pin, visibility or editor transaction checks.
+Run with one or more flow-winner.json exports. For a web job, include its
+native-plan.json and private/adapter-profile.json in their original folders.
+Without these, symbol positions are nominal and cannot resolve split ground.
+This diagnostic is independent of electrical and editor transaction checks.
 """
 from __future__ import annotations
 
@@ -77,10 +79,30 @@ def _side(item):
     raise ValueError('Unknown supply symbol')
 
 
-def measure(winner, stub=24):
+def _native_styles(winner, plan, profile):
+    """Use the resolved editor artwork, including redrawn formal power ports."""
+    styles, counts = {}, Counter()
+    markers = plan['powerMarkers'] + plan.get('powerPresentation', {}).get('glyphs', [])
+    for marker in markers:
+        style = marker['style']
+        if style not in ('positive-cap', 'negative-cap', 'ground'):
+            continue
+        net = profile['net_names'][marker['netId']]
+        if styles.setdefault(net, style) != style:
+            raise ValueError('Ambiguous native symbol styles for one supply')
+        counts[net] += 1
+    if counts != Counter(p['net'] for p in winner['power']):
+        raise ValueError('Native marker counts disagree with the selected winner')
+    return styles
+
+
+def measure(winner, stub=24, *, plan=None, profile=None):
     """The 24-unit reference is frozen at the baseline native STUB_LEN."""
     if not winner['validation']['valid'] or not isfinite(stub) or stub < 0:
         raise ValueError('Expected a verified export and a finite nonnegative reference')
+    if (plan is None) != (profile is None):
+        raise ValueError('Reading resolved supply markers needs both plan and profile')
+    styles = _native_styles(winner, plan, profile) if plan is not None else {}
     roles, taps, symbols, caps = {}, defaultdict(list), Counter(), defaultdict(list)
     for item in winner['power']:
         net = item['net']
@@ -88,10 +110,15 @@ def measure(winner, stub=24):
         if roles.setdefault(net, side) != side:
             raise ValueError('Supply role changed on a single net')
         symbols[net] += 1
-        # Both VEE and named VSS use the editor's downward cap, 20 units
-        # below its contact. An independent VSS carries the engine ground
-        # origin (10 units below contact), a merged VSS already the cap's.
-        caps[side].append(item['anchor'][1] + 20 if side == 1 else item['origin'][1])
+        # Use the fixed library's marker landing offsets. The engine alias
+        # vss can render as ground, even on a merged negative supply rail.
+        # Display roles never change the original pin-based reference above.
+        if styles:
+            role, offset = {'positive-cap': (-1, -20), 'negative-cap': (1, 20),
+                            'ground': (2, 10)}[styles[net]]
+            caps[role].append(item['anchor'][1] + offset)
+        else:
+            caps[side].append(item['anchor'][1] + 20 if side == 1 else item['origin'][1])
     reference = defaultdict(list)
     for component in winner['components']:
         for pin in component['pins']:
@@ -115,10 +142,23 @@ def measure(winner, stub=24):
         return result
 
     return dict(reference_stub=stub, signal_returns=trace(reference),
+                symbol_basis='native-plan' if plan is not None else 'nominal',
                 symbol_returns=trace(caps),
                 supplies=[dict(net=net, taps=len(taps[net]), markers=symbols[net],
                                same_height=len({p[1] for p in taps[net]}) == 1)
                           for net in sorted(symbols)])
+
+
+def measure_file(file):
+    file = Path(file)
+    winner = json.loads(file.read_bytes())
+    if file.parent.name == 'engine-result':
+        plan = file.parent.parent/'native-plan.json'
+        profile = file.parent.parent/'private'/'adapter-profile.json'
+        if plan.is_file() and profile.is_file():
+            return measure(winner, plan=json.loads(plan.read_bytes()),
+                           profile=json.loads(profile.read_bytes()))
+    return measure(winner)
 
 
 if __name__ == '__main__':
@@ -126,4 +166,4 @@ if __name__ == '__main__':
     parser.add_argument('winners', type=Path, nargs='+')
     args = parser.parse_args()
     for file in args.winners:
-        print(json.dumps(dict(file=str(file), **measure(json.loads(file.read_bytes())))))
+        print(json.dumps(dict(file=str(file), **measure_file(file))))
