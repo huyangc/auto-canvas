@@ -77,6 +77,22 @@ class SignalCorridorTests(unittest.TestCase):
         del args[1]['VDD']
         self.assertEqual(repair.refine_candidate(*args, .2), (args[2], args[4], None))
 
+    def test_actual_vee_contact_excludes_a_return_inside_the_longer_supply_lead(self):
+        api, nets, pl, index, result, opts = fixture(sign=1)
+        nets['VEE'] = nets.pop('VSS')
+        scene = build_scene(api, nets, pl, index, options=opts)
+        tip = max(r['anchor'][1] for r in scene.negative_connections)
+        fixed = repair._limits(api, nets, pl, index)[1]
+        self.assertGreater(tip, fixed)
+        self.assertEqual(repair._limits(api, nets, pl, index, scene=scene)[1], tip)
+        y = (tip + fixed) / 2
+        points = [(10,70), (40,70), (40,y), (160,y), (160,70), (190,70)]
+        wires = [('drive', list(zip(points, points[1:])))]
+        verified = validate_final_routes(api, nets, pl, index, wires)
+        with patch.object(repair, '_attempt', side_effect=AssertionError('inside the VEE taps')):
+            self.assertEqual(repair.refine_candidate(api, nets, pl, index, verified, opts, 1),
+                             (pl, verified, None))
+
     def test_ordinary_wire_in_cut_zone_with_an_actual_pin_is_protected(self):
         args = fixture()
         scene = build_scene(*args[:4])
