@@ -173,6 +173,34 @@ class ProjectionRecovery(unittest.TestCase):
         self.assertIn("publication_reserve", pipeline["composition"]["readability"]["reasons"])
         self.assertTrue(report["validation"]["valid"])
 
+    def test_direct_trial_defers_if_rail_planning_would_spend_the_primary_margin(self):
+        from netlist2schematic.flow import presentation_eligibility as checks
+        now = [0.]
+        budget = run_flow.DiagramBudget(12, clock=lambda: now[0])
+        checked = []
+
+        def late(*args, **kwargs):
+            batch = prepare(*args, **kwargs)
+            now[0] = 2.9
+            return batch
+
+        def check(row):
+            checked.append(row[8])
+            if row[8] == "4":
+                now[0] += 5.2
+                return {"status": "failed"}
+            return {"status": "valid"}
+
+        with (
+            patch.object(run_flow, "DiagramBudget", return_value=budget),
+            patch("netlist2schematic.plugins.composition.choose.prepare", side_effect=late),
+            patch.object(checks, "checker", return_value=check),
+        ):
+            report = self.runflow(time_seconds=12, fallback="off")
+        self.assertIn(checked[0], ("2", "3"))
+        self.assertIn(report["candidate_pipeline"]["selected_candidate"], ("2", "3"))
+        self.assertGreater(budget.stages[0]["allocated_seconds"], 0)
+
     def test_short_budget_preserves_deferred_verification_when_sa_spends_its_allocation(self):
         from unittest.mock import Mock
         observer = Mock()
