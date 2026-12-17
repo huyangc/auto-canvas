@@ -161,6 +161,62 @@ class ProjectionRecovery(unittest.TestCase):
         self.assertGreater(budget.remaining(), 5)
         self.assertEqual(pipeline["selection"]["presentation_eligibility"]["checks"][0]["status"], "valid")
 
+    def test_verified_projection_survives_when_alternatives_spend_cleanup_budget(self):
+        from netlist2schematic.plugins.composition.choose import search
+
+        now = [0.]
+        budget = run_flow.DiagramBudget(12, clock=lambda: now[0])
+
+        def spend(*args):
+            yield from search(*args)
+            now[0] = 3.01
+
+        with (
+            self.defer(),
+            patch.object(run_flow, "DiagramBudget", return_value=budget),
+            patch("netlist2schematic.plugins.composition.choose.search", side_effect=spend),
+            patch.object(run_flow, "_normal_result",
+                         side_effect=RoutingFailure("no route", {"reason": "no_route"})),
+        ):
+            report = self.runflow(time_seconds=12)
+        pipeline = report["candidate_pipeline"]
+        self.assertEqual(pipeline["candidate_order"], ["4", "2", "3"])
+        self.assertEqual(pipeline["selected_candidate"], "4")
+        self.assertEqual(pipeline["composition"]["cleanup"]["budget_seconds"], 0)
+        self.assertTrue(report["validation"]["valid"])
+
+    def test_interrupted_selection_still_archives_the_routed_projection(self):
+        from netlist2schematic.flow import presentation_eligibility as checks
+
+        def stop(row):
+            raise ValueError("interrupted presentation")
+
+        with patch.object(checks, "checker", return_value=stop):
+            with self.assertRaisesRegex(ValueError, "interrupted presentation"):
+                self.runflow()
+        manifest = json.loads((self.out / "candidates/manifest.json").read_text("utf8"))
+        self.assertFalse(manifest["complete"])
+        self.assertIsNone(manifest["selected_candidate"])
+        self.assertEqual(manifest["candidates"]["4"]["status"], "valid")
+        one = json.loads(Path(manifest["snapshots"]["4"]["path"]).read_text("utf8"))
+        self.assertTrue(one["validation"]["valid"])
+
+    def test_unchecked_reference_can_proceed_to_independent_final_export(self):
+        from netlist2schematic.flow import presentation_eligibility as checks
+
+        def check(row):
+            return {"status": "not_checked" if row[8] == "1" else "failed"}
+
+        with patch.object(checks, "checker", return_value=check):
+            report = self.runflow()
+        pipeline = report["candidate_pipeline"]
+        self.assertEqual(pipeline["candidate_order"], ["4", "2", "3", "1"])
+        self.assertEqual(pipeline["selected_candidate"], "1")
+        self.assertEqual(pipeline["selection"]["presentation_eligibility"]["stop_reason"],
+                         "not_checked")
+        self.assertTrue((self.out / "pair-formal.svg").exists())
+        self.assertTrue(report["validation"]["valid"])
+
     def test_transient_presentation_error_retries_the_same_drawing_before_reference(self):
         from netlist2schematic.flow import presentation_eligibility as checks
         native = checks.checker

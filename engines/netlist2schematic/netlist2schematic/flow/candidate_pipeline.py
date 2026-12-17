@@ -282,6 +282,14 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
                            route_tradeoff, presentation_check, budget, reserve=reserve)
         if prepared.report['stages']:
             report['candidate_order'].append('4')
+            if candidate_archive is not None:
+                # Preserve evidence even if a later check interrupts selection.
+                # complete() replaces this pending snapshot with the final row.
+                leading = (prepared.options[prepared.leading_index()][1]
+                           if prepared.options else None)
+                candidate_archive.record(leading[1:7] if leading else None, dict(
+                    candidate_id='4', status='valid' if leading else 'failed',
+                    reason=prepared.report['reason'], stages=prepared.report['stages']))
         direct = prepared.try_direct(presentation_check, budget, reserve)
         check_source()
     if direct:
@@ -346,9 +354,10 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
             results[offset:] = batch
             # When every formal check fails, retain the preferred primary
             # for independent export and its original diagnostics. A failed
-            # reference is still recorded in the candidate archive.
+            # reference is still recorded in the candidate archive. An
+            # unchecked reference can still pass the mandatory final export.
             reference_status = decision.get('presentation_eligibility', {}).get('stop_reason')
-            if selected is None or reference_status == 'valid':
+            if selected is None or reference_status != 'no_verified_presentation':
                 selected, selection, cleanup = reference, decision, reference_cleanup
                 if prepared is not None:
                     experiment['selected'] = selected[8]

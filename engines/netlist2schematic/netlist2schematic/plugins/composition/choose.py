@@ -112,15 +112,19 @@ class ProjectionBatch:
         }
         return row, decision
 
+    def leading_index(self):
+        return min(range(len(self.options)), key=lambda i: self.options[i][0]["priority"])
+
     def try_direct(self, check, budget, reserve):
         """Only the best absolute proposal can bypass comparative safeguards."""
         if not self.options or self.report["reason"] != "prepared":
             return None
         started = perf_counter()
-        best = min(self.options, key=lambda opt: opt[0]["priority"])
+        index = self.leading_index()
+        best = self.options[index]
         audit, row, _ = best
         gate = independent_readability(audit["measurement"], len(row[2]))
-        gate["choice_index"] = self.report["choices"].index(audit)
+        gate["choice_index"] = index
         self.report["readability"] = gate
         reasons = gate["reasons"]
         if not reasons:
@@ -241,6 +245,8 @@ def _populate(batch, par, source, cell, options, policy, seconds, tradeoff,
 
     distinct = {}
     for family, pl, result, cost in proposals:
+        if result[2].get("valid") is not True:
+            continue
         before = describe_projection(model, pl, result[1], graph, result[0])
         value = priority(before) if model.gates else cost
         signature = shape(pl)
@@ -278,14 +284,18 @@ def _populate(batch, par, source, cell, options, policy, seconds, tradeoff,
             budget.remaining(reserve=reserve) - (0.52 if recovery else 0.0),
         )
         if remaining <= 0:
-            break
+            # A search may spend its final tick after yielding a valid drawing.
+            # Preserve the leading route without any optional simplification.
+            if batch.options or budget.remaining(reserve=4.75) <= 0:
+                break
+            remaining = 0.
         row = candidate(par, connection, pl, result)
         rows, cleanup = _clean_primary_results(
             source, cell, par, [row], [], options, policy, seconds, tradeoff, budget_limit=remaining
         )
         row = rows[0]
         assess(family, row, cleanup)
-        if recovery or not model.gates:
+        if remaining == 0 or recovery or not model.gates:
             continue
         end = min(cutoff, perf_counter() + min(0.14, budget.remaining(reserve=reserve)))
         try:
