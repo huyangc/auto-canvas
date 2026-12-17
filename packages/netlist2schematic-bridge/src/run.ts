@@ -73,6 +73,7 @@ export interface WirePlan {
   power: {
     component_id: string;
     pin: string;
+    rail_taps?: { component_id: string; pin: string }[];
     net: string;
     symbol: string;
     anchor: XY;

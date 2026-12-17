@@ -149,6 +149,7 @@ def _apply_verified_rails(profile, wire, groups, local_pin, *, check_subset=None
         # Its logical net and native supply ownership remain unchanged.
         origin = [a + (offset if bottom else -offset) for a, offset in zip(anchor, local_pin)]
         by_pin[keys[0]] = dict(by_pin[keys[0]], anchor=anchor, origin=origin,
+                               rail_taps=[dict(component_id=c, pin=p) for c, p in keys],
                                segments=group['segments'])
         for key in keys[1:]:
             del by_pin[key]
