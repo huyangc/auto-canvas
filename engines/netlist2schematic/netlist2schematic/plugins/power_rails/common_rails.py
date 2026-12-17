@@ -234,6 +234,7 @@ def build_common_view(scene, routed, terminals, geometry, hints, *, scale, secon
                 try:
                     validate_view(scene, routed, terminals, geometry, trial, hints,
                                   scale=scale, deadline=deadline)
+                    check_deadline(deadline, 'shared_rail_commit')
                 except RoutingFailure:
                     raise
                 except ValueError as exc:

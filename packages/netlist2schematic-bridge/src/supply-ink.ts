@@ -22,6 +22,18 @@ function separated({ a, b }: InkLine, [[x, y], [u, v]]: Segment, gap: number) {
   return dx * dx + dy * dy >= gap * gap;
 }
 
+export type PortCircle = { center: Point; radius: number };
+
+// Only test the actual added suffix. Its earlier points may have been
+// trimmed when the extension first met an existing branch of the same net.
+export function clearsPowerPorts(circles: PortCircle[], suffix: Segment[]) {
+  return circles.every(({ center, radius }) =>
+    suffix.every((segment) =>
+      separated({ a: center, b: center, scale: 1 }, segment, radius + 2),
+    ),
+  );
+}
+
 // A declared port carries an open circle in addition to the editable supply
 // strokes. Keep its owner on the same base net, preferring an existing landing
 // with room for the whole port. Never invent a conductor or move the contact.

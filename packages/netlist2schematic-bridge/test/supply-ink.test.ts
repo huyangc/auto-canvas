@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   clearFormalSeat,
+  clearsPowerPorts,
   fitSupplyInk,
   type InkLine,
 } from "../src/supply-ink.js";
@@ -9,6 +10,35 @@ import type { Segment } from "../src/native-geometry.js";
 import { matchesSupplyTap, SupplyGlyphs } from "../src/supply-glyphs.js";
 
 const contact = { x: -46, y: 8 };
+
+it("protects an authored power circle from final horizontal and vertical port extensions", () => {
+  const circles = [{ center: contact, radius: 4 }];
+  expect(clearsPowerPorts(circles, [])).toBe(true);
+  expect(
+    clearsPowerPorts(circles, [
+      [
+        [-93, 8],
+        [-14, 8],
+      ],
+    ]),
+  ).toBe(false);
+  expect(
+    clearsPowerPorts(circles, [
+      [
+        [-49, 2],
+        [-49, 30],
+      ],
+    ]),
+  ).toBe(false);
+  expect(
+    clearsPowerPorts(circles, [
+      [
+        [-40, 2],
+        [-40, 30],
+      ],
+    ]),
+  ).toBe(true);
+});
 
 const common: WirePlan["power"][number] = {
   component_id: "first",

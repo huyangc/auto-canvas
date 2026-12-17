@@ -154,6 +154,21 @@ class CommonRailsTests(unittest.TestCase):
         self.assertEqual(len(trial['groups']),1)
         self.assertEqual(self.plan(data,0)['groups'],[])
 
+    def test_expiration_at_end_of_successful_audit_does_not_publish_late_trial(self):
+        now = [0]
+        def audit(*args, **kwargs):
+            checked = core.validate_view(*args, **kwargs)
+            self.assertTrue(checked['valid'])
+            now[0] = 3
+            return checked
+        module = 'netlist2schematic.plugins.power_rails.common_rails.'
+        with patch(module+'validate_view', audit), patch(module+'perf_counter', lambda: now[0]), \
+                patch('netlist2schematic.routing.routing_rules.perf_counter', lambda: now[0]):
+            view = self.plan(supply_pair())
+        self.assertEqual(now[0], 3)
+        self.assertEqual(view['groups'], [])
+        self.assertEqual(view['diagnostics']['stop_reason'], 'time_budget')
+
     def test_legacy_checks_still_apply_to_archived_views(self):
         values = supply_pair(bottom=False)
         legacy = core.build_view(*values,scale=100)
