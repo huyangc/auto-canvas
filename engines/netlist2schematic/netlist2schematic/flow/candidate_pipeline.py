@@ -298,7 +298,7 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
         # Keep a comparison window above the ordinary 5 s export reserve.
         # Bound it by the time left so a pending projection cannot starve
         # the primary search on very short requests.
-        deferred = prepared is not None and bool(prepared.options)
+        deferred = prepared is not None and prepared.needs_presentation()
         window = min(6., 0.75 * budget.remaining()) if deferred else 0.
         sa_reserve = max(finishing_reserve, window)
         run_sa('2', reserve=sa_reserve)
