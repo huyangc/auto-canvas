@@ -274,6 +274,7 @@ def has_nearby_names(scene, placement, routes, changed_net, deadline):
     try:
         assign(records, owners, boxes, wires, text_bounds, _extended_candidates,
                font_size=FONT_SIZE, seconds=max(0., deadline-perf_counter()),
+               checkpoint=lambda: check_deadline(deadline, 'supply_corridor_labels'),
                slot_completion=strategy_mode('NETLIST2SCHEMATIC_RSI_LABEL_SLOTS'))
     except LabelAssignmentError:
         return False
