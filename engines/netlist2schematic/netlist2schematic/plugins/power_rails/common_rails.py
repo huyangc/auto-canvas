@@ -7,6 +7,7 @@ into independent runs. No empty lane is reserved in the signal graph.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from itertools import chain
 from math import ceil, floor, isfinite
 from time import perf_counter
 
@@ -98,6 +99,22 @@ def _proposals(scene, ports, blocks, scale, deadline):
     return sorted(first, key=lambda item: item[0])+sorted(rest, key=lambda item: item[0])
 
 
+def _subruns(candidates, accepted, deadline):
+    """After full tracks, try contiguous ends with different cap seats.
+
+    Never recursively enumerate subsets. All seats use the same global
+    trial and audit counters and each trial restores all omitted markers.
+    """
+    for rank, net, side, run, y in candidates:
+        check_deadline(deadline, 'shared_tracks')
+        if len(run) < 3 or all(_key(p) in accepted for p in run):
+            continue
+        for size in dict.fromkeys((len(run)-1, (len(run)+1)//2, 2)):
+            for part in (run[:size], run[-size:]):
+                if all(_key(p) not in accepted for p in part):
+                    yield rank, net, side, part, y
+
+
 def _seats(members, options):
     step = options.grid_step
     xs = [p['point'][0] for p in members]
@@ -105,7 +122,14 @@ def _seats(members, options):
     taps = sorted(xs, key=lambda x: (abs(x-center), x))
     if abs(taps[0]-center) < 2*options.cross_clearance:
         center = taps[0]
-    return list(dict.fromkeys([center, *taps[:5], xs[0], xs[-1]]))
+    seats = [center, *taps[:5], xs[0], xs[-1]]
+    # On an odd row all the previous seats can lie exactly above taps.
+    # Try the two interior gaps nearest the middle before splitting it.
+    if len(xs) >= 3:
+        mids = [floor((a+b)/2/step)*step for a, b in zip(xs, xs[1:])
+                if b-a >= 4*options.cross_clearance]
+        seats.extend(sorted(mids, key=lambda x: (abs(x-center), x))[:2])
+    return list(dict.fromkeys(seats))
 
 
 def _label(group, shape, sign, boxes, lines):
@@ -149,7 +173,7 @@ def build_common_view(scene, routed, terminals, geometry, hints, *, scale, secon
         blocks.extend((-1, _inflate(h['bounds'], 3)) for kind in ('component_text','port_text')
                       for h in hints[kind])
         candidates = _proposals(scene, ports, blocks, scale, deadline)
-        for _, net, side, run, y in candidates:
+        for _, net, side, run, y in chain(candidates, _subruns(candidates, accepted, deadline)):
             check_deadline(deadline, 'shared_tracks')
             if attempted >= MAX_TRIALS or audits >= 16:
                 stop = 'candidate_limit'
