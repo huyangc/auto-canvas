@@ -39,7 +39,7 @@ def _failed(exc):
 def _run_one(identifier, normal, *, budget, stages, check_source, normal_seconds,
              repair_seconds, rescue_seconds, spacing_seconds, spacing_scale,
              rescue_policy, fallback_policy, finishing_reserve, allow_recovery=True,
-             on_checkpoint=None, layout_budget=None):
+             on_checkpoint=None, layout_budget=None, allocation_reserve=None):
     from netlist2schematic.flow import run_flow
     from netlist2schematic.recovery import primary_recovery
     from netlist2schematic.recovery.spacing_retry import retry_spacing
@@ -49,9 +49,11 @@ def _run_one(identifier, normal, *, budget, stages, check_source, normal_seconds
     rows = []
     result = None
 
+    # Optional comparison time limits search only. The bridge can still
+    # capture a finished or partial pose up to its original cutoff.
     def allocate(stage, requested):
-        return budget.allocate(f'candidate_{identifier}.{stage}', requested,
-                               reserve=finishing_reserve)
+        reserve = finishing_reserve if allocation_reserve is None else allocation_reserve
+        return budget.allocate(f'candidate_{identifier}.{stage}', requested, reserve=reserve)
 
     def append(stage, requested, allocated, began, details):
         item = dict(stage=stage, candidate_id=identifier, requested_seconds=requested,
@@ -225,7 +227,7 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
             check_source=check_source, normal_seconds=normal_seconds, repair_seconds=repair_seconds,
             rescue_seconds=rescue_seconds, spacing_seconds=spacing_seconds, spacing_scale=spacing_scale,
             rescue_policy=rescue_policy, fallback_policy=fallback_policy,
-            finishing_reserve=reserve,
+            finishing_reserve=finishing_reserve, allocation_reserve=reserve,
             **({'layout_budget': layout_budget} if layout_budget is not None else {}),
             **({'on_checkpoint': on_checkpoint} if on_checkpoint is not None else {}),
             allow_recovery=not (recovery_experiment == 'keep-normal-success' and normal_incumbent))
@@ -235,7 +237,7 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
             quality = deepcopy(metadata['quality']['details'])
             key = (quality['score'], result[5][1]['crossings'], result[5][1]['wirelength'], identifier)
             results.append(deepcopy((key, *result[:5], result[5], quality, identifier)))
-            if on_checkpoint is not None and budget.remaining(reserve) > 0:
+            if on_checkpoint is not None and budget.remaining(finishing_reserve) > 0:
                 on_checkpoint(identifier, result=deepcopy(result))
         if candidate_archive is not None:
             # Reuse the already detached pipeline result for optional evidence.
