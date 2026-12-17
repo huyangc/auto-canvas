@@ -210,9 +210,11 @@ class WinnerTests(unittest.TestCase):
                                     DiagramBudget(budget), unexpected), (self.row, None))
 
     def test_winner_identity_and_publication_guard(self):
+        self.cleanup['allocated_seconds'] = .2
         selected, evidence = finish(self.row, self.api, self.options, DiagramBudget(),
                                     lambda trial: dict(status='valid'))
         self.assertTrue(evidence['applied'])
+        self.assertEqual(evidence['budget_seconds'], .2)
         self.assertEqual(selected[8], self.row[8])
         self.assertNotIn('finished_corridor', self.cleanup)
         _, pl, _, nets, index, data, result, quality, _ = selected

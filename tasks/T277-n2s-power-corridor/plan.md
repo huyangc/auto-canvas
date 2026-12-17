@@ -65,6 +65,12 @@ proposal must also pass the existing formal export check. Count this separate
 check in end-to-end timings. Use the actual native drawings to check caption
 placement, including existing rich-text pins and named junctions.
 
+In the 352-run winner pilot, a 25% multiplier reduced some 200 ms allowances
+to 50 ms. Checking the 16 interrupted short-budget cases on their frozen
+baseline drawings with the full local allowance yielded six more verified
+drawings. Retain the 220 ms cap, the diagram cutoff and the export reserve.
+Rerun all cases with the promoted defaults to measure actual benefit.
+
 ## Acceptance
 
 ```bash
