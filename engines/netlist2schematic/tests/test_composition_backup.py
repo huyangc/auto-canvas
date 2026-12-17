@@ -140,6 +140,38 @@ class ProjectionRecovery(unittest.TestCase):
         self.assertEqual(report["candidate_pipeline"]["candidate_order"], ["4"])
         self.assertTrue(report["validation"]["valid"])
 
+    def test_unsupported_size_skips_projection_structure_work(self):
+        from netlist2schematic.layout import structured_placement as sp
+
+        self.net.write_text(
+            "* unsupported size\n"
+            + "".join(f"R{k} n{k} 0 1k\n" for k in range(49))
+            + ".end\n",
+            encoding="utf8",
+        )
+        par = run_flow.load_local("place_and_route", "place-and-route.py")
+        with patch.object(sp, "_structures", side_effect=AssertionError("unneeded recognition")):
+            batch = prepare(par, self.net, None, RoutingOptions(), "off", 0, "strict",
+                            lambda row: {"status": "valid"}, run_flow.DiagramBudget(45))
+        self.assertEqual(batch.report["reason"], "unsupported_incidence")
+
+    def test_very_short_deadline_does_not_starve_sa_after_projection_rejection(self):
+        from netlist2schematic.flow import presentation_eligibility as checks
+
+        def check(row):
+            return {"status": "failed" if row[8] == "4" else "valid"}
+
+        budget = run_flow.DiagramBudget(5.75, clock=lambda: 0.)
+        with (
+            patch.object(checks, "checker", return_value=check),
+            patch.object(run_flow, "DiagramBudget", return_value=budget),
+        ):
+            report = self.runflow(time_seconds=5.75, fallback="off")
+        pipeline = report["candidate_pipeline"]
+        self.assertEqual(pipeline["candidate_order"], ["4", "2", "3"])
+        self.assertIn(pipeline["selected_candidate"], ("2", "3"))
+        self.assertTrue(report["validation"]["valid"])
+
     def test_short_budget_preserves_deferred_verification_when_sa_spends_its_allocation(self):
         now = [0.]
         budget = run_flow.DiagramBudget(12, clock=lambda: now[0])
