@@ -47,11 +47,18 @@ def _options(power_rails, rail_seconds):
     return dict(power_rails=power_rails, rail_seconds=rail_seconds)
 
 
+class _RedrawMismatch(ValueError):
+    """The SVG or style does not reproduce a verified formal snapshot."""
+
+
 def _identity(power, policy, title, *, style_version=STYLE_VERSION):
+    geometry = {k:power['view'][k] for k in ('version', 'scale', 'groups')}
+    if 'ground_ink' in power['view']:
+        geometry['ground_ink'] = power['view']['ground_ink']
     return dict(version=VERSION, style_version=style_version,
                 original_sha256=power['original_file_sha256'], dependencies=power['dependencies'],
                 policy=policy, title=title,
-                power_geometry={k:power['view'][k] for k in ('version', 'scale', 'groups')})
+                power_geometry=geometry)
 
 
 def _snapshot(manifest):
@@ -65,8 +72,9 @@ def _check_power(power, context):
         raise ValueError('Formal output source/resource list is incomplete')
     if supply._digest(power['view']) != power['view_sha256']:
         raise ValueError('Formal output supply-view fingerprint mismatch')
-    expected = supply._digest(dict(version=supply._snapshot_version(power), original=power['original'],
-        dependencies=power['dependencies'], seconds=power['policy']['seconds']))
+    supply._snapshot_version(power)
+    expected = supply._fingerprint(power['view'], power['original'], power['dependencies'],
+                                   power['policy']['seconds'])
     if expected != power['fingerprint']:
         raise ValueError('Formal output supply snapshot fingerprint mismatch')
     checked = supply._validate(context, power['view'])
@@ -106,7 +114,7 @@ def _commit(power, context, stage, destination, policy, title, *, inputs, starte
     svg_sha256 = _hash(stage/names['svg'])
     if expected is not None and (svg_sha256 != expected['svg_sha256'] or
                                   _digest(style) != _digest(expected['style'])):
-        raise ValueError('Formal redraw differs from the saved verified drawing')
+        raise _RedrawMismatch('Formal redraw differs from the saved verified drawing')
     # Retain the existing power plugin's complete replayable records. Relocate
     # artifact links before staging ends; no path into a temporary tree escapes.
     power = deepcopy(power)
@@ -208,9 +216,20 @@ def redraw(formal_json, out_dir=None):
         context = supply._load_context(snapshot)
         snapshot.unlink()
         _check_power(power, context)
-        rendered = supply._publish(power, context, stage/'power-rails')
-        return _commit(rendered, context, stage, destination, policy, manifest['title'],
-                       inputs={path:before}, started=started, expected=manifest)
+        def replay(fit_untagged=False):
+            rendered = supply._publish(power, context, stage/'power-rails',
+                                       fit_untagged=fit_untagged)
+            return _commit(rendered, context, stage, destination, policy, manifest['title'],
+                           inputs={path:before}, started=started, expected=manifest)
+
+        try:
+            return replay()
+        except _RedrawMismatch:
+            if 'ground_ink' in power['view']:
+                raise
+            # The first compact-ink preview also wrote untagged snapshots.
+            # Only the exact stored SVG and style digests can authorize output.
+            return replay(fit_untagged=True)
 
 
 def main(argv=None):
