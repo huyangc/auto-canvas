@@ -6,8 +6,82 @@ import {
 } from "../src/supply-ink.js";
 import type { WirePlan } from "../src/run.js";
 import type { Segment } from "../src/native-geometry.js";
+import { matchesSupplyTap, SupplyGlyphs } from "../src/supply-glyphs.js";
 
 const contact = { x: -46, y: 8 };
+
+const common: WirePlan["power"][number] = {
+  component_id: "first",
+  pin: "S",
+  net: "vss",
+  symbol: "ground",
+  anchor: [-46, 8],
+  origin: [-46, 28],
+  segments: [],
+  rail_taps: [
+    { component_id: "first", pin: "S" },
+    { component_id: "last", pin: "S" },
+  ],
+};
+
+it("keeps both the routed primary and contact seats on a non-leading member of a shared rail", () => {
+  const devices = {
+    first: { instance_id: "N1" },
+    last: { instance_id: "N2", native_pin_names: { S: "source" } },
+  } as unknown as Parameters<typeof matchesSupplyTap>[1];
+  const primary = (id: string, pin: string) => id === "N2" && pin === "source";
+  expect(matchesSupplyTap(common, devices, primary)).toBe(true);
+  const single = { ...common };
+  delete single.rail_taps;
+  expect(matchesSupplyTap(single, devices, primary)).toBe(false);
+  expect(
+    matchesSupplyTap(single, devices, (id, pin) => id === "N1" && pin === "S"),
+  ).toBe(true);
+});
+
+it("fits the shared cap only after the native port extension has been routed", () => {
+  const definition = {
+    pins: [{ at: { x: 0, y: 20 } }],
+    primitives: [
+      { kind: "line", from: { x: 0, y: 20 }, to: { x: 0, y: 2 } },
+      {
+        kind: "polygon",
+        points: [
+          { x: -10, y: 0 },
+          { x: 10, y: 0 },
+          { x: 10, y: 2 },
+          { x: -10, y: 2 },
+        ],
+      },
+    ],
+  };
+  const snapshot = { markerSymbols: { "vdd-port": { definition } } };
+  type Args = ConstructorParameters<typeof SupplyGlyphs>;
+  const edits: Args[2] = [];
+  const glyphs = new SupplyGlyphs(
+    snapshot as unknown as Args[0],
+    { annotations: [] } as unknown as Args[1],
+    edits,
+    new Set(["low"]),
+  );
+  glyphs.add(
+    common,
+    "low",
+    false,
+    { kind: "terminal", instanceId: "low", pinName: "P" },
+    contact,
+  );
+  expect(edits).toEqual([]);
+  expect(() => glyphs.report()).toThrow("await native port routes");
+  glyphs.draw([
+    [
+      [-86, 18],
+      [15, 18],
+    ],
+  ]);
+  expect(glyphs.report().glyphs[0]!.strokes[1]!.fromOffset.y).toBe(4);
+  expect(edits).toHaveLength(2);
+});
 it("uses only an existing same-net port seat when its circle would touch a signal", () => {
   const tap = (x: number, net = "vss"): WirePlan["power"][number] => ({
     net,

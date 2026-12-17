@@ -6,6 +6,7 @@ import type {
 } from "@icm/model";
 import type { SchematicEdit } from "@icm/edit-engine";
 import type { Snapshot } from "./snapshot.js";
+import type { Profile } from "./profile.js";
 import type { WirePlan } from "./run.js";
 import { compareText, markFloat, stableId } from "./python-json.js";
 import { readPoint, rotate, same, translate } from "./native-geometry.js";
@@ -56,15 +57,31 @@ export function supplySymbol(snapshot: Snapshot, id: string) {
   };
 }
 
+/** The first tap names the drawing object, but any member can own a native contact. */
+export function matchesSupplyTap(
+  item: WirePlan["power"][number],
+  components: Profile["components"],
+  matches: (id: string, pin: string) => boolean,
+) {
+  return (item.rail_taps ?? [item]).some((tap) => {
+    const device = components[tap.component_id];
+    return (
+      device &&
+      matches(device.instance_id, device.native_pin_names?.[tap.pin] ?? tap.pin)
+    );
+  });
+}
+
 export class SupplyGlyphs {
   private readonly glyphs: Glyph[] = [];
+  private readonly pending: ((wires: Segment[], inserted: number) => number)[] =
+    [];
   readonly removedLabels = new Set<string>();
   constructor(
     private readonly snapshot: Snapshot,
     private readonly document: SchematicDocument,
     private readonly edits: SchematicEdit[],
     supplyNets: Set<string>,
-    private readonly conductors: Segment[],
   ) {
     for (const obj of document.drafting?.objects ?? [])
       if (obj.kind === "arrow" && /^n2s-supply-ink-[0-9a-f]{18}$/u.test(obj.id))
@@ -137,55 +154,64 @@ export class SupplyGlyphs {
         throw new Error("Native supply artwork collapsed on the page grid");
       original.push({ a, b, scale });
     }
-    const fitted = fitSupplyInk(landing, original, this.conductors);
-    for (const { a, b, scale } of fitted) {
-      const objectId = stableId("supply-ink", [id, strokes.length]);
-      const from = anchor(ownerId, ownerPosition, a),
-        to = anchor(ownerId, ownerPosition, b);
-      const styleOverride = {
-        arrowHead: "none",
-        arrowStart: "none",
-        arrowEnd: "none",
-        strokeScale: scale,
-      } as const;
-      markFloat(styleOverride, "strokeScale");
-      this.edits.push({
-        kind: "upsert_drafting_object",
-        object: {
-          id: objectId,
-          kind: "arrow",
-          locked: false,
-          zIndex: 0,
-          anchor: anchor(ownerId, ownerPosition, landing),
-          to,
-          styleOverride,
-          from,
-        },
+    // Port routes are extended after marker placement. Fit against the same
+    // final segments the editor commits, including those last extensions.
+    const at = this.edits.length;
+    this.pending.push((wires, inserted) => {
+      const ink: SchematicEdit[] = [];
+      const fitted = fitSupplyInk(landing, original, wires);
+      for (const { a, b, scale } of fitted) {
+        const objectId = stableId("supply-ink", [id, strokes.length]);
+        const from = anchor(ownerId, ownerPosition, a),
+          to = anchor(ownerId, ownerPosition, b);
+        const styleOverride = {
+          arrowHead: "none",
+          arrowStart: "none",
+          arrowEnd: "none",
+          strokeScale: scale,
+        } as const;
+        markFloat(styleOverride, "strokeScale");
+        ink.push({
+          kind: "upsert_drafting_object",
+          object: {
+            id: objectId,
+            kind: "arrow",
+            locked: false,
+            zIndex: 0,
+            anchor: anchor(ownerId, ownerPosition, landing),
+            to,
+            styleOverride,
+            from,
+          },
+        });
+        const stroke = {
+          objectId,
+          fromOffset: from.localOffset,
+          toOffset: to.localOffset,
+          strokeScale: scale,
+        };
+        markFloat(stroke, "strokeScale");
+        strokes.push(stroke);
+      }
+      if (!strokes.length)
+        throw new Error("Native supply symbol has no drawable artwork");
+      this.glyphs.push({
+        id,
+        netId,
+        owner,
+        anchorOffset: translate(landing, ownerPosition, -1),
+        style: negative
+          ? "negative-cap"
+          : sourceSymbol === "ground"
+            ? "ground"
+            : "positive-cap",
+        sourceSymbol,
+        rotation,
+        strokes,
       });
-      const stroke = {
-        objectId,
-        fromOffset: from.localOffset,
-        toOffset: to.localOffset,
-        strokeScale: scale,
-      };
-      markFloat(stroke, "strokeScale");
-      strokes.push(stroke);
-    }
-    if (!strokes.length)
-      throw new Error("Native supply symbol has no drawable artwork");
-    this.glyphs.push({
-      id,
-      netId,
-      owner,
-      anchorOffset: translate(landing, ownerPosition, -1),
-      style: negative
-        ? "negative-cap"
-        : sourceSymbol === "ground"
-          ? "ground"
-          : "positive-cap",
-      sourceSymbol,
-      rotation,
-      strokes,
+      // Keep the original transaction order and ID when nothing needed fitting.
+      this.edits.splice(at + inserted, 0, ...ink);
+      return ink.length;
     });
     return {
       x: round(origin.x + 14),
@@ -229,7 +255,14 @@ export class SupplyGlyphs {
         },
       });
   }
+  draw(wires: Segment[]) {
+    let inserted = 0;
+    for (const draw of this.pending.splice(0))
+      inserted += draw(wires, inserted);
+  }
   report() {
+    if (this.pending.length)
+      throw new Error("Supply drawings await native port routes");
     return { version: "native-supply-glyph-v1", glyphs: this.glyphs };
   }
 }

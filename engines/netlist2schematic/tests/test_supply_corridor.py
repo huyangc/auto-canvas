@@ -117,6 +117,21 @@ class SignalCorridorTests(unittest.TestCase):
             self.assertIs(pl, args[2])
             self.assertIs(result, args[4])
 
+    def test_prefilter_interrupts_pin_and_segment_scans_before_search(self):
+        from netlist2schematic.routing.orthogonal_router import RoutingFailure
+        args = fixture()
+        for stop in ('supply_corridor_limits', 'supply_corridor_excursions'):
+            def interrupt(deadline, stage):
+                self.assertIsNotNone(deadline)
+                if stage == stop:
+                    raise RoutingFailure('interrupt scan', {'reason': 'quality_time_budget'})
+            with patch.object(repair, 'check_deadline', interrupt), patch.object(
+                    repair, 'build_scene', side_effect=AssertionError('late scene construction')):
+                pl, result, report = repair.refine_candidate(*args, .2)
+                self.assertIs(result, args[4])
+                self.assertIs(pl, args[2])
+                self.assertEqual((report['attempts'], report['stop_reason']), (0, 'time_budget'))
+
     def test_new_path_misses_supply_ink_in_the_interior(self):
         args = fixture()
         scene = build_scene(*args[:4])

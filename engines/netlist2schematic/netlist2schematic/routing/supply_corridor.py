@@ -27,11 +27,16 @@ MAX_ATTEMPTS = 7
 MAX_SECONDS = .22
 
 
-def _limits(par, nets, placement, index, *, scene=None):
+def _limits(par, nets, placement, index, *, scene=None, deadline=None):
     """Use native lead tips. A fixed stub is a cheap prefilter before scene construction."""
     upper, lower, grounds = [], [], []
-    negative_tips = [r['anchor'][1] for r in scene.negative_connections] if scene else []
+    negative_tips = []
+    if scene:
+        for record in scene.negative_connections:
+            check_deadline(deadline, 'supply_corridor_limits')
+            negative_tips.append(record['anchor'][1])
     for net, members in nets.items():
+        check_deadline(deadline, 'supply_corridor_limits')
         symbol = par.power_marker_sym(net)
         if not symbol:
             continue
@@ -43,7 +48,9 @@ def _limits(par, nets, placement, index, *, scene=None):
             levels = lower
         else:
             levels = grounds
-        levels.extend(placement.pin_world(index[c], pin)[1] for c, pin in members)
+        for c, pin in members:
+            check_deadline(deadline, 'supply_corridor_limits')
+            levels.append(placement.pin_world(index[c], pin)[1])
     limits = {}
     if upper:
         limits[-1] = min(upper) - par.STUB_LEN
@@ -55,12 +62,17 @@ def _limits(par, nets, placement, index, *, scene=None):
     return limits
 
 
-def _excursions(routes, limits):
+def _excursions(routes, limits, deadline=None):
     work = []
     for net, lines in routes:
+        check_deadline(deadline, 'supply_corridor_excursions')
         for sign, edge in limits.items():
-            width = sum(abs(a[0] - b[0]) for a, b in lines
-                        if a[1] == b[1] and (a[1] - edge) * sign > EPS)
+            width = 0
+            for i, (a, b) in enumerate(lines):
+                if not i % 64:
+                    check_deadline(deadline, 'supply_corridor_excursions')
+                if a[1] == b[1] and (a[1] - edge) * sign > EPS:
+                    width += abs(a[0] - b[0])
             if width:
                 work.append((-width, sign, net))
     return sorted(work)
@@ -257,22 +269,22 @@ def refine_candidate(par, nets, pl, index, result, options, seconds, *, allow_ga
     if (seconds <= 0 or not validation.get('valid') or not hasattr(par, 'power_marker_sym')
             or getattr(pl, 'power_connections', None) is not None):
         return pl, result, None
-    limits = _limits(par, nets, pl, index)
-    work = _excursions(routes, limits)
-    if not work:
-        return pl, result, None
     report = dict(version=VERSION, before=metrics, changes=[], attempts=0,
                   stop_reason='examined', budget_seconds=min(seconds, MAX_SECONDS))
     initial = metrics['crossings']
     try:
+        limits = _limits(par, nets, pl, index, deadline=deadline)
+        work = _excursions(routes, limits, deadline)
+        if not work:
+            return pl, result, None
         scene = build_scene(par, nets, pl, index, options=options, deadline=deadline)
         if scene.power_connections is not None or scene.options.grid_step != 2:
             return pl, result, None
         if scene.negative_connections:
             # VEE can exit sideways or around its owner. Recheck before spending
             # any trial on a signal still inside the actual downward contacts.
-            limits = _limits(par, nets, pl, index, scene=scene)
-            work = _excursions(routes, limits)
+            limits = _limits(par, nets, pl, index, scene=scene, deadline=deadline)
+            work = _excursions(routes, limits, deadline)
             if not work:
                 return pl, result, None
         opened = False
@@ -307,7 +319,7 @@ def refine_candidate(par, nets, pl, index, result, options, seconds, *, allow_ga
                                           deadline=deadline)
                     if context.power_connections is not None:
                         continue
-                    bounds = _limits(par, nets, candidate, index, scene=context)
+                    bounds = _limits(par, nets, candidate, index, scene=context, deadline=deadline)
                 report['attempts'] += 1
                 improved = _attempt(par, nets, candidate, index, lines, context, net,
                                     sign, width, bounds, metrics, initial, deadline,

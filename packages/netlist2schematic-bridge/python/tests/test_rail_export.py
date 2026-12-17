@@ -25,6 +25,9 @@ class RailExportTests(unittest.TestCase):
         self.assertEqual(shared['origin'],[100,280])
         self.assertEqual(shared['anchor'],[100,260])
         self.assertEqual(shared['segments'],self.group['segments'])
+        self.assertEqual(shared['rail_taps'], [dict(component_id=name, pin='S')
+                                              for name in ('left', 'right')])
+        self.assertNotIn('rail_taps', independent)
         self.assertEqual(independent['net'],'0')
 
     def test_authored_markers_are_never_orphaned(self):
