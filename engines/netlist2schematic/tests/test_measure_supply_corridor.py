@@ -15,6 +15,25 @@ def drawing(lines):
 
 
 class MeasureCorridorTests(TestCase):
+    def test_measure_compact_glyph_at_actual_bar_instead_of_nominal_origin(self):
+        pic = drawing([((0, 70), (0, 100)), ((0, 100), (70, 100)), ((70, 100), (70, 70))])
+        pic['power'][0]['anchor'] = [50, 20]
+        pic['power'][1]['anchor'] = [50, 90]
+        profile = dict(net_names={'high': 'vdd', 'low': 'vss'})
+        def endpoint(x, y):
+            return {'fallbackPosition': dict(x=x, y=y)}
+        bar = {'id': 'bar', 'anchor': endpoint(50, 90), 'from': endpoint(44, 94), 'to': endpoint(56, 94)}
+        glyph = dict(netId='low', style='negative-cap', strokes=[dict(objectId='bar')])
+        plan = dict(powerMarkers=[dict(netId='high', style='positive-cap')],
+                    powerPresentation=dict(glyphs=[glyph]),
+                    edits=[dict(kind='upsert_drafting_object', object=bar)])
+        actual = measure(pic, plan=plan, profile=profile)
+        self.assertEqual(actual['symbol_returns'][0]['ref'], 94)
+        self.assertEqual(actual['signal_returns'], [])
+        bar['anchor'] = endpoint(50, 89)
+        with self.assertRaisesRegex(ValueError, 'does not match'):
+            measure(pic, plan=plan, profile=profile)
+
     def test_excludes_ports_disjoint_outings_and_boundary_wires(self):
         pic = drawing([((0, 12), (0, -40)), ((100, -20), (100, 20)),
                        ((0, 0), (100, 0))])
