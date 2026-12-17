@@ -42,11 +42,13 @@ class RailExportTests(unittest.TestCase):
             self.apply()
 
     def test_mixed_export_rechecks_restored_taps_before_mutation(self):
-        # Three authored markers for four taps allow just one of two rails.
-        self.profile['markers'] *= 3
-        self.wire['power'].extend(dict(component_id=name, pin='S', net='vss', symbol='ground')
-                                  for name in ('third', 'fourth'))
-        second = dict(self.group, ports=[['third', 'S'], ['fourth', 'S']])
+        # Two markers may directly touch the first two taps on the same net.
+        # The spare third seat cannot substitute for either contact.
+        self.profile['net_names']['high'] = 'vdd'
+        self.profile['markers'].extend([dict(net_id='high'), dict(net_id='high')])
+        self.wire['power'].extend(dict(component_id=name, pin='S', net='vdd', symbol='vdd-port')
+                                  for name in ('third', 'fourth', 'spare'))
+        second = dict(self.group, net='vdd', side='top', ports=[['third', 'S'], ['fourth', 'S']])
         original = deepcopy(self.wire)
         checked = []
 
@@ -62,5 +64,5 @@ class RailExportTests(unittest.TestCase):
         _apply_verified_rails(*params, check_subset=checked.append)
         self.assertEqual(checked, [[self.group], [self.group]])
         self.assertEqual([x['component_id'] for x in self.wire['power']],
-                         ['left', 'device', 'third', 'fourth'])
+                         ['left', 'device', 'third', 'fourth', 'spare'])
         self.assertEqual(self.wire['power'][0]['segments'], self.group['segments'])

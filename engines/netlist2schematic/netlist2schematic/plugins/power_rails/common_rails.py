@@ -43,25 +43,33 @@ def _tracks(ports, sign, options):
                     return
 
 
-def _blocked(a, b, blocks, owner=None):
+def _timed(items, deadline):
+    """Keep a single high fan-out track from consuming the export reserve."""
+    for i, item in enumerate(items):
+        if i % 64 == 0:
+            check_deadline(deadline, 'shared_tracks')
+        yield item
+
+
+def _blocked(a, b, blocks, owner=None, *, deadline=None):
     return any(index != owner and segment_hits_rect(a, b, box)
-               for index, box in blocks)
+               for index, box in _timed(blocks, deadline))
 
 
-def _runs(ports, sign, y, blocks, scale, options, gap):
+def _runs(ports, sign, y, blocks, scale, options, gap, deadline=None):
     """Split at obstacles. Never force an interior tap through another row."""
     lane = []
-    for p in ports:
+    for p in _timed(ports, deadline):
         x = p['point'][0]
         length = sign*(y-p['escape'][1])
         if not options.grid_step-EPS <= length <= 2*scale+EPS:
             continue
-        if _blocked(p['point'], (x, y), blocks, p['component']):
+        if _blocked(p['point'], (x, y), blocks, p['component'], deadline=deadline):
             continue
         if lane:
             last = lane[-1]['point'][0]
             if (x-last < options.center_spacing-EPS or
-                    x-last > gap+EPS or _blocked((last, y), (x, y), blocks)):
+                    x-last > gap+EPS or _blocked((last, y), (x, y), blocks, deadline=deadline)):
                 if len(lane) > 1:
                     yield lane
                 lane = []
@@ -73,7 +81,7 @@ def _runs(ports, sign, y, blocks, scale, options, gap):
 def _proposals(scene, ports, blocks, scale, deadline):
     """Prefer a complete rail, then give each supply its own first trial."""
     by_side = defaultdict(list)
-    for p in ports.values():
+    for p in _timed(ports.values(), deadline):
         side = supply_side(p)
         if side:
             by_side[p['net'], side].append(p)
@@ -87,7 +95,7 @@ def _proposals(scene, ports, blocks, scale, deadline):
         choices = []
         for y in _tracks(items, sign, scene.options):
             check_deadline(deadline, 'shared_tracks')
-            for run in _runs(items, sign, y, blocks, scale, scene.options, gap):
+            for run in _runs(items, sign, y, blocks, scale, scene.options, gap, deadline):
                 xs = [p['point'][0] for p in run]
                 # The length includes the vertical extension of every tap.
                 length = xs[-1]-xs[0]+sum(abs(y-p['point'][1]) for p in run)
@@ -132,17 +140,17 @@ def _seats(members, options):
     return list(dict.fromkeys(seats))
 
 
-def _label(group, shape, sign, boxes, lines):
+def _label(group, shape, sign, boxes, lines, deadline=None):
     rect = shape['rect']
     x, y = shape['origin']
     options = [(rect[2]+4, y+8, 'start'), (rect[0]-4, y+8, 'end'),
                (x, rect[1]-4 if sign == -1 else rect[3]+19, 'middle')]
     for lx, ly, align in options:
         bounds = _text_box(lx, ly, group['net'], align)
-        if any(_overlap(bounds, b, 3) for b in boxes):
+        if any(_overlap(bounds, b, 3) for b in _timed(boxes, deadline)):
             continue
         avoid = _inflate(bounds, 3)
-        if any(segment_hits_rect(a, b, avoid) for a, b in lines):
+        if any(segment_hits_rect(a, b, avoid) for a, b in _timed(lines, deadline)):
             continue
         return dict(text=group['net'], x=lx, y=ly, anchor=align, bounds=list(bounds))
     return None
@@ -201,21 +209,22 @@ def build_common_view(scene, routed, terminals, geometry, hints, *, scale, secon
                 attempted += 1
                 group['anchor'] = [x, y+sign*lift]
                 try:
-                    shape = _group_geometry(group, ports, geometry, options, scale)
+                    shape = _group_geometry(group, ports, geometry, options, scale, deadline)
                 except ValueError as exc:
                     rejected[str(exc)] += 1
                     continue
                 rect = shape['rect']
-                if (any(_overlap(rect, b, 3) for b in boxes)
-                        or any(segment_hits_rect(a, b, rect) for a, b in signals+existing)
-                        or _blocked(*shape['connector'], blocks)):
+                if (any(_overlap(rect, b, 3) for b in _timed(boxes, deadline))
+                        or any(segment_hits_rect(a, b, rect) for a, b in _timed(chain(signals, existing), deadline))
+                        or _blocked(*shape['connector'], blocks, deadline=deadline)):
                     rejected['occupied_cap'] += 1
                     continue
-                if any(segment_hits_rect(a,b,rect) for a,b in shape['segments'] for rect in retained):
+                if any(segment_hits_rect(a,b,rect) for a,b in shape['segments']
+                       for rect in _timed(retained, deadline)):
                     rejected['retained_symbol'] += 1
                     continue
                 label = _label(group, shape, sign, boxes+[rect],
-                               signals+existing+list(shape['segments']))
+                               signals+existing+list(shape['segments']), deadline)
                 if label is None:
                     rejected['label'] += 1
                     continue
