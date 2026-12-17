@@ -103,33 +103,55 @@ def apply_formal_view(path, profile, wire):
         return
     context = power_rails._load_context(path)
     formal._check_power(power, context)
-    _apply_verified_rails(profile, wire, power['view']['groups'], context['geometry']['pin'])
+
+    def check_subset(groups):
+        # Rebuild untouched taps, label obstacles and marker clearances from
+        # the original scene, including groups reserved by the editor.
+        power_rails._validate(context, {**power['view'], 'groups': groups})
+
+    _apply_verified_rails(profile, wire, power['view']['groups'], context['geometry']['pin'],
+                          check_subset=check_subset)
 
 
-def _apply_verified_rails(profile, wire, groups, local_pin):
+def _apply_verified_rails(profile, wire, groups, local_pin, *, check_subset=None):
     """Transfer validated electrical segments, preserving authored marker ownership."""
     available = Counter(item['net'] for item in wire['power'])
     authored = Counter(profile['net_names'][marker['net_id']] for marker in profile['markers'])
-    by_pin = {(item['component_id'], item['pin']): item for item in wire['power']}
+    kept = []
     for group in groups:
         net = group['net']
-        keys = [tuple(port) for port in group['ports']]
         # Never orphan an authored symbol, or fold separate native nets.
-        if available[net] - len(keys) + 1 < authored[net]:
-            continue
+        remaining = available[net] - len(group['ports']) + 1
+        if remaining >= authored[net]:
+            kept.append(group)
+            available[net] = remaining
+    if not kept:
+        return
+    if len(kept) < len(groups):
+        # A surviving rail could now hit the lead of a restored symbol.
+        # Refuse an uncertified mix before editing even one native tap.
+        if check_subset is None:
+            return
+        try:
+            check_subset(kept)
+        except ValueError:
+            return
+    by_pin = {(item['component_id'], item['pin']): item for item in wire['power']}
+    for group in kept:
+        net = group['net']
+        keys = [tuple(port) for port in group['ports']]
         bottom = group.get('side') == 'bottom'
         expected = 'ground' if bottom else 'vdd-port'
         if not all(by_pin[key]['net'] == net and by_pin[key]['symbol'] == expected for key in keys):
             raise ValueError('Supply group does not match native inputs')
-        first = by_pin[keys[0]]
         anchor = group['anchor']
         # The native editor represents VSS with the positive cap rotated 180°.
         # Its logical net and native supply ownership remain unchanged.
         origin = [a + (offset if bottom else -offset) for a, offset in zip(anchor, local_pin)]
-        first.update(anchor=anchor, origin=origin, segments=group['segments'])
+        by_pin[keys[0]] = dict(by_pin[keys[0]], anchor=anchor, origin=origin,
+                               segments=group['segments'])
         for key in keys[1:]:
             del by_pin[key]
-        available[net] -= len(keys) - 1
     wire['power'] = list(by_pin.values())
 
 
