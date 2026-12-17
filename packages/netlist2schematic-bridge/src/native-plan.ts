@@ -59,6 +59,7 @@ import {
 } from "./split-label.js";
 import { NEAR_CAP_LABEL } from "./label-nearness.js";
 import { SupplyGlyphs, supplySymbol } from "./supply-glyphs.js";
+import { clearFormalSeat } from "./supply-ink.js";
 import { signalPortLeaf } from "./signal-port.js";
 import {
   continuation,
@@ -416,11 +417,13 @@ function planOnGrid(
     if (id === undefined) throw new Error("Unknown engine net " + alias);
     return id;
   }
+  const signalSegments = Object.values(wire.routes).flat();
   const glyphs = new SupplyGlyphs(
     snapshot,
     doc,
     edits,
     new Set(wire.power.map((p) => nativeNet(p.net))),
+    signalSegments,
   );
   const removed = new Set([...doc.routes, ...doc.junctions].map((o) => o.id));
   for (const a of doc.annotations) {
@@ -668,6 +671,35 @@ function planOnGrid(
       if (i === -1) continue;
       const [match] = pool.splice(i, 1);
       if (match) reserved.set(item, match);
+    }
+  }
+  // Directly attached markers and authored routing (including MOS body
+  // defaults) keep their seats. Only a free port may choose a roomier tap.
+  for (const netId of protectedFormals) {
+    const pool = pools.get(netId);
+    const marker = pool?.[0];
+    if (
+      !pool ||
+      pool.length !== 1 ||
+      !marker?.interface ||
+      doc.routes.some((r) => r.netId === netId)
+    )
+      continue;
+    const symbol = snapshot.symbols[marker.instance_id]?.definition;
+    if (symbol?.id !== "port") continue;
+    const circle = symbol.primitives.find((p) => p.kind === "circle");
+    if (!circle || circle.kind !== "circle") continue;
+    const taps = power.filter(
+      (item) => item.net === profile.net_names[netId] && !reserved.has(item),
+    );
+    const seat = clearFormalSeat(
+      taps,
+      signalSegments,
+      Math.abs(circle.center.x) + circle.radius,
+    );
+    if (seat) {
+      reserved.set(seat, marker);
+      pool.shift();
     }
   }
   const reusedMarkerNets = new Set<string>();
