@@ -386,12 +386,28 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
             dict(reason='candidate_pipelines_failed', automatic_bus=False,
                  candidate_pipeline=deepcopy(report), stages=deepcopy(stages)))
 
-    _, placement, comps, nets, index, metadata, routed, quality, identifier = selected
-    # Notify embedding callers before presentation or export can time out.
-    # The observer receives only the immutable decision, never the live layout.
+    # Notify embedding callers before optional polish or export can time out.
+    # A corridor trial cannot change the identity of this winner.
     notify_selection = getattr(on_checkpoint, 'selected', None)
     if notify_selection is not None:
-        notify_selection(identifier)
+        notify_selection(selected[8])
+    if strategy_mode('NETLIST2SCHEMATIC_RSI_SIGNAL_CORRIDOR') == 'interior':
+        from netlist2schematic.flow.finish_corridor import finish
+        finished, evidence = finish(selected, par, routing, budget, presentation_check)
+        if evidence:
+            report['supply_corridor'] = evidence
+        if finished is not selected:
+            results = [finished if row is selected else row for row in results]
+            selected = finished
+            for record in records:
+                if str(record['candidate_id']) == selected[8] and record.get('status') == 'valid':
+                    record['selection_metrics'] = record.get('metrics')
+                    record.update(metrics=deepcopy(selected[6][1]), score=selected[7]['score'],
+                                  quality=deepcopy(selected[7]), metrics_stage='after_corridor')
+                    if evidence.get('presentation'):
+                        record['presentation_validation'] = deepcopy(evidence['presentation'])
+
+    _, placement, comps, nets, index, metadata, routed, quality, identifier = selected
     report.update(selected_candidate=identifier, selected_stage=metadata.get('routing_stage', 'normal'),
                   reference_fallback_used=identifier == '1', selection=deepcopy(selection),
                   stop_reason='independent_excellence' if direct else 'verified_candidates_compared',
