@@ -185,13 +185,8 @@ def _open_channel(placement, routes, gap, *, stagger=None):
 
     trial = copy(placement)
     trial.row_y = [y + extra if y > line else y for y in placement.row_y]
-    if getattr(placement, 'passive_local_offsets', None) is not None:
-        from netlist2schematic.common.passive_coordinates import LAYOUT_GUESTS
-        trial.passive_local_offsets = list(placement.passive_local_offsets)
-        for i, (dx, dy) in enumerate(placement.passive_local_offsets):
-            if dy and placement.comps[i]['symbol'] in LAYOUT_GUESTS:
-                delta = shift(placement.pos_of(i))[1] - trial.pos_of(i)[1]
-                trial.passive_local_offsets[i] = (dx, dy + delta)
+    # Never split an offset attachment from its row. If the logical axis and
+    # the actual device straddle this seam, the trial must be discarded.
     if any(trial.pos_of(i) != shift(placement.pos_of(i)) for i in range(len(placement.comps))):
         return None
     adjusted = []

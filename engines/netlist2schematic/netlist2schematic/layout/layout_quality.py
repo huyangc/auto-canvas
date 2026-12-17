@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from netlist2schematic.recognition.transistor_topology import common_kind
 
-from itertools import combinations
+from itertools import combinations, product
 
-from netlist2schematic.routing.routing_rules import canonical_topology, intersection
+from netlist2schematic.routing.routing_rules import canonical_topology, check_deadline, intersection
 
 
 def _length(segment):
@@ -58,13 +58,14 @@ def _role_layout(record):
     return {}
 
 
-def _structure_quality(pl, comps, index, structs):
+def _structure_quality(pl, comps, index, structs, deadline=None):
     positions = {name: pl.pos_of(i) for name, i in index.items()}
     alignment = dispersion = 0.0
     records = []
     by_id = {record.get('id'): record for record in structs}
     seen_alignments = set()
     for record in structs:
+        check_deadline(deadline, 'quality_structures')
         if record.get('confidence') == 'relation':
             continue
         members = [name for name in record.get('devices', ()) if name in positions]
@@ -107,7 +108,7 @@ def _structure_quality(pl, comps, index, structs):
     return alignment, dispersion, records
 
 
-def evaluate_quality(par, pl, comps, nets, index, routed, metrics, structs=()):
+def evaluate_quality(par, pl, comps, nets, index, routed, metrics, structs=(), *, deadline=None):
     """Measure one validated candidate; return only JSON-compatible values.
 
     ``metrics`` is accepted alongside final-route results for a stable caller
@@ -117,8 +118,9 @@ def evaluate_quality(par, pl, comps, nets, index, routed, metrics, structs=()):
     topologies = {}
     per_net = {}
     for net, segments in routed:
+        check_deadline(deadline, 'quality_networks')
         anchors = {pl.pin_world(index[name], pin) for name, pin in nets.get(net, ())}
-        topology = canonical_topology(segments, anchors)
+        topology = canonical_topology(segments, anchors, deadline=deadline)
         topologies[net] = topology
         wirelength = sum(map(_length, topology['runs']))
         bounds = None
@@ -140,8 +142,15 @@ def evaluate_quality(par, pl, comps, nets, index, routed, metrics, structs=()):
                         'crossings': 0, 'bends': bends}
     crossings = 0
     for first, second in combinations(sorted(topologies), 2):
-        points = {_proper_cross(a, b, c, d)
-                  for a, b in topologies[first]['runs'] for c, d in topologies[second]['runs']}
+        first_runs, second_runs = topologies[first]['runs'], topologies[second]['runs']
+        if deadline is None:
+            points = {_proper_cross(a, b, c, d) for a, b in first_runs for c, d in second_runs}
+        else:
+            points = set()
+            for i, ((a, b), (c, d)) in enumerate(product(first_runs, second_runs)):
+                if i % 128 == 0:
+                    check_deadline(deadline, 'quality_crossings')
+                points.add(_proper_cross(a, b, c, d))
         count = len(points - {None})
         crossings += count
         per_net[first]['crossings'] += count
@@ -150,7 +159,8 @@ def evaluate_quality(par, pl, comps, nets, index, routed, metrics, structs=()):
     bends = sum(row['bends'] for row in per_net.values())
     excess = sum(row['excess_detour'] for row in per_net.values())
     outside = sum(row['outside_length'] for row in per_net.values())
-    alignment, dispersion, structure_details = _structure_quality(pl, comps, index, structs)
+    alignment, dispersion, structure_details = _structure_quality(pl, comps, index, structs, deadline)
+    check_deadline(deadline, 'quality_complete')
     terms = {'wirelength': wirelength / 100.0, 'crossings': 1.5 * crossings,
              'bends': .15 * bends, 'detour': .5 * excess / 100.0,
              'alignment': alignment, 'dispersion': dispersion}

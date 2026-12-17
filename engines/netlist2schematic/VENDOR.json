@@ -1296,7 +1296,11 @@
     },
     "netlist2schematic/layout/layout_quality.py": {
       "sha256": "0f6563f456d5377f39e2f39937f13fec3cb22c3627a743365bec7ae151d223d5",
-      "upstreamBlob": "cc1e695da60d75d6ac0b815fee3e28ce11c3e720"
+      "upstreamBlob": "cc1e695da60d75d6ac0b815fee3e28ce11c3e720",
+      "local": {
+        "sha256": "298d9f37e20b6f505b5bd3790637211988b85c424b1fb617d128def603e5182e",
+        "task": "T277"
+      }
     },
     "netlist2schematic/layout/local_axis.py": {
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -4694,7 +4698,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "1faa0f6805958e572aef5d113160efbd085c7be7ccefc26a3109092b7aea33f8",
+        "sha256": "09b176cf9f37637a35522cba0096732f8bdf5deeab224416c9f0b2acdd728ebd",
         "task": "T277",
         "added": true
       }
@@ -4703,7 +4707,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "177f4be2d86335294fe09cbd242276293061609d21018fd4747e4bbcdb5cb880",
+        "sha256": "35a7aeb715222bb5430030f6544087df29e2e8d586426cb9fdc6ac77042b0768",
         "task": "T277",
         "added": true
       }
@@ -4712,7 +4716,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "f019627c2924336631b7a787b22b4b5b0190de290c4d07e65cf2a70f52e2ecf0",
+        "sha256": "cad578fe7f72253bab77cd45b3334b7132075a8ccd4bd93b0c58bc97f31fa3d0",
         "task": "T277",
         "added": true
       }
@@ -4763,5 +4767,5 @@
       }
     }
   },
-  "localChangesSha256": "7c4b6e110441710a7b70998d0359f3acf256870e48f681c180712d7f30b43709"
+  "localChangesSha256": "a82c00a3f018f98b5af16c9d487123f650ae8f2a6d495fe6c1034f3bed90f830"
 }
