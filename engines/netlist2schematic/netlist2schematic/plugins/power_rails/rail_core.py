@@ -214,9 +214,11 @@ def validate_view(scene, routed, terminals, geometry, view, hints, *, scale, dea
         if any(segment_distance(a, b, c, d) < scene.options.center_spacing-EPS
                for a, b in shape['segments'] for c, d in others):
             raise ValueError('Independent local supply groups would collide')
-        topology = canonical_topology(shape['segments'], [*map(tuple, (p['point'] for p in shape['members'])), shape['anchor']])
+        topology = canonical_topology(shape['segments'],
+            [*map(tuple, (p['point'] for p in shape['members'])), shape['anchor']], deadline=deadline)
         pending, visited = [shape['anchor']], {shape['anchor']}
         while pending:
+            check_deadline(deadline, 'power_rail_geometry')
             for point in topology['adjacency'].get(pending.pop(), ()):
                 if point not in visited:
                     pending.append(point); visited.add(point)
@@ -243,7 +245,8 @@ def validate_view(scene, routed, terminals, geometry, view, hints, *, scale, dea
             'markers_after': len(terminals)-len(seen)+len(groups),
             'markers_removed': len(seen)-len(groups),
             'power_wirelength': sum(abs(a[0]-b[0])+abs(a[1]-b[1])
-                for net in rebuilt.power_nets for a, b in canonical_topology(rebuilt.fixed_segments.get(net, ()))['runs'])}
+                for net in rebuilt.power_nets
+                for a, b in merge_runs(rebuilt.fixed_segments.get(net, ()), deadline=deadline))}
 
 
 def _signal_clearance(runs, proposed, spacing, deadline=None):
