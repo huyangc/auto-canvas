@@ -21,6 +21,15 @@ from netlist2schematic.plugins.power_rails import power_rails as supply
 
 
 class FormalOutputTests(unittest.TestCase):
+    def test_directional_caption_variant_gets_its_own_formal_identity(self):
+        view = dict(version='legacy', scale=1, groups=[])
+        power = dict(view=view.copy(), original_file_sha256='same', dependencies=[])
+        legacy = plugin._identity(power, {}, 'Title')
+        self.assertEqual(legacy['power_geometry'], view)
+        power['view']['vss_captions'] = 'native-vss-v1'
+        tagged = plugin._identity(power, {}, 'Title')
+        self.assertNotEqual(supply._digest(tagged), supply._digest(legacy))
+
     @classmethod
     def setUpClass(cls):
         cls.temp=tempfile.TemporaryDirectory(prefix='formal-output-tests-')

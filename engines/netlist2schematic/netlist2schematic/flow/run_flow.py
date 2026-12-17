@@ -594,6 +594,9 @@ def _postprocess_routes(data, par, placement, comps, nets, comp_index, routed_re
     routed, metrics, validation = routed_result
     _validate_route_tradeoff(route_tradeoff)
     data = deepcopy(data)
+    # A fresh cleanup supersedes the previous publication. Keep its candidate
+    # selection history, but only restore the live repair record on exact replay.
+    corridor = data.pop('supply_corridor', None)
     automatic = seconds == 'auto'
     reason = ('bus_fallback' if is_bus_layout({**data, 'validation': validation}) else
               'disabled' if policy == 'off' else 'zero_budget' if seconds == 0 else None)
@@ -629,12 +632,19 @@ def _postprocess_routes(data, par, placement, comps, nets, comp_index, routed_re
     else:
         selection_matches = (previous_selection.get('mode', 'fixed') == 'fixed'
             and isinstance(previous, dict) and previous.get('budget_seconds') == seconds)
-    if (allow_verified_replay and isinstance(previous, dict)
+    same_rules = (allow_verified_replay and isinstance(previous, dict)
             and previous.get('version') == VERSION
             and previous.get('tradeoff', {}).get('policy', 'strict') == route_tradeoff
+            and previous.get('routing_parameters') == routing_parameters)
+    if same_rules and corridor is not None and candidate_limit is None and previous.get('mode') == policy:
+        from netlist2schematic.flow.finish_corridor import matches_replay
+        if matches_replay(data, par, corridor, routed, metrics, seconds):
+            data['supply_corridor'] = dict(corridor, verified_saved_replay=True)
+            data['route_simplification']['verified_saved_replay'] = True
+            return data, routed_result
+    if (same_rules and corridor is None
             and previous.get('parameters',{}).get('max_candidates') == (512 if candidate_limit is None else candidate_limit)
             and selection_matches
-            and previous.get('routing_parameters') == routing_parameters
             and previous.get('context_sha256') == context_sha
             and previous.get('output_routes_sha256') == _routes_sha256(routed)):
         data['route_simplification'] = deepcopy(previous)
@@ -1062,6 +1072,9 @@ def _finish(data, par, placement, comps, nets, comp_index, base, destination,
             data['power_connections'] = power_records
             data['directional_power'] = {'version':'opposed-supply-exit-v1',
                 'reason':'legacy_supply_lead_opposes_real_pin', 'symbol_geometry_unchanged':True}
+    if candidate_cleanup and candidate_cleanup.get('finished_corridor') and 'supply_corridor' in data:
+        from netlist2schematic.flow.finish_corridor import replay_identity
+        data['supply_corridor']['replay'] = replay_identity(data, par, simplify_seconds)
     placement.routing_stage = data.get('routing_stage', 'normal')
     destination.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.sa-stage-', dir=destination) as directory:
