@@ -63,7 +63,7 @@ def tap_gap_limit(scene, scale):
     return max(4*scale, 6*median(extents) if extents else 0)
 
 
-def _group_geometry(group, ports, geometry, options, scale):
+def _group_geometry(group, ports, geometry, options, scale, deadline=None):
     identities = group.get('ports')
     if not isinstance(identities, list) or len(identities) < 2:
         raise ValueError('A shared rail requires at least two original terminals')
@@ -111,7 +111,8 @@ def _group_geometry(group, ports, geometry, options, scale):
         raise ValueError('Shared symbol needs a real unobstructed pin-entry corridor')
     branches = [(tuple(p['point']), (p['point'][0], y)) for p in members]
     connector = ((anchor[0], y), anchor)
-    segments = canonical_topology([*branches, ((xs[0], y), (xs[-1], y)), connector])['segments']
+    segments = canonical_topology([*branches, ((xs[0], y), (xs[-1], y)), connector],
+                                  deadline=deadline)['segments']
     return dict(members=members, origin=origin, rect=rect, entry=(anchor, entry),
                 connector=connector, segments=segments, anchor=anchor, box=b,
                 rotation=180 if sign == 1 else 0)
@@ -135,7 +136,7 @@ def validate_view(scene, routed, terminals, geometry, view, hints, *, scale, dea
         check_deadline(deadline, 'power_rail_geometry')
         if ('side' in group) != (view['version'] == COMMON_VERSION):
             raise ValueError('Shared supply plan and side do not agree')
-        shape = _group_geometry(group, ports, geometry, scene.options, scale)
+        shape = _group_geometry(group, ports, geometry, scene.options, scale, deadline)
         if gap is not None:
             taps = sorted(p['point'][0] for p in shape['members'])
             if any(b-a > gap+EPS for a,b in zip(taps,taps[1:])):

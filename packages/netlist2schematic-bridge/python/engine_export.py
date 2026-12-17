@@ -120,6 +120,11 @@ def _apply_verified_rails(profile, wire, groups, local_pin, *, check_subset=None
     kept = []
     for group in groups:
         net = group['net']
+        # The profile carries authored markers but no direct-contact map.
+        # Even with spare seats, two markers could both require the same
+        # merged tap. Preserve this net's original seats in that case.
+        if authored[net] > 1:
+            continue
         # Never orphan an authored symbol, or fold separate native nets.
         remaining = available[net] - len(group['ports']) + 1
         if remaining >= authored[net]:
