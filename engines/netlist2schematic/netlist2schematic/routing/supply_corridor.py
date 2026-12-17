@@ -201,7 +201,7 @@ def _benefit(old, new, width, options, initial):
 
 
 def _attempt(par, nets, pl, index, routes, scene, net, sign, width, limits, before,
-             initial, deadline):
+             initial, deadline, *, unshifted=None):
     table = dict(routes)
     pieces = _cut(scene, net, table[net], sign, limits[sign], deadline)
     if not pieces:
@@ -225,6 +225,13 @@ def _attempt(par, nets, pl, index, routes, scene, net, sign, width, limits, befo
     if not _benefit(before, metrics, width, scene.options, initial):
         return None
     after = crossing_identities(analysis['topologies'], scene.power_nets, deadline)
+    if unshifted is not None:
+        # The graph search must see the opened channel. The spacing audit
+        # must also charge crossings moved by opening it, on *every* net.
+        original_scene, original_routes = unshifted
+        original = {name: canonical_topology(lines, original_scene.all_pins.get(name, ()), deadline)
+                    for name, lines in original_routes}
+        crosses = crossing_identities(original, original_scene.power_nets, deadline)
     density = crossing_spacing(crosses, after, 2 * scene.options.cross_clearance, deadline)
     if density['conflict'] is not None:
         return None
@@ -290,7 +297,8 @@ def refine_candidate(par, nets, pl, index, result, options, seconds, *, allow_ga
                     bounds = _limits(par, nets, candidate, index)
                 report['attempts'] += 1
                 improved = _attempt(par, nets, candidate, index, lines, context, net,
-                                    sign, width, bounds, metrics, initial, deadline)
+                                    sign, width, bounds, metrics, initial, deadline,
+                                    unshifted=(scene, routes) if stretch else None)
                 if improved is None:
                     continue
                 routes, metrics = improved

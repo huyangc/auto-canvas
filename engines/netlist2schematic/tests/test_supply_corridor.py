@@ -153,6 +153,57 @@ class SignalCorridorTests(unittest.TestCase):
         scene.marker_rects.append(('VSS', (0,14,50,36)))
         self.assertIsNone(repair._gap(scene,wires,-1))
 
+    def test_spacing_includes_crossings_moved_together_below_a_seam(self):
+        api, nets, _, index, result, options = fixture()
+
+        class CrossingRow(Row):
+            def pos_of(self, i):
+                if i < 2:
+                    return super().pos_of(i)
+                return (400, 600, 500, 500)[i-2], self.row_y[(1, 1, 2, 3)[i-2]]
+
+            def pin_dir(self, i, pin):
+                if i < 2:
+                    return super().pin_dir(i, pin)
+                return ('east', 'west', 'south', 'north')[i-2]
+
+            def pin_world(self, i, pin):
+                x, y = super().pin_world(i, pin)
+                return x + {'L': -10, 'R': 10}.get(pin, 0), y
+
+        # Two already legal crossings 20 units apart on an unrelated row.
+        pl = CrossingRow(-1, 0, 1)
+        pl.row_y.extend([240, 140, 340])
+        for name in ['left', 'right', 'upper', 'lower']:
+            index[name] = len(pl.comps)
+            pl.comps.append(dict(id=name, symbol='island'))
+            pl.orient.append(0)
+        wires = list(result[0])
+        for net, pair, pin in [('cross', ('left', 'right'), 'G'),
+                               ('a', ('upper', 'lower'), 'L'), ('b', ('upper', 'lower'), 'R')]:
+            nets[net] = [(name, pin) for name in pair]
+            wires.append((net, [tuple(pl.pin_world(index[c], pin) for c in pair)]))
+        source = validate_final_routes(api, nets, pl, index, wires)
+        args = api, nets, pl, index, source, options
+        self.assertEqual(source[1]['crossings'], 2)
+        self.assertTrue(repair.refine_candidate(*args, 1)[2]['changes'])
+        real = repair.reconnect
+
+        def gap_needed(scene, *args):
+            if scene.all_pins['cross'][0][1] == 240:
+                return None
+            return real(scene, *args)
+
+        # The identical repair now requires a stretch. Even though the two
+        # crossings move together, both must satisfy the new 24-unit rule.
+        with patch.object(repair, '_gap', return_value=(110, 2)), \
+                patch.object(repair, 'reconnect', side_effect=gap_needed) as calls:
+            pose, routed, report = repair.refine_candidate(*args, 1)
+        self.assertGreaterEqual(calls.call_count, 2)
+        self.assertEqual(report['changes'], [])
+        self.assertIs(pose, pl)
+        self.assertIs(routed, source)
+
     def test_never_reacquire_spent_crossings_or_trade_extra_length(self):
         options = RoutingOptions()
         base = dict(wirelength=1000, bends=8, crossings=2)

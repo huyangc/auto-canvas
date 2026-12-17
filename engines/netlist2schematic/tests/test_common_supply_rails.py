@@ -87,6 +87,26 @@ class CommonRailsTests(unittest.TestCase):
         self.assertEqual([len(g['ports']) for g in plan['groups']],[2,2])
         self.assertEqual(self.audit(data, plan)['merged_terminals'],4)
 
+    def test_obstacles_beyond_the_rail_allow_gap_seats_then_subgroups(self):
+        for sign in (-1, 1):
+            for count in (3, 5):
+                xs = [150*i for i in range(count)]
+                data = supply_pair(xs, bottom=sign == 1)
+                # Horizontal rail is clear; only the cap seats face barriers.
+                # With five taps also close both central gaps, leaving a
+                # usable seat only beside a smaller group on either end.
+                for x in xs + ([225, 375] if count == 5 else []):
+                    data[1].append((str(x), [((x, 100+sign*62), (x, 100+sign*180))]))
+                plan = self.plan(data)
+                checked = self.audit(data, plan)
+                if count == 3:
+                    self.assertEqual(checked['markers_after'], 1)
+                else:
+                    self.assertLess(checked['markers_after'], count)
+                    self.assertGreater(checked['markers_after'], 1)
+                self.assertLessEqual(plan['diagnostics']['attempted'], core.MAX_TRIALS)
+                self.assertLessEqual(plan['diagnostics']['audits'], 16)
+
     def test_side_entry_body_label_and_remote_paths_do_not_merge(self):
         a,b,c,d = (supply_pair() for _ in range(4))
         a[2][0]['direction']=(1,0)
