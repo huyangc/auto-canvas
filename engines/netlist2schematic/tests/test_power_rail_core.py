@@ -31,6 +31,15 @@ def fixture(xs=(0, 150), nets=None, shift=(0, 0)):
 
 
 class PowerRailCoreTests(unittest.TestCase):
+    def test_interrupts_a_single_large_scan_before_the_tail(self):
+        from netlist2schematic.routing.orthogonal_router import RoutingFailure
+        kept = []
+        with patch('netlist2schematic.routing.routing_rules.perf_counter', side_effect=[1., 3.]):
+            with self.assertRaises(RoutingFailure):
+                kept.extend(core._geometry_scan(range(1000), 2.))
+        self.assertEqual(kept, list(range(32)))
+        self.assertEqual(list(core._geometry_scan(range(55), None)), list(range(55)))
+
     def build(self, values=None, **kwargs):
         values = values or fixture()
         return core.build_view(*values, scale=100, **kwargs)

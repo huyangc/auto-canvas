@@ -29,7 +29,12 @@ function separated({ a, b }: InkBox, [[x, y], [u, v]]: Segment, gap: number) {
   return dx * dx + dy * dy >= gap * gap;
 }
 
-export type SupplyObstacle = { center: Point; radius: number } | InkBox;
+export type SupplyObstacle =
+  | { center: Point; radius: number }
+  | InkBox
+  | {
+      accepts: (suffix: Segment[]) => boolean;
+    };
 
 // Direct library caps are not routed segments. Keep the stem and filled
 // bar separate so the empty corners beside a stem remain available.
@@ -62,11 +67,39 @@ export function librarySupplyInk(
 // Only test the actual added suffix. Its earlier points may have been
 // trimmed when the extension first met an existing branch of the same net.
 export function clearsPowerPorts(ink: SupplyObstacle[], suffix: Segment[]) {
+  if (!suffix.length) return true;
   return ink.every((part) => {
+    if ("accepts" in part) return part.accepts(suffix);
     const bounds = "center" in part ? { a: part.center, b: part.center } : part;
     const gap = "radius" in part ? part.radius + 2 : 2;
     return suffix.every((segment) => separated(bounds, segment, gap));
   });
+}
+
+// Editable artwork can shrink, so a fixed rectangle would discard useful
+// seats. Refit only when a proposed lead enters the full stroke envelope.
+export function glyphGuard(
+  landing: Point,
+  original: InkLine[],
+  existing: () => Segment[],
+): SupplyObstacle {
+  const points = [landing, ...original.flatMap(({ a, b }) => [a, b])];
+  const xs = points.map((p) => p.x),
+    ys = points.map((p) => p.y);
+  const box = {
+    a: { x: Math.min(...xs), y: Math.min(...ys) },
+    b: { x: Math.max(...xs), y: Math.max(...ys) },
+  };
+  return {
+    accepts(suffix) {
+      if (suffix.every((s) => separated(box, s, 6))) return true;
+      // Match draw(), including the leads of ports already seated. A failed
+      // fit returns the original symbol, which can intersect the new lead.
+      const wires = [...existing(), ...suffix];
+      const fitted = fitSupplyInk(landing, original, wires);
+      return fitted.every((l) => wires.every((w) => separated(l, w, 3)));
+    },
+  };
 }
 
 // A declared port carries an open circle in addition to the editable supply

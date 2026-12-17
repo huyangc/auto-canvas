@@ -3,6 +3,7 @@ import { parseProject } from "@icm/project-protocol";
 import { applyNativePlan } from "../src/apply.js";
 import { buildNativePlan } from "../src/native-plan.js";
 import { signalPortLeaf } from "../src/signal-port.js";
+import { glyphGuard } from "../src/supply-ink.js";
 import { compileSnapshot } from "../src/profile.js";
 import { browserResult, verifyWebWinner } from "../src/web-result.js";
 import { fixture } from "./apply-fixture.js";
@@ -51,6 +52,24 @@ it("tries a shorter lead when the original extension crosses a library cap", () 
     powerInk: [{ a: { x, y: -12 }, b: { x, y: 8 } }],
   });
   expect(next.tap).toEqual(first.tap);
+  expect(next.anchor.x).toBeLessThan(x);
+});
+
+it("picks a different signal lead when even a compact junction cap cannot clear it", () => {
+  const first = signalPortLeaf(branch());
+  const x = first.anchor.x - 2;
+  const landing = { x, y: -8 };
+  const powerInk = [
+    glyphGuard(
+      landing,
+      [
+        { a: landing, b: { x, y: 10 }, scale: 1 },
+        { a: { x: x - 10, y: 11 }, b: { x: x + 10, y: 11 }, scale: 2 },
+      ],
+      () => [],
+    ),
+  ];
+  const next = signalPortLeaf({ ...branch(), powerInk });
   expect(next.anchor.x).toBeLessThan(x);
 });
 
@@ -133,6 +152,7 @@ it("replays port-only edits with unchanged device poses, pin order and core inte
   const plan = buildNativePlan(snapshot, profile, wire, {
     reseatSignalPorts: true,
   });
+  expect(plan.reseatedSignalPorts).toBe(true);
   const options = {
     project: snapshot.project,
     bytes,

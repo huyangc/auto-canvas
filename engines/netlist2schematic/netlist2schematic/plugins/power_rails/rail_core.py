@@ -118,6 +118,17 @@ def _group_geometry(group, ports, geometry, options, scale, deadline=None):
                 rotation=180 if sign == 1 else 0)
 
 
+def _geometry_scan(rows, deadline):
+    """Bound work inside a single high-fanout rail, even for one long lead."""
+    if deadline is None:
+        yield from rows
+        return
+    for index, item in enumerate(rows):
+        if index % 32 == 0:
+            check_deadline(deadline, 'power_rail_geometry')
+        yield item
+
+
 def validate_view(scene, routed, terminals, geometry, view, hints, *, scale, deadline=None):
     """Independently reconstruct and audit every changed lead and glyph.
 
@@ -185,26 +196,26 @@ def validate_view(scene, routed, terminals, geometry, view, hints, *, scale, dea
         corridor_scene = deepcopy(scene)
         corridor_scene.pins = {net: [Pin(net, p['component'], p['pin'], tuple(p['point']),
             tuple(p['escape']), tuple(p['direction'])) for p in shape['members']]}
-        for a, b in shape['segments']:
-            for component, rect in scene.body_rects:
+        for a, b in _geometry_scan(shape['segments'], deadline):
+            for component, rect in _geometry_scan(scene.body_rects, deadline):
                 if not corridor_scene.body_allowed(net, a, b, component, rect):
                     raise ValueError('Shared supply lead enters a device protection zone')
-            for owner, rect, identity in all_shapes:
+            for owner, rect, identity in _geometry_scan(all_shapes, deadline):
                 if segment_hits_rect(a, b, rect) and not (
                         identity == number and _in_corridor(a, b, rect, shape['entry'])):
                     raise ValueError('Shared supply lead enters a supply-symbol protection zone')
-            if any(segment_hits_rect(a, b, _inflate(box, 3)) for box in old_texts):
+            if any(segment_hits_rect(a, b, _inflate(box, 3)) for box in _geometry_scan(old_texts, deadline)):
                 raise ValueError('Shared supply lead overlaps existing text')
-        for owner, rect, identity in all_shapes:
+        for owner, rect, identity in _geometry_scan(all_shapes, deadline):
             if identity != number and _overlap(rect, shape['rect']):
                 raise ValueError('Shared supply symbol overlaps another supply symbol')
-        if any(segment_hits_rect(a, b, shape['rect']) for _, lines in routed for a, b in lines):
+        if any(segment_hits_rect(a, b, shape['rect']) for _, lines in routed for a, b in _geometry_scan(lines, deadline)):
             raise ValueError('New supply symbol overlaps a signal wire')
         if view['version'] == COMMON_VERSION and any(
-                segment_hits_rect(a, b, shape['rect']) for p in untouched
+                segment_hits_rect(a, b, shape['rect']) for p in _geometry_scan(untouched, deadline)
                 for a, b in p.get('segments', [p['stub']])):
             raise ValueError('New supply symbol overlaps an independent supply lead')
-        if any(_overlap(shape['rect'], box, 3) for box in old_texts):
+        if any(_overlap(shape['rect'], box, 3) for box in _geometry_scan(old_texts, deadline)):
             raise ValueError('New supply symbol overlaps existing text')
         # Separate local rails of the same net remain distinct visible groups.
         others = [tuple(map(tuple, line)) for p in untouched if p['net'] == net
@@ -212,7 +223,7 @@ def validate_view(scene, routed, terminals, geometry, view, hints, *, scale, dea
         others.extend(line for i, (g, s) in enumerate(zip(groups, shapes))
                       if i != number and g['net'] == net for line in s['segments'])
         if any(segment_distance(a, b, c, d) < scene.options.center_spacing-EPS
-               for a, b in shape['segments'] for c, d in others):
+               for a, b in _geometry_scan(shape['segments'], deadline) for c, d in _geometry_scan(others, deadline)):
             raise ValueError('Independent local supply groups would collide')
         topology = canonical_topology(shape['segments'],
             [*map(tuple, (p['point'] for p in shape['members'])), shape['anchor']], deadline=deadline)
@@ -231,9 +242,9 @@ def validate_view(scene, routed, terminals, geometry, view, hints, *, scale, dea
         bounds = _text_box(*point, net, label['anchor'])
         if list(bounds) != label.get('bounds'):
             raise ValueError('Shared supply text bounds do not match its visible text')
-        if (any(_overlap(bounds, box, 3) for box in occupied_texts) or
-                any(_overlap(bounds, rect, 3) for _, rect in rebuilt.body_rects+rebuilt.marker_rects) or
-                any(segment_hits_rect(a, b, _inflate(bounds, 3)) for a, b in all_lines)):
+        if (any(_overlap(bounds, box, 3) for box in _geometry_scan(occupied_texts, deadline)) or
+                any(_overlap(bounds, rect, 3) for _, rect in _geometry_scan(rebuilt.body_rects+rebuilt.marker_rects, deadline)) or
+                any(segment_hits_rect(a, b, _inflate(bounds, 3)) for a, b in _geometry_scan(all_lines, deadline))):
             raise ValueError('Shared supply text is not in a free readable position')
         label_limit = max(scale, 4*scene.options.cross_clearance) if view['version'] == COMMON_VERSION else scale
         if min(abs(point[0]-shape['anchor'][0])+abs(point[1]-shape['anchor'][1]),
