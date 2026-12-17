@@ -213,6 +213,24 @@ def _benefit(old, new, width, options, initial):
             bends * options.bend_cost + EPS)
 
 
+def _outside(topologies, supplies, limits, deadline):
+    """Measure horizontal exposure independently for each net and each boundary."""
+    spans = {}
+    for name, topology in topologies.items():
+        if name in supplies:
+            continue
+        for i, (a, b) in enumerate(topology['runs']):
+            if i % 64 == 0:
+                check_deadline(deadline, 'supply_corridor_exposure')
+            if a[1] != b[1]:
+                continue
+            for side, y in limits.items():
+                if side * (a[1] - y) > EPS:
+                    key = name, side
+                    spans[key] = spans.get(key, 0) + abs(a[0]-b[0])
+    return spans
+
+
 def _attempt(par, nets, pl, index, routes, scene, net, sign, width, limits, before,
              initial, deadline, *, unshifted=None):
     table = dict(routes)
@@ -241,9 +259,15 @@ def _attempt(par, nets, pl, index, routes, scene, net, sign, width, limits, befo
     if unshifted is not None:
         # The graph search must see the opened channel. The spacing audit
         # must also charge crossings moved by opening it, on *every* net.
-        original_scene, original_routes = unshifted
+        original_scene, original_routes, original_limits = unshifted
         original = {name: canonical_topology(lines, original_scene.all_pins.get(name, ()), deadline)
                     for name, lines in original_routes}
+        # A shifted tap can leave another horizontal run outside. Don't pay
+        # for one rescued net by creating an outing on a different boundary.
+        old_spans = _outside(original, original_scene.power_nets, original_limits, deadline)
+        new_spans = _outside(analysis['topologies'], scene.power_nets, limits, deadline)
+        if any(span > old_spans.get(key, 0) + EPS for key, span in new_spans.items()):
+            return None
         crosses = crossing_identities(original, original_scene.power_nets, deadline)
     density = crossing_spacing(crosses, after, 2 * scene.options.cross_clearance, deadline)
     if density['conflict'] is not None:
@@ -318,7 +342,7 @@ def refine_candidate(par, nets, pl, index, result, options, seconds, *, allow_ga
                 report['attempts'] += 1
                 improved = _attempt(par, nets, candidate, index, lines, context, net,
                                     sign, width, bounds, metrics, initial, deadline,
-                                    unshifted=(scene, routes) if stretch else None)
+                                    unshifted=(scene, routes, limits) if stretch else None)
                 if improved is None:
                     continue
                 routes, metrics = improved

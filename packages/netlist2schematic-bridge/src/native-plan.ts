@@ -1169,6 +1169,7 @@ function planOnGrid(
         landing: raw.landing,
         rotation: initialRotation,
         pitch: grid,
+        powerCircles: circles,
       });
     if (leaf) bodies?.push(leaf.bounds);
     const direction = leaf?.direction ?? initialDirection,

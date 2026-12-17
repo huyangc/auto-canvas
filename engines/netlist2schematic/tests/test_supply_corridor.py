@@ -55,6 +55,17 @@ def fixture(sign=-1, dx=0, mirror=1, signal='drive'):
 
 
 class SignalCorridorTests(unittest.TestCase):
+    def test_opening_a_channel_must_not_expose_an_unrelated_signal(self):
+        tags = {'old': canonical_topology([((0, -20), (100, -20))]),
+                'inside': canonical_topology([((0, 2), (80, 2))]),
+                'VDD': canonical_topology([((0, -4), (50, -4))])}
+        before = repair._outside(tags, {'VDD'}, {-1: 0}, None)
+        del tags['old']
+        after = repair._outside(tags, {'VDD'}, {-1: 8}, None)
+        self.assertEqual(before, {('old', -1): 100})
+        self.assertEqual(after, {('inside', -1): 80})
+        self.assertTrue(any(v > before.get(k, 0) for k, v in after.items()))
+
     def test_real_taps_translation_mirror_rename_and_both_sides(self):
         for sign in (-1, 1):
             for dx, mirror, net in [(0, 1, 'drive'), (-72, -1, 'abc')]:
@@ -355,7 +366,23 @@ class WinnerTests(unittest.TestCase):
                                  lambda proposal: self.fail('Cannot export a late proposal'))
         self.assertIs(row, self.row)
         self.assertFalse(report['applied'])
-        self.assertEqual(report['stop_reason'], 'publication_reserve')
+        self.assertEqual(report['stop_reason'], 'rescore_timeout')
+
+    def test_local_budget_expiring_during_rescore_excludes_optional_export(self):
+        from netlist2schematic.layout import layout_quality
+        from time import perf_counter
+        original = layout_quality.evaluate_quality
+        def slow(*args, deadline, **kwargs):
+            self.assertLessEqual(deadline-perf_counter(), repair.MAX_SECONDS)
+            value = original(*args, **kwargs)
+            clock.return_value = deadline + .01
+            return value
+        with patch('netlist2schematic.flow.finish_corridor.perf_counter', return_value=perf_counter()) as clock, \
+                patch.object(layout_quality, 'evaluate_quality', side_effect=slow):
+            row, report = finish(self.row, self.api, self.options, DiagramBudget(0),
+                                 lambda proposal: self.fail('Late formal check'))
+        self.assertIs(row, self.row)
+        self.assertEqual(report['stop_reason'], 'rescore_timeout')
         self.assertNotIn('finished_corridor', self.cleanup)
 
     def test_verification_must_not_take_the_publication_reserve(self):
