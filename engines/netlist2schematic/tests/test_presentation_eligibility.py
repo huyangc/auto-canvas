@@ -13,6 +13,33 @@ from tests import test_candidate_pipeline as pipeline_tests
 
 
 class PresentationEligibilityTests(unittest.TestCase):
+    def test_only_optional_export_is_bounded_by_the_full_drawing_reserve(self):
+        from netlist2schematic.flow.finish_corridor import EXPORT_RESERVE
+        with patch('netlist2schematic.flow.candidate_state.snapshot', return_value={}), \
+                patch('netlist2schematic.flow.corridor_check.verify',
+                      side_effect=TimeoutError) as attempt:
+            checked = checker(Path('unread.cir'), None, None, 7,
+                              DiagramBudget(EXPORT_RESERVE+1, clock=lambda: 0.), 'auto', 'hash')
+            result = checked.for_corridor((None,) * 8 + ('2',))
+        self.assertEqual(attempt.call_args.args[-1], 1.)
+        self.assertEqual(result['status'], 'not_checked')
+        self.assertEqual(result['reason'], 'formal_check_timeout')
+
+    def test_timeout_kills_and_reaps_the_optional_exporter(self):
+        from netlist2schematic.flow import corridor_check as task
+        with patch.object(task.subprocess, 'Popen') as launch:
+            worker = launch.return_value.__enter__.return_value
+            worker.wait.side_effect = [task.subprocess.TimeoutExpired('render', .2), 1]
+            with self.assertRaises(TimeoutError):
+                task.verify(Path('snapshot'), 'auto', 'Schematic', .3)
+            worker.kill.assert_called_once()
+            self.assertEqual(worker.wait.call_count, 2)
+            self.assertLessEqual(worker.wait.call_args_list[0].kwargs['timeout'], .2)
+        with patch.object(task.subprocess, 'Popen') as launch:
+            with self.assertRaises(TimeoutError):
+                task.verify(Path('snapshot'), 'auto', 'Schematic', .05)
+            launch.assert_not_called()
+
     def test_structural_exclusion_survives_filtered_selection(self):
         rows = [(None,) * 8 + (name,) for name in ('excluded', 'winner')]
         def select(options):

@@ -60,13 +60,16 @@ def checker(source, cell, par, seed, budget, power_rails, source_hash):
 
     source = Path(source).resolve()
 
-    def check(row):
+    def check(row, *, corridor=False):
         started = perf_counter()
-        # Admission guard, not a hard deadline for the synchronous exporter:
-        # rail_seconds bounds rail planning only. The enclosing process budget
-        # still applies; a slow export can consume the publication reserve.
-        # Worker cancellation is intentionally not introduced in this layout pass.
-        available = budget.remaining(reserve=3.)
+        # Normal candidate evaluation retains the existing admission guard.
+        # Optional work after selection must also bound the entire exporter.
+        reserve = 3.
+        if corridor:
+            from netlist2schematic.flow.finish_corridor import EXPORT_RESERVE
+            from netlist2schematic.flow.corridor_check import verify
+            reserve = EXPORT_RESERVE
+        available = budget.remaining(reserve=reserve)
         if available <= 0:
             return dict(status='not_checked', reason='final_publication_reserve', elapsed_seconds=0.)
         data = snapshot(tuple(row[1:7]), source, cell, par, seed, row[8], 'presentation-check',
@@ -83,20 +86,26 @@ def checker(source, cell, par, seed, budget, power_rails, source_hash):
                 assert stage.is_relative_to(temporary_root)
                 path = stage/'candidate-placement.json'
                 write_json(path, data)
-                available = budget.remaining(reserve=3.)
+                available = budget.remaining(reserve=reserve)
                 if available <= 0:
                     return dict(status='not_checked', reason='final_publication_reserve',
                                 elapsed_seconds=perf_counter()-started)
                 try:
-                    manifest=generate(path, stage/'formal', power_rails=power_rails,
-                             rail_seconds=min(5., available), title=source.stem)
+                    if corridor:
+                        labels = verify(path, power_rails, source.stem, available)
+                    else:
+                        manifest = generate(path, stage/'formal', power_rails=power_rails,
+                                            rail_seconds=min(5., available), title=source.stem)
+                except TimeoutError:
+                    outcome = dict(status='not_checked', reason='formal_check_timeout')
                 except ValueError as error:
                     outcome = dict(status='failed', reason=str(error))
                 else:
                     outcome = dict(status='valid')
                     if row[8] == '4' and row[5].get('passive_layout_policy') == 'port-sections':
                         from netlist2schematic.plugins.composition.compaction import label_risk
-                        outcome['assignment'] = label_risk(row[1], row[4], manifest['style']['labels'])
+                        outcome['assignment'] = label_risk(
+                            row[1], row[4], labels if corridor else manifest['style']['labels'])
         except OSError as error:
             # Temporary creation, export and cleanup are all optional I/O.
             # Their failure must not prevent independent native publication.
@@ -105,4 +114,5 @@ def checker(source, cell, par, seed, budget, power_rails, source_hash):
         outcome['elapsed_seconds'] = perf_counter()-started
         return outcome
 
+    check.for_corridor = lambda row: check(row, corridor=True)
     return check
