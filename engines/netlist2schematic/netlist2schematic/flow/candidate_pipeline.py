@@ -292,7 +292,11 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
                 candidate_archive.record(leading[1:7] if leading else None, dict(
                     candidate_id='4', status='valid' if leading else 'failed',
                     reason=prepared.report['reason'], stages=prepared.report['stages']))
-        direct = prepared.try_direct(presentation_check, budget, reserve)
+        # Budget the 5 s rail-planning cap above the *actual* finishing
+        # reserve, plus 2 s for export overhead and a primary attempt.
+        # Otherwise defer this trial to the ordinary comparison phase.
+        trial_reserve = max(reserve, finishing_reserve + 5. + 2.)
+        direct = prepared.try_direct(presentation_check, budget, trial_reserve)
         check_source()
     if direct:
         selected, selection, experiment = direct
