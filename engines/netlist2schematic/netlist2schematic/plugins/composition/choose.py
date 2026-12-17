@@ -416,13 +416,19 @@ def compare(
                 continue
         eligible.append(option)
 
+    skipped_check = False
     for option in sorted(eligible, key=lambda item: item[0]["priority"]):
         audit, row, _ = option
-        if budget.remaining(reserve=reserve) <= 0:
-            return prepared.finish(started, "publication_reserve", selected, selection)
+        # The cutoff applies to new I/O. A later option can already have a
+        # definitive result from the first pass, at no extra export cost.
+        if (audit.get("presentation", {}).get("status", "not_checked") == "not_checked"
+                and budget.remaining(reserve=reserve) <= 0):
+            skipped_check = True
+            continue
         if not _presentable(audit, row, check):
             continue
         reason = ("first_verified_presentation" if recovery
                   else "port_projection_improvement_under_trace_guards")
         return prepared.finish(started, "adopted", *prepared.accept(option, selection, reason))
-    return prepared.finish(started, "no_publishable_gain", selected, selection)
+    reason = "publication_reserve" if skipped_check else "no_publishable_gain"
+    return prepared.finish(started, reason, selected, selection)

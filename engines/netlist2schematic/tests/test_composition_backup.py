@@ -239,6 +239,55 @@ class ProjectionRecovery(unittest.TestCase):
         self.assertIn(report["candidate_pipeline"]["selected_candidate"], ("2", "3"))
         self.assertEqual(budget.stages[0]["allocated_seconds"], 4.)
 
+    def test_reference_can_use_the_remaining_cleanup_margin_after_expensive_rejection(self):
+        from netlist2schematic.flow import presentation_eligibility as checks
+        now = [0.]
+        budget = run_flow.DiagramBudget(12, clock=lambda: now[0])
+        normal = run_flow._normal_result
+        allocations = []
+
+        def exhaust(*args, **kwargs):
+            if args[8] != "1":
+                now[0] += args[7]
+                raise RoutingFailure("timeout", {"reason": "deadline"})
+            allocations.append(args[7])
+            return normal(*args, **kwargs)
+
+        def check(row):
+            if row[8] == "4":
+                now[0] = 8.1
+                return {"status": "failed"}
+            return {"status": "valid"}
+
+        with (
+            self.defer(),
+            patch.object(checks, "checker", return_value=check),
+            patch.object(run_flow, "DiagramBudget", return_value=budget),
+            patch.object(run_flow, "_normal_result", side_effect=exhaust),
+        ):
+            report = self.runflow(time_seconds=12)
+        self.assertAlmostEqual(allocations[0], 0.9)
+        self.assertEqual(report["candidate_pipeline"]["selected_candidate"], "1")
+        self.assertTrue(report["validation"]["valid"])
+
+    def test_comparison_can_use_cached_approval_after_the_io_cutoff(self):
+        from unittest.mock import Mock
+        par = run_flow.load_local("place_and_route", "place-and-route.py")
+        options = RoutingOptions()
+        check = Mock(side_effect=AssertionError("new formal trial"))
+        batch = prepare(par, self.net, None, options, "off", 0, "strict",
+                        check, run_flow.DiagramBudget(45))
+        audit, row, cleanup = batch.options[0]
+        audit.update(compacted=False, presentation={
+            "status": "valid", "assignment": {"names": 5, "far": 1, "ambiguous": 0}})
+        earlier = dict(audit, priority=audit["priority"] - 1)
+        del earlier["presentation"]
+        batch.options = [(earlier, row, cleanup), (audit, row, cleanup)]
+        winner, _, _ = compare(None, {}, par, self.net, None, options, "off", 0,
+                               "strict", check, run_flow.DiagramBudget(2), prepared=batch)
+        self.assertIs(winner, row)
+        check.assert_not_called()
+
     def test_verified_projection_survives_when_alternatives_spend_cleanup_budget(self):
         from netlist2schematic.plugins.composition.choose import search
 
