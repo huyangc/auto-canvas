@@ -9,6 +9,8 @@ import type { Snapshot } from "./snapshot.js";
 import type { WirePlan } from "./run.js";
 import { compareText, markFloat, stableId } from "./python-json.js";
 import { readPoint, rotate, same, translate } from "./native-geometry.js";
+import { fitSupplyInk, type InkLine } from "./supply-ink.js";
+import type { Segment } from "./native-geometry.js";
 
 type Stroke = {
   objectId: string;
@@ -62,6 +64,7 @@ export class SupplyGlyphs {
     private readonly document: SchematicDocument,
     private readonly edits: SchematicEdit[],
     supplyNets: Set<string>,
+    private readonly conductors: Segment[],
   ) {
     for (const obj of document.drafting?.objects ?? [])
       if (obj.kind === "arrow" && /^n2s-supply-ink-[0-9a-f]{18}$/u.test(obj.id))
@@ -109,6 +112,7 @@ export class SupplyGlyphs {
     };
     const id = stableId("supply-glyph", [netId, item.component_id, item.pin]);
     const strokes: Stroke[] = [];
+    const original: InkLine[] = [];
     for (const primitive of definition.primitives) {
       let a: Point,
         b: Point,
@@ -131,6 +135,10 @@ export class SupplyGlyphs {
       b = world(b);
       if (same(a, b))
         throw new Error("Native supply artwork collapsed on the page grid");
+      original.push({ a, b, scale });
+    }
+    const fitted = fitSupplyInk(landing, original, this.conductors);
+    for (const { a, b, scale } of fitted) {
       const objectId = stableId("supply-ink", [id, strokes.length]);
       const from = anchor(ownerId, ownerPosition, a),
         to = anchor(ownerId, ownerPosition, b);

@@ -391,10 +391,19 @@ def render_svg(par, placement, comps, nets, comp_index, routed, metrics, out,
     parts = [f'<rect x="{fmt(x0)}" y="{fmt(y0)}" width="{fmt(width)}" height="{fmt(height)}" fill="#fff"/>']
     colors = {net: ('#000000' if clean else par.NET_COLORS[i % len(par.NET_COLORS)])
               for i, (net, _) in enumerate(routed)}
+    from netlist2schematic.rendering.ground_ink import fit_ground
+    signals = [line for net, lines in routed if not par.power_marker_sym(net) for line in lines]
+
+    def artwork(symbol, origin):
+        if symbol == 'ground':
+            return fit_ground(definitions[symbol], origin, signals)
+        return definitions[symbol], origin
+
     for symbol, tip, endpoint in stubs:
-        parts.append(f'<line x1="{fmt(tip[0])}" y1="{fmt(tip[1])}" x2="{fmt(endpoint[0])}" y2="{fmt(endpoint[1])}" stroke="#111" stroke-width="{fmt(wire_width)}"/>')
+        definition, contact = artwork(symbol, tip)
+        parts.append(f'<line x1="{fmt(contact[0])}" y1="{fmt(contact[1])}" x2="{fmt(endpoint[0])}" y2="{fmt(endpoint[1])}" stroke="#111" stroke-width="{fmt(wire_width)}"/>')
         parts.append(f'<g transform="translate({fmt(tip[0])} {fmt(tip[1])})">'
-                     + par.svg_symbol_parts(definitions[symbol], 0, 'none') + '</g>')
+                     + par.svg_symbol_parts(definition, 0, 'none') + '</g>')
     for net, segments in sorted(power_runs.items()):
         for path in segs_to_paths(segments):
             points = ' '.join(f'{fmt(p[0])},{fmt(p[1])}' for p in path)
@@ -406,8 +415,9 @@ def render_svg(par, placement, comps, nets, comp_index, routed, metrics, out,
             if count > 2:
                 parts.append(f'<circle cx="{fmt(point[0])}" cy="{fmt(point[1])}" r="4" fill="#111"/>')
     for connection, origin, label in power_markers:
+        definition, _ = artwork(connection['symbol'], origin)
         parts.append(f'<g data-power-component="{escape(connection["component_id"], quote=True)}" data-power-pin="{escape(connection["pin"], quote=True)}" transform="translate({fmt(origin[0])} {fmt(origin[1])})">'
-                     + par.svg_symbol_parts(definitions[connection['symbol']], 0, 'none') + '</g>')
+                     + par.svg_symbol_parts(definition, 0, 'none') + '</g>')
         if not clean_presentation:
             parts.append(f'<text x="{fmt(label[0])}" y="{fmt(label[1])}" font-family="monospace" font-size="12" fill="#111">{escape(connection["net"])}</text>')
     for net, segments in routed:
