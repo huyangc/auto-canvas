@@ -71,6 +71,18 @@ class FormalOutputTests(unittest.TestCase):
                 self.generate()
         self.assertEqual(draw.call_count, 1)
 
+    def test_owner_without_slot_can_retry_independent_supplies(self):
+        draw = plugin.formalize_svg
+        def reject_shared(source, dest, context, view, **kwargs):
+            if view['groups']:
+                raise plugin.LabelAssignmentError('blocked owner')
+            return draw(source, dest, context, view, **kwargs)
+        with patch.dict(os.environ, NETLIST2SCHEMATIC_RSI_COMMON_RAILS='project'), \
+                patch.object(plugin, 'formalize_svg', side_effect=reject_shared) as attempt:
+            outcome = self.generate()
+        self.assertEqual(attempt.call_count, 2)
+        self.assertFalse(outcome['power_snapshot']['view']['groups'])
+
     def test_generate_never_calls_search_or_changes_native(self):
         with ExitStack() as stack:
             for name in ('netlist2schematic.routing.orthogonal_router._find_path',

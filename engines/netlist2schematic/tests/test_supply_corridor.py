@@ -1,0 +1,158 @@
+"""A legal signal tree and its native supply tips are the only repair inputs."""
+from copy import deepcopy
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from netlist2schematic.layout import place_and_route as par
+from netlist2schematic.routing import supply_corridor as repair
+from netlist2schematic.routing.routing_rules import (
+    RoutingOptions, Scene, build_scene, canonical_topology, check_deadline,
+)
+from netlist2schematic.routing.sa_routing import RoutingValidationError, validate_final_routes
+
+
+class Row:
+    def __init__(self, sign, dx, mirror):
+        self.comps = [dict(id=name, symbol='island') for name in ('QA', 'QB')]
+        self.orient = [0, 0]
+        self.row_y = [70]
+        self.x = [dx + mirror*x for x in (0, 200)]
+        self.sign = sign
+        self.mirror = mirror
+
+    def pos_of(self, i):
+        return self.x[i], self.row_y[0]
+
+    def pin_dir(self, i, pin):
+        if pin == 'P':
+            return 'south' if self.sign == 1 else 'north'
+        return 'east' if self.mirror * (1 - 2*i) == 1 else 'west'
+
+    def pin_world(self, i, pin):
+        x, y = self.pos_of(i)
+        a, b = par.DIR_VEC[self.pin_dir(i, pin)]
+        return x+10*a, y+20*b
+
+
+def fixture(sign=-1, dx=0, mirror=1, signal='drive'):
+    pl = Row(sign, dx, mirror)
+    power = 'VDD' if sign == -1 else 'VSS'
+    nets = {power: [('QA', 'P'), ('QB', 'P')], signal: [('QA', 'G'), ('QB', 'G')]}
+    index = {'QA': 0, 'QB': 1}
+    box = dict(x=-10, y=-20, width=20, height=40)
+    ns = {key: getattr(par, key) for key in ('DIR_VEC', 'STUB_LEN', 'power_marker_sym',
+          'seg_cross', 'seg_parallel_prox', 'seg_overlap_len', 'seg_hits_rect', 'MARGIN')}
+    ns['GEO_DOC'] = dict(par.GEO_DOC, island=dict(orientations=[dict(viewBoxAABB=box)]))
+    api = SimpleNamespace(**ns)
+    points = [(dx + mirror*x, 70 + sign*d)
+              for x, d in [(10,0), (40,0), (40,100), (160,100), (160,0), (190,0)]]
+    wire = [(signal, list(zip(points, points[1:])))]
+    result = validate_final_routes(api, nets, pl, index, wire)
+    return api, nets, pl, index, result, RoutingOptions()
+
+
+class SignalCorridorTests(unittest.TestCase):
+    def test_real_taps_translation_mirror_rename_and_both_sides(self):
+        for sign in (-1, 1):
+            for dx, mirror, net in [(0, 1, 'drive'), (-72, -1, 'abc')]:
+                with self.subTest(sign=sign, dx=dx):
+                    args = fixture(sign, dx, mirror, net)
+                    before = deepcopy(args[4])
+                    pl, result, report = repair.refine_candidate(*args, seconds=1)
+                    self.assertIs(pl, args[2])
+                    self.assertEqual(args[4], before)
+                    self.assertLessEqual(report['budget_seconds'], repair.MAX_SECONDS)
+                    self.assertEqual(report['changes'][0]['net'], net)
+                    self.assertEqual(result[1]['wirelength'], 180)
+                    self.assertEqual(result[1]['bends'], 0)
+                    self.assertEqual(validate_final_routes(*args[:4], result[0])[1], result[1])
+                    self.assertEqual(repair.refine_candidate(*args[:4], result, args[5], .1),
+                                     (pl, result, None))
+
+    def test_no_real_supply_no_induced_boundary(self):
+        args = fixture()
+        del args[1]['VDD']
+        self.assertEqual(repair.refine_candidate(*args, .2), (args[2], args[4], None))
+
+    def test_ordinary_wire_in_cut_zone_with_an_actual_pin_is_protected(self):
+        args = fixture()
+        scene = build_scene(*args[:4])
+        scene.all_pins['drive'].append((80, -30))
+        self.assertIsNone(repair._cut(scene, 'drive', args[4][0][0][1], -1, 36, None))
+
+    def test_preserve_local_branch_and_fixed_escapes(self):
+        args = fixture()
+        scene = build_scene(*args[:4])
+        scene.all_pins['drive'].append((34, 120))
+        lines = args[4][0][0][1] + [((34,70), (34,120))]
+        local, parts = repair._cut(scene, 'drive', lines, -1, 36, None)
+        self.assertEqual(len(parts), 2)
+        self.assertTrue(repair._covers_fixed(scene,'drive',local))
+        self.assertIn((34,120),canonical_topology(local)['adjacency'])
+
+    def test_tiny_state_limits_or_no_budget_cannot_damage_valid_incumbent(self):
+        args = fixture()
+        for budget, options in ((0., args[5]), (.1, RoutingOptions(max_nodes=1)),
+                                (.1, RoutingOptions(max_expansions=1))):
+            pl, result, _ = repair.refine_candidate(*args[:5], options, seconds=budget)
+            self.assertIs(pl, args[2])
+            self.assertIs(result, args[4])
+
+    def test_new_path_misses_supply_ink_in_the_interior(self):
+        args = fixture()
+        scene = build_scene(*args[:4])
+        scene.marker_rects.append(('VDD', (80, 48, 120, 92)))
+        scene.marker_components.append(0)
+        with patch.object(repair, 'build_scene', return_value=scene):
+            result = repair.refine_candidate(*args, .16)[1]
+        from netlist2schematic.routing.routing_rules import segment_hits_rect
+        self.assertFalse(any(segment_hits_rect(a, b, (92, 60, 108, 80))
+                             for a, b in dict(result[0])['drive']))
+
+    def test_atomic_rollback_including_shifts_on_bad_geometry_or_names(self):
+        args = fixture()
+        bad = RoutingValidationError('interference', {})
+        with patch.object(repair,'_verify',side_effect=bad):
+            self.assertIs(repair.refine_candidate(*args,.16)[1], args[4])
+        with patch('netlist2schematic.rendering.formal_svg.has_nearby_names',return_value=False):
+            self.assertIs(repair.refine_candidate(*args,.16)[1], args[4])
+
+    def test_deadline_at_commit_is_not_a_partial_success(self):
+        args = fixture()
+        def limit(deadline, stage):
+            if stage == 'supply_corridor_commit':
+                check_deadline(0., stage)
+        with patch.object(repair,'check_deadline',side_effect=limit):
+            pl, result, report = repair.refine_candidate(*args,.16)
+        self.assertIs(result, args[4])
+        self.assertEqual(report['changes'], [])
+        self.assertEqual(report['stop_reason'], 'time_budget')
+
+    def test_open_only_a_free_seam_keep_vertical_incidence_and_fixed_devices(self):
+        scene = Scene(options=RoutingOptions())
+        scene.body_rects = [(0,(0,-15,50,15)), (1,(0,35,50,65))]
+        wires = [('n', [((0,0),(0,50))])]
+        gap = repair._gap(scene,wires,-1)
+        self.assertEqual(gap,(25,2))
+        class Pair:
+            row_y = [0,50]
+            comps = [{},{}]
+            def pos_of(self,i):
+                return 0,self.row_y[i]
+        pl = Pair()
+        trial, lines = repair._open_channel(pl,wires,gap)
+        self.assertEqual(trial.row_y,[0,52])
+        self.assertEqual(lines,[('n',[((0,0),(0,52))])])
+        self.assertEqual(pl.row_y,[0,50])
+        pl.fixed = {1}
+        self.assertIsNone(repair._open_channel(pl,wires,gap))
+        scene.marker_rects.append(('VSS', (0,14,50,36)))
+        self.assertIsNone(repair._gap(scene,wires,-1))
+
+    def test_never_reacquire_spent_crossings_or_trade_extra_length(self):
+        options = RoutingOptions()
+        base = dict(wirelength=1000, bends=8, crossings=2)
+        for change in (dict(crossings=3,wirelength=500),
+                       dict(wirelength=1001), dict(bends=10,wirelength=700)):
+            self.assertFalse(repair._benefit(base, {**base,**change}, 500, options, initial=0))

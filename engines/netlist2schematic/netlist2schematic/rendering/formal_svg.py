@@ -229,6 +229,45 @@ def _label_records(root, context, component_boxes, supplies):
         r['anchor'][1], r['anchor'][0], r['text']))
 
 
+def has_nearby_names(scene, placement, routes, changed_net, deadline):
+    """Reject proposed shortcuts that would block a device ID near the wire.
+
+    This is a local veto, not a replacement for joint formal label validation.
+    Use the exact pre-halo body boxes and ordinary, unmerged power stubs here.
+    """
+    from time import perf_counter
+    from netlist2schematic.common.retained_strategies import strategy_mode
+    from netlist2schematic.rendering.nearby_labels import LabelAssignmentError, assign
+
+    pad = scene.options.halo
+    def bounds(box):
+        return box[0]+pad, box[1]+pad, box[2]-pad, box[3]-pad
+
+    owners = {placement.comps[i]['id']: bounds(b) for i, b in scene.body_rects}
+    boxes = list(owners.values()) + [bounds(b) for _, b in scene.marker_rects]
+    wires = [edge for _, lines in routes for edge in lines]
+    wires.extend(edge for net in scene.power_nets for edge in scene.fixed_segments.get(net, ()))
+    changed = dict(routes)[changed_net]
+    records = []
+    for i, device in enumerate(placement.comps):
+        name = device['id']
+        box = owners[name]
+        if any(_wire_in_box(a, b, box, margin=5*FONT_SIZE) for a, b in changed):
+            center = ((box[0]+box[2])/2, (box[1]+box[3])/2)
+            records.append(dict(kind='component', component=name, text=name,
+                                origin=placement.pos_of(i), owner_box=box, anchor=center,
+                                candidates=list(_box_candidates(box, 'component'))))
+    if not records:
+        return True
+    try:
+        assign(records, owners, boxes, wires, text_bounds, _extended_candidates,
+               font_size=FONT_SIZE, seconds=max(0., deadline-perf_counter()),
+               slot_completion=strategy_mode('NETLIST2SCHEMATIC_RSI_LABEL_SLOTS'))
+    except LabelAssignmentError:
+        return False
+    return True
+
+
 def formalize_svg(source_svg, destination, context, view, *, title='Circuit schematic',
                   slot_completion=None):
     """Restyle and repack labels around the unchanged verified electrical drawing."""
