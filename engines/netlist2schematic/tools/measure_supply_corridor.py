@@ -88,8 +88,10 @@ def measure(winner, stub=24):
         if roles.setdefault(net, side) != side:
             raise ValueError('Supply role changed on a single net')
         symbols[net] += 1
-        # The VEE export's origin is its anchor, 20 units above its bar.
-        caps[side].append(item['origin'][1] + (20 if item['symbol'] == 'vee-port' else 0))
+        # Both VEE and named VSS use the editor's downward cap, 20 units
+        # below its contact. An independent VSS carries the engine ground
+        # origin (10 units below contact), a merged VSS already the cap's.
+        caps[side].append(item['anchor'][1] + 20 if side == 1 else item['origin'][1])
     reference = defaultdict(list)
     for component in winner['components']:
         for pin in component['pins']:

@@ -10,7 +10,7 @@ def drawing(lines):
                 components=[dict(pins=[dict(net='vdd', at=[50, 24]),
                                        dict(net='vss', at=[50, 76])])],
                 power=[dict(net='vdd', symbol='vdd-port', origin=[50, 0]),
-                       dict(net='vss', symbol='ground', origin=[50, 100])],
+                       dict(net='vss', symbol='ground', origin=[50, 100], anchor=[50, 80])],
                 routes={'x': lines})
 
 
@@ -27,9 +27,23 @@ class MeasureCorridorTests(TestCase):
         pic = drawing([((0, 86), (0, 110)), ((0, 110), (70, 110)), ((70, 110), (70, 100))])
         moved = deepcopy(pic)
         moved['power'][1]['origin'][1] += 15
+        moved['power'][1]['anchor'][1] += 15
         self.assertEqual(measure(pic)['signal_returns'], measure(moved)['signal_returns'])
         self.assertEqual(measure(pic)['symbol_returns'][0]['length'], 90)
         self.assertEqual(measure(moved)['symbol_returns'], [])
+
+    def test_independent_and_shared_vss_have_the_same_native_cap_at_one_contact(self):
+        pic = drawing([((0, 70), (0, 105)), ((0, 105), (70, 105)), ((70, 105), (70, 70))])
+        cap = pic['power'][1]
+        cap['anchor'] = [50, 90]  # independent tap, engine ground origin at 100
+        independent = measure(pic)
+        self.assertEqual(independent['symbol_returns'], [])
+        self.assertEqual(independent['signal_returns'][0]['ref'], 100)
+        cap['origin'] = [50, 110]  # same contact, now exported as a shared rail
+        self.assertEqual(independent, measure(pic))
+        cap.update(net='vee', symbol='vee-port', origin=[50, 90])
+        pic['components'][0]['pins'][1]['net'] = 'vee'
+        self.assertEqual(measure(pic)['symbol_returns'], [])
 
     def test_supply_lines_are_excluded_and_distinct_domains_remain_separate(self):
         pic = drawing([])
