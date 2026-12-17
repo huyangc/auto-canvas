@@ -4,6 +4,14 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 
 | Task | File | Change |
 | --- | --- | --- |
+| T277 | `netlist2schematic/common/retained_strategies.py` | Keep supply and signal refinements independently selectable. |
+| T277 | `netlist2schematic/plugins/power_rails/common_rails.py` | Project outward taps onto verified horizontal supply tracks and split at obstacles. |
+| T277 | `netlist2schematic/plugins/power_rails/rail_core.py` | Reconstruct named supply terminals, connected wires and both cap orientations. |
+| T277 | `netlist2schematic/plugins/power_rails/power_rails.py` | Version the verified plan and preserve redraw of saved local rails. |
+| T277 | `netlist2schematic/plugins/formal_output/formal_output.py` | Retry independent taps only if sharing leaves no legal formal text placement. |
+| T277 | `netlist2schematic/rendering/formal_svg.py` | Use the rotated cap bounds, real supply text and a typed collision diagnostic. |
+| T277 | `tests/test_common_supply_rails.py` | Check domain separation, projection, budgets and geometry tampering. |
+| T277 | `tests/test_formal_output.py` | Exercise safe independent fallback and propagation of unrelated errors. |
 | T276 | `netlist2schematic/flow/candidate_pipeline.py` | Try composition before primary pipelines, retain one search for comparison and run the reference only after all usable alternatives are exhausted. |
 | T276 | `netlist2schematic/flow/run_flow.py` | Describe the new automatic candidate order in CLI help. |
 | T276 | `netlist2schematic/plugins/composition/choose.py` | Separate bounded projection generation, verified direct delivery and guarded comparison using the same drawings and audit. |

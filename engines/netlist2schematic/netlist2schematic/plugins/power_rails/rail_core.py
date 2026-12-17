@@ -1,6 +1,7 @@
 """Small, deterministic supply-rail construction; no layout or path search.
 
-Only coplanar north-facing terminals of the *same* supply may share a rail.
+Retain the coplanar VDD protocol for archived views. New plans can also
+project vertical taps to a common height on the correct side of their net.
 The native scene is never mutated.  Supply geometry has an additional audit
 because the ordinary signal-body validator deliberately skips supply wires.
 """
@@ -9,6 +10,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from copy import deepcopy
 from math import floor, isfinite
+from statistics import median
 from time import perf_counter
 
 from netlist2schematic.routing.routing_rules import (
@@ -19,6 +21,7 @@ from netlist2schematic.routing.routing_rules import (
 from netlist2schematic.rendering.sa_render import _overlap, _text_box
 
 VERSION = 'local-vdd-rails-v1'
+COMMON_VERSION = 'common-supply-rails-v2'
 MAX_TRIALS = 128
 
 
@@ -39,6 +42,27 @@ def _point(value):
     return tuple(value)
 
 
+def supply_side(port):
+    """Select by the engine's resolved role and actual pin, never by position alone."""
+    if port['symbol'] == 'vdd-port' and tuple(port['direction']) == (0, -1):
+        return 'top'
+    if (port['symbol'] == 'ground' and port['net'].casefold() in ('vss', 'vss!')
+            and tuple(port['direction']) == (0, 1)):
+        return 'bottom'
+    return None
+
+
+def tap_gap_limit(scene, scale):
+    """Inserted fine columns can be far narrower than an actual device.
+
+    Use physical device extents as a second reference so a compact auxiliary
+    grid does not break a row into unrelated caps. Still leave long empty
+    spans between isolated islands open.
+    """
+    extents = [max(x2-x1, y2-y1) for _, (x1,y1,x2,y2) in scene.body_rects]
+    return max(4*scale, 6*median(extents) if extents else 0)
+
+
 def _group_geometry(group, ports, geometry, options, scale):
     identities = group.get('ports')
     if not isinstance(identities, list) or len(identities) < 2:
@@ -48,35 +72,46 @@ def _group_geometry(group, ports, geometry, options, scale):
         raise ValueError('Duplicate or unknown shared supply terminal')
     members = [ports[key] for key in keys]
     net = group.get('net')
-    if any(p['net'] != net or p['symbol'] != 'vdd-port' or
-           tuple(p['direction']) != (0, -1) for p in members):
-        raise ValueError('Shared supply terminals must have the same VDD net and upward direction')
-    if len({p['point'][1] for p in members}) != 1:
+    side = group.get('side', 'top')
+    legacy = 'side' not in group
+    if side not in ('top', 'bottom') or any(
+            p['net'] != net or supply_side(p) != side for p in members):
+        raise ValueError('Shared supply terminals must have one net and compatible exits')
+    if legacy and len({p['point'][1] for p in members}) != 1:
         raise ValueError('First-version shared rails require equal terminal height')
     xs = sorted(p['point'][0] for p in members)
-    if xs[0] == xs[-1] or xs[-1]-xs[0] > 6*scale+EPS or any(
-            b-a > 3*scale+EPS for a, b in zip(xs, xs[1:])):
+    if xs[0] == xs[-1] or legacy and (xs[-1]-xs[0] > 6*scale+EPS or any(
+            b-a > 3*scale+EPS for a, b in zip(xs, xs[1:]))):
         raise ValueError('Shared rail is outside the local span limit')
+    if not legacy and any(b-a < options.center_spacing-EPS for a, b in zip(xs,xs[1:])):
+        raise ValueError('Shared taps require distinct, clear vertical lanes')
+    sign = 1 if side == 'bottom' else -1
     y = group.get('rail_y')
-    if type(y) not in (int, float) or not isfinite(y) or y > min(p['escape'][1] for p in members)-options.grid_step+EPS:
+    if type(y) not in (int, float) or not isfinite(y) or any(
+            sign*(y-p['escape'][1]) < options.grid_step-EPS for p in members):
         raise ValueError('Shared rail must remain outside every original pin escape')
-    if min(p['escape'][1] for p in members)-y > 2*scale+EPS:
+    if any(sign*(y-p['escape'][1]) > 2*scale+EPS for p in members):
         raise ValueError('Shared rail cannot make a remote detour')
     anchor = _point(group.get('anchor'))
-    if not xs[0] <= anchor[0] <= xs[-1] or anchor[1] >= y:
-        raise ValueError('Shared supply symbol must lie above its own rail')
+    if not xs[0] <= anchor[0] <= xs[-1] or sign*(anchor[1]-y) <= 0:
+        raise ValueError('Shared supply symbol must face outward from its rail')
     local = geometry['pin']
-    origin = (anchor[0]-local[0], anchor[1]-local[1])
     b = geometry['box']
+    if sign == 1:
+        # Rotate the existing power cap about its local origin, including the pin.
+        local = (-local[0], -local[1])
+        b = (-b[2], -b[3], -b[0], -b[1])
+    origin = (anchor[0]-local[0], anchor[1]-local[1])
     rect = _inflate((origin[0]+b[0], origin[1]+b[1], origin[0]+b[2], origin[1]+b[3]), options.halo)
-    entry = _escape(anchor, (0, 1), rect, options.grid_step)
-    if y < entry[1]-EPS or y-anchor[1] > scale+EPS:
+    entry = _escape(anchor, (0, -sign), rect, options.grid_step)
+    if sign*(entry[1]-y) < -EPS or sign*(anchor[1]-y) > scale+EPS:
         raise ValueError('Shared symbol needs a real unobstructed pin-entry corridor')
     branches = [(tuple(p['point']), (p['point'][0], y)) for p in members]
     connector = ((anchor[0], y), anchor)
     segments = canonical_topology([*branches, ((xs[0], y), (xs[-1], y)), connector])['segments']
     return dict(members=members, origin=origin, rect=rect, entry=(anchor, entry),
-                connector=connector, segments=segments, anchor=anchor)
+                connector=connector, segments=segments, anchor=anchor, box=b,
+                rotation=180 if sign == 1 else 0)
 
 
 def validate_view(scene, routed, terminals, geometry, view, hints, *, scale, deadline=None):
@@ -85,16 +120,23 @@ def validate_view(scene, routed, terminals, geometry, view, hints, *, scale, dea
     Original signals and unselected supply ports come from the immutable scene,
     never from the view.  Same-net identity grants no body/marker exemption.
     """
-    if view.get('version') != VERSION or view.get('scale') != scale:
+    if view.get('version') not in (VERSION, COMMON_VERSION) or view.get('scale') != scale:
         raise ValueError('Unsupported shared-supply view or changed physical pitch')
     groups = view.get('groups')
     if not isinstance(groups, list):
         raise ValueError('Shared-supply groups must be a list')
     ports = {(p['component_id'], p['pin']): p for p in terminals}
     seen, shapes = set(), []
+    gap = tap_gap_limit(scene,scale) if groups and view['version'] == COMMON_VERSION else None
     for group in groups:
         check_deadline(deadline, 'power_rail_geometry')
+        if ('side' in group) != (view['version'] == COMMON_VERSION):
+            raise ValueError('Shared supply plan and side do not agree')
         shape = _group_geometry(group, ports, geometry, scene.options, scale)
+        if gap is not None:
+            taps = sorted(p['point'][0] for p in shape['members'])
+            if any(b-a > gap+EPS for a,b in zip(taps,taps[1:])):
+                raise ValueError('Shared supply crosses an unsupported empty span')
         for member in shape['members']:
             identity = member['component_id'], member['pin']
             if identity in seen:
@@ -154,6 +196,10 @@ def validate_view(scene, routed, terminals, geometry, view, hints, *, scale, dea
                 raise ValueError('Shared supply symbol overlaps another supply symbol')
         if any(segment_hits_rect(a, b, shape['rect']) for _, lines in routed for a, b in lines):
             raise ValueError('New supply symbol overlaps a signal wire')
+        if view['version'] == COMMON_VERSION and any(
+                segment_hits_rect(a, b, shape['rect']) for p in untouched
+                for a, b in p.get('segments', [p['stub']])):
+            raise ValueError('New supply symbol overlaps an independent supply lead')
         if any(_overlap(shape['rect'], box, 3) for box in old_texts):
             raise ValueError('New supply symbol overlaps existing text')
         # Separate local rails of the same net remain distinct visible groups.
@@ -183,8 +229,9 @@ def validate_view(scene, routed, terminals, geometry, view, hints, *, scale, dea
                 any(_overlap(bounds, rect, 3) for _, rect in rebuilt.body_rects+rebuilt.marker_rects) or
                 any(segment_hits_rect(a, b, _inflate(bounds, 3)) for a, b in all_lines)):
             raise ValueError('Shared supply text is not in a free readable position')
+        label_limit = max(scale, 4*scene.options.cross_clearance) if view['version'] == COMMON_VERSION else scale
         if min(abs(point[0]-shape['anchor'][0])+abs(point[1]-shape['anchor'][1]),
-               abs(point[0]-shape['origin'][0])+abs(point[1]-shape['origin'][1])) > scale:
+               abs(point[0]-shape['origin'][0])+abs(point[1]-shape['origin'][1])) > label_limit:
             raise ValueError('Shared supply label is detached from its symbol')
         occupied_texts.append(bounds)
     return {'valid': True, 'signal_routes_unchanged': True, 'groups': len(groups),

@@ -49,6 +49,7 @@ RETAINED = MappingProxyType({
     # Prefer a proven common approach, then compare the two finished routes.
     'NETLIST2SCHEMATIC_RSI_ROUTE_CHOICE': 'sparse',
     'NETLIST2SCHEMATIC_RSI_BRANCH_TAP': 'shared',
+    'NETLIST2SCHEMATIC_RSI_COMMON_RAILS': 'off',
 })
 
 

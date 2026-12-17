@@ -1,4 +1,4 @@
-"""Optional shared-VDD view of a verified schematic, without moving devices.
+"""Optional shared-supply view of a verified schematic, without moving devices.
 
 Run with ``python -m netlist2schematic.plugins.power_rails.power_rails``.
 Original placements, signal routes and quality scores retain their meaning.
@@ -19,7 +19,7 @@ import xml.etree.ElementTree as ET
 
 from netlist2schematic.common.sa_common import ROOT, read_json, resource_root, write_json
 from netlist2schematic.plugins.power_rails.rail_core import (
-    VERSION, build_view, hints_for, validate_view, _group_geometry,
+    COMMON_VERSION, VERSION, build_view, hints_for, validate_view, _group_geometry,
 )
 
 FORMAT = 'shared-vdd-view-v1'
@@ -149,8 +149,8 @@ def _overlay_svg(path, context, view):
     ET.register_namespace('', ns)
     tree = ET.parse(path)
     root = tree.getroot()
-    root.set('data-power-expression', 'shared-local-vdd')
-    layer = ET.Element('{'+ns+'}g', {'data-power-rail-layer': VERSION})
+    root.set('data-power-expression', 'shared-local-vdd' if view['version']==VERSION else 'common-supplies')
+    layer = ET.Element('{'+ns+'}g', {'data-power-rail-layer': view['version']})
     ports = {(p['component_id'],p['pin']):p for p in context['terminals']}
     bounds = []
     fmt = par.fmt
@@ -165,7 +165,7 @@ def _overlay_svg(path, context, view):
             ET.SubElement(node,'{'+ns+'}circle',dict(cx=fmt(x),cy=fmt(y),r='3',fill='#111'))
         x,y=shape['origin']
         svg = ('<g xmlns="'+ns+'" data-shared-power-symbol="vdd-port" transform="translate('+fmt(x)+' '+fmt(y)+')">'+
-               par.svg_symbol_parts(par.effective_symbol(par.load_def('vdd-port')),0,'none')+'</g>')
+               par.svg_symbol_parts(par.effective_symbol(par.load_def('vdd-port')),shape['rotation'],'none')+'</g>')
         node.append(ET.fromstring(svg))
         text = _clean_text(group['label'],fmt,kind='shared-supply')
         node.append(ET.fromstring('<g xmlns="'+ns+'">'+text+'</g>'))
@@ -203,6 +203,14 @@ def _publish(manifest, context, out_dir, *, protected=(), input_hashes=None):
                   for net,members in context['nets'].items()}
     display_nets={net:members for net,members in display_nets.items() if members}
     hints=hints_for(context['hints'],groups)
+    if manifest['version'] == COMMON_VERSION:
+        # An independent VSS tap and a shared rail must carry the same name.
+        # Never rename a native ground alias supplied by the adapter.
+        aliases = getattr(context['placement'], 'presentation_supply_names', {})
+        for label in hints['supply_text']:
+            net = label['net']
+            if net.casefold() in ('vss', 'vss!') and net not in aliases:
+                label['text'] = net.upper()
     destination.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.power-rail-stage-',dir=destination) as folder:
         stage=Path(folder)
@@ -221,8 +229,17 @@ def _publish(manifest, context, out_dir, *, protected=(), input_hashes=None):
     return manifest
 
 
+def _snapshot_version(manifest):
+    version = manifest.get('version')
+    if (manifest.get('format') != FORMAT or version not in (VERSION, COMMON_VERSION)
+            or manifest['view'].get('version') != version):
+        raise ValueError('Unsupported shared-supply manifest')
+    return version
+
+
 def generate(placement_json, out_dir=None, *, seconds=5):
-    """Verify a saved native result, then publish an independent VDD view."""
+    """Verify a saved native result, then publish an independent supply view."""
+    from netlist2schematic.common.retained_strategies import strategy_mode
     path=Path(placement_json).expanduser().resolve()
     before=_file_hash(path);started=perf_counter()
     context=_load_context(path)
@@ -232,16 +249,21 @@ def generate(placement_json, out_dir=None, *, seconds=5):
                     diagnostics=dict(attempted=0, rejected={},
                         stop_reason='preserve_verified_relocated_supplies', elapsed_seconds=0))
     else:
-        view=build_view(context['scene'],context['routed'],context['terminals'],context['geometry'],
-                        context['hints'],scale=context['scale'],seconds=seconds)
+        planner = build_view
+        if seconds and strategy_mode('NETLIST2SCHEMATIC_RSI_COMMON_RAILS') == 'project':
+            from .common_rails import build_common_view
+            planner = build_common_view
+        view=planner(context['scene'],context['routed'],context['terminals'],context['geometry'],
+                     context['hints'],scale=context['scale'],seconds=seconds)
     view['validation']=_validate(context,view)
     original=deepcopy(context['data'])
     # Also bind geometry and labels themselves: redraw never reselects rails.
-    fingerprint=_digest(dict(version=VERSION,original=original,dependencies=dependencies,seconds=seconds))
+    version = view['version']
+    fingerprint=_digest(dict(version=version,original=original,dependencies=dependencies,seconds=seconds))
     base=path.stem.removesuffix('-placement')
     if len(base)>56:
         base=base[:40]+'-'+sha256(base.encode('utf-8')).hexdigest()[:12]
-    manifest=dict(format=FORMAT,version=VERSION,base=base,fingerprint=fingerprint,
+    manifest=dict(format=FORMAT,version=version,base=base,fingerprint=fingerprint,
         original=original,original_placement=str(path),original_file_sha256=before,
         resolved_source_netlist=str(context['source']),
         dependencies=dependencies,policy=dict(seconds=seconds),view=view,view_sha256=_digest(view),
@@ -257,10 +279,9 @@ def redraw(manifest_json, out_dir=None):
     """Recheck source, resources and saved real connections, without replanning."""
     path=Path(manifest_json).expanduser().resolve();before=_file_hash(path)
     manifest=read_json(path)
-    if manifest.get('format')!=FORMAT or manifest.get('version')!=VERSION:
-        raise ValueError('Unsupported shared-VDD manifest')
+    version = _snapshot_version(manifest)
     _check_dependencies(manifest.get('dependencies',{}))
-    expected=_digest(dict(version=VERSION,original=manifest['original'],
+    expected=_digest(dict(version=version,original=manifest['original'],
         dependencies=manifest['dependencies'],seconds=manifest['policy']['seconds']))
     if expected!=manifest.get('fingerprint') or _digest(manifest['view'])!=manifest.get('view_sha256'):
         raise ValueError('Shared-supply snapshot fingerprint mismatch')
