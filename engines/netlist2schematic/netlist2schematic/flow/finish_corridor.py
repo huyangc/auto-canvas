@@ -1,9 +1,8 @@
 """One optional repair of the finished winner. Keep ranking and export atomic."""
 from copy import deepcopy
-from math import isfinite
 from time import perf_counter
 
-from netlist2schematic.routing.supply_corridor import VERSION, refine_candidate
+from netlist2schematic.routing.supply_corridor import MAX_SECONDS, VERSION, refine_candidate
 from netlist2schematic.routing.orthogonal_router import RoutingFailure
 
 
@@ -57,6 +56,7 @@ def finish(row, par, options, budget, check):
     if seconds <= 0:
         return row, None
     start = perf_counter()
+    deadline = start + min(MAX_SECONDS, seconds)
     pose, repaired, report = refine_candidate(
         par, nets, pl, index, result, options, seconds, allow_gap=bool(meta.get('layout_grid')))
     if not report:
@@ -67,8 +67,8 @@ def finish(row, par, options, budget, check):
         return row, report
     now = perf_counter()
     remaining = budget.remaining(reserve=EXPORT_RESERVE)
-    if remaining <= 0:
-        report['stop_reason'] = 'publication_reserve'
+    if remaining <= 0 or now >= deadline:
+        report['stop_reason'] = 'publication_reserve' if remaining <= 0 else 'time_budget'
         return row, report
     data = deepcopy(meta)
     if pose is not pl:
@@ -78,11 +78,14 @@ def finish(row, par, options, budget, check):
     try:
         updated = evaluate_quality(par, pose, comps, nets, index, routes, metrics,
                                    data.get('structs', []),
-                                   deadline=now+remaining if isfinite(remaining) else None)
+                                   deadline=min(deadline, now+remaining))
     except RoutingFailure as exc:
         if exc.diagnostics.get('reason') != 'quality_time_budget':
             raise
-        report.update(stop_reason='publication_reserve', elapsed_seconds=round(perf_counter()-start, 6))
+        report.update(stop_reason='rescore_timeout', elapsed_seconds=round(perf_counter()-start, 6))
+        return row, report
+    if perf_counter() >= deadline:
+        report.update(stop_reason='rescore_timeout', elapsed_seconds=round(perf_counter()-start, 6))
         return row, report
     key = (updated['score'], metrics['crossings'], metrics['wirelength'], identifier)
     trial = (key, pose, comps, nets, index, data, repaired, updated, identifier)
