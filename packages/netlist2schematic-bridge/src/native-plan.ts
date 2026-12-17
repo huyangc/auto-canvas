@@ -66,7 +66,8 @@ import {
 import {
   clearFormalSeat,
   clearsPowerPorts,
-  type PortCircle,
+  librarySupplyInk,
+  type SupplyObstacle,
 } from "./supply-ink.js";
 import { signalPortLeaf } from "./signal-port.js";
 import {
@@ -709,7 +710,7 @@ function planOnGrid(
     }
   }
   const reusedMarkerNets = new Set<string>();
-  const circles: PortCircle[] = [];
+  const powerInk: SupplyObstacle[] = [];
   for (const item of power) {
     const netId = nativeNet(item.net),
       p = integerPoint(readPoint(item.anchor)),
@@ -766,7 +767,7 @@ function planOnGrid(
         const origin = translate(p, connection.gridLanding, -1);
         for (const shape of snapshot.symbols[id]!.definition.primitives) {
           if (shape.kind === "circle") {
-            circles.push({
+            powerInk.push({
               center: transformPoint(shape.center, origin, {
                 rotation,
                 mirror: "none",
@@ -845,13 +846,14 @@ function planOnGrid(
     const negative =
       !ground && (item.symbol === "vee-port" || item.symbol === "ground");
     const {
-      definition: { id: symbolId },
+      definition: supplyDefinition,
       pin: defaultPin,
       landing: defaultLanding,
     } = supplySymbol(
       snapshot,
       ground ? "ground" : negative ? "vdd-port" : item.symbol,
     );
+    const symbolId = supplyDefinition.id;
     let id: string;
     let pin = {
       name: defaultPin.name,
@@ -939,6 +941,14 @@ function planOnGrid(
         ? readPoint(item.origin)
         : translate(readPoint(item.anchor), pin.landing, negative ? 1 : -1);
     place(id, origin, negative ? 180 : 0, "none", symbolId);
+    const definition = snapshot.symbols[id]?.definition;
+    powerInk.push(
+      ...librarySupplyInk(
+        definition?.id === symbolId ? definition : supplyDefinition,
+        origin,
+        negative ? 180 : 0,
+      ),
+    );
     const capLabelOffset = { x: 14, y: negative ? 4 : -4 };
     if (formal && !ground) {
       formalLabels.push({
@@ -1169,7 +1179,7 @@ function planOnGrid(
         landing: raw.landing,
         rotation: initialRotation,
         pitch: grid,
-        powerCircles: circles,
+        powerInk,
       });
     if (leaf) bodies?.push(leaf.bounds);
     const direction = leaf?.direction ?? initialDirection,
@@ -1230,12 +1240,12 @@ function planOnGrid(
       }
       const trial = [...segments];
       extendTree(leaf?.tap ?? source, [...path, anchor], trial);
-      return clearsPowerPorts(circles, trial.slice(segments.length))
+      return clearsPowerPorts(powerInk, trial.slice(segments.length))
         ? { anchor, trial }
         : undefined;
     }
     // The fallback route bypasses the full port-body search. Check its actual
-    // new conductor against placed circles before committing a port seat.
+    // new conductor against placed supply ink before committing a port seat.
     const offsets = leaf
       ? [0]
       : [0, 1, -1, 2, -2, 3, -3].map((d) => offset + d * step);

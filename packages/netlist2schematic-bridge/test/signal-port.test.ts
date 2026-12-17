@@ -37,10 +37,21 @@ it("tries a shorter lead when the preferred signal extension clips the power cir
   const first = signalPortLeaf(branch());
   const next = signalPortLeaf({
     ...branch(),
-    powerCircles: [{ center: first.anchor, radius: 4 }],
+    powerInk: [{ center: first.anchor, radius: 4 }],
   });
   expect(next.tap).toEqual(first.tap);
   expect(next.anchor.x).toBeLessThan(first.anchor.x - 4);
+});
+
+it("tries a shorter lead when the original extension crosses a library cap", () => {
+  const first = signalPortLeaf(branch());
+  const x = first.anchor.x - 2;
+  const next = signalPortLeaf({
+    ...branch(),
+    powerInk: [{ a: { x, y: -12 }, b: { x, y: 8 } }],
+  });
+  expect(next.tap).toEqual(first.tap);
+  expect(next.anchor.x).toBeLessThan(x);
 });
 
 it("exits an isolated host through its nearest pin face only", () => {
