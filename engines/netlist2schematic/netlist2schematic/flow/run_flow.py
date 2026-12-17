@@ -900,11 +900,16 @@ def _finish(data, par, placement, comps, nets, comp_index, base, destination,
         cleanup_seconds = candidate_cleanup['allocated_seconds']
         cleanup_candidate_limit = candidate_cleanup['allocated_candidates']
         allow_verified_replay = True
-    data, (routed, metrics, validation) = _postprocess_routes(
-        data, par, placement, comps, nets, comp_index, (routed, metrics, validation), options,
-        simplify_routes, cleanup_seconds, allow_verified_replay=allow_verified_replay,
-        **({'candidate_limit':cleanup_candidate_limit} if cleanup_candidate_limit is not None else {}),
-        route_tradeoff=route_tradeoff)
+    if candidate_cleanup and candidate_cleanup.get('finished_corridor'):
+        from netlist2schematic.flow.finish_corridor import revalidate
+        routed, metrics, validation = revalidate(
+            data, par, placement, nets, comp_index, (routed, metrics, validation), options)
+    else:
+        data, (routed, metrics, validation) = _postprocess_routes(
+            data, par, placement, comps, nets, comp_index, (routed, metrics, validation), options,
+            simplify_routes, cleanup_seconds, allow_verified_replay=allow_verified_replay,
+            **({'candidate_limit':cleanup_candidate_limit} if cleanup_candidate_limit is not None else {}),
+            route_tradeoff=route_tradeoff)
     if embed_passives and not is_bus_layout(data):
         from netlist2schematic.plugins.passive_embedding.safe_postroute import optimize
         def clean_proposal(proposal, trial, candidate, remaining):
