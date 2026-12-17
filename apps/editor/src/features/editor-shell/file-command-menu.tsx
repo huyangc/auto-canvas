@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { AccountContext } from "../../accounts/account-context";
+import { closeTabShortcutHint } from "../../interaction/editor-shortcuts";
 import { CommandSubmenu } from "./command-submenu";
 import type { VisualExportOptions } from "./editor-export-commands";
 
@@ -105,6 +106,9 @@ export function FileCommandMenu({
   const account = useContext(AccountContext);
   const onOpenCloudProjects =
     cloudEnabled && !account ? projectTabs?.onOpenCloudProjects : undefined;
+  const closeTabShortcut = closeTabShortcutHint(
+    Boolean(import.meta.env.ICM_DESKTOP),
+  );
   // Drawn inside the header's File menu, which stays mounted while closed:
   // its submenus collapse when it closes.
   const embeddedGroup = useRef<HTMLDivElement>(null);
@@ -187,6 +191,8 @@ export function FileCommandMenu({
           {projectOpen ? (
             <button
               type="button"
+              aria-label="Close tab"
+              aria-keyshortcuts={closeTabShortcut.aria}
               disabled={projectTabs.busy}
               onClick={(event) =>
                 projectTabs.onClose(
@@ -196,7 +202,10 @@ export function FileCommandMenu({
                 )
               }
             >
-              Close tab
+              <span>Close tab</span>
+              <kbd className="command-shortcut" aria-hidden="true">
+                {closeTabShortcut.label}
+              </kbd>
             </button>
           ) : null}
         </>

@@ -377,3 +377,45 @@ it("still blocks a refresh and the bookmark chord from the segments", async () =
     "Browser bookmark shortcut blocked while editing",
   );
 });
+
+it("routes Alt+W (and desktop Cmd/Ctrl+W) to closeActiveTab without switching Auto to Draw", async () => {
+  const { dependencies, calls, render } = mountModeRouter("auto");
+  const closeActiveTab = vi.fn();
+  Object.assign(dependencies, { canCloseTab: true, closeActiveTab });
+  await act(async () => render());
+
+  const altW = press({ key: "w", altKey: true });
+  expect(altW.defaultPrevented).toBe(true);
+  const macOptionW = press({ key: "∑", code: "KeyW", altKey: true });
+  expect(macOptionW.defaultPrevented).toBe(true);
+  expect(closeActiveTab).toHaveBeenCalledTimes(2);
+  expect(calls).toEqual([]);
+
+  // Web ignores Ctrl/Cmd+W.
+  const webCtrlW = press({ key: "w", ctrlKey: true });
+  expect(webCtrlW.defaultPrevented).toBe(false);
+  expect(closeActiveTab).toHaveBeenCalledTimes(2);
+
+  // Modal dialogs block close-tab shortcut.
+  const dialog = document.createElement("dialog");
+  dialog.setAttribute("open", "");
+  document.body.append(dialog);
+  const behindDialog = press({ key: "w", altKey: true });
+  expect(behindDialog.defaultPrevented).toBe(false);
+  expect(closeActiveTab).toHaveBeenCalledTimes(2);
+  dialog.remove();
+
+  // Desktop builds also accept Cmd/Ctrl+W.
+  Object.assign(dependencies, { desktopCloseShortcut: true });
+  await act(async () => render());
+  const desktopCmdW = press({ key: "w", metaKey: true });
+  expect(desktopCmdW.defaultPrevented).toBe(true);
+  expect(closeActiveTab).toHaveBeenCalledTimes(3);
+
+  // Landing screen with no open project ignores Alt+W.
+  Object.assign(dependencies, { canCloseTab: false });
+  await act(async () => render());
+  const onLanding = press({ key: "w", altKey: true });
+  expect(onLanding.defaultPrevented).toBe(false);
+  expect(closeActiveTab).toHaveBeenCalledTimes(3);
+});

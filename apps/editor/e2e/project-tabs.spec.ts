@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
+  AUTO_MODE_STORAGE,
   awaitEditorReady,
   exportedProject,
   openMenu,
@@ -1770,4 +1771,64 @@ test("the Browse dialog tiles its cards evenly, closes from its × and drags by 
   await expect(dialog).toBeHidden();
   await expect.poll(() => renamedNames).toEqual(["Alpha Backdrop Saved"]);
   await page.setViewportSize(viewport);
+});
+
+test("single-tab top-bar close button and Alt+W close tabs cleanly and hide with multiple tabs", async ({
+  page,
+}) => {
+  // Draw mode: top-bar × shows with one tab, hides with two, and returns focus on Keep open.
+  await openEditor(page, "/editor?new=1");
+  await expect(page.getByTestId("project-tabs")).toBeHidden();
+  const topClose = page.getByTestId("project-close-button");
+  await expect(topClose).toBeVisible();
+  await newProjectTab(page);
+  await expect(page.getByTestId("project-tabs")).toBeVisible();
+  await expect(topClose).toHaveCount(0);
+
+  // Alt+W closes the clean second tab immediately and restores the single-tab top-bar ×.
+  await page.getByTestId("schematic-canvas").focus();
+  await page.keyboard.press("Alt+w");
+  await expect(page.getByTestId("project-tabs")).toBeHidden();
+  await expect(topClose).toBeVisible();
+
+  // Dirty single tab: clicking top-bar × opens the decision and Keep open returns focus to ×.
+  await placeComponentAt(page, "resistor", { x: 260, y: 220 });
+  const decision = page.getByTestId("project-tab-close-decision");
+  await topClose.click();
+  await expect(decision).toBeVisible();
+  await decision
+    .getByRole("button", { name: "Keep open", exact: true })
+    .click();
+  await expect(decision).toHaveCount(0);
+  await expect(topClose).toBeFocused();
+
+  // Alt+W on the dirty single tab opens the same decision; discarding clears the tab.
+  await page.getByTestId("schematic-canvas").focus();
+  await page.keyboard.press("Alt+w");
+  await expect(decision).toBeVisible();
+  await decision
+    .getByRole("button", { name: "Close without saving", exact: true })
+    .click();
+  await expect(page.getByTestId("active-instance-count")).toHaveText("0");
+});
+
+test.describe("single-tab close in Auto mode", () => {
+  test.use({ storageState: AUTO_MODE_STORAGE });
+
+  test("clicking the single-tab top-bar × returns Auto mode to its landing screen", async ({
+    page,
+  }) => {
+    await openEditor(page, "/editor");
+    await expect(page.getByTestId("auto-empty-state")).toBeVisible();
+    const topClose = page.getByTestId("project-close-button");
+    await expect(topClose).toHaveCount(0);
+    await page.getByTestId("empty-examples").click();
+    await page.locator('[data-testid^="empty-example-"]').first().click();
+    await expect(page.getByTestId("auto-empty-state")).toHaveCount(0);
+    await expect(page.getByTestId("project-tabs")).toBeHidden();
+    await expect(topClose).toBeVisible();
+    await topClose.click();
+    await expect(page.getByTestId("auto-empty-state")).toBeVisible();
+    await expect(topClose).toHaveCount(0);
+  });
 });

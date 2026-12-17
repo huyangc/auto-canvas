@@ -1069,6 +1069,14 @@
   opacity: 0.85;
 }
 
+.command-popover .command-shortcut {
+  margin-left: auto;
+  color: var(--icm-text-muted);
+  font-family: inherit;
+  font-size: var(--icm-font-xs);
+  font-weight: 400;
+}
+
 .command-popover small:not(:where(.cloud-shelf-dialog *)) {
   display: block;
   margin: 4px 6px 2px;
@@ -2005,15 +2013,38 @@
   margin-inline: -2px;
 }
 
-.app-chrome-main .app-brand > .app-project-name {
+.app-chrome-main .app-brand > .app-project-pill {
   display: inline-flex;
   flex: 0 1000 auto;
   align-items: center;
-  gap: 4px;
-  min-width: 3rem;
-  max-width: 16rem;
+  min-width: 0;
+  max-width: 17.5rem;
   height: var(--icm-control-h);
+  border: 1px solid transparent;
+  border-radius: var(--icm-radius-sm);
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.app-chrome-main .app-brand > .app-project-pill[data-closable="true"]:hover,
+.app-chrome-main
+  .app-brand
+  > .app-project-pill[data-closable="true"]:focus-within {
+  border-color: var(--icm-border);
+  background: var(--icm-surface-muted);
+}
+
+.app-chrome-main .app-brand .app-project-name {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 1.75rem;
+  max-width: 16rem;
+  height: 100%;
   padding: 0 6px;
+  overflow: hidden;
   border: 1px solid transparent;
   border-radius: var(--icm-radius-sm);
   color: var(--icm-text);
@@ -2024,14 +2055,68 @@
   white-space: nowrap;
 }
 
+.app-project-pill[data-closable="true"] > button.app-project-name {
+  border: 0;
+  padding-right: 4px;
+}
+
+.app-project-pill[data-closable="true"] .app-project-name-edit-icon {
+  display: none;
+}
+
 button.app-project-name {
   cursor: pointer;
 }
 
-button.app-project-name:hover,
-button.app-project-name:focus-visible {
+.app-project-pill:not([data-closable="true"]) > button.app-project-name:hover,
+.app-project-pill:not([data-closable="true"])
+  > button.app-project-name:focus-visible {
   border-color: var(--icm-border-strong);
   background: var(--icm-surface-hover);
+}
+
+.app-project-pill[data-closable="true"] > button.app-project-name:hover,
+.app-project-pill[data-closable="true"]
+  > button.app-project-name:focus-visible {
+  background: var(--icm-surface-hover);
+}
+
+.app-project-close {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--icm-text-muted);
+  opacity: 0.5;
+  cursor: pointer;
+  transition:
+    opacity 120ms ease,
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.app-project-pill:hover .app-project-close,
+.app-project-pill:focus-within .app-project-close {
+  opacity: 0.78;
+}
+
+.app-project-close:hover:not(:disabled),
+.app-project-close:focus-visible {
+  opacity: 1;
+  color: var(--icm-text);
+  background: var(--icm-surface-hover);
+}
+
+.app-project-close:disabled {
+  opacity: 0.28;
+  cursor: default;
 }
 
 .app-project-name-edit-icon {
@@ -2046,7 +2131,7 @@ button.app-project-name:focus-visible .app-project-name-edit-icon {
   opacity: 0.75;
 }
 
-.app-chrome-main .app-brand > .app-project-name-input {
+.app-chrome-main .app-brand .app-project-name-input {
   box-sizing: border-box;
   flex: 0 1 auto;
   min-width: 6rem;
@@ -2094,6 +2179,7 @@ button.app-project-name:focus-visible .app-project-name-edit-icon {
 }
 
 @media (max-width: 720px) {
+  .app-chrome-main .app-brand > .app-project-pill,
   .app-chrome-main .app-brand > .app-project-name {
     display: none;
   }

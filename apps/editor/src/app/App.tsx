@@ -782,6 +782,9 @@ function WorkspaceEditor({
     () => editorDocumentController,
   );
   const projectOpenRef = useRef(hasOpenedProject);
+  const closeActiveTabRef = useRef<
+    ((trigger: HTMLElement | null) => void) | null
+  >(null);
   // Each mode keeps its own Netlist / Properties docks for the session, not
   // per tab: a tab remembers only the docks of the mode it was captured in
   // (tabDocksFor), and the other mode's memory here is the last one seen.
@@ -5014,6 +5017,11 @@ function WorkspaceEditor({
         if (!projectOpenRef.current) return Promise.resolve();
         return saveByHand();
       },
+      canCloseTab: projectOpenRef.current,
+      closeActiveTab: (trigger) => {
+        if (!projectOpenRef.current) return;
+        closeActiveTabRef.current?.(trigger);
+      },
       setWireOptionsOpen,
       getCurrentInteractionState,
       handleCellLayoutKeyDown,
@@ -5728,6 +5736,7 @@ function WorkspaceEditor({
         createTabSession={createTabSession}
         createNewTabSession={createNewTabSession}
         projectTabs={projectTabs}
+        closeActiveTabRef={closeActiveTabRef}
         projectOpen={projectOpen}
         onNewProjectAction={handleNewProjectAction}
         onLastTabClosed={handleLastTabClosed}

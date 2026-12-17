@@ -4,6 +4,7 @@ import { DRAWING_ORDER_ACTIONS } from "../features/selection/drawing-order-actio
 
 export interface EditorShortcutKey {
   key: string;
+  code?: string;
   ctrlKey: boolean;
   metaKey: boolean;
   altKey: boolean;
@@ -14,6 +15,10 @@ export interface EditorShortcutContext {
   isTyping: boolean;
   /** Blank circuits let the browser refresh; there is nothing to protect. */
   hasUnsavedWork: boolean;
+  /** True when an open project tab can be closed from the keyboard. */
+  canCloseTab?: boolean;
+  /** Desktop builds may also bind Cmd/Ctrl+W without closing a browser tab. */
+  desktopCloseShortcut?: boolean;
   interactionMode: InteractionMode;
   canRotate: boolean;
   canMirror: boolean;
@@ -40,7 +45,7 @@ export type EditorShortcutIntent =
   | { kind: "run-command"; command: EditorCommandRequest }
   | { kind: "block-browser-refresh" }
   | { kind: "block-browser-bookmark" }
-  | { kind: "save" | "open" | "paste-selection" }
+  | { kind: "save" | "open" | "close-tab" | "paste-selection" }
   | { kind: "edit-net-label" | "toggle-display-settings" | "turn-net-labels" }
   | {
       kind: "toggle-panel";
@@ -78,6 +83,22 @@ export function stepBoundedScale<T extends number>(
   const next = increase ? index + 1 : index - 1;
   const clamped = Math.max(0, Math.min(steps.length - 1, next < 0 ? 0 : next));
   return steps[clamped]!;
+}
+
+/** Shortcut label and ARIA keyshortcuts value for closing the active tab. */
+export function closeTabShortcutHint(desktop = false): {
+  label: string;
+  aria: string;
+} {
+  if (desktop) {
+    const apple =
+      typeof navigator !== "undefined" &&
+      /Mac|iPhone|iPad|iPod/u.test(navigator.platform);
+    return apple
+      ? { label: "⌘W", aria: "Meta+W Alt+W" }
+      : { label: "Ctrl+W", aria: "Control+W Alt+W" };
+  }
+  return { label: "Alt+W", aria: "Alt+W" };
 }
 
 export function resolveEditorShortcut(
@@ -170,6 +191,16 @@ export function resolveEditorShortcut(
   }
   if (commandModifier && key === "s") return { kind: "save" };
   if (commandModifier && key === "o") return { kind: "open" };
+  const isWKey = key === "w" || event.code === "KeyW";
+  if (
+    context.canCloseTab &&
+    isWKey &&
+    !event.shiftKey &&
+    ((event.altKey && !commandModifier) ||
+      (context.desktopCloseShortcut && commandModifier && !event.altKey))
+  ) {
+    return { kind: "close-tab" };
+  }
 
   if (event.key === "Escape") {
     return { kind: "run-command", command: { id: "editor.cancel" } };

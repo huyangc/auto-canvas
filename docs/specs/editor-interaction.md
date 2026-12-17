@@ -426,14 +426,17 @@ One canonical reducer owns the canvas: `Idle`, `SymbolPlacement`,
   **Draw** mode, **+ New** (beside the mode switch) and **File → New Project**
   open a new blank project in a new tab while keeping existing tabs open.
   File's **Open file in new tab**, (with Cloud and no account) **Open Cloud
-  Project… ›** and **Close tab** (when a project is open) are there with any
-  number of tabs; an
+  Project… ›** and **Close tab** (with its shortcut hint, when a project is
+  open) are there with any number of tabs; an
   accounts-mode editor lists the Cloud Projects in the account menu as **My
   Cloud Projects ›** instead of File; Close tab is the
   active tab's ×, with the same save-and-close behavior and the same
   result (closed unsaved work stays a recovery copy). The one project's name is
-  the top bar's, where hovering shows an edit cue and clicking renames it in
-  place. A rename in its tab ends as a blur would, keeping the typed
+  the top bar's, where hovering shows an edit cue, clicking renames it in
+  place, and—while only one tab is open and not being renamed—a subtle `×`
+  beside the name closes the active tab with the same close flow (hidden once
+  two or more tabs show the tab strip, and hidden below 720 px where
+  **File → Close tab** remains). A rename in its tab ends as a blur would, keeping the typed
   name, when the strip hides under it; an open close decision stays on
   screen and answerable. File's submenus, and the account menu's My Cloud
   Projects, collapse when their menu closes, so the Shelf list is read again
@@ -448,7 +451,8 @@ One canonical reducer owns the canvas: `Idle`, `SymbolPlacement`,
   `rename_document` in one undo) commit only a changed nonempty name, ≤120
   characters (longer old names are never truncated). Renames mark dirty; they
   reach the Cloud through Save or auto-save, and never rebind or republish.
-- Tab close (×, File → Close tab, and tab menu Close / Close Others / Close
+- Tab close (×, top-bar single-tab ×, `Alt+W` — plus `Cmd/Ctrl+W` on desktop —
+  File → Close tab, and tab menu Close / Close Others / Close
   All): clean tabs close immediately. Dirty tabs bound to a Cloud Project save
   incrementally to Cloud automatically and close on success; if saving fails,
   the tab stays open and offers **Save & close** (retry), **Close without
@@ -607,10 +611,11 @@ it does.
   and **Agent**; an accounts-mode editor ends the row with the signed-in
   account (below). The name is cut with an ellipsis, with a blue unsaved-work
   dot beside the project name (never on **File**, and mirrored in blue on
-  dirty project tabs); hovering shows an edit cue and clicking renames the
-  project in place
+  dirty project tabs); hovering shows an edit cue, clicking renames the
+  project in place, and with a single open tab a subtle `×` beside the name
+  closes the active tab directly
   (**File → Project Info** remains available for renaming both the project and
-  active Cell). Below 720 px the name is hidden (a compact blue unsaved dot
+  active Cell). Below 720 px the name (and its single-tab `×`) is hidden (a compact blue unsaved dot
   stays visible when dirty) and the header stays one row;
   **+ New** collapses to its `+` icon on narrow windows and yields below 480 px
   where **File → New Project** remains. Only **File** (and, when signed in, the account
