@@ -37,3 +37,27 @@ class RailExportTests(unittest.TestCase):
         self.group['ports'][1][0]='device'
         with self.assertRaisesRegex(ValueError,'native inputs'):
             self.apply()
+
+    def test_mixed_export_rechecks_restored_taps_before_mutation(self):
+        # Three authored markers for four taps allow just one of two rails.
+        self.profile['markers'] *= 3
+        self.wire['power'].extend(dict(component_id=name, pin='S', net='vss', symbol='ground')
+                                  for name in ('third', 'fourth'))
+        second = dict(self.group, ports=[['third', 'S'], ['fourth', 'S']])
+        original = deepcopy(self.wire)
+        checked = []
+
+        def reject(subset):
+            self.assertEqual(original, self.wire)
+            checked.append(subset)
+            raise ValueError('Shared supply symbol overlaps an independent supply lead')
+
+        params = self.profile, self.wire, [self.group, second], [0, 20]
+        _apply_verified_rails(*params, check_subset=reject)
+        self.assertEqual(original, self.wire)
+        self.assertEqual(checked, [[self.group]])
+        _apply_verified_rails(*params, check_subset=checked.append)
+        self.assertEqual(checked, [[self.group], [self.group]])
+        self.assertEqual([x['component_id'] for x in self.wire['power']],
+                         ['left', 'device', 'third', 'fourth'])
+        self.assertEqual(self.wire['power'][0]['segments'], self.group['segments'])
