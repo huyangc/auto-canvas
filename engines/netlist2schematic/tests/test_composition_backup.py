@@ -193,6 +193,52 @@ class ProjectionRecovery(unittest.TestCase):
         self.assertGreater(budget.remaining(), 5)
         self.assertEqual(pipeline["selection"]["presentation_eligibility"]["checks"][0]["status"], "valid")
 
+    def test_projection_check_can_follow_a_slow_primary_check(self):
+        from netlist2schematic.flow import presentation_eligibility as checks
+        now = [0.]
+        budget = run_flow.DiagramBudget(12, clock=lambda: now[0])
+        checked = []
+
+        def check(row):
+            checked.append(row[8])
+            if row[8] != "4":
+                now[0] = 7.5
+            return {"status": "valid", "assignment": dict(names=5, ambiguous=0, far=0)}
+
+        with (
+            self.defer(),
+            patch.object(checks, "checker", return_value=check),
+            patch.object(run_flow, "DiagramBudget", return_value=budget),
+            patch("netlist2schematic.plugins.composition.choose.choose", return_value="improved"),
+            patch("netlist2schematic.plugins.composition.choose.protect", return_value=[]),
+        ):
+            report = self.runflow(time_seconds=12)
+        self.assertIn(checked[0], ("2", "3"))
+        self.assertEqual(checked[-1], "4")
+        self.assertEqual(report["candidate_pipeline"]["selected_candidate"], "4")
+
+    def test_definitive_projection_failure_releases_the_primary_budget(self):
+        from netlist2schematic.flow import presentation_eligibility as checks
+        budget = run_flow.DiagramBudget(6, clock=lambda: 0.)
+
+        def single(*args, **kwargs):
+            batch = prepare(*args, **kwargs)
+            batch.options[:] = [batch.options[batch.leading_index()]]
+            batch.report["choices"] = [batch.options[0][0]]
+            return batch
+
+        def check(row):
+            return {"status": "failed" if row[8] == "4" else "valid"}
+
+        with (
+            patch.object(checks, "checker", return_value=check),
+            patch.object(run_flow, "DiagramBudget", return_value=budget),
+            patch("netlist2schematic.plugins.composition.choose.prepare", side_effect=single),
+        ):
+            report = self.runflow(time_seconds=6, fallback="off")
+        self.assertIn(report["candidate_pipeline"]["selected_candidate"], ("2", "3"))
+        self.assertEqual(budget.stages[0]["allocated_seconds"], 4.)
+
     def test_verified_projection_survives_when_alternatives_spend_cleanup_budget(self):
         from netlist2schematic.plugins.composition.choose import search
 

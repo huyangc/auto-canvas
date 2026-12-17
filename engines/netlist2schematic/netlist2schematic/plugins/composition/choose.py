@@ -118,6 +118,12 @@ class ProjectionBatch:
         }
         return row, decision
 
+    def needs_presentation(self):
+        # A definitive verdict is reusable. Only an untried alternative or
+        # a temporary failure requires more time for an actual export.
+        return any(audit.get("presentation", {}).get("status", "not_checked") == "not_checked"
+                   for audit, _, _ in self.options)
+
     def leading_index(self):
         return min(range(len(self.options)), key=lambda i: self.options[i][0]["priority"])
 
@@ -374,11 +380,10 @@ def compare(
     unreadable = (selection.get("presentation_eligibility", {}).get("stop_reason")
                   == "no_verified_presentation")
     recovery = missing or unreadable
-    # A prebuilt row has already paid for search and cleanup. When it
-    # is the only remaining possibility, use the real checker's 3 s floor.
-    reserve = 5.0
-    if recovery:
-        reserve = 3.0 if prepared is not None else 4.75
+    # A prebuilt row has already paid for search and cleanup. Primary
+    # checks can spend some of the comparison window, so use the same
+    # admission floor as the formal checker for the remaining checks.
+    reserve = 3.0 if prepared is not None else (4.75 if recovery else 5.0)
     if prepared is None:
         prepared = prepare(par, source, cell, options, policy, seconds, tradeoff, check, budget,
                            parent=selected, reserve=4.75 if recovery else 14.0, recovery=recovery)
