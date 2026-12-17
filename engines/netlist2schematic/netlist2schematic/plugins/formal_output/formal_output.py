@@ -21,7 +21,9 @@ if __package__ in (None, ''):
 
 from netlist2schematic.common.sa_common import ROOT, read_json, write_json
 from netlist2schematic.plugins.power_rails import power_rails as supply
-from netlist2schematic.rendering.formal_svg import formalize_svg, VERSION as STYLE_VERSION
+from netlist2schematic.rendering.formal_svg import (
+    FormalTextCollision, formalize_svg, VERSION as STYLE_VERSION,
+)
 
 FORMAT = 'formal-schematic-output-v1'
 VERSION = 'formal-output-v1'
@@ -62,7 +64,7 @@ def _check_power(power, context):
         raise ValueError('Formal output source/resource list is incomplete')
     if supply._digest(power['view']) != power['view_sha256']:
         raise ValueError('Formal output supply-view fingerprint mismatch')
-    expected = supply._digest(dict(version=supply.VERSION, original=power['original'],
+    expected = supply._digest(dict(version=supply._snapshot_version(power), original=power['original'],
         dependencies=power['dependencies'], seconds=power['policy']['seconds']))
     if expected != power['fingerprint']:
         raise ValueError('Formal output supply snapshot fingerprint mismatch')
@@ -163,8 +165,17 @@ def generate(placement_json, out_dir=None, *, power_rails='auto', rail_seconds=5
         label = title if title is not None else power['base']
         if not isinstance(label, str):
             raise ValueError('Formal title must be a string')
-        return _commit(power, context, stage, destination, policy, label,
-                       inputs={source:before}, started=started)
+        try:
+            return _commit(power, context, stage, destination, policy, label,
+                           inputs={source:before}, started=started)
+        except FormalTextCollision:
+            # A newly shared rail may leave no room for a formal label. Only
+            # retry that case, and never on redraw or a failed geometry check.
+            if power['version'] != supply.COMMON_VERSION or not power['view']['groups']:
+                raise
+            original = supply.generate(source, stage/'independent-supplies', seconds=0)
+            return _commit(original, context, stage, destination, policy, label,
+                           inputs={source:before}, started=started)
 
 
 def redraw(formal_json, out_dir=None):

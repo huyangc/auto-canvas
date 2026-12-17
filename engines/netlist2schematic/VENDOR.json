@@ -1165,8 +1165,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "f672e176825b435aa7da78085721722ebf7da16c707f687d5465e29b611edd5c",
-        "task": "RSI-eval100; RSI-eval100-round3; RSI-round4; RSI-layout-round5; RSI-coupled-opt-20261211; Routing-reliability-20261212; RSI-local-axis; RSI-c2-axis; RSI-selection-taps; T274",
+        "sha256": "c29a32e84fc56c3bb2dc01eea9353e466d4998e65d237c35db4473b5088109c5",
+        "task": "RSI-eval100; RSI-eval100-round3; RSI-round4; RSI-layout-round5; RSI-coupled-opt-20261211; Routing-reliability-20261212; RSI-local-axis; RSI-c2-axis; RSI-selection-taps; T274; T277",
         "added": true
       }
     },
@@ -1227,7 +1227,7 @@
       "sha256": "3db7a7145fe1a8fcd42f060297791200d0a17541374d479b3bf82dcc909bb58e",
       "upstreamBlob": "6129aa3462e00c44a6c9164158c8ac5363ccb8e1",
       "local": {
-          "sha256": "40d28000a3963423430e0f9f25d9ae16bbb437524aaa515559df7adc9eadf2fb",
+        "sha256": "40d28000a3963423430e0f9f25d9ae16bbb437524aaa515559df7adc9eadf2fb",
         "task": "RSI-eval100; RSI-round4; RSI-layout-round5; RSI-selection-taps; T274; T275; T276"
       }
     },
@@ -1600,8 +1600,8 @@
       "sha256": "350d6357ddee168dbdff79c9c4591f798c7d4a9e45d8503fec9a430cff16c138",
       "upstreamBlob": "8f5f65f5fa026bddd6cc3596b2e8480fdddd8dac",
       "local": {
-        "sha256": "ef797f6fc1a472bfd2d6a3a0ab37a0c07793a5de99ec2d1d1d7656805b35b4e8",
-        "task": "RSI-eval100-round3; Routing-reliability-20261212"
+        "sha256": "278410e713e625bd2453050c80448416c5d42d2b057102c7a0dc61d1c630c9d4",
+        "task": "RSI-eval100-round3; Routing-reliability-20261212; T277"
       }
     },
     "netlist2schematic/plugins/layout_shared/__init__.py": {
@@ -1955,16 +1955,16 @@
       "sha256": "e994f2074c30d48372989ffddcd945d2775e55b2e91d6a33aac7b96fabbc79fc",
       "upstreamBlob": "fbcfce3103e8ee90adc270f9599b8594ba68763d",
       "local": {
-        "sha256": "32393b13487ccfe3079714a7ab9d181e468eac70db737c390ce38ae56a64be58",
-        "task": "RSI-eval100"
+        "sha256": "ca2e4170dcb4def1834f5186163bc6b1f04ed5279f4bbd381d6e94fa076553a8",
+        "task": "RSI-eval100; T277"
       }
     },
     "netlist2schematic/plugins/power_rails/rail_core.py": {
       "sha256": "ddc1b35609e946e6ece79b4b583022e9e134b49fbb86361faf3b6c44c29561cf",
       "upstreamBlob": "3adf5dfc6b999c0b34dc40aa4de4a6889572f1f6",
       "local": {
-        "sha256": "4350e7f83b2323b48498a6c7c5345228bd3b2584f049bd8e1d3a6eacd63dcff0",
-        "task": "T274"
+        "sha256": "57eac754dc9610a3c3427edc6d5644645f9aa4266b1b89f9b670b244dfba0c46",
+        "task": "T274; T277"
       }
     },
     "netlist2schematic/plugins/preflight/__init__.py": {
@@ -2179,8 +2179,8 @@
       "sha256": "5f938885966e5ecbe536d702bda126b98d41f987dd130edbbd32382cc8df24bb",
       "upstreamBlob": "2e4951097ea4189b2b9efce74a409ce2f19de274",
       "local": {
-        "sha256": "70f08f98e59c100282e6e41d7a13ba74e19bf9eea7eb27979d17faddc4605e7e",
-        "task": "T244; RSI-eval100; RSI-eval100-round3"
+        "sha256": "c1900cc7fb1eb964c5404928135ae4023bc91534dc43551ac6f54eeb706c3236",
+        "task": "T244; RSI-eval100; RSI-eval100-round3; T277"
       }
     },
     "netlist2schematic/rendering/formal_svg_v1.py": {
@@ -2864,8 +2864,8 @@
       "sha256": "a6f82ee38e518f829433c33737a94fc184d3b36e8e4d4fe060aea1449dd9d5d2",
       "upstreamBlob": "9d16ccafb4b26dd3c4fa18cbff7e868446e0b382",
       "local": {
-        "sha256": "ba1cec346b20c8866f47a3749e42aece4353fadb5b326a096e36ddb843f2ea49",
-        "task": "RSI-eval100-round3"
+        "sha256": "f2ad16d41d12b3bbcf16b1afe5b1adeb19dabe42a0b70723cd60bf302a86dec4",
+        "task": "RSI-eval100-round3; T277"
       }
     },
     "tests/test_formal_svg.py": {
@@ -4650,7 +4650,25 @@
         "task": "T274",
         "added": true
       }
+    },
+    "netlist2schematic/plugins/power_rails/common_rails.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "d21cb80f9b5e9e2be4dbe05b3f23ba1d65dab7bac34d81393fd25fc152a5c147",
+        "task": "T277",
+        "added": true
+      }
+    },
+    "tests/test_common_supply_rails.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "24ba945e0fe960b5d0e380887c1aaefee7e25f85a192926bb9ef7dcba38104c6",
+        "task": "T277",
+        "added": true
+      }
     }
   },
-  "localChangesSha256": "f0cbcd52d2cf75a509500c7e1caa372c91efa7111cb6ecb6ed0d62f85f708bed"
+  "localChangesSha256": "a2223e9eeaf3c38b62163e6b531fb4f5538a79a4b2f64e2c0ff8f456086c107b"
 }

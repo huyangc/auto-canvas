@@ -22,6 +22,10 @@ SUBSCRIPT_DY = 5.05479
 SUBSCRIPT_DX = .528455
 
 
+class FormalTextCollision(ValueError):
+    """The verified geometry has no clear assignment for all formal labels."""
+
+
 def math_runs(text, kind):
     """Keep the exact identifier, styling a variable's suffix as a subscript."""
     if len(text) < 2:
@@ -90,7 +94,7 @@ def _drawing_environment(context, view):
         shape = _group_geometry(group, ports, context['geometry'],
                                 context['scene'].options, context['scale'])
         x, y = shape['origin']
-        b = context['geometry']['box']
+        b = shape['box']
         box = x+b[0], y+b[1], x+b[2], y+b[3]
         boxes.append(box)
         supplies.append((group['net'], box))
@@ -182,7 +186,8 @@ def _label_records(root, context, component_boxes, supplies):
             current = parents.get(current)
         if kind in ('supply', 'shared-supply'):
             text = getattr(context['placement'], 'presentation_supply_names', {}).get(net, text)
-            if str(net).casefold() in ('vdd', 'vcc', 'vee', 'vee!') and text.casefold() == str(net).casefold():
+            if (str(net).casefold() in ('vdd', 'vcc', 'vee', 'vee!') or
+                    kind == 'shared-supply' and str(net).casefold() in ('vss', 'vss!')) and text.casefold() == str(net).casefold():
                 text = text.upper()  # SPICE is case-insensitive; use the conventional cap name.
         x = float(element.get('x', 0))+origin[0]
         y = float(element.get('y', 0))+origin[1]
@@ -277,7 +282,7 @@ def formalize_svg(source_svg, destination, context, view, *, title='Circuit sche
                            anchor=align, bounds=bounds, component=record['component'],
                            owner_box=record.get('owner_box'),owner_gap=best[0][2]))
     if faults['body_overlaps'] or faults['text_overlaps'] or faults['wire_overlaps']:
-        raise ValueError('Formal text could not avoid drawing: '+str(dict(faults)))
+        raise FormalTextCollision('Formal text could not avoid drawing: '+str(dict(faults)))
     x, y, width, height = map(float, root.get('viewBox').split())
     bounds = [(x+24, y+24, x+width-24, y+height-24), *occupied]
     left, top = min(b[0] for b in bounds)-24, min(b[1] for b in bounds)-24
