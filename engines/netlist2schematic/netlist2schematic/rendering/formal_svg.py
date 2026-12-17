@@ -238,11 +238,21 @@ def has_nearby_names(scene, placement, routes, changed_net, deadline):
     from time import perf_counter
     from netlist2schematic.common.retained_strategies import strategy_mode
     from netlist2schematic.rendering.nearby_labels import LabelAssignmentError, assign
+    from netlist2schematic.routing.routing_rules import check_deadline
 
     pad = scene.options.halo
     def bounds(box):
         return box[0]+pad, box[1]+pad, box[2]-pad, box[3]-pad
 
+    def near_wire(box, segments):
+        for number, (a, b) in enumerate(segments):
+            if number % 64 == 0:
+                check_deadline(deadline, 'supply_corridor_labels')
+            if _wire_in_box(a, b, box, margin=5*FONT_SIZE):
+                return True
+        return False
+
+    check_deadline(deadline, 'supply_corridor_labels')
     owners = {placement.comps[i]['id']: bounds(b) for i, b in scene.body_rects}
     boxes = list(owners.values()) + [bounds(b) for _, b in scene.marker_rects]
     wires = [edge for _, lines in routes for edge in lines]
@@ -250,13 +260,15 @@ def has_nearby_names(scene, placement, routes, changed_net, deadline):
     changed = dict(routes)[changed_net]
     records = []
     for i, device in enumerate(placement.comps):
+        check_deadline(deadline, 'supply_corridor_labels')
         name = device['id']
         box = owners[name]
-        if any(_wire_in_box(a, b, box, margin=5*FONT_SIZE) for a, b in changed):
+        if near_wire(box, changed):
             center = ((box[0]+box[2])/2, (box[1]+box[3])/2)
             records.append(dict(kind='component', component=name, text=name,
                                 origin=placement.pos_of(i), owner_box=box, anchor=center,
                                 candidates=list(_box_candidates(box, 'component'))))
+    check_deadline(deadline, 'supply_corridor_labels')
     if not records:
         return True
     try:

@@ -24,6 +24,7 @@ from netlist2schematic.plugins.power_rails.rail_core import (
 
 FORMAT = 'shared-vdd-view-v1'
 GROUND_INK = 'contact-fit-v1'
+VSS_CAPTIONS = 'named-vss-v1'
 
 
 def _digest(value):
@@ -71,7 +72,7 @@ def _check_dependencies(dependencies):
                 raise ValueError(f'Shared-supply dependency changed: {path}')
 
 
-def _load_context(path):
+def _load_context(path, *, view=None):
     from netlist2schematic.common.sa_saved import load_placement, saved_routing_options
     from netlist2schematic.routing.sa_routing import validate_final_routes
     from netlist2schematic.routing.routing_rules import build_scene, _escape, _inflate
@@ -88,6 +89,13 @@ def _load_context(path):
     if custom and data.get('directional_power', {}).get('version') != 'opposed-supply-exit-v1':
         raise ValueError('First-version shared VDD preserves custom power_connections; no merging is attempted')
     configure_presentation(placement, source, data.get('source_cell'), comps, nets, 'clean')
+    if view and view.get('vss_captions') == VSS_CAPTIONS:
+        # Seat independent captions at their final width, before validating
+        # shared wires, and reproduce those choices on redraw and export.
+        # An explicit native name (including a ground alias) takes precedence.
+        for net in nets:
+            if net.casefold() in ('vss', 'vss!'):
+                placement.presentation_supply_names.setdefault(net, net.upper())
     hints = net_label_render_hints(par, placement, comps, nets, index, routed, validation)
     terminals = []
     bodies = dict(scene.body_rects)
@@ -193,6 +201,10 @@ def _fingerprint(view, original, dependencies, seconds):
         if view['ground_ink'] != GROUND_INK:
             raise ValueError('Unsupported ground artwork version')
         identity['ground_ink'] = view['ground_ink']
+    if 'vss_captions' in view:
+        if view['vss_captions'] != VSS_CAPTIONS:
+            raise ValueError('Unsupported VSS caption version')
+        identity['vss_captions'] = VSS_CAPTIONS
     return _digest(identity)
 
 
@@ -216,9 +228,8 @@ def _publish(manifest, context, out_dir, *, protected=(), input_hashes=None,
                   for net,members in context['nets'].items()}
     display_nets={net:members for net,members in display_nets.items() if members}
     hints=hints_for(context['hints'],groups)
-    if manifest['version'] == COMMON_VERSION:
-        # An independent VSS tap and a shared rail must carry the same name.
-        # Never rename a native ground alias supplied by the adapter.
+    if manifest['version'] == COMMON_VERSION and 'vss_captions' not in manifest['view']:
+        # Reproduce untagged snapshots which seated the old GND caption.
         aliases = getattr(context['placement'], 'presentation_supply_names', {})
         for label in hints['supply_text']:
             net = label['net']
@@ -251,24 +262,37 @@ def _snapshot_version(manifest):
     return version
 
 
-def generate(placement_json, out_dir=None, *, seconds=5):
-    """Verify a saved native result, then publish an independent supply view."""
+def _common_view_policy(seconds, *, independent_retry=False):
+    """Resolve the new presentation policy before placing any supply text."""
     from netlist2schematic.common.retained_strategies import strategy_mode
+    if independent_retry or (seconds and strategy_mode('NETLIST2SCHEMATIC_RSI_COMMON_RAILS') == 'project'):
+        return dict(vss_captions=VSS_CAPTIONS)
+    return {}
+
+
+def generate(placement_json, out_dir=None, *, seconds=5, _independent_retry=False):
+    """Verify a saved native result, then publish an independent supply view."""
     path=Path(placement_json).expanduser().resolve()
     before=_file_hash(path);started=perf_counter()
-    context=_load_context(path)
+    policy = _common_view_policy(seconds, independent_retry=_independent_retry)
+    context=_load_context(path, view=policy)
     dependencies=_dependencies(context['source'],context['par'],context['comps'])
-    if context['scene'].power_connections is not None:
+    if _independent_retry:
+        view = dict(version=COMMON_VERSION, scale=context['scale'], groups=[], status='unchanged',
+                    diagnostics=dict(attempted=0, audits=0, rejected={},
+                        stop_reason='formal_label_collision', elapsed_seconds=0))
+    elif context['scene'].power_connections is not None:
         view = dict(version=VERSION, scale=context['scale'], groups=[], status='unchanged',
                     diagnostics=dict(attempted=0, rejected={},
                         stop_reason='preserve_verified_relocated_supplies', elapsed_seconds=0))
     else:
         planner = build_view
-        if seconds and strategy_mode('NETLIST2SCHEMATIC_RSI_COMMON_RAILS') == 'project':
+        if policy:
             from .common_rails import build_common_view
             planner = build_common_view
         view=planner(context['scene'],context['routed'],context['terminals'],context['geometry'],
                      context['hints'],scale=context['scale'],seconds=seconds)
+    view.update(policy)
     view['ground_ink'] = GROUND_INK
     view['validation']=_validate(context,view)
     original=deepcopy(context['data'])
@@ -308,7 +332,7 @@ def redraw(manifest_json, out_dir=None):
         original['source_netlist']=str((Path(manifest['original_placement']).parent/source).resolve())
     with tempfile.TemporaryDirectory(prefix='power-rail-restore-') as folder:
         snapshot=Path(folder)/'placement.json';write_json(snapshot,original)
-        context=_load_context(snapshot)
+        context=_load_context(snapshot, view=manifest['view'])
     if _dependencies(context['source'],context['par'],context['comps'])!=manifest['dependencies']:
         raise ValueError('Shared-supply dependency list is incomplete')
     checked=_validate(context,manifest['view'])

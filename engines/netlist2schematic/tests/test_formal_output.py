@@ -99,7 +99,7 @@ class FormalOutputTests(unittest.TestCase):
         with patch.dict(os.environ, NETLIST2SCHEMATIC_RSI_COMMON_RAILS='project'), \
                 patch.object(plugin, 'formalize_svg', side_effect=clash):
             outcome = self.generate()
-        self.assertEqual(selected, [supply.COMMON_VERSION, supply.VERSION])
+        self.assertEqual(selected, [supply.COMMON_VERSION, supply.COMMON_VERSION])
         self.assertEqual(outcome['power_snapshot']['view']['groups'], [])
         referenced = (set(outcome['artifacts'].values()) |
                       set(outcome['power_snapshot']['artifacts'].values()))
@@ -108,6 +108,42 @@ class FormalOutputTests(unittest.TestCase):
         record = read_json(outcome['artifacts']['power_json'])
         self.assertTrue(all(Path(p).is_file() for p in record['artifacts'].values()))
         plugin.redraw(outcome['artifacts']['json'], self.folder/'redraw')
+
+    def test_retry_keeps_named_vss_distinct_from_ground_and_seats_the_entire_text(self):
+        from netlist2schematic.rendering.sa_render import _text_box
+        source = self.folder/'tap.cir'
+        source.write_text('.model nm NMOS\nM1 out a VSS! VSS! nm\n'
+                          'M2 out b VSS! VSS! nm\nM3 out c 0 0 nm\n.end\n', encoding='utf8')
+        with redirect_stdout(io.StringIO()):
+            run_flow.run(source, iterations=0, candidate_id='1', seed=17,
+                         quality_seconds=10, fallback='off', simplify_routes='off',
+                         formal_output='off', out_dir=self.folder/'native')
+        draw = plugin.formalize_svg
+
+        def clash(src, dest, context, view, **kwargs):
+            self.assertEqual([h['text'] for h in context['hints']['supply_text']
+                              if h['net'] == 'vss!'], ['VSS!', 'VSS!'])
+            if view['groups']:
+                raise plugin.FormalTextCollision('No safe label seat')
+            return draw(src, dest, context, view, **kwargs)
+
+        with patch.dict(os.environ, NETLIST2SCHEMATIC_RSI_COMMON_RAILS='project'), \
+                patch.object(plugin, 'formalize_svg', side_effect=clash):
+            outcome = plugin.generate(self.folder/'native/tap-placement.json', self.folder/'result')
+        power = outcome['power_snapshot']
+        self.assertEqual(power['view']['diagnostics']['stop_reason'], 'formal_label_collision')
+        clean = ET.parse(power['artifacts']['clean_svg'])
+        supplies = [t for t in clean.iter() if t.get('data-presentation-kind') == 'supply']
+        self.assertCountEqual([t.text for t in supplies], ['GND', 'VSS!', 'VSS!'])
+        for label in supplies:
+            bounds = _text_box(float(label.get('x')), float(label.get('y')), label.text,
+                               label.get('text-anchor'))
+            for actual, expected in zip(label.get('data-label-box').split(), bounds):
+                self.assertAlmostEqual(float(actual), expected, places=2)
+        self.assertEqual([t['text'] for t in outcome['style']['labels'] if t['kind']=='supply'],
+                         ['VSS!', 'VSS!'])
+        with patch.dict(os.environ, NETLIST2SCHEMATIC_RSI_COMMON_RAILS='off'):
+            plugin.redraw(outcome['artifacts']['json'], self.folder/'redraw')
 
     def test_disposable_corridor_render_includes_real_formal_labels(self):
         from netlist2schematic.flow.corridor_check import verify
