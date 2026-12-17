@@ -53,8 +53,9 @@ class _RedrawMismatch(ValueError):
 
 def _identity(power, policy, title, *, style_version=STYLE_VERSION):
     geometry = {k:power['view'][k] for k in ('version', 'scale', 'groups')}
-    if 'ground_ink' in power['view']:
-        geometry['ground_ink'] = power['view']['ground_ink']
+    for key in ('ground_ink', 'vss_captions'):
+        if key in power['view']:
+            geometry[key] = power['view'][key]
     return dict(version=VERSION, style_version=style_version,
                 original_sha256=power['original_file_sha256'], dependencies=power['dependencies'],
                 policy=policy, title=title,
