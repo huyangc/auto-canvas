@@ -27,15 +27,18 @@ MAX_ATTEMPTS = 7
 MAX_SECONDS = .22
 
 
-def _limits(par, nets, placement, index):
-    """Use native lead tips, before moving or merging any presentation cap."""
+def _limits(par, nets, placement, index, *, scene=None):
+    """Use native lead tips. A fixed stub is a cheap prefilter before scene construction."""
     upper, lower, grounds = [], [], []
+    negative_tips = [r['anchor'][1] for r in scene.negative_connections] if scene else []
     for net, members in nets.items():
         symbol = par.power_marker_sym(net)
         if not symbol:
             continue
         if symbol == 'vdd-port':
             levels = upper
+        elif symbol == 'vee-port' and negative_tips:
+            continue
         elif symbol == 'vee-port' or net.casefold().rstrip('!') == 'vss':
             levels = lower
         else:
@@ -44,8 +47,11 @@ def _limits(par, nets, placement, index):
     limits = {}
     if upper:
         limits[-1] = min(upper) - par.STUB_LEN
-    if lower or grounds:
-        limits[1] = max(lower or grounds) + par.STUB_LEN
+    bottom = negative_tips + [y + par.STUB_LEN for y in lower]
+    if bottom:
+        limits[1] = max(bottom)
+    elif grounds:
+        limits[1] = max(grounds) + par.STUB_LEN
     return limits
 
 
@@ -262,6 +268,13 @@ def refine_candidate(par, nets, pl, index, result, options, seconds, *, allow_ga
         scene = build_scene(par, nets, pl, index, options=options, deadline=deadline)
         if scene.power_connections is not None or scene.options.grid_step != 2:
             return pl, result, None
+        if scene.negative_connections:
+            # VEE can exit sideways or around its owner. Recheck before spending
+            # any trial on a signal still inside the actual downward contacts.
+            limits = _limits(par, nets, pl, index, scene=scene)
+            work = _excursions(routes, limits)
+            if not work:
+                return pl, result, None
         opened = False
         shifted = set()
         for negative_width, sign, net in work[:MAX_ATTEMPTS]:
@@ -294,7 +307,7 @@ def refine_candidate(par, nets, pl, index, result, options, seconds, *, allow_ga
                                           deadline=deadline)
                     if context.power_connections is not None:
                         continue
-                    bounds = _limits(par, nets, candidate, index)
+                    bounds = _limits(par, nets, candidate, index, scene=context)
                 report['attempts'] += 1
                 improved = _attempt(par, nets, candidate, index, lines, context, net,
                                     sign, width, bounds, metrics, initial, deadline,
