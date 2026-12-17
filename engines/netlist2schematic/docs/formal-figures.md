@@ -2,7 +2,7 @@
 
 > 2026-11-27????????????????????????????????????????????????????[????](flow-guide.md)????????[????](validation-status.md)?????????????
 
-正式出图已封装为 `netlist2schematic/plugins/formal_output/` 插件。默认开启，在主 flow 最后调用；用 `--formal-output off` 关闭。它复用现有字体排版与 VDD 合并规则，不重新运行布局、SA、A*、恢复或安全缩线。
+正式出图已封装为 `netlist2schematic/plugins/formal_output/` 插件。默认开启，在主 flow 最后调用；用 `--formal-output off` 关闭。它复用现有字体排版与[同网 VDD / VSS 合并规则](power-rails.md)，不重新运行布局、SA、A*、恢复或安全缩线。
 
 ## 主 flow 最后生成正式图
 
@@ -10,14 +10,14 @@
 Set-Location D:\gongzuo
 .\.venv\Scripts\python.exe .\run_flow.py .\examples\7.cir
 
-# 只应用正式字体与标注清理，保持独立 VDD 标记
+# 只应用正式字体与标注清理，保持独立供电标记
 .\.venv\Scripts\python.exe .\run_flow.py .\examples\7.cir `
   --formal-output auto --formal-power-rails off
 ```
 
-执行顺序为：布局、SA、布线及恢复 → 原安全缩线 → 原 JSON 和两种 SVG 保存成功 → 其他独立展示插件 → 正式出图插件。首选正式图直接放在本次输出目录顶层，名为 `*-formal.svg`；`flow-result.json` 记录本次成品位置和状态。`formal/<指纹>/` 保留可回放的独立记录，包含 `*-formal.svg`、`*-formal.json`，以及可独立重绘的 VDD 方案记录。
+执行顺序为：布局、SA、布线及恢复 → 原安全缩线 → 原 JSON 和两种 SVG 保存成功 → 其他独立展示插件 → 正式出图插件。首选正式图直接放在本次输出目录顶层，名为 `*-formal.svg`；`flow-result.json` 记录本次成品位置和状态。`formal/<指纹>/` 保留可回放的独立记录，包含 `*-formal.svg`、`*-formal.json`，以及可独立重绘的供电方案记录。
 
-正式插件自带 VDD 合并，不需要再加 `--power-rails auto`。若两者同时开启，它们分别基于原始完整成品输出独立视图，不会把 VDD 连续合并两遍。网标视图同样独立，正式版保留完整信号导线。
+正式插件自带同网供电合并，不需要再加 `--power-rails auto`。若两者同时开启，它们分别基于原始完整成品输出独立视图，不会把供电连续合并两遍。网标视图同样独立，正式版保留完整信号导线。
 
 ## 标号跟着器件，避免混淆
 
@@ -39,7 +39,7 @@ Set-Location D:\gongzuo
 .\.venv\Scripts\python.exe -m netlist2schematic.plugins.formal_output.formal_output `
   --placement .\output\7\7-placement.json --out-dir .\output\formal\7
 
-# 禁用 VDD 合并；字体、下标、去白圈与虚框照常处理
+# 禁用供电合并；字体、下标、去白圈与虚框照常处理
 .\.venv\Scripts\python.exe -m netlist2schematic.plugins.formal_output.formal_output `
   --placement .\output\7\7-placement.json --power-rails off --out-dir .\output\formal\7-unmerged
 
@@ -58,9 +58,9 @@ print(result["artifacts"]["svg"])
 redraw(result["artifacts"]["json"], "output/formal/7-redrawn")
 ```
 
-独立命令也能用解释器、插件脚本及输入的绝对路径从其他工作目录启动。生成会复验原线路与供电方案；重绘复用保存的 VDD 连接，不重新选轨道或摆文字。源网表、include、符号资源变化，或保存方案损坏时会拒绝输出。正式图与原成品分开，主 flow 中插件失败会记录 `formal/plugin-diagnostics.json`，保留原成功结果。
+独立命令也能用解释器、插件脚本及输入的绝对路径从其他工作目录启动。生成会复验原线路与供电方案；重绘复用保存的供电连接，不重新选轨道或摆文字。源网表、include、符号资源变化，或保存方案损坏时会拒绝输出。正式图与原成品分开，主 flow 中插件失败会记录 `formal/plugin-diagnostics.json`，保留原成功结果。
 
-目前沿用原 VDD 插件的适用边界：普通布线、局部救援和扩距结果可用；自定义 `power_connections`（例如旧总线后备）会明确拒绝，而不是改写供电连接。不能安全合并的普通供电组保留独立标记。
+普通布线、局部救援和扩距结果可以使用共享电源轨。自定义 `power_connections` 保留已验证的原始接法。无法安全合并的供电端仍使用独立标记。
 
 ## 整批图集
 
