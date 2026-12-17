@@ -274,7 +274,10 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
     if composition == 'auto':
         from netlist2schematic.plugins.composition.choose import prepare, compare
         check_source()
-        reserve = max(14., finishing_reserve)
+        # A fixed 14-second reserve would disable the first attempt on a
+        # short request. Allow up to a quarter of such a budget for search,
+        # preserving the recovery publication floor and the caller's reserve.
+        reserve = max(4.75, finishing_reserve, min(14., 0.75 * budget.remaining()))
         prepared = prepare(par, source, cell, routing, simplify_policy, simplify_seconds,
                            route_tradeoff, presentation_check, budget, reserve=reserve)
         if prepared.report['stages']:
@@ -333,10 +336,16 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
         offset = len(results)
         run_sa('1')
         if len(results) > offset:
-            batch, selected, selection, cleanup = select_cleaned(results[offset:])
+            batch, reference, decision, reference_cleanup = select_cleaned(results[offset:])
             results[offset:] = batch
-            if prepared is not None:
-                experiment['selected'] = selected[8]
+            # When every formal check fails, retain the preferred primary
+            # for independent export and its original diagnostics. A failed
+            # reference is still recorded in the candidate archive.
+            reference_status = decision.get('presentation_eligibility', {}).get('stop_reason')
+            if selected is None or reference_status == 'valid':
+                selected, selection, cleanup = reference, decision, reference_cleanup
+                if prepared is not None:
+                    experiment['selected'] = selected[8]
 
     if selected is None:
         check_source()

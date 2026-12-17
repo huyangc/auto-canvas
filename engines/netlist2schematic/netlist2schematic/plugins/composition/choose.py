@@ -137,9 +137,11 @@ class ProjectionBatch:
 
 
 def _presentable(audit, row, check, *, direct=False):
-    if "presentation" not in audit:
-        audit["presentation"] = check(row)
-    checked = audit["presentation"]
+    checked = audit.get("presentation")
+    if checked is None or checked["status"] == "not_checked":
+        if checked is not None:
+            audit["initial_presentation"] = checked
+        audit["presentation"] = checked = check(row)
     if checked["status"] != "valid":
         return False
     risk = checked.get("assignment")
