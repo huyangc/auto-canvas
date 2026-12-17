@@ -4,6 +4,7 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 
 | Task | File | Change |
 | --- | --- | --- |
+| T277 | `tests/test_power_rail_core.py` | Verify the V1 coplanar lift convention separately from the new per-tap distance limit. |
 | T277 | `netlist2schematic/flow/corridor_check.py` | Bound the complete optional formal check and reap timed-out renderers. |
 | T277 | `netlist2schematic/flow/presentation_eligibility.py` | Keep the original presentation path and expose a separate bounded postselection check. |
 | T277 | `tests/test_presentation_eligibility.py` | Check available time and cancellation of the optional renderer. |

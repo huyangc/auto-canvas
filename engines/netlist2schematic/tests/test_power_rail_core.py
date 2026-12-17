@@ -54,6 +54,19 @@ class PowerRailCoreTests(unittest.TestCase):
         view=self.build(fixture(nets=['AVDD','DVDD']))
         self.assertEqual([],view['groups'])
 
+    def test_old_coplanar_plan_measures_lift_above_the_outermost_escape(self):
+        values = fixture((0, 100), shift=(0, -100))
+        scene, lines, terminals, geometry, hints = values
+        terminals[1]['escape'] = (100, -94)
+        view = core.build_view(*values, scale=40)
+        self.assertEqual(view['version'], core.VERSION)
+        self.assertEqual(len(view['groups']), 1)
+        core.validate_view(scene, lines, terminals, geometry, view, hints, scale=40)
+        view['version'] = core.COMMON_VERSION
+        view['groups'][0]['side'] = 'top'
+        with self.assertRaisesRegex(ValueError, 'remote detour'):
+            core.validate_view(scene, lines, terminals, geometry, view, hints, scale=40)
+
     def test_ground_and_non_upward_and_different_height_are_untouched(self):
         for update in (dict(symbol='ground'),dict(direction=(1,0)),dict(point=(150,102))):
             values=fixture()
