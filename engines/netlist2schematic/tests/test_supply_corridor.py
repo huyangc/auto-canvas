@@ -294,11 +294,15 @@ class SignalCorridorTests(unittest.TestCase):
         wires = [('n', [((0, 0), (0, 50))]), ('other', [((100, 30), (120, 30)),
                                                         ((120, 30), (120, 50))])]
         shifted = repair._open_channel(pl, wires, (25, 2), stagger=(scene, 'n', -1))
+        self.assertIsNone(shifted, 'A device sits across the seam from its own logical axis')
+        self.assertEqual(pl.passive_local_offsets, [(0, 38), (0, -40)])
+        pl.passive_local_offsets = [(0, 4), (0, -6)]
+        shifted = repair._open_channel(pl, wires, (25, 2), stagger=(scene, 'n', -1))
         trial, lines, (_, extra) = shifted
         self.assertEqual(extra, 8)
-        self.assertEqual([trial.pos_of(i) for i in range(2)], [(0, 46), (100, 10)])
+        self.assertEqual([trial.pos_of(i) for i in range(2)], [(0, 4), (100, 52)])
         self.assertEqual(lines[1][1], [((100, 30), (120, 30)), ((120, 30), (120, 58))])
-        self.assertEqual(pl.passive_local_offsets, [(0, 38), (0, -40)])
+        self.assertEqual(trial.passive_local_offsets, [(0, 4), (0, -6)])
         self.assertEqual(pl.row_y, [0, 50])
 
 
@@ -324,6 +328,34 @@ class WinnerTests(unittest.TestCase):
         selected, evidence = finish(self.row, self.api, self.options, DiagramBudget(), None)
         self.assertIs(selected, self.row)
         self.assertIsNone(evidence)
+
+    def test_timed_quality_matches_untimed_and_can_interrupt_a_single_net_pair(self):
+        from netlist2schematic.layout import layout_quality
+        from netlist2schematic.routing.orthogonal_router import RoutingFailure
+        from netlist2schematic.routing.routing_rules import check_deadline
+        from time import perf_counter
+        _, pl, comps, nets, index, _, routed, _, _ = self.row
+        lines = routed[0] + [('second', [((100, -60), (100, 110))])]
+        args = (self.api, pl, comps, nets, index, lines, routed[1])
+        expected = layout_quality.evaluate_quality(*args)
+        self.assertEqual(layout_quality.evaluate_quality(*args, deadline=perf_counter()+3), expected)
+        def expire(deadline, stage):
+            check_deadline(0 if stage == 'quality_crossings' else deadline, stage)
+        with patch.object(layout_quality, 'check_deadline', expire), self.assertRaises(RoutingFailure):
+            layout_quality.evaluate_quality(*args, deadline=perf_counter()+3)
+
+    def test_deadline_reached_during_rescoring_keeps_the_previous_winner(self):
+        from netlist2schematic.layout import layout_quality
+        from netlist2schematic.routing.routing_rules import check_deadline
+        def expire(deadline, stage):
+            self.assertIsNotNone(deadline)
+            check_deadline(0, stage)
+        with patch.object(layout_quality, 'check_deadline', expire):
+            row, report = finish(self.row, self.api, self.options, DiagramBudget(20),
+                                 lambda proposal: self.fail('Cannot export a late proposal'))
+        self.assertIs(row, self.row)
+        self.assertFalse(report['applied'])
+        self.assertEqual(report['stop_reason'], 'publication_reserve')
         self.assertNotIn('finished_corridor', self.cleanup)
 
     def test_verification_must_not_take_the_publication_reserve(self):

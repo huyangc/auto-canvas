@@ -23,7 +23,9 @@ presentation is verified before publication and checked again during export.
 
 - `engines/netlist2schematic/netlist2schematic/` under `plugins/power_rails`,
   `plugins/formal_output`, `rendering`, `routing`, `postprocess`, `flow`,
-  `common` and `plugins/composition` as necessary.
+  `common` and `plugins/composition` as necessary. In `layout/layout_quality.py`
+  allow an optional deadline only for postselection rescoring. Preserve all
+  quality terms, weights and untimed callers.
 - Engine tests, tools, documentation, local changes and integrity manifest.
 - `packages/netlist2schematic-bridge/` for faithful export and verification of
   the selected supply geometry, and relevant bridge tests.
