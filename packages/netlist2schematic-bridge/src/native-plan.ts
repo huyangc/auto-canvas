@@ -58,7 +58,11 @@ import {
   type SplitLabelHost,
 } from "./split-label.js";
 import { NEAR_CAP_LABEL } from "./label-nearness.js";
-import { SupplyGlyphs, supplySymbol } from "./supply-glyphs.js";
+import {
+  SupplyGlyphs,
+  supplySymbol,
+  matchesSupplyTap,
+} from "./supply-glyphs.js";
 import { clearFormalSeat } from "./supply-ink.js";
 import { signalPortLeaf } from "./signal-port.js";
 import {
@@ -423,7 +427,6 @@ function planOnGrid(
     doc,
     edits,
     new Set(wire.power.map((p) => nativeNet(p.net))),
-    signalSegments,
   );
   const removed = new Set([...doc.routes, ...doc.junctions].map((o) => o.id));
   for (const a of doc.annotations) {
@@ -626,9 +629,11 @@ function planOnGrid(
     const seat = power.findIndex(
       (item) =>
         item.net === alias &&
-        profile.components[item.component_id]?.instance_id ===
-          primary.instanceId &&
-        item.pin === primary.pinName,
+        matchesSupplyTap(
+          item,
+          profile.components,
+          (id, pin) => id === primary.instanceId && pin === primary.pinName,
+        ),
     );
     const first = power.findIndex((item) => item.net === alias);
     if (seat > first && first >= 0)
@@ -657,15 +662,12 @@ function planOnGrid(
           (e) =>
             e.kind === "terminal" && e.instanceId === id && e.pinName === pin,
         );
-      const item = power.find((p) => {
-        const comp = profile.components[p.component_id];
-        return (
-          comp &&
+      const item = power.find(
+        (p) =>
           !reserved.has(p) &&
           p.net === profile.net_names[netId] &&
-          touches(comp.instance_id, comp.native_pin_names?.[p.pin] ?? p.pin)
-        );
-      });
+          matchesSupplyTap(p, profile.components, touches),
+      );
       if (!item) continue;
       const i = pool.findIndex((m) => touches(m.instance_id, m.pin));
       if (i === -1) continue;
@@ -1266,6 +1268,7 @@ function planOnGrid(
       style: "signal-port",
     });
   }
+  glyphs.draw([...signalRoutes.values()].flat());
   for (const [alias, segments] of new Map([...signalRoutes, ...powerRoutes])) {
     const netId = nativeNets.get(alias);
     if (netId !== undefined)
