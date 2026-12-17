@@ -49,6 +49,45 @@ class FormalOutputTests(unittest.TestCase):
     def generate(self,**kwargs):
         return plugin.generate(self.saved,self.folder/'formal',**kwargs)
 
+    def test_untagged_ground_archive_uses_its_original_strokes_and_exact_hash(self):
+        source = self.folder/'ground.cir'
+        source.write_text('.model nm NMOS\nM1 out in 0 0 nm\n.end\n', encoding='utf8')
+        with redirect_stdout(io.StringIO()):
+            run_flow.run(source, iterations=0, candidate_id='1', seed=17,
+                         quality_seconds=10, fallback='off', simplify_routes='off',
+                         formal_output='off', out_dir=self.folder/'native')
+        saved = self.folder/'native/ground-placement.json'
+        # Simulate an archive written before contact-aware ground drawing.
+        with patch('netlist2schematic.rendering.ground_ink.fit_ground',
+                   side_effect=lambda shape, origin, wires: (shape, origin)) as fit:
+            old = plugin.generate(saved, self.folder/'original', power_rails='off')
+        self.assertTrue(fit.called)
+        power = old['power_snapshot']
+        self.assertEqual(power['view'].pop('ground_ink'), 'contact-fit-v1')
+        power['view_sha256'] = supply._digest(power['view'])
+        power['fingerprint'] = supply._digest(dict(
+            version=power['version'], original=power['original'],
+            dependencies=power['dependencies'], seconds=power['policy']['seconds']))
+        old['fingerprint'] = plugin._digest(plugin._identity(power, old['policy'], old['title']))
+        old['snapshot_sha256'] = plugin._digest(plugin._snapshot(old))
+        path = self.folder/'untagged.json'
+        write_json(path, old)
+        with patch('netlist2schematic.rendering.ground_ink.fit_ground',
+                   side_effect=AssertionError('A legacy replay must keep the original strokes')):
+            replay = plugin.redraw(path, self.folder/'replay')
+        self.assertEqual(replay['svg_sha256'], old['svg_sha256'])
+        self.assertEqual(replay['fingerprint'], old['fingerprint'])
+        old['svg_sha256'] = '0'*64
+        old['snapshot_sha256'] = plugin._digest(plugin._snapshot(old))
+        write_json(path, old)
+        with self.assertRaisesRegex(ValueError, 'differs from the saved'):
+            plugin.redraw(path, self.folder/'invalid')
+        self.assertFalse(list((self.folder/'invalid').rglob('*.svg')))
+
+    def test_unsupported_ground_artwork_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, 'ground artwork'):
+            supply._fingerprint(dict(version=supply.VERSION, ground_ink='unknown'), {}, {}, 1)
+
     def test_common_supply_collision_retries_original_taps_only(self):
         draw = plugin.formalize_svg
         selected = []

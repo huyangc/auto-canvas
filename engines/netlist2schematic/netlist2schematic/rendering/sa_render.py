@@ -229,7 +229,7 @@ def segs_to_paths(segments):
 
 def render_svg(par, placement, comps, nets, comp_index, routed, metrics, out,
                *, clean=False, structs=(), validation=None, net_label_view=None,
-               presentation_hints=None):
+               presentation_hints=None, fit_ground_ink=True):
     if net_label_view is not None:
         from netlist2schematic.plugins.net_labels.net_label_validation import display_routes
         from netlist2schematic.routing.routing_rules import canonical_topology
@@ -395,7 +395,7 @@ def render_svg(par, placement, comps, nets, comp_index, routed, metrics, out,
     signals = [line for net, lines in routed if not par.power_marker_sym(net) for line in lines]
 
     def artwork(symbol, origin):
-        if symbol == 'ground':
+        if symbol == 'ground' and fit_ground_ink:
             return fit_ground(definitions[symbol], origin, signals)
         return definitions[symbol], origin
 

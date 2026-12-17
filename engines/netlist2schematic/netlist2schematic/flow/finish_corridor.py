@@ -14,7 +14,9 @@ def finish(row, par, options, budget, check):
     from netlist2schematic.layout.layout_quality import evaluate_quality
     _, pl, comps, nets, index, meta, result, _, identifier = row
     cleanup = meta.get('_candidate_cleanup')
-    if (not cleanup or cleanup['policy'] != 'safe' or not cleanup['allocated_seconds']
+    # A local labels probe cannot certify the complete formal drawing.
+    # If the caller opted out of verification, leave its selected result intact.
+    if (check is None or not cleanup or cleanup['policy'] != 'safe' or not cleanup['allocated_seconds']
             or meta.get('power_connections')):
         return row, None
     # Don't spend the export reserve. A successful trial needs one final
@@ -44,15 +46,14 @@ def finish(row, par, options, budget, check):
     updated = evaluate_quality(par, pose, comps, nets, index, routes, metrics, data.get('structs', []))
     key = (updated['score'], metrics['crossings'], metrics['wirelength'], identifier)
     trial = (key, pose, comps, nets, index, data, repaired, updated, identifier)
-    if check is not None:
-        validation = check(trial)
-        report['presentation'] = validation
-        assignment = validation.get('assignment') or {}
-        if (validation.get('status') != 'valid' or assignment.get('ambiguous') or
-                assignment.get('far')):
-            report['stop_reason'] = 'presentation'
-            report['elapsed_seconds'] = round(perf_counter() - start, 6)
-            return row, report
+    validation = check(trial)
+    report['presentation'] = validation
+    assignment = validation.get('assignment') or {}
+    if (validation.get('status') != 'valid' or assignment.get('ambiguous') or
+            assignment.get('far')):
+        report['stop_reason'] = 'presentation'
+        report['elapsed_seconds'] = round(perf_counter() - start, 6)
+        return row, report
     if budget.remaining(reserve=3.) <= 0:
         report['stop_reason'] = 'publication_reserve'
         report['elapsed_seconds'] = round(perf_counter() - start, 6)

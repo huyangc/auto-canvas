@@ -23,6 +23,7 @@ from netlist2schematic.plugins.power_rails.rail_core import (
 )
 
 FORMAT = 'shared-vdd-view-v1'
+GROUND_INK = 'contact-fit-v1'
 
 
 def _digest(value):
@@ -184,7 +185,19 @@ def _overlay_svg(path, context, view):
     tree.write(path,encoding='utf-8',xml_declaration=False)
 
 
-def _publish(manifest, context, out_dir, *, protected=(), input_hashes=None):
+def _fingerprint(view, original, dependencies, seconds):
+    """Untagged archives used the original, fixed-size ground artwork."""
+    identity = dict(version=view['version'], original=original, dependencies=dependencies,
+                    seconds=seconds)
+    if 'ground_ink' in view:
+        if view['ground_ink'] != GROUND_INK:
+            raise ValueError('Unsupported ground artwork version')
+        identity['ground_ink'] = view['ground_ink']
+    return _digest(identity)
+
+
+def _publish(manifest, context, out_dir, *, protected=(), input_hashes=None,
+             fit_untagged=False):
     from netlist2schematic.rendering.sa_render import render_svg
     destination=Path(out_dir).expanduser().resolve()/manifest['fingerprint'][:16]
     base=manifest['base']
@@ -217,7 +230,8 @@ def _publish(manifest, context, out_dir, *, protected=(), input_hashes=None):
         for clean,key in ((True,'clean_svg'),(False,'color_svg')):
             render_svg(context['par'],context['placement'],context['comps'],display_nets,context['index'],
                 context['routed'],context['metrics'],stage/names[key],clean=clean,
-                validation=context['validation'],presentation_hints=hints)
+                validation=context['validation'],presentation_hints=hints,
+                fit_ground_ink=manifest['view'].get('ground_ink') == GROUND_INK or fit_untagged)
             _overlay_svg(stage/names[key],context,manifest['view'])
         write_json(stage/names['json'],manifest)
         _check_dependencies(manifest['dependencies'])
@@ -255,11 +269,12 @@ def generate(placement_json, out_dir=None, *, seconds=5):
             planner = build_common_view
         view=planner(context['scene'],context['routed'],context['terminals'],context['geometry'],
                      context['hints'],scale=context['scale'],seconds=seconds)
+    view['ground_ink'] = GROUND_INK
     view['validation']=_validate(context,view)
     original=deepcopy(context['data'])
     # Also bind geometry and labels themselves: redraw never reselects rails.
     version = view['version']
-    fingerprint=_digest(dict(version=version,original=original,dependencies=dependencies,seconds=seconds))
+    fingerprint=_fingerprint(view, original, dependencies, seconds)
     base=path.stem.removesuffix('-placement')
     if len(base)>56:
         base=base[:40]+'-'+sha256(base.encode('utf-8')).hexdigest()[:12]
@@ -279,10 +294,10 @@ def redraw(manifest_json, out_dir=None):
     """Recheck source, resources and saved real connections, without replanning."""
     path=Path(manifest_json).expanduser().resolve();before=_file_hash(path)
     manifest=read_json(path)
-    version = _snapshot_version(manifest)
+    _snapshot_version(manifest)
     _check_dependencies(manifest.get('dependencies',{}))
-    expected=_digest(dict(version=version,original=manifest['original'],
-        dependencies=manifest['dependencies'],seconds=manifest['policy']['seconds']))
+    expected=_fingerprint(manifest['view'], manifest['original'], manifest['dependencies'],
+                          manifest['policy']['seconds'])
     if expected!=manifest.get('fingerprint') or _digest(manifest['view'])!=manifest.get('view_sha256'):
         raise ValueError('Shared-supply snapshot fingerprint mismatch')
     original=deepcopy(manifest['original'])
