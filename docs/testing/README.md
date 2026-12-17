@@ -143,6 +143,31 @@ has three test files in the default suite:
   `python3.12` and `python3` on `PATH` that is 3.12 or newer, and fails
   (it does not skip) with a message naming that variable when there is none.
 
+## Owner acceptance calibration
+
+After `pnpm build`, rerun the report from current evaluator measurements of
+historical planners. Put each evaluation at
+`<reports>/<planner-commit>/report.json`, using 8 to 40 hex digits for the
+commit. The [round 1 report](../../tasks/T228-score-calibration/report.md)
+records the archive builds, historical input loaders and comparison panels.
+
+```bash
+node scripts/acceptance-calibration.mjs --labels fixtures/acceptance-labels --reports tmp/t228/replay --out tmp/t228/result
+```
+
+`dataset.json` joins owner labels to completed drawings by case ID and exact
+plan hash. It includes source and result measurements, their scalar ratios
+(`null` for a zero denominator), and the identified prior drawing for each
+reproduced comparison. `result.json` gives coverage, the 60/40 seeded split
+by case, the calibrated thresholds, errors and a case-bootstrap 95% interval.
+Blank and cannot-judge verdicts are excluded from scoring. The acceptance rule
+passes a drawing when it meets every fitted upper bound. At most two bounds
+are chosen on calibration cases, counting a false accept twice and a false
+reject once. Round 1 selected at most two bends and an aspect ratio of at
+most 1.533046891313354. It agreed with 35 of 54 held-out labels, with
+five false accepts. Planner-score baselines use their best calibration agreement.
+T224 uses its existing three-way verdict on the two drawings the owner saw.
+
 ## Environment-dependent execution
 
 The editor does not run simulations. Tests for inherited packages remain until

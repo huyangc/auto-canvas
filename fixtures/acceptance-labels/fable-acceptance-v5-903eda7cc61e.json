@@ -1,0 +1,172 @@
+{
+ "version": 1,
+ "kind": "acceptance-feedback",
+ "batchId": "fable-acceptance-v5-903eda7cc61e",
+ "exportedAt": "2026-11-20T05:13:53.196Z",
+ "answers": [
+  {
+   "number": 1,
+   "id": "btx8qnb5jd",
+   "planHash": "48be339790c00645db877cb4c05481669de7f179e525cfdb758636a4bb323fdc",
+   "verdict": "needs-improvement",
+   "versus": "worse",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 2,
+   "id": "zsfb4htxsk",
+   "planHash": "f4a61ffdcdb61685388e0d61656f3aa7aa2f9d0a5de2261ff85eeb67dc0af175",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 3,
+   "id": "8w2ra7hdrw",
+   "planHash": "523091b7f41a86e7d52b2db289cdf0eafd8a2df594126c612491f93cd0abfc92",
+   "verdict": "needs-improvement",
+   "versus": "same",
+   "tags": [],
+   "comment": "两个放大器在原图上通过上下对称的方式，减少了很多绕出来的线"
+  },
+  {
+   "number": 4,
+   "id": "b45cdfxcfk",
+   "planHash": "1c77fefa39c143e59e9dff8303170235a9f8007751b98576ae3eb1976ec99449",
+   "verdict": "acceptable",
+   "versus": "worse",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 5,
+   "id": "e6dgpfyw4h",
+   "planHash": "cdc40dd00a84858e82b458c77508772a9dee903ece4396e715d8ceac48f0bf60",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 6,
+   "id": "9267mkznwd",
+   "planHash": "99b3528faf2fe2fa0cc86aaa594b11c851f16d510e9389a5d8c52d248b52ca8d",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 7,
+   "id": "vf8bt5jxya",
+   "planHash": "a3de2012ec7a92725be00bd8738cd61feb74b032b180b053492727d6103796ac",
+   "verdict": "acceptable",
+   "versus": "same",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 8,
+   "id": "ajwgak3wbv",
+   "planHash": "26a04dd8fac65fe3dbca472167bb946f9a7ea4338cb9ff98a5c2acc7c20d9acd",
+   "verdict": "needs-improvement",
+   "versus": "worse",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 9,
+   "id": "yjnmyn657x",
+   "planHash": "55bbc600fb02bd47179af697b23073dcfab5e1d58f444fd14466dd4b9354add1",
+   "verdict": "needs-improvement",
+   "versus": "same",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 10,
+   "id": "en97w8v92y",
+   "planHash": "73e5d2ca3631452ed5f67a9d6d539b940fb1467b549ea30f7151ad9d00e49dd1",
+   "verdict": "needs-improvement",
+   "versus": "better",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 11,
+   "id": "5hjsy2g863",
+   "planHash": "e7a64bdfd23d0dad7ffe7292ed1b11db581c26ac13278a547517dd1fc18bdbf6",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 12,
+   "id": "hr85s6jbqz",
+   "planHash": "c340c3f7dd445e448f811225e7b518e417a99f2b0e042f071260519dd9f920f3",
+   "verdict": "acceptable",
+   "versus": "same",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 13,
+   "id": "z636m9949r",
+   "planHash": "ed0cb10a64070c88423711b5e3dca290ec7db578f8e05aa16457601501de195a",
+   "verdict": "needs-improvement",
+   "versus": "better",
+   "tags": [],
+   "comment": "+这个地方的线，从下面走，会省很多拐角"
+  },
+  {
+   "number": 14,
+   "id": "t3r2dvffgc",
+   "planHash": "5dc41787273be14edaf64682949b9874606f7c05e3ad5d22469889645ebcd481",
+   "verdict": "needs-improvement",
+   "versus": "better",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 15,
+   "id": "ptbzg5vr6a",
+   "planHash": "85b1f361ada4bc5f164d49bd843e01bc9a0385d8d7898e0697ab36a1a291ab2f",
+   "verdict": "needs-improvement",
+   "versus": "worse",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 16,
+   "id": "pe5b3st6he",
+   "planHash": "d2492c2a344a76476cf477d7d9ff5a66f2ca0f6cc3d8fdbbe6ba6b2200c889c7",
+   "verdict": "cannot-judge",
+   "versus": null,
+   "tags": [
+    "original-defective"
+   ],
+   "comment": ""
+  },
+  {
+   "number": 17,
+   "id": "7bd03708-9ca2-4ebf-ae56-c021b86d619f",
+   "planHash": "481b773b42957c97cf3304210f8ec01039bd7909aa6989212e555125e8fb2b1f",
+   "verdict": "needs-improvement",
+   "versus": "better",
+   "tags": [],
+   "comment": ""
+  },
+  {
+   "number": 18,
+   "id": "ysw8genh97",
+   "planHash": "3b59b1117b3e06bd39d86a3f65619f8da252d1d44a3836d5d3ddeed2a7b1b23c",
+   "verdict": "acceptable",
+   "versus": "better",
+   "tags": [],
+   "comment": ""
+  }
+ ]
+}
