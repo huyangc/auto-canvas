@@ -349,7 +349,13 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
     rejected = selection.get('presentation_eligibility', {}).get('stop_reason') == 'no_verified_presentation'
     if (selected is None or (prepared is not None and rejected)) and fallback_policy == 'auto':
         offset = len(results)
-        run_sa('1')
+        # A failed projection trial can consume the optional cleanup margin.
+        # Give the last resort up to one second of that margin, while keeping
+        # the formal export floor and the original overall deadline.
+        last_reserve = finishing_reserve
+        if prepared is not None and prepared.options:
+            last_reserve = min(finishing_reserve, max(3., budget.remaining() - 1.))
+        run_sa('1', reserve=last_reserve)
         if len(results) > offset:
             batch, reference, decision, reference_cleanup = select_cleaned(results[offset:])
             results[offset:] = batch
