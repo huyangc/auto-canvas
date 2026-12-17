@@ -383,10 +383,14 @@ def compare(
     unreadable = (selection.get("presentation_eligibility", {}).get("stop_reason")
                   == "no_verified_presentation")
     recovery = missing or unreadable
-    # A prebuilt row has already paid for search and cleanup. Primary
-    # checks can spend some of the comparison window, so use the same
-    # admission floor as the formal checker for the remaining checks.
-    reserve = 3.0 if prepared is not None else (4.75 if recovery else 5.0)
+    # A prepared drawing has already paid for search and cleanup. Admit
+    # last-resort trials down to the checker's 3 s floor. When a primary
+    # has passed its trial, keep an extra second for final synchronous I/O.
+    # This is an admission safeguard, not a hard timeout on the exporter.
+    verified = selection.get("presentation_eligibility", {}).get("stop_reason") == "valid"
+    reserve = 4.75 if recovery else 5.0
+    if prepared is not None:
+        reserve = 4.0 if verified and not missing else 3.0
     if prepared is None:
         prepared = prepare(par, source, cell, options, policy, seconds, tradeoff, check, budget,
                            parent=selected, reserve=4.75 if recovery else 14.0, recovery=recovery)
