@@ -101,7 +101,7 @@ def apply_formal_view(path, profile, wire):
     power = view['power_snapshot']
     if not power or not power['view']['groups']:
         return
-    context = power_rails._load_context(path)
+    context = power_rails._load_context(path, view=power['view'])
     formal._check_power(power, context)
 
     def check_subset(groups):
