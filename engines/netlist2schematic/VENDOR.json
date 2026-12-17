@@ -18,8 +18,8 @@
       "sha256": "544a9fde6185c72de8afb9fdc41c5c1446b96b3ef8837027b55a2d8006d55f0f",
       "upstreamBlob": "7acc460ce968166d230fcbfb329ee81dd42024f9",
       "local": {
-        "sha256": "0747e7f6fb137cbc059f6849af698ae95a7724e919f643e837eb53d0a19ba5f3",
-        "task": "RSI-layout-round5; RSI-selection-taps"
+        "sha256": "fb459135c4ca95fab497a5e10c363b7ae57ca09426ead1389ae915ff8c86ff58",
+        "task": "RSI-layout-round5; RSI-selection-taps; T277"
       }
     },
     "THIRD_PARTY_NOTICES.md": {
@@ -550,8 +550,8 @@
       "sha256": "1955a07cf2051e22a5726c0a7e4ce3342847d4aa9b5f5e9976cc036929812ca7",
       "upstreamBlob": "9239a0839d442045502815bb67b9feb7d0d3cd35",
       "local": {
-        "sha256": "7154f0092695eec39f5513e052de98a29bb0962a0eaa97e3917b65c89a919b1b",
-        "task": "RSI-selection-taps"
+        "sha256": "5ab31e6c7afe3f1a50e6fb1b05208fe7667fe2708753c33d7ff7cab9c946897d",
+        "task": "RSI-selection-taps; T277"
       }
     },
     "docs/flow-walkthrough.md": {
@@ -564,7 +564,11 @@
     },
     "docs/formal-figures.md": {
       "sha256": "b8df7e0f366e99f89d47a22bc29cf4a48365357a0de5fdc17597bb35ee47b313",
-      "upstreamBlob": "c76d8792e707b5617184438ec6e5b1425dfc7e9a"
+      "upstreamBlob": "c76d8792e707b5617184438ec6e5b1425dfc7e9a",
+      "local": {
+        "sha256": "9eba454bef12ff10b717519d92c5b8a8add6464a6520e39ae124fb60144d3773",
+        "task": "T277"
+      }
     },
     "docs/history/README.md": {
       "sha256": "0139a372bcb20c12d6606a6e782e2b973c33956f96afb9c3259bfa42df7dbb3a",
@@ -648,7 +652,11 @@
     },
     "docs/power-rails.md": {
       "sha256": "1e5d78216543f2ee11c406f5f7ef2c94f88c43a935487b274055bdcd80b6223d",
-      "upstreamBlob": "152384adacb9b88e90543281b619308dac76587b"
+      "upstreamBlob": "152384adacb9b88e90543281b619308dac76587b",
+      "local": {
+        "sha256": "e49b4624aab5278e3a684943573772b96e5b42ac2979026064572b0e7b8aceb8",
+        "task": "T277"
+      }
     },
     "docs/project-layout.md": {
       "sha256": "5241a5085d38ec4b6fba1ac024c46b59451b8a4fd2cb731ccf0e79cfabf595ba",
@@ -4742,5 +4750,5 @@
       }
     }
   },
-  "localChangesSha256": "1ba1087640a5594dc9eaf85c237db084536000b956be3b1bb81c7fb2cd29b994"
+  "localChangesSha256": "6da27c34c2438ce2b3ed58b5ef0669a4740f086a83ca5ba46f50e83c249a74ac"
 }

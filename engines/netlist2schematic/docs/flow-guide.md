@@ -29,8 +29,8 @@ Set-Location D:\gongzuo
 | `--port-preflight` | `repair` | 最终 A* 前有限修复静态端口冲突 |
 | `--simplify-routes` / `--simplify-seconds` | `safe` / `5` | 最终合法线路安全缩线；`auto`预算需显式指定 |
 | `--route-tradeoff` | `strict` | 缩线不增加交叉；`balanced`允许有条件的少量稀疏交叉 |
-| `--formal-output` / `--formal-power-rails` | `auto` / `auto` | 正式字体、就近标号和安全局部 VDD 合并 |
-| `--net-labels` / `--power-rails` | `off` / `off` | 可选的额外网标图／共享 VDD 图，不替换原线路记录 |
+| `--formal-output` / `--formal-power-rails` | `auto` / `auto` | 正式字体、就近标号和同网 VDD / VSS 合并 |
+| `--net-labels` / `--power-rails` | `off` / `off` | 可选的额外网标图／共享电源图，不替换原线路记录 |
 | `--structure-layout` / `--region-layout` / `--symmetry-layout` | 全部 `off` | 独立布局实验 |
 | `--readability-layout` / `--attachment-layout` / `--passive-embedding` | 全部 `off` | 旧附件及成品后试摆实验 |
 
@@ -134,7 +134,7 @@ VDD/VCC使用向上盖帽；VEE使用向下单横杠盖帽；0/GND使用地符�
 | `route_simplification` | 缩线前后、版本、候选数、改动及停止原因 |
 | `power_connections` | 独立电源引线、真实标记接点及连接 |
 
-`metrics.wirelength`是信号线长度，不等于包含供电的所有可见线长。VDD合并、网标及正式展示另存指标，不冒充A*收益。`validation.valid`证明当前支持可见引脚与几何规则通过，不证明电路仿真正确或图形已经最美观。
+`metrics.wirelength`是信号线长度，不等于包含供电的所有可见线长。[轨外信号收回](power-rails.md)在选图后独立执行，计入最终信号指标。供电合并、网标及正式展示另存指标，不冒充A*收益。`validation.valid`证明当前支持可见引脚与几何规则通过，不证明电路仿真正确或图形已经最美观。
 
 ## 验证与维护
 
