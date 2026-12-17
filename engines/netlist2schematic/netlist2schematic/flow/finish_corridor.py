@@ -19,7 +19,9 @@ def finish(row, par, options, budget, check):
         return row, None
     # Don't spend the export reserve. A successful trial needs one final
     # presentation check, not a second round of candidate exploration.
-    seconds = min(cleanup['allocated_seconds']*.25, budget.remaining(reserve=EXPORT_RESERVE))
+    # A compacted composition may have only 200 ms of local cleanup. Cap
+    # by that allocation once. refine_candidate also caps search at 220 ms.
+    seconds = min(cleanup['allocated_seconds'], budget.remaining(reserve=EXPORT_RESERVE))
     if seconds <= 0:
         return row, None
     start = perf_counter()
