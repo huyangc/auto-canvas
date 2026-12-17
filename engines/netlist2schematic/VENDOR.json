@@ -4704,7 +4704,25 @@
         "task": "T277",
         "added": true
       }
+    },
+    "tools/measure_supply_corridor.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "703058dd1af37f9d7333284fb045121935dcf416b96ab403de89f83c6b5cb58b",
+        "task": "T277",
+        "added": true
+      }
+    },
+    "tests/test_measure_supply_corridor.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "aa9cad7a8ae353d51345972cd2110c5c52f5a058758f97e9713706ba6f562f5f",
+        "task": "T277",
+        "added": true
+      }
     }
   },
-  "localChangesSha256": "2d4f466cccdcfbfa5b8c6c318f98c17486cfa69f2b69085cdecdb47254f423dc"
+  "localChangesSha256": "7e47e3cde5aecfca687b3b8505fd795e814e05f43fc29572981bc3a0d8db9435"
 }
