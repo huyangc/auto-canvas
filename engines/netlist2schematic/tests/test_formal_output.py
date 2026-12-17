@@ -49,6 +49,28 @@ class FormalOutputTests(unittest.TestCase):
     def generate(self,**kwargs):
         return plugin.generate(self.saved,self.folder/'formal',**kwargs)
 
+    def test_common_supply_collision_retries_original_taps_only(self):
+        draw = plugin.formalize_svg
+        selected = []
+        def clash(source, dest, context, view, **kwargs):
+            selected.append(view['version'])
+            if view['groups']:
+                raise plugin.FormalTextCollision('No safe label seat')
+            return draw(source, dest, context, view, **kwargs)
+        with patch.dict(os.environ, NETLIST2SCHEMATIC_RSI_COMMON_RAILS='project'), \
+                patch.object(plugin, 'formalize_svg', side_effect=clash):
+            outcome = self.generate()
+        self.assertEqual(selected, [supply.COMMON_VERSION, supply.VERSION])
+        self.assertEqual(outcome['power_snapshot']['view']['groups'], [])
+        plugin.redraw(outcome['artifacts']['json'], self.folder/'redraw')
+
+    def test_common_supply_failure_does_not_mask_invalid_inputs(self):
+        with patch.dict(os.environ, NETLIST2SCHEMATIC_RSI_COMMON_RAILS='project'), \
+                patch.object(plugin, 'formalize_svg', side_effect=ValueError('corrupt data')) as draw:
+            with self.assertRaisesRegex(ValueError,'corrupt data'):
+                self.generate()
+        self.assertEqual(draw.call_count, 1)
+
     def test_generate_never_calls_search_or_changes_native(self):
         with ExitStack() as stack:
             for name in ('netlist2schematic.routing.orthogonal_router._find_path',

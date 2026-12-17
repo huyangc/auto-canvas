@@ -103,21 +103,29 @@ def apply_formal_view(path, profile, wire):
         return
     context = power_rails._load_context(path)
     formal._check_power(power, context)
+    _apply_verified_rails(profile, wire, power['view']['groups'], context['geometry']['pin'])
+
+
+def _apply_verified_rails(profile, wire, groups, local_pin):
+    """Transfer validated electrical segments, preserving authored marker ownership."""
     available = Counter(item['net'] for item in wire['power'])
     authored = Counter(profile['net_names'][marker['net_id']] for marker in profile['markers'])
     by_pin = {(item['component_id'], item['pin']): item for item in wire['power']}
-    for group in power['view']['groups']:
+    for group in groups:
         net = group['net']
         keys = [tuple(port) for port in group['ports']]
         # Never orphan an authored symbol, or fold separate native nets.
         if available[net] - len(keys) + 1 < authored[net]:
             continue
-        if not all(by_pin[key]['net'] == net and by_pin[key]['symbol'] == 'vdd-port'
-                   for key in keys):
+        bottom = group.get('side') == 'bottom'
+        expected = 'ground' if bottom else 'vdd-port'
+        if not all(by_pin[key]['net'] == net and by_pin[key]['symbol'] == expected for key in keys):
             raise ValueError('Supply group does not match native inputs')
         first = by_pin[keys[0]]
         anchor = group['anchor']
-        origin = [a - offset for a, offset in zip(anchor, context['geometry']['pin'])]
+        # The native editor represents VSS with the positive cap rotated 180°.
+        # Its logical net and native supply ownership remain unchanged.
+        origin = [a + (offset if bottom else -offset) for a, offset in zip(anchor, local_pin)]
         first.update(anchor=anchor, origin=origin, segments=group['segments'])
         for key in keys[1:]:
             del by_pin[key]
