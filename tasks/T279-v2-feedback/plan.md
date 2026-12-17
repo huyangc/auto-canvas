@@ -1,0 +1,104 @@
+# T279 — Place local returns and related branches together in V2
+
+- Branch: `codex/T279-v2-feedback`
+- Base: `main` at `4fedbe54ca8e35e78d17dea587cde131de33059d`
+- Status: approved
+- Plan review: self-checked against the planner, IR, drawing guards, and replay boundary. Scope and runtime allowance confirmed by the user.
+
+## Goal
+
+Make local feedback paths easier to follow, place related branches together,
+and preserve signal direction and repeated units. Reduce crossings and visible
+turns without losing valid drawings. Allow up to 50% more planning time over
+the same corpus. Do not use example identities or reference drawings as
+inputs to search.
+
+## Context
+
+`motif-compiler.ts` exposes stage members, control pins, feedback modules,
+physical and logical nets and pose geometry. In `topology.ts` the initial
+projections and later restarts give `initialLayouts` a routed guide.
+`topology-moves.ts` slides leads, rows and companions, but the individual
+moves may be worse until both sides of a circuit relationship move together.
+`topology-routes.ts` can preserve branch geometry or rebuild affected
+physical trees. A changed placement still needs normal emission, replay,
+clearances, Gate 0 and the drawing checks in `drawing-guards.ts`.
+Keep the verified incumbent available at interruption boundaries.
+
+## Scope
+
+- `packages/auto-layout/src/v2/topology.ts`, `topology-*.ts` and
+  `functional-*.ts` for recognition, bounded placement alternatives and
+  scoring with the existing chooser. Integrate at `plan-v2.ts` if needed.
+- `packages/auto-layout/test/v2-functional-*.test.ts` and slow counterparts.
+- `docs/specs/auto-layout.md`, this plan and review record.
+
+Do not change V1, editor defaults, API, scoring, connectivity, presentation,
+label rules, existing tests, time limits or fallbacks. Preserve the fixed,
+constrained, quick, partition and recovery paths. No private inputs in Git.
+
+## Steps
+
+1. Freeze the full corpus, original ranking, timing and independent controls.
+   Exclude every previously inspected Gallery comparison, current and
+   historical tails, and equivalent fingerprints from development. Keep
+   the separate topology validation split. Use synthetic graphs and
+   development inputs only for iteration.
+2. Investigate coverage of native pin, channel and stage relationships.
+   Record which proposals survive routing, packing and validation. Infer
+   local returns, related branches, signal interfaces and repeated members
+   from the circuit. Try coupled poses and pin alignments with bounded
+   generation. Keep the prior schedule as a control.
+3. Reuse physical tree membership and existing geometry guards. Try
+   alternative placements before labels and on the verified incumbent.
+   Bound rerouting and compare the complete drawing before accepting an
+   improvement. Check cancellation and deadlines within optional work.
+4. Test renamed and reordered nets, positive and negative structures,
+   repeatability, budgets and transactional safety. Inspect the final
+   drawings in addition to unchanged score and integrity checks.
+5. Rebuild, compare both revisions on all 2,088 inputs, check the independent
+   topologies and the old and re-ranked tails. Repeat with editor defaults
+   and another seed. Record changes in defects, energy, runtime and limitations.
+
+## Acceptance
+
+Run from the task worktree with the lockfile dependencies installed.
+
+```bash
+pnpm --filter @icm/auto-layout... --filter @icm/render-svg... build
+pnpm test:local packages/auto-layout
+pnpm test:slow
+pnpm format:check
+pnpm docs:check
+pnpm typecheck
+pnpm lint
+pnpm deadcode
+git diff --check
+```
+
+Require no new refusals, fallback or integrity failures. Require improvements
+on held-out topologies as well as the development set. Report energy,
+crossings, corners, wire length and timing on identical inputs, budgets
+and seeds. Verify both sides of each changed transaction against the
+unmodified evaluator. Measure aggregate per-input planning time and CPU,
+and report distribution and outliers separately. Treat full-set evidence
+as a release check, never a source of circuit-specific adjustments.
+
+## Notes for the implementer
+
+Planning started at `680316cd`. Main advanced by 36 commits during the
+first paired runs. All of those changes were in netlist2schematic, its
+bridge or task records. An independent build of the updated base
+reproduced all 700 JavaScript files used here and both editor worker
+sources byte for byte. Use the updated checkout for the final rerun.
+
+The original fingerprint split put 1,344 inputs in development, 443 in
+validation and 301 in quarantine. After an initial aggregate probe we found
+that paired Gallery and SPICE inputs can have different hashes. Tie each
+source pair and take the transitive closure with fingerprint equality.
+Quarantine every family that crossed a fold boundary. No development
+example enters validation. The final split contains 1,094 development
+inputs (964 topologies), 284 validation inputs (235 topologies) and 710
+quarantined inputs (613 topologies). SHA-256 of the split is
+`5ea7a0ca3dfea393ff44bc2f4d6f1708d8e5476a6c55a6ec8c14b7d2ae26b9ec`.
+Use the existing T274 per-input budgets and fingerprinting procedure.

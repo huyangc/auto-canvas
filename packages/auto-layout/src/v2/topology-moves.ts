@@ -45,7 +45,7 @@ export function targets(action: Action): (Anchor | number)[] {
   return Array.isArray(action) ? action.map(owner) : [action.treeIndex];
 }
 
-function offset(graph: Graph, id: Anchor, delta: Point): Change {
+export function offset(graph: Graph, id: Anchor, delta: Point): Change {
   if (typeof id !== "string") return { tap: id, at: add(id, delta) };
   // Only graph anchors can be passed here. The graph builder resolves
   // every terminal against its device before adding an incident edge.
@@ -53,7 +53,7 @@ function offset(graph: Graph, id: Anchor, delta: Point): Change {
   if (!at) throw new Error("Missing device for an incident layout anchor");
   return { id, at: { ...at, position: add(at.position, delta) } };
 }
-function at(id: string, position: Point, pose: PoseOptionV2): Change {
+export function at(id: string, position: Point, pose: PoseOptionV2): Change {
   return { id, at: { position, rotation: pose.rotation, mirror: pose.mirror } };
 }
 
@@ -245,7 +245,7 @@ function* interfaces(graph: Graph, part: Part, grid: number) {
 
 // Move a marker with its host, or keep a neighbouring junction on the
 // pin's perpendicular track. Both proposals use the new pin offset.
-function carry(graph: Graph, move: Move) {
+export function carry(graph: Graph, move: Move) {
   const attached = new Map(move.map((c) => [owner(c), c]));
   for (const change of move) {
     const id = owner(change);
@@ -289,7 +289,7 @@ function carry(graph: Graph, move: Move) {
   if (attached.size > move.length) return [...attached.values()];
 }
 
-function reflect(graph: Graph, move: Move, sym: Symmetry) {
+export function reflect(graph: Graph, move: Move, sym: Symmetry) {
   const pairs = new Map(move.map((c) => [owner(c), c]));
   for (const change of move) {
     if (!("id" in change)) continue;

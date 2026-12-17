@@ -1,0 +1,133 @@
+import { createEmptyProject, type SchematicDocument } from "@icm/model";
+import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
+import { expect, it } from "vitest";
+import {
+  planAutoLayout,
+  computeEnergyV2,
+  checkGate0Integrity,
+} from "../src/index.js";
+import { replayEdits } from "../src/transaction.js";
+import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
+import { generatePlacementCandidatesV2 } from "../src/v2/parametric-placer.js";
+import { routeLayoutV2 } from "../src/v2/pathfinder-router.js";
+import { prepareBranchesV2 } from "../src/v2/topology.js";
+import { circuit } from "./document-fixture.js";
+
+const resolver = createProjectSymbolResolver(
+  createEmptyProject("test", "Test"),
+  builtInSymbols,
+);
+const options = { engine: "v2" as const, search: { seed: 1, evaluations: 2 } };
+
+function stages() {
+  const doc = circuit(
+    {
+      g: "ground",
+      i: "port",
+      z: "port",
+      a0: "opamp",
+      b0: "resistor",
+      f0: "capacitor",
+      r0: "resistor",
+      c0: "capacitor",
+      a1: "opamp",
+      b1: "resistor",
+      f1: "capacitor",
+      r1: "resistor",
+      c1: "capacitor",
+    },
+    {
+      GND: ["g.0", "a0.IN+", "c0.2", "a1.IN+", "c1.2"],
+      IN: ["i.P", "b0.1"],
+      OUT: ["z.P", "a1.OUT", "f1.2", "c1.1"],
+      n1: ["a0.OUT", "f0.2", "c0.1", "b1.1"],
+      minus0: ["b0.2", "a0.IN-", "r0.1"],
+      fb0: ["r0.2", "f0.1"],
+      minus1: ["b1.2", "a1.IN-", "r1.1"],
+      fb1: ["r1.2", "f1.1"],
+    },
+  );
+  doc.netlist = {
+    name: "feedback",
+    formalParameters: [],
+    terminals: [
+      {
+        id: "port-i",
+        name: "i",
+        netId: "IN",
+        interfaceInstanceIds: ["i"],
+        direction: "input",
+      },
+      {
+        id: "port-z",
+        name: "z",
+        netId: "OUT",
+        interfaceInstanceIds: ["z"],
+        direction: "output",
+      },
+    ],
+  };
+  return doc;
+}
+
+function check(doc: SchematicDocument) {
+  const plan = planAutoLayout(doc, resolver, options);
+  expect(
+    plan.diagnostics.some(
+      (d) => d.severity === "error" || d.code === "AUTO_LAYOUT_V2_FALLBACK",
+    ),
+  ).toBe(false);
+  const tx = replayEdits(doc, resolver, plan.edits);
+  if (!tx.ok) throw new Error("Replay failed");
+  expect(checkGate0Integrity(doc, tx.document, resolver).ok).toBe(true);
+  const { details } = computeEnergyV2(tx.document, resolver);
+  expect(details.crossings).toBe(0);
+  expect(details.visibleCorners).toBeLessThanOrEqual(12);
+  expect(details.wireLength).toBeLessThanOrEqual(1300);
+  return plan.edits;
+}
+
+it("places two loaded RC return branches before emission and retains their benefit on replay", () => {
+  const doc = stages();
+  const ir = compileCircuitV2(doc, resolver, options);
+  if ("error" in ir) throw new Error(ir.error.message);
+  const guide = generatePlacementCandidatesV2(ir, options)
+    .map((c) => routeLayoutV2(ir, c, resolver, options))
+    .sort(
+      (a, b) =>
+        a.unroutedNets.length - b.unroutedNets.length ||
+        a.routedEnergy - b.routedEnergy,
+    )[0];
+  if (!guide) throw new Error("No initial guide");
+  const prior = structuredClone(guide);
+  const branch = prepareBranchesV2(ir, guide, resolver, options, () => false);
+  if (!branch) throw new Error("Expected a return projection");
+  expect(branch.bends).toBeLessThan(guide.bends);
+  expect(branch.crossings).toBeLessThanOrEqual(guide.crossings);
+  expect(guide).toEqual(prior);
+  const edits = check(doc);
+  expect(check(doc)).toEqual(edits);
+  expect(doc.instances.every((i) => !i.placement)).toBe(true);
+}, 30_000);
+
+it("finds the same short returns with reordered inputs and opaque identifiers", () => {
+  const doc = stages();
+  const names = new Map(
+    doc.instances.map(({ id }, i) => [id, "τ :" + (90 - i)]),
+  );
+  const nets = new Map(doc.nets.map(({ id }, i) => [id, "n" + (500 - i)]));
+  for (const d of doc.instances) d.id = names.get(d.id)!;
+  for (const net of doc.nets) {
+    for (const pin of net.terminals)
+      pin.instanceId = names.get(pin.instanceId)!;
+    net.id = nets.get(net.id)!;
+    net.terminals.reverse();
+  }
+  for (const t of doc.netlist!.terminals) {
+    t.interfaceInstanceIds = t.interfaceInstanceIds.map((id) => names.get(id)!);
+    t.netId = nets.get(t.netId)!;
+  }
+  doc.instances.reverse();
+  doc.nets.reverse();
+  check(doc);
+}, 30_000);

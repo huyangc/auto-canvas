@@ -27,6 +27,8 @@ import {
   supported,
 } from "./topology-graph.js";
 import { type Action, moves, targets } from "./topology-moves.js";
+import { jointPlacements } from "./functional-branches.js";
+import type { Relations } from "./functional-relations.js";
 import { movedParts, routes } from "./topology-routes.js";
 import type {
   CompiledCircuitIR,
@@ -34,9 +36,15 @@ import type {
   RoutedLayoutV2,
 } from "./types.js";
 
-type Proposal = { move: Action; signature: string; gain: number };
+type Proposal = {
+  move: Action;
+  signature: string;
+  gain: number;
+  standalone: boolean;
+};
 type Search = {
   mode: SearchMode;
+  relations: Relations | undefined;
   ir: CompiledCircuitIR;
   sym: Symmetry;
   guards: Constraints;
@@ -58,6 +66,8 @@ function bestMove(
   if (
     !change ||
     stop() ||
+    (search.relations &&
+      (!search.relations.placement(change.parts) || stop())) ||
     !search.guards.placement(change.parts) ||
     stop() ||
     offsets(change.parts, sym).some(
@@ -66,7 +76,14 @@ function bestMove(
   )
     return;
   if (stop()) return;
-  for (const trial of routes(ir, state, change, stop, search.mode)) {
+  for (const trial of routes(
+    ir,
+    state,
+    change,
+    stop,
+    search.mode,
+    !!search.relations,
+  )) {
     if (stop()) return;
     // Removing a crossing can add bends. Bound the entire replacement
     // before building incidence lists or scoring pairs of segments.
@@ -82,7 +99,27 @@ function bestMove(
     if (!valid) continue;
     const next = measure(ir, graph);
     if (stop()) return;
-    const delta = savings(state, next, ir.grid, search.mode);
+    let delta = savings(state, next, ir.grid, search.mode);
+    if (search.relations && delta > 0) {
+      if (search.mode === "explore") {
+        // Joint changes touch many leads. Prefer batches that already
+        // fit, since packing cannot fix a new contact or a pin turn.
+        if (
+          next.tight > state.tight ||
+          next.bends > state.bends ||
+          next.contact > state.contact + 1
+        )
+          continue;
+        delta +=
+          (state.crossings - next.crossings) * 3 +
+          Math.max(0, (state.wire - next.wire) / ir.grid) * 0.065;
+      }
+      const after = search.relations.alignment(next.graph.parts);
+      if (stop()) return;
+      const before = search.relations.alignment(state.graph.parts);
+      if (stop()) return;
+      delta += 2 * (after - before);
+    }
     if (delta > gain) {
       if (!search.structure(state.graph.parts, trial.parts)) break;
       if (stop()) return;
@@ -93,23 +130,44 @@ function bestMove(
   return best && { next: best, gain };
 }
 
+// Keep independent alternatives that already save a crossing, a turn
+// or wire without adding clearance or port penalties. A batch can
+// still combine moves that need to recover space from a neighbour.
+function improvesAlone(before: Estimate, after: Estimate) {
+  return (
+    after.crossings <= before.crossings &&
+    after.wire <= before.wire &&
+    after.bends <= before.bends &&
+    after.contact <= before.contact + 1e-6 &&
+    after.tight <= before.tight &&
+    after.closed <= before.closed &&
+    after.interior <= before.interior &&
+    (after.crossings < before.crossings ||
+      after.bends < before.bends ||
+      after.wire < before.wire)
+  );
+}
+
 function proposals(search: Search, state: Estimate, limit: number) {
   const out: Proposal[] = [];
   const { sym, ir, stop } = search;
   const prior = offsets(state.graph.parts, sym);
   if (stop()) return out;
-  for (const m of moves(
-    state,
-    ir.grid,
-    sym,
-    search.guards,
-    stop,
-    search.mode,
-  )) {
+  const candidates =
+    search.relations && search.mode === "explore"
+      ? jointPlacements(ir, state, sym, search.guards, search.relations, stop)
+      : moves(state, ir.grid, sym, search.guards, stop, search.mode);
+  for (const m of candidates) {
     if (--limit < 0 || stop()) break;
     const trial = bestMove(search, state, m.move, prior);
     if (stop()) return [];
-    if (trial) out.push({ ...m, gain: trial.gain });
+    if (trial) {
+      const standalone =
+        !!search.relations &&
+        search.mode === "explore" &&
+        improvesAlone(state, trial.next);
+      out.push({ ...m, gain: trial.gain, standalone });
+    }
   }
   return out.sort((a, b) => b.gain - a.gain);
 }
@@ -194,9 +252,21 @@ export function* initialLayouts(
   resolver: SymbolResolver,
   stop: () => boolean,
   guards?: Constraints,
-  mode: SearchMode = "align",
+  objective:
+    | SearchMode
+    | { goal: "branches" | "align" | "compact"; related: Relations } = "align",
 ): LayoutSearch {
   if (stop()) return;
+  // Branch placement uses its own moves. It shares the wider track
+  // allowance with exploration and the original guards with all modes.
+  const relations =
+    typeof objective === "string" ? undefined : objective.related;
+  const mode =
+    typeof objective === "string"
+      ? objective
+      : objective.goal === "branches"
+        ? "explore"
+        : objective.goal;
   // Keep the marker assignment of this start through scoring and emission.
   if (initial.replayedRails)
     seed = { ...seed, localRailClusters: initial.replayedRails };
@@ -207,10 +277,11 @@ export function* initialLayouts(
     return;
   const sym = symmetry(ir, resolver);
   if (stop()) return;
-  const search = {
+  const search: Search = {
     ir,
     stop,
     mode,
+    relations,
     sym,
     guards,
     structure: preservesStructure(ir, seed, stop),
@@ -251,9 +322,11 @@ export function* initialLayouts(
   }
   for (let sweep = 0; sweep < 3 && !stop(); sweep++) {
     const start = best;
-    const offers = proposals(search, start, 3200).filter(
-      (p) => p.gain >= (sweep ? 0.25 : 0.04),
-    );
+    const offers = proposals(
+      search,
+      start,
+      relations && mode === "explore" ? 8192 : 3200,
+    ).filter((p) => p.gain >= (sweep ? 0.25 : 0.04));
     for (let retry = 0; retry < 3 && best === start && !stop(); retry++) {
       const trial = combine(search, start, offers, failed);
       if (!trial.batch.length) break;
@@ -263,6 +336,21 @@ export function* initialLayouts(
         for (const p of offers)
           if (targets(p.move).some((id) => excluded.has(id)))
             failed.add(p.signature);
+      }
+    }
+    // A failed batch blocks its devices on subsequent batch retries.
+    // Before giving up on the first sweep, try alternative placements
+    // of those same branches individually, within the existing replay cap.
+    if (sweep === 0 && start === best && relations && mode === "explore") {
+      const retry = new Set<string>();
+      let remaining = 6;
+      for (const offer of offers.slice(0, 64)) {
+        if (stop()) return;
+        if (!offer.standalone) continue;
+        const prior = seen.size;
+        yield* verify(combine(search, start, [offer], retry));
+        if (start !== best) break;
+        if (seen.size > prior && --remaining === 0) break;
       }
     }
     if (start === best) break;
