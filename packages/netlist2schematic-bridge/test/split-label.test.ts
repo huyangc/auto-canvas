@@ -133,6 +133,55 @@ function routeRail(
     );
 }
 
+it.each(["bound", "hidden", "locked"] as const)(
+  "keeps one usable caption per power owner with a %s terminal label",
+  (mode) => {
+    const { doc, plan, wire } = commonSource();
+    const rail = vddRail(doc);
+    addFormalVdd(doc, rail, "vdd-port");
+    routeRail(doc, rail);
+    const component = wire.components[0]!;
+    component.label = { ...component.position, anchor: "start" };
+    doc.annotations.push({
+      id: "caption",
+      kind: "instance-label",
+      binding: { kind: "cell-terminal-name", terminalId: "formal-vdd" },
+      anchor: {
+        kind: "object",
+        objectId: "Z-port",
+        localOffset: { x: -16, y: 0 },
+        fallbackPosition: { x: 384, y: 100 },
+      },
+      alignment: "middle",
+      rotation: 0,
+      locked: mode === "locked",
+      visible: mode !== "hidden",
+      formatOverride: {
+        runs: [{ kind: "text", value: "VDD" }],
+      },
+    });
+    const input = plan();
+    const generated = input.plan.edits.filter(
+      (e) =>
+        e.kind === "upsert_schematic_annotation" &&
+        e.annotation.anchor.kind === "object" &&
+        e.annotation.anchor.objectId === "Z-port" &&
+        e.annotation.binding?.kind === "net-name",
+    );
+    expect(generated).toHaveLength(mode === "bound" ? 0 : 1);
+    if (mode === "bound") {
+      const saved = applyNativePlan(input);
+      expect(saved.report.electricalEquivalent).toBe(true);
+      const labels = saved.project.documents[0]!.annotations.filter(
+        (a) => a.anchor.kind === "object" && a.anchor.objectId === "Z-port",
+      );
+      expect(labels).toMatchObject([
+        { id: "caption", binding: { kind: "cell-terminal-name" } },
+      ]);
+    }
+  },
+);
+
 function scatteredVdd(localLabel: boolean) {
   const { doc, plan } = commonSource();
   const rail = vddRail(doc);

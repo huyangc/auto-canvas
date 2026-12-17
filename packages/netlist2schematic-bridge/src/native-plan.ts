@@ -893,6 +893,17 @@ function planOnGrid(
         anchor: "start",
       });
     }
+    // Imported Cell Pins can already carry a rich-text supply caption.
+    // A separate cap on the same logical net still needs its own label.
+    const captionOwner =
+      formal && marker && !ground
+        ? scalarCellTerminals(doc.netlist).find(
+            (t) =>
+              t.netId === netId &&
+              t.interfaceInstanceIds.includes(id) &&
+              foldNetName(t.name) === foldNetName(group?.name ?? item.net),
+          )
+        : undefined;
     if (
       !ground &&
       !doc.annotations.some(
@@ -900,6 +911,11 @@ function planOnGrid(
           a.anchor.kind === "object" &&
           a.anchor.objectId === id &&
           (a.binding?.kind === "net-name" ||
+            (captionOwner &&
+              a.visible !== false &&
+              !a.locked &&
+              a.binding?.kind === "cell-terminal-name" &&
+              a.binding.terminalId === captionOwner.id) ||
             // A previous run may have seated a literal or Cell Pin name beside
             // this generated cap in place of its automatic supply label.
             (/^n2s-power-[0-9a-f]{18}$/u.test(id) &&
