@@ -140,6 +140,27 @@ class ProjectionRecovery(unittest.TestCase):
         self.assertEqual(report["candidate_pipeline"]["candidate_order"], ["4"])
         self.assertTrue(report["validation"]["valid"])
 
+    def test_short_budget_preserves_deferred_verification_when_sa_spends_its_allocation(self):
+        now = [0.]
+        budget = run_flow.DiagramBudget(12, clock=lambda: now[0])
+
+        def exhaust(*args, **kwargs):
+            now[0] += args[7]
+            raise RoutingFailure("deadline", {"reason": "time_budget"})
+
+        with (
+            self.defer(),
+            patch.object(run_flow, "DiagramBudget", return_value=budget),
+            patch.object(run_flow, "_normal_result", side_effect=exhaust),
+        ):
+            report = self.runflow(time_seconds=12)
+        pipeline = report["candidate_pipeline"]
+        self.assertEqual(pipeline["candidate_order"], ["4", "2", "3"])
+        self.assertEqual(pipeline["selected_candidate"], "4")
+        self.assertGreater(now[0], 0)
+        self.assertGreater(budget.remaining(), 5)
+        self.assertEqual(pipeline["selection"]["presentation_eligibility"]["checks"][0]["status"], "valid")
+
     def test_transient_presentation_error_retries_the_same_drawing_before_reference(self):
         from netlist2schematic.flow import presentation_eligibility as checks
         native = checks.checker

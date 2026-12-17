@@ -215,7 +215,7 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
     from netlist2schematic.routing.routing_rules import RoutingOptions
     routing = options or RoutingOptions()
 
-    def run_sa(identifier):
+    def run_sa(identifier, *, reserve=finishing_reserve):
         report['candidate_order'].append(identifier)
         if candidate_archive is not None:
             candidate_archive.begin(identifier)
@@ -225,7 +225,7 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
             check_source=check_source, normal_seconds=normal_seconds, repair_seconds=repair_seconds,
             rescue_seconds=rescue_seconds, spacing_seconds=spacing_seconds, spacing_scale=spacing_scale,
             rescue_policy=rescue_policy, fallback_policy=fallback_policy,
-            finishing_reserve=finishing_reserve,
+            finishing_reserve=reserve,
             **({'layout_budget': layout_budget} if layout_budget is not None else {}),
             **({'on_checkpoint': on_checkpoint} if on_checkpoint is not None else {}),
             allow_recovery=not (recovery_experiment == 'keep-normal-success' and normal_incumbent))
@@ -235,23 +235,23 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
             quality = deepcopy(metadata['quality']['details'])
             key = (quality['score'], result[5][1]['crossings'], result[5][1]['wirelength'], identifier)
             results.append(deepcopy((key, *result[:5], result[5], quality, identifier)))
-            if on_checkpoint is not None and budget.remaining(finishing_reserve) > 0:
+            if on_checkpoint is not None and budget.remaining(reserve) > 0:
                 on_checkpoint(identifier, result=deepcopy(result))
         if candidate_archive is not None:
             # Reuse the already detached pipeline result for optional evidence.
             # Candidate capture must not write files before the next allocation.
             candidate_archive.record(tuple(results[-1][1:7]) if result is not None else None, record)
 
-    def select_cleaned(batch):
+    def select_cleaned(batch, *, reserve=5.):
         from netlist2schematic.flow.aesthetic_flow import _clean_primary_results
         from netlist2schematic.flow.candidate_selection import select_result
         cleaned, cleanup = _clean_primary_results(source, cell, par, batch, records,
             routing, simplify_policy, simplify_seconds, route_tradeoff,
-            budget_limit=budget.remaining(reserve=5.))
+            budget_limit=budget.remaining(reserve=reserve))
         if branch_layout == 'auto':
             from netlist2schematic.plugins.organization.branch_layout import select_results
             # Optional reranking must leave the same publication reserve as cleanup.
-            choice_deadline = perf_counter() + budget.remaining(reserve=5.)
+            choice_deadline = perf_counter() + budget.remaining(reserve=reserve)
             selector = lambda values: select_results(values, choice_deadline=choice_deadline)
         else:
             selector = lambda values: select_result(values, stage='after_shared_route_simplification')
@@ -287,10 +287,16 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
     if direct:
         selected, selection, experiment = direct
     else:
-        run_sa('2')
-        run_sa('3')
+        # A routed four still needs a chance to pass presentation after SA.
+        # Protect one second above compare's 5 s export reserve even on
+        # requests whose ordinary finishing reserve is only a few seconds.
+        deferred = prepared is not None and bool(prepared.options)
+        sa_reserve = max(finishing_reserve, 6.) if deferred else finishing_reserve
+        run_sa('2', reserve=sa_reserve)
+        run_sa('3', reserve=sa_reserve)
         if results:
-            results, selected, selection, cleanup = select_cleaned(results)
+            results, selected, selection, cleanup = select_cleaned(
+                results, reserve=6. if deferred else 5.)
         if prepared is not None:
             check_source()
             selected, selection, experiment = compare(
