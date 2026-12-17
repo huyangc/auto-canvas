@@ -1,8 +1,10 @@
 """One optional repair of the finished winner. Keep ranking and export atomic."""
 from copy import deepcopy
+from math import isfinite
 from time import perf_counter
 
 from netlist2schematic.routing.supply_corridor import VERSION, refine_candidate
+from netlist2schematic.routing.orthogonal_router import RoutingFailure
 
 
 EXPORT_RESERVE = 8.
@@ -63,7 +65,9 @@ def finish(row, par, options, budget, check):
     report['search_seconds'] = report['elapsed_seconds']
     if not report['changes']:
         return row, report
-    if budget.remaining(reserve=EXPORT_RESERVE) <= 0:
+    now = perf_counter()
+    remaining = budget.remaining(reserve=EXPORT_RESERVE)
+    if remaining <= 0:
         report['stop_reason'] = 'publication_reserve'
         return row, report
     data = deepcopy(meta)
@@ -71,7 +75,15 @@ def finish(row, par, options, budget, check):
         data['layout_grid']['row_y'] = list(pose.row_y)
         data['placement'] = _saved_positions(pose, comps)
     routes, metrics, _ = repaired
-    updated = evaluate_quality(par, pose, comps, nets, index, routes, metrics, data.get('structs', []))
+    try:
+        updated = evaluate_quality(par, pose, comps, nets, index, routes, metrics,
+                                   data.get('structs', []),
+                                   deadline=now+remaining if isfinite(remaining) else None)
+    except RoutingFailure as exc:
+        if exc.diagnostics.get('reason') != 'quality_time_budget':
+            raise
+        report.update(stop_reason='publication_reserve', elapsed_seconds=round(perf_counter()-start, 6))
+        return row, report
     key = (updated['score'], metrics['crossings'], metrics['wirelength'], identifier)
     trial = (key, pose, comps, nets, index, data, repaired, updated, identifier)
     validation = check(trial)
