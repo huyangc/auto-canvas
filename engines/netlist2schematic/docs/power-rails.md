@@ -57,6 +57,9 @@ $env:NETLIST2SCHEMATIC_RSI_SIGNAL_CORRIDOR = 'off'
 - `netlist2schematic/flow/finish_corridor.py` 与 `netlist2schematic/routing/supply_corridor.py` 负责入选图的局部重接与发布前复验。
 - `netlist2schematic/plugins/power_rails/common_rails.py` 用实际坐标寻找上、下电源轨。
 - `tools/measure_supply_corridor.py` 从成品坐标独立测量供电分组和轨外绕行。
+  `length`、`depth` 保留整段轨外连通区域的长度与最大伸出距离。
+  `through_length`、`through_depth` 则从轨外树上逐层剔除没有返回边界的末端支线，
+  只度量连接各出入口的部分。两项统计均不改变生成结果。
 
 - `netlist2schematic/plugins/power_rails/rail_core.py`：通用分组、线路构造和独立几何／连接复验。
 - `netlist2schematic/plugins/power_rails/power_rails.py`：保存结果读取、输入指纹、独立输出和重绘。

@@ -14,6 +14,27 @@ from math import isfinite
 from pathlib import Path
 
 
+def _extent(points, adjacency):
+    length = sum(abs(p[0] - q[0]) + abs(p[1] - q[1])
+                 for p in points for q in adjacency[p] if p < q and q in points)
+    return length, max(y for _, y in points)
+
+
+def _through_tree(points, adjacency):
+    """Remove one-way exterior branches while preserving every contact."""
+    degree = {p: len(adjacency[p]) for p in points}
+    leaves = [p for p, count in degree.items() if p[1] and count == 1]
+    while leaves:
+        p = leaves.pop()
+        del degree[p]
+        for q in adjacency[p]:
+            if q in degree:
+                degree[q] -= 1
+                if q[1] and degree[q] == 1:
+                    leaves.append(q)
+    return _extent(degree, adjacency)
+
+
 def _returns(lines, sign, edge):
     """Clip one signal to an open half-plane and follow connected pieces.
 
@@ -62,10 +83,13 @@ def _returns(lines, sign, edge):
         contacts -= seen
         exits = [x for x, y in seen if y == 0]
         if len(exits) >= 2:
-            length = sum(abs(p[0] - q[0]) + abs(p[1] - q[1])
-                         for p in seen for q in adjacency[p] if p < q)
+            # Keep the original exterior-component measure comparable. Also
+            # report the tree connecting the exits alone, excluding port spurs.
+            length, depth = _extent(seen, adjacency)
+            through, reach = _through_tree(seen, adjacency)
             excursions.append(dict(x1=min(exits), x2=max(exits), width=max(exits)-min(exits),
-                                   length=length, depth=max(y for _, y in seen)))
+                                   length=length, depth=depth,
+                                   through_length=through, through_depth=reach))
     return excursions
 
 

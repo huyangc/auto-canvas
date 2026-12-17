@@ -2,14 +2,59 @@ import { expect, it } from "vitest";
 import {
   clearFormalSeat,
   clearsPowerPorts,
+  librarySupplyInk,
   fitSupplyInk,
   type InkLine,
 } from "../src/supply-ink.js";
 import type { WirePlan } from "../src/run.js";
 import type { Segment } from "../src/native-geometry.js";
 import { matchesSupplyTap, SupplyGlyphs } from "../src/supply-glyphs.js";
+import { fixture } from "./apply-fixture.js";
 
 const contact = { x: -46, y: 8 };
+
+it.each([0, 180] as const)(
+  "keeps a signal extension clear of the physical %i° cap and stem",
+  (angle) => {
+    const { snapshot } = fixture();
+    const shape = snapshot.markerSymbols["vdd-port"]!.definition;
+    const ink = librarySupplyInk(shape, { x: 100, y: 60 }, angle);
+    const side = angle === 0 ? 1 : -1;
+    const y = 60 + 10 * side;
+    expect(
+      clearsPowerPorts(ink, [
+        [
+          [108, 55],
+          [108, 66],
+        ],
+      ]),
+    ).toBe(false);
+    expect(
+      clearsPowerPorts(ink, [
+        [
+          [80, y],
+          [120, y],
+        ],
+      ]),
+    ).toBe(false);
+    expect(
+      clearsPowerPorts(ink, [
+        [
+          [104, y],
+          [120, y],
+        ],
+      ]),
+    ).toBe(true);
+    expect(
+      clearsPowerPorts(ink, [
+        [
+          [80, 60 - 10 * side],
+          [120, 60 - 10 * side],
+        ],
+      ]),
+    ).toBe(true);
+  },
+);
 
 it("protects an authored power circle from final horizontal and vertical port extensions", () => {
   const circles = [{ center: contact, radius: 4 }];
