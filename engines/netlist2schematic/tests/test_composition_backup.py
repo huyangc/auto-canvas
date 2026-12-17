@@ -33,7 +33,7 @@ class ProjectionRecovery(unittest.TestCase):
             capture_candidates=True,
             composition="auto",
             iterations=0,
-            time_seconds=45,
+            time_seconds=opts.pop("time_seconds", 45),
             **opts,
         )
 
@@ -133,6 +133,62 @@ class ProjectionRecovery(unittest.TestCase):
         self.assertEqual(p["composition"]["selected"], "1")
         self.assertTrue(p["reference_fallback_used"])
         self.assertTrue(report["validation"]["valid"])
+
+    def test_short_request_still_tries_composition_before_sa(self):
+        with patch.object(run_flow, "_normal_result", side_effect=AssertionError("SA ran")):
+            report = self.runflow(time_seconds=12)
+        self.assertEqual(report["candidate_pipeline"]["candidate_order"], ["4"])
+        self.assertTrue(report["validation"]["valid"])
+
+    def test_transient_presentation_error_retries_the_same_drawing_before_reference(self):
+        from netlist2schematic.flow import presentation_eligibility as checks
+        native = checks.checker
+        attempts = []
+
+        def trial(*args, **kwargs):
+            verify = native(*args, **kwargs)
+
+            def check(row):
+                attempts.append(row)
+                if len(attempts) == 1:
+                    return {"status": "not_checked", "reason": "temporary_snapshot_unavailable"}
+                return verify(row)
+
+            return check
+
+        with (
+            patch.object(checks, "checker", side_effect=trial),
+            patch.object(run_flow, "_normal_result",
+                         side_effect=RoutingFailure("no route", {"reason": "no_route"})),
+        ):
+            pipeline = self.runflow()["candidate_pipeline"]
+        self.assertEqual(pipeline["candidate_order"], ["4", "2", "3"])
+        self.assertEqual(pipeline["selected_candidate"], "4")
+        self.assertEqual(len(attempts), 2)
+        self.assertIs(attempts[0], attempts[1])
+        composition = pipeline["composition"]
+        audit = composition["choices"][composition["readability"]["choice_index"]]
+        self.assertEqual(audit["initial_presentation"]["status"], "not_checked")
+        self.assertEqual(audit["presentation"]["status"], "valid")
+
+    def test_failed_reference_does_not_replace_the_primary_or_notify_a_false_winner(self):
+        from unittest.mock import Mock
+        from netlist2schematic.flow import presentation_eligibility as checks
+        observer = Mock()
+        with patch.object(checks, "checker", return_value=lambda row: {"status": "failed"}):
+            pipeline = self.runflow(on_checkpoint=observer)["candidate_pipeline"]
+        self.assertEqual(pipeline["candidate_order"], ["4", "2", "3", "1"])
+        info = pipeline["selection"]["presentation_eligibility"]
+        self.assertEqual(info["stop_reason"], "no_verified_presentation")
+        preferred = info["native_preferred_candidate"]
+        self.assertIn(preferred, ("2", "3"))
+        self.assertEqual(pipeline["selected_candidate"], preferred)
+        self.assertEqual(pipeline["composition"]["selected"], preferred)
+        self.assertFalse(pipeline["reference_fallback_used"])
+        observer.selected.assert_called_once_with(preferred)
+        last = pipeline["candidates"][-1]
+        self.assertEqual(last["candidate_id"], "1")
+        self.assertEqual(last["presentation_validation"]["status"], "failed")
 
     def test_reference_can_follow_definitive_presentation_failures(self):
         from netlist2schematic.flow import presentation_eligibility as checks
