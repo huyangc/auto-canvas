@@ -4,6 +4,8 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 
 | Task | File | Change |
 | --- | --- | --- |
+| T277 | `tools/measure_supply_corridor.py` | Measure verified exported signals against fixed tap offsets separately from symbol positions. |
+| T277 | `tests/test_measure_supply_corridor.py` | Exercise boundary returns, independent ports, overlaps and marker-only movement. |
 | T277 | `tests/test_retained_defaults.py` | Check the two independent supply policies alongside the established routing and layout defaults. |
 | T277 | `netlist2schematic/flow/candidate_pipeline.py` | Finish only the actual winner after the original composition-first decision. |
 | T277 | `netlist2schematic/flow/run_flow.py` | Independently recheck the finished winner without a second simplification pass. |
