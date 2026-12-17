@@ -166,15 +166,15 @@ def generate(placement_json, out_dir=None, *, power_rails='auto', rail_seconds=5
     policy = _options(power_rails, rail_seconds)
     source = Path(placement_json).expanduser().resolve()
     before = _hash(source)
-    context = supply._load_context(source)
+    seconds = rail_seconds if power_rails == 'auto' else 0
+    context = supply._load_context(source, view=supply._common_view_policy(seconds))
     destination = Path(out_dir).expanduser().resolve() if out_dir is not None else ROOT/'output/formal-output'/source.stem.removesuffix('-placement')
     destination.mkdir(parents=True, exist_ok=True)
     started = perf_counter()
     with tempfile.TemporaryDirectory(prefix='.formal-stage-', dir=destination) as directory:
         stage = Path(directory)
         assert stage.resolve().is_relative_to(destination.resolve())
-        power = supply.generate(source, stage/'power-rails',
-                                seconds=rail_seconds if power_rails == 'auto' else 0)
+        power = supply.generate(source, stage/'power-rails', seconds=seconds)
         label = title if title is not None else power['base']
         if not isinstance(label, str):
             raise ValueError('Formal title must be a string')
@@ -186,7 +186,8 @@ def generate(placement_json, out_dir=None, *, power_rails='auto', rail_seconds=5
             # retry that case, and never on redraw or a failed geometry check.
             if power['version'] != supply.COMMON_VERSION or not power['view']['groups']:
                 raise
-            original = supply.generate(source, stage/'independent-supplies', seconds=0)
+            original = supply.generate(source, stage/'independent-supplies', seconds=0,
+                                       _independent_retry=True)
             return _commit(original, context, stage, destination, policy, label,
                            inputs={source:before}, started=started)
 
@@ -217,7 +218,7 @@ def redraw(formal_json, out_dir=None):
         # Only the small restoration input is transient; it is not published.
         snapshot = stage/'restore.json'
         write_json(snapshot, original)
-        context = supply._load_context(snapshot)
+        context = supply._load_context(snapshot, view=power['view'])
         snapshot.unlink()
         _check_power(power, context)
         def replay(fit_untagged=False):
