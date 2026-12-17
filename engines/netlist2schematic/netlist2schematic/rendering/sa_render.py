@@ -395,7 +395,9 @@ def render_svg(par, placement, comps, nets, comp_index, routed, metrics, out,
     signals = [line for net, lines in routed if not par.power_marker_sym(net) for line in lines]
 
     def artwork(symbol, origin):
-        if symbol == 'ground' and fit_ground_ink:
+        # Net-label manifests predate contact-fit artwork and have no
+        # artwork policy of their own. Replay the original library symbol.
+        if symbol == 'ground' and fit_ground_ink and net_label_view is None:
             return fit_ground(definitions[symbol], origin, signals)
         return definitions[symbol], origin
 

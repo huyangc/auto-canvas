@@ -6,6 +6,7 @@ import {
 } from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { annotationFollow } from "../src/annotation-follow.js";
+import { formalLabelEdits } from "../src/formal-labels.js";
 import { stableId } from "../src/python-json.js";
 
 function supplyRail() {
@@ -86,8 +87,52 @@ function supplyRail() {
       powerMarkers: [marker],
       edits: seated.routes.map((route) => ({ kind: "set_route_path", route })),
     });
-  return { source, seated, label, pin, capId, follow };
+  return { source, seated, label, pin, capId, follow, resolver };
 }
+
+it("rechecks legacy formal seats against a restored native supply connection", () => {
+  const { source, seated, resolver } = supplyRail();
+  const instanceId = "r1";
+  seated.instances.push({
+    id: instanceId,
+    symbolId: "resistor",
+    reference: "R1",
+    placement: { position: { x: 48, y: 96 }, rotation: 0, mirror: "none" },
+  });
+  seated.annotations = [
+    {
+      id: "ref",
+      kind: "instance-label",
+      binding: { kind: "instance-reference", instanceId },
+      anchor: {
+        kind: "object",
+        objectId: instanceId,
+        localOffset: { x: 42, y: 0 },
+        fallbackPosition: { x: 90, y: 96 },
+      },
+      content: { runs: [{ kind: "text", value: "R1" }] },
+      alignment: "start",
+      rotation: 0,
+      locked: false,
+    },
+  ];
+  const seat = { instanceId, x: 48, y: 24, anchor: "middle" as const };
+  // Older plans contain no powerPresentation. The preferred seat overlaps
+  // the restored horizontal lead at y=20, but is clear without that lead.
+  const plan = { edits: [], formalLabels: [seat] };
+  const free = structuredClone(seated);
+  free.routes = free.routes.filter((r) => r.id !== "rail-route");
+  expect(
+    formalLabelEdits(source, free, resolver, plan)[0]?.edits[0],
+  ).toMatchObject({
+    annotation: { id: "ref", anchor: { fallbackPosition: { x: 48, y: 24 } } },
+  });
+  const applied = formalLabelEdits(source, seated, resolver, plan);
+  expect(applied[0]?.edits[0]).toMatchObject({ annotation: { id: "ref" } });
+  expect(applied[0]?.edits[0]).not.toMatchObject({
+    annotation: { anchor: { fallbackPosition: { x: 48, y: 24 } } },
+  });
+});
 
 it("replaces the generated supply label beside the accepted quarter-leg seat", () => {
   const { label, capId, follow } = supplyRail();
