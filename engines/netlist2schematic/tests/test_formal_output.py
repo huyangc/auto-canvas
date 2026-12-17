@@ -101,7 +101,23 @@ class FormalOutputTests(unittest.TestCase):
             outcome = self.generate()
         self.assertEqual(selected, [supply.COMMON_VERSION, supply.VERSION])
         self.assertEqual(outcome['power_snapshot']['view']['groups'], [])
+        referenced = (set(outcome['artifacts'].values()) |
+                      set(outcome['power_snapshot']['artifacts'].values()))
+        published = {str(p) for p in (self.folder/'formal').rglob('*') if p.is_file()}
+        self.assertEqual(published, referenced)
+        record = read_json(outcome['artifacts']['power_json'])
+        self.assertTrue(all(Path(p).is_file() for p in record['artifacts'].values()))
         plugin.redraw(outcome['artifacts']['json'], self.folder/'redraw')
+
+    def test_disposable_corridor_render_includes_real_formal_labels(self):
+        from netlist2schematic.flow.corridor_check import verify
+        before = self.saved.read_bytes()
+        candidate = self.folder/'candidate-placement.json'
+        candidate.write_bytes(before)
+        labels = verify(candidate, 'auto', 'Labels', 10.)
+        self.assertEqual({label['component'] for label in labels if label['kind']=='component'},
+                         {'M1', 'M2'})
+        self.assertEqual(candidate.read_bytes(), before)
 
     def test_common_supply_failure_does_not_mask_invalid_inputs(self):
         with patch.dict(os.environ, NETLIST2SCHEMATIC_RSI_COMMON_RAILS='project'), \
