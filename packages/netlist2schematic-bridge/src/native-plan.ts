@@ -911,8 +911,13 @@ function planOnGrid(
         },
       });
     }
+    // A split ground may be exported with a rotated VSS cap's origin.
+    // Seat the actual native ground pin at the verified rail contact.
+    const splitGround = ground && item.net !== "0";
     const origin =
-      symbolId === item.symbol && same(pin.landing, defaultLanding)
+      !splitGround &&
+      symbolId === item.symbol &&
+      same(pin.landing, defaultLanding)
         ? readPoint(item.origin)
         : translate(readPoint(item.anchor), pin.landing, negative ? 1 : -1);
     place(id, origin, negative ? 180 : 0, "none", symbolId);

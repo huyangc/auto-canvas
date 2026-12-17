@@ -201,6 +201,12 @@ class WinnerTests(unittest.TestCase):
             self.assertEqual(evidence['stop_reason'], 'presentation')
             self.assertNotIn('finished_corridor', self.cleanup)
 
+    def test_no_presentation_checker_must_preserve_the_winner(self):
+        selected, evidence = finish(self.row, self.api, self.options, DiagramBudget(), None)
+        self.assertIs(selected, self.row)
+        self.assertIsNone(evidence)
+        self.assertNotIn('finished_corridor', self.cleanup)
+
     def test_no_budget_or_explicit_opt_out_never_probes(self):
         def unexpected(row):
             self.fail('Cannot run a second export here')

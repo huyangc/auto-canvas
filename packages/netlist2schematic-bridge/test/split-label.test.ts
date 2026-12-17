@@ -1167,6 +1167,19 @@ function splitGroundStub(labelY: number, markerY = 142) {
   return { doc, input: plan(), label };
 }
 
+it("seats native split ground at the contact of a rotated supply cap", () => {
+  const { wire, plan } = groundStubSource(220, 140);
+  const item = wire.power.find((tap) => tap.net === "vss");
+  if (!item) throw new Error("Missing split conductor");
+  const expected = plan().plan.edits;
+  // The Python common bottom rail exports its downward cap 20 units below
+  // the verified contact. Ground's library pin has a different offset.
+  item.origin = [item.anchor[0], item.anchor[1] + 20];
+  const input = plan();
+  expect(input.plan.edits).toEqual(expected);
+  expect(applyNativePlan(input).report.electricalEquivalent).toBe(true);
+});
+
 it.each([
   { labelY: 222, markerY: 142, moves: 1, restores: true },
   { labelY: 220, markerY: 142, moves: 1, restores: false },
