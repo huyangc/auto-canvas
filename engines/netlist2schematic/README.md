@@ -21,7 +21,7 @@ Set-Location D:\gongzuo
 
 | 文件 | 用途 |
 | --- | --- |
-| `3-formal.svg` | 首选正式图：就近标号、统一字体、去白圈和调试框、安全合并局部 VDD |
+| `3-formal.svg` | 首选正式图：就近标号、统一字体、去白圈和调试框、共享同网 VDD / VSS |
 | `3-placement.json` | 位置、朝向、真实线路、指标、候选及验收记录 |
 | `3-layered.svg`、`3-clean.svg` | 原生彩色分析图和黑白图，保留完整信号线路 |
 | `flow-result.json` | 成品路径、正式图状态和实际耗时 |
@@ -47,7 +47,7 @@ Set-Location D:\gongzuo
 
 2026-12-10布局第五轮已在本开发分支默认启用端口串链形状、导通分叉对应、对应显示行协调及正式展示资格检查；区域顺序搜索仍关闭。固定100例全部合法出图，工程师确认12例、3类拓扑的布局收益，完整审美指标的未知项及退步仍保留。[结果、边界和独立回退方式](docs/rsi-eval100/layout-round5-results.md)。
 
-安全缩线默认 `safe`、固定5秒、`strict`，不增加交叉；可显式使用 `--simplify-seconds auto` 或 `--route-tradeoff balanced`。额外网标视图和独立共享 VDD 视图默认关闭；**正式图内部的安全 VDD 合并默认开启**，用 `--formal-power-rails off` 单独关闭。完整开关表见[运行指南](docs/flow-guide.md#默认值与可选策略)。
+安全缩线默认 `safe`、固定5秒、`strict`，该步骤不增加交叉；可显式使用 `--simplify-seconds auto` 或 `--route-tradeoff balanced`。选图后还有独立的[轨外绕线收回](docs/power-rails.md)，可用至多两处净增的分散交叉换取内部接线。额外网标视图和独立共享电源视图默认关闭；**正式图内部的同网 VDD / VSS 合并默认开启**，用 `--formal-power-rails off` 单独关闭。完整开关表见[运行指南](docs/flow-guide.md#默认值与可选策略)。
 
 ## 安装与已有结果
 
@@ -77,7 +77,7 @@ python -m venv .venv
 - `tests/fixtures/`：必要的回归输入，不能当作历史出图清理。
 - `output/`：本地成品和对照页，不随 Git 提交；文档中的历史路径可能在清理后不存在。
 - `agent-rsi-demo/`、`shinka-circuit-rsi/`、`ShinkaEvolve/`：独立研究项目，不参与主 flow。它们的说明与冻结引擎单独维护。
-- [正式出图](docs/formal-figures.md)、[共享 VDD](docs/power-rails.md)、[网标](docs/net-labels.md)、[单文件盲测](docs/blind-evaluation.md)：展示与交付工具。
+- [正式出图](docs/formal-figures.md)、[共享电源与轨外布线](docs/power-rails.md)、[网标](docs/net-labels.md)、[单文件盲测](docs/blind-evaluation.md)：展示与交付工具。
 
 算法测试需主动执行，不会随出图自动运行：`.\.venv\Scripts\python.exe -B -m unittest discover -s .\tests -q`。最近已记录的验证见[验证状态](docs/validation-status.md)。
 

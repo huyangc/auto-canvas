@@ -4,6 +4,10 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 
 | Task | File | Change |
 | --- | --- | --- |
+| T277 | `README.md` | Link the default common rails and selected-route behavior. |
+| T277 | `docs/power-rails.md` | Document supply projection, return repair, budgets and rollback switches. |
+| T277 | `docs/formal-figures.md` | Specify separate presentation and route responsibilities. |
+| T277 | `docs/flow-guide.md` | Describe default upper and lower rails and final signal measurements. |
 | T277 | `netlist2schematic/rendering/ground_ink.py` | Fit the bars of a ground symbol into the actual signal clearance. |
 | T277 | `netlist2schematic/rendering/sa_render.py` | End crowded ground leads at the real contact and use the fitted artwork. |
 | T277 | `tests/test_ground_ink.py` | Exercise directed and ordinary ground contacts next to signal wires. |
