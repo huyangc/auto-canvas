@@ -887,6 +887,7 @@ def _clean_primary_results(path, cell, par, results, records, options, policy, s
     """Compare finished drawings using one shared, unchanged cleanup budget."""
     from hashlib import sha256
     from pathlib import Path
+    from netlist2schematic.common.retained_strategies import strategy_mode
     from netlist2schematic.flow.run_flow import _postprocess_routes, _saved_positions
     report = dict(policy='shared_preselection_cleanup_v1', requested_seconds=seconds,
                   mode=policy, candidate_ids=[r[8] for r in results], candidates=[])
@@ -907,21 +908,38 @@ def _clean_primary_results(path, cell, par, results, records, options, policy, s
     source = Path(path).resolve()
     source_hash = sha256(source.read_bytes()).hexdigest()
     cleaned = []
+    interior = strategy_mode('NETLIST2SCHEMATIC_RSI_SIGNAL_CORRIDOR') == 'interior'
     for offset, row in enumerate(results):
         _, pl, comps, nets, index, metadata, routed, quality, identifier = row
         allocated = max(0., deadline-perf_counter()) / (len(results)-offset)
         allocated_candidates = remaining_candidates // (len(results)-offset)
         data = deepcopy(metadata)
+        corridor = None
+        simplify_time = allocated
+        if interior and allocated > 0 and not data.get('power_connections'):
+            from netlist2schematic.routing.supply_corridor import refine_candidate
+            pl, routed, corridor = refine_candidate(
+                par, nets, pl, index, routed, options, allocated * .25,
+                allow_gap=bool(data.get('layout_grid')) and 'channel_compaction' not in data)
+            if corridor:
+                data['supply_corridor'] = corridor
+                simplify_time = max(0., allocated - corridor['elapsed_seconds'])
+                if corridor['changes']:
+                    from netlist2schematic.layout.layout_quality import evaluate_quality
+                    quality = evaluate_quality(par, pl, comps, nets, index, routed[0],
+                                               routed[1], data.get('structs', []))
+                    if pl is not row[1]:
+                        data['layout_grid']['row_y'] = list(pl.row_y)
         data.update(source_netlist=str(source), source_cell=cell, source_sha256=source_hash,
                     placement=_saved_positions(pl, comps))
         data['quality'] = dict(score=quality['score'], details=deepcopy(quality))
         data, result = _postprocess_routes(data, par, pl, comps, nets, index,
-            routed, options, policy, allocated, route_tradeoff=tradeoff,
+            routed, options, policy, simplify_time, route_tradeoff=tradeoff,
             candidate_limit=allocated_candidates)
         final_quality = data['quality']['details']
         metrics = result[1]
         data['_candidate_cleanup'] = dict(requested_seconds=seconds, policy=policy,
-            allocated_seconds=allocated, shared_budget_seconds=budget,
+            allocated_seconds=simplify_time, shared_budget_seconds=budget,
             allocated_candidates=allocated_candidates)
         considered = data['route_simplification'].get('candidate_counts',{}).get('considered',0)
         remaining_candidates -= considered
@@ -936,7 +954,11 @@ def _clean_primary_results(path, cell, par, results, records, options, policy, s
         report['candidates'].append(dict(candidate_id=identifier, allocated_seconds=allocated,
             allocated_candidates=allocated_candidates, considered=considered,
             elapsed_seconds=data['route_simplification']['elapsed_seconds'],
-            before_metrics=deepcopy(routed[1]), after_metrics=deepcopy(metrics)))
+            before_metrics=deepcopy(row[6][1]), after_metrics=deepcopy(metrics)))
+        if corridor:
+            summary = report['candidates'][-1]
+            summary['supply_corridor'] = deepcopy(corridor)
+            summary['elapsed_seconds'] += corridor['elapsed_seconds']
     report.update(budget_seconds=budget, max_candidates=512, considered=512-remaining_candidates,
                   elapsed_seconds=round(perf_counter()-started, 6),
                   stop_reason='shared_budget_complete')

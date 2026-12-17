@@ -4,6 +4,13 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 
 | Task | File | Change |
 | --- | --- | --- |
+| T277 | `netlist2schematic/flow/aesthetic_flow.py` | Charge signal return repair to shared cleanup and replay the verified grid. |
+| T277 | `netlist2schematic/plugins/composition/choose.py` | Compact the cleaned drawing on its actual row coordinates. |
+| T277 | `netlist2schematic/plugins/composition/tracks.py` | Reuse the same obstacle masks in the bounded interior search. |
+| T277 | `netlist2schematic/routing/corridor_graph.py` | Reconnect retained portions of a net without disturbing other nets. |
+| T277 | `netlist2schematic/routing/supply_corridor.py` | Verify a complete candidate before accepting any channel or route change. |
+| T277 | `netlist2schematic/rendering/nearby_labels.py` | Distinguish lack of room for a name from malformed input. |
+| T277 | `tests/test_supply_corridor.py` | Cover protected terminals, transforms, glyphs, budgets and rollback. |
 | T277 | `netlist2schematic/common/retained_strategies.py` | Keep supply and signal refinements independently selectable. |
 | T277 | `netlist2schematic/plugins/power_rails/common_rails.py` | Project outward taps onto verified horizontal supply tracks and split at obstacles. |
 | T277 | `netlist2schematic/plugins/power_rails/rail_core.py` | Reconstruct named supply terminals, connected wires and both cap orientations. |

@@ -10,6 +10,10 @@ VERSION='nearby-owner-labels-v1'
 COMPLETION_VERSION='nearby-boundary-slots-v1'
 
 
+class LabelAssignmentError(ValueError):
+    """No readable combination of local name positions fits the drawing."""
+
+
 def box_distance(a,b):
     return hypot(max(b[0]-a[2],a[0]-b[2],0.),max(b[1]-a[3],a[1]-b[3],0.))
 
@@ -162,7 +166,7 @@ def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
     missing=[dict(kind=r['kind'],text=r['text'],component=r.get('component'))
              for r,p in zip(records,pools) if not p]
     if missing:
-        raise ValueError('No nearby readable label position: '+repr(missing))
+        raise LabelAssignmentError('No nearby readable label position: '+repr(missing))
     selected={};states=0
 
     def solve(pending, previous=None, latest=None):
@@ -211,7 +215,7 @@ def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
         if pairs and perf_counter() < deadline:
             solved = solve(list(range(len(records))))
     if not solved:
-        raise ValueError('Nearby label assignment exhausted its finite search; labels were not detached from owners')
+        raise LabelAssignmentError('Nearby label assignment exhausted its finite search; labels were not detached from owners')
     report=dict(version=VERSION,
         states=states,max_component_gap=2.5*font_size,max_supply_gap=4.25*font_size,
         ownership_violations=0,component_names_global_search=False)

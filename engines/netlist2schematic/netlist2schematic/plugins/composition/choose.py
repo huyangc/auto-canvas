@@ -320,7 +320,7 @@ def _populate(batch, par, source, cell, options, policy, seconds, tradeoff,
         end = min(cutoff, perf_counter() + min(0.14, budget.remaining(reserve=reserve)))
         try:
             for trial, session in tighten(
-                par, model, pl, connection[3], connection[4], row[6], options, end
+                par, model, row[1], connection[3], connection[4], row[6], options, end
             ):
                 proposal = candidate(par, connection, trial, session)
                 remaining = min(0.20, cutoff - perf_counter(), budget.remaining(reserve=reserve))
