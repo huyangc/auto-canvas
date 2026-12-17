@@ -91,7 +91,7 @@ def boundary_candidates(record, boxes, wires, bounds_of, font_size, *, deadline=
 
 
 def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
-           seconds=1.,max_states=20000,slot_completion='off'):
+           seconds=1.,max_states=20000,slot_completion='off',checkpoint=None):
     """Joint finite assignment, prioritizing the labels with the fewest slots."""
     from netlist2schematic.common.retained_strategies import strategy_mode
     indexed = strategy_mode('NETLIST2SCHEMATIC_RSI_LABEL_INDEX') == 'local'
@@ -101,8 +101,22 @@ def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
                   (slot_completion == 'boundary' and
                    strategy_mode('NETLIST2SCHEMATIC_RSI_LABEL_PAIR') == 'boundary'))
 
+    # Optional route trials have a shared, absolute cutoff. Pool building can
+    # cost more than the solver itself. Keep normal exports on the original
+    # iterables and let the caller abandon a trial without a partial result.
+    def checked(items):
+        for i, item in enumerate(items):
+            if i % 64 == 0:
+                checkpoint()
+            yield item
+
+    def scan(items):
+        return checked(items) if checkpoint is not None else items
+
     def build_pool(index, *, supplement=False):
         nonlocal completion_attempts
+        if checkpoint is not None:
+            checkpoint()
         record = records[index]
         own=record.get('owner_box')
         component=record.get('component') if record['kind']=='component' else None
@@ -121,9 +135,9 @@ def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
         if indexed and own is not None:
             pad = 2*limit+4*font_size+3
             near = own[0]-pad, own[1]-pad, own[2]+pad, own[3]+pad
-            local_components = {k:b for k,b in component_boxes.items() if _overlap(near,b,1)}
-            local_boxes = [b for b in boxes if _overlap(near,b,1)]
-            local_wires = [(a,b) for a,b in wires if _wire_in_box(a,b,near,margin=1)]
+            local_components = {k:b for k,b in scan(component_boxes.items()) if _overlap(near,b,1)}
+            local_boxes = [b for b in scan(boxes) if _overlap(near,b,1)]
+            local_wires = [(a,b) for a,b in scan(wires) if _wire_in_box(a,b,near,margin=1)]
         seen=set();pool=[]
         def add_candidate(order, x, y, align):
             key=(x,y,align)
@@ -139,11 +153,11 @@ def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
                         and near[2] >= bounds[2]+radius and near[3] >= bounds[3]+radius):
                     owners, obstacles, leads = local_components, local_boxes, local_wires
             if component is not None and any(box_distance(bounds,b)<gap-1e-8
-                    for name,b in owners.items() if name!=component):return
-            if any(_overlap(bounds,b,2) for b in obstacles):return
-            if any(_wire_in_box(a,b,bounds,margin=2) for a,b in leads):return
+                    for name,b in scan(owners.items()) if name!=component):return
+            if any(_overlap(bounds,b,2) for b in scan(obstacles)):return
+            if any(_wire_in_box(a,b,bounds,margin=2) for a,b in scan(leads)):return
             pool.append(((0,0,gap,order),x,y,align,bounds,0,0,0))
-        for order,(x,y,align) in enumerate(candidates):
+        for order,(x,y,align) in enumerate(scan(candidates)):
             add_candidate(order,x,y,align)
         if ((not pool or supplement) and own is not None
                 and slot_completion in ('boundary', 'joint-boundary') and perf_counter()<deadline):
@@ -163,6 +177,8 @@ def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
         # almost identical nearby slots consume all options.
         return pool[:64]
     pools = [build_pool(i) for i in range(len(records))]
+    if checkpoint is not None:
+        checkpoint()
     missing=[dict(kind=r['kind'],text=r['text'],component=r.get('component'))
              for r,p in zip(records,pools) if not p]
     if missing:
@@ -177,6 +193,8 @@ def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
         occupied=[item[4] for item in selected.values()] if not indexed else []
         filtered = {}
         for i in pending:
+            if checkpoint is not None:
+                checkpoint()
             if indexed:
                 # The parent's pool already excludes every earlier label.
                 # Filtering only the new choice preserves order and backtracks
@@ -185,7 +203,7 @@ def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
                     item for item in previous[i] if not _overlap(item[4],latest,2)]
                 filtered[i] = available
             else:
-                available=[item for item in pools[i] if not any(_overlap(item[4],b,2) for b in occupied)]
+                available=[item for item in pools[i] if not any(_overlap(item[4],b,2) for b in scan(occupied))]
             if not available:return False
             options.append((len(available),records[i]['anchor'][1],records[i]['anchor'][0],i,available))
         _,_,_,i,available=min(options,key=lambda item:item[:4])
@@ -206,6 +224,8 @@ def assign(records,component_boxes,boxes,wires,bounds_of,extended,*,font_size,
             if perf_counter() >= deadline:
                 break
             for j in range(i):
+                if checkpoint is not None:
+                    checkpoint()
                 if all(_overlap(a[4],b[4],2) for a in pool for b in pools[j]):
                     pairs.append((j,i))
         for i in sorted({i for pair in pairs for i in pair} - set(completed)):

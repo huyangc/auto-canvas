@@ -2187,7 +2187,7 @@
       "sha256": "5f938885966e5ecbe536d702bda126b98d41f987dd130edbbd32382cc8df24bb",
       "upstreamBlob": "2e4951097ea4189b2b9efce74a409ce2f19de274",
       "local": {
-        "sha256": "aaac9f7c7acf8e4b9c1e13793a6b7efc8e228d7c6ab78bc0b50b5534098ed9e1",
+        "sha256": "3facd9ca0e9a56f91a955222acd5c56dc7986e3249e180499926c70f1648cc88",
         "task": "T244; RSI-eval100; RSI-eval100-round3; T277"
       }
     },
@@ -2203,7 +2203,7 @@
       "sha256": "f3e3475ed421293da1e6f15d7128eda70049a793cace05661a5a07011ddec837",
       "upstreamBlob": "e805dbd0985e9168535cd493c84527468e0cac7b",
       "local": {
-        "sha256": "a93410e2910d15f3442c1b820cbacb565664fba2fe03b03d9ab6f1f11b785736",
+        "sha256": "09ef7bc8ae50c3cd89324f764ac4060286c4af7920cfaf6b70503e470531179c",
         "task": "RSI-eval100-round3; Routing-reliability-20261212; T277"
       }
     },
@@ -4699,7 +4699,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "8504e11f52cc46244f5cb035a01b50ac6a8089b82db8e1fe1c83127f86e19c56",
+        "sha256": "343ebe1cf9e480188f076b2e4bd7a088ca55093f4f427da9505aa6c63f698836",
         "task": "T277",
         "added": true
       }
@@ -4717,7 +4717,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "f31380a3c41a20fcc24386b47204be9cf91aae87393ab8d59f784eabc839e440",
+        "sha256": "c4797186e6b803f909fa09e6e050453ebc5f40b1af7349d16a15b0b329a72e8f",
         "task": "T277",
         "added": true
       }
@@ -4726,7 +4726,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "4fef1222136be36a50efa713048771db7a0623fe1df06b95635bd33d44d55dac",
+        "sha256": "aef2e86bd3f59162de1ea197b39a4f81d213108dccb9200acabdaf0d20dba0d4",
         "task": "T277",
         "added": true
       }
