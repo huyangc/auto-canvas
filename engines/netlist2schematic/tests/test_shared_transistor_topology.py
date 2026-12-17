@@ -189,7 +189,7 @@ class SharedPlacementTests(unittest.TestCase):
 
 class BipolarFlowTests(unittest.TestCase):
     def test_default_candidates_save_real_bjt_pins_and_legacy_json_redraw_keeps_geometry(self):
-        self._check_bjt_export({}, {'2', '3', '4'})
+        self._check_bjt_export({}, {'4'})
 
     def test_original_bjt_candidates_keep_their_export_contract(self):
         self._check_bjt_export({'composition': 'off'}, {'2', '3'})

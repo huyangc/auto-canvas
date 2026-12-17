@@ -1303,7 +1303,7 @@ def main(argv=None, default_mode='layered'):
     parser.add_argument('--column-layout', choices=('off', 'auto'), default=None,
                         help='Conduction columns in candidates 2/3; default auto for new structured layouts, off for saved/legacy/other layout experiments')
     parser.add_argument('--composition', choices=('auto', 'off'), default=None,
-                        help='Compare a port-driven layout by default on new structured formal drawings; off keeps the primary selection')
+                        help='Try candidate 4 first on new structured formal drawings; compare with 2/3 unless independently excellent. Off skips 4.')
     parser.add_argument('--branch-layout', choices=('off', 'auto'), default=None,
                         help='Topology-based columns and regions before SA in candidates 2/3, all sizes; default auto for new structured layouts with columns, off for saved/legacy/other layout experiments')
     parser.add_argument('--passive-embedding', choices=('off', 'auto'), default='off',

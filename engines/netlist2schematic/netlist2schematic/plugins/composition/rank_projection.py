@@ -34,6 +34,48 @@ def describe_projection(m, p, metrics, g, routes=None):
     )
 
 
+def independent_readability(projection, device_count):
+    """Conservative absolute screen for skipping the two SA comparisons.
+
+    Work in the same physical units as reading() and traces(). A cheap total
+    score must not mask a broken relationship or one bad perimeter detour.
+    """
+    early = projection["early"]
+    ink = early["metrics"]
+    roles = projection["roles"]
+    raw, support = roles["raw"], roles["support"]
+    trace = projection["trace"]
+    length = ink["wirelength"]
+    reasons = []
+    # Missing support is not evidence of perfect alignment. Allow an
+    # unbroken drawing even when there are no active branch relationships.
+    landmarks = ("tier", "axis", "series", "trunk", "mirror", "direction")
+    known = any(support.get(k, 0) for k in landmarks)
+    if roles["uncertain"] or not (known or (ink["bends"] == ink["crossings"] == 0)):
+        reasons.append("uncertain_structure")
+    if early["stage_errors"] or any(
+        raw.get(k, 0) for k in ("tier", "inner", "swap", "direction", "reverse",
+                                "choked", "flip", "face", "entrance")
+    ):
+        reasons.append("branch_conflict")
+    if max(raw.get("axis", 0), raw.get("series", 0)) > 0.25:
+        reasons.append("misalignment")
+    if roles["penalty"] > 12 * device_count or early["organization"] > 55 * device_count:
+        reasons.append("organization")
+    channels = projection["channels"]
+    if (projection["tap"]["error"] or max(channels["coupling"], channels["source"]) > 0.5
+            or raw.get("drift", 0) > 0.75):
+        reasons.append("attachment_access")
+    if (not trace or trace["worst"] > 110 or trace["exterior"] > 0.04 * length
+            or trace["excursion"] > 0.06 * length):
+        reasons.append("detour")
+    if (ink["crossings"] * 10 > device_count or ink["bends"] * 4 > device_count * 3
+            or length > 160 * device_count):
+        reasons.append("trace_density")
+    return dict(version="independent-readability-1", devices=device_count,
+                supported=known, reasons=reasons)
+
+
 def concern(old, new):
     a, b = old["roles"]["raw"], new["roles"]["raw"]
 

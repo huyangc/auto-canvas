@@ -1,4 +1,4 @@
-"""Exercise the delivery path after exhausted placement or failed lettering."""
+"""Exercise composition first, deferred comparison and final publication."""
 
 import json
 import unittest
@@ -9,7 +9,8 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from netlist2schematic.flow import run_flow
-from netlist2schematic.plugins.composition.choose import compare
+from netlist2schematic.plugins.composition.choose import compare, prepare
+from netlist2schematic.plugins.composition.rank_projection import independent_readability
 from netlist2schematic.routing.orthogonal_router import RoutingFailure
 from netlist2schematic.routing.routing_rules import RoutingOptions
 
@@ -36,31 +37,62 @@ class ProjectionRecovery(unittest.TestCase):
             **opts,
         )
 
+    @staticmethod
+    def defer():
+        return patch(
+            "netlist2schematic.plugins.composition.choose.independent_readability",
+            side_effect=lambda *args: {"reasons": ["needs_comparison"]},
+        )
+
+    def test_verified_first_drawing_skips_sa_and_notifies_only_the_winner(self):
+        from unittest.mock import Mock
+        from netlist2schematic.routing.sa_routing import validate_final_routes
+
+        observer = Mock()
+        with patch.object(run_flow, "_normal_result", side_effect=AssertionError("SA ran")):
+            data = self.runflow(on_checkpoint=observer)
+        observer.selected.assert_called_once_with("4")
+        observer.assert_not_called()
+        pipeline = data["candidate_pipeline"]
+        self.assertEqual(pipeline["candidate_order"], ["4"])
+        self.assertTrue(pipeline["composition"]["readability"]["direct"])
+        self.assertEqual(pipeline["selection"]["reason"], "independent_excellence")
+        self.assertEqual(data["quality"]["comparison_stage"], "independent_readability")
+        self.assertFalse(data["annealing"]["used"])
+        self.assertEqual(set(data["placement"]), {"Ma", "Mb", "Iret", "Ra", "Rb"})
+        path = self.out / "pair-placement.json"
+        saved, _, par, pl, _, nets, index = run_flow.load_placement(path)
+        validate_final_routes(par, nets, pl, index, list(saved["routes"].items()),
+                              options=RoutingOptions())
+        self.assertTrue((self.out / "pair-formal.svg").exists())
+
     @patch("netlist2schematic.flow.run_flow._normal_result")
-    def test_recovery_only_after_both_primary_and_reference_failed(self, normal):
+    def test_deferred_result_can_rescue_failed_primaries_before_reference(self, normal):
         normal.side_effect = RoutingFailure("exhausted", {"reason": "no_route"})
-        self.runflow()
-        self.assertEqual(normal.call_count, 3)
-        report = json.loads((self.out / "pair-placement.json").read_text("utf8"))
-        self.assertEqual(set(report["placement"]), {"Ma", "Mb", "Iret", "Ra", "Rb"})
+        with self.defer(), patch(
+            "netlist2schematic.plugins.composition.choose.prepare", wraps=prepare
+        ) as generated:
+            report = self.runflow()
+        generated.assert_called_once()
+        self.assertEqual(normal.call_count, 2)
         self.assertTrue(report["validation"]["valid"])
         p = report["candidate_pipeline"]
-        self.assertEqual(p["candidate_order"], ["2", "3", "1", "4"])
+        self.assertEqual(p["candidate_order"], ["4", "2", "3"])
         self.assertEqual(p["composition"]["recovery"], "routing")
-        self.assertTrue((self.out / "pair-formal.svg").exists())
         self.assertEqual(p["selection"]["presentation_eligibility"]["checks"][0]["status"], "valid")
         self.assertFalse(p["reference_fallback_used"])
         self.assertTrue((self.out / "candidates/candidate-4-selection-placement.json").exists())
 
     @patch("netlist2schematic.flow.run_flow._normal_result")
-    def test_no_recovery_after_explicit_opt_out(self, normal):
+    def test_no_reference_after_explicit_opt_out(self, normal):
         normal.side_effect = RoutingFailure("exhausted", {"reason": "no_route"})
-        with patch(
-            "netlist2schematic.plugins.composition.choose.compare", side_effect=AssertionError
-        ):
-            with self.assertRaises(RoutingFailure):
+        with patch("netlist2schematic.plugins.composition.choose.compile_model", return_value=None):
+            with self.assertRaises(RoutingFailure) as caught:
                 self.runflow(fallback="off")
         self.assertEqual(normal.call_count, 2)
+        p = caught.exception.diagnostics["candidate_pipeline"]
+        self.assertEqual(p["composition"]["reason"], "unsupported_incidence")
+        self.assertEqual(p["candidate_order"], ["2", "3"])
 
     @patch("netlist2schematic.flow.run_flow._normal_result")
     def test_no_recovery_from_a_source_or_power_error(self, normal):
@@ -69,45 +101,112 @@ class ProjectionRecovery(unittest.TestCase):
             RoutingFailure("supply", {"reason": "power_connections"}),
         ):
             self.out = self.net.parent / type(error).__name__
-            normal.side_effect = error
-            with patch(
-                "netlist2schematic.plugins.composition.choose.compare", side_effect=AssertionError
-            ):
+            with patch("netlist2schematic.plugins.composition.choose.search", side_effect=error):
                 with self.assertRaises(type(error)):
                     self.runflow()
+        normal.assert_not_called()
 
-    def test_reference_gets_its_turn_before_any_projection_search(self):
+    def test_reference_last_after_exhausted_search_and_both_primaries(self):
         native = run_flow._normal_result
         seen = []
 
         def normal(*args, **kwargs):
-            seen.append("normal")
-            if len(seen) <= 2:
+            seen.append(args[8])
+            if args[8] != "1":
                 raise RoutingFailure("exhausted", {"reason": "no_route"})
             return native(*args, **kwargs)
 
-        def exclude(selected, selection, *a, **kwargs):
-            self.assertIsNotNone(selected)
-            self.assertEqual(selected[8], "1")
-            seen.append("compare")
-            return selected, selection, {"reason": "test_no_alternative"}
+        def search(*args):
+            seen.append("4")
+            raise RoutingFailure("timeout", {"reason": "deadline"})
 
         with (
             patch.object(run_flow, "_normal_result", side_effect=normal),
-            patch("netlist2schematic.plugins.composition.choose.compare", side_effect=exclude),
+            patch("netlist2schematic.plugins.composition.choose.search", side_effect=search),
+            patch("netlist2schematic.plugins.composition.choose.projections", return_value=[]),
         ):
-            self.runflow()
-        self.assertEqual(seen, ["normal"] * 3 + ["compare"])
-        report = json.loads((self.out / "pair-placement.json").read_text("utf8"))
-        self.assertEqual(report["candidate_pipeline"]["selected_candidate"], "1")
+            report = self.runflow()
+        self.assertEqual(seen, ["4", "2", "3", "1"])
+        p = report["candidate_pipeline"]
+        self.assertEqual(p["candidate_order"], seen)
+        self.assertEqual(p["selected_candidate"], "1")
+        self.assertEqual(p["composition"]["selected"], "1")
+        self.assertTrue(p["reference_fallback_used"])
+        self.assertTrue(report["validation"]["valid"])
+
+    def test_reference_can_follow_definitive_presentation_failures(self):
+        from netlist2schematic.flow import presentation_eligibility as checks
+
+        def check(row):
+            if row[8] == "1":
+                return {"status": "valid"}
+            return {"status": "failed", "reason": "label collision"}
+
+        with patch.object(checks, "checker", return_value=check):
+            report = self.runflow()
+        pipeline = report["candidate_pipeline"]
+        self.assertEqual(pipeline["candidate_order"], ["4", "2", "3", "1"])
+        self.assertEqual(pipeline["selected_candidate"], "1")
+        self.assertEqual(pipeline["composition"]["selected"], "1")
+        self.assertEqual(pipeline["composition"]["recovery"], "labels")
+        self.assertTrue(report["validation"]["valid"])
+
+    def test_formal_failure_or_unknown_never_shortcuts_comparison(self):
+        from netlist2schematic.flow import presentation_eligibility as checks
+        native = checks.checker
+        for status in ("failed", "not_checked", "ambiguous"):
+            self.out = self.net.parent / status
+
+            def trial(*args, **kwargs):
+                verify = native(*args, **kwargs)
+
+                def outcome(row):
+                    if row[8] != "4":
+                        return verify(row)
+                    if status == "ambiguous":
+                        return dict(status="valid", assignment=dict(names=5, ambiguous=1, far=0))
+                    return dict(status=status)
+
+                return outcome
+
+            with self.subTest(status=status), patch.object(checks, "checker", side_effect=trial):
+                p = self.runflow()["candidate_pipeline"]
+                self.assertEqual(p["candidate_order"], ["4", "2", "3"])
+                self.assertIn(p["selected_candidate"], ("2", "3"))
+                self.assertIn("presentation", p["composition"]["readability"]["reasons"])
+
+    def test_absolute_readability_needs_structure_and_short_clear_routes(self):
+        from copy import deepcopy
+        p = self.runflow()["candidate_pipeline"]["composition"]
+        m = p["choices"][p["readability"]["choice_index"]]["measurement"]
+        self.assertFalse(independent_readability(m, 5)["reasons"])
+        cases = [
+            (("roles", "raw", "flip"), 1, "branch_conflict"),
+            (("roles", "raw", "axis"), 1, "misalignment"),
+            (("roles", "uncertain"), 1, "uncertain_structure"),
+            (("channels", "coupling"), 2, "attachment_access"),
+            (("early", "stage_errors"), 1, "branch_conflict"),
+            (("early", "metrics", "crossings"), 2, "trace_density"),
+            (("trace", "worst"), 210, "detour"),
+            (("roles", "penalty"), 150, "organization"),
+        ]
+        for keys, value, reason in cases:
+            proposal = deepcopy(m)
+            target = proposal
+            for k in keys[:-1]:
+                target = target[k]
+            target[keys[-1]] = value
+            with self.subTest(keys=keys):
+                self.assertIn(reason, independent_readability(proposal, 5)["reasons"])
 
     def test_rejected_projection_has_its_own_record(self):
-        with patch(
+        with self.defer(), patch(
             "netlist2schematic.plugins.composition.choose.choose",
             return_value="test_prefer_incumbent",
         ):
             self.runflow()
         manifest = json.loads((self.out / "candidates/manifest.json").read_text("utf8"))
+        self.assertEqual(set(manifest["snapshots"]), {"2", "3", "4"})
         self.assertNotEqual(manifest["selected_candidate"], "4")
         self.assertTrue(set(manifest["snapshots"]) <= set(manifest["candidates"]))
         fourth = manifest["candidates"]["4"]
@@ -162,7 +261,7 @@ class ProjectionRecovery(unittest.TestCase):
 
             return outcome
 
-        with patch.object(checks, "checker", side_effect=trial):
+        with self.defer(), patch.object(checks, "checker", side_effect=trial):
             self.runflow()
         report = json.loads((self.out / "pair-placement.json").read_text("utf8"))
         p = report["candidate_pipeline"]

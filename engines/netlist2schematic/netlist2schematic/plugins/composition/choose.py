@@ -11,7 +11,7 @@ from .alternatives import projections
 from .arms import correspondence
 from .axis_reading import VERSION as SCORE_VERSION
 from .compaction import tighten
-from .rank_projection import VERSION, choose, describe_projection, priority
+from .rank_projection import VERSION, choose, describe_projection, independent_readability, priority
 from .retention import VERSION as RETENTION
 from .retention import protect
 from .search import search, shape
@@ -76,67 +76,119 @@ def connectivity(source, cell):
     return (None, None, comps, nets, index, meta)
 
 
-def compare(
-    selected,
-    selection,
-    par,
-    source,
-    cell,
-    options,
-    policy,
-    seconds,
-    tradeoff,
-    check,
-    budget,
-    *,
-    archive=None,
-):
-    """Compare finished drawings against a validated incumbent, within its budget."""
+class ProjectionBatch:
+    """One request's routed alternatives. Only the audit escapes into JSON."""
+
+    def __init__(self):
+        self.options = []
+        self.model = self.graph = None
+        self.report = dict(version=VERSION, ranking_version=SCORE_VERSION,
+                           incumbent=None, recovery=None, stages=[], choices=[],
+                           elapsed_seconds=0.0)
+
+    def finish(self, started, reason, winner, decision):
+        self.report.update(reason=reason, selected=winner[8] if winner else None,
+                           elapsed_seconds=round(self.report["elapsed_seconds"]
+                                                 + perf_counter() - started, 6))
+        return winner, decision, self.report
+
+    def accept(self, option, selection, reason):
+        audit, row, cleanup = option
+        self.report.update(cleanup=cleanup, family=audit["family"], compacted=audit["compacted"])
+        row[5]["composition_family"] = audit["family"]
+        decision = {
+            "policy": VERSION,
+            "selected_candidate": "4",
+            "selected_metrics": deepcopy(row[6][1]),
+            "comparison_stage": "independent_readability" if not selection and not self.report["recovery"]
+                                else "after_shared_route_simplification",
+            "primary_selection": deepcopy(selection),
+            "presentation_eligibility": {
+                "selected_candidate": "4",
+                "checks": [dict(candidate_id="4", **audit["presentation"])],
+                "final_independent_export_required": True,
+            },
+            "reason": reason,
+        }
+        return row, decision
+
+    def try_direct(self, check, budget, reserve):
+        """Only the best absolute proposal can bypass comparative safeguards."""
+        if not self.options or self.report["reason"] != "prepared":
+            return None
+        started = perf_counter()
+        best = min(self.options, key=lambda opt: opt[0]["priority"])
+        audit, row, _ = best
+        gate = independent_readability(audit["measurement"], len(row[2]))
+        gate["choice_index"] = self.report["choices"].index(audit)
+        self.report["readability"] = gate
+        reasons = gate["reasons"]
+        if not reasons:
+            if budget.remaining(reserve=reserve) <= 0:
+                reasons.append("publication_reserve")
+            elif not _presentable(audit, row, check, direct=True):
+                reasons.append("presentation")
+        gate["direct"] = not reasons
+        if reasons:
+            self.finish(started, "needs_comparison", None, {})
+            return None
+        audit["verdict"] = "excellent"
+        return self.finish(started, "adopted", *self.accept(best, {}, "independent_excellence"))
+
+
+def _presentable(audit, row, check, *, direct=False):
+    if "presentation" not in audit:
+        audit["presentation"] = check(row)
+    checked = audit["presentation"]
+    if checked["status"] != "valid":
+        return False
+    risk = checked.get("assignment")
+    if direct and (not risk or risk["names"] != len(row[2]) or risk["far"]):
+        return False
+    if audit["compacted"] and (not risk or risk["ambiguous"] or risk["far"]):
+        audit["verdict"] = "badge_space"
+        return False
+    if risk and risk["ambiguous"]:
+        audit["verdict"] = "ambiguous_label"
+        return False
+    return True
+
+
+def prepare(par, source, cell, options, policy, seconds, tradeoff, check, budget,
+            *, parent=None, reserve=14.0, recovery=False):
+    """Compile and route once. A deferred comparison keeps the actual cleaned rows."""
+    started = perf_counter()
+    batch = ProjectionBatch()
+    try:
+        reason = _populate(batch, par, source, cell, options, policy, seconds, tradeoff,
+                           check, budget, parent, reserve, recovery, started)
+    except (RoutingFailure, RoutingValidationError) as error:
+        if error.diagnostics.get("reason") == "power_connections":
+            raise
+        batch.report["error"] = str(error)[:200]
+        reason = "search_failed"
+    batch.finish(started, reason, None, {})
+    return batch
+
+
+def _populate(batch, par, source, cell, options, policy, seconds, tradeoff,
+              check, budget, parent, reserve, recovery, started):
     from netlist2schematic.flow.aesthetic_flow import _clean_primary_results
 
-    started = perf_counter()
-    missing = selected is None
-    unreadable = (
-        selection.get("presentation_eligibility", {}).get("stop_reason")
-        == "no_verified_presentation"
-    )
-    recovery = missing or unreadable
-    reserve = 4.75 if recovery else 14.0
-    report = {
-        "version": VERSION,
-        "ranking_version": SCORE_VERSION,
-        "incumbent": None if missing else selected[8],
-        "recovery": "routing" if missing else "labels" if unreadable else None,
-        "stages": [],
-        "choices": [],
-    }
-
-    def finish(reason, winner=selected, decision=selection):
-        report.update(
-            reason=reason,
-            selected=winner[8] if winner else None,
-            elapsed_seconds=round(perf_counter() - started, 6),
-        )
-        return winner, decision, report
-
+    report = batch.report
     if check is None:
-        return finish("formal_validation_required")
+        return "formal_validation_required"
     available = budget.remaining(reserve=reserve)
     if available < 0.25:
-        return finish("publication_reserve")
-    connection = connectivity(source, cell) if missing else selected
+        return "publication_reserve"
+    connection = connectivity(source, cell) if parent is None else parent
     if any(c.get("fixed") for c in connection[2]):
-        return finish("fixed_component")
+        return "fixed_component"
     model = compile_model(par, connection[2])
     if model is None:
-        return finish("unsupported_incidence")
+        return "unsupported_incidence"
     graph = correspondence(model)
-    baseline = (
-        None
-        if missing
-        else describe_projection(model, selected[1], selected[6][1], graph, selected[6][0])
-    )
-    report["baseline"] = baseline
+    batch.model, batch.graph = model, graph
     report["correspondence"] = [
         dict(role=a.origin, members=[model.names[k] for k in a.members]) for a in graph.arms
     ]
@@ -157,6 +209,8 @@ def compare(
         ):
             proposals.append(("columns", pl, result, value))
     except (RoutingFailure, RoutingValidationError) as error:
+        if error.diagnostics.get("reason") == "power_connections":
+            raise
         stats["stop"] = str(error)[:200]
     stats["seconds"] = round(perf_counter() - started, 5)
     if model.gates and deadline > perf_counter():
@@ -176,10 +230,12 @@ def compare(
             ):
                 proposals.append((name, pl, result, None))
         except (RoutingFailure, RoutingValidationError) as error:
+            if error.diagnostics.get("reason") == "power_connections":
+                raise
             summary["stop"] = str(error)[:200]
         summary["seconds"] = round(perf_counter() - tick, 5)
     if not proposals:
-        return finish("no_verified_alternative")
+        return "no_verified_alternative"
 
     distinct = {}
     for family, pl, result, cost in proposals:
@@ -202,31 +258,15 @@ def compare(
             break
         if not any(row is v for v in shortlist):
             shortlist.append(row)
-    eligible = []
 
-    # Keep the raw projection even if a contracted option is available.
-    # Both versions share the same deadline. A changed drawing has its
-    # own cleanup and fingerprint, never a re-use of the parent's check.
     def assess(family, row, cleanup, contracted=False):
+        if row[6][2].get("valid") is not True:
+            return
         after = describe_projection(model, row[1], row[6][1], graph, row[6][0])
-        verdict = "first_complete_drawing" if recovery else choose(baseline, after)
-        audit = {
-            "family": family,
-            "compacted": contracted,
-            "measurement": after,
-            "verdict": verdict,
-            "priority": round(priority(after), 3),
-        }
+        audit = {"family": family, "compacted": contracted, "measurement": after,
+                 "verdict": "not_compared", "priority": round(priority(after), 3)}
         report["choices"].append(audit)
-        if recovery:
-            eligible.append((priority(after), audit, row, cleanup))
-            return
-        if verdict != "improved":
-            return
-        issues = protect(model, selected[1], row[1], baseline["early"], after["early"])
-        audit["retention"] = {"version": RETENTION, "issues": issues}
-        if not issues:
-            eligible.append((priority(after), audit, row, cleanup))
+        batch.options.append((audit, row, cleanup))
 
     cutoff = started + window + (1.0 if recovery else 2.0)
     for _, family, pl, result in shortlist[:4]:
@@ -242,8 +282,6 @@ def compare(
             source, cell, par, [row], [], options, policy, seconds, tradeoff, budget_limit=remaining
         )
         row = rows[0]
-        if archive is not None and not archive:
-            archive.append(row)
         assess(family, row, cleanup)
         if recovery or not model.gates:
             continue
@@ -284,39 +322,75 @@ def compare(
                     reviewed["after_compaction"] = deepcopy(session[1])
                     assess(family, assessed, reviewed, True)
                 break
-        except (RoutingFailure, RoutingValidationError):
+        except (RoutingFailure, RoutingValidationError) as error:
+            if error.diagnostics.get("reason") == "power_connections":
+                raise
             continue
 
-    for _, audit, row, cleanup in sorted(eligible, key=lambda z: z[0]):
+    return "prepared" if batch.options else "no_verified_alternative"
+
+
+def compare(
+    selected,
+    selection,
+    par,
+    source,
+    cell,
+    options,
+    policy,
+    seconds,
+    tradeoff,
+    check,
+    budget,
+    *,
+    archive=None,
+    prepared=None,
+):
+    """Compare the same cleaned alternatives with the winning primary drawing."""
+    missing = selected is None
+    unreadable = (selection.get("presentation_eligibility", {}).get("stop_reason")
+                  == "no_verified_presentation")
+    recovery = missing or unreadable
+    reserve = 4.75 if recovery else 5.0
+    if prepared is None:
+        prepared = prepare(par, source, cell, options, policy, seconds, tradeoff, check, budget,
+                           parent=selected, reserve=4.75 if recovery else 14.0, recovery=recovery)
+    started = perf_counter()
+    report = prepared.report
+    report.update(incumbent=None if missing else selected[8],
+                  recovery="routing" if missing else "labels" if unreadable else None)
+    if not prepared.options:
+        return prepared.finish(started, report["reason"], selected, selection)
+    if archive is not None:
+        archive.append(prepared.options[0][1])
+    model = prepared.model
+    if not missing and ([c["id"] for c in selected[2]] != model.names
+                        or [c["nodes"] for c in selected[2]] != model.nodes):
+        raise ValueError("Candidate components changed during port comparison")
+    baseline = (None if missing else describe_projection(
+        model, selected[1], selected[6][1], prepared.graph, selected[6][0]))
+    report["baseline"] = baseline
+    eligible = []
+    for option in prepared.options:
+        audit, row, _ = option
+        after = audit["measurement"]
+        audit["verdict"] = "first_complete_drawing" if recovery else choose(baseline, after)
+        if not recovery:
+            if audit["verdict"] != "improved":
+                continue
+            issues = protect(model, selected[1], row[1], baseline["early"], after["early"])
+            audit["retention"] = {"version": RETENTION, "issues": issues}
+            if issues:
+                continue
+        eligible.append(option)
+
+    for option in sorted(eligible, key=lambda item: item[0]["priority"]):
+        audit, row, _ = option
         if budget.remaining(reserve=reserve) <= 0:
-            return finish("publication_reserve")
-        checked = check(row)
-        audit["presentation"] = checked
-        if checked["status"] != "valid":
+            return prepared.finish(started, "publication_reserve", selected, selection)
+        if not _presentable(audit, row, check):
             continue
-        risk = checked.get("assignment")
-        if audit["compacted"] and (not risk or risk["ambiguous"] or risk["far"]):
-            audit["verdict"] = "badge_space"
-            continue
-        if risk and risk["ambiguous"]:
-            audit["verdict"] = "ambiguous_label"
-            continue
-        report.update(cleanup=cleanup, family=audit["family"], compacted=audit["compacted"])
-        row[5]["composition_family"] = audit["family"]
-        decision = {
-            "policy": VERSION,
-            "selected_candidate": row[8],
-            "selected_metrics": deepcopy(row[6][1]),
-            "comparison_stage": "after_shared_route_simplification",
-            "primary_selection": deepcopy(selection),
-            "presentation_eligibility": {
-                "selected_candidate": "4",
-                "checks": [dict(candidate_id="4", **checked)],
-                "final_independent_export_required": True,
-            },
-            "reason": "first_verified_presentation"
-            if recovery
-            else "port_projection_improvement_under_trace_guards",
-        }
-        return finish("adopted", row, decision)
-    return finish("no_publishable_gain")
+        reason = ("first_verified_presentation" if recovery
+                  else "port_projection_improvement_under_trace_guards")
+        return prepared.finish(started, "adopted", *prepared.accept(option, selection, reason))
+    return prepared.finish(started, "no_publishable_gain", selected, selection)
