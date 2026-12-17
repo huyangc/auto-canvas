@@ -1,5 +1,5 @@
 import type { Point, Rect, Rotation } from "@icm/model";
-import { clearsPowerPorts, type PortCircle } from "./supply-ink.js";
+import { clearsPowerPorts, type SupplyObstacle } from "./supply-ink.js";
 import {
   comparePoint,
   distance,
@@ -55,7 +55,7 @@ export function signalPortLeaf({
   landing,
   rotation,
   pitch,
-  powerCircles = [],
+  powerInk = [],
 }: {
   source: Point;
   direction: Point;
@@ -67,7 +67,7 @@ export function signalPortLeaf({
   landing: Point;
   rotation: Rotation;
   pitch: number;
-  powerCircles?: PortCircle[];
+  powerInk?: SupplyObstacle[];
 }) {
   const asLine = ([a, b]: Segment): Line => [position(a), position(b)];
   const tree = lines.map(asLine);
@@ -148,7 +148,7 @@ export function signalPortLeaf({
         if (obstacles.some((b) => overlaps(bounds, b, 2))) continue;
         if (foreign.some((b) => overlaps(lead, b, 2))) continue;
         if (
-          !clearsPowerPorts(powerCircles, [
+          !clearsPowerPorts(powerInk, [
             [
               [tap.x, tap.y],
               [anchor.x, anchor.y],

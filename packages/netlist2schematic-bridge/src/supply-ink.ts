@@ -1,4 +1,9 @@
-import type { Point } from "@icm/model";
+import {
+  transformPoint,
+  type Point,
+  type Rotation,
+  type SymbolDefinition,
+} from "@icm/model";
 import type { Segment } from "./native-geometry.js";
 import type { WirePlan } from "./run.js";
 
@@ -8,7 +13,9 @@ export type InkLine = { a: Point; b: Point; scale: number };
 // VSS contact that used the short ground symbol in the engine can acquire
 // a longer downward cap in the editor. Compare the actual rounded strokes
 // with the conductors, without changing a terminal, a wire or a net label.
-function separated({ a, b }: InkLine, [[x, y], [u, v]]: Segment, gap: number) {
+type InkBox = Pick<InkLine, "a" | "b">;
+
+function separated({ a, b }: InkBox, [[x, y], [u, v]]: Segment, gap: number) {
   const dx = Math.max(
     0,
     Math.min(a.x, b.x) - Math.max(x, u),
@@ -22,16 +29,44 @@ function separated({ a, b }: InkLine, [[x, y], [u, v]]: Segment, gap: number) {
   return dx * dx + dy * dy >= gap * gap;
 }
 
-export type PortCircle = { center: Point; radius: number };
+export type SupplyObstacle = { center: Point; radius: number } | InkBox;
+
+// Direct library caps are not routed segments. Keep the stem and filled
+// bar separate so the empty corners beside a stem remain available.
+export function librarySupplyInk(
+  symbol: SymbolDefinition,
+  origin: Point,
+  rotation: Rotation,
+): SupplyObstacle[] {
+  const world = (p: Point) =>
+    transformPoint(p, origin, { rotation, mirror: "none" });
+  const ink: SupplyObstacle[] = [];
+  for (const shape of symbol.primitives) {
+    if (shape.kind === "line") {
+      ink.push({ a: world(shape.from), b: world(shape.to) });
+    } else if (shape.kind === "polygon" && shape.points.length) {
+      const pts = shape.points.map(world);
+      const xs = pts.map((p) => p.x),
+        ys = pts.map((p) => p.y);
+      ink.push({
+        a: { x: Math.min(...xs), y: Math.min(...ys) },
+        b: { x: Math.max(...xs), y: Math.max(...ys) },
+      });
+    } else if (shape.kind === "circle") {
+      ink.push({ center: world(shape.center), radius: shape.radius });
+    }
+  }
+  return ink;
+}
 
 // Only test the actual added suffix. Its earlier points may have been
 // trimmed when the extension first met an existing branch of the same net.
-export function clearsPowerPorts(circles: PortCircle[], suffix: Segment[]) {
-  return circles.every(({ center, radius }) =>
-    suffix.every((segment) =>
-      separated({ a: center, b: center, scale: 1 }, segment, radius + 2),
-    ),
-  );
+export function clearsPowerPorts(ink: SupplyObstacle[], suffix: Segment[]) {
+  return ink.every((part) => {
+    const bounds = "center" in part ? { a: part.center, b: part.center } : part;
+    const gap = "radius" in part ? part.radius + 2 : 2;
+    return suffix.every((segment) => separated(bounds, segment, gap));
+  });
 }
 
 // A declared port carries an open circle in addition to the editable supply

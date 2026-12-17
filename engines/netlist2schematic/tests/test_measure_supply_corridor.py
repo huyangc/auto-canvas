@@ -56,6 +56,15 @@ class MeasureCorridorTests(TestCase):
         pic['routes']['x'].extend([((0, -20), (60, -20)), ((50, -20), (100, -20))])
         trace, = measure(pic)['signal_returns']
         self.assertEqual((trace['length'], trace['depth'], trace['width']), (160, 40, 100))
+        self.assertEqual((trace['through_length'], trace['through_depth']), (140, 20))
+
+    def test_port_spur_does_not_change_the_measured_through_path(self):
+        path = [((0, 1), (0, -5)), ((0, -5), (20, -5)), ((20, -5), (20, 0))]
+        spur = [((10, -50), (10, -12)), ((10, -12), (10, -5))]
+        for lines, total in [(path, 30), (path+spur, 75), (spur+path[::-1], 75)]:
+            trace, = measure(drawing(lines))['signal_returns']
+            self.assertEqual(trace['length'], total)
+            self.assertEqual((trace['through_length'], trace['through_depth']), (30, 5))
 
     def test_moving_a_symbol_cannot_claim_routing_savings(self):
         pic = drawing([((0, 86), (0, 110)), ((0, 110), (70, 110)), ((70, 110), (70, 100))])
