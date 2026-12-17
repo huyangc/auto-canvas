@@ -140,7 +140,10 @@ class ProjectionBatch:
         self.report["readability"] = gate
         reasons = gate["reasons"]
         if not reasons:
-            if budget.remaining(reserve=reserve) <= 0:
+            # A synchronous trial may spend five seconds on supply rails
+            # above the three-second export floor. On a very short run,
+            # compare after the primary attempts instead of starting it now.
+            if budget.remaining(reserve=max(8., reserve)) <= 0:
                 reasons.append("publication_reserve")
             elif not _presentable(audit, row, check, direct=True):
                 reasons.append("presentation")

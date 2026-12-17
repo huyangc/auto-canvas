@@ -170,22 +170,28 @@ class ProjectionRecovery(unittest.TestCase):
         pipeline = report["candidate_pipeline"]
         self.assertEqual(pipeline["candidate_order"], ["4", "2", "3"])
         self.assertIn(pipeline["selected_candidate"], ("2", "3"))
+        self.assertIn("publication_reserve", pipeline["composition"]["readability"]["reasons"])
         self.assertTrue(report["validation"]["valid"])
 
     def test_short_budget_preserves_deferred_verification_when_sa_spends_its_allocation(self):
+        from unittest.mock import Mock
+        observer = Mock()
         now = [0.]
         budget = run_flow.DiagramBudget(12, clock=lambda: now[0])
 
         def exhaust(*args, **kwargs):
             now[0] += args[7]
-            raise RoutingFailure("deadline", {"reason": "time_budget"})
+            failure = RoutingFailure("deadline", {"reason": "time_budget"})
+            failure._primary_placements = [dict(candidate_id=args[8], context=None, checkpoint=None)]
+            raise failure
 
         with (
             self.defer(),
             patch.object(run_flow, "DiagramBudget", return_value=budget),
             patch.object(run_flow, "_normal_result", side_effect=exhaust),
         ):
-            report = self.runflow(time_seconds=12)
+            report = self.runflow(time_seconds=12, on_checkpoint=observer)
+        observer.assert_called_once_with("2", rows=[dict(candidate_id="2", context=None, checkpoint=None)])
         pipeline = report["candidate_pipeline"]
         self.assertEqual(pipeline["candidate_order"], ["4", "2", "3"])
         self.assertEqual(pipeline["selected_candidate"], "4")
@@ -219,7 +225,8 @@ class ProjectionRecovery(unittest.TestCase):
 
     def test_definitive_projection_failure_releases_the_primary_budget(self):
         from netlist2schematic.flow import presentation_eligibility as checks
-        budget = run_flow.DiagramBudget(6, clock=lambda: 0.)
+        now = [0.]
+        budget = run_flow.DiagramBudget(12, clock=lambda: now[0])
 
         def single(*args, **kwargs):
             batch = prepare(*args, **kwargs)
@@ -228,6 +235,8 @@ class ProjectionRecovery(unittest.TestCase):
             return batch
 
         def check(row):
+            if row[8] == "4":
+                now[0] = 6.
             return {"status": "failed" if row[8] == "4" else "valid"}
 
         with (
@@ -235,9 +244,9 @@ class ProjectionRecovery(unittest.TestCase):
             patch.object(run_flow, "DiagramBudget", return_value=budget),
             patch("netlist2schematic.plugins.composition.choose.prepare", side_effect=single),
         ):
-            report = self.runflow(time_seconds=6, fallback="off")
+            report = self.runflow(time_seconds=12, fallback="off")
         self.assertIn(report["candidate_pipeline"]["selected_candidate"], ("2", "3"))
-        self.assertEqual(budget.stages[0]["allocated_seconds"], 4.)
+        self.assertEqual(budget.stages[0]["allocated_seconds"], 2.)
 
     def test_reference_can_use_the_remaining_cleanup_margin_after_expensive_rejection(self):
         from netlist2schematic.flow import presentation_eligibility as checks
