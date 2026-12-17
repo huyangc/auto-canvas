@@ -1,0 +1,43 @@
+"""Reproduce the QA convention on exported coordinates, independent of routing."""
+from copy import deepcopy
+from unittest import TestCase
+
+from tools.measure_supply_corridor import measure
+
+
+def drawing(lines):
+    return dict(validation={'valid': True},
+                components=[dict(pins=[dict(net='vdd', at=[50, 24]),
+                                       dict(net='vss', at=[50, 76])])],
+                power=[dict(net='vdd', symbol='vdd-port', origin=[50, 0]),
+                       dict(net='vss', symbol='ground', origin=[50, 100])],
+                routes={'x': lines})
+
+
+class MeasureCorridorTests(TestCase):
+    def test_excludes_ports_disjoint_outings_and_boundary_wires(self):
+        pic = drawing([((0, 12), (0, -40)), ((100, -20), (100, 20)),
+                       ((0, 0), (100, 0))])
+        self.assertEqual(measure(pic)['signal_returns'], [])
+        pic['routes']['x'].extend([((0, -20), (60, -20)), ((50, -20), (100, -20))])
+        trace, = measure(pic)['signal_returns']
+        self.assertEqual((trace['length'], trace['depth'], trace['width']), (160, 40, 100))
+
+    def test_moving_a_symbol_cannot_claim_routing_savings(self):
+        pic = drawing([((0, 86), (0, 110)), ((0, 110), (70, 110)), ((70, 110), (70, 100))])
+        moved = deepcopy(pic)
+        moved['power'][1]['origin'][1] += 15
+        self.assertEqual(measure(pic)['signal_returns'], measure(moved)['signal_returns'])
+        self.assertEqual(measure(pic)['symbol_returns'][0]['length'], 90)
+        self.assertEqual(measure(moved)['symbol_returns'], [])
+
+    def test_supply_lines_are_excluded_and_distinct_domains_remain_separate(self):
+        pic = drawing([])
+        pic['power'].append(dict(net='gnd', symbol='ground', origin=[110, 105]))
+        pic['routes']['gnd'] = [((10, 10), (10, 120)), ((10, 120), (100, 120)),
+                                ((100, 120), (100, 20))]
+        self.assertEqual(measure(pic)['signal_returns'], [])
+        self.assertEqual(len(measure(pic)['supplies']), 3)
+        pic['validation']['valid'] = False
+        with self.assertRaises(ValueError):
+            measure(pic)
