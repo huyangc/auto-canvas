@@ -4,8 +4,10 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 
 | Task | File | Change |
 | --- | --- | --- |
-| T277 | `netlist2schematic/flow/aesthetic_flow.py` | Charge signal return repair to shared cleanup and replay the verified grid. |
-| T277 | `netlist2schematic/plugins/composition/choose.py` | Compact the cleaned drawing on its actual row coordinates. |
+| T277 | `tests/test_retained_defaults.py` | Check the two independent supply policies alongside the established routing and layout defaults. |
+| T277 | `netlist2schematic/flow/candidate_pipeline.py` | Finish only the actual winner after the original composition-first decision. |
+| T277 | `netlist2schematic/flow/run_flow.py` | Independently recheck the finished winner without a second simplification pass. |
+| T277 | `netlist2schematic/flow/finish_corridor.py` | Preserve competing candidates and restore the exact winner if final presentation is ineligible. |
 | T277 | `netlist2schematic/plugins/composition/tracks.py` | Reuse the same obstacle masks in the bounded interior search. |
 | T277 | `netlist2schematic/routing/corridor_graph.py` | Reconnect retained portions of a net without disturbing other nets. |
 | T277 | `netlist2schematic/routing/supply_corridor.py` | Verify a complete candidate before accepting any channel or route change. |

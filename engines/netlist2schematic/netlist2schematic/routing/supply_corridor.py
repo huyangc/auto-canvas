@@ -22,9 +22,9 @@ from netlist2schematic.routing.routing_rules import (
 from netlist2schematic.routing.sa_routing import RoutingValidationError, _verify
 
 
-VERSION = 'interior-tree-v1'
-MAX_ATTEMPTS = 5
-MAX_SECONDS = .16
+VERSION = 'interior-tree-v2'
+MAX_ATTEMPTS = 7
+MAX_SECONDS = .22
 
 
 def _limits(par, nets, placement, index):
@@ -128,20 +128,59 @@ def _gap(scene, routes, sign, deadline=None):
     return None
 
 
-def _open_channel(placement, routes, gap):
-    line, extra = gap
+def _open_channel(placement, routes, gap, *, stagger=None):
+    """Open a seam without changing any local pin geometry.
+
+    A detached bend between two rows may stay against the outside row.
+    In that second proposal only, move that bend's inner leg instead of
+    translating every bend across the seam. Verify the entire graph later.
+    """
     if (not hasattr(placement, 'row_y') or getattr(placement, 'fixed', None) or
             getattr(placement, 'fixed_cells', None)):
         return None
-    def shift(p):
-        return (p[0], p[1] + extra) if p[1] > line else tuple(p)
+    line, extra = gap
+    pivot = line
+    if stagger is not None:
+        scene, net, sign = stagger
+        clearance = scene.options.cross_clearance
+        step = scene.options.grid_step
+        # Use one inward-positive frame for a top and a bottom channel.
+        inside = -sign
+        free = [a[1]*inside for name, segments in routes if name != net
+                for a, b in segments if a[1] == b[1] and
+                0 < inside*(a[1]-line) <= clearance]
+        if not free:
+            return None
+        inward = [v*inside for _, box in scene.body_rects for v in (box[1], box[3])]
+        inward.extend(p[1]*inside for lines in scene.fixed_segments.values()
+                      for edge in lines for p in edge)
+        stop = min((v for v in inward if v > inside*line), default=None)
+        if stop is None:
+            return None
+        extra = max(extra, ceil((max(free)+clearance-stop)/step)*step)
+        if extra > 2*clearance:
+            return None
+        pivot = inside*(max(free)+step/4)
+
+    def shift(p, cutoff=line):
+        return (p[0], p[1] + extra) if p[1] > cutoff else tuple(p)
+
     trial = copy(placement)
     trial.row_y = [y + extra if y > line else y for y in placement.row_y]
-    # A free-positioned passive may sit on the other side of its logical row.
-    # In this case the coordinate transform cannot represent the requested move.
+    if getattr(placement, 'passive_local_offsets', None) is not None:
+        from netlist2schematic.common.passive_coordinates import LAYOUT_GUESTS
+        trial.passive_local_offsets = list(placement.passive_local_offsets)
+        for i, (dx, dy) in enumerate(placement.passive_local_offsets):
+            if dy and placement.comps[i]['symbol'] in LAYOUT_GUESTS:
+                delta = shift(placement.pos_of(i))[1] - trial.pos_of(i)[1]
+                trial.passive_local_offsets[i] = (dx, dy + delta)
     if any(trial.pos_of(i) != shift(placement.pos_of(i)) for i in range(len(placement.comps))):
         return None
-    return trial, [(net, [(shift(a), shift(b)) for a, b in lines]) for net, lines in routes]
+    adjusted = []
+    for name, lines in routes:
+        cut = line if stagger is None or name == net else pivot
+        adjusted.append((name, [(shift(a, cut), shift(b, cut)) for a, b in lines]))
+    return trial, adjusted, (line, extra)
 
 
 def _benefit(old, new, width, options, initial):
@@ -223,25 +262,27 @@ def refine_candidate(par, nets, pl, index, result, options, seconds, *, allow_ga
             width = -negative_width
             if net not in scene.pins or width < 5 * scene.options.cross_clearance:
                 continue
-            for stretch in (False, True):
+            for mode in ('fixed', 'open', 'stagger'):
+                stretch = mode != 'fixed'
                 if report['attempts'] >= MAX_ATTEMPTS:
                     report['stop_reason'] = 'trial_limit'
                     break
                 gap = None
                 candidate, lines, context, bounds = pl, routes, scene, limits
                 if stretch:
-                    if not allow_gap or opened or sign in shifted or scene.negative_connections:
+                    if not allow_gap or opened or (sign, mode) in shifted or scene.negative_connections:
                         continue
                     if width < 8 * scene.options.cross_clearance:
                         continue
-                    shifted.add(sign)
+                    shifted.add((sign, mode))
                     gap = _gap(scene, routes, sign, deadline)
                     if not gap:
                         continue
-                    shifted_trial = _open_channel(pl, routes, gap)
+                    stagger = (scene, net, sign) if mode == 'stagger' else None
+                    shifted_trial = _open_channel(pl, routes, gap, stagger=stagger)
                     if shifted_trial is None:
                         continue
-                    candidate, lines = shifted_trial
+                    candidate, lines, gap = shifted_trial
                     context = build_scene(par, nets, candidate, index, options=options,
                                           deadline=deadline)
                     if context.power_connections is not None:
@@ -257,7 +298,7 @@ def refine_candidate(par, nets, pl, index, result, options, seconds, *, allow_ga
                 opened = opened or stretch
                 result = (routes, metrics, validation)
                 report['changes'].append(dict(net=net, side='top' if sign < 0 else 'bottom',
-                                              gap=gap, removed_span=width, metrics=metrics))
+                                              gap=gap, mode=mode, removed_span=width, metrics=metrics))
                 break
     except RoutingFailure as exc:
         if exc.diagnostics.get('reason') != 'quality_time_budget':

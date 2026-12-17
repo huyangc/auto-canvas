@@ -1206,8 +1206,8 @@
       "sha256": "4349b2e3a6c87ece4c1b383dfbd353df1b0a0f098628f378b6cd146187f0a680",
       "upstreamBlob": "936d01804dc381436eaedd3416bb37b5d3b324ad",
       "local": {
-        "sha256": "ccdfbbc61b4d20e067a6a586bd8a6e34bb14d018dbd24b4a04ca9d342c53d6bf",
-        "task": "RSI-eval100; RSI-local-axis; RSI-c2-axis; T277"
+        "sha256": "71c71433aa9db259a2237d62e939acb945c285ff323f17f0956c77d054dc5c4a",
+        "task": "RSI-eval100; RSI-local-axis; RSI-c2-axis"
       }
     },
     "netlist2schematic/flow/candidate_archive.py": {
@@ -1227,8 +1227,8 @@
       "sha256": "3db7a7145fe1a8fcd42f060297791200d0a17541374d479b3bf82dcc909bb58e",
       "upstreamBlob": "6129aa3462e00c44a6c9164158c8ac5363ccb8e1",
       "local": {
-        "sha256": "40d28000a3963423430e0f9f25d9ae16bbb437524aaa515559df7adc9eadf2fb",
-        "task": "RSI-eval100; RSI-round4; RSI-layout-round5; RSI-selection-taps; T274; T275; T276"
+        "sha256": "b678f49ac41634fedac9383cea399d93e7892cfd1dbe44edcc5d53b808ab0c08",
+        "task": "RSI-eval100; RSI-round4; RSI-layout-round5; RSI-selection-taps; T274; T275; T276; T277"
       }
     },
     "netlist2schematic/flow/candidate_selection.py": {
@@ -1274,8 +1274,8 @@
       "sha256": "fb9b83398f382028e149ee112bf26341b0bce11369472192ee55ffb5a716ed43",
       "upstreamBlob": "21f871ba0316790f218c3826ef0db8855ff050ce",
       "local": {
-        "sha256": "15343667013be19985244b39474c6519a0011fd0315fe4b3b6199a9130dec899",
-        "task": "RSI-eval100; RSI-round4; RSI-layout-round5; T274; T275; T276"
+        "sha256": "b7ba843e25b74622ad462332db2e6e895e5ef21f015dd7067f9d62f3ff30e06f",
+        "task": "RSI-eval100; RSI-round4; RSI-layout-round5; T274; T275; T276; T277"
       }
     },
     "netlist2schematic/layout/__init__.py": {
@@ -3246,8 +3246,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "b317ec63964d5b7834a95fcde6db5f0d25a59494f5342dccbed87c06001b4d1d",
-        "task": "RSI-eval100; RSI-eval100-round3; RSI-round4; RSI-layout-round5; RSI-coupled-opt-20261211; Routing-reliability-20261212; RSI-local-axis; RSI-selection-taps",
+        "sha256": "d27d6fcdab8b95370d8a927a3abd6adb2b890def9ca66f853e36745af4f7e5e5",
+        "task": "RSI-eval100; RSI-eval100-round3; RSI-round4; RSI-layout-round5; RSI-coupled-opt-20261211; Routing-reliability-20261212; RSI-local-axis; RSI-selection-taps; T277",
         "added": true
       }
     },
@@ -4034,8 +4034,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "e2b7476f8d1e1fe787738e106a837a25f687a5a3f5b99b1eb1aeff761e2ed11c",
-        "task": "T274; T276; T277",
+        "sha256": "cf03e1ebd797355468c7486327139cb493e10f8180b5bbc09dc0d06be020c356",
+        "task": "T274; T276",
         "added": true
       }
     },
@@ -4682,7 +4682,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "67919b1d3af69a0134bfb3e5ad20b9e033dff24c9c6969341cb2b09884028a4c",
+        "sha256": "068c2a84c2e137dff183147fb69bf7f56617b7d50eeda3974d73bc68931245e4",
         "task": "T277",
         "added": true
       }
@@ -4691,11 +4691,20 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "0e2a29a81f161ecbebd8438f9a03d04d9efcb3e806770b8e5b0ff1ed86656fb5",
+        "sha256": "ade355d505fc5e09152cc4289663418385b679e20947028343e846bae5bee9e3",
+        "task": "T277",
+        "added": true
+      }
+    },
+    "netlist2schematic/flow/finish_corridor.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "8823dc72a83227eeb77ca16abd053df3e4896451b3e2d77d6d2a4de4dc05b8c1",
         "task": "T277",
         "added": true
       }
     }
   },
-  "localChangesSha256": "74c7e9c071fb6c7aeccb57c1ca8455c75672c3789408a60af7320d9447f5f550"
+  "localChangesSha256": "2d4f466cccdcfbfa5b8c6c318f98c17486cfa69f2b69085cdecdb47254f423dc"
 }

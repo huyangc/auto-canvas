@@ -4,6 +4,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from netlist2schematic.flow.diagram_budget import DiagramBudget
+from netlist2schematic.flow.finish_corridor import finish, revalidate
 from netlist2schematic.layout import place_and_route as par
 from netlist2schematic.routing import supply_corridor as repair
 from netlist2schematic.routing.routing_rules import (
@@ -141,7 +143,8 @@ class SignalCorridorTests(unittest.TestCase):
             def pos_of(self,i):
                 return 0,self.row_y[i]
         pl = Pair()
-        trial, lines = repair._open_channel(pl,wires,gap)
+        trial, lines, actual_gap = repair._open_channel(pl,wires,gap)
+        self.assertEqual(actual_gap, gap)
         self.assertEqual(trial.row_y,[0,52])
         self.assertEqual(lines,[('n',[((0,0),(0,52))])])
         self.assertEqual(pl.row_y,[0,50])
@@ -156,3 +159,68 @@ class SignalCorridorTests(unittest.TestCase):
         for change in (dict(crossings=3,wirelength=500),
                        dict(wirelength=1001), dict(bends=10,wirelength=700)):
             self.assertFalse(repair._benefit(base, {**base,**change}, 500, options, initial=0))
+
+    def test_bend_may_remain_in_the_outer_strip_and_local_offsets_follow_the_real_row(self):
+        class Pair:
+            row_y = [0, 50]
+            comps = [dict(symbol='resistor'), dict(symbol='inductor')]
+            passive_local_offsets = [(0, 38), (0, -40)]
+
+            def pos_of(self, i):
+                return 100*i, self.row_y[i]+self.passive_local_offsets[i][1]
+
+        pl = Pair()
+        scene = Scene(options=RoutingOptions())
+        scene.body_rects = [(0, (0, -15, 50, 15)), (1, (0, 35, 50, 65))]
+        wires = [('n', [((0, 0), (0, 50))]), ('other', [((100, 30), (120, 30)),
+                                                        ((120, 30), (120, 50))])]
+        shifted = repair._open_channel(pl, wires, (25, 2), stagger=(scene, 'n', -1))
+        trial, lines, (_, extra) = shifted
+        self.assertEqual(extra, 8)
+        self.assertEqual([trial.pos_of(i) for i in range(2)], [(0, 46), (100, 10)])
+        self.assertEqual(lines[1][1], [((100, 30), (120, 30)), ((120, 30), (120, 58))])
+        self.assertEqual(pl.passive_local_offsets, [(0, 38), (0, -40)])
+        self.assertEqual(pl.row_y, [0, 50])
+
+
+class WinnerTests(unittest.TestCase):
+    def setUp(self):
+        self.api, nets, pl, index, routed, self.options = fixture()
+        self.cleanup = dict(policy='safe', allocated_seconds=1.)
+        self.row = (None, pl, pl.comps, nets, index, dict(_candidate_cleanup=self.cleanup),
+                    routed, {}, '4')
+
+    def test_presentation_failure_or_uncertain_label_keeps_the_verified_winner(self):
+        for reason in [dict(status='failed'), dict(status='not_checked'),
+                       dict(status='valid', assignment=dict(ambiguous=1)),
+                       dict(status='valid', assignment=dict(far=1))]:
+            selected, evidence = finish(self.row, self.api, self.options, DiagramBudget(),
+                                        lambda proposal: reason)
+            self.assertIs(selected, self.row)
+            self.assertFalse(evidence['applied'])
+            self.assertEqual(evidence['stop_reason'], 'presentation')
+            self.assertNotIn('finished_corridor', self.cleanup)
+
+    def test_no_budget_or_explicit_opt_out_never_probes(self):
+        def unexpected(row):
+            self.fail('Cannot run a second export here')
+        for budget, policy in [(5, 'safe'), (100, 'off')]:
+            self.cleanup['policy'] = policy
+            self.assertEqual(finish(self.row, self.api, self.options,
+                                    DiagramBudget(budget), unexpected), (self.row, None))
+
+    def test_winner_identity_and_publication_guard(self):
+        selected, evidence = finish(self.row, self.api, self.options, DiagramBudget(),
+                                    lambda trial: dict(status='valid'))
+        self.assertTrue(evidence['applied'])
+        self.assertEqual(selected[8], self.row[8])
+        self.assertNotIn('finished_corridor', self.cleanup)
+        _, pl, _, nets, index, data, result, quality, _ = selected
+        self.assertEqual(quality['wirelength'], result[1]['wirelength'])
+        self.assertEqual(revalidate(data, self.api, pl, nets, index, result, None), result)
+        with self.assertRaises(ValueError):
+            revalidate(data, self.api, pl, nets, index, self.row[6], self.options)
+        forged = deepcopy(data)
+        forged['supply_corridor']['output_routes_sha256'] = 'changed'
+        with self.assertRaises(ValueError):
+            revalidate(forged, self.api, pl, nets, index, result, self.options)

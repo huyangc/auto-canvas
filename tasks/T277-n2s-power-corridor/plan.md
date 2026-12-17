@@ -54,6 +54,17 @@ all logical rows, columns, orientations, fixed objects and within-row positions.
 The extra space is eligible only on a fresh candidate and only if the resulting
 signal drawing pays for the extra length. Frozen placements remain frozen.
 
+### Winner-only revision
+
+The preselection trial had 17 different winners across 352 runs, including
+timing-sensitive choices. K046 gained five crossings and 494 units of signal wire when the
+ranker saved a single bend. Keep the established ranking and repair only the
+selected tree, before its final snapshot. Spend at most 220 ms and seven trials
+inside the remaining diagram time, retaining the publication reserve. A new
+proposal must also pass the existing formal export check. Count this separate
+check in end-to-end timings. Use the actual native drawings to check caption
+placement, including existing rich-text pins and named junctions.
+
 ## Acceptance
 
 ```bash
