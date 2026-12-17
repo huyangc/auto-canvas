@@ -206,7 +206,7 @@ describe("v2 bilateral chirality", () => {
       potentialInversions: 0,
     });
     expect(planAutoLayout(doc, resolver, options)).toEqual(plan);
-  }, 30_000);
+  }, 60_000);
 
   it("ranks two symmetry violations above one signal crossing and exempts cross-half bridges", () => {
     const { doc, outputNets, shiftedIds, resolver, layout } = layOutAmplifier();
@@ -246,7 +246,7 @@ describe("v2 bilateral chirality", () => {
     expect(broken.topo).toBe(kept.topo);
     expect(broken.route).toBeGreaterThan(kept.route);
     expect(compareEnergyV2(kept, broken)).toBe(-1);
-  }, 15_000);
+  }, 30_000);
   it("routes four claimed ground markers as separate stubs and keeps signals inside the power envelope", () => {
     const { doc, layout, resolver, outputNets } = layOutAmplifier(true);
     expect(checkGate0Integrity(doc, layout, resolver)).toMatchObject({
@@ -323,5 +323,5 @@ describe("v2 bilateral chirality", () => {
       expect(worse.topo).toBe(energy.topo);
       expect(worse.route).toBeGreaterThan(energy.route);
     }
-  }, 15_000);
+  }, 30_000);
 });

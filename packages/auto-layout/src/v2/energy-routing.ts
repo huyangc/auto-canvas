@@ -1,5 +1,5 @@
+import { plannedContacts, plannedGeometry } from "../planning-reuse.js";
 import {
-  deriveDocumentContactEvidence,
   deriveElectricalTopologyProjection,
   endpointKey,
   isSchematicAnnotationVisible,
@@ -89,9 +89,9 @@ export function extractRouteGeometryPairs(
   resolver: SymbolResolver,
 ): RouteGeometryPair[] {
   const proj = deriveElectricalTopologyProjection(document, resolver);
-  const contactEvidence = deriveDocumentContactEvidence(document, resolver);
+  const contactEvidence = plannedContacts(document, resolver);
   return document.routes.map((r) => {
-    const geom = resolveRouteGeometry(document, resolver, r);
+    const geom = plannedGeometry(document, resolver, r);
     const logicalNet = proj.logicalNetByBaseNet.get(r.netId) ?? r.netId;
     const lastLeg = r.legs[r.legs.length - 1];
     return {
@@ -131,7 +131,7 @@ export function classifyCrossingsV2(
   project?: Pick<CircuitProject, "componentDefinitions">,
 ) {
   const proj = deriveElectricalTopologyProjection(document, resolver);
-  const contactEvidence = deriveDocumentContactEvidence(document, resolver);
+  const contactEvidence = plannedContacts(document, resolver);
   const logicalOf = (netId: string) =>
     proj.logicalNetByBaseNet.get(netId) ?? netId;
 
@@ -304,11 +304,10 @@ export function classifyCrossingsV2(
     document.routes.length > 0 && document.routes.length === routePairs.length;
   if (matchesDocRoutes) {
     for (let i = 0; i < document.routes.length; i++) {
-      const g = resolveRouteGeometry(
+      const g = plannedGeometry(
         document,
         resolver,
         document.routes[i]!,
-        undefined,
         endpointLookup,
       );
       const rp = routePairs[i]!;

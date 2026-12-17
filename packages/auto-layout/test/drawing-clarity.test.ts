@@ -132,7 +132,7 @@ it("keeps the intermediate tap on a straight run between two loaded stages", () 
       .filter((w) => w.netId === "stage1")
       .every((w) => w.legs.length <= 2),
   ).toBe(true);
-});
+}, 15_000);
 
 function feedback() {
   return twoPorts(

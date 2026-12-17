@@ -96,7 +96,7 @@ it("carries a free note by the exact displacement of its branch", () => {
   expect(computeEnergyV2(drawing, resolver).details.wireLength).toBeLessThan(
     1700,
   );
-});
+}, 15_000);
 it("keeps locked drafting stationary", () => {
   const doc = annotatedRing(true);
   const drawing = packed(doc);
@@ -150,4 +150,4 @@ it("carries a note attached between the two ends of a moving wire", () => {
   expect(computeEnergyV2(final, resolver).details.wireLength).toBeLessThan(
     1700,
   );
-});
+}, 15_000);

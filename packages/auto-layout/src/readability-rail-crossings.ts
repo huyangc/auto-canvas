@@ -1,4 +1,4 @@
-import { resolveRouteGeometry } from "@icm/derived";
+import { plannedGeometry } from "./planning-reuse.js";
 import type { Point, SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 
@@ -38,7 +38,7 @@ export function railCrossingMetrics(
     railCount * (nets.length - railCount) + (railCount * (railCount - 1)) / 2;
   if (!opportunities) return { violations: 0, opportunities };
   const routes = document.routes.flatMap((route) => {
-    const geometry = resolveRouteGeometry(document, resolver, route);
+    const geometry = plannedGeometry(document, resolver, route);
     return geometry
       ? [{ netId: route.netId, segments: geometry.segments }]
       : [];
@@ -50,11 +50,12 @@ export function railCrossingMetrics(
       const b = routes[j]!;
       if (a.netId === b.netId || (!rails.has(a.netId) && !rails.has(b.netId)))
         continue;
-      const key = JSON.stringify([a.netId, b.netId].sort());
+      let key: string | undefined;
       for (const p of a.segments)
         for (const q of b.segments) {
           const point = crossingPoint(p.from, p.to, q.from, q.to);
           if (point === undefined) continue;
+          key ??= JSON.stringify([a.netId, b.netId].sort());
           let points = pairs.get(key);
           if (!points) pairs.set(key, (points = new Set()));
           points.add(point);

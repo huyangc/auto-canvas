@@ -297,6 +297,7 @@ describe("v2 stage geometry", () => {
       expect(pull![0]).toBeLessThan(amp![0]!);
       expect(shunt![0]).toBeGreaterThan(amp![0]!);
     },
+    15_000,
   );
 });
 

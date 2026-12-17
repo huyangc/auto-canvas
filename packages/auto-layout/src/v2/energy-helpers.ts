@@ -2,7 +2,7 @@ import { planningMemo } from "../planning-reuse.js";
 import {
   deriveElectricalTopologyProjection,
   endpointKey,
-  resolveDocumentLogicalNets,
+  resolveCommittedDocumentLogicalNets,
   visibleInstanceBounds,
 } from "@icm/derived";
 import {
@@ -985,7 +985,7 @@ export function electricalDefinitionsEqual(
       .map((i) => i.id),
   );
   const logicalNetGroupSigs = (doc: SchematicDocument) =>
-    resolveDocumentLogicalNets(doc)
+    resolveCommittedDocumentLogicalNets(doc)
       .groups.flatMap((g) => {
         const bset = new Set(g.baseNetIds);
         const terms: string[] = [];

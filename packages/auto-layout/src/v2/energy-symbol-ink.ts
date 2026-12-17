@@ -1,5 +1,5 @@
+import { plannedContacts } from "../planning-reuse.js";
 import {
-  deriveDocumentContactEvidence,
   endpointKey,
   intersectSegments,
   objectStyleProfile,
@@ -282,7 +282,7 @@ export function measureWireIntegrityV2(
   if (stop?.()) return;
   const routing = resolveDocumentRoutingGeometry(document, resolver);
   if (stop?.()) return;
-  const contacts = deriveDocumentContactEvidence(document, resolver, routing);
+  const contacts = plannedContacts(document, resolver, routing);
   if (stop?.()) return;
   const terminals = (pin: EndpointConnection) => {
     const endpoints = contacts.byEndpointKey.get(endpointKey(pin.endpoint))

@@ -15,6 +15,7 @@ import {
   type SchematicDocument,
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
+import { snapshotRead } from "../planning-reuse.js";
 import { pinPoints } from "../geometry.js";
 import { labelOwnership, type LabelOwnershipFlag } from "../label-ownership.js";
 import { devicePins } from "../placement-connectivity.js";
@@ -204,10 +205,14 @@ export function checkTrialGate0V2(
   if (stop?.()) return;
   const floating = floatingPins(after, resolver).length;
   if (stop?.()) return;
-  const visual = diagnoseVisualQuality(after, resolver);
-  if (stop?.()) return;
-  const wires = measureWireIntegrityV2(after, resolver, visual, stop);
-  if (!wires || stop?.()) return;
+  const geometry = snapshotRead(after, resolver, "gate0-geometry", () => {
+    const visual = diagnoseVisualQuality(after, resolver);
+    if (stop?.()) return;
+    const wires = measureWireIntegrityV2(after, resolver, visual, stop);
+    return wires && { visual, wires };
+  });
+  if (!geometry || stop?.()) return;
+  const { visual, wires } = geometry;
   const { wireThroughSymbol, unsafeProblems } = wires;
   const baseEquivalent = equivalentTerminals(source, after, resolver, stop);
   if (stop?.()) return;
@@ -242,7 +247,9 @@ export function checkTrialGate0V2(
       ? `${l.annotationId}\u0000foreign-closer\u0000${l.foreignNetId ?? ""}`
       : `${l.annotationId}\u0000${l.reason}`;
   if (stop?.()) return;
-  const prior = labelOwnership(source, resolver, stop);
+  const prior = snapshotRead(source, resolver, "gate0-labels", () =>
+    labelOwnership(source, resolver, stop),
+  );
   if (!prior || stop?.()) return;
   const sourceLabels = new Set<string>();
   for (const label of prior) {
@@ -250,7 +257,9 @@ export function checkTrialGate0V2(
     sourceLabels.add(labelSig(label));
   }
   if (stop?.()) return;
-  const trial = labelOwnership(after, resolver, stop);
+  const trial = snapshotRead(after, resolver, "gate0-labels", () =>
+    labelOwnership(after, resolver, stop),
+  );
   if (!trial || stop?.()) return;
   let introducedLabelOwnership = 0;
   for (const label of trial) {
@@ -259,9 +268,13 @@ export function checkTrialGate0V2(
   }
 
   if (stop?.()) return;
-  const sourceErc = ercSignatures(source, resolver, stop);
+  const sourceErc = snapshotRead(source, resolver, "gate0-erc", () =>
+    ercSignatures(source, resolver, stop),
+  );
   if (!sourceErc || stop?.()) return;
-  const afterErc = ercSignatures(after, resolver, stop);
+  const afterErc = snapshotRead(after, resolver, "gate0-erc", () =>
+    ercSignatures(after, resolver, stop),
+  );
   if (!afterErc || stop?.()) return;
   const introducedByCode = new Map<string, number>();
   let introducedErcCount = 0;

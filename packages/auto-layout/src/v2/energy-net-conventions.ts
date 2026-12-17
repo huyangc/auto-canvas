@@ -1,7 +1,7 @@
 import {
   isSchematicAnnotationVisible,
   resolveAnnotationText,
-  resolveDocumentLogicalNets,
+  resolveCommittedDocumentLogicalNets,
 } from "@icm/derived";
 import { deviceDescriptor } from "@icm/devices";
 import {
@@ -41,7 +41,7 @@ export function electricalNamesV2(
 ) {
   const byInstance = new Map<string, string[]>();
   const byNet = new Map<string, string[]>();
-  const logical = resolveDocumentLogicalNets(document);
+  const logical = resolveCommittedDocumentLogicalNets(document);
   const add = (map: Map<string, string[]>, id: string, name: unknown) => {
     if (typeof name !== "string" || !name.trim()) return;
     const names = map.get(id) ?? [];

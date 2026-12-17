@@ -75,19 +75,39 @@ function obstacles(field: Field, span: Iterable<Point>[]) {
   };
 }
 
-function choose(
-  field: Field,
-  netId: string,
-  pins: Map<string, Pin>,
-  choices: Iterable<Point[][]>,
-  span: Iterable<Point>[],
-) {
+type Branch = { a: End; b: End; line: Point[] };
+type RouteChoices =
+  | Branch
+  | {
+      pins: Map<string, Pin>;
+      choices: Iterable<Point[][]>;
+      span: Iterable<Point>[];
+    };
+
+function choose(field: Field, netId: string, family: RouteChoices) {
   const { ir, stop, left } = field;
-  const { fixed, parts } = obstacles(field, span);
+  // A single branch always starts and ends at the same two contacts.
+  // Only a replacement tree has to look up the ends of each line.
+  const single = "a" in family;
+  const available =
+    left.turns + turnAllowance(left.rails + left.signals, field.mode);
+  if (
+    single &&
+    (length(family.a, family.b) > left.wire ||
+      (available < 1 && family.a.x !== family.b.x && family.a.y !== family.b.y))
+  )
+    return;
+  const { fixed, parts } = obstacles(
+    field,
+    single ? [[family.a, family.b], family.line] : family.span,
+  );
   const rail = ir.nets.get(netId)?.isRail;
   if (rail === undefined) return;
   let least = Infinity,
     best: ({ lines: Point[][]; runs: Segment[] } & Allowance) | undefined;
+  const choices = single
+    ? branches(family, ir.grid, () => available >= 2 && least > 2)
+    : family.choices;
   trial: for (const lines of choices) {
     if (stop()) return;
     let cost = 0,
@@ -101,8 +121,8 @@ function choose(
       const end = line.at(-1),
         last = line.at(-2);
       if (!start || !first || !end || !last) continue trial;
-      const a = pins.get(key(start)),
-        b = pins.get(key(end));
+      const a = single ? family.a : family.pins.get(key(start)),
+        b = single ? family.b : family.pins.get(key(end));
       const count = line.length - 2 + turnCost(a, first) + turnCost(b, last);
       turns += count;
       cost += count;
@@ -259,8 +279,12 @@ export function movedParts(
   return { parts, changed, joints, affected };
 }
 
-function* single(a: End, b: End, line: Point[], grid: number) {
-  for (const path of paths(a, b, line, grid)) yield [path];
+function* branches(
+  { a, b, line }: Branch,
+  grid: number,
+  detours: () => boolean,
+) {
+  for (const path of paths(a, b, line, grid, detours)) yield [path];
 }
 
 export function* routes(
@@ -329,16 +353,11 @@ export function* routes(
   function retain(world: Field) {
     const lines = new Map<Point[], Point[]>();
     for (const [lead, [a, b]] of affected) {
-      const pins = new Map<string, Pin>();
-      if (a.outward) pins.set(key(a), a);
-      if (b.outward) pins.set(key(b), b);
-      const line = choose(
-        world,
-        lead.tree.netId,
-        pins,
-        single(a, b, lead.line, ir.grid),
-        [[a, b], lead.line],
-      )?.[0];
+      const line = choose(world, lead.tree.netId, {
+        a,
+        b,
+        line: lead.line,
+      })?.[0];
       if (!line) return;
       lines.set(lead.line, line);
     }
@@ -365,12 +384,17 @@ export function* routes(
         if (!next || contacts.has(key(next))) return;
         contacts.set(key(next), next);
       }
+      const [a, b] = contacts.values();
       const polylines = choose(
         world,
         tree.netId,
-        contacts,
-        trees(leads, anchors, contacts, ir.grid),
-        [contacts.values(), ...tree.polylines],
+        contacts.size === 2 && a && b
+          ? { a, b, line: [] }
+          : {
+              pins: contacts,
+              choices: trees(leads, anchors, contacts, ir.grid),
+              span: [contacts.values(), ...tree.polylines],
+            },
       );
       if (!polylines) return;
       const taps = new Map<string, Point>();

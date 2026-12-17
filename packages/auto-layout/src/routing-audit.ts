@@ -8,7 +8,7 @@ import {
   resolveEndpointConnection,
   resolveEndpointPoint,
   type ResolvedRouteGeometry,
-  resolveDocumentLogicalNets,
+  resolveCommittedDocumentLogicalNets,
   samePoint,
   visibleInstanceBounds,
 } from "@icm/derived";
@@ -127,10 +127,9 @@ function netComponents(
     )
       continue;
     names ??= new Map(
-      [...resolveDocumentLogicalNets(document).byBaseNetId].map(([id, n]) => [
-        id,
-        n.name,
-      ]),
+      [...resolveCommittedDocumentLogicalNets(document).byBaseNetId].map(
+        ([id, n]) => [id, n.name],
+      ),
     );
     if (!isNamedPort(document, pin.instanceId, net, names)) continue;
     const marked = markedByNet.get(net) ?? new Set<string>();

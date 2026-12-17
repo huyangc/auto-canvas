@@ -1,4 +1,9 @@
-import { resolveRouteGeometry, type EndpointObjectLookup } from "@icm/derived";
+import {
+  deriveDocumentContactEvidence,
+  resolveRouteGeometry,
+  type EndpointObjectLookup,
+  type ResolvedDocumentRoutingGeometry,
+} from "@icm/derived";
 import { isFrozenSnapshot, type RouteBranch } from "@icm/model";
 import type { SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
@@ -39,6 +44,39 @@ export function planningMemo<T>(
   // legitimately cache absence, so let the query decide what is complete.
   if (!complete || complete(value)) values.set(key, value);
   return value;
+}
+
+// Reuse only complete, single-document scans within this plan. A trial
+// is checked against both the input and the last accepted drawing. The
+// comparison itself still depends on both documents.
+export function snapshotRead<T>(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  key: string,
+  read: () => T | undefined,
+) {
+  return isFrozenSnapshot(document)
+    ? planningMemo(
+        document,
+        resolver,
+        key,
+        read,
+        (value) => value !== undefined,
+      )
+    : read();
+}
+
+// The wire audit can supply the same document's directly resolved
+// routes. Energy and contact checks then share its endpoint groups.
+export function plannedContacts(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  routing?: ResolvedDocumentRoutingGeometry,
+) {
+  const read = () => deriveDocumentContactEvidence(document, resolver, routing);
+  return isFrozenSnapshot(document)
+    ? planningMemo(document, resolver, "document-contacts", read)
+    : read();
 }
 
 // Several passes inspect the same immutable route in one preview. The

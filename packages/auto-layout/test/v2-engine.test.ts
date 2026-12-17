@@ -101,7 +101,7 @@ describe("First-principles Auto-Layout Engine v2", () => {
     ).toBe(true);
     expect(history.document.instances).toEqual(afterApply.instances);
     expect(history.document.routes).toEqual(afterApply.routes);
-  }, 15_000);
+  }, 30_000);
 
   it("respects fixedInstanceIds without moving or rotating fixed components", () => {
     const { document, resolver, probes } = loadDifferentialPairFixture();

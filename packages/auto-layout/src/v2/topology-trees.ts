@@ -16,6 +16,7 @@ export function* paths(
   b: Point,
   old: Point[],
   grid: number,
+  detours: () => boolean,
 ): Generator<Point[]> {
   if (same(a, b)) return;
   if (a.x === b.x || a.y === b.y) yield [a, b];
@@ -23,7 +24,10 @@ export function* paths(
     yield [a, { x: a.x, y: b.y }, b];
     yield [a, { x: b.x, y: a.y }, b];
   }
-  for (const path of corridorPaths(a, b, old, grid)) yield [...path];
+  // Every fresh corridor has two bends before endpoint and crossing
+  // costs. The previous channel can simplify to fewer, so still try it.
+  if (detours())
+    for (const path of corridorPaths(a, b, old, grid)) yield [...path];
   if (old.length <= 3) return;
   // Keep the intervening channel when moving either end of a long lead.
   const path = [...old],
@@ -171,12 +175,6 @@ export function* trees(
   grid: number,
 ) {
   const next = pins.map((p) => contacts.get(key(p)));
-  if (pins.length === 2) {
-    const [a, b] = [...contacts.values()];
-    if (!a || !b) return;
-    for (const path of paths(a, b, [], grid)) yield [path];
-    return;
-  }
   const changed = pins.filter((p, i) => next[i] !== p);
   const [pin] = changed;
   if (pin && changed.length === 1) {
