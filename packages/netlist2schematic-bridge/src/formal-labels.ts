@@ -69,7 +69,8 @@ export function formalLabelEdits(
   source: SchematicDocument,
   doc: SchematicDocument,
   resolver: SymbolResolver,
-  plan: Pick<NativePlan, "edits" | "formalLabels" | "powerPresentation">,
+  plan: Pick<NativePlan, "edits" | "formalLabels"> &
+    Partial<Pick<NativePlan, "powerPresentation">>,
 ): FollowChange[] {
   if (!plan.formalLabels) return [];
   const ink = annotationClearance(doc, resolver);
@@ -89,7 +90,7 @@ export function formalLabelEdits(
   // A split formal rail can also own a caption on a real junction. Use
   // the label point from the glyph, keeping offsets relative to its owner.
   const glyphOwners = new Set(
-    plan.powerPresentation.glyphs.map(({ owner }) =>
+    plan.powerPresentation?.glyphs.map(({ owner }) =>
       owner.kind === "terminal" ? owner.instanceId : owner.junctionId,
     ),
   );
@@ -135,6 +136,8 @@ export function formalLabelEdits(
         alignment: point.anchor,
         anchor: { ...anchor, localOffset: offset, fallbackPosition: { x, y } },
       };
+      // A web document can retain authored supply taps absent from the
+      // formal drawing. Even its preferred seat must clear the actual wires.
       if (ink.seatConflict(candidate)) continue;
       if (caps.length) {
         const box = ink.measure(candidate).inkBounds;

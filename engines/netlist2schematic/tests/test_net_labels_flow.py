@@ -170,6 +170,8 @@ class NetLabelsFlowTests(unittest.TestCase):
         manifest = self._generate()
         with ExitStack() as stack:
             self._no_search(stack)
+            stack.enter_context(patch('netlist2schematic.rendering.ground_ink.fit_ground',
+                                      side_effect=AssertionError('Legacy ground artwork changed')))
             stack.enter_context(patch('netlist2schematic.plugins.net_labels.net_label_core.build_view', side_effect=AssertionError('replan')))
             replay = self._redraw(manifest['artifacts']['json'])
         for key in ('clean_svg', 'color_svg'):
