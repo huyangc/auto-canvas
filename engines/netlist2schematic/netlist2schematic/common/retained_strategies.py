@@ -49,8 +49,10 @@ RETAINED = MappingProxyType({
     # Prefer a proven common approach, then compare the two finished routes.
     'NETLIST2SCHEMATIC_RSI_ROUTE_CHOICE': 'sparse',
     'NETLIST2SCHEMATIC_RSI_BRANCH_TAP': 'shared',
-    'NETLIST2SCHEMATIC_RSI_COMMON_RAILS': 'off',
-    'NETLIST2SCHEMATIC_RSI_SIGNAL_CORRIDOR': 'off',
+    # Physical presentation and winner-only routing are independent. Either
+    # can be disabled without changing the composition-first schedule.
+    'NETLIST2SCHEMATIC_RSI_COMMON_RAILS': 'project',
+    'NETLIST2SCHEMATIC_RSI_SIGNAL_CORRIDOR': 'interior',
 })
 
 
