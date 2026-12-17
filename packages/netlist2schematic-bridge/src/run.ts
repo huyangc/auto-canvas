@@ -704,17 +704,20 @@ async function runDocument(
             throw refuse();
           throw error;
         }
-        if (retryPorts) {
-          report.engine_selection = {
-            candidate: wire.selected_candidate,
-            kind: wire.result_kind,
-            port_strategy: "reseated",
-          };
-        } else {
+        if (!retryPorts) {
           wire = alternate;
           writeJson(wirePath, wire);
         }
         renameSync(alternatePlan, planPath);
+      }
+      // Both the inner lead search and the outer worker retry can reseat.
+      // Read the actual verified plan, including junction-grid fallback.
+      if (options.webTerminalOrder && plan.reseatedSignalPorts) {
+        report.engine_selection = {
+          candidate: wire.selected_candidate,
+          kind: wire.result_kind,
+          port_strategy: "reseated",
+        };
       }
       const validation: LayoutReport["validation"] = JSON.parse(
         readFileSync(join(verifiedDir, "native-validation.json"), "utf8"),

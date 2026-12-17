@@ -148,6 +148,16 @@ it("fits the shared cap only after the native port extension has been routed", (
   );
   expect(edits).toEqual([]);
   expect(() => glyphs.report()).toThrow("await native port routes");
+  const current: Segment[] = [];
+  const guards = glyphs.guards(() => current);
+  const lead = (y: number): Segment => [
+    [-86, y],
+    [15, y],
+  ];
+  expect(clearsPowerPorts(guards, [lead(16)])).toBe(false);
+  expect(clearsPowerPorts(guards, [lead(18)])).toBe(true);
+  expect(clearsPowerPorts(guards, [lead(40)])).toBe(true);
+  expect(edits).toEqual([]);
   glyphs.draw([
     [
       [-86, 18],

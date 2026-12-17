@@ -10,7 +10,7 @@ import type { Profile } from "./profile.js";
 import type { WirePlan } from "./run.js";
 import { compareText, markFloat, stableId } from "./python-json.js";
 import { readPoint, rotate, same, translate } from "./native-geometry.js";
-import { fitSupplyInk, type InkLine } from "./supply-ink.js";
+import { fitSupplyInk, glyphGuard, type InkLine } from "./supply-ink.js";
 import type { Segment } from "./native-geometry.js";
 
 type Stroke = {
@@ -74,6 +74,13 @@ export function matchesSupplyTap(
 
 export class SupplyGlyphs {
   private readonly glyphs: Glyph[] = [];
+  private readonly artwork: { landing: Point; original: InkLine[] }[] = [];
+
+  guards(existing: () => Segment[]) {
+    return this.artwork.map(({ landing, original }) =>
+      glyphGuard(landing, original, existing),
+    );
+  }
   private readonly pending: ((wires: Segment[], inserted: number) => number)[] =
     [];
   readonly removedLabels = new Set<string>();
@@ -156,6 +163,7 @@ export class SupplyGlyphs {
     }
     // Port routes are extended after marker placement. Fit against the same
     // final segments the editor commits, including those last extensions.
+    this.artwork.push({ landing, original });
     const at = this.edits.length;
     this.pending.push((wires, inserted) => {
       const ink: SchematicEdit[] = [];

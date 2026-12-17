@@ -109,6 +109,7 @@ export interface NativePlanCandidates extends NativePlan {
 
 export interface NativePlan {
   protocolVersion: 1;
+  reseatedSignalPorts?: true;
   formalLabels?: {
     instanceId: string;
     x: number;
@@ -1114,6 +1115,7 @@ function planOnGrid(
   }
 
   const counts = new Map<string, number>();
+  powerInk.push(...glyphs.guards(() => [...signalRoutes.values()].flat()));
   const footprints = reseatSignalPorts
     ? visibleInstanceBounds(
         {
@@ -1479,6 +1481,7 @@ function planOnGrid(
   );
   return {
     protocolVersion: 1,
+    ...(reseatSignalPorts && { reseatedSignalPorts: true as const }),
     source: { ...profile.source },
     resultKind: draft ? "editable_draft" : "complete",
     ...(formal ? { formalLabels } : {}),
