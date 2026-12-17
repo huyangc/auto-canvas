@@ -69,7 +69,7 @@ export function formalLabelEdits(
   source: SchematicDocument,
   doc: SchematicDocument,
   resolver: SymbolResolver,
-  plan: Pick<NativePlan, "edits" | "formalLabels">,
+  plan: Pick<NativePlan, "edits" | "formalLabels" | "powerPresentation">,
 ): FollowChange[] {
   if (!plan.formalLabels) return [];
   const ink = annotationClearance(doc, resolver);
@@ -86,6 +86,14 @@ export function formalLabelEdits(
     if (edit.kind === "upsert_schematic_annotation")
       originals.set(edit.annotation.id, edit.annotation);
   const instances = new Map(doc.instances.map((i) => [i.id, i]));
+  // A split formal rail can also own a caption on a real junction. Use
+  // the label point from the glyph, keeping offsets relative to its owner.
+  const glyphOwners = new Set(
+    plan.powerPresentation.glyphs.map(({ owner }) =>
+      owner.kind === "terminal" ? owner.instanceId : owner.junctionId,
+    ),
+  );
+  const junctions = new Map(doc.junctions.map((j) => [j.id, j.position]));
   const changes: FollowChange[] = [];
   for (const label of doc.annotations) {
     const anchor = label.anchor;
@@ -95,16 +103,24 @@ export function formalLabelEdits(
       !ink.visibleIds.has(label.id)
     )
       continue;
-    const seat = byId.get(anchor.objectId),
-      instance = instances.get(anchor.objectId);
-    const origin = instance?.placement?.position;
+    const instance = instances.get(anchor.objectId);
+    const glyph = glyphOwners.has(anchor.objectId);
+    const seat =
+      byId.get(anchor.objectId) ??
+      (glyph && {
+        instanceId: anchor.objectId,
+        ...anchor.fallbackPosition,
+        anchor: label.alignment,
+      });
+    const origin =
+      instance?.placement?.position ?? junctions.get(anchor.objectId);
     if (!seat || !origin) continue;
-    const port = instance?.symbolId === "port";
-    const supply = instance?.symbolId === "vdd-port";
+    const port = !glyph && instance?.symbolId === "port";
+    const supply = glyph || instance?.symbolId === "vdd-port";
     const bound = label.binding;
     if (!(
-      (port && bound?.kind === "cell-terminal-name") ||
-      ((port || supply) && bound?.kind === "net-name") ||
+      ((port || supply) &&
+        (bound?.kind === "cell-terminal-name" || bound?.kind === "net-name")) ||
       (bound?.kind === "instance-reference" &&
         bound.instanceId === anchor.objectId)
     ))
