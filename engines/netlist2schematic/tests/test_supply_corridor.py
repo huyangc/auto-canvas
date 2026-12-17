@@ -315,6 +315,53 @@ class WinnerTests(unittest.TestCase):
             self.assertEqual(finish(self.row, self.api, self.options,
                                     DiagramBudget(budget), unexpected), (self.row, None))
 
+    def test_verified_cleanup_replay_binds_both_stages_and_the_requested_budget(self):
+        from dataclasses import asdict
+        import json
+        from netlist2schematic.flow.finish_corridor import replay_identity
+        from netlist2schematic.flow.run_flow import _postprocess_routes
+        from netlist2schematic.postprocess import simplify_routes
+        selected, evidence = finish(self.row, self.api, self.options, DiagramBudget(),
+                                    lambda proposal: dict(status='valid'))
+        _, pl, comps, nets, index, data, result, _, _ = selected
+        data.pop('_candidate_cleanup')
+        data['route_simplification'] = dict(
+            version=simplify_routes.VERSION, mode='safe', budget_seconds=.19,
+            parameters=dict(max_candidates=256), context_sha256='before',
+            routing_parameters=asdict(self.options), after_metrics=evidence['before'],
+            output_routes_sha256=evidence['input_routes_sha256'])
+
+        def replay(saved, seconds, **options):
+            return _postprocess_routes(saved, self.api, pl, comps, nets, index, result,
+                                       self.options, 'safe', seconds, allow_verified_replay=True,
+                                       **options)[0]
+
+        with patch.object(simplify_routes, 'simplify_routes', side_effect=RuntimeError('fresh pass')):
+            for requested, other in [(5, 'auto'), ('auto', 5)]:
+                data['supply_corridor']['replay'] = replay_identity(data, self.api, requested)
+                saved = json.loads(json.dumps(data))
+                again = replay(saved, requested)
+                self.assertTrue(again['supply_corridor']['verified_saved_replay'])
+                self.assertTrue(replay(again, requested)['route_simplification']['verified_saved_replay'])
+                self.assertEqual(again['route_simplification']['output_routes_sha256'],
+                                 evidence['input_routes_sha256'])
+                self.assertNotIn('supply_corridor', replay(saved, 0))
+                with self.assertRaisesRegex(RuntimeError, 'fresh pass'):
+                    replay(saved, other)
+                with self.assertRaisesRegex(RuntimeError, 'fresh pass'):
+                    replay(saved, requested, route_tradeoff='balanced')
+                for key, field in [('route_simplification', 'budget_seconds'),
+                                   ('route_simplification', 'output_routes_sha256'),
+                                   ('supply_corridor', 'output_routes_sha256'),
+                                   ('supply_corridor', 'after')]:
+                    edited = deepcopy(saved)
+                    edited[key][field] = None
+                    with self.assertRaisesRegex(RuntimeError, 'fresh pass'):
+                        replay(edited, requested)
+                saved['layout_grid'] = dict(row_y=[1, 2])
+                with self.assertRaisesRegex(RuntimeError, 'fresh pass'):
+                    replay(saved, requested)
+
     def test_winner_identity_and_publication_guard(self):
         self.cleanup['allocated_seconds'] = .2
         selected, evidence = finish(self.row, self.api, self.options, DiagramBudget(),

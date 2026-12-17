@@ -2,10 +2,38 @@
 from copy import deepcopy
 from time import perf_counter
 
-from netlist2schematic.routing.supply_corridor import refine_candidate
+from netlist2schematic.routing.supply_corridor import VERSION, refine_candidate
 
 
 EXPORT_RESERVE = 8.
+
+
+def replay_identity(data, par, requested_seconds):
+    """Bind final geometry to the *requested* budget as well as the winner's share."""
+    from netlist2schematic.flow.run_flow import _simplification_context_sha256
+    from netlist2schematic.postprocess.simplify_budget import AUTO_CONFIG, ESTIMATOR_VERSION
+    previous = data['route_simplification']
+    identity = dict(context_sha256=_simplification_context_sha256(data, par),
+                    requested_seconds=requested_seconds,
+                    allocated_seconds=previous.get('budget_seconds'),
+                    allocated_candidates=previous.get('parameters', {}).get('max_candidates'),
+                    input_context_sha256=previous.get('context_sha256'))
+    if requested_seconds == 'auto':
+        identity.update(estimator_version=ESTIMATOR_VERSION, config=deepcopy(AUTO_CONFIG))
+    return identity
+
+
+def matches_replay(data, par, report, routed, metrics, seconds):
+    """The ordinary cleanup and the final repair must form one verified chain."""
+    from netlist2schematic.flow.run_flow import _routes_sha256
+    previous = data['route_simplification']
+    return (isinstance(report, dict) and report.get('applied') is True
+            and report.get('version') == VERSION
+            and report.get('input_routes_sha256') == previous.get('output_routes_sha256')
+            and report.get('before') == previous.get('after_metrics')
+            and report.get('after') == metrics
+            and report.get('output_routes_sha256') == _routes_sha256(routed)
+            and report.get('replay') == replay_identity(data, par, seconds))
 
 
 def finish(row, par, options, budget, check):

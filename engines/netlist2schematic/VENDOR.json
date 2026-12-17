@@ -1282,7 +1282,7 @@
       "sha256": "fb9b83398f382028e149ee112bf26341b0bce11369472192ee55ffb5a716ed43",
       "upstreamBlob": "21f871ba0316790f218c3826ef0db8855ff050ce",
       "local": {
-        "sha256": "b7ba843e25b74622ad462332db2e6e895e5ef21f015dd7067f9d62f3ff30e06f",
+        "sha256": "be6d7056311974bead781b7d09b4b804c53a8dde37de5b9370b2f16ed14f4f3c",
         "task": "RSI-eval100; RSI-round4; RSI-layout-round5; T274; T275; T276; T277"
       }
     },
@@ -1608,7 +1608,7 @@
       "sha256": "350d6357ddee168dbdff79c9c4591f798c7d4a9e45d8503fec9a430cff16c138",
       "upstreamBlob": "8f5f65f5fa026bddd6cc3596b2e8480fdddd8dac",
       "local": {
-        "sha256": "da3fb7c5f4d79153817dd32d3978bbe9bc5f8a9ca1b5e229c07a9338a2c143c2",
+        "sha256": "3708a444076a57f78b4c232a0f36d05a52f3867165da229eb6081a7fc47f3694",
         "task": "RSI-eval100-round3; Routing-reliability-20261212; T277"
       }
     },
@@ -2872,7 +2872,7 @@
       "sha256": "a6f82ee38e518f829433c33737a94fc184d3b36e8e4d4fe060aea1449dd9d5d2",
       "upstreamBlob": "9d16ccafb4b26dd3c4fa18cbff7e868446e0b382",
       "local": {
-        "sha256": "8c39b81ea22e6aea26c9ec4c406fb1dcb3c5eb45092e3a3845f941a0d257f8e7",
+        "sha256": "0c1c329dec269ef4e5655434dbe1ca165c757e7e1582726f19368f73c00f01d1",
         "task": "RSI-eval100-round3; T277"
       }
     },
@@ -4699,7 +4699,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "343ebe1cf9e480188f076b2e4bd7a088ca55093f4f427da9505aa6c63f698836",
+        "sha256": "d214df7bf0166ac42c3cf9daacc09753bd3ac251ae0e105c30489dd04d3e7512",
         "task": "T277",
         "added": true
       }
@@ -4708,7 +4708,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "1768be6244812598e3c7bcd86b3ffcccf5b87f816299dd4d4fa6a7b940227425",
+        "sha256": "f019627c2924336631b7a787b22b4b5b0190de290c4d07e65cf2a70f52e2ecf0",
         "task": "T277",
         "added": true
       }
