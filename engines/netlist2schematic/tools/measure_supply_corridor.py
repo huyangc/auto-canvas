@@ -79,9 +79,14 @@ def _side(item):
     raise ValueError('Unknown supply symbol')
 
 
+# For old records without a symbol profile, use the shipped library's outer
+# ground bar 11.046512 units below its origin (21.046512 below the contact).
+GROUND_BAR_Y = 11.046512
+
+
 def _library_offsets(profile):
     """Outermost horizontal bar centre relative to a library symbol's contact."""
-    offsets = {'positive-cap': -20, 'negative-cap': 20, 'ground': 10}
+    offsets = {'positive-cap': -20, 'negative-cap': 20, 'ground': 10 + GROUND_BAR_Y}
     for symbol_id in ('ground', 'vdd-port'):
         symbol = profile.get('definitions', {}).get(symbol_id, {}).get('symbol')
         if not symbol:
@@ -157,8 +162,10 @@ def measure(winner, stub=24, *, plan=None, profile=None):
             role = {'positive-cap': -1, 'negative-cap': 1, 'ground': 2}[styles[net]]
             x, y = item['anchor']
             caps[role].append(bars.pop((net, x, y), y + offsets[styles[net]]))
+        elif side == 1:
+            caps[side].append(item['anchor'][1] + 20)
         else:
-            caps[side].append(item['anchor'][1] + 20 if side == 1 else item['origin'][1])
+            caps[side].append(item['origin'][1] + (GROUND_BAR_Y if side == 2 else 0))
     if bars:
         raise ValueError('Native supply glyph does not match the selected winner')
     reference = defaultdict(list)

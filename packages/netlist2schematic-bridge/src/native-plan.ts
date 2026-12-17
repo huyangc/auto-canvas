@@ -63,7 +63,11 @@ import {
   supplySymbol,
   matchesSupplyTap,
 } from "./supply-glyphs.js";
-import { clearFormalSeat } from "./supply-ink.js";
+import {
+  clearFormalSeat,
+  clearsPowerPorts,
+  type PortCircle,
+} from "./supply-ink.js";
 import { signalPortLeaf } from "./signal-port.js";
 import {
   continuation,
@@ -705,6 +709,7 @@ function planOnGrid(
     }
   }
   const reusedMarkerNets = new Set<string>();
+  const circles: PortCircle[] = [];
   for (const item of power) {
     const netId = nativeNet(item.net),
       p = integerPoint(readPoint(item.anchor)),
@@ -759,6 +764,17 @@ function planOnGrid(
         if (!connection)
           throw new Error("Cannot resolve formal supply pin: " + id);
         const origin = translate(p, connection.gridLanding, -1);
+        for (const shape of snapshot.symbols[id]!.definition.primitives) {
+          if (shape.kind === "circle") {
+            circles.push({
+              center: transformPoint(shape.center, origin, {
+                rotation,
+                mirror: "none",
+              }),
+              radius: shape.radius,
+            });
+          }
+        }
         include(p);
         include(origin);
         place(id, origin, rotation, "none");
@@ -1199,13 +1215,50 @@ function planOnGrid(
           ),
       );
     }
-    const chosen = leaf
-      ? 0
-      : ([0, 1, -1, 2, -2, 3, -3]
-          .map((d) => offset + d * step)
-          .find((v) => !blocked(seat(v))) ?? offset);
-    const anchor = leaf?.anchor ?? seat(chosen),
-      origin = translate(anchor, local, -1),
+    function extension(chosen: number) {
+      const anchor = leaf?.anchor ?? seat(chosen);
+      const path: Point[] = [];
+      if (chosen) {
+        const exit = pin.escape
+          ? integerPoint(readPoint(pin.escape))
+          : continuation(source, direction, segments);
+        path.push(
+          exit,
+          direction.x ? { x: exit.x, y: anchor.y } : { x: anchor.x, y: exit.y },
+        );
+      }
+      const trial = [...segments];
+      extendTree(leaf?.tap ?? source, [...path, anchor], trial);
+      return clearsPowerPorts(circles, trial.slice(segments.length))
+        ? { anchor, trial }
+        : undefined;
+    }
+    // The fallback route bypasses the full port-body search. Check its actual
+    // new conductor against placed circles before committing a port seat.
+    const offsets = leaf
+      ? [0]
+      : [0, 1, -1, 2, -2, 3, -3].map((d) => offset + d * step);
+    let chosen;
+    for (const value of offsets) {
+      if (!leaf && blocked(seat(value))) continue;
+      chosen = extension(value);
+      if (chosen) break;
+    }
+    if (!chosen && !leaf) chosen = extension(offset);
+    if (!chosen) {
+      if (!reseatSignalPorts)
+        return planOnGrid(
+          snapshot,
+          profile,
+          wire,
+          { ...options, reseatSignalPorts: true },
+          onSubgrid,
+          candidateGrid,
+        );
+      throw new Error("Signal port extension obstructs an authored power port");
+    }
+    const { anchor, trial } = chosen;
+    const origin = translate(anchor, local, -1),
       id = port.instance_id;
     place(id, origin, rotation, "none");
     const terminalName = scalarCellTerminals(doc.netlist).find(
@@ -1249,18 +1302,7 @@ function planOnGrid(
       mirror: "none",
     });
     recordPin(alias, anchor, endpoint, artwork);
-    const path: Point[] = [];
-    if (chosen) {
-      const exit = pin.escape
-        ? integerPoint(readPoint(pin.escape))
-        : continuation(source, direction, segments);
-      path.push(
-        exit,
-        direction.x ? { x: exit.x, y: anchor.y } : { x: anchor.x, y: exit.y },
-      );
-    }
-    extendTree(leaf?.tap ?? source, [...path, anchor], segments);
-    signalRoutes.set(alias, segments);
+    signalRoutes.set(alias, trial);
     powerMarkers.push({
       instanceId: id,
       pinName: port.pin,

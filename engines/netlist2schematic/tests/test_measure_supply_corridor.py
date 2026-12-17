@@ -26,6 +26,9 @@ class MeasureCorridorTests(TestCase):
         actual = measure(pic, plan=plan, profile=profile)
         self.assertEqual(actual['symbol_returns'], [])
         self.assertEqual(actual['signal_returns'][0]['ref'], 100)
+        pic['power'][1].update(net='0', origin=[50, 100])
+        pic['components'][0]['pins'][1]['net'] = '0'
+        self.assertEqual(measure(pic)['symbol_returns'], [])
 
     def test_measure_compact_glyph_at_actual_bar_instead_of_nominal_origin(self):
         pic = drawing([((0, 70), (0, 100)), ((0, 100), (70, 100)), ((70, 100), (70, 70))])
@@ -77,7 +80,7 @@ class MeasureCorridorTests(TestCase):
         self.assertEqual(measure(pic)['symbol_returns'], [])
 
     def test_resolve_split_ground_by_native_style_without_changing_pin_reference(self):
-        pic = drawing([((0, 70), (0, 105)), ((0, 105), (70, 105)), ((70, 105), (70, 70))])
+        pic = drawing([((0, 70), (0, 111)), ((0, 111), (70, 111)), ((70, 111), (70, 70))])
         pic['power'][0]['anchor'] = [50, 20]
         pic['power'][1].update(anchor=[50, 90], origin=[50, 110])
         profile = dict(net_names={'high': 'vdd', 'low': 'vss'})
@@ -86,11 +89,11 @@ class MeasureCorridorTests(TestCase):
                                   dict(netId='low', style='formal-power-port')],
                     powerPresentation=dict(glyphs=[marker]))
         cap = measure(pic, plan=plan, profile=profile)
-        self.assertEqual(cap['symbol_returns'], [])
+        self.assertEqual(cap['symbol_returns'][0]['ref'], 110)
         marker['style'] = 'ground'
         ground = measure(pic, plan=plan, profile=profile)
         self.assertEqual(ground['symbol_basis'], 'native-plan')
-        self.assertEqual(ground['symbol_returns'][0]['ref'], 100)
+        self.assertEqual(ground['symbol_returns'], [])
         self.assertEqual(ground['signal_returns'], cap['signal_returns'])
         self.assertEqual(measure(pic)['symbol_basis'], 'nominal')
         plan['powerPresentation']['glyphs'] = []
