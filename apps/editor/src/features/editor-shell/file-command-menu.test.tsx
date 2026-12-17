@@ -340,4 +340,15 @@ describe("FileCommandMenu", () => {
       background: "transparent",
     });
   });
+
+  it("displays the Alt+W shortcut hint on Close tab while keeping its exact accessible name", () => {
+    const markup = renderToStaticMarkup(
+      <FileCommandMenu {...baseProps()} projectTabs={tabActions()} />,
+    );
+    expect(markup).toContain('aria-label="Close tab"');
+    expect(markup).toContain('aria-keyshortcuts="Alt+W"');
+    expect(markup).toContain(
+      '<kbd class="command-shortcut" aria-hidden="true">Alt+W</kbd>',
+    );
+  });
 });

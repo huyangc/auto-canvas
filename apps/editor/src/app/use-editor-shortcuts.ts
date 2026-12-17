@@ -25,6 +25,7 @@ import type { createDraftingCreateController } from "../features/drafting/drafti
 import {
   drawingSwitchBlocked,
   isDrawingIntent,
+  modalDialogOpen,
   type EditorMode,
 } from "../features/editor-shell/editor-mode";
 import type { useEditorPanels } from "../features/editor-shell/use-editor-panels";
@@ -101,6 +102,9 @@ interface EditorShortcutDependencies {
   setRecoveryDialogOpen: ProjectFileLifecycle["setRecoveryDialogOpen"];
   hasUnsafeWork: ProjectFileLifecycle["hasUnsafeWork"];
   saveByHand: ProjectFileLifecycle["saveByHand"];
+  canCloseTab?: boolean;
+  desktopCloseShortcut?: boolean;
+  closeActiveTab?: (trigger: HTMLElement | null) => void;
   setWireOptionsOpen: Dispatch<SetStateAction<boolean>>;
   getCurrentInteractionState: InteractionState["getCurrentState"];
   handleCellLayoutKeyDown?: (event: KeyboardEvent) => boolean;
@@ -264,6 +268,9 @@ function createEditorShortcutHandler({
   setRecoveryDialogOpen,
   hasUnsafeWork,
   saveByHand,
+  canCloseTab = false,
+  desktopCloseShortcut = Boolean(import.meta.env.ICM_DESKTOP),
+  closeActiveTab,
   setWireOptionsOpen,
   getCurrentInteractionState,
   handleCellLayoutKeyDown,
@@ -505,6 +512,10 @@ function createEditorShortcutHandler({
     const shortcut = resolveEditorShortcut(event, {
       isTyping: isTypingTarget(event.target),
       hasUnsavedWork: hasUnsafeWork(),
+      canCloseTab: Boolean(
+        canCloseTab && closeActiveTab && !modalDialogOpen(globalThis.document),
+      ),
+      desktopCloseShortcut,
       interactionMode: currentInteraction.kind,
       canRotate: editorCommands.state({ id: "transform.rotate" }).enabled,
       canMirror: editorCommands.state({
@@ -605,6 +616,14 @@ function createEditorShortcutHandler({
         return;
       case "open":
         projectInputRef.current?.click();
+        return;
+      case "close-tab":
+        dismissOpenCommandMenus();
+        closeActiveTab?.(
+          globalThis.document.activeElement instanceof HTMLElement
+            ? globalThis.document.activeElement
+            : null,
+        );
         return;
       case "turn-net-labels":
         turnNetLabels();

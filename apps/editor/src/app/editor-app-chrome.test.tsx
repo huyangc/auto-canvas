@@ -399,4 +399,56 @@ describe("EditorAppChrome top bar New button and inline project rename", () => {
     });
     expect(execute).toHaveBeenCalledTimes(1);
   });
+
+  it("shows a subtle close button beside the project name only in single-tab mode and hides it while renaming", async () => {
+    const props = chromeProps({ projectName: "Alpha", tabCount: 1 });
+    const view = await mount(props);
+    const closeButton = () =>
+      view.host.querySelector<HTMLButtonElement>(
+        '[data-testid="project-close-button"]',
+      );
+
+    expect(closeButton()).not.toBeNull();
+    expect(closeButton()!.getAttribute("aria-label")).toBe("Close tab Alpha");
+    expect(closeButton()!.getAttribute("aria-keyshortcuts")).toBe("Alt+W");
+    expect(closeButton()!.disabled).toBe(false);
+
+    const buttonEl = closeButton()!;
+    await act(async () => buttonEl.click());
+    expect(props.fileCommands.projectTabs!.onClose).toHaveBeenCalledWith(
+      buttonEl,
+    );
+
+    // Inline renaming hides the close button until editing ends.
+    await act(async () =>
+      view.host
+        .querySelector<HTMLButtonElement>("button.app-project-name")!
+        .click(),
+    );
+    expect(closeButton()).toBeNull();
+    await act(async () => {
+      view.host
+        .querySelector<HTMLInputElement>("input.app-project-name-input")!
+        .dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        );
+    });
+    expect(closeButton()).not.toBeNull();
+
+    // Busy disables the button; multiple tabs hide it so only the tab strip shows ×.
+    await view.render({
+      ...props,
+      fileCommands: {
+        ...props.fileCommands,
+        projectTabs: { ...props.fileCommands.projectTabs!, busy: true },
+      },
+    });
+    expect(closeButton()!.disabled).toBe(true);
+
+    await view.render({ ...props, tabCount: 2 });
+    expect(closeButton()).toBeNull();
+
+    await view.render({ ...props, tabCount: 1, projectOpen: false });
+    expect(closeButton()).toBeNull();
+  });
 });

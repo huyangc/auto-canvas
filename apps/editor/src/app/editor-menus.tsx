@@ -137,6 +137,7 @@ export function EditorMenuBar({
   createTabSession,
   createNewTabSession,
   projectTabs,
+  closeActiveTabRef,
   projectOpen = true,
   onNewProjectAction,
   onLastTabClosed,
@@ -216,6 +217,7 @@ export function EditorMenuBar({
   createTabSession: ProjectTabSessions["createTabSession"];
   createNewTabSession: ProjectTabSessions["createNewTabSession"];
   projectTabs: ProjectTabSessions["projectTabs"];
+  closeActiveTabRef?: RefObject<((trigger: HTMLElement | null) => void) | null>;
   projectOpen?: boolean;
   onNewProjectAction?: () => void;
   onLastTabClosed?: () => void;
@@ -255,9 +257,10 @@ export function EditorMenuBar({
   // A drawing command pressed in Auto brings up the drawing tools first.
   const drawing = (tool: string, run: () => void) =>
     editorMode === "auto" ? bringUpDraw(tool, run) : run();
-  const closeActiveTab = useRef<((trigger: HTMLElement | null) => void) | null>(
-    null,
-  );
+  const fallbackCloseActiveTab = useRef<
+    ((trigger: HTMLElement | null) => void) | null
+  >(null);
+  const closeActiveTab = closeActiveTabRef ?? fallbackCloseActiveTab;
   // The project tab strip's actions. File offers them too: the strip hides
   // with one project. Its Shelf is File's in modes without an account and
   // the user menu's in accounts mode.
@@ -275,6 +278,7 @@ export function EditorMenuBar({
   return (
     <EditorAppChrome
       projectOpen={projectOpen}
+      tabCount={projectTabs.tabs.length}
       projectTabs={
         <>
           <ProjectTabs

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  closeTabShortcutHint,
   resolveEditorShortcut,
   shouldConsumeEditorEscape,
   stepBoundedScale,
@@ -607,6 +608,56 @@ describe("R on Net Labels", () => {
     ).toEqual({
       kind: "run-command",
       command: { id: "transform.rotate", deltaDegrees: 90 },
+    });
+  });
+});
+
+describe("close-tab shortcut", () => {
+  it("maps Alt+W (including macOS Option+W KeyW) when a project tab can close", () => {
+    expect(resolve("w", { canCloseTab: true }, { altKey: true })).toEqual({
+      kind: "close-tab",
+    });
+    // macOS Option+W emits a non-ASCII key character with physical code KeyW.
+    expect(
+      resolve("∑", { canCloseTab: true }, { altKey: true, code: "KeyW" }),
+    ).toEqual({ kind: "close-tab" });
+    expect(
+      resolve(
+        "w",
+        { canCloseTab: true, interactionMode: "wire" },
+        { altKey: true },
+      ),
+    ).toEqual({ kind: "close-tab" });
+    // Plain W stays Wire; no-project landing, typing, and extra modifiers do not close.
+    expect(resolve("w", { canCloseTab: true })).toEqual(
+      command({ id: "tool.activate", tool: "wire" }),
+    );
+    expect(resolve("w", { canCloseTab: false }, { altKey: true })).toBeNull();
+    expect(
+      resolve("w", { canCloseTab: true, isTyping: true }, { altKey: true }),
+    ).toBeNull();
+    expect(
+      resolve("w", { canCloseTab: true }, { altKey: true, shiftKey: true }),
+    ).toBeNull();
+    expect(
+      resolve("w", { canCloseTab: true }, { altKey: true, ctrlKey: true }),
+    ).toBeNull();
+  });
+
+  it("leaves Cmd/Ctrl+W to the browser on web and binds it on desktop", () => {
+    for (const modifiers of [{ ctrlKey: true }, { metaKey: true }]) {
+      expect(resolve("w", { canCloseTab: true }, modifiers)).toBeNull();
+      expect(
+        resolve(
+          "w",
+          { canCloseTab: true, desktopCloseShortcut: true },
+          modifiers,
+        ),
+      ).toEqual({ kind: "close-tab" });
+    }
+    expect(closeTabShortcutHint(false)).toEqual({
+      label: "Alt+W",
+      aria: "Alt+W",
     });
   });
 });

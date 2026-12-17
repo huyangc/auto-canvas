@@ -26,6 +26,7 @@ import { EditorTestTelemetry } from "../features/editor-shell/editor-test-teleme
 import { FileCommandMenu } from "../features/editor-shell/file-command-menu";
 import { ToolIcon } from "../features/editor-shell/tool-icon";
 import { HierarchyToolbar } from "../features/hierarchy/hierarchy-toolbar";
+import { closeTabShortcutHint } from "../interaction/editor-shortcuts";
 import { dismissOpenCommandMenus } from "./editor-runtime-helpers";
 
 interface CommandAction {
@@ -46,12 +47,18 @@ function ProjectNameLabel({
   onRename,
   onEditingChange,
   onOpenInfo,
+  onClose,
+  closeDisabled = false,
+  closeShortcut,
 }: {
   name: string;
   dirty: boolean;
   onRename?: ((name: string) => void) | undefined;
   onEditingChange?: ((editing: boolean) => void) | undefined;
   onOpenInfo: (() => void) | undefined;
+  onClose?: ((trigger: HTMLElement | null) => void) | undefined;
+  closeDisabled?: boolean;
+  closeShortcut?: { label: string; aria: string } | undefined;
 }) {
   const shown = name.trim() || "Untitled";
   const [editing, setEditing] = useState<{
@@ -107,30 +114,32 @@ function ProjectNameLabel({
 
   if (editing) {
     return (
-      <input
-        ref={inputRef}
-        type="text"
-        className="app-project-name app-project-name-input"
-        aria-label="Project name"
-        autoComplete="off"
-        maxLength={120}
-        defaultValue={editing.original}
-        style={{ width: editing.width }}
-        onBlur={(event) => finishEditing(event.currentTarget.value)}
-        onKeyDown={(event) => {
-          event.stopPropagation();
-          if (event.nativeEvent.isComposing) return;
-          if (event.key === "Enter" || event.key === "Escape") {
-            event.preventDefault();
-            finishEditing(
-              event.key === "Enter" ? event.currentTarget.value : null,
-            );
-            requestAnimationFrame(() =>
-              triggerRef.current?.focus({ preventScroll: true }),
-            );
-          }
-        }}
-      />
+      <div className="app-project-pill">
+        <input
+          ref={inputRef}
+          type="text"
+          className="app-project-name app-project-name-input"
+          aria-label="Project name"
+          autoComplete="off"
+          maxLength={120}
+          defaultValue={editing.original}
+          style={{ width: editing.width }}
+          onBlur={(event) => finishEditing(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            event.stopPropagation();
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === "Enter" || event.key === "Escape") {
+              event.preventDefault();
+              finishEditing(
+                event.key === "Enter" ? event.currentTarget.value : null,
+              );
+              requestAnimationFrame(() =>
+                triggerRef.current?.focus({ preventScroll: true }),
+              );
+            }
+          }}
+        />
+      </div>
     );
   }
 
@@ -150,8 +159,9 @@ function ProjectNameLabel({
     </>
   );
 
+  let nameControl: ReactNode;
   if (onRename) {
-    return (
+    nameControl = (
       <button
         ref={triggerRef}
         type="button"
@@ -187,27 +197,66 @@ function ProjectNameLabel({
         </svg>
       </button>
     );
-  }
-
-  if (!onOpenInfo)
-    return (
+  } else if (!onOpenInfo) {
+    nameControl = (
       <span className="app-project-name" title={shown}>
         {content}
       </span>
     );
+  } else {
+    nameControl = (
+      <button
+        type="button"
+        className="app-project-name"
+        title={`${shown} · open Project Info to rename`}
+        aria-haspopup="dialog"
+        onClick={() => {
+          dismissOpenCommandMenus();
+          onOpenInfo();
+        }}
+      >
+        {content}
+      </button>
+    );
+  }
+
   return (
-    <button
-      type="button"
-      className="app-project-name"
-      title={`${shown} · open Project Info to rename`}
-      aria-haspopup="dialog"
-      onClick={() => {
-        dismissOpenCommandMenus();
-        onOpenInfo();
-      }}
+    <div
+      className="app-project-pill"
+      data-closable={onClose ? "true" : undefined}
     >
-      {content}
-    </button>
+      {nameControl}
+      {onClose ? (
+        <button
+          type="button"
+          className="app-project-close"
+          data-testid="project-close-button"
+          aria-label={`Close tab ${shown}`}
+          aria-keyshortcuts={closeShortcut?.aria}
+          title={
+            closeShortcut ? `Close tab (${closeShortcut.label})` : "Close tab"
+          }
+          disabled={closeDisabled}
+          onClick={(event) => {
+            dismissOpenCommandMenus();
+            onClose(event.currentTarget);
+          }}
+        >
+          <svg
+            viewBox="0 0 12 12"
+            width="10"
+            height="10"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <path d="M2.5 2.5 9.5 9.5M9.5 2.5l-7 7" />
+          </svg>
+        </button>
+      ) : null}
+    </div>
   );
 }
 
@@ -215,6 +264,8 @@ export interface EditorAppChromeProps {
   projectTabs?: ReactNode;
   /** False in Auto mode's initial landing state before any project is opened. */
   projectOpen?: boolean;
+  /** Number of open project tabs; single-tab mode shows an inline close button. */
+  tabCount?: number;
   projectName: string;
   hasUnsavedWork: boolean;
   onRenameProject?: ((name: string) => void) | undefined;
@@ -258,6 +309,7 @@ export interface EditorAppChromeProps {
 export function EditorAppChrome({
   projectTabs,
   projectOpen = true,
+  tabCount = 1,
   projectName,
   hasUnsavedWork,
   onRenameProject,
@@ -281,6 +333,11 @@ export function EditorAppChrome({
   hierarchyToolbar,
   telemetry,
 }: EditorAppChromeProps) {
+  const singleTabActions =
+    projectOpen && tabCount === 1 ? fileCommands.projectTabs : undefined;
+  const closeShortcut = closeTabShortcutHint(
+    Boolean(import.meta.env.ICM_DESKTOP),
+  );
   return (
     <header className="app-chrome">
       <div className="app-chrome-main">
@@ -364,6 +421,9 @@ export function EditorAppChrome({
                 onRename={onRenameProject}
                 onEditingChange={onProjectNameEditingChange}
                 onOpenInfo={fileCommands.onOpenInfo}
+                onClose={singleTabActions?.onClose}
+                closeDisabled={singleTabActions?.busy ?? false}
+                closeShortcut={closeShortcut}
               />
               {hasUnsavedWork ? (
                 <span
