@@ -298,7 +298,10 @@ class TestPortComposition(unittest.TestCase):
         self.assertEqual(data["candidate_id"], "4")
         self.assertFalse(data["annealing"]["used"])
         manifest = json.loads((out / "candidates/manifest.json").read_text(encoding="utf8"))
-        self.assertTrue({"2", "3", "4"} <= manifest["snapshots"].keys())
+        self.assertEqual(set(manifest["snapshots"]), {"4"})
+        self.assertEqual(manifest["pipeline"]["candidate_order"], ["4"])
+        for key in ("2", "3"):
+            self.assertEqual(manifest["candidates"][key]["status"], "not_run")
         self.assertEqual(manifest["selected_candidate"], "4")
         self.assertTrue(next(out.glob("*-formal.svg")).is_file())
         self.assertEqual(len(set(pl.cell_of)), len(self.model.names))

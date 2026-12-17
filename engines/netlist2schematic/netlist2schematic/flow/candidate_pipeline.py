@@ -9,6 +9,7 @@ from netlist2schematic.routing.orthogonal_router import RoutingFailure
 from netlist2schematic.routing.sa_routing import RoutingValidationError
 
 POLICY = 'independent-candidates-2-3-then-1-v1'
+FIRST = 'composition-first-then-2-3-then-1-v1'
 NORMAL_SECONDS = 120.0
 REPAIR_SECONDS = 30.0
 RESCUE_SECONDS = 30.0
@@ -185,7 +186,7 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
                    simplify_seconds=5, route_tradeoff='strict', branch_layout='off',
                    recovery_experiment=None, candidate_archive=None, presentation_check=None,
                    composition='off', on_checkpoint=None, layout_budget=None):
-    """Finish both primary pipelines; candidate 1 is failure-only.
+    """Try port composition first when enabled. Candidate 1 is failure-only.
 
     Exhaustion preserves diagnostics instead of replacing the active framework
     with a bus drawing. Explicit legacy bus construction is a separate entry.
@@ -201,7 +202,8 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
     if recovery_experiment not in ('off', 'keep-normal-success'):
         raise ValueError('Unknown RSI recovery experiment')
     records, results = [], []
-    report = dict(version=POLICY, primary_candidates=['2', '3'],
+    policy = FIRST if composition == 'auto' else POLICY
+    report = dict(version=policy, primary_candidates=['2', '3'],
                   candidate_order=[], reference_fallback_only=True, automatic_bus=False,
                   stage_caps=dict(normal=normal_seconds, primary_repair=repair_seconds,
                                   local_rescue=rescue_seconds, spacing_retry=spacing_seconds),
@@ -211,15 +213,14 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
             scope='skip_failed_secondary_recovery_only_after_verified_normal_success',
             normal_candidates_unchanged=True)
     from netlist2schematic.routing.routing_rules import RoutingOptions
-    restored = None
-    for identifier in ('2', '3', '1'):
-        if identifier == '1' and (results or fallback_policy != 'auto'):
-            break
+    routing = options or RoutingOptions()
+
+    def run_sa(identifier):
         report['candidate_order'].append(identifier)
         if candidate_archive is not None:
             candidate_archive.begin(identifier)
-        normal_incumbent = any(r['status'] == 'valid' and r['stages'][0]['status'] == 'valid'
-                               for r in records)
+        normal_incumbent = identifier == '3' and any(
+            r['status'] == 'valid' and r['stages'][0]['status'] == 'valid' for r in records)
         result, record = _run_one(identifier, normal, budget=budget, stages=stages,
             check_source=check_source, normal_seconds=normal_seconds, repair_seconds=repair_seconds,
             rescue_seconds=rescue_seconds, spacing_seconds=spacing_seconds, spacing_scale=spacing_scale,
@@ -241,21 +242,103 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
             # Candidate capture must not write files before the next allocation.
             candidate_archive.record(tuple(results[-1][1:7]) if result is not None else None, record)
 
-    # Never borrow time from the failure-only reference. Projection
-    # recovery has access only to surplus time after its whole pipeline.
-    if (not results and fallback_policy == 'auto' and composition == 'auto'
-            and presentation_check is not None):
-        from netlist2schematic.plugins.composition.choose import compare
-        check_source()
-        restored, restored_selection, attempt = compare(None, {}, par, source, cell,
-            options or RoutingOptions(), simplify_policy, simplify_seconds,
-            route_tradeoff, presentation_check, budget)
-        check_source()
-        report['projection_recovery'] = attempt
-        if restored is not None:
-            _accept(restored[1:7], '4')
+    def select_cleaned(batch):
+        from netlist2schematic.flow.aesthetic_flow import _clean_primary_results
+        from netlist2schematic.flow.candidate_selection import select_result
+        cleaned, cleanup = _clean_primary_results(source, cell, par, batch, records,
+            routing, simplify_policy, simplify_seconds, route_tradeoff,
+            budget_limit=budget.remaining(reserve=5.))
+        if branch_layout == 'auto':
+            from netlist2schematic.plugins.organization.branch_layout import select_results
+            # Optional reranking must leave the same publication reserve as cleanup.
+            choice_deadline = perf_counter() + budget.remaining(reserve=5.)
+            selector = lambda values: select_results(values, choice_deadline=choice_deadline)
+        else:
+            selector = lambda values: select_result(values, stage='after_shared_route_simplification')
+        if presentation_check is None:
+            selected, selection = selector(cleaned)
+        else:
+            from netlist2schematic.flow.presentation_eligibility import choose
+            selected, selection = choose(cleaned, selector, presentation_check)
+            for check in selection['presentation_eligibility']['checks']:
+                for record in records:
+                    if record['candidate_id'] == check['candidate_id']:
+                        record['presentation_validation'] = deepcopy(check)
+        return cleaned, selected, selection, cleanup
 
-    if not results and restored is None:
+    # Prepare the actual drawing before any placement/annealing. A relative
+    # verdict must reuse this same search, even if both SA candidates fail.
+    selected, selection, cleanup = None, {}, None
+    prepared = None
+    direct = None
+    if composition == 'auto':
+        from netlist2schematic.plugins.composition.choose import prepare, compare
+        check_source()
+        reserve = max(14., finishing_reserve)
+        prepared = prepare(par, source, cell, routing, simplify_policy, simplify_seconds,
+                           route_tradeoff, presentation_check, budget, reserve=reserve)
+        if prepared.report['stages']:
+            report['candidate_order'].append('4')
+        direct = prepared.try_direct(presentation_check, budget, reserve)
+        check_source()
+    if direct:
+        selected, selection, experiment = direct
+    else:
+        run_sa('2')
+        run_sa('3')
+        if results:
+            results, selected, selection, cleanup = select_cleaned(results)
+        if prepared is not None:
+            check_source()
+            selected, selection, experiment = compare(
+                selected, selection, par, source, cell, routing, simplify_policy,
+                simplify_seconds, route_tradeoff, presentation_check, budget, prepared=prepared)
+            check_source()
+
+    if prepared is not None:
+        report['composition'] = experiment
+        won = selected is not None and selected[8] == '4'
+        if prepared.options:
+            # Archive the exact winner or the measured leading alternative.
+            gate = experiment.get('readability', {})
+            idx = gate.get('choice_index', 0)
+            if won:
+                idx = next(i for i, opt in enumerate(prepared.options) if opt[1] is selected)
+            audit, row, _ = prepared.options[idx]
+            _accept(row[1:7], '4')
+            record = dict(candidate_id='4', status='valid', routing_stage='normal',
+                          selected=won, selection_outcome='selected' if won else 'rejected',
+                          reason=experiment['reason'], projection_family=audit['family'],
+                          verdict=audit['verdict'], choice_index=idx,
+                          elapsed_seconds=experiment['elapsed_seconds'],
+                          metrics=deepcopy(row[6][1]), score=row[7]['score'],
+                          stages=deepcopy(experiment['stages']))
+            for name in ('presentation', 'retention'):
+                if name in audit:
+                    record['presentation_validation' if name == 'presentation' else name] = deepcopy(audit[name])
+            results.insert(0, row)
+            records.insert(0, record)
+            if won:
+                cleanup = dict(policy='composition_first' if direct else 'composition_after_primary_cleanup',
+                               primary=cleanup, composition=experiment['cleanup'])
+        elif experiment['stages']:
+            records.insert(0, dict(candidate_id='4', status='failed', reason=experiment['reason'],
+                                   elapsed_seconds=experiment['elapsed_seconds'],
+                                   stages=deepcopy(experiment['stages'])))
+
+    # Run the reference only when no usable drawing survived. The absence of
+    # a presentation check is not itself a confirmed failure.
+    rejected = selection.get('presentation_eligibility', {}).get('stop_reason') == 'no_verified_presentation'
+    if (selected is None or (prepared is not None and rejected)) and fallback_policy == 'auto':
+        offset = len(results)
+        run_sa('1')
+        if len(results) > offset:
+            batch, selected, selection, cleanup = select_cleaned(results[offset:])
+            results[offset:] = batch
+            if prepared is not None:
+                experiment['selected'] = selected[8]
+
+    if selected is None:
         check_source()
         report.update(selected_candidate=None, selected_stage=None,
                       stop_reason='no_verified_layout_preserving_route',
@@ -266,71 +349,6 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
             dict(reason='candidate_pipelines_failed', automatic_bus=False,
                  candidate_pipeline=deepcopy(report), stages=deepcopy(stages)))
 
-    # Cleanup is shared and performed before selection, so the winner is based
-    # on the same final wires that will be saved, rather than stale SA scores.
-    if restored is not None:
-        selected, selection = restored, restored_selection
-        cleanup = dict(policy='no_verified_primary', candidate_ids=[])
-    else:
-        from netlist2schematic.flow.aesthetic_flow import _clean_primary_results
-        from netlist2schematic.flow.candidate_selection import select_result
-        results, cleanup = _clean_primary_results(source, cell, par, results, records,
-            options or RoutingOptions(), simplify_policy, simplify_seconds, route_tradeoff,
-            budget_limit=budget.remaining(reserve=5.))
-        if branch_layout == 'auto':
-            from netlist2schematic.plugins.organization.branch_layout import select_results
-            # Optional reranking must leave the same publication reserve as cleanup.
-            choice_deadline = perf_counter() + budget.remaining(reserve=5.)
-            selector = lambda values: select_results(values, choice_deadline=choice_deadline)
-        else:
-            selector = lambda values: select_result(values, stage='after_shared_route_simplification')
-        if presentation_check is None:
-            selected, selection = selector(results)
-        else:
-            from netlist2schematic.flow.presentation_eligibility import choose
-            selected, selection = choose(results, selector, presentation_check)
-            for check in selection['presentation_eligibility']['checks']:
-                for record in records:
-                    if record['candidate_id'] == check['candidate_id']:
-                        record['presentation_validation'] = deepcopy(check)
-    if composition == 'auto':
-        from netlist2schematic.plugins.composition.choose import compare
-        archived_projection = []
-        if restored is not None:
-            experiment = report.pop('projection_recovery')
-        else:
-            selected, selection, experiment = compare(selected, selection, par, source, cell,
-                options or RoutingOptions(), simplify_policy, simplify_seconds, route_tradeoff,
-                presentation_check, budget, archive=archived_projection)
-        report['composition'] = experiment
-        if selected[8] == '4':
-            results.append(selected)
-            records.append(dict(candidate_id='4', status='valid', routing_stage='normal',
-                elapsed_seconds=experiment['elapsed_seconds'], metrics=deepcopy(selected[6][1]),
-                score=selected[7]['score'], stages=deepcopy(experiment['stages'])))
-            report['candidate_order'].append('4')
-            cleanup = dict(policy='composition_after_primary_cleanup', primary=cleanup,
-                           composition=experiment['cleanup'])
-        elif archived_projection:
-            # compare() offers the first cleaned (uncontracted) projection
-            # for inspection. Match that exact snapshot to its own verdict.
-            row = archived_projection[0]
-            _accept(row[1:7], '4')
-            first = experiment['choices'][0]
-            record = dict(candidate_id='4', status='valid', routing_stage='normal',
-                          selected=False, selection_outcome='rejected',
-                          reason=experiment['reason'], projection_family=first['family'],
-                          verdict=first['verdict'], choice_index=0,
-                          elapsed_seconds=experiment['elapsed_seconds'],
-                          metrics=deepcopy(row[6][1]), score=row[7]['score'],
-                          stages=deepcopy(experiment['stages']))
-            if 'presentation' in first:
-                record['presentation_validation'] = deepcopy(first['presentation'])
-            if 'retention' in first:
-                record['retention'] = deepcopy(first['retention'])
-            results.append(row)
-            records.append(record)
-            report['candidate_order'].append('4')
     _, placement, comps, nets, index, metadata, routed, quality, identifier = selected
     # Notify embedding callers before presentation or export can time out.
     # The observer receives only the immutable decision, never the live layout.
@@ -339,15 +357,16 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
         notify_selection(identifier)
     report.update(selected_candidate=identifier, selected_stage=metadata.get('routing_stage', 'normal'),
                   reference_fallback_used=identifier == '1', selection=deepcopy(selection),
-                  stop_reason='verified_candidates_compared',
+                  stop_reason='independent_excellence' if direct else 'verified_candidates_compared',
                   elapsed_seconds=round(perf_counter()-started, 6))
     metadata['candidate_pipeline'] = deepcopy(report)
     metadata.setdefault('quality', {}).update(
-        candidate_policy=POLICY, candidate_order=report['candidate_order'],
+        candidate_policy=policy, candidate_order=report['candidate_order'],
         reference_fallback_only=True, reference_fallback_used=identifier == '1',
         selected_candidate=identifier, score=quality['score'], details=deepcopy(quality),
         candidates=deepcopy(records), selection_policy=selection['policy'],
-        routing_selection=deepcopy(selection), comparison_stage='after_shared_route_simplification',
+        routing_selection=deepcopy(selection),
+        comparison_stage='independent_readability' if direct else 'after_shared_route_simplification',
         candidate_cleanup=deepcopy(cleanup), score_usage='diagnostics_and_layout_feedback_only')
     check_source()
     if candidate_archive is not None:

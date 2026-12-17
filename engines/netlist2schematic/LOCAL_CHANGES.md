@@ -4,6 +4,13 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 
 | Task | File | Change |
 | --- | --- | --- |
+| T276 | `netlist2schematic/flow/candidate_pipeline.py` | Try composition before primary pipelines, retain one search for comparison and run the reference only after all usable alternatives are exhausted. |
+| T276 | `netlist2schematic/flow/run_flow.py` | Describe the new automatic candidate order in CLI help. |
+| T276 | `netlist2schematic/plugins/composition/choose.py` | Separate bounded projection generation, verified direct delivery and guarded comparison using the same drawings and audit. |
+| T276 | `netlist2schematic/plugins/composition/rank_projection.py` | Check absolute structure, trace and attachment quality before skipping comparisons. |
+| T276 | `tests/test_composition_backup.py` | Exercise early delivery, reuse, formal eligibility, source errors, archive integrity and last-resort selection. |
+| T276 | `tests/test_port_composition.py` | Check composition before SA and retain coverage of the existing relative guards. |
+| T276 | `tests/test_shared_transistor_topology.py` | Check that a verified BJT projection skips SA while preserving saved terminals and redraw validation. |
 | T275 | `netlist2schematic/flow/run_flow.py` | Expose optional progress snapshots and the existing layout budget to embedding callers. |
 | T275 | `netlist2schematic/flow/candidate_pipeline.py` | Bound optional detached checkpoints by the time before the finishing reserve. Notify observers of the pre-render selection ID and pass the requested placement budget into repair. |
 | T243 | `netlist2schematic/netlist/netlist_core.py` | Read private Y layout cards and project the supplied footprint and ordered pin connections into the document and net index. |
