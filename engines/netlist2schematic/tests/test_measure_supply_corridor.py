@@ -15,6 +15,18 @@ def drawing(lines):
 
 
 class MeasureCorridorTests(TestCase):
+    def test_native_library_ground_uses_outermost_bar_and_respects_real_pin(self):
+        pic = drawing([((0, 70), (0, 106)), ((0, 106), (70, 106)), ((70, 106), (70, 70))])
+        pic['power'][0]['anchor'] = [50, 20]
+        pic['power'][1]['anchor'] = [50, 90]
+        ground = dict(pins=[dict(at=dict(y=-10))], primitives=[
+            {'kind': 'line', 'from': {'y': y}, 'to': {'y': y}} for y in (11, 5, 0)])
+        profile = dict(net_names={'high': 'vdd', 'low': 'vss'}, definitions={'ground': dict(symbol=ground)})
+        plan = dict(powerMarkers=[dict(netId='high', style='positive-cap'), dict(netId='low', style='ground')])
+        actual = measure(pic, plan=plan, profile=profile)
+        self.assertEqual(actual['symbol_returns'], [])
+        self.assertEqual(actual['signal_returns'][0]['ref'], 100)
+
     def test_measure_compact_glyph_at_actual_bar_instead_of_nominal_origin(self):
         pic = drawing([((0, 70), (0, 100)), ((0, 100), (70, 100)), ((70, 100), (70, 70))])
         pic['power'][0]['anchor'] = [50, 20]

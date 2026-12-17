@@ -79,6 +79,31 @@ def _side(item):
     raise ValueError('Unknown supply symbol')
 
 
+def _library_offsets(profile):
+    """Outermost horizontal bar centre relative to a library symbol's contact."""
+    offsets = {'positive-cap': -20, 'negative-cap': 20, 'ground': 10}
+    for symbol_id in ('ground', 'vdd-port'):
+        symbol = profile.get('definitions', {}).get(symbol_id, {}).get('symbol')
+        if not symbol:
+            continue  # Old exports only included marker styles.
+        levels = []
+        for shape in symbol['primitives']:
+            if shape['kind'] == 'line' and shape['from']['y'] == shape['to']['y']:
+                levels.append(shape['from']['y'])
+            if shape['kind'] == 'polygon':
+                ys = [p['y'] for p in shape['points']]
+                levels.append((min(ys) + max(ys)) / 2)
+        if not levels:
+            raise ValueError('Library supply symbol has no horizontal bar')
+        pin_y = symbol['pins'][0]['at']['y']
+        if symbol_id == 'ground':
+            offsets['ground'] = max(levels) - pin_y
+        else:
+            offsets['positive-cap'] = min(levels) - pin_y
+            offsets['negative-cap'] = -offsets['positive-cap']
+    return offsets
+
+
 def _native_styles(winner, plan, profile):
     """Use the resolved editor artwork, including redrawn formal power ports."""
     styles, counts, bars = {}, Counter(), {}
@@ -118,6 +143,7 @@ def measure(winner, stub=24, *, plan=None, profile=None):
     if (plan is None) != (profile is None):
         raise ValueError('Reading resolved supply markers needs both plan and profile')
     styles, bars = _native_styles(winner, plan, profile) if plan is not None else ({}, {})
+    offsets = _library_offsets(profile) if styles else {}
     roles, taps, symbols, caps = {}, defaultdict(list), Counter(), defaultdict(list)
     for item in winner['power']:
         net = item['net']
@@ -128,10 +154,9 @@ def measure(winner, stub=24, *, plan=None, profile=None):
         # Direct library symbols keep their regular offsets. Redrawn glyphs
         # can be shortened individually to clear signal wires.
         if styles:
-            role, offset = {'positive-cap': (-1, -20), 'negative-cap': (1, 20),
-                            'ground': (2, 10)}[styles[net]]
+            role = {'positive-cap': -1, 'negative-cap': 1, 'ground': 2}[styles[net]]
             x, y = item['anchor']
-            caps[role].append(bars.pop((net, x, y), y + offset))
+            caps[role].append(bars.pop((net, x, y), y + offsets[styles[net]]))
         else:
             caps[side].append(item['anchor'][1] + 20 if side == 1 else item['origin'][1])
     if bars:
