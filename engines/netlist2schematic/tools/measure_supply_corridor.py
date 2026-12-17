@@ -81,7 +81,9 @@ def _side(item):
 
 def _native_styles(winner, plan, profile):
     """Use the resolved editor artwork, including redrawn formal power ports."""
-    styles, counts = {}, Counter()
+    styles, counts, bars = {}, Counter(), {}
+    objects = {edit['object']['id']: edit['object'] for edit in plan.get('edits', [])
+               if edit['kind'] == 'upsert_drafting_object'}
     markers = plan['powerMarkers'] + plan.get('powerPresentation', {}).get('glyphs', [])
     for marker in markers:
         style = marker['style']
@@ -91,9 +93,22 @@ def _native_styles(winner, plan, profile):
         if styles.setdefault(net, style) != style:
             raise ValueError('Ambiguous native symbol styles for one supply')
         counts[net] += 1
+        if marker.get('strokes'):
+            # Glyphs are anchored to terminals or junctions. The export stores
+            # absolute points even when those owners have nonzero local offsets.
+            strokes = [objects[stroke['objectId']] for stroke in marker['strokes']]
+            anchor = strokes[0]['anchor']['fallbackPosition']
+            segments = [(s['from']['fallbackPosition'], s['to']['fallbackPosition']) for s in strokes]
+            ys = [a['y'] for a, b in segments if a['y'] == b['y'] and a['x'] != b['x']]
+            if not ys:
+                raise ValueError('Native supply glyph has no horizontal stroke')
+            key = net, anchor['x'], anchor['y']
+            if key in bars:
+                raise ValueError('Duplicate native supply glyph')
+            bars[key] = min(ys) if style == 'positive-cap' else max(ys)
     if counts != Counter(p['net'] for p in winner['power']):
         raise ValueError('Native marker counts disagree with the selected winner')
-    return styles
+    return styles, bars
 
 
 def measure(winner, stub=24, *, plan=None, profile=None):
@@ -102,7 +117,7 @@ def measure(winner, stub=24, *, plan=None, profile=None):
         raise ValueError('Expected a verified export and a finite nonnegative reference')
     if (plan is None) != (profile is None):
         raise ValueError('Reading resolved supply markers needs both plan and profile')
-    styles = _native_styles(winner, plan, profile) if plan is not None else {}
+    styles, bars = _native_styles(winner, plan, profile) if plan is not None else ({}, {})
     roles, taps, symbols, caps = {}, defaultdict(list), Counter(), defaultdict(list)
     for item in winner['power']:
         net = item['net']
@@ -110,15 +125,17 @@ def measure(winner, stub=24, *, plan=None, profile=None):
         if roles.setdefault(net, side) != side:
             raise ValueError('Supply role changed on a single net')
         symbols[net] += 1
-        # Use the fixed library's marker landing offsets. The engine alias
-        # vss can render as ground, even on a merged negative supply rail.
-        # Display roles never change the original pin-based reference above.
+        # Direct library symbols keep their regular offsets. Redrawn glyphs
+        # can be shortened individually to clear signal wires.
         if styles:
             role, offset = {'positive-cap': (-1, -20), 'negative-cap': (1, 20),
                             'ground': (2, 10)}[styles[net]]
-            caps[role].append(item['anchor'][1] + offset)
+            x, y = item['anchor']
+            caps[role].append(bars.pop((net, x, y), y + offset))
         else:
             caps[side].append(item['anchor'][1] + 20 if side == 1 else item['origin'][1])
+    if bars:
+        raise ValueError('Native supply glyph does not match the selected winner')
     reference = defaultdict(list)
     for component in winner['components']:
         for pin in component['pins']:

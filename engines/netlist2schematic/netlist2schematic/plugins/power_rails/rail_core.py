@@ -90,7 +90,10 @@ def _group_geometry(group, ports, geometry, options, scale):
     if type(y) not in (int, float) or not isfinite(y) or any(
             sign*(y-p['escape'][1]) < options.grid_step-EPS for p in members):
         raise ValueError('Shared rail must remain outside every original pin escape')
-    if any(sign*(y-p['escape'][1]) > 2*scale+EPS for p in members):
+    # V1 measured the lift above the outermost escape of a coplanar row.
+    # Only the multi-row protocol limits the reach of every individual tap.
+    reaches = [sign*(y-p['escape'][1]) for p in members]
+    if (min(reaches) if legacy else max(reaches)) > 2*scale+EPS:
         raise ValueError('Shared rail cannot make a remote detour')
     anchor = _point(group.get('anchor'))
     if not xs[0] <= anchor[0] <= xs[-1] or sign*(anchor[1]-y) <= 0:
