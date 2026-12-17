@@ -4,6 +4,9 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 
 | Task | File | Change |
 | --- | --- | --- |
+| T277 | `netlist2schematic/flow/corridor_check.py` | Bound the complete optional formal check and reap timed-out renderers. |
+| T277 | `netlist2schematic/flow/presentation_eligibility.py` | Keep the original presentation path and expose a separate bounded postselection check. |
+| T277 | `tests/test_presentation_eligibility.py` | Check available time and cancellation of the optional renderer. |
 | T277 | `README.md` | Link the default common rails and selected-route behavior. |
 | T277 | `docs/power-rails.md` | Document supply projection, return repair, budgets and rollback switches. |
 | T277 | `docs/formal-figures.md` | Specify separate presentation and route responsibilities. |

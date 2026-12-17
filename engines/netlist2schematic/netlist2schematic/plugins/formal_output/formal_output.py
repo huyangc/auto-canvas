@@ -119,8 +119,10 @@ def _commit(power, context, stage, destination, policy, title, *, inputs, starte
     # artifact links before staging ends; no path into a temporary tree escapes.
     power = deepcopy(power)
     relocated = {}
+    accepted = {Path(name) for name in names.values()}
     for key, value in power['artifacts'].items():
         relative = Path(value).resolve().relative_to(stage.resolve())
+        accepted.add(relative)
         relocated[key] = str(target/relative)
     power_json_in_stage = Path(power['artifacts']['json'])
     power['artifacts'] = relocated
@@ -147,8 +149,10 @@ def _commit(power, context, stage, destination, policy, title, *, inputs, starte
         if _hash(path) != expected_hash:
             raise ValueError('Formal output input changed during rendering')
     target.mkdir(parents=True, exist_ok=True)
-    for file in sorted(p for p in stage.rglob('*') if p.is_file()):
-        relative = file.relative_to(stage)
+    # A label collision can leave an earlier, rejected rail plan in staging.
+    # Publish exactly the formal files and the accepted power snapshot.
+    for relative in sorted(accepted):
+        file = stage/relative
         output = target/relative
         if not output.resolve().is_relative_to(target.resolve()):
             raise ValueError('Formal artifact escapes the output directory')

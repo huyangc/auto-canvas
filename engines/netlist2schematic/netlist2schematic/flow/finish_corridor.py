@@ -54,7 +54,7 @@ def finish(row, par, options, budget, check):
         report['stop_reason'] = 'presentation'
         report['elapsed_seconds'] = round(perf_counter() - start, 6)
         return row, report
-    if budget.remaining(reserve=3.) <= 0:
+    if budget.remaining(reserve=EXPORT_RESERVE) <= 0:
         report['stop_reason'] = 'publication_reserve'
         report['elapsed_seconds'] = round(perf_counter() - start, 6)
         return row, report

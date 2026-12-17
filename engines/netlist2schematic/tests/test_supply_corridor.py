@@ -207,6 +207,18 @@ class WinnerTests(unittest.TestCase):
         self.assertIsNone(evidence)
         self.assertNotIn('finished_corridor', self.cleanup)
 
+    def test_verification_must_not_take_the_publication_reserve(self):
+        from netlist2schematic.flow.finish_corridor import EXPORT_RESERVE
+        now = [0.]
+        budget = DiagramBudget(20, clock=lambda: now[0])
+        def overrun(trial):
+            now[0] = 20. - EXPORT_RESERVE
+            return dict(status='valid')
+        selected, evidence = finish(self.row, self.api, self.options, budget, overrun)
+        self.assertIs(selected, self.row)
+        self.assertFalse(evidence['applied'])
+        self.assertEqual(evidence['stop_reason'], 'publication_reserve')
+
     def test_no_budget_or_explicit_opt_out_never_probes(self):
         def unexpected(row):
             self.fail('Cannot run a second export here')

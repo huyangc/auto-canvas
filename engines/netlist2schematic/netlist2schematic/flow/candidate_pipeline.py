@@ -393,7 +393,9 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
         notify_selection(selected[8])
     if strategy_mode('NETLIST2SCHEMATIC_RSI_SIGNAL_CORRIDOR') == 'interior':
         from netlist2schematic.flow.finish_corridor import finish
-        finished, evidence = finish(selected, par, routing, budget, presentation_check)
+        # A caller that only supplies an unbounded checker keeps its winner.
+        bounded = getattr(presentation_check, 'for_corridor', None)
+        finished, evidence = finish(selected, par, routing, budget, bounded)
         if evidence:
             report['supply_corridor'] = evidence
         if finished is not selected:
