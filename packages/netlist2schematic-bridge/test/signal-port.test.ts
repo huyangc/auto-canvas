@@ -33,6 +33,16 @@ it("continues an existing short stub without leaving an unused tail", () => {
   expect(seat.anchor.y).toBe(0);
 });
 
+it("tries a shorter lead when the preferred signal extension clips the power circle", () => {
+  const first = signalPortLeaf(branch());
+  const next = signalPortLeaf({
+    ...branch(),
+    powerCircles: [{ center: first.anchor, radius: 4 }],
+  });
+  expect(next.tap).toEqual(first.tap);
+  expect(next.anchor.x).toBeLessThan(first.anchor.x - 4);
+});
+
 it("exits an isolated host through its nearest pin face only", () => {
   const input = branch();
   input.lines = [];
