@@ -59,6 +59,13 @@ def connectivity(source, cell):
     doc = sp.to_document(devices)
     comps, nets = list(doc["components"]), dict(doc["nets"])
     index = {c["id"]: i for i, c in enumerate(comps)}
+    return (None, None, comps, nets, index, {}), devices
+
+
+def _recognition(devices):
+    # Only supported projections need the primary pipeline's structure data.
+    from netlist2schematic.layout import structured_placement as sp
+
     levels = sp.dl.compute_levels(devices)
     active = {
         net
@@ -67,13 +74,12 @@ def connectivity(source, cell):
         for net in (d.get("d"), d.get("s"), d.get("c"), d.get("e"))
         if net is not None
     }
-    meta = dict(
+    return dict(
         levels=levels["device_levels"],
         structs=sp._structures(devices),
         sym_pairs=[],
         attach=sp.legacy.attach_info(devices, levels["net_levels"], active),
     )
-    return (None, None, comps, nets, index, meta)
 
 
 class ProjectionBatch:
@@ -187,12 +193,17 @@ def _populate(batch, par, source, cell, options, policy, seconds, tradeoff,
     available = budget.remaining(reserve=reserve)
     if available < 0.25:
         return "publication_reserve"
-    connection = connectivity(source, cell) if parent is None else parent
+    if parent is None:
+        connection, devices = connectivity(source, cell)
+    else:
+        connection = parent
     if any(c.get("fixed") for c in connection[2]):
         return "fixed_component"
     model = compile_model(par, connection[2])
     if model is None:
         return "unsupported_incidence"
+    if parent is None:
+        connection[5].update(_recognition(devices))
     graph = correspondence(model)
     batch.model, batch.graph = model, graph
     report["correspondence"] = [
@@ -363,7 +374,11 @@ def compare(
     unreadable = (selection.get("presentation_eligibility", {}).get("stop_reason")
                   == "no_verified_presentation")
     recovery = missing or unreadable
-    reserve = 4.75 if recovery else 5.0
+    # A prebuilt row has already paid for search and cleanup. When it
+    # is the only remaining possibility, use the real checker's 3 s floor.
+    reserve = 5.0
+    if recovery:
+        reserve = 3.0 if prepared is not None else 4.75
     if prepared is None:
         prepared = prepare(par, source, cell, options, policy, seconds, tradeoff, check, budget,
                            parent=selected, reserve=4.75 if recovery else 14.0, recovery=recovery)

@@ -295,16 +295,17 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
     if direct:
         selected, selection, experiment = direct
     else:
-        # A routed four still needs a chance to pass presentation after SA.
-        # Protect one second above compare's 5 s export reserve even on
-        # requests whose ordinary finishing reserve is only a few seconds.
+        # Keep a comparison window above the ordinary 5 s export reserve.
+        # Bound it by the time left so a pending projection cannot starve
+        # the primary search on very short requests.
         deferred = prepared is not None and bool(prepared.options)
-        sa_reserve = max(finishing_reserve, 6.) if deferred else finishing_reserve
+        window = min(6., 0.75 * budget.remaining()) if deferred else 0.
+        sa_reserve = max(finishing_reserve, window)
         run_sa('2', reserve=sa_reserve)
         run_sa('3', reserve=sa_reserve)
         if results:
             results, selected, selection, cleanup = select_cleaned(
-                results, reserve=6. if deferred else 5.)
+                results, reserve=max(5., window))
         if prepared is not None:
             check_source()
             selected, selection, experiment = compare(
