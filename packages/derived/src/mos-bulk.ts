@@ -14,7 +14,11 @@ import {
   type ResolvedDocumentLogicalNets,
   type ResolvedLogicalNet,
 } from "./logical-net.js";
-import { supplyMarkerForSymbol, type SupplyDomain } from "./supply-marker.js";
+import {
+  supplyMarkerForSymbol,
+  type SupplyDomain,
+  type SupplyMarker,
+} from "./supply-marker.js";
 
 export type MosBulkKind = "nmos" | "pmos";
 export type MosBulkResolution =
@@ -58,7 +62,11 @@ const bulkRouteIndexes = registerDocumentCache(
   new WeakMap<SchematicDocument, BulkRouteIndex>(),
 );
 
-const bodyNetsByMembership = new WeakMap<readonly Net[], Map<string, Net>>();
+type BodyOrSupplyPin = "B" | SupplyMarker["pinName"];
+const netsByPin = new WeakMap<
+  readonly Net[],
+  Map<BodyOrSupplyPin, Map<string, Net>>
+>();
 const supplyMarkerInstances = new WeakMap<readonly Instance[], Instance[]>();
 
 function supplyMarkerCandidates(instances: Instance[]): readonly Instance[] {
@@ -73,28 +81,36 @@ function supplyMarkerCandidates(instances: Instance[]): readonly Instance[] {
   return markers;
 }
 
-/** First physical B membership in document order, including legacy duplicates. */
-function indexMosBodyNets(nets: readonly Net[]): Map<string, Net> {
-  const cached = bodyNetsByMembership.get(nets);
+/** Preserve the first physical membership in document order, including
+ * legacy duplicates. Only body and supply marker pin names are indexed.
+ * A caller can supply a different logical grouping of the same Nets. */
+function firstNetsByInstance(nets: readonly Net[], pinName: BodyOrSupplyPin) {
+  const index = netsByPin.get(nets);
+  const cached = index?.get(pinName);
   if (cached) return cached;
-  const bodies = new Map<string, Net>();
+  const byInstance = new Map<string, Net>();
   for (const net of nets) {
     for (const terminal of net.terminals) {
-      if (terminal.pinName === "B" && !bodies.has(terminal.instanceId))
-        bodies.set(terminal.instanceId, net);
+      if (terminal.pinName === pinName && !byInstance.has(terminal.instanceId))
+        byInstance.set(terminal.instanceId, net);
     }
   }
-  if (isFrozenSnapshot(nets)) bodyNetsByMembership.set(nets, bodies);
-  return bodies;
+  if (isFrozenSnapshot(nets))
+    netsByPin.set(nets, (index ?? new Map()).set(pinName, byInstance));
+  return byInstance;
 }
 
-function connectedMosBodyNet(document: SchematicDocument, instanceId: string) {
+function firstPinNet(
+  document: SchematicDocument,
+  instanceId: string,
+  pinName: BodyOrSupplyPin,
+) {
   if (isFrozenSnapshot(document.nets))
-    return indexMosBodyNets(document.nets).get(instanceId);
+    return firstNetsByInstance(document.nets, pinName).get(instanceId);
   return document.nets.find((net) =>
     net.terminals.some(
       (terminal) =>
-        terminal.instanceId === instanceId && terminal.pinName === "B",
+        terminal.instanceId === instanceId && terminal.pinName === pinName,
     ),
   );
 }
@@ -401,13 +417,7 @@ function drawnSupplyNets(
   for (const instance of supplyMarkerCandidates(document.instances)) {
     const marker = supplyMarkerForSymbol(instance.symbolId);
     if (!marker) continue;
-    const net = document.nets.find((candidate) =>
-      candidate.terminals.some(
-        (terminal) =>
-          terminal.instanceId === instance.id &&
-          terminal.pinName === marker.pinName,
-      ),
-    );
+    const net = firstPinNet(document, instance.id, marker.pinName);
     if (!net) continue;
     markerNetByInstanceId.set(instance.id, net);
     if (marker.domain !== "vdd") continue;
@@ -523,7 +533,7 @@ function createMosBulkRead(
     return evidenceByNet.get(netId) ?? [];
   };
   return {
-    bodyNets: indexMosBodyNets(document.nets),
+    bodyNets: firstNetsByInstance(document.nets, "B"),
     unconnectedBodies: new Set(
       document.noConnects.flatMap(({ endpoint }) =>
         endpoint.kind === "terminal" && endpoint.pinName === "B"
@@ -669,7 +679,7 @@ function resolveInstanceBody(
 
   const connectedNet = read
     ? read.bodyNets.get(instance.id)
-    : connectedMosBodyNet(document, instance.id);
+    : firstPinNet(document, instance.id, "B");
   // A body alone on the Net its own policy binding named, with no geometry,
   // no name and no Cell terminal, is what a paste or a deleted supply marker
   // left behind — not a connection anybody drew. Reading it as one strands
@@ -893,7 +903,7 @@ export function strandedMosBulkNet(
       ? document.instances.find((candidate) => candidate.id === instanceOrId)
       : instanceOrId;
   if (!instance?.mosBulkBinding || !mosBulkKind(instance)) return undefined;
-  const net = connectedMosBodyNet(document, instance.id);
+  const net = firstPinNet(document, instance.id, "B");
   return net && isStrandedBulk(document, instance, net) ? net : undefined;
 }
 
@@ -978,7 +988,7 @@ export function resolveDetachedMosBulkDefault(
     : undefined;
   return detachedBulkDefault(
     document,
-    connectedMosBodyNet(document, instance.id),
+    firstPinNet(document, instance.id, "B"),
     configured,
   );
 }

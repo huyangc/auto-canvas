@@ -1,11 +1,11 @@
+import { plannedContacts } from "../planning-reuse.js";
 import {
-  deriveDocumentContactEvidence,
   deriveElectricalTopologyProjection,
   diagnoseLabelClearance,
   endpointKey,
   isSchematicAnnotationVisible,
   resolveEndpointConnection,
-  resolveDocumentLogicalNets,
+  resolveCommittedDocumentLogicalNets,
   resolveVisualAnchor,
   visibleInstanceBounds,
 } from "@icm/derived";
@@ -369,8 +369,7 @@ export function countSignalEnvelopeBreachesV2(
       }
     }
   }
-  let contactEvidence:
-    ReturnType<typeof deriveDocumentContactEvidence> | undefined;
+  let contactEvidence: ReturnType<typeof plannedContacts> | undefined;
   const wrapsDirectReturn = (
     net: string,
     segments: readonly Segment[],
@@ -378,8 +377,10 @@ export function countSignalEnvelopeBreachesV2(
   ) => {
     const returns = directReturns.get(net);
     if (!returns) return false;
-    const { byEndpointKey } = (contactEvidence ??=
-      deriveDocumentContactEvidence(document, resolver));
+    const { byEndpointKey } = (contactEvidence ??= plannedContacts(
+      document,
+      resolver,
+    ));
     return returns.some(({ base, from, to }) => {
       const routes = routePairs.filter(({ netId }) => netId === base);
       const start = routeEndpointNodeId(byEndpointKey, base, from);
@@ -466,7 +467,7 @@ export function countUpsideDownLabelsV2(
     (a) => uprightLabelRotationV2(a) === 0,
   );
   if (!rotated.length) return 0;
-  const logical = resolveDocumentLogicalNets(document);
+  const logical = resolveCommittedDocumentLogicalNets(document);
   return rotated.filter((annotation) => {
     if (
       !isSchematicAnnotationVisible(

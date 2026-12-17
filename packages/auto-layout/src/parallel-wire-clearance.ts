@@ -1,5 +1,5 @@
 import {
-  resolveDocumentLogicalNets,
+  resolveCommittedDocumentLogicalNets,
   resolveDocumentRoutingGeometry,
   unitDirection,
 } from "@icm/derived";
@@ -86,7 +86,7 @@ function scalarWire(route: Route) {
 
 function wireSpans(doc: SchematicDocument, res: SymbolResolver) {
   return planningMemo(doc, res, "parallel-wire-spans", () => {
-    const logical = resolveDocumentLogicalNets(doc);
+    const logical = resolveCommittedDocumentLogicalNets(doc);
     const geometry = resolveDocumentRoutingGeometry(doc, res);
     const spans: Span[] = [];
     const angled: AngledSegment[] = [];

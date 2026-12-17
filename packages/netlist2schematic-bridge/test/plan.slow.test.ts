@@ -286,7 +286,11 @@ it
       signal: controller.signal,
     }).catch((e: Error) => e);
     try {
-      await expect.poll(() => existsSync(pidFile), { interval: 10 }).toBe(true);
+      // A busy host can take over a second to start the worker. The one-second
+      // abort budget below starts only once the process is running.
+      await expect
+        .poll(() => existsSync(pidFile), { interval: 10, timeout: 3000 })
+        .toBe(true);
       const pid = Number(readFileSync(pidFile, "utf8"));
       await new Promise((resolve) => setTimeout(resolve, 150));
       const before = performance.now();

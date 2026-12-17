@@ -579,12 +579,12 @@ export class MinHeap<T extends { f: number }> {
     let i = d.length - 1;
     while (i > 0) {
       const p = (i - 1) >> 1;
-      if (d[p]!.f <= d[i]!.f) break;
-      const tmp = d[p]!;
-      d[p] = d[i]!;
-      d[i] = tmp;
+      const parent = d[p]!;
+      if (parent.f <= item.f) break;
+      d[i] = parent;
       i = p;
     }
+    d[i] = item;
   }
   pop(): T | undefined {
     const d = this.data;
@@ -592,20 +592,21 @@ export class MinHeap<T extends { f: number }> {
     const top = d[0]!;
     const last = d.pop()!;
     if (d.length) {
-      d[0] = last;
+      // Lift children into the hole. Keep the left child on equal costs
+      // and stop at a tie with the replacement, preserving route order.
       let i = 0;
       for (;;) {
-        const l = i * 2 + 1;
-        const r = l + 1;
-        let sm = i;
-        if (l < d.length && d[l]!.f < d[sm]!.f) sm = l;
-        if (r < d.length && d[r]!.f < d[sm]!.f) sm = r;
-        if (sm === i) break;
-        const tmp = d[i]!;
-        d[i] = d[sm]!;
-        d[sm] = tmp;
-        i = sm;
+        const left = i * 2 + 1;
+        if (left >= d.length) break;
+        const right = left + 1;
+        let child = d[left]!.f < last.f ? left : i;
+        const cost = child === i ? last.f : d[left]!.f;
+        if (right < d.length && d[right]!.f < cost) child = right;
+        if (child === i) break;
+        d[i] = d[child]!;
+        i = child;
       }
+      d[i] = last;
     }
     return top;
   }

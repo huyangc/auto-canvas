@@ -245,34 +245,24 @@ function routeTree(
   const { termNodes, ownLandingMap, exteriorPenalty, unitClear, termBox } =
     pins;
 
-  // Congestion changes between nets but stays constant while a tree
-  // grows. Cache occupancy per vertex, across both arrival directions
-  // and all terminals. Keep the actual owner sets for crossing costs.
+  // Congestion is fixed while the tree grows. Project the occupied
+  // vertices once so the search can look up empty space directly.
   const flags = new Uint8Array(W * H);
   const touch = 1,
     horizontal = 2,
     vertical = 4,
     pass = 8,
-    known = 16,
-    inTree = 32;
-  const occupancy = (vertex: number) => {
-    const cached = flags[vertex]!;
-    if (cached & known) return cached;
-    const touched = congestion.nodeTouch.get(vertex);
-    const h = congestion.horizPass.get(vertex);
-    const v = congestion.vertPass.get(vertex);
-    const value =
-      cached |
-      known |
-      (touched && touched.size > (touched.has(netId) ? 1 : 0) ? touch : 0) |
-      (h && h.size > (h.has(netId) ? 1 : 0) ? horizontal : 0) |
-      (v && v.size > (v.has(netId) ? 1 : 0) ? vertical : 0) |
-      (h?.size || v?.size ? pass : 0);
-    flags[vertex] = value;
-    return value;
+    inTree = 16;
+  const mark = (owners: Map<number, Set<string>>, bit: number) => {
+    for (const [vertex, ids] of owners) {
+      if (ids.size === 0) continue;
+      if (bit !== touch) flags[vertex] = flags[vertex]! | pass;
+      if (ids.size > 1 || !ids.has(netId)) flags[vertex] = flags[vertex]! | bit;
+    }
   };
-  // Grow this tree in insertion order. A newly joined vertex may not have
-  // been checked for congestion yet, so keep membership separate from known.
+  mark(congestion.nodeTouch, touch);
+  mark(congestion.horizPass, horizontal);
+  mark(congestion.vertPass, vertical);
   const treeList: Point[] = [];
   const join = (vk: number) => {
     if (flags[vk]! & inTree) return;
@@ -373,11 +363,11 @@ function routeTree(
           : 0;
         if (strictLegal && foreignEdgeCount > 0) continue;
 
-        const occupied = occupancy(nVk);
+        const occupied = flags[nVk]!;
         const nForeignTouch = (occupied & touch) !== 0;
         const nForeignSameAxis =
           (occupied & (horiz ? horizontal : vertical)) !== 0;
-        const nPassCross = !(occupied & pass)
+        const nPassCross = !(occupied & (horiz ? vertical : horizontal))
           ? undefined
           : horiz
             ? congestion.vertPass.get(nVk)
@@ -403,7 +393,7 @@ function routeTree(
           continue;
         }
 
-        if (isBend && strictLegal && occupancy(vk) & pass) continue;
+        if (isBend && strictLegal && flags[vk]! & pass) continue;
 
         const sdx = Math.sign(p1x - p0x);
         const sdy = Math.sign(p1y - p0y);

@@ -1,6 +1,6 @@
+import { plannedGeometry } from "../planning-reuse.js";
 import {
   resolveEndpointConnection,
-  resolveRouteGeometry,
   type visibleInstanceBounds,
 } from "@icm/derived";
 import {
@@ -248,11 +248,7 @@ export function countPinDeparturesV2(
     }
   };
   for (const route of document.routes) {
-    const centerline = resolveRouteGeometry(
-      document,
-      resolver,
-      route,
-    )?.centerline;
+    const centerline = plannedGeometry(document, resolver, route)?.centerline;
     if (!centerline || centerline.length < 2) continue;
     checkEndpoint(route.start, centerline, true);
     checkEndpoint(routeEnd(route), centerline, false);

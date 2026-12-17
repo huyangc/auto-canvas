@@ -2,6 +2,7 @@ import { createRoutePath, freezeSnapshot } from "@icm/model";
 import { createEmptyDocument } from "@icm/model";
 import { describe, expect, it } from "vitest";
 
+import { resolveDocumentLogicalNets } from "./logical-net.js";
 import {
   deriveMosBulkRouteFamily,
   drawnNegativeSupplyNet,
@@ -237,6 +238,51 @@ describe("MOS bulk resolution", () => {
     // Policy explains membership; it never writes it, and it draws no lead.
     expect(nmos?.materialized).toBe(false);
     expect(mosBulkShouldBeVisible(document, "M1")).toBe(false);
+  });
+
+  it("tracks the first matching supply pin across edits and immutable net replacements", () => {
+    const draft = withSupplyMarkers();
+    draft.nets.unshift({
+      id: "other-pin",
+      terminals: [{ instanceId: "VDD1", pinName: "0" }],
+    });
+    draft.nets.push({
+      id: "second",
+      terminals: [{ instanceId: "VDD1", pinName: "P" }],
+    });
+    const before = freezeSnapshot(structuredClone(draft));
+    for (const document of [draft, before]) {
+      expect(drawnSupplyNet(document, "ground")?.id).toBe("net-gnd");
+      expect(drawnSupplyNet(document, "vdd")?.id).toBe("net-vdd");
+    }
+    draft.nets.find((net) => net.id === "net-vdd")!.terminals.shift();
+    const after = freezeSnapshot({
+      ...before,
+      nets: structuredClone(draft.nets),
+    });
+    expect(drawnSupplyNet(draft, "vdd")?.id).toBe("second");
+    expect(drawnSupplyNet(after, "vdd")?.id).toBe("second");
+    expect(drawnSupplyNet(before, "vdd")?.id).toBe("net-vdd");
+  });
+
+  it("uses the caller's logical grouping for the same physical supply pin", () => {
+    const document = withSupplyMarkers();
+    document.nets.push({ id: "aux", terminals: [] });
+    const snapshot = freezeSnapshot(document);
+    const joined = resolveDocumentLogicalNets({
+      ...snapshot,
+      connectivityEvidence: ["net-vdd", "aux"].map((netId) => ({
+        id: netId,
+        kind: "name-claim",
+        netId,
+        name: "AVDD",
+        scope: "global",
+        owner: { kind: "global-declaration", sourceNetId: netId },
+      })),
+    });
+    expect(drawnSupplyNet(snapshot, "vdd")?.id).toBe("net-vdd");
+    expect(drawnSupplyNet(snapshot, "vdd", joined)?.id).toBe("aux");
+    expect(drawnSupplyNet(snapshot, "vdd")?.id).toBe("net-vdd");
   });
 
   it("follows a supply the author named rather than marked", () => {

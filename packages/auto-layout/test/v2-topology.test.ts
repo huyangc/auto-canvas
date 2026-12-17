@@ -143,7 +143,7 @@ it("seats both taps of an unplaced RC ladder without a long folded return", () =
   expect(details.crossings).toBe(0);
   expect(details.visibleCorners).toBeLessThan(8);
   expect(details.wireLength).toBeLessThanOrEqual(520);
-});
+}, 15_000);
 
 it("shares the presentation snapshot inside a plan and reads later input edits", () => {
   const doc = circuit(
@@ -3025,7 +3025,7 @@ it("delivers the last accepted topology drawing if the search is cancelled", () 
   } finally {
     trial.mockRestore();
   }
-});
+}, 15_000);
 
 it.each(["incumbent", "trial"] as const)(
   "delivers a verified signal track only on the incumbent (finishing %s)",

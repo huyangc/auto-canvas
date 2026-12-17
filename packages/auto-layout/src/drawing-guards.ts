@@ -1,7 +1,11 @@
 import { preservesDrawingReflections } from "./drawing-ports.js";
 import { visibleInstanceBounds } from "@icm/derived";
 import { compareLabelReadings } from "./drawing-labels.js";
-import { plannedGeometry, planningMemo } from "./planning-reuse.js";
+import {
+  snapshotRead,
+  plannedGeometry,
+  planningMemo,
+} from "./planning-reuse.js";
 import { preservesReadableRcBranches } from "./series-rc-layout.js";
 import { retainsRcBends, seriesRcReading } from "./series-rc-reading.js";
 import {
@@ -192,11 +196,12 @@ export function checkedDrawing(
     readabilityRegressed(final, after, resolver, stopped) !== false
   )
     return;
-  const rails = (d: SchematicDocument) => {
-    const { rails } = classifyNets(d, resolver);
-    if (stopped()) return;
-    return railCrossingMetrics(d, resolver, rails).violations;
-  };
+  const rails = (d: SchematicDocument) =>
+    snapshotRead(d, resolver, "rail-violations", () => {
+      const { rails } = classifyNets(d, resolver);
+      if (stopped()) return;
+      return railCrossingMetrics(d, resolver, rails).violations;
+    });
   if (stopped()) return;
   const railCount = rails(after);
   if (railCount === undefined || stopped()) return;

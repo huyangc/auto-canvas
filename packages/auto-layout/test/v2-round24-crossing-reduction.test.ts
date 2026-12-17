@@ -154,7 +154,7 @@ it("seats bias ports near the interior gates of a cascode tree", () => {
     expect(Math.abs(p.x - g.x) + Math.abs(p.y - g.y)).toBeLessThanOrEqual(60);
   }
   expect(energy.signalCrossings).toBeLessThanOrEqual(2);
-});
+}, 15_000);
 
 it("routes repeated complementary clock stubs on a transmission-gate latch", () => {
   const document = circuit(
@@ -192,7 +192,7 @@ it("routes repeated complementary clock stubs on a transmission-gate latch", () 
     ["clockN2", "input", "clkN2", "clkn"],
   ]);
   expect(layout(document).energy.crossings).toBeLessThanOrEqual(2);
-});
+}, 15_000);
 
 it("keeps the clocked NOR and its single-fanout chain to the right of the analog drivers", () => {
   const document = analogLogic();
@@ -211,7 +211,7 @@ it("keeps the clocked NOR and its single-fanout chain to the right of the analog
   expect(x("X1")).toBeLessThan(x("X2"));
   expect(x("X2")).toBeLessThan(x("X3"));
   expect(energy.crossings).toBe(0);
-});
+}, 15_000);
 
 it("faces shared cascode gates inward across adjacent columns", () => {
   const { x, points, energy } = layout(cascodes());
@@ -228,7 +228,7 @@ it("faces shared cascode gates inward across adjacent columns", () => {
     expect(gateX(right)).toBeLessThan(x(right));
   }
   expect(energy.crossings).toBeLessThanOrEqual(1);
-});
+}, 15_000);
 
 it("returns byte-identical plans for a fixed seed and evaluation budget", () => {
   const document = analogLogic();

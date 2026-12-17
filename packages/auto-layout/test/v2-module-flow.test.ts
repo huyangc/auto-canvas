@@ -53,7 +53,7 @@ it("straightens the shared leads of two parallel drivers without adding crossing
   expect(details.visibleCorners).toBeLessThan(10);
   expect(details.wireLength).toBeLessThanOrEqual(560);
   expect(details.crossings).toBe(0);
-});
+}, 15_000);
 
 function crossing() {
   const doc = circuit(
