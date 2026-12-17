@@ -227,7 +227,13 @@ class ProjectionRecovery(unittest.TestCase):
         self.assertGreater(budget.remaining(), 5)
         self.assertEqual(pipeline["selection"]["presentation_eligibility"]["checks"][0]["status"], "valid")
 
-    def test_projection_check_can_follow_a_slow_primary_check(self):
+    def test_verified_primary_has_a_publication_margin_for_optional_checks(self):
+        for remaining, expect_trial in [(3.5, False), (4.5, True)]:
+            with self.subTest(remaining=remaining):
+                self.out = self.net.parent / f"trial-{remaining}"
+                self._check_after_primary(remaining, expect_trial)
+
+    def _check_after_primary(self, remaining, expect_trial):
         from netlist2schematic.flow import presentation_eligibility as checks
         now = [0.]
         budget = run_flow.DiagramBudget(12, clock=lambda: now[0])
@@ -236,7 +242,7 @@ class ProjectionRecovery(unittest.TestCase):
         def check(row):
             checked.append(row[8])
             if row[8] != "4":
-                now[0] = 7.5
+                now[0] = 12. - remaining
             return {"status": "valid", "assignment": dict(names=5, ambiguous=0, far=0)}
 
         with (
@@ -248,8 +254,14 @@ class ProjectionRecovery(unittest.TestCase):
         ):
             report = self.runflow(time_seconds=12)
         self.assertIn(checked[0], ("2", "3"))
-        self.assertEqual(checked[-1], "4")
-        self.assertEqual(report["candidate_pipeline"]["selected_candidate"], "4")
+        pipeline = report["candidate_pipeline"]
+        if expect_trial:
+            self.assertEqual(checked[-1], "4")
+            self.assertEqual(pipeline["selected_candidate"], "4")
+        else:
+            self.assertNotIn("4", checked)
+            self.assertEqual(pipeline["selected_candidate"], checked[0])
+            self.assertEqual(pipeline["composition"]["reason"], "publication_reserve")
 
     def test_definitive_projection_failure_releases_the_primary_budget(self):
         from netlist2schematic.flow import presentation_eligibility as checks
