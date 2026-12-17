@@ -4,6 +4,9 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 
 | Task | File | Change |
 | --- | --- | --- |
+| T277 | `netlist2schematic/rendering/ground_ink.py` | Fit the bars of a ground symbol into the actual signal clearance. |
+| T277 | `netlist2schematic/rendering/sa_render.py` | End crowded ground leads at the real contact and use the fitted artwork. |
+| T277 | `tests/test_ground_ink.py` | Exercise directed and ordinary ground contacts next to signal wires. |
 | T277 | `tools/measure_supply_corridor.py` | Measure verified exported signals against fixed tap offsets separately from symbol positions. |
 | T277 | `tests/test_measure_supply_corridor.py` | Exercise boundary returns, independent ports, overlaps and marker-only movement. |
 | T277 | `tests/test_retained_defaults.py` | Check the two independent supply policies alongside the established routing and layout defaults. |
