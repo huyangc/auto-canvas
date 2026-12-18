@@ -58,3 +58,28 @@ setup step for each job.
 ## Notes for the implementer
 
 The installation minimum remains independent of the Node major tested in CI.
+
+## Follow-up after the first hosted run
+
+The first Check run selected Node 26.15.0. Twelve real HTTP tests for the
+Notebook mount failed with 404. On the same checkout, the two affected files
+passed 86 tests with Node 26.7.0 and reproduced all twelve failures with
+26.15.0. Passing Hono's incoming request as the options of a new Request
+calls a native `duplex` getter on a wrapper. It throws before routing.
+
+Extend the original configuration-only scope to the following two files to
+preserve the documented behavior under Node 26.
+
+- `apps/server/src/server-main.ts` for both URL rewrites, Notebook and the
+  loopback proxy. Transfer the HTTP method, headers, body stream and
+  cancellation signal explicitly. Keep the existing mount, origin checks,
+  unsupported-method response and database behavior.
+- `apps/server/src/server-main.test.ts` for a real HTTP test through a
+  loopback TLS proxy. Confirm the public scheme, body and headers reach the
+  application and mismatched origins remain forbidden.
+
+Reproduce the additional failure first, then rerun both server files with
+a temporary PostgreSQL 16 database under Node 26.7.0 and 26.15.0. Run the
+rest of the server suite, type checking and formatting. Recheck the regular
+workflow and the V2 daily selection without pinning a patch version or
+relaxing a test.

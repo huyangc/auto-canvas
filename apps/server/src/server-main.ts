@@ -20,6 +20,15 @@ import { migrate } from "./migrate.js";
 import { publicUrl } from "./public-url.js";
 import { serveEditor } from "./static-editor.js";
 
+// Hono wraps the incoming request. Using that wrapper as RequestInit
+// reads the native duplex getter, which throws on Node 26.15. Forward
+// the stream and cancellation signal without cloning or buffering.
+function requestAtUrl(url: URL, request: Request): Request {
+  const { method, headers, body, signal } = request;
+  const init = { method, headers, body, signal, duplex: "half" as const };
+  return new Request(url, init);
+}
+
 interface StartOptions {
   env?: Readonly<Record<string, string | undefined>>;
   argv?: readonly string[];
@@ -129,7 +138,7 @@ export async function startServer({
           );
           if (auth.mode !== "notebook")
             return app.fetch(
-              url.href === request.url ? request : new Request(url, request),
+              url.href === request.url ? request : requestAtUrl(url, request),
               bindings,
             );
           // Notebook mode is reachable only through notebook's /@notebook mount.
@@ -138,7 +147,7 @@ export async function startServer({
             return Response.json({ error: "Not found" }, { status: 404 });
           let mounted: Request;
           try {
-            mounted = new Request(stripped, request);
+            mounted = requestAtUrl(stripped, request);
           } catch {
             // Fetch cannot construct some methods (TRACE, CONNECT, TRACK).
             // No route accepts them, so they get the answer an unknown
