@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { executeTransaction } from "@icm/edit-engine";
 import { checkGate0Integrity, planAutoLayout } from "../src/index.js";
 import { corpusCases, loadCorpusFixture } from "./corpus-fixture.js";
+import { checkHistoryRoundTrip } from "./v2-history.js";
 
 describe("First-principles Auto-Layout Engine v2 (full corpus)", () => {
   it("plans all 10 corpus circuits natively with Gate 0 integrity and zero fallbacks", () => {
@@ -40,4 +41,10 @@ describe("First-principles Auto-Layout Engine v2 (full corpus)", () => {
       ).toBe(true);
     }
   }, 60_000);
+});
+
+describe("First-principles Auto-Layout Engine v2", () => {
+  it("is strictly deterministic for a fixed seed and supports DocumentHistory undo/redo", () => {
+    checkHistoryRoundTrip(12);
+  }, 30_000);
 });

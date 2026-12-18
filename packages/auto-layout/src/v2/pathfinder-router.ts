@@ -245,24 +245,30 @@ function routeTree(
   const { termNodes, ownLandingMap, exteriorPenalty, unitClear, termBox } =
     pins;
 
-  // Congestion is fixed while the tree grows. Project the occupied
-  // vertices once so the search can look up empty space directly.
+  // Congestion is fixed while the tree grows. Read each reached vertex
+  // once. A short search should not scan unrelated tracks on the grid.
   const flags = new Uint8Array(W * H);
   const touch = 1,
     horizontal = 2,
     vertical = 4,
     pass = 8,
-    inTree = 16;
-  const mark = (owners: Map<number, Set<string>>, bit: number) => {
-    for (const [vertex, ids] of owners) {
-      if (ids.size === 0) continue;
-      if (bit !== touch) flags[vertex] = flags[vertex]! | pass;
-      if (ids.size > 1 || !ids.has(netId)) flags[vertex] = flags[vertex]! | bit;
-    }
+    inTree = 16,
+    known = 32;
+  const foreign = (owners: Set<string> | undefined) =>
+    owners && owners.size > 0 && (owners.size > 1 || !owners.has(netId));
+  const occupancy = (vk: number) => {
+    let state = flags[vk]!;
+    if (state & known) return state;
+    const h = congestion.horizPass.get(vk);
+    const v = congestion.vertPass.get(vk);
+    if (foreign(congestion.nodeTouch.get(vk))) state |= touch;
+    // Even a track owned only by this net blocks a strict bend.
+    if (h?.size || v?.size) state |= pass;
+    if (foreign(h)) state |= horizontal;
+    if (foreign(v)) state |= vertical;
+    flags[vk] = state | known;
+    return state;
   };
-  mark(congestion.nodeTouch, touch);
-  mark(congestion.horizPass, horizontal);
-  mark(congestion.vertPass, vertical);
   const treeList: Point[] = [];
   const join = (vk: number) => {
     if (flags[vk]! & inTree) return;
@@ -363,7 +369,7 @@ function routeTree(
           : 0;
         if (strictLegal && foreignEdgeCount > 0) continue;
 
-        const occupied = flags[nVk]!;
+        const occupied = occupancy(nVk);
         const nForeignTouch = (occupied & touch) !== 0;
         const nForeignSameAxis =
           (occupied & (horiz ? horizontal : vertical)) !== 0;

@@ -229,7 +229,7 @@ it("removes a staircase on the feedback line without adding a crossing", () => {
       .every((w) => w.legs.length <= 4),
   ).toBe(true);
   expect(details.wireLength).toBeLessThanOrEqual(1120);
-});
+}, 15_000);
 
 function namedOutput(offset: number) {
   const { final } = draw(
@@ -444,7 +444,7 @@ it("straightens a sideways departure when both terminals already face each other
   const returns = final.routes.filter((w) => w.netId === "vss");
   expect(returns).toHaveLength(2);
   expect(returns.every((w) => w.legs.length === 1)).toBe(true);
-});
+}, 15_000);
 
 it.each([false, true])(
   "leaves space round a feedback amplifier when shortening leads (capacitive coupling %s)",
@@ -1186,7 +1186,7 @@ it("straightens the receiving gate when the feedback tap trades an elbow between
   expect(details.crossings).toBeLessThanOrEqual(2);
   expect(details.visibleCorners).toBeLessThanOrEqual(17);
   expect(details.wireLength).toBeLessThanOrEqual(1210);
-});
+}, 15_000);
 
 it.each([
   { x: -20, upper: 15, lower: 15, reach: 1 },

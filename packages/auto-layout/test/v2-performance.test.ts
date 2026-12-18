@@ -49,9 +49,8 @@ it("retries interrupted ERC reads and shares completed scans only within one pla
   }
 });
 
-it("keeps equal-cost route order and refreshes occupancy when a shared track changes owners", () => {
+function straightRoute(ys: number[]) {
   const xs = [0, 10, 20, 30, 40, 50, 60];
-  const ys = [-10, 0, 10];
   const grid = {
     xs,
     ys,
@@ -108,6 +107,34 @@ it("keeps equal-cost route order and refreshes occupancy when a shared track cha
       ],
     ],
   };
+  return { grid, congestion, route, direct };
+}
+
+it("routes a short connection without checking owners on distant tracks", () => {
+  const ys = Array.from({ length: 32 }, (_, i) => 10 * i);
+  const { grid, congestion, route, direct } = straightRoute(ys);
+  for (const y of ys.slice(2)) {
+    addNetToCongestion(
+      "remote" + y,
+      [
+        [
+          { x: 0, y },
+          { x: 60, y },
+        ],
+      ],
+      grid,
+      congestion,
+    );
+  }
+  const lastRow = (ys.length - 1) * grid.xs.length;
+  const remote = congestion.horizPass.get(lastRow + 1)!;
+  const checkOwner = vi.spyOn(remote, "has");
+  expect(route()).toEqual(direct);
+  expect(checkOwner).not.toHaveBeenCalled();
+});
+
+it("keeps equal-cost route order and refreshes occupancy when a shared track changes owners", () => {
+  const { grid, congestion, route, direct } = straightRoute([-10, 0, 10]);
   const track = [
     [
       { x: 20, y: 0 },

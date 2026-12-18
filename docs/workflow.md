@@ -177,7 +177,7 @@ node scripts/codex-log.mjs tasks/T001-<slug> --round 2 --follow       # 供 Moni
 
 ### CI
 
-[CI 工作流](../.github/workflows/ci.yml) 在 PR 和推送到 `main` 时启动一个 `Check` 作业，使用 PostgreSQL 16。安装依赖后依次运行格式、文档链接、生成文档、器件库、类型、lint、deadcode、构建和 `pnpm test:local`。同一引用有新运行时会取消旧运行。浏览器测试、实机检查和 `*.slow.test.ts` 的执行范围见[测试指南](testing/README.md)；负责人将任务要求的本地验收证据写进 PR。
+[CI 工作流](../.github/workflows/ci.yml) 在 PR 和推送到 `main` 时启动一个 `Check` 作业，使用 PostgreSQL 16。安装依赖后依次运行格式、文档链接、生成文档、器件库、类型、lint、deadcode、构建和 `pnpm test:local`。同一引用有新运行时会取消旧运行。[V2 每日检查](../.github/workflows/auto-layout-daily.yml) 定于北京时间每天 02:23 运行 V2 完整搜索慢测试，也可以从 Actions 手动触发。PR 仍需按上文要求在本地重跑完整慢测试并附上证据。浏览器测试、实机检查和 `*.slow.test.ts` 的执行范围见[测试指南](testing/README.md)；负责人将任务要求的本地验收证据写进 PR。
 
 ### 手动运行独立 PR 评审
 

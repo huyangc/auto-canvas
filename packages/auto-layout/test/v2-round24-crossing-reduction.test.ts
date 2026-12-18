@@ -9,6 +9,7 @@ import { checkGate0Integrity, computeEnergyV2 } from "../src/v2/energy.js";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
 import { buildInitialState } from "../src/v2/placer-stages.js";
 import { circuit } from "./document-fixture.js";
+import { analogLogic, namedPorts } from "./v2-search-fixtures.js";
 
 const resolver = createProjectSymbolResolver(
   createEmptyProject("crossing-reduction", "Crossing reduction"),
@@ -46,29 +47,6 @@ function layout(document: SchematicDocument, options: AutoLayoutOptions = {}) {
   };
 }
 
-function namedPorts(
-  document: SchematicDocument,
-  ports: [
-    netId: string,
-    direction: "input" | "output",
-    id: string,
-    name?: string,
-  ][],
-) {
-  document.netlist = {
-    name: "crossing_fixture",
-    formalParameters: [],
-    terminals: ports.map(([netId, direction, id, name = netId]) => ({
-      id: `terminal-${netId}`,
-      name,
-      direction,
-      netId,
-      interfaceInstanceIds: [id],
-    })),
-  };
-  return document;
-}
-
 function cascodes() {
   const document = circuit(
     {
@@ -102,41 +80,6 @@ function cascodes() {
     ["V_b1", "input", "bias1"],
     ["V_b2", "input", "bias2"],
     ["drainR", "output", "output"],
-  ]);
-}
-
-function analogLogic() {
-  const document = circuit(
-    {
-      drive: "port",
-      clock: "port",
-      output: "port",
-      ground: "ground",
-      power: "vdd-port",
-      first: "nmos",
-      steer: "nmos",
-      load1: "resistor",
-      load2: "resistor",
-      X1: "nor-gate",
-      X2: "inverter",
-      X3: "inverter",
-    },
-    {
-      vin: ["drive.P", "first.G"],
-      clk: ["clock.P", "X1.B"],
-      signal: ["first.D", "load1.2", "steer.G"],
-      data: ["steer.D", "load2.2", "X1.A"],
-      next: ["X1.Y", "X2.A"],
-      last: ["X2.Y", "X3.A"],
-      out: ["X3.Y", "output.P"],
-      gnd: ["ground.P", "first.S", "steer.S"],
-      vdd: ["power.P", "load1.1", "load2.1"],
-    },
-  );
-  return namedPorts(document, [
-    ["vin", "input", "drive"],
-    ["clk", "input", "clock"],
-    ["out", "output", "output"],
   ]);
 }
 
@@ -229,12 +172,3 @@ it("faces shared cascode gates inward across adjacent columns", () => {
   }
   expect(energy.crossings).toBeLessThanOrEqual(1);
 }, 15_000);
-
-it("returns byte-identical plans for a fixed seed and evaluation budget", () => {
-  const document = analogLogic();
-  const plan = () =>
-    JSON.stringify(
-      planAutoLayout(document, resolver, { engine: "v2", search }),
-    );
-  expect(plan()).toBe(plan());
-}, 20_000);

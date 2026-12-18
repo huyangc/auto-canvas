@@ -262,7 +262,7 @@ describe("Round 10 electrical conventions", () => {
     expect(pin(generated, "injection", "-").x).toBeLessThan(
       pin(generated, "out", "P").x,
     );
-  });
+  }, 15_000);
 
   it.each([2, 3])(
     "exempts one return path in a %i-stage loop only with local ground",

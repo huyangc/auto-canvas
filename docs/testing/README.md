@@ -36,7 +36,7 @@ that build their own dependencies. Its worker count comes from
 task lanes on the machine, and every core on CI; a `--maxWorkers` flag on the
 command line overrides it. Files named `*.slow.test.ts` (also `.tsx`
 or `.mjs`) hold expensive full-search quality benchmarks and are excluded
-from the default Vitest projects, `pnpm check` and CI. `pnpm test:slow` opts
+from the default Vitest projects, `pnpm check` and pull-request CI. `pnpm test:slow` opts
 into the `slow` project and runs only those files. For auto-layout changes,
 Opus must rerun `pnpm test:slow` locally and post its results as required PR
 review evidence. Held-out drawings retain quick-mode validity, routing safety
@@ -47,6 +47,27 @@ In the same way, the full-search geometry of the current-source-tail pairs and
 of the source-degenerated differential branches, the 120-device stage chain
 and the 85-device layered chain run only in the slow suite; the default suite
 keeps quick-planning or smaller-input checks of the same invariants.
+
+### Daily V2 layout checks
+
+[Daily V2 layout](../../.github/workflows/auto-layout-daily.yml) runs the
+`packages/auto-layout/test/v2-*.slow.test.ts` files on the default branch.
+It is scheduled for 02:23 Asia/Shanghai (18:23 UTC) and can be dispatched
+manually in Actions. After installing dependencies, reproduce the job with
+
+```sh
+pnpm --filter @icm/auto-layout... --filter @icm/render-svg... build
+pnpm test:slow packages/auto-layout/test/v2- --maxWorkers=2 --reporter=verbose
+```
+
+The daily suite includes the large bilateral amplifier, repeated fixed-seed
+plans, the full undo/redo round trip and the timed eight-stage cascade.
+Pull requests keep quick amplifier and history checks, routed macro
+floorplans, single-run geometry and cancellation tests. The local review
+requirement still covers all slow tests. Use the `v2-` prefix for new V2
+full-search fixtures to include them in the daily run.
+
+### Browser tests
 
 `pnpm test:e2e:local` runs browser workflows;
 run `pnpm setup:e2e` once per machine or Playwright version when needed.

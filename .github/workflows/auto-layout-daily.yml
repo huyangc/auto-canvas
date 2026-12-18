@@ -1,0 +1,32 @@
+name: Daily V2 layout
+
+on:
+  schedule:
+    # 02:23 Asia/Shanghai. Avoid the start of the hour.
+    - cron: "23 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-v2-layout-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  full-search:
+    name: V2 full search
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.16.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @icm/auto-layout... --filter @icm/render-svg... build
+      - run: pnpm test:slow packages/auto-layout/test/v2- --maxWorkers=2 --reporter=verbose
