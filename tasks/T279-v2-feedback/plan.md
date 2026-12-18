@@ -175,3 +175,15 @@ a public replay. Measure the effects across all inputs and the reserved
 topologies, independently of the original energy metric. Recheck
 changed decisions against the unmodified control. Record the rejected
 development experiments separately from release results.
+
+## Separate a local return from adjacent arms
+
+The synthetic two-stage check exposed an overly broad grouping rule.
+Check the compiled feedback module and both signal roles on the same
+block. Distinguish its elements from a staggered neighbouring arm.
+Keep the axis of a facing pair, the span of a sensed divider to a
+rail and the final check on an internal series connection. Leave
+shared and ambiguous owners under the conservative rule. Add synthetic
+coverage of the distinction. Keep all existing assertions. Repeat
+the complete public measurements on Node 26 with the same data,
+seeds, budgets, groups and source checks.

@@ -206,3 +206,74 @@ it("keeps both ends of aligned parallel loads level, including across local grou
   expect(accepts(new Map(parts).set("b", part("b", 180, 140)))).toBe(false);
   expect(accepts(new Map(parts).set("b", part("b", 180, 100)))).toBe(true);
 });
+
+function localReturn(
+  side: "input" | "output",
+  shunt = false,
+  peer?: "other" | "shared",
+) {
+  const separate = peer === "other";
+  const shared = peer === "shared";
+  const driven = side === "output";
+  const { part, protect } = fixture(
+    {
+      stage: "opamp",
+      first: driven ? "capacitor" : "resistor",
+      second: driven ? "resistor" : "capacitor",
+      load: driven ? "capacitor" : "resistor",
+      ground: "ground",
+      input: "port",
+      output: "port",
+      ...(peer ? { next: "opamp" } : {}),
+    },
+    {
+      signal: driven
+        ? ["first.1", "stage.OUT", "load.1", ...(shared ? ["next.OUT"] : [])]
+        : ["first.1", "stage.IN-", "load.1"],
+      middle: ["first.2", "second.1"],
+      across: [
+        "second.2",
+        (separate ? "next" : "stage") + (driven ? ".IN-" : ".OUT"),
+        "output.P",
+        ...(shared ? ["next.IN-"] : []),
+      ],
+      GND: [
+        "ground.0",
+        "stage.IN+",
+        ...(shared ? ["next.IN+"] : []),
+        ...(shunt ? ["load.2"] : []),
+      ],
+      source: ["input.P", ...(shunt ? [] : ["load.2"])],
+      ...(separate
+        ? {
+            free: ["next.IN+"],
+            far: [driven ? "stage.IN-" : "stage.OUT"],
+            other: [driven ? "next.OUT" : "next.IN-"],
+          }
+        : {}),
+    },
+  );
+  const parts = new Map([
+    ["stage", part("stage", driven ? 0 : 200, 100)],
+    ["first", part("first", 80, 160)],
+    ["second", part("second", 80, 240)],
+    ["load", part("load", 140, 160)],
+  ]);
+  if (shared) parts.set("next", part("next", -80, 40));
+  const accepts = protect(parts, { x: 110, y: 100 });
+  return accepts(new Map(parts).set("load", part("load", 220, 160)));
+}
+
+it("does not tie a staggered input arm to the end of a local return", () => {
+  expect(localReturn("input")).toBe(true);
+  expect(localReturn("input", true)).toBe(false);
+});
+
+it("can separate a shunt at a driven output from a staggered return", () => {
+  expect(localReturn("output", true)).toBe(true);
+  expect(localReturn("output", true, "other")).toBe(false);
+});
+
+it("leaves a return shared by two blocks ambiguous", () => {
+  expect(localReturn("output", true, "shared")).toBe(false);
+});
