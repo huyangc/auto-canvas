@@ -26,6 +26,7 @@ import {
   prepareBranchesV2,
   finishBranchSpacingV2,
 } from "../src/v2/topology.js";
+import { paths } from "../src/v2/topology-trees.js";
 import { circuit } from "./document-fixture.js";
 
 const resolver = createProjectSymbolResolver(
@@ -772,3 +773,26 @@ it.each(["driver", "load"] as const)(
     ]);
   },
 );
+
+it("visits both direct elbows before deciding whether to generate detours", () => {
+  const a = { x: 0, y: 0 },
+    b = { x: 80, y: 60 };
+  const old = [a, { x: 20, y: 0 }, { x: 20, y: 60 }, b];
+  let consulted = false;
+  const choices = paths(a, b, [], 10, () => {
+    consulted = true;
+    return false;
+  });
+  expect(choices.next().value).toEqual([a, { x: 0, y: 60 }, b]);
+  expect(choices.next().value).toEqual([a, { x: 80, y: 0 }, b]);
+  expect(consulted).toBe(false);
+  expect(choices.next().done).toBe(true);
+  expect(consulted).toBe(true);
+  // Pruning fresh corridors still permits the retained channel.
+  const retained = [...paths(a, b, old, 10, () => false)];
+  expect(retained).toHaveLength(3);
+  expect(retained.at(-1)).toEqual(old);
+  const expanded = [...paths(a, b, old, 10, () => true)];
+  expect(expanded.length).toBeGreaterThan(retained.length);
+  expect(expanded.at(-1)).toEqual(old);
+});

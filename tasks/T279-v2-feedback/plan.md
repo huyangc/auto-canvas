@@ -107,7 +107,7 @@ Use the existing T274 per-input budgets and fingerprinting procedure.
 
 Both runs of the Linux job exceeded existing test limits. Keep the
 unchanged tests as a performance check. Profile placement and routing
-on the development fold and with the local Node 24 runner. Compare
+on the development fold using the local Node 26 runtime. Compare
 a smaller pre-emission search and conservative bounds on retained
 paths. Keep the full post-emission search, including its validation.
 Recheck on the original three full-corpus configurations. Report the
@@ -142,3 +142,36 @@ if it yields little benefit. Verify the decision with the public
 planner. Run all three paired profiles against the updated control.
 Separately measure the contribution of the early starts, keeping
 the later optimization in place in each comparison.
+
+## Release on Node 26
+
+Use Node 26 for all release comparisons and local checks. The performance
+baseline is main at `f589f1fa`, after #282. The next main revision
+`5ca52702` (#286) changed CI selection and the server's URL rewrites,
+with no change to any package, editor entry point or dependency lock.
+Verify the installed build against the frozen runtime files before
+publishing this revision.
+
+To check cumulative overhead, run the initial V2 planner at `133aada5`
+and this revision directly on every input from the same editor host.
+Reverse the paired order relative to the main experiment. Check the
+candidate's plans, edits, replay hashes and scores against the main run.
+Within the reserved topology groups report the 50 most costly native
+drawings selected by the control and also re-rank each side separately.
+Use these measurements only for validation.
+
+## Preserve functional relationships during joint placement
+
+A visual review found a better-scoring drawing that split an existing
+tapped branch. Treat this as a regression in this PR. Also check direct
+series elements and parallel loads on a shared signal. Extend the
+functional placement checks within the original paths. Do not infer
+relationships from labels or input order. Require two distinct outer
+nets for a series branch. A shared supply is insufficient for parallel
+elements. Use actual pin positions and allow a rotated or reflected
+group. Keep the ordinary verified layout available if a candidate
+breaks a protected group. Test positive and negative topologies and
+a public replay. Measure the effects across all inputs and the reserved
+topologies, independently of the original energy metric. Recheck
+changed decisions against the unmodified control. Record the rejected
+development experiments separately from release results.

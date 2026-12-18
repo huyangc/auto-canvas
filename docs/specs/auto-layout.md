@@ -2540,6 +2540,24 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   order of aligned copies. A shared supply alone does not establish
   such a relationship.
 
+  On each non-rail physical tree, keep the two ends of a series
+  connection together. Require two distinct passive devices and two
+  different outer logical nets. A tapped connection must also have
+  exactly two passive arms of the same known class. Do not lengthen
+  the Manhattan distance between their inner contacts. If those
+  contacts already face each other on one line, keep them facing on
+  a common line. The entire branch may turn.
+
+  A passive and a second passive or channel can form a parallel load.
+  Require the same outside net as well as the shared signal. Preserve
+  an existing side-by-side alignment and do not increase the sum of
+  endpoint separations. Keep an aligned complementary output column
+  when two opposite-polarity devices of one kind meet at their drains
+  on the same signal and have sources on opposite rails. Exclude pass
+  switches, tied controls and controls on rails from that column check.
+  These tests use actual contacts and electrical membership, independent
+  of reference designators.
+
   From a finished drawing with bends or crossings, allow up to three
   sweeps of 8,192 distinct proposals per branch search. Compare up to
   eight emitted trials from the first search,
