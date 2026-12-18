@@ -511,6 +511,37 @@ describe("startServer", () => {
     );
   });
 
+  it("preserves the public HTTPS origin and JSON requests behind a loopback proxy", async () => {
+    const server = await startServer({
+      env: listen,
+      argv: [],
+      createDb,
+      log: quiet,
+    });
+    try {
+      const host = `127.0.0.1:${server!.address.port}`;
+      const register = (origin: string) =>
+        fetch(`http://${host}/api/auth/register`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-forwarded-proto": "https",
+            origin,
+          },
+          body: JSON.stringify({
+            username: "p27000001",
+            password: "passphrase",
+          }),
+        });
+      expect((await register(`http://${host}`)).status).toBe(403);
+      const saved = await register(`https://${host}`);
+      expect(saved.status).toBe(201);
+      expect(saved.headers.get("set-cookie")).toMatch(/;\s*Secure\b/i);
+    } finally {
+      await server!.close();
+    }
+  });
+
   it("starts local mode and serves health as before", async () => {
     const server = await startServer({
       env: listen,
