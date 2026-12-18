@@ -102,3 +102,43 @@ inputs (964 topologies), 284 validation inputs (235 topologies) and 710
 quarantined inputs (613 topologies). SHA-256 of the split is
 `5ea7a0ca3dfea393ff44bc2f4d6f1708d8e5476a6c55a6ec8c14b7d2ae26b9ec`.
 Use the existing T274 per-input budgets and fingerprinting procedure.
+
+## Follow-up after the first PR check
+
+Both runs of the Linux job exceeded existing test limits. Keep the
+unchanged tests as a performance check. Profile placement and routing
+on the development fold and with the local Node 24 runner. Compare
+a smaller pre-emission search and conservative bounds on retained
+paths. Keep the full post-emission search, including its validation.
+Recheck on the original three full-corpus configurations. Report the
+difference from the previous PR head separately from gains over main.
+
+Cover both issues from independent review with synthetic circuits.
+A precomputed alternative can shorten a drawing after the original
+search removes its last corner. Always compare such an eligible
+alternative. Use the signal graph's directional classification for
+both ends of a one-hop connection, including tied channel and control
+pins. Keep the physical-tree and logical fanout checks.
+
+## Integration with the performance and test split
+
+The developer allowed longer per-test limits and a separate daily job
+for expensive V2 tests. PR #282 handles the split and the routing and
+verification optimizations. Use its single-lead and tree selection
+logic for both ordinary and joint trials. Review this PR against main
+after #282, keeping its original placement and scoring thresholds.
+Keep existing tests from main unchanged. Split the new synthetic RC
+return coverage into a projection check and a full replay test. Give
+the latter up to 60 seconds for two complete searches. Recheck these
+tests in the PR suite and in the V2 daily selection as appropriate.
+
+Compare the original independent branch placement with a single
+short sweep and different pose orderings on development inputs.
+Also test a second start from a lower-cost pin-guided projection with
+a distinct placement and the same supply grouping. Preserve the first
+start, time limits, grouping constraints, original search winner and
+replay checks. Avoid spending the additional search on large inputs
+if it yields little benefit. Verify the decision with the public
+planner. Run all three paired profiles against the updated control.
+Separately measure the contribution of the early starts, keeping
+the later optimization in place in each comparison.

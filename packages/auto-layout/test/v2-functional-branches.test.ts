@@ -22,6 +22,7 @@ import { constraints } from "../src/v2/topology-constraints.js";
 import { measure, symmetry } from "../src/v2/topology-cost.js";
 import { initialLayouts } from "../src/v2/topology-search.js";
 import {
+  topologyLayoutsV2,
   prepareBranchesV2,
   finishBranchSpacingV2,
 } from "../src/v2/topology.js";
@@ -129,7 +130,7 @@ it("keeps the gate level of corresponding mirror branches across different orien
   ]);
   const graph = connect(ir, parts, []);
   if (!graph) throw new Error("No graph");
-  const groups = functionalRelations(ir, graph, stop);
+  const groups = functionalRelations(ir, graph, resolver, stop);
   expect(groups?.pairs).toHaveLength(1);
   expect(groups?.placement(parts)).toBe(true);
   const lower = new Map(parts).set("b", part("b", 220, 120, "none"));
@@ -191,7 +192,7 @@ it("preserves a repeated row and its bit order only on a signal tree", () => {
       },
     ]);
     if (!graph) throw new Error("Missing array");
-    return functionalRelations(ir, graph, stop);
+    return functionalRelations(ir, graph, resolver, stop);
   }
   const signal = relations(false);
   expect(signal?.pairs).toHaveLength(3);
@@ -309,6 +310,7 @@ it("preserves each forward or vertical signal relation independently", () => {
       ],
     },
     graph,
+    resolver,
     stop,
   );
   expect(relations?.placement(parts)).toBe(true);
@@ -434,7 +436,7 @@ it("follows a matched pair to unique control loads even when the next branches a
       },
     ]);
     if (!graph) throw new Error("No graph");
-    return functionalRelations(local, graph, stop);
+    return functionalRelations(local, graph, resolver, stop);
   }
   const branches = links("separate");
   expect(branches?.pairs).toHaveLength(2);
@@ -452,7 +454,7 @@ it("follows a matched pair to unique control loads even when the next branches a
 
 it("keeps alternative placements of the same feedback branch after a rejected batch", () => {
   const { ir, guide, graph } = guideOf(feedbackStage());
-  const related = functionalRelations(ir, graph, stop);
+  const related = functionalRelations(ir, graph, resolver, stop);
   if (!related) throw new Error("Missing branch constraints");
   const prior = structuredClone(guide);
   let cancelled = false;
@@ -519,7 +521,7 @@ it.each([
     );
     const original = graph.parts.get("stage");
     const before = original?.pins.get(gate);
-    const related = functionalRelations(ir, graph, stop);
+    const related = functionalRelations(ir, graph, resolver, stop);
     if (!related || !original || !before?.outward.x)
       throw new Error("Missing control contact");
     const moves = jointPlacements(
@@ -589,7 +591,7 @@ it("keeps the left-to-right order of level controls within a shared bias row", (
   );
   const graph = connect(ir, parts, []);
   if (!graph) throw new Error("No graph");
-  const related = functionalRelations(ir, graph, stop);
+  const related = functionalRelations(ir, graph, resolver, stop);
   expect(related?.pairs).toHaveLength(3);
   expect(related?.placement(parts)).toBe(true);
   expect(related?.placement(new Map(parts).set("left", at("left", 220)))).toBe(
@@ -602,7 +604,7 @@ it("keeps the left-to-right order of level controls within a shared bias row", (
   const rows = new Map(parts).set("left", at("left", 200, 220));
   const staggered = connect(ir, rows, []);
   if (!staggered) throw new Error("No staggered graph");
-  const separate = functionalRelations(ir, staggered, stop);
+  const separate = functionalRelations(ir, staggered, resolver, stop);
   expect(
     separate?.placement(new Map(rows).set("left", at("left", 420, 220))),
   ).toBe(true);
@@ -673,3 +675,100 @@ it("shortens an empty channel in a routed return without changing its turns or t
   expect(after.total).toBeLessThan(before.total);
   expect(prior).toEqual(original);
 });
+
+it("compares both prepared branch placements when the ordinary drawing is already straight", () => {
+  const doc = circuit(
+    { top: "vdd-port", load: "resistor", bottom: "ground" },
+    { VDD: ["top.P", "load.1"], GND: ["load.2", "bottom.0"] },
+  );
+  const ir = compile(doc);
+  const base = generatePlacementCandidatesV2(ir, options)[0];
+  if (!base) throw new Error("Missing placement");
+  const route = (spacing: number, offset = 0) => {
+    const placements = new Map(base.placements);
+    for (const [index, id] of ["top", "load", "bottom"].entries()) {
+      placements.set(id, {
+        position: { x: index === 1 ? offset : 0, y: index * spacing },
+        rotation: 0,
+        mirror: "none",
+      });
+    }
+    return routeLayoutV2(ir, { ...base, placements }, resolver, options);
+  };
+  const guide = route(200, 80);
+  expect(guide.bends).toBeGreaterThan(0);
+  const intermediate = route(150);
+  const shorter = route(100);
+  const initial = emitAndPolishLayoutV2(ir, route(200), resolver, options);
+  if (!initial?.gate0.ok) throw new Error("Missing original drawing");
+  const original = { final: initial.finalDocument, result: initial.result };
+  const before = computeEnergyV2(original.final, resolver);
+  expect(before.details.visibleCorners).toBe(0);
+  expect(before.details.crossings).toBe(0);
+  const seen: (typeof guide)[] = [];
+  const winner = topologyLayoutsV2(
+    ir,
+    guide,
+    [],
+    original,
+    resolver,
+    options,
+    (trial, check) => {
+      seen.push(trial);
+      return emitAndPolishLayoutV2(ir, trial, resolver, options, [], check);
+    },
+    (emitted) => ({ final: emitted.finalDocument, result: emitted.result }),
+    stop,
+    undefined,
+    [intermediate, shorter],
+  );
+  expect(seen).toEqual([intermediate, shorter]);
+  const tx = replayEdits(doc, resolver, winner.result.edits);
+  if (!tx.ok) throw new Error("Failed to replay");
+  expect(tx.document).toEqual(winner.final);
+  expect(checkGate0Integrity(doc, winner.final, resolver).ok).toBe(true);
+  const after = computeEnergyV2(winner.final, resolver);
+  expect(after.details.visibleCorners).toBe(0);
+  expect(after.details.crossings).toBe(0);
+  expect(after.details.wireLength).toBeLessThan(before.details.wireLength);
+  expect(after.total).toBeLessThan(before.total);
+});
+
+it.each(["driver", "load"] as const)(
+  "does not treat a diode-connected %s as a one-way connection",
+  (which) => {
+    const inputs = which === "driver",
+      outputs = which === "load";
+    const { ir, graph } = guideOf(
+      circuit(
+        {
+          x: "nmos",
+          y: "nmos",
+          u: "pmos",
+          v: "pmos",
+          g: "ground",
+          p: "vdd-port",
+        },
+        {
+          VDD: ["p.P", "u.S", "v.S"],
+          GND: ["g.0", "x.S", "y.S"],
+          a: ["x.D", "u.G", inputs ? "x.G" : "u.D"],
+          b: ["y.D", "v.G", inputs ? "y.G" : "v.D"],
+          ...(inputs ? { uout: ["u.D"], vout: ["v.D"] } : {}),
+          ...(outputs ? { xin: ["x.G"], yin: ["y.G"] } : {}),
+        },
+      ),
+    );
+    const onlySources: typeof ir = {
+      ...ir,
+      stages: [],
+      mirrorGroups: [],
+      flowPairs: [],
+      groups: [{ id: "inputs", kind: "matched-pair", members: ["x", "y"] }],
+    };
+    const related = functionalRelations(onlySources, graph, resolver, stop);
+    expect(related?.pairs.map(({ a, b }) => [a.id, b.id])).toEqual([
+      ["x", "y"],
+    ]);
+  },
+);

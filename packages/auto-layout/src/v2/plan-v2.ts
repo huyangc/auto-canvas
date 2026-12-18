@@ -523,8 +523,15 @@ export function planAutoLayoutV2(
           const prepared = canProject
             ? prepareTopologyV2(ir, layouts, resolver, options, stopped)
             : [];
-          const earlyBranch = canProject
-            ? prepareBranchesV2(ir, layouts[0], resolver, options, stopped)
+          const earlyBranches = canProject
+            ? prepareBranchesV2(
+                ir,
+                layouts[0],
+                resolver,
+                options,
+                stopped,
+                prepared,
+              )
             : undefined;
           // Stage 4: Emit transaction edits, polish labels, and score with Energy v2 + Gate 0
           const emitClearLayout = (
@@ -724,7 +731,7 @@ export function planAutoLayoutV2(
               (o, stop) => finishTrial(o, stop, comparable),
               stopped,
               retain,
-              earlyBranch,
+              earlyBranches,
             );
             return passed(
               finishBranchSpacingV2(

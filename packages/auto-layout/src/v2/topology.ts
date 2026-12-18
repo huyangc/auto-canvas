@@ -68,8 +68,7 @@ export function prepareTopologyV2(
   )
     return [];
   const guides = [root];
-  const cost = (t: RoutedLayoutV2) =>
-    t.crossings * signalCost + t.bends + (t.wireLength / ir.grid) * spanCost;
+  const cost = (t: RoutedLayoutV2) => routeCost(t, ir.grid);
   const needsChannel = root.bends > 0 || root.crossings > 0;
   if (needsChannel && (options.search?.evaluations ?? 24) >= 4) {
     const others = layouts
@@ -151,15 +150,24 @@ function project(
   return stop() ? undefined : tentative;
 }
 
-// Small feedback circuits can lose a useful orientation during the
-// first alignment. Keep one independent branch placement from the raw
-// route before any emission. It has to beat the completed drawing.
+function routeCost(layout: RoutedLayoutV2, grid: number) {
+  return (
+    layout.crossings * signalCost +
+    layout.bends +
+    (layout.wireLength / grid) * spanCost
+  );
+}
+
+// Alignment can open a channel or remove a useful orientation. Keep the
+// raw route as the first start and add at most one aligned start before
+// emission. Both have to beat the completed drawing.
 export function prepareBranchesV2(
   ir: CompiledCircuitIR,
   guide: RoutedLayoutV2 | undefined,
   resolver: SymbolResolver,
   options: AutoLayoutOptions,
   stop: () => boolean,
+  prepared: readonly RoutedLayoutV2[] = [],
 ) {
   if (
     !guide ||
@@ -170,9 +178,40 @@ export function prepareBranchesV2(
     !eligible(ir, guide, options)
   )
     return;
+  const starts = [guide];
+  // Try one placement already aligned by the normal projections. Require
+  // a distinct pose and the same physical supply grouping as the guide.
+  const key = placementSignatureV2(guide.candidate);
+  let bestGuide = guide;
+  for (const start of prepared) {
+    if (stop()) return;
+    if (
+      start.candidate.localRailClusters === guide.candidate.localRailClusters &&
+      routeCost(start, ir.grid) < routeCost(bestGuide, ir.grid) &&
+      placementSignatureV2(start.candidate) !== key &&
+      eligible(ir, start, options)
+    )
+      bestGuide = start;
+  }
+  if (bestGuide !== guide) starts.push(bestGuide);
+  const proposals: RoutedLayoutV2[] = [];
+  for (const start of starts) {
+    if (stop()) return;
+    const layout = branchPlacement(ir, start, resolver, stop);
+    if (layout) proposals.push(layout);
+  }
+  return !stop() && proposals.length ? proposals : undefined;
+}
+
+function branchPlacement(
+  ir: CompiledCircuitIR,
+  guide: RoutedLayoutV2,
+  resolver: SymbolResolver,
+  stop: () => boolean,
+) {
   const graph = guideGraph(ir, guide);
   if (!graph || stop()) return;
-  const related = functionalRelations(ir, graph, stop);
+  const related = functionalRelations(ir, graph, resolver, stop);
   if (!related || stop()) return;
   const offers = initialLayouts(
     ir,
@@ -248,7 +287,7 @@ export function topologyLayoutsV2(
   finish: (emitted: EmitOutcomeV2, stop: () => boolean) => Drawing,
   stopped: () => boolean,
   onWinner?: (drawing: Drawing) => void,
-  earlyBranch?: RoutedLayoutV2,
+  earlyBranches: readonly RoutedLayoutV2[] = [],
 ) {
   const { evaluations = 24, deadline } = options.search ?? {};
   // A helper may have returned a partial result on interruption. Never
@@ -277,13 +316,7 @@ export function topologyLayoutsV2(
   if (stop() || !comparable(prior.final)) return prior;
   // Start a fresh comparison against the actual winner, including
   // its physical rail membership, caption owners and pin alignments.
-  return searchLayouts(
-    context,
-    prior,
-    evaluations,
-    earlyBranch ? [earlyBranch] : [],
-    true,
-  );
+  return searchLayouts(context, prior, evaluations, earlyBranches, true);
 }
 
 function searchLayouts(
@@ -298,16 +331,18 @@ function searchLayouts(
   const doc = original.final,
     seed = guide.candidate;
   const baseline = drawingEnergy(doc, resolver);
-  if (
-    stop() ||
-    (!baseline.details.visibleCorners && !baseline.details.crossings)
-  )
-    return original;
+  // Straight winners need no new moves, but the independent placement
+  // may still shorten the wire while keeping both counts at zero.
+  const straight =
+    !baseline.details.visibleCorners && !baseline.details.crossings;
+  if (stop() || (straight && !(joint && prepared.length))) return original;
   const prior = feedback(ir, seed, doc, resolver, stop);
   if (!prior || stop()) return original;
   const guards = constraints(ir, prior, seed, resolver);
   if (stop()) return original;
-  const related = joint ? functionalRelations(ir, prior, stop) : undefined;
+  const related = joint
+    ? functionalRelations(ir, prior, resolver, stop)
+    : undefined;
   if (stop() || (joint && !related)) return original;
   const keepsFeedback = joint
     ? feedbackLimit(ir, prior, resolver, stop)
@@ -529,14 +564,15 @@ function searchLayouts(
     }
   }
   if (related) {
-    run(
-      initialLayouts(ir, prior, seed, resolver, stop, guards, {
-        goal: "branches",
-        related,
-      }),
-      8,
-      4,
-    );
+    if (!straight)
+      run(
+        initialLayouts(ir, prior, seed, resolver, stop, guards, {
+          goal: "branches",
+          related,
+        }),
+        8,
+        4,
+      );
     for (const alternative of prepared) {
       if (stop()) return best;
       if (
@@ -549,7 +585,7 @@ function searchLayouts(
     // Try each objective only on a new verified drawing. Stop after
     // at most two branch searches, each with alignment and compaction.
     const tried = new Map<string, Drawing>();
-    if (best !== original)
+    if (!straight && best !== original)
       for (const mode of [
         "align",
         "compact",
