@@ -1,3 +1,4 @@
+import { preserveNetworkGroups } from "./functional-networks.js";
 import type { SymbolResolver } from "@icm/symbols";
 import { isMarkerV2 } from "./energy-device-roles.js";
 import {
@@ -338,6 +339,8 @@ export function functionalRelations(
 ) {
   const related = relatedPins(ir, graph, resolver, stop);
   if (!related || stop()) return;
+  const keepsBranches = preserveNetworkGroups(ir, graph, stop);
+  if (!keepsBranches || stop()) return;
   const { pairs, order } = related;
   // A one-to-one pair can become closer, even if the branches were
   // initially staggered. Larger bias banks can occupy several rows.
@@ -356,6 +359,7 @@ export function functionalRelations(
   return {
     pairs,
     placement: (parts: Parts) =>
+      keepsBranches(parts) &&
       levels.every((p) => separation(parts, p) <= p.distance) &&
       directions.every((p) => progress(parts, p.pair) >= p.order) &&
       order.every(({ a, b, axis }) => {
