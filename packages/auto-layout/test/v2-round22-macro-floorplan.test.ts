@@ -1,9 +1,6 @@
-import { executeTransaction } from "@icm/edit-engine";
 import { createEmptyProject, type SchematicDocument } from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { describe, expect, it, vi } from "vitest";
-import { planAutoLayout } from "../src/index.js";
-import { checkGate0Integrity, computeEnergyV2 } from "../src/v2/energy.js";
 import { emitAndPolishLayoutV2 } from "../src/v2/label-and-emit.js";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
 import { generatePlacementCandidatesV2 } from "../src/v2/parametric-placer.js";
@@ -11,78 +8,13 @@ import { routeLayoutV2 } from "../src/v2/pathfinder-router.js";
 import { buildMacroClusterPlanV2 } from "../src/v2/placer-macro-floorplan.js";
 import { coreDeviceCountV2 } from "../src/v2/component-semantics.js";
 import { buildInitialState } from "../src/v2/placer-stages.js";
-import { circuit } from "./document-fixture.js";
+import { cascade } from "./v2-search-fixtures.js";
 
 const resolver = createProjectSymbolResolver(
   createEmptyProject("macro-layout", "Macro layout"),
   builtInSymbols,
 );
 const quick = { search: { seed: 1, evaluations: 0 } };
-
-function cascade(cells: number, tap?: number) {
-  const parts: Record<string, string> = {
-    supply: "vdd-port",
-    ground: "ground",
-    input: "port",
-    output: "port",
-  };
-  const nets: Record<string, string[]> = {
-    power: ["supply.P"],
-    return: ["ground.0"],
-    drive: ["input.P", "p0.G", "n0.G"],
-  };
-  for (let i = 0; i < cells; i++) {
-    parts[`p${i}`] = "pmos";
-    parts[`n${i}`] = "nmos";
-    nets.power?.push(`p${i}.S`);
-    nets.return?.push(`n${i}.S`);
-    nets[`link-${i}`] = [
-      `p${i}.D`,
-      `n${i}.D`,
-      ...(i === cells - 1 ? ["output.P"] : [`p${i + 1}.G`, `n${i + 1}.G`]),
-    ];
-  }
-  if (tap !== undefined) {
-    // Monitor terminals increase the degree of the one shared inter-block net.
-    for (let i = 0; i < 3; i++) {
-      parts[`monitor-${i}`] = "port";
-      nets[`link-${tap}`]?.push(`monitor-${i}.P`);
-    }
-  }
-  const document = circuit(parts, nets);
-  document.netlist = {
-    name: "cascade",
-    formalParameters: [],
-    terminals: [
-      {
-        id: "in",
-        name: "in",
-        direction: "input",
-        netId: "drive",
-        interfaceInstanceIds: ["input"],
-      },
-      {
-        id: "out",
-        name: "out",
-        direction: "output",
-        netId: `link-${cells - 1}`,
-        interfaceInstanceIds: ["output"],
-      },
-    ],
-  };
-  if (tap !== undefined) {
-    document.netlist.terminals.push(
-      ...Array.from({ length: 3 }, (_, i) => ({
-        id: `observe-${i}`,
-        name: `observe-${i}`,
-        direction: "output" as const,
-        netId: `link-${tap}`,
-        interfaceInstanceIds: [`monitor-${i}`],
-      })),
-    );
-  }
-  return document;
-}
 
 function compile(document: SchematicDocument) {
   const ir = compileCircuitV2(document, resolver, quick);
@@ -177,33 +109,5 @@ describe("v2 macro floorplanning", () => {
     } finally {
       clock.mockRestore();
     }
-  }, 15_000);
-
-  it("plans a compact, Gate-0-valid large cascade in under twelve seconds", () => {
-    const document = cascade(8);
-    const start = performance.now();
-    const result = planAutoLayout(document, resolver, { engine: "v2" });
-    // A loaded CI runner took up to 9.7 s on this full search. Keep a
-    // separate bound on planning before transaction replay and Gate 0.
-    expect(performance.now() - start).toBeLessThan(12_000);
-    expect(result.diagnostics).toEqual([]);
-    const applied = executeTransaction(
-      document,
-      {
-        transactionId: "macro-layout",
-        documentId: document.id,
-        expectedRevision: document.revision,
-        actor: { kind: "agent", id: "layout-test" },
-        edits: result.edits,
-      },
-      { symbolResolver: resolver },
-    );
-    expect(applied.applied).toBe(true);
-    expect(
-      checkGate0Integrity(document, applied.document, resolver),
-    ).toMatchObject({ ok: true, reasons: [] });
-    const { aspectRatio } = computeEnergyV2(applied.document, resolver).details;
-    expect(aspectRatio).toBeGreaterThan(0.5);
-    expect(aspectRatio).toBeLessThan(3);
   }, 15_000);
 });

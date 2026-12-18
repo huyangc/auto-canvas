@@ -14,6 +14,7 @@ import { scorePlacementProxyV2 } from "../src/v2/placer-scoring.js";
 import { refineRoutedLayoutV2 } from "../src/v2/post-route-refine.js";
 import type { CompiledCircuitIR } from "../src/v2/types.js";
 import { circuit } from "./document-fixture.js";
+import { clockBooster } from "./v2-search-fixtures.js";
 
 const resolver = createProjectSymbolResolver(
   createEmptyProject("corners-and-calibration", "Corners and calibration"),
@@ -43,55 +44,6 @@ function seed(ir: CompiledCircuitIR, placements: Map<string, Placement>) {
     reservedLabelBoxes: [],
     proxyEnergy: scorePlacementProxyV2(ir, placements),
   };
-}
-
-function clockBooster() {
-  const document = circuit(
-    {
-      M1: "nmos",
-      M2: "pmos",
-      M3: "nmos",
-      M4: "pmos",
-      C1: "capacitor",
-      bias: "port",
-      input: "port",
-      signal: "port",
-      supply: "vdd-port",
-      localSupply: "vdd-port",
-      ground: "ground",
-      output: "port",
-    },
-    {
-      drive: ["input.P", "M1.G", "M2.G"],
-      clock: ["M1.D", "M2.D", "C1.1"],
-      vdd: ["supply.P", "localSupply.P", "M2.S", "M3.G"],
-      gnd: ["ground.0", "M1.S"],
-      boost: ["M3.D", "M4.S", "C1.2"],
-      sourceSignal: ["signal.P", "M3.S"],
-      pumped: ["M4.D", "output.P"],
-      gateBias: ["bias.P", "M4.G"],
-    },
-  );
-  document.netlist = {
-    name: "clock_booster",
-    formalParameters: [],
-    terminals: (
-      [
-        ["input", "drive", "input", "CLK"],
-        ["signal", "sourceSignal", "input", "Vin"],
-        ["bias", "gateBias", "input", "Vbias"],
-        ["output", "pumped", "output", "Vout"],
-      ] as const
-    ).map(([id, netId, direction, name]) => ({
-      id: `terminal-${id}`,
-      name,
-      netId,
-      direction,
-      interfaceInstanceIds: [id],
-    })),
-  };
-  document.presentation.grid = 5;
-  return document;
 }
 
 it("allows lateral clock switches and charges supply taps only below overlapping device ink", () => {
@@ -201,17 +153,3 @@ it("straightens Z-jogs between stages while passing Gate 0", () => {
     checkGate0Integrity(document, refined.outcome.finalDocument, resolver).ok,
   ).toBe(true);
 });
-
-it("produces byte-identical layouts with a fixed seed and evaluation count", () => {
-  const document = clockBooster();
-  const plan = () => planAutoLayout(document, resolver, options);
-  const first = plan();
-  expect(
-    first.diagnostics.filter(({ severity }) => severity === "error"),
-  ).toEqual([]);
-  expect(first.edits.length).toBeGreaterThan(0);
-  expect(first.diagnostics).not.toContainEqual(
-    expect.objectContaining({ code: "AUTO_LAYOUT_V2_FALLBACK" }),
-  );
-  expect(JSON.stringify(plan())).toBe(JSON.stringify(first));
-}, 30_000);

@@ -33,13 +33,22 @@ A change to one hot inner loop alone may have limited impact.
 - New regression coverage in `packages/auto-layout/test/v2-performance.test.ts`
   and this task's plan and review record
 - The two cancellation tests in `packages/netlist2schematic-bridge/test/plan.slow.test.ts` wait for a worker PID before measuring cancellation. Both the base and the candidate missed this startup poll under load. Allow 3 s for setup within the existing test timeout and retain the 1 s cancellation check, exit status and process cleanup assertions.
-- Test limits in `packages/auto-layout/test/{drawing-clarity,v2-branch-packing,v2-engine,v2-module-flow,v2-round12b-layout,v2-round22-macro-floorplan,v2-round24-crossing-reduction,v2-symmetry-chirality,v2-topology}.test.ts`
+- Test limits in `packages/auto-layout/test/{drawing-clarity,v2-branch-packing,v2-engine,v2-module-flow,v2-round10-human-calibration,v2-round12b-layout,v2-round22-macro-floorplan,v2-round24-crossing-reduction,v2-route-span,v2-symmetry-chirality,v2-topology}.test.ts`
 
 Keep V1 behaviour, public APIs, eligibility, budgets, tie order, costs,
 checks, deadlines, cancellation and fallback contracts intact. Keep
-functional assertions, CI configuration and dependencies unchanged. No
+functional assertions, the pull-request workflow and dependencies unchanged. No
 fixture keys, timing-specific paths, goldens from private data or tuning
 on the validation or tail sets.
+
+- On follow-up, split heavy V2 unit tests between the normal and slow
+  projects. This includes the tests listed above, `v2-engine.slow.test.ts`,
+  `v2-round25-corners-and-calib.test.ts`, the new `v2-*.slow.test.ts`
+  counterparts, shared V2 test fixtures and history assertions.
+- Add `.github/workflows/auto-layout-daily.yml` and update
+  `docs/testing/README.md` and `docs/workflow.md`. The new job targets
+  the existing V2 slow project files. Leave pull-request checks, global
+  timeouts, the product planner and the local review requirement intact.
 
 ## Steps
 
@@ -62,12 +71,43 @@ on the validation or tail sets.
    budgets separately. Measure paired CPU and elapsed times, including
    regressions and the fixed 50. Publish actual results and limitations.
 
+### Review and test schedule follow-up
+
+The independent review found that scanning every occupied vertex up
+front makes a short route sensitive to remote tracks. Cache occupancy
+only on the first visit to each vertex. Cover this with an owner lookup
+test, then repeat the mixed-ownership differential checks and all three
+paired measurements.
+
+The developer requested daily coverage for the expensive cases and
+individual timeout increases where appropriate. Two main-branch runs
+took 43 and 80 seconds in the full bilateral tests alone. Keep their
+three full checks, the repeated differential-pair, analog-logic and
+clock-booster plans and the timed eight-stage cascade in the slow
+suite. Exercise quick bilateral validity and the history round trip on
+every change. Keep single-run geometry and interruption checks in the
+PR job. Retain original input data, evaluation budgets and quality
+assertions in daily runs.
+
+A [subsequent V2 CI run](https://github.com/huyangc/auto-canvas/actions/runs/50178745713/attempts/1)
+also exceeded the default 5 s timeout on six single-planning tests.
+They exercise the feedback loop of an inverter ring, the span of a
+chain, Norton input orientation and three feedback routing checks.
+Keep them on every pull request with the same 15 s guard as other full
+single-planning tests. Keep their search budgets and assertions intact.
+
+Use the normal workflow's Node and pnpm versions. Run once a day off
+the hour, with a manual trigger for reproduction. Compare test names
+and file membership in both projects. Run the exact daily command
+and the full slow suite locally, and check the workflow triggers.
+
 ## Acceptance
 
 ```sh
 pnpm --filter @icm/auto-layout... --filter @icm/render-svg... build
 pnpm test:local packages/derived/src --maxWorkers=4
 pnpm test:local packages/auto-layout/test --maxWorkers=4
+pnpm test:slow packages/auto-layout/test/v2- --maxWorkers=2 --reporter=verbose
 pnpm test:slow --maxWorkers=3
 # With AUTO_CANVAS_N2S_PYTHON set to a Python with NetworkX
 pnpm test:slow packages/netlist2schematic-bridge --maxWorkers=1

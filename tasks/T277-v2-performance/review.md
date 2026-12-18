@@ -10,8 +10,9 @@ The additional independent review belongs on the PR at the exact pushed commit.
 
 - Retain the first equal-cost path in the heap. Cache foreign occupancy
   for one tree only. A crossing with an owner's own segment costs zero,
-  but that segment still blocks a strict bend. A test changes track
-  ownership while keeping the grid fixed.
+  but that segment still blocks a strict bend. Look up ownership only
+  at vertices reached by the search. A test changes track ownership
+  while keeping the grid fixed.
 - A new corridor has two bends plus nonnegative charges. Skip it only
   when infeasible or unable to beat an already feasible path. A retained
   long lead can simplify, so it still competes. The multi-terminal
@@ -25,24 +26,59 @@ The additional independent review belongs on the PR at the exact pushed commit.
   Unfrozen documents still use direct reads. Tests exercise live edits,
   duplicate pins, replacement net arrays and alternate logical groups.
 - Seventeen individual layout tests had exceeded the previous limits.
-  The large cascade keeps a separate 12 s planning assertion. Two
+  Six more exceeded the default 5 s in a subsequent V2 CI run. Keep
+  all six on the pull request path with a 15 s guard and unchanged
+  assertions. The large cascade retains a separate 12 s check. Two
   optional bridge tests also timed out polling for a worker PID on
   both revisions under load. Giving setup 3 s kept all three repeats
   green without changing the one-second abort requirement.
 
+### Pull request and daily tests
+
+The seven moved checks used 71.13 and 134.24 seconds of combined test
+time on two main-branch runs. Preserve full bilateral symmetry, branch
+geometry and ground stubs, repeated analog logic and clock booster
+searches, a 12-evaluation history check and a timed eight-stage cascade.
+Run those and the existing V2 slow tests at 02:23 Asia/Shanghai or on
+manual dispatch. The workflow uses Node 24, a frozen pnpm install, two
+workers and read-only repository permissions. The ordinary workflow's
+triggers and the local slow-suite requirement are unchanged.
+
+A before/after collection comparison found exactly seven moves, two
+new quick checks and no missing tests or overlaps. Comparing the syntax
+trees of the 24 original checks in the five split files also verified
+the moved fixtures, evaluation counts, assertions and seed values.
+On the same planner build, running the five files twice in balanced
+order (before, after, after, before) took 40.15 and 41.71 seconds before
+the split and 17.99 and 18.75 seconds after it. These local Node 24.22.3
+runs used two workers with the Vitest cache disabled. The observed 55%
+reduction is specific to those files. End-to-end CI also includes other
+tests, installation, static checks and the build.
+
 ### Validation
 
 The plan's build, type, documentation, formatting, lint, unused-code and
-diff checks passed. Layout tests passed 2,184 checks, derived tests 526.
-A separate Node 24.22.3 run passed all 270 checks in the affected files.
-The default slow suite passed 51 checks. All 33 optional bridge checks also
-passed with NetworkX enabled.
+diff checks passed. All 2,180 ordinary layout checks and 526 derived
+checks passed. A separate Node 24.22.3 run passed 296 checks in 14
+affected files. The daily selection passed 13 checks in five files
+on Node 24 and Node 26. Also tested the daily workflow from an empty
+build tree with these changes over main at `96044401`, offline frozen
+install and Node 24.22.3. All 13 passed in 107.77 s. All 700 compiled
+JavaScript files in the benchmark plus the two worker sources matched
+the measured candidate. The lockfile did not change. The install warned
+about a missing MCP server executable before compilation. The V2 job
+does not use that executable.
+
+All 91 local slow checks passed, including 33
+bridge checks with NetworkX. The bridge tests also passed separately.
 
 Offline differential checks exercised 30,000 weighted routing grids
 (including 3,093 interruptions) and 100,000 pin and track changes.
 The router matched the baseline paths and cancellation results. The
-topology proposals matched in order and coordinates. The 19 stress
-inputs used 7.3% less CPU in two runs with reversed order.
+topology proposals matched in order and coordinates. Another 48,000
+grids with mixed owner sets, including empty entries, were checked on
+both Node 24 and Node 26. All 4,468 interruptions matched as well. The 19 stress
+inputs used 5.4% less CPU in two runs with reversed order.
 
 ### Frozen corpus
 
@@ -51,11 +87,11 @@ Fifteen workers timed the two revisions consecutively on the same thread.
 Negative percentages indicate less time. The last column uses the
 original frozen set of 50 drawings, including all results in that group.
 
-| Mode | Inputs | Scored | Fallback | Thread CPU | Elapsed sum | Fixed 50 CPU |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Fixed budget, seed 1 | 2088 | 2064 | 19 | -10.61% | -10.16% | -5.42% |
-| Editor defaults | 2088 | 2064 | 18 | -10.66% | -9.99% | -4.11% |
-| Fixed budget, seed 42 | 2088 | 2063 | 17 | -10.31% | -9.34% | -5.23% |
+| Mode                  | Inputs | Scored | Fallback | Thread CPU | Elapsed sum | Fixed 50 CPU |
+| --------------------- | -----: | -----: | -------: | ---------: | ----------: | -----------: |
+| Fixed budget, seed 1  |   2088 |   2064 |       19 |     -9.60% |      -9.33% |       -3.08% |
+| Editor defaults       |   2088 |   2064 |       18 |     -9.47% |      -9.25% |       -2.41% |
+| Fixed budget, seed 42 |   2088 |   2063 |       17 |     -9.60% |      -9.53% |       -2.86% |
 
 All plan hashes, diagnostics and applied document hashes matched their
 paired baseline. Both evaluators agreed on integrity and every energy
@@ -65,10 +101,23 @@ but have no score. A separate set of 100 CircuitThink netlists, 896
 generated topologies and 128 permutations retained their saved edits
 and scores.
 
-The seed 42 run resumed after a missing temporary import. Rebuilding
-all 1,326 imported projects reproduced the exact frozen hashes. Kept the
-663 completed pairs, then ran the other 1,425 with the same 15-worker
-configuration. Checked all 2,088 unique IDs.
+The initial short-route regression was reproduced on an 80 by 80 grid
+with 78 remote tracks. A four-edge route took a median 79.84 microseconds
+of thread CPU in the first PR revision, versus 20.57 on the base and
+20.45 after the fix. The path was identical in all versions. Each median
+uses seven rounds of 500 calls after warmup, rotating the version order.
+A regression test checks that the router never reads the owner of the
+remote track during this short search. It has no clock assertion.
+
+Host sleep affected the first editor run and the five reverse-order
+checks for seed 1. Both batches were rerun in full. All non-timing
+fields matched the interrupted runs. Measurements use the full reruns.
+
+Reversing the call order on the 29 pairs flagged for a large slowdown
+left one seed-42 input above the threshold. Its elapsed times were
+155.39 to 213.29 seconds and 116.84 to 139.48 seconds. The CPU changes
+went in opposite directions. None of the eight editor pairs remained
+above the threshold. These retries do not replace the original pairs.
 
 Elapsed totals sum planning calls across workers. Host contention,
 garbage collection and call order can affect individual measurements.

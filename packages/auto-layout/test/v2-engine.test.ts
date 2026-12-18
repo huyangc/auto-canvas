@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DocumentHistory, executeTransaction } from "@icm/edit-engine";
+import { executeTransaction } from "@icm/edit-engine";
 import { createEmptyProject } from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import {
@@ -15,6 +15,7 @@ import {
   loadDifferentialPairFixture,
 } from "./corpus-fixture.js";
 import { circuit } from "./document-fixture.js";
+import { checkHistoryRoundTrip } from "./v2-history.js";
 
 describe("First-principles Auto-Layout Engine v2", () => {
   it("plans representative corpus circuits natively in quick mode with Gate 0 integrity and zero fallbacks", () => {
@@ -54,54 +55,9 @@ describe("First-principles Auto-Layout Engine v2", () => {
     }
   }, 30_000);
 
-  it("is strictly deterministic for a fixed seed and supports DocumentHistory undo/redo", () => {
-    const { document, resolver } = loadDifferentialPairFixture();
-    const run1 = planAutoLayout(document, resolver, {
-      engine: "v2",
-      search: { seed: 42, evaluations: 12 },
-    });
-    const run2 = planAutoLayout(document, resolver, {
-      engine: "v2",
-      search: { seed: 42, evaluations: 12 },
-    });
-    expect(run1.edits).toEqual(run2.edits);
-
-    const history = new DocumentHistory(document, { symbolResolver: resolver });
-    const commit = history.transact({
-      transactionId: "v2-history-test",
-      documentId: document.id,
-      expectedRevision: document.revision,
-      actor: { kind: "agent", id: "v2-test" },
-      edits: run1.edits,
-    });
-    expect(commit.ok).toBe(true);
-    expect(history.canUndo).toBe(true);
-    const afterApply = history.document;
-
-    expect(
-      history.transact({
-        transactionId: "v2-history-undo",
-        documentId: document.id,
-        expectedRevision: history.document.revision,
-        actor: { kind: "agent", id: "v2-test" },
-        edits: [{ kind: "undo" }],
-      }).ok,
-    ).toBe(true);
-    expect(history.document.instances).toEqual(document.instances);
-    expect(history.document.routes).toEqual(document.routes);
-
-    expect(
-      history.transact({
-        transactionId: "v2-history-redo",
-        documentId: document.id,
-        expectedRevision: history.document.revision,
-        actor: { kind: "agent", id: "v2-test" },
-        edits: [{ kind: "redo" }],
-      }).ok,
-    ).toBe(true);
-    expect(history.document.instances).toEqual(afterApply.instances);
-    expect(history.document.routes).toEqual(afterApply.routes);
-  }, 30_000);
+  it("replays a deterministic quick plan through undo and redo", () => {
+    checkHistoryRoundTrip(0);
+  }, 15_000);
 
   it("respects fixedInstanceIds without moving or rotating fixed components", () => {
     const { document, resolver, probes } = loadDifferentialPairFixture();

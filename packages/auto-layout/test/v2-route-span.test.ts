@@ -103,7 +103,7 @@ it("shortens a series of inverter stages and preserves the replayed connections"
   expect(details.crossings).toBe(0);
   expect(details.visibleCorners).toBeLessThanOrEqual(24);
   expect(details.wireLength).toBeLessThan(1170);
-});
+}, 15_000);
 
 it("stops between translation trials and leaves a fixed instance untouched", () => {
   const { ir, candidate } = ladder();

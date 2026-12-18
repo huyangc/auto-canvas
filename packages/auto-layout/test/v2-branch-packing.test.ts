@@ -57,7 +57,7 @@ it("packs inverter branches without adding bends to the feedback loop", () => {
   expect(details.visibleCorners).toBeLessThanOrEqual(20);
   expect(details.wireLength).toBeLessThan(1700);
   expect(doc).toEqual(before);
-});
+}, 15_000);
 function annotatedRing(locked: boolean) {
   const d = ring(5);
   d.instances.forEach((part, i) => {
