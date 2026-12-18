@@ -1,4 +1,7 @@
-import { preserveNetworkGroups } from "./functional-networks.js";
+import {
+  preserveNetworkGroups,
+  type NetworkPhase,
+} from "./functional-networks.js";
 import type { SymbolResolver } from "@icm/symbols";
 import { isMarkerV2 } from "./energy-device-roles.js";
 import {
@@ -336,10 +339,11 @@ export function functionalRelations(
   graph: Graph,
   resolver: SymbolResolver,
   stop: () => boolean,
+  phase: NetworkPhase = "checked",
 ) {
   const related = relatedPins(ir, graph, resolver, stop);
   if (!related || stop()) return;
-  const keepsBranches = preserveNetworkGroups(ir, graph, stop);
+  const keepsBranches = preserveNetworkGroups(ir, graph, stop, phase);
   if (!keepsBranches || stop()) return;
   const { pairs, order } = related;
   // A one-to-one pair can become closer, even if the branches were

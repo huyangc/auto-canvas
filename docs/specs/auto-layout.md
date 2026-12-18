@@ -2548,6 +2548,16 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   contacts already face each other on one line, keep them facing on
   a common line. The entire branch may turn.
 
+  Distinguish a local return from adjacent arms. A multi-element
+  feedback bridge must connect one input and one output on the same
+  unambiguous block, on distinct non-rail nets. In a provisional guide
+  its internal series link is free to move. Check that link against
+  the verified winner on emission. At a shared block pin, a staggered
+  input arm or a load on a driven output need not stay close to the
+  neighbouring return element just because they have the same class.
+  Still preserve an existing facing pair and a tap sensed at the input
+  with its other arm tied to a rail.
+
   A passive and a second passive or channel can form a parallel load.
   Require the same outside net as well as the shared signal. Preserve
   an existing side-by-side alignment and do not increase the sum of

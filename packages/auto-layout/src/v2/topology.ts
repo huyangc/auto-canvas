@@ -211,7 +211,7 @@ function branchPlacement(
 ) {
   const graph = guideGraph(ir, guide);
   if (!graph || stop()) return;
-  const related = functionalRelations(ir, graph, resolver, stop);
+  const related = functionalRelations(ir, graph, resolver, stop, "guide");
   if (!related || stop()) return;
   const offers = initialLayouts(
     ir,
