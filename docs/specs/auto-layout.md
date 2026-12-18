@@ -2492,10 +2492,16 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
 - **V2 local feedback and functional branches.** Keep the ordinary
   pin-guided winner. Use it as the reference for a separate placement
   search. For untimed guides with 3–21 instances and at least one bend
-  or crossing, also prepare one independent branch placement from the
-  leading route before the first edit. This is in addition to the five
-  pin-guided projections. Compare it only after the ordinary winner has
-  completed. The search from the finished drawing uses the existing
+  or crossing, prepare independent branch placements before the first
+  edit. Always start with the leading route. Of the ordinary pin-guided
+  projections, also try the least costly one with a distinct placement
+  and the same supply grouping, provided it beats the leading route on
+  the existing crossing, bend and wire estimate. Try up to three sweeps
+  of 8,192 proposals per start. Keep advancing a start only while its
+  crossings and bends do not increase. Retain at most one candidate per
+  start. Compare them after the ordinary winner is complete, including
+  a straight winner that may still have longer wires.
+  The search from the finished drawing uses the existing
   limits up to 96 instances, eligibility checks, 100 ms reserve and
   interruption rules.
 
@@ -2521,7 +2527,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   Compare the control contacts of recognized same-polarity pairs and
   mirror groups. Follow a pair by one hop through the same channel
   terminal on both sides if they drive a unique other control on each
-  of two distinct non-rail signals. Skip pass switches and ambiguous
+  of two distinct non-rail signals. Check drive and receive roles on
+  the logical signal and require both contacts on the same physical
+  tree. Skip channel-to-control ties, pass switches and ambiguous
   fanout. Do not infer electrical equivalence. Keep or reduce the
   vertical offset for one-to-one pairs including those receivers.
   For larger bias groups, protect level contacts and offsets within one
@@ -2532,10 +2540,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   order of aligned copies. A shared supply alone does not establish
   such a relationship.
 
-  Allow at most three sweeps of 8,192 distinct proposals per branch
-  search. Compare up to eight emitted trials from the first search,
+  From a finished drawing with bends or crossings, allow up to three
+  sweeps of 8,192 distinct proposals per branch search. Compare up to
+  eight emitted trials from the first search,
   with up to four more only if none of the first eight were accepted.
-  Then try the independent early placement if available. After an
+  Then compare the early branch placements in start order. After an
   improvement, try alignment, compaction, a second branch search,
   alignment and compaction with at most four trials each. Repeat an
   objective only on a new verified drawing. Alignment and compaction

@@ -115,7 +115,7 @@ export function tightenBranches(
   if (!x || stop()) return;
   const y = gaps(graph, "y", ir.grid, guards, stop);
   if (!y || (!x.length && !y.length) || stop()) return;
-  const related = functionalRelations(ir, graph, stop);
+  const related = functionalRelations(ir, graph, resolver, stop);
   if (!related || stop()) return;
   const keepsFeedback = feedbackLimit(ir, graph, resolver, stop);
   if (!keepsFeedback || stop()) return;

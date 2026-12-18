@@ -10,7 +10,7 @@ import { replayEdits } from "../src/transaction.js";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
 import { generatePlacementCandidatesV2 } from "../src/v2/parametric-placer.js";
 import { routeLayoutV2 } from "../src/v2/pathfinder-router.js";
-import { prepareBranchesV2 } from "../src/v2/topology.js";
+import { prepareBranchesV2, prepareTopologyV2 } from "../src/v2/topology.js";
 import { circuit } from "./document-fixture.js";
 
 const resolver = createProjectSymbolResolver(
@@ -87,7 +87,7 @@ function check(doc: SchematicDocument) {
   return plan.edits;
 }
 
-it("places two loaded RC return branches before emission and retains their benefit on replay", () => {
+it("uses both raw and aligned starts for loaded RC returns before emission", () => {
   const doc = stages();
   const ir = compileCircuitV2(doc, resolver, options);
   if ("error" in ir) throw new Error(ir.error.message);
@@ -100,15 +100,34 @@ it("places two loaded RC return branches before emission and retains their benef
     )[0];
   if (!guide) throw new Error("No initial guide");
   const prior = structuredClone(guide);
-  const branch = prepareBranchesV2(ir, guide, resolver, options, () => false);
-  if (!branch) throw new Error("Expected a return projection");
+  const stop = () => false;
+  const projections = prepareTopologyV2(ir, [guide], resolver, options, stop);
+  const choices = prepareBranchesV2(
+    ir,
+    guide,
+    resolver,
+    options,
+    stop,
+    projections,
+  );
+  const branch = choices?.[0];
+  const aligned = choices?.[1];
+  if (!branch || !aligned) throw new Error("Expected two return projections");
+  expect(choices).toHaveLength(2);
   expect(branch.bends).toBeLessThan(guide.bends);
   expect(branch.crossings).toBeLessThanOrEqual(guide.crossings);
+  expect(aligned.crossings).toBeLessThanOrEqual(branch.crossings);
+  expect(aligned.bends).toBeLessThanOrEqual(branch.bends);
+  expect(aligned.wireLength).toBeLessThan(branch.wireLength);
   expect(guide).toEqual(prior);
+}, 30_000);
+
+it("replays the same verified placement of two loaded RC returns", () => {
+  const doc = stages();
   const edits = check(doc);
   expect(check(doc)).toEqual(edits);
   expect(doc.instances.every((i) => !i.placement)).toBe(true);
-}, 30_000);
+}, 60_000);
 
 it("finds the same short returns with reordered inputs and opaque identifiers", () => {
   const doc = stages();

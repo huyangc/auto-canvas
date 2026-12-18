@@ -1,6 +1,9 @@
 import type { SymbolResolver } from "@icm/symbols";
 import { isMarkerV2 } from "./energy-device-roles.js";
-import { signalFlowGraphV2 } from "./energy-signal-flow.js";
+import {
+  isDirectionalSignalPairOnNet,
+  signalFlowGraphV2,
+} from "./energy-signal-flow.js";
 import { measure, turnCost } from "./topology-cost.js";
 import {
   length,
@@ -21,7 +24,12 @@ type Pair = { a: Pin; b: Pin; axis: Axis; distance: number; paired?: boolean };
 // pair by one hop, through the same kind of channel contact on both sides.
 // Each signal must drive exactly one other channel control. A common
 // fanout or a rail does not establish a one-to-one correspondence.
-function receivers(ir: CompiledCircuitIR, graph: Graph, stop: () => boolean) {
+function receivers(
+  ir: CompiledCircuitIR,
+  graph: Graph,
+  resolver: SymbolResolver,
+  stop: () => boolean,
+) {
   type Target = { id: string; net: string };
   const drivers = new Map<
     string,
@@ -40,13 +48,22 @@ function receivers(ir: CompiledCircuitIR, graph: Graph, stop: () => boolean) {
       loads.set(net.logicalNetId, ids);
     }
   }
+  const devices = new Map(ir.cleaned.instances.map((d) => [d.id, d]));
+  // Both ends are channels, so current-source stimulus roles do not apply.
+  const stimuli = new Map<string, string>();
   for (const [tree, leads] of graph.trees) {
     if (stop()) return;
     const net = ir.nets.get(tree.netId);
     if (!net || net.isRail) continue;
     const controls = loads.get(net.logicalNetId);
-    if (!controls || controls.size > 2) continue;
+    if (!controls || controls.size !== 1) continue;
+    const [target] = controls;
+    if (target === undefined || ir.passSwitches.ids.has(target)) continue;
+    const gate = ir.instances.get(target)?.channel?.gate;
+    const load = devices.get(target);
     const pins = terminals(leads);
+    if (!load || !pins.some((q) => q.id === target && q.name === gate))
+      continue;
     for (const p of pins) {
       const ch = graph.parts.get(p.id)?.instance.channel;
       if (!ch || ir.passSwitches.ids.has(p.id)) continue;
@@ -57,16 +74,22 @@ function receivers(ir: CompiledCircuitIR, graph: Graph, stop: () => boolean) {
             ? "drain"
             : undefined;
       if (!role) continue;
-      const other = [...controls].filter((id) => id !== p.id);
-      const target = other[0];
+      const source = devices.get(p.id);
+      // A control tied to its own channel is a return. Check the logical
+      // signal even when the tie lives on another physical tree.
       if (
-        other.length !== 1 ||
-        target === undefined ||
-        ir.passSwitches.ids.has(target)
+        !source ||
+        p.id === target ||
+        !isDirectionalSignalPairOnNet(
+          source,
+          load,
+          net.logicalNetId,
+          ir.logicalRoles,
+          resolver,
+          stimuli,
+        )
       )
         continue;
-      const gate = ir.instances.get(target)?.channel?.gate;
-      if (!pins.some((q) => q.id === target && q.name === gate)) continue;
       const out = drivers.get(p.id) ?? {};
       out[role] = { id: target, net: net.logicalNetId };
       drivers.set(p.id, out);
@@ -77,7 +100,12 @@ function receivers(ir: CompiledCircuitIR, graph: Graph, stop: () => boolean) {
 
 // The common datum is the control contact. Device origins can differ
 // across a mirrored pair and taps can be replaced when a tree is rebuilt.
-function relatedPins(ir: CompiledCircuitIR, graph: Graph, stop: () => boolean) {
+function relatedPins(
+  ir: CompiledCircuitIR,
+  graph: Graph,
+  resolver: SymbolResolver,
+  stop: () => boolean,
+) {
   const { parts } = graph;
   const pairs: Pair[] = [];
   const order: Pick<Pair, "a" | "b" | "axis">[] = [];
@@ -136,7 +164,7 @@ function relatedPins(ir: CompiledCircuitIR, graph: Graph, stop: () => boolean) {
       }
   }
   if (pairs.length) {
-    const targets = receivers(ir, graph, stop);
+    const targets = receivers(ir, graph, resolver, stop);
     if (!targets || stop()) return;
     for (const { a, b } of pairs.slice()) {
       if (stop()) return;
@@ -305,9 +333,10 @@ export function feedbackLimit(
 export function functionalRelations(
   ir: CompiledCircuitIR,
   graph: Graph,
+  resolver: SymbolResolver,
   stop: () => boolean,
 ) {
-  const related = relatedPins(ir, graph, stop);
+  const related = relatedPins(ir, graph, resolver, stop);
   if (!related || stop()) return;
   const { pairs, order } = related;
   // A one-to-one pair can become closer, even if the branches were
