@@ -103,7 +103,7 @@ def _search(par, nets, pl, index, scene, board, seeds, order, deadline):
         order.insert(0, failed)
 
 
-def _choices(par, nets, pl, index, scene, region, seeds, compose, deadline, board):
+def _choices(par, nets, pl, index, scene, region, seeds, compose, deadline, board, *, local_done):
     from netlist2schematic.plugins.composition.signal_slot import demand, separated, slots
     from netlist2schematic.plugins.composition.tracks import Tracks, track_order
 
@@ -129,7 +129,8 @@ def _choices(par, nets, pl, index, scene, region, seeds, compose, deadline, boar
         yield columns()
     elif not compose:
         yield columns()
-        yield pl, scene, board, first.copy(), 'local', 0
+        if not local_done:
+            yield pl, scene, board, first.copy(), 'local', 0
 
     allow_space = (compose and scene.power_connections is None
                    and not seeds and not getattr(pl, 'passive_module_guides', None)
@@ -166,7 +167,7 @@ def _choices(par, nets, pl, index, scene, region, seeds, compose, deadline, boar
 
 
 def _boards(par, nets, pl, index, scene, region, seeds, compose, deadline, spans, groups):
-    from netlist2schematic.plugins.composition.tracks import Tracks
+    from netlist2schematic.plugins.composition.tracks import Tracks, track_order
     from netlist2schematic.routing.channel_window import windows
 
     board = Tracks(scene, interior=region, landings=True)
@@ -176,9 +177,12 @@ def _boards(par, nets, pl, index, scene, region, seeds, compose, deadline, spans
     # channel spans most of the drawing, try a suitably sized opening
     # before spending all available time on the narrow, fixed board.
     # Explicit supply bends are bound to this exact placement.
-    offers = (windows(pl, index, scene, spans, seeds, groups, deadline)
+    # Composition already tries single tracks in slots() and demand().
+    # Give the two-track cut a turn before more single-track variants.
+    offers = (windows(pl, index, scene, spans, seeds, groups, deadline, wide_first=compose)
               if scene.power_connections is None else iter(()))
     first = next(offers, None)
+    local_done = False
     if first is not None:
         _piece, request, wide = first
         xs = [p.escape[0] for p in scene.pins[request.net]]
@@ -186,10 +190,18 @@ def _boards(par, nets, pl, index, scene, region, seeds, compose, deadline, spans
         across = (not wide and max(xs) - min(xs) > (region.right - region.left) / 2
                   and reach >= 2 * scene.options.crossing_cost)
         if not compose and ((wide and request.shared) or across):
+            if wide:
+                # A* and this grid do not grow trees in the same order.
+                # Try the original spacing once before opening a shared cut.
+                order = track_order(scene, False, seeds)
+                if order:
+                    yield pl, scene, board, order, 'local', 0, seeds
+                    local_done = True
             yield from _opened(par, nets, index, scene, seeds, deadline, first, across=across)
             first = None
 
-    for proposal in _choices(par, nets, pl, index, scene, region, seeds, compose, deadline, board):
+    for proposal in _choices(par, nets, pl, index, scene, region, seeds, compose, deadline, board,
+                             local_done=local_done):
         yield (*proposal, seeds)
     if first is not None:
         yield from _opened(par, nets, index, scene, seeds, deadline, first)

@@ -3,7 +3,7 @@ from copy import deepcopy
 import os
 from time import perf_counter
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from netlist2schematic.flow import route_family
 from netlist2schematic.flow.candidate_pipeline import run_candidates
@@ -109,6 +109,44 @@ class RouteFamilyTests(unittest.TestCase):
         self.assertTrue(proposals[id(self.pl)]['preferred'])
         route_family.assess(proposals, self.api, raw, self.options, 0)
         self.assertFalse(proposals[id(self.pl)]['preferred'])
+
+    def test_tight_single_family_checks_only_the_exact_finished_proposal(self):
+        raw = ((), self.pl, self.pl.comps, self.nets, self.index, {'quality': {}},
+               self.ordinary, {}, '2')
+        for mode in ('ok', 'collision', 'changed', 'timeout', 'base rejected', 'expired'):
+            with self.subTest(mode=mode):
+                now = [0.]
+                budget = DiagramBudget(10, clock=lambda: now[0])
+                families = {}
+                route_family.prepare(families, self.api, None, None, raw, self.options,
+                                     'off', 0, 'strict', perf_counter() + 1)
+                entry = families[id(self.pl)]
+                def inspect(option):
+                    self.assertIs(option, entry['row'])
+                    now[0] += 2.5 if mode == 'timeout' else .25
+                    return dict(status='failed' if mode == 'collision' else 'valid')
+                check = Mock(side_effect=inspect)
+                route_family.qualify_once(families, raw, budget, check, 5.)
+                route_family.qualify_once(families, raw, budget, check, 5.)
+                now[0] = 5.5 if mode == 'expired' else 4.
+                route_family.assess(families, self.api, raw, self.options, perf_counter() + 1)
+                if mode == 'changed':
+                    entry['row'] = deepcopy(entry['row'])
+                selection = {}
+                if mode == 'base rejected':
+                    selection['presentation_eligibility'] = dict(stop_reason='no_verified_presentation')
+                picked, _ = route_family.pick(families, raw, selection, [], {}, {}, budget, check)
+                self.assertIs(picked, entry['row'] if mode == 'ok' else raw)
+                check.assert_called_once()
+
+    def test_early_check_preserves_export_reserve_and_defers_when_time_is_available(self):
+        raw = ((), self.pl, self.pl.comps, self.nets, self.index, {'quality': {}},
+               self.ordinary, {}, '2')
+        entries = {id(self.pl): dict(pose=self.pl, row=raw, audit={})}
+        check = Mock()
+        for seconds in (0, 3, 8, 18):
+            route_family.qualify_once(entries, raw, DiagramBudget(seconds), check, 5.)
+        check.assert_not_called()
 
     def test_a_direct_projection_cannot_bypass_the_original_readability_gate(self):
         batch = ProjectionBatch()

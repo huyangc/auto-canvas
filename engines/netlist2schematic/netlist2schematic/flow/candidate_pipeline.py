@@ -261,6 +261,8 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
                 end = perf_counter() + min(1.15, budget.remaining(reserve=reserve + 2.))
                 route_family.prepare(route_options, par, source, cell, raw, routing,
                                      simplify_policy, simplify_seconds, route_tradeoff, end)
+            if len(batch) == 1:
+                route_family.qualify_once(route_options, batch[0], budget, validate_channels, reserve)
         cleaned, cleanup = _clean_primary_results(source, cell, par, batch, records,
             routing, simplify_policy, simplify_seconds, route_tradeoff,
             budget_limit=budget.remaining(reserve=reserve))

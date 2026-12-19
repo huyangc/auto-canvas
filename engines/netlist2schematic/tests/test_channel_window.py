@@ -2,6 +2,7 @@
 from copy import deepcopy
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from netlist2schematic.routing import channel_search, interior
 from netlist2schematic.routing.sa_routing import validate_final_routes
@@ -46,6 +47,35 @@ def example(dx=0, dy=0, mirror=1, name='signal'):
 
 
 class ChannelWindowTests(unittest.TestCase):
+    def test_priority_changes_only_search_order_not_demand_or_allowed_cuts(self):
+        pl, scene, spans = example()
+        def offers(wide):
+            return [(r.cut, r.gap, r.shared, second)
+                    for _, r, second in windows(pl, pl.index, scene, spans, {}, pl.groups, None,
+                                                wide_first=wide)]
+        compact, wide = offers(False), offers(True)
+        self.assertFalse(compact[0][3])
+        self.assertTrue(wide[0][3])
+        self.assertGreater(wide[0][1], compact[0][1])
+        self.assertFalse(any(r[2] for r in wide))
+        self.assertCountEqual(compact, wide)
+
+    def test_shared_demand_tries_unchanged_local_tracks_once_before_translation(self):
+        api, nets, pl, index, *_ = fixture()
+        scene = build_scene(api, nets, pl, index)
+        region = interior.plan(api, scene)
+        shared = pl, SimpleNamespace(net='drive', shared=True), True
+        with patch('netlist2schematic.routing.channel_window.windows', return_value=iter([shared])), \
+                patch.object(channel_search, '_opened', return_value=()) as opened:
+            plans = channel_search._boards(api, nets, pl, index, scene, region, {}, False, None,
+                                            {('drive', 1): 470}, [])
+            option = next(plans)
+            self.assertIs(option[0], pl)
+            self.assertEqual(option[4:6], ('local', 0))
+            opened.assert_not_called()
+            self.assertNotIn('local', [trial[4] for trial in plans])
+            opened.assert_called_once()
+
     def test_do_not_translate_an_incomplete_module_plan(self):
         for missing in ('routes', 'ports', 'member'):
             pl, scene, _ = example()

@@ -149,7 +149,7 @@ def _overlapping(scene, net, spans, seeds, clearance):
     return False
 
 
-def windows(pl, index, scene, spans, seeds, groups, deadline):
+def windows(pl, index, scene, spans, seeds, groups, deadline, *, wide_first=False):
     """Use the largest transverse demand to choose at most two nearby seams."""
     if not getattr(pl, 'row_y', None) or any(c.get('fixed') for c in pl.comps):
         return
@@ -163,7 +163,8 @@ def windows(pl, index, scene, spans, seeds, groups, deadline):
     rows = [pl.pos_of(i)[1] for i in range(len(pl.comps))]
     cuts = _projections(rows, scene, scene.pins[net], deadline)[:2]
     shared = _overlapping(scene, net, spans, seeds, d)
-    for wider in (shared, not shared):
+    priority = shared or wide_first
+    for wider in (priority, not priority):
         for cost, cut, top, bottom in cuts[:1 if wider else 2]:
             check_deadline(deadline, 'channel_window')
             slack = 2 * pitch if wider else (pitch if top <= bottom else 0)

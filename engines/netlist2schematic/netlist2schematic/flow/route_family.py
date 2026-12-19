@@ -125,6 +125,33 @@ def assess(families, par, row, options, deadline):
         audit['outcome'] = error.diagnostics.get('reason', 'assessment_failed')
 
 
+def qualify_once(families, row, budget, check, reserve):
+    """Check a sole family's finished alternative before optional time expires.
+
+    Both layout attempts have finished. Cleanup of the *ordinary* result
+    can consume the rest of the optional rendering window. Run the same
+    bounded exporter at most once, with its full publication reserve. The
+    original drawing must still qualify and win the layout comparison.
+    """
+    from netlist2schematic.flow.corridor_check import MAX_CHECK_SECONDS
+    from netlist2schematic.flow.finish_corridor import EXPORT_RESERVE
+
+    entry = families.get(id(row[1]))
+    if (not entry or entry['pose'] is not row[1] or 'row' not in entry
+            or 'checked' in entry or row[8] not in ('2', '3')):
+        return
+    available = budget.remaining(reserve=EXPORT_RESERVE)
+    if not 0 < available < MAX_CHECK_SECONDS:
+        return
+    option = entry['row']
+    validation = check(option)
+    entry['audit']['early_check'] = dict(available=available, result=validation)
+    if budget.remaining(reserve=EXPORT_RESERVE) <= 0:
+        validation = dict(status='not_checked', reason='final_publication_reserve')
+    # No mutable state or live placement escapes into the saved audit.
+    entry['checked'] = option, validation, reserve
+
+
 def pick(families, row, selection, records, report, cleanup, budget, check):
     """Choose between previously verified, immutable drawings of the same layout."""
     if (row is None or not families or selection.get('presentation_eligibility', {}).get(
@@ -138,16 +165,21 @@ def pick(families, row, selection, records, report, cleanup, budget, check):
 
     from netlist2schematic.flow.finish_corridor import EXPORT_RESERVE
     option, audit = entry['row'], entry['audit']
-    if budget.remaining(reserve=EXPORT_RESERVE) <= 0:
+    checked, validation, reserve = entry.get('checked', (None, None, EXPORT_RESERVE))
+    if checked is not None and checked is not option:
+        audit['outcome'] = 'changed_proposal'
+        return row, cleanup
+    if budget.remaining(reserve=reserve) <= 0:
         audit['outcome'] = 'publication_reserve'
         return row, cleanup
     if 'composition_family' in row[5]:
         option[5]['composition_family'] = row[5]['composition_family']
-    validation = check(option)
+    if checked is None:
+        validation = check(option)
     audit['presentation'] = validation
     risk = validation.get('assignment') or {}
     if (validation.get('status') != 'valid' or risk.get('far') or risk.get('ambiguous')
-            or budget.remaining(reserve=EXPORT_RESERVE) <= 0):
+            or budget.remaining(reserve=reserve) <= 0):
         audit['outcome'] = 'presentation_guard'
         return row, cleanup
     audit.update(accepted=True, outcome='selected')
