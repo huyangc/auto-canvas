@@ -1,4 +1,9 @@
-import type { CircuitProject, Instance, Point } from "@icm/model";
+import type {
+  CircuitProject,
+  Instance,
+  Point,
+  SchematicDocument,
+} from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import type { NetRoles } from "../net-roles.js";
 import { pinExit, type pinPoints } from "../geometry.js";
@@ -15,8 +20,9 @@ export type Element = {
   outer: Contact;
 };
 type Interface = {
+  name: string;
   id: string;
-  control: boolean;
+  control: ReturnType<typeof channelContacts>;
   point: Point;
   tree: string;
   exit: Point;
@@ -44,6 +50,7 @@ export type Group = {
 };
 
 export interface ContactModel {
+  document: SchematicDocument;
   devices: readonly Instance[];
   pins: ReturnType<typeof pinPoints>;
   base: NetRoles;
@@ -54,6 +61,20 @@ export interface ContactModel {
   project: Pick<CircuitProject, "componentDefinitions"> | undefined;
 }
 
+function channelContacts(
+  model: ContactModel,
+  device: Instance,
+  contacts: Contact[],
+) {
+  const pins = channelPinsV2(device, model.resolver, model.project);
+  if (!pins) return;
+  return {
+    ...pins,
+    drainPoint: contacts.find((p) => p.name === pins.drain)?.point,
+    sourcePoint: contacts.find((p) => p.name === pins.source)?.point,
+  };
+}
+
 function signalInterface(
   model: ContactModel,
   drives: Map<string, Drive>,
@@ -61,29 +82,30 @@ function signalInterface(
   contact: Contact,
   tree: string,
   pin: ReturnType<typeof devicePins>[number],
-  channel: ReturnType<typeof channelPinsV2>,
+  channel: ReturnType<typeof channelContacts>,
   independent: boolean,
 ) {
   if (!device.placement) return;
   const { net, name, point } = contact;
   const { logical, resolver, project, passSwitches } = model;
-  const reading: Drive = drives.get(net) ?? {
+  const reading: Drive = drives.get(tree) ?? {
     inputs: [],
     outputs: [],
     channels: [],
     ambiguous: false,
   };
-  drives.set(net, reading);
+  drives.set(tree, reading);
   // Do not infer an input-only tap on a driven node. Use the same
   // directional classification as the signal graph for channel ties.
   if (independent || passSwitches.has(device.id)) {
     reading.ambiguous = true;
-    return;
+    return reading;
   }
   const role = pinFlowRole(device, net, logical, resolver, new Map(), project);
   const end = {
+    name,
     id: device.id,
-    control: !!channel,
+    control: channel,
     point,
     tree,
     exit: pinExit(pin, device.placement),
@@ -99,6 +121,7 @@ function signalInterface(
   else if (role.active && role.drive && channel && name === channel.drain)
     reading.channels.push(end);
   else reading.ambiguous = true;
+  return reading;
 }
 
 function addChannel(
@@ -134,8 +157,8 @@ function addChannel(
     group.drains.push({ ...branch, kind: polarity });
 }
 
-// A physical junction is identified by the base tree. Fanout, drive
-// roles and duplicate rail markers use the logical signal instead.
+// Measure local fanout on each physical tree. Electrical roles and
+// the presence of a driver apply to the complete logical signal.
 export function groupContacts(model: ContactModel) {
   const { devices, pins, base, logical, rails, resolver, project } = model;
   const points = new Map<string, Contact[]>();
@@ -147,11 +170,12 @@ export function groupContacts(model: ContactModel) {
     points.set(instanceId, list);
   }
   const drives = new Map<string, Drive>();
+  const driven = new Set<string>();
   const groups = new Map<string, Group>();
   for (const device of devices) {
     const contacts = points.get(device.id);
     if (!contacts) continue;
-    const channel = channelPinsV2(device, resolver, project);
+    const channel = channelContacts(model, device, contacts);
     const kind = deviceClassV2(device, resolver, project);
     const all = devicePins(device, resolver);
     const passive =
@@ -189,8 +213,8 @@ export function groupContacts(model: ContactModel) {
           channel?.gate === p.name ||
           (!channel &&
             (pin.role.includes("output") || pin.role.includes("input"))))
-      )
-        signalInterface(
+      ) {
+        const local = signalInterface(
           model,
           drives,
           device,
@@ -200,8 +224,14 @@ export function groupContacts(model: ContactModel) {
           channel,
           independent,
         );
+        if (
+          local &&
+          (local.ambiguous || local.channels.length || local.outputs.length)
+        )
+          driven.add(p.net);
+      }
     }
   }
-  return { drives, groups, base, rails };
+  return { drives, groups, base, rails, driven };
 }
 export type SignalGroups = ReturnType<typeof groupContacts>;

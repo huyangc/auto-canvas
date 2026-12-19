@@ -103,15 +103,22 @@ function outputColumn(
   if (!left || !right || left === right) return;
   if (retainSpan) {
     const together = series(a.p, b.p);
-    // Shortening the vertical gap must not hide a wider offset across
-    // the output stack. Use pin coordinates along the conduction line.
+    // A shorter total span can still widen a lateral offset. When
+    // the channels are perpendicular, each drain defines its own axis.
     const offset = (p: Pin, q: Pin) =>
       Math.abs(p.outward.y ? p.x - q.x : p.y - q.y);
-    const prior = offset(a.p, b.p);
+    const leftOffset = offset(a.p, b.p),
+      rightOffset = offset(b.p, a.p);
     return (parts) => {
       const p = contact(parts, a.p),
         q = contact(parts, b.p);
-      return !!p && !!q && offset(p, q) <= prior && together(parts);
+      return (
+        !!p &&
+        !!q &&
+        offset(p, q) <= leftOffset &&
+        offset(q, p) <= rightOffset &&
+        together(parts)
+      );
     };
   }
   return (parts) => {

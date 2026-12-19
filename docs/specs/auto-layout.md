@@ -2674,7 +2674,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
 
   Preserve established axes, ordered stages, matched branches and
   feedback paths. Do not widen the separation or transverse offset of
-  the two drains in a complementary output column. Preserve centred
+  the two drains in a complementary output column. Check the offset
+  at both drains when the channels are perpendicular. Preserve centred
   junctions by their terminal subtrees. A straight, centred control
   path can replace a centred tee with one passive arm. A long series
   link can shorten from a single leaf facing a fork. A mirrored
@@ -2741,7 +2742,19 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
     of a parallel bank, or crossing within one grid step of a visible
     junction on a participating net. Keep the existing exemption for
     eligible cross-coupled wires. Ordered symmetric fanout from two
-    outputs can have a different receiver pitch.
+    outputs can have a different receiver pitch. On a routed drawing
+    both drive paths must reflect across the common axis. Follow actual
+    connections through taps and ignore collinear subdivisions. With
+    equal pitch, check each drive for a direct connection.
+    Determine the local driver, receiver and return owner on each
+    physical tree. Keep logical signal identity for pin roles and to
+    exclude taps with a driver on any tree of the same signal.
+    Measure a reversed gate or base against the conducting line
+    through both connected source and drain or emitter and collector
+    pins. Require an unambiguous line perpendicular to the control
+    exit, with every driver strictly on the opposite side from the
+    control. A driver on the line gives no preference between sides.
+    Crossings and bends still count in either orientation.
   - Use bounded losses of at most 300 per internal series or parallel
     spacing measurement and per offset tail branch. Scale separation
     by element length. Compare the tail with the midpoint of the two

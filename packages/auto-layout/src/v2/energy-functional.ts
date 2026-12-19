@@ -15,6 +15,7 @@ import {
   type SignalGroups,
   groupContacts,
 } from "./energy-contact-groups.js";
+import { reflectedDrivePaths, type DriveLink } from "./energy-drive-path.js";
 
 type Wire = (tree: string, a: Point, b: Point) => boolean;
 function reverseControl({ inputs, outputs, channels, ambiguous }: Drive) {
@@ -28,15 +29,21 @@ function reverseControl({ inputs, outputs, channels, ambiguous }: Drive) {
     channels.length > 2
   )
     return false;
-  const { tree, exit, point } = target;
-  return channels.every(
-    (t) =>
-      t.tree === tree &&
-      (t.point.x - point.x) * exit.x + (t.point.y - point.y) * exit.y < 0,
+  // Flipping a gate or base about its conducting line cannot bring a
+  // driver on that line any closer. Only assign a side when every
+  // driver lies strictly beyond the channel, away from the control.
+  const { drainPoint, sourcePoint } = target.control;
+  if (!drainPoint || !sourcePoint) return false;
+  const { exit } = target;
+  const side = (p: Point) =>
+    (p.x - drainPoint.x) * exit.x + (p.y - drainPoint.y) * exit.y;
+  return (
+    side(sourcePoint) === 0 &&
+    side(target.point) > 0 &&
+    channels.every((t) => side(t.point) < 0)
   );
 }
 type Interface = Drive["inputs"][number];
-type Link = { from: Interface; to: Interface };
 
 function opposite(a: Interface, b: Interface) {
   return a.exit.x === -b.exit.x && a.exit.y === -b.exit.y;
@@ -46,9 +53,11 @@ function opposite(a: Interface, b: Interface) {
 // order, shared centre and depth, even when the receiving pin pitch is
 // wider than the transmitting one. Opposite sides are independent.
 function fanout(
-  a: Link,
-  b: Link,
+  a: DriveLink,
+  b: DriveLink,
   devices: ReadonlyMap<string, ContactModel["devices"][number]>,
+  model: ContactModel,
+  routes: readonly RouteGeometryPair[],
 ) {
   const p = devices.get(a.to.id),
     q = devices.get(b.to.id);
@@ -74,16 +83,20 @@ function fanout(
     u[along] === v[along] &&
     (u[along] - x[along]) * a.from.exit[along] > 0 &&
     (x[across] - y[across]) * (u[across] - v[across]) > 0 &&
-    x[across] + y[across] === u[across] + v[across]
+    x[across] + y[across] === u[across] + v[across] &&
+    // Equal pitch allows a straight run. Test each wire separately.
+    x[across] !== u[across] &&
+    reflectedDrivePaths(model, routes, a, b, across)
   );
 }
 
 function misaligned(
   model: ContactModel,
   drives: Iterable<Drive>,
+  routes: readonly RouteGeometryPair[],
   straight: Wire,
 ) {
-  const groups = new Map<string, Link[]>();
+  const groups = new Map<string, DriveLink[]>();
   for (const { outputs, inputs, channels, ambiguous } of drives) {
     const [from] = outputs,
       [to] = inputs;
@@ -93,8 +106,7 @@ function misaligned(
       !from ||
       !to ||
       outputs.length !== 1 ||
-      inputs.length !== 1 ||
-      from.tree !== to.tree
+      inputs.length !== 1
     )
       continue;
     const pair = groups.get(from.id) ?? [];
@@ -105,7 +117,12 @@ function misaligned(
   const devices = new Map(model.devices.map((d) => [d.id, d]));
   for (const links of groups.values()) {
     const [first, second] = links;
-    if (links.length === 2 && first && second && fanout(first, second, devices))
+    if (
+      links.length === 2 &&
+      first &&
+      second &&
+      fanout(first, second, devices, model, routes)
+    )
       continue;
     for (const { from: a, to: b } of links) {
       const dx = b.point.x - a.point.x,
@@ -157,15 +174,13 @@ function upstream(
   const visited = new Set<string>();
   while (!visited.has(member.id)) {
     visited.add(member.id);
-    const net = member.outer.net;
     const tree = base.pinNet(member.id, member.outer.name);
     if (tree === undefined) return;
-    const from = drives.get(net);
+    const from = drives.get(tree);
     if (from) {
       const [driver] = from.outputs;
       return !from.ambiguous &&
         from.outputs.length === 1 &&
-        driver?.tree === tree &&
         !from.channels.length &&
         !from.inputs.length
         ? driver
@@ -200,15 +215,14 @@ function coupledInput(
   )
     return false;
   const driver = upstream(pass, drives, groups, base);
-  const to = drives.get(pass.inner.net);
+  const to = drives.get(tree);
   const input = to?.inputs[0];
   if (
     !driver ||
     !to ||
     to.inputs.length !== 1 ||
     !input ||
-    input.id === driver.id ||
-    input.tree !== tree
+    input.id === driver.id
   )
     return false;
   const along = input.exit.x ? "x" : "y",
@@ -251,15 +265,16 @@ function displacedBridge(
   { base, drives }: SignalGroups,
 ) {
   if (kind !== "capacitor" && kind !== "resistor") return 0;
-  const a = drives.get(inner.net),
-    b = drives.get(outer.net);
   const tree = base.pinNet(id, inner.name),
     far = base.pinNet(id, outer.name);
-  if (!a || !b || a.ambiguous || b.ambiguous || !tree || !far) return 0;
-  const input = a.inputs.find((i) => i.tree === tree);
+  if (!tree || !far) return 0;
+  const a = drives.get(tree),
+    b = drives.get(far);
+  if (!a || !b || a.ambiguous || b.ambiguous) return 0;
+  const [input] = a.inputs;
   if (!input || a.inputs.length !== 1) return 0;
   const matches = [...b.outputs, ...b.channels].filter(
-    (o) => o.tree === far && o.id === input.id,
+    (o) => o.id === input.id,
   );
   const [output] = matches;
   if (!output || matches.length !== 1) return 0;
@@ -464,12 +479,9 @@ export function functionalDefects(
       continue;
     if (count === 2)
       seriesSeparation += separation(a, b, distance(a.inner, b.inner));
-    const drive = drives.get(a.inner.net);
     if (
-      !drive?.inputs.some((input) => input.tree === tree) ||
-      drive?.ambiguous ||
-      drive?.outputs.length ||
-      drive?.channels.length ||
+      !drives.get(tree)?.inputs.length ||
+      signals.driven.has(a.inner.net) ||
       a.kind !== b.kind ||
       a.kind === "inductor"
     )
@@ -482,7 +494,7 @@ export function functionalDefects(
     )
       splitDividers++;
   }
-  const misalignedDrives = misaligned(model, drives.values(), straight);
+  const misalignedDrives = misaligned(model, drives.values(), routes, straight);
   const reverseControls = [...drives.values()].filter(reverseControl).length;
   return {
     displacedBridges,
