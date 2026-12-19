@@ -161,6 +161,9 @@ class Tracks:
             # Orthogonal distance remains an admissible lower bound.
             bend = o.bend_cost * (4 / 3)
             crossing = o.crossing_cost * (2 / 3)
+            if self.interior.columns_first:
+                # Keep long runways usable for branches in other columns.
+                bend, crossing = o.bend_cost * 1.25, o.crossing_cost * .75
         horizontal = _turn_bounds(hy, sides, 0, bend)
         vertical = _turn_bounds(hx, sides, 1, bend)
         queue = [(0, 0, begin)]

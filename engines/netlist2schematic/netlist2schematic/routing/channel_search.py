@@ -1,5 +1,5 @@
 """Choose a whole route at synthesis time before selecting or cleaning layouts."""
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from time import perf_counter
 
 from netlist2schematic.postprocess.route_tradeoff import crossing_identities
@@ -26,7 +26,7 @@ def _crowding(result, scene, deadline):
     return total
 
 
-def merit(base, trial, old, new, options):
+def merit(base, trial, old, new, options, released=0):
     """Prefer material clearance improvements without creating a different long loop."""
     saved = base['wirelength'] - trial['wirelength']
     turns = trial['bends'] - base['bends']
@@ -34,24 +34,30 @@ def merit(base, trial, old, new, options):
     clearance = options.cross_clearance
     interior = old[0] - new[0]
     sides = old[1] - new[1]
-    if (interior < 0 or sides < -clearance or
-            interior + sides < 6 * clearance or
-            (interior + sides < 16 * clearance and
-             interior + sides < sum(old) / 2) or
-            saved < -min((6 if hits < -1 else 4) * clearance, base['wirelength'] * .025) or
-            hits > max(2, base['crossings'] // 5) or turns > (4 if hits < -1 else 2)):
+    removed = interior + sides
+    # Require a significant improvement in the signal itself, even if it
+    # also opens an opportunity to consolidate several supply terminals.
+    if (interior < 0 or sides < -clearance or removed < 6 * clearance or
+            (removed < 16 * clearance and removed < sum(old) / 2 and hits >= -2)):
         return 0.
-    if hits > 2 and (turns > -3 or saved < hits * clearance * 4):
+    if saved < -min((6 if hits < -1 else 4) * clearance, base['wirelength'] * .025):
         return 0.
-    if hits > 0 and not base['crossings'] and (
-            hits > 1 or saved < 0 or interior < 12 * clearance or turns > 0):
+    if turns > (4 if hits < -1 else 2):
         return 0.
-    if hits > 0 and (turns > 1 or
-                     saved + interior * .5 < hits * .5 * options.crossing_cost):
+    # Only an entire unobstructed supply run can justify up to three
+    # well-spaced crossings on an otherwise simple board.
+    shared = released >= 2 and not new[0] and turns < 0
+    if hits > max(3 if shared else 2, base['crossings'] // 5):
         return 0.
+    if hits > 2 and not shared and (turns > -3 or saved < hits * clearance * 4):
+        return 0.
+    if hits > 0 and not base['crossings'] and not shared:
+        if turns > 0 or saved < 0 or (hits > 1 and (released <= 0 or saved < 12 * clearance)):
+            return 0.
     clear = 5 * clearance if old[0] and not new[0] else 0.
-    return (saved + clear + .65 * interior + .35 * sides - hits * .65 * options.crossing_cost
-            - turns * 1.5 * options.bend_cost)
+    access = max(-3, min(3, released)) * 3 * clearance
+    return (saved + clear + access + .65 * interior + .35 * sides
+            - hits * .65 * options.crossing_cost - turns * 1.5 * options.bend_cost)
 
 
 def _search(par, nets, pl, index, scene, board, seeds, order, deadline):
@@ -71,7 +77,7 @@ def _search(par, nets, pl, index, scene, board, seeds, order, deadline):
 
 
 def _choices(par, nets, pl, index, scene, region, seeds, compose, deadline):
-    from netlist2schematic.plugins.composition.signal_slot import demand, separated, slot
+    from netlist2schematic.plugins.composition.signal_slot import demand, separated, slots
     from netlist2schematic.plugins.composition.tracks import Tracks, track_order
 
     # On a fixed layout, price a complete unreserved board first. A
@@ -83,18 +89,27 @@ def _choices(par, nets, pl, index, scene, region, seeds, compose, deadline):
     first = track_order(scene, False, seeds)
     if not first:
         return
+    def columns():
+        def breadth(net):
+            cuts = [p.escape[0] for p in scene.pins[net]]
+            return max(cuts) - min(cuts)
+        # Solve short upright connections first. Wider trees can use the
+        # free segments on either side of a completed stack.
+        full = replace(region, columns_first=True)
+        dense = Tracks(scene, interior=full, landings=True)
+        return pl, scene, dense, sorted(first, key=breadth), 'columns', 0
+
     if not compose:
+        yield columns()
         yield pl, scene, board, first.copy(), 'local', 0
 
     allow_space = (compose and not seeds and not getattr(pl, 'passive_module_guides', None)
                    and not getattr(pl, 'passive_local_offsets', None)
                    and not any(c.get('fixed') for c in pl.comps))
     if allow_space:
-        variant = slot(pl, scene, region, deadline)
-        if variant:
-            placed, gap = variant
+        for placed, gap in slots(pl, scene, region, deadline):
             trial = build_scene(par, nets, placed, index, options=scene.options, deadline=deadline)
-            raised = plan(par, trial)
+            raised = plan(par, trial, deadline)
             if raised:
                 shifted = Tracks(trial, interior=raised, landings=True)
                 if shifted.n <= trial.options.max_nodes:
@@ -104,7 +119,7 @@ def _choices(par, nets, pl, index, scene, region, seeds, compose, deadline):
         piece = separated(pl, request.cut, request.gap)
         local = (scene if piece is pl else build_scene(
             par, nets, piece, index, options=scene.options, deadline=deadline))
-        band = plan(par, local)
+        band = plan(par, local, deadline)
         if band is None or not band.upper <= request.y <= band.lower:
             continue
         spine = Tracks(local, interior=band, landings=True, preferred=request)
@@ -114,6 +129,7 @@ def _choices(par, nets, pl, index, scene, region, seeds, compose, deadline):
             yield piece, local, spine, [request.net, *order], 'trunk', request.gap
     if compose:
         yield pl, scene, board, first.copy(), 'local', 0
+        yield columns()
     second = track_order(scene, True, seeds)
     if second != first:
         yield pl, scene, board, second, 'spines', 0
@@ -136,12 +152,13 @@ def race(par, nets, pl, index, primary, options, deadline, *, compose=False):
     added = 0
     try:
         scene = build_scene(par, nets, pl, index, options=options, deadline=stop)
-        region = plan(par, scene)
+        region = plan(par, scene, stop)
         if region is None:
             return pl, primary
         old = after = region.distance(primary[0], scene)
         if max(old) < 6 * scene.options.cross_clearance:
             return pl, primary
+        blocked = region.obstructed(primary[0], scene, stop)
         if getattr(pl, 'passive_module_guides', None):
             from netlist2schematic.plugins.passive_skeleton.module_connections import complete_routes
             seeds = complete_routes(par, pl, nets, index, scene, deadline=stop)
@@ -154,7 +171,8 @@ def race(par, nets, pl, index, primary, options, deadline, *, compose=False):
                 continue
             routes, metrics, _ = solution
             outside = board.interior.distance(routes, trial)
-            value = merit(primary[1], metrics, old, outside, scene.options) - .5 * gap
+            released = blocked - board.interior.obstructed(routes, trial, stop)
+            value = merit(primary[1], metrics, old, outside, scene.options, released) - .5 * gap
             if value <= price:
                 continue
             if busy is None:

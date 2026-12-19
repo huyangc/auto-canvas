@@ -5,7 +5,11 @@ immutable terminal geometry and supply leads. The two solvers build trees indepe
 and share only mandatory port and module connections.
 """
 from dataclasses import dataclass
+from itertools import pairwise
 from math import inf
+from statistics import median
+
+from netlist2schematic.routing.routing_rules import check_deadline, segment_distance, segment_hits_rect
 
 from netlist2schematic.common.retained_strategies import strategy_mode
 
@@ -19,6 +23,8 @@ class Interior:
     lower: float
     left: float
     right: float
+    links: tuple = ()
+    columns_first: bool = False
 
     def limits(self, pins):
         # Never charge a net for reaching its own off-rail terminals.
@@ -31,7 +37,8 @@ class Interior:
         # A long horizontal return beyond the power terminals is expensive.
         # Also price lateral escapes and backtracking beyond the terminal box,
         # so a solver cannot benefit from pushing the same loop to one side.
-        horizontal = tuple(1.0 if low <= y <= high else 1.65 for y in ys)
+        outside_rate = 3.5 if self.columns_first else 1.65
+        horizontal = tuple(1.0 if low <= y <= high else outside_rate for y in ys)
         if target is not None:
             # One proposed trunk. A* can still leave the band or skip it
             # entirely if a legal tree cannot be grown there.
@@ -44,6 +51,20 @@ class Interior:
             a, b = min(tips) - clearance, max(tips) + clearance
             extra.append(tuple(0.0 if a <= v <= b else 0.18 for v in axis))
         return horizontal, vertical, extra[0], extra[1]
+
+    def obstructed(self, routes, scene, deadline):
+        """Adjacent equal-height supply contacts losing their clear approach.
+
+        Predict only the innermost track, without claiming a shared rail exists.
+        The ordinary power and lettering validators decide actual publication.
+        """
+        spacing = scene.options.center_spacing
+        loss = 0
+        for a, b in self.links:
+            check_deadline(deadline, 'interior_supply_links')
+            loss += any(segment_distance(a, b, p, q) < spacing
+                        for net, runs in routes if net not in scene.power_nets for p, q in runs)
+        return loss
 
     def distance(self, routes, scene):
         """Total chargeable travel, independent of collinear subdivisions."""
@@ -64,7 +85,26 @@ def enabled():
     return strategy_mode(FLAG) == MODE
 
 
-def plan(par, scene):
+def _links(rows, top, bottom, scene, deadline):
+    # Only vertical, like-named boundary taps can share a straight supply.
+    sizes = [max(c - a, d - b) for _, (a, b, c, d) in scene.body_rects]
+    if not sizes:
+        return
+    reach = 6 * median(sizes)
+    for (net, side, y), xs in rows.items():
+        if y != (top if side < 0 else bottom):
+            continue
+        lane = y + side * 2 * scene.options.grid_step
+        for left, right in pairwise(sorted(set(xs))):
+            check_deadline(deadline, 'supply_windows')
+            if not scene.options.center_spacing <= right - left <= reach:
+                continue
+            a, b = (left, lane), (right, lane)
+            if not any(segment_hits_rect(a, b, box) for _, box in scene.body_rects):
+                yield a, b
+
+
+def plan(par, scene, deadline=None):
     if not scene.power_nets or scene.power_connections is not None:
         return None
     o = scene.options
@@ -74,11 +114,16 @@ def plan(par, scene):
     if not xs:
         return None
     top, bottom, ground = inf, -inf, -inf
-    for net in scene.power_nets:
+    rows = {}
+    for net in sorted(scene.power_nets):
+        check_deadline(deadline, 'signal_limits')
         symbol = par.power_marker_sym(net)
         if symbol == 'vee-port':
             continue
-        for _, tip in scene.fixed_segments.get(net, ()):
+        for start, tip in scene.fixed_segments.get(net, ()):
+            side = -1 if symbol == 'vdd-port' else 1 if net.casefold().rstrip('!') == 'vss' else 0
+            if side and start[0] == tip[0] and (tip[1] - start[1]) * side > 0:
+                rows.setdefault((net, side, tip[1]), []).append(tip[0])
             if symbol == 'vdd-port':
                 top = min(top, tip[1])
             elif net.casefold().rstrip('!') == 'vss':
@@ -94,4 +139,5 @@ def plan(par, scene):
     if top >= bottom or (top == -inf and bottom == inf):
         return None
     lane = 3 * o.center_spacing
-    return Interior(top, bottom, min(xs) - lane, max(xs) + lane)
+    return Interior(top, bottom, min(xs) - lane, max(xs) + lane,
+                    tuple(_links(rows, top, bottom, scene, deadline)))

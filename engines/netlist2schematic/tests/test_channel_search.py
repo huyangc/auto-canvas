@@ -19,6 +19,36 @@ from tests.test_supply_corridor import fixture
 
 
 class InteriorTests(unittest.TestCase):
+    def test_aligned_supplies_only_share_an_unobstructed_approach(self):
+        api, nets, pl, index, *_ = fixture()
+        scene = build_scene(api, nets, pl, index)
+        band = interior.plan(api, scene)
+        self.assertEqual(len(band.links), 1)
+        (a, b), = band.links
+        actual = [('VDD', [(a, b)])]
+        self.assertEqual(band.obstructed(actual, scene, None), 0)
+        actual.append(('drive', [((60, 0), (60, 80)), ((100, 12), (100, 56))]))
+        self.assertEqual(band.obstructed(actual, scene, None), 1)
+        actual[1] = 'drive', [((60, 0), (60, a[1] - scene.options.center_spacing))]
+        self.assertEqual(band.obstructed(actual, scene, None), 0)
+        scene.body_rects.append((2, (98, 12, 126, 44)))
+        self.assertFalse(interior.plan(api, scene).links)
+        scene.body_rects.pop()
+        scene.fixed_segments['VDD'][1] = ((200, 60), (200, 36))
+        self.assertFalse(interior.plan(api, scene).links)
+
+    def test_supply_hint_does_not_override_safety_or_crossing_caps(self):
+        old = dict(wirelength=1900, bends=14, crossings=0)
+        alt = dict(wirelength=1910, bends=12, crossings=3)
+
+        def merit(after, n, remaining=0):
+            return channel_search.merit(old, after, (340, 0), (remaining, 0), RoutingOptions(), n)
+        self.assertFalse(merit(alt, 1))
+        self.assertFalse(merit(alt, 2, 12))
+        self.assertGreater(merit(alt, 2), 0)
+        self.assertFalse(merit(dict(alt, bends=14), 2))
+        self.assertFalse(merit(dict(alt, crossings=4), 2))
+
     def test_open_side_and_real_terminal_beyond_boundary(self):
         api, nets, pl, index, *_ = fixture()
         scene = build_scene(api, nets, pl, index)
@@ -84,14 +114,16 @@ class LaneTests(unittest.TestCase):
     def test_slot_moves_an_intact_row_and_respects_fixed_and_guided_placements(self):
         for flip, dx in ((1, 0), (-1, -126)):
             pl, scene, band = self.layout(flip, dx)
-            proposal, gap = signal_slot.slot(pl, scene, band, None)
+            variants = list(signal_slot.slots(pl, scene, band, None))
+            (proposal, gap), (other, pitch) = variants
+            self.assertEqual((other.row_y, pitch), ([0, 118], 28))
             self.assertEqual((gap, proposal.row_y, pl.row_y), (16, [0, 106], [0, 90]))
             self.assertIsNot(proposal, pl)
             pl.comps[-1]['fixed'] = True
-            self.assertIsNone(signal_slot.slot(pl, scene, band, None))
+            self.assertFalse(list(signal_slot.slots(pl, scene, band, None)))
             del pl.comps[-1]['fixed']
             pl.passive_module_guides = {'attached': {}}
-            self.assertIsNone(signal_slot.slot(pl, scene, band, None))
+            self.assertFalse(list(signal_slot.slots(pl, scene, band, None)))
 
     def test_slot_must_not_expand_for_an_unrelated_obstacle_or_stationary_blocker(self):
         pl, scene, band = self.layout()
@@ -99,9 +131,9 @@ class LaneTests(unittest.TestCase):
         pl.comps.append({})
         pl.pos_of = lambda i: (i * 40, 0 if i == 2 else 90)
         scene.body_rects.append((3, (16, 36, 22, 64)))
-        self.assertIsNone(signal_slot.slot(pl, scene, band, None))
+        self.assertFalse(list(signal_slot.slots(pl, scene, band, None)))
         scene.body_rects = [(2, (260, 4, 290, 44))]
-        self.assertIsNone(signal_slot.slot(pl, scene, band, None))
+        self.assertFalse(list(signal_slot.slots(pl, scene, band, None)))
 
     def test_three_lateral_pins_share_a_lane_and_seeded_nets_are_protected(self):
         pl, scene, band = self.layout()

@@ -33,11 +33,11 @@ def separated(pl, cut, gap):
     return proposal
 
 
-def slot(pl, scene, region, deadline):
+def slots(pl, scene, region, deadline):
     if (not getattr(pl, 'row_y', None) or any(c.get('fixed') for c in pl.comps)
             or getattr(pl, 'passive_module_guides', None)
             or getattr(pl, 'passive_local_offsets', None)):
-        return None
+        return
     rows = [pl.pos_of(i)[1] for i in range(len(pl.comps))]
     g = scene.options.grid_step
     d = scene.options.cross_clearance
@@ -76,12 +76,19 @@ def slot(pl, scene, region, deadline):
                 gap = ceil(needed / g) * g
                 if 0 < gap <= min(5 * d, span / 5):
                     cut = row if side > 0 else max(v for v in rows if v < row)
-                    item = (span - 2 * gap - abs(y - edge), -gap, cut)
+                    item = (span - 2 * gap - abs(y - edge), -gap, cut, span)
                     if best is None or item > best:
                         best = item
     if best:
-        _, neg, cut = best
-        return separated(pl, cut, -neg), -neg
+        _, neg, cut, span = best
+        yield separated(pl, cut, -neg), -neg
+        # A strip just wide enough for empty space may require a step
+        # around the first junction. Also reserve one crossing pitch for
+        # the perpendicular approach, within the same expansion limit.
+        pitch = ceil(max(scene.options.center_spacing, d) / g) * g
+        wider = pitch - neg
+        if wider <= min(5 * d, span / 5):
+            yield separated(pl, cut, wider), wider
 
 
 @dataclass(frozen=True)
@@ -136,6 +143,7 @@ def demand(pl, scene, region, seeds, allow_space, deadline):
                     bottom = min(bottom, t)
             if not isfinite(top - bottom):
                 continue
+            top, bottom = ceil(top / g) * g, -ceil(-bottom / g) * g
             distance = abs((top if down else bottom) - y)
             gap = max(0, ceil((top - bottom) / g) * g)
             if (distance > 10 * d or gap > min(5 * d, width / 5)

@@ -51,7 +51,9 @@ def prepare(families, par, source, cell, row, options, policy, seconds, tradeoff
                         optimization_metrics=deepcopy(metrics))
         rank = scored['score'], metrics['crossings'], metrics['wirelength'], key
         proposal = rank, pose, comps, nets, index, meta, alternate, scored, key
-        left = min(.32, deadline - perf_counter())
+        # Cleanup stops on its own deadline, then verifies and records the
+        # accepted geometry. Reserve a margin for that final bookkeeping.
+        left = min(.32, .68 * (deadline - perf_counter()))
         if left > .02:
             variants, cleanup = _clean_primary_results(
                 source, cell, par, [proposal], [], options, policy, seconds, tradeoff, budget_limit=left)
@@ -79,18 +81,21 @@ def assess(families, par, row, options, deadline):
     try:
         exposure = []
         crowding = []
+        blocked = []
         for r in (row, variant):
             _, pose, _, nets, index, _, solution, _, _ = r
             scene = build_scene(par, nets, pose, index, options=options, deadline=deadline)
-            band = plan(par, scene)
+            band = plan(par, scene, deadline)
             if not band:
                 audit['outcome'] = 'no_supply_reference'
                 return
             exposure.append(band.distance(solution[0], scene))
             crowding.append(_crowding(solution, scene, deadline))
-        gain = merit(row[6][1], variant[6][1], *exposure, options) - audit['added_spacing'] * .5
+            blocked.append(band.obstructed(solution[0], scene, deadline))
+        released = blocked[0] - blocked[1]
+        gain = merit(row[6][1], variant[6][1], *exposure, options, released) - audit['added_spacing'] * .5
         check_deadline(deadline, 'channel_assessment')
-        audit.update(exposure=exposure, close_crossings=crowding,
+        audit.update(exposure=exposure, close_crossings=crowding, obstructed_links=blocked,
                      metrics=[row[6][1], variant[6][1]], gain=round(gain, 4))
         entry['preferred'] = gain > 0 and crowding[1] <= crowding[0]
         audit['outcome'] = 'eligible' if entry['preferred'] else 'trace_guard'
