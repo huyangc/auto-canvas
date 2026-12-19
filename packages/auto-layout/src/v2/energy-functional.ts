@@ -486,7 +486,7 @@ export function functionalDefects(
       a.kind === "inductor"
     )
       continue;
-    if (rails.get(a.outer.net) === rails.get(b.outer.net)) continue;
+    if (!rails.has(a.outer.net) && !rails.has(b.outer.net)) continue;
 
     if (
       !through(a, b, tree, straight) &&

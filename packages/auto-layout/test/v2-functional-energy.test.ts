@@ -6,7 +6,12 @@ import {
 } from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { expect, it } from "vitest";
-import { computeEnergyV2, compareEnergyV2 } from "../src/index.js";
+import {
+  computeEnergyV2,
+  compareEnergyV2,
+  checkGate0Integrity,
+} from "../src/index.js";
+import { parallelWireClearance } from "../src/parallel-wire-clearance.js";
 import { preferOriginalDrawing } from "../src/drawing-guards.js";
 import { finishIntentV2 } from "../src/v2/topology.js";
 import { feedback } from "../src/v2/topology-graph.js";
@@ -828,9 +833,27 @@ it("keeps an earlier clear crossing when wire savings alone put it against a jun
   expect(preferOriginalDrawing(before, before)).toBe(false);
 });
 
-it("does not move a crossing onto a local return to clear a different junction", () => {
+it("keeps local returns and parallel clearances when restoring a clear crossing", () => {
   function withReturn(x: number, y: number) {
     const d = teeDrawing(x, true, y);
+    d.instances.find((i) => i.id === "right")!.placement!.mirror = "horizontal";
+    const other = circuit(
+      { start: "port", end: "port" },
+      { second: ["start.P", "end.P"] },
+    );
+    place(other, { start: [320, 30], end: [320, 150] });
+    d.instances.push(...other.instances);
+    d.nets.push(...other.nets);
+    d.routes.push(
+      createRoutePath({
+        id: "nearby",
+        netId: "second",
+        start: { kind: "terminal", instanceId: "start", pinName: "P" },
+        end: { kind: "terminal", instanceId: "end", pinName: "P" },
+        bends: [],
+        modes: ["manual"],
+      }),
+    );
     const stage = circuit(
       { amp: "opamp", r: "resistor", c: "capacitor", ref: "port" },
       {
@@ -858,7 +881,7 @@ it("does not move a crossing onto a local return to clear a different junction",
             id: t.instanceId,
             name: t.instanceId,
             netId: n.id,
-            direction: ["right", "bottom", "tap"].includes(t.instanceId)
+            direction: ["right", "bottom", "tap", "end"].includes(t.instanceId)
               ? ("output" as const)
               : ("input" as const),
             interfaceInstanceIds: [t.instanceId],
@@ -893,10 +916,11 @@ it("does not move a crossing onto a local return to clear a different junction",
     }
     return { final: d, result: { edits: [], diagnostics: [], groups: [] } };
   }
-  // Both longer tracks clear the junction. Only the last one
+  // All three longer tracks clear the junction. Only the last one
   // crosses the amplifier's series RC connection.
   const current = withReturn(200, 250);
   const safe = withReturn(290, 270);
+  const parallel = withReturn(310, 270);
   const moved = withReturn(500, 270);
   const options = {
     engine: "v2" as const,
@@ -917,6 +941,9 @@ it("does not move a crossing onto a local return to clear a different junction",
   expect(accepts?.(graphOf(safe))).toBe(true);
   expect(accepts?.(graphOf(moved))).toBe(false);
   const reconsider = (earlier: typeof current) => {
+    expect(
+      checkGate0Integrity(current.final, earlier.final, resolver).reasons,
+    ).toEqual([]);
     const a = computeEnergyV2(earlier.final, resolver);
     const b = computeEnergyV2(current.final, resolver);
     expect(a.details.crowdedCrossings).toBe(0);
@@ -942,4 +969,13 @@ it("does not move a crossing onto a local return to clear a different junction",
   };
   expect(reconsider(safe)).toBe(safe);
   expect(reconsider(moved)).toBe(current);
+  // The old crossing at x=310 clears the junction and both return
+  // components, but it runs one grid step from another wire.
+  expect(accepts?.(graphOf(parallel))).toBe(true);
+  expect(
+    parallelWireClearance(parallel.final, resolver).shortfallGrid2,
+  ).toBeGreaterThan(
+    parallelWireClearance(current.final, resolver).shortfallGrid2,
+  );
+  expect(reconsider(parallel)).toBe(current);
 });

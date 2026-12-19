@@ -87,6 +87,7 @@ export function enclosingBox(
 export function pinPoints(
   document: SchematicDocument,
   resolver: SymbolResolver,
+  precision: "integer" | "contact" = "integer",
 ): Array<{ instanceId: string; pinName: string; point: Point }> {
   return document.instances.flatMap((instance) =>
     (
@@ -103,7 +104,7 @@ export function pinPoints(
             {
               instanceId: instance.id,
               pinName: pin.name,
-              point: integerPoint(point),
+              point: precision === "contact" ? point : integerPoint(point),
             },
           ]
         : [];

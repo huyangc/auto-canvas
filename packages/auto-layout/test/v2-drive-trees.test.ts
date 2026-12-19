@@ -1,4 +1,7 @@
-import { deriveElectricalTopologyProjection } from "@icm/derived";
+import {
+  deriveElectricalTopologyProjection,
+  resolveEndpointConnection,
+} from "@icm/derived";
 import {
   createEmptyProject,
   createRoutePath,
@@ -297,3 +300,112 @@ it.each([
     expect([score(120), score(120, true)]).toEqual([1, 0]);
   },
 );
+
+it("measures a straight drive from the real pin contact through its grid landing", () => {
+  const d = circuit(
+    { a: "buffer", b: "buffer" },
+    { drive: ["a.Y", "b.A"], input: ["a.A"], output: ["b.Y"] },
+  );
+  positions(d, { a: [100, 120], b: [240, 120] });
+  const custom = createProjectSymbolResolver(
+    createEmptyProject("offset", "Offset"),
+    builtInSymbols.map((s) =>
+      s.id === "buffer"
+        ? {
+            ...s,
+            variants: [
+              ...s.variants,
+              {
+                id: "offset",
+                hiddenPinNames: ["Y", "VDD", "VSS"],
+                auxiliaryPins: [
+                  {
+                    name: "Y",
+                    at: { x: 10.4, y: 0 },
+                    direction: "east" as const,
+                    routing: {
+                      escape: "outward" as const,
+                      preferredLanding: { x: 20, y: 0 },
+                    },
+                  },
+                ],
+              },
+            ],
+          }
+        : s,
+    ),
+  );
+  d.instances[0]!.symbolVariantId = "offset";
+  const from = terminal("a", "Y"),
+    to = terminal("b", "A");
+  d.routes = [lead("line", "drive", from, to, [])];
+  expect(resolveEndpointConnection(d, custom, from)).toMatchObject({
+    contactPoint: { x: 110.4, y: 120 },
+    gridLanding: { x: 120, y: 120 },
+  });
+  const straight = computeEnergyV2(d, custom).details;
+  expect(straight.visibleCorners).toBe(0);
+  expect(straight.misalignedDrives).toBe(0);
+  d.routes = [
+    lead("line", "drive", from, to, [
+      { x: 140, y: 120 },
+      { x: 140, y: 150 },
+      { x: 180, y: 150 },
+      { x: 180, y: 120 },
+    ]),
+  ];
+  expect(computeEnergyV2(d, custom).details.misalignedDrives).toBe(1);
+});
+
+it("uses distinct logical rails even if both are positive supplies", () => {
+  const d = circuit(
+    {
+      a: "resistor",
+      b: "resistor",
+      read: "buffer",
+      top: "vdd-port",
+      bottom: "vdd-port",
+    },
+    {
+      hi: ["top.P", "a.1"],
+      lo: ["bottom.P", "b.2"],
+      tap: ["a.2", "b.1", "read.A"],
+      out: ["read.Y"],
+    },
+  );
+  positions(d, {
+    a: [150, 110],
+    b: [80, 250],
+    read: [300, 180],
+    top: [150, 40],
+    bottom: [80, 320],
+  });
+  for (const [netId, objectId, name] of [
+    ["hi", "top", "VDD_A"],
+    ["lo", "bottom", "VDD_B"],
+  ] as const) {
+    d.connectivityEvidence.push({
+      id: "rail-" + netId,
+      kind: "name-claim",
+      netId,
+      name,
+      scope: "global",
+      powerDomain: "vdd",
+      owner: { kind: "power-marker", objectId },
+    });
+  }
+  const logical = deriveElectricalTopologyProjection(
+    d,
+    resolver,
+  ).logicalNetByBaseNet;
+  expect(logical.get("hi")).not.toBe(logical.get("lo"));
+  expect(computeEnergyV2(d, resolver).details.splitDividers).toBe(1);
+  for (const e of d.connectivityEvidence)
+    if (e.kind === "name-claim") e.name = "VDD";
+  const tied = deriveElectricalTopologyProjection(
+    d,
+    resolver,
+  ).logicalNetByBaseNet;
+  expect(tied.get("hi")).toBe(tied.get("lo"));
+  expect(computeEnergyV2(d, resolver).details.splitDividers).toBe(0);
+});

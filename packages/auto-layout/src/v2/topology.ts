@@ -468,7 +468,18 @@ export function finishIntentV2(
   const related = functionalRelations(ir, current, resolver, stop, "intent");
   if (!related || stop() || !related.placement(earlier.parts) || stop())
     return winner;
-  return ordinary;
+  // Restoring the old wire length may undo more than the saving.
+  // Recheck clearance and the other drawing guards in this direction.
+  const restored = checkedDrawing(
+    winner.final,
+    ordinary.final,
+    ir.presentedSource,
+    resolver,
+    stop,
+    "v2-reroute",
+    { regrouped: 0, extraWire: prior.wireLength - result.details.wireLength },
+  );
+  return restored && !stop() ? ordinary : winner;
 }
 
 function searchLayouts(
