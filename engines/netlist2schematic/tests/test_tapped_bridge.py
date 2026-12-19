@@ -73,3 +73,52 @@ class TappedBridgeTests(unittest.TestCase):
             for y, expected in ((19, []), (20, channel)):
                 scene.pins['external'] = [replace(lead, point=(60, y), escape=(60, y + 24))]
                 self.assertEqual(_channels(scene, set()), expected)
+
+    @staticmethod
+    def facing(transpose=False, flip=1):
+        def xy(x, y):
+            return (y, flip*x) if transpose else (flip*x, y)
+
+        def pin(i, x, y, step):
+            return Pin('bus', i, 'D', xy(x, y-20*step), xy(x, y), xy(0, step))
+
+        terminals = [pin(0, 0, 0, 1), pin(1, 120, 0, 1),
+                     pin(2, 0, 48, -1), pin(3, 180, 48, -1)]
+        fixed = [replace(pin(4, 60, 0, 1), net='other'),
+                 replace(pin(5, 90, 48, -1), net='other')]
+        scene = SimpleNamespace(pins={'other': fixed, 'bus': terminals[::-1]},
+                                body_rects=[], options=RoutingOptions())
+        return scene, ('bus', *sorted([xy(0, 24), xy(180, 24)]))
+
+    @patch.dict('os.environ', {FLAG: MODE})
+    def test_shared_middle_track_requires_clear_facing_approaches(self):
+        for transpose in (False, True):
+            for flip in (-1, 1):
+                scene, trunk = self.facing(transpose, flip)
+                self.assertIn(trunk, _channels(scene, set()))
+                self.assertNotIn(trunk, _channels(scene, {1}))
+                self.assertNotIn(trunk, _channels(scene, {5}))
+                # The same apparent alignment does not count with an outward pin.
+                first = scene.pins['bus'][0]
+                scene.pins['bus'][0] = replace(first, direction=tuple(-x for x in first.direction))
+                self.assertNotIn(trunk, _channels(scene, set()))
+
+    @patch.dict('os.environ', {FLAG: MODE})
+    def test_no_middle_track_through_occupied_gap_or_for_unrelated_spans(self):
+        scene, trunk = self.facing()
+        other = Pin('other', 6, 'G', (112, 24), (135, 24), (1, 0))
+        scene.pins['other'].append(other)
+        self.assertNotIn(trunk, _channels(scene, set()))
+        self.assertIn(trunk, _channels(scene, {6}))
+        scene.pins['other'].pop()
+        scene.body_rects = [(7, (100, 22, 105, 26))]
+        scene.body_allowed = lambda n, a, b, i, box: a[1] != 24
+        self.assertNotIn(trunk, _channels(scene, set()))
+        scene.body_rects = []
+        scene.pins['bus'][1] = replace(scene.pins['bus'][1], point=(8, 68), escape=(8, 48))
+        self.assertNotIn(trunk, _channels(scene, set()))
+
+    @patch.dict('os.environ', {FLAG: 'off'})
+    def test_legacy_slot_estimator_only_reserves_existing_levels(self):
+        scene, trunk = self.facing()
+        self.assertNotIn(trunk, _channels(scene, set()))

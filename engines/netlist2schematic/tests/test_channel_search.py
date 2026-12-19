@@ -80,6 +80,24 @@ class InteriorTests(unittest.TestCase):
             self.assertTrue(interior.moved_return(old, new, 12))
         self.assertFalse(interior.moved_return(old, {('second', 1): 12}, 12))
 
+    def test_deep_return_on_unguarded_side_cannot_win_by_switching_sides(self):
+        api, nets, pl, index, *_ = fixture()
+        scene = build_scene(api, nets, pl, index)
+        net = next(n for n, ps in scene.pins.items() if len(ps) >= 2)
+        for axis in (0, 1):
+            points = [p[axis] for pin in scene.pins[net] for p in pin.stub]
+
+            def track(depth, width=72):
+                far = max(points) + depth if depth >= 0 else min(points) + depth
+                a, b, c = [(far, u)[::(1 if not axis else -1)] for u in (0, 28, width)]
+                return interior.far_tracks([(net, [(b, a), (b, c)])], scene)
+
+            self.assertTrue(interior.deepened(track(-96), track(144), 12))
+            self.assertFalse(interior.deepened(track(-96), track(108), 12))
+            self.assertFalse(interior.deepened(track(0), track(84), 12))
+            self.assertFalse(interior.deepened(track(0), track(144, width=70), 12))
+            self.assertTrue(interior.deepened({}, track(-96), 12))
+
     def test_open_side_and_real_terminal_beyond_boundary(self):
         api, nets, pl, index, *_ = fixture()
         scene = build_scene(api, nets, pl, index)

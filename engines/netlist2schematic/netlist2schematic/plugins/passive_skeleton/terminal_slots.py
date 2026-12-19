@@ -26,6 +26,43 @@ def is_terminal(group):
             and sum(bool(group['anchors'][n]) for n in group['ends']) == 1)
 
 
+def _fold_channels(net, blocked, receivers, scene, guests, fixed):
+    """A facing pair of blocked spans can still share a clear central track.
+
+    Require a shared axial landing and two actual approaches on both ends.
+    Reserve the complete run on a reachable middle lane.
+    """
+    d = max(scene.options.cross_clearance, scene.options.center_spacing)
+    grid = scene.options.grid_step
+    for (axis, _, _), pairs in blocked.items():
+        ordered = sorted(pairs, key=lambda span: (span[0][axis], span))
+        for (a, b), (c, e) in zip(ordered, ordered[1:]):
+            if not 2 * d <= c[axis] - a[axis] <= 8 * d:
+                continue
+            if not all((p, axis, 1) in receivers for p in (a, b)):
+                continue
+            if not all((p, axis, -1) in receivers for p in (c, e)):
+                continue
+            center = round((a[axis] + c[axis]) * .5 / grid) * grid
+
+            if min(center - a[axis], c[axis] - center) < d - EPS:
+                continue
+
+            def middle(p):
+                return (center, p[1]) if axis == 0 else (p[0], center)
+
+            arc = [(p, middle(p)) for p in (a, b, c, e)]
+            arc.append((middle(min(a, c, key=lambda q: q[1 - axis])),
+                        middle(max(b, e, key=lambda q: q[1 - axis]))))
+            if any(not scene.body_allowed(net, p, q, i, rect)
+                   for p, q in arc for i, rect in scene.body_rects if i not in guests):
+                continue
+            if any(other != net and segment_distance(p, q, u, v) < d - EPS
+                   for p, q in arc for other, (u, v) in fixed):
+                continue
+            yield arc[-1]
+
+
 def _channels(scene, guests):
     """Possible short core buses, using real exits and clear core bodies."""
     from ...routing.interior import enabled
@@ -37,6 +74,7 @@ def _channels(scene, guests):
     channels = set()
     for net, pins in scene.pins.items():
         pins = [p for p in pins if p.component not in guests]
+        blocked = defaultdict(set)
         for axis in (0, 1):
             tracks = defaultdict(set)
             for pin in pins:
@@ -49,8 +87,16 @@ def _channels(scene, guests):
                         continue
                     if any(other != net and segment_distance(a, b, c, d)
                            < scene.options.center_spacing - EPS for other, (c, d) in fixed):
+                        if len(pins) >= 4:
+                            for side, end in enumerate((a, b)):
+                                blocked[axis, side, end[1 - axis]].add((a, b))
                         continue
                     channels.add((net, a, b))
+        if blocked:
+            receivers = {(p.escape, k, p.direction[k]) for p in pins if p.escape != p.point
+                         for k in (0, 1)}
+            channels.update((net, a, b) for a, b in
+                            _fold_channels(net, blocked, receivers, scene, guests, fixed))
     return sorted(channels)
 
 

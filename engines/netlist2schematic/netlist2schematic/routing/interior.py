@@ -85,6 +85,39 @@ class Interior:
         return self.exposure(routes, scene)[0]
 
 
+def far_tracks(routes, scene):
+    """Depth of long runs beyond each signal's own terminal rectangle.
+
+    A circuit can lack a supply on one side, or its lowest ground can
+    belong to an unrelated local block. A low rail exposure on its own
+    does not rule out a large loop around the other side of that block.
+    Count the total reach on each straight line, independent of cuts at
+    junctions. Input comes from a validated, non-duplicated net tree.
+    """
+    depths = {}
+    for net, runs in routes:
+        pins = scene.pins.get(net, ())
+        if len(pins) < 2:
+            continue
+        for axis in (0, 1):
+            tips = [p[axis] for pin in pins for p in (pin.point, pin.escape)]
+            lo, hi = min(tips), max(tips)
+            lengths = {}
+            for a, b in runs:
+                u = a[axis]
+                if u == b[axis] and not lo <= u <= hi:
+                    lengths[u] = lengths.get(u, 0) + abs(a[1 - axis] - b[1 - axis])
+            depths[net, axis] = max((max(lo - u, u - hi) for u, size in lengths.items()
+                                    if size >= 6 * scene.options.cross_clearance), default=0)
+    return depths
+
+
+def deepened(before, after, clearance):
+    """Protect the net even where its new return falls inside global rails."""
+    return any(depth >= 8 * clearance and depth > before.get(k, 0) + clearance
+               for k, depth in after.items())
+
+
 def moved_return(before, after, tolerance):
     """Do not buy a lower total by sending another signal around the frame."""
     return any(length > before.get(key, 0) + tolerance for key, length in after.items())

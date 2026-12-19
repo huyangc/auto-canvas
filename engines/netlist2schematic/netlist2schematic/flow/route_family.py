@@ -83,13 +83,14 @@ def assess(families, par, row, options, deadline):
     if not entry or 'row' not in entry or entry['pose'] is not row[1]:
         return
     from netlist2schematic.routing.channel_search import merit, _crowding
-    from netlist2schematic.routing.interior import plan, moved_return
+    from netlist2schematic.routing.interior import deepened, far_tracks, moved_return, plan
     from netlist2schematic.routing.routing_rules import build_scene, check_deadline
 
     audit, variant = entry['audit'], entry['row']
     audit['accepted'] = entry['preferred'] = False
     try:
         exposure, spans = [], []
+        depths = []
         crowding = []
         blocked = []
         for r in (row, variant):
@@ -102,6 +103,7 @@ def assess(families, par, row, options, deadline):
             distance, detail = band.exposure(solution[0], scene)
             exposure.append(distance)
             spans.append(detail)
+            depths.append(far_tracks(solution[0], scene))
             crowding.append(_crowding(solution, scene, deadline))
             blocked.append(band.obstructed(solution[0], scene, deadline))
         released = blocked[0] - blocked[1]
@@ -109,6 +111,10 @@ def assess(families, par, row, options, deadline):
         check_deadline(deadline, 'channel_assessment')
         audit.update(exposure=exposure, close_crossings=crowding, obstructed_links=blocked,
                      metrics=[row[6][1], variant[6][1]], gain=round(gain, 4))
+        audit['max_local_return'] = [max(depth.values(), default=0) for depth in depths]
+        if deepened(*depths, options.cross_clearance):
+            audit['outcome'] = 'new_local_loop'
+            return
         if moved_return(*spans, options.cross_clearance):
             audit['outcome'] = 'displaced_return'
             return

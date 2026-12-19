@@ -3,7 +3,7 @@ from dataclasses import asdict, replace
 from time import perf_counter
 
 from netlist2schematic.postprocess.route_tradeoff import crossing_identities
-from netlist2schematic.routing.interior import enabled, plan, moved_return
+from netlist2schematic.routing.interior import deepened, enabled, far_tracks, moved_return, plan
 from netlist2schematic.routing.orthogonal_router import RoutingFailure
 from netlist2schematic.routing.routing_rules import (
     build_scene, canonical_topology, check_deadline,
@@ -149,8 +149,12 @@ def _boards(par, nets, pl, index, scene, region, seeds, compose, deadline, spans
     from netlist2schematic.plugins.preflight.placement_preflight import _static_faults
     from netlist2schematic.routing.channel_window import windows
 
+    viable = False
     for proposal in _choices(par, nets, pl, index, scene, region, seeds, compose, deadline):
+        viable = True
         yield (*proposal, seeds)
+    if not viable:
+        return
 
     for piece, request, wide in windows(pl, index, scene, spans, seeds, groups, deadline):
         faults = _static_faults(par, piece, nets, index, scene.options, deadline)
@@ -216,6 +220,7 @@ def race(par, nets, pl, index, primary, options, deadline, *, compose=False, gro
         after = old
         if max(old) < 6 * scene.options.cross_clearance:
             return pl, primary
+        depths = far_tracks(primary[0], scene)
         blocked = region.obstructed(primary[0], scene, stop)
         if getattr(pl, 'passive_module_guides', None):
             from netlist2schematic.plugins.passive_skeleton.module_connections import complete_routes
@@ -235,6 +240,8 @@ def race(par, nets, pl, index, primary, options, deadline, *, compose=False, gro
             value = merit(primary[1], metrics, old, outside, scene.options,
                           released, provisional=True) - .5 * gap
             if value <= price:
+                continue
+            if deepened(depths, far_tracks(routes, trial), scene.options.cross_clearance):
                 continue
             if busy is None:
                 busy = _crowding(primary, scene, stop)
