@@ -265,6 +265,13 @@ def _orders(pl, index, plan, *, deadline=None, search_report=None):
         for reverse in (False, True):
             value = tuple(reversed(order)) if reverse else tuple(order)
             if value not in seen:seen.add(value);yield value
+    from . import port_span
+    if strategy_mode(port_span.FLAG) == port_span.MODE:
+        for order in port_span.near_neighbors(plan, choices, deadline):
+            for value in (order, tuple(reversed(order))):
+                if value not in seen:
+                    seen.add(value)
+                    yield value
 
 
 def _pack(pl, index, plan, order, mirror):

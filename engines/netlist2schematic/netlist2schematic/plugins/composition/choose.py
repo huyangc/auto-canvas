@@ -87,10 +87,37 @@ class ProjectionBatch:
 
     def __init__(self):
         self.options = []
+        self.route_options = {}
+        self.raw_poses = {}
+        self.channel_seconds = 1.
+        self.routing = None
         self.model = self.graph = None
         self.report = dict(version=VERSION, ranking_version=SCORE_VERSION,
                            incumbent=None, recovery=None, stages=[], choices=[],
                            elapsed_seconds=0.0)
+
+    def allocate_channels(self, row, budget, reserve):
+        """Only spend a board search on a pose eligible for comparison.
+
+        Direct and comparative admissions share one allocation. A pose with
+        unresolved labels cannot win. Admit it first, then build competing
+        trees from its original terminals before choosing its route.
+        """
+        if not self.routing or self.channel_seconds <= .04:
+            return
+        raw = self.raw_poses.pop(id(row[1]), None)
+        if raw is None:
+            return
+        from netlist2schematic.flow import route_family
+
+        par, source, cell, options, policy, seconds, tradeoff = self.routing
+        started = perf_counter()
+        end = started + min(self.channel_seconds, budget.remaining(reserve=reserve))
+        if end > started + .04:
+            route_family.prepare(self.route_options, par, source, cell, raw, options,
+                                 policy, seconds, tradeoff, end)
+            route_family.assess(self.route_options, par, row, options, end)
+            self.channel_seconds -= perf_counter() - started
 
     def finish(self, started, reason, winner, decision):
         self.report.update(reason=reason, selected=winner[8] if winner else None,
@@ -102,6 +129,19 @@ class ProjectionBatch:
         audit, row, cleanup = option
         self.report.update(cleanup=cleanup, family=audit["family"], compacted=audit["compacted"])
         row[5]["composition_family"] = audit["family"]
+        # A translation to open a real track must preserve the same local
+        # groups. An excellent direct return must still clear the direct gate.
+        entry = self.route_options.get(id(row[1]))
+        if entry and entry.get("preferred"):
+            other = entry["row"]
+            projection = describe_projection(self.model, other[1], other[6][1], self.graph, other[6][0])
+            faults = protect(self.model, row[1], other[1], audit["measurement"]["early"],
+                             projection["early"])
+            if reason == "independent_excellence":
+                faults += independent_readability(projection, len(row[2]))["reasons"]
+            if faults:
+                entry["preferred"] = False
+                entry["audit"].update(outcome="composition_guard", issues=faults)
         decision = {
             "policy": VERSION,
             "selected_candidate": "4",
@@ -145,8 +185,11 @@ class ProjectionBatch:
             # compare after the primary attempts instead of starting it now.
             if budget.remaining(reserve=max(8., reserve)) <= 0:
                 reasons.append("publication_reserve")
-            elif not _presentable(audit, row, check, direct=True):
-                reasons.append("presentation")
+            else:
+                if not _presentable(audit, row, check, direct=True):
+                    reasons.append("presentation")
+                else:
+                    self.allocate_channels(row, budget, max(8., reserve))
         gate["direct"] = not reasons
         if reasons:
             self.finish(started, "needs_comparison", None, {})
@@ -287,7 +330,7 @@ def _populate(batch, par, source, cell, options, policy, seconds, tradeoff,
         if not any(row is v for v in shortlist):
             shortlist.append(row)
 
-    def assess(family, row, cleanup, contracted=False):
+    def assess(family, row, cleanup, raw, contracted=False):
         if row[6][2].get("valid") is not True:
             return
         after = describe_projection(model, row[1], row[6][1], graph, row[6][0])
@@ -295,6 +338,7 @@ def _populate(batch, par, source, cell, options, policy, seconds, tradeoff,
                  "verdict": "not_compared", "priority": round(priority(after), 3)}
         report["choices"].append(audit)
         batch.options.append((audit, row, cleanup))
+        batch.raw_poses[id(row[1])] = raw
 
     cutoff = started + window + (1.0 if recovery else 2.0)
     for _, family, pl, result in shortlist[:4]:
@@ -309,12 +353,12 @@ def _populate(batch, par, source, cell, options, policy, seconds, tradeoff,
             if batch.options or budget.remaining(reserve=4.75) <= 0:
                 break
             remaining = 0.
-        row = candidate(par, connection, pl, result)
+        raw = candidate(par, connection, pl, result)
         rows, cleanup = _clean_primary_results(
-            source, cell, par, [row], [], options, policy, seconds, tradeoff, budget_limit=remaining
+            source, cell, par, [raw], [], options, policy, seconds, tradeoff, budget_limit=remaining
         )
         row = rows[0]
-        assess(family, row, cleanup)
+        assess(family, row, cleanup, raw)
         if remaining == 0 or recovery or not model.gates:
             continue
         end = min(cutoff, perf_counter() + min(0.14, budget.remaining(reserve=reserve)))
@@ -352,13 +396,16 @@ def _populate(batch, par, source, cell, options, policy, seconds, tradeoff,
                 first, last = row[6][1], assessed[6][1]
                 if all(last[key] <= first[key] for key in ("wirelength", "crossings", "bends")):
                     reviewed["after_compaction"] = deepcopy(session[1])
-                    assess(family, assessed, reviewed, True)
+                    assess(family, assessed, reviewed, proposal, True)
                 break
         except (RoutingFailure, RoutingValidationError) as error:
             if error.diagnostics.get("reason") == "power_connections":
                 raise
             continue
 
+    from netlist2schematic.flow import route_family
+    if not recovery and route_family.enabled() and getattr(check, "for_corridor", None):
+        batch.routing = par, source, cell, options, policy, seconds, tradeoff
     return "prepared" if batch.options else "no_verified_alternative"
 
 
@@ -434,6 +481,8 @@ def compare(
             continue
         if not _presentable(audit, row, check):
             continue
+        if not recovery:
+            prepared.allocate_channels(row, budget, max(10., reserve))
         reason = ("first_verified_presentation" if recovery
                   else "port_projection_improvement_under_trace_guards")
         return prepared.finish(started, "adopted", *prepared.accept(option, selection, reason))

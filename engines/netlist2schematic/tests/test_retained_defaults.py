@@ -48,7 +48,9 @@ class RetainedDefaultTests(unittest.TestCase):
                      'NETLIST2SCHEMATIC_RSI_BRANCH_TAP': 'shared'}
         self.assertEqual({key: strategy_mode(key) for key in selection}, selection)
         supply = {'NETLIST2SCHEMATIC_RSI_COMMON_RAILS': 'project',
-                  'NETLIST2SCHEMATIC_RSI_SIGNAL_CORRIDOR': 'interior'}
+                  'NETLIST2SCHEMATIC_RSI_SIGNAL_CORRIDOR': 'off',
+                  'NETLIST2SCHEMATIC_RSI_PORT_SPAN': 'nearby',
+                  'NETLIST2SCHEMATIC_RSI_INTERIOR_ROUTING': 'channels'}
         self.assertEqual({key: strategy_mode(key) for key in supply}, supply)
         self.assertEqual(len(set(RETAINED) - set(round_five) - set(coupled)
                              - set(reliability) - set(local_axis) - set(selection) - set(supply)), 14)
@@ -57,15 +59,25 @@ class RetainedDefaultTests(unittest.TestCase):
         self.assertEqual({key: strategy_mode(key) for key in round_five}, round_five)
         self.assertEqual({key: strategy_mode(key) for key in coupled}, coupled)
 
-    def test_supply_presentation_and_signal_refinement_have_separate_rollbacks(self):
+    def test_supply_and_signal_generation_can_be_reverted_independently(self):
         rail = 'NETLIST2SCHEMATIC_RSI_COMMON_RAILS'
         signal = 'NETLIST2SCHEMATIC_RSI_SIGNAL_CORRIDOR'
+        span = 'NETLIST2SCHEMATIC_RSI_PORT_SPAN'
+        trees = 'NETLIST2SCHEMATIC_RSI_INTERIOR_ROUTING'
+
+        def modes():
+            return tuple(map(strategy_mode, (rail, span, trees, signal)))
+
         with patch.dict(os.environ, {rail: 'off'}):
-            self.assertEqual((strategy_mode(rail), strategy_mode(signal)), ('off', 'interior'))
-        with patch.dict(os.environ, {signal: 'off'}):
-            self.assertEqual((strategy_mode(rail), strategy_mode(signal)), ('project', 'off'))
+            self.assertEqual(modes(), ('off', 'nearby', 'channels', 'off'))
+        with patch.dict(os.environ, {span: 'off'}):
+            self.assertEqual(modes(), ('project', 'off', 'channels', 'off'))
+        with patch.dict(os.environ, {trees: 'off'}):
+            self.assertEqual(modes(), ('project', 'nearby', 'off', 'off'))
+        with patch.dict(os.environ, {trees: 'off', span: 'off', signal: 'interior'}):
+            self.assertEqual(modes(), ('project', 'off', 'off', 'interior'))
         with patch.dict(os.environ, {DEFAULTS_FLAG: 'off'}):
-            self.assertEqual((strategy_mode(rail), strategy_mode(signal)), ('off', 'off'))
+            self.assertEqual(modes(), ('off', 'off', 'off', 'off'))
 
     def test_route_choice_and_shared_taps_are_default_and_independently_reversible(self):
         from tests.test_branch_tap import FLAG as tap, fixture as tap_fixture, run

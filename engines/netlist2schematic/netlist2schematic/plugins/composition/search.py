@@ -81,10 +81,19 @@ def search(par, m, nets, index, options, deadline, report, *, trials=24):
     choices = []
     report.update(tried=0, completed=0, shapes=0, feasible=0)
     seen = set()
-    cutoff = min(deadline, perf_counter() + 0.75)
+    from netlist2schematic.routing.interior import enabled
+    from .channel_reading import coupling_cost
+    plan_lanes = enabled() and bool(m.gates)
+    begun = perf_counter()
+    cutoff = min(deadline, begun + 0.75)
+    if plan_lanes:
+        # Leave a fraction of this same window for the actual wire plans.
+        cutoff = min(cutoff, begun + (deadline - begun) * 0.65)
     for pl, compact in packed(par, m, cutoff):
         if perf_counter() >= deadline:
             return
+        if plan_lanes and choices and perf_counter() >= cutoff:
+            break
         key = shape(pl)
         if key in seen or len(pl.comp_at) != len(m.comps):
             continue
@@ -147,6 +156,13 @@ def search(par, m, nets, index, options, deadline, report, *, trials=24):
         count = counts.get(key, 0)
         by_order.append((val + 56 * count, pl, scene, assessed, compact))
         counts[key] = count + 1
+    if plan_lanes:
+        # At the same estimated cost, spend the first searches on poses
+        # with shorter feedback runs to the actual output and control taps.
+        from collections import Counter
+        tied = Counter((row[0], row[4]) for row in by_order)
+        by_order.sort(key=lambda row: coupling_cost(m, row[1])['coupling']
+                      if tied[row[0], row[4]] > 1 else 0)
     for val, pl, scene, assessed, compact in sorted(by_order, key=lambda c: c[0]):
         ordered.append((lanes[compact], pl, scene, assessed))
         lanes[compact] += 2 if compact else 1

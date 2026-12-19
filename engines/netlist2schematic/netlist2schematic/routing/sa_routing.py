@@ -200,6 +200,11 @@ def final_route(par, nets, placement, comp_index, options=None, deadline=None):
         from copy import deepcopy
         scene.branch_routing=deepcopy(placement.branch_routing)
         scene.component_names={i:c['id'] for i,c in enumerate(placement.comps)}
+    from netlist2schematic.routing import interior
+    if interior.enabled():
+        band = interior.plan(par, scene, deadline)
+        if band:
+            scene.lateral_access = interior.lateral_access(scene, band, deadline)
     initial={}
     if getattr(placement,'passive_module_guides',None):
         from netlist2schematic.plugins.passive_skeleton.module_connections import complete_routes

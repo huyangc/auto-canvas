@@ -141,6 +141,11 @@ def run(path, *, mode='layered', iterations=20000, seed=20261029,
     if mode == 'baseline' or layout_style == 'legacy':
         from netlist2schematic.routing.routing_rules import RoutingOptions
         options = options or RoutingOptions(crossing_cost=500.0, bend_cost=30.0)
+    elif options is None and policy != 'only':
+        from netlist2schematic.routing.interior import enabled as plan_channels
+        if plan_channels():
+            from netlist2schematic.routing.routing_rules import RoutingOptions
+            options = RoutingOptions(protect_supply_caps=True)
     if composition == 'auto' and (policy == 'only' or mode != 'layered' or layout_style != 'structured'
                                   or passive_skeleton != 'auto' or candidate_id is not None):
         raise ValueError('composition auto requires a new layered structured run with '
