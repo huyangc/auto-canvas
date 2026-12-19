@@ -234,6 +234,19 @@ class SideAccessTests(unittest.TestCase):
                                  offset - 40, offset + 140)
         return scene, band, pins
 
+    def test_one_access_budget_per_signal_even_when_the_middle_tap_has_two_neighbors(self):
+        scene, band, pins = self.setup_board(1, 0, 'fanout')
+        pins.append(replace(pins[1], component=3, point=(218, 0), escape=(200, 0)))
+        scene.body_rects.append((4, (124, -40, 176, 48)))
+        for order in (pins, list(reversed(pins))):
+            scene.pins['fanout'] = order
+            offers = interior.lateral_access(scene, band)
+            charges = [interior.approach(offers, 'fanout', b.escape, [a.stub], 150, 15)
+                       for a, b in zip(order, order[1:])]
+            self.assertEqual([q[2] for q in charges], [97.5, 97.5])
+            self.assertIsNone(interior.approach(offers, 'fanout', order[0].escape,
+                                                [order[-1].stub], 150, 15))
+
     def test_compressed_graph_prices_one_excursion_but_does_not_forbid_it(self):
         from netlist2schematic.routing.orthogonal_router import _find_path
 

@@ -146,6 +146,7 @@ def lateral_access(scene, band, deadline=None):
             x, y = pin.escape
             if pin.direction[0] and min(y - low, high - y) <= 5 * scene.options.cross_clearance:
                 groups.setdefault(y, set()).add(x)
+        gaps = []
         for y, xs in groups.items():
             for left, right in pairwise(sorted(xs)):
                 check_deadline(deadline, 'lateral_access')
@@ -153,16 +154,21 @@ def lateral_access(scene, band, deadline=None):
                           if left < r[2] and right > r[0] and r[1] <= y <= r[3]]
                 if len(bodies) != 1 or right - left > 2 * (bodies[0][2] - bodies[0][0]):
                     continue
-                for start, target in ((left, right), (right, left)):
-                    offers.setdefault((net, (start, y)), []).append(((target, y), low, high))
+                gaps.append((left, right, y))
+        # A fanout buys access to its row once. Charging the entire
+        # crossing premium at every terminal can split a single bias trunk
+        # into a zigzag through several independent stacks.
+        for left, right, y in gaps:
+            for start, target in ((left, right), (right, left)):
+                offers.setdefault((net, (start, y)), []).append(((target, y), low, high, len(gaps)))
     return offers
 
 
 def approach(offers, net, start, tree, crossing, bend):
-    """A connection to an existing tap is worth one crossing and a short jog."""
-    for other, low, high in offers.get((net, start), ()):
+    """Share the price of one crossing and a short jog across potential passages."""
+    for other, low, high, count in offers.get((net, start), ()):
         if any(on_segment(other, a, b) for a, b in tree):
-            return low, high, crossing + 3 * bend
+            return low, high, (crossing + 3 * bend) / count
     return None
 
 
