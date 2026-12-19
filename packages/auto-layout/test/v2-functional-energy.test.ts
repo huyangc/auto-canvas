@@ -13,6 +13,7 @@ import {
 } from "../src/index.js";
 import { parallelWireClearance } from "../src/parallel-wire-clearance.js";
 import { preferOriginalDrawing } from "../src/drawing-guards.js";
+import { preserveNotes } from "../src/v2/topology-notes.js";
 import { finishIntentV2 } from "../src/v2/topology.js";
 import { feedback } from "../src/v2/topology-graph.js";
 import { feedbackLimit } from "../src/v2/functional-relations.js";
@@ -834,8 +835,23 @@ it("keeps an earlier clear crossing when wire savings alone put it against a jun
 });
 
 it("keeps local returns and parallel clearances when restoring a clear crossing", () => {
-  function withReturn(x: number, y: number) {
+  function withReturn(x: number, y: number, noteX = 110) {
     const d = teeDrawing(x, true, y);
+    d.drafting = {
+      objects: [
+        {
+          id: "caption",
+          kind: "text",
+          zIndex: 0,
+          locked: false,
+          rotation: 0,
+          alignment: "middle",
+          typographyToken: "label",
+          content: { runs: [{ kind: "text", value: "A" }] },
+          anchor: { kind: "free", position: { x: noteX, y: 159 } },
+        },
+      ],
+    };
     d.instances.find((i) => i.id === "right")!.placement!.mirror = "horizontal";
     const other = circuit(
       { start: "port", end: "port" },
@@ -978,4 +994,14 @@ it("keeps local returns and parallel clearances when restoring a clear crossing"
     parallelWireClearance(current.final, resolver).shortfallGrid2,
   );
   expect(reconsider(parallel)).toBe(current);
+  const slipped = withReturn(290, 270, 130);
+  expect(preserveNotes(current.final, resolver).readable(slipped.final)).toBe(
+    true,
+  );
+  expect(
+    preserveNotes(current.final, resolver, ir.source, stop, true).readable(
+      slipped.final,
+    ),
+  ).toBe(false);
+  expect(reconsider(slipped)).toBe(current);
 });

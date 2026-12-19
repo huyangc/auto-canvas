@@ -279,3 +279,15 @@ in `packages/auto-layout/src/geometry.ts` for both exact and rounded
 measurements. Preserve rounded points for its existing callers and for
 the ordinary routing metrics. Keep acceptance and the fixed sample as
 above. Recheck the resulting drawings with the same scorer on both sides.
+
+## Geometric reflection and ownership of wire notes
+
+Check that an orientation match on another row does not turn a parallel
+finger into a reflected partner. Apply the same stationary wire caption
+check to an earlier drawing as to a new joint placement. Add independent
+synthetic cases and check the fixed panel and the scoring archive.
+
+The new displaced-finger test also exposed a change in the symmetry
+count on a pure device rename. Choose the completed drawing's
+representatives by geometry and retain the test for the complete
+score. Check saved drawings and preserve ordinary placement behaviour.

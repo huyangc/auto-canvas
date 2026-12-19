@@ -1,5 +1,36 @@
 # T281 review
 
+## Third review of PR 287
+
+Both issues on `c79197f0` reproduced on synthetic diagrams. The three
+focused suites passed all 48 tests after the fixes.
+
+- For parallel fingers require a mirrored orientation, a common row
+  and distinct columns before excluding a control from the directional
+  penalty. A second failing assertion exposed a dependence on device
+  names for the symmetry term. Pick the representative by geometry
+  on the finished drawing. Keep proposal scoring unchanged.
+- When an earlier layout can replace a more compact winner, apply the
+  stationary wire note and drafting clearance checks relative to the
+  winner. An old route which would move a note stays rejected.
+
+On Node 26.7.0 and pnpm 11.16.0 all static checks, 2,267 layout tests,
+126 editor tests and 99 slow tests passed. The slow suite used two
+workers and took 350.78 s.
+
+All 10,746 archived scoring observations across 5,222 unique inputs
+and drawings matched the preceding revision. Replanning all 256 inputs
+under each configuration reproduced the statuses, edits, plans,
+drawings, integrity checks and scores. Each of the three compressed
+drawing archives matched the previous one byte for byte.
+The paired editor run took 1,031.4 s with three workers. Cumulative
+planning time changed by +4.81% and thread CPU by +4.79% against T279.
+The two additional seeds used saved T279 drawings. They took
+391.2 s and 431.0 s respectively.
+
+The source and build manifest has SHA-256
+`3709deec2c6bdc6541c4a91495d38543202865ba0fda9c03f3fa5b683cc7239b`.
+
 ## Second review of PR 287
 
 The findings on `0eefc692` each reproduced on a synthetic circuit.

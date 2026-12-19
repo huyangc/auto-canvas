@@ -103,7 +103,7 @@ it("uses the facing columns when two competing branches have the same centre", (
   }
 });
 
-function latch(extra: string, matching: boolean) {
+function latch(extra: string, matching: boolean, level = 20) {
   const doc = circuit(
     {
       pin: "port",
@@ -125,7 +125,7 @@ function latch(extra: string, matching: boolean) {
   const positions: Record<string, [number, number, boolean?]> = {
     pin: [-120, 180],
     driver: [270, 180],
-    load: [0, 20, !matching],
+    load: [0, level, !matching],
     opposite: [160, 20, true],
     [extra]: [-80, 20, true],
     vdd: [40, -40],
@@ -158,4 +158,14 @@ it("keeps the flow check when no finger reflects the opposite side", () => {
     forwardFlowOpportunities: 1,
   });
   expect(first).toEqual(last);
+});
+
+it("keeps the flow check when the opposite-facing finger is on a different row", () => {
+  const early = latch("first", true, 120),
+    late = latch("second", true, 120);
+  expect(early.details).toMatchObject({
+    forwardFlowInversions: 1,
+    forwardFlowOpportunities: 1,
+  });
+  expect(early).toEqual(late);
 });
