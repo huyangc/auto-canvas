@@ -9,6 +9,11 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 | T281 | `netlist2schematic/plugins/organization/port_span.py` | Minimize the span of real terminal groups without increasing peak channel demand or splitting a branch. |
 | T281 | `tests/test_port_span.py` | Test one-sided placement, fanout, evidence, mirrors and rollback. |
 | T281 | `tests/test_retained_defaults.py` | Verify the independently selectable production settings. |
+| T281 | `netlist2schematic/flow/run_flow.py` | Select the physical supply cap policy for new default drawings. |
+| T281 | `netlist2schematic/routing/supply_ink.py` | Derive obstacles from actual cap strokes and detect crossings between track samples. |
+| T281 | `netlist2schematic/routing/routing_rules.py` | Share supply ink between scene construction, edge tests and independent validation. |
+| T281 | `netlist2schematic/routing/search_neighborhoods.py` | Include real cap strokes in the accelerated occupancy index. |
+| T281 | `tests/test_supply_ink.py` | Cover cap geometry, approval of blank padding, routing, transforms and legacy replay. |
 | T281 | `docs/power-rails.md` | Document generation-time signal planning, validation and rollback settings. |
 | T281 | `netlist2schematic/routing/orthogonal_router.py` | Price a boundary excursion in the active A* search only for a confirmed same-row access pair. Exterior alternatives remain legal. |
 | T281 | `netlist2schematic/routing/sa_routing.py` | Initialize local supply-aware access from real terminals and device bodies for final routing. |

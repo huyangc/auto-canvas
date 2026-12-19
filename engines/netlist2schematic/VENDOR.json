@@ -1282,8 +1282,8 @@
       "sha256": "fb9b83398f382028e149ee112bf26341b0bce11369472192ee55ffb5a716ed43",
       "upstreamBlob": "21f871ba0316790f218c3826ef0db8855ff050ce",
       "local": {
-        "sha256": "be6d7056311974bead781b7d09b4b804c53a8dde37de5b9370b2f16ed14f4f3c",
-        "task": "RSI-eval100; RSI-round4; RSI-layout-round5; T274; T275; T276; T277"
+        "sha256": "a98366ddd3ef0bb42f1c662af48f606df64f143ee322394ed84b6e7e75f45a45",
+        "task": "RSI-eval100; RSI-round4; RSI-layout-round5; T274; T275; T276; T277; T281"
       }
     },
     "netlist2schematic/layout/__init__.py": {
@@ -2269,8 +2269,8 @@
       "sha256": "0770312b62bc94627e36e8e119ca806cc16a532a5e7b4360c0a304674459b616",
       "upstreamBlob": "993472cf0f724f8199cacc1b391a3dd377102639",
       "local": {
-        "sha256": "23fd626a84f87e8a18069642f26a0e91a6c3e0687744b7c893bc024140c9c503",
-        "task": "T244; RSI-eval100; RSI-eval100-round3; Routing-reliability-20261212; T274"
+        "sha256": "cc9cac76696521f00b8b56b8d89c04a031cf3ca3e149d27271ab36e827823b9e",
+        "task": "T244; RSI-eval100; RSI-eval100-round3; Routing-reliability-20261212; T274; T281"
       }
     },
     "netlist2schematic/routing/sa_routing.py": {
@@ -2285,8 +2285,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "3a1f626091d9cd75790017ff6988ad405620f7482f8f475cf803e339bfff575c",
-        "task": "Routing-reliability-20261212",
+        "sha256": "f1c208a6a54bb7f3fbb8dbce24aa01963fdacc09fb01216900373c73b882d6b4",
+        "task": "Routing-reliability-20261212; T281",
         "added": true
       }
     },
@@ -4189,7 +4189,7 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "075319d063a8ce2477b15719f4034f0f40ca9832b94b8e8097dcaa655b3229d7",
+        "sha256": "6a6d5b7d4ba530ab3432ed1212e355d0affc167775599581d3b7d4190c1b58f7",
         "task": "T274; T277; T281",
         "added": true
       }
@@ -4868,7 +4868,25 @@
         "task": "T281",
         "added": true
       }
+    },
+    "netlist2schematic/routing/supply_ink.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "25d2e3825b4c1fd41fd790227d1ca5da29a6040569c87345bde778d64a5789a4",
+        "task": "T281",
+        "added": true
+      }
+    },
+    "tests/test_supply_ink.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "f6e41fb4e609c87c59571b6e1dd547fe3fb3f0b2563ef07dca59e97b920d0a69",
+        "task": "T281",
+        "added": true
+      }
     }
   },
-  "localChangesSha256": "22b6614f7c2ac1bb39aeef57db99bdd728532de0bcd197f9bb6b12d460489e17"
+  "localChangesSha256": "711c000c2370e7682cd063e7f46545310011b18842b172b54e5bf1a2147870e9"
 }

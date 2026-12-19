@@ -10,6 +10,7 @@ from heapq import heappop, heappush
 from time import perf_counter
 
 from netlist2schematic.routing.interior import approach, lateral_access
+from netlist2schematic.routing.supply_ink import mark_gaps
 from netlist2schematic.routing.routing_rules import (
     canonical_topology,
     check_deadline,
@@ -77,6 +78,10 @@ class Tracks:
         self.bodies = bytearray(self.n)
         for _, box in scene.body_rects:
             self.paint(self.bodies, box, 0, closed=True)
+        caps = getattr(scene, 'cap_rects', ())
+        for _, box in caps:
+            self.paint(self.bodies, box, 0, closed=True)
+        self.ink_edges = mark_gaps(self.x, self.y, caps)
 
     def paint(self, plane, box, radius, closed=False):
         left, right = (bisect_left, bisect_right) if closed else (bisect_right, bisect_left)
@@ -211,7 +216,7 @@ class Tracks:
                     if q < 0 or q >= len(coord):
                         continue
                     j = i + delta * step
-                    if blocked[k][j]:
+                    if blocked[k][j] or (self.ink_edges and (i, j) in self.ink_edges):
                         continue
                     length = abs(coord[q] - coord[pos])
                     if rates:

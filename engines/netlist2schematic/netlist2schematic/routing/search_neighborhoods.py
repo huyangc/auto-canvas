@@ -16,10 +16,11 @@ _MAX_COORD = 1e12
 
 
 class _Bucket:
-    __slots__ = ('body_rects', 'fixed_segments', 'all_pins', 'topologies')
+    __slots__ = ('body_rects', 'cap_rects', 'fixed_segments', 'all_pins', 'topologies')
 
     def __init__(self):
         self.body_rects = []
+        self.cap_rects = []
         self.fixed_segments = defaultdict(list)
         self.all_pins = defaultdict(list)
         self.topologies = {}
@@ -47,6 +48,9 @@ class Neighborhoods:
         for component, rect in scene.body_rects:
             for cell in self._cover(rect[:2], rect[2:], 0):
                 cell.body_rects.append((component, rect))
+        for owner, rect in scene.cap_rects:
+            for cell in self._cover(rect[:2], rect[2:], 0):
+                cell.cap_rects.append((owner, rect))
         for owner, segments in scene.fixed_segments.items():
             for a, b in segments:
                 for cell in self._cover(a, b, spacing):
