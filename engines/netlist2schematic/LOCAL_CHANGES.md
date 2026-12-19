@@ -4,6 +4,11 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 
 | Task | File | Change |
 | --- | --- | --- |
+| T281 | `netlist2schematic/common/retained_strategies.py` | Independent rollback for generation-time conductor planning. |
+| T281 | `netlist2schematic/plugins/organization/branch_layout.py` | Include orders that bring stranded signal interfaces close to their hosts within the existing placement trials. |
+| T281 | `netlist2schematic/plugins/organization/port_span.py` | Minimize the span of real terminal groups without increasing peak channel demand or splitting a branch. |
+| T281 | `tests/test_port_span.py` | Test one-sided placement, fanout, evidence, mirrors and rollback. |
+| T281 | `tests/test_retained_defaults.py` | Verify the independently selectable production settings. |
 | T277 | `tests/test_net_labels_flow.py` | Check that unversioned net-label artwork still uses the original ground bars. |
 | T277 | `netlist2schematic/layout/layout_quality.py` | Support interruption of optional winner remeasurement before the export reserve. |
 | T277 | `tests/test_power_rail_core.py` | Verify the V1 coplanar lift convention separately from the new per-tap distance limit. |

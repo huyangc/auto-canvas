@@ -53,6 +53,7 @@ RETAINED = MappingProxyType({
     # can be disabled without changing the composition-first schedule.
     'NETLIST2SCHEMATIC_RSI_COMMON_RAILS': 'project',
     'NETLIST2SCHEMATIC_RSI_SIGNAL_CORRIDOR': 'interior',
+    'NETLIST2SCHEMATIC_RSI_PORT_SPAN': 'off',
 })
 
 

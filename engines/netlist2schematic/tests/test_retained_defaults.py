@@ -48,7 +48,8 @@ class RetainedDefaultTests(unittest.TestCase):
                      'NETLIST2SCHEMATIC_RSI_BRANCH_TAP': 'shared'}
         self.assertEqual({key: strategy_mode(key) for key in selection}, selection)
         supply = {'NETLIST2SCHEMATIC_RSI_COMMON_RAILS': 'project',
-                  'NETLIST2SCHEMATIC_RSI_SIGNAL_CORRIDOR': 'interior'}
+                  'NETLIST2SCHEMATIC_RSI_SIGNAL_CORRIDOR': 'interior',
+                  'NETLIST2SCHEMATIC_RSI_PORT_SPAN': 'off'}
         self.assertEqual({key: strategy_mode(key) for key in supply}, supply)
         self.assertEqual(len(set(RETAINED) - set(round_five) - set(coupled)
                              - set(reliability) - set(local_axis) - set(selection) - set(supply)), 14)

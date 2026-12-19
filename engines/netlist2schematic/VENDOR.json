@@ -1173,8 +1173,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "eacb49b8e916c4128615ed513d413abdf45caa2120e7e601fa5fcf13d649bb35",
-        "task": "RSI-eval100; RSI-eval100-round3; RSI-round4; RSI-layout-round5; RSI-coupled-opt-20261211; Routing-reliability-20261212; RSI-local-axis; RSI-c2-axis; RSI-selection-taps; T274; T277",
+        "sha256": "bd8d2dbff230211b7f4bebfe4ffc8d76db803ef9f7b46ecfaf137f844c5558b1",
+        "task": "RSI-eval100; RSI-eval100-round3; RSI-round4; RSI-layout-round5; RSI-coupled-opt-20261211; Routing-reliability-20261212; RSI-local-axis; RSI-c2-axis; RSI-selection-taps; T274; T277; T281",
         "added": true
       }
     },
@@ -1684,8 +1684,8 @@
       "sha256": "28c4d4701584666cac3aefdb205986febddbd00fac8c0fd0e7106c18632590b6",
       "upstreamBlob": "7b6837c3e38831f9cc667debac891f819ee80c06",
       "local": {
-        "sha256": "172a7e4696cab9d4f278174f2f96eccbf4280d0672d9db543bda17be21539788",
-        "task": "T244; RSI-layout-round5; RSI-selection-taps"
+        "sha256": "20d24e01f0c7544de166f720994a38808847e155217d5709cba5c53c45f738f9",
+        "task": "T244; RSI-layout-round5; RSI-selection-taps; T281"
       }
     },
     "netlist2schematic/plugins/organization/fork_domains.py": {
@@ -3266,8 +3266,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "386a8d1d2396e13948a874bd2d43fb6c1e168c8400bf17ffae76d4308b460bab",
-        "task": "RSI-eval100; RSI-eval100-round3; RSI-round4; RSI-layout-round5; RSI-coupled-opt-20261211; Routing-reliability-20261212; RSI-local-axis; RSI-selection-taps; T277",
+        "sha256": "e58337b695a0eead60f4fff8aab04c7965572646c1fd14eda1c6627874ef0442",
+        "task": "RSI-eval100; RSI-eval100-round3; RSI-round4; RSI-layout-round5; RSI-coupled-opt-20261211; Routing-reliability-20261212; RSI-local-axis; RSI-selection-taps; T277; T281",
         "added": true
       }
     },
@@ -4769,7 +4769,25 @@
         "task": "T277",
         "added": true
       }
+    },
+    "netlist2schematic/plugins/organization/port_span.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "9304fb7b1bccce8453ca1a39f6a441fa19a34d5ba8ca7ca7086950691f648295",
+        "task": "T281",
+        "added": true
+      }
+    },
+    "tests/test_port_span.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "382192c36fc50c3414a4241887f0c386d3a8dc16fbd9addc4e1de09a4efd760f",
+        "task": "T281",
+        "added": true
+      }
     }
   },
-  "localChangesSha256": "d26eee0785709fcb8ae2279168d3718cfa6ee56ac96b33db2e61649f029e7880"
+  "localChangesSha256": "f2ecbcf32f549e1d8d04359ae634bad3cb158435101f9db02ebfc2c9c1680cc6"
 }
