@@ -1,3 +1,4 @@
+import { keepLocalStubs } from "../src/v2/intent-stubs.js";
 import { supplyPlacements } from "../src/v2/intent-supply.js";
 import { measure } from "../src/v2/topology-cost.js";
 import {
@@ -487,5 +488,117 @@ it.each(["resistor", "pmos"] as const)(
     );
     for (const row of rows)
       expect(row.get("a") ?? 120).toEqual(row.get("b") ?? 120);
+  },
+);
+
+it.each(["ground", "vdd"] as const)(
+  "keeps the two-grid %s lead on its own host when a supply or a signal moves",
+  (powerDomain) => {
+    const low = powerDomain === "ground";
+    const symbol = low ? "ground" : "vdd-port";
+    const name = low ? "0" : "P";
+    const end = low ? "2" : "1";
+    const input = low ? "1" : "2";
+    const label = low ? "GND" : "VDD";
+    const d = circuit(
+      { a: "resistor", b: "resistor", g: symbol, h: symbol, amp: "buffer" },
+      {
+        power: [`g.${name}`, `a.${end}`, `h.${name}`, `b.${end}`],
+        signal: [`a.${input}`, `b.${input}`, "amp.Y"],
+        input: ["amp.A"],
+      },
+    );
+    d.connectivityEvidence.push(
+      {
+        id: "source",
+        kind: "spice-source",
+        netId: "power",
+        sourceNetId: "power",
+      },
+      {
+        id: "label",
+        kind: "name-claim",
+        netId: "power",
+        name: label,
+        scope: "global",
+        powerDomain,
+        owner: { kind: "global-declaration", sourceNetId: "power" },
+      },
+    );
+    const sign = low ? 1 : -1;
+    // VDD and ground use different contact offsets.
+    const markerY = low ? 200 : 90;
+    const { ir, seed, graph } = stage(d, {
+      a: [170, 150],
+      b: [310, 150],
+      amp: [60, 150 - sign * 70],
+      g: [170, markerY],
+      h: [310, markerY],
+    });
+    const pins = ir.nets.get("power")!.terminals;
+    const groups = [
+      ["a", "g"],
+      ["b", "h"],
+    ].map((ids) => pins.filter((t) => ids.includes(t.instanceId)));
+    const guide = graph({
+      ...seed,
+      localRailClusters: new Map([["power", groups]]),
+    });
+    const contact = (id: string, pin: string) =>
+      guide.parts.get(id)!.pins.get(pin)!;
+    expect((contact("g", name).y - contact("a", end).y) * sign).toBe(
+      2 * ir.grid,
+    );
+    const check = keepLocalStubs(ir, guide);
+    const moved = (hostY: number, y: number, markerX = 170) =>
+      graph({
+        ...seed,
+        placements: new Map(seed.placements)
+          .set("a", placement(170, hostY))
+          .set("g", placement(markerX, y)),
+        localRailClusters: new Map([["power", groups]]),
+      });
+    const closer = moved(150, markerY - sign * ir.grid);
+    const longer = moved(150, markerY + sign * ir.grid);
+    expect(check?.(guide)).toBe(true);
+    expect(check?.(moved(160, markerY + 10))).toBe(true);
+    expect(check?.(closer)).toBe(false);
+    expect(check?.(longer)).toBe(false);
+    expect(keepLocalStubs(ir, longer)?.(guide)).toBe(true);
+    // Straightening a bent feed must not pay for its last turn by
+    // compressing the marker against the host.
+    const bent = moved(150, markerY, 170 + 2 * ir.grid);
+    const straighten = keepLocalStubs(ir, bent);
+    expect(straighten?.(guide)).toBe(true);
+    expect(straighten?.(closer)).toBe(false);
+    expect(check?.(bent)).toBe(false);
+    const tracks = initialTracks(ir, [seed], options);
+    const testMoves = [
+      [...supplyPlacements(ir, measure(ir, guide), () => false)],
+      [
+        ...trackPlacements(
+          ir,
+          guide,
+          { tracks, target: "contacts" },
+          () => false,
+        ),
+      ],
+    ];
+    for (const moves of testMoves) {
+      expect(moves.some((m) => m.some((c) => "id" in c && c.id === "a"))).toBe(
+        true,
+      );
+      for (const move of moves) {
+        const displacement = (id: string) => {
+          const old = guide.parts.get(id)!.at.position;
+          for (const c of move)
+            if ("id" in c && c.id === id)
+              return [c.at.position.x - old.x, c.at.position.y - old.y];
+          return [0, 0];
+        };
+        expect(displacement("a")).toEqual(displacement("g"));
+        expect(displacement("b")).toEqual(displacement("h"));
+      }
+    }
   },
 );

@@ -2689,7 +2689,13 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   neighbouring tap. If a move affects a matched row or a conducting
   column, carry the aligned members by the same distance along that
   axis. Sharing a rail alone does not establish a match. Use the
-  existing supply, clearance and alignment guards.
+  existing supply, clearance and alignment guards. When a repeated
+  power or ground marker has a straight two-grid stub to a single
+  host, translate the two contacts together. A longer straight stub
+  on a local tree may shorten to two grid steps. Straightening a bent
+  lead also requires that clearance. Preserve an existing tighter
+  direct seat or improve it without introducing a bend. Recheck the
+  host, straightness, direction and clearance after final routing.
 
   Project the initial choices against the verified winner. Try the
   supply branches, then direct exits with short perpendicular leads,
