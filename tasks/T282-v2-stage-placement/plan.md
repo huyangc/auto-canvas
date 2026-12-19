@@ -1,7 +1,7 @@
 # T282 — Place connected stages around shared signal paths in V2
 
 - Branch: `codex/T282-v2-stage-placement`
-- Base: T281 at `c79197f0bef97c1819722625caa879f620af4c3e` while PR 287 is under review. Verify the integrated main tree before publishing.
+- Base: `6b429bada81108ef33bfcd04b238ecf1ca829c3f` (T281 merged in PR 287)
 - Status: approved
 - Plan review: self-checked against the placement, replay and scoring paths
 
@@ -104,3 +104,26 @@ row relationships for supply moves as well. Do not couple unrelated
 loads through a common rail. Check passive and active loads on a
 synthetic differential stage. Compare the recognised relationships
 before and after replay as a separate diagnostic on the fixed panel.
+
+## Keep the host of every local rail marker
+
+The existing bilateral amplifier test failed on straight two-grid
+connections to local ground symbols. Turning off supply placement
+still shortened three leads when signal branches moved. Most of
+the preliminary wire savings involved local marker stubs.
+
+For an independently routed two-terminal group on a repeated rail,
+keep its established vertical contact run and clearance. Allow
+translation with its actual host. Give a longer run room to shorten
+to two grids. Never infer membership from the shared rail name.
+Check emitted drawings as well as proposals. Add positive and negative
+rail examples in the stage tests and leave the existing slow test,
+the scorer and all time limits unchanged. Rebuild and repeat all three
+fixed comparisons and the cumulative timing check. Exclude preliminary
+results from the delivered comparison.
+
+A second trial protected direct drops but could still turn an offset
+feed into a one-step stub. Require two grid steps on newly straight
+drops as well. Exercise both directions, a bent lead, an unchanged
+pair, a translation and a longer lead. Count shortened leads after
+replay independently from the energy score.

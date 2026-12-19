@@ -178,19 +178,24 @@ export function* supplyPlacements(
     let valid = true;
     for (const c of move) {
       if (!("id" in c)) continue;
-      const delta = difference(c.at.position, g.parts.get(c.id)!.at.position);
+      const part = g.parts.get(c.id);
+      if (!part) {
+        valid = false;
+        break;
+      }
+      const delta = difference(c.at.position, part.at.position);
       for (const axis of axes) {
         if (!delta[axis]) continue;
         for (const id of held[axis].get(c.id) ?? []) {
           if (id === c.id) continue;
-          if (ir.passSwitches.ids.has(id) || g.parts.get(id)?.instance.fixed) {
+          const mate = g.parts.get(id);
+          if (!mate || ir.passSwitches.ids.has(id) || mate.instance.fixed) {
             valid = false;
             break;
           }
           const explicit = move.find((v) => "id" in v && v.id === id);
           if (explicit && "id" in explicit) {
-            const d =
-              explicit.at.position[axis] - g.parts.get(id)!.at.position[axis];
+            const d = explicit.at.position[axis] - mate.at.position[axis];
             if (d !== delta[axis]) valid = false;
             continue;
           }

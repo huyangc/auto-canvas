@@ -1,3 +1,4 @@
+import { keepLocalStubs } from "./intent-stubs.js";
 import type { Tracks } from "./intent-tracks.js";
 import type { Columns } from "./intent-columns.js";
 import { returningParts } from "./intent-branches.js";
@@ -542,6 +543,8 @@ function searchLayouts(
     intent ? returningParts(ir, prior, stop) : undefined,
   );
   if (stop()) return original;
+  const keepsStubs =
+    intent && "tracks" in phase ? keepLocalStubs(ir, prior) : undefined;
   const related = joint
     ? functionalRelations(
         ir,
@@ -601,6 +604,7 @@ function searchLayouts(
       return;
     const graph = feedback(ir, seed, drawing, resolver, stop);
     if (!graph || stop() || !guards.placement(graph.parts) || stop()) return;
+    if (keepsStubs && !keepsStubs(graph)) return;
     const regrouped = guards.checkLeads(graph);
     if (
       regrouped === undefined ||

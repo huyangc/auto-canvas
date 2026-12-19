@@ -1,3 +1,4 @@
+import { localStubs } from "./intent-stubs.js";
 import type { AutoLayoutOptions } from "../types.js";
 import type { CompiledCircuitIR, PlacementCandidateV2 } from "./types.js";
 import {
@@ -162,6 +163,12 @@ export function alignedBranches(ir: CompiledCircuitIR, g: Graph) {
         q = g.parts.get(b);
       if (p && q && p.at.position.y === q.at.position.y) tie("y", a, b);
     }
+  // At the standard two-grid seat the marker and host can travel
+  // together. Moving either end alone would shorten or bend the stub.
+  for (const { marker, host, gap, straight } of localStubs(ir, g)) {
+    if (straight && gap === 2 * ir.grid)
+      for (const axis of axes) tie(axis, marker.id, host.id);
+  }
   return held;
 }
 
