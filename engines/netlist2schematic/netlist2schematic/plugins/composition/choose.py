@@ -99,8 +99,9 @@ class ProjectionBatch:
     def allocate_channels(self, row, budget, reserve):
         """Only spend a board search on a pose eligible for comparison.
 
-        Direct and comparative admissions share one allocation. Generate from
-        raw terminal geometry before testing the pose for publication.
+        Direct and comparative admissions share one allocation. A pose with
+        unresolved labels cannot win. Admit it first, then build competing
+        trees from its original terminals before choosing its route.
         """
         if not self.routing or self.channel_seconds <= .04:
             return
@@ -185,9 +186,10 @@ class ProjectionBatch:
             if budget.remaining(reserve=max(8., reserve)) <= 0:
                 reasons.append("publication_reserve")
             else:
-                self.allocate_channels(row, budget, max(8., reserve))
                 if not _presentable(audit, row, check, direct=True):
                     reasons.append("presentation")
+                else:
+                    self.allocate_channels(row, budget, max(8., reserve))
         gate["direct"] = not reasons
         if reasons:
             self.finish(started, "needs_comparison", None, {})
@@ -477,10 +479,10 @@ def compare(
                 and budget.remaining(reserve=reserve) <= 0):
             skipped_check = True
             continue
-        if not recovery:
-            prepared.allocate_channels(row, budget, max(10., reserve))
         if not _presentable(audit, row, check):
             continue
+        if not recovery:
+            prepared.allocate_channels(row, budget, max(10., reserve))
         reason = ("first_verified_presentation" if recovery
                   else "port_projection_improvement_under_trace_guards")
         return prepared.finish(started, "adopted", *prepared.accept(option, selection, reason))

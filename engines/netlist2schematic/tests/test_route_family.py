@@ -8,7 +8,7 @@ from unittest.mock import patch
 from netlist2schematic.flow import route_family
 from netlist2schematic.flow.candidate_pipeline import run_candidates
 from netlist2schematic.flow.diagram_budget import DiagramBudget
-from netlist2schematic.plugins.composition.choose import ProjectionBatch
+from netlist2schematic.plugins.composition.choose import ProjectionBatch, compare
 from netlist2schematic.routing import interior
 from netlist2schematic.routing.orthogonal_router import RoutingFailure
 from netlist2schematic.routing.sa_routing import validate_final_routes
@@ -125,6 +125,41 @@ class RouteFamilyTests(unittest.TestCase):
             batch.accept((audit, base, {}), None, 'independent_excellence')
         self.assertFalse(entry['preferred'])
         self.assertEqual(entry['audit']['issues'], ['trace_density'])
+
+    def test_unreadable_projection_leaves_the_board_budget_to_the_next_layout(self):
+        from types import SimpleNamespace
+
+        batch = ProjectionBatch()
+        batch.report['reason'] = 'prepared'
+        # Both layouts clear the structural gate. Only the second can
+        # publish all of its labels without ambiguous device ownership.
+        comps = [dict(id='Q', nodes=['a', 'b', 'c'])]
+        batch.model = SimpleNamespace(names=['Q'], nodes=[comps[0]['nodes']])
+        for priority in (0, 1):
+            audit = dict(priority=priority, compacted=False, family='columns',
+                         measurement={'early': {}})
+            row = ((), deepcopy(self.pl), comps, self.nets, self.index, {},
+                   self.ordinary, {}, '4')
+            batch.options.append((audit, row, {}))
+        bad, good = (option[1] for option in batch.options)
+
+        def check(row):
+            return dict(status='valid', assignment=dict(names=1, far=0, ambiguous=int(row is bad)))
+
+        budget = DiagramBudget(30)
+        module = 'netlist2schematic.plugins.composition.choose.'
+        with patch(module+'describe_projection', return_value={'early': {}}), \
+             patch(module+'choose', return_value='improved'), \
+             patch(module+'protect', return_value=[]), \
+             patch(module+'independent_readability', return_value={'reasons': []}), \
+             patch.object(batch, 'allocate_channels') as generate:
+            self.assertIsNone(batch.try_direct(check, budget, 10.))
+            generate.assert_not_called()
+            winner, _, _ = compare((*bad[:-1], '2'), {}, self.api, None, None,
+                                   self.options, 'off', 0, 'strict', check, budget, prepared=batch)
+        self.assertIs(winner, good)
+        generate.assert_called_once()
+        self.assertIs(generate.call_args.args[0], good)
 
     def test_projections_share_search_budget_and_never_replay_direct_trials(self):
         batch = ProjectionBatch()
