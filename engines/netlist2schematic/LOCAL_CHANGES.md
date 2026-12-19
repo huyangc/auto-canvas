@@ -9,6 +9,11 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 | T281 | `netlist2schematic/plugins/organization/port_span.py` | Minimize the span of real terminal groups without increasing peak channel demand or splitting a branch. |
 | T281 | `tests/test_port_span.py` | Test one-sided placement, fanout, evidence, mirrors and rollback. |
 | T281 | `tests/test_retained_defaults.py` | Verify the independently selectable production settings. |
+| T281 | `netlist2schematic/routing/channel_search.py` | Generate bounded copper trees using free lanes or a shared trunk. Validate every tree and compare its complete geometry. |
+| T281 | `netlist2schematic/routing/interior.py` | Derive soft costs from actual supply contacts, signal escapes and net spans. |
+| T281 | `netlist2schematic/plugins/composition/signal_slot.py` | Forecast horizontal access from pin and obstacle projections before routing. |
+| T281 | `netlist2schematic/plugins/composition/tracks.py` | Support lane prices, complete passive seeds and optional landing coordinates on both heading planes. |
+| T281 | `tests/test_channel_search.py` | Exercise fresh tree synthesis, budget limits, the external escape policy, fixed seeds, reflections and timing. |
 | T277 | `tests/test_net_labels_flow.py` | Check that unversioned net-label artwork still uses the original ground bars. |
 | T277 | `netlist2schematic/layout/layout_quality.py` | Support interruption of optional winner remeasurement before the export reserve. |
 | T277 | `tests/test_power_rail_core.py` | Verify the V1 coplanar lift convention separately from the new per-tap distance limit. |
