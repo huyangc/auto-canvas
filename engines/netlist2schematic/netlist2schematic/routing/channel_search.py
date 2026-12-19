@@ -3,7 +3,7 @@ from dataclasses import asdict, replace
 from time import perf_counter
 
 from netlist2schematic.postprocess.route_tradeoff import crossing_identities
-from netlist2schematic.routing.interior import enabled, plan
+from netlist2schematic.routing.interior import enabled, plan, moved_return
 from netlist2schematic.routing.orthogonal_router import RoutingFailure
 from netlist2schematic.routing.routing_rules import (
     build_scene, canonical_topology, check_deadline,
@@ -26,7 +26,7 @@ def _crowding(result, scene, deadline):
     return total
 
 
-def merit(base, trial, old, new, options, released=0):
+def merit(base, trial, old, new, options, released=0, *, provisional=False):
     """Prefer material clearance improvements without creating a different long loop."""
     saved = base['wirelength'] - trial['wirelength']
     turns = trial['bends'] - base['bends']
@@ -40,19 +40,26 @@ def merit(base, trial, old, new, options, released=0):
     if (interior < 0 or sides < -clearance or removed < 6 * clearance or
             (removed < 16 * clearance and removed < sum(old) / 2 and hits >= -2)):
         return 0.
-    if saved < -min((6 if hits < -1 else 4) * clearance, base['wirelength'] * .025):
-        return 0.
-    if turns > (4 if hits < -1 else 2):
-        return 0.
-    # Only an entire unobstructed supply run can justify up to three
-    # well-spaced crossings on an otherwise simple board.
+    # A shared supply run may need a slightly wider interior cut. Pay
+    # for extra approach length only if all upper/lower returns disappear,
+    # the channel releases multiple supply contacts and turns decrease.
     shared = released >= 2 and not new[0] and turns < 0
+    premium = min((6 if hits < -1 else 4) * clearance, base['wirelength'] * .025)
+    if shared:
+        premium = min(12 * clearance, base['wirelength'] * .04, removed * .4)
+    # Before the common simplifier, an otherwise competitive proposal
+    # can still contain small jogs. The final test gives no such allowance.
+    allowance = 2 if provisional else 0
+    if saved < -premium or turns > allowance + (4 if hits < -1 else 2):
+        return 0.
     if hits > max(3 if shared else 2, base['crossings'] // 5):
         return 0.
     if hits > 2 and not shared and (turns > -3 or saved < hits * clearance * 4):
         return 0.
     if hits > 0 and not base['crossings'] and not shared:
-        if turns > 0 or saved < 0 or (hits > 1 and (released <= 0 or saved < 12 * clearance)):
+        if turns > allowance or (saved < 0 and not provisional):
+            return 0.
+        if hits > 1 and (released <= 0 or saved < 12 * clearance):
             return 0.
     clear = 5 * clearance if old[0] and not new[0] else 0.
     access = max(-3, min(3, released)) * 3 * clearance
@@ -124,7 +131,8 @@ def _choices(par, nets, pl, index, scene, region, seeds, compose, deadline):
             continue
         spine = Tracks(local, interior=band, landings=True, preferred=request)
         if spine.n <= local.options.max_nodes:
-            order = track_order(local, False, seeds)
+            # The reserved window also serves longer transverse trees.
+            order = track_order(local, request.shared, seeds)
             order.remove(request.net)
             yield piece, local, spine, [request.net, *order], 'trunk', request.gap
     if compose:
@@ -155,7 +163,8 @@ def race(par, nets, pl, index, primary, options, deadline, *, compose=False):
         region = plan(par, scene, stop)
         if region is None:
             return pl, primary
-        old = after = region.distance(primary[0], scene)
+        old, spans = region.exposure(primary[0], scene)
+        after = old
         if max(old) < 6 * scene.options.cross_clearance:
             return pl, primary
         blocked = region.obstructed(primary[0], scene, stop)
@@ -170,9 +179,12 @@ def race(par, nets, pl, index, primary, options, deadline, *, compose=False):
             if solution is None:
                 continue
             routes, metrics, _ = solution
-            outside = board.interior.distance(routes, trial)
+            outside, new_spans = board.interior.exposure(routes, trial)
+            if moved_return(spans, new_spans, scene.options.cross_clearance):
+                continue
             released = blocked - board.interior.obstructed(routes, trial, stop)
-            value = merit(primary[1], metrics, old, outside, scene.options, released) - .5 * gap
+            value = merit(primary[1], metrics, old, outside, scene.options,
+                          released, provisional=True) - .5 * gap
             if value <= price:
                 continue
             if busy is None:

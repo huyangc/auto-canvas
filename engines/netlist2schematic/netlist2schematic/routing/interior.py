@@ -66,19 +66,28 @@ class Interior:
                         for net, runs in routes if net not in scene.power_nets for p, q in runs)
         return loss
 
-    def distance(self, routes, scene):
-        """Total chargeable travel, independent of collinear subdivisions."""
-        outside = sides = 0
+    def exposure(self, routes, scene):
+        """Count avoidable runs separately for each signal and each side."""
+        sides, spans = 0, {}
         for net, runs in routes:
             if len(scene.pins.get(net, ())) < 2:
                 continue
             low, high = self.limits(scene.pins[net])
             for (x, y), (u, v) in runs:
                 if y == v and not low <= y <= high:
-                    outside += abs(x - u)
+                    key = net, (-1 if y < low else 1)
+                    spans[key] = spans.get(key, 0) + abs(x - u)
                 if x == u and not self.left <= x <= self.right:
                     sides += abs(y - v)
-        return outside, sides
+        return (sum(spans.values()), sides), spans
+
+    def distance(self, routes, scene):
+        return self.exposure(routes, scene)[0]
+
+
+def moved_return(before, after, tolerance):
+    """Do not buy a lower total by sending another signal around the frame."""
+    return any(length > before.get(key, 0) + tolerance for key, length in after.items())
 
 
 def enabled():

@@ -49,6 +49,37 @@ class InteriorTests(unittest.TestCase):
         self.assertFalse(merit(dict(alt, bends=14), 2))
         self.assertFalse(merit(dict(alt, crossings=4), 2))
 
+    def test_extra_room_needs_actual_approach_clearance_and_fewer_turns(self):
+        base = dict(wirelength=3400, crossings=4, bends=16)
+        trial = dict(wirelength=3520, crossings=6, bends=14)
+        def improved(proposal, opened=2, remaining=0, original=440, provisional=False):
+            return channel_search.merit(base, proposal, (original, 0), (remaining, 0),
+                                        RoutingOptions(), opened, provisional=provisional) > 0
+        self.assertTrue(improved(trial))
+        self.assertFalse(improved(trial, opened=1))
+        self.assertFalse(improved(trial, remaining=40))
+        self.assertFalse(improved(trial, original=220))
+        self.assertFalse(improved(dict(trial, bends=16)))
+        self.assertFalse(improved(dict(trial, wirelength=3540)))
+        jogs = dict(trial, wirelength=3200, bends=20)
+        self.assertTrue(improved(jogs, provisional=True))
+        self.assertFalse(improved(jogs))
+
+    def test_reduced_total_cannot_hide_another_net_or_side_wrapping(self):
+        api, nets, pl, index, *_ = fixture()
+        scene = build_scene(api, nets, pl, index)
+        region = replace(interior.plan(api, scene), lower=180)
+        scene.pins['second'] = [replace(p, net='second') for p in scene.pins['drive']]
+        y = region.upper - 30
+        def run(net, length, row=y):
+            return net, [((20, row), (length + 20, row))]
+        distance, old = region.exposure([run('drive', 540)], scene)
+        for other in (run('second', 72), run('drive', 72, 250)):
+            smaller, new = region.exposure([run('drive', 60), other], scene)
+            self.assertLess(smaller[0], distance[0])
+            self.assertTrue(interior.moved_return(old, new, 12))
+        self.assertFalse(interior.moved_return(old, {('second', 1): 12}, 12))
+
     def test_open_side_and_real_terminal_beyond_boundary(self):
         api, nets, pl, index, *_ = fixture()
         scene = build_scene(api, nets, pl, index)
@@ -134,6 +165,22 @@ class LaneTests(unittest.TestCase):
         self.assertFalse(list(signal_slot.slots(pl, scene, band, None)))
         scene.body_rects = [(2, (260, 4, 290, 44))]
         self.assertFalse(list(signal_slot.slots(pl, scene, band, None)))
+
+    def test_bounded_cut_reserves_a_pitch_per_crossing_bundle(self):
+        pl, scene, band = self.layout()
+        scene.pins['pair'] = [
+            Pin('pair', i, 'B', (x - 24, 90), (x, 90), (1, 0))
+            for i, x in enumerate((10, 250))]
+        scene.body_rects += [(0, (8, 64, 34, 126)), (1, (148, 64, 176, 126))]
+        band = replace(band, upper=-100, lower=150)
+        for n in range(5):
+            asks = signal_slot.demand(pl, scene, band, {}, True, None)
+            self.assertEqual([r.gap for r in asks], [0, max(2, min(n, 3)) * 12])
+            self.assertEqual(asks[1].shared, n >= 2)
+            x = 24 + n * 40
+            scene.pins[str(n)] = [Pin(str(n), 2, 'S', (x, 4), (x, 28), (0, 1)),
+                                  Pin(str(n), 0, 'D', (x, 108), (x, 84), (0, -1))]
+        self.assertEqual([r.gap for r in signal_slot.demand(pl, scene, band, {}, False, None)], [0])
 
     def test_three_lateral_pins_share_a_lane_and_seeded_nets_are_protected(self):
         pl, scene, band = self.layout()

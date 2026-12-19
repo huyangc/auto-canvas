@@ -99,6 +99,7 @@ class Request:
     gap: float
     y: float
     priority: float
+    shared: bool = False
 
 
 def demand(pl, scene, region, seeds, allow_space, deadline):
@@ -154,9 +155,19 @@ def demand(pl, scene, region, seeds, allow_space, deadline):
             # Several blocked columns may need a parallel approach. Offer
             # another pitch for the pair of orthogonal approaches when free.
             if allow_space and not gap and bottom - top < d and width > 16 * d:
-                pitch = ceil(2 * d / g) * g
-                offers.append(Request(net, cut, pitch, top if down else bottom + pitch,
-                                      width - 2 * pitch - distance))
+                load = 0
+                for other, peers in scene.pins.items():
+                    if net == other or len(peers) < 2:
+                        continue
+                    sides = {rows[p.component] <= cut for p in peers if a <= p.escape[0] <= b}
+                    if len(sides) > 1:
+                        load += 1
+                    if load == 3:
+                        break
+                pitch = ceil(max(2, load) * d / g) * g
+                if pitch <= min(5 * d, width / 5):
+                    offers.append(Request(net, cut, pitch, top if down else bottom + pitch,
+                                          width - 2 * pitch - distance, shared=load > 1))
     def order(req):
         points = sorted(pin.point for pin in scene.pins[req.net])
         return -req.priority, req.gap, req.y, req.cut, points

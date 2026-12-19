@@ -28,6 +28,12 @@ def is_terminal(group):
 
 def _channels(scene, guests):
     """Possible short core buses, using real exits and clear core bodies."""
+    from ...routing.interior import enabled
+    # An aligned pair does not imply that a through track exists. A
+    # different core terminal's fixed lead can never be crossed, even
+    # after all the guests move. Use the same strict gap as Scene.edge_check.
+    fixed = [(name, p.stub) for name, pins in scene.pins.items() for p in pins
+             if p.component not in guests] if enabled() else ()
     channels = set()
     for net, pins in scene.pins.items():
         pins = [p for p in pins if p.component not in guests]
@@ -40,6 +46,9 @@ def _channels(scene, guests):
                 for a, b in zip(ordered, ordered[1:]):
                     if any(not scene.body_allowed(net, a, b, i, rect)
                            for i, rect in scene.body_rects if i not in guests):
+                        continue
+                    if any(other != net and segment_distance(a, b, c, d)
+                           < scene.options.center_spacing - EPS for other, (c, d) in fixed):
                         continue
                     channels.add((net, a, b))
     return sorted(channels)
