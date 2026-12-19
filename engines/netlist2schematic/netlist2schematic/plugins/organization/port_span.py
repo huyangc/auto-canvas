@@ -46,6 +46,8 @@ def near_neighbors(plan, orders, deadline):
             continue
         seen.add(net)
         edge = tuple(row['regions'])
+        if len(edge) < 2:
+            continue
         edges.append(edge)
         for region in edge:
             hosts[region].append(edge)
@@ -55,6 +57,9 @@ def near_neighbors(plan, orders, deadline):
         return
     for order in dict.fromkeys(map(tuple, orders)):
         positions = {r: i for i, r in enumerate(order)}
+        # A partial order has no meaningful cut capacity for these edges.
+        if len(positions) != len(order) or not hosts.keys() <= positions.keys():
+            continue
         before = _cost(order, edges)
         best = None
         for i, key in enumerate(order):

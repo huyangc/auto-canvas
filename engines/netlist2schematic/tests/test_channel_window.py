@@ -46,6 +46,17 @@ def example(dx=0, dy=0, mirror=1, name='signal'):
 
 
 class ChannelWindowTests(unittest.TestCase):
+    def test_do_not_translate_an_incomplete_module_plan(self):
+        for missing in ('routes', 'ports', 'member'):
+            pl, scene, _ = example()
+            if missing == 'member':
+                pl.groups[0]['members'].append('absent')
+            else:
+                del pl.passive_module_guides['island'][missing]
+            original = deepcopy(vars(pl))
+            self.assertIsNone(_translate(pl, pl.index, scene, {}, pl.groups, 50, 30))
+            self.assertEqual(vars(pl), original)
+
     def test_translated_mirrored_and_renamed_have_equal_allocation(self):
         signatures = []
         for dx, dy, mirror, name in [(0, 0, 1, 'signal'), (-20, -64, -1, 'bias')]:

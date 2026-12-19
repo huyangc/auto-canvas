@@ -27,6 +27,11 @@ def proposals(plan, order='abcde', deadline=None):
 
 
 class PortSpanTests(unittest.TestCase):
+    def test_incomplete_and_duplicate_orders_are_not_complete_region_plans(self):
+        plan = network([('ae', True), ('be', False)])
+        offers = port_span.near_neighbors(plan, ['abcd', 'abbcde', 'abcde'], None)
+        self.assertEqual(list(offers), [tuple('abecd')])
+
     def test_two_real_contacts_pull_a_remote_region_without_crossing_its_neighbors(self):
         plan = network([('ae', True), ('be', False)])
         original = deepcopy(plan)

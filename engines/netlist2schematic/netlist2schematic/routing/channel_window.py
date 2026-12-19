@@ -101,11 +101,13 @@ def _translate(pl, index, scene, seeds, groups, cut, gap):
         return None
     motion = {}
     for group in groups:
+        if any(name not in index for name in group['members']):
+            return None
         delta = {shifts[index[name]] for name in group['members']}
         if len(delta) != 1:
             return None
         motion[group['id']] = delta.pop()
-    if any(key not in motion or 'internal_routes' not in guide or 'ports' not in guide
+    if any(key not in motion or not {'ports', 'routes', 'internal_routes'} <= guide.keys()
            for key, guide in guides.items()):
         return None
     sides = {n: {shifts[p.component] for p in pins} for n, pins in scene.pins.items()}
@@ -121,6 +123,12 @@ def _translate(pl, index, scene, seeds, groups, cut, gap):
             pose.passive_local_offsets[i][1] += pl.pos_of(i)[1] + delta - pose.pos_of(i)[1]
     if guides:
         pose.passive_module_guides = _lift_guides(guides, sides, motion, seeds, cut, gap)
+    # Some placement classes derive real positions from axes plus local
+    # offsets. Accept only the exact translation used to lift the anchors.
+    for i, delta in enumerate(shifts):
+        x, y = pl.pos_of(i)
+        if tuple(pose.pos_of(i)) != (x, y + delta):
+            return None
     return pose
 
 
