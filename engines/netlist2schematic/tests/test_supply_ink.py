@@ -4,6 +4,7 @@ import unittest
 
 from netlist2schematic.common.sa_saved import saved_routing_options
 from netlist2schematic.plugins.composition.tracks import Tracks
+from netlist2schematic.plugins.passive_skeleton.terminal_slots import _access_conflicts
 from netlist2schematic.routing.directional_power import experimental_connections
 from netlist2schematic.routing.orthogonal_router import route_scene
 from netlist2schematic.routing.routing_rules import (
@@ -16,6 +17,25 @@ from tests.test_directional_power import PAR, source_case
 class SupplyInkTests(unittest.TestCase):
     def setUp(self):
         self.opts = RoutingOptions(protect_supply_caps=True)
+
+    def test_provisional_guide_counts_only_newly_obstructed_runs(self):
+        nets = ['control', 'power']
+        run, lead = ((6, -48), (6, 6)), ((0, 0), (0, 24))
+        scene = Scene(options=self.opts, fixed_segments={'power': [lead]}, power_nets={'power'})
+        trial = [('control', [run])]
+        before = analyze_routes(trial, scene)['violations']
+        self.assertTrue(any(v['kind'] == 'wire_clearance' for v in before))
+        scene.cap_rects = list(barriers(PAR, [('power', 'vdd-port', (0, 0))], 2.5))
+        after = analyze_routes(trial, scene)['violations']
+        self.assertGreater(len(after), len(before))
+        self.assertEqual(_access_conflicts(after), len(before))
+        self.assertTrue(any(v['kind'] == 'signal_on_supply_ink' for v in after))
+        cap = dict(kind='signal_on_supply_ink', nets=nets, segment=run)
+        stub = dict(kind='fixed_stub_clearance', nets=nets, segment=run)
+        self.assertEqual(_access_conflicts([cap]), 1)
+        self.assertEqual(_access_conflicts([cap, stub]), 1)
+        self.assertEqual(_access_conflicts([stub, dict(cap, segment=lead)]), 2)
+        self.assertEqual(_access_conflicts([stub, dict(cap, nets=['control', 'other'])]), 2)
 
     def test_positive_and_negative_caps_both_use_the_drawing_origin(self):
         for symbol, x, y, dx, dy in (('vdd-port', 0, 0, 1, 0), ('vee-port', -170, 70, -1, 20)):

@@ -264,6 +264,27 @@ def _targets(par, frame, comps, index, group, geometry, anchor, live, scene, cha
     return [target for _,target in sorted(candidates)[:32]]
 
 
+def _access_conflicts(violations):
+    """Count extra guide detours, independently of the electrical audit.
+
+    A proposed straight run blocked by a supply lead and its cap needs
+    one reroute. Adding the artwork must not charge that same run twice.
+    Preserve the old costs for all other faults, including a different
+    run of the same guide. Only the provisional placement estimate uses
+    this count; the complete violation list still goes to validation.
+    """
+    caps = [v for v in violations if v['kind'] == 'signal_on_supply_ink']
+    if not caps:
+        return len(violations)
+    blocked = set()
+    for v in violations:
+        if v['kind'] in ('wire_clearance', 'overlap'):
+            blocked.update((tuple(v['nets']), run) for run in v['segments'])
+        elif v['kind'] == 'fixed_stub_clearance':
+            blocked.add((tuple(v['nets']), v['segment']))
+    return len(violations) - sum((tuple(v['nets']), v['segment']) in blocked for v in caps)
+
+
 def _score(par, frame, comps, nets, index, group, channels, options, deadline):
     from netlist2schematic.plugins.passive_skeleton.module_connections import guide_routes
     from netlist2schematic.plugins.passive_skeleton.placement import _point_exit
@@ -305,7 +326,7 @@ def _score(par, frame, comps, nets, index, group, channels, options, deadline):
         ports = guide['ports'];live=group['source_node_anchor']['net']
         centered = abs(ports[group['ends'].index(live)][0]-(min(p[0] for p in pins)+max(p[0] for p in pins))/2)
     energy = length+extension+options.bend_cost*bends+options.crossing_cost*audit['crossings']
-    details = dict(access_conflicts=len(audit['violations']), interface_access_risks=interface,
+    details = dict(access_conflicts=_access_conflicts(audit['violations']), interface_access_risks=interface,
         estimated_channel_obstructions=risk,
         centering_error=centered, guide_wirelength=length, host_span_extension=extension,
         bends=bends,crossings=audit['crossings'],estimated_cost=energy)
