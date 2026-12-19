@@ -185,8 +185,31 @@ def _links(rows, top, bottom, scene, deadline):
                 yield a, b
 
 
+def _supply_contacts(par, scene, rows, deadline):
+    """Use terminal coordinates, never the elbows of a routed supply lead."""
+    if scene.power_connections is not None:
+        # Explicit paths are already normalized by build_scene. They don't
+        # qualify as interchangeable vertical taps for shared rail planning.
+        for record in scene.power_connections:
+            check_deadline(deadline, 'directional_signal_limits')
+            yield record['net'], record['symbol'], record['anchor'][1]
+        return
+    for net in sorted(scene.power_nets):
+        check_deadline(deadline, 'signal_limits')
+        symbol = par.power_marker_sym(net)
+        if symbol == 'vee-port':
+            continue
+        side = -1 if symbol == 'vdd-port' else 1 if net.casefold().rstrip('!') == 'vss' else 0
+        for start, tip in scene.fixed_segments.get(net, ()):
+            if side and start[0] == tip[0] and (tip[1] - start[1]) * side > 0:
+                rows.setdefault((net, side, tip[1]), []).append(tip[0])
+            yield net, symbol, tip[1]
+    for record in scene.negative_connections:
+        yield record['net'], 'vee-port', record['anchor'][1]
+
+
 def plan(par, scene, deadline=None):
-    if not scene.power_nets or scene.power_connections is not None:
+    if not scene.power_nets:
         return None
     o = scene.options
     if o.grid_step != 2 or o.center_spacing < 6:
@@ -196,23 +219,13 @@ def plan(par, scene, deadline=None):
         return None
     top, bottom, ground = inf, -inf, -inf
     rows = {}
-    for net in sorted(scene.power_nets):
-        check_deadline(deadline, 'signal_limits')
-        symbol = par.power_marker_sym(net)
-        if symbol == 'vee-port':
-            continue
-        for start, tip in scene.fixed_segments.get(net, ()):
-            side = -1 if symbol == 'vdd-port' else 1 if net.casefold().rstrip('!') == 'vss' else 0
-            if side and start[0] == tip[0] and (tip[1] - start[1]) * side > 0:
-                rows.setdefault((net, side, tip[1]), []).append(tip[0])
-            if symbol == 'vdd-port':
-                top = min(top, tip[1])
-            elif net.casefold().rstrip('!') == 'vss':
-                bottom = max(bottom, tip[1])
-            else:
-                ground = max(ground, tip[1])
-    for record in scene.negative_connections:
-        bottom = max(bottom, record['anchor'][1])
+    for net, symbol, y in _supply_contacts(par, scene, rows, deadline):
+        if symbol == 'vdd-port':
+            top = min(top, y)
+        elif symbol == 'vee-port' or net.casefold().rstrip('!') == 'vss':
+            bottom = max(bottom, y)
+        else:
+            ground = max(ground, y)
     if bottom == -inf:
         bottom = ground
     top = -inf if top == inf else top

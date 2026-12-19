@@ -93,6 +93,22 @@ class InteriorTests(unittest.TestCase):
         self.assertFalse(merit(dict(new, bends=45)))
         self.assertFalse(merit(dict(new, wirelength=9500)))
 
+    def test_completely_internal_trunk_must_pay_for_every_extra_crossing(self):
+        base = dict(wirelength=6000, crossings=5, bends=30)
+        trial = dict(wirelength=4400, crossings=9, bends=30)
+
+        def merit(before=(600, 450), after=(0, 0), price=150, **changes):
+            return channel_search.merit(base, dict(trial, **changes), before, after,
+                                        RoutingOptions(crossing_cost=price))
+        self.assertGreater(merit(), 0)
+        self.assertFalse(merit(before=(0, 450)))
+        self.assertFalse(merit(before=(600, 0)))
+        self.assertFalse(merit(after=(0, 1)))
+        self.assertFalse(merit(wirelength=4802))
+        self.assertFalse(merit(price=210))
+        self.assertFalse(merit(bends=31))
+        self.assertFalse(merit(crossings=11, wirelength=3900))
+
     def test_reduced_total_cannot_hide_another_net_or_side_wrapping(self):
         api, nets, pl, index, *_ = fixture()
         scene = build_scene(api, nets, pl, index)
@@ -172,6 +188,28 @@ class InteriorTests(unittest.TestCase):
         self.assertTrue(1 < h[-1] < inf)
         self.assertTrue(1 < v[0] < inf)
         self.assertEqual(v[-1], 1)
+
+    def test_bent_supply_stays_attached_and_only_its_terminal_sets_the_limit(self):
+        from tests.test_directional_power import PAR, source_case
+
+        for net, angle in [('vdd', 2), ('0', 0)]:
+            with self.subTest(net=net), patch.dict(os.environ, NETLIST2SCHEMATIC_RSI_POWER='directional'):
+                pl, _, nets, index = source_case('ISRC', net, '+', angle)
+                scene = build_scene(PAR, nets, pl, index)
+                anchors = deepcopy(scene.power_connections)
+                self.assertGreater(len(anchors[0]['segments']), 1)
+                band = interior.plan(PAR, scene)
+                self.assertEqual(band.upper if net == 'vdd' else band.lower, anchors[0]['anchor'][1])
+                self.assertEqual(band.links, ())
+                for compose in (True, False):
+                    with patch('netlist2schematic.routing.channel_window.windows',
+                               side_effect=AssertionError('changed pose')):
+                        choices = list(channel_search._boards(
+                            PAR, nets, pl, index, scene, band, {}, compose, None, {}, ()))
+                    self.assertGreater(len(choices), 0)
+                    self.assertTrue(all(pose is pl and gap == 0 and trial is scene
+                                        for pose, trial, _, _, _, gap, _ in choices))
+                self.assertEqual(anchors, scene.power_connections)
 
     def test_unrecognized_or_unsupported_scenes_have_no_implicit_borders(self):
         api, nets, pl, index, *_ = fixture()

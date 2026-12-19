@@ -63,7 +63,15 @@ def merit(base, trial, old, new, options, released=0, *, provisional=False):
     through = (released > 0 and saved > 0 and turns <= 0
                and hits <= base['crossings'] // 4 and interior >= hits * options.crossing_cost
                and 3 * new[0] <= old[0])
-    if not through:
+    # Long excursions on more than one edge of the drawing can isolate
+    # whole branches. Allow a clean internal trunk only when it eliminates
+    # *all* exterior exposure, saves at least twice the price per crossing,
+    # removes a fifth of the wire and adds no turns. Both comparisons also
+    # independently reject extra crossing clusters and deeper local loops.
+    wraps = (0 < hits <= base['crossings'] and turns <= 0 and not any(new)
+             and old[0] > 0 and old[1] > 0 and saved >= base['wirelength'] / 5
+             and saved >= 2 * hits * max(options.crossing_cost, 10 * clearance))
+    if not (through or wraps):
         if hits > max(3 if shared else 2, base['crossings'] // 5):
             return 0.
         if hits > 2 and not shared and (turns > -3 or saved < hits * clearance * 4):
@@ -113,11 +121,18 @@ def _choices(par, nets, pl, index, scene, region, seeds, compose, deadline, boar
         dense = Tracks(scene, interior=full, landings=True)
         return pl, scene, dense, sorted(first, key=breadth), 'columns', 0
 
-    if not compose:
+    fixed_leads = scene.power_connections is not None
+    if fixed_leads:
+        # With fixed bends, local trees must find their way out before
+        # the longer columns take the clearance around marker entries.
+        yield pl, scene, board, first.copy(), 'local', 0
+        yield columns()
+    elif not compose:
         yield columns()
         yield pl, scene, board, first.copy(), 'local', 0
 
-    allow_space = (compose and not seeds and not getattr(pl, 'passive_module_guides', None)
+    allow_space = (compose and scene.power_connections is None
+                   and not seeds and not getattr(pl, 'passive_module_guides', None)
                    and not getattr(pl, 'passive_local_offsets', None)
                    and not any(c.get('fixed') for c in pl.comps))
     if allow_space:
@@ -142,7 +157,7 @@ def _choices(par, nets, pl, index, scene, region, seeds, compose, deadline, boar
             order = track_order(local, request.shared, seeds)
             order.remove(request.net)
             yield piece, local, spine, [request.net, *order], 'trunk', request.gap
-    if compose:
+    if compose and not fixed_leads:
         yield pl, scene, board, first.copy(), 'local', 0
         yield columns()
     second = track_order(scene, True, seeds)
@@ -160,7 +175,9 @@ def _boards(par, nets, pl, index, scene, region, seeds, compose, deadline, spans
     # If several nets compete for the same passage, or a transverse
     # channel spans most of the drawing, try a suitably sized opening
     # before spending all available time on the narrow, fixed board.
-    offers = windows(pl, index, scene, spans, seeds, groups, deadline)
+    # Explicit supply bends are bound to this exact placement.
+    offers = (windows(pl, index, scene, spans, seeds, groups, deadline)
+              if scene.power_connections is None else iter(()))
     first = next(offers, None)
     if first is not None:
         _piece, request, wide = first

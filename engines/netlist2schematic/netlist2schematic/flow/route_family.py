@@ -19,7 +19,8 @@ def prepare(families, par, source, cell, row, options, policy, seconds, tradeoff
     if (not enabled()
             or key not in ('2', '3', '4') or not primary[2].get('parameters')
             or data.get('routing_stage', 'normal') != 'normal'
-            or 'power_connections' in data or deadline <= perf_counter() + .04):
+            or ('power_connections' in data and not data.get('directional_power'))
+            or deadline <= perf_counter() + .04):
         return
     from netlist2schematic.flow.aesthetic_flow import _clean_primary_results
     from netlist2schematic.flow.run_flow import _saved_positions
