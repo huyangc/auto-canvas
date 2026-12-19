@@ -87,6 +87,7 @@ class ProjectionBatch:
 
     def __init__(self):
         self.options = []
+        self.route_options = {}
         self.model = self.graph = None
         self.report = dict(version=VERSION, ranking_version=SCORE_VERSION,
                            incumbent=None, recovery=None, stages=[], choices=[],
@@ -102,6 +103,19 @@ class ProjectionBatch:
         audit, row, cleanup = option
         self.report.update(cleanup=cleanup, family=audit["family"], compacted=audit["compacted"])
         row[5]["composition_family"] = audit["family"]
+        # A translation to open a real track must preserve the same local
+        # groups. An excellent direct return must still clear the direct gate.
+        entry = self.route_options.get(id(row[1]))
+        if entry and entry.get("preferred"):
+            other = entry["row"]
+            projection = describe_projection(self.model, other[1], other[6][1], self.graph, other[6][0])
+            faults = protect(self.model, row[1], other[1], audit["measurement"]["early"],
+                             projection["early"])
+            if reason == "independent_excellence":
+                faults += independent_readability(projection, len(row[2]))["reasons"]
+            if faults:
+                entry["preferred"] = False
+                entry["audit"].update(outcome="composition_guard", issues=faults)
         decision = {
             "policy": VERSION,
             "selected_candidate": "4",
@@ -287,7 +301,9 @@ def _populate(batch, par, source, cell, options, policy, seconds, tradeoff,
         if not any(row is v for v in shortlist):
             shortlist.append(row)
 
-    def assess(family, row, cleanup, contracted=False):
+    raw_plans = []
+
+    def assess(family, row, cleanup, raw, contracted=False):
         if row[6][2].get("valid") is not True:
             return
         after = describe_projection(model, row[1], row[6][1], graph, row[6][0])
@@ -295,6 +311,7 @@ def _populate(batch, par, source, cell, options, policy, seconds, tradeoff,
                  "verdict": "not_compared", "priority": round(priority(after), 3)}
         report["choices"].append(audit)
         batch.options.append((audit, row, cleanup))
+        raw_plans.append((audit["priority"], raw, row))
 
     cutoff = started + window + (1.0 if recovery else 2.0)
     for _, family, pl, result in shortlist[:4]:
@@ -309,12 +326,12 @@ def _populate(batch, par, source, cell, options, policy, seconds, tradeoff,
             if batch.options or budget.remaining(reserve=4.75) <= 0:
                 break
             remaining = 0.
-        row = candidate(par, connection, pl, result)
+        raw = candidate(par, connection, pl, result)
         rows, cleanup = _clean_primary_results(
-            source, cell, par, [row], [], options, policy, seconds, tradeoff, budget_limit=remaining
+            source, cell, par, [raw], [], options, policy, seconds, tradeoff, budget_limit=remaining
         )
         row = rows[0]
-        assess(family, row, cleanup)
+        assess(family, row, cleanup, raw)
         if remaining == 0 or recovery or not model.gates:
             continue
         end = min(cutoff, perf_counter() + min(0.14, budget.remaining(reserve=reserve)))
@@ -352,13 +369,25 @@ def _populate(batch, par, source, cell, options, policy, seconds, tradeoff,
                 first, last = row[6][1], assessed[6][1]
                 if all(last[key] <= first[key] for key in ("wirelength", "crossings", "bends")):
                     reviewed["after_compaction"] = deepcopy(session[1])
-                    assess(family, assessed, reviewed, True)
+                    assess(family, assessed, reviewed, proposal, True)
                 break
         except (RoutingFailure, RoutingValidationError) as error:
             if error.diagnostics.get("reason") == "power_connections":
                 raise
             continue
 
+    # Generate additional trees from raw terminal geometry, ahead of either
+    # nomination path. Preserve time for all original poses and compaction.
+    from netlist2schematic.flow import route_family
+    if not recovery and route_family.enabled() and getattr(check, "for_corridor", None):
+        end = min(cutoff, perf_counter() + min(1., budget.remaining(reserve=reserve)))
+        for _, raw, row in sorted(raw_plans, key=lambda plan: plan[0]):
+            now = perf_counter()
+            if now + .04 >= end:
+                break
+            route_family.prepare(batch.route_options, par, source, cell, raw, options,
+                                 policy, seconds, tradeoff, min(end, now + .42))
+            route_family.assess(batch.route_options, par, row, options, end)
     return "prepared" if batch.options else "no_verified_alternative"
 
 

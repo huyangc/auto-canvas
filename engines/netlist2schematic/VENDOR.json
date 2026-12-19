@@ -1235,8 +1235,8 @@
       "sha256": "3db7a7145fe1a8fcd42f060297791200d0a17541374d479b3bf82dcc909bb58e",
       "upstreamBlob": "6129aa3462e00c44a6c9164158c8ac5363ccb8e1",
       "local": {
-        "sha256": "d2bff252c8cde8e371499d3c106c029f9fb463c6cb33970eba45db6c9f1e4654",
-        "task": "RSI-eval100; RSI-round4; RSI-layout-round5; RSI-selection-taps; T274; T275; T276; T277"
+        "sha256": "85d5fb055c2c6422402044cfed881a57e78f0954a72e2dee711b9cb069bf69d4",
+        "task": "RSI-eval100; RSI-round4; RSI-layout-round5; RSI-selection-taps; T274; T275; T276; T277; T281"
       }
     },
     "netlist2schematic/flow/candidate_selection.py": {
@@ -4054,8 +4054,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "cf03e1ebd797355468c7486327139cb493e10f8180b5bbc09dc0d06be020c356",
-        "task": "T274; T276",
+        "sha256": "c434916bef9f2670f3fa24bae517885df3e479fd9626eeba040e5392587a0ad3",
+        "task": "T274; T276; T281",
         "added": true
       }
     },
@@ -4153,8 +4153,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "upstreamBlob": "0000000000000000000000000000000000000000",
       "local": {
-        "sha256": "5eeeb7c99084b19455e1ee357f01010e64ef8bd14ee6f11eac3bd9c9c254a8c1",
-        "task": "T274",
+        "sha256": "07543f5dd7d7b6cdbe15a0fdee54e749680a4fc640cd471e1899df8b457ff359",
+        "task": "T274; T281",
         "added": true
       }
     },
@@ -4823,7 +4823,25 @@
         "task": "T281",
         "added": true
       }
+    },
+    "netlist2schematic/flow/route_family.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "ec7966df1be4ccb45eec67dca633e06403808a5b6c9ecd7c29712444fe3293cf",
+        "task": "T281",
+        "added": true
+      }
+    },
+    "tests/test_route_family.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "upstreamBlob": "0000000000000000000000000000000000000000",
+      "local": {
+        "sha256": "85340272f9af509dea853b6253a5dcd3b02f0286783eb2cf85c5a7c90d1f05ba",
+        "task": "T281",
+        "added": true
+      }
     }
   },
-  "localChangesSha256": "0345c73bdc74eeddac379f64f3297cecfba00516cb5bcf2195b27b1a41ba6da9"
+  "localChangesSha256": "d1aec73a8fdf1db36ff5444fa159374a1aaba0d5f6bd31e524a317318beda223"
 }

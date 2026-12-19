@@ -9,6 +9,11 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 | T281 | `netlist2schematic/plugins/organization/port_span.py` | Minimize the span of real terminal groups without increasing peak channel demand or splitting a branch. |
 | T281 | `tests/test_port_span.py` | Test one-sided placement, fanout, evidence, mirrors and rollback. |
 | T281 | `tests/test_retained_defaults.py` | Verify the independently selectable production settings. |
+| T281 | `netlist2schematic/flow/candidate_pipeline.py` | Allow independent signal trees for viable primary and composition layouts before nomination. |
+| T281 | `netlist2schematic/flow/route_family.py` | Keep the original proposal available and require both geometric and publication checks before a signal variant can win. |
+| T281 | `netlist2schematic/plugins/composition/choose.py` | Include channel plans in the bounded composition window. |
+| T281 | `netlist2schematic/plugins/composition/search.py` | Reserve time for wiring and consider real feedback taps when resolving tied placement costs. |
+| T281 | `tests/test_route_family.py` | Verify presentation, budgets, selection provenance and fallback in the live candidate order. |
 | T281 | `netlist2schematic/routing/channel_search.py` | Generate bounded copper trees using free lanes or a shared trunk. Validate every tree and compare its complete geometry. |
 | T281 | `netlist2schematic/routing/interior.py` | Derive soft costs from actual supply contacts, signal escapes and net spans. |
 | T281 | `netlist2schematic/plugins/composition/signal_slot.py` | Forecast horizontal access from pin and obstacle projections before routing. |

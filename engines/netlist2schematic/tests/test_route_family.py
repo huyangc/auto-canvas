@@ -1,0 +1,127 @@
+"""Integration of independently routed boards with the actual candidate pipeline."""
+from copy import deepcopy
+import os
+from time import perf_counter
+import unittest
+from unittest.mock import patch
+
+from netlist2schematic.flow import route_family
+from netlist2schematic.flow.candidate_pipeline import run_candidates
+from netlist2schematic.flow.diagram_budget import DiagramBudget
+from netlist2schematic.plugins.composition.choose import ProjectionBatch
+from netlist2schematic.routing import interior
+from netlist2schematic.routing.orthogonal_router import RoutingFailure
+from netlist2schematic.routing.sa_routing import validate_final_routes
+from tests.test_supply_corridor import fixture
+
+
+class RouteFamilyTests(unittest.TestCase):
+    def setUp(self):
+        env = patch.dict(os.environ, {
+            interior.FLAG: interior.MODE,
+            'NETLIST2SCHEMATIC_RSI_SIGNAL_CORRIDOR': 'off',
+            'NETLIST2SCHEMATIC_RSI_ROUTE_CHOICE': 'off',
+        })
+        env.start()
+        self.addCleanup(env.stop)
+        self.api, self.nets, self.pl, self.index, self.ordinary, self.options = fixture()
+        self.events = []
+
+    def generate(self, *, verdict=None, bounded=True, stage='normal', seconds=0, reserve=10):
+        def normal(key, _seconds):
+            self.events.append(('layout', key))
+            data = dict(candidate_id=key, quality=dict(details={'score': 1}), routing_stage=stage)
+            return self.pl, self.pl.comps, self.nets, self.index, data, self.ordinary
+
+        def check(row):
+            self.events.append(('original', row[8]))
+            return dict(status='valid')
+
+        def variant(row):
+            self.events.append(('variant', row[8]))
+            return verdict or dict(status='valid')
+
+        if bounded:
+            check.for_corridor = variant
+        return run_candidates(None, self.api, normal, budget=DiagramBudget(seconds),
+                              stages=[], check_source=lambda: None, cell=None, seed=1,
+                              options=self.options, simplify_policy='off', finishing_reserve=reserve,
+                              presentation_check=check)
+
+    def test_schedule_and_publication_with_both_postprocessors_disabled(self):
+        before = deepcopy(self.ordinary)
+        real = route_family.prepare
+
+        def generate(*args):
+            self.events.append(('prepare', args[4][8]))
+            return real(*args)
+
+        with patch.object(route_family, 'prepare', side_effect=generate):
+            pose, _, nets, index, data, drawing = self.generate()
+        self.assertEqual(self.ordinary, before)
+        self.assertEqual(self.events, [
+            ('layout', '2'), ('layout', '3'), ('prepare', '2'), ('prepare', '3'),
+            ('original', '2'), ('variant', '2')])
+        self.assertEqual(drawing[1]['bends'], 0)
+        self.assertEqual(drawing[1], validate_final_routes(self.api, nets, pose, index, drawing[0])[1])
+        evidence = data['candidate_pipeline']
+        self.assertEqual(evidence['selected_candidate'], '2')
+        self.assertEqual(evidence['selection']['selected_metrics']['bends'], 0)
+        self.assertEqual(evidence['selection']['layout_metrics']['bends'], before[1]['bends'])
+        self.assertEqual(evidence['candidates'][0]['metrics'], drawing[1])
+        self.assertEqual(evidence['candidates'][1]['metrics'], before[1])
+        self.assertEqual(data['quality']['score'], data['quality']['details']['score'])
+        self.assertEqual([x['accepted'] for x in evidence['route_generation']['proposals']],
+                         [True, False])
+
+    def test_label_collision_unavailable_checker_and_expired_reserve_preserve_original(self):
+        for result in [dict(status='failed'), dict(status='not_checked'),
+                       dict(status='valid', assignment={'far': 1}),
+                       dict(status='valid', assignment={'ambiguous': 1})]:
+            *_, data, drawing = self.generate(verdict=result)
+            self.assertEqual(drawing, self.ordinary)
+            self.assertNotIn('signal_choice', data['quality']['routing_selection'])
+        self.assertEqual(self.generate(bounded=False)[5], self.ordinary)
+        self.assertEqual(self.generate(seconds=8, reserve=2)[5], self.ordinary)
+
+    def test_independent_search_failure_does_not_pollute_the_valid_layout(self):
+        error = RoutingFailure('no route', {'reason': 'no_path'})
+        with patch('netlist2schematic.routing.channel_search.race', side_effect=error):
+            *_, data, drawing = self.generate()
+        self.assertEqual(self.ordinary, drawing)
+        attempts = data['candidate_pipeline']['route_generation']['proposals']
+        self.assertTrue(all(t['outcome'] == 'no_path' for t in attempts))
+
+    def test_recovery_and_explicit_rollback_skip_extra_solves(self):
+        with patch('netlist2schematic.routing.channel_search.race') as solve:
+            self.assertEqual(self.generate(stage='spacing_retry')[5], self.ordinary)
+            with patch.dict(os.environ, {interior.FLAG: 'off'}):
+                self.assertEqual(self.generate()[5], self.ordinary)
+            solve.assert_not_called()
+
+    def test_no_inherited_gain_when_deadline_expires_in_a_second_assessment(self):
+        raw = ((), self.pl, self.pl.comps, self.nets, self.index, {'quality': {}},
+               self.ordinary, {}, '2')
+        proposals = {}
+        route_family.prepare(proposals, self.api, None, None, raw, self.options, 'off',
+                             0, 'strict', perf_counter() + 1)
+        route_family.assess(proposals, self.api, raw, self.options, perf_counter() + 1)
+        self.assertTrue(proposals[id(self.pl)]['preferred'])
+        route_family.assess(proposals, self.api, raw, self.options, 0)
+        self.assertFalse(proposals[id(self.pl)]['preferred'])
+
+    def test_a_direct_projection_cannot_bypass_the_original_readability_gate(self):
+        batch = ProjectionBatch()
+        base = ((), self.pl, self.pl.comps, self.nets, self.index, {},
+                self.ordinary, {}, '4')
+        entry = dict(row=deepcopy(base), preferred=True, audit={})
+        batch.route_options[id(self.pl)] = entry
+        audit = dict(family='columns', compacted=False, presentation={'status': 'valid'},
+                     measurement={'early': {}})
+        module = 'netlist2schematic.plugins.composition.choose.'
+        with patch(module+'describe_projection', return_value={'early': {}}), \
+             patch(module+'protect', return_value=[]), \
+             patch(module+'independent_readability', return_value={'reasons': ['trace_density']}):
+            batch.accept((audit, base, {}), None, 'independent_excellence')
+        self.assertFalse(entry['preferred'])
+        self.assertEqual(entry['audit']['issues'], ['trace_density'])

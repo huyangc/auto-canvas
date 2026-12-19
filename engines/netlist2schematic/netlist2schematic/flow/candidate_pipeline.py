@@ -216,6 +216,10 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
             normal_candidates_unchanged=True)
     from netlist2schematic.routing.routing_rules import RoutingOptions
     routing = options or RoutingOptions()
+    from netlist2schematic.flow import route_family
+    route_options = {}
+    validate_channels = (getattr(presentation_check, 'for_corridor', None)
+                         if route_family.enabled() else None)
 
     def run_sa(identifier, *, reserve=finishing_reserve):
         report['candidate_order'].append(identifier)
@@ -247,9 +251,23 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
     def select_cleaned(batch, *, reserve=5.):
         from netlist2schematic.flow.aesthetic_flow import _clean_primary_results
         from netlist2schematic.flow.candidate_selection import select_result
+        # Keep both ordinary attempts and their recovery windows ahead of
+        # optional signal proposals. A proposal never consumes the next
+        # layout's allocation or the final publication reserve.
+        if validate_channels:
+            for raw in batch:
+                if raw[8] not in ('2', '3'):
+                    continue
+                end = perf_counter() + min(1.15, budget.remaining(reserve=reserve + 2.))
+                route_family.prepare(route_options, par, source, cell, raw, routing,
+                                     simplify_policy, simplify_seconds, route_tradeoff, end)
         cleaned, cleanup = _clean_primary_results(source, cell, par, batch, records,
             routing, simplify_policy, simplify_seconds, route_tradeoff,
             budget_limit=budget.remaining(reserve=reserve))
+        if route_options:
+            end = perf_counter() + min(.35, budget.remaining(reserve=reserve))
+            for row in cleaned:
+                route_family.assess(route_options, par, row, routing, end)
         if branch_layout == 'auto':
             from netlist2schematic.plugins.organization.branch_layout import select_results
             # Optional reranking must leave the same publication reserve as cleanup.
@@ -282,6 +300,7 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
         reserve = max(4.75, finishing_reserve, min(14., 0.75 * budget.remaining()))
         prepared = prepare(par, source, cell, routing, simplify_policy, simplify_seconds,
                            route_tradeoff, presentation_check, budget, reserve=reserve)
+        route_options.update(getattr(prepared, 'route_options', {}))
         if prepared.report['stages']:
             report['candidate_order'].append('4')
             if candidate_archive is not None:
@@ -349,6 +368,12 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
             records.insert(0, dict(candidate_id='4', status='failed', reason=experiment['reason'],
                                    elapsed_seconds=experiment['elapsed_seconds'],
                                    stages=deepcopy(experiment['stages'])))
+
+    preferred, variant_cleanup = route_family.pick(
+        route_options, selected, selection, records, report, cleanup, budget, validate_channels)
+    if preferred is not selected:
+        results = [preferred if row is selected else row for row in results]
+        selected, cleanup = preferred, variant_cleanup
 
     # Run the reference only when no usable drawing survived. The absence of
     # a presentation check is not itself a confirmed failure.
