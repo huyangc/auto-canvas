@@ -1,3 +1,4 @@
+import type { Tracks } from "./intent-tracks.js";
 import type { Columns } from "./intent-columns.js";
 import { returningParts } from "./intent-branches.js";
 import { tightenBranches } from "./functional-spacing.js";
@@ -374,9 +375,10 @@ export function prepareIntentV2(
   options: AutoLayoutOptions,
   stop: () => boolean,
   columns: Columns,
+  tracks: Tracks = [],
 ) {
   const layouts: RoutedLayoutV2[] = [];
-  const result = { columns, layouts };
+  const result = { columns, layouts, ...(tracks.length ? { tracks } : {}) };
   if (
     !columns.length ||
     !guide ||
@@ -422,24 +424,39 @@ export function finishIntentV2(
     !comparable(original.final)
   )
     return original;
+  const context: SearchContext = {
+    ir,
+    guide,
+    resolver,
+    emit,
+    finish,
+    stop,
+    onWinner,
+    refined: false,
+    repairs: 0,
+    captionAttempts: 0,
+  };
+  const evaluations = options.search?.evaluations ?? 24;
   const winner = searchLayouts(
-    {
-      ir,
-      guide,
-      resolver,
-      emit,
-      finish,
-      stop,
-      onWinner,
-      refined: false,
-      repairs: 0,
-      captionAttempts: 0,
-    },
+    context,
     original,
-    options.search?.evaluations ?? 24,
+    evaluations,
     prepared.layouts,
-    prepared.columns,
+    { columns: prepared.columns },
   );
+  const prior = restoreEarlier(context, winner, ordinary);
+  if (!prepared.tracks || stop() || !comparable(prior.final)) return prior;
+  return searchLayouts(context, prior, evaluations, [], {
+    tracks: prepared.tracks,
+  });
+}
+
+function restoreEarlier(
+  context: SearchContext,
+  winner: Drawing,
+  ordinary?: Drawing,
+) {
+  const { ir, guide, resolver, stop } = context;
   // The fully verified layout from before joint placement can still
   // be the clearest choice. Only reconsider it for wire-only savings.
   if (!ordinary || ordinary === winner || stop()) return winner;
@@ -500,15 +517,14 @@ function searchLayouts(
   original: Drawing,
   evaluations: number,
   prepared: readonly Projection[],
-  phase: "ordinary" | "branches" | Columns,
+  phase: "ordinary" | "branches" | { columns: Columns } | { tracks: Tracks },
 ) {
   const { ir, guide, resolver, emit, finish, stop, onWinner } = context;
   if (stop()) return original;
   const doc = original.final,
     seed = guide.candidate;
   const joint = phase !== "ordinary";
-  const columns = typeof phase === "string" ? undefined : phase;
-  const intent = !!columns;
+  const intent = typeof phase !== "string";
   const scoreDrawing = intent ? functionalEnergy : drawingEnergy;
   const baseline = scoreDrawing(doc, resolver);
   // Straight winners need no new moves, but the independent placement
@@ -795,6 +811,44 @@ function searchLayouts(
     return true;
   }
   if (intent && related) {
+    if ("tracks" in phase) {
+      // Reproject on each new winner. Keep one set of comparisons so
+      // neither the global nor the local feedback allowance can grow.
+      for (const target of [
+        "supplies",
+        "contacts",
+        "junctions",
+        "approaches",
+      ] as const) {
+        if (straight || stop()) break;
+        const start =
+          best === original
+            ? prior
+            : feedback(ir, seed, best.final, resolver, stop);
+        if (!start || stop()) break;
+        run(
+          initialLayouts(
+            ir,
+            start,
+            seed,
+            resolver,
+            stop,
+            guards,
+            target === "supplies"
+              ? { goal: target, related }
+              : {
+                  goal: "tracks",
+                  start: { tracks: phase.tracks, target },
+                  related,
+                },
+          ),
+          6,
+        );
+      }
+      refineFinalist();
+      return best;
+    }
+    const { columns } = phase;
     // Project the plans from the unmodified placement first. Later
     // sweeps can restore a series return or a control from the last
     // verified drawing, and only polish a winning alternative.
