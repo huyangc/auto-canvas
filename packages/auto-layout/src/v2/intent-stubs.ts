@@ -1,13 +1,35 @@
 import type { CompiledCircuitIR } from "./types.js";
 import { type Graph, length, terminals } from "./topology-graph.js";
 
+// The routing policy belongs to one base net. Two independent trunks
+// can still carry different markers for the same resolved supply.
+function repeatedRails(ir: CompiledCircuitIR) {
+  const markers = new Map<string, Set<string>>();
+  for (const net of ir.nets.values()) {
+    if (!net.isRail || !net.markerSymbolId) continue;
+    const ids = markers.get(net.logicalNetId) ?? new Set<string>();
+    for (const { instanceId } of net.terminals) {
+      if (ir.instances.get(instanceId)?.symbolId === net.markerSymbolId)
+        ids.add(instanceId);
+    }
+    markers.set(net.logicalNetId, ids);
+  }
+  return new Set(
+    [...markers].filter(([, ids]) => ids.size > 1).map(([rail]) => rail),
+  );
+}
+
 // A repeated rail can have several independent physical trees. A marker
 // owns a dedicated lead only when its entire tree ends at one host pin.
 // Sum segment lengths so splitting the stub does not affect the test.
-export function* localStubs(ir: CompiledCircuitIR, graph: Graph) {
+export function* localStubs(
+  ir: CompiledCircuitIR,
+  graph: Graph,
+  repeated = repeatedRails(ir),
+) {
   for (const [tree, leads] of graph.trees) {
     const net = ir.nets.get(tree.netId);
-    if (net?.policy !== "local-markers" || !net.markerSymbolId) continue;
+    if (!net?.markerSymbolId || !repeated.has(net.logicalNetId)) continue;
     const pins = terminals(leads);
     if (pins.length !== 2) continue;
     const isMarker = (id: string) =>
@@ -32,14 +54,19 @@ export function* localStubs(ir: CompiledCircuitIR, graph: Graph) {
 // A reflected proposal or the final compaction can change a different
 // branch. Recheck the actual marker and host contacts on the replay.
 export function keepLocalStubs(ir: CompiledCircuitIR, before: Graph) {
+  const repeated = repeatedRails(ir);
   const expected = new Map(
-    [...localStubs(ir, before)].map((s) => [s.marker.id, s]),
+    [...localStubs(ir, before, repeated)].map((s) => [s.marker.id, s]),
   );
   if (!expected.size) return;
   const clearance = 2 * ir.grid;
   return (after: Graph) => {
     let kept = 0;
-    for (const { marker, host, gap, straight } of localStubs(ir, after)) {
+    for (const { marker, host, gap, straight } of localStubs(
+      ir,
+      after,
+      repeated,
+    )) {
       const prior = expected.get(marker.id);
       if (!prior) continue;
       if (

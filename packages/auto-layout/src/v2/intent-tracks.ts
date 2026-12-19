@@ -175,7 +175,13 @@ export function alignedBranches(ir: CompiledCircuitIR, g: Graph) {
   return held;
 }
 
-type Shift = { id: string; distance: number; rank: number; direct: boolean };
+type Shift = {
+  id: string;
+  distance: number;
+  rank: number;
+  direct: boolean;
+  key: string;
+};
 type Plan = { axis: Axis; shifts: Shift[] };
 
 type Target = { netId: string; axis: Axis; level: number; fixed?: string };
@@ -244,26 +250,39 @@ export function trackLimit(start: TrackStart) {
   return start.target === "approaches" ? 2000 : 1200;
 }
 
-// Ranks recur on the grid. At capacity only replace a strictly worse
-// move, evicting the last one at that rank to keep ties in input order.
-// Allocate a pair of shifts only after it clears the threshold.
+// Different levels and approaches can yield the same translation.
+// Rank that move only once, retaining its best occurrence. Order its
+// key by device, keeping the original shift order for expansion.
 function rankedMoves(limit: number) {
-  const ranks = new Map<number, Plan[]>();
-  let size = 0,
-    lowest = Infinity;
+  type Entry = Plan & { key: string; rank: number };
+  const kept = new Map<string, Entry>();
+  const ranks = new Map<number, Entry[]>();
+  let lowest = Infinity;
   function offer(axis: Axis, rank: number, shift: Shift, other?: Shift) {
-    if (rank < 0 || (size === limit && rank <= lowest)) return;
-    if (size === limit) {
-      const bucket = ranks.get(lowest);
-      bucket?.pop();
-      if (!bucket?.length) {
-        ranks.delete(lowest);
-        lowest = Math.min(...ranks.keys());
+    if (rank < 0 || (kept.size === limit && rank <= lowest)) return;
+    const key = !other
+      ? shift.key
+      : shift.id < other.id
+        ? shift.key + other.key
+        : other.key + shift.key;
+    const previous = kept.get(key);
+    if (previous && previous.rank >= rank) return;
+    if (previous || kept.size === limit) {
+      // Remove the superseded entry or the last tie at the cutoff.
+      const score = previous?.rank ?? lowest;
+      const bucket = ranks.get(score)!;
+      if (previous) bucket.splice(bucket.indexOf(previous), 1);
+      else kept.delete(bucket.pop()!.key);
+      if (!bucket.length) {
+        ranks.delete(score);
+        if (score === lowest) lowest = Math.min(...ranks.keys());
       }
-    } else size++;
+    }
+    const entry = { key, rank, axis, shifts: other ? [shift, other] : [shift] };
+    kept.set(key, entry);
     lowest = Math.min(lowest, rank);
     const list = ranks.get(rank) ?? [];
-    list.push({ axis, shifts: other ? [shift, other] : [shift] });
+    list.push(entry);
     ranks.set(rank, list);
   }
   return {
@@ -322,7 +341,13 @@ function proposals(
           (normal ? 4 : 3) -
           Math.abs(d) / (4 * grid) -
           Math.max(0, space - 1);
-        const shift = { id: p.id, distance, rank, direct: !normal };
+        const shift = {
+          id: p.id,
+          distance,
+          rank,
+          direct: !normal,
+          key: JSON.stringify([axis, p.id, distance]),
+        };
         ranked.offer(axis, rank, shift);
         // A straight driver/receiver can move with a tapped leg. Do
         // not enumerate the cross product of two free branch lengths.
