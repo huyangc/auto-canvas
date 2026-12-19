@@ -317,7 +317,7 @@ export function feedbackLimit(
   }
   const before = read(reference);
   if (!before || stop()) return;
-  return (g: Graph) => {
+  return (g: Graph, wireSlack = 0) => {
     const next = read(g);
     if (!next || next.size !== before.size || stop()) return false;
     for (const [id, cost] of next) {
@@ -325,7 +325,7 @@ export function feedbackLimit(
       if (
         !prior ||
         cost.turns > prior.turns ||
-        cost.wire > prior.wire ||
+        cost.wire > prior.wire + wireSlack ||
         cost.cross > prior.cross
       )
         return false;

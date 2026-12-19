@@ -23,7 +23,22 @@ export interface Gate0Report {
 }
 
 /** Four-tier scale-normalized layout energy anchored to analog first principles. */
-export interface EnergyBreakdownV2 {
+export interface EnergyBreakdownV2 extends RoutingEnergyV2 {
+  details: RoutingEnergyV2["details"] & {
+    displacedBridges: number;
+    crowdedCrossings: number;
+    splitDividers: number;
+    splitOutputColumns: number;
+    seriesSeparation: number;
+    parallelSeparation: number;
+    misalignedDrives: number;
+    reverseControls: number;
+    misalignedLoads: number;
+    tailOffset: number;
+  };
+}
+
+export interface RoutingEnergyV2 {
   total: number;
   topo: number;
   struct: number;

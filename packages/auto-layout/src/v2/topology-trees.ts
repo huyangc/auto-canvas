@@ -47,7 +47,7 @@ export function* paths(
 
 // For each axis try a trunk through a terminal or halfway between two
 // consecutive tracks. Keep the tips as bends and split at branch points.
-function* trunks(pins: Pin[], grid: number) {
+function* trunks(pins: Pin[], grid: number, taps: boolean) {
   for (const axis of axes) {
     const across = other(axis);
     const distinct = (k: typeof axis) =>
@@ -71,6 +71,23 @@ function* trunks(pins: Pin[], grid: number) {
         const row = groups[i],
           low = row?.[0],
           high = row?.at(-1);
+        // A pin directly on the spine can take the place of a tap.
+        // Split the bar at every contact. Do not let a line pass over
+        // a terminal without making it an endpoint.
+        if (taps && row && row.length > 1 && row.some((p) => p[axis] === x)) {
+          for (let j = 1; j < row.length; j++) {
+            const a = row[j - 1],
+              b = row[j];
+            if (a && b) lines.push([a, b]);
+          }
+          path.push(q);
+          if (path.length > 1) {
+            lines.push([...path]);
+            path.length = 0;
+            path.push(q);
+          }
+          continue;
+        }
         if (
           !row ||
           !low ||
@@ -173,6 +190,7 @@ export function* trees(
   pins: Pin[],
   contacts: Map<string, Pin>,
   grid: number,
+  taps = false,
 ) {
   const next = pins.map((p) => contacts.get(key(p)));
   const changed = pins.filter((p, i) => next[i] !== p);
@@ -185,5 +203,5 @@ export function* trees(
   }
   if (!changed.length)
     for (const p of pins) yield* reattach(leads, p, p, contacts);
-  yield* trunks([...contacts.values()], grid);
+  yield* trunks([...contacts.values()], grid, taps);
 }

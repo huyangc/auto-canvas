@@ -65,6 +65,7 @@ import {
   namedPinsReflectV2,
   sharesSeriesChannelV2,
   symmetryAxisOffsetsV2,
+  type SymmetryStageV2,
 } from "./energy-symmetry.js";
 
 export { deriveRailAwareChannels } from "./energy-device-roles.js";
@@ -91,19 +92,44 @@ export function computeForwardFlowV2(
     effectiveRails,
     project,
   );
-  const mirrored = new Set(
-    components.flatMap(({ pairs }) =>
-      pairs.flatMap(([a, b]) => {
-        const left = byId.get(a);
-        const right = byId.get(b);
-        return left &&
-          right &&
-          isSymmetryPairOrientationMirrored(left, right, resolver, project)
-          ? [a, b]
-          : [];
-      }),
-    ),
-  );
+  // A symmetry seed represents each bank of parallel fingers by one
+  // member. The representative need not be the reflected device in the
+  // drawing. Only exempt the fingers with an actual reflected partner.
+  const { structures } = recognizeSubstructures(proxy.doc, roles);
+  const branches = new Map<string, readonly string[]>();
+  for (const sub of structures) {
+    if (sub.kind !== "cross-coupled-pair" && sub.kind !== "differential-pair")
+      continue;
+    for (const { role, instanceIds } of sub.members) {
+      const [first, second] = instanceIds;
+      if (
+        !first ||
+        !second ||
+        (sub.kind === "differential-pair" && role !== "input")
+      )
+        continue;
+      branches.set(first, instanceIds);
+    }
+  }
+  const mirrored = new Set<string>();
+  for (const { pairs } of components) {
+    for (const [a, b] of pairs) {
+      for (const left of branches.get(a) ?? [a]) {
+        const first = byId.get(left);
+        if (!first) continue;
+        for (const right of branches.get(b) ?? [b]) {
+          const second = byId.get(right);
+          if (
+            second &&
+            isSymmetryPairOrientationMirrored(first, second, resolver, project)
+          ) {
+            mirrored.add(left);
+            mirrored.add(right);
+          }
+        }
+      }
+    }
+  }
   const blocks = devices.filter((instance) =>
     isSignalBlock(instance, resolver),
   );
@@ -149,7 +175,7 @@ export function computeForwardFlowV2(
       ]),
     );
   }
-  for (const sub of recognizeSubstructures(proxy.doc, roles).structures) {
+  for (const sub of structures) {
     motifSets.push(new Set(sub.members.flatMap((m) => m.instanceIds)));
   }
   const shareMotif = (a: string, b: string) =>
@@ -393,6 +419,7 @@ export function countSymmetryViolationsV2(
   channels: ReadonlyMap<string, readonly string[]>,
   stacks: readonly Stack[],
   passSwitchIds: ReadonlySet<string>,
+  stage: SymmetryStageV2,
   project?: Pick<CircuitProject, "componentDefinitions">,
 ): number {
   const proxy = toRecognizerProxyDoc(document, resolver, project);
@@ -466,6 +493,7 @@ export function countSymmetryViolationsV2(
       roles,
       effectiveRails,
       stacks,
+      stage,
     );
     for (const [index, [aId, bId]] of pairs.entries()) {
       const a = byId.get(aId);

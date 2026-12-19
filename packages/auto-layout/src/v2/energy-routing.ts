@@ -1,5 +1,6 @@
 import { plannedContacts, plannedGeometry } from "../planning-reuse.js";
 import {
+  contactRequiresJunctionDot,
   deriveElectricalTopologyProjection,
   endpointKey,
   isSchematicAnnotationVisible,
@@ -129,6 +130,7 @@ export function classifyCrossingsV2(
   effectiveRails: ReadonlyMap<string, "supply" | "ground">,
   routePairs: readonly RouteGeometryPair[],
   project?: Pick<CircuitProject, "componentDefinitions">,
+  crowded?: Set<number>,
 ) {
   const proj = deriveElectricalTopologyProjection(document, resolver);
   const contactEvidence = plannedContacts(document, resolver);
@@ -500,6 +502,34 @@ export function classifyCrossingsV2(
     return crossPts.length - 1;
   };
 
+  // A nearby junction dot can make a crossing look like a connection.
+  // Inspect only dots drawn on either participating signal. Splitting
+  // a wire at a straight vertex must not change this count.
+  let dots: Map<string, Point[]> | undefined;
+  function closeToDot(k: number, p: Point, a: string, b: string) {
+    if (!crowded || crowded.has(k)) return;
+    if (!dots) {
+      dots = new Map();
+      for (const contact of contactEvidence.contacts) {
+        if (!contactRequiresJunctionDot(contact)) continue;
+        const net = logicalOf(contact.netId);
+        const items = dots.get(net) ?? [];
+        items.push(contact.point);
+        dots.set(net, items);
+      }
+    }
+    for (const id of [a, b]) {
+      if (
+        dots
+          .get(id)
+          ?.some((q) => (q.x - p.x) ** 2 + (q.y - p.y) ** 2 <= grid * grid)
+      ) {
+        crowded.add(k);
+        return;
+      }
+    }
+  }
+
   const recordCrossing = (
     netA: string,
     netB: string,
@@ -521,6 +551,7 @@ export function classifyCrossingsV2(
     if (seenPairPts.has(pairKey)) return;
     seenPairPts.add(pairKey);
     if (logicalRails.has(netA) || logicalRails.has(netB)) {
+      closeToDot(ptId, worldPt, netA, netB);
       seenRail.add(ptId);
       return;
     }
@@ -553,6 +584,7 @@ export function classifyCrossingsV2(
       seenExempt.add(ptId);
       return;
     }
+    closeToDot(ptId, worldPt, netA, netB);
     seenSignal.add(ptId);
   };
 

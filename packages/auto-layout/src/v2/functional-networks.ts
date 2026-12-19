@@ -71,6 +71,7 @@ function outputColumn(
   ir: CompiledCircuitIR,
   sides: Side[],
   signal: string,
+  retainSpan: boolean,
 ): Check | undefined {
   const channels = sides.filter((s) => s.device.channel);
   const [a, b] = channels;
@@ -82,7 +83,7 @@ function outputColumn(
     !a.device.polarity ||
     !b.device.polarity ||
     a.device.polarity === b.device.polarity ||
-    !facing(a.p, b.p)
+    (!retainSpan && !facing(a.p, b.p))
   )
     return;
   const rail = (s: Side) => {
@@ -100,6 +101,19 @@ function outputColumn(
   const left = rail(a),
     right = rail(b);
   if (!left || !right || left === right) return;
+  if (retainSpan) {
+    const together = series(a.p, b.p);
+    // Shortening the vertical gap must not hide a wider offset across
+    // the output stack. Use pin coordinates along the conduction line.
+    const offset = (p: Pin, q: Pin) =>
+      Math.abs(p.outward.y ? p.x - q.x : p.y - q.y);
+    const prior = offset(a.p, b.p);
+    return (parts) => {
+      const p = contact(parts, a.p),
+        q = contact(parts, b.p);
+      return !!p && !!q && offset(p, q) <= prior && together(parts);
+    };
+  }
   return (parts) => {
     const p = contact(parts, a.p),
       q = contact(parts, b.p);
@@ -155,7 +169,7 @@ function localReturns(ir: CompiledCircuitIR, stop: () => boolean) {
   return paths;
 }
 
-export type NetworkPhase = "checked" | "guide";
+export type NetworkPhase = "checked" | "guide" | "intent";
 
 // Use a physical signal tree for the common end. At the far end use
 // logical identity so independent ground symbols still denote one rail.
@@ -191,7 +205,12 @@ export function preserveNetworkGroups(
       if (!other || other === net.logicalNetId) continue;
       sides.push({ p, far, other, passive, device: part.instance });
     }
-    const output = outputColumn(ir, sides, net.logicalNetId);
+    const output = outputColumn(
+      ir,
+      sides,
+      net.logicalNetId,
+      phase === "intent",
+    );
     if (output) checks.push(output);
     const passives = sides.filter((s) => s.passive);
     const [a, b] = passives;

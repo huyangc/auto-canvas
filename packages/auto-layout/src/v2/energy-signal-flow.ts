@@ -21,7 +21,7 @@ import {
 type ProjectDefs = Pick<CircuitProject, "componentDefinitions">;
 type FlowPair = { aId: string; bId: string; sign: 1 | -1 };
 
-function pinFlowRole(
+export function pinFlowRole(
   device: Instance,
   net: string,
   roles: NetRoles,

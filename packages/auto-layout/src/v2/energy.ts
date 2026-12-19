@@ -1,3 +1,4 @@
+import { functionalDefects } from "./energy-functional.js";
 import { classifyPassSwitchesV2 } from "./energy-conventions.js";
 import {
   buildProjectConnectivityIndex,
@@ -73,10 +74,11 @@ import {
 import {
   countDifferentialPassiveAsymmetryV2,
   detectHorizontalMirrorSymmetryV2,
+  type SymmetryStageV2,
 } from "./energy-symmetry.js";
 import { measureWireIntegrityV2 } from "./energy-symbol-ink.js";
 import {
-  countBrokenStackSlotsV2,
+  brokenStackSlotsV2,
   stackSlotCandidatesV2,
 } from "./energy-stack-slots.js";
 import { countDcConventionsV2 } from "./energy-dc-conventions.js";
@@ -84,6 +86,7 @@ import { isDirectionalSignalPairOnNet } from "./energy-signal-flow.js";
 import { signalDistancesV2 } from "./energy-device-roles.js";
 import type {
   EnergyBreakdownV2,
+  RoutingEnergyV2,
   Gate0Report,
   HumanComparisonMetricsV2,
 } from "./types.js";
@@ -341,6 +344,54 @@ export function computeEnergyV2(
   resolver: SymbolResolver,
   project?: Pick<CircuitProject, "componentDefinitions">,
 ): EnergyBreakdownV2 {
+  const { energy, scale, assess } = measureDrawing(
+    document,
+    resolver,
+    "drawing",
+    project,
+  );
+  const { alreadyStacked, ...details } = assess();
+  // Charge an interrupted signal branch at the same rate as a
+  // broken stack and cap the penalty for a long link at one turn.
+  const extra =
+    (details.crowdedCrossings * 300 +
+      details.displacedBridges * 480 +
+      details.splitDividers * 480 +
+      (details.splitOutputColumns - alreadyStacked) * 300 +
+      details.seriesSeparation * 300 +
+      details.parallelSeparation * 300 +
+      details.misalignedDrives * 300 +
+      details.reverseControls * 300 +
+      details.misalignedLoads * 300 +
+      details.tailOffset * 300) /
+    scale;
+  const route = energy.route + extra;
+  return {
+    ...energy,
+    route,
+    total: energy.topo + energy.struct + route + energy.space,
+    details: { ...energy.details, ...details },
+  };
+}
+
+// An intermediate route can still acquire a new placement, local
+// marker or return branch. Rank those trials on wiring and existing
+// structural checks. Assess complete functional units at selection.
+export function routingEnergyV2(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  project?: Pick<CircuitProject, "componentDefinitions">,
+): RoutingEnergyV2 {
+  return measureDrawing(document, resolver, "proposal", project).energy;
+}
+
+function measureDrawing(
+  document: SchematicDocument,
+  resolver: SymbolResolver,
+  stage: SymmetryStageV2,
+  project?: Pick<CircuitProject, "componentDefinitions">,
+) {
+  const crowded = stage === "drawing" ? new Set<number>() : undefined;
   const { logicalRoles, baseRoles } = deriveLogicalNetRolesV2(
     document,
     resolver,
@@ -387,6 +438,7 @@ export function computeEnergyV2(
     effectiveRails,
     routePairs,
     project,
+    crowded,
   );
   const baseNetPinPoints = new Map<string, Point[]>();
   const baseNetPinOwners = new Map<string, string[]>();
@@ -468,6 +520,7 @@ export function computeEnergyV2(
     channels,
     stacks,
     passSwitchIds,
+    stage,
     project,
   );
   const envelopeBreaches = countSignalEnvelopeBreachesV2(
@@ -498,12 +551,13 @@ export function computeEnergyV2(
     logicalRoles,
     effectiveRails,
   );
-  const brokenStacks = countBrokenStackSlotsV2(
+  const missing = brokenStackSlotsV2(
     stacks,
     [...ordinary, ...branches],
     placementMap,
   );
 
+  const brokenStacks = missing.length;
   let unalignedMirrorGates = 0;
   const { structures } = recognizeSubstructures(proxy.doc, logicalRoles);
   const heights = new Map(boxes.map(({ id, bounds }) => [id, bounds.height]));
@@ -674,7 +728,7 @@ export function computeEnergyV2(
   const rawSpace = aspectPenalty + compactnessPenalty;
   const space = rawSpace > 0 ? rawSpace / (rawSpace + 300) : 0;
 
-  return {
+  const energy: RoutingEnergyV2 = {
     total: topo + struct + route + space,
     topo,
     struct,
@@ -712,6 +766,27 @@ export function computeEnergyV2(
       aspectRatio,
       voidRatio,
     },
+  };
+  return {
+    energy,
+    scale,
+    assess: () => ({
+      ...functionalDefects(
+        {
+          devices,
+          pins,
+          base: baseRoles,
+          logical: logicalRoles,
+          rails: effectiveRails,
+          resolver,
+          passSwitches: passSwitchIds,
+          project,
+        },
+        missing,
+        routePairs,
+      ),
+      crowdedCrossings: crowded?.size ?? 0,
+    }),
   };
 }
 
@@ -1036,8 +1111,8 @@ export function compareWithHumanReference(
  * `a > b`, or `0` if tied within floating precision.
  */
 export function compareEnergyV2(
-  a: EnergyBreakdownV2,
-  b: EnergyBreakdownV2,
+  a: RoutingEnergyV2,
+  b: RoutingEnergyV2,
 ): -1 | 0 | 1 {
   if (a.topo !== b.topo) return a.topo < b.topo ? -1 : 1;
   if (a.struct !== b.struct) return a.struct < b.struct ? -1 : 1;

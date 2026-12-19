@@ -23,7 +23,7 @@ import { type Change, reflect, carry, at, offset } from "./topology-moves.js";
 
 // Flip about the conduction line, not the device origin. Keep both
 // conduction contacts stationary and let the control pin change sides.
-function flip(part: Part | undefined, axis?: Axis) {
+export function flip(part: Part | undefined, axis?: Axis) {
   if (!part) return;
   const ch = part.instance.channel;
   if (!ch) return;

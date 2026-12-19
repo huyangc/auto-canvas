@@ -1,3 +1,6 @@
+import { columnPlacements, type Columns } from "./intent-columns.js";
+import { signalPlacements } from "./intent-signal.js";
+import { connectedPlacements, returningParts } from "./intent-branches.js";
 import {
   constraints,
   preservesStructure,
@@ -26,7 +29,13 @@ import {
   connect,
   supported,
 } from "./topology-graph.js";
-import { type Action, moves, targets } from "./topology-moves.js";
+import {
+  type Action,
+  moves,
+  targets,
+  carry,
+  reflect,
+} from "./topology-moves.js";
 import { jointPlacements } from "./functional-branches.js";
 import type { Relations } from "./functional-relations.js";
 import { movedParts, routes } from "./topology-routes.js";
@@ -42,15 +51,47 @@ type Proposal = {
   gain: number;
   standalone: boolean;
 };
+type Intent =
+  { goal: "column"; columns: Columns } | { goal: "series" | "signals" };
+type Objective =
+  | SearchMode
+  | ((Intent | { goal: "branches" | "align" | "compact" }) & {
+      related: Relations;
+    });
+
 type Search = {
+  intent: Intent | undefined;
   mode: SearchMode;
   relations: Relations | undefined;
   ir: CompiledCircuitIR;
   sym: Symmetry;
+  tapCounts: WeakMap<Estimate, number>;
   guards: Constraints;
   structure: ReturnType<typeof preservesStructure>;
   stop: () => boolean;
 };
+
+// A crossing one track away from a junction can look like a tap.
+// Price it while comparing projected routes. The emitted drawing
+// uses its visible dots, including contacts absorbed by a pin.
+function crossingsByTaps(search: Search, state: Estimate) {
+  const { ir, tapCounts } = search;
+  const cached = tapCounts.get(state);
+  if (cached !== undefined) return cached;
+  let count = 0;
+  for (const [a, b] of state.pairs) {
+    const x = a.vertical ? a.a.x : b.a.x,
+      y = a.vertical ? b.a.y : a.a.y;
+    const near = (p: typeof a.lead.a) =>
+      !p.outward &&
+      Math.abs(p.x - x) + Math.abs(p.y - y) <= ir.grid &&
+      (state.graph.incident.get(p.id)?.length ?? 0) >= 3;
+    if (near(a.lead.a) || near(a.lead.b) || near(b.lead.a) || near(b.lead.b))
+      count++;
+  }
+  tapCounts.set(state, count);
+  return count;
+}
 
 function bestMove(
   search: Search,
@@ -62,7 +103,7 @@ function bestMove(
   let best: Estimate | undefined,
     gain = 0;
   if (stop()) return;
-  const change = movedParts(ir, state, move);
+  const change = movedParts(ir, state, move, !!search.intent);
   if (
     !change ||
     stop() ||
@@ -100,6 +141,19 @@ function bestMove(
     const next = measure(ir, graph);
     if (stop()) return;
     let delta = savings(state, next, ir.grid, search.mode);
+    // A move can restore a functional relationship while leaving
+    // the wires unchanged. Let the replay check it before discarding.
+    if (
+      search.intent &&
+      delta <= 0 &&
+      next.wire <= state.wire &&
+      next.crossings <= state.crossings &&
+      next.bends <= state.bends &&
+      next.tight <= state.tight &&
+      next.contact <= state.contact
+    ) {
+      delta = 0.1;
+    }
     if (search.relations && delta > 0) {
       if (search.mode === "explore") {
         // Joint changes touch many leads. Prefer batches that already
@@ -119,9 +173,15 @@ function bestMove(
       const before = search.relations.alignment(state.graph.parts);
       if (stop()) return;
       delta += 2 * (after - before);
+      if (search.intent)
+        delta += crossingsByTaps(search, state) - crossingsByTaps(search, next);
     }
     if (delta > gain) {
-      if (!search.structure(state.graph.parts, trial.parts)) break;
+      // For an intent move the verified final drawing checks each
+      // structural defect. A provisional partial batch need not
+      // satisfy the placer's approximation of those same terms.
+      if (!search.intent && !search.structure(state.graph.parts, trial.parts))
+        break;
       if (stop()) return;
       gain = delta;
       best = next;
@@ -133,10 +193,10 @@ function bestMove(
 // Keep independent alternatives that already save a crossing, a turn
 // or wire without adding clearance or port penalties. A batch can
 // still combine moves that need to recover space from a neighbour.
-function improvesAlone(before: Estimate, after: Estimate) {
+function improvesAlone(before: Estimate, after: Estimate, reserve = 0) {
   return (
     after.crossings <= before.crossings &&
-    after.wire <= before.wire &&
+    after.wire <= before.wire + reserve &&
     after.bends <= before.bends &&
     after.contact <= before.contact + 1e-6 &&
     after.tight <= before.tight &&
@@ -148,16 +208,60 @@ function improvesAlone(before: Estimate, after: Estimate) {
   );
 }
 
+function* functionalMoves(
+  state: Estimate,
+  ir: CompiledCircuitIR,
+  intent: Intent,
+  sym: Symmetry,
+  stop: () => boolean,
+) {
+  const { graph } = state;
+  const moves =
+    intent.goal === "column"
+      ? columnPlacements(graph, intent.columns, stop)
+      : intent.goal === "signals"
+        ? signalPlacements(ir, state, stop)
+        : connectedPlacements(ir, graph, stop);
+  const seen = new Set<string>();
+  for (const proposal of moves) {
+    if (stop()) return;
+    for (const base of [proposal, reflect(graph, proposal, sym)]) {
+      if (!base) continue;
+      // Series moves already choose both parts and their two outer
+      // anchors. Other moves can carry a neighbouring tap or marker.
+      const options =
+        intent.goal === "series" ? [base] : [base, carry(graph, base)];
+      for (const move of options) {
+        if (!move?.length) continue;
+        const signature = JSON.stringify(move);
+        if (seen.has(signature)) continue;
+        seen.add(signature);
+        yield { move, signature };
+      }
+    }
+  }
+}
+
+function candidates(search: Search, state: Estimate) {
+  const { ir, intent, stop, sym, mode, relations, guards } = search;
+  if (intent) return functionalMoves(state, ir, intent, sym, stop);
+  if (relations && mode === "explore")
+    return jointPlacements(ir, state, sym, guards, relations, stop);
+  return moves(state, ir.grid, sym, guards, stop, mode);
+}
+
+function proposalLimit({ intent, relations, mode }: Search) {
+  if (intent?.goal === "signals") return 1200;
+  if (intent) return 3600;
+  return relations && mode === "explore" ? 8192 : 3200;
+}
+
 function proposals(search: Search, state: Estimate, limit: number) {
   const out: Proposal[] = [];
   const { sym, ir, stop } = search;
   const prior = offsets(state.graph.parts, sym);
   if (stop()) return out;
-  const candidates =
-    search.relations && search.mode === "explore"
-      ? jointPlacements(ir, state, sym, search.guards, search.relations, stop)
-      : moves(state, ir.grid, sym, search.guards, stop, search.mode);
-  for (const m of candidates) {
+  for (const m of candidates(search, state)) {
     if (--limit < 0 || stop()) break;
     const trial = bestMove(search, state, m.move, prior);
     if (stop()) return [];
@@ -165,7 +269,7 @@ function proposals(search: Search, state: Estimate, limit: number) {
       const standalone =
         !!search.relations &&
         search.mode === "explore" &&
-        improvesAlone(state, trial.next);
+        improvesAlone(state, trial.next, search.intent ? ir.grid * 4 : 0);
       out.push({ ...m, gain: trial.gain, standalone });
     }
   }
@@ -252,25 +356,36 @@ export function* initialLayouts(
   resolver: SymbolResolver,
   stop: () => boolean,
   guards?: Constraints,
-  objective:
-    | SearchMode
-    | { goal: "branches" | "align" | "compact"; related: Relations } = "align",
+  objective: Objective = "align",
 ): LayoutSearch {
   if (stop()) return;
   // Branch placement uses its own moves. It shares the wider track
   // allowance with exploration and the original guards with all modes.
   const relations =
     typeof objective === "string" ? undefined : objective.related;
+  const intent =
+    typeof objective !== "string" &&
+    (objective.goal === "signals" ||
+      objective.goal === "column" ||
+      objective.goal === "series")
+      ? objective
+      : undefined;
   const mode =
     typeof objective === "string"
       ? objective
-      : objective.goal === "branches"
-        ? "explore"
-        : objective.goal;
+      : objective.goal === "align" || objective.goal === "compact"
+        ? objective.goal
+        : "explore";
   // Keep the marker assignment of this start through scoring and emission.
   if (initial.replayedRails)
     seed = { ...seed, localRailClusters: initial.replayedRails };
-  guards ??= constraints(ir, initial, seed, resolver);
+  guards ??= constraints(
+    ir,
+    initial,
+    seed,
+    resolver,
+    intent ? returningParts(ir, initial, stop) : undefined,
+  );
   if (stop()) return;
   let best = measure(ir, initial);
   if (stop() || !Number.isFinite(best.cost) || (!best.crossings && !best.bends))
@@ -278,6 +393,8 @@ export function* initialLayouts(
   const sym = symmetry(ir, resolver);
   if (stop()) return;
   const search: Search = {
+    tapCounts: new WeakMap(),
+    intent,
     ir,
     stop,
     mode,
@@ -322,11 +439,9 @@ export function* initialLayouts(
   }
   for (let sweep = 0; sweep < 3 && !stop(); sweep++) {
     const start = best;
-    const offers = proposals(
-      search,
-      start,
-      relations && mode === "explore" ? 8192 : 3200,
-    ).filter((p) => p.gain >= (sweep ? 0.25 : 0.04));
+    const offers = proposals(search, start, proposalLimit(search)).filter(
+      (p) => p.gain >= (sweep ? 0.25 : 0.04),
+    );
     for (let retry = 0; retry < 3 && best === start && !stop(); retry++) {
       const trial = combine(search, start, offers, failed);
       if (!trial.batch.length) break;

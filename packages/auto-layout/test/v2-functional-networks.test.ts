@@ -4,6 +4,10 @@ import { expect, it } from "vitest";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
 import { connect, makePart, type Part } from "../src/v2/topology-graph.js";
 import { functionalRelations } from "../src/v2/functional-relations.js";
+import { measure } from "../src/v2/topology-cost.js";
+import { movedParts, routes } from "../src/v2/topology-routes.js";
+import { initialColumns, columnPlacements } from "../src/v2/intent-columns.js";
+import { generatePlacementCandidatesV2 } from "../src/v2/parametric-placer.js";
 import { circuit } from "./document-fixture.js";
 
 const resolver = createProjectSymbolResolver(
@@ -31,6 +35,7 @@ function fixture(
   const protect = (
     parts: Map<string, Part>,
     junction?: { x: number; y: number },
+    retainSpan = false,
   ) => {
     const pins = ir.nets
       .get("signal")!
@@ -40,16 +45,30 @@ function fixture(
         netId: "signal",
         octilinear: [],
         junctions: junction ? [junction] : [],
-        polylines: junction ? pins.map((p) => [p, junction]) : [pins],
+        polylines: junction
+          ? pins.map((p) => [p, junction])
+          : pins.length === 2 &&
+              pins[0] &&
+              pins[1] &&
+              pins[0].x !== pins[1].x &&
+              pins[0].y !== pins[1].y
+            ? [[pins[0], { x: pins[0].x, y: pins[1].y }, pins[1]]]
+            : [pins],
       },
     ]);
     if (!graph) throw new Error("No connected tree");
-    const group = functionalRelations(ir, graph, resolver, () => false);
+    const group = functionalRelations(
+      ir,
+      graph,
+      resolver,
+      () => false,
+      retainSpan ? "intent" : "checked",
+    );
     if (!group) throw new Error("No constraints");
     expect(group.placement(parts)).toBe(true);
     return group.placement;
   };
-  return { part, protect };
+  return { ir, part, protect };
 }
 
 it.each(["capacitor", "resistor"])(
@@ -144,6 +163,22 @@ it("keeps the common output column of complementary channels on opposite rails",
   expect(parts.get("up")!.pins.get("D")!.x).toBe(
     parts.get("down")!.pins.get("D")!.x,
   );
+  // A shorter tree must not spread two already staggered drains further apart.
+  const shifted = new Map(parts).set("down", part("down", 130, 240));
+  const restore = protect(shifted, undefined, true);
+  expect(restore(new Map(parts).set("down", part("down", 160, 190)))).toBe(
+    false,
+  );
+  expect(restore(new Map(parts).set("down", part("down", 120, 190)))).toBe(
+    true,
+  );
+  const spanning = protect(parts, undefined, true);
+  expect(spanning(new Map(parts).set("down", part("down", 100, 280)))).toBe(
+    false,
+  );
+  expect(spanning(new Map(parts).set("down", part("down", 100, 180)))).toBe(
+    true,
+  );
   const accepts = protect(parts);
   expect(accepts(new Map(parts).set("down", part("down", 100, 180)))).toBe(
     true,
@@ -205,6 +240,59 @@ it("keeps both ends of aligned parallel loads level, including across local grou
   const accepts = protect(parts);
   expect(accepts(new Map(parts).set("b", part("b", 180, 140)))).toBe(false);
   expect(accepts(new Map(parts).set("b", part("b", 180, 100)))).toBe(true);
+});
+
+it("finds a return and parallel loads before routing without changing the initial placements", () => {
+  const doc = circuit(
+    {
+      p: "vdd-port",
+      n: "ground",
+      input: "port",
+      stage: "nmos",
+      feedback: "capacitor",
+      a: "capacitor",
+      b: "resistor",
+      bias: "resistor",
+    },
+    {
+      power: ["p.P", "a.1", "b.1", "bias.1"],
+      common: ["n.0", "stage.S"],
+      drive: ["input.P", "stage.G", "feedback.2", "bias.2"],
+      output: ["stage.D", "feedback.1", "a.2", "b.2"],
+    },
+  );
+  const options = {
+    engine: "v2" as const,
+    search: { evaluations: 2, seed: 1 },
+  };
+  const ir = compileCircuitV2(doc, resolver, options);
+  if ("error" in ir) throw new Error(ir.error.message);
+  const seeds = generatePlacementCandidatesV2(ir, options);
+  const before = structuredClone(seeds);
+  const plans = initialColumns(ir, seeds, options);
+  expect(plans).toContainEqual(
+    expect.objectContaining({
+      bridge: "feedback",
+      owner: "stage",
+      near: "2",
+      far: "1",
+    }),
+  );
+  const banks = plans.flatMap((p) =>
+    "bank" in p ? [p.bank.map((i) => i.id).sort()] : [],
+  );
+  expect(banks.length).toBeGreaterThan(0);
+  for (const members of banks) expect(members).toEqual(["a", "b"]);
+  expect(initialColumns(ir, seeds, options)).toEqual(plans);
+  for (const disabled of [
+    { ...options, search: { ...options.search, evaluations: 1 } },
+    { ...options, search: { ...options.search, deadline: Date.now() + 10000 } },
+    { ...options, search: { ...options.search, signal: AbortSignal.abort() } },
+    { ...options, fixedInstanceIds: new Set(["stage"]) },
+    { ...options, partition: { blocks: [] } },
+  ])
+    expect(initialColumns(ir, seeds, disabled)).toEqual([]);
+  expect(seeds).toEqual(before);
 });
 
 function localReturn(
@@ -276,4 +364,80 @@ it("can separate a shunt at a driven output from a staggered return", () => {
 
 it("leaves a return shared by two blocks ambiguous", () => {
   expect(localReturn("output", true, "shared")).toBe(false);
+});
+
+it("opens a direct drive path by moving the intervening series column as a unit", () => {
+  const { ir, part } = fixture(
+    { first: "nmos", next: "nmos", hi: "resistor", lo: "resistor" },
+    {
+      signal: ["first.D", "next.G"],
+      series: ["hi.2", "lo.1"],
+    },
+  );
+  const parts = new Map([
+    ["first", part("first", 0, 20)],
+    ["next", part("next", 220, 0)],
+    ["hi", part("hi", 80, 0)],
+    ["lo", part("lo", 80, 90)],
+  ]);
+  const graph = connect(ir, parts, [
+    {
+      netId: "series",
+      octilinear: [],
+      junctions: [],
+      polylines: [
+        [
+          { x: 80, y: 20 },
+          { x: 80, y: 70 },
+        ],
+      ],
+    },
+    {
+      netId: "signal",
+      octilinear: [],
+      junctions: [],
+      polylines: [
+        [
+          { x: 10, y: 0 },
+          { x: 10, y: -40 },
+          { x: 160, y: -40 },
+          { x: 160, y: 0 },
+          { x: 200, y: 0 },
+        ],
+      ],
+    },
+  ]);
+  if (!graph) throw new Error("Missing graph");
+  const options = {
+    engine: "v2" as const,
+    search: { evaluations: 2, seed: 1 },
+  };
+  const [seed] = generatePlacementCandidatesV2(ir, options);
+  if (!seed) throw new Error("Missing initial candidate");
+  const placements = new Map([...parts].map(([id, p]) => [id, p.at]));
+  const before = structuredClone(placements);
+  const starts = initialColumns(ir, [{ ...seed, placements }], options);
+  const state = measure(ir, graph);
+  const stop = () => false;
+  const clears = [...columnPlacements(graph, starts, stop)].some((move) => {
+    const change = movedParts(ir, state, move, true);
+    if (
+      !change ||
+      !change.changed.has("next") ||
+      !change.changed.has("hi") ||
+      !change.changed.has("lo")
+    )
+      return false;
+    const top = change.parts.get("hi")!.at.position;
+    const bottom = change.parts.get("lo")!.at.position;
+    if (top.x !== bottom.x || bottom.y - top.y !== 90) return false;
+    return [...routes(ir, state, change, stop, "explore", true)].some((trial) =>
+      trial.trees.every(
+        (t) => t.polylines.length === 1 && t.polylines[0]?.length === 2,
+      ),
+    );
+  });
+  expect(clears).toBe(true);
+  expect(placements).toEqual(before);
+  expect([...columnPlacements(graph, starts, () => true)]).toEqual([]);
 });
