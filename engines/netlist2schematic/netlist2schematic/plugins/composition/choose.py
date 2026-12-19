@@ -88,10 +88,35 @@ class ProjectionBatch:
     def __init__(self):
         self.options = []
         self.route_options = {}
+        self.raw_poses = {}
+        self.channel_seconds = 1.
+        self.routing = None
         self.model = self.graph = None
         self.report = dict(version=VERSION, ranking_version=SCORE_VERSION,
                            incumbent=None, recovery=None, stages=[], choices=[],
                            elapsed_seconds=0.0)
+
+    def allocate_channels(self, row, budget, reserve):
+        """Only spend a board search on a pose eligible for comparison.
+
+        Direct and comparative admissions share one allocation. Generate from
+        raw terminal geometry before testing the pose for publication.
+        """
+        if not self.routing or self.channel_seconds <= .04:
+            return
+        raw = self.raw_poses.pop(id(row[1]), None)
+        if raw is None:
+            return
+        from netlist2schematic.flow import route_family
+
+        par, source, cell, options, policy, seconds, tradeoff = self.routing
+        started = perf_counter()
+        end = started + min(self.channel_seconds, budget.remaining(reserve=reserve))
+        if end > started + .04:
+            route_family.prepare(self.route_options, par, source, cell, raw, options,
+                                 policy, seconds, tradeoff, end)
+            route_family.assess(self.route_options, par, row, options, end)
+            self.channel_seconds -= perf_counter() - started
 
     def finish(self, started, reason, winner, decision):
         self.report.update(reason=reason, selected=winner[8] if winner else None,
@@ -159,8 +184,10 @@ class ProjectionBatch:
             # compare after the primary attempts instead of starting it now.
             if budget.remaining(reserve=max(8., reserve)) <= 0:
                 reasons.append("publication_reserve")
-            elif not _presentable(audit, row, check, direct=True):
-                reasons.append("presentation")
+            else:
+                self.allocate_channels(row, budget, max(8., reserve))
+                if not _presentable(audit, row, check, direct=True):
+                    reasons.append("presentation")
         gate["direct"] = not reasons
         if reasons:
             self.finish(started, "needs_comparison", None, {})
@@ -301,8 +328,6 @@ def _populate(batch, par, source, cell, options, policy, seconds, tradeoff,
         if not any(row is v for v in shortlist):
             shortlist.append(row)
 
-    raw_plans = []
-
     def assess(family, row, cleanup, raw, contracted=False):
         if row[6][2].get("valid") is not True:
             return
@@ -311,7 +336,7 @@ def _populate(batch, par, source, cell, options, policy, seconds, tradeoff,
                  "verdict": "not_compared", "priority": round(priority(after), 3)}
         report["choices"].append(audit)
         batch.options.append((audit, row, cleanup))
-        raw_plans.append((audit["priority"], raw, row))
+        batch.raw_poses[id(row[1])] = raw
 
     cutoff = started + window + (1.0 if recovery else 2.0)
     for _, family, pl, result in shortlist[:4]:
@@ -376,18 +401,9 @@ def _populate(batch, par, source, cell, options, policy, seconds, tradeoff,
                 raise
             continue
 
-    # Generate additional trees from raw terminal geometry, ahead of either
-    # nomination path. Preserve time for all original poses and compaction.
     from netlist2schematic.flow import route_family
     if not recovery and route_family.enabled() and getattr(check, "for_corridor", None):
-        end = min(cutoff, perf_counter() + min(1., budget.remaining(reserve=reserve)))
-        for _, raw, row in sorted(raw_plans, key=lambda plan: plan[0]):
-            now = perf_counter()
-            if now + .04 >= end:
-                break
-            route_family.prepare(batch.route_options, par, source, cell, raw, options,
-                                 policy, seconds, tradeoff, min(end, now + .42))
-            route_family.assess(batch.route_options, par, row, options, end)
+        batch.routing = par, source, cell, options, policy, seconds, tradeoff
     return "prepared" if batch.options else "no_verified_alternative"
 
 
@@ -461,6 +477,8 @@ def compare(
                 and budget.remaining(reserve=reserve) <= 0):
             skipped_check = True
             continue
+        if not recovery:
+            prepared.allocate_channels(row, budget, max(10., reserve))
         if not _presentable(audit, row, check):
             continue
         reason = ("first_verified_presentation" if recovery

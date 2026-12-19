@@ -300,7 +300,6 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
         reserve = max(4.75, finishing_reserve, min(14., 0.75 * budget.remaining()))
         prepared = prepare(par, source, cell, routing, simplify_policy, simplify_seconds,
                            route_tradeoff, presentation_check, budget, reserve=reserve)
-        route_options.update(getattr(prepared, 'route_options', {}))
         if prepared.report['stages']:
             report['candidate_order'].append('4')
             if candidate_archive is not None:
@@ -339,6 +338,7 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
             check_source()
 
     if prepared is not None:
+        route_options.update(getattr(prepared, 'route_options', {}))
         report['composition'] = experiment
         won = selected is not None and selected[8] == '4'
         if prepared.options:

@@ -9,6 +9,8 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 | T281 | `netlist2schematic/plugins/organization/port_span.py` | Minimize the span of real terminal groups without increasing peak channel demand or splitting a branch. |
 | T281 | `tests/test_port_span.py` | Test one-sided placement, fanout, evidence, mirrors and rollback. |
 | T281 | `tests/test_retained_defaults.py` | Verify the independently selectable production settings. |
+| T281 | `netlist2schematic/routing/channel_window.py` | Derive a clear signal lane from projected port and body intervals while moving intact modules. |
+| T281 | `tests/test_channel_window.py` | Check clearance windows, rigid module translation and seed retention. |
 | T281 | `netlist2schematic/plugins/passive_skeleton/module_alternatives.py` | Offer an inner bridge axis from real facing port pairs, preserving active rows and validated module guides. |
 | T281 | `netlist2schematic/plugins/passive_skeleton/terminal_slots.py` | Exclude impossible core channels through other fixed pin stubs before reserving passive space. |
 | T281 | `tests/test_tapped_bridge.py` | Check port projections under mirroring, rail reversal, ambiguous nodes and blocked channels. |

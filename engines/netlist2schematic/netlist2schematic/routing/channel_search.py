@@ -143,7 +143,56 @@ def _choices(par, nets, pl, index, scene, region, seeds, compose, deadline):
         yield pl, scene, board, second, 'spines', 0
 
 
-def race(par, nets, pl, index, primary, options, deadline, *, compose=False):
+def _boards(par, nets, pl, index, scene, region, seeds, compose, deadline, spans, groups):
+    from netlist2schematic.plugins.composition.tracks import Tracks, track_order
+    from netlist2schematic.plugins.passive_skeleton.module_connections import complete_routes
+    from netlist2schematic.plugins.preflight.placement_preflight import _static_faults
+    from netlist2schematic.routing.channel_window import windows
+
+    for proposal in _choices(par, nets, pl, index, scene, region, seeds, compose, deadline):
+        yield (*proposal, seeds)
+
+    for piece, request, wide in windows(pl, index, scene, spans, seeds, groups, deadline):
+        faults = _static_faults(par, piece, nets, index, scene.options, deadline)
+        if faults['count'] or faults['hard']:
+            continue
+        trial = build_scene(par, nets, piece, index, options=scene.options, deadline=deadline)
+        band = plan(par, trial, deadline)
+        if not band or not band.upper <= request.y <= band.lower:
+            continue
+        anchors = {}
+        if getattr(piece, 'passive_module_guides', None):
+            try:
+                anchors = complete_routes(par, piece, nets, index, trial, deadline)
+            except RoutingValidationError:
+                continue
+            if anchors.keys() != seeds.keys():
+                continue
+        order = track_order(trial, False, anchors)
+        if not wide:
+            # Prefer a transverse tree through a tight opening before
+            # perpendicular branches consume the few possible crossings.
+            first = track_order(trial, True, anchors)
+            if anchors or len(trial.pins[request.net]) <= 3:
+                first.remove(request.net)
+                first.insert(0, request.net)
+            trunk = Tracks(trial, interior=band, landings=True, preferred=request)
+            if trunk.n <= trial.options.max_nodes:
+                yield piece, trial, trunk, first, 'window_trunk', request.gap, anchors
+
+        board = Tracks(trial, interior=band, landings=True)
+        if board.n <= trial.options.max_nodes:
+            yield piece, trial, board, order, 'window_local', request.gap, anchors
+
+            def width(n):
+                xs = [p.escape[0] for p in trial.pins[n]]
+                return max(xs) - min(xs)
+            narrow = sorted(order, key=width)
+            if narrow != order:
+                yield piece, trial, board, narrow, 'window_columns', request.gap, anchors
+
+
+def race(par, nets, pl, index, primary, options, deadline, *, compose=False, groups=()):
     """Compare fresh trees. Skip extra searches at zero exterior cost."""
     if not enabled() or not primary[2].get('valid'):
         return pl, primary
@@ -151,7 +200,7 @@ def race(par, nets, pl, index, primary, options, deadline, *, compose=False):
     selected = pl
     seeds = {}
     started = perf_counter()
-    stop = started + (.24 if compose else .9)
+    stop = started + .9
     if deadline is not None:
         stop = min(stop, deadline - .02)
     if stop <= started:
@@ -171,11 +220,11 @@ def race(par, nets, pl, index, primary, options, deadline, *, compose=False):
         if getattr(pl, 'passive_module_guides', None):
             from netlist2schematic.plugins.passive_skeleton.module_connections import complete_routes
             seeds = complete_routes(par, pl, nets, index, scene, deadline=stop)
-        choices = _choices(par, nets, pl, index, scene, region, seeds, compose, stop)
-        for layout, trial, board, order, kind, gap in choices:
+        choices = _boards(par, nets, pl, index, scene, region, seeds, compose, stop, spans, groups)
+        for layout, trial, board, order, kind, gap, anchors in choices:
             check_deadline(stop, 'channel_order')
             tried += 1
-            solution = _search(par, nets, layout, index, trial, board, seeds, order, stop)
+            solution = _search(par, nets, layout, index, trial, board, anchors, order.copy(), stop)
             if solution is None:
                 continue
             routes, metrics, _ = solution

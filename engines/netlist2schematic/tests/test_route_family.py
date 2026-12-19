@@ -125,3 +125,23 @@ class RouteFamilyTests(unittest.TestCase):
             batch.accept((audit, base, {}), None, 'independent_excellence')
         self.assertFalse(entry['preferred'])
         self.assertEqual(entry['audit']['issues'], ['trace_density'])
+
+    def test_projections_share_search_budget_and_never_replay_direct_trials(self):
+        batch = ProjectionBatch()
+        first, second = self.pl, deepcopy(self.pl)
+        one, two = (None, first), (None, second)
+        batch.raw_poses = {id(first): one, id(second): two}
+        batch.routing = self.api, None, None, self.options, 'off', 0, 'strict'
+        budget = DiagramBudget(20)
+        with patch.object(route_family, 'prepare') as generate, \
+             patch.object(route_family, 'assess') as assess, \
+             patch('netlist2schematic.plugins.composition.choose.perf_counter',
+                   side_effect=[2., 2.62, 4., 4.38]):
+            batch.allocate_channels(one, budget, 8.)
+            batch.allocate_channels(one, budget, 8.)
+            batch.allocate_channels(two, budget, 8.)
+            self.assertEqual(generate.call_count, 2)
+            self.assertEqual(assess.call_count, 2)
+            self.assertAlmostEqual(generate.call_args_list[0].args[-1], 3.)
+            self.assertAlmostEqual(generate.call_args_list[1].args[-1], 4.38)
+            self.assertAlmostEqual(batch.channel_seconds, 0.)

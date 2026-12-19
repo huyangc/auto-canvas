@@ -28,7 +28,10 @@ def prepare(families, par, source, cell, row, options, policy, seconds, tradeoff
 
     entry = None
     try:
-        pose, alternate = race(par, nets, pl, index, primary, options, deadline, compose=key == '4')
+        module_plan = data.get('passive_skeleton', {}).get('plan') or {}
+        pose, alternate = race(
+            par, nets, pl, index, primary, options, deadline,
+            compose=key == '4', groups=module_plan.get('groups', ()))
         if alternate is primary:
             return
         audit = deepcopy(alternate[2]['channel_search'])
@@ -44,6 +47,13 @@ def prepare(families, par, source, cell, row, options, policy, seconds, tradeoff
         if pose is not pl:
             meta['layout_grid']['row_y'] = list(pose.row_y)
             meta['placement'] = _saved_positions(pose, comps)
+            if module_plan.get('applicable'):
+                from netlist2schematic.plugins.passive_skeleton.plan import measure
+                report = meta['passive_skeleton']
+                if getattr(pose, 'passive_module_guides', None):
+                    report['module_connections'] = deepcopy(pose.passive_module_guides)
+                report['current'] = measure(pose, comps, index, module_plan)
+                report['measurement_stage'] = 'channel_allocation'
         meta['quality'].update(score=scored['score'], details=deepcopy(scored))
         metrics = alternate[1]
         if key == '4':
@@ -143,6 +153,8 @@ def pick(families, row, selection, records, report, cleanup, budget, check):
     for record in records:
         if record['candidate_id'] == row[8]:
             record['layout_metrics'] = deepcopy(record.get('metrics'))
+            if 'passive_skeleton' in option[5]:
+                record['passive_skeleton'] = deepcopy(option[5]['passive_skeleton'])
             record.update(metrics=deepcopy(option[6][1]), score=option[7]['score'],
                           quality=deepcopy(option[7]), metrics_stage='generated_signals',
                           presentation_validation=validation,
