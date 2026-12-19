@@ -176,7 +176,7 @@ export function alignedBranches(ir: CompiledCircuitIR, g: Graph) {
 }
 
 type Shift = { id: string; distance: number; rank: number; direct: boolean };
-type Plan = { axis: Axis; shifts: Shift[]; rank: number };
+type Plan = { axis: Axis; shifts: Shift[] };
 
 type Target = { netId: string; axis: Axis; level: number; fixed?: string };
 
@@ -218,14 +218,70 @@ function* targets(
   }
 }
 
+// A projected level can be held by any of its contacts. Process it once,
+// retaining all of the possible anchors instead of freezing the first.
+function levels(
+  g: Graph,
+  start: TrackStart,
+  grid: number,
+  stop: () => boolean,
+) {
+  const all = new Map<string, Target & { owners: Set<string> }>();
+  for (const { netId, axis, level, fixed } of targets(g, start, grid, stop)) {
+    if (stop()) return [];
+    const key = JSON.stringify([netId, axis, level]);
+    let row = all.get(key);
+    if (!row) {
+      row = { netId, axis, level, owners: new Set() };
+      all.set(key, row);
+    }
+    if (fixed !== undefined) row.owners.add(fixed);
+  }
+  return all.values();
+}
+
+export function trackLimit(start: TrackStart) {
+  return start.target === "approaches" ? 2000 : 1200;
+}
+
+// Ranks recur on the grid. At capacity only replace a strictly worse
+// move, evicting the last one at that rank to keep ties in input order.
+// Allocate a pair of shifts only after it clears the threshold.
+function rankedMoves(limit: number) {
+  const ranks = new Map<number, Plan[]>();
+  let size = 0,
+    lowest = Infinity;
+  function offer(axis: Axis, rank: number, shift: Shift, other?: Shift) {
+    if (rank < 0 || (size === limit && rank <= lowest)) return;
+    if (size === limit) {
+      const bucket = ranks.get(lowest);
+      bucket?.pop();
+      if (!bucket?.length) {
+        ranks.delete(lowest);
+        lowest = Math.min(...ranks.keys());
+      }
+    } else size++;
+    lowest = Math.min(lowest, rank);
+    const list = ranks.get(rank) ?? [];
+    list.push({ axis, shifts: other ? [shift, other] : [shift] });
+    ranks.set(rank, list);
+  }
+  return {
+    offer,
+    ordered: () =>
+      [...ranks.entries()]
+        .sort(([a], [b]) => b - a)
+        .flatMap(([, list]) => list),
+  };
+}
+
 function proposals(
   ir: CompiledCircuitIR,
   g: Graph,
   start: TrackStart,
   stop: () => boolean,
 ) {
-  const result: Plan[] = [];
-  const seen = new Map<string, Set<number>>();
+  const ranked = rankedMoves(trackLimit(start));
   const byNet = new Map<string, Pin[]>();
   const { grid } = ir;
   const corners = new Map<Pin, number>();
@@ -241,19 +297,18 @@ function proposals(
         corners.set(p, Math.max(turns, corners.get(p) ?? 0));
       }
     }
-  for (const { netId, axis, level, fixed } of targets(g, start, grid, stop)) {
+  for (const { netId, axis, level, owners } of levels(g, start, grid, stop)) {
     if (stop()) return [];
-    const key = axis + netId;
-    const levels = seen.get(key) ?? new Set<number>();
-    if (levels.has(level)) continue;
-    levels.add(level);
-    seen.set(key, levels);
     const pins = byNet.get(netId) ?? contacts(ir, g.parts, netId);
     byNet.set(netId, pins);
     const votes = support(pins, axis, level);
     const shifts: Shift[] = [];
     for (const p of pins) {
-      if (p.id === fixed || ir.passSwitches.ids.has(p.id)) continue;
+      if (
+        (owners.size === 1 && owners.has(p.id)) ||
+        ir.passSwitches.ids.has(p.id)
+      )
+        continue;
       const d = level - p[axis],
         normal = p.outward[axis];
       if (Math.abs(d) > 24 * grid || normal * d > (initial ? 6 : 8) * grid)
@@ -268,20 +323,22 @@ function proposals(
           Math.abs(d) / (4 * grid) -
           Math.max(0, space - 1);
         const shift = { id: p.id, distance, rank, direct: !normal };
-        if (rank >= 0) result.push({ axis, shifts: [shift], rank });
+        ranked.offer(axis, rank, shift);
         // A straight driver/receiver can move with a tapped leg. Do
         // not enumerate the cross product of two free branch lengths.
         for (const prev of shifts) {
           if (prev.id === shift.id || (!prev.direct && !shift.direct)) continue;
-          const pair = (rank + prev.rank + 1) / 2;
-          if (pair >= 0)
-            result.push({ axis, shifts: [shift, prev], rank: pair });
+          // Keep at least one contact as the reference for this level.
+          // A level taken from a bend or junction has no fixed contact.
+          if (owners.size === 2 && owners.has(shift.id) && owners.has(prev.id))
+            continue;
+          ranked.offer(axis, (rank + prev.rank + 1) / 2, shift, prev);
         }
         shifts.push(shift);
       }
     }
   }
-  return result.sort((a, b) => b.rank - a.rank);
+  return ranked.ordered();
 }
 
 export function* trackPlacements(

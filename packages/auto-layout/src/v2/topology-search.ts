@@ -1,6 +1,7 @@
 import { supplyPlacements } from "./intent-supply.js";
 import {
   maxBranchAnchors,
+  trackLimit,
   trackPlacements,
   type TrackStart,
 } from "./intent-tracks.js";
@@ -271,8 +272,7 @@ function candidates(search: Search, state: Estimate) {
 
 function proposalLimit({ intent, relations, mode }: Search) {
   if (intent?.goal === "signals" || intent?.goal === "supplies") return 1200;
-  if (intent?.goal === "tracks")
-    return intent.start.target === "approaches" ? 2000 : 1200;
+  if (intent?.goal === "tracks") return trackLimit(intent.start);
   if (intent) return 3600;
   return relations && mode === "explore" ? 8192 : 3200;
 }

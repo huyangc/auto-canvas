@@ -22,7 +22,7 @@ import { expect, it, vi } from "vitest";
 import { placement } from "../src/geometry.js";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
 import { routeLayoutV2 } from "../src/v2/pathfinder-router.js";
-import { guideGraph } from "../src/v2/topology-graph.js";
+import { connect, graphParts, guideGraph } from "../src/v2/topology-graph.js";
 import { initialTracks, trackPlacements } from "../src/v2/intent-tracks.js";
 import type { PlacementCandidateV2 } from "../src/v2/types.js";
 import { circuit } from "./document-fixture.js";
@@ -744,3 +744,61 @@ it.each(["tracks", "supplies"] as const)(
     }
   },
 );
+
+it("can move either parallel load when they share a track level", () => {
+  for (const sense of [
+    ["a.1", "b.1"],
+    ["b.1", "a.1"],
+  ]) {
+    const { ir, seed, graph } = stage(
+      circuit(
+        { a: "resistor", b: "resistor", g: "ground" },
+        { sense, return: ["a.2", "b.2", "g.0"] },
+      ),
+      { a: [100, 150], b: [270, 150], g: [170, 290] },
+    );
+    const tracks = initialTracks(ir, [seed], options);
+    const moves = [
+      ...trackPlacements(
+        ir,
+        graph(),
+        { tracks, target: "contacts" },
+        () => false,
+      ),
+    ];
+    for (const [id, x] of [
+      ["a", 100],
+      ["b", 270],
+    ] as const) {
+      expect(moves).toContainEqual([{ id, at: placement(x, 160) }]);
+    }
+  }
+});
+
+it.each([
+  ["contacts", 1200],
+  ["approaches", 2000],
+] as const)("bounds %s ranking on several large fanouts", (target, limit) => {
+  const devices: Record<string, string> = {},
+    centres: Record<string, [number, number]> = {},
+    nets: Record<string, string[]> = {};
+  // Inspect track projections before carrying any routed taps or straight leads.
+  for (let i = 0; i < 6; i++) {
+    const pins: string[] = [];
+    nets["group" + i] = pins;
+    for (let j = 0; j < 14; j++) {
+      const id = "load" + i + "_" + j;
+      devices[id] = j % 2 ? "buffer" : "resistor";
+      centres[id] = [100 + j * 90, 200 + i * 360 + j * 10];
+      pins.push(id + (j % 2 ? ".A" : ".1"));
+    }
+  }
+  const { ir, seed } = stage(circuit(devices, nets), centres);
+  const parts = graphParts(ir, seed.placements);
+  const g = parts && connect(ir, parts, []);
+  if (!g) throw new Error("Missing fanout contacts");
+  const tracks = initialTracks(ir, [seed], options);
+  const plans = [...trackPlacements(ir, g, { tracks, target }, () => false)];
+  expect(plans.length).toBeGreaterThan(0);
+  expect(plans.length).toBeLessThanOrEqual(limit);
+});
