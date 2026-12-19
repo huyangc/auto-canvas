@@ -2701,7 +2701,10 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   wire has left a less readable result, this earlier drawing can still
   win. Require equal crossing and visible corner counts, no increase
   in any other absolute defect and strictly lower full energy under
-  both comparisons. Rebuild both routed graphs. Preserve the current
+  both comparisons. Repeat the complete drawing checks against the
+  current result, including parallel wire clearance. Allow only the
+  previous length and no additional loss of centred junctions.
+  Rebuild both routed graphs. Preserve the current
   functional relationships and every feedback component's crossing,
   turn and wire limits even when the whole drawing ties on crossings
   and turns. If either graph cannot be recovered, or on interruption,
@@ -2715,7 +2718,10 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   with a minimum denominator of one. Topology, structural faults and spatial economy retain
   their tiers. The full score is comparable across drawings scored with
   this formula. Cross-version comparisons require scoring both drawings
-  again with the same formula.
+  again with the same formula. Use the resolved pin contacts for
+  functional measurements, including any part of a wire between a
+  contact and its routing grid landing. Keep the integer coordinates
+  of the existing routing metrics.
 
   - If several column pairs compete for a shared load, use the
     nearest axis within the existing tolerance. During placement and
@@ -2730,7 +2736,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
     signal direction exemption.
   - Charge 480 per split sensed divider or displaced stage return. A
     divider has two like passive arms on distinct outside nets, at
-    least one supply, and an undriven tap sensed by an active input.
+    least one rail, and an undriven tap sensed by an active input.
+    Two separately named supplies can be distinct even when both are
+    positive. Use logical net identity to distinguish them.
     Check the order of all four contacts and the actual intervening
     wire. Allow a coupling capacitor to continue directly to the input
     with a shunt at the tap. Identify a return by both the input and

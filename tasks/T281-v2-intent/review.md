@@ -1,5 +1,43 @@
 # T281 review
 
+## Second review of PR 287
+
+The findings on `0eefc692` each reproduced on a synthetic circuit.
+All 39 tests in the two focused suites passed after correction.
+
+- Measure the functional terms at the resolved contact. A variant
+  with a contact at 110.4 and a grid landing at 120 previously lost
+  credit for a straight drive. Keep the established routing terms
+  on integer pins. A detour still fails the straightness check.
+- Separate the two outside nets by logical identity. Two distinct
+  positive supplies can feed a divider. Two markers for the same
+  supply do not make a divider.
+- When undoing compaction, compare the two drawings again with
+  the regular drawing guards. Permit the earlier wire length only.
+  A test with three possible returns checks local feedback, parallel
+  wire clearance and a safe alternative. The original right port
+  faced into its own wire. Turning it outward lets the fixture
+  exercise the actual Gate 0 and clearance checks.
+
+The same 256 inputs ran under all three configurations. The plans,
+edits, statuses and scores matched the previous revision. Each of the
+three output archives was byte-identical. The paired editor run with
+three workers took 1,089.8 s. Compared with T279 the sum of planning
+times rose 5.17% and thread CPU rose 5.15%. The seed runs used the
+saved T279 outputs and took 411.2 s and 430.6 s respectively.
+The full scoring audit reproduced all 10,746 stored observations
+covering 5,222 distinct input and drawing combinations.
+
+The local checks ran on Node 26.7.0 with pnpm 11.16.0. All static
+checks passed along with 2,266 layout tests, 126 editor tests and
+99 slow tests. The complete slow run used two workers and took
+389.51 s. On the preceding revision a bridge test exceeded the
+three-second wait for the Python worker to start. It passed again
+in isolation. Both the startup and cancellation limits are unchanged.
+
+The checked source and build manifest has SHA-256
+`f0bdd0fd79e2ba55e4aec535ec9c9e0df9db3e492c4db78906db747330382822`.
+
 ## Follow-up on PR 287
 
 The full search below describes the first published T281 commit

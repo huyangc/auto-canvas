@@ -17,7 +17,7 @@ import {
 } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
 import { snapshotRead } from "../planning-reuse.js";
-import { pinPoints } from "../geometry.js";
+import { integerPoint, pinPoints } from "../geometry.js";
 import { labelOwnership, type LabelOwnershipFlag } from "../label-ownership.js";
 import { devicePins } from "../placement-connectivity.js";
 import { readabilityCounts } from "../readability.js";
@@ -405,7 +405,14 @@ function measureDrawing(
   );
   const byId = new Map(document.instances.map((i) => [i.id, i]));
   const centres = new Map(devices.map((i) => [i.id, i.placement!.position]));
-  const pins = pinPoints(document, resolver);
+  // Resolve once. The established routing metrics use integer pins,
+  // but the visible wire starts at the exact contact, before its landing.
+  const contacts = pinPoints(document, resolver, "contact");
+  const pins = contacts.map((p) =>
+    Number.isInteger(p.point.x) && Number.isInteger(p.point.y)
+      ? p
+      : { ...p, point: integerPoint(p.point) },
+  );
   const boxes = visibleInstanceBounds(document, resolver);
   const { ids: passSwitchIds } = classifyPassSwitchesV2(
     document,
@@ -775,7 +782,7 @@ function measureDrawing(
         {
           document,
           devices,
-          pins,
+          pins: contacts,
           base: baseRoles,
           logical: logicalRoles,
           rails: effectiveRails,

@@ -268,3 +268,14 @@ timing. For the two extra seeds, verify the control plans once and
 reuse those drawings for the final checks. Report wall time for
 cached runs separately. Verify that the tested source and compiled
 code match the worktree.
+
+## Restoring an earlier drawing and reading the actual pins
+
+For the second independent review, reproduce fractional pin contacts,
+dividers between separately named power rails of the same class, and
+a junction improvement which reintroduces a parallel wire clearance
+deficit. Use the existing endpoint resolver in the internal pin helper
+in `packages/auto-layout/src/geometry.ts` for both exact and rounded
+measurements. Preserve rounded points for its existing callers and for
+the ordinary routing metrics. Keep acceptance and the fixed sample as
+above. Recheck the resulting drawings with the same scorer on both sides.
