@@ -42,6 +42,20 @@ class SupplyInkTests(unittest.TestCase):
                     self.assertEqual([e['kind'] for e in errs],
                                      ['signal_on_supply_ink'] if distance == 10 else [])
 
+    def test_vss_retains_a_compact_downward_seat_but_not_a_full_symbol_keepout(self):
+        for net, x, y in [('VSS', -144, 32), ('vSs!', 114, -48)]:
+            bars = list(barriers(PAR, [(net, 'ground', (x, y))], 2.5))
+            self.assertEqual(len(bars), 1)
+            self.assertEqual(bars[0][0], net)
+            # Ground's real contact is 10 units above its origin.
+            for side in (-1, 1):
+                for distance in (10, 12):
+                    xx = x + side * distance
+                    self.assertEqual(segment_hits_rect((xx, y-6), (xx, y+12), bars[0][1]),
+                                     distance == 10)
+            self.assertFalse(segment_hits_rect((x-12, y), (x+12, y), bars[0][1]))
+        self.assertFalse(list(barriers(PAR, [('0', 'ground', (0, 0))], 2.5)))
+
     def test_thick_wire_and_custom_supply_paths_use_actual_shape(self):
         def reaches(width):
             return any(segment_hits_rect((-30, 0), (-12, 0), box) for _, box in

@@ -1,12 +1,12 @@
-"""Keep free signal tracks off the actual, non-resizable power cap artwork.
+"""Plan free signal tracks with room for the actual power cap artwork.
 
 Power routes already protect their own centre lines. A marker's viewBox
 includes blank space and is deliberately *not* a wire obstacle. Extract
 opaque rectangular caps and axial stems from the same symbols as the SVG.
-Ground has a separate adaptive renderer; do not reserve its nominal size.
+Ground has a separate adaptive renderer. VSS can also be presented as
+a negative cap at the same contact on the editor canvas.
 """
 from bisect import bisect_left, bisect_right
-from functools import lru_cache
 
 
 def _rectangles(symbol):
@@ -31,24 +31,42 @@ def _rectangles(symbol):
                 yield min(xs), min(ys), max(xs), max(ys)
 
 
-@lru_cache(maxsize=8)
-def _local_boxes(loader, effective, symbol, root):
-    # Symbols are immutable over a flow. The resource root is part of the
-    # key because the renderer module can be reused by different projects.
-    return tuple(_rectangles(effective(loader(symbol))))
+def _compact_cap(par, boxes, pad):
+    """Smallest admissible downward VSS mark, relative to a ground origin.
+
+    The native editor's fitSupplyInk places this bar four units below
+    the contact, at 60% span, with six units to nearby wire centres.
+    Keep its clearance open at equality. The existing fixed supply
+    lead protects the short stem. The large nominal cap is *not* fixed.
+    """
+    contact = par.GEO_DOC['ground']['orientations'][0]['pins'][0]['at']
+    half_span = round(.6 * max((r - l) / 2 for l, _, r, _ in boxes))
+    reach = max(6., pad + 1.6) - 1e-6
+    x, y = contact['x'], contact['y'] + 4
+    return x - half_span - reach, y - reach, x + half_span + reach, y + reach
 
 
 def barriers(par, markers, wire_width):
     """Expand rectangles from each real symbol origin by a signal's radius."""
     pad = wire_width / 2
     shapes = {}
+    compact = None
     for net, symbol, (x, y) in markers:
-        if symbol not in ('vdd-port', 'vee-port'):
+        downward = symbol == 'ground' and net.casefold().rstrip('!') == 'vss'
+        shape = 'vdd-port' if downward else symbol
+        if shape not in ('vdd-port', 'vee-port'):
             continue
-        if symbol not in shapes:
-            shapes[symbol] = _local_boxes(par.load_def, par.effective_symbol,
-                                          symbol, par.resource_root())
-        for left, top, right, bottom in shapes[symbol]:
+        # Resolve once per scene. Resource files may change between runs
+        # even when the editor reuses the same interpreter and project.
+        if shape not in shapes:
+            shapes[shape] = tuple(_rectangles(par.effective_symbol(par.load_def(shape))))
+        if downward:
+            if compact is None:
+                compact = _compact_cap(par, shapes[shape], pad)
+            left, top, right, bottom = compact
+            yield net, (x + left, y + top, x + right, y + bottom)
+            continue
+        for left, top, right, bottom in shapes[shape]:
             yield net, (x + left - pad, y + top - pad, x + right + pad, y + bottom + pad)
 
 
