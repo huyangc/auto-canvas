@@ -446,9 +446,11 @@ export function finishIntentV2(
     { columns: prepared.columns },
   );
   const prior = restoreEarlier(context, winner, ordinary);
-  if (!prepared.tracks || stop() || !comparable(prior.final)) return prior;
+  if (stop() || !comparable(prior.final)) return prior;
   return searchLayouts(context, prior, evaluations, [], {
-    tracks: prepared.tracks,
+    // Physical supplies can have bent leads even on a circuit with no
+    // eligible signal track, such as loads between power and ground.
+    tracks: prepared.tracks ?? [],
   });
 }
 
@@ -825,6 +827,7 @@ function searchLayouts(
         "approaches",
       ] as const) {
         if (straight || stop()) break;
+        if (target !== "supplies" && !phase.tracks.length) break;
         const start =
           best === original
             ? prior

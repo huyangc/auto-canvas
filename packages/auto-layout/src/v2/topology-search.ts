@@ -1,5 +1,9 @@
 import { supplyPlacements } from "./intent-supply.js";
-import { trackPlacements, type TrackStart } from "./intent-tracks.js";
+import {
+  maxBranchAnchors,
+  trackPlacements,
+  type TrackStart,
+} from "./intent-tracks.js";
 import { columnPlacements, type Columns } from "./intent-columns.js";
 import { signalPlacements } from "./intent-signal.js";
 import { connectedPlacements, returningParts } from "./intent-branches.js";
@@ -235,17 +239,19 @@ function* functionalMoves(
     }
   }
   const moves = proposalsForGoal(intent);
+  const bounded = intent.goal === "tracks" || intent.goal === "supplies";
   const seen = new Set<string>();
   for (const proposal of moves) {
     if (stop()) return;
     for (const base of [proposal, reflect(graph, proposal, sym)]) {
-      if (!base) continue;
+      if (!base || (bounded && base.length > maxBranchAnchors)) continue;
       // Series moves already choose both parts and their two outer
       // anchors. Other moves can carry a neighbouring tap or marker.
       const options =
         intent.goal === "series" ? [base] : [base, carry(graph, base)];
       for (const move of options) {
-        if (!move?.length) continue;
+        if (!move?.length || (bounded && move.length > maxBranchAnchors))
+          continue;
         const signature = JSON.stringify(move);
         if (seen.has(signature)) continue;
         seen.add(signature);

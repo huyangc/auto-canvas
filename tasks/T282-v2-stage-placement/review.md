@@ -1,6 +1,91 @@
 # T282 review
 
-## Scope
+## Revision for PR 288
+
+Both P2 findings on `148c5674` reproduced. The three new tests failed
+on that revision. All 22 tests across the stage and tapped-start suites
+passed after the fixes.
+
+- A bank connected only to power and ground can now try the supply
+  sweep. Without a signal track the three signal sweeps stay idle.
+  On 60 distinct synthetic starting drawings of resistor or capacitor
+  banks, every revised result saved turns and wire. The previous
+  search kept every input drawing. In total the revised pass removed
+  306 turns and 25,240 wire units with no change in crossings. All
+  outputs replayed and passed the integrity checks. This comparison
+  exercises the placement pass with supplied guides.
+- Both types of proposal now enforce the same 12-anchor limit before
+  entering search, including after reflection and after carrying a
+  marker or tap. The regression tests verify that the 12-anchor move
+  survives while its expanded alternatives never reach the router.
+
+### Verification on the revised source
+
+With the same T281 reference, panel and evaluator, all 256 inputs
+were replanned in each of the three modes. Both sides ran in the
+editor comparison. The other two runs used the T281 snapshots for
+the reference. Replays matched the live measurements. No case changed
+status or failed an integrity check. The editor run still had four
+refusals and two fallbacks.
+
+| Run | Native | Better | Worse | Energy | Crossings | Visible turns | Wire | Near taps |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| editor | 250 | 184 | 0 | -1.52% | -15 | -91 | -8000 | -18 |
+| dev | 123 | 102 | 0 | -0.81% | -5 | -28 | -4890 | -10 |
+| test | 29 | 26 | 0 | -1.71% | -1 | -29 | -740 | -4 |
+| tail | 98 | 56 | 0 | -2.53% | -9 | -34 | -2370 | -4 |
+| fixed50 | 50 | 39 | 0 | -0.83% | -10 | -49 | -2660 | -11 |
+| 1 | 249 | 184 | 0 | -1.05% | -10 | -76 | -7900 | -18 |
+| 42 | 250 | 177 | 0 | -1.03% | -10 | -74 | -7070 | -18 |
+
+The first four numeric columns below compare this revision with the
+previous PR head. The remaining columns compare it with T281. The
+alignment count is over changed drawings. The drop count includes
+dedicated leads at least two grid steps long. No measured alignment
+or drop was lost. No short direct lead was introduced.
+
+| Run | Plans changed | Drawings changed | Better | Worse | Alignments | Drops | Longer wire | More pin turns |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| editor | 6 | 6 | 3 | 3 | 2007 | 1254 | 6 | 20 |
+| 1 | 3 | 3 | 1 | 2 | 1964 | 1246 | 7 | 17 |
+| 42 | 5 | 5 | 2 | 3 | 1977 | 1243 | 7 | 15 |
+
+In editor mode, 127 drawings moved multiple functional devices,
+23 moved one and 34 moved markers alone. The largest wire
+increase was 20 units. Crossings fell in 5 drawings and visible
+turns fell in 40. Reselecting the worst 50 retained 50 members and
+changed their energy sum by -0.83%. For seed 1 the reselected
+group retained 49 members and changed the crossing total by
++2. Across all three runs, 165 of 249 common native
+cases improved every time.
+
+Two independent visual readings per pair covered 58 anonymized
+comparisons including 9 identical controls. Reuse was restricted
+to identical pairs verified by their SVG and rendered image hashes.
+Both readers preferred the revision on 10 pairs and T281 on 2.
+They agreed on equivalence for 40 and differed on 6. The sample
+includes all crossing reductions, wire growth and terminal-turn
+increases. It cannot estimate overall preference. The separate
+92-circuit check still saved one crossing and 23 visible turns.
+
+Aggregate editor planning time changed by +9.53% and CPU by
++9.75%. The 95th percentile changed from 26.39 s to
+29.47 s. The number of inputs above a 50% increase was
+0. Compared with `133aada5` in a separate paired run, time
+changed by +42.69% and CPU by +43.91%. The fixed worst 50
+from that historical reference changed by -15.72% in energy
+and +58.54% in time. The time allowance applies to the entire panel.
+
+Node 26.7.0 and pnpm 11.16.0 passed the same static checks, 2,291
+layout tests, 126 editor tests and 99 slow tests. The full slow run
+took 543.14 s with two workers. The source and runtime manifest
+has SHA-256 `ddfd708c78addabc6555b86c01d2c8cd9925a45258f3d1a78ef2776df614f048`.
+
+## Initial PR head 148c5674
+
+The remainder of this record describes the pre-review measurements.
+
+### Scope
 
 The reference is main at `6b429bada81108ef33bfcd04b238ecf1ca829c3f`.
 I compared the final source and compiled output with the paired run.
@@ -11,7 +96,7 @@ Supply trials stay within the physical tree. All four starts share a
 single comparison for the added phase. V1, the public options, scoring,
 fixed-device routing and the editor are unchanged.
 
-## Rejected trials
+### Rejected trials
 
 - Moving supply loads independently could separate a matched row even
   when the aggregate symmetry count stayed constant. Both resistive
@@ -26,7 +111,7 @@ fixed-device routing and the editor are unchanged.
   polarities before the fix. Repeating the measurements below with
   the emitted-lead check excluded that apparent saving.
 
-## Paired measurements
+### Paired measurements
 
 The same 256 local inputs were used for each run. Their ID list has
 SHA-256 `4e8015ebc09c1b80e5f80c667c1d2d0c3d2dc9ad66e60201963593399dbdd789`.
@@ -57,7 +142,7 @@ Among 249 inputs that yielded native results throughout, 166 improved
 on all three runs. Reranking the worst 50 for each editor version
 retained 50 members and changed the energy sum by -0.83%.
 
-## Readability checks
+### Readability checks
 
 The alignment check counts linked pairs of devices in changed drawings.
 The lead check independently follows the terminal partition and sums
@@ -99,7 +184,7 @@ Seed 1 replaced one member when reranking the bottom fifty. Crossings
 rose by two in the reselected groups even though the fixed group lost
 ten and no paired drawing gained crossings.
 
-## Timing and verification
+### Timing and verification
 
 In the editor configuration, five workers alternated the two planners
 on identical inputs, seeds and budgets. The batch ran for 1030.8 s.

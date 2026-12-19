@@ -32,6 +32,9 @@ export type TrackStart = {
   tracks: Tracks;
   target: "contacts" | "junctions" | "approaches";
 };
+// Apply the same cap to the base group and its expanded alternatives.
+export const maxBranchAnchors = 12;
+
 // A pin can meet a line at a junction or leave a short approach.
 const shortLeads = [1, 2, 3, 4, 6];
 const clearances = [0, ...shortLeads, 8];
@@ -302,7 +305,7 @@ export function* trackPlacements(
         const set = new Set<Anchor>(groups[axis].get(id) ?? [id]);
         if (follow !== "stack")
           for (const member of set) {
-            if (set.size > 12) break;
+            if (set.size > maxBranchAnchors) break;
             for (const neighbour of lines[axis].get(member) ?? []) {
               if (typeof neighbour === "string") {
                 set.add(neighbour);
@@ -317,7 +320,7 @@ export function* trackPlacements(
           changes.set(owner, distance);
         }
       }
-      if (!valid || changes.size > 12) continue;
+      if (!valid || changes.size > maxBranchAnchors) continue;
       if (
         [...changes.keys()].some(
           (id) => typeof id === "string" && ir.passSwitches.ids.has(id),

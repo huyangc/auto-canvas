@@ -1,3 +1,12 @@
+import * as search from "../src/v2/topology-search.js";
+import * as routing from "../src/v2/topology-routes.js";
+import * as projections from "../src/v2/intent-tracks.js";
+import * as supplies from "../src/v2/intent-supply.js";
+import * as costs from "../src/v2/topology-cost.js";
+import { carry, reflect, offset } from "../src/v2/topology-moves.js";
+import { finishIntentV2, prepareIntentV2 } from "../src/v2/topology.js";
+import { emitAndPolishLayoutV2 } from "../src/v2/label-and-emit.js";
+import { functionalRelations } from "../src/v2/functional-relations.js";
 import { keepLocalStubs } from "../src/v2/intent-stubs.js";
 import { supplyPlacements } from "../src/v2/intent-supply.js";
 import { measure } from "../src/v2/topology-cost.js";
@@ -9,7 +18,7 @@ import {
 import { replayEdits } from "../src/transaction.js";
 import { createEmptyProject } from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { placement } from "../src/geometry.js";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
 import { routeLayoutV2 } from "../src/v2/pathfinder-router.js";
@@ -599,6 +608,139 @@ it.each(["ground", "vdd"] as const)(
         expect(displacement("a")).toEqual(displacement("g"));
         expect(displacement("b")).toEqual(displacement("h"));
       }
+    }
+  },
+);
+
+it("tries a bent supply on a load bank even without a signal track", () => {
+  const { ir, seed } = stage(
+    circuit(
+      { a: "resistor", b: "resistor", v: "vdd-port", g: "ground" },
+      { top: ["a.1", "b.1", "v.P"], bottom: ["a.2", "b.2", "g.0"] },
+    ),
+    { a: [190, 170], b: [310, 210], v: [90, 40], g: [390, 330] },
+  );
+  const stop = () => false;
+  const guide = routeLayoutV2(ir, seed, resolver, options);
+  const emit = (layout: typeof guide) =>
+    emitAndPolishLayoutV2(ir, layout, resolver, options);
+  const emitted = emit(guide);
+  if (!emitted?.gate0.ok) throw new Error("Expected connected loads");
+  const original = { final: emitted.finalDocument, result: emitted.result };
+  const before = computeEnergyV2(original.final, resolver).details;
+  expect(before.visibleCorners).toBeGreaterThan(0);
+  const tracks = initialTracks(ir, [seed], options);
+  expect(tracks).toEqual([]);
+  const prepared = prepareIntentV2(
+    ir,
+    guide,
+    resolver,
+    options,
+    stop,
+    [],
+    tracks,
+  );
+  const spy = vi.spyOn(search, "initialLayouts");
+  try {
+    const best = finishIntentV2(
+      ir,
+      guide,
+      prepared,
+      original,
+      resolver,
+      options,
+      emit,
+      (o) => ({ final: o.finalDocument, result: o.result }),
+      stop,
+    );
+    const phases = spy.mock.calls.flatMap((call) => {
+      const q = call[6];
+      return q &&
+        typeof q !== "string" &&
+        (q.goal === "supplies" || q.goal === "tracks")
+        ? [q.goal]
+        : [];
+    });
+    expect(phases).toEqual(["supplies"]);
+    expect(checkGate0Integrity(ir.source, best.final, resolver).ok).toBe(true);
+    expect(
+      computeEnergyV2(best.final, resolver).details.visibleCorners,
+    ).toBeLessThanOrEqual(before.visibleCorners);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+it.each(["tracks", "supplies"] as const)(
+  "checks the 12-anchor limit after reflecting and carrying %s",
+  (goal) => {
+    const names = Array.from({ length: 13 }, (_, i) => "leg" + i);
+    const symbols: Record<string, string> = {
+      power: "vdd-port",
+      ground: "ground",
+    };
+    const centres: Record<string, [number, number]> = {
+      power: [150, 20],
+      ground: [300, 1170],
+    };
+    const nets: Record<string, string[]> = {
+      top: ["power.P", "leg0.1"],
+      bottom: ["leg12.2", "ground.0"],
+    };
+    for (const [i, id] of names.entries()) {
+      symbols[id] = "resistor";
+      centres[id] = [150, 100 + i * 80];
+      if (i > 0) nets["level" + i] = ["leg" + (i - 1) + ".2", id + ".1"];
+    }
+    const { ir, seed, graph } = stage(circuit(symbols, nets), centres);
+    const g = graph(),
+      stop = () => false;
+    const related = functionalRelations(ir, g, resolver, stop, "intent");
+    if (!related) throw new Error("Missing relations");
+    const group = names
+      .slice(0, 12)
+      .map((id) => offset(g, id, { x: 10, y: 0 }));
+    const sym = {
+      ...costs.symmetry(ir, resolver),
+      mates: new Map([
+        ["leg0", "leg12"],
+        ["leg12", "leg0"],
+      ]),
+    };
+    expect(carry(g, group)).toHaveLength(13);
+    expect(reflect(g, group, sym)).toHaveLength(13);
+    const mirrors = vi.spyOn(costs, "symmetry").mockReturnValue(sym);
+    const proposal = function* () {
+      yield group;
+    };
+    const tracks = vi
+      .spyOn(projections, "trackPlacements")
+      .mockImplementation(proposal);
+    const feeds = vi
+      .spyOn(supplies, "supplyPlacements")
+      .mockImplementation(proposal);
+    const attempts = vi.spyOn(routing, "movedParts").mockReturnValue(undefined);
+    try {
+      const objective =
+        goal === "supplies"
+          ? { goal, related }
+          : {
+              goal,
+              related,
+              start: {
+                target: "contacts" as const,
+                tracks: initialTracks(ir, [seed], options),
+              },
+            };
+      search
+        .initialLayouts(ir, g, seed, resolver, stop, undefined, objective)
+        .next();
+      expect(attempts.mock.calls.map((call) => call[2])).toEqual([group]);
+    } finally {
+      mirrors.mockRestore();
+      tracks.mockRestore();
+      feeds.mockRestore();
+      attempts.mockRestore();
     }
   },
 );
