@@ -1,8 +1,7 @@
-"""Geometry and travel prices for independent track searches.
+"""Derive travel prices from the terminals, supply leads and device envelopes.
 
-The unrestricted solver remains admissible. The interior solver knows only
-immutable terminal geometry and supply leads. The two solvers build trees independently
-and share only mandatory port and module connections.
+The compressed graph and channel grid build trees independently and share
+only mandatory port and module connections. Both can use external exits.
 """
 from dataclasses import dataclass
 from itertools import pairwise
@@ -125,6 +124,37 @@ def moved_return(before, after, tolerance):
 
 def enabled():
     return strategy_mode(FLAG) == MODE
+
+
+def lateral_access(scene, band, deadline=None):
+    """Identify adjacent exits that can go around one symbol on either side.
+
+    A short branch by a supply can break a common rail just to avoid a
+    single crossing. Price leaving the band once per excursion, so that
+    the search cannot avoid that price by choosing a narrower outer jog.
+    Longer trunks compete separately on the channel grid.
+    """
+    offers = {}
+    for net, pins in scene.pins.items():
+        check_deadline(deadline, 'lateral_access')
+        if len(pins) < 2:
+            continue
+        low, high = band.limits(pins)
+        groups = {}
+        for pin in pins:
+            x, y = pin.escape
+            if pin.direction[0] and min(y - low, high - y) <= 5 * scene.options.cross_clearance:
+                groups.setdefault(y, set()).add(x)
+        for y, xs in groups.items():
+            for left, right in pairwise(sorted(xs)):
+                check_deadline(deadline, 'lateral_access')
+                bodies = [r for _, r in scene.body_rects
+                          if left < r[2] and right > r[0] and r[1] <= y <= r[3]]
+                if len(bodies) != 1 or right - left > 2 * (bodies[0][2] - bodies[0][0]):
+                    continue
+                for start, target in ((left, right), (right, left)):
+                    offers.setdefault((net, (start, y)), []).append(((target, y), low, high))
+    return offers
 
 
 def _links(rows, top, bottom, scene, deadline):

@@ -12,7 +12,7 @@ from netlist2schematic.plugins.composition import signal_slot
 from netlist2schematic.plugins.composition.tracks import Tracks, track_order
 from netlist2schematic.routing import channel_search, interior
 from netlist2schematic.routing.routing_rules import (
-    Pin, RoutingOptions, build_scene, canonical_topology, check_deadline,
+    Pin, RoutingOptions, Scene, analyze_routes, build_scene, canonical_topology, check_deadline,
 )
 from netlist2schematic.routing.sa_routing import validate_final_routes
 from tests.test_supply_corridor import fixture
@@ -181,6 +181,57 @@ class InteriorTests(unittest.TestCase):
         self.assertIsNone(interior.plan(api, no_signals))
         del nets['VDD']
         self.assertIsNone(interior.plan(api, build_scene(api, nets, pl, index)))
+
+
+class SideAccessTests(unittest.TestCase):
+    @staticmethod
+    def setup_board(sign, offset, net):
+        lo, hi = sorted([sign * 40, -sign * 48])
+        pins = [Pin(net, 0, 'G', (offset - 18, 0), (offset, 0), (1, 0)),
+                Pin(net, 1, 'G', (offset + 118, 0), (offset + 100, 0), (-1, 0))]
+        scene = Scene(body_rects=[(2, (offset + 24, lo, offset + 76, hi))],
+                      pins={net: pins}, all_pins={net: [p.point for p in pins]},
+                      bounds=(offset - 20, -64, offset + 120, 64))
+        band = interior.Interior(-36 if sign < 0 else -inf, 36 if sign > 0 else inf,
+                                 offset - 40, offset + 140)
+        return scene, band, pins
+
+    def test_compressed_graph_prices_one_excursion_but_does_not_forbid_it(self):
+        from netlist2schematic.routing.orthogonal_router import _find_path
+
+        for sign, offset, net in ((-1, 0, 'alpha'), (1, -480, 'door')):
+            for blocked in (False, True):
+                scene, band, pins = self.setup_board(sign, offset, net)
+                a, b = pins if sign == -1 else list(reversed(pins))
+                occupied = {'other': [((offset + 14, -10 * sign), (offset + 14, -150 * sign))]}
+                if blocked:
+                    occupied.clear()
+                    lo, hi = sorted([-44 * sign, -240 * sign])
+                    scene.body_rects.append((3, (offset - 240, lo, offset + 340, hi)))
+                for enabled in (False, True):
+                    with self.subTest(sign=sign, blocked=blocked, enabled=enabled):
+                        if enabled:
+                            scene.lateral_access = interior.lateral_access(scene, band)
+                        stats = dict(expanded_states=0, graph_nodes=0, attempts=0)
+                        path, _ = _find_path(scene, net, b.escape, [a.stub], occupied,
+                                             150, [], stats)
+                        self.assertIsNotNone(path)
+                        self.assertEqual(stats.get('lateral_searches', 0), int(enabled))
+                        result = [(net, [a.stub, b.stub, *path]), *occupied.items()]
+                        audit = analyze_routes(result, scene)
+                        self.assertFalse(audit['violations'])
+                        self.assertEqual(audit['crossings'], int(enabled and not blocked))
+                        self.assertEqual(band.distance(result, scene)[0] > 0, blocked or not enabled)
+
+    def test_an_open_row_a_distant_pair_and_multiple_bodies_are_not_a_single_passage(self):
+        scene, band, _ = self.setup_board(-1, 0, 'n')
+        self.assertEqual(len(interior.lateral_access(scene, band)), 2)
+        scene.body_rects.clear()
+        self.assertFalse(interior.lateral_access(scene, band))
+        scene.body_rects.append((2, (30, -36, 65, 25)))
+        self.assertFalse(interior.lateral_access(scene, band))
+        scene.body_rects.append((3, (68, -36, 82, 28)))
+        self.assertFalse(interior.lateral_access(scene, band))
 
 
 class LaneTests(unittest.TestCase):

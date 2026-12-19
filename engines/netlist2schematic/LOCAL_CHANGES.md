@@ -9,6 +9,8 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 | T281 | `netlist2schematic/plugins/organization/port_span.py` | Minimize the span of real terminal groups without increasing peak channel demand or splitting a branch. |
 | T281 | `tests/test_port_span.py` | Test one-sided placement, fanout, evidence, mirrors and rollback. |
 | T281 | `tests/test_retained_defaults.py` | Verify the independently selectable production settings. |
+| T281 | `netlist2schematic/routing/orthogonal_router.py` | Price a boundary excursion in the active A* search only for a confirmed same-row access pair. Exterior alternatives remain legal. |
+| T281 | `netlist2schematic/routing/sa_routing.py` | Initialize local supply-aware access from real terminals and device bodies for final routing. |
 | T281 | `netlist2schematic/routing/channel_window.py` | Derive a clear signal lane from projected port and body intervals while moving intact modules. |
 | T281 | `tests/test_channel_window.py` | Check clearance windows, rigid module translation and seed retention. |
 | T281 | `netlist2schematic/plugins/passive_skeleton/module_alternatives.py` | Offer an inner bridge axis from real facing port pairs, preserving active rows and validated module guides. |
