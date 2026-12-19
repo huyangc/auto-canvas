@@ -234,3 +234,37 @@ synthetic regression tests independent of sampling. The local ordered
 ID file has SHA-256
 `4e8015ebc09c1b80e5f80c667c1d2d0c3d2dc9ad66e60201963593399dbdd789`.
 Keep inputs and the local runner outside Git.
+
+## Independent review of PR 287
+
+Check three boundary conditions with new synthetic tests. Keep the
+logical identity for electrical roles, but evaluate a local drive and
+return on their own physical trees. Do not treat a remotely driven
+tap as an undriven divider. Check the transverse separation at both
+ends of a complementary output when their pin normals differ. Test
+actual two-output wiring against the symmetric fanout rule, including
+unequal pitch and split routes.
+
+Re-run the fixed 256 inputs at the public editor entry point and with
+both additional seeds. Compare all saved drawings with the corrected
+scorer, without running the layout search on thousands of inputs
+again. State which measurements belong to the original build and
+which have been reproduced after review. Repeat local acceptance and
+the review of the published head.
+
+## Direction of a single control
+
+A control contact can face away from a driver even after a flip if
+the driver lies on the conducting line. Check the decision against
+both connected conducting pins, including reflected and rotated
+transistors with offset symbol origins. Keep the actual routing
+costs. Do not infer a required flip from this measurement alone.
+
+Use two independent visual readings of the same marked drawings
+from distinct families to examine this limitation. Check the score
+on saved drawings and the fixed 256 inputs. Recompute both sides
+under one evaluator. Use live, interleaved planner calls for editor
+timing. For the two extra seeds, verify the control plans once and
+reuse those drawings for the final checks. Report wall time for
+cached runs separately. Verify that the tested source and compiled
+code match the worktree.

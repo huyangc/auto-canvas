@@ -773,6 +773,7 @@ function measureDrawing(
     assess: () => ({
       ...functionalDefects(
         {
+          document,
           devices,
           pins,
           base: baseRoles,

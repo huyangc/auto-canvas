@@ -1,6 +1,111 @@
 # T281 review
 
-## Owner review of initial placement, grouping and scoring
+## Follow-up on PR 287
+
+The full search below describes the first published T281 commit
+`c35d2c230856a99b2cf7dafce9131fed28cab6db`. The follow-up uses the
+same fixed sample for live placement, and re-evaluates the saved
+drawings separately. The 2,088 original plans were not regenerated
+after review.
+
+### Findings and fixes
+
+- Determine a unique driver, receiver and local feedback owner per
+  physical tree. Keep pin roles and the exclusion of a remotely
+  driven sense tap at logical signal scope.
+- Check the displacement perpendicular to each drain of a complementary
+  output column. Swapping the contact order cannot select an easier
+  axis when the two devices have different orientations.
+- Compare the actual two-output paths when a wider or narrower fanout
+  appears symmetrical. Follow endpoint identities through junctions,
+  preserving reversals and ignoring side branches and subdivisions.
+  For equal pitch check each straight run independently.
+- Measure the control side using the conducting line of the device.
+  A gate or base can face away from a driver in both mirrored poses
+  if the driver lies on that line. Only count it as reversed when
+  all local drivers are strictly on the other side. Preserve the
+  ordinary costs of wire, crossings and bends.
+
+The two focused suites reproduced six failures before the first
+three corrections. A separate test reproduced an asymmetric
+backtrack hidden by collinear simplification. Four synthetic MOS
+and BJT tests reproduced the on-axis ambiguity before the last
+change. Mirrored and rotated versions preserve the location of
+the conducting contacts. All 61 tests in the four targeted suites
+passed after the changes.
+
+### Independent direction check
+
+Two visual reviewers examined the same 32 drawings from distinct
+families, using opposite reading orders. The panels marked the
+control and the local drivers. The scores and source versions
+were hidden. Neither reviewer saw the other's decisions. Both
+favoured keeping 24 orientations and flipping 3. They disagreed
+on 5. Of 13 on-axis examples, both preferred to keep 9 and to
+flip 1. They disagreed on the other 3. Even among the 7 examples
+with every driver strictly across the channel, both favoured
+keeping 5. Adjacent wires and symmetry can make the apparent
+shorter path harder to read. This is a diagnostic selection.
+The reviewers considered possible reroutes from a static picture.
+A flip still needs a routable candidate and an independent check.
+
+### Re-evaluation of saved drawings
+
+Verified the hashes of the 2,064 available documents per editor
+version, including the 18 fallback documents. On the 2,046 native
+pairs only the reversed-control count changed. It affected 21 T279
+and 20 T281 drawings, compared to the first published scorer.
+The corrected counts are 825 and 815. The aggregate energy change
+remains -1.07% with 703 lower and none higher. The top and bottom
+50 lists for both editor versions also retain their original order.
+No paired decision changed in 427 previously reviewed image pairs.
+These observations do not establish that a new search will produce
+unchanged layouts outside the sample.
+
+### Repeated placement on the fixed sample
+
+The comparison used the frozen 256 inputs from the original review.
+Both versions ran live in editor mode. Execution order varied by input.
+Both seeded controls had already been run and matched to their
+recorded plans, edits and replay hashes. The last two runs reused
+those verified control drawings and generated fresh candidate
+layouts. The same implementation checked integrity and rescored
+both versions. Quality changes below are relative to T279 and cover
+the common native pairs.
+
+| Mode    | Native | Refused | Fallback | Lower energy | Energy | Crossings | Corners | Wire   | Longer wires |
+| ------- | ------ | ------- | -------- | ------------ | ------ | --------- | ------- | ------ | ------------ |
+| Editor  | 250    | 4       | 2        | 76           | -1.16% | -1.54%    | -1.49%  | -0.82% | 3            |
+| Seed 1  | 249    | 4       | 3        | 91           | -1.32% | -1.53%    | -1.54%  | -0.89% | 5            |
+| Seed 42 | 250    | 4       | 2        | 90           | -1.40% | -1.58%    | -1.53%  | -0.89% | 4            |
+
+The candidate plans, edits, output states and documents in all
+three runs matched the first T281 build. Each rerun reproduced the
+saved document archive byte for byte. No native pair regressed in
+total energy, crossings, visible corners or any of the ten
+functional measures. The prior scoring formula can still report
+regressions, and some drawings have longer wires.
+
+Editor timing includes refusals and fallback plans. Summed planning
+time rose 4.90% and thread CPU rose 5.03%. The paired run took
+711.9 seconds with six workers while other validation was active.
+Rechecking both saved editor versions with three workers took
+7.6 seconds and reproduced the same integrity results, scores and
+statuses. This second measurement excludes placement. Reversing
+and shuffling the device, net, pin, junction and route order did
+not change any score component on either set of 250 native drawings.
+
+Verified 450 source and test files and 717 runtime files against
+the worktree. The build manifest has SHA-256
+`787331d163553e7fea05edc0d807d580b006b149c0d6839168ff9a371d6fa7c3`.
+Repeated the acceptance commands below on Node 26.7.0 and pnpm
+11.16.0. The layout package passed 2,264 tests across 167 files.
+The editor feature passed 126 tests across 16 files and all 99 slow
+tests passed across 17 files. Lint reported 5,596 warnings and no
+errors in 2,625 files. The two tag hints remain in the dead code
+check.
+
+## Original review of the first T281 build
 
 Compared with the reviewed T279 implementation on main at
 `8e87bb1ebc267458a84f5f0c38a54c4fe3af00a4`. The release build matched all 448
@@ -116,11 +221,11 @@ single formula to both versions. The editor uses 2,088 matched inputs. Seeds 1 a
 same 256 inputs. The control in these three rows is
 T279 with the restored divider protection.
 
-| Profile | Native | Refused | Fallback | Improved | Functional | Original | Crossings | Visible corners | Wire | Elapsed | CPU |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Editor | 2046 | 24 | 18 | 703 | -1.07% | -0.78% | -0.99% | -1.02% | -0.70% | +4.37% | +4.36% |
-| Seed 1 (256) | 249 | 4 | 3 | 91 | -1.32% | -1.02% | -1.53% | -1.54% | -0.89% | +6.29% | +6.40% |
-| Seed 42 (256) | 250 | 4 | 2 | 90 | -1.40% | -1.02% | -1.58% | -1.53% | -0.89% | +6.83% | +6.80% |
+| Profile       | Native | Refused | Fallback | Improved | Functional | Original | Crossings | Visible corners | Wire   | Elapsed | CPU    |
+| ------------- | ------ | ------- | -------- | -------- | ---------- | -------- | --------- | --------------- | ------ | ------- | ------ |
+| Editor        | 2046   | 24      | 18       | 703      | -1.07%     | -0.78%   | -0.99%    | -1.02%          | -0.70% | +4.37%  | +4.36% |
+| Seed 1 (256)  | 249    | 4       | 3        | 91       | -1.32%     | -1.02%   | -1.53%    | -1.54%          | -0.89% | +6.29%  | +6.40% |
+| Seed 42 (256) | 250    | 4       | 2        | 90       | -1.40%     | -1.02%   | -1.58%    | -1.53%          | -0.89% | +6.83%  | +6.80% |
 
 The editor comparison changed 703 native drawings and kept
 1,343 unchanged. 281 drawings reduced crossing
@@ -130,30 +235,30 @@ used more wire. There was no increase in the crossing count, visible
 corner count or any of the ten functional defects on any matched native
 output in the three profiles.
 
-| Editor geometry | Before → after | Reduced | Increased | 95% interval |
-| --- | --- | --- | --- | --- |
-| Functional energy | 1,670,612.85 → 1,652,803.26 | 703 | 0 | -1.23% to -0.92% |
-| Original energy | 1,579,400.16 → 1,567,114.67 | 648 | 43 | -0.92% to -0.65% |
-| Crossings | 18,122 → 17,943 | 96 | 0 | -1.25% to -0.75% |
-| Visible corners | 71,238 → 70,512 | 254 | 0 | -1.21% to -0.84% |
-| Wire length | 8,555,484 → 8,495,934 | 578 | 27 | -0.78% to -0.62% |
+| Editor geometry   | Before → after              | Reduced | Increased | 95% interval     |
+| ----------------- | --------------------------- | ------- | --------- | ---------------- |
+| Functional energy | 1,670,612.85 → 1,652,803.26 | 703     | 0         | -1.23% to -0.92% |
+| Original energy   | 1,579,400.16 → 1,567,114.67 | 648     | 43        | -0.92% to -0.65% |
+| Crossings         | 18,122 → 17,943             | 96      | 0         | -1.25% to -0.75% |
+| Visible corners   | 71,238 → 70,512             | 254     | 0         | -1.21% to -0.84% |
+| Wire length       | 8,555,484 → 8,495,934       | 578     | 27        | -0.78% to -0.62% |
 
 The intervals resample topology families with replacement 4,000
 times. Read the routing and placement checks separately from the energy.
 The unnormalized wire and crossing totals do not depend on the scorer.
 
 | Functional component | Total before → after | Reduced | Increased | Removed | Introduced |
-| --- | --- | --- | --- | --- | --- |
-| `splitDividers` | 27 → 24 | 3 | 0 | 3 | 0 |
-| `displacedBridges` | 383 → 368 | 15 | 0 | 12 | 0 |
-| `splitOutputColumns` | 378 → 374 | 4 | 0 | 4 | 0 |
-| `misalignedDrives` | 63 → 63 | 0 | 0 | 0 | 0 |
-| `reverseControls` | 848 → 837 | 11 | 0 | 6 | 0 |
-| `misalignedLoads` | 199 → 161 | 33 | 0 | 26 | 0 |
-| `crowdedCrossings` | 5,126 → 4,826 | 197 | 0 | 18 | 0 |
-| `parallelSeparation` | 36.23 → 35.86 | 5 | 0 | 2 | 0 |
-| `seriesSeparation` | 268.52 → 232.50 | 98 | 0 | 42 | 0 |
-| `tailOffset` | 371.71 → 369.38 | 22 | 0 | 0 | 0 |
+| -------------------- | -------------------- | ------- | --------- | ------- | ---------- |
+| `splitDividers`      | 27 → 24              | 3       | 0         | 3       | 0          |
+| `displacedBridges`   | 383 → 368            | 15      | 0         | 12      | 0          |
+| `splitOutputColumns` | 378 → 374            | 4       | 0         | 4       | 0          |
+| `misalignedDrives`   | 63 → 63              | 0       | 0         | 0       | 0          |
+| `reverseControls`    | 848 → 837            | 11      | 0         | 6       | 0          |
+| `misalignedLoads`    | 199 → 161            | 33      | 0         | 26      | 0          |
+| `crowdedCrossings`   | 5,126 → 4,826        | 197     | 0         | 18      | 0          |
+| `parallelSeparation` | 36.23 → 35.86        | 5       | 0         | 2       | 0          |
+| `seriesSeparation`   | 268.52 → 232.50      | 98      | 0         | 42      | 0          |
+| `tailOffset`         | 371.71 → 369.38      | 22      | 0         | 0       | 0          |
 
 We independently reversed and shuffled source collections and checked
 the project-aware scoring path on 2,046 supported replays.
@@ -180,14 +285,14 @@ the provisional symmetry count accounts for those differences.
 The table uses the actual completed drawing for each term. Each
 cell counts changes exceeding 1e-8.
 
-| Source | Action | Drawings | Any new term | Added cost | Original cost | Total |
-| --- | --- | --- | --- | --- | --- | --- |
-| Before fix (T279 drawings) | Translate | 2046 | 0 | 0 | 0 | 0 |
-| Before fix (T279 drawings) | Replace IDs | 2046 | 0 | 0 | 8 | 8 |
-| T279 drawings | Translate | 2046 | 0 | 0 | 0 | 0 |
-| T279 drawings | Replace IDs | 2046 | 0 | 0 | 0 | 0 |
-| T281 drawings | Translate | 2046 | 0 | 0 | 0 | 0 |
-| T281 drawings | Replace IDs | 2046 | 0 | 0 | 0 | 0 |
+| Source                     | Action      | Drawings | Any new term | Added cost | Original cost | Total |
+| -------------------------- | ----------- | -------- | ------------ | ---------- | ------------- | ----- |
+| Before fix (T279 drawings) | Translate   | 2046     | 0            | 0          | 0             | 0     |
+| Before fix (T279 drawings) | Replace IDs | 2046     | 0            | 0          | 8             | 8     |
+| T279 drawings              | Translate   | 2046     | 0            | 0          | 0             | 0     |
+| T279 drawings              | Replace IDs | 2046     | 0            | 0          | 0             | 0     |
+| T281 drawings              | Translate   | 2046     | 0            | 0          | 0             | 0     |
+| T281 drawings              | Replace IDs | 2046     | 0            | 0          | 0             | 0     |
 
 The final comparison with the earlier verified drawing made no
 difference on the 256 editor inputs. The runs used the same
@@ -217,18 +322,18 @@ strict decrease in original energy.
 
 ### Fixed cohorts and re-ranking
 
-| Editor subset against T279 | Native | Better / worse | Functional | Original | Crossings | Visible corners | Wire |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Held-out families | 266 | 134 / 0 | -0.92% | -0.74% | -0.81% | -0.89% | -0.63% |
-| Historical fixed gallery 50 | 50 | 10 / 0 | -0.28% | -0.20% | -0.61% | -0.69% | -0.43% |
-| Original V2 bottom 50 | 50 | 33 / 0 | -1.56% | -1.39% | -1.53% | -1.68% | -0.89% |
-| Pre-T279 bottom 50 | 50 | 31 / 0 | -1.51% | -1.33% | -1.54% | -1.63% | -0.82% |
-| T279 bottom 50 by functional score | 50 | 32 / 0 | -1.62% | -1.44% | -1.64% | -1.89% | -0.87% |
-| Current bottom 50 by functional score | 50 | 31 / 0 | -1.34% | -1.16% | -1.37% | -1.49% | -0.75% |
-| Gallery | 628 | 83 / 0 | -0.91% | -0.44% | -0.74% | -0.41% | -0.43% |
-| CircuitGenome | 861 | 526 / 0 | -1.25% | -1.04% | -1.04% | -1.13% | -0.72% |
-| LOADBench | 101 | 40 / 0 | -0.34% | -0.29% | -0.18% | -0.33% | -0.50% |
-| SPICE | 456 | 54 / 0 | -0.68% | -0.21% | -0.35% | -0.30% | -0.79% |
+| Editor subset against T279            | Native | Better / worse | Functional | Original | Crossings | Visible corners | Wire   |
+| ------------------------------------- | ------ | -------------- | ---------- | -------- | --------- | --------------- | ------ |
+| Held-out families                     | 266    | 134 / 0        | -0.92%     | -0.74%   | -0.81%    | -0.89%          | -0.63% |
+| Historical fixed gallery 50           | 50     | 10 / 0         | -0.28%     | -0.20%   | -0.61%    | -0.69%          | -0.43% |
+| Original V2 bottom 50                 | 50     | 33 / 0         | -1.56%     | -1.39%   | -1.53%    | -1.68%          | -0.89% |
+| Pre-T279 bottom 50                    | 50     | 31 / 0         | -1.51%     | -1.33%   | -1.54%    | -1.63%          | -0.82% |
+| T279 bottom 50 by functional score    | 50     | 32 / 0         | -1.62%     | -1.44%   | -1.64%    | -1.89%          | -0.87% |
+| Current bottom 50 by functional score | 50     | 31 / 0         | -1.34%     | -1.16%   | -1.37%    | -1.49%          | -0.75% |
+| Gallery                               | 628    | 83 / 0         | -0.91%     | -0.44%   | -0.74%    | -0.41%          | -0.43% |
+| CircuitGenome                         | 861    | 526 / 0        | -1.25%     | -1.04%   | -1.04%    | -1.13%          | -0.72% |
+| LOADBench                             | 101    | 40 / 0         | -0.34%     | -0.29%   | -0.18%    | -0.33%          | -0.50% |
+| SPICE                                 | 456    | 54 / 0         | -0.68%     | -0.21%   | -0.35%    | -0.30%          | -0.79% |
 
 Selecting the worst 50 afresh on each side using the same functional
 score gives 48 common drawings, -1.43% energy,
@@ -257,12 +362,12 @@ information described in the first column. Withholding an initial
 layout at the handoff still incurs the preparation cost. These rows
 measure drawing quality, overlap in scope and cannot be summed.
 
-| Seed 1 | Native | Changes | Better / worse | Functional | Crossings | Visible corners | Wire |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| All initial information | 249 | 66 | 59 / 6 | -0.43% | -8 | -17 | -3,260 |
-| Only initial relationships | 249 | 66 | 59 / 6 | -0.43% | -8 | -17 | -3,260 |
-| Routed projection | 249 | 0 | 0 / 0 | 0% | 0 | 0 | 0 |
-| Initial vs final-derived relationships | 249 | 47 | 21 / 22 | +0.01% | 0 | 4 | 210 |
+| Seed 1                                 | Native | Changes | Better / worse | Functional | Crossings | Visible corners | Wire   |
+| -------------------------------------- | ------ | ------- | -------------- | ---------- | --------- | --------------- | ------ |
+| All initial information                | 249    | 66      | 59 / 6         | -0.43%     | -8        | -17             | -3,260 |
+| Only initial relationships             | 249    | 66      | 59 / 6         | -0.43%     | -8        | -17             | -3,260 |
+| Routed projection                      | 249    | 0       | 0 / 0          | 0%         | 0         | 0               | 0      |
+| Initial vs final-derived relationships | 249    | 47      | 21 / 22        | +0.01%     | 0         | 4               | 210    |
 
 The relationships account for the observed gain on this sample.
 The routed preview added no further wins. Reconstructing them from the final
@@ -290,15 +395,15 @@ with the direction between the corresponding control and drain or
 collector pins. These are observations. A local ground, a return
 signal or a symmetric fanout can justify another drawing.
 
-| Position | Observations | Pre-T279 | T279 | T281 | Gained | Lost |
-| --- | --- | --- | --- | --- | --- | --- |
-| Ordered I/O | 538 | 380 | 381 | 381 | 0 | 0 |
-| Separated rails | 320 | 316 | 315 | 315 | 0 | 0 |
-| Local inputs on the left | 805 | 574 | 574 | 574 | 0 | 0 |
-| Local outputs on the right | 187 | 134 | 134 | 134 | 0 | 0 |
-| Level rightward drives | 206 | 143 | 143 | 143 | 0 | 0 |
-| Inline tapped resistors | 32 | 19 | 22 | 23 | 1 | 0 |
-| Capacitor terminal order | 581 | 330 | 355 | 361 | 7 | 1 |
+| Position                   | Observations | Pre-T279 | T279 | T281 | Gained | Lost |
+| -------------------------- | ------------ | -------- | ---- | ---- | ------ | ---- |
+| Ordered I/O                | 538          | 380      | 381  | 381  | 0      | 0    |
+| Separated rails            | 320          | 316      | 315  | 315  | 0      | 0    |
+| Local inputs on the left   | 805          | 574      | 574  | 574  | 0      | 0    |
+| Local outputs on the right | 187          | 134      | 134  | 134  | 0      | 0    |
+| Level rightward drives     | 206          | 143      | 143  | 143  | 0      | 0    |
+| Inline tapped resistors    | 32           | 19       | 22   | 23   | 1      | 0    |
+| Capacitor terminal order   | 581          | 330      | 355  | 361  | 7      | 1    |
 
 Only 376 native gallery entries have a
 reference that passes the integrity checks. Of those,
@@ -322,12 +427,12 @@ across the three panels. Only two explicit votes for the same
 drawing count as consensus in the score-agreement columns. We report
 the comparison order and the scalar total separately.
 
-| Blind pairs | Total | Both tied | Opposite | First preferred | Second preferred | Order matches | Total matches |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Reference vs T281 | 48 | 3 | 3 | 30 | 4 | 11 → 11 | 11 → 11 |
-| T279 vs T281 | 48 | 10 | 6 | 8 | 16 | 14 → 16 | 14 → 16 |
-| Pre-existing alternatives | 36 | 7 | 8 | 11 | 9 | 12 → 17 | 12 → 17 |
-| All three panels | 132 | 20 | 17 | 49 | 29 | 37 → 44 | 37 → 44 |
+| Blind pairs               | Total | Both tied | Opposite | First preferred | Second preferred | Order matches | Total matches |
+| ------------------------- | ----- | --------- | -------- | --------------- | ---------------- | ------------- | ------------- |
+| Reference vs T281         | 48    | 3         | 3        | 30              | 4                | 11 → 11       | 11 → 11       |
+| T279 vs T281              | 48    | 10        | 6        | 8               | 16               | 14 → 16       | 14 → 16       |
+| Pre-existing alternatives | 36    | 7         | 8        | 11              | 9                | 12 → 17       | 12 → 17       |
+| All three panels          | 132   | 20        | 17       | 49              | 29               | 37 → 44       | 37 → 44       |
 
 First and second identify the versions in the table before
 randomizing their display. The paired order comparison matched
@@ -348,25 +453,25 @@ Mean ratings on a one-to-three scale were 1.27 and
 The following counts require both readers to name the same obstacle.
 They are not a measure of electrical correctness.
 
-| Observation | Current worst 50 | Size controls |
-| --- | --- | --- |
-| Scattered branches | 15 | 4 |
-| Reversals | 5 | 9 |
-| Ambiguous crossings | 3 | 6 |
-| Return ownership | 25 | 12 |
-| Pair recognition | 1 | 0 |
-| Supply paths | 2 | 0 |
-| Crowding | 41 | 19 |
-| Other | 0 | 0 |
+| Observation         | Current worst 50 | Size controls |
+| ------------------- | ---------------- | ------------- |
+| Scattered branches  | 15               | 4             |
+| Reversals           | 5                | 9             |
+| Ambiguous crossings | 3                | 6             |
+| Return ownership    | 25               | 12            |
+| Pair recognition    | 1                | 0             |
+| Supply paths        | 2                | 0             |
+| Crowding            | 41               | 19            |
+| Other               | 0                | 0             |
 
 ### Time and reproducibility
 
-| Paired run | Before (s) | After (s) | Elapsed | CPU | Above +50% | Also above +1 s |
-| --- | --- | --- | --- | --- | --- | --- |
-| Editor | 14884.0 | 15534.0 | +4.37% | +4.36% | 2 | 1 |
-| Seed 1 (256) | 1406.7 | 1495.2 | +6.29% | +6.40% | 0 | 0 |
-| Seed 42 (256) | 1425.0 | 1522.4 | +6.83% | +6.80% | 0 | 0 |
-| Initial V2 to current editor | 11705.0 | 15534.0 | +32.71% | +32.73% | 872 | 640 |
+| Paired run                   | Before (s) | After (s) | Elapsed | CPU     | Above +50% | Also above +1 s |
+| ---------------------------- | ---------- | --------- | ------- | ------- | ---------- | --------------- |
+| Editor                       | 14884.0    | 15534.0   | +4.37%  | +4.36%  | 2          | 1               |
+| Seed 1 (256)                 | 1406.7     | 1495.2    | +6.29%  | +6.40%  | 0          | 0               |
+| Seed 42 (256)                | 1425.0     | 1522.4    | +6.83%  | +6.80%  | 0          | 0               |
+| Initial V2 to current editor | 11705.0    | 15534.0   | +32.71% | +32.73% | 872        | 640             |
 
 Elapsed totals are summed per call on a shared host. The 50% allowance
 applies to the aggregate. Individual inputs and subsets can exceed it.
@@ -422,12 +527,12 @@ available, gate reports and scores. Saving again reproduced the
 exact compressed baseline. This is an iteration-time measurement.
 Comparing planner speed still requires two live runs.
 
-| Editor change | Whole corpus | Fixed sample | Difference (pp) |
-| --- | --- | --- | --- |
-| Functional energy | -1.07% | -1.16% | -0.09 |
-| Crossings | -0.99% | -1.54% | -0.55 |
-| Visible corners | -1.02% | -1.49% | -0.47 |
-| Wire | -0.70% | -0.82% | -0.13 |
+| Editor change     | Whole corpus | Fixed sample | Difference (pp) |
+| ----------------- | ------------ | ------------ | --------------- |
+| Functional energy | -1.07%       | -1.16%       | -0.09           |
+| Crossings         | -0.99%       | -1.54%       | -0.55           |
+| Visible corners   | -1.02%       | -1.49%       | -0.47           |
+| Wire              | -0.70%       | -0.82%       | -0.13           |
 
 ### Drawing comparisons independent of wire counts
 
@@ -436,9 +541,7 @@ wire length entered a separate blind panel. There were 82
 pairs from 76 families. Both readers preferred the same
 side on 45 pairs, 4 for T279 and
 41 for T281. On those consensus decisions the
-original order matched 12 and the updated order matched
-41. The change gained 29 matches and lost
-0. The ten extra measurements differed on
+original order matched 12 and the updated order matched 41. The change gained 29 matches and lost 0. The ten extra measurements differed on
 47 pairs overall. This panel includes development
 inputs and can overlap the other panels.
 
@@ -448,11 +551,11 @@ columns require both readers to choose the same side on different
 renderings. Other decisions include ties, disagreement, a single
 preference and uncertainty.
 
-| Earlier selection | Pairs | Identical | Earlier | T281 | Other |
-| --- | --- | --- | --- | --- | --- |
-| Earliest 50 vs T281 | 50 | 1 | 0 | 27 | 22 |
-| Historical gallery vs T281 | 50 | 14 | 2 | 26 | 8 |
-| T279 functional 50 vs T281 | 50 | 18 | 3 | 13 | 16 |
+| Earlier selection          | Pairs | Identical | Earlier | T281 | Other |
+| -------------------------- | ----- | --------- | ------- | ---- | ----- |
+| Earliest 50 vs T281        | 50    | 1         | 0       | 27   | 22    |
+| Historical gallery vs T281 | 50    | 14        | 2       | 26   | 8     |
+| T279 functional 50 vs T281 | 50    | 18        | 3       | 13   | 16    |
 
 The first two compare the initial version with T281. The third uses
 the merged T279 baseline. Together the sets contain 103

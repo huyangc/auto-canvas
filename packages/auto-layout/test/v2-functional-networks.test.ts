@@ -441,3 +441,75 @@ it("opens a direct drive path by moving the intervening series column as a unit"
   expect(placements).toEqual(before);
   expect([...columnPlacements(graph, starts, () => true)]).toEqual([]);
 });
+
+it.each([false, true])(
+  "checks both drain axes when an output route is reversed (%s)",
+  (reversed) => {
+    const d = circuit(
+      { up: "pmos", down: "nmos", ground: "ground", supply: "vdd-port" },
+      {
+        VDD: ["up.S", "supply.P"],
+        GND: ["down.S", "ground.0"],
+        signal: ["up.D", "down.D"],
+        a: ["up.G"],
+        b: ["down.G"],
+      },
+    );
+    // A free rail-connected channel is normally upright. Use a fixed
+    // lateral device to exercise the guard with perpendicular contacts.
+    const fixed = {
+      position: { x: 210, y: 260 },
+      rotation: 270 as const,
+      mirror: "none" as const,
+    };
+    d.instances.find((v) => v.id === "down")!.placement = fixed;
+    const ir = compileCircuitV2(d, resolver, {
+      engine: "v2",
+      fixedInstanceIds: new Set(["down"]),
+    });
+    if ("error" in ir) throw new Error(ir.error.message);
+    const down = makePart(ir.instances.get("down")!, fixed)!;
+    const device = ir.instances.get("up")!;
+    const at = (x: number, y: number) =>
+      new Map([
+        [
+          "up",
+          makePart(device, {
+            position: { x, y },
+            rotation: 0,
+            mirror: "none",
+          })!,
+        ],
+        ["down", down],
+      ]);
+    const before = at(100, 100);
+    const a = before.get("up")!.pins.get("D")!,
+      b = down.pins.get("D")!;
+    const line = [a, { x: a.x, y: b.y }, b];
+    const graph = connect(ir, before, [
+      {
+        netId: "signal",
+        polylines: [reversed ? line.reverse() : line],
+        junctions: [],
+        octilinear: [],
+      },
+    ]);
+    if (!graph) throw new Error("No output branch");
+    const related = functionalRelations(
+      ir,
+      graph,
+      resolver,
+      () => false,
+      "intent",
+    );
+    if (!related) throw new Error("No output comparison");
+    const keep = related.placement;
+    expect(keep(before)).toBe(true);
+    // Both of the first moves shorten the span but widen one offset.
+    expect([keep(at(70, 150)), keep(at(160, 70)), keep(at(140, 150))]).toEqual([
+      false,
+      false,
+      true,
+    ]);
+  },
+);
