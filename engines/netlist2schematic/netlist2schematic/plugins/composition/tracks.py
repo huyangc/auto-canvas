@@ -9,6 +9,8 @@ from bisect import bisect_left, bisect_right
 from heapq import heappop, heappush
 from time import perf_counter
 
+from netlist2schematic.routing.interior import approach, lateral_access
+from netlist2schematic.routing.supply_ink import mark_gaps
 from netlist2schematic.routing.routing_rules import (
     canonical_topology,
     check_deadline,
@@ -33,7 +35,12 @@ def _turn_bounds(offsets, sides, axis, bend_cost):
 
 
 class Tracks:
-    def __init__(self, scene):
+    def __init__(self, scene, *, interior=None, landings=False, preferred=None, transverse=False):
+        self.interior = interior
+        self.preferred = preferred
+        self.transverse = transverse
+        self.access = None
+        self.costs = {}
         self.scene = scene
         # Each step is smaller than the diameter of any clearance obstacle.
         # Include the exact terminal axes and the first point outside the halo.
@@ -47,6 +54,16 @@ class Tracks:
             coords.update(range(lo // 10 * 10, hi + 10, 10))
             for v in list(coords - set(range(lo // 10 * 10, hi + 10, 10))):
                 coords.update((v - 12, v + 12))
+            if landings:
+                clearance = scene.options.cross_clearance
+                for ps in scene.pins.values():
+                    for p in ps:
+                        coords.update((p.escape[k] - clearance, p.escape[k] + clearance))
+                for _, box in scene.body_rects:
+                    g = scene.options.grid_step
+                    coords.update((box[k] - g, box[k + 2] + g))
+            if k and preferred:
+                coords.add(preferred.y)
             self.axes.append(sorted(coords))
         self._build_planes(scene)
 
@@ -61,6 +78,10 @@ class Tracks:
         self.bodies = bytearray(self.n)
         for _, box in scene.body_rects:
             self.paint(self.bodies, box, 0, closed=True)
+        caps = getattr(scene, 'cap_rects', ())
+        for _, box in caps:
+            self.paint(self.bodies, box, 0, closed=True)
+        self.ink_edges = mark_gaps(self.x, self.y, caps)
 
     def paint(self, plane, box, radius, closed=False):
         left, right = (bisect_left, bisect_right) if closed else (bisect_right, bisect_left)
@@ -133,8 +154,33 @@ class Tracks:
         hx = [max(self.x[xl] - x, x - self.x[xr], 0) for x in self.x]
         hy = [max(self.y[yt] - y, y - self.y[yb], 0) for y in self.y]
         sides = set(goals.values())
-        horizontal = _turn_bounds(hy, sides, 0, o.bend_cost)
-        vertical = _turn_bounds(hx, sides, 1, o.bend_cost)
+        bend, crossing = o.bend_cost, o.crossing_cost
+        rates = band = None
+        if getattr(self, "interior", None):
+            if pin.net not in self.costs:
+                lane = max(o.center_spacing * 3, o.cross_clearance * 2)
+                preferred = self.preferred
+                target = preferred.y if preferred and preferred.net == pin.net else None
+                self.costs[pin.net] = self.interior.prices(
+                    self.scene.pins[pin.net], self.axes, lane, target
+                )
+            rates = self.costs[pin.net]
+            # Explore a different trade-off, charged in the same units.
+            # Orthogonal distance remains an admissible lower bound.
+            bend = o.bend_cost * (4 / 3)
+            crossing = o.crossing_cost * (2 / 3)
+            if self.transverse:
+                # A long lateral connection crosses many independent stacks.
+                # Price crossings midway between ordinary and interior rates.
+                crossing = (o.crossing_cost + crossing) * .5
+            elif self.interior.columns_first:
+                # Keep long runways usable for branches in other columns.
+                bend, crossing = o.bend_cost * 1.25, o.crossing_cost * .75
+            if self.access is None:
+                self.access = lateral_access(self.scene, self.interior, deadline)
+            band = approach(self.access, pin.net, pin.escape, tree, crossing, bend)
+        horizontal = _turn_bounds(hy, sides, 0, bend)
+        vertical = _turn_bounds(hx, sides, 1, bend)
         queue = [(0, 0, begin)]
         dist, parent = {begin: 0}, {}
         best, target = float("inf"), None
@@ -152,7 +198,7 @@ class Tracks:
                 return None
             axis, i = divmod(code, n)
             if i in goals:
-                final = cost + (goals[i] != axis) * o.bend_cost
+                final = cost + (goals[i] != axis) * bend
                 if final < best:
                     best, target = final, code
                 continue
@@ -161,7 +207,7 @@ class Tracks:
                 turning = axis != k
                 if turning and (no_turn[i] or blocked[k][i]):
                     continue
-                base = cost + (o.bend_cost if turning else 0)
+                base = cost + (bend if turning else 0)
                 coord, pos, step = (self.y, y, w) if k else (self.x, x, 1)
                 for delta in (-1, 1):
                     if code == begin and delta * pin.direction[k] < 0:
@@ -170,9 +216,17 @@ class Tracks:
                     if q < 0 or q >= len(coord):
                         continue
                     j = i + delta * step
-                    if blocked[k][j]:
+                    if blocked[k][j] or (self.ink_edges and (i, j) in self.ink_edges):
                         continue
-                    value = base + abs(coord[q] - coord[pos]) + o.crossing_cost * toll[k][j]
+                    length = abs(coord[q] - coord[pos])
+                    if rates:
+                        # Price each undirected step identically from either end.
+                        extra = rates[2 + k]
+                        length *= rates[k][x if k else y] + .5 * (extra[pos] + extra[q])
+                    value = base + length + crossing * toll[k][j]
+                    if (band and k and band[0] <= coord[pos] <= band[1]
+                            and not band[0] <= coord[q] <= band[1]):
+                        value += band[2]
                     state = j + k * n
                     if value >= dist.get(state, 1e30):
                         continue
@@ -191,8 +245,11 @@ class Tracks:
                 return list(itertools.pairwise(path))
             target = parent[target]
 
-    def route(self, order, deadline):
-        complete = {}
+    def route(self, order, deadline, *, seeds=None):
+        complete = {
+            net: canonical_topology(lines, self.scene.all_pins[net], deadline=deadline)
+            for net, lines in (seeds or {}).items()
+        }
         for net in order:
             check_deadline(deadline, "composition_track_net")
             pins = sorted(self.scene.pins[net], key=lambda p: p.point)
@@ -209,7 +266,7 @@ class Tracks:
                         return None, net
                     tree.append(pin.stub)
                     tree.extend(path)
-            topo = canonical_topology(tree, self.scene.all_pins[net])
+            topo = canonical_topology(tree, self.scene.all_pins[net], deadline=deadline)
             # Avoid introducing a ring or a nonterminal leaf when branches meet.
             adj = topo["adjacency"]
             if len(topo["segments"]) >= len(adj) or any(
@@ -240,15 +297,7 @@ def solve(par, nets, pl, index, scene, deadline, long_first=False):
     if tracks.n > opts.max_nodes:
         return None
 
-    def key(net):
-        pins = scene.pins[net]
-        span = sum(max(p.point[k] for p in pins) - min(p.point[k] for p in pins) for k in (0, 1))
-        return (
-            (-len(pins), -span) if long_first else (span / max(1, len(pins) - 1), -len(pins)),
-            sorted(p.point for p in pins),
-        )
-
-    order = sorted(scene.pins, key=key)
+    order = track_order(scene, long_first)
     for _ in range(2):
         paths, failed = tracks.route(order, deadline)
         if paths is not None:
@@ -266,3 +315,15 @@ def solve(par, nets, pl, index, scene, deadline, long_first=False):
         order.remove(failed)
         order.insert(0, failed)
     return None
+
+
+def track_order(scene, long_first, seeds=()):
+    def key(net):
+        pins = scene.pins[net]
+        span = sum(max(p.point[k] for p in pins) - min(p.point[k] for p in pins) for k in (0, 1))
+        return (
+            (-len(pins), -span) if long_first else (span / max(1, len(pins) - 1), -len(pins)),
+            sorted(p.point for p in pins),
+        )
+
+    return sorted((net for net in scene.pins if net not in seeds), key=key)

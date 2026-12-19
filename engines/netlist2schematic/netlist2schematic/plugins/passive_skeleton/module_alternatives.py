@@ -21,6 +21,37 @@ def frame_preserved(before, after, own):
                 for i in range(len(before.comps)) if i not in own))
 
 
+def _tapped_axis(group, ports, scene, index, own, axis):
+    """Use the far ends of two unambiguous, facing stubs as a landing line."""
+    cross = 1 - axis
+    if len(group['ends']) != 2 or ports[0][cross] != ports[1][cross]:
+        return None
+    taps = []
+    for net in group['ends']:
+        anchors = group['anchors'][net]
+        remaining = [p for p in scene.pins.get(net, ()) if p.component not in own]
+        if len(anchors) != 1 or len(remaining) != 2:
+            return None
+        (name, pin), = anchors
+        host, peer = remaining
+        if (host.component, host.pin) != (index[name], pin):
+            host, peer = peer, host
+        if (host.component, host.pin) != (index[name], pin) or peer.component == host.component:
+            return None
+        sign = host.direction[cross]
+        if not sign or peer.direction[cross] != -sign:
+            return None
+        if (abs(host.escape[axis] - peer.escape[axis]) > scene.options.cross_clearance
+                or (peer.escape[cross] - host.escape[cross]) * sign < 0):
+            return None
+        taps.append((peer.escape[cross], sign, peer.escape[axis]))
+    (a, left, start), (b, right, end) = taps
+    span = ports[1][axis] - ports[0][axis]
+    if a == b and left == right and (end-start)*span > 0 and abs(span) <= abs(end-start):
+        return a - ports[0][cross], (start + end - ports[0][axis] - ports[1][axis]) / 2
+    return None
+
+
 def _bridge_targets(frame, index, group, geometry, anchors, scene, options, *,
                     local_bodies=(), deadline=None, find_gaps=False):
     own = {index[n] for n in group['members']}
@@ -48,6 +79,13 @@ def _bridge_targets(frame, index, group, geometry, anchors, scene, options, *,
             # channel on either end of the translated rigid module.
             pad = options.halo + max(options.center_spacing, options.cross_clearance) + step
             along.update((rect[axis]-box[axis+2]-pad, rect[axis+2]-box[axis]+pad))
+    from ...routing.interior import enabled
+    if enabled() and group['role'] == 'bridge':
+        # Keep whole module geometry, the old quota and static checks.
+        tap = _tapped_axis(group, ports, scene, index, own, axis)
+        if tap is not None:
+            transverse.add(tap[0])
+            along.add(tap[1])
     candidates = []
     for a,b in product(along,transverse):
         check_deadline(deadline, 'module_pose_targets')

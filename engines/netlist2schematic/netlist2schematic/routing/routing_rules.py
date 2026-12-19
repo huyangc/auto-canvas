@@ -41,8 +41,12 @@ class RoutingOptions:
     max_expansions: int = 200000
     max_rounds: int = 4
     margins: tuple[float, ...] = (150.0, 300.0, 600.0)
+    # Saved results predating the ink contract retain their original policy.
+    protect_supply_caps: bool = False
 
     def __post_init__(self):
+        if type(self.protect_supply_caps) is not bool:
+            raise ValueError('protect_supply_caps must be a boolean')
         for name in ('wire_width', 'grid_step', 'cross_clearance'):
             if type(getattr(self, name)) not in (int, float) or not isfinite(getattr(self, name)) or getattr(self, name) <= 0:
                 raise ValueError(f'{name} must be positive and finite')
@@ -232,6 +236,7 @@ class Scene:
     power_stub_faults: list = field(default_factory=list)
     negative_connections: list = field(default_factory=list)
     marker_components: list = field(default_factory=list)
+    cap_rects: list = field(default_factory=list)
 
     def __post_init__(self):
         from netlist2schematic.common.retained_strategies import strategy_mode
@@ -278,6 +283,10 @@ class Scene:
         # keepouts. Real power leads and terminals remain protected below.
         if net in self.power_nets:
             for owner, rect in self.marker_rects:
+                if segment_hits_rect(a, b, rect):
+                    blockers.add(owner)
+        else:
+            for owner, rect in obstacles.cap_rects:
                 if segment_hits_rect(a, b, rect):
                     blockers.add(owner)
         for owner, segments in obstacles.fixed_segments.items():
@@ -516,6 +525,7 @@ def build_scene(par, nets, placement, comp_index, options=None, deadline=None):
         par, nets, placement, comp_index, scene, bodies, deadline)
     custom = ({(record['component_id'], record['pin']): record for record in scene.power_connections}
               if scene.power_connections is not None else None)
+    origins = []
     for net, members in nets.items():
         symbol = par.power_marker_sym(net)
         points = []
@@ -544,6 +554,7 @@ def build_scene(par, nets, placement, comp_index, options=None, deadline=None):
                         source_corridor=(point, _escape(point, direction, bodies[component], options.grid_step)),
                         marker_entry=(_escape(tip, (0, -1), marker, options.grid_step), tip))
                     scene.negative_connections.append(record)
+                    origins.append((net, symbol, tip))
                     scene.marker_rects.append((net, marker))
                     scene.marker_components.append(component)
                     continue
@@ -555,6 +566,7 @@ def build_scene(par, nets, placement, comp_index, options=None, deadline=None):
                         direction=list(direction), segment=(point, tip),
                         reason='default_power_stub_reenters_own_component'))
                 fixed.append((point, tip))
+                origins.append((net, symbol, tip))
                 box = par.GEO_DOC[symbol]['orientations'][0]['viewBoxAABB']
                 marker = (tip[0]+box['x'], tip[1]+box['y'],
                           tip[0]+box['x']+box['width'], tip[1]+box['y']+box['height'])
@@ -580,6 +592,10 @@ def build_scene(par, nets, placement, comp_index, options=None, deadline=None):
     if custom is not None:
         scene.marker_rects.extend((marker['net'], marker['rect']) for marker in scene.power_markers)
         scene.marker_components.extend(comp_index[marker['identity'][0]] for marker in scene.power_markers)
+        origins.extend((m['net'], par.power_marker_sym(m['net']), m['origin']) for m in scene.power_markers)
+    if options.protect_supply_caps and origins:
+        from netlist2schematic.routing.supply_ink import barriers
+        scene.cap_rects.extend(barriers(par, origins, options.wire_width))
     rectangles = [rect for _, rect in scene.body_rects + scene.marker_rects]
     if rectangles:
         scene.bounds = (min(r[0] for r in rectangles), min(r[1] for r in rectangles),
@@ -676,6 +692,14 @@ def analyze_routes(routed, scene, deadline=None):
         check_deadline(deadline, 'geometry_validation')
         if net in scene.power_nets:
             continue
+        # Canonical runs are sorted on both axes. Check the whole signal
+        # independently of the search buckets and of grid subdivisions.
+        if scene.cap_rects:
+            for a, b in topology['runs']:
+                for owner, rect in scene.cap_rects:
+                    if (a[0] <= rect[2] + EPS and b[0] >= rect[0] - EPS
+                            and a[1] <= rect[3] + EPS and b[1] >= rect[1] - EPS):
+                        add('signal_on_supply_ink', (net, owner), a, segment=(a, b), bounds=rect)
         for a, b in topology['segments']:
             for component, rect in scene.body_rects:
                 operations += 1
@@ -752,6 +776,7 @@ def analyze_routes(routed, scene, deadline=None):
     return {'violations': violations, 'crossings': len(crossing_points),
             'overlap': overlap, 'proximity': proximity,
             'body_violations': sum(item['kind'] in ('body','marker','power_body','power_marker','power_stub_body',
-                                                   'power_marker_body','power_marker_overlap') for item in violations),
+                                                   'power_marker_body','power_marker_overlap',
+                                                   'signal_on_supply_ink') for item in violations),
             'power_connections_checked': len(scene.power_connections or ()) + len(scene.negative_connections),
             'topologies': topologies}

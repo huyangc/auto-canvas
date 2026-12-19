@@ -26,11 +26,55 @@ def is_terminal(group):
             and sum(bool(group['anchors'][n]) for n in group['ends']) == 1)
 
 
+def _fold_channels(net, blocked, receivers, scene, guests, fixed):
+    """A facing pair of blocked spans can still share a clear central track.
+
+    Require a shared axial landing and two actual approaches on both ends.
+    Reserve the complete run on a reachable middle lane.
+    """
+    d = max(scene.options.cross_clearance, scene.options.center_spacing)
+    grid = scene.options.grid_step
+    for (axis, _, _), pairs in blocked.items():
+        ordered = sorted(pairs, key=lambda span: (span[0][axis], span))
+        for (a, b), (c, e) in zip(ordered, ordered[1:]):
+            if not 2 * d <= c[axis] - a[axis] <= 8 * d:
+                continue
+            if not all((p, axis, 1) in receivers for p in (a, b)):
+                continue
+            if not all((p, axis, -1) in receivers for p in (c, e)):
+                continue
+            center = round((a[axis] + c[axis]) * .5 / grid) * grid
+
+            if min(center - a[axis], c[axis] - center) < d - EPS:
+                continue
+
+            def middle(p):
+                return (center, p[1]) if axis == 0 else (p[0], center)
+
+            arc = [(p, middle(p)) for p in (a, b, c, e)]
+            arc.append((middle(min(a, c, key=lambda q: q[1 - axis])),
+                        middle(max(b, e, key=lambda q: q[1 - axis]))))
+            if any(not scene.body_allowed(net, p, q, i, rect)
+                   for p, q in arc for i, rect in scene.body_rects if i not in guests):
+                continue
+            if any(other != net and segment_distance(p, q, u, v) < d - EPS
+                   for p, q in arc for other, (u, v) in fixed):
+                continue
+            yield arc[-1]
+
+
 def _channels(scene, guests):
     """Possible short core buses, using real exits and clear core bodies."""
+    from ...routing.interior import enabled
+    # An aligned pair does not imply that a through track exists. A
+    # different core terminal's fixed lead can never be crossed, even
+    # after all the guests move. Use the same strict gap as Scene.edge_check.
+    fixed = [(name, p.stub) for name, pins in scene.pins.items() for p in pins
+             if p.component not in guests] if enabled() else ()
     channels = set()
     for net, pins in scene.pins.items():
         pins = [p for p in pins if p.component not in guests]
+        blocked = defaultdict(set)
         for axis in (0, 1):
             tracks = defaultdict(set)
             for pin in pins:
@@ -41,7 +85,18 @@ def _channels(scene, guests):
                     if any(not scene.body_allowed(net, a, b, i, rect)
                            for i, rect in scene.body_rects if i not in guests):
                         continue
+                    if any(other != net and segment_distance(a, b, c, d)
+                           < scene.options.center_spacing - EPS for other, (c, d) in fixed):
+                        if len(pins) >= 4:
+                            for side, end in enumerate((a, b)):
+                                blocked[axis, side, end[1 - axis]].add((a, b))
+                        continue
                     channels.add((net, a, b))
+        if blocked:
+            receivers = {(p.escape, k, p.direction[k]) for p in pins if p.escape != p.point
+                         for k in (0, 1)}
+            channels.update((net, a, b) for a, b in
+                            _fold_channels(net, blocked, receivers, scene, guests, fixed))
     return sorted(channels)
 
 
@@ -209,6 +264,27 @@ def _targets(par, frame, comps, index, group, geometry, anchor, live, scene, cha
     return [target for _,target in sorted(candidates)[:32]]
 
 
+def _access_conflicts(violations):
+    """Count extra guide detours, independently of the electrical audit.
+
+    A proposed straight run blocked by a supply lead and its cap needs
+    one reroute. Adding the artwork must not charge that same run twice.
+    Preserve the old costs for all other faults, including a different
+    run of the same guide. Only the provisional placement estimate uses
+    this count; the complete violation list still goes to validation.
+    """
+    caps = [v for v in violations if v['kind'] == 'signal_on_supply_ink']
+    if not caps:
+        return len(violations)
+    blocked = set()
+    for v in violations:
+        if v['kind'] in ('wire_clearance', 'overlap'):
+            blocked.update((tuple(v['nets']), run) for run in v['segments'])
+        elif v['kind'] == 'fixed_stub_clearance':
+            blocked.add((tuple(v['nets']), v['segment']))
+    return len(violations) - sum((tuple(v['nets']), v['segment']) in blocked for v in caps)
+
+
 def _score(par, frame, comps, nets, index, group, channels, options, deadline):
     from netlist2schematic.plugins.passive_skeleton.module_connections import guide_routes
     from netlist2schematic.plugins.passive_skeleton.placement import _point_exit
@@ -250,7 +326,7 @@ def _score(par, frame, comps, nets, index, group, channels, options, deadline):
         ports = guide['ports'];live=group['source_node_anchor']['net']
         centered = abs(ports[group['ends'].index(live)][0]-(min(p[0] for p in pins)+max(p[0] for p in pins))/2)
     energy = length+extension+options.bend_cost*bends+options.crossing_cost*audit['crossings']
-    details = dict(access_conflicts=len(audit['violations']), interface_access_risks=interface,
+    details = dict(access_conflicts=_access_conflicts(audit['violations']), interface_access_risks=interface,
         estimated_channel_obstructions=risk,
         centering_error=centered, guide_wirelength=length, host_span_extension=extension,
         bends=bends,crossings=audit['crossings'],estimated_cost=energy)
