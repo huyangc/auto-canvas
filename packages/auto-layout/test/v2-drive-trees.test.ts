@@ -409,3 +409,47 @@ it("uses distinct logical rails even if both are positive supplies", () => {
   expect(tied.get("hi")).toBe(tied.get("lo"));
   expect(computeEnergyV2(d, resolver).details.splitDividers).toBe(0);
 });
+
+it("does not borrow a sense pin across disconnected trees of one Base Net", () => {
+  const d = circuit(
+    { upper: "resistor", lower: "resistor", read: "buffer", ground: "ground" },
+    {
+      vin: ["upper.1"],
+      tap: ["upper.2", "lower.1", "read.A"],
+      ref: ["ground.0", "lower.2"],
+      out: ["read.Y"],
+    },
+  );
+  positions(d, {
+    upper: [200, 100],
+    lower: [70, 260],
+    read: [350, 180],
+    ground: [70, 350],
+  });
+  const tap = { kind: "junction" as const, junctionId: "tap" };
+  const stub = { kind: "junction" as const, junctionId: "read" };
+  d.junctions.push(
+    { id: "tap", netId: "tap", position: { x: 200, y: 180 }, role: "branch" },
+    {
+      id: "read",
+      netId: "tap",
+      position: { x: 280, y: 180 },
+      role: "route-anchor",
+    },
+  );
+  d.routes.push(
+    lead("up", "tap", terminal("upper", "2"), tap, []),
+    lead("down", "tap", tap, terminal("lower", "1"), [{ x: 70, y: 180 }]),
+    lead("sense", "tap", stub, terminal("read", "A"), []),
+  );
+  const parts = deriveElectricalTopologyProjection(d, resolver);
+  expect(parts.endpointToBaseNet.get("terminal:read:A")).toBe(
+    parts.endpointToBaseNet.get("terminal:upper:2"),
+  );
+  expect(parts.endpointToPhysicalComponent.get("terminal:read:A")).not.toBe(
+    parts.endpointToPhysicalComponent.get("terminal:upper:2"),
+  );
+  expect(computeEnergyV2(d, resolver).details.splitDividers).toBe(0);
+  d.routes.push(lead("join", "tap", tap, stub, []));
+  expect(computeEnergyV2(d, resolver).details.splitDividers).toBe(1);
+});

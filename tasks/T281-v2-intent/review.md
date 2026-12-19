@@ -1,5 +1,47 @@
 # T281 review
 
+## Fourth review of PR 287
+
+Three tests failed on `c5775c4f`. All 50 tests in the three focused
+suites passed after correction.
+
+- A sensing input on a disconnected tree used to turn two resistors
+  on the same Base Net into a sensed divider. Check the physical
+  component of the terminals and wires. Connecting the two trees
+  restores the expected penalty. The electrical driver check still
+  covers the logical signal, and unwired nets keep placement scoring.
+- A stored wire note remained byte-identical when the underlying leg
+  and its text moved by 20 units. Compare resolved artwork, including
+  arrow and leader endpoints, during placement and restoration.
+- Swapping a centred fork's stem terminal with a branch on the same
+  net leaves the visual fork count intact. Require terminal-subtree
+  identity on restoration, without a regrouping allowance.
+
+The scoring audit covered 10,746 archived observations across 5,222
+distinct drawings and inputs. Only five reference drawings changed
+score. Each had a routed Base Net with multiple physical components.
+The functional terms stayed unchanged when the instance, terminal,
+net, junction and route lists were reversed. The automated drawings
+and the previous pairwise judgements retained their scores.
+
+Three new runs of the 256 inputs reproduced all device placements,
+wires, statuses, integrity checks and scores of the preceding revision.
+On one input the editor retained a different free note position. With
+seed 1 only the sequence of annotation edits changed on that input,
+including one repeated upsert. Seed 42 matched the preceding archive byte for byte.
+Replaying all changed plans
+confirmed that every non-annotation edit was identical.
+
+With six workers the paired editor run
+took 583.9 s. Relative to T279, cumulative planning time changed by
++5.03% and thread CPU by +4.86%. Seeds 1 and 42 used the saved T279
+drawings and took 260.5 s and 269.1 s, respectively.
+
+Node 26.7.0 and pnpm 11.16.0 passed the static checks, 2,269 layout
+tests, 126 editor tests and 99 slow tests. The slow suite took
+355.83 s on two workers. The source and build manifest has SHA-256
+`323c3df226bb8415935e02e10d1604f639cf1a06572f14c1caa4f0a008a1ee11`.
+
 ## Third review of PR 287
 
 Both issues on `c79197f0` reproduced on synthetic diagrams. The three

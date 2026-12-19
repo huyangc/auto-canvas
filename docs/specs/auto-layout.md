@@ -2704,7 +2704,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   both comparisons. Repeat the complete drawing checks against the
   current result, including parallel wire clearance. Allow only the
   previous length and no additional loss of centred junctions.
-  Keep wire notes in place and repeat the checks for new contacts
+  Check centred stems and arms by their terminal subtrees without a
+  regrouping allowance. Compare the resolved wire notes, including both
+  arrow and leader endpoints. Repeat the checks for new contacts
   with the drafting objects.
   Rebuild both routed graphs. Preserve the current
   functional relationships and every feedback component's crossing,
@@ -2760,7 +2762,10 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
     connections through taps and ignore collinear subdivisions. With
     equal pitch, check each drive for a direct connection.
     Determine the local driver, receiver and return owner on each
-    physical tree. Keep logical signal identity for pin roles and to
+    physical tree, even when one Base Net has disconnected components.
+    Use the same component for routed drive and through-path checks.
+    Keep the original membership of a net without a drawn route.
+    Keep logical signal identity for pin roles and to
     exclude taps with a driver on any tree of the same signal.
     Measure a reversed gate or base against the conducting line
     through both connected source and drain or emitter and collector

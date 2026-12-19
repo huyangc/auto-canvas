@@ -74,11 +74,17 @@ export function reflectedDrivePaths(
   if (!first.length || !second.length) return false;
   const contacts = plannedContacts(model.document, model.resolver);
   const node = (pin: Contact) =>
-    routeEndpointNodeId(contacts.byEndpointKey, pin.tree, {
-      kind: "terminal",
-      instanceId: pin.id,
-      pinName: pin.name,
-    });
+    // Endpoint keys belong to the original Base Net, even when its
+    // geometry has been split by physical component.
+    routeEndpointNodeId(
+      contacts.byEndpointKey,
+      model.base.pinNet(pin.id, pin.name) ?? pin.tree,
+      {
+        kind: "terminal",
+        instanceId: pin.id,
+        pinName: pin.name,
+      },
+    );
   const left = branch(first, node(a.from), node(a.to));
   const right = branch(second, node(b.from), node(b.to));
   if (!left?.length || !right || left.length !== right.length) return false;
