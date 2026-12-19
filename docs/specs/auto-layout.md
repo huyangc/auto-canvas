@@ -2501,8 +2501,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   order. Each pin is identified by its instance and pin name. No local
   groups and an empty grouping map are equivalent. Try up to three sweeps
   of 8,192 proposals per start. Keep advancing a start only while its
-  crossings and bends do not increase. Retain at most one candidate per
-  start. Compare them after the ordinary winner is complete, including
+  crossings and bends do not increase. Compare the first assembled
+  proposal with its own guide, including any exemptions for cross-coupled
+  wires. If it fails, permit up to four further proposals from that guide
+  within the existing sweeps. Retain at most one candidate per start.
+  Compare them after the ordinary winner is complete, including
   a straight winner that may still have longer wires.
   The search from the finished drawing uses the existing
   limits up to 96 instances, eligibility checks, 100 ms reserve and
@@ -2511,9 +2514,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   Try a common track for up to three two-terminal passives in series
   on signal nets. Measure each symbol between its actual contacts.
   Try alternative poses around a signal pin. A channel can face the
-  other way while keeping its two conduction contacts fixed. Move
-  straight connections, attached loads, taps and corresponding branches
-  together. Propagate shifts only as far as available space requires.
+  other way while keeping its two conduction contacts fixed. Use
+  the corresponding row or column for coordinated reflections,
+  including horizontal channels. Keep both terminal exit directions.
+  Move straight connections, attached loads, taps and corresponding
+  branches together. Propagate shifts only as far as available space requires.
   Discard a shift that needs more than 48 queue entries. Prioritize
   returns, crossed leads and bends when choosing pivots. Permit up to
   four additional obstructed leads to be rerouted with the moved devices.

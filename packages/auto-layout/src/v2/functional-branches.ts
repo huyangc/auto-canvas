@@ -2,7 +2,7 @@ import type { Point } from "@icm/model";
 import { pushTogether } from "./functional-align.js";
 import { lanes } from "./functional-lanes.js";
 import type { Relations } from "./functional-relations.js";
-import type { Graph, Anchor, Part } from "./topology-graph.js";
+import type { Graph, Anchor, Axis, Part } from "./topology-graph.js";
 import {
   add,
   along,
@@ -23,21 +23,23 @@ import { type Change, reflect, carry, at, offset } from "./topology-moves.js";
 
 // Flip about the conduction line, not the device origin. Keep both
 // conduction contacts stationary and let the control pin change sides.
-function flip(part: Part | undefined) {
+function flip(part: Part | undefined, axis?: Axis) {
   if (!part) return;
   const ch = part.instance.channel;
   if (!ch) return;
   const gate = part.pins.get(ch.gate),
     drain = part.pins.get(ch.drain),
     source = part.pins.get(ch.source);
-  if (!gate?.outward.x || !drain || !source || source.x !== drain.x) return;
+  if (!gate || !drain || !source) return;
+  axis ??= source.x === drain.x ? "x" : "y";
+  if (!gate.outward[axis] || source[axis] !== drain[axis]) return;
   for (const pose of part.instance.poses) {
     const high = pose.pinOffsets.get(ch.drain),
       low = pose.pinOffsets.get(ch.source);
     if (
       !high ||
       !low ||
-      pose.pinOffsets.get(ch.gate)?.outward.x !== -gate.outward.x
+      pose.pinOffsets.get(ch.gate)?.outward[axis] !== -gate.outward[axis]
     )
       continue;
     const position = difference(drain, high.contact);
@@ -87,15 +89,21 @@ function attach(graph: Graph, move: Change[], stop: () => boolean) {
 
 function* faces(ir: CompiledCircuitIR, graph: Graph, stop: () => boolean) {
   const columns = straightGroups(graph, "x");
+  let rows: ReturnType<typeof straightGroups> | undefined;
   for (const [id, part] of graph.parts) {
     if (stop()) return;
-    const change = flip(part);
+    const ch = part.instance.channel;
+    if (!ch) continue;
+    const axis = part.pins.get(ch.gate)?.outward.y ? "y" : "x";
+    const change = flip(part, axis);
     if (!change) continue;
     yield [change];
     const otherFlips: Change[] = [change];
-    for (const k of columns.get(id) ?? []) {
+    const tracks =
+      axis === "x" ? columns : (rows ??= straightGroups(graph, "y"));
+    for (const k of tracks.get(id) ?? []) {
       if (typeof k !== "string" || k === id) continue;
-      const next = flip(graph.parts.get(k));
+      const next = flip(graph.parts.get(k), axis);
       if (next) {
         yield [change, next];
         otherFlips.push(next);

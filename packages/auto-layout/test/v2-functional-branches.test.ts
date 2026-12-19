@@ -1,6 +1,8 @@
 import { createEmptyProject, type SchematicDocument } from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import type { Placement } from "../src/types.js";
+import * as search from "../src/v2/topology-search.js";
 import { computeEnergyV2, checkGate0Integrity } from "../src/index.js";
 import { replayEdits } from "../src/transaction.js";
 import { emitAndPolishLayoutV2 } from "../src/v2/label-and-emit.js";
@@ -20,7 +22,6 @@ import { routeLayoutV2 } from "../src/v2/pathfinder-router.js";
 import { jointPlacements } from "../src/v2/functional-branches.js";
 import { constraints } from "../src/v2/topology-constraints.js";
 import { measure, symmetry } from "../src/v2/topology-cost.js";
-import { initialLayouts } from "../src/v2/topology-search.js";
 import {
   sameSupplyGroups,
   topologyLayoutsV2,
@@ -454,13 +455,81 @@ it("follows a matched pair to unique control loads even when the next branches a
   }
 });
 
+it("splits an opening batch if a cross-coupled crossing leaves its exempt zone", () => {
+  const ir = compile(
+    circuit(
+      { l: "nmos", r: "nmos", ref: "ground", l0: "resistor", l1: "capacitor" },
+      {
+        a: ["l.G", "r.D"],
+        b: ["r.G", "l.D"],
+        GND: ["ref.0", "l1.2", "r.S"],
+        linkl0: ["l.S", "l0.1"],
+        linkl1: ["l0.2", "l1.1"],
+      },
+    ),
+  );
+  const guide = routeLayoutV2(
+    ir,
+    {
+      tag: "cross-coupled",
+      placements: new Map<string, Placement>([
+        ["l", { position: { x: 20, y: 20 }, rotation: 0, mirror: "none" }],
+        [
+          "r",
+          { position: { x: 120, y: 20 }, rotation: 0, mirror: "horizontal" },
+        ],
+        ["l0", { position: { x: 190, y: 20 }, rotation: 180, mirror: "none" }],
+        ["l1", { position: { x: 260, y: 40 }, rotation: 0, mirror: "none" }],
+        ["ref", { position: { x: 260, y: 100 }, rotation: 0, mirror: "none" }],
+      ]),
+      addedMarkers: [],
+      reservedLabelBoxes: [],
+      proxyEnergy: 0,
+    },
+    resolver,
+    options,
+  );
+  expect(guide.crossings).toBe(0);
+  const graph = guideGraph(ir, guide);
+  if (!graph) throw new Error("Missing guide");
+  expect(measure(ir, graph).crossings).toBeGreaterThan(guide.crossings);
+
+  // Pass the real proposals and the real decisions through unchanged.
+  // A later sweep can hide an incorrectly accepted opening batch.
+  const opening: { crossings: number; accepted: boolean }[] = [];
+  const generate = search.initialLayouts;
+  const observe = vi
+    .spyOn(search, "initialLayouts")
+    .mockImplementation(function* (
+      ...args: Parameters<typeof generate>
+    ): search.LayoutSearch {
+      const steps = generate(...args);
+      let step = steps.next();
+      while (!step.done) {
+        const accepted = yield step.value;
+        opening.push({ crossings: step.value.crossings, accepted });
+        step = steps.next(accepted);
+      }
+    });
+  try {
+    const [winner] =
+      prepareBranchesV2(ir, guide, resolver, options, stop) ?? [];
+    expect(opening[0]?.crossings).toBeGreaterThan(guide.crossings);
+    expect(opening[0]?.accepted).toBe(false);
+    expect(winner?.crossings).toBe(guide.crossings);
+    expect(winner?.bends).toBeLessThan(guide.bends);
+  } finally {
+    observe.mockRestore();
+  }
+});
+
 it("keeps alternative placements of the same feedback branch after a rejected batch", () => {
   const { ir, guide, graph } = guideOf(feedbackStage());
   const related = functionalRelations(ir, graph, resolver, stop);
   if (!related) throw new Error("Missing branch constraints");
   const prior = structuredClone(guide);
   let cancelled = false;
-  const layouts = initialLayouts(
+  const layouts = search.initialLayouts(
     ir,
     graph,
     guide.candidate,
@@ -556,6 +625,82 @@ it.each([
     throw new Error("Missing reflection about the conduction line");
   },
 );
+
+it("reflects horizontal channels on one control together without moving either conduction path", () => {
+  const ir = compile(
+    circuit(
+      {
+        l: "nmos",
+        r: "nmos",
+        across: "nmos",
+        shunt: "nmos",
+        g: "ground",
+        a: "resistor",
+        b: "resistor",
+        p: "vdd-port",
+      },
+      {
+        first: ["l.D", "across.D", "shunt.D", "a.2"],
+        second: ["r.D", "across.S", "shunt.S", "b.2"],
+        vdd: ["p.P", "a.1", "b.1"],
+        gnd: ["l.S", "r.S", "g.0"],
+        left: ["l.G"],
+        right: ["r.G"],
+        enable: ["across.G", "shunt.G"],
+      },
+    ),
+  );
+  const seed = generatePlacementCandidatesV2(ir, options)[0];
+  if (!seed) throw new Error("No guide");
+  const controls = ["across", "shunt"];
+  for (const [i, id] of controls.entries()) {
+    seed.placements.set(id, {
+      position: { x: -80, y: 50 + 100 * i },
+      rotation: 90,
+      mirror: i ? "none" : "horizontal",
+    });
+  }
+  const guide = routeLayoutV2(ir, seed, resolver, options);
+  const graph = guideGraph(ir, guide);
+  if (!graph) throw new Error("Missing lateral channels");
+  const related = functionalRelations(ir, graph, resolver, stop);
+  if (!related) throw new Error("Missing control relationship");
+  const moves = jointPlacements(
+    ir,
+    measure(ir, graph),
+    symmetry(ir, resolver),
+    constraints(ir, graph, seed, resolver),
+    related,
+    stop,
+  );
+  for (const { move } of moves) {
+    if (move.length !== controls.length) continue;
+    const reflected = controls.every((id) => {
+      const change = move.find((m) => "id" in m && m.id === id);
+      const before = graph.parts.get(id);
+      if (!change || !("id" in change) || !before) return false;
+      const after = makePart(before.instance, change.at);
+      const pin = before.pins.get("G");
+      const other = after?.pins.get("G");
+      if (!after || !pin?.outward.y || other?.outward.y !== -pin.outward.y)
+        return false;
+      return ["D", "S"].every((name) => {
+        const a = before.pins.get(name),
+          b = after.pins.get(name);
+        return (
+          a &&
+          b &&
+          a.x === b.x &&
+          a.y === b.y &&
+          a.outward.x === b.outward.x &&
+          a.outward.y === b.outward.y
+        );
+      });
+    });
+    if (reflected) return;
+  }
+  throw new Error("No coordinated fixed-contact reflection");
+});
 
 it("keeps the left-to-right order of level controls within a shared bias row", () => {
   const ir = compile(
