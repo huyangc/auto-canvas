@@ -1,3 +1,5 @@
+import { supplyPlacements } from "./intent-supply.js";
+import { trackPlacements, type TrackStart } from "./intent-tracks.js";
 import { columnPlacements, type Columns } from "./intent-columns.js";
 import { signalPlacements } from "./intent-signal.js";
 import { connectedPlacements, returningParts } from "./intent-branches.js";
@@ -52,7 +54,9 @@ type Proposal = {
   standalone: boolean;
 };
 type Intent =
-  { goal: "column"; columns: Columns } | { goal: "series" | "signals" };
+  | { goal: "tracks"; start: TrackStart }
+  | { goal: "column"; columns: Columns }
+  | { goal: "series" | "signals" | "supplies" };
 type Objective =
   | SearchMode
   | ((Intent | { goal: "branches" | "align" | "compact" }) & {
@@ -216,12 +220,21 @@ function* functionalMoves(
   stop: () => boolean,
 ) {
   const { graph } = state;
-  const moves =
-    intent.goal === "column"
-      ? columnPlacements(graph, intent.columns, stop)
-      : intent.goal === "signals"
-        ? signalPlacements(ir, state, stop)
-        : connectedPlacements(ir, graph, stop);
+  function proposalsForGoal(intent: Intent) {
+    switch (intent.goal) {
+      case "tracks":
+        return trackPlacements(ir, graph, intent.start, stop);
+      case "supplies":
+        return supplyPlacements(ir, state, stop);
+      case "column":
+        return columnPlacements(graph, intent.columns, stop);
+      case "signals":
+        return signalPlacements(ir, state, stop);
+      case "series":
+        return connectedPlacements(ir, graph, stop);
+    }
+  }
+  const moves = proposalsForGoal(intent);
   const seen = new Set<string>();
   for (const proposal of moves) {
     if (stop()) return;
@@ -251,7 +264,9 @@ function candidates(search: Search, state: Estimate) {
 }
 
 function proposalLimit({ intent, relations, mode }: Search) {
-  if (intent?.goal === "signals") return 1200;
+  if (intent?.goal === "signals" || intent?.goal === "supplies") return 1200;
+  if (intent?.goal === "tracks")
+    return intent.start.target === "approaches" ? 2000 : 1200;
   if (intent) return 3600;
   return relations && mode === "explore" ? 8192 : 3200;
 }
@@ -367,6 +382,8 @@ export function* initialLayouts(
     typeof objective !== "string" &&
     (objective.goal === "signals" ||
       objective.goal === "column" ||
+      objective.goal === "tracks" ||
+      objective.goal === "supplies" ||
       objective.goal === "series")
       ? objective
       : undefined;

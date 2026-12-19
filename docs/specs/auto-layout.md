@@ -2665,6 +2665,42 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   neighbouring anchors. Reject a shared or fixed blocker. Retest all
   collisions, routes, contact groups and final costs after the move.
 
+  From the same initial placements, build potential horizontal and
+  vertical tracks for each physical signal with at least two distinct
+  devices and at most 14 terminals. Skip supplies and local port
+  clusters. Use the pin contact and exit direction as the anchor.
+  Keep the distance from the pin in grid steps so later translations
+  and reflections do not leave the track at an obsolete coordinate.
+  Give priority to a line that accepts several direct exits. Recheck
+  actual contacts whenever projecting a plan onto a complete drawing.
+
+  Move either one device or two branches of the same signal. Move a
+  conducting stack together across its established column and retain
+  the row of an aligned matched pair. Try carrying the bodies on an
+  attached straight lead, with and without their junctions. Discard
+  conflicting shifts and groups of more than 12 anchors. A projected
+  contact can use a short perpendicular approach or land at a tap.
+  The route must still establish a valid branch at the contact.
+
+  For a supply, work within each physical tree and its original
+  terminal set. Consider bringing the source and its return closer
+  to an outward load contact, above it for a positive rail and below
+  it for ground. A load can also move with its existing row or a
+  neighbouring tap. If a move affects a matched row or a conducting
+  column, carry the aligned members by the same distance along that
+  axis. Sharing a rail alone does not establish a match. Use the
+  existing supply, clearance and alignment guards.
+
+  Project the initial choices against the verified winner. Try the
+  supply branches, then direct exits with short perpendicular leads,
+  then the actual bends and taps of each signal, and finally a wider
+  choice of approach distances for remaining terminal turns.
+  Keep one set of wire and local feedback limits for all four starts.
+  Share the initial search's refinement and caption limits. Count
+  each span recovery in the six trials available per start. Consider
+  at most 1,200 moves per sweep of the first three starts and 2,000
+  for the last one.
+
   In the projected searches, account for a crossing within one grid
   step of a branching point on either participating lead. Count the
   crossing once even if several branches are close. This estimate can
