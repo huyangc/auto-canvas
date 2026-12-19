@@ -65,6 +65,34 @@ class InteriorTests(unittest.TestCase):
         self.assertTrue(improved(jogs, provisional=True))
         self.assertFalse(improved(jogs))
 
+    def test_smaller_independent_sides_can_pay_for_supply_access(self):
+        options = RoutingOptions(crossing_cost=150)
+        old = dict(wirelength=3600, crossings=4, bends=16)
+        new = dict(old, wirelength=3420, crossings=6, bends=17)
+
+        def merit(released, trial=new):
+            return channel_search.merit(old, trial, (480, 0), (370, 0), options, released)
+
+        self.assertGreater(merit(1), 0)
+        self.assertFalse(merit(0))
+        self.assertFalse(merit(2, dict(new, wirelength=3500)))
+        self.assertFalse(merit(2, dict(new, bends=18)))
+
+    def test_transverse_budget_requires_clearance_distance_for_every_crossing(self):
+        old = dict(wirelength=9500, crossings=16, bends=44)
+        new = dict(wirelength=9290, crossings=20, bends=43)
+
+        def merit(trial, run=780, left=60, released=1):
+            return channel_search.merit(old, trial, (run, 0), (left, 0),
+                                        RoutingOptions(crossing_cost=150), released)
+        self.assertGreater(merit(new), 0)
+        self.assertFalse(merit(new, released=0))
+        self.assertFalse(merit(new, run=640))
+        self.assertFalse(merit(new, run=1150, left=400))
+        self.assertFalse(merit(dict(new, crossings=21)))
+        self.assertFalse(merit(dict(new, bends=45)))
+        self.assertFalse(merit(dict(new, wirelength=9500)))
+
     def test_reduced_total_cannot_hide_another_net_or_side_wrapping(self):
         api, nets, pl, index, *_ = fixture()
         scene = build_scene(api, nets, pl, index)
@@ -110,6 +138,17 @@ class InteriorTests(unittest.TestCase):
         self.assertEqual(band.distance([('drive', [((40, y), (180, y))])], scene), (0, 0))
         self.assertEqual(band.distance([('drive', [((40, y-2), (180, y-2))])], scene), (140, 0))
         self.assertEqual(band.distance([('drive', [((40, 240), (180, 240))])], scene), (0, 0))
+
+    def test_over_limit_grid_does_not_start_opening_or_search(self):
+        api, nets, pl, index, *_ = fixture()
+        scene = build_scene(api, nets, pl, index, options=RoutingOptions(max_nodes=1))
+        band = interior.plan(api, scene)
+        with patch('netlist2schematic.routing.channel_window.windows',
+                   side_effect=AssertionError('oversized board')) as cuts:
+            plans = channel_search._boards(
+                api, nets, pl, index, scene, band, {}, False, None, {('drive', 1): 900}, [])
+            self.assertFalse(list(plans))
+            cuts.assert_not_called()
 
     def test_exposure_is_invariant_under_slicing(self):
         api, nets, pl, index, result, *_ = fixture()

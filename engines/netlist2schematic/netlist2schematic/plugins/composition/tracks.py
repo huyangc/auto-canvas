@@ -33,9 +33,10 @@ def _turn_bounds(offsets, sides, axis, bend_cost):
 
 
 class Tracks:
-    def __init__(self, scene, *, interior=None, landings=False, preferred=None):
+    def __init__(self, scene, *, interior=None, landings=False, preferred=None, transverse=False):
         self.interior = interior
         self.preferred = preferred
+        self.transverse = transverse
         self.costs = {}
         self.scene = scene
         # Each step is smaller than the diameter of any clearance obstacle.
@@ -161,7 +162,11 @@ class Tracks:
             # Orthogonal distance remains an admissible lower bound.
             bend = o.bend_cost * (4 / 3)
             crossing = o.crossing_cost * (2 / 3)
-            if self.interior.columns_first:
+            if self.transverse:
+                # A long lateral connection crosses many independent stacks.
+                # Price crossings midway between ordinary and interior rates.
+                crossing = (o.crossing_cost + crossing) * .5
+            elif self.interior.columns_first:
                 # Keep long runways usable for branches in other columns.
                 bend, crossing = o.bend_cost * 1.25, o.crossing_cost * .75
         horizontal = _turn_bounds(hy, sides, 0, bend)

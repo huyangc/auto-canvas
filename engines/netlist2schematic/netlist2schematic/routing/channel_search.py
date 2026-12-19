@@ -37,8 +37,13 @@ def merit(base, trial, old, new, options, released=0, *, provisional=False):
     removed = interior + sides
     # Require a significant improvement in the signal itself, even if it
     # also opens an opportunity to consolidate several supply terminals.
+    # A short return can obstruct supply access. Measure
+    # its own saving even if the other side still has a longer run.
+    access_gain = (released > 0 and turns <= 1 and hits <= 2
+                   and saved >= .5 * options.crossing_cost * max(1, hits))
     if (interior < 0 or sides < -clearance or removed < 6 * clearance or
-            (removed < 16 * clearance and removed < sum(old) / 2 and hits >= -2)):
+            (removed < 16 * clearance and removed < sum(old) / 2 and hits >= -2
+             and not access_gain)):
         return 0.
     # A shared supply run may need a slightly wider interior cut. Pay
     # for extra approach length only if all upper/lower returns disappear,
@@ -52,10 +57,17 @@ def merit(base, trial, old, new, options, released=0, *, provisional=False):
     allowance = 2 if provisional else 0
     if saved < -premium or turns > allowance + (4 if hits < -1 else 2):
         return 0.
-    if hits > max(3 if shared else 2, base['crossings'] // 5):
-        return 0.
-    if hits > 2 and not shared and (turns > -3 or saved < hits * clearance * 4):
-        return 0.
+    # A single through track may pass several upright stacks. It has
+    # to pay for every crossing in avoided perimeter distance, preserve
+    # or improve bends and length and free real supply access.
+    through = (released > 0 and saved > 0 and turns <= 0
+               and hits <= base['crossings'] // 4 and interior >= hits * options.crossing_cost
+               and 3 * new[0] <= old[0])
+    if not through:
+        if hits > max(3 if shared else 2, base['crossings'] // 5):
+            return 0.
+        if hits > 2 and not shared and (turns > -3 or saved < hits * clearance * 4):
+            return 0.
     if hits > 0 and not base['crossings'] and not shared:
         if turns > allowance or (saved < 0 and not provisional):
             return 0.
@@ -83,19 +95,14 @@ def _search(par, nets, pl, index, scene, board, seeds, order, deadline):
         order.insert(0, failed)
 
 
-def _choices(par, nets, pl, index, scene, region, seeds, compose, deadline):
+def _choices(par, nets, pl, index, scene, region, seeds, compose, deadline, board):
     from netlist2schematic.plugins.composition.signal_slot import demand, separated, slots
     from netlist2schematic.plugins.composition.tracks import Tracks, track_order
 
-    # On a fixed layout, price a complete unreserved board first. A
-    # high fanout net may offer many equivalent trunk locations. Never
-    # spend the entire window exploring just those alternatives.
-    board = Tracks(scene, interior=region, landings=True)
-    if board.n > scene.options.max_nodes:
-        return
     first = track_order(scene, False, seeds)
     if not first:
         return
+
     def columns():
         def breadth(net):
             cuts = [p.escape[0] for p in scene.pins[net]]
@@ -144,56 +151,81 @@ def _choices(par, nets, pl, index, scene, region, seeds, compose, deadline):
 
 
 def _boards(par, nets, pl, index, scene, region, seeds, compose, deadline, spans, groups):
+    from netlist2schematic.plugins.composition.tracks import Tracks
+    from netlist2schematic.routing.channel_window import windows
+
+    board = Tracks(scene, interior=region, landings=True)
+    if board.n > scene.options.max_nodes:
+        return
+    # If several nets compete for the same passage, or a transverse
+    # channel spans most of the drawing, try a suitably sized opening
+    # before spending all available time on the narrow, fixed board.
+    offers = windows(pl, index, scene, spans, seeds, groups, deadline)
+    first = next(offers, None)
+    if first is not None:
+        _piece, request, wide = first
+        xs = [p.escape[0] for p in scene.pins[request.net]]
+        reach = max(spans.get((request.net, side), 0) for side in (-1, 1))
+        across = (not wide and max(xs) - min(xs) > (region.right - region.left) / 2
+                  and reach >= 2 * scene.options.crossing_cost)
+        if not compose and ((wide and request.shared) or across):
+            yield from _opened(par, nets, index, scene, seeds, deadline, first, across=across)
+            first = None
+
+    for proposal in _choices(par, nets, pl, index, scene, region, seeds, compose, deadline, board):
+        yield (*proposal, seeds)
+    if first is not None:
+        yield from _opened(par, nets, index, scene, seeds, deadline, first)
+    for offer in offers:
+        yield from _opened(par, nets, index, scene, seeds, deadline, offer)
+
+
+def _opened(par, nets, index, scene, seeds, deadline, offer, *, across=False):
     from netlist2schematic.plugins.composition.tracks import Tracks, track_order
     from netlist2schematic.plugins.passive_skeleton.module_connections import complete_routes
     from netlist2schematic.plugins.preflight.placement_preflight import _static_faults
-    from netlist2schematic.routing.channel_window import windows
 
-    viable = False
-    for proposal in _choices(par, nets, pl, index, scene, region, seeds, compose, deadline):
-        viable = True
-        yield (*proposal, seeds)
-    if not viable:
+    piece, request, wide = offer
+    faults = _static_faults(par, piece, nets, index, scene.options, deadline)
+    if faults['count'] or faults['hard']:
         return
+    trial = build_scene(par, nets, piece, index, options=scene.options, deadline=deadline)
+    band = plan(par, trial, deadline)
+    if not band or not band.upper <= request.y <= band.lower:
+        return
+    anchors = {}
+    if getattr(piece, 'passive_module_guides', None):
+        try:
+            anchors = complete_routes(par, piece, nets, index, trial, deadline)
+        except RoutingValidationError:
+            return
+    if anchors.keys() != seeds.keys():
+        return
+    order = track_order(trial, False, anchors)
 
-    for piece, request, wide in windows(pl, index, scene, spans, seeds, groups, deadline):
-        faults = _static_faults(par, piece, nets, index, scene.options, deadline)
-        if faults['count'] or faults['hard']:
-            continue
-        trial = build_scene(par, nets, piece, index, options=scene.options, deadline=deadline)
-        band = plan(par, trial, deadline)
-        if not band or not band.upper <= request.y <= band.lower:
-            continue
-        anchors = {}
-        if getattr(piece, 'passive_module_guides', None):
-            try:
-                anchors = complete_routes(par, piece, nets, index, trial, deadline)
-            except RoutingValidationError:
-                continue
-            if anchors.keys() != seeds.keys():
-                continue
-        order = track_order(trial, False, anchors)
-        if not wide:
-            # Prefer a transverse tree through a tight opening before
-            # perpendicular branches consume the few possible crossings.
+    def span(net, axis=0):
+        tips = [p.escape[axis] for p in trial.pins[net]]
+        return max(tips) - min(tips)
+
+    if not wide:
+        if across:
+            first = sorted(order, key=lambda n: span(n) - span(n, 1))
+        else:
             first = track_order(trial, True, anchors)
             if anchors or len(trial.pins[request.net]) <= 3:
                 first.remove(request.net)
                 first.insert(0, request.net)
-            trunk = Tracks(trial, interior=band, landings=True, preferred=request)
-            if trunk.n <= trial.options.max_nodes:
-                yield piece, trial, trunk, first, 'window_trunk', request.gap, anchors
+        trunk = Tracks(trial, interior=band, landings=True, preferred=request, transverse=across)
+        if trunk.n <= trial.options.max_nodes:
+            name = 'transverse' if across else 'window_trunk'
+            yield piece, trial, trunk, first, name, request.gap, anchors
 
-        board = Tracks(trial, interior=band, landings=True)
-        if board.n <= trial.options.max_nodes:
-            yield piece, trial, board, order, 'window_local', request.gap, anchors
-
-            def width(n):
-                xs = [p.escape[0] for p in trial.pins[n]]
-                return max(xs) - min(xs)
-            narrow = sorted(order, key=width)
-            if narrow != order:
-                yield piece, trial, board, narrow, 'window_columns', request.gap, anchors
+    board = Tracks(trial, interior=band, landings=True)
+    if board.n <= trial.options.max_nodes:
+        yield piece, trial, board, order, 'window_local', request.gap, anchors
+        narrow = sorted(order, key=span)
+        if narrow != order:
+            yield piece, trial, board, narrow, 'window_columns', request.gap, anchors
 
 
 def race(par, nets, pl, index, primary, options, deadline, *, compose=False, groups=()):

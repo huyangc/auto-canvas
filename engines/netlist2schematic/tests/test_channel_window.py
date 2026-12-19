@@ -75,6 +75,47 @@ class ChannelWindowTests(unittest.TestCase):
         self.assertIsNot(guide['ports'], original['ports'])
         self.assertEqual(len(original['routes']['signal']), 2)
 
+    def test_shared_pressure_requires_comparable_parallel_lengths_and_overlap(self):
+        pl, scene, spans = example()
+        scene.pins['another'] = [Pin('another', i, 'B', (x, y), (x, y), (-1, 0))
+                                 for i, (x, y) in enumerate(((120, 0), (260, 100)))]
+
+        def first(side, length, seed=False):
+            demand = {**spans, ('another', side): length}
+            # A seeded peer on one side is not competing for a new slot.
+            seeds = {'another': []} if seed else {}
+            return next(windows(pl, pl.index, scene, demand, seeds, pl.groups, None))
+
+        _, request, wide = first(-1, 150)
+        self.assertTrue(wide and request.shared)
+        self.assertFalse(first(1, 150)[2])
+        self.assertFalse(first(-1, 85)[2])
+        scene.pins['another'] = [Pin('another', 0, 'B', (x, 10), (x, 10), (-1, 0))
+                                 for x in (120, 260)]
+        self.assertFalse(first(-1, 150, seed=True)[2])
+        scene.pins['another'] = [Pin('another', 0, 'B', (x, 10), (x, 10), (-1, 0))
+                                 for x in (270, 390)]
+        self.assertFalse(first(-1, 150)[2])
+
+    def test_open_channel_preserves_internal_links_and_expands_only_an_external_lead(self):
+        pl, scene, spans = example()
+        guide = pl.passive_module_guides['island']
+        guide['internal_routes'] = {'signal': [((0, 20), (0, 30))]}
+        guide['ports'] = [(0, 20), (0, 30)]
+        guide['routes'] = {'signal': [((0, 20), (0, 30)), ((0, 30), (0, 100)),
+                                      ((0, 100), (240, 100))]}
+        original = deepcopy(vars(pl))
+        seeds = {'signal': guide['routes']['signal']}
+        posed = _translate(pl, pl.index, scene, seeds, pl.groups, 50, 20)
+        result = posed.passive_module_guides['island']
+        self.assertEqual(result['ports'], guide['ports'])
+        self.assertEqual(result['internal_routes'], guide['internal_routes'])
+        self.assertEqual(result['routes']['signal'], [
+            ((0, 20), (0, 30)), ((0, 30), (0, 120)), ((0, 120), (240, 120))])
+        self.assertEqual(vars(pl), original)
+        scene.pins['signal'][1] = Pin('signal', 1, 'A', (240, 60), (240, 40), (0, -1))
+        self.assertIsNone(_translate(pl, pl.index, scene, seeds, pl.groups, 50, 20))
+
     def test_fixed_or_inseparable_modules_never_move(self):
         pl, scene, spans = example()
         def collect():

@@ -37,10 +37,36 @@ def _projections(rows, scene, pins, deadline):
     return sorted(found)
 
 
-def _lift_guides(guides, sides, motion):
+def _can_span(guides, motion, scene, net, shifts, cut, gap):
+    """Only external vertical leads may straddle the new channel.
+
+    A pin escape or a local module link intersecting the cut is rigid.
+    For a complete external guide, translating y levels keeps all branch
+    identities, direction and incidence unchanged. Revalidate on the
+    resulting scene before using any such guide to seed the solver.
+    """
+    def rigid(segment, delta):
+        return all((gap if y > cut else 0) == delta for _, y in segment)
+
+    if not any(guide['routes'].get(net) for guide in guides.values()):
+        return False
+    for p in scene.pins[net]:
+        if not rigid(p.stub, shifts[p.component]):
+            return False
+    for key, guide in guides.items():
+        if any(not rigid(segment, motion[key])
+               for segment in guide['internal_routes'].get(net, ())):
+            return False
+    return True
+
+
+def _lift_guides(guides, sides, motion, seeds, cut, gap):
     # Internal paths move rigidly, even when an escape extends across
     # the split. External hints between moving parts are only estimates.
-    # A mixed net is solved from the new terminals and real module ports.
+    # Only an indivisible, fully constrained net retains its external leads.
+    def level(point):
+        return point[0], point[1] + (gap if point[1] > cut else 0)
+
     shifted = deepcopy(guides)
     for key, guide in shifted.items():
         dy = motion[key]
@@ -54,10 +80,13 @@ def _lift_guides(guides, sides, motion):
         guide['ports'] = [lift(p) for p in guide['ports']]
         internal = {n: lift_lines(lines) for n, lines in guide['internal_routes'].items()}
         guide['internal_routes'] = internal
-        guide['routes'] = {
-            n: (lift_lines(lines) if len(sides.get(n, ())) <= 1 else internal.get(n, []))
-            for n, lines in guide['routes'].items()
-        }
+        for name, segments in guide['routes'].items():
+            if len(sides.get(name, ())) <= 1:
+                guide['routes'][name] = lift_lines(segments)
+            elif name in seeds:
+                guide['routes'][name] = [(level(a), level(b)) for a, b in segments]
+            else:
+                guide['routes'][name] = internal.get(name, [])
     return shifted
 
 
@@ -80,8 +109,9 @@ def _translate(pl, index, scene, seeds, groups, cut, gap):
            for key, guide in guides.items()):
         return None
     sides = {n: {shifts[p.component] for p in pins} for n, pins in scene.pins.items()}
-    if any(len(sides[n]) > 1 for n in seeds):
-        return None
+    for net in seeds:
+        if len(sides[net]) > 1 and not _can_span(guides, motion, scene, net, shifts, cut, gap):
+            return None
 
     pose = copy(pl)
     pose.row_y = [v + gap if v > cut else v for v in pl.row_y]
@@ -90,8 +120,25 @@ def _translate(pl, index, scene, seeds, groups, cut, gap):
         for i, delta in enumerate(shifts):
             pose.passive_local_offsets[i][1] += pl.pos_of(i)[1] + delta - pose.pos_of(i)[1]
     if guides:
-        pose.passive_module_guides = _lift_guides(guides, sides, motion)
+        pose.passive_module_guides = _lift_guides(guides, sides, motion, seeds, cut, gap)
     return pose
+
+
+def _overlapping(scene, net, spans, seeds, clearance):
+    """Two returns on the same side with a common horizontal projection."""
+    xs = [p.escape[0] for p in scene.pins[net]]
+    start, end = min(xs), max(xs)
+    for (other, side), reach in spans.items():
+        # A short tap next to a board-spanning signal is not a second
+        # full track. Reserve two pitches first only for comparable loads.
+        primary = spans.get((net, side), 0)
+        if (other == net or other in seeds or primary < 6 * clearance
+                or reach < max(6 * clearance, primary / 2)):
+            continue
+        peer = [p.escape[0] for p in scene.pins[other]]
+        if min(end, max(peer)) - max(start, min(peer)) >= 4 * clearance:
+            return True
+    return False
 
 
 def windows(pl, index, scene, spans, seeds, groups, deadline):
@@ -107,7 +154,8 @@ def windows(pl, index, scene, spans, seeds, groups, deadline):
     _, net = min(eligible, key=lambda e: (-e[0], sorted(p.escape for p in scene.pins[e[1]])))
     rows = [pl.pos_of(i)[1] for i in range(len(pl.comps))]
     cuts = _projections(rows, scene, scene.pins[net], deadline)[:2]
-    for wider in (False, True):
+    shared = _overlapping(scene, net, spans, seeds, d)
+    for wider in (shared, not shared):
         for cost, cut, top, bottom in cuts[:1 if wider else 2]:
             check_deadline(deadline, 'channel_window')
             slack = 2 * pitch if wider else (pitch if top <= bottom else 0)
@@ -117,4 +165,4 @@ def windows(pl, index, scene, spans, seeds, groups, deadline):
                 continue
             pose = _translate(pl, index, scene, seeds, groups, cut, gap)
             if pose is not None:
-                yield pose, Request(net, cut, gap, y, -cost), wider
+                yield pose, Request(net, cut, gap, y, -cost, shared), wider
