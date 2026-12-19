@@ -1,6 +1,91 @@
 # T282 review
 
-## Revision for PR 288
+## Second revision for PR 288
+
+Both comments on `f56fc186` reproduced. All three new tests failed
+on that commit and all 25 stage and tapped-start tests now pass.
+
+- When more than one device can anchor a track at the same height
+  or column, the first device may now move if another one stays.
+  Keep at least one reference while choosing a base shift. A bend or
+  tap has no fixed contact. On 864 synthetic projections the proposed
+  set matched the union of separate single-anchor searches, including
+  reversed terminal and track order.
+- The search now stores at most 1,200 base moves per contact or
+  junction sweep and 2,000 per wider approach sweep. A higher-ranked
+  late move can still displace a lower one. Ties keep input order.
+  A local comparison with full stable sorting covered 168 streams
+  and 176,778 offers. The routing limits are unchanged. The separate
+  cap on base moves can exclude alternatives after group expansion
+  and deduplication. The table against the previous revision records
+  both the gains and the losses.
+
+The fixed 256 inputs were replanned for each mode, comparing with
+T281 at `6b429bad` under its unchanged scorer. The editor run paired
+both planners. Seeds 1 and 42 used verified T281 snapshots. Replays
+reproduced the scores, status, edits, plans and document hashes.
+No case changed status or failed an integrity check. The editor run
+had four refusals and two fallbacks. Values below are aggregate
+differences over native pairs. The fixed 50 refer to the worst T281
+energy values in editor mode.
+
+| Run | Native | Better | Worse | Energy | Crossings | Visible turns | Wire | Near taps |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| editor | 250 | 185 | 0 | -1.50% | -15 | -85 | -8250 | -19 |
+| dev | 123 | 103 | 0 | -0.77% | -5 | -23 | -5040 | -11 |
+| test | 29 | 26 | 0 | -1.72% | -1 | -29 | -760 | -4 |
+| tail | 98 | 56 | 0 | -2.53% | -9 | -33 | -2450 | -4 |
+| fixed50 | 50 | 39 | 0 | -0.78% | -10 | -44 | -2770 | -12 |
+| 1 | 249 | 184 | 0 | -0.97% | -10 | -66 | -8110 | -19 |
+| 42 | 250 | 177 | 0 | -0.95% | -10 | -64 | -7330 | -19 |
+
+The first four numeric columns below compare this revision with the
+previous PR head. The remaining columns compare it with T281. The
+alignment count is over changed drawings. The drop count includes
+dedicated leads at least two grid steps long. No measured alignment
+or drop was lost. No short direct lead was introduced.
+
+| Run | Plans changed | Drawings changed | Better | Worse | Alignments | Drops | Longer wire | More pin turns |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| editor | 41 | 41 | 19 | 17 | 2007 | 1254 | 6 | 20 |
+| 1 | 41 | 41 | 17 | 22 | 1954 | 1246 | 7 | 21 |
+| 42 | 39 | 39 | 16 | 21 | 1967 | 1243 | 7 | 18 |
+
+In editor mode, 130 drawings moved multiple functional devices,
+21 moved one and 34 moved markers alone. The largest wire
+increase was 30 units. Crossings fell in 5 drawings and visible
+turns fell in 38. Reselecting the worst 50 retained 50 members and
+changed their energy sum by -0.78%. For seed 1 the reselected
+group retained 49 members and changed the crossing total by
++2. Across all three runs, 165 of 249 common native
+cases improved every time.
+
+Two independent visual readings per pair covered 82 anonymized
+comparisons including 9 identical controls. Reuse was restricted
+to identical pairs verified by their SVG and rendered image hashes.
+Both readers preferred the revision on 11 pairs and T281 on 2.
+They agreed on equivalence for 59 and differed on 10. The sample
+includes all crossing reductions, wire growth and terminal-turn
+increases. It cannot estimate overall preference. The separate
+92-circuit check saved one crossing, 23 visible turns and 1,750 wire
+units. The 60 supply-only drawings matched the first revision exactly.
+
+Aggregate editor planning time changed by +11.79% and CPU by
++11.11%. The 95th percentile changed from 27.25 s to
+30.44 s. The number of inputs above a 50% increase was
+2. Compared with `133aada5` in a separate paired run, time
+changed by +42.55% and CPU by +44.01%. The fixed worst 50
+from that historical reference changed by -15.68% in energy
+and +58.60% in time. The time allowance applies to the entire panel.
+
+Node 26.7.0 and pnpm 11.16.0 passed the same static checks, 2,294
+layout tests, 126 editor tests and 99 slow tests. The full slow run
+took 550.12 s with two workers. The source and runtime manifest
+has SHA-256 `695d3eca1a81e1d1dfab8a8fe6291c08e57b310a9125f9032768e9addf6b3b4e`.
+
+## First revision at f56fc186
+
+Measurements below refer to earlier revisions.
 
 Both P2 findings on `148c5674` reproduced. The three new tests failed
 on that revision. All 22 tests across the stage and tapped-start suites

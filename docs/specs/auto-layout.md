@@ -2673,6 +2673,10 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   and reflections do not leave the track at an obsolete coordinate.
   Give priority to a line that accepts several direct exits. Recheck
   actual contacts whenever projecting a plan onto a complete drawing.
+  When several contacts project the same level on a signal, allow any
+  one of them to serve as its anchor. Keep at least one of those
+  devices out of the proposed shifts before expanding aligned groups.
+  Tracks taken from a bend or junction need no fixed contact.
 
   Move either one device or two branches of the same signal. Move a
   conducting stack together across its established column and retain
@@ -2708,7 +2712,10 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   Share the initial search's refinement and caption limits. Count
   each span recovery in the six trials available per start. Consider
   at most 1,200 moves per sweep of the first three starts and 2,000
-  for the last one.
+  for the last one. While ranking signal proposals, retain at most
+  that sweep's move limit before expanding groups. Prefer higher
+  ranks even when found late, breaking ties in generation order.
+  Apply the sweep limit again to the expanded moves.
 
   In the projected searches, account for a crossing within one grid
   step of a branching point on either participating lead. Count the
