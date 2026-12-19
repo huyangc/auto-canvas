@@ -2649,8 +2649,14 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   intermediate winner still has a split divider or a misaligned drive,
   allow four independent signal trials from the original drawing.
   Only a new winner can trigger three more alignment and three more
-  compaction trials. Allow a single refinement of an unlabelled winner.
-  Keep a verified drawing available through interruption.
+  compaction trials. Count each span recovery against the active
+  search's emission limit. Skip recovery on its final slot. Allow a
+  single refinement of an unlabelled winner. Keep a verified drawing
+  available through interruption.
+
+  During ordinary routing, use the electrical representative of each
+  parallel bank as its provisional flow guide. On a finished drawing,
+  only exempt fingers with a reflected partner on the same row.
 
   If a proposed drive runs into other symbols, keep an option that
   moves their straight vertical runs as a group. Try a shift to either

@@ -1,5 +1,48 @@
 # T281 review
 
+## Fifth review of PR 287
+
+Both P2 findings reproduced. The synthetic latch and three attempts to
+recover span failed against `177344bf`. All 56 tests in the four focused
+suites passed after the fixes.
+
+- Routing retains the electrical guide for a bank of parallel fingers.
+  The full drawing checks whether a reflected partner exists in the same
+  row. Requiring the final geometry too early could rerank a provisional
+  layout. The completed scores of 10,746 archived readings across 5,222
+  distinct inputs and drawings were byte-identical to the last review.
+- The six-trial limit could yield eight emitted drawings. On the editor
+  panel the previous functional searches exceeded their limits six
+  times. Compact recovery now spends one slot within the active search.
+  Skip it if the requesting trial has the last slot. Tests force a retry
+  at positions one, five and six, with a rejected emission stream and
+  the original drawing remaining available.
+
+All comparisons below use the same 256 inputs, budgets, presentation
+and seeds as before. Changes in quality are relative to T279 and only
+include pairs native on both sides. The last column counts differences
+in the plan or replayed document relative to `177344bf`. No input
+changed status or failed its replay checks.
+
+| Run | Native | Better | Worse | Energy | Crossings | Turns | Wire | Longer | Changed plans |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| editor | 250 | 74 | 0 | -1.16% | -29 | -113 | -7330 | 3 | 3 |
+| 1 | 249 | 91 | 0 | -1.32% | -30 | -119 | -7910 | 5 | 1 |
+| 42 | 250 | 90 | 0 | -1.40% | -31 | -119 | -7940 | 4 | 1 |
+
+Compared with the last review, the three editor changes kept crossings
+and visible corners unchanged. They added 70 units of wire in total,
+leaving an overall saving of 7,330 units against T279. Six workers
+ran both editor versions in 707.0 s. Aggregate planning time changed
+by +5.07% and thread CPU by +5.13%. The two seed checks replayed saved T279
+drawings and generated new T281 candidates. Replaying the editor
+snapshots reproduced all 512 records and both worst-fifty groups.
+
+Node 26.7.0 and pnpm 11.16.0 passed all static checks, 2,273 layout
+tests, 126 editor tests and 99 slow tests. Slow tests took 475.79 s on two
+workers. The source and build manifest has SHA-256
+`0326dc66c7697b18740d03e99ddc84d4774979f859d875bce468fabe459a685e`.
+
 ## Fourth review of PR 287
 
 Three tests failed on `c5775c4f`. All 50 tests in the three focused

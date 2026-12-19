@@ -81,6 +81,7 @@ export function computeForwardFlowV2(
   centres: ReadonlyMap<string, Point>,
   stacks: readonly Stack[],
   project?: Pick<CircuitProject, "componentDefinitions">,
+  stage: SymmetryStageV2 = "drawing",
 ) {
   const byId = new Map(devices.map((i) => [i.id, i]));
   const proxy = toRecognizerProxyDoc(document, resolver, project);
@@ -92,10 +93,13 @@ export function computeForwardFlowV2(
     effectiveRails,
     project,
   );
-  // A symmetry seed represents each bank of parallel fingers by one
-  // member. The representative need not be the reflected device in the
-  // drawing. Only exempt the fingers with an actual reflected partner.
-  const { structures } = recognizeSubstructures(proxy.doc, roles);
+  // Preserve the electrical representative as a guide while routing.
+  // Only a finished drawing can identify the actual reflected fingers
+  // by row and orientation. Recheck it even if a proposal was exempt.
+  const structures =
+    stage === "drawing"
+      ? recognizeSubstructures(proxy.doc, roles).structures
+      : [];
   const branches = new Map<string, readonly string[]>();
   for (const sub of structures) {
     if (sub.kind !== "cross-coupled-pair" && sub.kind !== "differential-pair")
