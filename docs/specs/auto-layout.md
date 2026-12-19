@@ -2496,7 +2496,10 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   edit. Always start with the leading route. Of the ordinary pin-guided
   projections, also try the least costly one with a distinct placement
   and the same supply grouping, provided it beats the leading route on
-  the existing crossing, bend and wire estimate. Try up to three sweeps
+  the existing crossing, bend and wire estimate. For each supply net,
+  compare the pin sets of its physical trees independent of iteration
+  order. Each pin is identified by its instance and pin name. No local
+  groups and an empty grouping map are equivalent. Try up to three sweeps
   of 8,192 proposals per start. Keep advancing a start only while its
   crossings and bends do not increase. Retain at most one candidate per
   start. Compare them after the ordinary winner is complete, including

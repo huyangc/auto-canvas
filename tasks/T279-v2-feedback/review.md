@@ -4,7 +4,7 @@
 
 The change is confined to native V2 and its optional pin-guided search.
 The ordinary result remains a complete candidate. No changes to the
-energy evaluator, fallback, V1, editor presets, API, labels or time limits.
+energy evaluator, fallback, V1, editor presets, API, labels or planning time limits.
 The new relationships use actual control contacts and physical routes.
 They impose layout constraints only. They do not establish electrical
 equivalence or assert simulation results.
@@ -185,6 +185,16 @@ The results of the actual public entry points follow below.
   ten to nine and wire length from 1,360 to 1,110, with no crossings.
   The two amplifiers are no longer level. More consistent expression
   of repeated stages remains a visual limitation.
+- The next review found that two equivalent supply maps could prevent
+  a second start when their arrays came from independent allocations.
+  The reproduced failure offered one start instead of two. Compare
+  the unordered terminal groups on each base net by instance and pin.
+  Keep group boundaries and multiplicity, and preserve the candidates.
+  Recheck reordered groups, a changed pin and the full RC replay.
+- In CI run 50408013688 on Node 26.15.0, two layout tests exceeded
+  the default five seconds. Give these two ordinary tests 15 seconds
+  each. They stay in the PR suite with unchanged assertions. No change
+  to the suite default or any planning budget.
 
 ## Release verification
 
@@ -195,26 +205,26 @@ check covers compiled JavaScript and both editor worker sources.
 
 The frozen corpus has 661 Gallery, 462 SPICE, 864 CircuitGenome and
 101 LOADBench inputs. Both sides use the same bytes, evaluation budget,
-seed and presentation. We ran Algorithm A through the actual editor
-worker handler with its default budget. Both planner runs used the
-T274 per-input evaluation counts. The three profiles reuse the same inputs.
-We recompiled all input topologies after the RC change. Thirteen
-inputs had a potential multi-element feedback bridge, and eight
+seed and presentation. Run Algorithm A through the actual editor worker
+handler with its default budget. Use the T274 per-input evaluation counts
+for the two planner runs. The three profiles reuse the same inputs.
+Before the supply-map revision, we recompiled all input topologies
+after the RC change. Thirteen inputs had a potential multi-element feedback bridge, and eight
 also had a block touching both ends. For all thirteen we replayed
 both the actual programs and each of the initial-placement ablations.
 We also reran all 2,088 inputs with the revised source on every release
 profile and rechecked the exact edit, plan, document and energy hashes.
-The revised recognition did not change a corpus result.
+That earlier RC recognition change did not alter a corpus result.
 
-We compared totals on native V2 drawings. Lower is better. Cases
-with the same result stay in the denominator. The last two columns
+Changes compare sums on native V2 drawings. Lower is better. Cases
+with the same result stay in the denominator. The two last columns
 include all 2,088 planning calls per side, including refusals and fallbacks.
 
-| Profile | Better of native | Refused | Fallback | Energy | Crossings | Corners |   Wire | Elapsed |     CPU |
-| ------- | ---------------: | ------: | -------: | -----: | --------: | ------: | -----: | ------: | ------: |
-| Editor  |    1,255 / 2,046 |      24 |       18 | -2.86% |    -2.39% |  -3.41% | -6.09% | +24.35% | +23.70% |
-| Seed 1  |    1,217 / 2,045 |      24 |       19 | -3.16% |    -2.83% |  -3.68% | -5.50% | +29.33% | +29.77% |
-| Seed 42 |    1,211 / 2,046 |      25 |       17 | -3.25% |    -2.87% |  -3.69% | -5.46% | +30.38% | +30.96% |
+| Profile | Better of native | Refused | Fallback | Energy | Crossings | Corners | Wire | Elapsed | CPU |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Editor | 1,260 / 2,046 | 24 | 18 | -2.89% | -2.38% | -3.43% | -6.12% | +25.71% | +24.85% |
+| Seed 1 | 1,223 / 2,045 | 24 | 19 | -3.19% | -2.83% | -3.70% | -5.52% | +31.88% | +31.09% |
+| Seed 42 | 1,217 / 2,046 | 25 | 17 | -3.29% | -2.87% | -3.70% | -5.48% | +26.51% | +29.48% |
 
 No new refusal, fallback or replay failure. No individual increase
 in energy, crossings, visible corners or wire length against main.
@@ -222,11 +232,11 @@ We independently evaluated the emitted geometry and compared each
 input and output transaction. For the editor comparison the absolute
 counts on the native drawings were as follows.
 
-| Measure         |      Main |      T279 | Drawings improved | Worse |
-| --------------- | --------: | --------: | ----------------: | ----: |
-| Crossings       |    18,564 |    18,121 |               190 |     0 |
-| Visible corners |    73,769 |    71,253 |               555 |     0 |
-| Wire length     | 9,112,894 | 8,557,584 |             1,239 |     0 |
+| Measure | Main | T279 | Drawings improved | Worse |
+| --- | ---: | ---: | ---: | ---: |
+| Crossings | 18,564 | 18,122 | 189 | 0 |
+| Visible corners | 73,769 | 71,238 | 557 | 0 |
+| Wire length | 9,112,894 | 8,555,484 | 1,245 | 0 |
 
 ### Unseen structures and the lowest-scoring drawings
 
@@ -238,18 +248,18 @@ the 50 hardest drawings with the control before comparing them. The
 last two rows also rank each side separately and can contain different
 drawings.
 
-| Editor unless specified | Native | Better | Energy | Crossings | Corners |   Wire |
-| ----------------------- | -----: | -----: | -----: | --------: | ------: | -----: |
-| Editor holdout          |    274 |    220 | -2.79% |    -2.19% |  -3.18% | -6.97% |
-| Editor stricter sample  |    126 |     88 | -2.97% |    -2.92% |  -3.92% | -7.98% |
-| Seed 1 holdout          |    274 |    215 | -3.88% |    -3.38% |  -4.18% | -6.14% |
-| Seed 1 stricter sample  |    126 |     86 | -3.22% |    -4.06% |  -3.93% | -6.88% |
-| Seed 42 holdout         |    275 |    218 | -4.02% |    -3.39% |  -4.24% | -6.12% |
-| Seed 42 stricter sample |    127 |     90 | -3.73% |    -4.17% |  -4.20% | -6.73% |
-| Full corpus fixed       |     50 |     46 | -3.46% |    -2.87% |  -4.58% | -5.14% |
-| Gallery fixed           |     50 |     17 | -1.77% |    -2.94% |  -2.64% | -1.84% |
-| Full corpus re-ranked   |     50 |      — | -2.88% |    -2.24% |  -3.86% | -4.89% |
-| Gallery re-ranked       |     50 |      — | -1.68% |    -1.07% |  -1.56% | +0.42% |
+| Editor unless specified | Native | Better | Energy | Crossings | Corners | Wire |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Editor holdout | 274 | 221 | -2.79% | -2.19% | -3.18% | -6.97% |
+| Editor stricter sample | 126 | 89 | -2.98% | -2.92% | -3.92% | -7.98% |
+| Seed 1 holdout | 274 | 216 | -3.88% | -3.38% | -4.18% | -6.15% |
+| Seed 1 stricter sample | 126 | 87 | -3.22% | -4.06% | -3.93% | -6.89% |
+| Seed 42 holdout | 275 | 219 | -4.02% | -3.39% | -4.24% | -6.13% |
+| Seed 42 stricter sample | 127 | 91 | -3.73% | -4.17% | -4.20% | -6.73% |
+| Full corpus fixed | 50 | 46 | -3.46% | -2.87% | -4.58% | -5.14% |
+| Gallery fixed | 50 | 17 | -1.77% | -2.94% | -2.64% | -1.84% |
+| Full corpus re-ranked | 50 | — | -2.88% | -2.24% | -3.86% | -4.89% |
+| Gallery re-ranked | 50 | — | -1.68% | -1.07% | -1.56% | +0.42% |
 
 Among the original 50 hardest editor results, 41 have fewer
 crossings or corners and 5 additional results improve wire length
@@ -265,20 +275,22 @@ change is -3.51% at fixed membership and
 
 Independent extraction worked on 2,026 of the 2,046 native
 editor drawings. Of 1,313 drawings with a feedback
-component, 804 improve a local return. None make a measured
-return worse. No loss of a level in the monitored matched or receiver pairs.
+component, 804 reduce the combined number of crossings or turns, or
+the length of feedback trees. None increase those totals. These
+per-drawing sums can hide changes to an individual loop. No monitored
+matched or receiver pair loses a level.
 
 Count contacts separately. The tapped signal subset overlaps the
 broader tapped set. These counts include relationships outside the
 narrower production checks.
 
-| Contact pairs        | Total | Aligned on main | Aligned on T279 | Lost | Closer | Wider |
-| -------------------- | ----: | --------------: | --------------: | ---: | -----: | ----: |
-| Direct series        |  1037 |             108 |             144 |    0 |    288 |     0 |
-| Parallel             |   282 |              47 |              49 |    0 |     65 |     0 |
-| Tapped               |  1016 |              83 |              91 |    0 |    277 |     0 |
-| Tapped signal subset |   170 |              33 |              39 |    0 |     43 |     0 |
-| Clamp                |   150 |              13 |              17 |    0 |     18 |     0 |
+| Contact pairs | Total | Aligned on main | Aligned on T279 | Lost | Closer | Wider |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Direct series | 1037 | 108 | 143 | 0 | 288 | 0 |
+| Parallel | 282 | 47 | 49 | 0 | 70 | 0 |
+| Tapped | 1016 | 83 | 91 | 0 | 277 | 0 |
+| Tapped signal subset | 170 | 33 | 39 | 0 | 43 | 0 |
+| Clamp | 150 | 13 | 17 | 0 | 18 | 0 |
 
 Before the final group checks, 4 tapped pairs lost alignment
 and 78 moved farther apart. The revised search avoids these losses.
@@ -290,10 +302,10 @@ not repair every split column.
 ### Reading the actual circuits
 
 A second visual check used 36 different development families with
-both the main and revised editor drawings. It included closer crossings,
+both the main and pre-supply-revision editor drawings. It included closer crossings,
 changes to the balance of a common tail, better grouping and controls.
 We hid the version, randomized left and right and obtained two judgments
-per pair. Both readers preferred this revision on 15 pairs and main on
+per pair. Both readers preferred that revision on 15 pairs and main on
 two. On six pairs one reader preferred an option and the other saw a
 tie. Both saw a tie on 13 pairs. Counting the single preferences gives
 20 for the revision and three for main. This stratified sample cannot
@@ -301,57 +313,57 @@ estimate the preference rate for the corpus.
 
 Short connected RC runs and direct shared controls were easier to
 follow. A crossing close to a junction could be mistaken for a tap.
-In a separate diagnostic we also re-scored the same 2,046 native
+These are development observations, independent of the release totals.
+
+In a separate diagnostic we rescored the same 2,046 native
 editor pairs with an experimental functional evaluator. It prefers
-the revision on 1,244 drawings and prefers main on 11. On seven of
-those 11, a crossing moved closer to a junction. No extra split
-sensed divider was found. The experimental score includes a penalty
-for an off-centre tail. Its sum increased by 1.16%, all on drawings
-that already had a nonzero offset. The new evaluator is outside
-this PR. These readings show what the current score can miss.
+the revision on 1,249 drawings and main on 11. On 7 of
+those 11, more crossings lie close to a junction. The number of
+drawings with an increase in split sensed dividers is 0.
+The sum of offsets from a shared tail changes by +1.16%.
+That evaluator belongs to a follow-up. This PR keeps the old score.
 
 ### Repeated units
 
-We measured how often pairs share a level. These measurements help
-describe the drawing. On a physical signal, count two devices of the same
+This is a separate description of contact geometry, not a quality
+threshold. On a physical signal count exactly two devices of the same
 class, polarity and symbol with separate drains and a shared control
 or source. Exclude switches and self-ties. For blocks with one output,
 count matches of one symbol connected directly or through passives or
 sharing a signal input. Matching levels can be helpful, but an intentional
 offset is also possible.
 
-| Correspondence        | Drawings | Pairs | Same level before | After | Gained | Lost |
-| --------------------- | -------: | ----: | ----------------: | ----: | -----: | ---: |
-| Common controls       |     1073 |  3142 |              2040 |  2100 |     60 |    0 |
-| Common sources        |      417 |   681 |               565 |   568 |      3 |    0 |
-| Related load contacts |       56 |   104 |                98 |    98 |      0 |    0 |
-| Related block outputs |       46 |   109 |                55 |    55 |      0 |    0 |
+| Correspondence | Drawings | Pairs | Same level before | After | Gained | Lost |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Common controls | 1073 | 3142 | 2040 | 2100 | 60 | 0 |
+| Common sources | 417 | 681 | 565 | 568 | 3 | 0 |
+| Related load contacts | 56 | 104 | 98 | 98 | 0 | 0 |
+| Related block outputs | 46 | 109 | 55 | 55 | 0 | 0 |
 
 ### Contribution of the initial placements
 
-For seed 1, we removed both initial branch placements while retaining
+With seed 1, turn off both initial branch placements but keep later
 joint search and spacing. Enabling the initial placements again changes
-36 results out of 2,045 native drawings. Energy improves in
-32 and increases in 3 relative to that ablation. The net
-reduction is 1 crossing, 20 visible corners and
-1,050 units of wire. Most gains come from later joint placement.
+41 results out of 2,045 native drawings. Energy improves in
+37 and increases in 3 relative to that ablation. Crossing totals stay
+unchanged. The drawings save 37 visible corners and 3,370 units of wire. Most gains come from later joint placement.
 
-The second start alone changes 15 drawings compared with the
-raw start alone. Of those, 10 have lower and 2 have higher energy.
-The projected start saved eight corners and 580 units of wire overall.
-The crossing count stayed the same.
+The second start alone changes 21 drawings compared with the
+raw start alone. Of those, 16 have lower and 2 have higher energy.
+The net differences in crossings, corners and wire are
++1.0, -25.0, -2,900.0.
 
 ### Checks beyond the corpus
 
-| Supplemental inputs | Better of total | Energy | Crossings | Corners |   Wire |
-| ------------------- | --------------: | -----: | --------: | ------: | -----: |
-| CircuitThink        |        38 / 100 | -0.90% |    -1.14% |  -0.75% | -3.04% |
-| Generated           |       475 / 896 | -2.42% |    -1.59% |  -3.00% | -3.81% |
-| Permuted            |        77 / 128 | -3.67% |    -3.03% |  -4.18% | -4.43% |
+| Supplemental inputs | Better of total | Energy | Crossings | Corners | Wire |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CircuitThink | 38 / 100 | -0.90% | -1.14% | -0.75% | -3.04% |
+| Generated | 475 / 896 | -2.44% | -1.59% | -3.01% | -3.81% |
+| Permuted | 76 / 128 | -3.31% | -3.03% | -3.69% | -4.43% |
 
 The 128 permutations test order sensitivity and reuse the corresponding
 generated topologies. On a separate set of 92 small synthesized stages
-and returns, 25 improve. With renaming and reordering, 21 improve.
+and returns from a development experiment, 25 improved. With renaming and reordering, 21 improved.
 Changing input order can change the drawing.
 
 Two readers independently compared each of 36 randomized pairs on
@@ -370,7 +382,7 @@ on electrical terminal sets alone cannot detect such changes.
 
 All 808 editor and seed-1 calls with the same budget
 agree on edits, status and measured result. Across all three profiles,
-1,087 improve in each and 1,376 improve in at least one.
+1,093 improve in each and 1,382 improve in at least one.
 Reversing the order on another 94 editor pairs reproduces the hashes,
 plans and scores.
 
@@ -388,32 +400,37 @@ that earlier elapsed comparison from +57.38% to +29.01%, close to
 its +28.98% CPU change. The earlier timings are separate from the
 release measurements.
 
-| Profile | Elapsed | P95 change | Over 50% | Over 50% and 1s extra |     CPU |
-| ------- | ------: | ---------: | -------: | --------------------: | ------: |
-| Editor  | +24.35% |    +27.79% |      277 |                   271 | +23.70% |
-| Seed 1  | +29.33% |    +33.82% |      358 |                   354 | +29.77% |
-| Seed 42 | +30.38% |    +34.01% |      374 |                   363 | +30.96% |
+| Profile | Elapsed | P95 change | Over 50% | Over 50% and 1s extra | CPU |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Editor | +25.71% | +31.03% | 339 | 291 | +24.85% |
+| Seed 1 | +31.88% | +36.74% | 390 | 313 | +31.09% |
+| Seed 42 | +26.51% | +34.84% | 339 | 247 | +29.48% |
 
 A separate direct editor comparison to `133aada5` changes aggregate
-elapsed time by +33.50% and CPU by +34.37% over 2,088 inputs.
+elapsed time by +27.69% and CPU by +28.01% over 2,088 inputs.
 All candidate edit and replay hashes agree with the main comparison.
-Of those paired elapsed times, 856 exceed the individual 50% mark.
+Of those paired elapsed times, 830 exceed the individual 50% mark.
 
-We also kept the 50 highest-energy inputs from that early revision
-fixed. Energy improved on 49 of them. Their combined energy fell by
-11.22%, crossings by 7.49%, visible corners by 15.14% and wire length by
-9.62%. This group took 67.75% longer and consumed 67.92% more CPU.
-The full corpus meets the time allowance. This subset exceeds it.
+The original bottom 50 and the original Gallery group cost more than
+the aggregate allowance when measured separately. The comparisons below
+use the first frozen V2 build for the baseline and the same 50 inputs
+on both sides. The fixed group in the earlier release table uses the
+pre-T279 control.
+
+| Original cohort | Better | Energy | Crossings | Corners | Wire | Elapsed | CPU |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Whole corpus | 49 | -11.22% | -7.49% | -15.14% | -9.62% | +61.67% | +61.02% |
+| Historical Gallery | 35 | -11.27% | -7.84% | -13.16% | -6.56% | +87.89% | +64.49% |
 
 Relative to the first reviewed PR head at `8d00ff23`,
-242 editor outputs differ. Energy decreases for 82
+245 editor outputs differ. Energy decreases for 84
 and increases for 150. Net differences in crossings,
-corners and wire are +34.0, +191.0, +7,370.0.
+corners and wire are +35.0, +176.0, +5,270.0.
 
 Relative to the build just before the final group checks,
-226 editor outputs differ. Energy decreases for 71
-and increases for 149. Net differences in crossings,
-corners and wire are +34.0, +194.0, +7,920.0.
+239 editor outputs differ. Energy decreases for 78
+and increases for 154. Net differences in crossings,
+corners and wire are +35.0, +179.0, +5,820.0.
 
 ### Build and regression checks
 
@@ -438,10 +455,67 @@ pnpm deadcode
 git diff --check
 ```
 
-The layout package passed 2,208 tests in 162 files. The editor feature
+The layout package passed 2,209 tests in 162 files. The editor feature
 passed 126 tests in 16 files. The slow selection passed all 94 tests in
-16 files. During earlier parallel runs, three ordinary tests and one
-slow test timed out on a loaded host. All passed at their original
-limits after reducing concurrent benchmark work. The two actual RC
-assertion failures are addressed above. Lint reported 5,598 warnings
+16 files. Three ordinary tests and one slow test had timed out on a
+loaded host during earlier trials. The first local slow run after
+the supply fix also had three timeouts. We repeated the complete
+slow suite under reduced benchmark load without changing any
+slow-test timeout. The two RC assertion failures are addressed above. Lint reported 5,598 warnings
 and no errors. The production dependency scan also reported two tag hints.
+
+### Effect of the review fix alone
+
+Compare the same experiments with the immediately preceding reviewed
+head `0e74f391`. Positive values mean more of the indicated cost than
+in that earlier candidate. The release comparison above uses main.
+
+| Profile | Inputs | Changed drawings | Energy | Crossings | Corners | Wire | Broken stacks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Editor | 2088 | 13 | -375.36 | +1 | -15 | -2100 | +2 |
+| Seed 1 | 2088 | 10 | -442.79 | +1 | -17 | -2320 | +2 |
+| Seed 42 | 2088 | 16 | -667.87 | 0 | -14 | -1850 | 0 |
+| Supplemental | 1124 | 3 | +151.40 | 0 | +6 | +20 | 0 |
+
+An extra guide can save turns and wire while giving up an alignment
+that the earlier candidate happened to find. We report both comparisons.
+Each accepted change against main still passed the original bounds.
+
+An application update stopped the local runs. We retained the complete
+paired measurements, validated the frozen input and build hashes, and
+ran all remaining pairs. The three main profiles retained 788, 247 and 62
+pairs respectively. No timing spans the interruption. We checked the
+union and disjointness of the two parts, including reverse-order and
+supplemental runs. Worker counts varied between parts. We used the
+same worker for both sides of each pair. The auxiliary reverse and
+supplemental jobs ran at background priority for part of that time. Their elapsed
+times do not determine the release budget.
+
+The two parts have different mixes of input sizes and different worker
+counts. We do not infer the effect of concurrency from this split.
+The last column counts inputs that took over 50% longer by both elapsed
+and CPU time in the full paired run.
+
+| Profile | First part | Elapsed | CPU | Resumed | Elapsed | CPU | Both above 50% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Editor | 788 | +25.48% | +24.01% | 1,300 | +27.41% | +27.97% | 258 |
+| Seed 1 | 247 | +31.71% | +30.91% | 1,841 | +32.38% | +31.23% | 311 |
+| Seed 42 | 62 | +22.87% | +22.96% | 2,026 | +31.14% | +31.29% | 306 |
+
+### Visual check of changed guides
+
+Across the three profiles, drawings changed in 21 topology families relative to
+the previous head. We compared one pair in each of the 12 development
+families, preferring the editor profile when available. Two separate
+visual reviewers saw the same randomized left and right choices without
+versions or scores. Both preferred the previous head on four pairs and
+the revision on two. Both tied four pairs. They disagreed once and left
+one pair uncertain. These results describe the affected development
+families only.
+
+The original score agreed on three of the six clear preferences. One
+miss involved feedback paths returning to different taps, another the
+orientation of parallel devices, and the third a vertical lead crossing
+two shared gate lines. A separate functional scoring experiment picked
+up an adverse feature in each case but still ranked the other drawing
+ahead. This PR leaves scoring unchanged.
