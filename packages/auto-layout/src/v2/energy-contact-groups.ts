@@ -1,0 +1,207 @@
+import type { CircuitProject, Instance, Point } from "@icm/model";
+import type { SymbolResolver } from "@icm/symbols";
+import type { NetRoles } from "../net-roles.js";
+import { pinExit, type pinPoints } from "../geometry.js";
+import { devicePins } from "../placement-connectivity.js";
+import { channelPinsV2, polarityV2 } from "./energy-device-roles.js";
+import { deviceClassV2 } from "./energy-net-conventions.js";
+import { pinFlowRole } from "./energy-signal-flow.js";
+
+export type Contact = { name: string; net: string; point: Point };
+export type Element = {
+  id: string;
+  kind: string;
+  inner: Contact;
+  outer: Contact;
+};
+type Interface = {
+  id: string;
+  control: boolean;
+  point: Point;
+  tree: string;
+  exit: Point;
+};
+export type Drive = {
+  channels: Interface[];
+  outputs: Interface[];
+  inputs: Interface[];
+  ambiguous: boolean;
+};
+export type Channel = {
+  end: Contact;
+  polarity: string;
+  source: boolean;
+  control: string;
+  far: Contact;
+};
+export type Group = {
+  count: number;
+  conducting: number;
+  passives: Element[];
+  drains: Element[];
+  across: Element[];
+  paths: Channel[];
+};
+
+export interface ContactModel {
+  devices: readonly Instance[];
+  pins: ReturnType<typeof pinPoints>;
+  base: NetRoles;
+  logical: NetRoles;
+  rails: ReadonlyMap<string, "supply" | "ground">;
+  resolver: SymbolResolver;
+  passSwitches: ReadonlySet<string>;
+  project: Pick<CircuitProject, "componentDefinitions"> | undefined;
+}
+
+function signalInterface(
+  model: ContactModel,
+  drives: Map<string, Drive>,
+  device: Instance,
+  contact: Contact,
+  tree: string,
+  pin: ReturnType<typeof devicePins>[number],
+  channel: ReturnType<typeof channelPinsV2>,
+  independent: boolean,
+) {
+  if (!device.placement) return;
+  const { net, name, point } = contact;
+  const { logical, resolver, project, passSwitches } = model;
+  const reading: Drive = drives.get(net) ?? {
+    inputs: [],
+    outputs: [],
+    channels: [],
+    ambiguous: false,
+  };
+  drives.set(net, reading);
+  // Do not infer an input-only tap on a driven node. Use the same
+  // directional classification as the signal graph for channel ties.
+  if (independent || passSwitches.has(device.id)) {
+    reading.ambiguous = true;
+    return;
+  }
+  const role = pinFlowRole(device, net, logical, resolver, new Map(), project);
+  const end = {
+    id: device.id,
+    control: !!channel,
+    point,
+    tree,
+    exit: pinExit(pin, device.placement),
+  };
+  if (
+    role.active &&
+    role.receive &&
+    (channel ? name === channel.gate : pin.role.includes("input"))
+  )
+    reading.inputs.push(end);
+  else if (role.active && role.drive && !channel && pin.role.includes("output"))
+    reading.outputs.push(end);
+  else if (role.active && role.drive && channel && name === channel.drain)
+    reading.channels.push(end);
+  else reading.ambiguous = true;
+}
+
+function addChannel(
+  model: ContactModel,
+  group: Group,
+  device: Instance,
+  p: Contact,
+  ch: NonNullable<ReturnType<typeof channelPinsV2>>,
+  contacts: Contact[],
+) {
+  const { id } = device;
+  const { logical, rails, resolver, project, passSwitches } = model;
+  group.conducting++;
+  const source = p.name === ch.source;
+  const other = contacts.find(
+    (t) => t.name === (source ? ch.drain : ch.source),
+  );
+  if (!other || other.net === p.net) return;
+  const branch = { id, inner: p, outer: other };
+  group.across.push({ ...branch, kind: "channel" });
+  const control = logical.pinNet(id, ch.gate);
+  const polarity = polarityV2(device, resolver, project);
+  if (
+    !polarity ||
+    !control ||
+    control === p.net ||
+    control === other.net ||
+    passSwitches.has(id)
+  )
+    return;
+  group.paths.push({ end: p, source, control, polarity, far: other });
+  if (!source && rails.has(other.net) && !rails.has(control))
+    group.drains.push({ ...branch, kind: polarity });
+}
+
+// A physical junction is identified by the base tree. Fanout, drive
+// roles and duplicate rail markers use the logical signal instead.
+export function groupContacts(model: ContactModel) {
+  const { devices, pins, base, logical, rails, resolver, project } = model;
+  const points = new Map<string, Contact[]>();
+  for (const { instanceId, pinName, point } of pins) {
+    const net = logical.pinNet(instanceId, pinName);
+    if (net === undefined) continue;
+    const list = points.get(instanceId) ?? [];
+    list.push({ name: pinName, net, point });
+    points.set(instanceId, list);
+  }
+  const drives = new Map<string, Drive>();
+  const groups = new Map<string, Group>();
+  for (const device of devices) {
+    const contacts = points.get(device.id);
+    if (!contacts) continue;
+    const channel = channelPinsV2(device, resolver, project);
+    const kind = deviceClassV2(device, resolver, project);
+    const all = devicePins(device, resolver);
+    const passive =
+      all.length === 2 &&
+      (kind === "resistor" || kind === "capacitor" || kind === "inductor");
+    const independent = kind === "voltage-source" || kind === "current-source";
+    for (const p of contacts) {
+      if (rails.has(p.net)) continue;
+      const tree = base.pinNet(device.id, p.name);
+      if (tree === undefined) continue;
+      const group: Group = groups.get(tree) ?? {
+        count: 0,
+        conducting: 0,
+        passives: [],
+        paths: [],
+        across: [],
+        drains: [],
+      };
+      groups.set(tree, group);
+      group.count++;
+      const conducting =
+        channel && (p.name === channel.drain || p.name === channel.source);
+      if (channel && conducting)
+        addChannel(model, group, device, p, channel, contacts);
+      if (passive) {
+        const outer = contacts.find((q) => q.name !== p.name);
+        if (outer && outer.net !== p.net)
+          group.passives.push({ id: device.id, kind, inner: p, outer });
+      }
+      const pin = all.find((t) => t.name === p.name);
+      if (
+        pin &&
+        (independent ||
+          conducting ||
+          channel?.gate === p.name ||
+          (!channel &&
+            (pin.role.includes("output") || pin.role.includes("input"))))
+      )
+        signalInterface(
+          model,
+          drives,
+          device,
+          p,
+          tree,
+          pin,
+          channel,
+          independent,
+        );
+    }
+  }
+  return { drives, groups, base, rails };
+}
+export type SignalGroups = ReturnType<typeof groupContacts>;

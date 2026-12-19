@@ -316,6 +316,11 @@ it.each([
 it("keeps the inverter name on the same side of the feedback wire as the inverter", () => {
   const document = structuredClone(draw(feedback()).final);
   const p = document.instances.find((i) => i.id === "a1")!.placement!.position;
+  // The V2 fixture can put the feedback path above or below the
+  // inverter. Start the V1 label check across that same return.
+  const feedbackY = document.instances.find((i) => i.id === "f")!.placement!
+    .position.y;
+  const dy = feedbackY > p.y ? 15 : -15;
   document.annotations.push({
     id: "name",
     kind: "instance-label",
@@ -323,8 +328,8 @@ it("keeps the inverter name on the same side of the feedback wire as the inverte
     anchor: {
       kind: "object",
       objectId: "a1",
-      localOffset: { x: 45, y: -15 },
-      fallbackPosition: { x: p.x + 45, y: p.y - 15 },
+      localOffset: { x: 45, y: dy },
+      fallbackPosition: { x: p.x + 45, y: p.y + dy },
     },
     alignment: "middle",
     rotation: 0,

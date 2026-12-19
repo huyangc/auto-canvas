@@ -40,11 +40,11 @@ export function stackSlotCandidatesV2(
   return { ordinary, branches };
 }
 
-export function countBrokenStackSlotsV2(
+export function brokenStackSlotsV2(
   stacks: readonly Stack[],
   candidates: readonly Stack[],
   placements: ReadonlyMap<string, Placement>,
-): number {
+) {
   const occupied = new Set<string>();
   const slot = (net: string, end: Stack["a"]) =>
     JSON.stringify([net, end.id, end.pin.name]);
@@ -56,5 +56,5 @@ export function countBrokenStackSlotsV2(
   return stacks.filter(
     ({ net, a, b }) =>
       !occupied.has(slot(net, a)) && !occupied.has(slot(net, b)),
-  ).length;
+  );
 }

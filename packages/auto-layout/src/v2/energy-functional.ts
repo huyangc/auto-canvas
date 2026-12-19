@@ -1,0 +1,499 @@
+import type { Point } from "@icm/model";
+import type { Stack } from "../stack-snap.js";
+import type { NetRoles } from "../net-roles.js";
+import {
+  buildMergedNetWires,
+  type RouteGeometryPair,
+} from "./energy-wire-merge.js";
+import {
+  type Contact,
+  type ContactModel,
+  type Channel,
+  type Element,
+  type Drive,
+  type Group,
+  type SignalGroups,
+  groupContacts,
+} from "./energy-contact-groups.js";
+
+type Wire = (tree: string, a: Point, b: Point) => boolean;
+function reverseControl({ inputs, outputs, channels, ambiguous }: Drive) {
+  const [target] = inputs;
+  if (
+    ambiguous ||
+    !target?.control ||
+    outputs.length ||
+    inputs.length !== 1 ||
+    !channels.length ||
+    channels.length > 2
+  )
+    return false;
+  const { tree, exit, point } = target;
+  return channels.every(
+    (t) =>
+      t.tree === tree &&
+      (t.point.x - point.x) * exit.x + (t.point.y - point.y) * exit.y < 0,
+  );
+}
+type Interface = Drive["inputs"][number];
+type Link = { from: Interface; to: Interface };
+
+function opposite(a: Interface, b: Interface) {
+  return a.exit.x === -b.exit.x && a.exit.y === -b.exit.y;
+}
+
+// Two outputs can fan out to matching receivers. Preserve the pair's
+// order, shared centre and depth, even when the receiving pin pitch is
+// wider than the transmitting one. Opposite sides are independent.
+function fanout(
+  a: Link,
+  b: Link,
+  devices: ReadonlyMap<string, ContactModel["devices"][number]>,
+) {
+  const p = devices.get(a.to.id),
+    q = devices.get(b.to.id);
+  if (
+    !p ||
+    !q ||
+    p === q ||
+    p.symbolId !== q.symbolId ||
+    p.symbolVariantId !== q.symbolVariantId ||
+    !opposite(a.from, a.to) ||
+    !opposite(b.from, b.to) ||
+    !opposite(a.from, b.to)
+  )
+    return false;
+  const along = a.from.exit.x ? "x" : "y",
+    across = along === "x" ? "y" : "x";
+  const x = a.from.point,
+    y = b.from.point,
+    u = a.to.point,
+    v = b.to.point;
+  return (
+    x[along] === y[along] &&
+    u[along] === v[along] &&
+    (u[along] - x[along]) * a.from.exit[along] > 0 &&
+    (x[across] - y[across]) * (u[across] - v[across]) > 0 &&
+    x[across] + y[across] === u[across] + v[across]
+  );
+}
+
+function misaligned(
+  model: ContactModel,
+  drives: Iterable<Drive>,
+  straight: Wire,
+) {
+  const groups = new Map<string, Link[]>();
+  for (const { outputs, inputs, channels, ambiguous } of drives) {
+    const [from] = outputs,
+      [to] = inputs;
+    if (
+      ambiguous ||
+      channels.length ||
+      !from ||
+      !to ||
+      outputs.length !== 1 ||
+      inputs.length !== 1 ||
+      from.tree !== to.tree
+    )
+      continue;
+    const pair = groups.get(from.id) ?? [];
+    pair.push({ from, to });
+    groups.set(from.id, pair);
+  }
+  let count = 0;
+  const devices = new Map(model.devices.map((d) => [d.id, d]));
+  for (const links of groups.values()) {
+    const [first, second] = links;
+    if (links.length === 2 && first && second && fanout(first, second, devices))
+      continue;
+    for (const { from: a, to: b } of links) {
+      const dx = b.point.x - a.point.x,
+        dy = b.point.y - a.point.y;
+      if (
+        !opposite(a, b) ||
+        dx * a.exit.x + dy * a.exit.y < 0 ||
+        dx * a.exit.y !== dy * a.exit.x ||
+        !straight(a.tree, a.point, b.point)
+      )
+        count++;
+    }
+  }
+  return count;
+}
+// Use the midpoint of the two source contacts rather than an axis
+// through a symbol origin. A bias bank or a shared gate is ambiguous.
+function tailOffset(paths: Channel[]) {
+  if (paths.length !== 3) return 0;
+  const [a, b] = paths.filter((t) => t.source),
+    l = paths.filter((t) => !t.source);
+  const c = l[0];
+  if (
+    !a ||
+    !b ||
+    !c ||
+    a.polarity !== b.polarity ||
+    b.polarity !== c.polarity ||
+    a.control === b.control ||
+    a.far.net === b.far.net
+  )
+    return 0;
+  const axis = c.far.point.x === c.end.point.x ? "x" : "y";
+  const p = a.end.point[axis],
+    q = b.end.point[axis],
+    r = c.end.point[axis];
+  return p === q ? 0 : Math.min(1, Math.abs(p + q - 2 * r) / Math.abs(q - p));
+}
+
+// Walk only an unbranched passive feed. A shared node, a different
+// physical tree, another input or a ring makes the origin ambiguous.
+function upstream(
+  start: Element,
+  drives: ReadonlyMap<string, Drive>,
+  groups: ReadonlyMap<string, Group>,
+  base: NetRoles,
+) {
+  let member = start;
+  const visited = new Set<string>();
+  while (!visited.has(member.id)) {
+    visited.add(member.id);
+    const net = member.outer.net;
+    const tree = base.pinNet(member.id, member.outer.name);
+    if (tree === undefined) return;
+    const from = drives.get(net);
+    if (from) {
+      const [driver] = from.outputs;
+      return !from.ambiguous &&
+        from.outputs.length === 1 &&
+        driver?.tree === tree &&
+        !from.channels.length &&
+        !from.inputs.length
+        ? driver
+        : undefined;
+    }
+    const group = groups.get(tree);
+    if (!group || group.count !== 2 || group.passives.length !== 2) return;
+    const next = group.passives.find((q) => q.id !== member.id);
+    if (!next) return;
+    member = next;
+  }
+}
+
+// In a feed-forward capacitive network the upstream coupling capacitor
+// can continue directly into the next input, while a shunt drops from
+// that run. Do not demand a broken signal path to line up the two caps.
+function coupledInput(
+  a: Element,
+  b: Element,
+  tree: string,
+  signals: SignalGroups,
+  straight: Wire,
+) {
+  const { rails, drives, groups, base } = signals;
+  const [pass, shunt] = rails.has(a.outer.net) ? [b, a] : [a, b];
+  if (
+    !pass ||
+    !shunt ||
+    pass.kind !== "capacitor" ||
+    !rails.has(shunt.outer.net) ||
+    rails.has(pass.outer.net)
+  )
+    return false;
+  const driver = upstream(pass, drives, groups, base);
+  const to = drives.get(pass.inner.net);
+  const input = to?.inputs[0];
+  if (
+    !driver ||
+    !to ||
+    to.inputs.length !== 1 ||
+    !input ||
+    input.id === driver.id ||
+    input.tree !== tree
+  )
+    return false;
+  const along = input.exit.x ? "x" : "y",
+    across = along === "x" ? "y" : "x";
+  const sign = input.exit[along];
+  const [p, q, r, s] = [
+    pass.outer.point,
+    pass.inner.point,
+    shunt.inner.point,
+    shunt.outer.point,
+  ];
+  const spine = { ...r, [across]: input.point[across] };
+  return (
+    p[across] === input.point[across] &&
+    q[across] === p[across] &&
+    sign * (p[along] - q[along]) > 0 &&
+    sign * (q[along] - r[along]) > 0 &&
+    sign * (r[along] - input.point[along]) > 0 &&
+    r[along] === s[along] &&
+    (r[across] - spine[across]) * (s[across] - r[across]) >= 0 &&
+    straight(tree, q, input.point) &&
+    straight(tree, spine, r)
+  );
+}
+
+function distance(a: Contact, b: Contact) {
+  return Math.abs(a.point.x - b.point.x) + Math.abs(a.point.y - b.point.y);
+}
+// Measure an exposed internal link in units of the two elements
+// themselves. The excess tends to one as they move far apart.
+function separation(a: Element, b: Element, link: number) {
+  const span = distance(a.inner, a.outer) + distance(b.inner, b.outer);
+  return span > 0 && link > span ? 1 - span / link : 0;
+}
+// Resolve the owner by both signal nets, independent of the passive
+// pin order. A capacitor from an input to ground is never a return.
+// Parallel gain cells do not have a unique owner for this inference.
+function displacedBridge(
+  { inner, outer, id, kind }: Element,
+  { base, drives }: SignalGroups,
+) {
+  if (kind !== "capacitor" && kind !== "resistor") return 0;
+  const a = drives.get(inner.net),
+    b = drives.get(outer.net);
+  const tree = base.pinNet(id, inner.name),
+    far = base.pinNet(id, outer.name);
+  if (!a || !b || a.ambiguous || b.ambiguous || !tree || !far) return 0;
+  const input = a.inputs.find((i) => i.tree === tree);
+  if (!input || a.inputs.length !== 1) return 0;
+  const matches = [...b.outputs, ...b.channels].filter(
+    (o) => o.tree === far && o.id === input.id,
+  );
+  const [output] = matches;
+  if (!output || matches.length !== 1) return 0;
+  const p = input.point,
+    q = output.point;
+  const axis = inner.point.x === outer.point.x ? "y" : "x";
+  const run = outer.point[axis] - inner.point[axis];
+  // A block reads along its input axis. A gate and a drain can be
+  // bridged from either side as long as the two ends are in order.
+  if (!input.control && !input.exit[axis]) return 1;
+  if (run * (q[axis] - p[axis]) <= 0) return 1;
+  // Limit the return loop in the perpendicular direction as well.
+  // A remote capacitor can be perfectly centred on the signal axis.
+  // Use the contacts of both devices as the local length scale.
+  const across = axis === "x" ? "y" : "x";
+  const separation = Math.max(
+    Math.min(p[across], q[across]) - inner.point[across],
+    inner.point[across] - Math.max(p[across], q[across]),
+  );
+  const span = Math.max(
+    Math.abs(run),
+    Math.abs(q.x - p.x) + Math.abs(q.y - p.y),
+  );
+  if (separation > 2 * span) return 1;
+  const mid = (inner.point[axis] + outer.point[axis]) / 2;
+  const lead = input.control ? Math.abs(run) : 0;
+  return Number(
+    mid < Math.min(p[axis], q[axis]) - lead ||
+      mid > Math.max(p[axis], q[axis]) + lead,
+  );
+}
+function staggered(bank: Element[]) {
+  const levels = new Map<string, number>();
+  let aligned = 0;
+  for (const member of bank) {
+    const a = member.inner.point,
+      b = member.outer.point;
+    const axis = a.x === b.x ? "y" : "x";
+    const direction = axis + Math.sign(b[axis] - a[axis]);
+    for (const [kind, position] of [
+      a[axis],
+      b[axis],
+      (a[axis] + b[axis]) / 2,
+    ].entries()) {
+      const key = direction + "/" + kind + "/" + position;
+      const count = (levels.get(key) ?? 0) + 1;
+      levels.set(key, count);
+      aligned = Math.max(aligned, count);
+    }
+  }
+  return bank.length - aligned;
+}
+
+// Compare the average pitch to two device lengths. One bank has
+// one spacing penalty, even if many members share its two buses.
+function bankSpacing(bank: Element[]) {
+  let left = Infinity,
+    top = Infinity,
+    right = -Infinity,
+    bottom = -Infinity,
+    total = 0;
+  for (const { inner, outer } of bank) {
+    const x = (inner.point.x + outer.point.x) / 2;
+    const y = (inner.point.y + outer.point.y) / 2;
+    left = Math.min(left, x);
+    right = Math.max(right, x);
+    top = Math.min(top, y);
+    bottom = Math.max(bottom, y);
+    total += distance(inner, outer);
+  }
+  const pitch = (right - left + bottom - top) / (bank.length - 1);
+  return pitch > 0 ? Math.max(0, 1 - (2 * total) / (bank.length * pitch)) : 0;
+}
+// A parallel branch must share both contacts. Keep split power
+// markers on one logical rail but require the same physical trees
+// for signal nets. Only charge once if both contacts are signals.
+function besideCost(
+  tree: string,
+  group: Group,
+  base: NetRoles,
+  rails: ReadonlyMap<string, string>,
+) {
+  const pairs = new Map<string, Element[]>();
+  for (const arm of [...group.passives, ...group.across]) {
+    const rail = rails.has(arm.outer.net);
+    const far = rail ? arm.outer.net : base.pinNet(arm.id, arm.outer.name);
+    if (!far || (!rail && tree >= far)) continue;
+    const bin = pairs.get(far) ?? [];
+    bin.push(arm);
+    pairs.set(far, bin);
+  }
+  let cost = 0,
+    misaligned = 0;
+  for (const bin of pairs.values()) {
+    const passive = bin.filter((t) => t.kind !== "channel");
+    const [a, b] = bin;
+    if (!a || !b) continue;
+    const active = bin.filter((t) => t.kind === "channel");
+    if (active.length >= 2) misaligned += staggered(active);
+    if (!passive.length) continue;
+    // Do not pick two arbitrary elements from a larger bank, even
+    // if it is drawn beside an active load. Use the most common
+    // alignment, allowing unequal symbol lengths on a shared bus.
+    if (passive.length >= 2) misaligned += staggered(passive);
+    if (passive.length > 2) cost += bankSpacing(passive);
+    else if (passive.length === 2 || bin.length === 2)
+      cost += separation(
+        a,
+        b,
+        (distance(a.inner, b.inner) + distance(a.outer, b.outer)) / 2,
+      );
+  }
+  return { cost, misaligned };
+}
+function through(a: Element, b: Element, tree: string, straight: Wire) {
+  const path = [a.outer.point, a.inner.point, b.inner.point, b.outer.point];
+  return (["x", "y"] as const).some((axis) => {
+    const across = axis === "x" ? "y" : "x";
+    const dir = Math.sign(b.outer.point[axis] - a.outer.point[axis]);
+    return (
+      path.every((p, i) => {
+        const q = path[i - 1];
+        return (
+          !q ||
+          (q[across] === p[across] &&
+            (i === 2
+              ? dir * (p[axis] - q[axis]) >= 0
+              : dir * (p[axis] - q[axis]) > 0))
+        );
+      }) && straight(tree, a.inner.point, b.inner.point)
+    );
+  });
+}
+
+function directRun(routes: readonly RouteGeometryPair[]): Wire {
+  let wires: ReturnType<typeof buildMergedNetWires> | undefined;
+  return (tree, a, b) => {
+    if (!routes.length || (a.x === b.x && a.y === b.y)) return true;
+    wires ??= buildMergedNetWires(routes, "base");
+    const branches = wires.get(tree);
+    if (!branches) return true;
+    const axis = a.x === b.x ? "y" : "x",
+      level = axis === "y" ? a.x : a.y;
+    const lines = axis === "y" ? branches.vert : branches.horiz;
+    return lines.some(
+      (t) =>
+        t.line === level &&
+        t.lo <= Math.min(a[axis], b[axis]) &&
+        t.hi >= Math.max(a[axis], b[axis]),
+    );
+  };
+}
+
+export function functionalDefects(
+  model: ContactModel,
+  stacks: readonly Stack[],
+  routes: readonly RouteGeometryPair[],
+) {
+  const signals = groupContacts(model);
+  const { groups, drives, base, rails } = signals;
+  const straight = directRun(routes);
+  let displacedBridges = 0,
+    misalignedLoads = 0,
+    tails = 0,
+    parallelSeparation = 0,
+    seriesSeparation = 0,
+    splitDividers = 0,
+    splitOutputColumns = 0,
+    alreadyStacked = 0;
+  for (const [tree, group] of groups) {
+    const { passives, conducting, drains, count } = group;
+    for (const arm of passives)
+      displacedBridges += displacedBridge(arm, signals);
+    if (passives.length || group.across.length >= 2) {
+      const loads = besideCost(tree, group, base, rails);
+      parallelSeparation += loads.cost;
+      misalignedLoads += loads.misaligned;
+    }
+    if (conducting === 3) tails += tailOffset(group.paths);
+    const [u, v] = drains;
+    if (
+      conducting === 2 &&
+      u &&
+      v &&
+      u.kind !== v.kind &&
+      rails.get(u.outer.net) !== rails.get(v.outer.net) &&
+      !through(u, v, tree, straight)
+    ) {
+      splitOutputColumns++;
+      if (
+        stacks.some(
+          ({ net, a, b }) =>
+            net === u.inner.net &&
+            ((a.id === u.id && b.id === v.id) ||
+              (a.id === v.id && b.id === u.id)),
+        )
+      )
+        alreadyStacked++;
+    }
+    const [a, b] = passives;
+    if (passives.length !== 2 || !a || !b || a.outer.net === b.outer.net)
+      continue;
+    if (count === 2)
+      seriesSeparation += separation(a, b, distance(a.inner, b.inner));
+    const drive = drives.get(a.inner.net);
+    if (
+      !drive?.inputs.some((input) => input.tree === tree) ||
+      drive?.ambiguous ||
+      drive?.outputs.length ||
+      drive?.channels.length ||
+      a.kind !== b.kind ||
+      a.kind === "inductor"
+    )
+      continue;
+    if (rails.get(a.outer.net) === rails.get(b.outer.net)) continue;
+
+    if (
+      !through(a, b, tree, straight) &&
+      !coupledInput(a, b, tree, signals, straight)
+    )
+      splitDividers++;
+  }
+  const misalignedDrives = misaligned(model, drives.values(), straight);
+  const reverseControls = [...drives.values()].filter(reverseControl).length;
+  return {
+    displacedBridges,
+    tailOffset: tails,
+    misalignedLoads,
+    reverseControls,
+    misalignedDrives,
+    parallelSeparation,
+    splitDividers,
+    splitOutputColumns,
+    seriesSeparation,
+    alreadyStacked,
+  };
+}

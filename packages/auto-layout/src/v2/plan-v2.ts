@@ -1,5 +1,8 @@
+import { initialColumns } from "./intent-columns.js";
 import {
   finishBranchSpacingV2,
+  prepareIntentV2,
+  finishIntentV2,
   prepareBranchesV2,
   prepareTopologyV2,
   topologyLayoutsV2,
@@ -57,7 +60,7 @@ import { refineRoutedLayoutV2 } from "./post-route-refine.js";
 import { routeVisualCostV2 } from "./router-rails.js";
 import type {
   CompiledCircuitIR,
-  EnergyBreakdownV2,
+  RoutingEnergyV2,
   PlacementCandidateV2,
   RoutedLayoutV2,
 } from "./types.js";
@@ -74,13 +77,13 @@ function rankEmittedCandidatesV2(
   | {
       kind: "passed";
       outcome: EmitOutcomeV2;
-      energy: EnergyBreakdownV2;
+      energy: RoutingEnergyV2;
       index: number;
     }
   | { kind: "refused"; result: AutoLayoutResult }
   | { kind: "failed"; reasons: string[] } {
   let bestPassed:
-    | { outcome: EmitOutcomeV2; energy: EnergyBreakdownV2; index: number }
+    | { outcome: EmitOutcomeV2; energy: RoutingEnergyV2; index: number }
     | undefined;
   let firstRefusal: EmitOutcomeV2 | undefined;
   let lastFailureReasons: string[] = [];
@@ -457,6 +460,12 @@ export function planAutoLayoutV2(
         const primary = allFixed
           ? [fixedPlacementCandidate(document, compiled)]
           : generateCandidates(options);
+        // Derive the signal and branch arrangements while both
+        // primary placements still exist. Keep the ordinary routing
+        // quota and its fallback unchanged.
+        const columnPlans = fixed.size
+          ? []
+          : initialColumns(compiled, primary, options);
         routeCandidates(primary);
         const primaryRouteCount = routedList.length;
 
@@ -531,6 +540,16 @@ export function planAutoLayoutV2(
                 options,
                 stopped,
                 prepared,
+              )
+            : undefined;
+          const intentPlans = canProject
+            ? prepareIntentV2(
+                ir,
+                layouts[0],
+                resolver,
+                options,
+                stopped,
+                columnPlans,
               )
             : undefined;
           // Stage 4: Emit transaction edits, polish labels, and score with Energy v2 + Gate 0
@@ -720,6 +739,7 @@ export function planAutoLayoutV2(
             return passed(winnerLayout);
           const topology = (drawing: typeof original) => {
             if (retain(drawing)) return passed(drawing);
+            let ordinary: Drawing | undefined;
             const chosenTopology = topologyLayoutsV2(
               ir,
               refined.routed,
@@ -732,15 +752,32 @@ export function planAutoLayoutV2(
               stopped,
               retain,
               earlyBranches,
+              (before) => {
+                ordinary = before;
+              },
             );
+            const spaced = finishBranchSpacingV2(
+              ir,
+              refined.routed,
+              chosenTopology,
+              resolver,
+              options,
+              stopped,
+            );
+            if (!intentPlans || retain(spaced)) return passed(spaced);
             return passed(
-              finishBranchSpacingV2(
+              finishIntentV2(
                 ir,
                 refined.routed,
-                chosenTopology,
+                intentPlans,
+                spaced,
                 resolver,
                 options,
+                emitClearLayout,
+                (o, s) => finishTrial(o, s, comparable),
                 stopped,
+                retain,
+                ordinary,
               ),
             );
           };

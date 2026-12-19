@@ -717,6 +717,7 @@ export function measurePlacementProxyV2(
       ir.logicalRoles,
       ir.effectiveRails,
       ir.stacks,
+      "proposal",
     );
     for (const [index, [aId, bId]] of st.symmetry.pairs.entries()) {
       const ia = ir.instances.get(aId);

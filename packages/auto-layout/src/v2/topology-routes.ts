@@ -108,15 +108,45 @@ function choose(field: Field, netId: string, family: RouteChoices) {
   const choices = single
     ? branches(family, ir.grid, () => available >= 2 && least > 2)
     : family.choices;
+  // When a terminal is reattached to the same tap from another
+  // direction, the two choices differ only in their last line.
+  let previous: Point[][] | undefined,
+    prefix: ({ runs: Segment[]; cost: number } & Allowance) | undefined;
   trial: for (const lines of choices) {
     if (stop()) return;
+    let reuse = false;
+    if (
+      !single &&
+      previous &&
+      lines.length > 1 &&
+      lines.length === previous.length
+    ) {
+      let i = 0;
+      while (i < lines.length - 1 && lines[i] === previous[i]) i++;
+      reuse = i === lines.length - 1;
+      // An invalid prefix stays invalid, even if the cost bound fell.
+      if (reuse && (!prefix || prefix.cost >= least)) continue;
+    }
+    previous = lines;
+    if (!reuse) prefix = undefined;
     let cost = 0,
       wire = 0,
       turns = 0,
       rails = 0,
       signals = 0;
-    const runs: Segment[] = [];
-    for (const line of lines) {
+    let runs: Segment[] = [],
+      startAt = 0;
+    if (prefix) {
+      ({ wire, cost, turns, signals, rails } = prefix);
+      runs = prefix.runs.slice();
+      startAt = lines.length - 1;
+    }
+    for (let j = startAt; j < lines.length; j++) {
+      if (!single && j === lines.length - 1 && j > 0 && !prefix) {
+        prefix = { wire, cost, turns, signals, rails, runs: runs.slice() };
+      }
+      const line = lines[j];
+      if (!line) continue trial;
       const [start, first] = line;
       const end = line.at(-1),
         last = line.at(-2);
@@ -204,6 +234,7 @@ export function movedParts(
   ir: CompiledCircuitIR,
   state: Estimate,
   move: Action,
+  regroup = false,
 ) {
   const { graph } = state;
   if (!Array.isArray(move)) {
@@ -220,8 +251,7 @@ export function movedParts(
       joints: new Map<Point, Point>(),
     };
   }
-  const parts = new Map(graph.parts),
-    changed = new Set<string>(),
+  const edits = new Map<string, Part>(),
     joints = new Map<Point, Point>();
   for (const c of move) {
     if ("tap" in c) {
@@ -229,7 +259,7 @@ export function movedParts(
       if (!current) return;
       joints.set(current, c.at);
     } else {
-      const base = parts.get(c.id);
+      const base = edits.get(c.id) ?? graph.parts.get(c.id);
       if (
         !base ||
         base.instance.fixed ||
@@ -245,20 +275,32 @@ export function movedParts(
         continue;
       const next = makePart(base.instance, c.at);
       if (!next) return;
-      parts.set(c.id, next);
-      changed.add(c.id);
+      edits.set(c.id, next);
     }
   }
-  if (!changed.size && !joints.size) return;
-  for (const id of changed) {
-    const box = parts.get(id)?.box;
-    if (!box) return;
-    for (const [k, part] of parts)
-      if (id !== k && rectsOverlap(box, part.box, 0.85 * ir.grid)) return;
+  if (!edits.size && !joints.size) return;
+  // Allow a slightly tighter provisional lane for a group. The final
+  // drawing still has to retain the previous clearances and tight gaps.
+  const margin = (regroup ? 0.75 : 0.85) * ir.grid;
+
+  // Reject collisions before copying the complete placement map. A
+  // vacated box does not block another member of the same joint move.
+  for (const [id, next] of edits) {
+    for (const placed of graph.parts.values()) {
+      if (
+        rectsOverlap(next.box, placed.box, margin) &&
+        !edits.has(placed.instance.id)
+      )
+        return;
+    }
+    for (const [other, moved] of edits) {
+      if (id !== other && rectsOverlap(next.box, moved.box, margin)) return;
+    }
   }
+  const changed = new Set(edits.keys());
   const endpoint = (p: End): End | undefined => {
     if (p.outward)
-      return changed.has(p.id) ? parts.get(p.id)?.pins.get(p.name) : p;
+      return edits.has(p.id) ? edits.get(p.id)?.pins.get(p.name) : p;
     const to = joints.get(p.id);
     return to ? { ...to, id: to } : p;
   };
@@ -270,13 +312,19 @@ export function movedParts(
     for (const lead of graph.incident.get(id) ?? []) {
       const a = endpoint(lead.a),
         b = endpoint(lead.b);
-      if (!a || !b || same(a, b)) return;
+      if (!a || !b) return;
+      // A pin may land on an old junction during alignment. Its zero
+      // length branch cannot survive, but a new tree can use the pin
+      // itself as the branch point. Two pins still cannot coincide.
+      if (same(a, b) && (!regroup || !!a.outward === !!b.outward)) return;
       if (unchanged(a, lead.a) && unchanged(b, lead.b)) continue;
       affected.set(lead, [a, b]);
     }
   }
   if (!affected.size) return;
-  return { parts, changed, joints, affected };
+  const parts = edits.size ? new Map(graph.parts) : graph.parts;
+  for (const [id, part] of edits) parts.set(id, part);
+  return { parts, changed, joints, affected, regroup };
 }
 
 function* branches(
@@ -386,6 +434,11 @@ export function* routes(
     const lines = new Map<Point[], Point[]>();
     for (const [lead, [a, b]] of affected) {
       if (lead.tree === renew) continue;
+      // A collapsed arm needs a new tree, not a zero-length wire.
+      if (same(a, b)) {
+        failed = lead.tree;
+        return;
+      }
       const line = choose(world, lead.tree.netId, {
         a,
         b,
@@ -429,7 +482,7 @@ export function* routes(
           ? { a, b, line: [] }
           : {
               pins: contacts,
-              choices: trees(leads, anchors, contacts, ir.grid),
+              choices: trees(leads, anchors, contacts, ir.grid, change.regroup),
               span: [contacts.values(), ...tree.polylines],
             },
       );

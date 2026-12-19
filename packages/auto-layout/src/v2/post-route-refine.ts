@@ -22,7 +22,7 @@ import {
   mergedNetSegments,
   properCrossingHit,
 } from "./energy-wire-merge.js";
-import { compareEnergyV2, computeEnergyV2 } from "./energy.js";
+import { compareEnergyV2, computeEnergyV2, routingEnergyV2 } from "./energy.js";
 import { emitAndPolishLayoutV2, type EmitOutcomeV2 } from "./label-and-emit.js";
 import type { MarkerAnchorV2 } from "./marker-anchors.js";
 import { routeLayoutV2 } from "./pathfinder-router.js";
@@ -55,14 +55,15 @@ import type {
   CompiledCircuitIR,
   CompiledNetV2,
   EnergyBreakdownV2,
+  RoutingEnergyV2,
   PlacementCandidateV2,
   RoutedLayoutV2,
 } from "./types.js";
 
-interface EvaluatedLayoutV2 {
+interface EvaluatedLayoutV2<T extends RoutingEnergyV2 = RoutingEnergyV2> {
   routed: RoutedLayoutV2;
   outcome: EmitOutcomeV2;
-  energy: EnergyBreakdownV2;
+  energy: T;
 }
 
 const pointKey = ({ x, y }: Point) => `${x},${y}`;
@@ -425,7 +426,22 @@ function swapColumns(
   return perturbation(ir, candidate, moves, [a.members, b.members]);
 }
 
+type Refinement<T extends RoutingEnergyV2> = [
+  ir: CompiledCircuitIR,
+  initial: EvaluatedLayoutV2<T>,
+  resolver: SymbolResolver,
+  options: AutoLayoutOptions,
+  probes?: readonly MarkerAnchorV2[],
+  onWinner?: (outcome: EmitOutcomeV2) => void,
+];
+
 /** Try a bounded set of edits against the same electrical and energy checks as the finalists. */
+export function refineRoutedLayoutV2(
+  ...args: Refinement<EnergyBreakdownV2>
+): EvaluatedLayoutV2<EnergyBreakdownV2>;
+export function refineRoutedLayoutV2(
+  ...args: Refinement<RoutingEnergyV2>
+): EvaluatedLayoutV2;
 export function refineRoutedLayoutV2(
   ir: CompiledCircuitIR,
   initial: EvaluatedLayoutV2,
@@ -434,6 +450,13 @@ export function refineRoutedLayoutV2(
   probes: readonly MarkerAnchorV2[] = [],
   onWinner?: (outcome: EmitOutcomeV2) => void,
 ): EvaluatedLayoutV2 {
+  // Keep the incumbent and every replacement on the same scale. The
+  // planner still has a later functional pass. A standalone caller
+  // may have supplied a completed drawing with full energy instead.
+  const score =
+    "splitDividers" in initial.energy.details
+      ? computeEnergyV2
+      : routingEnergyV2;
   const markers = new Set(
     ir.cleaned.instances
       .filter((inst) => isMarkerV2(inst, resolver))
@@ -471,7 +494,7 @@ export function refineRoutedLayoutV2(
       probes,
     );
     if (!outcome?.gate0.ok || stopped()) return false;
-    const energy = computeEnergyV2(outcome.finalDocument, resolver);
+    const energy = score(outcome.finalDocument, resolver);
     if (
       stopped() ||
       compareEnergyV2(energy, best.energy) >= 0 ||

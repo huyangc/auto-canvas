@@ -2506,7 +2506,10 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   wires. If it fails, permit up to four further proposals from that guide
   within the existing sweeps. Retain at most one candidate per start.
   Compare them after the ordinary winner is complete, including
-  a straight winner that may still have longer wires.
+  a straight winner that may still have longer wires. Compare the
+  prepared branch and column proposals using the emitted geometry.
+  The routing estimate counts elbows at shared taps that become
+  junctions when the drawing is split into wires.
   The search from the finished drawing uses the existing
   limits up to 96 instances, eligibility checks, 100 ms reserve and
   interruption rules.
@@ -2610,6 +2613,142 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   verified contraction. Replay with the existing channel checks,
   including both energy comparisons against the selected drawing.
   Keep the selected edits intact if any requirement fails.
+
+- **V2 initial placements by circuit function.** Before routing the
+  primary placements, take up to two of them as independent sources
+  of candidate geometry. Read their actual contacts and pin normals.
+  On non-supply signals estimate the span, the need for an extra turn
+  and which sides of the symbols face the other contacts. Try changing
+  the control side of a channel around its conduction line, moving a
+  whole column with it or changing a neighbouring stage at the same time.
+  Consider sliding a column without changing the control side only
+  when its estimated cost does not increase. Allow a level change or
+  reflection to explore small estimated losses. Estimate each affected
+  signal once, including the receivers that stay put.
+  Include positions for parallel loads and returns across the input and
+  output of a single stage. Require both electrical ends for a parallel
+  group. Sharing a supply alone is insufficient.
+
+  Keep the ordinary routing quota and fallback. On a complete guide
+  project the ordered moves, alone or with their connected neighbours
+  and reflections, into the available channels. Retain one complete
+  alternative before emitting edits. Compare it to the ordinary result
+  after local branch placement and spacing. The precomputed positions
+  also provide starts for another search on the verified geometry.
+  Keep separate searches for a two-element series branch and for
+  control paths. A series branch can straddle a turn. A sensed divider
+  can place both elements around its midpoint and return that tap to
+  its receiver. A passive on a drive signal can leave a straight run
+  between driver and gate. Try separating junctions from crossings.
+
+  This search requires an eligible, unfixed native layout without a
+  deadline and a budget of at least two evaluations. Use the same
+  topology size and route limits as the earlier projections. Per sweep,
+  consider at most 3,600 column or series proposals or 1,200 signal
+  proposals. Compare at most six emitted trials per search. If an
+  intermediate winner still has a split divider or a misaligned drive,
+  allow four independent signal trials from the original drawing.
+  Only a new winner can trigger three more alignment and three more
+  compaction trials. Allow a single refinement of an unlabelled winner.
+  Keep a verified drawing available through interruption.
+
+  If a proposed drive runs into other symbols, keep an option that
+  moves their straight vertical runs as a group. Try a shift to either
+  side within six grid steps. Consider it only for a nonnegative
+  estimated gain on up to three channel devices, with at most eight
+  neighbouring anchors. Reject a shared or fixed blocker. Retest all
+  collisions, routes, contact groups and final costs after the move.
+
+  In the projected searches, account for a crossing within one grid
+  step of a branching point on either participating lead. Count the
+  crossing once even if several branches are close. This estimate can
+  change trial order. Complete drawings use the actual visible dots.
+
+  For alternatives that reattach one terminal, the approaches can
+  share every line except the last. Reuse the checked leading lines
+  only when their objects match in order within the same signal and
+  obstacle field. Reject a failed prefix, but allow another approach
+  if only the final leg failed. Keep the original order, interruption
+  checks and budget accounting. Check the proposed boxes against the
+  stationary and jointly moved devices before copying a placement.
+
+  Preserve established axes, ordered stages, matched branches and
+  feedback paths. Do not widen the separation or transverse offset of
+  the two drains in a complementary output column. Preserve centred
+  junctions by their terminal subtrees. A straight, centred control
+  path can replace a centred tee with one passive arm. A long series
+  link can shorten from a single leaf facing a fork. A mirrored
+  supply stub can yield to the alignment of both ends of the same
+  two loads. An existing junction can become a pin if the tree is
+  rebuilt through the pin. Validate the complete edit replay, terminal
+  partitions, clearance, drawing readability and Gate 0. Keep attached
+  wire notes stationary during this optional pass even if the same net
+  is rerouted. Retain the existing ownership checks for device labels.
+
+  Compare with the verified incumbent under the same full energy.
+  Require a strict decrease in both the ordered and summed scores.
+  Keep counts of crossings, visible corners and individual functional
+  defects non-increasing. Allow up to the smaller of four grid steps and
+  eight percent extra wire only if a crossing or visible corner goes
+  away. Apply the same absolute wire allowance per feedback component
+  and keep its turns and crossings non-increasing. A geometric bend
+  may replace a sideways pin departure when the visible corner count
+  does not increase.
+
+  Keep the verified drawing from immediately before the joint
+  placement search. After the final refinement, if only shortening the
+  wire has left a less readable result, this earlier drawing can still
+  win. Require equal crossing and visible corner counts, no increase
+  in any other absolute defect and strictly lower full energy under
+  both comparisons. Rebuild both routed graphs. Preserve the current
+  functional relationships and every feedback component's crossing,
+  turn and wire limits even when the whole drawing ties on crossings
+  and turns. If either graph cannot be recovered, or on interruption,
+  keep the current drawing. This can forgo a previous wire saving.
+  The wire allowance for generating new placements remains unchanged.
+
+- **V2 functional energy.** Keep the ordinary wiring metric for
+  intermediate candidates, whose branches can still change. Compare
+  full drawings with `computeEnergyV2`. The new terms use the existing
+  route scale, dividing the cost by the number of non-marker instances
+  with a minimum denominator of one. Topology, structural faults and spatial economy retain
+  their tiers. The full score is comparable across drawings scored with
+  this formula. Cross-version comparisons require scoring both drawings
+  again with the same formula.
+
+  - If several column pairs compete for a shared load, use the
+    nearest axis within the existing tolerance. During placement and
+    trial routing, retain the first equally close guide in proposal
+    order while pitch can still change. On a complete drawing, resolve
+    equal offsets
+    by the shorter sum of the two Manhattan distances between device
+    centres, considering either correspondence. Keep separate axes
+    when geometry gives no unique choice. For differential inputs and
+    cross-coupled pairs, check each parallel finger against the other
+    branch. Only an actual reflection qualifies for the corresponding
+    signal direction exemption.
+  - Charge 480 per split sensed divider or displaced stage return. A
+    divider has two like passive arms on distinct outside nets, at
+    least one supply, and an undriven tap sensed by an active input.
+    Check the order of all four contacts and the actual intervening
+    wire. Allow a coupling capacitor to continue directly to the input
+    with a shunt at the tap. Identify a return by both the input and
+    the output of one owner. Check contact order, span and distance
+    from the owner, independent of the passive's pin numbering.
+  - Charge 300 for a broken complementary output column unless the
+    same missing stack already contributes a penalty. Use 300 per
+    misaligned direct drive, reversed single control, displaced member
+    of a parallel bank, or crossing within one grid step of a visible
+    junction on a participating net. Keep the existing exemption for
+    eligible cross-coupled wires. Ordered symmetric fanout from two
+    outputs can have a different receiver pitch.
+  - Use bounded losses of at most 300 per internal series or parallel
+    spacing measurement and per offset tail branch. Scale separation
+    by element length. Compare the tail with the midpoint of the two
+    source contacts. Avoid inferring a pair from an ambiguous shared
+    bias, a switch or a control tied to its own conduction path.
+    Count physical signal trees separately. Supply returns can share
+    a logical rail across local markers.
 
 - **V2 alternatives for long connections.** After finishing the native
   winner, try to shorten connections across columns or rows. Work from

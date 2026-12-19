@@ -6,7 +6,7 @@ import {
   type ElectricalTopologyProjection,
 } from "@icm/derived";
 import { plannedGeometry } from "../planning-reuse.js";
-import type { Placement } from "../types.js";
+import type { AutoLayoutOptions, Placement } from "../types.js";
 import { placementEscapeBoundsV2, poseOf } from "./placer-scoring.js";
 import type {
   CompiledCircuitIR,
@@ -20,6 +20,28 @@ import type {
 
 // Above this size the planner needs to share a sweep across devices.
 export const largeLayout = 22;
+
+export function canSearchTopology(
+  ir: CompiledCircuitIR,
+  options: AutoLayoutOptions,
+) {
+  const doc = ir.source;
+  return (
+    (options.search?.evaluations ?? 24) >= 2 &&
+    !options.partition &&
+    !options.fixedInstanceIds?.size &&
+    !doc.constraints.length &&
+    !doc.layoutGroups.length &&
+    ir.instances.size >= 3 &&
+    ir.instances.size <= 96 &&
+    ir.nets.size <= 128 &&
+    ![...ir.instances.values()].some((i) => i.fixed) &&
+    !doc.noConnects.length &&
+    !doc.inductorCouplings?.length &&
+    (doc.drafting?.objects.length ?? 0) <= 64 &&
+    !doc.drafting?.objects.some((o) => o.locked)
+  );
+}
 
 // Emission and refinement can split a wire or insert a junction.
 export function comparable(doc: SchematicDocument) {
@@ -110,7 +132,7 @@ export function makePart(
   };
 }
 
-function graphParts(
+export function graphParts(
   ir: CompiledCircuitIR,
   placements: ReadonlyMap<string, Placement>,
 ) {

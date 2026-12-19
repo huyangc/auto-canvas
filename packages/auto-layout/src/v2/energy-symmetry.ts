@@ -22,6 +22,7 @@ import {
 
 type ProjectDefs = Pick<CircuitProject, "componentDefinitions">;
 type Pair = readonly [string, string];
+export type SymmetryStageV2 = "proposal" | "drawing";
 
 export function namedPinsReflectV2(
   a: Instance,
@@ -178,14 +179,51 @@ export function localSymmetryAxesV2(
   roles: NetRoles,
   rails: ReadonlyMap<string, "supply" | "ground">,
   stacks: readonly Stack[],
+  stage: SymmetryStageV2 = "drawing",
 ) {
-  const pairMid = pairs.map(([a, b]) => {
-    const pa = centres.get(a);
-    const pb = centres.get(b);
-    return pa && pb ? (pa.x + pb.x) / 2 : NaN;
+  const columns = pairs.map(([a, b]) => {
+    const left = centres.get(a),
+      right = centres.get(b);
+    if (!left || !right) return;
+    return { left, right, mid: (left.x + right.x) / 2 };
   });
-  const separation = (a: number, b: number) =>
-    Math.abs(pairMid[a]! - pairMid[b]!);
+  // Equal axes can hide different column pitches. Compare both ways
+  // of connecting the two arms. A geometric tie gives no evidence
+  // for assigning a shared load to either pair.
+  const distance = (a: Point, b: Point) =>
+    Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+  const nearest = (from: number, choices: readonly number[]) => {
+    const source = columns[from];
+    if (!source) return;
+    let best = Infinity;
+    let span = Infinity;
+    let winner: number | undefined;
+    for (const index of choices) {
+      const target = columns[index];
+      if (!target || index === from) continue;
+      const gap = Math.abs(source.mid - target.mid);
+      if (!(gap <= 40 && gap <= best)) continue;
+      // During search, guide the branch toward the first equally close
+      // axis in the proposal. The column pitches can still change. Only
+      // a finished drawing needs geometric evidence to resolve a tie.
+      if (stage === "proposal") {
+        if (gap < best) winner = index;
+        best = gap;
+        continue;
+      }
+      const reach = Math.min(
+        distance(source.left, target.left) +
+          distance(source.right, target.right),
+        distance(source.left, target.right) +
+          distance(source.right, target.left),
+      );
+      if (gap === best && reach > span) continue;
+      winner = gap === best && reach === span ? undefined : index;
+      best = gap;
+      span = reach;
+    }
+    return winner;
+  };
   const byNet = new Map<string, { index: number; end: number }[]>();
   const parents = pairs.map((_, index) => index);
   const find = (index: number): number => {
@@ -224,19 +262,18 @@ export function localSymmetryAxesV2(
       join(highs[0]!.index, lows[0]!.index);
       continue;
     }
-    const nearest = lows.flatMap(({ index: low }) => {
-      const high = highs
-        .filter(({ index }) => index !== low && separation(index, low) <= 40)
-        .sort((a, b) => separation(a.index, low) - separation(b.index, low))[0];
-      return high ? [{ high: high.index, low }] : [];
-    });
-    const usedHighs = new Set<number>();
-    for (const { high, low } of nearest.sort(
-      (a, b) => separation(a.high, a.low) - separation(b.high, b.low),
-    )) {
-      if (usedHighs.has(high)) continue;
-      join(high, low);
-      usedHighs.add(high);
+    const sources = highs.map(({ index }) => index);
+    const proposed = new Map<number, number[]>();
+    for (const { index: low } of lows) {
+      const high = nearest(low, sources);
+      if (high === undefined) continue;
+      const targets = proposed.get(high) ?? [];
+      targets.push(low);
+      proposed.set(high, targets);
+    }
+    for (const [high, targets] of proposed) {
+      const low = nearest(high, targets);
+      if (low !== undefined) join(high, low);
     }
   }
   for (const { a, b, net } of stacks) {
@@ -251,8 +288,9 @@ export function localSymmetryAxesV2(
       join(first, second);
   }
   const midpoints = new Map<number, number[]>();
-  for (const [i, mid] of pairMid.entries()) {
-    if (!Number.isFinite(mid)) continue;
+  for (const [i, column] of columns.entries()) {
+    if (!column || !Number.isFinite(column.mid)) continue;
+    const { mid } = column;
     const root = find(i);
     const own = midpoints.get(root) ?? [];
     own.push(mid);

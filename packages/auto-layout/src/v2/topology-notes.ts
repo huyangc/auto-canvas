@@ -424,6 +424,7 @@ export function preserveNotes(
   resolver: SymbolResolver,
   source = before,
   stopped?: () => boolean,
+  preserveWireNotes = false,
 ) {
   const frames = source.drafting?.objects.some((o) => o.kind === "rectangle");
   const prior = before.drafting?.objects.length
@@ -447,6 +448,16 @@ export function preserveNotes(
     return (
       equalJsonValue(prior.owners, next.owners) &&
       equalJsonValue(prior.stationary, next.stationary) &&
+      // A new placement can replace the branch while preserving its
+      // net. Do not slide an existing wire note along the new tree
+      // just to make a functional alternative fit.
+      (!preserveWireNotes ||
+        prior.groups.every(
+          ({ owner, objects }, i) =>
+            !owner ||
+            owner.kind === "instance" ||
+            equalJsonValue(objects, next.groups[i]?.objects),
+        )) &&
       next.problems.length <= prior.problems.length &&
       allowed(next.contacts, prior.contacts, stop)
     );

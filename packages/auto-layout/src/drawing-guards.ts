@@ -25,6 +25,7 @@ import { terminalPartition } from "./transaction.js";
 import {
   checkTrialGate0V2,
   compareEnergyV2,
+  routingEnergyV2,
   computeEnergyV2,
 } from "./v2/energy.js";
 
@@ -35,8 +36,44 @@ export function drawingEnergy(
   resolver: SymbolResolver,
 ) {
   return planningMemo(doc, resolver, "drawingEnergy", () =>
+    routingEnergyV2(doc, resolver),
+  );
+}
+
+export function functionalEnergy(
+  doc: SchematicDocument,
+  resolver: SymbolResolver,
+) {
+  return planningMemo(doc, resolver, "functionalEnergy", () =>
     computeEnergyV2(doc, resolver),
   );
+}
+
+function relativeMeasure(key: string) {
+  return (
+    key === "normalizedDetour" ||
+    key === "aspectRatio" ||
+    key === "voidRatio" ||
+    key === "forwardFlowOpportunities"
+  );
+}
+
+// A previously verified drawing can have a longer return but leave
+// the crossing clear of a junction. Only undo compaction if both
+// full scores agree and every absolute defect is at least as good.
+export function preferOriginalDrawing(
+  before: ReturnType<typeof functionalEnergy>,
+  after: ReturnType<typeof functionalEnergy>,
+) {
+  if (before.total >= after.total || compareEnergyV2(before, after) >= 0)
+    return false;
+  const a = before.details,
+    b = after.details;
+  for (const key of Object.keys(a) as (keyof typeof a)[]) {
+    if (!relativeMeasure(key) && key !== "wireLength" && a[key] > b[key])
+      return false;
+  }
+  return true;
 }
 
 // A centred T can have fewer corners if its stem is pushed onto one
@@ -190,7 +227,9 @@ export function checkedDrawing(
   stopped: () => boolean,
   pass:
     "R181" | "R182" | "R183" | "R184" | "R184-drafting" | "R186" | "v2-reroute",
+  functional?: { regrouped: number; extraWire: number },
 ) {
+  const energyOf = functional ? functionalEnergy : drawingEnergy;
   if (
     stopped() ||
     readabilityRegressed(final, after, resolver, stopped) !== false
@@ -249,7 +288,7 @@ export function checkedDrawing(
       if (stopped()) return;
       const next = centredJunctions(after, resolver);
       if (pass === "v2-reroute") {
-        if (next.size < centred.size) return;
+        if (next.size + (functional?.regrouped ?? 0) < centred.size) return;
       } else for (const key of centred) if (!next.has(key)) return;
     }
     if (
@@ -285,10 +324,10 @@ export function checkedDrawing(
     pass === "R183" ||
     pass === "v2-reroute"
   ) {
-    const prior = drawingEnergy(final, resolver);
+    const prior = energyOf(final, resolver);
     if (
       stopped() ||
-      drawingEnergy(after, resolver).total >= prior.total ||
+      energyOf(after, resolver).total >= prior.total ||
       stopped()
     )
       return;
@@ -300,9 +339,9 @@ export function checkedDrawing(
   if (stopped() || !checkTrialGate0V2(gateSource, after, resolver, stopped)?.ok)
     return;
   if (stopped()) return;
-  const energy = drawingEnergy(final, resolver);
+  const energy = energyOf(final, resolver);
   if (stopped()) return;
-  const next = drawingEnergy(after, resolver);
+  const next = energyOf(after, resolver);
   // Free drafting captions have their own stroke and grouping checks.
   // Require exact energy equality, including each diagnostic quantity.
   if (pass === "R184-drafting")
@@ -339,10 +378,17 @@ export function checkedDrawing(
   // overall energy test for these ratios, but guard each absolute defect.
   for (const key of Object.keys(a) as (keyof typeof a)[]) {
     if (
-      key !== "normalizedDetour" &&
-      key !== "aspectRatio" &&
-      key !== "voidRatio" &&
-      key !== "forwardFlowOpportunities" &&
+      !(
+        functional &&
+        key === "wireLength" &&
+        b.wireLength <= a.wireLength + functional.extraWire
+      ) &&
+      !(
+        functional &&
+        key === "bends" &&
+        b.sidewaysDepartures < a.sidewaysDepartures
+      ) &&
+      !relativeMeasure(key) &&
       b[key] > a[key]
     )
       return;

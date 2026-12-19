@@ -1,8 +1,15 @@
+import type { Columns } from "./intent-columns.js";
+import { returningParts } from "./intent-branches.js";
 import { tightenBranches } from "./functional-spacing.js";
 import { functionalRelations, feedbackLimit } from "./functional-relations.js";
 import type { SchematicDocument } from "@icm/model";
 import type { SymbolResolver } from "@icm/symbols";
-import { checkedDrawing, drawingEnergy } from "../drawing-guards.js";
+import {
+  checkedDrawing,
+  drawingEnergy,
+  functionalEnergy,
+  preferOriginalDrawing,
+} from "../drawing-guards.js";
 import type { AutoLayoutOptions } from "../types.js";
 import { compareEnergyV2 } from "./energy.js";
 import type { EmitOutcomeV2 } from "./label-and-emit.js";
@@ -14,6 +21,7 @@ import { placementSignatureV2 } from "./placer-small-exact.js";
 import {
   comparable,
   feedback,
+  canSearchTopology,
   guideGraph,
   supported,
   largeLayout,
@@ -32,23 +40,10 @@ function eligible(
   layout: RoutedLayoutV2,
   options: AutoLayoutOptions,
 ) {
-  const doc = ir.source;
   return (
-    (options.search?.evaluations ?? 24) >= 2 &&
-    !options.partition &&
-    !options.fixedInstanceIds?.size &&
-    !doc.constraints.length &&
-    !doc.layoutGroups.length &&
-    ir.instances.size >= 3 &&
-    ir.instances.size <= 96 &&
-    ir.nets.size <= 128 &&
-    ![...ir.instances.values()].some((i) => i.fixed) &&
+    canSearchTopology(ir, options) &&
     !layout.candidate.addedMarkers.length &&
     !layout.unroutedNets.length &&
-    !doc.noConnects.length &&
-    !doc.inductorCouplings?.length &&
-    (doc.drafting?.objects.length ?? 0) <= 64 &&
-    !doc.drafting?.objects.some((o) => o.locked) &&
     supported(layout.routes, ir.grid)
   );
 }
@@ -333,6 +328,7 @@ export function topologyLayoutsV2(
   stopped: () => boolean,
   onWinner?: (drawing: Drawing) => void,
   earlyBranches: readonly RoutedLayoutV2[] = [],
+  onOrdinary?: (drawing: Drawing) => void,
 ) {
   const { evaluations = 24, deadline } = options.search ?? {};
   // A helper may have returned a partial result on interruption. Never
@@ -357,11 +353,122 @@ export function topologyLayoutsV2(
     captionAttempts: 0,
     repairs: 0,
   };
-  const prior = searchLayouts(context, original, evaluations, prepared, false);
+  const prior = searchLayouts(
+    context,
+    original,
+    evaluations,
+    prepared,
+    "ordinary",
+  );
   if (stop() || !comparable(prior.final)) return prior;
+  onOrdinary?.(prior);
   // Start a fresh comparison against the actual winner, including
   // its physical rail membership, caption owners and pin alignments.
-  return searchLayouts(context, prior, evaluations, earlyBranches, true);
+  return searchLayouts(context, prior, evaluations, earlyBranches, "branches");
+}
+
+export function prepareIntentV2(
+  ir: CompiledCircuitIR,
+  guide: RoutedLayoutV2 | undefined,
+  resolver: SymbolResolver,
+  options: AutoLayoutOptions,
+  stop: () => boolean,
+  columns: Columns,
+) {
+  const layouts: RoutedLayoutV2[] = [];
+  const result = { columns, layouts };
+  if (
+    !columns.length ||
+    !guide ||
+    options.search?.deadline !== undefined ||
+    stop() ||
+    !eligible(ir, guide, options)
+  )
+    return result;
+  const graph = guideGraph(ir, guide);
+  if (!graph || stop()) return result;
+  const related = functionalRelations(ir, graph, resolver, stop, "intent");
+  if (!related || stop()) return result;
+  const trial = initialLayouts(
+    ir,
+    graph,
+    guide.candidate,
+    resolver,
+    stop,
+    undefined,
+    { goal: "column", columns, related },
+  ).next();
+  if (!trial.done && !stop()) layouts.push(trial.value);
+  return result;
+}
+
+export function finishIntentV2(
+  ir: CompiledCircuitIR,
+  guide: RoutedLayoutV2,
+  prepared: ReturnType<typeof prepareIntentV2>,
+  original: Drawing,
+  resolver: SymbolResolver,
+  options: AutoLayoutOptions,
+  emit: SearchContext["emit"],
+  finish: SearchContext["finish"],
+  stop: () => boolean,
+  onWinner?: (drawing: Drawing) => void,
+  ordinary?: Drawing,
+) {
+  if (
+    options.search?.deadline !== undefined ||
+    stop() ||
+    !eligible(ir, guide, options) ||
+    !comparable(original.final)
+  )
+    return original;
+  const winner = searchLayouts(
+    {
+      ir,
+      guide,
+      resolver,
+      emit,
+      finish,
+      stop,
+      onWinner,
+      refined: false,
+      repairs: 0,
+      captionAttempts: 0,
+    },
+    original,
+    options.search?.evaluations ?? 24,
+    prepared.layouts,
+    prepared.columns,
+  );
+  // The fully verified layout from before joint placement can still
+  // be the clearest choice. Only reconsider it for wire-only savings.
+  if (!ordinary || ordinary === winner || stop()) return winner;
+  const prior = drawingEnergy(ordinary.final, resolver).details;
+  if (stop()) return winner;
+  const result = functionalEnergy(winner.final, resolver);
+  if (
+    prior.crossings !== result.details.crossings ||
+    prior.visibleCorners !== result.details.visibleCorners ||
+    prior.wireLength <= result.details.wireLength ||
+    stop()
+  )
+    return winner;
+  const previous = functionalEnergy(ordinary.final, resolver);
+  if (stop() || !preferOriginalDrawing(previous, result)) return winner;
+  // Moving a crossing away from one junction can move it onto a
+  // different feedback loop. Check the actual two drawings again,
+  // using the current winner as the baseline for every local limit.
+  const seed = guide.candidate;
+  const current = feedback(ir, seed, winner.final, resolver, stop);
+  if (!current || stop()) return winner;
+  const earlier = feedback(ir, seed, ordinary.final, resolver, stop);
+  if (!earlier || stop()) return winner;
+  const keep = feedbackLimit(ir, current, resolver, stop);
+  if (!keep || stop() || !keep(earlier) || stop()) return winner;
+  const related = functionalRelations(ir, current, resolver, stop, "intent");
+  if (!related || stop() || !related.placement(earlier.parts) || stop())
+    return winner;
+  return ordinary;
 }
 
 function searchLayouts(
@@ -369,13 +476,17 @@ function searchLayouts(
   original: Drawing,
   evaluations: number,
   prepared: readonly Projection[],
-  joint: boolean,
+  phase: "ordinary" | "branches" | Columns,
 ) {
   const { ir, guide, resolver, emit, finish, stop, onWinner } = context;
   if (stop()) return original;
   const doc = original.final,
     seed = guide.candidate;
-  const baseline = drawingEnergy(doc, resolver);
+  const joint = phase !== "ordinary";
+  const columns = typeof phase === "string" ? undefined : phase;
+  const intent = !!columns;
+  const scoreDrawing = intent ? functionalEnergy : drawingEnergy;
+  const baseline = scoreDrawing(doc, resolver);
   // Straight winners need no new moves, but the independent placement
   // may still shorten the wire while keeping both counts at zero.
   const straight =
@@ -383,17 +494,35 @@ function searchLayouts(
   if (stop() || (straight && !(joint && prepared.length))) return original;
   const prior = feedback(ir, seed, doc, resolver, stop);
   if (!prior || stop()) return original;
-  const guards = constraints(ir, prior, seed, resolver);
+  const guards = constraints(
+    ir,
+    prior,
+    seed,
+    resolver,
+    intent ? returningParts(ir, prior, stop) : undefined,
+  );
   if (stop()) return original;
   const related = joint
-    ? functionalRelations(ir, prior, resolver, stop)
+    ? functionalRelations(
+        ir,
+        prior,
+        resolver,
+        stop,
+        intent ? "intent" : "checked",
+      )
     : undefined;
   if (stop() || (joint && !related)) return original;
   const keepsFeedback = joint
     ? feedbackLimit(ir, prior, resolver, stop)
     : undefined;
   if (stop() || (joint && !keepsFeedback)) return original;
-  const { readable, follow } = preserveNotes(doc, resolver, ir.source, stop);
+  const { readable, follow } = preserveNotes(
+    doc,
+    resolver,
+    ir.source,
+    stop,
+    intent,
+  );
   if (stop()) return original;
   let best = original,
     minimum = baseline;
@@ -414,24 +543,31 @@ function searchLayouts(
   // alternatives. A rejected batch never becomes the new drawing.
   const validate = (drawing: SchematicDocument) => {
     if (stop()) return;
-    const next = drawingEnergy(drawing, resolver);
+    const next = scoreDrawing(drawing, resolver);
+    let extraWire = 0;
+    if (
+      intent &&
+      next.details.wireLength > baseline.details.wireLength &&
+      (next.details.crossings < baseline.details.crossings ||
+        next.details.visibleCorners < baseline.details.visibleCorners)
+    ) {
+      extraWire = Math.min(4 * ir.grid, baseline.details.wireLength * 0.08);
+    }
     if (
       next.total >= baseline.total ||
-      next.details.wireLength > baseline.details.wireLength ||
+      next.details.wireLength > baseline.details.wireLength + extraWire ||
       stop()
     )
       return;
     const graph = feedback(ir, seed, drawing, resolver, stop);
+    if (!graph || stop() || !guards.placement(graph.parts) || stop()) return;
+    const regrouped = guards.checkLeads(graph);
     if (
-      !graph ||
-      stop() ||
-      !guards.placement(graph.parts) ||
-      stop() ||
-      !guards.leads(graph) ||
+      regrouped === undefined ||
       stop() ||
       (related && !related.placement(graph.parts)) ||
       stop() ||
-      (keepsFeedback && !keepsFeedback(graph)) ||
+      (keepsFeedback && !keepsFeedback(graph, extraWire)) ||
       stop() ||
       !readable(drawing) ||
       stop()
@@ -444,8 +580,10 @@ function searchLayouts(
       resolver,
       stop,
       "v2-reroute",
+      intent ? { regrouped, extraWire } : undefined,
     );
   };
+
   const accept = (alternative: Drawing) => {
     if (!comparable(alternative.final)) return Infinity;
     let next = validate(alternative.final);
@@ -458,7 +596,7 @@ function searchLayouts(
       doc.annotations.length &&
       context.captionAttempts < 5
     ) {
-      const { total, details } = drawingEnergy(alternative.final, resolver);
+      const { total, details } = scoreDrawing(alternative.final, resolver);
       if (
         total < minimum.total &&
         details.wireLength <= baseline.details.wireLength &&
@@ -503,7 +641,7 @@ function searchLayouts(
       return Infinity;
     const initial = follow(ir, emitted, stop);
     if (!initial || stop()) return Infinity;
-    const estimate = drawingEnergy(initial.finalDocument, resolver);
+    const estimate = scoreDrawing(initial.finalDocument, resolver);
     const a = baseline.details,
       b = estimate.details;
     if (
@@ -611,6 +749,78 @@ function searchLayouts(
       accept(finish(finalist.initial, stop));
     }
   }
+  // Each phase prepares at most two starts. Evaluate them on the
+  // emitted drawing. An elbow at the end of another lead becomes
+  // a three-way junction and contributes no visible corner.
+  function compareStarts() {
+    for (const trial of prepared) {
+      if (stop()) return false;
+      scoreTrial(trial);
+    }
+    return true;
+  }
+  if (intent && related) {
+    // Project the plans from the unmodified placement first. Later
+    // sweeps can restore a series return or a control from the last
+    // verified drawing, and only polish a winning alternative.
+    if (!compareStarts()) return best;
+    if (!straight)
+      for (const goal of ["column", "series", "signals"] as const) {
+        if (stop()) return best;
+        if (goal === "column" && !columns.length) continue;
+        const start: ReturnType<typeof feedback> =
+          best === original
+            ? prior
+            : feedback(ir, seed, best.final, resolver, stop);
+        if (start)
+          run(
+            initialLayouts(
+              ir,
+              start,
+              seed,
+              resolver,
+              stop,
+              guards,
+              goal === "column"
+                ? { goal, related, columns }
+                : { goal, related },
+            ),
+            6,
+          );
+        // A bank adjustment may occupy space needed by a tapped signal.
+        // Offer that signal its own start only if the defect survived.
+        if (goal === "signals" && start !== prior && !stop()) {
+          const a = functionalEnergy(doc, resolver).details;
+          const b = functionalEnergy(best.final, resolver).details;
+          if (
+            (a.splitDividers && b.splitDividers) ||
+            (a.misalignedDrives && b.misalignedDrives)
+          )
+            run(
+              initialLayouts(ir, prior, seed, resolver, stop, guards, {
+                goal,
+                related,
+              }),
+              4,
+            );
+        }
+      }
+    if (best !== original && !straight)
+      for (const goal of ["align", "compact"] as const) {
+        if (stop()) return best;
+        const start = feedback(ir, seed, best.final, resolver, stop);
+        if (!start) break;
+        run(
+          initialLayouts(ir, start, seed, resolver, stop, guards, {
+            goal,
+            related,
+          }),
+          3,
+        );
+      }
+    if (best !== original) refineFinalist();
+    return best;
+  }
   if (related) {
     if (!straight)
       run(
@@ -621,14 +831,7 @@ function searchLayouts(
         8,
         4,
       );
-    for (const alternative of prepared) {
-      if (stop()) return best;
-      if (
-        alternative.crossings <= baseline.details.crossings &&
-        alternative.bends <= baseline.details.visibleCorners + 1
-      )
-        scoreTrial(alternative);
-    }
+    if (!compareStarts()) return best;
     // A new pose can open a path that was blocked on the last pass.
     // Try each objective only on a new verified drawing. Stop after
     // at most two branch searches, each with alignment and compaction.

@@ -1,3 +1,5 @@
+import { railAttachment } from "./intent-banks.js";
+import { driveBranch } from "./intent-drive.js";
 import type { SymbolResolver } from "@icm/symbols";
 import { alignmentFamily } from "../aligned-moves.js";
 import { parallelAttachments } from "../stages.js";
@@ -7,6 +9,7 @@ import {
   type End,
   type Graph,
   type Part,
+  type Pin,
   straightGroups,
   terminals,
   marker,
@@ -131,8 +134,20 @@ function branchPins(graph: Graph, centre: End, first: End) {
   return JSON.stringify(pins.sort());
 }
 
+type Fork = {
+  key: string;
+  forkKey: string;
+  stem: End;
+  a: End;
+  b: End;
+  axis: "x" | "y";
+  straight: boolean;
+  net: string;
+};
+
 // Preserve the axis and stem. The two reflected arms can trade sides.
-function centred(graph: Graph) {
+// Keep the stem pin in the key even when an alternative is available.
+function centred(graph: Graph, inspect?: (fork: Fork) => void) {
   const ids = new Map<string, number>();
   for (const tap of graph.taps.values()) {
     const links = graph.incident.get(tap);
@@ -159,19 +174,124 @@ function centred(graph: Graph) {
         })
       ) {
         const pins = (end: End) => branchPins(graph, path.start, end);
-        const key = JSON.stringify([
+        const forkKey = JSON.stringify([
           stem.tree.netId,
           across,
-          path.end.outward ? [path.end.id, path.end.name] : null,
           pins(path.end),
           [pins(left.end), pins(right.end)].sort(),
         ]);
+        const key = path.end.outward
+          ? JSON.stringify([forkKey, path.end.id, path.end.name])
+          : forkKey;
         ids.set(key, (ids.get(key) ?? 0) + 1);
+        inspect?.({
+          key,
+          forkKey,
+          stem: path.end,
+          a: left.end,
+          b: right.end,
+          net: stem.tree.netId,
+          axis: across,
+          straight: left.line.length === 2,
+        });
         break;
       }
     }
   }
   return ids;
+}
+
+type Regroup = (pin: Pin, after: Graph) => boolean;
+
+// Match by contacts, not by net alone. A direct control can take
+// precedence over centring a passive only when all three original
+// pins form another centred T with the control running straight.
+function controlPath(graph: Graph, { stem, a, b, net, axis, straight }: Fork) {
+  if (!a.outward || !b.outward || !stem.outward) return;
+  const roles = driveBranch(graph, [a, b, stem]);
+  if (!roles) return;
+  const { driver, load, branch } = roles;
+  const key = JSON.stringify([
+    net,
+    driver.id,
+    driver.name,
+    load.id,
+    load.name,
+    branch.id,
+    branch.name,
+  ]);
+  const through =
+    stem === branch &&
+    straight &&
+    (load[axis] - driver[axis]) * driver.outward[axis] > 0 &&
+    load.outward[axis] === -driver.outward[axis];
+  return { key, through, onStem: branch === stem };
+}
+
+function guardForks(graph: Graph, regroup?: Regroup) {
+  const loads = new Map<Pin, (g: Graph) => boolean>();
+  const stems = new Map<string, { pin: Pin; forkKey: string }>();
+  const drivers = new Map<string, string>();
+  const replacements = new Map<string, (g: Graph) => boolean>();
+  const before = centred(
+    graph,
+    regroup
+      ? (fork) => {
+          const { a, b, stem, key } = fork;
+          if (stem.outward)
+            stems.set(key, { pin: stem, forkKey: fork.forkKey });
+          if (a.outward && b.outward && stem.outward) {
+            const seated = railAttachment(graph, stem, a, b);
+            if (seated) {
+              replacements.set(key, seated.aligned);
+              for (const pin of seated.loads) loads.set(pin, seated.aligned);
+            }
+            const path = controlPath(graph, fork);
+            if (path && !path.onStem) drivers.set(key, path.key);
+          }
+          // A single device facing a fork may terminate a distributed
+          // series branch. Retain paired leaves and paired subtrees.
+          if (a.outward && !b.outward)
+            replacements.set(key, (next) => regroup(a, next));
+          if (b.outward && !a.outward)
+            replacements.set(key, (next) => regroup(b, next));
+        }
+      : undefined,
+  );
+  return (after: Graph) => {
+    if (!before.size) return 0;
+    const through = new Set<string>();
+    const next = centred(
+      after,
+      drivers.size
+        ? (fork) => {
+            const path = controlPath(after, fork);
+            if (path?.through) through.add(path.key);
+          }
+        : undefined,
+    );
+    let regrouped = 0;
+    for (const [key, count] of before) {
+      if ((next.get(key) ?? 0) >= count) continue;
+      if (count !== 1) return;
+      const path = drivers.get(key);
+      if (path && through.has(path)) continue;
+      // The supply-side regrouping can turn the other load pin
+      // into a stub on the original output. Keep both reflected
+      // arms, the axis, and every contact in the stem's subtree.
+      const load = stems.get(key);
+      if (
+        load &&
+        next.has(load.forkKey) &&
+        !before.has(load.forkKey) &&
+        loads.get(load.pin)?.(after)
+      )
+        continue;
+      if (!replacements.get(key)?.(after)) return;
+      regrouped++;
+    }
+    return regrouped;
+  };
 }
 
 // An input can stay horizontal at the edge while a tap turns the
@@ -217,12 +337,6 @@ function entrances(ir: CompiledCircuitIR, graph: Graph) {
     ir.flowPairs.map(({ aId, bId, sign }) => (sign === 1 ? bId : aId)),
   );
   const guards: ((next: Graph) => boolean)[] = [];
-  const arms = centred(graph);
-  if (arms.size)
-    guards.push((next) => {
-      const kept = centred(next);
-      return [...arms].every(([key, n]) => (kept.get(key) ?? 0) >= n);
-    });
   for (const [id, part] of graph.parts) {
     const leads = graph.incident.get(id);
     if (!leads) continue;
@@ -299,7 +413,9 @@ export function constraints(
   graph: Graph,
   seed: PlacementCandidateV2,
   resolver: SymbolResolver,
+  regroup?: Regroup,
 ) {
+  const checkForks = guardForks(graph, regroup);
   const loads = parallelAttachments(ir.cleaned.instances, resolver, ir.roles)
     .filter(
       ({ host, device }) =>
@@ -352,11 +468,18 @@ export function constraints(
     }
     return ordered.every((ok) => ok(after)) && tails.every((ok) => ok(after));
   };
+  const checkLeads = (after: Graph) => {
+    const regrouped = checkForks(after);
+    return regrouped !== undefined && pins.every((ok) => ok(after))
+      ? regrouped
+      : undefined;
+  };
   return {
     loads,
     rows,
     placement,
-    leads: (after: Graph) => pins.every((ok) => ok(after)),
+    checkLeads,
+    leads: (after: Graph) => checkLeads(after) !== undefined,
   };
 }
 
