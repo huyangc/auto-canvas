@@ -698,6 +698,7 @@ function searchLayouts(
   const scoreTrial = (
     trial: RoutedLayoutV2,
     allowCompaction = true,
+    chargeRecovery?: () => void,
   ): number => {
     if (stop() || !supported(trial.routes, ir.grid)) return Infinity;
     const key = JSON.stringify([
@@ -734,7 +735,10 @@ function searchLayouts(
           guards,
           related ? { goal: "compact", related } : "compact",
         ).next();
-        if (!step.done && !stop()) scoreTrial(step.value, false);
+        if (!step.done && !stop()) {
+          chargeRecovery?.();
+          scoreTrial(step.value, false);
+        }
       }
     }
     return score;
@@ -746,7 +750,14 @@ function searchLayouts(
     let frontier = baseline.total;
     let choice = search.next();
     while (!choice.done && limit > 0 && !stop()) {
-      const score = scoreTrial(choice.value);
+      // Each functional start owns its emission limit, including its
+      // compact retries. Reserve the current slot before offering one.
+      // Ordinary and branch searches share a separate repair allowance.
+      const score = intent
+        ? scoreTrial(choice.value, limit > 1, () => {
+            limit--;
+          })
+        : scoreTrial(choice.value);
       if (stop()) break;
       const better = score < frontier;
       if (better) frontier = score;

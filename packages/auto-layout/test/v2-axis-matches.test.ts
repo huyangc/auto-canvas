@@ -1,3 +1,4 @@
+import { routingEnergyV2 } from "../src/v2/energy.js";
 import { createEmptyProject } from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
 import { expect, it } from "vitest";
@@ -103,7 +104,12 @@ it("uses the facing columns when two competing branches have the same centre", (
   }
 });
 
-function latch(extra: string, matching: boolean, level = 20) {
+function latch(
+  extra: string,
+  matching: boolean,
+  level = 20,
+  score: typeof routingEnergyV2 = computeEnergyV2,
+) {
   const doc = circuit(
     {
       pin: "port",
@@ -139,7 +145,7 @@ function latch(extra: string, matching: boolean, level = 20) {
       mirror: flip ? "horizontal" : "none",
     };
   }
-  return computeEnergyV2(doc, resolver);
+  return score(doc, resolver);
 }
 it("checks all parallel fingers for a reflected leg of a cross-coupled pair", () => {
   const first = latch("first", true),
@@ -168,4 +174,17 @@ it("keeps the flow check when the opposite-facing finger is on a different row",
     forwardFlowOpportunities: 1,
   });
   expect(early).toEqual(late);
+});
+
+it("keeps the same electrical guide while rerouting a parallel bank", () => {
+  // Choose the representative whose mate faces it but is in another row.
+  // Only the finished drawing can require a physical row match.
+  for (const y of [20, 120]) {
+    const measured = latch("second", true, y, routingEnergyV2);
+    expect(measured.details).toMatchObject({
+      forwardFlowInversions: 0,
+      forwardFlowOpportunities: 0,
+    });
+  }
+  expect(latch("second", true, 120).details.forwardFlowInversions).toBe(1);
 });

@@ -502,6 +502,7 @@ function measureDrawing(
     centres,
     stacks,
     project,
+    stage,
   );
   const { potentialInversions, transistorOrientationViolations } =
     countDcConventionsV2(

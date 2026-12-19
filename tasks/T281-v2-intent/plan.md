@@ -304,3 +304,14 @@ artwork and apply the existing terminal-subtree guard on restoration.
 Scope includes `energy-contact-groups.ts`, `energy-functional.ts`,
 `energy-drive-path.ts`, `topology-notes.ts` and `topology.ts` under
 the V2 implementation. Keep the same test and scoring gates.
+
+## Separate search heuristics from finished drawing checks
+
+Restore ordinary routing's electrical representative when checking
+the flow of a multi-finger bank. Continue to measure reflected
+partners by geometry on a finished drawing. Verify both stages on
+the same synthetic latch. Count a span recovery inside each bounded
+functional search, including a recovery on its final available slot.
+Preserve the separate budgets of ordinary and branch routing.
+Use generated trials with early and late rejections to test the cap.
+Repeat the three fixed comparisons and check real emissions.
