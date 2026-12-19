@@ -261,10 +261,18 @@ function branchPlacement(
   );
   let trial = offers.next();
   let best: RoutedLayoutV2 | undefined;
+  let retries = 4;
   while (!trial.done && !stop()) {
     const next = trial.value;
-    if (best && (next.crossings > best.crossings || next.bends > best.bends))
-      break;
+    const previous = best ?? guide;
+    if (next.crossings > previous.crossings || next.bends > previous.bends) {
+      // Assembly can lose a cross-coupled exemption despite equal raw
+      // crossings. Split a rejected opening batch from the same guide.
+      if (best || !retries) break;
+      retries--;
+      trial = offers.next(false);
+      continue;
+    }
     best = next;
     trial = offers.next(true);
   }
@@ -570,6 +578,9 @@ function searchLayouts(
     return score;
   };
   function run(search: LayoutSearch, limit: number, reserve = 0) {
+    // Give each search room to explore a different path from its seed.
+    // Only accept() can replace the verified winner. A step that beats
+    // the ordinary drawing can still open up a better next sweep.
     let frontier = baseline.total;
     let choice = search.next();
     while (!choice.done && limit > 0 && !stop()) {

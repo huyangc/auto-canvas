@@ -209,3 +209,21 @@ assertions intact. Production timeouts and the default test limit stay
 unchanged. This supersedes the earlier test-file restriction for these
 two timeout arguments. Repeat the full paired verification and the
 release checks on the new build.
+
+## Check the first projection before advancing a branch search
+
+Review of `a69873b8` identified a difference between raw and reported
+crossings. A cross-coupled pair can lose an exemption without adding
+a raw crossing. Compare the first assembled proposal with the routed
+guide. On a loss, allow bounded batch splitting from the same guide.
+Keep the existing sweep, proposal and interruption limits. Test an
+actual crossing leaving the exempt region and the recovery of a valid
+shorter path. Check the other search suggestions independently.
+Repeat the three full paired profiles and verify the drawings, edits,
+integrity checks and scores against the previous revision.
+
+For channels with legal lateral poses, verify that two devices sharing
+a control can reflect together with unchanged conduction contacts
+and exit directions. Use the contact geometry for each device and
+the straight track through its neighbours. Keep control reversal
+subject to the original placement and routing checks.

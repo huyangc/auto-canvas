@@ -168,3 +168,69 @@ it("finds the same short returns with reordered inputs and opaque identifiers", 
   doc.nets.reverse();
   check(doc);
 }, 30_000);
+
+it("keeps an alternative route open across three feedback stages", () => {
+  // All three stages have an input shunt and series RC feedback.
+  // Requiring every intermediate batch to beat the previous sweep's
+  // best drawing stalls at 32 visible corners. Keep that drawing while
+  // exploring the other route, then compare the two completed drawings.
+  const parts: Record<string, string> = { g: "ground", i: "port", z: "port" };
+  const ground = ["g.0"];
+  const nets: Record<string, string[]> = {
+    GND: ground,
+    IN: ["i.P"],
+    OUT: ["z.P"],
+  };
+  for (let j = 0; j < 3; j++) {
+    const input = j === 0 ? "IN" : "x" + j;
+    const output = j === 2 ? "OUT" : "x" + (j + 1);
+    const amp = "a" + j,
+      feed = "b" + j,
+      r = "r" + j,
+      f = "f" + j,
+      c = "c" + j;
+    parts[amp] = "opamp";
+    parts[feed] = "resistor";
+    parts[r] = "resistor";
+    parts[f] = "capacitor";
+    parts[c] = "capacitor";
+    ground.push(amp + ".IN+", c + ".2");
+    (nets[input] ??= []).push(feed + ".1");
+    nets["input" + j] = [feed + ".2", amp + ".IN-", r + ".1", c + ".1"];
+    (nets[output] ??= []).push(amp + ".OUT", f + ".2");
+    nets["feedback" + j] = [r + ".2", f + ".1"];
+  }
+  const doc = circuit(parts, nets);
+  doc.netlist = {
+    name: "feed",
+    formalParameters: [],
+    terminals: [
+      {
+        id: "port-i",
+        name: "i",
+        netId: "IN",
+        interfaceInstanceIds: ["i"],
+        direction: "input",
+      },
+      {
+        id: "port-z",
+        name: "z",
+        netId: "OUT",
+        interfaceInstanceIds: ["z"],
+        direction: "output",
+      },
+    ],
+  };
+  const plan = planAutoLayout(doc, resolver, options);
+  expect(
+    plan.diagnostics.some(
+      (d) => d.severity === "error" || d.code === "AUTO_LAYOUT_V2_FALLBACK",
+    ),
+  ).toBe(false);
+  const tx = replayEdits(doc, resolver, plan.edits);
+  if (!tx.ok) throw new Error("Could not replay the three-stage circuit");
+  expect(checkGate0Integrity(doc, tx.document, resolver).ok).toBe(true);
+  const { details } = computeEnergyV2(tx.document, resolver);
+  expect(details.crossings).toBeLessThanOrEqual(3);
+  expect(details.visibleCorners).toBeLessThanOrEqual(31);
+}, 30_000);

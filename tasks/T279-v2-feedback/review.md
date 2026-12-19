@@ -519,3 +519,98 @@ orientation of parallel devices, and the third a vertical lead crossing
 two shared gate lines. A separate functional scoring experiment picked
 up an adverse feature in each case but still ranked the other drawing
 ahead. This PR leaves scoring unchanged.
+
+## Follow-up after review of `a69873b8`
+
+The release tables above describe `a69873b8`. The following checks
+cover the two subsequent code changes. They preserve the same input
+list, split and paired execution protocol.
+
+- The first complete branch proposal now has to preserve both the
+  reported crossings and bends of its own guide. A raw crossing can
+  lose its cross-coupled exemption during assembly. In that case,
+  allow up to four additional proposals from the same guide within
+  the existing limits. A synthetic test reproduced the increase
+  before the change and checks the valid alternative.
+- Coordinated reflections now follow horizontal channels as well as
+  vertical ones. A synthetic test checks both contacts and exit
+  directions on the shared track. Both new ordinary regressions failed
+  against the previous behavior and passed after the corresponding fix.
+- Keep the search free to explore a step that improves on the ordinary
+  drawing while trailing the current best. Only a verified improvement
+  can replace the saved drawing. We tried imposing the best score as
+  the first threshold for each new search. Over 2,088 inputs at seed 1
+  it changed 89 plans. Energy improved on 49 and worsened on 36, with
+  four ties. The net change was three more crossings, 24 more visible
+  corners and 1,930 more units of wire. Corners fell by seven on the
+  holdout and rose by 31 on development inputs. This comparison used
+  the full three-change run with targeted replay of every input where
+  the changes could interact, followed by the full production rerun
+  below. In a three-stage synthetic feedback circuit, the tighter
+  threshold keeps a 32-corner, 2,300-unit drawing. Retaining the
+  exploratory step finds 31 corners and 2,260 units with three
+  crossings in either result. A new slow regression covers this path.
+
+### Paired rerun after the fixes
+
+All three profiles use 2,088 inputs each. The reference is
+`f589f1fa`. Quality uses native V2 pairs. Timing includes fallback
+and refusal. The last column counts individual increases over 50%
+in elapsed time. The budget applies to total time.
+
+| Profile | Native | Lower cost | Cost | Crossings | Corners | Wire | Time | CPU | Over 50% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Editor | 2046 | 1260 | -2.89% | -2.38% | -3.43% | -6.12% | +24.73% | +24.72% | 276 |
+| Seed 1 | 2045 | 1223 | -3.19% | -2.83% | -3.70% | -5.52% | +30.98% | +30.94% | 379 |
+| Seed 42 | 2046 | 1217 | -3.29% | -2.87% | -3.70% | -5.48% | +29.35% | +29.55% | 319 |
+
+All 808 matching-budget outputs agreed. We found no additional
+refusals, fallback or per-drawing increases in the four quality
+columns. In the 50 highest-cost editor drawings fixed by the reference,
+46 improved and 41 have fewer crossings or visible corners.
+In the corresponding holdout tail, 48 improved.
+At seed 1 the new starts in isolation lowered energy in 37
+drawings and raised it in 3. Adding just the second start
+changed the visible corner count by -25
+and crossings by +1 relative to the first start
+alone. This offsets the first start's reduction of one crossing.
+The full rerun of the supplementary sets improved 38 of
+100 CircuitThink, 475 of 896 synthetic and 76
+of 128 reordered inputs.
+
+Relative to the original `133aada5`, editor elapsed time changed
+by +27.74% and CPU time by +28.00%. For the
+50 highest-cost drawings fixed by that original version, 49
+improved. Energy changed by -11.22%, crossings by
+-7.49%, corners by -15.14%, wire by
+-9.62% and elapsed time by +58.10%.
+
+### Isolation from the previous head
+
+The table compares two builds on the same inputs, excluding timing
+fields. A record may change without a change to an emitted edit plan
+or to the final drawing.
+
+| Run | Inputs | Changed records | Changed plans | Changed drawings |
+| --- | ---: | ---: | ---: | ---: |
+| Editor | 2088 | 0 | 0 | 0 |
+| Seed 1 | 2088 | 0 | 0 | 0 |
+| Seed 42 | 2088 | 0 | 0 | 0 |
+| Reverse order | 94 | 0 | 0 | 0 |
+| Without new starts | 2088 | 0 | 0 | 0 |
+| First start only | 2088 | 0 | 0 | 0 |
+| Original to current | 2088 | 0 | 0 | 0 |
+| Supplementary | 1124 | 0 | 0 | 0 |
+
+On the 2,046 native editor pairs relative to the reference,
+the experimental follow-up score favors this revision on 1,249 and
+the reference on 11. Of the latter, 7 have more crossings
+near visible junctions. This change keeps the released score.
+
+All 708 runtime files matched the measured build. We also compared
+the 435 source and test files and verified the only subsequent edit
+as an append-only slow test for the three-stage example. The build
+and check commands above passed again on Node 26.7.0 and pnpm 11.16.0.
+The layout, editor and slow suites passed 2,211, 126 and
+95 tests respectively. Lint reported no errors and 5,598
+warnings. The dependency check reported 2 tag hints.
