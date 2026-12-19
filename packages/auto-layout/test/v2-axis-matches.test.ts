@@ -1,3 +1,4 @@
+import { placement } from "../src/geometry.js";
 import { routingEnergyV2 } from "../src/v2/energy.js";
 import { createEmptyProject } from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
@@ -187,4 +188,52 @@ it("keeps the same electrical guide while rerouting a parallel bank", () => {
     });
   }
   expect(latch("second", true, 120).details.forwardFlowInversions).toBe(1);
+});
+
+it("keeps an entire differential stage with a multi-finger mirror out of the inter-stage flow count", () => {
+  const d = circuit(
+    {
+      high: "vdd-port",
+      low: "ground",
+      left: "nmos",
+      right: "nmos",
+      ref: "pmos",
+      load: "pmos",
+      extra: "pmos",
+      a: "port",
+      b: "port",
+      tail: "current-source",
+    },
+    {
+      supply: ["high.P", "ref.S", "load.S", "extra.S"],
+      gate: ["left.D", "ref.D", "ref.G", "load.G", "extra.G"],
+      output: ["right.D", "load.D", "extra.D"],
+      common: ["left.S", "right.S", "tail.1"],
+      ground: ["low.0", "tail.2"],
+      inA: ["left.G", "a.P"],
+      inB: ["right.G", "b.P"],
+    },
+  );
+  for (const x of [0, 460]) {
+    const points: Record<string, [number, number]> = {
+      high: [150, 10],
+      low: [180, 500],
+      left: [260, 220],
+      right: [400, 220],
+      ref: [200, 90],
+      load: [100, 90],
+      a: [10, 220],
+      b: [520, 220],
+      tail: [340, 360],
+      extra: [x, 90],
+    };
+    for (const item of d.instances)
+      item.placement = placement(...points[item.id]!);
+    for (const score of [routingEnergyV2, computeEnergyV2]) {
+      expect(score(d, resolver).details).toMatchObject({
+        forwardFlowInversions: 0,
+        forwardFlowOpportunities: 0,
+      });
+    }
+  }
 });

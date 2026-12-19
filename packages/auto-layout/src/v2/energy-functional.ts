@@ -177,6 +177,10 @@ function upstream(
     visited.add(member.id);
     const tree = treeAt(member.id, member.outer.name);
     if (tree === undefined) return;
+    // The driver's output is part of the feed. A passive branch there
+    // is just as ambiguous as one between two elements of the chain.
+    const group = groups.get(tree);
+    if (!group || group.count !== 2) return;
     const from = drives.get(tree);
     if (from) {
       const [driver] = from.outputs;
@@ -187,8 +191,7 @@ function upstream(
         ? driver
         : undefined;
     }
-    const group = groups.get(tree);
-    if (!group || group.count !== 2 || group.passives.length !== 2) return;
+    if (group.passives.length !== 2) return;
     const next = group.passives.find((q) => q.id !== member.id);
     if (!next) return;
     member = next;

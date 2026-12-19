@@ -315,3 +315,12 @@ functional search, including a recovery on its final available slot.
 Preserve the separate budgets of ordinary and branch routing.
 Use generated trials with early and late rejections to test the cap.
 Repeat the three fixed comparisons and check real emissions.
+
+## Keep circuit motifs and check the origin of passive feeds
+
+Retain recognition of composite motifs when scoring ordinary proposals.
+Only the geometry-based expansion of parallel fingers belongs to the
+finished drawing. Verify this on a differential pair with an active
+load. A passive feed must also have exactly two physical contacts
+at its driver. Check equivalent forks on both sides of a resistor.
+Re-evaluate the same archives and the fixed three runs.
