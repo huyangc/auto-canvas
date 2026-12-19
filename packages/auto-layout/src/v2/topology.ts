@@ -468,6 +468,8 @@ export function finishIntentV2(
   const related = functionalRelations(ir, current, resolver, stop, "intent");
   if (!related || stop() || !related.placement(earlier.parts) || stop())
     return winner;
+  const notes = preserveNotes(winner.final, resolver, ir.source, stop, true);
+  if (stop() || !notes.readable(ordinary.final) || stop()) return winner;
   // Restoring the old wire length may undo more than the saving.
   // Recheck clearance and the other drawing guards in this direction.
   const restored = checkedDrawing(

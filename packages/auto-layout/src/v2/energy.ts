@@ -528,6 +528,7 @@ function measureDrawing(
     stacks,
     passSwitchIds,
     stage,
+    flow.representatives,
     project,
   );
   const envelopeBreaches = countSignalEnvelopeBreachesV2(

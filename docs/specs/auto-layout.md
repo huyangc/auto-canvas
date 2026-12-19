@@ -2704,6 +2704,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   both comparisons. Repeat the complete drawing checks against the
   current result, including parallel wire clearance. Allow only the
   previous length and no additional loss of centred junctions.
+  Keep wire notes in place and repeat the checks for new contacts
+  with the drafting objects.
   Rebuild both routed graphs. Preserve the current
   functional relationships and every feedback component's crossing,
   turn and wire limits even when the whole drawing ties on crossings
@@ -2732,8 +2734,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
     centres, considering either correspondence. Keep separate axes
     when geometry gives no unique choice. For differential inputs and
     cross-coupled pairs, check each parallel finger against the other
-    branch. Only an actual reflection qualifies for the corresponding
-    signal direction exemption.
+    branch. A parallel finger qualifies for the signal direction
+    exemption only with a reflected partner on the same row at a
+    different horizontal position. For symmetry on a finished drawing
+    choose the representative pair by closest row, reflected orientation,
+    then shortest horizontal span. Break ties by page position.
   - Charge 480 per split sensed divider or displaced stage return. A
     divider has two like passive arms on distinct outside nets, at
     least one rail, and an undriven tap sensed by an active input.

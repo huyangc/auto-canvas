@@ -112,17 +112,52 @@ export function computeForwardFlowV2(
     }
   }
   const mirrored = new Set<string>();
+  const representatives = new Map<string, string>();
   for (const { pairs } of components) {
     for (const [a, b] of pairs) {
+      // The ordinary pair already has a designated partner. Expanding
+      // a bank must not pair fingers in two different rows.
+      const bank = branches.has(a) || branches.has(b);
+      let choice: number[] | undefined;
       for (const left of branches.get(a) ?? [a]) {
         const first = byId.get(left);
         if (!first) continue;
         for (const right of branches.get(b) ?? [b]) {
           const second = byId.get(right);
-          if (
-            second &&
-            isSymmetryPairOrientationMirrored(first, second, resolver, project)
-          ) {
+          if (!second) continue;
+          const reflected = isSymmetryPairOrientationMirrored(
+            first,
+            second,
+            resolver,
+            project,
+          );
+          if (bank) {
+            const p = centres.get(left),
+              q = centres.get(right);
+            if (!p || !q) continue;
+            // Symmetry recognition uses a single electrical representative.
+            // Score a physical pair by row, orientation and separation.
+            // Resolve ties in page coordinates, independent of the names
+            // or which electrical branch the recognizer visited first.
+            const rank = [
+              Math.abs(p.y - q.y),
+              Number(!reflected),
+              Math.abs(p.x - q.x),
+              Math.min(p.y, q.y),
+              Math.min(p.x, q.x),
+              p.x < q.x ? p.y : q.y,
+            ];
+            const diff = choice
+              ? rank.findIndex((v, i) => v !== choice?.[i])
+              : -1;
+            if (!choice || (diff >= 0 && rank[diff]! < choice[diff]!)) {
+              choice = rank;
+              representatives.set(a, left);
+              representatives.set(b, right);
+            }
+            if (p.x === q.x || p.y !== q.y) continue;
+          }
+          if (reflected) {
             mirrored.add(left);
             mirrored.add(right);
           }
@@ -250,6 +285,7 @@ export function computeForwardFlowV2(
       flowViolations++;
   }
   return {
+    representatives,
     feedbackNets: graph.feedbackNets,
     violations: flowViolations,
     opportunities: flowOpportunities,
@@ -420,6 +456,7 @@ export function countSymmetryViolationsV2(
   stacks: readonly Stack[],
   passSwitchIds: ReadonlySet<string>,
   stage: SymmetryStageV2,
+  representatives: ReadonlyMap<string, string>,
   project?: Pick<CircuitProject, "componentDefinitions">,
 ): number {
   const proxy = toRecognizerProxyDoc(document, resolver, project);
@@ -446,7 +483,14 @@ export function countSymmetryViolationsV2(
   const passiveLinks = passiveNetLinksV2(document.instances, resolver, roles);
   let violations = 0;
   for (const c of symTop) {
-    const pairs = c.pairs.filter(([left, right]) => {
+    const candidates =
+      stage === "drawing" && representatives.size
+        ? c.pairs.map(([a, b]): [string, string] => [
+            representatives.get(a) ?? a,
+            representatives.get(b) ?? b,
+          ])
+        : c.pairs;
+    const pairs = candidates.filter(([left, right]) => {
       const a = byId.get(left);
       const b = byId.get(right);
       if (!a || !b) return true;
