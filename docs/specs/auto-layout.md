@@ -2702,6 +2702,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   lead also requires that clearance. Preserve an existing tighter
   direct seat or improve it without introducing a bend. Recheck the
   host, straightness, direction and clearance after final routing.
+  Count distinct markers on the resolved logical rail, including
+  markers routed on separate base nets. Use only the terminals
+  in each marker's physical tree to identify its host.
 
   Project the initial choices against the verified winner. Try the
   supply branches even if no physical signal qualifies for a track.
@@ -2713,9 +2716,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   each span recovery in the six trials available per start. Consider
   at most 1,200 moves per sweep of the first three starts and 2,000
   for the last one. While ranking signal proposals, retain at most
-  that sweep's move limit before expanding groups. Prefer higher
-  ranks even when found late, breaking ties in generation order.
-  Apply the sweep limit again to the expanded moves.
+  that sweep's move limit before expanding groups. Count each axis
+  and set of device displacements once, even when multiple approach
+  distances or different signals propose it. Keep its highest rank,
+  breaking ties in generation order. Apply the sweep limit again
+  to the expanded moves.
 
   In the projected searches, account for a crossing within one grid
   step of a branching point on either participating lead. Count the

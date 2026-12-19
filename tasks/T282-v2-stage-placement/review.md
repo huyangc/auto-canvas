@@ -1,6 +1,106 @@
 # T282 review
 
-## Second revision for PR 288
+## Third revision for PR 288
+
+Both P2 findings on `ed5ebc2e` reproduced. The two new rail examples
+and the stronger assertions in both fanout tests failed on that head.
+All 27 stage and tapped-start tests pass after the changes.
+
+- Count power markers on the resolved logical rail while keeping each
+  physical tree and its load separate. A single marker on each of two
+  base nets can be repeated even if neither net uses local clusters.
+  Without a shared logical rail, matching symbols alone create no tie.
+  In 168 routed trials with two loads, including 132 distinct initial
+  drawings, both the positive and negative rail groups now have zero
+  clearance violations. The previous revision shortened a two-grid
+  lead to one in 23 ground and 21 supply trials. All outcomes replayed
+  and passed the integrity check.
+- Keep one entry per axis and set of device displacements. A different
+  projection may improve the rank of an entry without taking another
+  slot. In the large fanout test the previous revision retained 1,182
+  distinct contact moves and 1,922 wider approaches. The respective
+  counts are now 1,200 and 2,000. A separate check against complete
+  sorting followed by deduplication matched all 240 streams of
+  370,657 offers, including ties and 45,291 improved occurrences.
+- The wider physical check covered 1,367 dedicated straight rail leads
+  of at least two grid steps in editor mode, up from 1,254. On the
+  previous head it found 27 violations on 19 drawings, including 22
+  shortened leads. None remain. This supersedes the narrower rail
+  checks in the earlier records below.
+
+### Final-source measurements
+
+Reran all 256 inputs in each of the three modes with the T281
+scorer, comparing the editor path with a live `6b429bad` and both
+seeds with verified T281 snapshots. Independent replay matched plans,
+edits, output drawings, statuses and scores. No new refusal, fallback
+or integrity failure occurred. Editor mode kept four refusals and
+two fallbacks. Geometry columns report signed total changes for
+paired native V2 results. The fixed 50 use T281's highest energy.
+
+| Run | Native | Better | Worse | Energy | Crossings | Visible turns | Wire | Near taps |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| editor | 250 | 173 | 0 | -1.42% | -15 | -82 | -7810 | -19 |
+| dev | 123 | 101 | 0 | -0.82% | -5 | -23 | -4990 | -11 |
+| test | 29 | 25 | 0 | -1.69% | -1 | -29 | -730 | -4 |
+| tail | 98 | 47 | 0 | -2.21% | -9 | -30 | -2090 | -4 |
+| fixed50 | 50 | 39 | 0 | -0.78% | -10 | -44 | -2700 | -12 |
+| 1 | 249 | 173 | 0 | -0.94% | -10 | -65 | -7510 | -19 |
+| 42 | 250 | 161 | 0 | -0.89% | -10 | -63 | -6780 | -19 |
+
+The first four numeric columns below compare this revision with the
+previous PR head `ed5ebc2e`. The remaining columns compare it with T281. The
+alignment count is over changed drawings. The drop count includes
+dedicated leads at least two grid steps long. No measured alignment
+or drop was lost. No short direct lead was introduced.
+
+| Run | Plans changed | Drawings changed | Better | Worse | Alignments | Drops | Longer wire | More pin turns |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| editor | 25 | 25 | 4 | 18 | 1984 | 1367 | 5 | 21 |
+| 1 | 25 | 24 | 3 | 18 | 1922 | 1360 | 7 | 21 |
+| 42 | 25 | 25 | 2 | 22 | 1930 | 1359 | 7 | 18 |
+
+In editor mode, 128 drawings moved multiple functional devices,
+20 moved one and 25 moved markers alone. The largest wire
+increase was 30 units. Crossings fell in 5 drawings and visible
+turns fell in 36. Reselecting the worst 50 retained 50 members and
+changed their energy sum by -0.78%. For seed 1 the reselected
+group retained 49 members and changed the crossing total by
++2. Across all three runs, 150 of 249 common native
+cases improved every time.
+
+Two independent visual readings per pair covered 102 anonymized
+comparisons including 22 identical controls. The 25 new pairs were read in both orders.
+The 77 earlier pairs matched both the SVG and raster hashes.
+Both readers preferred the revision on 10 pairs and T281 on 2.
+They agreed on equivalence for 79 and differed on 11. The sample
+includes all crossing reductions, wire growth and terminal-turn
+increases. It cannot estimate overall preference. The separate
+92-circuit check saved one crossing, 23 visible turns and 1,750 wire
+units. The 60 supply-only drawings matched the first revision exactly.
+
+Aggregate editor planning time changed by +9.84% and CPU by
++9.98%. The 95th percentile changed from 27.05 s to
+30.33 s. The number of inputs above a 50% increase was
+1. Compared with `133aada5` in a separate paired run, time
+changed by +43.52% and CPU by +44.80%. The fixed worst 50
+from that historical reference changed by -15.68% in energy
+and +59.00% in time. The time allowance applies to the entire panel.
+
+Node 26.7.0 and pnpm 11.16.0 passed the same static checks, 2,296
+layout tests, 126 editor tests and 99 slow tests. The full slow run
+took 550.48 s with two workers. The source and runtime manifest
+has SHA-256 `5fe92a3fa01b121c7331ed91c7a865f452d6d667bd7faeed1f6629ecdb68b3b0`.
+
+Lint reported zero errors and 5,600 warnings, including two new
+non-null assertions in the rank queue. An upgrade always has a
+resident entry in its original bucket. Eviction only occurs at
+capacity from the lowest occupied rank. The independent comparison
+also exercised a queue of size one and repeated replacements.
+
+## Second revision at ed5ebc2e
+
+The remaining measurements refer to earlier heads.
 
 Both comments on `f56fc186` reproduced. All three new tests failed
 on that commit and all 25 stage and tapped-start tests now pass.

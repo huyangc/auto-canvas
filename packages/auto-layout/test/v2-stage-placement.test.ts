@@ -801,4 +801,100 @@ it.each([
   const plans = [...trackPlacements(ir, g, { tracks, target }, () => false)];
   expect(plans.length).toBeGreaterThan(0);
   expect(plans.length).toBeLessThanOrEqual(limit);
+  // Multiple levels produce identical moves. With no attached leads,
+  // each slot can hold a different displacement in this large bank.
+  const unique = new Set(
+    plans.map((m) =>
+      JSON.stringify(
+        m
+          .map((c) =>
+            "id" in c ? [c.id, c.at.position.x, c.at.position.y] : null,
+          )
+          .sort(),
+      ),
+    ),
+  );
+  expect(unique.size).toBe(limit);
 });
+
+it.each(["ground", "vdd"] as const)(
+  "keeps the local %s drops separate when two base nets resolve to one rail",
+  (powerDomain) => {
+    const low = powerDomain === "ground";
+    const marker = low ? "ground" : "vdd-port";
+    const d = circuit(
+      {
+        a: "resistor",
+        b: "resistor",
+        g: marker,
+        h: marker,
+        opposite: low ? "vdd-port" : "ground",
+      },
+      {
+        left: low ? ["a.2", "g.0"] : ["a.1", "g.P"],
+        right: low ? ["b.2", "h.0"] : ["b.1", "h.P"],
+        shared: low
+          ? ["a.1", "b.1", "opposite.P"]
+          : ["a.2", "b.2", "opposite.0"],
+      },
+    );
+    const y = low ? 200 : 90;
+    const centres: Record<string, [number, number]> = {
+      a: [170, 150],
+      b: [310, 150],
+      g: [170, y],
+      h: [310, y],
+      opposite: [240, low ? 30 : 270],
+    };
+    // Identical symbols alone do not establish a common logical rail.
+    const independent = stage(d, centres);
+    expect(keepLocalStubs(independent.ir, independent.graph())).toBeUndefined();
+    for (const netId of ["left", "right"]) {
+      d.connectivityEvidence.push(
+        {
+          id: "source-" + netId,
+          kind: "spice-source",
+          netId,
+          sourceNetId: netId,
+        },
+        {
+          id: "label-" + netId,
+          kind: "name-claim",
+          netId,
+          name: low ? "GND" : "VDD",
+          scope: "global",
+          powerDomain,
+          owner: { kind: "global-declaration", sourceNetId: netId },
+        },
+      );
+    }
+    const { ir, graph, seed } = stage(d, centres);
+    const left = ir.nets.get("left"),
+      right = ir.nets.get("right");
+    expect(left?.policy).toBe("rail-trunk");
+    expect(right?.policy).toBe("rail-trunk");
+    expect(left?.logicalNetId).toBe(right?.logicalNetId);
+    const guide = graph();
+    const keep = keepLocalStubs(ir, guide);
+    const closer = graph({
+      ...seed,
+      placements: new Map(seed.placements).set(
+        "g",
+        placement(170, y + (low ? -1 : 1) * ir.grid),
+      ),
+    });
+    expect(keep?.(closer)).toBe(false);
+    const shifted = graph({
+      ...seed,
+      placements: new Map(seed.placements)
+        .set("a", placement(180, 150))
+        .set("g", placement(180, y)),
+    });
+    expect(keep?.(shifted)).toBe(true);
+    const tied = projections.alignedBranches(ir, guide);
+    for (const axis of [tied.x, tied.y]) {
+      expect(axis.get("a")).toEqual(new Set(["a", "g"]));
+      expect(axis.get("b")).toEqual(new Set(["b", "h"]));
+    }
+  },
+);
