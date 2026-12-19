@@ -1,5 +1,7 @@
+import { resolveDraftingObjectGeometry } from "@icm/derived";
 import {
   createEmptyProject,
+  routeEnd,
   createRoutePath,
   type Instance,
   type SchematicDocument,
@@ -852,6 +854,7 @@ it("keeps local returns and parallel clearances when restoring a clear crossing"
         },
       ],
     };
+    d.instances.find((i) => i.id === "left")!.placement!.position.x = 0;
     d.instances.find((i) => i.id === "right")!.placement!.mirror = "horizontal";
     const other = circuit(
       { start: "port", end: "port" },
@@ -1004,4 +1007,57 @@ it("keeps local returns and parallel clearances when restoring a clear crossing"
     ),
   ).toBe(false);
   expect(reconsider(slipped)).toBe(current);
+  // Same centred geometry, different stem terminal on the same net.
+  const exchanged = withReturn(290, 270);
+  const left = exchanged.final.instances.find((i) => i.id === "left")!;
+  const tap = exchanged.final.instances.find((i) => i.id === "tap")!;
+  [left.placement, tap.placement] = [tap.placement, left.placement];
+  for (const line of exchanged.final.routes)
+    for (const pin of [line.start, routeEnd(line)]) {
+      if (pin.kind !== "terminal") continue;
+      if (pin.instanceId === "left") pin.instanceId = "tap";
+      else if (pin.instanceId === "tap") pin.instanceId = "left";
+    }
+  expect(reconsider(exchanged) === current).toBe(true);
+});
+
+it("checks the resolved position of a note that kept its route and leg IDs", () => {
+  const before = teeDrawing(280, true, 250);
+  const route = before.routes[0]!;
+  before.drafting = {
+    objects: [
+      {
+        id: "anchored",
+        kind: "text",
+        locked: false,
+        zIndex: 0,
+        rotation: 0,
+        alignment: "middle",
+        typographyToken: "label",
+        content: { runs: [{ kind: "text", value: "A" }] },
+        anchor: {
+          kind: "route",
+          routeId: route.id,
+          legId: route.legs[0]!.id,
+          t: 0.5,
+          normalOffset: -11,
+          direction: "forward",
+          orientation: "horizontal",
+          fallbackPosition: { x: 110, y: 159 },
+        },
+      },
+    ],
+  };
+  const after = structuredClone(before);
+  for (const p of after.instances) p.placement!.position.x += 20;
+  after.junctions[0]!.position.x += 20;
+  const read = (d: SchematicDocument) =>
+    resolveDraftingObjectGeometry(d, resolver, d.drafting!.objects[0]!);
+  expect(read(before).diagnostics).toEqual([]);
+  expect(read(after).bounds.x - read(before).bounds.x).toBe(20);
+  expect(after.drafting).toEqual(before.drafting);
+  expect(preserveNotes(before, resolver).readable(after)).toBe(true);
+  const fixed = preserveNotes(before, resolver, before, () => false, true);
+  expect(fixed.readable(structuredClone(before))).toBe(true);
+  expect(fixed.readable(after)).toBe(false);
 });

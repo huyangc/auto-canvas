@@ -159,8 +159,8 @@ function addChannel(
 
 // Measure local fanout on each physical tree. Electrical roles and
 // the presence of a driver apply to the complete logical signal.
-export function groupContacts(model: ContactModel) {
-  const { devices, pins, base, logical, rails, resolver, project } = model;
+export function groupContacts(model: ContactModel, treeAt: NetRoles["pinNet"]) {
+  const { devices, pins, logical, rails, resolver, project } = model;
   const points = new Map<string, Contact[]>();
   for (const { instanceId, pinName, point } of pins) {
     const net = logical.pinNet(instanceId, pinName);
@@ -184,7 +184,7 @@ export function groupContacts(model: ContactModel) {
     const independent = kind === "voltage-source" || kind === "current-source";
     for (const p of contacts) {
       if (rails.has(p.net)) continue;
-      const tree = base.pinNet(device.id, p.name);
+      const tree = treeAt(device.id, p.name);
       if (tree === undefined) continue;
       const group: Group = groups.get(tree) ?? {
         count: 0,
@@ -232,6 +232,6 @@ export function groupContacts(model: ContactModel) {
       }
     }
   }
-  return { drives, groups, base, rails, driven };
+  return { drives, groups, treeAt, rails, driven };
 }
 export type SignalGroups = ReturnType<typeof groupContacts>;

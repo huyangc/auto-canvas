@@ -2,6 +2,8 @@ import {
   createLabelClearanceContext,
   deriveElectricalTopologyProjection,
   endpointKey,
+  resolveDraftingObjectGeometry,
+  resolveDocumentRoutingGeometry,
   visibleInstanceBounds,
 } from "@icm/derived";
 import {
@@ -238,6 +240,7 @@ function ink(
   doc: SchematicDocument,
   resolver: SymbolResolver,
   stop?: () => boolean,
+  preserveWireNotes = false,
 ) {
   if (stop?.()) return;
   const context = createLabelClearanceContext(doc, resolver);
@@ -256,11 +259,38 @@ function ink(
   if (stop?.()) return;
   const groups = draftingGroups(doc, resolver, undefined, stop);
   if (stop?.()) return;
-  const stationary = groups.flatMap((g) =>
-    g.owner
-      ? []
-      : g.objects.map((object) => ({ object, bounds: boxes.get(object.id) })),
-  );
+  // Wire identity alone is insufficient. A route leg can move while
+  // preserving its ID, including a leader target or one end of an arrow.
+  const routing = preserveWireNotes
+    ? resolveDocumentRoutingGeometry(doc, resolver)
+    : undefined;
+  const anchored = (object: DraftingObject) =>
+    object.anchor.kind === "route" ||
+    (object.kind === "arrow" &&
+      (object.from.kind === "route" || object.to.kind === "route")) ||
+    ((object.kind === "leader" || object.kind === "callout") &&
+      object.target.kind === "route");
+  const stationary = groups.flatMap(({ owner, objects }) => {
+    if (
+      owner &&
+      (!routing || (owner.kind === "instance" && !objects.some(anchored)))
+    )
+      return [];
+    return objects.map((object) => ({
+      object,
+      bounds: boxes.get(object.id),
+      ...(routing
+        ? {
+            geometry: resolveDraftingObjectGeometry(
+              doc,
+              resolver,
+              object,
+              routing,
+            ),
+          }
+        : {}),
+    }));
+  });
   const owners = groups.map(({ objects, owner }) => [
     objects.map((o) => o.id),
     ownerKey(owner, trees),
@@ -428,7 +458,7 @@ export function preserveNotes(
 ) {
   const frames = source.drafting?.objects.some((o) => o.kind === "rectangle");
   const prior = before.drafting?.objects.length
-    ? ink(before, resolver, stopped)
+    ? ink(before, resolver, stopped, preserveWireNotes)
     : undefined;
   const readable = (after: SchematicDocument, stop = stopped) => {
     if (stop?.()) return false;
@@ -443,21 +473,11 @@ export function preserveNotes(
       return (
         !before.drafting?.objects.length && !after.drafting?.objects.length
       );
-    const next = ink(after, resolver, stop);
+    const next = ink(after, resolver, stop, preserveWireNotes);
     if (!next || stop?.()) return false;
     return (
       equalJsonValue(prior.owners, next.owners) &&
       equalJsonValue(prior.stationary, next.stationary) &&
-      // A new placement can replace the branch while preserving its
-      // net. Do not slide an existing wire note along the new tree
-      // just to make a functional alternative fit.
-      (!preserveWireNotes ||
-        prior.groups.every(
-          ({ owner, objects }, i) =>
-            !owner ||
-            owner.kind === "instance" ||
-            equalJsonValue(objects, next.groups[i]?.objects),
-        )) &&
       next.problems.length <= prior.problems.length &&
       allowed(next.contacts, prior.contacts, stop)
     );

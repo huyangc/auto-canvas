@@ -291,3 +291,16 @@ The new displaced-finger test also exposed a change in the symmetry
 count on a pure device rename. Choose the completed drawing's
 representatives by geometry and retain the test for the complete
 score. Check saved drawings and preserve ordinary placement behaviour.
+
+## Physical contacts and final replay checks
+
+Check disconnected trees inside one Base Net. Keep logical driver
+exclusion and use the same local component for component grouping
+and route measurements. Preserve geometry-only scoring on unwired
+inputs. Check a route-anchored note with an unchanged stored object
+and a centred tee whose stem terminal has changed. Verify resolved
+artwork and apply the existing terminal-subtree guard on restoration.
+
+Scope includes `energy-contact-groups.ts`, `energy-functional.ts`,
+`energy-drive-path.ts`, `topology-notes.ts` and `topology.ts` under
+the V2 implementation. Keep the same test and scoring gates.

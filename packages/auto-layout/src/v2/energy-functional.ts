@@ -1,3 +1,4 @@
+import { deriveElectricalTopologyProjection, endpointKey } from "@icm/derived";
 import type { Point } from "@icm/model";
 import type { Stack } from "../stack-snap.js";
 import type { NetRoles } from "../net-roles.js";
@@ -168,13 +169,13 @@ function upstream(
   start: Element,
   drives: ReadonlyMap<string, Drive>,
   groups: ReadonlyMap<string, Group>,
-  base: NetRoles,
+  treeAt: NetRoles["pinNet"],
 ) {
   let member = start;
   const visited = new Set<string>();
   while (!visited.has(member.id)) {
     visited.add(member.id);
-    const tree = base.pinNet(member.id, member.outer.name);
+    const tree = treeAt(member.id, member.outer.name);
     if (tree === undefined) return;
     const from = drives.get(tree);
     if (from) {
@@ -204,7 +205,7 @@ function coupledInput(
   signals: SignalGroups,
   straight: Wire,
 ) {
-  const { rails, drives, groups, base } = signals;
+  const { rails, drives, groups, treeAt } = signals;
   const [pass, shunt] = rails.has(a.outer.net) ? [b, a] : [a, b];
   if (
     !pass ||
@@ -214,7 +215,7 @@ function coupledInput(
     rails.has(pass.outer.net)
   )
     return false;
-  const driver = upstream(pass, drives, groups, base);
+  const driver = upstream(pass, drives, groups, treeAt);
   const to = drives.get(tree);
   const input = to?.inputs[0];
   if (
@@ -262,11 +263,11 @@ function separation(a: Element, b: Element, link: number) {
 // Parallel gain cells do not have a unique owner for this inference.
 function displacedBridge(
   { inner, outer, id, kind }: Element,
-  { base, drives }: SignalGroups,
+  { treeAt, drives }: SignalGroups,
 ) {
   if (kind !== "capacitor" && kind !== "resistor") return 0;
-  const tree = base.pinNet(id, inner.name),
-    far = base.pinNet(id, outer.name);
+  const tree = treeAt(id, inner.name),
+    far = treeAt(id, outer.name);
   if (!tree || !far) return 0;
   const a = drives.get(tree),
     b = drives.get(far);
@@ -354,13 +355,13 @@ function bankSpacing(bank: Element[]) {
 function besideCost(
   tree: string,
   group: Group,
-  base: NetRoles,
+  treeAt: NetRoles["pinNet"],
   rails: ReadonlyMap<string, string>,
 ) {
   const pairs = new Map<string, Element[]>();
   for (const arm of [...group.passives, ...group.across]) {
     const rail = rails.has(arm.outer.net);
-    const far = rail ? arm.outer.net : base.pinNet(arm.id, arm.outer.name);
+    const far = rail ? arm.outer.net : treeAt(arm.id, arm.outer.name);
     if (!far || (!rail && tree >= far)) continue;
     const bin = pairs.get(far) ?? [];
     bin.push(arm);
@@ -428,14 +429,47 @@ function directRun(routes: readonly RouteGeometryPair[]): Wire {
   };
 }
 
+// A named Base Net can have separately drawn local trees. The route
+// measurements and device grouping must use the same physical key.
+// An unwired net on a placement-only input has no route evidence.
+function localTrees(model: ContactModel, routes: readonly RouteGeometryPair[]) {
+  const { base, document, resolver } = model;
+  if (!routes.length) return { treeAt: base.pinNet, lines: routes };
+  const { endpointToPhysicalComponent } = deriveElectricalTopologyProjection(
+    document,
+    resolver,
+  );
+  const drawn = new Set(routes.map((r) => r.netId));
+  const key = (net: string, end: string) =>
+    JSON.stringify([
+      net,
+      drawn.has(net) ? endpointToPhysicalComponent.get(end) : undefined,
+    ]);
+  function treeAt(instanceId: string, pinName: string) {
+    const net = base.pinNet(instanceId, pinName);
+    if (net !== undefined)
+      return key(net, endpointKey({ kind: "terminal", instanceId, pinName }));
+  }
+  // extractRouteGeometryPairs preserves the document's route order.
+  // Keep original node IDs for endpoint incidence along each path.
+  const lines = routes.map((route, i) => {
+    const wire = document.routes[i];
+    return wire
+      ? { ...route, netId: key(route.netId, endpointKey(wire.start)) }
+      : route;
+  });
+  return { treeAt, lines };
+}
+
 export function functionalDefects(
   model: ContactModel,
   stacks: readonly Stack[],
   routes: readonly RouteGeometryPair[],
 ) {
-  const signals = groupContacts(model);
-  const { groups, drives, base, rails } = signals;
-  const straight = directRun(routes);
+  const { treeAt, lines } = localTrees(model, routes);
+  const signals = groupContacts(model, treeAt);
+  const { groups, drives, rails } = signals;
+  const straight = directRun(lines);
   let displacedBridges = 0,
     misalignedLoads = 0,
     tails = 0,
@@ -449,7 +483,7 @@ export function functionalDefects(
     for (const arm of passives)
       displacedBridges += displacedBridge(arm, signals);
     if (passives.length || group.across.length >= 2) {
-      const loads = besideCost(tree, group, base, rails);
+      const loads = besideCost(tree, group, treeAt, rails);
       parallelSeparation += loads.cost;
       misalignedLoads += loads.misaligned;
     }
@@ -494,7 +528,7 @@ export function functionalDefects(
     )
       splitDividers++;
   }
-  const misalignedDrives = misaligned(model, drives.values(), routes, straight);
+  const misalignedDrives = misaligned(model, drives.values(), lines, straight);
   const reverseControls = [...drives.values()].filter(reverseControl).length;
   return {
     displacedBridges,
