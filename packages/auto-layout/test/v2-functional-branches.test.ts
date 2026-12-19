@@ -22,6 +22,7 @@ import { constraints } from "../src/v2/topology-constraints.js";
 import { measure, symmetry } from "../src/v2/topology-cost.js";
 import { initialLayouts } from "../src/v2/topology-search.js";
 import {
+  sameSupplyGroups,
   topologyLayoutsV2,
   prepareBranchesV2,
   finishBranchSpacingV2,
@@ -795,4 +796,63 @@ it("visits both direct elbows before deciding whether to generate detours", () =
   const expanded = [...paths(a, b, old, 10, () => true)];
   expect(expanded.length).toBeGreaterThan(retained.length);
   expect(expanded.at(-1)).toEqual(old);
+});
+
+it("compares physical pin groups independently of traversal order", () => {
+  const pin = (instanceId: string, pinName = "S") => ({
+    instanceId,
+    pinName,
+    role: "source",
+  });
+  const a = pin("pass"),
+    b = pin("bias"),
+    c = pin("load"),
+    d = pin("reference");
+  const e = pin("sink"),
+    f = pin("return");
+  const before = new Map([
+    [
+      "upper",
+      [
+        [a, b],
+        [c, d],
+      ],
+    ],
+    ["lower", [[e, f]]],
+  ]);
+  const after = structuredClone(
+    new Map([
+      ["lower", [[f, e]]],
+      [
+        "upper",
+        [
+          [d, c],
+          [b, a],
+        ],
+      ],
+    ]),
+  );
+  const snapshots = structuredClone([before, after]);
+  expect(sameSupplyGroups(before, after)).toBe(true);
+  expect([before, after]).toEqual(snapshots);
+  expect(sameSupplyGroups(undefined, new Map())).toBe(true);
+  expect(sameSupplyGroups(new Map(), undefined)).toBe(true);
+  expect(sameSupplyGroups(undefined, before)).toBe(false);
+  after.set("upper", [
+    [a, c],
+    [b, d],
+  ]);
+  expect(sameSupplyGroups(before, after)).toBe(false);
+  after.set("upper", [[a, b, c, d]]);
+  expect(sameSupplyGroups(before, after)).toBe(false);
+  after.delete("upper");
+  after.set("other", [
+    [a, b],
+    [c, d],
+  ]);
+  expect(sameSupplyGroups(before, after)).toBe(false);
+  const group = (p: typeof a) => new Map([["rail", [[p]]]]);
+  expect(
+    sameSupplyGroups(group(pin("arm:x", "y")), group(pin("arm", "x:y"))),
+  ).toBe(false);
 });

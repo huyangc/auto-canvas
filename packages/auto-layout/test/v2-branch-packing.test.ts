@@ -125,7 +125,7 @@ it("keeps the shunts of an RC ladder together when packing from the opposite end
   expect(details.crossings).toBe(0);
   expect(details.visibleCorners).toBeLessThanOrEqual(5);
   expect(details.wireLength).toBeLessThan(590);
-});
+}, 15_000);
 it("carries a note attached between the two ends of a moving wire", () => {
   const d = ring(5);
   d.drafting = {

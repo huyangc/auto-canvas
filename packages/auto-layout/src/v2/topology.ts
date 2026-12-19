@@ -19,7 +19,11 @@ import {
   largeLayout,
 } from "./topology-graph.js";
 import { initialLayouts, type LayoutSearch } from "./topology-search.js";
-import type { CompiledCircuitIR, RoutedLayoutV2 } from "./types.js";
+import type {
+  CompiledCircuitIR,
+  CompiledNetV2,
+  RoutedLayoutV2,
+} from "./types.js";
 
 type Projection = RoutedLayoutV2 & { sharedTrack?: true };
 
@@ -158,6 +162,36 @@ function routeCost(layout: RoutedLayoutV2, grid: number) {
   );
 }
 
+type SupplyGroups = RoutedLayoutV2["candidate"]["localRailClusters"];
+
+// Independent placements can share the same physical supply trees.
+// Keep the base net and every pin in its own tree. Group, pin and map
+// iteration order do not affect electrical membership.
+export function sameSupplyGroups(a: SupplyGroups, b: SupplyGroups) {
+  if (a === b) return true;
+  if ((a?.size ?? 0) !== (b?.size ?? 0)) return false;
+  if (!a?.size) return true;
+  const key = (pins: CompiledNetV2["terminals"]) =>
+    JSON.stringify(
+      pins
+        .map(({ instanceId, pinName }) => JSON.stringify([instanceId, pinName]))
+        .sort(),
+    );
+  for (const [net, groups] of a) {
+    const other = b?.get(net);
+    if (!other || other.length !== groups.length) return false;
+    const right = other.map(key).sort();
+    if (
+      groups
+        .map(key)
+        .sort()
+        .some((s, i) => s !== right[i])
+    )
+      return false;
+  }
+  return true;
+}
+
 // Alignment can open a channel or remove a useful orientation. Keep the
 // raw route as the first start and add at most one aligned start before
 // emission. Both have to beat the completed drawing.
@@ -186,8 +220,11 @@ export function prepareBranchesV2(
   for (const start of prepared) {
     if (stop()) return;
     if (
-      start.candidate.localRailClusters === guide.candidate.localRailClusters &&
       routeCost(start, ir.grid) < routeCost(bestGuide, ir.grid) &&
+      sameSupplyGroups(
+        start.candidate.localRailClusters,
+        guide.candidate.localRailClusters,
+      ) &&
       placementSignatureV2(start.candidate) !== key &&
       eligible(ir, start, options)
     )

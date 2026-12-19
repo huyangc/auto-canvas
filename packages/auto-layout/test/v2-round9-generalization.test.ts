@@ -120,7 +120,7 @@ describe("v2 DC and signal compaction", () => {
     const { details, pin } = layout(doc);
     expect(details.potentialInversions).toBe(0);
     expect(pin("drop", "1").y).toBeLessThan(pin("drop", "2").y);
-  });
+  }, 15_000);
 
   it("stacks a tapped rail load and aligns the stimulus path", () => {
     const doc = circuit(

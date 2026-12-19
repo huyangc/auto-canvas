@@ -119,6 +119,24 @@ it("uses both raw and aligned starts for loaded RC returns before emission", () 
   expect(aligned.crossings).toBeLessThanOrEqual(branch.crossings);
   expect(aligned.bends).toBeLessThanOrEqual(branch.bends);
   expect(aligned.wireLength).toBeLessThan(branch.wireLength);
+  // A different placement allocates its own grouping map, even when
+  // both placements use ordinary supply trees.
+  const independent = structuredClone(projections);
+  for (const { candidate } of independent) {
+    candidate.localRailClusters = new Map(candidate.localRailClusters);
+  }
+  const repeated = prepareBranchesV2(
+    ir,
+    guide,
+    resolver,
+    options,
+    stop,
+    independent,
+  );
+  expect(repeated).toHaveLength(2);
+  expect(repeated?.[1]?.candidate.placements).toEqual(
+    aligned.candidate.placements,
+  );
   expect(guide).toEqual(prior);
 }, 30_000);
 

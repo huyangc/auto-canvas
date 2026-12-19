@@ -187,3 +187,25 @@ shared and ambiguous owners under the conservative rule. Add synthetic
 coverage of the distinction. Keep all existing assertions. Repeat
 the complete public measurements on Node 26 with the same data,
 seeds, budgets, groups and source checks.
+
+## Latest review and CI on Node 26
+
+Review of `0e74f391` exposed an incorrectly skipped second start.
+Verify the same failure using a separate allocation of the rail
+grouping maps. Compare each base net's unordered physical terminal
+groups by instance and pin. Accept a missing and an empty map as
+equivalent. Avoid mutating either candidate. Retain the bounds on
+the number of starts, work and quality. Check reordered groups and
+differing pin membership separately from the end-to-end test.
+
+In CI run 50408013688 two full-layout tests reached the default
+five-second limit. Under the developer's existing test-time allowance,
+change only the timeout argument on the RC ladder test in
+`packages/auto-layout/test/v2-branch-packing.test.ts` and the tapped
+divider test in `packages/auto-layout/test/v2-round9-generalization.test.ts`
+to 15 seconds, consistent with the neighbouring full-layout tests.
+Keep both tests in PR CI, with all inputs, quality thresholds and
+assertions intact. Production timeouts and the default test limit stay
+unchanged. This supersedes the earlier test-file restriction for these
+two timeout arguments. Repeat the full paired verification and the
+release checks on the new build.
