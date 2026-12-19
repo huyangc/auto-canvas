@@ -502,7 +502,7 @@ it("measures a common source return relative to both members of the differential
 });
 
 it("follows an unbranched feed into a shunted input and stops at an active load", () => {
-  function read(extra: boolean) {
+  function read(extra: boolean, fork?: "driver" | "entry") {
     const d = circuit(
       {
         src: "opamp",
@@ -512,18 +512,25 @@ it("follows an unbranched feed into a shunted input and stops at an active load"
         load: "nmos",
         zero: "ground",
         ...(extra ? { other: "nmos" } : {}),
+        ...(fork ? { spur: "resistor" } : {}),
       },
       {
-        driven: ["src.OUT", "feed.1"],
+        driven: ["src.OUT", "feed.1", ...(fork === "driver" ? ["spur.1"] : [])],
         in: ["src.IN-"],
         against: [
           "src.IN+",
           "zero.0",
           "shunt.2",
+          ...(fork ? ["spur.2"] : []),
           "load.S",
           ...(extra ? ["other.S"] : []),
         ],
-        entry: ["feed.2", "ac.1", ...(extra ? ["other.G"] : [])],
+        entry: [
+          "feed.2",
+          "ac.1",
+          ...(fork === "entry" ? ["spur.1"] : []),
+          ...(extra ? ["other.G"] : []),
+        ],
         sense: ["ac.2", "shunt.1", "load.G"],
         observed: ["load.D", ...(extra ? ["other.D"] : [])],
       },
@@ -536,10 +543,14 @@ it("follows an unbranched feed into a shunted input and stops at an active load"
       shunt: [400, 200],
       zero: [400, 300],
       other: [260, 270],
+      spur: [160, 240],
     }).details;
   }
   expect(read(false).splitDividers).toBe(0);
   expect(read(true).splitDividers).toBe(1);
+  // An extra passive at either end of the feed is still a branch.
+  expect(read(false, "entry").splitDividers).toBe(1);
+  expect(read(false, "driver").splitDividers).toBe(1);
 });
 
 it("excludes a return tied to either conduction pin from a differential tail", () => {

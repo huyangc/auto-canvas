@@ -1,5 +1,40 @@
 # T281 review
 
+## Sixth review of PR 287
+
+Two synthetic tests failed at `1c0d47f8`. After the fixes all 57 tests
+across the four focused suites passed.
+
+- The flow score now recognizes a differential pair with a shared
+  multi-finger active load during search and in the final drawing.
+  Only the final drawing uses geometry to resolve individual fingers.
+- A feed can qualify for the bypass exemption only when the physical
+  net at its driver also has two contacts. A third passive contact at
+  either end of the feed invalidates the exemption.
+
+Recomputing 10,746 records across 5,222 distinct inputs and drawings
+gave the same scores as the previous review. The following table uses
+the same 256 inputs and budgets. Quality changes are relative to T279,
+restricted to native V2 pairs. The last column counts plans or replayed
+documents that changed since `1c0d47f8`.
+
+| Run | Native | Better | Worse | Energy | Crossings | Turns | Wire | Longer | Changed plans |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| editor | 250 | 74 | 0 | -1.16% | -29 | -113 | -7330 | 3 | 0 |
+| 1 | 249 | 91 | 0 | -1.32% | -30 | -119 | -7910 | 5 | 0 |
+| 42 | 250 | 90 | 0 | -1.40% | -31 | -119 | -7940 | 4 | 0 |
+
+No case changed status or failed its replay checks. Six workers ran
+both versions in editor mode in 699.4 s. Aggregate planning time
+changed by +6.17% and thread CPU by +5.03%. The other two seeds used
+saved T279 drawings and new T281 candidates. The offline replay matched
+all 512 editor records and the two bottom-fifty lists.
+
+Node 26.7.0 and pnpm 11.16.0 passed the static checks, 2,274 layout
+tests, 126 editor tests and 99 slow tests. The slow run took 443.86 s
+with two workers. The source and build manifest has SHA-256
+`b76ca8bfb5d504dacb6e8021f1de81dbbd6f1a919e90878ec92a78f5d514ccaa`.
+
 ## Fifth review of PR 287
 
 Both P2 findings reproduced. The synthetic latch and three attempts to

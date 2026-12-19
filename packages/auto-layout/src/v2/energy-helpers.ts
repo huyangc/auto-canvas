@@ -96,12 +96,10 @@ export function computeForwardFlowV2(
   // Preserve the electrical representative as a guide while routing.
   // Only a finished drawing can identify the actual reflected fingers
   // by row and orientation. Recheck it even if a proposal was exempt.
-  const structures =
-    stage === "drawing"
-      ? recognizeSubstructures(proxy.doc, roles).structures
-      : [];
+  // Both stages need composite motifs for the inter-stage flow test.
+  const { structures } = recognizeSubstructures(proxy.doc, roles);
   const branches = new Map<string, readonly string[]>();
-  for (const sub of structures) {
+  for (const sub of stage === "drawing" ? structures : []) {
     if (sub.kind !== "cross-coupled-pair" && sub.kind !== "differential-pair")
       continue;
     for (const { role, instanceIds } of sub.members) {
