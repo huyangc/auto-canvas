@@ -223,6 +223,23 @@ class SideAccessTests(unittest.TestCase):
                         self.assertEqual(audit['crossings'], int(enabled and not blocked))
                         self.assertEqual(band.distance(result, scene)[0] > 0, blocked or not enabled)
 
+    def test_channel_grid_accounts_for_the_same_return_with_a_crossing_present(self):
+        scene, band, _ = self.setup_board(-1, 0, 'control')
+        a, b = (14, 10), (14, 150)
+        scene.pins['stem'] = [Pin('stem', 3, 'A', a, a, (0, 1)),
+                              Pin('stem', 4, 'B', b, b, (0, -1))]
+        scene.all_pins['stem'] = [a, b]
+        for active in (False, True):
+            board = Tracks(scene, interior=band, landings=True)
+            if not active:
+                board.access = {}
+            routes, failed = board.route(['control'], None, seeds={'stem': [(a, b)]})
+            self.assertIsNone(failed)
+            audit = analyze_routes(routes, scene)
+            self.assertFalse(audit['violations'])
+            self.assertEqual(audit['crossings'], int(active))
+            self.assertEqual(band.distance(routes, scene)[0] == 0, active)
+
     def test_an_open_row_a_distant_pair_and_multiple_bodies_are_not_a_single_passage(self):
         scene, band, _ = self.setup_board(-1, 0, 'n')
         self.assertEqual(len(interior.lateral_access(scene, band)), 2)

@@ -284,6 +284,13 @@ def race(par, nets, pl, index, primary, options, deadline, *, compose=False, gro
             selected, after, added = layout, outside, gap
             if not any(outside) and metrics['crossings'] <= primary[1]['crossings']:
                 break
+            # Once below the original admission threshold, prefer reserving
+            # time for final checks over starting another whole-board search.
+            if (max(outside) < 6 * scene.options.cross_clearance
+                    and metrics['wirelength'] <= primary[1]['wirelength']
+                    and metrics['bends'] <= primary[1]['bends']):
+                reason = 'below_threshold'
+                break
     except RoutingFailure as exc:
         if exc.diagnostics.get('reason') != 'quality_time_budget':
             raise

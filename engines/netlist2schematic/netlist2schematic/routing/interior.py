@@ -8,9 +8,10 @@ from itertools import pairwise
 from math import inf
 from statistics import median
 
-from netlist2schematic.routing.routing_rules import check_deadline, segment_distance, segment_hits_rect
-
 from netlist2schematic.common.retained_strategies import strategy_mode
+from netlist2schematic.routing.routing_rules import (
+    check_deadline, on_segment, segment_distance, segment_hits_rect,
+)
 
 FLAG = 'NETLIST2SCHEMATIC_RSI_INTERIOR_ROUTING'
 MODE = 'channels'
@@ -155,6 +156,14 @@ def lateral_access(scene, band, deadline=None):
                 for start, target in ((left, right), (right, left)):
                     offers.setdefault((net, (start, y)), []).append(((target, y), low, high))
     return offers
+
+
+def approach(offers, net, start, tree, crossing, bend):
+    """A connection to an existing tap is worth one crossing and a short jog."""
+    for other, low, high in offers.get((net, start), ()):
+        if any(on_segment(other, a, b) for a, b in tree):
+            return low, high, crossing + 3 * bend
+    return None
 
 
 def _links(rows, top, bottom, scene, deadline):

@@ -9,6 +9,7 @@ from bisect import bisect_left, bisect_right
 from heapq import heappop, heappush
 from time import perf_counter
 
+from netlist2schematic.routing.interior import approach, lateral_access
 from netlist2schematic.routing.routing_rules import (
     canonical_topology,
     check_deadline,
@@ -37,6 +38,7 @@ class Tracks:
         self.interior = interior
         self.preferred = preferred
         self.transverse = transverse
+        self.access = None
         self.costs = {}
         self.scene = scene
         # Each step is smaller than the diameter of any clearance obstacle.
@@ -148,7 +150,7 @@ class Tracks:
         hy = [max(self.y[yt] - y, y - self.y[yb], 0) for y in self.y]
         sides = set(goals.values())
         bend, crossing = o.bend_cost, o.crossing_cost
-        rates = None
+        rates = band = None
         if getattr(self, "interior", None):
             if pin.net not in self.costs:
                 lane = max(o.center_spacing * 3, o.cross_clearance * 2)
@@ -169,6 +171,9 @@ class Tracks:
             elif self.interior.columns_first:
                 # Keep long runways usable for branches in other columns.
                 bend, crossing = o.bend_cost * 1.25, o.crossing_cost * .75
+            if self.access is None:
+                self.access = lateral_access(self.scene, self.interior, deadline)
+            band = approach(self.access, pin.net, pin.escape, tree, crossing, bend)
         horizontal = _turn_bounds(hy, sides, 0, bend)
         vertical = _turn_bounds(hx, sides, 1, bend)
         queue = [(0, 0, begin)]
@@ -214,6 +219,9 @@ class Tracks:
                         extra = rates[2 + k]
                         length *= rates[k][x if k else y] + .5 * (extra[pos] + extra[q])
                     value = base + length + crossing * toll[k][j]
+                    if (band and k and band[0] <= coord[pos] <= band[1]
+                            and not band[0] <= coord[q] <= band[1]):
+                        value += band[2]
                     state = j + k * n
                     if value >= dist.get(state, 1e30):
                         continue

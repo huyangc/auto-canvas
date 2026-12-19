@@ -160,11 +160,12 @@ def _search_axes(scene, net, start, tree, occupied, history, statistics, checks,
     # The opposite contact must already belong to this particular tree.
     # The extra cost is nonnegative, so the Manhattan bound stays admissible.
     band = None
-    for other, low, high in getattr(scene, 'lateral_access', {}).get((net, start), ()):
-        if any(_on(other, a, b) for a, b in tree):
-            band = low, high
+    if getattr(scene, 'lateral_access', None):
+        from .interior import approach
+        band = approach(scene.lateral_access, net, start, tree,
+                        scene.options.crossing_cost, scene.options.bend_cost)
+        if band:
             statistics['lateral_searches'] = statistics.get('lateral_searches', 0) + 1
-            break
     # Marker bounds still supply useful graph coordinates in _axes; only
     # component bodies exclude signal search vertices.
     obstacles = [rect for _, rect in scene.body_rects]
@@ -288,7 +289,7 @@ def _search_axes(scene, net, start, tree, occupied, history, statistics, checks,
                          + history_cost)
             if (band and next_heading and band[0] <= point[1] <= band[1]
                     and not band[0] <= target[1] <= band[1]):
-                candidate += scene.options.crossing_cost + 3 * scene.options.bend_cost
+                candidate += band[2]
             next_state = (jx,jy,next_heading)
             if candidate < distances.get(next_state, inf):
                 distances[next_state] = candidate
