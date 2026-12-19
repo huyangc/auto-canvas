@@ -1,4 +1,4 @@
-import { alignedBranches } from "./intent-tracks.js";
+import { alignedBranches, maxBranchAnchors } from "./intent-tracks.js";
 import type { CompiledCircuitIR } from "./types.js";
 import type { Estimate } from "./topology-cost.js";
 import {
@@ -135,7 +135,7 @@ function* supplyMoves(
       const carry =
         row &&
         row.size > 1 &&
-        row.size <= 12 &&
+        row.size <= maxBranchAnchors &&
         ![...row].some(
           (id) => typeof id === "string" && ir.passSwitches.ids.has(id),
         );
@@ -205,7 +205,7 @@ export function* supplyPlacements(
         }
       }
     }
-    if (!valid || move.length + added.size > 12) continue;
+    if (!valid || move.length + added.size > maxBranchAnchors) continue;
     yield added.size
       ? [...move, ...[...added].map(([id, shift]) => offset(g, id, shift))]
       : move;

@@ -2678,9 +2678,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   conducting stack together across its established column and retain
   the row of an aligned matched pair. Try carrying the bodies on an
   attached straight lead, with and without their junctions. Discard
-  conflicting shifts and groups of more than 12 anchors. A projected
-  contact can use a short perpendicular approach or land at a tap.
-  The route must still establish a valid branch at the contact.
+  conflicting shifts and groups of more than 12 anchors. Count any
+  reflected mates, markers and taps added by the move before charging
+  it against the search budget. Apply the same bound to supply moves.
+  A projected contact can use a short perpendicular approach or land
+  at a tap. The route must still establish a valid branch at the contact.
 
   For a supply, work within each physical tree and its original
   terminal set. Consider bringing the source and its return closer
@@ -2698,7 +2700,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   host, straightness, direction and clearance after final routing.
 
   Project the initial choices against the verified winner. Try the
-  supply branches, then direct exits with short perpendicular leads,
+  supply branches even if no physical signal qualifies for a track.
+  When tracks are present, try direct exits with short perpendicular leads,
   then the actual bends and taps of each signal, and finally a wider
   choice of approach distances for remaining terminal turns.
   Keep one set of wire and local feedback limits for all four starts.
