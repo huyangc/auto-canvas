@@ -851,6 +851,10 @@ function searchLayouts(
     if ("tracks" in phase) {
       // Compare the same four starts and reuse the actual, checked
       // graph of each winner. Each pass keeps its own six-trial cap.
+      // A signal may suggest the same move in consecutive starts.
+      // Reuse only failed projections from the same input graph and
+      // keep retries with stronger placement constraints independent.
+      const rejected = new WeakMap<Graph, Set<string>>();
       const projectBranch = (
         graph: Graph,
         objective: BranchGoal,
@@ -860,6 +864,9 @@ function searchLayouts(
           initialLayouts(ir, graph, seed, resolver, stop, guards, {
             ...objective,
             related: links,
+            ...(objective.goal === "tracks" && links === related
+              ? { rejected }
+              : {}),
           }),
           6,
         );
@@ -886,7 +893,12 @@ function searchLayouts(
       // The spacing pass cannot replace an ordinary winner until all
       // complete drawings have been compared with that same winner.
       comparingSpacing = true;
-      projectBranch(bestGraph, { goal: "spacing", paths: phase.paths });
+      projectBranch(bestGraph, {
+        goal: "spacing",
+        paths: phase.paths,
+        savedTurn:
+          minimum.details.visibleCorners < baseline.details.visibleCorners,
+      });
       if (stop()) return best;
       let selected = choices.choose(best, bestGraph, stop);
       if (selected === best && !choices.fits(bestGraph)) {

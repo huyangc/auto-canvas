@@ -1,3 +1,4 @@
+import { planningMemo } from "../planning-reuse.js";
 import {
   branchClearance,
   clearanceChange,
@@ -72,8 +73,12 @@ type Proposal = {
 };
 export type BranchGoal =
   | { goal: "supplies" }
-  | { goal: "tracks"; start: TrackStart }
-  | { goal: "spacing"; paths: BranchPaths };
+  | {
+      goal: "tracks";
+      start: TrackStart;
+      rejected?: WeakMap<Graph, Set<string>>;
+    }
+  | { goal: "spacing"; paths: BranchPaths; savedTurn: boolean };
 type Intent =
   | BranchGoal
   | { goal: "column"; columns: Columns }
@@ -91,6 +96,7 @@ type Search = {
   ir: CompiledCircuitIR;
   sym: Symmetry;
   tapCounts: WeakMap<Estimate, number>;
+  restoresRow: ((next: Estimate) => boolean) | undefined;
   guards: Constraints;
   structure: ReturnType<typeof preservesStructure>;
   stop: () => boolean;
@@ -165,6 +171,10 @@ function bestMove(
         crossingsByTaps(search, next) > crossingsByTaps(search, state))
     )
       continue;
+    // Only the spacing start can use a turn saved by the previous
+    // starts. The complete drawing must still pass both comparisons.
+    const restore =
+      next.bends === state.bends + 1 && search.restoresRow?.(next);
     let delta = savings(state, next, ir.grid, search.mode);
     // A move can restore a functional relationship while leaving
     // the wires unchanged. Let the replay check it before discarding.
@@ -182,13 +192,14 @@ function bestMove(
     if (
       search.intent?.goal === "spacing" &&
       next.crossings <= state.crossings &&
-      next.bends <= state.bends &&
+      (next.bends <= state.bends || restore) &&
       next.wire <= state.wire + 4 * ir.grid
     ) {
       const amount =
         branchPressure(ir.grid, search.intent.paths, state.graph.parts) -
         branchPressure(ir.grid, search.intent.paths, next.graph.parts);
       if (
+        restore ||
         amount > 0 ||
         crossingsByTaps(search, next) < crossingsByTaps(search, state)
       )
@@ -201,7 +212,7 @@ function bestMove(
         // fit, since packing cannot fix a new contact or a pin turn.
         if (
           next.tight > state.tight ||
-          next.bends > state.bends ||
+          (next.bends > state.bends && !restore) ||
           next.contact > state.contact + 1
         )
           continue;
@@ -348,10 +359,18 @@ function proposals(search: Search, state: Estimate, limit: number) {
   const { sym, ir, stop } = search;
   const prior = offsets(state.graph.parts, sym);
   if (stop()) return out;
+  const memo =
+    search.intent?.goal === "tracks" ? search.intent.rejected : undefined;
+  const rejected = memo && (memo.get(state.graph) ?? new Set<string>());
+  if (rejected) memo?.set(state.graph, rejected);
   for (const m of candidates(search, state)) {
     if (--limit < 0 || stop()) break;
+    // Count the offer against its own start even on a hit. A batch
+    // still rechecks every accepted move against its changed graph.
+    if (rejected?.has(m.signature)) continue;
     const trial = bestMove(search, state, m.move, prior);
     if (stop()) return [];
+    if (!trial) rejected?.add(m.signature);
     if (trial) {
       const standalone =
         !!search.relations &&
@@ -388,12 +407,16 @@ function combine(
   return { state, batch };
 }
 
+function devicePositions(graph: Graph) {
+  return new Map([...graph.parts].map(([id, p]) => [id, p.at]));
+}
+
 function candidateForGraph(
   ir: CompiledCircuitIR,
   seed: PlacementCandidateV2,
   graph: Graph,
+  placements: PlacementCandidateV2["placements"],
 ) {
-  const placements = new Map([...graph.parts].map(([id, p]) => [id, p.at]));
   const reservedLabelBoxes = [];
   for (const { instance, pose, at } of graph.parts.values()) {
     const bounds = placementLabelBoundsV2(instance, pose, at.position);
@@ -484,10 +507,36 @@ export function* initialLayouts(
     (!best.crossings && !best.bends && intent?.goal !== "spacing")
   )
     return;
-  const sym = symmetry(ir, resolver);
+  // Symmetry comes from the compiled stages, not the current graph.
+  // Share only within one plan, and only for this compilation.
+  const axes = planningMemo(
+    ir.cleaned,
+    resolver,
+    "v2-placement-symmetry",
+    () => new WeakMap<CompiledCircuitIR, Symmetry>(),
+  );
+  let sym = axes.get(ir);
+  if (!sym) {
+    sym = symmetry(ir, resolver);
+    axes.set(ir, sym);
+  }
   if (stop()) return;
+  // Keep the provisional drawing fixed. A batch may shorten several
+  // references, but the whole start can only restore one turn.
+  const basis = best;
+  const spacing =
+    intent?.goal === "spacing"
+      ? branchSpacing(ir, intent.paths, initial)
+      : undefined;
   const search: Search = {
     tapCounts: new WeakMap(),
+    restoresRow:
+      spacing && intent?.goal === "spacing" && intent.savedTurn
+        ? (next) =>
+            next.bends === basis.bends + 1 &&
+            next.wire <= basis.wire + 4 * ir.grid &&
+            spacing.recoversRow(initial, next.graph)
+        : undefined,
     intent,
     ir,
     stop,
@@ -501,40 +550,43 @@ export function* initialLayouts(
   // A junction can move without changing the device coordinates.
   const signatureOf = (candidate: PlacementCandidateV2, graph: Graph) =>
     JSON.stringify([placementSignatureV2(candidate), [...graph.trees.keys()]]);
+  // A signature only needs placements and trees. Delay the placement
+  // score and label boxes until a trial actually needs to be emitted.
   const seen = new Set([
-    signatureOf(candidateForGraph(ir, seed, initial), initial),
+    signatureOf({ ...seed, placements: devicePositions(initial) }, initial),
   ]);
   if (stop()) return;
   const failed = new Set<string>();
 
   // The extra start only earns a full replay for a placement that
-  // could improve a branch, clearance or a signal path. Keep the
-  // original fixed throughout all sweeps, even after a trial wins.
-  const basis = best;
-  const spacing =
-    intent?.goal === "spacing"
-      ? branchSpacing(ir, intent.paths, initial)
-      : undefined;
+  // could improve a branch, clearance or a signal path.
   let initialClearance: ReturnType<typeof branchClearance> | undefined;
   function promising(next: Estimate) {
     if (!spacing) return true;
+    if (next.bends > basis.bends && !search.restoresRow?.(next)) return false;
     if (!spacing.keeps(next.graph)) return false;
+    // Rebuilding a path or widening a landing can shift run ends.
+    // Check those on the final drawing. For compaction, also avoid
+    // spending trials on a predicted loss of clearance.
     if (
-      spacing.improves(next.graph) ||
       next.bends < basis.bends ||
       next.crossings < basis.crossings ||
+      spacing.improves(next.graph, "widen")
+    )
+      return true;
+    initialClearance ??= branchClearance(ir, basis, stop);
+    if (stop()) return false;
+    const change = clearanceChange(
+      initialClearance,
+      branchClearance(ir, next, stop),
+    );
+    if (stop() || change === "worse") return false;
+    return (
+      change === "better" ||
+      spacing.improves(next.graph) ||
       next.contact < basis.contact ||
       next.tight < basis.tight ||
       crossingsByTaps(search, next) < crossingsByTaps(search, basis)
-    )
-      return true;
-    // A pair of aligned tips or a two-grid overlap carries no
-    // contact cost. Check those too before skipping a full replay.
-    initialClearance ??= branchClearance(ir, basis, stop);
-    return (
-      !stop() &&
-      clearanceChange(initialClearance, branchClearance(ir, next, stop)) ===
-        "better"
     );
   }
 
@@ -542,13 +594,15 @@ export function* initialLayouts(
   // veto an independent improvement at the opposite end.
   function* verify({ batch, state }: ReturnType<typeof combine>): LayoutSearch {
     if (!batch.length || stop()) return;
-    const candidate = candidateForGraph(ir, seed, state.graph);
+    const placements = devicePositions(state.graph);
     if (stop()) return;
-    const signature = signatureOf(candidate, state.graph);
+    const signature = signatureOf({ ...seed, placements }, state.graph);
     if (!seen.has(signature)) {
       seen.add(signature);
       if (stop()) return;
       if (promising(state)) {
+        const candidate = candidateForGraph(ir, seed, state.graph, placements);
+        if (stop()) return;
         const proposal = assemble(ir, candidate, state.graph, resolver, stop);
         if (!proposal || stop()) return;
         if (yield proposal) {

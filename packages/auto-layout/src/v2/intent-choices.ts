@@ -102,15 +102,13 @@ export function branchChoices(
           continue;
         const simpler = pathTerms.some((k) => b[k] < a[k]);
         const space = branchClearance(ir, measure(ir, graph), stop);
-        if (space.taps > room.taps) continue;
+        // Shortening a path never pays for a more ambiguous junction
+        // or narrower parallel runs elsewhere in the drawing.
+        const clearance = clearanceChange(room, space);
+        if (clearance === "worse") continue;
         if (!simpler) {
           if (peers.some(([a, b]) => y(a) !== y(b))) continue;
-          const clearance = clearanceChange(room, space);
-          if (
-            clearance === "worse" ||
-            (clearance === "same" && !active.improves(graph))
-          )
-            continue;
+          if (clearance === "same" && !active.improves(graph)) continue;
         }
         best = drawing;
         score = next;
