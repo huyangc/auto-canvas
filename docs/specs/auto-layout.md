@@ -2319,18 +2319,21 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   constrained layouts and recovery. A non-compact search routes
   at most eight alternatives. Shortlist up to six general layouts
   (including local feedback) and up to two additional, distinct
-  shunt-row layouts. Rank these together before applying the
-  evaluation limit.
+  shunt-row layouts. Try shunt rows independently even if the same
+  circuit also contains feedback bridges. Rank the two lists together
+  before applying the evaluation limit.
   On circuits of at most ten core devices and 22 instances, require
   at least four evaluations. With at most 64 terminals, try the
   original poses and a set facing the signal and supply tracks.
   Expand up to seven distinct sets. Each expansion tries the legal
   alternatives of one device at a time, keeping paired devices,
-  switches and rail orientations fixed. In the compact search route
-  at most 24 proposals. Prioritize varied orientations in the first
-  16 and fill remaining slots with the best unused spacings. Retain
-  up to four of the first 16 complete routes and four further routes
-  by visual routing cost. Neither route limit may exceed the evaluation count.
+  switch symbols, pass transistors and rail orientations fixed.
+  In the compact search route at most 24 proposals. Prioritize varied
+  orientations in the first 16 slots and fill remaining slots with the
+  best unused spacings. Determine group membership before rejecting
+  drafting conflicts and incomplete routes. Retain up to four complete
+  routes from each group by visual routing cost. Neither route limit
+  may exceed the evaluation count.
   Skip duplicates of original finalists and retries before applying
   those limits.
 

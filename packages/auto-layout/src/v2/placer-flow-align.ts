@@ -161,7 +161,7 @@ export interface Alignment {
   mirrors?: boolean;
   tiers?: boolean;
   compact?: boolean;
-  repeated?: boolean;
+  repeated?: "shunts" | "all";
 }
 
 function preservePaths(
@@ -268,6 +268,8 @@ function preservePaths(
         grid.accept(align("y", a.body, b.body, a.offset.y - b.offset.y));
       }
     }
+  }
+  if (style.repeated === "all") {
     for (const { input, output, arm } of plan.patterns.bridges) {
       const mid =
         contact(input, ir.grid).offset.x + contact(output, ir.grid).offset.x;

@@ -149,10 +149,18 @@ function compactSearch(ir: CompiledCircuitIR) {
 // The first group covers distinct orientations, the second explores
 // spacings. Keep real routes from each so several pitches of one
 // orientation cannot crowd out every alternative before edit replay.
-export function flowFinalists(ir: CompiledCircuitIR, routes: RoutedLayoutV2[]) {
-  if (!compactSearch(ir)) return routes;
-  const best = (group: RoutedLayoutV2[]) =>
-    group.length <= 4
+export function flowFinalists(
+  ir: CompiledCircuitIR,
+  routes: readonly (RoutedLayoutV2 | undefined)[],
+) {
+  const complete = (
+    route: RoutedLayoutV2 | undefined,
+  ): route is RoutedLayoutV2 =>
+    !!route && !route.unroutedNets.length && !route.envelopeBreaches;
+  if (!compactSearch(ir)) return routes.filter(complete);
+  const best = (trials: typeof routes) => {
+    const group = trials.filter(complete);
+    return group.length <= 4
       ? group
       : group
           .sort(
@@ -160,6 +168,7 @@ export function flowFinalists(ir: CompiledCircuitIR, routes: RoutedLayoutV2[]) {
               routeVisualCostV2(a, ir.grid) - routeVisualCostV2(b, ir.grid),
           )
           .slice(0, 4);
+  };
   return [
     ...best(routes.slice(0, poseSlots)),
     ...best(routes.slice(poseSlots)),
@@ -200,13 +209,12 @@ export function initialFlowLayouts(
     if (stop()) return [];
     const plan = contactPlan(ir, seed, bias);
     if (!plan) continue;
-    const offer = (candidate: PlacementCandidateV2, repeated = false) => {
+    const offer = (candidate: PlacementCandidateV2, separate = false) => {
       const sig = placementSignatureV2(candidate);
       if (seen.has(sig)) return;
       // A local input/output return gives a direct stage assignment.
       // A repeated shunt alone is weaker evidence. Limit its variants
       // independently so changing the pitch cannot crowd out a strip.
-      const separate = repeated && !compact && !plan.patterns.bridges.length;
       if (separate && loadRows.has(sig)) return;
       if (!separate) {
         seen.add(sig);
@@ -240,7 +248,7 @@ export function initialFlowLayouts(
       else proposals.push(proposal);
       return cost;
     };
-    const generate = (repeated = false) => {
+    const generate = (repeated?: Alignment["repeated"]) => {
       let lowest = Infinity;
       for (const style of compact ? compactStyles : stripStyles) {
         if (stop()) break;
@@ -250,7 +258,10 @@ export function initialFlowLayouts(
           stop,
         );
         if (result)
-          lowest = Math.min(lowest, offer(result, repeated) ?? Infinity);
+          lowest = Math.min(
+            lowest,
+            offer(result, repeated === "shunts") ?? Infinity,
+          );
       }
       return lowest;
     };
@@ -258,9 +269,12 @@ export function initialFlowLayouts(
     if (varyPoses) explorePoses(plan, generate, stop);
     else generate();
     const { shunts, bridges } = plan.patterns;
-    if (!stop() && (shunts.length || bridges.length)) {
+    // A shunt row is independent of the orientation and centring of a
+    // feedback arm. Try it before changing any of the bridge poses.
+    if (!stop() && !compact && shunts.length) generate("shunts");
+    if (!stop() && (bridges.length || (compact && shunts.length))) {
       for (const { arm, pose } of bridges) arm.pose = pose;
-      generate(true);
+      generate("all");
     }
   }
   if (stop()) return [];
