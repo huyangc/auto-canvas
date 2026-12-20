@@ -255,14 +255,20 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
         # optional signal proposals. A proposal never consumes the next
         # layout's allocation or the final publication reserve.
         if validate_channels:
+            from netlist2schematic.flow.finish_corridor import EXPORT_RESERVE
+            # The independent presentation trial and final renderer both
+            # consume time. Charge every optional solve, cleanup and ranking
+            # to the same window, even if a new tree fails or times out.
+            trial_reserve = max(reserve + 2., EXPORT_RESERVE)
             for raw in batch:
                 if raw[8] not in ('2', '3'):
                     continue
-                end = perf_counter() + min(1.15, budget.remaining(reserve=reserve + 2.))
+                end = perf_counter() + min(1.15, budget.remaining(reserve=trial_reserve))
                 route_family.prepare(route_options, par, source, cell, raw, routing,
                                      simplify_policy, simplify_seconds, route_tradeoff, end)
             if len(batch) == 1:
                 route_family.qualify_once(route_options, batch[0], budget, validate_channels, reserve)
+            reserve = max(reserve, EXPORT_RESERVE)
         cleaned, cleanup = _clean_primary_results(source, cell, par, batch, records,
             routing, simplify_policy, simplify_seconds, route_tradeoff,
             budget_limit=budget.remaining(reserve=reserve))
