@@ -548,10 +548,9 @@ function searchLayouts(
   const intent = typeof phase !== "string";
   const scoreDrawing = intent ? functionalEnergy : drawingEnergy;
   const baseline = scoreDrawing(doc, resolver);
-  // Straight branches can still crowd each other. Only spacing and
-  // prepared alternatives can improve an already straight drawing.
-  const branches =
-    intent && "tracks" in phase && phase.paths.length ? phase.paths : undefined;
+  // Two straight terminal connections can crowd each other even
+  // without a transistor pair. An empty list still allows those moves.
+  const branches = intent && "tracks" in phase ? phase.paths : undefined;
   const straight =
     !baseline.details.visibleCorners && !baseline.details.crossings;
   if (stop() || (straight && !branches && !(joint && prepared.length)))

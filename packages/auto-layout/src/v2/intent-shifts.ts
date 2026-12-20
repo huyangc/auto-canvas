@@ -163,13 +163,10 @@ function* crowded(
 // Reclaim space from the other leads of a control row, supply or
 // passive branch. Stay within the span to the next tap or terminal.
 function* shorten(
-  paths: BranchPaths,
+  ids: ReadonlySet<string>,
   graph: Graph,
   grid: number,
 ): Generator<Shift> {
-  const ids = new Set(paths.flatMap(({ a, b }) => [a.id, b.id]));
-  for (const [id, p] of graph.parts)
-    if (["passive", "source", "diode"].includes(p.instance.kind)) ids.add(id);
   for (const id of ids) {
     for (const lead of graph.incident.get(id) ?? []) {
       const { start, end } = from(lead, id);
@@ -208,9 +205,7 @@ function* separateColumns(
     stop,
   )) {
     if (a.netId === b.netId) continue;
-    // The crowded pass has already tried adjacent runs with overlap.
-    if (run ? Math.abs(step) === grid : !alignedEnds(state.graph, a, b))
-      continue;
+    if (!run && !alignedEnds(state.graph, a, b)) continue;
     yield* move(a, Math.sign(step));
     yield* move(b, -Math.sign(step));
   }
@@ -222,10 +217,24 @@ function* plans(
   grid: number,
   stop: () => boolean,
 ) {
+  const ids = new Set(paths.flatMap(({ a, b }) => [a.id, b.id]));
+  if (!paths.length) {
+    // Without a channel pair, start only at the terminals of a
+    // crowded connection. Try shifting the whole line or
+    // drawing its ends together to reduce the length of overlap.
+    for (const shift of separateColumns(state, grid, stop)) {
+      ids.add(shift.id);
+      yield shift;
+    }
+    yield* shorten(ids, state.graph, grid);
+    return;
+  }
   yield* seats(paths, state.graph, grid);
   yield* crowded(state, grid, stop);
   yield* adjust(paths, state.graph, grid);
-  yield* shorten(paths, state.graph, grid);
+  for (const [id, p] of state.graph.parts)
+    if (["passive", "source", "diode"].includes(p.instance.kind)) ids.add(id);
+  yield* shorten(ids, state.graph, grid);
   yield* separateColumns(state, grid, stop);
 }
 
@@ -240,7 +249,7 @@ export function* branchPlacements(
   paths: BranchPaths,
   stop: () => boolean,
 ) {
-  if (stop() || !paths.length) return;
+  if (stop()) return;
   const { graph } = state;
   const held = alignedBranches(ir, graph, true);
   const paired = new Map<string, Set<string>>();
