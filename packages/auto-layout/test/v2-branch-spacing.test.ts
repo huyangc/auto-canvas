@@ -1,6 +1,7 @@
 import { createEmptyProject } from "@icm/model";
 import { builtInSymbols, createProjectSymbolResolver } from "@icm/symbols";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import * as layoutSearch from "../src/v2/topology-search.js";
 import { finishIntentV2, prepareIntentV2 } from "../src/v2/topology.js";
 import { emitAndPolishLayoutV2 } from "../src/v2/label-and-emit.js";
 import { checkGate0Integrity } from "../src/index.js";
@@ -103,6 +104,84 @@ it("separates the two driven columns and keeps the reference branch local after 
   expect(keeps(graph(150))).toBe(false);
 });
 
+it("checks separate drops and reference pitch when their devices first line up", () => {
+  const { ir, paths, seed, graph } = bank();
+  const placements = new Map(seed().placements);
+  placements.set("out", placement(200, 120, "horizontal"));
+  placements.set("drive", placement(120, 160));
+  const parts = graphParts(ir, placements);
+  const staggered = parts && connect(ir, parts, []);
+  if (!staggered) throw Error("Missing staggered bank");
+  const limits = branchSpacing(ir, paths, staggered);
+  for (const [next, allowed] of [
+    [staggered, true],
+    [graph(160, 150), false], // Drops three grid steps apart.
+    [graph(150, 160), false], // Drains one step apart.
+    [graph(210, 160), false], // Drains seven steps apart.
+    [graph(160, 160), true],
+    [graph(200, 160), true],
+  ] as const) {
+    expect(limits.keeps(next)).toBe(allowed);
+    expect(limits.projection(next.parts)).toBe(allowed);
+  }
+});
+
+it.each([
+  [160, true],
+  [210, false],
+] as const)(
+  "reuses a verified drawing at y=%i with the spacing decision for each start",
+  (y, allowed) => {
+    const { ir, seed, paths } = bank();
+    const stop = () => false;
+    const baseline = seed(160, 320);
+    const guide = routeLayoutV2(ir, baseline, resolver, options);
+    // Both save wire. The second lengthens the reference from two
+    // to seven steps and must not advance the spacing pass or retry.
+    const trial = routeLayoutV2(ir, seed(y, 240), resolver, options);
+    const emit = (v: typeof guide) =>
+      emitAndPolishLayoutV2(ir, v, resolver, options);
+    const first = emit(guide);
+    if (!first?.gate0.ok) throw Error("Missing reference drawing");
+    const original = { final: first.finalDocument, result: first.result };
+    const old = feedback(ir, baseline, original.final, resolver, stop);
+    const next = emit(trial);
+    if (!old || !next?.gate0.ok) throw Error("Missing trial");
+    const g = feedback(ir, baseline, next.finalDocument, resolver, stop);
+    if (!g) throw Error("Missing graph");
+    expect(branchSpacing(ir, paths, old).keeps(g)).toBe(allowed);
+    const responses: boolean[] = [];
+    const search = vi
+      .spyOn(layoutSearch, "initialLayouts")
+      .mockImplementation(function* (...args): layoutSearch.LayoutSearch {
+        const goal = args[6];
+        if (
+          typeof goal === "object" &&
+          (goal.goal === "supplies" || goal.goal === "spacing")
+        )
+          responses.push(yield trial);
+      });
+    const emitted = vi.fn(emit);
+    try {
+      finishIntentV2(
+        ir,
+        guide,
+        { columns: [], layouts: [], paths },
+        original,
+        resolver,
+        options,
+        emitted,
+        (o) => ({ final: o.finalDocument, result: o.result }),
+        stop,
+      );
+      expect(responses).toEqual(allowed ? [true, true] : [true, false, false]);
+      expect(emitted).toHaveBeenCalledTimes(1);
+    } finally {
+      search.mockRestore();
+    }
+  },
+);
+
 it("accepts an existing narrow gap and a long span and permits recovery", () => {
   const { ir, graph, paths } = bank();
   const keeps = branchSpacing(ir, paths, graph(260, 150)).keeps;
@@ -167,7 +246,7 @@ it("reuses failed track offers only for the same graph and keeps the trial order
   }
 });
 
-it("uses a saved corner to recover a full reference row and avoid a crossing", () => {
+function crossedReference() {
   // The diode and mirror share a gate below an unrelated control
   // bus. Moving the reference above the bus can remove the crossing,
   // but the shared gate then has one additional turn.
@@ -194,6 +273,9 @@ it("uses a saved corner to recover a full reference row and avoid a crossing", (
     ]),
   };
   const stop = () => false;
+  const paths = initialBranchPaths(ir, initialTracks(ir, [seed], options), [
+    seed,
+  ]);
   const emit = (layout: ReturnType<typeof routeLayoutV2>) => {
     const e = emitAndPolishLayoutV2(ir, layout, resolver, options);
     if (!e?.gate0.ok) throw Error("Missing reference layout");
@@ -201,10 +283,13 @@ it("uses a saved corner to recover a full reference row and avoid a crossing", (
     if (!tx.ok) throw Error("Failed to replay the reference layout");
     const graph = feedback(ir, seed, tx.document, resolver, stop);
     if (!graph) throw Error("Missing reference graph");
-    return measure(ir, graph);
+    return {
+      ...measure(ir, graph),
+      drawing: { final: tx.document, result: e.result },
+    };
   };
   const prior = emit(routeLayoutV2(ir, seed, resolver, options));
-  expect([prior.crossings, prior.bends]).toEqual([1, 3]);
+
   const related = functionalRelations(
     ir,
     prior.graph,
@@ -213,9 +298,6 @@ it("uses a saved corner to recover a full reference row and avoid a crossing", (
     "intent",
   );
   if (!related) throw Error("Missing placement relationships");
-  const paths = initialBranchPaths(ir, initialTracks(ir, [seed], options), [
-    seed,
-  ]);
   const first = (savedTurn: boolean) => {
     const objective = { goal: "spacing" as const, paths, related, savedTurn };
     const result = initialLayouts(
@@ -230,6 +312,46 @@ it("uses a saved corner to recover a full reference row and avoid a crossing", (
     if (result.done) throw Error("No spacing proposal");
     return emit(result.value);
   };
+  const displaced = new Map(seed.placements);
+  displaced.set("up", placement(140, 100));
+  const guide = routeLayoutV2(
+    ir,
+    { ...seed, placements: displaced },
+    resolver,
+    options,
+  );
+  return { ir, paths, stop, emit, guide, prior, first };
+}
+
+it("measures a recovered row on the column aligned by a track start", () => {
+  const { ir, paths, stop, emit, guide, prior, first } = crossedReference();
+  const original = emit(guide);
+  const recovered = first(true);
+  // The middle drawing has a new long column. Its saved turns let
+  // the spacing pass shorten that column and remove a crossing.
+  expect(
+    [original, prior, recovered].map((t) => [t.crossings, t.bends]),
+  ).toEqual([
+    [1, 6],
+    [1, 3],
+    [0, 4],
+  ]);
+  const choices = branchChoices(
+    ir,
+    paths,
+    original.drawing,
+    original.graph,
+    resolver,
+  );
+  expect(choices.record(recovered.drawing, recovered.graph)).toBe(true);
+  expect(
+    choices.choose(prior.drawing, prior.graph, stop) === recovered.drawing,
+  ).toBe(true);
+});
+
+it("uses a saved corner to recover a full reference row and avoid a crossing", () => {
+  const { ir, paths, prior, first } = crossedReference();
+  expect([prior.crossings, prior.bends]).toEqual([1, 3]);
   const limited = first(false);
   expect(limited.bends).toBeLessThanOrEqual(prior.bends);
   const saved = first(true);
@@ -464,6 +586,8 @@ it("requires a continuous control through the taps before extending a column", (
   };
   const limits = branchSpacing(ir, paths, graph(160));
   expect(limits.keeps(graph(340))).toBe(true);
+  expect(limits.projection(graph(340).parts)).toBe(true);
+  expect(limits.projection(graph(320).parts)).toBe(false);
   expect(limits.keeps(graph(340, true))).toBe(false);
   expect(limits.keeps(graph(320))).toBe(false);
   expect(branchSpacing(ir, paths, graph(340)).keeps(graph(340, true))).toBe(

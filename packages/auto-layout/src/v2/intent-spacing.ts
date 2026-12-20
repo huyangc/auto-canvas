@@ -221,19 +221,25 @@ export function initialBranchPaths(
   return result;
 }
 
+function facingGates(parts: Parts, a: string, b: string) {
+  const p = gate(parts, a),
+    q = gate(parts, b);
+  if (
+    p &&
+    q &&
+    p.y === q.y &&
+    p.outward.x === -q.outward.x &&
+    (q.x - p.x) * p.outward.x > 0
+  )
+    return { p, q };
+}
+
 // The gate connection may run through taps. Walk monotonically on
 // that conductor, stopping at any bend or different device terminal.
 function straightControl(g: Graph, a: string, b: string) {
-  const p = gate(g.parts, a),
-    q = gate(g.parts, b);
-  if (
-    !p ||
-    !q ||
-    p.y !== q.y ||
-    p.outward.x !== -q.outward.x ||
-    (q.x - p.x) * p.outward.x <= 0
-  )
-    return false;
+  const gates = facingGates(g.parts, a, b);
+  if (!gates) return false;
+  const { p, q } = gates;
   let at: Anchor = p.id;
   let x = p.x;
   while ((q.x - x) * p.outward.x > 0) {
@@ -263,37 +269,40 @@ type Interval = {
   max: number;
   reference: boolean;
 };
+function aligned(parts: Parts, path: Pair) {
+  const pins = branchPins(parts, path);
+  if (!pins) return;
+  let { p, q } = pins;
+  const { axis } = path;
+  if (p[other(axis)] !== q[other(axis)]) return;
+  if (p[axis] > q[axis]) [p, q] = [q, p];
+  if (axis === "y" && p.outward.y <= 0) return;
+  return { a: p, b: q, gap: q[axis] - p[axis] };
+}
+
 export function intervals(grid: number, paths: BranchPaths, parts: Parts) {
   const bounds: Interval[] = [];
+  const staggered: Pair[] = [];
   for (const path of paths) {
-    const pins = branchPins(parts, path);
-    if (!pins) continue;
-    let { p, q } = pins;
     const { axis, reference } = path;
-    if (p[other(axis)] !== q[other(axis)]) continue;
-    if (p[axis] > q[axis]) [p, q] = [q, p];
-    const gap = q[axis] - p[axis];
-    if (axis === "x") {
-      bounds.push({
-        a: p,
-        b: q,
-        axis,
-        reference,
-        min: Math.min(gap, dropRoom * grid),
-        max: Infinity,
-      });
-    } else if (p.outward.y > 0) {
-      bounds.push({
-        a: p,
-        b: q,
-        axis,
-        reference,
-        min: reference ? Math.min(gap, leadRoom * grid) : 0,
-        max: reference ? Math.max(gap, rowPitch * grid) : Infinity,
-      });
+    const span = aligned(parts, path);
+    if (!span) {
+      if (axis === "x" || reference) staggered.push(path);
+      continue;
     }
+    const { a, b, gap } = span;
+    const min = axis === "x" ? dropRoom : reference ? leadRoom : 0;
+    bounds.push({
+      a,
+      b,
+      axis,
+      reference,
+      min: Math.min(gap, min * grid),
+      max:
+        axis === "y" && reference ? Math.max(gap, rowPitch * grid) : Infinity,
+    });
   }
-  return bounds;
+  return { bounds, staggered };
 }
 
 function separation(parts: Parts, { a, b, axis }: Interval) {
@@ -315,7 +324,7 @@ export function branchSpacing(
   paths: BranchPaths,
   initial: Graph,
 ) {
-  const bounds = intervals(ir.grid, paths, initial.parts);
+  const { bounds, staggered } = intervals(ir.grid, paths, initial.parts);
   // Preserve a gate row only if the conductor runs all the way
   // across. A wide bias distribution can already span several stages.
   function local(parts: Parts, pair: Pair) {
@@ -333,20 +342,44 @@ export function branchSpacing(
       });
     else indirect.push(pair);
   }
-  // Only a newly straight control at one of these devices can justify
-  // extending its own bias column.
-  const extendsRow = (next: Graph, p: string, q: string) =>
-    indirect.some(
+  // During recovery only the positions are known. A possible straight
+  // control must still be traced through the actual taps after replay.
+  function extendsRow(parts: Parts, span: Interval, graph?: Graph) {
+    const end = (id: string) => id === span.a.id || id === span.b.id;
+    return indirect.some(
       ({ a, b }) =>
-        (a.id === p || b.id === p || a.id === q || b.id === q) &&
-        straightControl(next, a.id, b.id),
+        (end(a.id) || end(b.id)) &&
+        (graph
+          ? straightControl(graph, a.id, b.id)
+          : !!facingGates(parts, a.id, b.id)),
     );
+  }
+  function fits(parts: Parts, graph?: Graph) {
+    for (const span of bounds) {
+      const gap = separation(parts, span);
+      if (
+        gap === undefined ||
+        gap < span.min ||
+        (gap > span.max && !extendsRow(parts, span, graph))
+      )
+        return false;
+    }
+    // A new row or column has no pre-existing spacing to preserve.
+    for (const pair of staggered) {
+      const span = aligned(parts, pair);
+      if (!span) continue;
+      const min = pair.axis === "x" ? dropRoom : leadRoom;
+      if (
+        span.gap < min * ir.grid ||
+        (pair.axis === "y" && span.gap > rowPitch * ir.grid)
+      )
+        return false;
+    }
+    return true;
+  }
   return {
     projection(parts: Parts) {
-      return bounds.every((span) => {
-        const gap = separation(parts, span);
-        return gap !== undefined && gap >= span.min && gap <= span.max;
-      });
+      return fits(parts);
     },
     keeps(next: Graph) {
       for (const { pair, short } of direct) {
@@ -356,16 +389,7 @@ export function branchSpacing(
         )
           return false;
       }
-      for (const span of bounds) {
-        const gap = separation(next.parts, span);
-        if (
-          gap === undefined ||
-          gap < span.min ||
-          (gap > span.max && !extendsRow(next, span.a.id, span.b.id))
-        )
-          return false;
-      }
-      return true;
+      return fits(next.parts, next);
     },
     improves(next: Graph, direction: "widen" | "either" = "either") {
       return bounds.some((span) => {

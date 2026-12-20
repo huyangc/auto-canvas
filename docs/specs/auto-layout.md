@@ -2725,6 +2725,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   projection. Charge it to each start as usual. Recheck every
   accepted move against the current batch. Do not share these
   rejections with the spacing start or a recovery attempt.
+  An emitted drawing can reuse its verification and spacing result.
+  A track can advance on a lower score even if a branch lost space.
+  Neither spacing nor recovery can advance on such a cache hit.
 
   Before routing either primary placement, retain relative contact
   distances for the eligible signal tracks. Two channels of the same
@@ -2738,10 +2741,13 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   Project these offsets on the winner of the four starts. Use the
   actual pin directions and recheck both axes. Leave four grid steps
   between aligned drops and two to six between facing contacts of a
-  local reference. Allow an existing tighter or longer span to stay.
-  A longer reference link may establish a new straight control on
-  one of its two devices. Trace the conductor through the taps before
-  accepting that exception. Keep existing straight control paths.
+  local reference. Apply these limits when staggered devices first
+  line up. Allow an existing tighter or longer span to stay.
+  An existing reference link can grow to establish a new straight
+  control on one of its two devices. In recovery, allow facing gates
+  at the same height to proceed to the wire check. Trace the conductor
+  through the taps before accepting that exception. Keep existing
+  straight control paths.
   Keep a direct reference pair within two row pitches (12 grid steps)
   when it was already in that range.
 
@@ -2831,8 +2837,10 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   cannot add a crossing. Only recovery of a full row of excess
   reference length can cost one visible corner relative to that
   provisional winner. Measure this recovery as the reduction in
-  length beyond six grid steps on one reference. An existing long
-  link does not raise that threshold. No extra corner is allowed
+  length beyond six grid steps on one reference, including a column
+  first aligned by the four starts. Use the provisional column for
+  both projection and final comparison. An existing long link does
+  not raise that threshold. No extra corner is allowed
   relative to the verified incumbent.
 
   If the provisional winner preserved the initial relationships,

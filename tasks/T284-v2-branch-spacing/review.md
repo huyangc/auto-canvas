@@ -47,13 +47,32 @@ planner never reads example names, reference positions or a fold.
   accepted moves against the current batch. A regression test checks
   the first proposal of each track start on two graphs. Alternating
   the three builds across 123 development examples reduced thread
-  CPU in this phase by
-  4.02% compared with the version before these speed changes.
+  CPU in this phase by 4.02% compared with the version before
+  these speed changes.
   A separate comparison varied MOS and BJT reference layouts,
   reflection, input order and spacing on 64 synthetic graphs.
   It compared three signal starts with both acceptance outcomes.
   All 384 candidate streams matched before and after the changes,
   including the order and geometry of 1,347 emitted proposals.
+- Review of `01beba09` found four more cases where the start and
+  replay disagreed. Four tests failed before these fixes. A pair
+  that first lines up now gets the normal spacing limits. A new
+  column that saved a turn uses the provisional drawing as the
+  origin for full-row recovery. Facing gates may reach the wire
+  check on a retry, where only a continuous conductor qualifies.
+  A cached score now carries the initial spacing decision. A trial
+  can advance the first search and fail the spacing search without
+  a second emission. The circuit test reproduces this with a
+  reference stretched from two to seven steps despite shorter wire.
+- A separate sweep varied transistor family, polarity, reflection,
+  terminal order and spacing. All 864 new alignments and all 864
+  existing alignments matched the expected limits. The previous
+  head missed 608 violations on the new alignments. In 64 more
+  configurations recovery passed the direct-control exception
+  through projection and still rejected a bent conductor. Of
+  64 routed layouts with an initially staggered column, 48 saved
+  a turn and admitted a full-row repair with fewer crossings.
+  All 48 repairs won the final comparison, up from zero.
 
 ## Fixed panel on Node 26
 
@@ -157,20 +176,45 @@ to shorten a branch usually aligned a gate with a bias run or
 a neighbouring transistor row. The numeric interval alone is a
 poor guide to whether to move an entire group.
 
+Two further groups of three readers each examined the same 75
+neighbouring pairs with gates or bases facing outwards on 48
+drawings. Each group received an independent shuffle with no scores,
+input identity or spacing values. Both readings recommended more space for
+11 of the 21 pairs closer than four steps. Both favoured retaining
+six and the other four had different opinions. Of the other 54,
+two drew two votes to widen, three drew two votes to shorten,
+41 drew two votes to keep and eight had different opinions. The
+most frequent concern on close pairs was a crossing or return wire
+beside one of the two drops. For the exits widened from two to five,
+both readers preferred keeping the new spacing.
+
+The exploratory development runs used no visual votes as inputs.
+Of 66 originally long references, only three were long in either
+of the first two placements. Fourteen shortened on the final
+drawings. Nine came from new trials and five from choices already
+available. Ten of 15 close horizontal pairs were already
+close in a primary placement. Forcing a four-step separation in the
+primary placement reduced crossings by two but added nine turns
+against the proposed version. Offering both placements changed one
+drawing, removing four crossings but introducing one turn and one
+more long reference. Extra projections onto existing gate lines
+did not reduce the number of long references. These experiments
+are excluded from the change.
+
 ## Timing and verification
 
 Five workers ran each live pairing. Aggregate planning time and
-thread CPU rose 1.76% and 1.68% against T282. The 95th
-percentile went from 21.21 to 21.93 seconds. No input took over
-50% longer than T282.
+thread CPU rose 2.06% and 1.94% against T282. The 95th
+percentile went from 25.01 to 25.74 seconds.
+No input took over 50% longer than T282.
 Comparing with early V2 at `133aada5`, total planning time rose
-42.87% and thread CPU rose 42.95%. The 50% limit applies
-to the aggregate. 117 individual inputs exceeded a 50% increase
-and the original fixed worst 50 took 59.73% longer.
+48.13% and thread CPU rose 47.45%. The 50% limit applies
+to the aggregate. 127 individual inputs exceeded a 50% increase
+and the original fixed worst 50 took 63.05% longer.
 That group's energy fell 15.78% across all iterations.
 
 The source and runtime manifest has SHA-256
-`4f0f14021cbb7c80310de8317e9a9ea8ac49cc9fc8b59e9089b5bf7db5eb9e7d`.
+`898f1244b639e45541f9205f91702c35adceae3323bf2e9a677df5b7e4632905`.
 The editor snapshot has SHA-256
 `0f2b3d8a3b0356583f7fde6cc012c6f419185b2c800813f9f8c7efcc04039b0a`.
 
@@ -186,8 +230,8 @@ with fewer crossings and full-row recovery. The latter are checks
 of the placement phase on routed inputs.
 
 Node 26.7.0 and pnpm 11.16.0 passed the planned build and static
-checks, 2,318 auto-layout tests, 126 editor tests and all 100
-slow tests in 18 files. The two-worker slow run took 396.20 seconds.
+checks, 2,322 auto-layout tests, 126 editor tests and all 100
+slow tests in 18 files. The two-worker slow run took 484.89 seconds.
 The bridge cleanup assertion needed local process inspection after
 `ps` was denied in the sandbox. Lint reported 5,600 existing warnings
 and no new warnings on changed lines.
