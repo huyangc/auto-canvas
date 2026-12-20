@@ -662,6 +662,7 @@ export function planAutoLayoutV2(
             outcome: selected.outcome,
             energy: selected.energy,
           };
+          let triedStart: PlacementCandidateV2 | undefined;
           // Keep the primary route budget, topology projections and
           // recovery independent of this optional floorplan search.
           if (canProject && !stopped()) {
@@ -707,8 +708,8 @@ export function planAutoLayoutV2(
               };
             }
             if (initial.outcome !== selected.outcome) {
-              originals.push(initial.routed.candidate);
               if (retain(initial.outcome)) return passed(initial.outcome);
+              triedStart = initial.routed.candidate;
             }
           }
           const refined = refineRoutedLayoutV2(
@@ -844,6 +845,7 @@ export function planAutoLayoutV2(
             options,
             lockedDrafting,
             originals,
+            triedStart,
           );
           const candidatePool = bestVisualPrimitive
             ? [bestVisualPrimitive.candidate, ...alternatives]
@@ -1191,7 +1193,12 @@ export function planAutoLayoutV2(
             winnerLayout.final,
             options,
             modules,
-            [...originals, ...alternatives, refined.routed.candidate],
+            [
+              ...originals,
+              ...(triedStart ? [triedStart] : []),
+              ...alternatives,
+              refined.routed.candidate,
+            ],
             stopped,
           );
           const chosen = compare(rows, winnerLayout);

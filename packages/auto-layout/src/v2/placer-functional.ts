@@ -162,6 +162,7 @@ export function generateFunctionalCandidatesV2(
   options: AutoLayoutOptions,
   locked: readonly { id: string; bounds: DerivedRect }[],
   originals: readonly PlacementCandidateV2[] = [],
+  triedStart?: PlacementCandidateV2,
 ) {
   const { evaluations = 24, signal } = options.search ?? {};
   // Share one cutoff with the pin-alignment sweeps, leaving time for routing.
@@ -194,6 +195,9 @@ export function generateFunctionalCandidatesV2(
   )
     return choices;
   const seen = new Set(originals.map(placementSignatureV2));
+  // A contact layout may have won the initial comparison. Do not
+  // retry it or use its proxy to tighten the original route cutoff.
+  if (triedStart) seen.add(placementSignatureV2(triedStart));
   const gains = findGainStagesV2(ir);
   for (const plan of floorplans(ir, graph, stop)) {
     if (stop()) break;

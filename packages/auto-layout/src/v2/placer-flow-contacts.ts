@@ -1,11 +1,12 @@
 import type { Point } from "@icm/model";
+import type { AutoLayoutOptions } from "../types.js";
 import { isHorizontalSignalBridgeV2 } from "./dc-spine-compaction.js";
 import { twoTerminalNetPairKeyV2 } from "./motif-passives.js";
 import type { BiasColumns } from "./placer-flow-bias.js";
 import { passivePatterns } from "./placer-flow-passives.js";
 import { isTrueRailV2 } from "./placement-rails.js";
 import { poseOf } from "./placer-scoring.js";
-import type { Axis } from "./topology-graph.js";
+import { canSearchTopology, type Axis } from "./topology-graph.js";
 import type {
   CompiledCircuitIR,
   CompiledInstanceV2,
@@ -173,17 +174,66 @@ function groups(
   return { parallel, rows, outside };
 }
 
+export function matchedDevices(ir: CompiledCircuitIR) {
+  return new Set(
+    ir.stages.flatMap(({ symmetry: s }) =>
+      s ? [...s.axis, ...s.pairs.flat()] : [],
+    ),
+  );
+}
+
+const maxTreeContacts = 32;
+
+function physicalTrees(net: CompiledNetV2, seed?: PlacementCandidateV2) {
+  return seed?.localRailClusters?.get(net.netId) ?? [net.terminals];
+}
+
+// Check the primary before ordering or polishing. A later seed may
+// partition its local markers differently, so validate its trees again
+// while constructing the contact plan.
+export function canSearchSignalFlow(
+  ir: CompiledCircuitIR,
+  options: AutoLayoutOptions,
+  seed?: PlacementCandidateV2,
+) {
+  if (
+    options.search?.signal?.aborted ||
+    options.search?.deadline !== undefined ||
+    ir.sharedStageAxes.size ||
+    seed?.addedMarkers.length ||
+    !canSearchTopology(ir, options)
+  )
+    return false;
+  let pins = 0;
+  for (const net of ir.nets.values()) {
+    pins += net.terminals.length;
+    if (pins > 256 || net.policy === "local-port-clusters") return false;
+    if (net.terminals.length <= maxTreeContacts) continue;
+    for (const tree of physicalTrees(net, seed)) {
+      if (tree.length <= maxTreeContacts) continue;
+      let visible = 0;
+      for (const { instanceId, pinName } of tree) {
+        const device = ir.instances.get(instanceId);
+        const at = seed?.placements.get(instanceId);
+        const pose = device && at ? poseOf(device, at) : device?.poses[0];
+        if (
+          pose?.pinOffsets.get(pinName)?.visible &&
+          ++visible > maxTreeContacts
+        )
+          return false;
+      }
+    }
+  }
+  return true;
+}
+
 export function contactPlan(
   ir: CompiledCircuitIR,
   seed: PlacementCandidateV2,
   bias: BiasColumns,
 ): ContactPlan | undefined {
   if (seed.addedMarkers.length || ir.sharedStageAxes.size) return;
-  const paired = new Set(
-    ir.stages.flatMap(({ symmetry: s }) =>
-      s ? [...s.axis, ...s.pairs.flat()] : [],
-    ),
-  );
+  const paired = matchedDevices(ir);
   const bodies: Body[] = [];
   for (const [id, at] of seed.placements) {
     const device = ir.instances.get(id);
@@ -207,9 +257,7 @@ export function contactPlan(
     const rail = net.isRail || !!isTrueRailV2(ir, net.logicalNetId);
     // A local marker is part of its physical tree, not a reason to
     // align unrelated branches on opposite sides of the drawing.
-    for (const terminals of seed.localRailClusters?.get(net.netId) ?? [
-      net.terminals,
-    ]) {
+    for (const terminals of physicalTrees(net, seed)) {
       const ends: End[] = [];
       for (const { instanceId, pinName: name } of terminals) {
         const body = byId.get(instanceId);
@@ -217,7 +265,7 @@ export function contactPlan(
         ends.push({ body, name });
       }
       if (ends.length < 2) continue;
-      if (ends.length > 32) return;
+      if (ends.length > maxTreeContacts) return;
       const tree = { ends, role: net.role, rail };
       trees.push(tree);
       const divider = sensedDivider(ir, tree);
