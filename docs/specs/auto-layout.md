@@ -2312,8 +2312,14 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   Translate each recognized parallel passive group as one unit,
   preserving the relative positions even when no transistor spans
   its two nets. Do not turn individual members. For repeated feedback
-  blocks, try facing the group toward its block only if every arm
-  can take part.
+  blocks, try turning the group together only when all arms span
+  input and output trees on the same physical block.
+  In contact layouts, try aligning signal pins of vertical loads facing
+  the same way on the same physical signal tree and supply or ground
+  tree. Group nonpolar passives separately from like transistor channels
+  of the same polarity and terminal role. Exclude pass switches.
+  Check lateral clearance against required columns before accepting
+  a whole row. Leave its horizontal order open to later connections.
   Keep two unambiguous resistor arms of a sensed divider in one
   vertical column even when a capacitive branch taps its midpoint.
   Try straight runs, perpendicular taps, aligned reference and

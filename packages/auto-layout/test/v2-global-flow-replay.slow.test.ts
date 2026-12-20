@@ -146,3 +146,35 @@ it.each([false, true])(
   },
   30_000,
 );
+
+it("keeps a shunt with the diode-connected load across its output", () => {
+  const result = draw(
+    namedPorts(
+      circuit(
+        {
+          v: "vdd-port",
+          g: "ground",
+          drive: "port",
+          read: "port-filled",
+          bleed: "resistor",
+          inputStage: "pmos",
+          one: "nmos",
+          two: "capacitor",
+        },
+        {
+          power: ["v.P", "bleed.2", "inputStage.S"],
+          ground: ["g.0", "one.S", "two.2"],
+          out: ["read.P", "inputStage.D", "one.D", "one.G", "two.1"],
+          a: ["drive.P", "bleed.1", "inputStage.G"],
+        },
+      ),
+      [
+        ["a", "input", "drive"],
+        ["out", "output", "read"],
+      ],
+    ),
+  );
+  const { details } = computeEnergyV2(result, resolver);
+  expect(details.parallelSeparation).toBe(0);
+  expect(details.crossings).toBe(0);
+}, 30_000);
