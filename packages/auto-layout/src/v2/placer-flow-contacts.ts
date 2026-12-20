@@ -45,6 +45,7 @@ export interface ContactPlan {
   bodies: Body[];
   byId: Map<string, Body>;
   trees: Tree[];
+  stacks: ReturnType<typeof stackContacts>;
   dividers: [End, End][];
   groups: ReturnType<typeof groups>;
   patterns: ReturnType<typeof passivePatterns>;
@@ -55,6 +56,33 @@ export function contact({ body, name }: End, grid: number) {
   const axis: Axis = pin.outward.x ? "x" : "y";
   const offset = { x: pin.contact.x / grid, y: pin.contact.y / grid };
   return { body, axis, sign: pin.outward[axis], offset };
+}
+
+// Capture the direction of every intact column before changing any
+// passive pose. Rotating its load must not remove the column constraint.
+function stackContacts(ir: CompiledCircuitIR, byId: Map<string, Body>) {
+  const stacks: { a: End; b: End; direction: number }[] = [];
+  for (const { a, b } of ir.columnAlignmentStacks) {
+    const first = byId.get(a.id);
+    const second = byId.get(b.id);
+    if (
+      !first?.pose.pinOffsets.has(a.pin.name) ||
+      !second?.pose.pinOffsets.has(b.pin.name)
+    )
+      continue;
+    const firstEnd = { body: first, name: a.pin.name };
+    const secondEnd = { body: second, name: b.pin.name };
+    const p = contact(firstEnd, ir.grid);
+    const q = contact(secondEnd, ir.grid);
+    const intact =
+      p.axis === "y" &&
+      q.axis === "y" &&
+      p.sign === -q.sign &&
+      first.home.x + p.offset.x === second.home.x + q.offset.x &&
+      p.sign * (second.home.y + q.offset.y - first.home.y - p.offset.y) > 0;
+    stacks.push({ a: firstEnd, b: secondEnd, direction: intact ? p.sign : 0 });
+  }
+  return stacks;
 }
 
 // A capacitive tap at the sense input does not interrupt the DC path.
@@ -250,6 +278,7 @@ export function contactPlan(
     });
   }
   const byId = new Map(bodies.map((b) => [b.device.id, b]));
+  const stacks = stackContacts(ir, byId);
   const trees: Tree[] = [],
     dividers: [End, End][] = [];
   for (const net of ir.nets.values()) {
@@ -296,6 +325,7 @@ export function contactPlan(
     bodies,
     byId,
     trees,
+    stacks,
     dividers,
     bias,
     groups: related,
