@@ -95,7 +95,7 @@ class PresentationFlowTests(unittest.TestCase):
                 with self.subTest(expected=expected), \
                      patch.object(run_flow,'_normal_result',side_effect=RuntimeError('stop before search')) as execute, \
                      self.assertRaisesRegex(RuntimeError,'stop before search'):
-                    run_flow.run(source,out_dir=folder/'result',**arguments)
+                    run_flow.run(source,out_dir=folder/'result',composition='off',**arguments)
                 self.assertEqual(expected,execute.call_args.kwargs['port_preflight'])
 
 

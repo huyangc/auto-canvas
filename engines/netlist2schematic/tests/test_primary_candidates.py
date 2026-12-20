@@ -161,7 +161,7 @@ class DefaultPolicyTests(unittest.TestCase):
         self.assertIsNotNone(rows[1][0])
         self.assertEqual([r[4]['candidate_id'] for r in rows],[2,3])
 
-    def test_real_default_flow_uses_two_modules_and_does_not_simplify_winner_twice(self):
+    def test_paired_replay_uses_two_modules_and_does_not_simplify_winner_twice(self):
         from netlist2schematic.postprocess.simplify_routes import simplify_routes
         from netlist2schematic.common.sa_saved import load_placement
         from netlist2schematic.routing.sa_routing import validate_final_routes
@@ -171,7 +171,7 @@ class DefaultPolicyTests(unittest.TestCase):
             original = source.read_bytes()
             with patch('netlist2schematic.postprocess.simplify_routes.simplify_routes', wraps=simplify_routes) as cleanup, \
                  redirect_stdout(io.StringIO()):
-                data = run_flow.run(source, iterations=0, quality_seconds=10, fallback='off',
+                data = run_flow.run(source, iterations=0, quality_seconds=10, fallback='off', composition='off',
                     out_dir=Path(directory)/'result', simplify_seconds=.3)
             self.assertTrue(data['validation']['valid'])
             self.assertEqual(data['requested_passive_skeleton'], 'auto')
