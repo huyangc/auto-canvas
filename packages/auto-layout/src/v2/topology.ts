@@ -1,3 +1,5 @@
+import type { BranchPaths } from "./intent-spacing.js";
+import { branchChoices } from "./intent-choices.js";
 import { keepLocalStubs } from "./intent-stubs.js";
 import type { Tracks } from "./intent-tracks.js";
 import type { Columns } from "./intent-columns.js";
@@ -23,12 +25,17 @@ import { placementSignatureV2 } from "./placer-small-exact.js";
 import {
   comparable,
   feedback,
+  type Graph,
   canSearchTopology,
   guideGraph,
   supported,
   largeLayout,
 } from "./topology-graph.js";
-import { initialLayouts, type LayoutSearch } from "./topology-search.js";
+import {
+  initialLayouts,
+  type BranchGoal,
+  type LayoutSearch,
+} from "./topology-search.js";
 import type {
   CompiledCircuitIR,
   CompiledNetV2,
@@ -377,9 +384,15 @@ export function prepareIntentV2(
   stop: () => boolean,
   columns: Columns,
   tracks: Tracks = [],
+  paths: BranchPaths = [],
 ) {
   const layouts: RoutedLayoutV2[] = [];
-  const result = { columns, layouts, ...(tracks.length ? { tracks } : {}) };
+  const result = {
+    columns,
+    layouts,
+    ...(tracks.length ? { tracks } : {}),
+    ...(paths.length ? { paths } : {}),
+  };
   if (
     !columns.length ||
     !guide ||
@@ -451,6 +464,7 @@ export function finishIntentV2(
     // Physical supplies can have bent leads even on a circuit with no
     // eligible signal track, such as loads between power and ground.
     tracks: prepared.tracks ?? [],
+    paths: prepared.paths ?? [],
   });
 }
 
@@ -520,7 +534,11 @@ function searchLayouts(
   original: Drawing,
   evaluations: number,
   prepared: readonly Projection[],
-  phase: "ordinary" | "branches" | { columns: Columns } | { tracks: Tracks },
+  phase:
+    | "ordinary"
+    | "branches"
+    | { columns: Columns }
+    | { tracks: Tracks; paths: BranchPaths },
 ) {
   const { ir, guide, resolver, emit, finish, stop, onWinner } = context;
   if (stop()) return original;
@@ -556,6 +574,11 @@ function searchLayouts(
         intent ? "intent" : "checked",
       )
     : undefined;
+  const choices =
+    intent && "tracks" in phase && phase.paths.length
+      ? branchChoices(ir, phase.paths, original, prior, resolver)
+      : undefined;
+  let comparingSpacing = false;
   if (stop() || (joint && !related)) return original;
   const keepsFeedback = joint
     ? feedbackLimit(ir, prior, resolver, stop)
@@ -570,6 +593,7 @@ function searchLayouts(
   );
   if (stop()) return original;
   let best = original,
+    bestGraph = prior,
     minimum = baseline;
 
   // A table of geometry trials is shared by the independent starts, but
@@ -619,7 +643,7 @@ function searchLayouts(
       stop()
     )
       return;
-    return checkedDrawing(
+    const energy = checkedDrawing(
       doc,
       drawing,
       ir.presentedSource,
@@ -628,16 +652,17 @@ function searchLayouts(
       "v2-reroute",
       intent ? { regrouped, extraWire } : undefined,
     );
+    return energy && { energy, graph };
   };
 
   const accept = (alternative: Drawing) => {
     if (!comparable(alternative.final)) return Infinity;
-    let next = validate(alternative.final);
+    let valid = validate(alternative.final);
     // Only spend a caption retry on a drawing that can win. Arrangement
     // and routes are frozen here. Retry the original replay with just
     // the changed captions appended and check it from scratch.
     if (
-      !next &&
+      !valid &&
       !stop() &&
       doc.annotations.length &&
       context.captionAttempts < 5
@@ -660,15 +685,19 @@ function searchLayouts(
         );
         if (moved) {
           alternative = moved;
-          next = validate(moved.final);
+          valid = validate(moved.final);
         }
       }
     }
-    if (!next || stop()) return Infinity;
+    if (!valid || stop()) return Infinity;
+    const { energy: next, graph } = valid;
+    const kept = choices?.record(alternative, graph);
+    if (comparingSpacing) return kept ? next.total : Infinity;
     // checkedDrawing already requires both improvements against the
     // original. A previous winner must not impose a new routing floor.
     if (preferred(next, minimum)) {
       best = alternative;
+      bestGraph = graph;
       minimum = next;
       onWinner?.(best);
     }
@@ -818,42 +847,62 @@ function searchLayouts(
   }
   if (intent && related) {
     if ("tracks" in phase) {
-      // Reproject on each new winner. Keep one set of comparisons so
-      // neither the global nor the local feedback allowance can grow.
-      for (const target of [
-        "supplies",
-        "contacts",
-        "junctions",
-        "approaches",
-      ] as const) {
-        if (straight || stop()) break;
-        if (target !== "supplies" && !phase.tracks.length) break;
-        const start =
-          best === original
-            ? prior
-            : feedback(ir, seed, best.final, resolver, stop);
-        if (!start || stop()) break;
+      // Compare the same four starts and reuse the actual, checked
+      // graph of each winner. Each pass keeps its own six-trial cap.
+      const projectBranch = (
+        graph: Graph,
+        objective: BranchGoal,
+        links = related,
+      ) =>
         run(
-          initialLayouts(
-            ir,
-            start,
-            seed,
-            resolver,
-            stop,
-            guards,
-            target === "supplies"
-              ? { goal: target, related }
-              : {
-                  goal: "tracks",
-                  start: { tracks: phase.tracks, target },
-                  related,
-                },
-          ),
+          initialLayouts(ir, graph, seed, resolver, stop, guards, {
+            ...objective,
+            related: links,
+          }),
           6,
         );
+      const goals: BranchGoal[] = [{ goal: "supplies" }];
+      if (phase.tracks.length)
+        for (const target of ["contacts", "junctions", "approaches"] as const)
+          goals.push({
+            goal: "tracks",
+            start: { tracks: phase.tracks, target },
+          });
+      let recovery = prior,
+        entry = 0;
+      for (const [index, objective] of goals.entries()) {
+        if (straight || stop()) break;
+        if (choices?.fits(bestGraph)) {
+          recovery = bestGraph;
+          entry = index;
+        }
+        projectBranch(bestGraph, objective);
       }
       refineFinalist();
-      return best;
+      if (!choices || stop()) return best;
+
+      // The spacing pass cannot replace an ordinary winner until all
+      // complete drawings have been compared with that same winner.
+      comparingSpacing = true;
+      projectBranch(bestGraph, { goal: "spacing", paths: phase.paths });
+      if (stop()) return best;
+      let selected = choices.choose(best, bestGraph, stop);
+      if (selected === best && !choices.fits(bestGraph)) {
+        // Only revisit the suffix that used up the landing. Each
+        // remaining goal starts from the same undisturbed graph.
+        for (const objective of goals.slice(entry)) {
+          if (stop()) return best;
+          projectBranch(recovery, objective, {
+            ...related,
+            placement: (parts) =>
+              choices.projection(parts) && related.placement(parts),
+          });
+          selected = choices.choose(best, bestGraph, stop);
+          if (selected !== best) break;
+        }
+      }
+      if (selected !== best) onWinner?.(selected);
+      return selected;
     }
     const { columns } = phase;
     // Project the plans from the unmodified placement first. Later

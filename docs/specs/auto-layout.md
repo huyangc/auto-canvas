@@ -2722,6 +2722,38 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   breaking ties in generation order. Apply the sweep limit again
   to the expanded moves.
 
+  Before routing either primary placement, retain relative contact
+  distances for the eligible signal tracks. Two channels of the same
+  kind and polarity with a shared physical control and distinct drains
+  can have separate drops. Identify a reference when the physical
+  control also connects to its own drain. Apply the same rule to BJT
+  bases and collectors. Ignore pass switches. Infer a vertical link
+  only with two distinct channel ends on the signal. Never infer it
+  from a supply, a shared name or a choice among several loads.
+
+  Project these offsets on the winner of the four starts. Use the
+  actual pin directions and recheck both axes. Leave four grid steps
+  between aligned drops and two to six between facing contacts of a
+  local reference. Allow an existing tighter or longer span to stay.
+  A longer reference link may establish a new straight control on
+  one of its two devices. Trace the conductor through the taps before
+  accepting that exception. Keep existing straight control paths.
+  Keep a direct reference pair within two row pitches (12 grid steps)
+  when it was already in that range.
+
+  Try translating either end with its aligned row, conducting column,
+  attached markers and taps. Also try carrying the next matched tier
+  on two distinct drain signals. Leave room between consecutive forks.
+  A nearby crossing or parallel run can suggest moving a device on
+  that branch. Bound each expanded move to 12 anchors and count the
+  same displacements once regardless of which device initiated them.
+  This start has at most three sweeps, 1,200 proposals per sweep and
+  six emitted trials including span recovery. Check projected spacing
+  and potential gains before emitting. If the four starts lost an
+  interval and no alternative qualifies, retry only the affected
+  suffix once from the last intact placement. Keep the original
+  limits for each goal and stop at the first qualified repair.
+
   In the projected searches, account for a crossing within one grid
   step of a branching point on either participating lead. Count the
   crossing once even if several branches are close. This estimate can
@@ -2777,6 +2809,28 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   and turns. If either graph cannot be recovered, or on interruption,
   keep the current drawing. This can forgo a previous wire saving.
   The wire allowance for generating new placements remains unchanged.
+
+  For track and spacing starts, the verified incumbent is the
+  complete drawing that entered the supply search. All emitted
+  alternatives share the above energy, wiring and feedback limits
+  against it. Retain that drawing as a fallback. Use the provisional
+  winner of the four starts for an additional comparison. Preserve
+  its absolute defects, dedicated rail leads and branch clearances.
+  A replacement can use at most four extra grid steps of wire and
+  cannot add a crossing. Only recovery of a full row of excess
+  reference length can cost one visible corner relative to that
+  provisional winner. No extra corner is allowed relative to the
+  verified incumbent.
+
+  If the provisional winner preserved the initial relationships,
+  keep it unless a qualified drawing scores better. Otherwise rank
+  the qualified repairs on the same energy and keep the provisional
+  winner if none qualify. Do not introduce another one-grid link
+  between forks. For a pure spacing change, preserve matched tiers
+  and require a measurable improvement in the reference or nearby
+  conductors. Check crossings near a branch, aligned ends on
+  different nets and parallel overlap, giving priority to runs one
+  grid step apart. These comparisons do not change the public score.
 
 - **V2 functional energy.** Keep the ordinary wiring metric for
   intermediate candidates, whose branches can still change. Compare

@@ -1,3 +1,10 @@
+import { crossingsNearBranches } from "./intent-clearance.js";
+import {
+  type BranchPaths,
+  branchPressure,
+  branchSpacing,
+} from "./intent-spacing.js";
+import { branchPlacements } from "./intent-shifts.js";
 import { supplyPlacements } from "./intent-supply.js";
 import {
   maxBranchAnchors,
@@ -38,6 +45,7 @@ import {
 } from "./topology-graph.js";
 import {
   type Action,
+  type Change,
   moves,
   targets,
   carry,
@@ -58,10 +66,14 @@ type Proposal = {
   gain: number;
   standalone: boolean;
 };
-type Intent =
+export type BranchGoal =
+  | { goal: "supplies" }
   | { goal: "tracks"; start: TrackStart }
+  | { goal: "spacing"; paths: BranchPaths };
+type Intent =
+  | BranchGoal
   | { goal: "column"; columns: Columns }
-  | { goal: "series" | "signals" | "supplies" };
+  | { goal: "series" | "signals" };
 type Objective =
   | SearchMode
   | ((Intent | { goal: "branches" | "align" | "compact" }) & {
@@ -87,17 +99,7 @@ function crossingsByTaps(search: Search, state: Estimate) {
   const { ir, tapCounts } = search;
   const cached = tapCounts.get(state);
   if (cached !== undefined) return cached;
-  let count = 0;
-  for (const [a, b] of state.pairs) {
-    const x = a.vertical ? a.a.x : b.a.x,
-      y = a.vertical ? b.a.y : a.a.y;
-    const near = (p: typeof a.lead.a) =>
-      !p.outward &&
-      Math.abs(p.x - x) + Math.abs(p.y - y) <= ir.grid &&
-      (state.graph.incident.get(p.id)?.length ?? 0) >= 3;
-    if (near(a.lead.a) || near(a.lead.b) || near(b.lead.a) || near(b.lead.b))
-      count++;
-  }
+  const count = crossingsNearBranches(state, ir.grid);
   tapCounts.set(state, count);
   return count;
 }
@@ -149,6 +151,16 @@ function bestMove(
     if (!valid) continue;
     const next = measure(ir, graph);
     if (stop()) return;
+    if (
+      search.intent?.goal === "spacing" &&
+      (!Number.isFinite(next.cost) ||
+        next.railCrossings > state.railCrossings ||
+        next.crossings - next.railCrossings >
+          state.crossings - state.railCrossings ||
+        next.excess > state.excess ||
+        crossingsByTaps(search, next) > crossingsByTaps(search, state))
+    )
+      continue;
     let delta = savings(state, next, ir.grid, search.mode);
     // A move can restore a functional relationship while leaving
     // the wires unchanged. Let the replay check it before discarding.
@@ -162,6 +174,22 @@ function bestMove(
       next.contact <= state.contact
     ) {
       delta = 0.1;
+    }
+    if (
+      search.intent?.goal === "spacing" &&
+      next.crossings <= state.crossings &&
+      next.bends <= state.bends &&
+      next.wire <= state.wire + 4 * ir.grid
+    ) {
+      const amount =
+        branchPressure(ir.grid, search.intent.paths, state.graph.parts) -
+        branchPressure(ir.grid, search.intent.paths, next.graph.parts);
+      if (
+        amount > 0 ||
+        crossingsByTaps(search, next) < crossingsByTaps(search, state)
+      )
+        delta = Math.max(0, delta) + Math.max(0.1, amount);
+      else delta += amount;
     }
     if (search.relations && delta > 0) {
       if (search.mode === "explore") {
@@ -227,6 +255,8 @@ function* functionalMoves(
   const { graph } = state;
   function proposalsForGoal(intent: Intent) {
     switch (intent.goal) {
+      case "spacing":
+        return branchPlacements(ir, state, intent.paths, stop);
       case "tracks":
         return trackPlacements(ir, graph, intent.start, stop);
       case "supplies":
@@ -240,7 +270,23 @@ function* functionalMoves(
     }
   }
   const moves = proposalsForGoal(intent);
-  const bounded = intent.goal === "tracks" || intent.goal === "supplies";
+  // Moving either end of a held row can propose the same set of shifts.
+  // Deduplicate after the mates and taps have joined, without changing
+  // the execution order of the first proposal.
+  const order =
+    intent.goal === "spacing"
+      ? new Map<Anchor, number>(
+          [...graph.parts.keys(), ...graph.taps.values()].map((id, i) => [
+            id,
+            i,
+          ]),
+        )
+      : undefined;
+  const key = (c: Change) => order?.get("id" in c ? c.id : c.tap) ?? 0;
+  const bounded =
+    intent.goal === "spacing" ||
+    intent.goal === "tracks" ||
+    intent.goal === "supplies";
   const seen = new Set<string>();
   for (const proposal of moves) {
     if (stop()) return;
@@ -253,7 +299,18 @@ function* functionalMoves(
       for (const move of options) {
         if (!move?.length || (bounded && move.length > maxBranchAnchors))
           continue;
-        const signature = JSON.stringify(move);
+        // A single-lead port may follow its host in carry(). The
+        // original shift never starts from a port or a pass switch.
+        if (
+          intent.goal === "spacing" &&
+          move.some((c) => "id" in c && ir.passSwitches.ids.has(c.id))
+        )
+          continue;
+        const signature = JSON.stringify(
+          order && move.length > 1
+            ? move.toSorted((a, b) => key(a) - key(b))
+            : move,
+        );
         if (seen.has(signature)) continue;
         seen.add(signature);
         yield { move, signature };
@@ -271,7 +328,12 @@ function candidates(search: Search, state: Estimate) {
 }
 
 function proposalLimit({ intent, relations, mode }: Search) {
-  if (intent?.goal === "signals" || intent?.goal === "supplies") return 1200;
+  if (
+    intent?.goal === "spacing" ||
+    intent?.goal === "signals" ||
+    intent?.goal === "supplies"
+  )
+    return 1200;
   if (intent?.goal === "tracks") return trackLimit(intent.start);
   if (intent) return 3600;
   return relations && mode === "explore" ? 8192 : 3200;
@@ -388,6 +450,7 @@ export function* initialLayouts(
     typeof objective !== "string" &&
     (objective.goal === "signals" ||
       objective.goal === "column" ||
+      objective.goal === "spacing" ||
       objective.goal === "tracks" ||
       objective.goal === "supplies" ||
       objective.goal === "series")
@@ -436,6 +499,27 @@ export function* initialLayouts(
   if (stop()) return;
   const failed = new Set<string>();
 
+  // The extra start only earns a full replay for a placement that
+  // could improve a branch, clearance or a signal path. Keep the
+  // original fixed throughout all sweeps, even after a trial wins.
+  const basis = best;
+  const spacing =
+    intent?.goal === "spacing"
+      ? branchSpacing(ir, intent.paths, initial)
+      : undefined;
+  function promising(next: Estimate) {
+    if (!spacing) return true;
+    if (!spacing.keeps(next.graph)) return false;
+    return (
+      spacing.improves(next.graph) ||
+      next.bends < basis.bends ||
+      next.crossings < basis.crossings ||
+      next.contact < basis.contact ||
+      next.tight < basis.tight ||
+      crossingsByTaps(search, next) < crossingsByTaps(search, basis)
+    );
+  }
+
   // Split rejected batches so that a crowded label at one end cannot
   // veto an independent improvement at the opposite end.
   function* verify({ batch, state }: ReturnType<typeof combine>): LayoutSearch {
@@ -446,11 +530,13 @@ export function* initialLayouts(
     if (!seen.has(signature)) {
       seen.add(signature);
       if (stop()) return;
-      const proposal = assemble(ir, candidate, state.graph, resolver, stop);
-      if (!proposal || stop()) return;
-      if (yield proposal) {
-        best = state;
-        return;
+      if (promising(state)) {
+        const proposal = assemble(ir, candidate, state.graph, resolver, stop);
+        if (!proposal || stop()) return;
+        if (yield proposal) {
+          best = state;
+          return;
+        }
       }
     }
     if (batch.length === 1 && batch[0]) failed.add(batch[0].signature);
