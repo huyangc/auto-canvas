@@ -57,7 +57,7 @@ function* seats(paths: BranchPaths, g: Graph, grid: number): Generator<Shift> {
 // A control can span multiple stages. Try shortening a long branch
 // a few grid steps at a time as well as closing the whole interval.
 function* adjust(paths: BranchPaths, g: Graph, grid: number): Generator<Shift> {
-  const bounds = intervals(grid, paths, g.parts);
+  const { bounds } = intervals(grid, paths, g.parts);
   for (const { a, b, axis } of bounds.sort(
     (l, r) => Number(l.axis === "x") - Number(r.axis === "x"),
   )) {

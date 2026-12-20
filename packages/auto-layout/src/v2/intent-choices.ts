@@ -97,7 +97,7 @@ export function branchChoices(
           b.wireLength > a.wireLength + 4 * ir.grid ||
           b.bends > a.bends + Math.max(0, turns) ||
           turns > 1 ||
-          (turns > 0 && !initial.recoversRow(start, graph))
+          (turns > 0 && !active.recoversRow(start, graph))
         )
           continue;
         const simpler = pathTerms.some((k) => b[k] < a[k]);

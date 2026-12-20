@@ -600,7 +600,8 @@ function searchLayouts(
 
   // A table of geometry trials is shared by the independent starts, but
   // each start can make progress on its own way to beating the incumbent.
-  const scores = new Map<string, number>();
+  const rejected = { score: Infinity, kept: false };
+  const scores = new Map<string, typeof rejected>();
   // Without captions, rank all trials on actual emitted geometry. Repeating
   // track refinement and packing for every trial dominates even small
   // graphs. Send a single finalist through that pipeline.
@@ -658,7 +659,7 @@ function searchLayouts(
   };
 
   const accept = (alternative: Drawing) => {
-    if (!comparable(alternative.final)) return Infinity;
+    if (!comparable(alternative.final)) return rejected;
     let valid = validate(alternative.final);
     // Only spend a caption retry on a drawing that can win. Arrangement
     // and routes are frozen here. Retry the original replay with just
@@ -691,10 +692,13 @@ function searchLayouts(
         }
       }
     }
-    if (!valid || stop()) return Infinity;
+    if (!valid || stop()) return rejected;
     const { energy: next, graph } = valid;
-    const kept = choices?.record(alternative, graph);
-    if (comparingSpacing) return kept ? next.total : Infinity;
+    const result = {
+      score: next.total,
+      kept: choices?.record(alternative, graph) ?? true,
+    };
+    if (comparingSpacing) return result;
     // checkedDrawing already requires both improvements against the
     // original. A previous winner must not impose a new routing floor.
     if (preferred(next, minimum)) {
@@ -703,10 +707,10 @@ function searchLayouts(
       minimum = next;
       onWinner?.(best);
     }
-    return next.total;
+    return result;
   };
   const evaluate = (trial: RoutedLayoutV2) => {
-    if (stop()) return Infinity;
+    if (stop()) return rejected;
     const emitted = emit(trial, stop);
     if (
       stop() ||
@@ -715,9 +719,9 @@ function searchLayouts(
       !emitted.result.edits.length ||
       emitted.result.diagnostics.some((d) => d.severity === "error")
     )
-      return Infinity;
+      return rejected;
     const initial = follow(ir, emitted, stop);
-    if (!initial || stop()) return Infinity;
+    if (!initial || stop()) return rejected;
     const estimate = scoreDrawing(initial.finalDocument, resolver);
     const a = baseline.details,
       b = estimate.details;
@@ -729,13 +733,13 @@ function searchLayouts(
       b.visibleCorners > a.visibleCorners + 1 ||
       estimate.total > baseline.total * 1.08
     )
-      return Infinity;
+      return rejected;
     if (!rankFirst) return accept(finish(initial, stop));
     const previous = best;
     const score =
       b.visibleCorners <= a.visibleCorners
         ? accept({ final: initial.finalDocument, result: initial.result })
-        : Infinity;
+        : rejected;
     // Send the actual verified winner to refinement. Never choose a
     // different finalist by re-ranking the estimates after a total tie.
     if (best !== previous) {
@@ -759,9 +763,13 @@ function searchLayouts(
       trial.routes,
     ]);
     const cached = scores.get(key);
-    if (cached !== undefined) return cached;
-    const score = evaluate(trial);
-    scores.set(key, score);
+    const result = cached ?? evaluate(trial);
+    // A shorter path can advance a track search even when it loses
+    // a landing. Reuse its verification, but only advance spacing
+    // and recovery on a drawing that kept the branch intervals.
+    const score = comparingSpacing && !result.kept ? Infinity : result.score;
+    if (cached) return score;
+    scores.set(key, result);
     // An alignment may be too long to survive replay on its own. Try a
     // single compact batch to recover the extra span before discarding it.
     // The original trial still counts as rejected for its own search.
