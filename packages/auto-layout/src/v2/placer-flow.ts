@@ -2,7 +2,7 @@ import type { AutoLayoutOptions } from "../types.js";
 import { findGainStagesV2 } from "./cascade-rows.js";
 import { realizeCoordinatesV2 } from "./parametric-placer.js";
 import { canSearchSignalFlow } from "./placer-flow-contacts.js";
-import { signalOrderV2 } from "./placer-flow-order.js";
+import { signalOrdersV2 } from "./placer-flow-order.js";
 import { polishPlacementV2 } from "./placer-local-polish.js";
 import { columnUnits } from "./placer-macro-floorplan.js";
 import { polishPinAlignmentV2 } from "./placer-pin-alignment.js";
@@ -88,28 +88,37 @@ export function signalStartsV2(
   const seed =
     originals.find((c) => c.tag === "macro-1row") ??
     realizeCoordinatesV2(ir, { ...base, bandCount: 1 }, gains, []);
-  const order = signalOrderV2(ir, units, unitOf, seed, stop);
-  if (!order || stop()) return [];
-  const ordered = order.map((i) => units[i]!);
-  const state: TopologyState = {
-    ...base,
-    bandCount: 1,
-    stageSections: ordered.flatMap((unit) => unit.sections),
-    feedbackAbove: new Map(
-      [...base.feedbackAbove.keys()].map((id) => [id, false]),
-    ),
-  };
-  faceControls(ir, state, ordered);
-  const raw = realizeCoordinatesV2(ir, state, gains, [], true);
-  if (stop()) return [];
-  const starts = [polishPlacementV2(ir, raw, options.search)];
-  if (!stop()) starts.push(polishPinAlignmentV2(ir, raw, () => !stop()));
-  if (stop()) return [];
+  const orders = signalOrdersV2(ir, units, unitOf, seed, stop);
   const seen = new Set(originals.map(placementSignatureV2));
-  return starts.flatMap((c) => {
-    const sig = placementSignatureV2(c);
-    if (seen.has(sig)) return [];
-    seen.add(sig);
-    return [{ ...c, tag: "signal-strip", compactSpacing: true }];
-  });
+  const choices: PlacementCandidateV2[] = [];
+  for (const [index, order] of orders.entries()) {
+    if (stop()) return [];
+    const ordered = order.map((i) => units[i]!);
+    const state: TopologyState = {
+      ...base,
+      poseIndex: new Map(base.poseIndex),
+      bandCount: 1,
+      stageSections: ordered.flatMap((unit) => unit.sections),
+      feedbackAbove: new Map(
+        [...base.feedbackAbove.keys()].map((id) => [id, false]),
+      ),
+    };
+    faceControls(ir, state, ordered);
+    const raw = realizeCoordinatesV2(ir, state, gains, [], true);
+    if (stop()) return [];
+    const starts = [polishPlacementV2(ir, raw, options.search)];
+    if (!stop()) starts.push(polishPinAlignmentV2(ir, raw, () => !stop()));
+    if (stop()) return [];
+    for (const c of starts) {
+      const sig = placementSignatureV2(c);
+      if (seen.has(sig)) continue;
+      seen.add(sig);
+      choices.push({
+        ...c,
+        tag: index === 0 ? "signal-strip" : "signal-return",
+        compactSpacing: true,
+      });
+    }
+  }
+  return choices;
 }

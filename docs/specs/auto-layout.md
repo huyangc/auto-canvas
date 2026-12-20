@@ -2295,7 +2295,12 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   Include the position of its outer contacts, forward and return
   paths, demand for through tracks and external terminal direction.
   Retain local endpoints of a feedback return even when their own
-  signal trees do not cross a boundary.
+  signal trees do not cross a boundary. When one end is confined to
+  a single column, charge only the extra span from that column to the
+  nearest contact of the other end. A tap inside the other tree's
+  horizontal span needs no extension. Preserve the trunk order and
+  also search with these extensions. When there is no trunk, search
+  with the returns alone.
   An unpaired transistor may face its gate or base toward the controls
   on one side without reversing the current path.
 
@@ -2325,8 +2330,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   at most eight alternatives. Shortlist up to six general layouts
   (including local feedback) and up to two additional, distinct
   shunt-row layouts. Try shunt rows independently even if the same
-  circuit also contains feedback bridges. Rank the two lists together
-  before applying the evaluation limit.
+  circuit also contains feedback bridges. Up to two layouts from a
+  different order of the local feedback taps can fill vacancies in
+  the six general slots. Keep the original general and shunt choices
+  within the evaluation budget before filling vacancies. Rank the
+  resulting list by estimated cost.
   On circuits of at most ten core devices and 22 instances, require
   at least four evaluations. With at most 64 terminals, try the
   original poses and a set facing the signal and supply tracks.

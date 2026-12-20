@@ -88,34 +88,57 @@ export function signalSpans(
     return right[i]! - left[i]! + 2 * margin;
   });
   const returns: number[] = [];
+  const taps: { local: number; peers: number }[] = [];
   for (const { netA, netB } of ir.feedbackModules) {
     const a = endpoints.get(netA),
       b = endpoints.get(netB);
     if (!a || !b || netA === netB) continue;
-    const mask = a | b;
-    if (mask & (mask - 1)) returns.push(mask);
+    const localA = (a & (a - 1)) === 0;
+    const localB = (b & (b - 1)) === 0;
+    // A single-column end can use a contact in its own column for free.
+    if (!localA && !localB) returns.push(a | b);
+    else if (!(a & b)) {
+      taps.push(localA ? { local: a, peers: b } : { local: b, peers: a });
+    }
   }
-  return { spans, widths, tracks, returns };
+  return { spans, widths, tracks, returns, taps };
 }
 
-// Expand left to right. Once a prefix has been costed, only the set
-// of placed units matters to the remaining cuts. Keep one ordering per
-// subset, then a bounded beam so long chains never require 2^n states.
-export function signalOrderV2(
+// A return that must extend a trunk can change the order of entire
+// stages. Keep the trunk layout as well as a distinct return layout.
+export function signalOrdersV2(
   ir: CompiledCircuitIR,
   units: Units,
   unitOf: ReadonlyMap<string, number>,
   seed: PlacementCandidateV2,
   stop: () => boolean,
 ) {
-  const { spans, widths, tracks, returns } = signalSpans(
-    ir,
-    units,
-    unitOf,
-    seed,
-  );
-  if (!tracks.length && !returns.length) return;
+  const data = signalSpans(ir, units, unitOf, seed);
+  const trunk = data.tracks.length > 0 || data.returns.length > 0;
+  if (!trunk && !data.taps.length) return [];
   const flow = flowEdgesBetweenNodesV2(ir, unitOf);
+  const first = orderColumns(
+    units,
+    flow,
+    trunk ? { ...data, taps: [] } : data,
+    stop,
+  );
+  if (!first || stop()) return [];
+  if (!trunk || !data.taps.length) return [first];
+  const next = orderColumns(units, flow, data, stop);
+  if (!next || stop()) return [];
+  return next.some((v, i) => first[i] !== v) ? [first, next] : [first];
+}
+
+// Expand left to right. Once a prefix has been costed, only the set
+// of placed units matters to the remaining cuts. Keep one ordering per
+// subset, then a bounded beam so long chains never require 2^n states.
+function orderColumns(
+  units: Units,
+  flow: ReturnType<typeof flowEdgesBetweenNodesV2>,
+  { spans, widths, tracks, returns, taps }: ReturnType<typeof signalSpans>,
+  stop: () => boolean,
+) {
   const all = (1 << units.length) - 1;
   function boundary(placed: number): Boundary {
     const remaining = all ^ placed;
@@ -125,6 +148,10 @@ export function signalOrderV2(
     // A passive return can share the escape channel with the signal
     // on either end. Keep it local without counting another full bus.
     for (const m of returns) if (placed & m && remaining & m) demand += 2 / 3;
+    // Count only cuts between the tap and the nearest trunk contact.
+    // Inside the trunk's span the existing tree already crosses the cut.
+    for (const { local, peers } of taps)
+      if (!(peers & (local & placed ? placed : remaining))) demand += 2 / 3;
     for (const { from, to } of flow)
       if (placed & (1 << to) && remaining & (1 << from)) reverse += 0.05;
     for (const [i, unit] of units.entries()) {

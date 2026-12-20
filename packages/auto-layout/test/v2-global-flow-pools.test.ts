@@ -6,11 +6,12 @@ import { generatePlacementCandidatesV2 } from "../src/v2/parametric-placer.js";
 import { routeLayoutV2 } from "../src/v2/pathfinder-router.js";
 import { contactPlan } from "../src/v2/placer-flow-contacts.js";
 import { alignContacts } from "../src/v2/placer-flow-align.js";
-import { signalSpans } from "../src/v2/placer-flow-order.js";
+import { signalOrdersV2, signalSpans } from "../src/v2/placer-flow-order.js";
 import { explorePoses } from "../src/v2/placer-flow-poses.js";
 import {
   flowFinalists,
   initialFlowLayouts,
+  stripShortlist,
 } from "../src/v2/placer-flow-starts.js";
 import { placementSignatureV2 } from "../src/v2/placer-small-exact.js";
 import { circuit } from "./document-fixture.js";
@@ -282,6 +283,23 @@ it("rolls back the entire shunt row when the last member must stay lower", () =>
   ).toEqual(bridgeOnly);
 });
 
+it("only fills unused strip slots with alternate feedback orders", () => {
+  const proposed = (...costs: number[]) => costs.map((cost) => ({ cost }));
+  const choose = (n: number, budget: number) =>
+    stripShortlist(
+      proposed(3, 6, 9, 10, 11, 12).slice(0, n),
+      proposed(7, 4),
+      proposed(2, 1, 0),
+      budget,
+    ).map((p) => p.cost);
+  // All three returns are cheaper than either group. Neither a small
+  // budget nor sorting by cost should let them take a reserved slot.
+  expect(choose(6, 24)).toEqual([3, 4, 6, 7, 9, 10, 11, 12]);
+  expect(choose(3, 24)).toEqual([0, 1, 3, 4, 6, 7, 9]);
+  expect(choose(3, 6)).toEqual([0, 3, 4, 6, 7, 9]);
+  expect(choose(3, 4)).toEqual([3, 4, 6, 7]);
+});
+
 it("counts a feedback endpoint local to one unit without inventing a track", () => {
   const { ir, seed } = prepare(
     circuit(
@@ -302,7 +320,7 @@ it("counts a feedback endpoint local to one unit without inventing a track", () 
     ),
   );
   expect(ir.feedbackModules).toHaveLength(1);
-  const units = ["driver", "buffer", "sink"].map((id) => ({
+  const unit = (id: string) => ({
     members: [id],
     sections: [],
     width: 80,
@@ -310,22 +328,69 @@ it("counts a feedback endpoint local to one unit without inventing a track", () 
     bias: false,
     input: false,
     output: false,
-  }));
+  });
+  const units = ["driver", "buffer", "sink"].map(unit);
   const byId = new Map([
     ["driver", 0],
     ["buffer", 1],
     ["sink", 2],
   ]);
-  const { returns, tracks } = signalSpans(ir, units, byId, seed);
+  const { returns, tracks, taps } = signalSpans(ir, units, byId, seed);
   expect(tracks.sort()).toEqual([3, 6]);
-  expect(returns).toEqual([7]);
+  expect(returns).toEqual([]);
+  expect(taps).toEqual([{ local: 1, peers: 6 }]);
   // With both endpoints local the return still joins two units.
   byId.delete("sink");
   const local = signalSpans(ir, units, byId, seed);
   expect(local.tracks).toEqual([3]);
-  expect(local.returns).toEqual([3]);
+  expect(local.taps.map((t) => t.local | t.peers)).toEqual([3]);
   byId.set("buffer", 0);
   const internal = signalSpans(ir, units, byId, seed);
   expect(internal.returns).toEqual([]);
+  expect(internal.taps).toEqual([]);
   expect(internal.tracks).toEqual([]);
+
+  // Isolate the return in a three-column subproblem. It must still
+  // trigger the ordering pass without another track to start it.
+  const ends = new Set(ir.feedbackModules.flatMap((m) => [m.netA, m.netB]));
+  const loop = {
+    ...ir,
+    flowPairs: [],
+    nets: new Map([...ir.nets].filter(([, m]) => ends.has(m.logicalNetId))),
+  };
+  // Match the width of both one-contact columns so the ordinary
+  // signal costs tie and a dropped return would leave 0, 1, 2.
+  const isolated = [
+    unit("driver"),
+    { ...unit("drive"), width: 6 * ir.grid },
+    unit("buffer"),
+  ];
+  byId.set("buffer", 2);
+  byId.set("drive", 1);
+  expect(signalSpans(loop, isolated, byId, seed).tracks).toHaveLength(0);
+  const [order] = signalOrdersV2(loop, isolated, byId, seed, () => false);
+  if (!order) throw Error("missing feedback order");
+  expect(order.slice().sort()).toEqual([0, 1, 2]);
+  expect(Math.abs(order.indexOf(2) - order.indexOf(0))).toBe(1);
+
+  // Restoring the sink creates a normal trunk. Its first order must
+  // survive the extra search that pulls the tap beside this trunk.
+  byId.set("sink", 3);
+  const columns = [...isolated, unit("sink")];
+  const trunkOnly = signalOrdersV2(
+    { ...loop, feedbackModules: [] },
+    columns,
+    byId,
+    seed,
+    () => false,
+  );
+  const orders = signalOrdersV2(loop, columns, byId, seed, () => false);
+  expect(orders.slice(0, 1)).toEqual(trunkOnly);
+  expect(orders).toHaveLength(2);
+  const second = orders[1];
+  if (!second) throw Error("missing alternative");
+  const near = Math.min(
+    ...[2, 3].map((i) => Math.abs(second.indexOf(0) - second.indexOf(i))),
+  );
+  expect(near).toBe(1);
 });

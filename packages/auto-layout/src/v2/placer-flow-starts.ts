@@ -141,6 +141,25 @@ function keepsFeed(
 }
 
 const poseSlots = 16;
+const stripSlots = 6;
+const branchSlots = 2;
+
+// Never let a short local return displace a trunk or shunt layout on
+// an estimate alone. Reserve their places before sorting the final list.
+export function stripShortlist<T extends { cost: number }>(
+  regular: T[],
+  shunts: T[],
+  alternate: T[],
+  evaluations: number,
+) {
+  const byCost = (a: T, b: T) => a.cost - b.cost;
+  const chosen = regular.sort(byCost).slice(0, stripSlots);
+  const room = stripSlots - chosen.length;
+  chosen.push(...shunts.sort(byCost).slice(0, branchSlots));
+  const free = Math.min(room, branchSlots, evaluations - chosen.length);
+  if (free > 0) chosen.push(...alternate.sort(byCost).slice(0, free));
+  return chosen.sort(byCost).slice(0, evaluations);
+}
 
 function compactSearch(ir: CompiledCircuitIR) {
   return coreDeviceCountV2(ir) <= 10 && ir.instances.size <= 22;
@@ -204,9 +223,13 @@ export function initialFlowLayouts(
   const base = measure(primary);
   const bias = compact ? undefined : biasColumns(ir, paths, primary);
   const proposals: Proposal[] = [];
+  const returns: Proposal[] = [];
   const loadRows = new Map<string, Proposal>();
   for (const seed of seeds) {
     if (stop()) return [];
+    const alternate = seed.tag === "signal-return";
+    if (alternate && proposals.length >= Math.min(stripSlots, evaluations))
+      continue;
     const plan = contactPlan(ir, seed, bias);
     if (!plan) continue;
     const offer = (candidate: PlacementCandidateV2, separate = false) => {
@@ -215,7 +238,7 @@ export function initialFlowLayouts(
       // A local input/output return gives a direct stage assignment.
       // A repeated shunt alone is weaker evidence. Limit its variants
       // independently so changing the pitch cannot crowd out a strip.
-      if (separate && loadRows.has(sig)) return;
+      if ((separate || alternate) && loadRows.has(sig)) return;
       if (!separate) {
         seen.add(sig);
         loadRows.delete(sig);
@@ -245,6 +268,7 @@ export function initialFlowLayouts(
           : "",
       };
       if (separate) loadRows.set(sig, proposal);
+      else if (alternate) returns.push(proposal);
       else proposals.push(proposal);
       return cost;
     };
@@ -271,34 +295,34 @@ export function initialFlowLayouts(
     const { shunts, bridges } = plan.patterns;
     // A shunt row is independent of the orientation and centring of a
     // feedback arm. Try it before changing any of the bridge poses.
-    if (!stop() && !compact && shunts.length) generate("shunts");
+    if (!stop() && !compact && !alternate && shunts.length) generate("shunts");
     if (!stop() && (bridges.length || (compact && shunts.length))) {
       for (const { arm, pose } of bridges) arm.pose = pose;
       generate("all");
     }
   }
   if (stop()) return [];
-  const byCost = (a: Proposal, b: Proposal) => a.cost - b.cost;
-  proposals.sort(byCost);
-  const chosen = proposals.slice(0, compact ? 8 : 6);
-  if (loadRows.size) {
-    chosen.push(...[...loadRows.values()].sort(byCost).slice(0, 2));
-    chosen.sort(byCost);
+  if (!compact)
+    return stripShortlist(
+      proposals,
+      [...loadRows.values()],
+      returns,
+      evaluations,
+    ).map((p) => p.candidate);
+  proposals.sort((a, b) => a.cost - b.cost);
+  const chosen = proposals.slice(0, 8);
+  // Leave half the first group for other orientations.
+  const tried = new Set(chosen.map((p) => p.facing));
+  for (const p of proposals) {
+    if (chosen.length === poseSlots) break;
+    const key = p.facing;
+    if (tried.has(key)) continue;
+    tried.add(key);
+    chosen.push(p);
   }
-  if (compact) {
-    // Leave half the first group for other orientations.
-    const tried = new Set(chosen.map((p) => p.facing));
-    for (const p of proposals) {
-      if (chosen.length === poseSlots) break;
-      const key = p.facing;
-      if (tried.has(key)) continue;
-      tried.add(key);
-      chosen.push(p);
-    }
-    for (const p of proposals) {
-      if (chosen.length >= 24 || chosen.length >= evaluations) break;
-      if (!chosen.includes(p)) chosen.push(p);
-    }
+  for (const p of proposals) {
+    if (chosen.length >= 24 || chosen.length >= evaluations) break;
+    if (!chosen.includes(p)) chosen.push(p);
   }
   return chosen.slice(0, evaluations).map((p) => p.candidate);
 }
