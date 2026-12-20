@@ -26,7 +26,7 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 | T281 | `tests/test_tapped_bridge.py` | Check port projections, paired lanes and unobstructed ends under mirroring, rail reversal, ambiguous nodes and blocked channels. |
 | T281 | `netlist2schematic/flow/candidate_pipeline.py` | Allow independent signal trees before nomination. Reserve the presentation and final publication window across optional solves, cleanup and comparison. |
 | T281 | `netlist2schematic/flow/route_family.py` | Keep the original proposal available and require both geometric and publication checks before a signal variant can win. |
-| T281 | `netlist2schematic/plugins/composition/choose.py` | Include channel plans in the bounded composition window. |
+| T281 | `netlist2schematic/plugins/composition/choose.py` | Include channel plans in the bounded composition window. Preserve complete shortlist members for the same structure and export checks when optional cleanup time runs out. |
 | T281 | `netlist2schematic/plugins/composition/search.py` | Reserve time for wiring and consider real feedback taps when resolving tied placement costs. |
 | T281 | `tests/test_route_family.py` | Verify presentation, budgets, selection provenance and fallback in the live candidate order. |
 | T281 | `netlist2schematic/routing/channel_search.py` | Generate bounded copper trees using free lanes or a shared trunk. Validate every tree and compare its complete geometry. |

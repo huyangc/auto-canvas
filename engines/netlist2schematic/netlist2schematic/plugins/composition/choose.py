@@ -237,6 +237,7 @@ def prepare(par, source, cell, options, policy, seconds, tradeoff, check, budget
 
 def _populate(batch, par, source, cell, options, policy, seconds, tradeoff,
               check, budget, parent, reserve, recovery, started):
+    from netlist2schematic.flow import route_family
     from netlist2schematic.flow.aesthetic_flow import _clean_primary_results
 
     report = batch.report
@@ -348,10 +349,17 @@ def _populate(batch, par, source, cell, options, policy, seconds, tradeoff,
             budget.remaining(reserve=reserve) - (0.52 if recovery else 0.0),
         )
         if remaining <= 0:
-            # A search may spend its final tick after yielding a valid drawing.
-            # Preserve the leading route without any optional simplification.
-            if batch.options or budget.remaining(reserve=4.75) <= 0:
+            if budget.remaining(reserve=4.75) <= 0:
                 break
+            # The cleanup window is shared. Its exhaustion must not drop
+            # a completed topology: every earlier projection might split a
+            # local branch when the reference becomes available. Keep the
+            # same shortlist, without another solve, compaction or cleanup.
+            # Only the leading route may use the recovery reserve.
+            if batch.options:
+                if recovery or not route_family.enabled() or budget.remaining(reserve=reserve) <= 0:
+                    break
+                report["unpolished_shortlist"] = report.get("unpolished_shortlist", 0) + 1
             remaining = 0.
         raw = candidate(par, connection, pl, result)
         rows, cleanup = _clean_primary_results(
@@ -403,7 +411,6 @@ def _populate(batch, par, source, cell, options, policy, seconds, tradeoff,
                 raise
             continue
 
-    from netlist2schematic.flow import route_family
     if not recovery and route_family.enabled() and getattr(check, "for_corridor", None):
         batch.routing = par, source, cell, options, policy, seconds, tradeoff
     return "prepared" if batch.options else "no_verified_alternative"
