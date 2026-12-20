@@ -2299,7 +2299,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   a single column, charge only the extra span from that column to the
   nearest contact of the other end. Measure from the facing contacts
   and count through traffic only in intervening columns. A tap inside
-  the other tree's horizontal span needs no extension. Preserve the
+  the other tree's horizontal span needs no extension. Even within
+  a shared column, count a tap that extends beyond the outermost
+  contact when the column comes first or last. Preserve the
   trunk order and also search with these extensions. When there is
   no trunk, search with the returns alone.
   An unpaired transistor may face its gate or base toward the controls
