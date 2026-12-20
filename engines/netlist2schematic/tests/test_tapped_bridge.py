@@ -5,9 +5,9 @@ import unittest
 from unittest.mock import patch
 
 from netlist2schematic.plugins.passive_skeleton.module_alternatives import _tapped_axis
-from netlist2schematic.plugins.passive_skeleton.terminal_slots import _channels
+from netlist2schematic.plugins.passive_skeleton.terminal_slots import _channel_risk, _channels
 from netlist2schematic.routing.interior import FLAG, MODE
-from netlist2schematic.routing.routing_rules import Pin, RoutingOptions
+from netlist2schematic.routing.routing_rules import Pin, RoutingOptions, Scene
 
 
 class TappedBridgeTests(unittest.TestCase):
@@ -122,3 +122,70 @@ class TappedBridgeTests(unittest.TestCase):
     def test_legacy_slot_estimator_only_reserves_existing_levels(self):
         scene, trunk = self.facing()
         self.assertNotIn(trunk, _channels(scene, set()))
+
+
+@patch.dict('os.environ', {FLAG: MODE})
+class CrowdedFanoutTests(unittest.TestCase):
+    @staticmethod
+    def fixture(transpose=False, along=1, out=1, names=('long', 'short')):
+        def xy(x, y):
+            u, v = along*x, out*y
+            return (v, u) if transpose else (u, v)
+
+        def pin(net, i, x, y):
+            return Pin(net, i, 'P', xy(x, y-20), xy(x, y), xy(0, 1))
+
+        # Staggered exits. Each straight span hits a fixed tip of the other net.
+        a, b = names
+        scene = Scene(pins={
+            a: [pin(a, 0, 0, 0), pin(a, 1, 220, 0), pin(a, 2, -80, -60)],
+            b: [pin(b, 3, 120, 0), pin(b, 4, 280, 0), pin(b, 5, 380, -120)],
+        })
+
+        def shared(net, offset):
+            return net, *sorted((xy(120, offset), xy(220, offset)))
+
+        return scene, shared
+
+    def test_only_protect_shared_run_and_use_physical_departures(self):
+        for transpose in (True, False):
+            for along in (-1, 1):
+                for out in (-1, 1):
+                    scene, shared = self.fixture(transpose, along, out, ('z', 'a'))
+                    expected = sorted([shared('z', 12), shared('a', 24)])
+                    self.assertEqual(_channels(scene, set()), expected)
+                    scene.pins = {n: pins[::-1] for n, pins in reversed(list(scene.pins.items()))}
+                    self.assertEqual(_channels(scene, set()), expected)
+        scene, _ = self.fixture()
+        channels = _channels(scene, set())
+        for x, risk in ((40, 0), (170, 2), (240, 0)):
+            self.assertEqual(_channel_risk(channels, [(x, 6, x+10, 38)], [], 12), risk)
+
+    def test_ignore_ambiguous_demand_and_single_lane(self):
+        scene, _ = self.fixture()
+        self.assertEqual(_channels(scene, {2}), [])
+        self.assertEqual(_channels(scene, {5}), [])
+        scene.body_rects.append((6, (150, 18, 172, 30)))
+        self.assertEqual(_channels(scene, set()), [])
+        self.assertEqual(len(_channels(scene, {6})), 2)
+        scene.body_rects.clear()
+        scene.marker_rects.append(('supply', (150, 18, 172, 30)))
+        self.assertEqual(_channels(scene, set()), [])
+        scene.marker_rects.clear()
+        scene.power_nets.add('supply')
+        scene.fixed_segments['supply'] = [((174, 40), (174, 24))]
+        self.assertEqual(_channels(scene, set()), [])
+        scene.power_nets.clear()
+        scene.pins['other'] = [Pin('other', 7, 'P', (174, 40), (174, 24), (0, -1))]
+        self.assertEqual(_channels(scene, set()), [])
+        scene.pins.pop('other')
+        scene.pins['long'][0] = replace(scene.pins['long'][0], direction=(1, 0))
+        self.assertEqual(_channels(scene, set()), [])
+
+    def test_custom_pitch_and_rollback(self):
+        scene, shared = self.fixture()
+        scene.options = RoutingOptions(grid_step=4, cross_clearance=13)
+        self.assertEqual(_channels(scene, set()), [shared('long', 16), shared('short', 32)])
+        with patch.dict('os.environ', {FLAG: 'off'}):
+            self.assertEqual(_channels(scene, set()), [
+                ('long', (0, 0), (220, 0)), ('short', (120, 0), (280, 0))])
