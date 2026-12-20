@@ -124,6 +124,31 @@ describe("signal path starts", () => {
     expect(canSearchSignalFlow(crowded, options)).toBe(false);
   });
 
+  it("checks the selected primary, not an earlier marker trial", () => {
+    const ir = compile(differentialChain(false));
+    const primary = generatePlacementCandidatesV2(ir, options);
+    const selected = primary[0]!;
+    const earlier = {
+      ...selected,
+      addedMarkers: [
+        {
+          id: "extra-ground",
+          symbolId: "ground" as const,
+          netId: "common",
+          hostInstanceId: "set",
+          hostPinName: "S",
+          placement: selected.placements.get("zero")!,
+        },
+      ],
+    };
+    const expected = signalStartsV2(ir, options, primary);
+    expect(expected.length).toBeGreaterThan(0);
+    expect(
+      signalStartsV2(ir, options, [earlier, ...primary], selected),
+    ).toEqual(expected);
+    expect(signalStartsV2(ir, options, primary, earlier)).toEqual([]);
+  });
+
   it("uses a separate shunt row shortlist within the original evaluation count", () => {
     const symbols: Record<string, string> = {
       drive: "port",
