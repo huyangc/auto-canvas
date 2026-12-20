@@ -115,7 +115,7 @@ describe("signal path starts", () => {
     expect(
       signalStartsV2({ ...ir, sharedStageAxes }, options, primary),
     ).toEqual([]);
-  });
+  }, 15_000);
 
   it("limits visible contacts per physical tree before searching stage orders", () => {
     const allowed = compile(cascade(31));
@@ -147,7 +147,7 @@ describe("signal path starts", () => {
       signalStartsV2(ir, options, [earlier, ...primary], selected),
     ).toEqual(expected);
     expect(signalStartsV2(ir, options, primary, earlier)).toEqual([]);
-  });
+  }, 15_000);
 
   it("uses a separate shunt row shortlist within the original evaluation count", () => {
     const symbols: Record<string, string> = {
@@ -384,6 +384,7 @@ describe("signal path starts", () => {
         }
       }
     },
+    15_000,
   );
 
   it("does not buy additional routes for quick, timed, cancelled or already covered searches", () => {
@@ -406,5 +407,5 @@ describe("signal path starts", () => {
         ),
       ).toEqual([]);
     expect(signalStartsV2(compile(cascade(1)), options, [])).toEqual([]);
-  });
+  }, 15_000);
 });

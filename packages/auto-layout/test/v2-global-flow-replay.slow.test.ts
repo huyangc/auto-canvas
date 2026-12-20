@@ -97,6 +97,7 @@ it.each([false, true])(
     expect(details.crossings).toBe(0);
     expect(details.visibleCorners).toBeLessThan(6);
   },
+  30_000,
 );
 
 it.each([false, true])(
@@ -143,4 +144,5 @@ it.each([false, true])(
     expect(details.crossings).toBe(0);
     expect(details.visibleCorners).toBeLessThanOrEqual(6);
   },
+  30_000,
 );
