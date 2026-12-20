@@ -288,6 +288,10 @@ def run_candidates(source, par, normal, *, budget, stages, check_source, cell, s
         else:
             from netlist2schematic.flow.presentation_eligibility import choose
             selected, selection = choose(cleaned, selector, presentation_check)
+            if route_options:
+                selected, selection, cleanup = route_family.qualify_layouts(
+                    route_options, cleaned, selector, selected, selection, records,
+                    cleanup, budget, validate_channels)
             for check in selection['presentation_eligibility']['checks']:
                 for record in records:
                     if record['candidate_id'] == check['candidate_id']:

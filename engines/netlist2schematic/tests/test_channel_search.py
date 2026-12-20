@@ -19,6 +19,17 @@ from tests.test_supply_corridor import fixture
 
 
 class InteriorTests(unittest.TestCase):
+    def test_short_return_can_reserve_time_when_crossings_pay_for_the_added_turns(self):
+        base = dict(wirelength=900, crossings=4, bends=8)
+        verified = dict(wirelength=876, crossings=2, bends=10)
+        settled = channel_search._settled
+        self.assertTrue(settled((0, 71), base, verified, 12))
+        self.assertFalse(settled((72, 0), base, verified, 12))
+        self.assertFalse(settled((0, 71), base, verified, 10))
+        self.assertFalse(settled((0, 71), base, dict(verified, crossings=3), 12))
+        self.assertFalse(settled((0, 71), base, dict(verified, wirelength=901), 12))
+        self.assertTrue(settled((0, 60), base, dict(base, crossings=5), 12))
+
     def test_aligned_supplies_only_share_an_unobstructed_approach(self):
         api, nets, pl, index, *_ = fixture()
         scene = build_scene(api, nets, pl, index)

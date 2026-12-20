@@ -257,6 +257,18 @@ def _opened(par, nets, index, scene, seeds, deadline, offer, *, across=False):
             yield piece, trial, board, narrow, 'window_columns', request.gap, anchors
 
 
+def _settled(outside, base, trial, clearance):
+    """Stop competing for time with verification on an already short return.
+
+    The winner has passed the geometric and cost filters. Below the
+    admission distance, a removed crossing can also pay for one corner.
+    The independent comparison after both cleanups remains mandatory.
+    """
+    removed = max(0, base['crossings'] - trial['crossings'])
+    return (max(outside) < 6 * clearance and trial['wirelength'] <= base['wirelength']
+            and trial['bends'] <= base['bends'] + removed)
+
+
 def race(par, nets, pl, index, primary, options, deadline, *, compose=False, groups=()):
     """Compare fresh trees. Skip extra searches at zero exterior cost."""
     if not enabled() or not primary[2].get('valid'):
@@ -315,9 +327,7 @@ def race(par, nets, pl, index, primary, options, deadline, *, compose=False, gro
                 break
             # Once below the original admission threshold, prefer reserving
             # time for final checks over starting another whole-board search.
-            if (max(outside) < 6 * scene.options.cross_clearance
-                    and metrics['wirelength'] <= primary[1]['wirelength']
-                    and metrics['bends'] <= primary[1]['bends']):
+            if _settled(outside, primary[1], metrics, scene.options.cross_clearance):
                 reason = 'below_threshold'
                 break
     except RoutingFailure as exc:

@@ -1,9 +1,9 @@
 """Independent routing plans per placement; no route edits during selection.
 
 Generation offers the same placement to two tree builders. Rank the layout
-families on their ordinary proposal as before, then choose a verified member
-within the nominated family. An attractive signal route on a different pose
-must not displace a clearer placement by changing eligibility or tie breaks.
+families on their ordinary proposal as before. A proven export failure is
+specific to one drawing. Its peer may represent that layout only after
+independent verification and comparison on its own actual metrics.
 """
 from copy import deepcopy
 from time import perf_counter
@@ -131,7 +131,7 @@ def qualify_once(families, row, budget, check, reserve):
     Both layout attempts have finished. Cleanup of the *ordinary* result
     can consume the rest of the optional rendering window. Run the same
     bounded exporter at most once, with its full publication reserve. The
-    original drawing must still qualify and win the layout comparison.
+    selected drawing must still qualify and win the layout comparison.
     """
     from netlist2schematic.flow.corridor_check import MAX_CHECK_SECONDS
     from netlist2schematic.flow.finish_corridor import EXPORT_RESERVE
@@ -152,26 +152,19 @@ def qualify_once(families, row, budget, check, reserve):
     entry['checked'] = option, validation, reserve
 
 
-def pick(families, row, selection, records, report, cleanup, budget, check):
-    """Choose between previously verified, immutable drawings of the same layout."""
-    if (row is None or not families or selection.get('presentation_eligibility', {}).get(
-            'stop_reason') == 'no_verified_presentation'):
-        return row, cleanup
-    report['route_generation'] = dict(
-        policy='layout-then-signal-v1', proposals=[v['audit'] for v in families.values()])
-    entry = families.get(id(row[1]))
-    if not entry or entry.get('pose') is not row[1] or not entry.get('preferred') or not check:
-        return row, cleanup
-
+def _admit(entry, row, budget, check):
+    """Bind the bounded formal-export verdict to the exact verified proposal."""
     from netlist2schematic.flow.finish_corridor import EXPORT_RESERVE
     option, audit = entry['row'], entry['audit']
+    if option[8] != row[8]:
+        return False
     checked, validation, reserve = entry.get('checked', (None, None, EXPORT_RESERVE))
     if checked is not None and checked is not option:
         audit['outcome'] = 'changed_proposal'
-        return row, cleanup
+        return False
     if budget.remaining(reserve=reserve) <= 0:
         audit['outcome'] = 'publication_reserve'
-        return row, cleanup
+        return False
     if 'composition_family' in row[5]:
         option[5]['composition_family'] = row[5]['composition_family']
     if checked is None:
@@ -181,12 +174,13 @@ def pick(families, row, selection, records, report, cleanup, budget, check):
     if (validation.get('status') != 'valid' or risk.get('far') or risk.get('ambiguous')
             or budget.remaining(reserve=reserve) <= 0):
         audit['outcome'] = 'presentation_guard'
-        return row, cleanup
-    audit.update(accepted=True, outcome='selected')
-    if isinstance(selection.get('selected_metrics'), dict):
-        prior = selection['layout_metrics'] = selection['selected_metrics']
-        selection['selected_metrics'] = {k: option[6][1].get(k, v) for k, v in prior.items()}
+        return False
+    return True
 
+
+def _record(entry, row, selection, records, cleanup):
+    option, audit = entry['row'], entry['audit']
+    validation = audit['presentation']
     selection['signal_choice'] = dict(layout_candidate=row[8], method=audit['selected'],
                                       metrics=deepcopy(option[6][1]), presentation=validation)
     for record in records:
@@ -201,3 +195,75 @@ def pick(families, row, selection, records, report, cleanup, budget, check):
     # Keep the original selection and its per-candidate budget reproducible.
     details = dict(policy='layout-then-signal-v1', layout=cleanup, signal=entry['cleanup'])
     return option, details
+
+
+def qualify_layouts(families, rows, selector, chosen, decision, records, cleanup, budget, check):
+    """A failed presentation rules out a drawing, not all trees on its layout.
+
+    Only a confirmed rejection opens a second slot. Finish all ordinary
+    trials first. Unsupported, excluded or unchecked proposals stay out of
+    this comparison. No search, cleanup or provisional wire edits occur here.
+    """
+    original = chosen, decision, cleanup
+    proof = decision['presentation_eligibility']
+    if not check or proof['stop_reason'] not in ('valid', 'no_verified_presentation'):
+        return original
+    rejected = {c['candidate_id']: c for c in proof['checks'] if c['status'] == 'failed'}
+    if not rejected:
+        return original
+    alternatives, options = {}, []
+    for i, row in enumerate(rows):
+        if row[8] not in rejected:
+            if row is chosen and proof['stop_reason'] == 'valid':
+                options.append(row)
+            continue
+        entry = families.get(id(row[1]))
+        if (not entry or entry['pose'] is not row[1] or not entry.get('preferred')
+                or entry['row'][8] != row[8]):
+            continue
+        entry['audit']['ordinary_presentation'] = rejected[row[8]]
+        if _admit(entry, row, budget, check):
+            options.append(entry['row'])
+            alternatives[id(entry['row'])] = i, entry
+    if not alternatives:
+        return original
+    representative, selection = selector(options)
+    if id(representative) not in alternatives:
+        return original
+    i, entry = alternatives[id(representative)]
+    initial = rows[i]
+    rows[i] = representative
+    entry['audit']['outcome'] = 'qualified_for_comparison'
+    selection['layout_metrics'] = deepcopy(initial[6][1])
+    selection['presentation_eligibility'] = dict(
+        proof, stop_reason='valid', selected_candidate=representative[8],
+        checks=[c for c in proof['checks'] if c['candidate_id'] != representative[8]] +
+               [dict(candidate_id=representative[8], **entry['audit']['presentation'])])
+    if decision.get('structure_excluded_candidates'):
+        selection['structure_excluded_candidates'] = decision['structure_excluded_candidates']
+    _, detail = _record(entry, initial, selection, records, cleanup)
+    return representative, selection, detail
+
+
+def pick(families, row, selection, records, report, cleanup, budget, check):
+    """Choose between previously verified, immutable drawings of the same layout."""
+    if row is None or not families:
+        return row, cleanup
+    report['route_generation'] = dict(
+        policy='layout-then-signal-v1', proposals=[v['audit'] for v in families.values()])
+    if selection.get('presentation_eligibility', {}).get('stop_reason') == 'no_verified_presentation':
+        return row, cleanup
+    for entry in families.values():
+        if entry.get('row') is row and entry['audit'].get('outcome') == 'qualified_for_comparison':
+            entry['audit'].update(accepted=True, outcome='selected')
+            return row, cleanup
+    entry = families.get(id(row[1]))
+    if not entry or entry.get('pose') is not row[1] or not entry.get('preferred') or not check:
+        return row, cleanup
+    if not _admit(entry, row, budget, check):
+        return row, cleanup
+    entry['audit'].update(accepted=True, outcome='selected')
+    if isinstance(selection.get('selected_metrics'), dict):
+        prior = selection['layout_metrics'] = selection['selected_metrics']
+        selection['selected_metrics'] = {k: entry['row'][6][1].get(k, v) for k, v in prior.items()}
+    return _record(entry, row, selection, records, cleanup)
