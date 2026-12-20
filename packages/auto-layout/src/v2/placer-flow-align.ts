@@ -222,25 +222,18 @@ function preservePaths(
   ];
   for (const [u, v] of dividers)
     required.push(...column(contact(u, ir.grid), contact(v, ir.grid)));
-  for (const { a, b } of ir.columnAlignmentStacks) {
-    const first = byId.get(a.id),
-      second = byId.get(b.id);
-    if (
-      !first?.pose.pinOffsets.has(a.pin.name) ||
-      !second?.pose.pinOffsets.has(b.pin.name)
-    )
+  for (const { a, b, direction } of plan.stacks) {
+    const p = contact(a, ir.grid);
+    const q = contact(b, ir.grid);
+    if (p.axis !== "y" || q.axis !== "y" || p.sign === q.sign) {
+      if (direction) return false;
       continue;
-    const p = contact({ body: first, name: a.pin.name }, ir.grid);
-    const q = contact({ body: second, name: b.pin.name }, ir.grid);
-    if (p.axis !== "y" || q.axis !== "y" || p.sign === q.sign) continue;
+    }
+    if (direction && p.sign !== direction) return false;
     const top = p.sign > 0 ? p : q,
       bottom = top === p ? q : p;
     const rules = column(top, bottom);
-    if (
-      top.body.home.x + top.offset.x === bottom.body.home.x + bottom.offset.x &&
-      top.body.home.y + top.offset.y < bottom.body.home.y + bottom.offset.y
-    )
-      required.push(...rules);
+    if (direction) required.push(...rules);
     else preferred.push(rules);
   }
   if (!grid.accept(required)) return false;
@@ -261,13 +254,18 @@ function preservePaths(
       return false;
   }
   if (style.repeated) {
+    let aligned = false;
     for (const row of plan.patterns.shunts) {
-      const a = contact(row[0]!, ir.grid);
-      for (const end of row.slice(1)) {
+      const [first, ...rest] = row;
+      if (!first || !rest.length) continue;
+      const a = contact(first, ir.grid);
+      const rules = rest.flatMap((end) => {
         const b = contact(end, ir.grid);
-        grid.accept(align("y", a.body, b.body, a.offset.y - b.offset.y));
-      }
+        return align("y", a.body, b.body, a.offset.y - b.offset.y);
+      });
+      if (grid.accept(rules)) aligned = true;
     }
+    if (!aligned && style.repeated === "shunts") return false;
   }
   if (style.repeated === "all") {
     for (const { input, output, arm } of plan.patterns.bridges) {

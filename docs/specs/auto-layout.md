@@ -2294,6 +2294,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   Charge a physical signal tree once at each boundary that it crosses.
   Include the position of its outer contacts, forward and return
   paths, demand for through tracks and external terminal direction.
+  Retain local endpoints of a feedback return even when their own
+  signal trees do not cross a boundary.
   An unpaired transistor may face its gate or base toward the controls
   on one side without reversing the current path.
 
@@ -2303,11 +2305,14 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   vertical column even when a capacitive branch taps its midpoint.
   Try straight runs, perpendicular taps, aligned reference and
   companion rows and complementary output columns. Check the
-  constraints together. Discard inconsistent proposals and retain
+  constraints together. Identify intact stack contacts on the seed
+  and keep them facing each other through pose changes.
+  Discard inconsistent proposals and retain
   the last feasible coordinates when an optional alignment fails.
   Use physical marker trees for local supplies. Try a common row
   for nonpolar loads that share a physical return and attach to
   corresponding contacts of distinct devices on different nets.
+  Accept or roll back a proposed row as a whole.
   Do not infer a row from the shared return alone. For repeated
   feedback blocks, also try centring each resistor or capacitor
   between the input and output contacts of its own block.

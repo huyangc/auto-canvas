@@ -27,7 +27,7 @@ interface Prefix {
 // One physical tree uses one horizontal track at a cut, even if it
 // drives many gates. Internal contacts still determine the width of
 // a matched stage. Measure all offsets in grid steps from a fresh seed.
-function signalSpans(
+export function signalSpans(
   ir: CompiledCircuitIR,
   units: Units,
   unitOf: ReadonlyMap<string, number>,
@@ -64,12 +64,14 @@ function signalSpans(
       units[i]!.input ||= net.role === "input";
       units[i]!.output ||= net.role === "output";
     }
-    if (pins.size < 2) continue;
-    tracks.push(mask);
+    // A return can span columns even if one of its nets is local.
+    if (!mask) continue;
     endpoints.set(
       net.logicalNetId,
       (endpoints.get(net.logicalNetId) ?? 0) | mask,
     );
+    if (pins.size < 2) continue;
+    tracks.push(mask);
     for (const [i, span] of pins) {
       span.mask = mask;
       spans[i]!.push(span);
@@ -89,7 +91,9 @@ function signalSpans(
   for (const { netA, netB } of ir.feedbackModules) {
     const a = endpoints.get(netA),
       b = endpoints.get(netB);
-    if (a && b && netA !== netB) returns.push(a | b);
+    if (!a || !b || netA === netB) continue;
+    const mask = a | b;
+    if (mask & (mask - 1)) returns.push(mask);
   }
   return { spans, widths, tracks, returns };
 }
@@ -110,7 +114,7 @@ export function signalOrderV2(
     unitOf,
     seed,
   );
-  if (!tracks.length) return;
+  if (!tracks.length && !returns.length) return;
   const flow = flowEdgesBetweenNodesV2(ir, unitOf);
   const all = (1 << units.length) - 1;
   function boundary(placed: number): Boundary {

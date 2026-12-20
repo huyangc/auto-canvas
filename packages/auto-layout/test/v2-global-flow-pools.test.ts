@@ -5,6 +5,8 @@ import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
 import { generatePlacementCandidatesV2 } from "../src/v2/parametric-placer.js";
 import { routeLayoutV2 } from "../src/v2/pathfinder-router.js";
 import { contactPlan } from "../src/v2/placer-flow-contacts.js";
+import { alignContacts } from "../src/v2/placer-flow-align.js";
+import { signalSpans } from "../src/v2/placer-flow-order.js";
 import { explorePoses } from "../src/v2/placer-flow-poses.js";
 import {
   flowFinalists,
@@ -197,4 +199,133 @@ it("shortlists distinct shunt rows even with local feedback bridges", () => {
       [],
     ).map(placementSignatureV2),
   ).toEqual(signatures.slice(0, 4));
+});
+
+const spacing = { gap: 1, scale: 1, vertical: true, keepOrder: true };
+
+it("guards both pin directions of a stack that was intact on the seed", () => {
+  const { ir, seed } = prepare(
+    circuit(
+      {
+        supply: "vdd-port",
+        r: "resistor",
+        m: "nmos",
+        g: "ground",
+        gate: "port",
+      },
+      {
+        top: ["supply.P", "r.1"],
+        node: ["r.2", "m.D"],
+        low: ["m.S", "g.0"],
+        in: ["gate.P", "m.G"],
+      },
+    ),
+  );
+  expect(ir.columnAlignmentStacks.map((p) => p.net)).toContain("node");
+  for (const [id, name, sign, y] of [
+    ["r", "2", 1, 0],
+    ["m", "D", -1, 120],
+  ] as const) {
+    const pose = ir.instances
+      .get(id)
+      ?.poses.find((q) => q.pinOffsets.get(name)?.outward.y === sign);
+    const pin = pose?.pinOffsets.get(name);
+    if (!pose || !pin) throw Error("missing stack pose");
+    seed.placements.set(id, {
+      position: { x: 100 - pin.contact.x, y },
+      rotation: pose.rotation,
+      mirror: pose.mirror,
+    });
+  }
+  const plan = contactPlan(ir, seed, undefined);
+  const load = plan?.byId.get("r");
+  if (!plan || !load) throw Error("missing load");
+  expect(alignContacts(plan, spacing, () => false)).toBeDefined();
+  const alternate = load.device.poses.filter(
+    (p) => p.pinOffsets.get("2")?.outward.y !== 1,
+  );
+  expect(alternate.length).toBeGreaterThan(0);
+  for (const pose of alternate) {
+    load.pose = pose;
+    expect(alignContacts(plan, spacing, () => false)).toBeUndefined();
+  }
+});
+
+it("rolls back the entire shunt row when the last member must stay lower", () => {
+  const { ir, seed } = prepare(feedbackChain(3));
+  const plan = contactPlan(ir, seed, undefined);
+  const row = plan?.patterns.shunts[0];
+  if (!plan || !row || row.length !== 3)
+    throw Error("expected a row of three loads");
+  // The first two can align, but the third has a mandatory lower bound.
+  const [a, b, c] = row;
+  if (!a || !b || !c) throw Error("missing members");
+  plan.groups.outside.push([a.body, c.body]);
+  b.body.home.y += 8;
+  const without = alignContacts(plan, spacing, () => false);
+  expect(without).toBeDefined();
+  const partial = alignContacts(
+    plan,
+    { ...spacing, repeated: "shunts" },
+    () => false,
+  );
+  expect(partial).toBeUndefined();
+  const withoutRows = { ...plan, patterns: { ...plan.patterns, shunts: [] } };
+  const bridgeOnly = alignContacts(
+    withoutRows,
+    { ...spacing, repeated: "all" },
+    () => false,
+  );
+  expect(bridgeOnly).toBeDefined();
+  expect(
+    alignContacts(plan, { ...spacing, repeated: "all" }, () => false),
+  ).toEqual(bridgeOnly);
+});
+
+it("counts a feedback endpoint local to one unit without inventing a track", () => {
+  const { ir, seed } = prepare(
+    circuit(
+      {
+        driver: "opamp",
+        buffer: "voltage-amplifier",
+        r: "resistor",
+        c: "capacitor",
+        drive: "port",
+        sink: "port",
+      },
+      {
+        input: ["drive.P", "driver.IN+"],
+        out: ["buffer.OUT", "sink.P", "r.1", "c.2"],
+        mid: ["driver.OUT", "buffer.IN"],
+        back: ["driver.IN-", "r.2", "c.1"],
+      },
+    ),
+  );
+  expect(ir.feedbackModules).toHaveLength(1);
+  const units = ["driver", "buffer", "sink"].map((id) => ({
+    members: [id],
+    sections: [],
+    width: 80,
+    fixed: false,
+    bias: false,
+    input: false,
+    output: false,
+  }));
+  const byId = new Map([
+    ["driver", 0],
+    ["buffer", 1],
+    ["sink", 2],
+  ]);
+  const { returns, tracks } = signalSpans(ir, units, byId, seed);
+  expect(tracks.sort()).toEqual([3, 6]);
+  expect(returns).toEqual([7]);
+  // With both endpoints local the return still joins two units.
+  byId.delete("sink");
+  const local = signalSpans(ir, units, byId, seed);
+  expect(local.tracks).toEqual([3]);
+  expect(local.returns).toEqual([3]);
+  byId.set("buffer", 0);
+  const internal = signalSpans(ir, units, byId, seed);
+  expect(internal.returns).toEqual([]);
+  expect(internal.tracks).toEqual([]);
 });
