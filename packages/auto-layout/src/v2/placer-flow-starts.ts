@@ -4,14 +4,18 @@ import type { BranchPaths } from "./intent-spacing.js";
 import { biasColumns } from "./placer-flow-bias.js";
 import { complementaryInverterPairsV2 } from "./placer-pin-alignment.js";
 import { alignContacts, type Alignment } from "./placer-flow-align.js";
-import { contactPlan, type ContactPlan } from "./placer-flow-contacts.js";
+import {
+  canSearchSignalFlow,
+  contactPlan,
+  matchedDevices,
+  type ContactPlan,
+} from "./placer-flow-contacts.js";
 import { estimateContacts } from "./placer-flow-estimate.js";
 import { explorePoses } from "./placer-flow-poses.js";
 import { signalStartsV2 } from "./placer-flow.js";
 import { measurePlacementProxyV2, poseOf } from "./placer-scoring.js";
 import { placementSignatureV2 } from "./placer-small-exact.js";
 import { routeVisualCostV2 } from "./router-pass-selection.js";
-import { canSearchTopology } from "./topology-graph.js";
 import type {
   CompiledCircuitIR,
   PlacementCandidateV2,
@@ -42,15 +46,6 @@ const compactStyles: Alignment[] = [
   { gap: 2, scale: 0.9, vertical: false },
 ].map((style) => ({ ...style, compact: true }));
 
-function bounded(ir: CompiledCircuitIR) {
-  let pins = 0;
-  for (const net of ir.nets.values()) {
-    pins += net.terminals.length;
-    if (pins > 256 || net.policy === "local-port-clusters") return false;
-  }
-  return true;
-}
-
 // Without an external terminal, identified rail or signal root
 // the circuit has no reference for orienting a strip.
 function hasFreeBranch(ir: CompiledCircuitIR) {
@@ -66,11 +61,7 @@ function hasFreeBranch(ir: CompiledCircuitIR) {
   // closed loop has no inter-stage order to search.
   const returns = new Set(ir.feedbackModules.flatMap((m) => m.memberIds));
   if (coreDeviceCountV2(ir) - returns.size < 2) return false;
-  const held = new Set(
-    ir.stages.flatMap(({ symmetry: s }) =>
-      s ? [...s.axis, ...s.pairs.flat()] : [],
-    ),
-  );
+  const held = matchedDevices(ir);
   const inverters = complementaryInverterPairsV2(ir);
   for (const pair of inverters) for (const part of pair) held.add(part.id);
   for (const device of ir.instances.values()) {
@@ -183,13 +174,7 @@ export function initialFlowLayouts(
   paths: BranchPaths,
 ): PlacementCandidateV2[] {
   const stop = () => !!options.search?.signal?.aborted;
-  if (
-    stop() ||
-    options.search?.deadline !== undefined ||
-    !canSearchTopology(ir, options) ||
-    !bounded(ir) ||
-    !hasFreeBranch(ir)
-  )
+  if (!canSearchSignalFlow(ir, options, primary) || !hasFreeBranch(ir))
     return [];
   const compact = compactSearch(ir);
   // The multi-pose search needs a full four-way shortlist. Retain

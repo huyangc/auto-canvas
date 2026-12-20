@@ -1,6 +1,7 @@
 import type { AutoLayoutOptions } from "../types.js";
 import { findGainStagesV2 } from "./cascade-rows.js";
 import { realizeCoordinatesV2 } from "./parametric-placer.js";
+import { canSearchSignalFlow } from "./placer-flow-contacts.js";
 import { signalOrderV2 } from "./placer-flow-order.js";
 import { polishPlacementV2 } from "./placer-local-polish.js";
 import { columnUnits } from "./placer-macro-floorplan.js";
@@ -11,7 +12,6 @@ import {
   mirrorPoseIndex,
   type TopologyState,
 } from "./placer-stages.js";
-import { canSearchTopology } from "./topology-graph.js";
 import type { CompiledCircuitIR, PlacementCandidateV2 } from "./types.js";
 
 // Face the control of an independent transistor toward its peers only
@@ -73,12 +73,7 @@ export function signalStartsV2(
   originals: readonly PlacementCandidateV2[],
 ): PlacementCandidateV2[] {
   const stop = () => !!options.search?.signal?.aborted;
-  if (
-    stop() ||
-    options.search?.deadline !== undefined ||
-    !canSearchTopology(ir, options)
-  )
-    return [];
+  if (!canSearchSignalFlow(ir, options, originals[0])) return [];
   const base = buildInitialState(ir, "flow");
   const units = columnUnits(ir, base, true);
   // Subset masks are positive 32-bit integers. Bound the perimeter of

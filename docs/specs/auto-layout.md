@@ -2316,12 +2316,16 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   evaluations. Bound each search to 96 instances, 128 nets, 256
   terminals and 32 visible contacts on a physical tree. Skip local
   port clusters, shared stage axes, synthesized markers, fixed or
-  constrained layouts and recovery. A non-compact search shortlists
-  up to six alternatives including local feedback and two distinct
-  shunt-row layouts, ranked together within the evaluation count.
+  constrained layouts and recovery. A non-compact search routes
+  at most eight alternatives. Shortlist up to six general layouts
+  (including local feedback) and up to two additional, distinct
+  shunt-row layouts. Rank these together before applying the
+  evaluation limit.
   On circuits of at most ten core devices and 22 instances, require
-  at least four evaluations. With at most 64 terminals, also explore
-  up to seven sets of alternative poses, keeping paired devices,
+  at least four evaluations. With at most 64 terminals, try the
+  original poses and a set facing the signal and supply tracks.
+  Expand up to seven distinct sets. Each expansion tries the legal
+  alternatives of one device at a time, keeping paired devices,
   switches and rail orientations fixed. In the compact search route
   at most 24 proposals. Prioritize varied orientations in the first
   16 and fill remaining slots with the best unused spacings. Retain
@@ -2338,6 +2342,8 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   symmetries, misaligned mirror gates, reverse controls, forward
   inversions or tail offset.
   The winner enters the existing refinement and comparison passes.
+  Exclude its placement from the later functional search without
+  changing the original proxy threshold for that search.
   A failed optional trial cannot trigger fallback or refusal.
 
 - **V2 pin-guided initial layouts.** Use the best provisional route as

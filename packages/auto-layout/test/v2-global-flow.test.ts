@@ -4,8 +4,12 @@ import { describe, expect, it } from "vitest";
 import { compileCircuitV2 } from "../src/v2/motif-compiler.js";
 import { generatePlacementCandidatesV2 } from "../src/v2/parametric-placer.js";
 import { signalStartsV2 } from "../src/v2/placer-flow.js";
+import { generateFunctionalCandidatesV2 } from "../src/v2/placer-functional.js";
 import { initialFlowLayouts } from "../src/v2/placer-flow-starts.js";
-import { contactPlan } from "../src/v2/placer-flow-contacts.js";
+import {
+  contactPlan,
+  canSearchSignalFlow,
+} from "../src/v2/placer-flow-contacts.js";
 import { placementSignatureV2 } from "../src/v2/placer-small-exact.js";
 import { circuit } from "./document-fixture.js";
 import { cascade, namedPorts } from "./v2-search-fixtures.js";
@@ -86,6 +90,96 @@ function differentialChain(bipolar: boolean) {
 }
 
 describe("signal path starts", () => {
+  it("does not let a tried contact layout tighten the original functional cutoff", () => {
+    const ir = compile(cascade(4));
+    const wide = { search: { seed: 1, evaluations: 4 } };
+    const [first, second] = generateFunctionalCandidatesV2(ir, wide, []);
+    if (!first || !second) throw Error("expected two independent floorplans");
+    const seen = { ...first, tag: "signal-contacts", proxyEnergy: -1_000_000 };
+    const choices = generateFunctionalCandidatesV2(ir, options, [], [], seen);
+    expect(generateFunctionalCandidatesV2(ir, options, [], [seen])).toEqual([]);
+    expect(choices).toEqual([second]);
+  });
+
+  it("skips the strip search on a shared stage axis", () => {
+    const ir = compile(differentialChain(false));
+    const primary = generatePlacementCandidatesV2(ir, options);
+    expect(signalStartsV2(ir, options, primary).length).toBeGreaterThan(0);
+    const owner = ir.stages[0]!.id;
+    const sharedStageAxes = new Map(
+      ir.stages.slice(0, 2).map((s) => [s.id, owner]),
+    );
+    expect(
+      canSearchSignalFlow({ ...ir, sharedStageAxes }, options, primary[0]),
+    ).toBe(false);
+    expect(
+      signalStartsV2({ ...ir, sharedStageAxes }, options, primary),
+    ).toEqual([]);
+  });
+
+  it("limits visible contacts per physical tree before searching stage orders", () => {
+    const allowed = compile(cascade(31));
+    const crowded = compile(cascade(32));
+    expect(canSearchSignalFlow(allowed, options)).toBe(true);
+    expect(canSearchSignalFlow(crowded, options)).toBe(false);
+  });
+
+  it("uses a separate shunt row shortlist within the original evaluation count", () => {
+    const symbols: Record<string, string> = {
+      drive: "port",
+      v: "vdd-port",
+      zero: "ground",
+    };
+    const nets: Record<string, string[]> = {
+      power: ["v.P"],
+      low: ["zero.0"],
+      input: ["drive.P"],
+    };
+    let input = "input";
+    for (let i = 0; i < 3; i++) {
+      const out = "stage" + i;
+      symbols["n" + i] = "npn";
+      symbols["r" + i] = "resistor";
+      symbols["p" + i] = "pnp";
+      symbols["c" + i] = "capacitor";
+      nets[input]!.push("n" + i + ".B", "c" + i + ".2");
+      nets.power!.push("p" + i + ".E");
+      nets.low!.push("r" + i + ".2");
+      nets["source" + i] = ["n" + i + ".E", "r" + i + ".1"];
+      nets[out] = [
+        "n" + i + ".C",
+        "p" + i + ".B",
+        "p" + i + ".C",
+        "c" + i + ".1",
+      ];
+      input = out;
+    }
+    symbols.read = "port-filled";
+    nets[input]!.push("read.P");
+    const ir = compile(
+      namedPorts(circuit(symbols, nets), [
+        ["input", "input", "drive"],
+        [input, "output", "read"],
+      ]),
+    );
+    const wide = { search: { seed: 1, evaluations: 12 } };
+    const primary = generatePlacementCandidatesV2(ir, wide);
+    const first = primary[0]!;
+    expect(contactPlan(ir, first, undefined)?.patterns.shunts).toHaveLength(1);
+    const starts = (evaluations: number) =>
+      initialFlowLayouts(
+        ir,
+        { search: { seed: 1, evaluations } },
+        primary,
+        first,
+        [],
+      ).map(placementSignatureV2);
+    const all = starts(12);
+    expect(all).toHaveLength(8);
+    expect(new Set(all).size).toBe(8);
+    expect(starts(4)).toEqual(all.slice(0, 4));
+  });
+
   it.each([false, true])(
     "groups corresponding loads on one return, excluding parallel loads (parallel %s)",
     (parallel) => {
