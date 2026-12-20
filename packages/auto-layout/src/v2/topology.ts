@@ -900,17 +900,24 @@ function searchLayouts(
             start: { tracks: phase.tracks, target },
           });
       let entry = 0;
+      let finalistGoal = 0;
       for (const [index, objective] of goals.entries()) {
         if (straight || stop()) break;
         const checkpoint = lastIntact;
         const startsIntact = bestGraph === checkpoint;
+        const previous = finalist;
         projectBranch(bestGraph, objective);
+        if (finalist !== previous) finalistGoal = index;
         // Retry this goal if it started intact or recovered an intact
         // winner along the way, including inside a compact retry.
         if (startsIntact || lastIntact !== checkpoint) entry = index;
       }
+      // Refinement can move the devices of a finalist from an
+      // earlier goal. If this is the first loss, retry that goal.
+      const intact = bestGraph === lastIntact;
       refineFinalist();
       if (!choices || stop()) return best;
+      if (intact && bestGraph !== lastIntact) entry = finalistGoal;
 
       // The spacing pass cannot replace an ordinary winner until all
       // complete drawings have been compared with that same winner.
@@ -918,6 +925,7 @@ function searchLayouts(
       projectBranch(bestGraph, {
         goal: "spacing",
         paths: phase.paths,
+        fitsOriginal: choices.projection,
         savedTurn:
           minimum.details.visibleCorners < baseline.details.visibleCorners,
       });
