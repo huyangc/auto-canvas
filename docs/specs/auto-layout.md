@@ -2297,10 +2297,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   Retain local endpoints of a feedback return even when their own
   signal trees do not cross a boundary. When one end is confined to
   a single column, charge only the extra span from that column to the
-  nearest contact of the other end. A tap inside the other tree's
-  horizontal span needs no extension. Preserve the trunk order and
-  also search with these extensions. When there is no trunk, search
-  with the returns alone.
+  nearest contact of the other end. Measure from the facing contacts
+  and count through traffic only in intervening columns. A tap inside
+  the other tree's horizontal span needs no extension. Preserve the
+  trunk order and also search with these extensions. When there is
+  no trunk, search with the returns alone.
   An unpaired transistor may face its gate or base toward the controls
   on one side without reversing the current path.
 
