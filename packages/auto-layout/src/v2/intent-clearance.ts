@@ -82,17 +82,22 @@ export function branchClearance(
   let adjacent = 0,
     close = 0,
     taps = 0,
-    tips = 0;
+    tips = 0,
+    closeTips = 0;
   for (const { a, b, line } of g.leads) {
     if (line.length === 2 && fork(g, a) && fork(g, b) && length(a, b) < reach)
       taps++;
   }
   for (const { a, b, step, run } of closeParallels(state, reach, stop)) {
-    if (Math.abs(step) > ir.grid) close += run;
-    else if (run > 0) adjacent += run;
-    else if (a.netId !== b.netId) {
+    const wider = Math.abs(step) > ir.grid;
+    if (run > 0) {
+      if (wider) close += run;
+      else adjacent += run;
+    } else if (a.netId !== b.netId) {
       const level = a.vertical ? Math.max(a.y, b.y) : Math.max(a.x, b.x);
-      if (endsAt(g, a, level) && endsAt(g, b, level)) tips++;
+      if (!endsAt(g, a, level) || !endsAt(g, b, level)) continue;
+      if (wider) closeTips++;
+      else tips++;
     }
   }
   return {
@@ -101,6 +106,7 @@ export function branchClearance(
     close,
     near: crossingsNearBranches(state, reach),
     tips,
+    closeTips,
   };
 }
 
@@ -108,11 +114,13 @@ type Clearance = ReturnType<typeof branchClearance>;
 
 // Compare branch clearance in both projection and replay. A
 // shorter run one step apart can become a longer run two steps apart.
+// Likewise, moving aligned ends from one to two steps frees a track.
 export function clearanceChange(before: Clearance, after: Clearance) {
   if (
     after.taps > before.taps ||
     after.near > before.near ||
     after.tips > before.tips ||
+    (after.tips === before.tips && after.closeTips > before.closeTips) ||
     after.adjacent > before.adjacent ||
     (after.adjacent === before.adjacent && after.close > before.close)
   )
@@ -121,6 +129,7 @@ export function clearanceChange(before: Clearance, after: Clearance) {
     after.taps < before.taps ||
     after.near < before.near ||
     after.tips < before.tips ||
+    after.closeTips < before.closeTips ||
     after.adjacent < before.adjacent ||
     after.close < before.close
   )

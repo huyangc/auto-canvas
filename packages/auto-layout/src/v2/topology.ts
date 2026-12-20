@@ -580,7 +580,8 @@ function searchLayouts(
   const choices = branches
     ? branchChoices(ir, branches, original, prior, resolver)
     : undefined;
-  let comparingSpacing = false;
+  let comparison: "spacing" | "recovery" | undefined;
+  let repair: Drawing | undefined;
   if (stop() || (joint && !related)) return original;
   const keepsFeedback = joint
     ? feedbackLimit(ir, prior, resolver, stop)
@@ -698,7 +699,16 @@ function searchLayouts(
       score: next.total,
       kept: choices?.record(alternative, graph) ?? true,
     };
-    if (comparingSpacing) return result;
+    if (comparison) {
+      // During recovery the incumbent is fixed and all earlier choices
+      // failed. Check a new intact drawing before requesting another
+      // trial, including when this was a nested compaction.
+      if (comparison === "recovery" && result.kept && choices) {
+        const selected = choices.choose(best, bestGraph, stop);
+        if (selected !== best) repair = selected;
+      }
+      return result;
+    }
     // checkedDrawing already requires both improvements against the
     // original. A previous winner must not impose a new routing floor.
     if (preferred(next, minimum)) {
@@ -767,7 +777,7 @@ function searchLayouts(
     // A shorter path can advance a track search even when it loses
     // a landing. Reuse its verification, but only advance spacing
     // and recovery on a drawing that kept the branch intervals.
-    const score = comparingSpacing && !result.kept ? Infinity : result.score;
+    const score = comparison && !result.kept ? Infinity : result.score;
     if (cached) return score;
     scores.set(key, result);
     // An alignment may be too long to survive replay on its own. Try a
@@ -819,7 +829,7 @@ function searchLayouts(
             limit--;
           })
         : scoreTrial(choice.value);
-      if (stop()) break;
+      if (repair || stop()) break;
       const better = score < frontier;
       if (better) frontier = score;
       if (--limit === 0) {
@@ -900,7 +910,7 @@ function searchLayouts(
 
       // The spacing pass cannot replace an ordinary winner until all
       // complete drawings have been compared with that same winner.
-      comparingSpacing = true;
+      comparison = "spacing";
       projectBranch(bestGraph, {
         goal: "spacing",
         paths: phase.paths,
@@ -912,6 +922,7 @@ function searchLayouts(
       if (selected === best && !choices.fits(bestGraph)) {
         // Only revisit the suffix that used up the landing. Each
         // remaining goal starts from the same undisturbed graph.
+        comparison = "recovery";
         for (const objective of goals.slice(entry)) {
           if (stop()) return best;
           projectBranch(recovery, objective, {
@@ -919,8 +930,10 @@ function searchLayouts(
             placement: (parts) =>
               choices.projection(parts) && related.placement(parts),
           });
-          selected = choices.choose(best, bestGraph, stop);
-          if (selected !== best) break;
+          if (repair) {
+            selected = repair;
+            break;
+          }
         }
       }
       if (selected !== best) onWinner?.(selected);

@@ -2768,8 +2768,9 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   once across the entire batch. Keep the final checks below. If the
   four starts lost an interval and no alternative qualifies, retry
   only the affected suffix once from the last intact placement. Keep
-  the original limits for each goal and stop at the first qualified
-  repair.
+  the original limits for each goal. Compare every verified recovery
+  trial with the provisional winner, including a compact retry. Stop
+  at the first qualified repair before requesting another trial.
 
   In the projected searches, account for a crossing within one grid
   step of a branching point on either participating lead. Count the
@@ -2847,9 +2848,11 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   keep it unless a qualified drawing scores better. Otherwise rank
   the qualified repairs on the same energy and keep the provisional
   winner if none qualify. Do not introduce another one-grid link
-  between forks. Check crossings near a branch, aligned ends on
-  different nets and parallel overlap, giving priority to runs one
-  grid step apart. Count the ends of straight runs. A collinear
+  between forks. Check crossings near a branch. Measure aligned ends
+  on different nets and parallel overlap both one and two grid steps
+  apart. For each measure separately, protect the one-step count or
+  length first. When that stays the same, protect the two-step value.
+  Count the ends of straight runs. A collinear
   vertex or a junction with a continuing conductor does not make a
   new end. A turn without a straight continuation still ends a run.
   Enforce these clearance checks on every completed replacement,
@@ -2859,7 +2862,7 @@ split across …; merged into …` for evaluation tooling. Trim each recognized
   other compaction proposals in projection as well. For a pure
   spacing change, preserve matched tiers and require a measurable
   improvement in the reference or nearby conductors. Separating
-  aligned ends or reducing overlap two steps apart can each qualify
+  aligned ends or reducing overlap at either distance can qualify
   when the closer runs are preserved.
   These comparisons do not change the public score.
 
