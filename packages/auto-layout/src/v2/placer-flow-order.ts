@@ -6,10 +6,24 @@ import type { CompiledCircuitIR, PlacementCandidateV2 } from "./types.js";
 
 type Units = ReturnType<typeof columnUnits>;
 
-interface ContactSpan {
-  mask: number;
+interface Extent {
   left: number;
   right: number;
+}
+
+interface ContactSpan extends Extent {
+  mask: number;
+}
+
+interface Tap {
+  local: number;
+  peers: number;
+}
+
+const returnDemand = 2 / 3;
+// Charge only the cuts separating a tap from every possible contact.
+export function crossesTap({ local, peers }: Tap, placed: number) {
+  return (peers & (local & placed ? placed : ~placed)) === 0;
 }
 
 interface Boundary {
@@ -37,7 +51,14 @@ export function signalSpans(
   const left = units.map(() => Infinity);
   const right = units.map(() => -Infinity);
   const tracks: number[] = [];
-  const endpoints = new Map<string, number>();
+  const endpoints = new Map<
+    string,
+    { mask: number; pins: Map<number, Extent> }
+  >();
+  for (const { netA, netB } of ir.feedbackModules) {
+    for (const id of [netA, netB])
+      endpoints.set(id, { mask: 0, pins: new Map() });
+  }
   for (const net of ir.nets.values()) {
     if (
       net.isRail ||
@@ -64,12 +85,18 @@ export function signalSpans(
       units[i]!.input ||= net.role === "input";
       units[i]!.output ||= net.role === "output";
     }
-    // A return can span columns even if one of its nets is local.
-    if (!mask) continue;
-    endpoints.set(
-      net.logicalNetId,
-      (endpoints.get(net.logicalNetId) ?? 0) | mask,
-    );
+    // Keep the outer contacts at each end of a feedback module,
+    // including those of trees local to one column.
+    const end = endpoints.get(net.logicalNetId);
+    if (end) {
+      end.mask |= mask;
+      for (const [i, pin] of pins) {
+        const extent = end.pins.get(i) ?? { left: Infinity, right: -Infinity };
+        extent.left = Math.min(extent.left, pin.left);
+        extent.right = Math.max(extent.right, pin.right);
+        end.pins.set(i, extent);
+      }
+    }
     if (pins.size < 2) continue;
     tracks.push(mask);
     for (const [i, span] of pins) {
@@ -79,29 +106,37 @@ export function signalSpans(
   }
   // Allow a short escape channel on each side of the contacts.
   const margin = 3;
+  const offset = (i: number, extent: Extent) => ({
+    left: extent.left + (margin - left[i]!),
+    right: right[i]! + margin - extent.right,
+  });
   const widths = units.map((unit, i) => {
     if (!Number.isFinite(left[i])) return unit.width / ir.grid;
-    for (const span of spans[i]!) {
-      span.left += margin - left[i]!;
-      span.right = right[i]! + margin - span.right;
-    }
+    for (const span of spans[i]!) Object.assign(span, offset(i, span));
     return right[i]! - left[i]! + 2 * margin;
   });
   const returns: number[] = [];
-  const taps: { local: number; peers: number }[] = [];
+  const taps: Tap[] = [];
+  const tapEnds = units.map((): (Extent & { tap: Tap })[] => []);
   for (const { netA, netB } of ir.feedbackModules) {
-    const a = endpoints.get(netA),
-      b = endpoints.get(netB);
-    if (!a || !b || netA === netB) continue;
+    const first = endpoints.get(netA),
+      second = endpoints.get(netB);
+    if (!first?.mask || !second?.mask || netA === netB) continue;
+    const a = first.mask,
+      b = second.mask;
     const localA = (a & (a - 1)) === 0;
     const localB = (b & (b - 1)) === 0;
     // A single-column end can use a contact in its own column for free.
     if (!localA && !localB) returns.push(a | b);
     else if (!(a & b)) {
-      taps.push(localA ? { local: a, peers: b } : { local: b, peers: a });
+      const tap = localA ? { local: a, peers: b } : { local: b, peers: a };
+      taps.push(tap);
+      for (const end of [first, second])
+        for (const [i, extent] of end.pins)
+          tapEnds[i]!.push({ tap, ...offset(i, extent) });
     }
   }
-  return { spans, widths, tracks, returns, taps };
+  return { spans, widths, tracks, returns, taps, tapEnds };
 }
 
 // A return that must extend a trunk can change the order of entire
@@ -136,7 +171,14 @@ export function signalOrdersV2(
 function orderColumns(
   units: Units,
   flow: ReturnType<typeof flowEdgesBetweenNodesV2>,
-  { spans, widths, tracks, returns, taps }: ReturnType<typeof signalSpans>,
+  {
+    spans,
+    widths,
+    tracks,
+    returns,
+    taps,
+    tapEnds,
+  }: ReturnType<typeof signalSpans>,
   stop: () => boolean,
 ) {
   const all = (1 << units.length) - 1;
@@ -147,11 +189,9 @@ function orderColumns(
     for (const m of tracks) if (placed & m && remaining & m) demand++;
     // A passive return can share the escape channel with the signal
     // on either end. Keep it local without counting another full bus.
-    for (const m of returns) if (placed & m && remaining & m) demand += 2 / 3;
-    // Count only cuts between the tap and the nearest trunk contact.
-    // Inside the trunk's span the existing tree already crosses the cut.
-    for (const { local, peers } of taps)
-      if (!(peers & (local & placed ? placed : remaining))) demand += 2 / 3;
+    for (const m of returns)
+      if (placed & m && remaining & m) demand += returnDemand;
+    for (const tap of taps) if (crossesTap(tap, placed)) demand += returnDemand;
     for (const { from, to } of flow)
       if (placed & (1 << to) && remaining & (1 << from)) reverse += 0.05;
     for (const [i, unit] of units.entries()) {
@@ -187,6 +227,17 @@ function orderColumns(
           if (before && remaining & span.mask) continue;
           delta += (before ? span.left : span.right) - width / 2;
         }
+        // A tap extension starts or stops at the facing contact. At
+        // a terminal column it does not pass through unrelated bodies.
+        if (taps.length)
+          for (const { tap, left, right } of tapEnds[i]!) {
+            if (crossesTap(tap, prefix.mask)) {
+              through -= returnDemand;
+              delta += returnDemand * (left - width / 2);
+            } else if (crossesTap(tap, mask)) {
+              delta += returnDemand * (right - width / 2);
+            }
+          }
         // Converging tracks compete for space. Passing straight across
         // unrelated devices also competes with their vertical branches.
         delta += b.tracks * Math.max(0, b.tracks - 1);

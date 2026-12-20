@@ -6,7 +6,11 @@ import { generatePlacementCandidatesV2 } from "../src/v2/parametric-placer.js";
 import { routeLayoutV2 } from "../src/v2/pathfinder-router.js";
 import { contactPlan } from "../src/v2/placer-flow-contacts.js";
 import { alignContacts } from "../src/v2/placer-flow-align.js";
-import { signalOrdersV2, signalSpans } from "../src/v2/placer-flow-order.js";
+import {
+  crossesTap,
+  signalOrdersV2,
+  signalSpans,
+} from "../src/v2/placer-flow-order.js";
 import { explorePoses } from "../src/v2/placer-flow-poses.js";
 import {
   flowFinalists,
@@ -300,6 +304,59 @@ it("only fills unused strip slots with alternate feedback orders", () => {
   expect(choose(3, 4)).toEqual([3, 4, 6, 7]);
 });
 
+function signalColumn(id: string, width = 80) {
+  return {
+    members: [id],
+    sections: [],
+    width,
+    fixed: false,
+    bias: false,
+    input: false,
+    output: false,
+  };
+}
+
+it("faces the nearest contacts across a return between two wide columns", () => {
+  const { ir, seed } = prepare(
+    circuit(
+      {
+        driver: "opamp",
+        middle: "voltage-amplifier",
+        buffer: "opamp",
+        sink: "voltage-amplifier",
+        drive: "port",
+        read: "port-filled",
+        r: "resistor",
+        c: "capacitor",
+      },
+      {
+        input: ["drive.P", "driver.IN+"],
+        left: ["driver.OUT", "middle.IN"],
+        right: ["middle.OUT", "buffer.IN+"],
+        out: ["buffer.OUT", "sink.IN", "r.1", "c.2"],
+        back: ["driver.IN-", "r.2", "c.1"],
+        read: ["sink.OUT", "read.P"],
+      },
+    ),
+  );
+  // Isolate the feedback cut. Both columns have identical width and
+  // live demand. The driver input faces left, the buffer output right.
+  const loop = { ...ir, flowPairs: [], nets: new Map(ir.nets) };
+  loop.nets.delete("input");
+  for (const ids of [
+    ["driver", "buffer", "drive"],
+    ["drive", "buffer", "driver"],
+  ]) {
+    const units = ids.map((id) => signalColumn(id, 13 * ir.grid));
+    const map = new Map(ids.map((id, i) => [id, i]));
+    expect(signalSpans(loop, units, map, seed).tracks).toEqual([]);
+    const [order] = signalOrdersV2(loop, units, map, seed, () => false);
+    if (!order) throw Error("missing return");
+    const placed = order.map((i) => ids[i]);
+    expect(placed.indexOf("buffer") + 1).toBe(placed.indexOf("driver"));
+  }
+});
+
 it("counts a feedback endpoint local to one unit without inventing a track", () => {
   const { ir, seed } = prepare(
     circuit(
@@ -320,15 +377,7 @@ it("counts a feedback endpoint local to one unit without inventing a track", () 
     ),
   );
   expect(ir.feedbackModules).toHaveLength(1);
-  const unit = (id: string) => ({
-    members: [id],
-    sections: [],
-    width: 80,
-    fixed: false,
-    bias: false,
-    input: false,
-    output: false,
-  });
+  const unit = (id: string) => signalColumn(id);
   const units = ["driver", "buffer", "sink"].map(unit);
   const byId = new Map([
     ["driver", 0],
@@ -339,6 +388,14 @@ it("counts a feedback endpoint local to one unit without inventing a track", () 
   expect(tracks.sort()).toEqual([3, 6]);
   expect(returns).toEqual([]);
   expect(taps).toEqual([{ local: 1, peers: 6 }]);
+  const tap = taps[0];
+  if (!tap) throw Error("missing tap");
+  // Extending either outside end incurs a charge. When the tap
+  // is between contacts, neither adjacent cut adds another track.
+  expect(crossesTap(tap, 0b001)).toBe(true);
+  expect(crossesTap(tap, 0b110)).toBe(true);
+  expect(crossesTap(tap, 0b010)).toBe(false);
+  expect(crossesTap(tap, 0b011)).toBe(false);
   // With both endpoints local the return still joins two units.
   byId.delete("sink");
   const local = signalSpans(ir, units, byId, seed);
