@@ -614,6 +614,101 @@ it("keeps a dedicated interval for each starting pose before routing", () => {
   ]);
 });
 
+it.each([false, true])(
+  "counts real wire ends through collinear splits (vertical=%s)",
+  (vertical) => {
+    // The second run starts opposite the midpoint of the first, one
+    // grid step away. A tap on the far side leaves that overlap intact.
+    const space = (
+      shape: "line" | "vertex" | "tap" | "fork" | "end" | "elbow",
+      reverse: boolean,
+    ) => {
+      const doc = circuit(
+        {
+          a: "resistor",
+          b: "resistor",
+          c: "resistor",
+          d: "resistor",
+          e: "resistor",
+        },
+        {
+          one: ["a.1", "b.1", ...(shape === "fork" ? ["e.1"] : [])],
+          two: ["c.1", "d.1"],
+        },
+      );
+      const ir = compileCircuitV2(doc, resolver, options);
+      if ("error" in ir) throw Error(ir.error.message);
+      const g = ir.grid;
+      const place = (along: number, across = 0) =>
+        vertical
+          ? placement(g * across, g * along)
+          : placement(g * along, g * across);
+      const parts = graphParts(
+        ir,
+        new Map([
+          ["a", place(0)],
+          [
+            "b",
+            shape === "elbow" ? place(8, -8) : place(shape === "end" ? 8 : 16),
+          ],
+          ["c", place(8, 1)],
+          ["d", place(24, 1)],
+          ["e", place(8, -8)],
+        ]),
+      );
+      const pin = (id: string) => {
+        const p = parts?.get(id)?.pins.get("1");
+        if (!p) throw Error("Missing wire end");
+        return { x: p.x, y: p.y };
+      };
+      if (!parts) throw Error("Missing passive devices");
+      const a = pin("a"),
+        b = pin("b"),
+        c = pin("c"),
+        d = pin("d");
+      const mid = { x: vertical ? a.x : c.x, y: vertical ? c.y : a.y };
+      const split = shape === "fork" || shape === "tap";
+      const runs = split
+        ? [
+            [a, mid],
+            [mid, b],
+          ]
+        : [shape === "vertex" || shape === "elbow" ? [a, mid, b] : [a, b]];
+      if (shape === "fork") runs.push([mid, pin("e")]);
+      const first = {
+        netId: "one",
+        octilinear: [],
+        junctions: split ? [mid] : [],
+        polylines: runs,
+      };
+      const second = {
+        netId: "two",
+        octilinear: [],
+        junctions: [],
+        polylines: [[c, d]],
+      };
+      if (reverse)
+        for (const line of [...runs, ...second.polylines]) line.reverse();
+      const graph = connect(
+        ir,
+        parts,
+        reverse ? [second, first] : [first, second],
+      );
+      if (!graph) throw Error("Missing parallel runs");
+      return branchClearance(ir, measure(ir, graph), () => false);
+    };
+    for (const reverse of [false, true]) {
+      const plain = space("line", reverse);
+      expect(plain).toMatchObject({ tips: 0, adjacent: 80 });
+      expect(space("end", reverse)).toMatchObject({ tips: 1, adjacent: 0 });
+      expect(space("elbow", reverse)).toMatchObject({ tips: 1, adjacent: 0 });
+      expect(space("fork", reverse)).toEqual(plain);
+      expect(space("tap", reverse)).toEqual(plain);
+      expect(space("vertex", reverse)).toEqual(plain);
+    }
+  },
+);
+
 it("distinguishes consecutive forks from a harmless straight vertex", () => {
   const doc = circuit(
     { a: "resistor", b: "resistor", upper: "resistor", lower: "resistor" },
