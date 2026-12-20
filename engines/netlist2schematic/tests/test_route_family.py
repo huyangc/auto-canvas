@@ -215,6 +215,66 @@ class RouteFamilyTests(unittest.TestCase):
         generate.assert_called_once()
         self.assertIs(generate.call_args.args[0], good)
 
+    def _exhaust_shared_cleanup(self, *, recovery=False, remaining=30):
+        from types import SimpleNamespace
+        from netlist2schematic.plugins.composition import choose as module
+
+        # Four distinct, valid raw proposals. The first three use up the
+        # optional cleanup window before the winning reference is known.
+        comps = [dict(id='Q', nodes={'D': 'a', 'S': 'b', 'G': 'c'})]
+        parent = ((), self.pl, comps, self.nets, self.index, {}, self.ordinary, {}, '2')
+        model = SimpleNamespace(gates={}, names=['Q'], nodes=[comps[0]['nodes']])
+        raw = [deepcopy(self.pl) for _ in range(5)]
+        searches = [(i, pl, self.ordinary, {}) for i, pl in enumerate(raw)]
+        clock, allocations = [0.], []
+        budget = Mock()
+        budget.remaining.side_effect = lambda reserve: (30 if not clock[0] else remaining) - reserve
+
+        def clean(path, cell, par, rows, *args, budget_limit):
+            allocations.append(budget_limit)
+            if len(allocations) == 3:
+                clock[0] = 10.
+            return rows, {'budget_seconds': budget_limit}
+
+        def build(par, connection, pl, result):
+            return ((), pl, *connection[2:6], result, {}, '4')
+
+        with patch.object(module, 'perf_counter', side_effect=lambda: clock[0]), \
+             patch.object(module, 'compile_model', return_value=model), \
+             patch.object(module, 'correspondence', return_value=SimpleNamespace(arms=[])), \
+             patch.object(module, 'search', return_value=searches) as solve, \
+             patch.object(module, 'candidate', side_effect=build), \
+             patch.object(module, 'describe_projection', return_value={'early': {}}), \
+             patch.object(module, 'priority', return_value=0), patch.object(module, 'shape', id), \
+             patch('netlist2schematic.flow.aesthetic_flow._clean_primary_results', side_effect=clean):
+            batch = module.prepare(self.api, None, None, self.options, 'safe', 5, 'strict',
+                                   lambda _: {}, budget, parent=parent, recovery=recovery)
+        solve.assert_called_once()
+        return parent, batch, allocations
+
+    def test_preserve_verified_shortlist_if_only_last_board_retains_the_core(self):
+        parent, batch, allocations = self._exhaust_shared_cleanup()
+        self.assertEqual(len(batch.options), 4)
+        self.assertEqual(batch.report['unpolished_shortlist'], 1)
+        self.assertEqual(allocations[-1], 0)
+        last = batch.options[-1][1]
+        module = 'netlist2schematic.plugins.composition.choose.'
+        with patch(module+'describe_projection', return_value={'early': {}}), \
+             patch(module+'choose', return_value='improved'), \
+             patch(module+'protect', side_effect=lambda m, old, pl, *args:
+                   [] if pl is last[1] else [{'reason': 'split_fan'}]):
+            check = Mock(return_value=dict(status='valid'))
+            winner, _, _ = compare(parent, {}, self.api, None, None, self.options, 'off', 0,
+                                   'strict', check, DiagramBudget(30), prepared=batch)
+        self.assertIs(winner, last)
+        check.assert_called_once_with(last)
+
+    def test_shared_cleanup_still_respects_export_reserve_recovery_and_rollback(self):
+        for settings in ({'recovery': True}, {'remaining': 12}, {'remaining': 0}):
+            self.assertEqual(len(self._exhaust_shared_cleanup(**settings)[1].options), 3)
+        with patch.dict(os.environ, {interior.FLAG: 'off'}):
+            self.assertEqual(len(self._exhaust_shared_cleanup()[1].options), 3)
+
     def test_projections_share_search_budget_and_never_replay_direct_trials(self):
         batch = ProjectionBatch()
         first, second = self.pl, deepcopy(self.pl)
