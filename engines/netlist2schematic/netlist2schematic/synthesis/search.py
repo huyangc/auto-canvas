@@ -58,6 +58,21 @@ def merit(view, metrics):
     return score
 
 
+def competitive_trace(base, other, delta):
+    """Bound extra length by documented savings on both tracing cues."""
+    if delta > CROSS or other["crossings"] > base["crossings"] + 1:
+        return False
+    extension = other["wirelength"] - base["wirelength"]
+    if extension <= CROSS:
+        return True
+    # Spending more than one crossing of length needs a shorter visual
+    # trace on *both* axes of complexity. At least half the saved bend and
+    # crossing cost must remain after paying for the extra wire.
+    return (other["crossings"] < base["crossings"]
+            and other["bends"] < base["bends"]
+            and extension <= .1 * base["wirelength"] and delta <= -extension)
+
+
 def assessment(circuit, pose, paths, metrics, deadline):
     """Compare different spacings, branch orders and attachments on like terms."""
     pl, scene = pose.placement, pose.scene
@@ -202,8 +217,7 @@ class Frontier:
                 delta = merit(None, row.metrics) - wire
                 # Guard both local complexity and the total cost. A cheaper
                 # trace cannot buy a cluster of new intersections.
-                if (delta > CROSS or row.metrics["crossings"] > first.metrics["crossings"] + 1
-                        or row.metrics["wirelength"] > first.metrics["wirelength"] + CROSS):
+                if not competitive_trace(first.metrics, row.metrics, delta):
                     continue
                 axis, spread, count = organization(row)
                 if count >= intrusions or axis > alignment + 1e-8 or spread >= dispersion:

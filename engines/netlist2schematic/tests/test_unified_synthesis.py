@@ -353,6 +353,22 @@ class LocalGroupTests(unittest.TestCase):
             plan.prioritize_blocks(perf_counter()+1)
             self.assertEqual(before, plan.shortlist)
 
+    def test_more_wire_needs_both_tracing_gains_and_enough_saved_cost(self):
+        for extension, crosses, bends, should_prefer in (
+                (196, 1, 4, True),    # saved exactly twice the extension
+                (197, 1, 4, False),   # remaining savings too small
+                (200, 0, 3, True),    # ten percent limit
+                (201, 0, 3, False),
+                (160, 3, 0, False),   # bends alone cannot buy extra length
+                (160, 0, 6, False)):  # nor can crossings alone
+            with self.subTest(extension=extension, crosses=crosses, bends=bends):
+                plan = self.frontier()
+                lead, nearby = plan.shortlist
+                lead.metrics.update(wirelength=2000, crossings=3, bends=6)
+                nearby.metrics.update(wirelength=2000 + extension, crossings=crosses, bends=bends)
+                plan.prioritize_blocks(perf_counter()+1)
+                self.assertIs(plan.shortlist[0], nearby if should_prefer else lead)
+
     def test_cannot_trade_an_axis_or_an_unfinished_scan_for_closer_blocks(self):
         plan = self.frontier()
         before = list(plan.shortlist)
