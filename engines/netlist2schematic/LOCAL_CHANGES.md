@@ -10,7 +10,8 @@ The upstream blobs and normalized SHA-256 values remain pinned in `VENDOR.json`.
 | T281 | `tests/test_port_span.py` | Test one-sided placement, fanout, evidence, mirrors and rollback. |
 | T281 | `tests/test_retained_defaults.py` | Verify the independently selectable production settings. |
 | T281 | `netlist2schematic/flow/run_flow.py` | Select the physical supply cap policy for new default drawings. |
-| T281 | `netlist2schematic/routing/supply_ink.py` | Derive obstacles from actual cap strokes and detect crossings between track samples. |
+| T281 | `netlist2schematic/routing/supply_ink.py` | Derive cap stroke obstacles, identify recessed contacts and detect crossings between track samples. |
+| T281 | `netlist2schematic/routing/directional_power.py` | For a constrained recessed terminal, reserve the outward lead before turning toward a supply. |
 | T281 | `netlist2schematic/routing/routing_rules.py` | Share supply ink between scene construction, edge tests and independent validation. |
 | T281 | `netlist2schematic/routing/search_neighborhoods.py` | Include real cap strokes in the accelerated occupancy index. |
 | T281 | `tests/test_supply_ink.py` | Cover cap geometry, approval of blank padding, routing, transforms and legacy replay. |
