@@ -68,7 +68,11 @@ function feedbackArm(arm: Body, ends: { name: string; tree: Tree }[]) {
   if (owners.length === 1) return owners[0];
 }
 
-export function passivePatterns(ir: CompiledCircuitIR, trees: Tree[]) {
+export function passivePatterns(
+  ir: CompiledCircuitIR,
+  trees: Tree[],
+  banks: string[][],
+) {
   const signals = new Map<Body, { name: string; tree: Tree }[]>();
   for (const tree of trees) {
     if (tree.rail) continue;
@@ -120,7 +124,7 @@ export function passivePatterns(ir: CompiledCircuitIR, trees: Tree[]) {
       shunts.push(row.map((p) => p.end));
     }
   }
-  const bridges: Bridge[] = [];
+  let bridges: Bridge[] = [];
   for (const [body, ends] of signals) {
     const kind = body.device.deviceClass;
     if (
@@ -131,6 +135,13 @@ export function passivePatterns(ir: CompiledCircuitIR, trees: Tree[]) {
       continue;
     const bridge = feedbackArm(body, ends);
     if (bridge) bridges.push(bridge);
+  }
+  // Face a return toward its block only if every parallel arm can
+  // participate. Check this before counting the remaining stages.
+  for (const ids of banks) {
+    const members = bridges.filter(({ arm }) => ids.includes(arm.device.id));
+    if (members.length !== ids.length)
+      bridges = bridges.filter((b) => !members.includes(b));
   }
   // A single local return needs no coordination between stages.
   if (new Set(bridges.map((b) => b.input.body)).size < 2) bridges.length = 0;

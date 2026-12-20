@@ -1,7 +1,10 @@
 import type { Point } from "@icm/model";
 import type { AutoLayoutOptions } from "../types.js";
 import { isHorizontalSignalBridgeV2 } from "./dc-spine-compaction.js";
-import { twoTerminalNetPairKeyV2 } from "./motif-passives.js";
+import {
+  parallelPassiveGroupsV2,
+  twoTerminalNetPairKeyV2,
+} from "./motif-passives.js";
 import type { BiasColumns } from "./placer-flow-bias.js";
 import { passivePatterns } from "./placer-flow-passives.js";
 import { isTrueRailV2 } from "./placement-rails.js";
@@ -302,13 +305,19 @@ export function contactPlan(
     }
   }
   const related = groups(ir, bodies, byId, trees);
+  const banks = parallelPassiveGroupsV2(ir);
   for (const [upper, lower] of dividers) {
     for (const end of [upper, lower]) {
       if (related.rows.some((row) => row.includes(end.body))) return;
       const { body, name } = end;
       const down = end === upper ? 1 : -1;
       if (body.pose.pinOffsets.get(name)?.outward.y !== down) {
-        if (body.paired || !ir.nonPolarPassiveIds.has(body.device.id)) return;
+        if (
+          body.paired ||
+          banks.some((ids) => ids.includes(body.device.id)) ||
+          !ir.nonPolarPassiveIds.has(body.device.id)
+        )
+          return;
         const pose = body.device.poses.find(
           (p) => p.pinOffsets.get(name)?.outward.y === down,
         );
@@ -318,7 +327,19 @@ export function contactPlan(
       body.paired = true;
     }
   }
-  const patterns = passivePatterns(ir, trees);
+  const patterns = passivePatterns(ir, trees, banks);
+  // A parallel bank need not have a channel across it. Link every
+  // arm to the same anchor and exclude it from individual turns.
+  for (const ids of banks) {
+    let anchor: Body | undefined;
+    for (const id of ids) {
+      const member = byId.get(id);
+      if (!member) return;
+      member.paired = true;
+      if (anchor) related.parallel.push([anchor, member]);
+      else anchor = member;
+    }
+  }
   return {
     ir,
     seed,

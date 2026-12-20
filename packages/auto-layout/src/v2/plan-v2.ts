@@ -134,6 +134,18 @@ function rankEmittedCandidatesV2(
   return { kind: "failed", reasons: lastFailureReasons };
 }
 
+// Final contact geometry also covers loads on a common rail and
+// active branches outside the passive modules in the placement IR.
+function preservesParallelLoads(
+  a: ReturnType<typeof functionalEnergy>["details"],
+  b: ReturnType<typeof functionalEnergy>["details"],
+) {
+  return (
+    b.parallelSeparation <= a.parallelSeparation + 1e-9 &&
+    b.misalignedLoads <= a.misalignedLoads
+  );
+}
+
 // A lower wiring estimate can come from splitting a divider or
 // displacing a tail. Compare the actual emitted drawings before one
 // of the new starts can displace a verified primary placement.
@@ -158,6 +170,7 @@ function preservesSignalGroups(
     b.crowdedCrossings <= a.crowdedCrossings &&
     b.enclosedSignalPorts <= a.enclosedSignalPorts &&
     b.brokenStacks <= a.brokenStacks &&
+    preservesParallelLoads(a, b) &&
     b.splitDividers <= a.splitDividers &&
     b.splitOutputColumns <= a.splitOutputColumns &&
     b.symmetryViolations <= a.symmetryViolations &&
@@ -899,10 +912,9 @@ export function planAutoLayoutV2(
               b.splitDividers <= a.splitDividers &&
               b.splitOutputColumns <= a.splitOutputColumns &&
               b.seriesSeparation <= a.seriesSeparation + 1e-9 &&
-              b.parallelSeparation <= a.parallelSeparation + 1e-9 &&
+              preservesParallelLoads(a, b) &&
               b.misalignedDrives <= a.misalignedDrives &&
               b.reverseControls <= a.reverseControls &&
-              b.misalignedLoads <= a.misalignedLoads &&
               b.tailOffset <= a.tailOffset + 1e-9 &&
               b.wireStruckLabels <= a.wireStruckLabels &&
               b.wireSeparatedLabels <= a.wireSeparatedLabels &&
